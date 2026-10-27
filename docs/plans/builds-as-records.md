@@ -21,7 +21,7 @@ proposed in [#1008](https://github.com/EmpoweredHouse/eh-os/pull/1008) and accep
 | 3 · A build, registered | ☑ | [#1032](https://github.com/EmpoweredHouse/eh-os/issues/1032); [#1034](https://github.com/EmpoweredHouse/eh-os/pull/1034), [#1035](https://github.com/EmpoweredHouse/eh-os/pull/1035); follow-up [#1033](https://github.com/EmpoweredHouse/eh-os/issues/1033) |
 | 4 · A deployment names a build | ☑ | [#1037](https://github.com/EmpoweredHouse/eh-os/issues/1037); [#1043](https://github.com/EmpoweredHouse/eh-os/pull/1043); follow-ups [#1040](https://github.com/EmpoweredHouse/eh-os/issues/1040), [#1041](https://github.com/EmpoweredHouse/eh-os/issues/1041), [#1042](https://github.com/EmpoweredHouse/eh-os/issues/1042) |
 | 5 · Builds in the console | ☑ | [#1045](https://github.com/EmpoweredHouse/eh-os/issues/1045); [#1047](https://github.com/EmpoweredHouse/eh-os/pull/1047), [#1049](https://github.com/EmpoweredHouse/eh-os/pull/1049) |
-| 6 · `ehosctl` | ☐ | |
+| 6 · `ehosctl` | ◐ | [#1051](https://github.com/EmpoweredHouse/eh-os/issues/1051), [ehos-tools#498](https://github.com/EmpoweredHouse/ehos-tools/issues/498) |
 | 7 · The template registers and deploys builds | ☐ | |
 | 8 · On a server: merged, built, tried and promoted | ☐ | |
 
@@ -29,7 +29,7 @@ proposed in [#1008](https://github.com/EmpoweredHouse/eh-os/pull/1008) and accep
 after step 4; it runs by hand on `main` once more for step 5, whose pull requests changed nothing it
 installs.
 
-**Next:** step 6, `ehosctl`, in ehos-tools
+**Next:** step 6, `ehosctl`, under way in ehos-tools since 27 October 2026
 ([EmpoweredHouse/ehos-tools#498](https://github.com/EmpoweredHouse/ehos-tools/issues/498)), which
 holds the request's form for `deploy --build` and the reviews' notes for `builds register`.
 
