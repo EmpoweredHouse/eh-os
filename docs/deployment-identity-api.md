@@ -182,6 +182,7 @@ as before:
 | `GET /api/v1/environments/:name` | reads one |
 | `POST /api/v1/deployments`, `POST /api/v1/deployments/preview` | deploys a candidate there, or previews it |
 | `GET /api/v1/applications/:name/environments/:environment/deployments` | follows its deployments there |
+| `POST /api/v1/applications/:name/builds` | registers a build of its application, from any ref its trust accepts ([builds-api.md](builds-api.md), D-146); it reaches no environment |
 | `GET /api/v1` | what this EHOS offers |
 
 On every one of them, an environment that is not an ephemeral one of its application is no

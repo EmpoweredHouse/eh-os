@@ -35,8 +35,8 @@ bundle/
 
 ## Who reads one
 
-- **EHOS**, when a pipeline or a person registers a build: the bundle is what a build holds (step 3
-  of [the plan](plans/builds-as-records.md)).
+- **EHOS**, when a pipeline or a person registers a build: the bundle is what a build holds
+  ([builds-api.md](builds-api.md)). EHOS serves the schema at `/schemas/ehos.bundle/v1.json`.
 - **`ehosctl`**, which registers a build from a bundle and deploys one in place of `--manifest` and
   `--graph` (step 6).
 

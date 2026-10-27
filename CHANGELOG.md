@@ -18,6 +18,14 @@ GitHub (`docs/releases.md`).
   was and what it became. A quota lowered below what is deployed is taken, and the answer's
   `no_longer_fit`, the page and the record name the applications whose next deployment no longer
   fits; an ephemeral environment is refused, `ephemeral` (D-143, #1013).
+- An application's builds: its CI registers each build it publishes with
+  `POST /api/v1/applications/:name/builds`. A build is the image, pinned by digest, the bundle
+  `mix eh_os_contract.bundle` wrote (its manifest, graph documents and `bundle.json`, each checked
+  against its size and SHA-256), and the commit, ref and run GitHub's token names, never what the
+  request says. A person may register one too, stated by them. One build is kept per run attempt,
+  and at most 60 registrations a minute are taken per application. `GET
+  /api/v1/applications/:name/builds` lists them, newest first, by ref, and EHOS serves the
+  bundle's schema at `/schemas/ehos.bundle/v1.json` (D-146, #1032).
 
 ### Changed
 

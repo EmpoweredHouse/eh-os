@@ -18,14 +18,14 @@ proposed in [#1008](https://github.com/EmpoweredHouse/eh-os/pull/1008) and accep
 | 0 · The decision | ☑ | D-146 in [#1008](https://github.com/EmpoweredHouse/eh-os/pull/1008), accepted in [#1011](https://github.com/EmpoweredHouse/eh-os/pull/1011) |
 | 1 · What a promotion changes, from the commits EHOS holds today | ☑ | [#1012](https://github.com/EmpoweredHouse/eh-os/issues/1012); [#1017](https://github.com/EmpoweredHouse/eh-os/pull/1017); follow-up [#1015](https://github.com/EmpoweredHouse/eh-os/issues/1015) |
 | 2 · The bundle, and one command that writes it | ☑ | [#1014](https://github.com/EmpoweredHouse/eh-os/issues/1014); [#1020](https://github.com/EmpoweredHouse/eh-os/pull/1020), [eh-os-contract#459](https://github.com/EmpoweredHouse/eh-os-contract/pull/459); follow-up [#1019](https://github.com/EmpoweredHouse/eh-os/issues/1019) |
-| 3 · A build, registered | ☐ | |
+| 3 · A build, registered | ◐ | [#1032](https://github.com/EmpoweredHouse/eh-os/issues/1032) |
 | 4 · A deployment names a build | ☐ | |
 | 5 · Builds in the console | ☐ | |
 | 6 · `ehosctl` | ☐ | |
 | 7 · The template registers and deploys builds | ☐ | |
 | 8 · On a server: merged, built, tried and promoted | ☐ | |
 
-**Current:** steps 1 and 2 are done, merged on 26 October 2026; no step is under way.
+**Current:** step 3, in [#1032](https://github.com/EmpoweredHouse/eh-os/issues/1032); steps 1 and 2 are done, merged on 26 October 2026.
 
 **Next:** step 3, a build registered, which takes the bundle's form from step 2 (`Ehos.Bundle`,
 `priv/schemas/ehos.bundle/v1.json`) and serves the schema at `/schemas/ehos.bundle/v1.json`.

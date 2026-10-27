@@ -11,6 +11,7 @@ defmodule Ehos.Repo.RuntimeRoleTest do
   # What the governance plane's server may do on each table. Everything else it may not.
   @writable ~w(SELECT INSERT UPDATE DELETE)
   @append_only ~w(SELECT INSERT)
+  @removed_whole ~w(SELECT INSERT DELETE)
   @read_only ~w(SELECT)
 
   defp as_runtime_role(fun) do
@@ -52,6 +53,9 @@ defmodule Ehos.Repo.RuntimeRoleTest do
       # D-134: and what it carried of its contracts' and process modules' (#884).
       "deployment_graph_parts" -> @append_only
       "graph_document_names" -> @append_only
+      # D-146: a build, and the documents it holds, are never changed, and are removed whole (#1032).
+      "application_builds" -> @removed_whole
+      "build_graph_documents" -> @removed_whole
       "schema_migrations" -> @read_only
       "installed_versions" -> @read_only
       _table -> @writable

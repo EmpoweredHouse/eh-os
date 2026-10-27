@@ -48,7 +48,8 @@ person who manages people, not they, confirms the claim. Either may remove the l
 ## What the credential may do
 
 - **Only some routes.** EHOS's API admits it only to make, read, extend and remove environments,
-  preview, make and read deployments, and read which EHOS this is and what it accepts. Every other
+  preview, make and read deployments, register a build of its application, which reaches no
+  environment ([builds](builds.md)), and read which EHOS this is and what it accepts. Every other
   route refuses it as a pipeline's
   ([D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md)).
 - **Only its application's ephemeral environments, and for a pull request's run only its own.** A

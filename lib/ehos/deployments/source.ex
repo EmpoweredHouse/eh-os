@@ -64,24 +64,37 @@ defmodule Ehos.Deployments.Source do
   # D-110: the exchange's record, allowed, that names this credential; its claims as GitHub signed
   # them and Ehos.DeploymentIdentities.Exchange checked them.
   defp exchanged(identity, jti) when is_binary(jti) do
-    details =
-      Repo.one(
-        from e in Event,
-          where:
-            e.action == @exchange and e.outcome == :allowed and e.subject_id == ^identity and
-              fragment("?->>'credential_jti' = ?", e.details, ^jti),
-          order_by: [desc: e.occurred_at],
-          limit: 1,
-          select: e.details
-      )
-
-    case details do
-      %{} -> run(details)
+    case exchange(identity, jti) do
+      %{} = details -> run(details)
       nil -> nil
     end
   end
 
   defp exchanged(_identity, _none), do: nil
+
+  @doc """
+  What GitHub's token named, for a credential of `scope`'s deployment identity whose exchange
+  recorded `credential_jti`: the exchange's details as `Ehos.DeploymentIdentities.Exchange` kept
+  them, `repository_id` and `job_workflow_ref` among them; nil for any other scope or credential.
+  A build takes its token's fields from it (D-146), as a deployment takes its source.
+  """
+  @spec token(Scope.t() | nil, String.t() | nil) :: map() | nil
+  def token(%Scope{deployment_identity: %{id: identity}}, jti) when is_binary(jti),
+    do: exchange(identity, jti)
+
+  def token(_scope, _jti), do: nil
+
+  defp exchange(identity, jti) do
+    Repo.one(
+      from e in Event,
+        where:
+          e.action == @exchange and e.outcome == :allowed and e.subject_id == ^identity and
+            fragment("?->>'credential_jti' = ?", e.details, ^jti),
+        order_by: [desc: e.occurred_at],
+        limit: 1,
+        select: e.details
+    )
+  end
 
   defp run(details) do
     %{

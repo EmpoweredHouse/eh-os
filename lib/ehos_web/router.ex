@@ -70,9 +70,11 @@ defmodule EhosWeb.Router do
     post "/userinfo", SignInController, :userinfo_form
   end
 
-  # D-51: the JSON Schema of each version of ehos.yaml, public for the same reason.
+  # D-51: the JSON Schema of each version of ehos.yaml, public for the same reason; D-146: and of
+  # a bundle's index.
   scope "/schemas", EhosWeb do
     get "/ehos.yaml/:file", SchemaController, :show
+    get "/ehos.bundle/:file", SchemaController, :bundle
   end
 
   # D-97: a live tail of the logs answers server-sent events, which `accepts` would refuse; a
@@ -102,7 +104,8 @@ defmodule EhosWeb.Router do
   end
 
   # D-110: the routes a pipeline's credential may call, and only these: making, extending and
-  # removing an ephemeral environment of its application, deploying there, and reading them. A
+  # removing an ephemeral environment of its application, deploying there, and reading them; and,
+  # since D-146, registering a build of its application. A
   # person's credential is admitted as on every route; Ehos.Authority keeps the pipeline in its
   # application's ephemeral environments. No other route shares this pipeline.
   pipeline :deployment_identity_api do
@@ -175,6 +178,10 @@ defmodule EhosWeb.Router do
     scope prefix, EhosWeb do
       pipe_through :deployment_identity_api
 
+      # D-146: registering a build admits a pipeline's credential from any ref its trust
+      # accepts, on this route alone beyond those D-110 lists; reading builds is for people.
+      post "/applications/:name/builds", BuildController, :create
+
       post "/deployments", DeploymentController, :create
 
       # P-4 (#373): what a deployment would do, as the deploy page shows it before it is confirmed.
@@ -197,6 +204,8 @@ defmodule EhosWeb.Router do
 
     scope prefix, EhosWeb do
       pipe_through [:api, :platform_api]
+
+      get "/applications/:name/builds", BuildController, :index
 
       # D-123 (#791): an environment's landscape, for what the caller may see there.
       get "/environments/:name/landscape", LandscapeController, :show
