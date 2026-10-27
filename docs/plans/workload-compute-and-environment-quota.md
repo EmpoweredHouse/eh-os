@@ -20,25 +20,33 @@ accepted that day in [#995](https://github.com/EmpoweredHouse/eh-os/pull/995), a
 | 2 · A deployment that does not fit is refused | ☑ | [#1006](https://github.com/EmpoweredHouse/eh-os/issues/1006); [#1007](https://github.com/EmpoweredHouse/eh-os/pull/1007) |
 | 3 · An environment's own quota | ☑ | [#1013](https://github.com/EmpoweredHouse/eh-os/issues/1013); [#1022](https://github.com/EmpoweredHouse/eh-os/pull/1022) |
 | 4 · `ehosctl`, the client and the template | ☐ | |
-| 5 · EHOS's own pods first | ◐ | [#1039](https://github.com/EmpoweredHouse/eh-os/issues/1039); [#1044](https://github.com/EmpoweredHouse/eh-os/pull/1044) |
+| 5 · EHOS's own pods first | ☑ | [#1039](https://github.com/EmpoweredHouse/eh-os/issues/1039); [#1044](https://github.com/EmpoweredHouse/eh-os/pull/1044) |
 | 6 · On a server: a workload that needs 1 GiB | ☐ | |
 
-**Current:** steps 1 to 3 are done. A workload asks for CPU and memory in `ehos.yaml/v7`, and a
-deployment or a promotion that does not fit its environment's quota is refused, `no_room`
-([#1006](https://github.com/EmpoweredHouse/eh-os/issues/1006)). An environment that is not
-ephemeral is given its own quota through the console and the API, within `environments.ceiling`,
-and the operator clamps a spec above a ceiling instead of refusing it
-([#1013](https://github.com/EmpoweredHouse/eh-os/issues/1013)). The small cleanups its review
-left are [#1021](https://github.com/EmpoweredHouse/eh-os/issues/1021).
+**Current:** steps 1, 2, 3 and 5 are done.
 
-**Next:** step 5, EHOS's own pods first. Step 4 can start once
+- A workload asks for CPU and memory in `ehos.yaml/v7`, and a deployment or a promotion that does
+  not fit its environment's quota is refused, `no_room`
+  ([#1006](https://github.com/EmpoweredHouse/eh-os/issues/1006)).
+- An environment that is not ephemeral is given its own quota through the console and the API,
+  within `environments.ceiling`, and the operator clamps a spec above a ceiling instead of
+  refusing it ([#1013](https://github.com/EmpoweredHouse/eh-os/issues/1013), cleanups
+  [#1021](https://github.com/EmpoweredHouse/eh-os/issues/1021)).
+- When the server runs short of memory, EHOS's own pods come first, then production's, then an
+  ephemeral environment's ([#1039](https://github.com/EmpoweredHouse/eh-os/issues/1039)). The
+  controllers the installation brings beside EHOS still run as no class, below EHOS's own:
+  [EmpoweredHouse/ehos-tools#500](https://github.com/EmpoweredHouse/ehos-tools/issues/500).
+
+**Next:** step 4, once
 [EmpoweredHouse/eh-os-contract#453](https://github.com/EmpoweredHouse/eh-os-contract/issues/453)
-is in; its `ehosctl env quota` part is
-[EmpoweredHouse/ehos-tools#486](https://github.com/EmpoweredHouse/ehos-tools/issues/486).
+is in: `ehosctl` shows `compute` and `room`
+([EmpoweredHouse/ehos-tools#481](https://github.com/EmpoweredHouse/ehos-tools/issues/481)) and sets
+an environment's quota
+([EmpoweredHouse/ehos-tools#486](https://github.com/EmpoweredHouse/ehos-tools/issues/486)). Step 6,
+on a server, comes last.
 
-Until step 5 is in, EHOS's own pods have no priority above a workload's, and the quotas of all
-environments together may promise more than the node has. `ehos.yaml/v7` went out in EHOS 0.21.0
-on 26 October 2026, before step 5, where #1004's review had asked for it to wait.
+`ehos.yaml/v7` went out in EHOS 0.21.0 on 26 October 2026, before step 5, where #1004's review had
+asked for it to wait.
 
 ## Context
 
