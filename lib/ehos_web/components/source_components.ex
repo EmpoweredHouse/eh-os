@@ -133,11 +133,12 @@ defmodule EhosWeb.SourceComponents do
 
   # What was stated of a build, as its stater wrote it, text and never a link: by the run, for a
   # pipeline's build, or by the person who registered it.
-  defp stated(%{build: %{stated: stated}} = assigns) when map_size(stated) > 0 do
-    assigns = assign(assigns, :stated, stated)
+  defp stated(%{build: %{stated: stated}} = assigns) do
+    # The commits stated before it are a promotion's to list, not a build's to show.
+    assigns = assign(assigns, :stated, Map.delete(stated || %{}, "commits"))
 
     ~H"""
-    <span id={@id} class="block mt-1" data-kind="stated">
+    <span :if={@stated != %{}} id={@id} class="block mt-1" data-kind="stated">
       <span class="font-mono uppercase tracking-[0.07em] text-[10px] text-fg-tertiary">
         {stater(@build)}
       </span>
@@ -149,11 +150,10 @@ defmodule EhosWeb.SourceComponents do
         }>, </span><span :if={@stated["committed_at"]}>{committed(@stated["committed_at"])}</span>
       </span>
       <span :if={@stated["pull_request"]} class="block">
-        pull request<span :if={@stated["pull_request"]["number"]}> #{@stated["pull_request"]["number"]}</span><span :if={
-          @stated["pull_request"]["title"]
-        }>
-          : <bdi>{@stated["pull_request"]["title"]}</bdi>
-        </span>
+        {pull_request(@stated["pull_request"])}
+      </span>
+      <span :if={@stated["pull_request"]["title"]} class="block">
+        <bdi>{@stated["pull_request"]["title"]}</bdi>
       </span>
       <span :if={@stated["commit"]} class="block">
         commit <span class="font-mono break-all">{@stated["commit"]}</span>
@@ -163,7 +163,8 @@ defmodule EhosWeb.SourceComponents do
     """
   end
 
-  defp stated(assigns), do: ~H""
+  defp pull_request(%{"number" => number}) when is_integer(number), do: "pull request ##{number}"
+  defp pull_request(_pull_request), do: "pull request"
 
   # Checked as RFC 3339 in UTC when it was registered.
   defp committed(nil), do: nil

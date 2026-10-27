@@ -108,4 +108,15 @@ defmodule Ehos.Builds.ReadingTest do
     assert [%Event{outcome: :refused}] =
              Repo.all(from e in Event, where: e.action == "build.read")
   end
+
+  # D-145: a reader looping on what they may not read is refused, unrecorded past the bound.
+  test "records at most 60 refused reads a minute of one principal", c do
+    stranger = person_fixture()
+
+    for _n <- 1..60,
+        do: Ehos.RateLimit.hit("build.read_refused:principal:#{stranger.id}", 60_000, 60)
+
+    assert Builds.list(Scope.for_person(stranger), c.name) == {:error, :forbidden}
+    refute Repo.exists?(from e in Event, where: e.action == "build.read")
+  end
 end

@@ -59,7 +59,11 @@ defmodule EhosWeb.DeployLive do
       </p>
 
       <p :if={@environments == []} id="no-environments" class="text-sm">
-        There is no environment you may deploy to.
+        {if @build,
+          do:
+            "#{elem(@build, 0)} has no ephemeral environment you may deploy to: make one from its " <>
+              "page, or ask for ehos.application.deploy in one.",
+          else: "There is no environment you may deploy to."}
       </p>
 
       <.form
@@ -366,12 +370,27 @@ defmodule EhosWeb.DeployLive do
             &(&1.type == :ephemeral and &1.application_id == build.application_id)
           )
 
-        {:ok, socket |> assign(:environments, environments) |> assign(:build, {name, build})}
+        # The environment the address named, if it is one of these.
+        chosen = socket.assigns.form.params["environment"]
+        chosen = Enum.find_value(environments, &(&1.name == chosen && chosen))
 
+        # What it stated of the commits before it is a promotion's to show, not this page's.
+        build = %{build | stated: Map.delete(build.stated, "commits")}
+
+        {:ok,
+         socket
+         |> assign(:environments, environments)
+         |> assign(
+           :form,
+           deploy_form(%{"environment" => chosen, "image" => "", "manifest" => ""})
+         )
+         |> assign(:build, {name, build})}
+
+      # The name is the address's, so the sentence does not repeat it.
       {:error, _not_found_or_forbidden} ->
         {:ok,
          socket
-         |> put_flash(:error, "No such build of #{name}, or not one you may read.")
+         |> put_flash(:error, "No such build, or not one you may read.")
          |> redirect(to: ~p"/deploy")}
     end
   end
@@ -442,6 +461,10 @@ defmodule EhosWeb.DeployLive do
           else: {:noreply, preview_form(socket, fields["manifest"])}
     end
   end
+
+  # D-146: a build's manifest is its own; a file uploaded beside it is not what would be deployed.
+  def handle_event("preview-upload", _params, %{assigns: %{build: {_name, _build}}} = socket),
+    do: {:noreply, refused(socket, ["A build is deployed with its own manifest."])}
 
   # `path` is the temporary file LiveView wrote the upload to, never a path from the client, so
   # Sobelow's traversal warning does not apply.
@@ -590,6 +613,22 @@ defmodule EhosWeb.DeployLive do
 
   defp deployed({:error, :forbidden}, socket, preview),
     do: {:noreply, refused(socket, [forbidden(preview.environment.name)])}
+
+  # D-146: a build removed, or no longer the one named, since it was previewed: there is nothing
+  # left to preview again, and its application's builds say what there is.
+  defp deployed({:error, reason}, %{assigns: %{build: {name, _build}}} = socket, _preview)
+       when reason in [:build_not_found, :repository_required] do
+    {:noreply,
+     socket
+     |> assign(:pending, nil)
+     |> put_flash(:error, "The build is no longer there to deploy: it was removed meanwhile.")
+     |> push_navigate(to: ~p"/applications/#{name}?#{[tab: "builds"]}")}
+  end
+
+  defp deployed({:error, :not_found}, %{assigns: %{build: {name, _build}}} = socket, preview),
+    do:
+      {:noreply,
+       refused(socket, ["#{preview.environment.name}, or #{name}, was removed meanwhile."])}
 
   defp deployed({:error, :not_found}, socket, preview),
     do: {:noreply, refused(socket, ["#{preview.environment.name} was removed meanwhile."])}

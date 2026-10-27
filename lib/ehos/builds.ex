@@ -425,17 +425,26 @@ defmodule Ehos.Builds do
   end
 
   defp readable(scope, application) do
-    if reads?(scope, application) do
-      :ok
-    else
-      _ =
-        Audit.refused(scope, "build.read", :forbidden,
-          capability: @deploy,
-          scope: {:application, application.id},
-          details: %{"application" => application.name}
-        )
+    principal = Scope.principal(scope)
 
-      {:error, :forbidden}
+    cond do
+      reads?(scope, application) ->
+        :ok
+
+      # D-145: a reader looping on what they may not read is refused all the same, unrecorded past
+      # its bound, so the console's pages cannot fill the record.
+      not Audit.recordable?(["build.read_refused:principal:#{principal && principal.id}"]) ->
+        {:error, :forbidden}
+
+      true ->
+        _ =
+          Audit.refused(scope, "build.read", :forbidden,
+            capability: @deploy,
+            scope: {:application, application.id},
+            details: %{"application" => application.name}
+          )
+
+        {:error, :forbidden}
     end
   end
 

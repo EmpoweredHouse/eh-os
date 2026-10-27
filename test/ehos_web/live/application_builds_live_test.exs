@@ -214,6 +214,66 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     assert build_id == build.id
   end
 
+  test "goes back to the builds when the build is removed between its preview and its deployment",
+       c do
+    build = build!(c, run(41))
+    {:ok, deploy, _html} = live(c.conn, ~p"/deploy?#{[application: "ledger", build: build.id]}")
+
+    deploy
+    |> form("#deploy-form", %{"deployment" => %{"environment" => c.try.name}})
+    |> render_submit()
+
+    assert has_element?(deploy, "#confirm-deploy")
+
+    Repo.delete_all(
+      from l in "build_graph_documents", where: l.build_id == type(^build.id, :binary_id)
+    )
+
+    Repo.delete!(build)
+
+    deploy |> element("#confirm-deploy") |> render_click()
+
+    {path, flash} = assert_redirect(deploy)
+    assert path == ~p"/applications/ledger?#{[tab: "builds"]}"
+    assert flash["error"] =~ "no longer there"
+    refute Repo.exists?(Deployment)
+  end
+
+  test "keeps a build's deploy page to its own manifest and its own environments", c do
+    build = build!(c, run(41), %{"commits" => [%{"commit" => @commit, "title" => "Earlier"}]})
+    production = environment_fixture(%{type: "production"})
+
+    {:ok, deploy, _html} =
+      live(
+        c.conn,
+        ~p"/deploy?#{[application: "ledger", build: build.id, environment: production.name]}"
+      )
+
+    # The production the address named is not chosen; the stated commits are not shown here.
+    refute has_element?(deploy, "#deploy-form option[value='#{production.name}']")
+    refute has_element?(deploy, "#deploy-build", "Earlier")
+
+    # An upload beside a build is not what would be deployed.
+    assert render_hook(deploy, "preview-upload", %{}) =~ "deployed with its own manifest"
+    refute has_element?(deploy, "#deploy-preview")
+  end
+
+  test "says when the application has no ephemeral environment the person may deploy to", c do
+    build = build!(c, run(41))
+
+    Repo.update_all(from(e in Environment, where: e.id == ^c.try.id),
+      set: [removed_at: DateTime.utc_now(:second)]
+    )
+
+    {:ok, deploy, _html} = live(c.conn, ~p"/deploy?#{[application: "ledger", build: build.id]}")
+
+    assert has_element?(
+             deploy,
+             "#no-environments",
+             "ledger has no ephemeral environment you may deploy to"
+           )
+  end
+
   test "refuses the deploy page a build of another application, or one the person may not read",
        c do
     other = submit_manifest!(c.administrator, rename_manifest(manifest_fixture(), "elsewhere"))
@@ -223,8 +283,10 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
       |> Ecto.Changeset.change(application_id: other.application_id)
       |> Repo.update!()
 
-    assert {:error, {:redirect, %{to: "/deploy", flash: %{"error" => _}}}} =
+    assert {:error, {:redirect, %{to: "/deploy", flash: %{"error" => error}}}} =
              live(c.conn, ~p"/deploy?#{[application: "ledger", build: theirs.id]}")
+
+    assert error == "No such build, or not one you may read."
 
     assert {:error, {:redirect, %{to: "/deploy"}}} =
              live(c.conn, ~p"/deploy?#{[application: "ledger", build: "not-an-id"]}")

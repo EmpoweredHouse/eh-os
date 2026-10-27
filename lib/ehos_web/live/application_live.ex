@@ -28,9 +28,8 @@ defmodule EhosWeb.ApplicationLive do
   ephemeral environment", which opens the deploy page for that build (`EhosWeb.DeployLive`).
 
   An environment's tab also lists the other applications whose pages ask, by their deployment in
-  force there,
-  for credentials for this one, and those agreed to, with "Agree" and "Withdraw" for a holder of
-  `ehos.application.deploy` there (D-64, D-70).
+  force there, for credentials for this one, and those agreed to, with "Agree" and "Withdraw" for
+  a holder of `ehos.application.deploy` there (D-64, D-70).
   """
 
   use EhosWeb, :live_view
