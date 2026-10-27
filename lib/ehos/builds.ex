@@ -410,6 +410,31 @@ defmodule Ehos.Builds do
     end
   end
 
+  @doc """
+  The refs GitHub's token named for the application `name`'s builds, the newest built first, at
+  most 50, for the reader `list/3` admits: what a listing filters by. A person's stated ref is none
+  of them.
+  """
+  @spec refs(Scope.t() | nil, String.t()) ::
+          {:ok, [String.t()]} | {:error, :not_found | :forbidden}
+  def refs(scope, name) when is_binary(name) do
+    with {:ok, application} <- application(name) do
+      if reads?(scope, application) do
+        {:ok,
+         Repo.all(
+           from b in Build,
+             where: b.application_id == ^application.id and not is_nil(b.ref),
+             group_by: b.ref,
+             order_by: [desc: max(b.registered_at)],
+             limit: @list_limit,
+             select: b.ref
+         )}
+      else
+        {:error, :forbidden}
+      end
+    end
+  end
+
   defp listed(application, opts) do
     limit = opts |> Keyword.get(:limit, @list_limit) |> min(@max_list_limit) |> max(1)
 

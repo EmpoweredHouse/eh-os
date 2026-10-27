@@ -1,7 +1,8 @@
 defmodule EhosWeb.SourceComponents do
   @moduledoc """
   Where a deployment came from, beside its digest (D-129): the GitHub run its credential was
-  exchanged for, or what its deployer stated. Who vouches for it is a label this module writes, from
+  exchanged for, or what its deployer stated; and a build, what GitHub's token named of the run
+  that registered it and what that run or its registrant stated (D-146). Who vouches for it is a label this module writes, from
   the kind EHOS set, never from the text that follows it; a statement's label names its stater as
   EHOS kept them; only a run's commit and run are linked, and
   only from the repository and the numeric run id its token named.
@@ -67,6 +68,114 @@ defmodule EhosWeb.SourceComponents do
   end
 
   def source(assigns), do: ~H""
+
+  attr :id, :string, required: true
+
+  attr :build, :map,
+    required: true,
+    doc: "an `Ehos.Builds.Build`, its `registered_by_person` loaded"
+
+  @doc """
+  A build (D-146): what GitHub's token named of its run, linked as a deployment's run is, and what
+  the run or the person stated of its commit, under a label of its own and never linked.
+  """
+  def build(assigns) do
+    ~H"""
+    <span id={@id} class="block text-xs text-fg-secondary" data-kind="build">
+      <%= if @build.run_id do %>
+        <span class="font-mono uppercase tracking-[0.07em] text-[10px] text-fg-tertiary">
+          From GitHub's token
+        </span>
+        <span class="block">
+          <span class="font-mono">{visible(@build.repository)}</span>
+          <span :if={ref(@build.ref)}>· {visible(ref(@build.ref))}</span>
+        </span>
+        <span :if={@build.commit} class="block">
+          {if pull_request?(@build.ref), do: "test-merge commit", else: "commit"}
+          <%= if url = commit_url(%{"repository" => @build.repository, "commit" => @build.commit}) do %>
+            <a
+              href={url}
+              title={@build.commit}
+              class="font-mono underline"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {short(@build.commit)}
+            </a>
+          <% else %>
+            <span class="font-mono break-all">{visible(@build.commit)}</span>
+          <% end %>
+        </span>
+        <span
+          :if={
+            url =
+              run_url(%{
+                "repository" => @build.repository,
+                "run_id" => @build.run_id,
+                "run_attempt" => @build.run_attempt
+              })
+          }
+          class="block"
+        >
+          built by
+          <a href={url} class="underline" target="_blank" rel="noopener noreferrer">
+            run {@build.run_id}{if @build.run_attempt, do: ", attempt #{@build.run_attempt}"}
+          </a>
+        </span>
+      <% end %>
+      <.stated id={"#{@id}-stated"} build={@build} />
+    </span>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :build, :map, required: true
+
+  # What was stated of a build, as its stater wrote it, text and never a link: by the run, for a
+  # pipeline's build, or by the person who registered it.
+  defp stated(%{build: %{stated: stated}} = assigns) when map_size(stated) > 0 do
+    assigns = assign(assigns, :stated, stated)
+
+    ~H"""
+    <span id={@id} class="block mt-1" data-kind="stated">
+      <span class="font-mono uppercase tracking-[0.07em] text-[10px] text-fg-tertiary">
+        {stater(@build)}
+      </span>
+      <span :if={@stated["title"]} class="block text-fg-primary">{@stated["title"]}</span>
+      <span :if={@stated["author"] || @stated["committed_at"]} class="block">
+        {Enum.join(
+          Enum.reject([@stated["author"], committed(@stated["committed_at"])], &is_nil/1),
+          ", "
+        )}
+      </span>
+      <span :if={@stated["pull_request"]} class="block">
+        pull request #{@stated["pull_request"]["number"]}{if @stated["pull_request"]["title"],
+          do: ": #{@stated["pull_request"]["title"]}"}
+      </span>
+      <span :if={@stated["commit"]} class="block">
+        commit <span class="font-mono break-all">{@stated["commit"]}</span>
+      </span>
+      <span :if={@stated["ref"]} class="block font-mono">{@stated["ref"]}</span>
+    </span>
+    """
+  end
+
+  defp stated(assigns), do: ~H""
+
+  # Checked as RFC 3339 in UTC when it was registered.
+  defp committed(nil), do: nil
+
+  defp committed(at) do
+    case DateTime.from_iso8601(at) do
+      {:ok, at, 0} -> Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")
+      _other -> at
+    end
+  end
+
+  defp stater(%{run_id: run_id}) when is_integer(run_id), do: "Stated by the run"
+
+  defp stater(%{registered_by_person: %{email: email}}), do: "Stated by #{email}"
+  defp stater(_build), do: "Stated by whoever registered it"
 
   # A token's ref as a person reads it: a pull request's merge ref by its number first, a branch or
   # a tag by its name, as it was at the run.

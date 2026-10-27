@@ -130,7 +130,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | build.expire | None: the governance plane's own decision, removing a build no deployment names after 30 days or past its ref's 50 newest ([D-146](adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)) |
 | build.read | `GET /api/v1/applications/:name/builds`, recorded only when refused |
 | build.register | `POST /api/v1/applications/:name/builds` ([D-146](adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)) |
-| deployment.deploy | `POST /api/v1/deployments` |
+| deployment.deploy | `POST /api/v1/deployments`; a build deployed from the application's Builds tab with `build=<id>` (D-146) |
 | deployment.preview | `POST /api/v1/deployments/preview` |
 | deployment.read | `GET /api/v1/applications/:name/environments/:environment/deployments`, and `GET /api/v1/environments/:name/landscape` and the console's `/environments/:name/landscape` for a caller who may see no application there (#791, #799); the console's application page never refuses a read of deployments, since it offers only the environments where the person may read them (`Deployments.visible_environments/2`) |
 | deployment.rotate | None: the consequence of `secret.set` for each deployment given the secret unpinned ([D-99](adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)) |
