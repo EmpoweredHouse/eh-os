@@ -269,17 +269,26 @@ defmodule EhosWeb.DeploymentBuildTest do
              c |> by_build(@commit, %{repository: "acme/other"}) |> json_response(404)
   end
 
-  test "takes a repository recreated under its name as the one named, to its newest run", c do
-    old = build!(c, run(41))
-    _recreated = build!(c, run(12, 1, %{repository_id: 9}))
+  test "takes the repository that last registered under the name it is named by", c do
+    _deleted = build!(c, run(41))
+    recreated = build!(c, run(50, 1, %{repository_id: 9}))
+    named = %{repository: "EmpoweredHouse/ledger"}
 
     assert %{"build" => id} =
              c
-             |> by_build("latest", %{ref: "refs/heads/main", repository: "EmpoweredHouse/ledger"})
+             |> by_build("latest", Map.put(named, :ref, "refs/heads/main"))
              |> json_response(201)
 
-    # The highest run of that name: GitHub numbers runs across its repositories.
-    assert id == old.id
+    assert id == recreated.id
+
+    # The new repository built no tag: the deleted one's tag is not taken for it.
+    _deleted_tag =
+      build!(c, run(42, 1, %{ref: "refs/tags/v1", commit: String.duplicate("e", 40)}))
+
+    _newer = build!(c, run(51, 1, %{repository_id: 9, ref: "refs/pull/3/merge"}))
+
+    assert %{"error" => "build_not_found"} =
+             c |> by_build("latest", Map.put(named, :ref, "refs/tags/v1")) |> json_response(404)
   end
 
   test "makes a deployment that keeps a build from that build's files alone", c do
@@ -292,6 +301,14 @@ defmodule EhosWeb.DeploymentBuildTest do
 
     assert_raise ArgumentError, ~r/its own image and manifest/, fn ->
       Ehos.Deployments.deploy(Scope.for_person(c.administrator), c.target, @image, build.manifest,
+        build: build
+      )
+    end
+
+    other_manifest = String.replace(build.manifest, "\"ledger\"", "\"ledger\" ", global: false)
+
+    assert_raise ArgumentError, ~r/its own image and manifest/, fn ->
+      Ehos.Deployments.deploy(Scope.for_person(c.administrator), c.target, @built, other_manifest,
         build: build
       )
     end

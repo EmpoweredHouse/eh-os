@@ -445,8 +445,9 @@ defmodule Ehos.Builds do
   An id is looked up within the application alone. A commit or `latest` resolves only among the
   builds whose commit or ref GitHub's token named, never one a person registered or whose stated
   ref matches, to the highest run and then attempt, so an old run run again does not pass a newer
-  one; when those builds come from more than one repository and none is named, it is
-  `:repository_required`. Otherwise `:build_not_found`.
+  one. A repository named by its name is the one that last registered a build under it; when the
+  builds come from more than one repository and none is named, it is `:repository_required`.
+  Otherwise `:build_not_found`.
   """
   @spec deployable(Application.t(), selector()) ::
           {:ok, Build.t()} | {:error, :build_not_found | :repository_required}
@@ -475,13 +476,11 @@ defmodule Ehos.Builds do
     newest = from b in query, order_by: [desc: b.run_id, desc: b.run_attempt], limit: 1
 
     case repository do
-      # The repository named, by its name as GitHub's, whose case it ignores: one recreated under
-      # its old name is the one named, and its newest run is taken.
+      # The repository named, by its name as GitHub's, whose case it ignores: of the repositories
+      # that registered builds under it, the one that did last, so one deleted and recreated under
+      # its old name is never taken for the new one.
       repository when is_binary(repository) ->
-        one(
-          from b in newest,
-            where: fragment("lower(?)", b.repository) == ^String.downcase(repository)
-        )
+        one(from b in newest, where: b.repository_id == subquery(named(application, repository)))
 
       nil ->
         case Repo.all(from b in query, distinct: true, select: b.repository_id, limit: 2) do
@@ -490,6 +489,15 @@ defmodule Ehos.Builds do
           [_one, _other] -> {:error, :repository_required}
         end
     end
+  end
+
+  defp named(application, repository) do
+    from b in Build,
+      where: b.application_id == ^application.id and not is_nil(b.run_id),
+      where: fragment("lower(?)", b.repository) == ^String.downcase(repository),
+      order_by: [desc: b.registered_at, desc: b.id],
+      limit: 1,
+      select: b.repository_id
   end
 
   defp one(query) do

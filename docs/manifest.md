@@ -126,7 +126,8 @@ curl --fail-with-body -X POST -H "Authorization: Bearer $EHOS_CREDENTIAL" \
   named, to the highest run and then attempt, so an old run run again does not pass a newer one. A
   build a person registered is deployed by its id alone, whatever ref they stated.
 - `repository`, `owner/name` as on GitHub, in any case, is needed when the builds that match come
-  from more than one repository, and narrows them to those registered under that name.
+  from more than one repository, and narrows them to the repository that last registered a build
+  under that name, so one deleted and made again under its old name is not taken for the new one.
 - `image`, a stated `commit`, a `ref` without `latest`, and a body are refused beside `build`.
 
 The deployment is decided exactly as one of the same files is, refused where that one would be,

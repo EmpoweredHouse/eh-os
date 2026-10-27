@@ -76,8 +76,14 @@ defmodule Ehos.Builds.LockTest do
     first = hold(fn -> {:ok, :ok} = taken_as_the_runtime_role(c.build.id) end)
 
     {second, _backend} = Ehos.Unboxed.async(fn -> taken_as_the_runtime_role(c.build.id) end)
-    assert Task.yield(second, 2_000) == {:ok, {:ok, :ok}}
-    commit(first)
+
+    try do
+      assert Task.yield(second, 2_000) == {:ok, {:ok, :ok}}
+    after
+      # A second that waits is the failure; neither transaction is left open for the next test.
+      _ = Task.shutdown(second, :brutal_kill)
+      commit(first)
+    end
   end
 
   test "an expiry leaves a build a deployment holds, which is kept", c do

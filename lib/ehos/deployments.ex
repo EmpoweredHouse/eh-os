@@ -785,7 +785,7 @@ defmodule Ehos.Deployments do
   defp its_own_files!(nil, _image, _document), do: :ok
   defp its_own_files!(%Build{image: image, manifest: document}, image, document), do: :ok
 
-  defp its_own_files!(%Build{}, _image, _document),
+  defp its_own_files!(_build, _image, _document),
     do: raise(ArgumentError, "deploy/5 takes a build with its own image and manifest")
 
   # D-146: a build brings its own documents and name.
@@ -797,8 +797,8 @@ defmodule Ehos.Deployments do
       {%Build{}, [], stated} when map_size(stated) == 0 ->
         opts
 
-      {%Build{}, _documents, _stated} ->
-        raise ArgumentError, "deploy/5 takes a build's own documents and name"
+      {_build, _documents, _stated} ->
+        raise ArgumentError, "deploy/5 takes a build, with its own documents and name"
     end
   end
 
