@@ -20,6 +20,7 @@ defmodule Ehos.MailTest do
   alias Ehos.Mail
   alias Ehos.Mail.Agreements
   alias Ehos.Mail.{IdempotencyKey, IdempotencyKeys}
+  alias Ehos.SignIn.Prune
   alias Ehos.Workloads
 
   @moduletag evidence: "D-140"
@@ -954,7 +955,7 @@ defmodule Ehos.MailTest do
       {5, _} = Repo.insert_all(IdempotencyKey, rows)
       {:claimed, _} = IdempotencyKeys.claim(c.workload.id, "new", "d")
 
-      assert Ehos.SignIn.Prune.delete_before(
+      assert Prune.delete_before(
                IdempotencyKey,
                :began_at,
                DateTime.add(DateTime.utc_now(), -24 * 60 * 60),
