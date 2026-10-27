@@ -126,6 +126,12 @@ A build is:
 under `stated`, and `?ref=` never finds it. `registered_by` is the person a pipeline acts for, or
 who registered it, and null for an agent.
 
-A build keeps what was stated of it, a commit's author among it, for as long as the build is kept:
-a build is never changed, and is removed whole once no deployment names it (the expirer, later in
-step 3).
+## How long a build is kept
+
+A build no deployment names is removed 30 days after it was registered, or as the 51st unused build
+of its ref, the oldest of that ref first, so pushes to one ref, a pull request's, never remove
+another ref's; a person's builds, which no token named a ref of, are counted as theirs. Its graph
+documents go with it unless a deployment or another build keeps them. The governance plane removes
+them itself, every ten minutes on each node, at most a hundred a pass, each recorded as
+`build.expire`. A build is never changed, so what was stated of it, a commit's author among it, is
+kept as long as the build is.

@@ -49,6 +49,9 @@ defmodule Ehos.Builds do
   @action "build.register"
   @per_minute 60
   @window_ms 60_000
+  @max_age_days 30
+  @max_unused_per_ref 50
+  @expire_per_pass 100
   @max_reasons 50
   @max_reason_length 256
   @list_limit 50
@@ -418,6 +421,122 @@ defmodule Ehos.Builds do
       # GitHub's token's ref alone: one a person stated is theirs, never a pipeline's.
       ref ->
         Repo.all(from b in query, where: b.ref == ^ref)
+    end
+  end
+
+  @doc """
+  The builds no deployment names that are due to go, at `now`, at most `limit` of them, oldest
+  first (D-146): each registered more than `max_age_days/0` days before, or past the newest
+  `max_unused_per_ref/0` unused builds of its ref, so pushes to one ref, a pull request's, never
+  remove another ref's. A person's builds, which no token named a ref of, are counted as theirs.
+  Each is removed by `expire/2`, as the governance plane's own decision.
+
+  No deployment names a build until a deployment can be made from one (step 4 of builds as
+  records), so every build is unused until then.
+  """
+  @spec expire_due(DateTime.t(), pos_integer()) :: [{Ecto.UUID.t(), term()}]
+  def expire_due(now \\ DateTime.utc_now(), limit \\ @expire_per_pass) do
+    for id <- due(now, limit), do: {id, expire(id, now)}
+  end
+
+  @doc "How many days a build no deployment names is kept."
+  @spec max_age_days() :: pos_integer()
+  def max_age_days, do: @max_age_days
+
+  @doc "How many unused builds of one ref are kept, the newest."
+  @spec max_unused_per_ref() :: pos_integer()
+  def max_unused_per_ref, do: @max_unused_per_ref
+
+  defp due(now, limit) do
+    cutoff = DateTime.add(now, -@max_age_days, :day)
+
+    ranked =
+      from b in Build,
+        select: %{
+          id: b.id,
+          registered_at: b.registered_at,
+          rank:
+            over(row_number(),
+              partition_by: [
+                b.application_id,
+                fragment("coalesce(?, 'person:' || ?::text)", b.ref, b.registered_by_id)
+              ],
+              order_by: [desc: b.registered_at, desc: b.id]
+            )
+        }
+
+    Repo.all(
+      from r in subquery(ranked),
+        where: r.registered_at < ^cutoff or r.rank > ^@max_unused_per_ref,
+        order_by: [asc: r.registered_at],
+        limit: ^limit,
+        select: r.id
+    )
+  end
+
+  @doc """
+  Removes the build `id` because it is due (`expire_due/2`), with its graph documents that nothing
+  else keeps, as the governance plane's own decision, recorded as `build.expire`. Its row is
+  locked and asked again whether it is still due, so two nodes remove it once, and one a
+  deployment came to name meanwhile is kept.
+  """
+  @spec expire(Ecto.UUID.t(), DateTime.t()) ::
+          {:ok, non_neg_integer()} | {:error, :not_found | :not_due}
+  def expire(id, now \\ DateTime.utc_now()) do
+    Audit.decide(Scope.governance(), "build.expire", [details: %{"build_id" => id}], fn ->
+      with %Build{} = build <-
+             Repo.one(from b in Build, where: b.id == ^id, lock: "FOR UPDATE"),
+           true <- id in due_of(build, now) do
+        {_count, links} =
+          Repo.delete_all(
+            from(l in "build_graph_documents",
+              where: l.build_id == type(^id, :binary_id),
+              select: type(l.graph_document_id, :binary_id)
+            )
+          )
+
+        Repo.delete!(build)
+        removed = Landscape.remove_unkept(links)
+
+        {:ok, removed,
+         scope: {:application, build.application_id},
+         details: %{
+           "registered_at" => DateTime.to_iso8601(build.registered_at),
+           "ref" => build.ref,
+           "graph_documents_removed" => removed
+         }}
+      else
+        nil -> {:error, :not_found}
+        false -> {:error, :not_due}
+      end
+    end)
+  end
+
+  # Asked again under the build's lock: still due, among the builds of its own ref.
+  defp due_of(build, now) do
+    cutoff = DateTime.add(now, -@max_age_days, :day)
+
+    if DateTime.compare(build.registered_at, cutoff) == :lt do
+      [build.id]
+    else
+      newer =
+        Repo.aggregate(
+          from(b in Build,
+            where:
+              b.application_id == ^build.application_id and
+                fragment("coalesce(?, 'person:' || ?::text)", b.ref, b.registered_by_id) ==
+                  fragment(
+                    "coalesce(?, 'person:' || ?::text)",
+                    ^build.ref,
+                    type(^build.registered_by_id, :binary_id)
+                  ) and
+                (b.registered_at > ^build.registered_at or
+                   (b.registered_at == ^build.registered_at and b.id > ^build.id))
+          ),
+          :count
+        )
+
+      if newer >= @max_unused_per_ref, do: [build.id], else: []
     end
   end
 

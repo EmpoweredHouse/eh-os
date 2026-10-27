@@ -1,6 +1,9 @@
 defmodule Ehos.Landscape do
   @moduledoc """
-  The graph documents a deployment brings, read as one set and kept with it (D-123, #774).
+  The graph documents a deployment brings, read as one set and kept with it (D-123, #774), and a
+  build's, kept the same way (D-146). A document is kept once per application, never changed; one
+  a build brought is removed with it once no deployment and no other build keeps it
+  (`remove_unkept/1`).
 
   `read/2` reads a deployment's documents, each with `Ehos.Landscape.Document.read/2`, and bounds
   them as a set: at most `max_documents/0`, a skipped one counted as any other, at most
@@ -318,11 +321,15 @@ defmodule Ehos.Landscape do
 
   defp ids(_application_id, []), do: %{}
 
+  # D-146: shared with what keeps them, so a build's expiry, which takes each document's row lock
+  # before it removes one nothing keeps, waits for a deployment or a build linking it, and one read
+  # after it is removed is not found, and kept again.
   defp ids(application_id, digests) do
     Repo.all(
       from g in GraphDocument,
         where: g.application_id == ^application_id and g.digest in ^digests,
-        select: {g.digest, g.id}
+        select: {g.digest, g.id},
+        lock: "FOR KEY SHARE"
     )
     |> Map.new()
   end
@@ -649,4 +656,42 @@ defmodule Ehos.Landscape do
   # domain's document is drawn and its box opens its domain (#900).
   defp boxed(%{"nodes" => %{"domain" => domains}}),
     do: domains |> Enum.map(& &1["application"]) |> Enum.uniq()
+
+  @doc """
+  Removes, of the documents `ids`, each that no deployment and no build keeps, with its names
+  (D-146): inside the transaction that removed a build, each document's row locked first, so a
+  deployment or a build linking it meanwhile either kept it or finds it gone and keeps it anew.
+  Returns how many were removed.
+  """
+  @spec remove_unkept([Ecto.UUID.t()]) :: non_neg_integer()
+  def remove_unkept([]), do: 0
+
+  def remove_unkept(ids) do
+    locked =
+      Repo.all(
+        from g in GraphDocument,
+          where: g.id in ^ids,
+          order_by: g.id,
+          select: g.id,
+          lock: "FOR UPDATE"
+      )
+
+    unkept =
+      Enum.reject(locked, fn id ->
+        Enum.any?([@domains, @parts, "build_graph_documents"], fn table ->
+          Repo.exists?(
+            from l in table, where: l.graph_document_id == type(^id, :binary_id), select: 1
+          )
+        end)
+      end)
+
+    {_names, _} =
+      Repo.delete_all(
+        from n in "graph_document_names",
+          where: n.graph_document_id in type(^unkept, {:array, :binary_id})
+      )
+
+    {removed, _} = Repo.delete_all(from g in GraphDocument, where: g.id in ^unkept)
+    removed
+  end
 end

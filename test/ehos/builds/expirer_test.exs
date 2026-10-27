@@ -1,0 +1,152 @@
+defmodule Ehos.Builds.ExpirerTest do
+  # D-146 (#1032): a build no deployment names is removed 30 days after it was registered, or as its
+  # ref's 51st unused one, oldest first, so pushes to one ref never remove another ref's; its graph
+  # documents go with it unless something else keeps them. Each removal is the governance plane's
+  # own decision, recorded as build.expire.
+  use Ehos.DataCase, async: true
+
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+
+  alias Ehos.Audit.Event
+  alias Ehos.Builds
+  alias Ehos.Builds.{Build, Expirer}
+  alias Ehos.Landscape.GraphDocument
+
+  @moduletag evidence: "D-146"
+
+  @now ~U[2026-10-27 12:00:00.000000Z]
+
+  setup do
+    person = person_fixture()
+    bind_role(person, "ehos.administrator")
+    name = "builds#{System.unique_integer([:positive])}"
+    version = submit_manifest!(person, rename_manifest(manifest_fixture(), name))
+    %{application_id: version.application_id, person: person}
+  end
+
+  defp build!(c, ref, registered_at, opts \\ []) do
+    run_id = System.unique_integer([:positive])
+
+    token =
+      if ref,
+        do: %{
+          ref: ref,
+          repository_id: 7,
+          repository: "acme/office",
+          run_id: run_id,
+          run_attempt: 1
+        },
+        else: %{}
+
+    Repo.insert!(
+      struct(
+        Build,
+        Map.merge(
+          %{
+            application_id: c.application_id,
+            image: "ghcr.io/acme/office@sha256:" <> String.duplicate("a", 64),
+            image_digest: "sha256:" <> String.duplicate("a", 64),
+            manifest: "{}",
+            manifest_digest: "sha256:" <> String.duplicate("b", 64),
+            bundle_digest: String.duplicate("c", 64),
+            registered_by_id: Keyword.get(opts, :by, c.person.id),
+            registered_at: registered_at
+          },
+          token
+        )
+      )
+    )
+  end
+
+  defp document!(c, digest) do
+    document =
+      Repo.insert!(%GraphDocument{
+        application_id: c.application_id,
+        digest: digest,
+        kind: "domain",
+        domain: "office",
+        document: %{}
+      })
+
+    Repo.insert_all("graph_document_names", [
+      %{graph_document_id: Ecto.UUID.dump!(document.id), publishes: true, name: "office.lent"}
+    ])
+
+    document
+  end
+
+  defp link!(build, document),
+    do:
+      Repo.insert_all("build_graph_documents", [
+        %{build_id: Ecto.UUID.dump!(build.id), graph_document_id: Ecto.UUID.dump!(document.id)}
+      ])
+
+  defp ago(days), do: DateTime.add(@now, -days, :day)
+  defp kept?(build), do: Repo.get(Build, build.id) != nil
+
+  test "removes an unused build past 30 days, and keeps a younger one", c do
+    old = build!(c, "refs/heads/main", ago(31))
+    young = build!(c, "refs/heads/main", ago(29))
+
+    assert [{id, {:ok, 0}}] = Builds.expire_due(@now)
+    assert id == old.id
+    refute kept?(old)
+    assert kept?(young)
+
+    assert [%Event{outcome: :allowed, details: %{"build_id" => ^id, "ref" => "refs/heads/main"}}] =
+             Repo.all(from e in Event, where: e.action == "build.expire")
+  end
+
+  test "removes a ref's 51st unused build, oldest first, and no other ref's", c do
+    oldest = build!(c, "refs/pull/7/merge", ago(10))
+    newer = for n <- 1..50, do: build!(c, "refs/pull/7/merge", DateTime.add(ago(9), n, :second))
+    mains = for n <- 1..3, do: build!(c, "refs/heads/main", DateTime.add(ago(20), n, :second))
+
+    assert [{id, {:ok, _}}] = Builds.expire_due(@now)
+    assert id == oldest.id
+    assert Enum.all?(newer ++ mains, &kept?/1)
+  end
+
+  test "counts a person's builds, which no token named a ref of, as theirs", c do
+    other = person_fixture()
+    mine = for n <- 1..51, do: build!(c, nil, DateTime.add(ago(5), n, :second))
+    theirs = build!(c, nil, ago(6), by: other.id)
+
+    assert [{id, {:ok, _}}] = Builds.expire_due(@now)
+    assert id == hd(mine).id
+    assert kept?(theirs)
+  end
+
+  test "removes the graph documents nothing else keeps, with their names", c do
+    old = build!(c, "refs/heads/main", ago(40))
+    keeper = build!(c, "refs/heads/main", ago(1))
+    alone = document!(c, "sha256:alone")
+    shared = document!(c, "sha256:shared")
+    link!(old, alone)
+    link!(old, shared)
+    link!(keeper, shared)
+
+    assert [{_id, {:ok, 1}}] = Builds.expire_due(@now)
+    refute Repo.get(GraphDocument, alone.id)
+    assert Repo.get(GraphDocument, shared.id)
+
+    refute Repo.exists?(
+             from n in "graph_document_names",
+               where: n.graph_document_id == type(^alone.id, :binary_id)
+           )
+  end
+
+  test "is asked again under the build's lock, and a build not due stays", c do
+    young = build!(c, "refs/heads/main", ago(1))
+    assert Builds.expire(young.id, @now) == {:error, :not_due}
+    assert kept?(young)
+    assert Builds.expire(Ecto.UUID.generate(), @now) == {:error, :not_found}
+  end
+
+  test "a pass removes what is due", c do
+    old = build!(c, "refs/heads/main", DateTime.add(DateTime.utc_now(), -31, :day))
+    assert [{id, {:ok, _}}] = Expirer.pass()
+    assert id == old.id
+  end
+end
