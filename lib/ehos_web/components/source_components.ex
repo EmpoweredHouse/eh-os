@@ -70,6 +70,28 @@ defmodule EhosWeb.SourceComponents do
   def source(assigns), do: ~H""
 
   attr :id, :string, required: true
+  attr :deployment, :map, required: true, doc: "a deployment, its `build` loaded or not"
+  attr :by, :string, default: nil, doc: "who deployed it, for a stated source"
+
+  @doc """
+  Where a deployment came from, wherever a version is listed (D-146): the build it was made from,
+  when it was made from one and that is loaded; otherwise its source, as `source/1` shows it.
+  """
+  def origin(%{deployment: %{build: %{id: _} = build}} = assigns) do
+    assigns = assign(assigns, :build, build)
+
+    ~H"""
+    <.build id={@id} build={@build} />
+    """
+  end
+
+  def origin(assigns) do
+    ~H"""
+    <.source id={@id} source={@deployment.source} by={@by} />
+    """
+  end
+
+  attr :id, :string, required: true
 
   attr :build, :map,
     required: true,

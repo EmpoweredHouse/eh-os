@@ -17,7 +17,10 @@ defmodule EhosWeb.PromotionsLive do
   the list only lists; the address it had below the list, `?promotion=<id>`, patches there, so
   links in mail and bookmarks keep leading to it. Its review shows what its approval binds to (the candidate's image
   and manifest digests, and the authority it puts in force against the version in force now), why
-  production would refuse it today, what was not checked, and whether four eyes holds. Approving,
+  production would refuse it today, what was not checked, and whether four eyes holds. A candidate
+  made from a build shows the build (D-146), and, to whoever sees production's side, the review
+  lists the commits its run stated between production's commit and its own, under GitHub's
+  comparison. Approving,
   refusing with a reason and withdrawing go through `Ehos.Promotions`, which checks and records
   each, as the API does.
   """
@@ -150,9 +153,9 @@ defmodule EhosWeb.PromotionsLive do
             <:col :let={candidate} label="Environment">{candidate.environment.name}</:col>
             <:col :let={candidate} label="Image">
               <span class="font-mono text-xs">{short(candidate.deployment.image_digest)}</span>
-              <.source
+              <.origin
                 id={"candidate-source-#{candidate.deployment.id}"}
-                source={candidate.deployment.source}
+                deployment={candidate.deployment}
                 by={candidate.by}
               />
             </:col>
@@ -525,7 +528,7 @@ defmodule EhosWeb.PromotionsLive do
         <%!-- D-129: where the candidate came from, read by whoever approves; what is approved is
         the image and manifest above. --%>
         <:item :if={@review.promotion.candidate.source} title="Came from">
-          <.source id="review-source" source={@review.promotion.candidate.source} />
+          <.origin id="review-source" deployment={@review.promotion.candidate} />
         </:item>
       </.list>
 
@@ -564,6 +567,22 @@ defmodule EhosWeb.PromotionsLive do
           >
             {compare_missing(@review.compare.missing)}
           </span>
+          <%!-- D-146: the commits between, as the candidate's run stated them, never links: the
+          comparison above is what a reader checks them against. --%>
+          <div :if={@review.changes} id="review-changes" class="mt-2 text-xs text-fg-secondary">
+            <span class="font-mono uppercase tracking-[0.07em] text-[10px] text-fg-tertiary">
+              Stated by the run
+            </span>
+            <p :if={@review.changes == []} id="review-changes-none">
+              The candidate runs the commit production runs.
+            </p>
+            <ol :if={@review.changes != []} class="space-y-0.5">
+              <li :for={change <- @review.changes} id={"review-change-#{change.commit}"}>
+                <span class="font-mono">{String.slice(change.commit, 0, 12)}</span>
+                <bdi :if={change.title}>{change.title}</bdi>
+              </li>
+            </ol>
+          </div>
         </:item>
         <:item title="Capabilities added">
           <.capability_list

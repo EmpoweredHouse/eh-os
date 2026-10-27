@@ -19,7 +19,7 @@ defmodule EhosWeb.PromotionController do
     console's Promotions page does (`Ehos.Promotions.waiting/1`);
   - `GET /api/v1/promotions/:id` is its review, as the console shows it before an approval
     (`Ehos.Promotions.review/3`): production's side, its version, the link to what the candidate
-    changes there (`compare`, D-146), the authority against it and its refusals, what the check
+    changes there (`compare`, D-146) and the commits between (`changes`), the authority against it and its refusals, what the check
     of the readers there says (`readers_said`) and, for a break on purpose, the readers it breaks (`breaks`) and whether the caller may approve that
     (`breaks_held`), only to a caller who acts there; 403, recorded as `promotion.read`, to one who
     may read nothing of the application;
@@ -106,6 +106,10 @@ defmodule EhosWeb.PromotionController do
       # D-146: GitHub's comparison of production's deployment with the candidate, or what is
       # missing to make it; production's side, as `in_force` is.
       compare: review.compare,
+      # and the commits between, as the candidate's build stated them, or null.
+      changes: review.changes,
+      # D-146: the build the candidate was made from, or null.
+      build: promotion.candidate.build_id,
       authority: review.authority,
       register: review.register,
       refusals: review.refusals,

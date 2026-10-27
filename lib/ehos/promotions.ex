@@ -53,6 +53,7 @@ defmodule Ehos.Promotions do
   alias Ehos.Applications.EhosYaml
   alias Ehos.Audit
   alias Ehos.Authority
+  alias Ehos.Builds.Build
   alias Ehos.Deployments
   alias Ehos.Deployments.{Deployment, Source}
   alias Ehos.Environments
@@ -1139,6 +1140,7 @@ defmodule Ehos.Promotions do
       in_force: nil,
       changed: false,
       compare: nil,
+      changes: nil,
       authority: nil,
       diff: nil,
       described: nil,
@@ -1191,11 +1193,13 @@ defmodule Ehos.Promotions do
 
     diff = Applications.diff(from, to)
     changed? = requested? and (in_force && in_force.digest) != promotion.in_force_digest
+    {compare, changes} = compare(promotion, requested?, changed?)
 
     %{
       in_force: in_force && in_force.digest,
       changed: changed?,
-      compare: compare(promotion, requested?, changed?),
+      compare: compare,
+      changes: changes,
       authority: authority,
       diff: diff,
       # D-141: of the hosts it adds there, those that are the installation's mail relay, looked up
@@ -1248,27 +1252,52 @@ defmodule Ehos.Promotions do
   # D-146, #1012: GitHub's comparison of production's deployment with the candidate, from the
   # commits GitHub's token named for each, or what is missing to make it. Nil when nothing ran in
   # production to compare with.
+  # With it, the commits between the two as the candidate's build stated them (`changes/2`), or nil.
   defp compare(promotion, requested?, changed?) do
     case in_force_deployment(promotion, requested?, changed?) do
       :none ->
-        nil
+        {nil, nil}
 
       :unknown ->
         # Whether the candidate names a commit is told as well: it lacks one whatever ran.
         {:error, missing} = Source.compare(nil, promotion.candidate.source)
 
-        %{
-          url: nil,
-          missing: ["in_force_unknown" | if(:to in missing, do: ["candidate"], else: [])]
-        }
+        {%{
+           url: nil,
+           missing: ["in_force_unknown" | if(:to in missing, do: ["candidate"], else: [])]
+         }, nil}
 
       in_force ->
         case Source.compare(in_force.source, promotion.candidate.source) do
-          {:ok, url} -> %{url: url, missing: []}
-          {:error, missing} -> %{url: nil, missing: Enum.map(missing, &missing/1)}
+          {:ok, url} ->
+            {%{url: url, missing: []}, changes(in_force.source, promotion.candidate)}
+
+          {:error, missing} ->
+            {%{url: nil, missing: Enum.map(missing, &missing/1)}, nil}
         end
     end
   end
+
+  # D-146: once the link above is made, the candidate's commit and the commits its build stated
+  # before it, down to the one production runs, each titled as the run stated it, newest first; nil
+  # when production's commit is not among them, or the candidate was made from no pipeline's
+  # build. Empty when the candidate runs production's commit.
+  defp changes(%{"commit" => running}, %Deployment{build: %Build{run_id: run_id} = build})
+       when is_integer(run_id) do
+    stated = build.stated || %{}
+
+    listed =
+      [%{commit: build.commit, title: stated["title"]}] ++
+        for %{"commit" => commit} = before <- stated["commits"] || [],
+            do: %{commit: commit, title: before["title"]}
+
+    case Enum.find_index(listed, &(&1.commit == running)) do
+      nil -> nil
+      index -> Enum.take(listed, index)
+    end
+  end
+
+  defp changes(_running, _candidate), do: nil
 
   # The deployment kept when it was asked for. While none is kept, the one running now, but only
   # while it waits and production has not moved since: once approved, that is its own deployment,
@@ -1454,7 +1483,8 @@ defmodule Ehos.Promotions do
               e.type == :ephemeral and e.application_id == ^application.id and
               is_nil(e.removed_at),
           order_by: [desc: d.inserted_at],
-          preload: [:manifest_version, environment: e]
+          # D-146: and the build each was made from, without its manifest.
+          preload: [:manifest_version, environment: e, build: :registered_by_person]
       )
 
     promotions =
@@ -1749,7 +1779,7 @@ defmodule Ehos.Promotions do
                  :environment,
                  :manifest_version,
                  :in_force_deployment,
-                 candidate: :environment
+                 candidate: [:environment, build: :registered_by_person]
                ]
            ) do
       {:ok, promotion}
