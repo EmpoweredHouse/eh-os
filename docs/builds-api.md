@@ -80,7 +80,7 @@ A field outside its form, or a key not named here, refuses the build, with a rea
 | 404 | `not_found`: no such application |
 | 409 | `already_registered`: this run attempt registered another image or bundle |
 | 413 | `too_large`: a part past its size |
-| 422 | `invalid`: a part missing or out of its place, or a body that is not `multipart/form-data`, with the message alone; or, with `reasons` (at most 50, each cut to 256 characters), a file not the one `bundle.json` names, `bundle.json`, the manifest, a graph document or a stated field refused; `invalid_image`: the image is not pinned by digest |
+| 422 | `invalid`: a part missing or out of its place, or a body that is not `multipart/form-data`, with the message alone; or, with `reasons` (at most 50, each cut to 256 characters, and then a line saying how many more there are), a file not the one `bundle.json` names, `bundle.json`, the manifest, a graph document or a stated field refused; `invalid_image`: the image is not pinned by digest |
 | 429 | `too_many_calls`: past 60 registrations of the application in a minute |
 
 Every registration whose parts were read, kept or refused, is `build.register` in the audit record,

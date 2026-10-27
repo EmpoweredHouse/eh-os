@@ -155,20 +155,6 @@ defmodule EhosWeb.Router do
     get "/", DiscoveryController, :show
   end
 
-  # D-146: registering a build admits a pipeline's credential from any ref its trust accepts, on
-  # this route alone of those D-110 does not list; reading builds is for people.
-  scope "/api/v1", EhosWeb do
-    pipe_through :deployment_identity_api
-
-    post "/applications/:name/builds", BuildController, :create
-  end
-
-  scope "/api/v1", EhosWeb do
-    pipe_through [:api, :platform_api]
-
-    get "/applications/:name/builds", BuildController, :index
-  end
-
   # D-91: EHOS's API is `ehos.api/v1`, at /api/v1. Its routes answered at /api before, and still do
   # through 0.5, for the clients built against them, workloads reading the people (D-81) among them;
   # 0.6 removes them (CHANGELOG.md, "Deprecated"). Only /api/v1 is listed by `GET /api/v1`.
@@ -192,6 +178,10 @@ defmodule EhosWeb.Router do
     scope prefix, EhosWeb do
       pipe_through :deployment_identity_api
 
+      # D-146: registering a build admits a pipeline's credential from any ref its trust
+      # accepts, on this route alone beyond those D-110 lists; reading builds is for people.
+      post "/applications/:name/builds", BuildController, :create
+
       post "/deployments", DeploymentController, :create
 
       # P-4 (#373): what a deployment would do, as the deploy page shows it before it is confirmed.
@@ -214,6 +204,8 @@ defmodule EhosWeb.Router do
 
     scope prefix, EhosWeb do
       pipe_through [:api, :platform_api]
+
+      get "/applications/:name/builds", BuildController, :index
 
       # D-123 (#791): an environment's landscape, for what the caller may see there.
       get "/environments/:name/landscape", LandscapeController, :show

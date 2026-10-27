@@ -309,7 +309,9 @@ defmodule EhosWeb.BuildControllerTest do
 
     test "refused for who calls is recorded at most 60 times a minute of one principal", _c do
       stranger = person_fixture()
-      for _n <- 1..60, do: Ehos.RateLimit.hit("build.register:#{stranger.id}", 60_000, 60)
+
+      for _n <- 1..60,
+          do: Ehos.RateLimit.hit("build.register_refused:principal:#{stranger.id}", 60_000, 60)
 
       conn = register(person_credential(stranger), parts())
       assert %{"error" => "forbidden"} = json_response(conn, 403)

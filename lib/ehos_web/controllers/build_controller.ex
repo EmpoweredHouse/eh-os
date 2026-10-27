@@ -19,14 +19,14 @@ defmodule EhosWeb.BuildController do
   | 404 | No such application |
   | 409 | `already_registered`: the run attempt registered another bundle or image |
   | 413 | A part larger than it may be (`EhosWeb.Plugs.DeploymentParts`) |
-  | 422 | `invalid`: a part is missing or out of its place, or refused, with `reasons`; `invalid_image`: the image is not pinned by digest |
+  | 422 | `invalid`: a part missing or out of its place, with the message alone; a part refused, with `reasons`; `invalid_image`: the image is not pinned by digest |
   | 429 | `too_many_calls`: more than 60 registrations of the application in a minute on this node |
 
   A refusal answers `{"error", "message"}`, `docs/refusals.md`'s code and its sentence. Every
   registration whose parts were read, kept or refused, is in the audit record as `build.register`,
   and so is a refusal of who may register, at most 60 a minute of one principal (D-145); a body
   refused for its form before its parts are read (413, and a 422 with no `reasons`) is not, as a
-  deployment's is not.
+  deployment's is not; neither is a 404 nor a 429.
   """
 
   use EhosWeb, :controller

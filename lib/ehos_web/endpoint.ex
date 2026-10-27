@@ -80,16 +80,17 @@ defmodule EhosWeb.Endpoint do
 
   # D-123, #785: a deployment's manifest with its graph documents, read once the caller is known
   # (EhosWeb.Plugs.DeploymentParts).
+  # D-146: a build's parts, read once the caller is admitted
+  # (EhosWeb.BuildController).
   @multipart_paths for(
                      prefix <- [["api", "v1"], ["api"]],
                      path <- [["deployments"], ["deployments", "preview"]],
                      do: prefix ++ path
                    ) ++
-                     [
-                       # D-146: a build's parts, read once the caller is admitted
-                       # (EhosWeb.BuildController).
-                       ["api", "v1", "applications", :any, "builds"]
-                     ]
+                     for(
+                       prefix <- [["api", "v1"], ["api"]],
+                       do: prefix ++ ["applications", :any, "builds"]
+                     )
 
   plug EhosWeb.Plugs.RawBody,
     paths: @raw_body_paths,

@@ -188,8 +188,7 @@ as before:
 On every one of them, an environment that is not an ephemeral one of its application is no
 environment to it: its name answers `not_found`, the same as a name that is no environment's, so
 it learns no other's. It may read them from its first run, before any exists. The deprecated `/api/…`
-paths of the same routes admit it too, until 0.6 removes them; registering a build has no such
-path.
+paths of the same routes admit it too, until 0.6 removes them.
 
 Every other route of `/api/v1` answers 403 `deployment_identity`, and the refusal is an `api.call`
 row naming the identity and the person it acts for, at most 60 a minute of one credential and 60

@@ -97,7 +97,7 @@ defmodule Ehos.Builds do
 
       # D-145: a caller looping on what it may not do is refused all the same, unrecorded past
       # its bound, so it cannot fill the record.
-      Audit.recordable?(["#{@action}:#{principal && principal.id}"]) ->
+      Audit.recordable?(["#{@action}_refused:principal:#{principal && principal.id}"]) ->
         refused(scope, application, :forbidden, %{})
 
       true ->
