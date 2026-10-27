@@ -33,8 +33,9 @@ and a manifest someone paired
 - **Removed once unused.** A build no deployment names goes 30 days after it was registered, or as
   its ref's 51st unused one, so one ref's pushes never remove another's; its graph documents go with
   it unless a deployment or another build keeps them. The governance plane decides it on each node,
-  each build's row locked and asked again, as an ephemeral environment's expiry is
-  ([ephemeral environments](ephemeral-environments.md)).
+  as an ephemeral environment's expiry is ([ephemeral environments](ephemeral-environments.md)):
+  a node takes a build no other node is removing and asks again whether it is due, and a document
+  is removed only under a lock that whatever keeps the application's documents shares.
 
 ## Where what runs falls short
 

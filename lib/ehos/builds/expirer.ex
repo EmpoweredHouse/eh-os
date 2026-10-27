@@ -1,12 +1,12 @@
 defmodule Ehos.Builds.Expirer do
   @moduledoc """
   Removes builds no deployment names once they are due (D-146): every `interval` milliseconds,
-  `Ehos.Builds.expire_due/2`, at most a hundred a pass, each its own decision, recorded as
-  `build.expire` and made by the governance plane itself.
+  `Ehos.Builds.expire_due/2`, a hundred at a time while a page is full, for at most a minute,
+  each its own decision, recorded as `build.expire` and made by the governance plane itself.
 
-  One runs on each governance node, and none is special: each decision locks its build's row and
-  asks again whether it is still due, so two nodes remove a build once. While no governance node
-  runs, nothing is removed.
+  One runs on each governance node, and none is special: a node takes a build only while no other
+  node is removing it, and asks again whether it is still due, so two nodes share the work and
+  remove a build once. While no governance node runs, nothing is removed.
 
   Configured with `config :ehos, Ehos.Builds.Expirer`: `enabled` (the governance plane starts it
   when true) and `interval`, as `Ehos.Environments.Expirer` is.
@@ -31,17 +31,29 @@ defmodule Ehos.Builds.Expirer do
     GenServer.start_link(__MODULE__, opts, name: name)
   end
 
-  @doc "One pass, as the expirer makes it every interval. Returns each build's result, by id."
+  @doc """
+  One pass, as the expirer makes it every interval: what is due, a page at a time for at most a
+  minute. Returns each build's result, by id; one that raised is logged, and the pass goes on.
+  """
   @spec pass() :: [{Ecto.UUID.t(), term()}]
   def pass do
-    results = Builds.expire_due()
+    Builds.expire_due(DateTime.utc_now(), expire: &expire/2)
+  end
 
-    # Another node removing it first, or a deployment naming it meanwhile, is no failure.
-    for {id, {:error, reason}} <- results, reason not in [:not_found, :not_due] do
-      Logger.warning("The build #{id} was not removed: #{inspect(reason)}")
+  # Another node removing it, or one removed already, is no failure, and is not logged.
+  defp expire(id, now) do
+    case Builds.expire(id, now) do
+      {:error, reason} = refused when reason not in [:taken, :not_found, :not_due] ->
+        Logger.warning("The build #{id} was not removed: #{inspect(reason)}")
+        refused
+
+      result ->
+        result
     end
-
-    results
+  rescue
+    error ->
+      Logger.error("The build #{id} was not removed: #{Exception.message(error)}")
+      {:error, :raised}
   end
 
   @impl true

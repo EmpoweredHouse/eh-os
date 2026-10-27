@@ -129,9 +129,9 @@ who registered it, and null for an agent.
 ## How long a build is kept
 
 A build no deployment names is removed 30 days after it was registered, or as the 51st unused build
-of its ref, the oldest of that ref first, so pushes to one ref, a pull request's, never remove
+of its ref in its repository, the oldest of that ref first, so pushes to one ref, a pull request's, never remove
 another ref's; a person's builds, which no token named a ref of, are counted as theirs. Its graph
 documents go with it unless a deployment or another build keeps them. The governance plane removes
-them itself, every ten minutes on each node, at most a hundred a pass, each recorded as
-`build.expire`. A build is never changed, so what was stated of it, a commit's author among it, is
+them itself, every ten minutes on each node, a hundred at a time for at most a minute, the nodes
+sharing the work, each removal recorded as `build.expire`. A build is never changed, so what was stated of it, a commit's author among it, is
 kept as long as the build is.

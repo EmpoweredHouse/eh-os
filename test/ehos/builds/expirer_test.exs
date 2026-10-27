@@ -7,6 +7,7 @@ defmodule Ehos.Builds.ExpirerTest do
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.GraphDocumentFixtures
 
   alias Ehos.Audit.Event
   alias Ehos.Builds
@@ -22,7 +23,7 @@ defmodule Ehos.Builds.ExpirerTest do
     bind_role(person, "ehos.administrator")
     name = "builds#{System.unique_integer([:positive])}"
     version = submit_manifest!(person, rename_manifest(manifest_fixture(), name))
-    %{application_id: version.application_id, person: person}
+    %{application_id: version.application_id, person: person, name: name}
   end
 
   defp build!(c, ref, registered_at, opts \\ []) do
@@ -142,6 +143,37 @@ defmodule Ehos.Builds.ExpirerTest do
     assert Builds.expire(young.id, @now) == {:error, :not_due}
     assert kept?(young)
     assert Builds.expire(Ecto.UUID.generate(), @now) == {:error, :not_found}
+  end
+
+  # The tests run as the tables' owner; the governance plane runs as the runtime role, which may
+  # lock no row of a build or a document, and delete no document's names but by their cascade.
+  test "removes a build and its documents as the runtime role", c do
+    old = build!(c, "refs/heads/main", ago(40))
+    alone = document!(c, "sha256:runtime")
+    link!(old, alone)
+
+    Repo.query!("SET LOCAL ROLE ehos_app")
+
+    assert [{_id, {:ok, 1}}] = Builds.expire_due(@now)
+    refute Repo.get(GraphDocument, alone.id)
+  end
+
+  test "keeps a build's documents as the runtime role, under the lock the expiry takes", c do
+    young = build!(c, "refs/heads/main", ago(1))
+    {:ok, set} = Ehos.Landscape.read(c.name, [domain_graph(c.name, [], [])])
+
+    Repo.query!("SET LOCAL ROLE ehos_app")
+    assert :ok = Ehos.Landscape.keep_for_build(young.id, c.application_id, set)
+  end
+
+  test "shares a pass's pages across nodes: a build another node is removing is left to it", c do
+    old = build!(c, "refs/heads/main", ago(40))
+
+    assert [{id, {:error, :taken}}] =
+             Builds.expire_due(@now, expire: fn _id, _now -> {:error, :taken} end)
+
+    assert id == old.id
+    assert kept?(old)
   end
 
   test "a pass removes what is due", c do

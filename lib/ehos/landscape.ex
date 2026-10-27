@@ -262,6 +262,11 @@ defmodule Ehos.Landscape do
 
   # Each document the application does not have yet, inserted; the id of each, by digest.
   defp stored(application_id, documents) do
+    # D-146: shared with whatever else keeps the application's documents, and exclusive to a
+    # build's expiry removing them: one waits for the other's transaction, so a document is never
+    # removed while it is being linked, and one removed first is not found and kept anew. A lock
+    # of the application's alone, since the runtime role may lock no row of a document.
+    :ok = documents_lock(application_id, :shared)
     # Only what the application does not have yet is sent, inside the decision's transaction: a
     # redeploy would otherwise send every document again for the conflict to discard (#774).
     had = ids(application_id, Enum.map(documents, & &1.digest))
@@ -321,15 +326,11 @@ defmodule Ehos.Landscape do
 
   defp ids(_application_id, []), do: %{}
 
-  # D-146: shared with what keeps them, so a build's expiry, which takes each document's row lock
-  # before it removes one nothing keeps, waits for a deployment or a build linking it, and one read
-  # after it is removed is not found, and kept again.
   defp ids(application_id, digests) do
     Repo.all(
       from g in GraphDocument,
         where: g.application_id == ^application_id and g.digest in ^digests,
-        select: {g.digest, g.id},
-        lock: "FOR KEY SHARE"
+        select: {g.digest, g.id}
     )
     |> Map.new()
   end
@@ -658,40 +659,51 @@ defmodule Ehos.Landscape do
     do: domains |> Enum.map(& &1["application"]) |> Enum.uniq()
 
   @doc """
-  Removes, of the documents `ids`, each that no deployment and no build keeps, with its names
-  (D-146): inside the transaction that removed a build, each document's row locked first, so a
-  deployment or a build linking it meanwhile either kept it or finds it gone and keeps it anew.
-  Returns how many were removed.
+  Removes, of the application `application_id`'s documents `ids`, each that no deployment and no
+  build keeps, and with it its names (D-146): inside the transaction that removed a build, under
+  the application's documents' lock, so a deployment or a build linking one meanwhile either kept
+  it or finds it gone and keeps it anew. Returns how many were removed.
   """
-  @spec remove_unkept([Ecto.UUID.t()]) :: non_neg_integer()
-  def remove_unkept([]), do: 0
+  @spec remove_unkept(Ecto.UUID.t(), [Ecto.UUID.t()]) :: non_neg_integer()
+  def remove_unkept(_application_id, []), do: 0
 
-  def remove_unkept(ids) do
-    locked =
-      Repo.all(
-        from g in GraphDocument,
-          where: g.id in ^ids,
-          order_by: g.id,
-          select: g.id,
-          lock: "FOR UPDATE"
-      )
+  def remove_unkept(application_id, ids) do
+    # Every transaction keeping the application's documents has ended, or waits for this one: the
+    # statement below, read after the lock, sees each link it made.
+    :ok = documents_lock(application_id, :exclusive)
 
-    unkept =
-      Enum.reject(locked, fn id ->
-        Enum.any?([@domains, @parts, "build_graph_documents"], fn table ->
-          Repo.exists?(
-            from l in table, where: l.graph_document_id == type(^id, :binary_id), select: 1
-          )
-        end)
-      end)
-
-    {_names, _} =
+    {removed, _} =
       Repo.delete_all(
-        from n in "graph_document_names",
-          where: n.graph_document_id in type(^unkept, {:array, :binary_id})
+        from g in GraphDocument,
+          as: :g,
+          where: g.id in ^ids and g.application_id == ^application_id,
+          where:
+            not exists(
+              from l in @domains, where: l.graph_document_id == parent_as(:g).id, select: 1
+            ) and
+              not exists(
+                from l in @parts, where: l.graph_document_id == parent_as(:g).id, select: 1
+              ) and
+              not exists(
+                from l in "build_graph_documents",
+                  where: l.graph_document_id == parent_as(:g).id,
+                  select: 1
+              )
       )
 
-    {removed, _} = Repo.delete_all(from g in GraphDocument, where: g.id in ^unkept)
     removed
+  end
+
+  # A transaction's advisory lock on the application's documents, released when it ends.
+  defp documents_lock(application_id, mode) do
+    function =
+      if mode == :shared, do: "pg_advisory_xact_lock_shared", else: "pg_advisory_xact_lock"
+
+    _ =
+      Repo.query!("SELECT #{function}(hashtextextended($1, 0))", [
+        "graph_documents:" <> application_id
+      ])
+
+    :ok
   end
 end
