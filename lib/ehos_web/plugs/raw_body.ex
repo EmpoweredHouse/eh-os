@@ -20,6 +20,9 @@ defmodule EhosWeb.Plugs.RawBody do
   given before that plug read it to its end closes the connection.
 
       plug EhosWeb.Plugs.RawBody, paths: […], length: 1_048_576, multipart: [["api", "v1", "deployments"]]
+
+  A segment of a `multipart` path may be `:any`, which takes any one segment there, as a route's
+  parameter does: a build's body at `/api/v1/applications/:name/builds` (D-146).
   """
 
   @behaviour Plug
@@ -37,13 +40,21 @@ defmodule EhosWeb.Plugs.RawBody do
   @impl true
   def call(%Plug.Conn{method: "POST", path_info: path} = conn, %{paths: paths} = opts) do
     cond do
-      path in opts.multipart and multipart?(conn) -> set_aside(conn)
+      multipart_path?(path, opts.multipart) and multipart?(conn) -> set_aside(conn)
       path in paths -> read(conn, opts.length)
       true -> conn
     end
   end
 
   def call(conn, _opts), do: conn
+
+  # A path of `multipart` may name a segment `:any`, as a route's parameter: a build's application.
+  defp multipart_path?(path, multipart), do: Enum.any?(multipart, &same_path?(&1, path))
+
+  defp same_path?([], []), do: true
+  defp same_path?([:any | rest], [_segment | path]), do: same_path?(rest, path)
+  defp same_path?([segment | rest], [segment | path]), do: same_path?(rest, path)
+  defp same_path?(_multipart, _path), do: false
 
   defp multipart?(conn) do
     case Plug.Conn.get_req_header(conn, "content-type") do

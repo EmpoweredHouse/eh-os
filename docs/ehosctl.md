@@ -19,6 +19,8 @@ words, starting with "None:".
 | --- | --- | --- |
 | GET | /api/v1 | `ehosctl versions`, and any command when this installation lacks its route |
 | GET | /api/v1/applications/:name/versions | `ehosctl apps show`; `ehosctl apps review` and `apps activate` to find a version given by a short digest |
+| POST | /api/v1/applications/:name/builds | EmpoweredHouse/ehos-tools#498, `ehosctl builds register`, which the template's CI calls |
+| GET | /api/v1/applications/:name/builds | EmpoweredHouse/ehos-tools#498, `ehosctl builds list` |
 | GET | /api/v1/applications/:name/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promotions` |
 | POST | /api/v1/applications/:name/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promote`, with a reason for breaking readers on purpose (D-132) |
 | GET | /api/v1/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promotions --waiting` |
@@ -125,6 +127,8 @@ when an action has no row, a row names no action, or a route named here is not t
 | audit.read | `GET /api/v1/audit` |
 | credential.exchange | None: an application's workload exchanges a signed-in person's credential at `POST /oauth/token` to grant a role through the application, which `ehosctl` does not do ([D-112](adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md), #736); `ehosctl role-bindings list` shows the bindings granted, as #798 decided |
 | credential.issue | `POST /oauth/token`: a terminal's credential for an application is a renewal of its sign-in ([D-89](adr/0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)); its refusal is recorded otherwise than the console's, EmpoweredHouse/eh-os#376 |
+| build.read | `GET /api/v1/applications/:name/builds`, recorded only when refused |
+| build.register | `POST /api/v1/applications/:name/builds` ([D-146](adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)) |
 | deployment.deploy | `POST /api/v1/deployments` |
 | deployment.preview | `POST /api/v1/deployments/preview` |
 | deployment.read | `GET /api/v1/applications/:name/environments/:environment/deployments`, and `GET /api/v1/environments/:name/landscape` and the console's `/environments/:name/landscape` for a caller who may see no application there (#791, #799); the console's application page never refuses a read of deployments, since it offers only the environments where the person may read them (`Deployments.visible_environments/2`) |

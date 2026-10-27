@@ -236,6 +236,29 @@ defmodule Ehos.Landscape do
   def keep(%Deployment{}, %{documents: []}), do: :ok
 
   def keep(%Deployment{id: id, application_id: application_id}, %{documents: documents}) do
+    kept = stored(application_id, documents)
+    {domains, parts} = Enum.split_with(documents, &(&1.kind == "domain"))
+
+    :ok = link(@domains, :deployment_id, id, Enum.map(domains, &kept[&1.digest]))
+    link(@parts, :deployment_id, id, Enum.map(parts, &kept[&1.digest]))
+  end
+
+  @doc """
+  Keeps `set`'s documents with the build `build_id` of the application `application_id` (D-146),
+  inside the transaction that registers it, as `keep/2` keeps a deployment's: each document once
+  per application, and the build naming each.
+  """
+  @spec keep_for_build(Ecto.UUID.t(), Ecto.UUID.t(), set()) :: :ok
+  def keep_for_build(_build_id, _application_id, %{documents: []}), do: :ok
+
+  def keep_for_build(build_id, application_id, %{documents: documents}) do
+    kept = stored(application_id, documents)
+
+    link("build_graph_documents", :build_id, build_id, Enum.map(documents, &kept[&1.digest]))
+  end
+
+  # Each document the application does not have yet, inserted; the id of each, by digest.
+  defp stored(application_id, documents) do
     # Only what the application does not have yet is sent, inside the decision's transaction: a
     # redeploy would otherwise send every document again for the conflict to discard (#774).
     had = ids(application_id, Enum.map(documents, & &1.digest))
@@ -273,11 +296,7 @@ defmodule Ehos.Landscape do
         do: Map.new(rows, &{&1.digest, &1.id}),
         else: ids(application_id, Enum.map(rows, & &1.digest))
 
-    kept = Map.merge(had, added)
-    {domains, parts} = Enum.split_with(documents, &(&1.kind == "domain"))
-
-    :ok = link(@domains, id, Enum.map(domains, &kept[&1.digest]))
-    link(@parts, id, Enum.map(parts, &kept[&1.digest]))
+    Map.merge(had, added)
   end
 
   defp name(rows, inserted) do
@@ -332,17 +351,14 @@ defmodule Ehos.Landscape do
     :ok
   end
 
-  defp link(_table, _deployment_id, []), do: :ok
+  defp link(_table, _column, _owner_id, []), do: :ok
 
-  defp link(table, deployment_id, ids) do
+  defp link(table, column, owner_id, ids) do
     {_count, _} =
       Repo.insert_all(
         table,
         for id <- ids do
-          %{
-            deployment_id: Ecto.UUID.dump!(deployment_id),
-            graph_document_id: Ecto.UUID.dump!(id)
-          }
+          %{column => Ecto.UUID.dump!(owner_id), :graph_document_id => Ecto.UUID.dump!(id)}
         end
       )
 

@@ -37,6 +37,14 @@ defmodule Ehos.Bundle do
   @spec versions() :: [String.t()]
   def versions, do: @versions |> Map.keys() |> Enum.sort()
 
+  @documents Map.new(@versions, fn {version, file} ->
+               {version, @dir |> Path.join(file) |> File.read!()}
+             end)
+
+  @doc "The JSON Schema of a version as its bytes, as `priv/schemas/` holds them, to serve."
+  @spec schema_document(String.t()) :: {:ok, binary()} | :error
+  def schema_document(version), do: Map.fetch(@documents, version)
+
   @doc "The JSON Schema of a version, as `priv/schemas/` holds it."
   @spec schema(String.t()) :: {:ok, map()} | :error
   def schema(version), do: Map.fetch(@schemas, version)

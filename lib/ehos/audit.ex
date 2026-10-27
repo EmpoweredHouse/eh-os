@@ -75,6 +75,9 @@ defmodule Ehos.Audit do
     "deployment.read" =>
       "Read an application's deployments in an environment (recorded only when refused)",
     "deployment.preview" => "Preview what deploying a manifest to an environment would change",
+    "build.register" =>
+      "Register a build of an application: its image, bundle and the commit it came from (D-146)",
+    "build.read" => "Read an application's builds (recorded only when refused)",
     "deployment.deploy" => "Deploy an application's image, with its manifest, to an environment",
     "promotion.request" => "Ask to promote a candidate to a production environment (D-105)",
     "promotion.approve" => "Approve a promotion, which decides the production deployment (D-105)",

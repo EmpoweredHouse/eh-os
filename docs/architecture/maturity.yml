@@ -276,6 +276,12 @@ concepts:
     records: [D-110, D-114, D-121]
     stages: [8]
     pulls: [533, 539, 541, 546, 548, 556]
+  builds:
+    area: operation
+    title: Builds, registered before they are deployed
+    badge: building
+    records: [D-146]
+    plans: [builds-as-records.md]
   deployment-lifecycle:
     area: operation
     title: A deployment and its lifecycle

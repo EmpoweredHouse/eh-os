@@ -1,0 +1,46 @@
+# Builds, registered before they are deployed
+
+<!-- generated: concept builds -->
+
+**Maturity:** [Building](../../plans/builds-as-records.md) ([what it means](../glossary.md#how-real-a-part-is))
+
+**Records:** [D-146](../../adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)
+
+<!-- /generated -->
+
+The target is that every version an application's pipeline builds is known to EHOS by the commit it
+came from before anyone deploys it, and that a deployment is one commit's files rather than an image
+and a manifest someone paired
+([D-146](../../adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)):
+
+- **A build is a record of its own**, of one application. It holds the image by its digest; the
+  bundle `mix eh_os_contract.bundle` wrote beside it ([bundle.md](../../bundle.md)): the manifest's
+  bytes, the graph documents, kept once per application as a deployment's are, and `bundle.json`'s
+  digest; who registered it and when.
+- **Who vouches for each name stays apart.** A pipeline's build takes the repository, ref, commit,
+  workflow, run and attempt from the exchange that issued its credential, as GitHub signed them
+  ([a deployment's own identity](deployment-identity.md)), never from the request. A commit's
+  title, author and time, a pull request's number and title, and the commits before it are what the
+  run read from its checkout: kept as stated, their form checked, never their truth, so none of
+  them can read as another value or as a label. A person may register a build too, every name of it
+  stated by them.
+- **Registered by the pipeline, one per run attempt.** `POST /api/v1/applications/:name/builds`
+  is the one route a pipeline's credential reaches beyond its application's ephemeral environments;
+  registering reaches no environment. The same run attempt registering again gets the build it
+  registered, and a different bundle from it is refused. At most 60 registrations a minute are
+  taken per application on each node ([builds-api.md](../../builds-api.md)).
+- **Read by whoever reads the application's promotions**, newest first, by ref.
+
+## Where what runs falls short
+
+This is being built in [builds as records](../../plans/builds-as-records.md):
+
+- **No deployment names a build yet.** Deploying one by its id, a commit or `latest` of a ref is
+  step 4; until then, a candidate is deployed from files as before
+  ([a deployment and its lifecycle](deployment-lifecycle.md)).
+- **Builds are kept until the expirer lands**: removing one no deployment names, after 30 days or
+  as its ref's 51st, comes later in step 3.
+- **The console shows no build yet** (step 5), and `ehosctl` registers none
+  ([EmpoweredHouse/ehos-tools#498](https://github.com/EmpoweredHouse/ehos-tools/issues/498)).
+- **The binding between the image and the commit is the run's word**, as D-146 says: a workflow on
+  an accepted ref can register any digest. A build provenance attestation would close it.

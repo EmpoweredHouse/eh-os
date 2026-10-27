@@ -1,0 +1,375 @@
+defmodule EhosWeb.BuildControllerTest do
+  # D-146 (#1032): a pipeline registers each build it publishes, with the bundle one command wrote
+  # and the commit GitHub's token names; a person may register one too, stated by them. One build
+  # is kept per run attempt, and registrations of an application are bounded a minute.
+  use EhosWeb.ConnCase, async: true, group: :ledger_application
+
+  import Ecto.Query
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.GitHubTokenFixtures
+  import Ehos.GraphDocumentFixtures
+  import Mox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Audit.Event
+  alias Ehos.Builds.Build
+  alias Ehos.DeploymentIdentities
+  alias Ehos.DeploymentIdentities.GitHubAccount
+  alias Ehos.Deployments.ClusterMock
+  alias Ehos.Landscape.GraphDocument
+  alias Ehos.Repo
+  alias Ehos.SignIn
+
+  @moduletag evidence: "D-146"
+  @moduletag :capture_log
+
+  @v2 "test/support/fixtures/manifests/ledger.v2.json"
+  @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+  @other "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("b", 64)
+  @boundary "ehos-build-boundary"
+  @main %{"ref" => "refs/heads/main", "event_name" => "push"}
+
+  setup :verify_on_exit!
+
+  setup do
+    stub(ClusterMock, :apply_application, fn _name -> :ok end)
+
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    admin = Scope.for_person(administrator)
+    {:ok, version, :created} = Applications.submit_manifest(admin, File.read!(@v2))
+    application = Repo.get!(Ehos.Applications.Application, version.application_id)
+
+    repository_id = System.unique_integer([:positive])
+    actor_id = System.unique_integer([:positive])
+
+    {:ok, _trust} =
+      DeploymentIdentities.trust(admin, application.name, %{
+        "repository" => "EmpoweredHouse/ledger",
+        "repository_owner_id" => 101,
+        "repository_id" => repository_id,
+        "refs" => ["refs/pull/*/merge", "refs/heads/main"]
+      })
+
+    grace = person_fixture()
+    bind_role(grace, "ehos.application_administrator", {:application, application.id})
+    now = DateTime.utc_now(:second)
+
+    Repo.insert!(%GitHubAccount{
+      person_id: grace.id,
+      github_id: actor_id,
+      login: "grace",
+      claimed_at: now,
+      confirmed_at: now,
+      confirmed_by_id: administrator.id
+    })
+
+    %{
+      application: application,
+      administrator: administrator,
+      grace: grace,
+      repository_id: repository_id,
+      actor_id: actor_id
+    }
+  end
+
+  # A pipeline's credential, exchanged for GitHub's token of a run with `changes`.
+  defp credential(c, changes \\ @main) do
+    claims =
+      claims(
+        Map.merge(
+          %{
+            "repository_id" => to_string(c.repository_id),
+            "actor_id" => to_string(c.actor_id),
+            "sha" => String.duplicate("c", 40),
+            "run_id" => "51001"
+          },
+          changes
+        )
+      )
+
+    {:ok, %{"access_token" => credential}} =
+      SignIn.token(%{
+        "grant_type" => "urn:ietf:params:oauth:grant-type:token-exchange",
+        "client_id" => "github-actions",
+        "subject_token" => token(claims),
+        "subject_token_type" => "urn:ietf:params:oauth:token-type:id_token",
+        "audience" => "ehos"
+      })
+
+    credential
+  end
+
+  defp person_credential(person) do
+    {:ok, %{token: token}} = ehos_credential(person)
+    token
+  end
+
+  defp sha256(bytes), do: :sha256 |> :crypto.hash(bytes) |> Base.encode16(case: :lower)
+
+  defp file(path, bytes),
+    do: %{"path" => path, "bytes" => byte_size(bytes), "sha256" => sha256(bytes)}
+
+  # The parts of a registration: the build's own, the bundle's index, the manifest, each document.
+  defp parts(opts \\ []) do
+    manifest = Keyword.get(opts, :manifest, File.read!(@v2))
+    graph = Keyword.get(opts, :graph, [ledger_graph()])
+
+    index =
+      Keyword.get_lazy(opts, :index, fn ->
+        Jason.encode!(%{
+          "schema" => "ehos.bundle/v1",
+          "manifest" => file("ehos.manifest.json", manifest),
+          "graph" =>
+            graph
+            |> Enum.with_index()
+            |> Enum.map(fn {bytes, n} -> file("graph/d#{n}.json", bytes) end)
+        })
+      end)
+
+    build =
+      Jason.encode!(%{
+        "image" => Keyword.get(opts, :image, @image),
+        "stated" => Keyword.get(opts, :stated, %{"title" => "Lend a book for longer"})
+      })
+
+    [{"build", build}, {"bundle", index}, {"manifest", manifest}] ++
+      Enum.map(graph, &{"graph", &1})
+  end
+
+  defp multipart(parts) do
+    Enum.map_join(parts, fn {name, bytes} ->
+      "--#{@boundary}\r\ncontent-disposition: form-data; name=\"#{name}\"\r\n\r\n#{bytes}\r\n"
+    end) <> "--#{@boundary}--\r\n"
+  end
+
+  defp register(credential, parts, name \\ "ledger") do
+    build_conn()
+    |> put_req_header("authorization", "Bearer #{credential}")
+    |> put_req_header("content-type", "multipart/form-data; boundary=#{@boundary}")
+    |> post("/api/v1/applications/#{name}/builds", multipart(parts))
+  end
+
+  defp events(outcome),
+    do: Repo.all(from e in Event, where: e.action == "build.register" and e.outcome == ^outcome)
+
+  describe "a pipeline" do
+    test "registers a build named by its exchange's run, never by what it sends", c do
+      conn = register(credential(c), parts())
+
+      assert %{"build" => build} = json_response(conn, 201)
+
+      assert build["source"] == %{
+               "kind" => "github_run",
+               "repository_id" => c.repository_id,
+               "repository" => "EmpoweredHouse/ledger",
+               "ref" => "refs/heads/main",
+               "commit" => String.duplicate("c", 40),
+               "event" => "push",
+               "workflow" =>
+                 "EmpoweredHouse/ledger/.github/workflows/preview.yml@refs/pull/7/merge",
+               "run_id" => 51_001,
+               "run_attempt" => 1
+             }
+
+      assert build["stated"] == %{"title" => "Lend a book for longer"}
+      assert build["image_digest"] == "sha256:" <> String.duplicate("a", 64)
+      assert build["bundle_digest"] =~ ~r/\A[0-9a-f]{64}\z/
+
+      kept = Repo.get!(Build, build["id"])
+      assert kept.manifest == File.read!(@v2)
+      assert kept.registered_by_id == c.grace.id
+
+      assert [%GraphDocument{domain: "ledger"}] =
+               Repo.all(
+                 from g in GraphDocument,
+                   join: l in "build_graph_documents",
+                   on: l.graph_document_id == g.id,
+                   where: l.build_id == type(^kept.id, :binary_id)
+               )
+
+      assert [%Event{details: %{"build_id" => id, "run_id" => 51_001}}] = events(:allowed)
+      assert id == kept.id
+    end
+
+    test "states no commit or ref of its own: GitHub's token names them", c do
+      conn = register(credential(c), parts(stated: %{"commit" => String.duplicate("d", 40)}))
+
+      assert %{"error" => "invalid", "reasons" => [reason]} = json_response(conn, 422)
+      assert reason =~ "stated.commit: is GitHub's token's for a pipeline"
+      assert [_refused] = events(:refused)
+      refute Repo.exists?(Build)
+    end
+
+    test "registering the same run attempt again gets the build kept, and another bundle is refused",
+         c do
+      credential = credential(c)
+      %{"build" => %{"id" => id}} = credential |> register(parts()) |> json_response(201)
+
+      assert %{"build" => %{"id" => ^id}} = credential |> register(parts()) |> json_response(200)
+
+      assert %{"error" => "already_registered"} =
+               credential |> register(parts(image: @other)) |> json_response(409)
+
+      assert Repo.aggregate(Build, :count) == 1
+    end
+
+    test "two registrations of one run attempt at once keep one build", c do
+      credential = credential(c)
+
+      statuses =
+        [parts(), parts()]
+        |> Enum.map(fn parts -> Task.async(fn -> register(credential, parts).status end) end)
+        |> Enum.map(&Task.await(&1, 10_000))
+
+      assert Enum.sort(statuses) == [200, 201]
+      assert Repo.aggregate(Build, :count) == 1
+    end
+
+    test "one bundle from two runs is two builds", c do
+      assert c |> credential() |> register(parts()) |> json_response(201)
+
+      assert c
+             |> credential(Map.put(@main, "run_id", "51002"))
+             |> register(parts())
+             |> json_response(201)
+
+      assert Repo.aggregate(Build, :count) == 2
+    end
+
+    test "of a pull request registers a build of its merge commit", c do
+      pull_request = %{"ref" => "refs/pull/7/merge", "event_name" => "pull_request"}
+
+      assert %{"build" => %{"ref" => "refs/pull/7/merge"}} =
+               c |> credential(pull_request) |> register(parts()) |> json_response(201)
+    end
+
+    test "may not read builds, which only people do", c do
+      conn =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{credential(c)}")
+        |> get("/api/v1/applications/ledger/builds")
+
+      # The credential is refused on every route D-110 and D-146 do not list.
+      assert conn.status == 403
+    end
+  end
+
+  describe "a registration" do
+    test "is refused when a file is not the one bundle.json names", c do
+      graph = [ledger_graph()]
+      index = parts(graph: graph) |> List.keyfind("bundle", 0) |> elem(1)
+      changed = String.replace(File.read!(@v2), "ledger", "ledger", global: false) <> " "
+
+      conn = register(credential(c), parts(manifest: changed, index: index))
+
+      assert %{"reasons" => ["manifest: is not the one bundle.json names" <> _]} =
+               json_response(conn, 422)
+    end
+
+    test "is refused for another application's manifest", c do
+      office = File.read!("test/support/fixtures/manifests/office.json")
+      conn = register(credential(c), parts(manifest: office, graph: []))
+      assert %{"error" => "invalid", "reasons" => [reason | _]} = json_response(conn, 422)
+      assert reason =~ "manifest:"
+    end
+
+    test "is refused for an image not pinned by digest", c do
+      conn = register(credential(c), parts(image: "ghcr.io/empoweredhouse/ledger:latest"))
+      assert %{"error" => "invalid_image"} = json_response(conn, 422)
+    end
+
+    test "is refused for a bundle.json outside its schema", c do
+      conn = register(credential(c), parts(index: ~s({"schema": "ehos.bundle/v1"})))
+      assert %{"reasons" => reasons} = json_response(conn, 422)
+      assert Enum.any?(reasons, &String.starts_with?(&1, "bundle.json"))
+    end
+
+    test "is refused, and recorded, to someone who may not deploy the application", _c do
+      stranger = person_fixture()
+      conn = register(person_credential(stranger), parts())
+      assert %{"error" => "forbidden"} = json_response(conn, 403)
+      assert [_refused] = events(:refused)
+    end
+
+    test "of an application that does not exist is not found", c do
+      assert %{"error" => "not_found"} =
+               c |> credential() |> register(parts(), "none") |> json_response(404)
+    end
+
+    test "past 60 a minute of the application is refused, counted and not recorded", c do
+      for _n <- 1..60, do: Ehos.RateLimit.hit("build.register:#{c.application.id}", 60_000, 60)
+
+      conn = register(credential(c), parts())
+      assert %{"error" => "too_many_calls"} = json_response(conn, 429)
+      assert [seconds] = get_resp_header(conn, "retry-after")
+      assert String.to_integer(seconds) in 1..60
+      assert events(:refused) == []
+      refute Repo.exists?(Build)
+    end
+  end
+
+  describe "a person" do
+    test "registers a build with no token's fields, as stated by them", c do
+      stated = %{"commit" => String.duplicate("e", 40), "ref" => "refs/heads/main"}
+      conn = register(person_credential(c.grace), parts(stated: stated))
+
+      assert %{
+               "build" =>
+                 %{"source" => nil, "stated" => ^stated, "ref" => "refs/heads/main"} = build
+             } =
+               json_response(conn, 201)
+
+      assert build["registered_by"] == c.grace.email
+      assert %Build{run_id: nil, repository_id: nil} = Repo.get!(Build, build["id"])
+    end
+
+    test "reads an application's builds, newest first and by ref", c do
+      c |> credential() |> register(parts()) |> json_response(201)
+
+      c
+      |> credential(%{
+        "ref" => "refs/pull/7/merge",
+        "event_name" => "pull_request",
+        "run_id" => "51003"
+      })
+      |> register(parts())
+      |> json_response(201)
+
+      read = fn query ->
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{person_credential(c.grace)}")
+        |> get("/api/v1/applications/ledger/builds" <> query)
+        |> json_response(200)
+      end
+
+      assert %{"builds" => [%{"ref" => "refs/pull/7/merge"}, %{"ref" => "refs/heads/main"}]} =
+               read.("")
+
+      assert %{"builds" => [%{"ref" => "refs/heads/main"}]} = read.("?ref=refs/heads/main")
+      assert %{"builds" => [_one]} = read.("?limit=1")
+    end
+
+    test "with nothing in the application reads none, and the refusal is recorded", _c do
+      conn =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{person_credential(person_fixture())}")
+        |> get("/api/v1/applications/ledger/builds")
+
+      assert %{"error" => "forbidden"} = json_response(conn, 403)
+
+      assert Repo.exists?(
+               from e in Event, where: e.action == "build.read" and e.outcome == :refused
+             )
+    end
+  end
+
+  test "the bundle's schema is served as priv/schemas holds it", _c do
+    conn = get(build_conn(), "/schemas/ehos.bundle/v1.json")
+    assert conn.resp_body == File.read!("priv/schemas/ehos.bundle/v1.json")
+    assert get_resp_header(conn, "content-type") == ["application/schema+json; charset=utf-8"]
+    assert get(build_conn(), "/schemas/ehos.bundle/v9.json").status == 404
+  end
+end
