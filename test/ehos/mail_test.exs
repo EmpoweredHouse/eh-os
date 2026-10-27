@@ -920,6 +920,50 @@ defmodule Ehos.MailTest do
                Mail.send_mail(c.scope, message(tl(c.to)), idempotency_key: "k-1")
     end
 
+    test "a call that raises before it sends gives its key back", c do
+      mail = Elixir.Application.fetch_env!(:ehos, :mail)
+      Elixir.Application.put_env(:ehos, :mail, Keyword.put(mail, :from, nil))
+      on_exit(fn -> Elixir.Application.put_env(:ehos, :mail, mail) end)
+
+      assert_raise FunctionClauseError, fn ->
+        Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-1")
+      end
+
+      refute key_row(c, "k-1")
+      assert_no_email_sent()
+
+      Elixir.Application.put_env(:ehos, :mail, mail)
+
+      assert {:ok, [%{sent: true}, _]} =
+               Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-1")
+    end
+
+    test "are pruned in batches by when they began", c do
+      old = DateTime.add(DateTime.utc_now(), -25 * 60 * 60)
+
+      rows =
+        for i <- 1..5 do
+          %{
+            workload_id: c.workload.id,
+            key: "old-#{i}",
+            digest: "d",
+            began_at: DateTime.add(old, -i * 86_400)
+          }
+        end
+
+      {5, _} = Repo.insert_all(IdempotencyKey, rows)
+      {:claimed, _} = IdempotencyKeys.claim(c.workload.id, "new", "d")
+
+      assert Ehos.SignIn.Prune.delete_before(
+               IdempotencyKey,
+               :began_at,
+               DateTime.add(DateTime.utc_now(), -24 * 60 * 60),
+               batch: 2
+             ) == 5
+
+      assert [%IdempotencyKey{key: "new"}] = Repo.all(IdempotencyKey)
+    end
+
     test "calls at once with one key send each recipient one message", c do
       results =
         1..8

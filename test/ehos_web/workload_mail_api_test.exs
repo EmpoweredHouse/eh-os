@@ -154,10 +154,8 @@ defmodule EhosWeb.WorkloadMailAPITest do
   end
 
   defp send_mail(token, body, headers \\ []) do
-    headers
-    |> Enum.reduce(build_conn(), fn {name, value}, conn ->
-      %{conn | req_headers: conn.req_headers ++ [{name, value}]}
-    end)
+    build_conn()
+    |> prepend_req_headers(headers)
     |> put_req_header("authorization", "Bearer #{token}")
     |> put_req_header("content-type", "application/json")
     |> post(~p"/api/v1/mail", Jason.encode!(body))

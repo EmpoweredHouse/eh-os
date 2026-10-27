@@ -146,18 +146,29 @@ defmodule Ehos.Mail do
          {:ok, claim} <- claimed(workload, key, params, message, recipients),
          :ok <- released(counted(workload, length(recipients)), claim) do
       # Each message is tried apart, and one that fails or raises is said not sent, so what was
-      # sent is always answered and recorded.
-      results = deliver(workload, message, recipients, reply_to)
+      # sent is always answered and recorded. What raises before any is tried, reading the
+      # application, gives the key back, since nothing was sent.
+      results =
+        try do
+          deliver(workload, message, recipients, reply_to)
+        rescue
+          exception ->
+            _ = released(:raised, claim)
+            reraise exception, __STACKTRACE__
+        end
 
       details =
         reach.level
         |> recorded(recipients, results)
         |> Map.merge(attachments_recorded(message.attachments))
 
-      # What was sent is recorded before the key keeps it: a key left unfinished is answered
-      # abandoned, while a record lost would hide messages sent.
-      _event = Audit.allowed!(scope, "mail.send", Keyword.put(entry, :details, details))
-      :ok = finished(claim, results)
+      # What was sent is recorded, then kept with the key, even when the record raises: the
+      # results are known, and a repeat is answered them rather than abandoned.
+      try do
+        _event = Audit.allowed!(scope, "mail.send", Keyword.put(entry, :details, details))
+      after
+        :ok = finished(claim, results)
+      end
 
       {:ok, results}
     else
@@ -203,7 +214,7 @@ defmodule Ehos.Mail do
   # with it came to. The digest is of the message as read, in RFC 8785's form as D-38's of a
   # manifest, so the same JSON in another order is the same message, and what EHOS does not read
   # is no part of it. Each attachment counts by its own SHA-256: encoding 13 MB of base64 took
-  # four seconds, a repeat's as well.
+  # four seconds, a repeat's as well; text and HTML, up to 512 KB, a tenth of one.
   defp claimed(_workload, nil, _params, _message, _recipients), do: {:ok, nil}
 
   defp claimed(%Workload{id: id}, key, params, message, recipients) do
@@ -240,8 +251,8 @@ defmodule Ehos.Mail do
       "to" => Enum.map(message.to, pair),
       "reply_to" => message.reply_to && pair.(message.reply_to),
       "subject" => message.subject,
-      "text" => message.text,
-      "html" => message.html,
+      "text" => sha256(message.text),
+      "html" => message.html && sha256(message.html),
       "verify_html" => params["verify_html"] == true,
       "in_reply_to" => message.in_reply_to,
       "references" => message.references,
@@ -250,13 +261,15 @@ defmodule Ehos.Mail do
           %{
             "filename" => file.filename,
             "content_type" => file.content_type,
-            "sha256" => Base.encode16(:crypto.hash(:sha256, file.data), case: :lower),
+            "sha256" => sha256(file.data),
             "inline" => file.inline,
             "content_id" => file.cid
           }
         end)
     }
   end
+
+  defp sha256(data), do: Base.encode16(:crypto.hash(:sha256, data), case: :lower)
 
   defp released(:ok, _claim), do: :ok
   defp released(refused, nil), do: refused
@@ -266,8 +279,9 @@ defmodule Ehos.Mail do
     refused
   end
 
-  # What each recipient came to is kept without the recipient, which a repeat, whose body the
-  # digest shows is the same, gives again.
+  # What each recipient came to is kept without the recipient, which a repeat, whose message the
+  # digest shows is the same, gives again; the relay's answer is kept as it wrote it, an address
+  # it names included, for the key's day.
   defp finished(nil, _results), do: :ok
 
   defp finished(claim, results),

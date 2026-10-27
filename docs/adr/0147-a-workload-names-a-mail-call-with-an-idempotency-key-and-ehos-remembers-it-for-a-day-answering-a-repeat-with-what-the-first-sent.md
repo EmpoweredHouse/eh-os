@@ -93,8 +93,10 @@ application's developer knows it.
    `mail.send` refused, with its reason, up to
    [D-145](0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md)'s
    bound. The key's row is not the audit record: it keeps no subject, body or recipient, only the
-   body's digest and the results, which name no recipient. A repeat takes them from its own body,
-   which the digest shows is the same.
+   message's digest and the results without their recipients. A repeat takes the recipients from
+   its own message, which the digest shows is the same. The relay's answer in each result is kept
+   as the relay wrote it, and may name the recipient's address
+   ([D-36](0036-mail-over-verified-smtp.md)).
 8. **The client.** `EhOsContract.Auth.Mail.deliver/1` takes an `idempotency_key:` option, a string
    it checks before asking EHOS, and sends it as the header. Its documentation says to try again
    after `:outcome_unknown` with the same key, and after `:unavailable` with either.
@@ -116,9 +118,10 @@ application's developer knows it.
   normal path. Recording each message as it is sent would close it, at a write per message.
 - Bad, because every call with a key costs two writes and one more row for a day. At D-140's 1000
   messages a day per workload, that is at most 1000 rows per workload.
-- Neutral: a repeat after an agreement is withdrawn is refused `not_agreed`, as a new call is, not
-  answered with what the first sent. The application already knows that from the first answer, if
-  it got it, and sends nothing either way.
+- Neutral: a repeat after an agreement is withdrawn or narrowed, or a recipient disabled, is
+  refused as a new call is, `not_agreed` or `beyond_agreement`, not answered with what the first
+  sent, so an application that never got the first answer does not learn its `message_id`s then.
+  It sends nothing either way, and what the first call sent is in the audit record.
 
 ### Confirmation
 
@@ -132,7 +135,7 @@ with the change:
 - a repeat while the first sends is `409 idempotency_key_in_progress`, and one past 5 minutes is
   `409 idempotency_key_abandoned`;
 - calls with one key at once send one message per recipient;
-- a refused call takes no key.
+- a refused call takes no key, and one that raises before sending gives it back.
 
 ## Pros and cons of the options
 
