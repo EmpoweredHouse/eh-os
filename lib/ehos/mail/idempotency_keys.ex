@@ -84,7 +84,9 @@ defmodule Ehos.Mail.IdempotencyKeys do
   @doc "Gives back the key of a call refused after it took it, which sent nothing."
   @spec release(claim()) :: :ok
   def release({workload_id, key, began_at}) do
-    {_rows, _} = Repo.delete_all(from k in held(workload_id, key, began_at), where: is_nil(k.results))
+    {_rows, _} =
+      Repo.delete_all(from k in held(workload_id, key, began_at), where: is_nil(k.results))
+
     :ok
   end
 
@@ -99,7 +101,11 @@ defmodule Ehos.Mail.IdempotencyKeys do
   @spec prune() :: :ok
   def prune do
     _deleted =
-      Prune.delete_before(IdempotencyKey, :began_at, DateTime.add(DateTime.utc_now(), -@kept_seconds))
+      Prune.delete_before(
+        IdempotencyKey,
+        :began_at,
+        DateTime.add(DateTime.utc_now(), -@kept_seconds)
+      )
 
     :ok
   end
