@@ -1,0 +1,39 @@
+{{- /*
+D-143 (#1039): what the scheduler places first when the node runs short. EHOS's own pods, its
+databases and OpenBao above every workload; a production workload at 0, beside every pod that names
+no class, so it never evicts the controllers the installation brings (cert-manager, CloudNativePG's
+operator); an ephemeral workload below them, evicting nothing to start. The ingress controller
+runs as Kubernetes' own system-cluster-critical, above all three (ehos-tools' installer).
+*/ -}}
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: {{ include "ehos.priorityClass" (dict "context" . "for" "platform") }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+value: 1000000
+globalDefault: false
+preemptionPolicy: PreemptLowerPriority
+description: EHOS's own pods, its databases and OpenBao, before any application (D-143).
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: {{ include "ehos.priorityClass" (dict "context" . "for" "production") }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+value: 0
+globalDefault: false
+preemptionPolicy: PreemptLowerPriority
+description: A production environment's workloads, before an ephemeral environment's (D-143).
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: {{ include "ehos.priorityClass" (dict "context" . "for" "ephemeral") }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+value: -1000
+globalDefault: false
+preemptionPolicy: Never
+description: An ephemeral environment's workloads, which give way to the rest and evict nothing (D-143).

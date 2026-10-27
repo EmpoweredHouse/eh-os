@@ -667,6 +667,48 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     run(:reconcile, resource)
   end
 
+  # D-143 (#1039): a workload's pods run as its environment's class, read from the EhosEnvironment.
+  describe "the PriorityClass" do
+    @describetag evidence: "D-143"
+
+    test "follows the environment's type, the Deployment's pods and the grants Job alike", %{
+      cluster: cluster
+    } do
+      for {type, class} <- [{"production", "ehos-production"}, {"ephemeral", "ehos-ephemeral"}] do
+        environment_object(cluster, type)
+        run(:add, deployment())
+        applied_by_cloudnativepg(cluster)
+        run(:reconcile, deployment())
+
+        job = fetch(cluster, "Job", "ehos-env-production", Binding.job_name(@binding, settings()))
+        assert job["spec"]["template"]["spec"]["priorityClassName"] == class, type
+
+        job_succeeded(cluster)
+        run(:reconcile, deployment())
+
+        deployment = fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+        assert deployment["spec"]["template"]["spec"]["priorityClassName"] == class, type
+
+        Agent.update(cluster, fn objects ->
+          objects
+          |> Map.delete({"Deployment", "ehos-env-production", "ledger"})
+          |> Map.delete({"Job", "ehos-env-production", Binding.job_name(@binding, settings())})
+        end)
+      end
+    end
+
+    test "is none for an environment whose EhosEnvironment is not found", %{cluster: cluster} do
+      run(:add, deployment())
+      applied_by_cloudnativepg(cluster)
+      run(:reconcile, deployment())
+      job_succeeded(cluster)
+      run(:reconcile, deployment())
+
+      deployment = fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+      refute Map.has_key?(deployment["spec"]["template"]["spec"], "priorityClassName")
+    end
+  end
+
   describe "a seed (D-98)" do
     @describetag evidence: "D-98"
 

@@ -111,6 +111,19 @@ defmodule Ehos.Operator.EgressProxyTest do
       end
     end
 
+    # D-143 (#1039): the proxy is the application's, and runs as its environment's class.
+    test "runs as its environment's PriorityClass, and as none when the type is not known" do
+      class = fn workload ->
+        EgressProxy.objects(workload, settings())
+        |> Enum.find(&(&1["kind"] == "Deployment"))
+        |> get_in(["spec", "template", "spec", "priorityClassName"])
+      end
+
+      assert class.(%{workload() | environment_type: :production}) == "ehos-production"
+      assert class.(%{workload() | environment_type: :ephemeral}) == "ehos-ephemeral"
+      assert class.(workload()) == nil
+    end
+
     test "runs EHOS's own image, its pods labelled as its selector alone, with no token" do
       deployment =
         Enum.find(EgressProxy.objects(workload(), settings()), &(&1["kind"] == "Deployment"))

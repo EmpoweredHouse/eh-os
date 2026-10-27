@@ -44,6 +44,8 @@ metadata:
 spec:
   instances: {{ .instances }}
   imageName: {{ .imageName }}
+  # D-143 (#1039): the scheduler places it before any application.
+  priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform") }}
   # Nothing at run time needs the superuser: CloudNativePG makes no Secret for it (D-54).
   enableSuperuserAccess: false
   # D-59: the server's certificate is cert-manager's, from the data CA kept outside ehos-data;
