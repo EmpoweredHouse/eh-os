@@ -60,7 +60,8 @@ defmodule Ehos.Cluster.OperatorTest do
 
     assert status["observedGeneration"] == 1
 
-    assert [%{"type" => "Ready", "reason" => reason}] = status["conditions"]
+    # D-143 (#1013): the operator also says whether it clamped the quota, beside Ready.
+    assert %{"reason" => reason} = Enum.find(status["conditions"], &(&1["type"] == "Ready"))
     # D-55: realised, or on its way; never the Stage 3 placeholder.
     assert reason != "NotImplemented"
   end

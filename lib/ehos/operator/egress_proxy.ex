@@ -271,6 +271,7 @@ defmodule Ehos.Operator.EgressProxy do
               ]
             }
             |> Map.merge(Environment.image_pull_secrets(settings))
+            |> Map.merge(Environment.priority(settings, workload.environment_type))
         }
       }
     }

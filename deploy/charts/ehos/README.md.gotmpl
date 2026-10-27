@@ -245,12 +245,17 @@ the new key, and once every workload has restarted with both certificates, remov
 `helm uninstall` keeps what holds data, and the keys to it: the definitions of EHOS's objects, and
 so every environment; the governance database, with the audit record, every person and every role
 binding, and its network rule; `ehos-data`, its instances and their rules; OpenBao's volume and the
-log store's; the data CA's certificate and key; and the secrets the chart generated once. Everything
+log store's; the data CA's certificate and key; the secrets the chart generated once; and the
+three `PriorityClass`es, `<release>-platform`, `-production` and `-ephemeral`, which the kept
+databases and every environment's workloads name, and which Kubernetes would refuse to make again
+without them (D-143). Everything
 else goes: the governance plane, the operator, OpenBao's and the log store's servers, the collector,
 the issuers that sign the instances' certificates, the trust-manager `Bundle`s that copy the CAs
 into every environment, the console's routes and Certificate, the admission policies and the
 roles. An application's pod keeps running but cannot start again until a reinstall, since the CA
-copies it mounts go with their `Bundle`s (#622). Nothing backs the governance database up yet
+copies it mounts go with their `Bundle`s (#622). Until a reinstall, the admission policy that
+keeps EHOS's own class out of an environment is gone while the class stays: anyone who may make a
+pod there may name it. Nothing backs the governance database up yet
 (#249), so an uninstall run by mistake must not be the end of it. Its CloudNativePG instances keep
 running, and using what they were given, until the database is deleted.
 
@@ -277,7 +282,10 @@ kubectl -n ehos-system delete networkpolicy ehos-governance-db
 kubectl -n ehos-system delete secret ehos-governance-db-runtime
 ```
 
-Under another release name, `helm template` shows the names. Skip the secret if `runtimeRoleSecret`
+Under another release name, `helm template` shows the names. To install under another release
+name after an uninstall, delete the kept classes first, `kubectl delete priorityclass
+ehos-platform ehos-production ehos-ephemeral` for the release `ehos`, or helm refuses them as
+another release's. Skip the secret if `runtimeRoleSecret`
 names your own: a new database then gets that secret's password. The volume and CloudNativePG's
 secrets belong to the `Cluster` and go with it. The disk under the volume goes too unless its
 storage class retains it: then delete the released PersistentVolume, and the disk, as well, since

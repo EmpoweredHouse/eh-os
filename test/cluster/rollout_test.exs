@@ -166,6 +166,18 @@ defmodule Ehos.Cluster.RolloutTest do
     assert status["lastAvailable"] == spec
   end
 
+  # D-143 (#1039): its environment is ephemeral, so its pod gives way to EHOS's and production's.
+  @tag evidence: "D-143"
+  test "a workload's pod runs as its environment's PriorityClass", %{
+    apps: %{kept: spec},
+    env_namespace: ns
+  } do
+    assert [pod | _] = pods(ns, spec["application"])
+    assert pod["spec"]["priorityClassName"] == "ehos-ephemeral"
+    assert pod["spec"]["priority"] == -1000
+    assert pod["spec"]["preemptionPolicy"] == "Never"
+  end
+
   @tag evidence: "D-55"
   test "a kubectl edit of the Deployment, a Service, the route or the network rule is undone",
        %{apps: %{kept: spec}, env_namespace: ns, environment: environment} do

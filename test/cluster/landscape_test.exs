@@ -109,7 +109,7 @@ defmodule Ehos.Cluster.LandscapeTest do
         manifests: [File.read!(manifest[publisher]), File.read!(manifest[subscriber])]
       )
 
-    binary = binary!(root)
+    binary = binary!()
     url = "https://#{Cluster.host()}"
     deployer = terminal!(root, "deployer", binary)
     reader = terminal!(root, "reader", binary)

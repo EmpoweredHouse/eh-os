@@ -1,0 +1,65 @@
+# Builds, registered before they are deployed
+
+<!-- generated: concept builds -->
+
+**Maturity:** [Building](../../plans/builds-as-records.md) ([what it means](../glossary.md#how-real-a-part-is))
+
+**Records:** [D-146](../../adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)
+
+<!-- /generated -->
+
+The target is that every version an application's pipeline builds is known to EHOS by the commit it
+came from before anyone deploys it, and that a deployment is one commit's files rather than an image
+and a manifest someone paired
+([D-146](../../adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)):
+
+- **A build is a record of its own**, of one application. It holds the image by its digest; the
+  bundle `mix eh_os_contract.bundle` wrote beside it ([bundle.md](../../bundle.md)): the manifest's
+  bytes, the graph documents, kept once per application as a deployment's are, and `bundle.json`'s
+  digest; who registered it and when.
+- **Who vouches for each name stays apart.** A pipeline's build takes the repository, ref, commit,
+  workflow, run and attempt from the exchange that issued its credential, as GitHub signed them
+  ([a deployment's own identity](deployment-identity.md)), never from the request. A commit's
+  title, author and time, a pull request's number and title, and the commits before it are what the
+  run read from its checkout: kept as stated, their form checked, never their truth, so none of
+  them can read as another value or as a label. A person may register a build too, every name of it
+  stated by them.
+- **Registered by the pipeline, one per run attempt.** `POST /api/v1/applications/:name/builds`
+  is the one route a pipeline's credential reaches beyond its application's ephemeral environments;
+  registering reaches no environment. The same run attempt registering again gets the build it
+  registered, and a different bundle from it is refused. At most 60 registrations a minute are
+  taken per application on each node ([builds-api.md](../../builds-api.md)).
+- **Read by whoever reads the application's promotions**, newest first, by ref, on the
+  application's Builds tab, which leads to the deploy page for a build: its preview there, then
+  its deployment.
+- **Shown wherever a version is listed.** A candidate, a promotion's review, "In force" and
+  "Before" show a build-made deployment's build: what GitHub's token named, linked, and what the
+  run stated, as text. A promotion's review lists, under GitHub's comparison and to whoever sees
+  production's side, the commits the candidate's run stated between production's commit and its
+  own ([promotion](promotion.md)).
+- **Deployed by name.** A deployment names a build by its id, a commit or `latest` of a ref, which
+  EHOS resolves among the builds GitHub's token named, never one a person stated. It is decided
+  as one from the build's files is, keeps the build and its name, and a promotion carries both to
+  production ([a deployment and its lifecycle](deployment-lifecycle.md)). The runtime role may lock
+  no build's row, so a deployment and an expiry take the same lock of the build's own: the
+  deployment waits for it, before it keeps the application's documents, and an expiry leaves a
+  build another holds.
+- **Kept while named, removed once unused.** A build a deployment names is kept for good. One no
+  deployment names goes 30 days after it was registered, or as
+  its ref's 51st unused one, so one ref's pushes never remove another's; its graph documents go with
+  it unless a deployment or another build keeps them. The governance plane decides it on each node,
+  as an ephemeral environment's expiry is ([ephemeral environments](ephemeral-environments.md)):
+  a node takes a build no other node is removing and asks again whether it is due, and a document
+  is removed only under a lock that whatever keeps the application's documents shares.
+
+## Where what runs falls short
+
+This is being built in [builds as records](../../plans/builds-as-records.md):
+
+- **Deploying from files stays**, for an application built outside CI and for every client
+  made before builds; such a deployment keeps D-129's name or none.
+- **`ehosctl` registers none yet**, nor deploys one
+  ([EmpoweredHouse/ehos-tools#498](https://github.com/EmpoweredHouse/ehos-tools/issues/498)), and
+  the template's pipeline does not register its builds (step 7).
+- **The binding between the image and the commit is the run's word**, as D-146 says: a workflow on
+  an accepted ref can register any digest. A build provenance attestation would close it.

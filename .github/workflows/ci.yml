@@ -170,6 +170,47 @@ jobs:
       # Everything a developer runs with `mix precommit`, without changing anything.
       - run: mix check
 
+      # #867: the ehosctl release the Cluster job runs, cached where every pull request reads it. A
+      # pull request's run saves a cache its own reruns alone read, and Cluster does not run on a
+      # push to main, so this job saves it there, once per pin, after `mix check` has compiled
+      # what it checks. The Cluster job's steps say why it is cached and what is checked.
+      - id: ehosctl-cache
+        if: github.event_name == 'push'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: _build/ehosctl
+          key: ehosctl-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lib/ehos/dev/ehosctl.ex') }}
+          lookup-only: true
+
+      - id: ehosctl-release
+        if: github.event_name == 'push' && steps.ehosctl-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          app-id: ${{ secrets.EHOS_CI_APP_ID }}
+          private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ehos-tools
+          permission-contents: read
+
+      # Best effort, the token's step above too: a download that stalls ends the step within
+      # minutes and leaves main's Check green, since `mix check` passed; the next Cluster run
+      # fetches it itself.
+      - id: ehosctl-fetch
+        name: Fetch the ehosctl release eh-os pins
+        if: github.event_name == 'push' && steps.ehosctl-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 10
+        continue-on-error: true
+        env:
+          EHOSCTL_RELEASE_TOKEN: ${{ steps.ehosctl-release.outputs.token }}
+        run: mix ehos.ehosctl.fetch
+
+      - if: github.event_name == 'push' && steps.ehosctl-fetch.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: _build/ehosctl
+          key: ${{ steps.ehosctl-cache.outputs.cache-primary-key }}
+
   # D-66, D-71: the OpenID Foundation's conformance suite against a conformance build of EHOS, the
   # one build whose two clients may omit PKCE. `mix ehos.conformance` fails on any failure, warning
   # or skip outside conformance/expected-*.json, and on any listed one that does not happen.
@@ -760,6 +801,49 @@ jobs:
           GIT_CONFIG_VALUE_1: https://github.com/EmpoweredHouse/eh-os-contract
         run: mix deps.get
 
+      # #867: Stage 7's and Stage 16's closing tests run the ehosctl release eh-os pins
+      # (Ehos.Dev.Ehosctl), from ehos-tools, which is private. Each module downloaded it on every
+      # run, and GitHub's release asset stalled past every retry often enough to fail the job after
+      # its hour. It is fetched here, before anything is made, into _build/ehosctl, where the tests
+      # find it and need no token: from this cache, keyed on the module that pins its version and
+      # SHA-256s, which the Check job saves on main, where every pull request reads it; a run that
+      # missed it saves it for its own reruns as soon as it is fetched. The cache is not
+      # trusted: `mix ehos.ehosctl.fetch` keeps a restored binary only when its SHA-256 is the
+      # pinned one and downloads it otherwise, checked against the release's SHA256SUMS and the
+      # pin. The token reads ehos-tools alone. The project is compiled first, without it, so no
+      # dependency's build runs with it; the fetch's `mix` still runs the pull request's code and
+      # evaluates the `mix.exs` files it locks, as the deps step above does with a wider token. A
+      # download that stalls ends the step within minutes rather than the job after its hour.
+      - name: Compile
+        run: mix compile
+
+      - id: ehosctl-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: _build/ehosctl
+          key: ehosctl-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lib/ehos/dev/ehosctl.ex') }}
+
+      - id: ehosctl-release
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          app-id: ${{ secrets.EHOS_CI_APP_ID }}
+          private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ehos-tools
+          permission-contents: read
+
+      - name: Fetch the ehosctl release eh-os pins
+        timeout-minutes: 10
+        env:
+          EHOSCTL_RELEASE_TOKEN: ${{ steps.ehosctl-release.outputs.token }}
+        run: mix ehos.ehosctl.fetch
+
+      - if: steps.ehosctl-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: _build/ehosctl
+          key: ${{ steps.ehosctl-cache.outputs.cache-primary-key }}
+
       # The closing test's application (test/apps/ledger) is built on `eh-os-contract`, which is
       # private. The ehos-tools CI GitHub App mints a token that may only read that repository, and
       # expires within the hour. The step below runs `mix.exs` files from the pull request and from
@@ -976,30 +1060,11 @@ jobs:
       - name: Start PostgreSQL
         run: docker compose up --detach --wait
 
-      # Stage 7's closing test downloads ehosctl's release from ehos-tools, which is private, with a
-      # token minted here, since the one above may have lived most of its hour by the time the test
-      # runs. It reads ehos-tools alone. test/test_helper.exs takes it out of the environment before
-      # any test runs, so no process a cluster test starts inherits it; until then the step's own
-      # `mix` and the test aliases before the suite (`ecto.create`, `ecto.migrate`) hold it, and
-      # Linux keeps it in the starting environment of this step's shell and the test's BEAM
-      # (`/proc/<pid>/environ`), which ehos-ledger's code verify runs could read as the same user.
-      # A token of a wider scope, ehos-tools and eh-os-contract, already reached ehos-ledger's
-      # `mix.exs` in its deps step.
-      - id: ehosctl-release
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
-        with:
-          app-id: ${{ secrets.EHOS_CI_APP_ID }}
-          private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ehos-tools
-          permission-contents: read
-
       # D-26's role checks, the rest of Stage 3's cluster checks, Stage 4's closing test, which
       # builds and deploys the ledger application itself, step 6c's, which deploys ehos-ledger's
       # image by digest, Stage 7's, which runs the released ehosctl, and Stage 16's (test/cluster).
       - name: Cluster tests
         env:
-          EHOSCTL_RELEASE_TOKEN: ${{ steps.ehosctl-release.outputs.token }}
           EHOS_LEDGER_CHECKOUT: ${{ runner.temp }}/ehos-ledger
           EHOS_CLUSTER_FROM_RELEASE: "1"
         run: mix test --only cluster

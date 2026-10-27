@@ -19,6 +19,8 @@ words, starting with "None:".
 | --- | --- | --- |
 | GET | /api/v1 | `ehosctl versions`, and any command when this installation lacks its route |
 | GET | /api/v1/applications/:name/versions | `ehosctl apps show`; `ehosctl apps review` and `apps activate` to find a version given by a short digest |
+| POST | /api/v1/applications/:name/builds | EmpoweredHouse/ehos-tools#498, `ehosctl builds register`, which the template's CI calls |
+| GET | /api/v1/applications/:name/builds | EmpoweredHouse/ehos-tools#498, `ehosctl builds list` |
 | GET | /api/v1/applications/:name/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promotions` |
 | POST | /api/v1/applications/:name/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promote`, with a reason for breaking readers on purpose (D-132) |
 | GET | /api/v1/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promotions --waiting` |
@@ -55,14 +57,15 @@ words, starting with "None:".
 | GET | /api/v1/applications/:name/versions/:digest/review | `ehosctl apps review`; `ehosctl apps activate`, for the version it replaces |
 | POST | /api/v1/applications/manifests | `ehosctl apps register` |
 | GET | /api/v1/audit | `ehosctl audit` |
-| POST | /api/v1/deployments | `ehosctl deploy`; with the application's graph documents, its domains', contracts' and process modules' (D-134), EmpoweredHouse/ehos-tools#361 |
+| POST | /api/v1/deployments | `ehosctl deploy`; with the application's graph documents, its domains', contracts' and process modules' (D-134), EmpoweredHouse/ehos-tools#361; `ehosctl deploy --build` names a build (D-146), EmpoweredHouse/ehos-tools#498 |
 | POST | /api/v1/deployments/preview | `ehosctl deploy --preview` |
 | POST | /api/v1/ehos-yaml/check | `ehosctl verify` |
 | GET | /api/v1/environments | `ehosctl env list` |
 | POST | /api/v1/environments | `ehosctl env create`; an ephemeral one with `--app`, `--template` and `--ttl` (D-98) |
 | DELETE | /api/v1/environments/:name | `ehosctl env remove`, which sends as `confirm` the name typed when asked on a terminal, or given as `--confirm` (D-100) |
 | POST | /api/v1/environments/:name/extend | `ehosctl env extend` |
-| GET | /api/v1/environments/:name | `ehosctl env show` |
+| GET | /api/v1/environments/:name | `ehosctl env show`, `ehosctl env quota show` (D-143) |
+| PATCH | /api/v1/environments/:name | `ehosctl env quota set` and `clear`: an environment's own quota and limits (D-143) |
 | GET | /api/v1/environments/:name/landscape | EmpoweredHouse/ehos-tools#361, for `ehosctl landscape` |
 | GET | /api/v1/applications/:name/deployments/:id/graph | `ehosctl graph` (D-134) |
 | GET | /api/v1/applications/:name/deployments/:id/graph/:kind/:ref | `ehosctl graph --domain`, `--contract` or `--process` (D-134) |
@@ -124,7 +127,10 @@ when an action has no row, a row names no action, or a route named here is not t
 | audit.read | `GET /api/v1/audit` |
 | credential.exchange | None: an application's workload exchanges a signed-in person's credential at `POST /oauth/token` to grant a role through the application, which `ehosctl` does not do ([D-112](adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md), #736); `ehosctl role-bindings list` shows the bindings granted, as #798 decided |
 | credential.issue | `POST /oauth/token`: a terminal's credential for an application is a renewal of its sign-in ([D-89](adr/0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)); its refusal is recorded otherwise than the console's, EmpoweredHouse/eh-os#376 |
-| deployment.deploy | `POST /api/v1/deployments` |
+| build.expire | None: the governance plane's own decision, removing a build no deployment names after 30 days or past its ref's 50 newest ([D-146](adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)) |
+| build.read | `GET /api/v1/applications/:name/builds`, recorded only when refused; the application's Builds tab and the deploy page of a build read the same and record a refusal the same way |
+| build.register | `POST /api/v1/applications/:name/builds` ([D-146](adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)) |
+| deployment.deploy | `POST /api/v1/deployments`; a build deployed from the deploy page, opened from the application's Builds tab, with `build=<id>` (D-146) |
 | deployment.preview | `POST /api/v1/deployments/preview` |
 | deployment.read | `GET /api/v1/applications/:name/environments/:environment/deployments`, and `GET /api/v1/environments/:name/landscape` and the console's `/environments/:name/landscape` for a caller who may see no application there (#791, #799); the console's application page never refuses a read of deployments, since it offers only the environments where the person may read them (`Deployments.visible_environments/2`) |
 | deployment.rotate | None: the consequence of `secret.set` for each deployment given the secret unpinned ([D-99](adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)) |
@@ -138,6 +144,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | environment.extend | `POST /api/v1/environments/:name/extend` |
 | environment.expire | None: the governance plane's own decision when an ephemeral environment's expiry passes, which no person takes (D-100) |
 | environment.remove | `DELETE /api/v1/environments/:name` |
+| environment_quota.set | `PATCH /api/v1/environments/:name` (D-143) |
 | environment_template.bind | `POST /api/v1/environment-templates/:name/bindings` |
 | environment_template.create | `POST /api/v1/environment-templates` |
 | environment_template.remove | `DELETE /api/v1/environment-templates/:name` |

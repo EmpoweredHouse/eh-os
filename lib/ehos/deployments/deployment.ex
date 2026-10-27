@@ -20,12 +20,16 @@ defmodule Ehos.Deployments.Deployment do
   `<application>-<entry>` otherwise (D-55), which no other application's there may be; `object` is
   its `EhosDeployment`'s name in `ehos-system`, `<application>-<environment>`, which no other
   pair's may be.
+
+  `build` is the build it was made from (D-146), nil for one made from files: a promotion of it
+  and its rotations keep it, as they keep its `source`.
   """
 
   use Ecto.Schema
 
   alias Ehos.Accounts.Principal
   alias Ehos.Applications.{Application, ManifestVersion}
+  alias Ehos.Builds.Build
   alias Ehos.Environments.Environment
 
   @type t :: %__MODULE__{}
@@ -55,6 +59,9 @@ defmodule Ehos.Deployments.Deployment do
     field :graph_skipped_versions, {:array, :integer}, default: []
     # D-129: where it came from, `Ehos.Deployments.Source`; never what is approved or compared.
     field :source, :map
+    # D-146: the build it was made from, which its promotion and its rotations keep; nil for one
+    # made from files.
+    belongs_to :build, Build
     belongs_to :deployed_by, Principal
     # D-110: the deployment identity a pipeline decided it through, for deployed_by; nil by hand.
     # A rotation keeps both of the deployment it replaces (#559).

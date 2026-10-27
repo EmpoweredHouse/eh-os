@@ -39,7 +39,7 @@ spec:
             spec:
               properties:
                 limits:
-                  description: An ephemeral environment's LimitRange limits (D-98).
+                  description: The environment's own LimitRange limits, as its quota is given (D-98, D-143).
                   items:
                     properties:
                       default:
@@ -103,7 +103,7 @@ spec:
                   additionalProperties:
                     maxLength: 64
                     type: string
-                  description: An ephemeral environment's ResourceQuota hard limits (D-98).
+                  description: "The environment's own ResourceQuota hard limits: an ephemeral one's from its template (D-98), any other's set through EHOS (D-143)."
                   maxProperties: 16
                   type: object
                 type:
@@ -116,8 +116,6 @@ spec:
                 - type
               type: object
               x-kubernetes-validations:
-                - message: A production environment names no quota or limits of its own.
-                  rule: "self.type == 'ephemeral' || (!has(self.quota) && !has(self.limits))"
                 - message: An environment's type does not change.
                   rule: self.type == oldSelf.type
             status:

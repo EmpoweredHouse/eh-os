@@ -7,7 +7,9 @@ defmodule EhosWeb.Plugs.DeploymentParts do
   (`Ehos.Deployments.deploys_there/3`, #786), so nobody without a credential, or without the right
   to deploy there, makes EHOS read the parts.
 
-  The first part is named `manifest`, its bytes as they are, kept as `conn.private[:ehos_raw_body]`
+  With `leading:`, a list of `{name, limit}`, the body starts with those parts, in that order, each
+  kept by name in `conn.private[:ehos_leading_parts]`: a build's `build` and `bundle` (D-146).
+  Then a part is named `manifest`, its bytes as they are, kept as `conn.private[:ehos_raw_body]`
   as a body of `application/json` is; each part after it is named `graph`, one graph document,
   kept in order as `conn.private[:ehos_graph_documents]`. Each is read under a limit of its own, and
   the documents under `:total` in all (D-134), a chunk of `@read_length` at a time, so at most two
@@ -40,21 +42,33 @@ defmodule EhosWeb.Plugs.DeploymentParts do
   @read_length 65_536
 
   @impl true
-  def init(opts), do: opts |> Keyword.put_new(:documents, true) |> Map.new()
+  def init(opts),
+    do:
+      opts
+      |> Keyword.put_new(:documents, true)
+      |> Keyword.put_new(:leading, [])
+      |> Keyword.put_new(:body, "deployment")
+      |> Map.new()
 
   @impl true
   def call(%Conn{private: %{ehos_multipart: type}} = conn, opts) do
-    conn = Conn.put_req_header(conn, "content-type", type)
+    # What the body is a deployment's or a build's, for a refusal that reads no option.
+    conn =
+      conn
+      |> Conn.put_req_header("content-type", type)
+      |> Conn.put_private(:ehos_parts_of, opts.body)
 
     result =
-      with {:ok, manifest, conn} <- first(conn, opts),
+      with {:ok, leading, conn} <- leading(conn, opts, opts.leading, %{}),
+           {:ok, manifest, conn} <- first(conn, opts),
            {:ok, graph, conn} <- documents(conn, opts, []) do
-        {:ok, manifest, graph, conn}
+        {:ok, leading, manifest, graph, conn}
       end
 
     case result do
-      {:ok, manifest, graph, conn} ->
+      {:ok, leading, manifest, graph, conn} ->
         conn
+        |> Conn.put_private(:ehos_leading_parts, leading)
         |> Conn.put_private(:ehos_raw_body, manifest)
         |> Conn.put_private(:ehos_graph_documents, graph)
         |> Conn.delete_req_header("content-type")
@@ -69,16 +83,39 @@ defmodule EhosWeb.Plugs.DeploymentParts do
 
   def call(conn, _opts), do: conn
 
+  # D-146: a build's body names the build and its bundle's index before its manifest, each part in
+  # its place and under its own limit.
+  defp leading(conn, _opts, [], read), do: {:ok, read, conn}
+
+  defp leading(conn, opts, [{name, limit} | rest], read) do
+    case headers(conn) do
+      {:ok, ^name, conn} ->
+        with {:ok, bytes, conn} <-
+               body(conn, [{limit, "The part #{name} is larger than #{limit} bytes."}]) do
+          leading(conn, opts, rest, Map.put(read, name, bytes))
+        end
+
+      {:ok, _name, conn} ->
+        invalid(conn, "A #{opts.body}'s body holds the part #{name} there, and another came.")
+
+      {:done, conn} ->
+        invalid(conn, "A #{opts.body}'s body holds the part #{name}, and ends before it.")
+
+      error ->
+        error
+    end
+  end
+
   defp first(conn, opts) do
     case headers(conn) do
       {:ok, "manifest", conn} ->
         body(conn, [{opts.manifest, "The manifest is larger than #{opts.manifest} bytes."}])
 
       {:ok, _name, conn} ->
-        invalid(conn, "The first part of a deployment's body is its manifest.")
+        invalid(conn, manifest_expected(opts))
 
       {:done, conn} ->
-        invalid(conn, "A deployment's body holds its manifest, and holds no part.")
+        invalid(conn, "A #{opts.body}'s body holds its manifest, and holds no part.")
 
       error ->
         error
@@ -106,10 +143,10 @@ defmodule EhosWeb.Plugs.DeploymentParts do
         end
 
       {:ok, "manifest", conn} ->
-        invalid(conn, "A deployment's body holds one manifest.")
+        invalid(conn, "A #{opts.body}'s body holds one manifest.")
 
       {:ok, _name, conn} ->
-        invalid(conn, "After its manifest, a deployment's body holds parts named graph alone.")
+        invalid(conn, "After its manifest, a #{opts.body}'s body holds parts named graph alone.")
 
       {:done, conn} ->
         {:ok, Enum.reverse(graph), Conn.put_private(conn, :ehos_multipart_read, true)}
@@ -166,7 +203,11 @@ defmodule EhosWeb.Plugs.DeploymentParts do
   rescue
     error in RuntimeError ->
       if error.message =~ "body terminated too soon",
-        do: invalid(conn, "A deployment's body ends before its last part does."),
+        do:
+          invalid(
+            conn,
+            "A #{conn.private[:ehos_parts_of]}'s body ends before its last part does."
+          ),
         else: reraise(error, __STACKTRACE__)
   end
 
@@ -180,6 +221,14 @@ defmodule EhosWeb.Plugs.DeploymentParts do
       _other -> nil
     end
   end
+
+  defp manifest_expected(%{leading: []} = opts),
+    do: "The first part of a #{opts.body}'s body is its manifest."
+
+  defp manifest_expected(%{leading: leading} = opts),
+    do:
+      "After #{Enum.map_join(leading, " and ", &elem(&1, 0))}, a #{opts.body}'s body holds " <>
+        "its manifest."
 
   defp invalid(conn, message), do: {:error, conn, :unprocessable_entity, :invalid, message}
 end

@@ -16,19 +16,22 @@ proposed in [#1008](https://github.com/EmpoweredHouse/eh-os/pull/1008) and accep
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · The decision | ☑ | D-146 in [#1008](https://github.com/EmpoweredHouse/eh-os/pull/1008), accepted in [#1011](https://github.com/EmpoweredHouse/eh-os/pull/1011) |
-| 1 · What a promotion changes, from the commits EHOS holds today | ☐ | |
-| 2 · The bundle, and one command that writes it | ☐ | |
-| 3 · A build, registered | ☐ | |
-| 4 · A deployment names a build | ☐ | |
-| 5 · Builds in the console | ☐ | |
-| 6 · `ehosctl` | ☐ | |
+| 1 · What a promotion changes, from the commits EHOS holds today | ☑ | [#1012](https://github.com/EmpoweredHouse/eh-os/issues/1012); [#1017](https://github.com/EmpoweredHouse/eh-os/pull/1017); follow-up [#1015](https://github.com/EmpoweredHouse/eh-os/issues/1015) |
+| 2 · The bundle, and one command that writes it | ☑ | [#1014](https://github.com/EmpoweredHouse/eh-os/issues/1014); [#1020](https://github.com/EmpoweredHouse/eh-os/pull/1020), [eh-os-contract#459](https://github.com/EmpoweredHouse/eh-os-contract/pull/459); follow-up [#1019](https://github.com/EmpoweredHouse/eh-os/issues/1019) |
+| 3 · A build, registered | ☑ | [#1032](https://github.com/EmpoweredHouse/eh-os/issues/1032); [#1034](https://github.com/EmpoweredHouse/eh-os/pull/1034), [#1035](https://github.com/EmpoweredHouse/eh-os/pull/1035); follow-up [#1033](https://github.com/EmpoweredHouse/eh-os/issues/1033) |
+| 4 · A deployment names a build | ☑ | [#1037](https://github.com/EmpoweredHouse/eh-os/issues/1037); [#1043](https://github.com/EmpoweredHouse/eh-os/pull/1043); follow-ups [#1040](https://github.com/EmpoweredHouse/eh-os/issues/1040), [#1041](https://github.com/EmpoweredHouse/eh-os/issues/1041), [#1042](https://github.com/EmpoweredHouse/eh-os/issues/1042) |
+| 5 · Builds in the console | ☑ | [#1045](https://github.com/EmpoweredHouse/eh-os/issues/1045); [#1047](https://github.com/EmpoweredHouse/eh-os/pull/1047), [#1049](https://github.com/EmpoweredHouse/eh-os/pull/1049) |
+| 6 · `ehosctl` | ◐ | [#1051](https://github.com/EmpoweredHouse/eh-os/issues/1051), [ehos-tools#498](https://github.com/EmpoweredHouse/ehos-tools/issues/498) |
 | 7 · The template registers and deploys builds | ☐ | |
 | 8 · On a server: merged, built, tried and promoted | ☐ | |
 
-**Current:** nothing started.
+**Current:** steps 1 to 5 are done, the last merged on 27 October 2026. Cluster passed on `main`
+after step 4; it runs by hand on `main` once more for step 5, whose pull requests changed nothing it
+installs.
 
-**Next:** step 1, which needs nothing else, and step 2, which needs nothing in eh-os's code; each may
-run in a session of its own.
+**Next:** step 6, `ehosctl`, under way in ehos-tools since 27 October 2026
+([EmpoweredHouse/ehos-tools#498](https://github.com/EmpoweredHouse/ehos-tools/issues/498)), which
+holds the request's form for `deploy --build` and the reviews' notes for `builds register`.
 
 ## Context
 
@@ -151,18 +154,29 @@ eh-os. Depends on step 2 for the bundle's form.
 
 eh-os. Depends on step 3.
 
-- `POST /api/v1/deployments` takes `build` in place of the image, the manifest and the graph
-  documents: a build's id, looked up within the application deployed; a commit; or `latest` with a
-  `ref`. A commit and `latest` resolve server-side, so `ehosctl` and the console mean the same,
-  within one repository (named in the request when the application trusts more than one) to the
-  build whose commit or ref GitHub's token named with the highest run and attempt; a build stated by
-  a person is deployed by id alone.
-- The deployment is decided by the same `Ehos.Deployments.deploy`, keeps `build_id` (indexed, its
-  foreign key restricting a delete), and its name is its build's. It takes the build's row lock, as
-  the expirer does.
-- A promotion keeps its candidate's build, so production's deployment shows it, as D-129's name is
-  kept today.
-- `docs/deployments-api.md` and the route's row in `docs/ehosctl.md`. A line in `CHANGELOG.md`.
+- `POST /api/v1/deployments?environment=E&application=A&build=…`, with no body, takes `build` in
+  place of the image, the manifest and the graph documents: a build's id, looked up within the
+  application named; a commit; or `latest` with a `ref`. A commit and `latest` resolve
+  server-side, so `ehosctl` and the console mean the same, within one repository (`repository=`,
+  needed when the builds that match come from more than one) to the build whose commit or ref
+  GitHub's token named with the highest run and then attempt; a build stated by a person is
+  deployed by id alone. A body, an `image`, or a stated `commit` or `ref` beside `build` is refused.
+- The deployment is decided by the same `Ehos.Deployments.deploy`, from the build's image and
+  manifest, keeps `build_id` (indexed, its foreign key restricting a delete), links the build's
+  graph documents, and its name is its build's: `github_run` from the build's token fields, or
+  `stated` as its registrant stated it.
+- The runtime role may lock no row of `application_builds`, so the deployment takes the build's
+  advisory lock, `build:<id>`, as the expirer does, but blocking, first in its decision's
+  transaction and before `Ehos.Landscape` takes the documents' lock: otherwise it could deadlock
+  with an expiry that removes the build and then takes that lock (#1032). It reads the build again
+  under the lock, and one removed meanwhile is refused as not found.
+- The expirer's due queries (`due/2`, `beyond_newest/2`, `due?/2`) leave out, and count without,
+  every build a deployment names, so named old builds neither fill a page nor keep an unused one.
+- A promotion and a rotation keep their deployment's build, so production's deployment shows it,
+  as D-129's name is kept today.
+- `docs/deployments-api.md`, the route's row in `docs/ehosctl.md`, the build in
+  `docs/architecture/operation/`, a comment on EmpoweredHouse/ehos-tools#498 with the request's
+  form, and a line in `CHANGELOG.md`.
 - Done when:
   - a deployment by `build` is decided as one from the same files, refused where that one would be,
     keeps its build, and a promotion of it carries the build to production;
@@ -170,28 +184,38 @@ eh-os. Depends on step 3.
   - a commit or `latest` never resolves to a stated build, even one whose stated ref matches, nor to
     another repository's, and an old run run again does not pass a newer one;
   - a build a deployment names is not expired, and deploying a build being expired either keeps it
-    or is refused.
+    or is refused, shown by a test that runs as the runtime role, as `expirer_test.exs` has two.
 
 ### 5 · Builds in the console
 
-eh-os. Depends on steps 1, 3 and 4.
+eh-os. Depends on steps 1, 3 and 4. Two pull requests under one issue.
 
-- The application's page lists its builds by ref: commit title, author, commit time, when
-  registered, ref or pull request, links to the commit and the run built from the token's fields;
-  "Deploy to an ephemeral environment" for someone holding `ehos.application.deploy`, asking which.
-- Wherever a version is listed (candidates, promotions, a promotion's review, "In force", "Before"),
-  a deployment from a build shows its build under D-129's labels, "stated by the run" for the run's
-  fields, the digest beside it.
-- A promotion's review shows the commits between production's and the candidate's when the version
-  in force's commit is among those the candidate's build stated, as stated by the run, under step
-  1's link and within production's side of the review. The API gives them as `changes`.
-- `docs/DESIGN.md`'s rules; a line in `CHANGELOG.md`.
+- **5a, the builds.** The application's page gets a Builds tab, `?tab=builds`, for whoever may
+  read its builds (`Ehos.Builds.list/3`): newest first, filtered by a ref GitHub's token named; each
+  build's commit title, author and commit time as stated, when registered and by whom, its ref or
+  pull request, and links to the commit and the run built from the token's fields alone. Beside
+  each, for someone holding `ehos.application.deploy` in one of the application's ephemeral
+  environments, "Deploy to an ephemeral environment", which asks which and deploys it by id
+  (`Ehos.Deployments.deploy_build/5`), the deployment's tab then linked.
+- **5b, a build wherever a version is listed** (candidates, a promotion's review, "In force",
+  "Before"): a deployment from a build shows its build under D-129's labels, "From GitHub's token"
+  for the run and the commit, "Stated by the run" (or by the person) for its title, author and
+  time, the digest beside it; one from files as today. The deployments' history and the
+  promotions' overview preload the build, without its manifest.
+- **5b, what a promotion changes.** When step 1's link is made and the commit production runs is
+  the candidate build's own or among the commits it stated, the review lists the candidate's
+  commit and those before it down to production's, titled, as stated by the run, under the link and
+  within production's side of the review. The API gives them as `changes`, null otherwise.
+- `docs/DESIGN.md`'s rules; the console's action's row in `docs/ehosctl.md`; a line in
+  `CHANGELOG.md` with each pull request.
 - Done when:
   - each of those places shows a build-made deployment's build, and a files-made one as today;
-  - the review's list appears only when the in-force commit is in the build's list, and only to
+  - the Builds tab lists and filters builds, and deploys one to an ephemeral environment, offered
+    only where the person may deploy;
+  - the review's list appears only when production's commit is in the build's list, and only to
     whoever sees production's side;
-  - no link is made from a stated field, and a stated title with another script is shown under
-    "stated by".
+  - no link is made from a stated field, and a stated title with another script, or a format
+    character, is shown under "stated by" as text.
 
 ### 6 · `ehosctl`
 

@@ -21,6 +21,8 @@ defmodule Ehos.Deployments do
   alias Ehos.Audit
   alias Ehos.Audit.Event
   alias Ehos.Authority
+  alias Ehos.Builds
+  alias Ehos.Builds.Build
   alias Ehos.Cluster.Room
   alias Ehos.Credentials
   alias Ehos.Deployments.{Cluster, Deployment, Source}
@@ -296,16 +298,25 @@ defmodule Ehos.Deployments do
   # the deployments in force, which carry what each asked for: a sentence for each reason, and whose
   # quota it is.
   defp room(environment, application, %EhosYaml{compute: compute}) do
-    %{quota: quota, limits: limits, whose: whose} = Quotas.of(environment)
-    given = compute |> compute_map() |> Room.compute_resources() |> Room.given(limits)
+    held = Quotas.of(environment)
 
-    pod = fn asked ->
-      asked |> Room.compute_resources() |> Room.given(limits) |> Room.footprint()
-    end
+    room_in(
+      held,
+      environment,
+      application && application.id,
+      compute_map(compute),
+      in_force_pods(in_force_compute(environment), held.limits)
+    )
+  end
 
-    {others, replaced} = in_force_compute(environment, application)
-    steady = [Room.footprint(given) | Enum.map(others, &Room.largest(Enum.map(&1, pod)))]
-    extra = [Room.footprint(Room.given(Room.grants_job(), limits)) | Enum.map(replaced, pod)]
+  # Of `pods`, the deployments in force there as `in_force_pods/2` counts them, a deployment of
+  # application `own` asking for `compute` against `held`, the environment's quota and limits.
+  defp room_in(held, environment, own, compute, pods) do
+    %{quota: quota, limits: limits, whose: whose} = held
+    given = compute |> Room.compute_resources() |> Room.given(limits)
+
+    steady = [Room.footprint(given) | for({id, pod} <- pods.largest, id != own, do: pod)]
+    extra = [pods.grants_job | Map.get(pods.each, own, [])]
 
     reasons =
       for(
@@ -320,28 +331,73 @@ defmodule Ehos.Deployments do
     {reasons, whose}
   end
 
+  # What each deployment in force, and the grants Job, takes under `limits`, counted once (#1021):
+  # each application's pods, of which a deployment of it replaces whichever runs, and the largest of
+  # them, key by key, since any may be the one running, which is what the application counts at
+  # beside another's.
+  defp in_force_pods(rows, limits) do
+    each =
+      Enum.group_by(
+        rows,
+        &elem(&1, 0),
+        fn {_id, asked} ->
+          asked |> Room.compute_resources() |> Room.given(limits) |> Room.footprint()
+        end
+      )
+
+    %{
+      each: each,
+      largest: Map.new(each, fn {id, pods} -> {id, Room.largest(pods)} end),
+      grants_job: Room.footprint(Room.given(Room.grants_job(), limits))
+    }
+  end
+
   defp compute_map(nil), do: nil
   defp compute_map(%EhosYaml.Compute{} = compute), do: EhosYaml.Compute.to_map(compute)
 
-  # What the deployments in force in `environment` ask for, as their specs carry it: each other
-  # application's, grouped by application, and `application`'s own, of which a deployment replaces
-  # whichever runs. Any of an application's may be the one running, so each counts at the largest.
-  # Only `compute` is read.
-  defp in_force_compute(environment, application) do
-    own = application && application.id
+  # What the deployments in force in `environment` ask for, as their specs carry it, each with its
+  # application's id, the latest of each application first. Only `compute` is read.
+  defp in_force_compute(environment) do
+    Repo.all(
+      from d in Deployment,
+        where: d.environment_id == ^environment.id and d.state in @in_force,
+        order_by: [asc: d.application_id, desc: d.inserted_at, desc: d.id],
+        select: {d.application_id, fragment("?->'compute'", d.spec)}
+    )
+  end
 
-    rows =
-      Repo.all(
-        from d in Deployment,
-          where: d.environment_id == ^environment.id and d.state in @in_force,
-          order_by: [asc: d.application_id, desc: d.inserted_at, desc: d.id],
-          select: {d.application_id, fragment("?->'compute'", d.spec)}
-      )
+  @doc """
+  The names of the applications deployed in `environment` whose next rollout would not fit its
+  quota as it is now (D-143, "Narrowing"): a deployment of what their latest deployment in force
+  asks for, counted as a deployment's room is. What a quota lowered below what is deployed names.
+  Reads the deployments in force and the quota, and counts each one's pod, once.
+  """
+  @spec no_longer_fit(Environment.t()) :: [String.t()]
+  def no_longer_fit(%Environment{} = environment) do
+    rows = in_force_compute(environment)
+    held = Quotas.of(environment)
+    pods = in_force_pods(rows, held.limits)
 
-    others =
-      for {id, rows} <- Enum.group_by(rows, &elem(&1, 0), &elem(&1, 1)), id != own, do: rows
+    unfit =
+      for {id, compute} <- Enum.uniq_by(rows, &elem(&1, 0)),
+          not match?({[], _whose}, room_in(held, environment, id, compute, pods)),
+          do: id
 
-    {others, for({id, compute} <- rows, id == own, do: compute)}
+    if unfit == [],
+      do: [],
+      else:
+        Repo.all(from a in Application, where: a.id in ^unfit, order_by: a.name, select: a.name)
+  end
+
+  @doc """
+  Takes the lock every deployment, promotion and change of a quota in `environment` takes until
+  the transaction ends (D-143, "One at a time"): decided one after the other, never two against
+  the same old total.
+  """
+  @spec lock_environment(Environment.t()) :: :ok
+  def lock_environment(%Environment{id: id}) do
+    _locked = locked(id)
+    :ok
   end
 
   # The same, under the environment's lock, as the decision refuses it: its reasons recorded.
@@ -486,6 +542,8 @@ defmodule Ehos.Deployments do
           | :secret_unresolved
           | :secrets_unavailable
           | :no_room
+          | :build_not_found
+          | :repository_required
           | Ecto.Changeset.t()
 
   @summaries %{
@@ -509,7 +567,10 @@ defmodule Ehos.Deployments do
       "a secret the manifest declares has no value in the environment; its preview says which",
     secrets_unavailable: "the secret store did not answer, and the manifest declares secrets",
     no_room:
-      "the environment's quota has no room for what the deployment asks for; its preview says why"
+      "the environment's quota has no room for what the deployment asks for; its preview says why",
+    build_not_found: "the application has no such build, or it was removed",
+    repository_required:
+      "builds of more than one repository match, so the request must name the repository"
   }
 
   @doc """
@@ -575,6 +636,11 @@ defmodule Ehos.Deployments do
   decision: one refused refuses the deployment with its reasons, recorded as a refused manifest
   is, and the deployment keeps those it read and names the versions it skipped.
 
+  With `build:`, the build `image` and `document` are of (`deploy_build/5`), the deployment keeps
+  it, its graph documents and its name (D-146), and takes it first in its decision, so an expiry
+  either removed it before, and the deployment is refused as `:build_not_found`, or keeps it.
+  `documents:` and `stated:` are the build's then, and neither is taken beside it.
+
   Any other option raises an `ArgumentError` naming it (#780): `approver:` and `carried_from:` are
   a promotion's alone.
   """
@@ -590,8 +656,16 @@ defmodule Ehos.Deployments do
     # be asked for ehos.application.register in the deployer's place. A misspelt `in_force:` would
     # skip the check that what is deployed is what the person confirmed.
     opts = deploy_options!(opts)
-    # D-129: where it came from, read before the decision, outside its locks.
-    opts = Keyword.put(opts, :source, Source.of(scope, opts))
+    build = Keyword.get(opts, :build)
+    :ok = its_own_files!(build, image, document)
+    # D-129: where it came from, read before the decision, outside its locks; D-146: a build's
+    # deployment is named as its build is.
+    opts =
+      Keyword.put(
+        opts,
+        :source,
+        if(build, do: Builds.source(build), else: Source.of(scope, opts))
+      )
 
     with :ok <- deploys_there(scope, environment, "deployment.deploy"),
          :ok <- not_production(scope, environment, about, "deployment.deploy"),
@@ -599,7 +673,7 @@ defmodule Ehos.Deployments do
          {:ok, parsed} <- deploying(scope, document, about),
          # D-135: what is recorded from here on names the hosts, refused or allowed.
          about = Map.merge(about, egress_details(parsed)),
-         {:ok, graph} <- graph(scope, parsed, Keyword.get(opts, :documents, []), about),
+         {:ok, graph} <- graph(scope, parsed, build, Keyword.get(opts, :documents, []), about),
          :ok <- secrets_available(scope, parsed, about) do
       details =
         about
@@ -608,6 +682,7 @@ defmodule Ehos.Deployments do
           "digest" => parsed.digest,
           "image" => image
         })
+        |> Map.merge(if(build, do: %{"build_id" => build.id}, else: %{}))
 
       decided =
         Audit.decide(scope, "deployment.deploy", [capability: @deploy, details: details], fn ->
@@ -618,12 +693,120 @@ defmodule Ehos.Deployments do
     end
   end
 
+  @doc """
+  Deploys the build of the application `name` that `selector` names (`Ehos.Builds.deployable/2`)
+  to `environment`, as `deploy/5` deploys the same image, manifest and graph documents, keeping
+  the build (D-146).
+
+  Refused, and recorded as `deployment.deploy`, before a build is looked up when `scope` holds
+  `ehos.application.deploy` nowhere that reaches the environment, when the environment is a
+  production one, or when it does not hold it for the application there (at the whole platform for
+  one EHOS does not know); then as `:build_not_found` for an application or a build there is not, and `:repository_required` for a
+  commit or a ref of builds of more than one repository. `opts` are `deploy/5`'s `in_force:` and
+  `credential_jti:`.
+  """
+  @spec deploy_build(Scope.t() | nil, Environment.t(), String.t(), Builds.selector(), keyword()) ::
+          {:ok, Deployment.t()}
+          | {:error, refusal()}
+          | {:error, {:cluster_refused | :superseded, Deployment.t()}}
+  def deploy_build(scope, %Environment{} = environment, name, selector, opts \\ [])
+      when is_binary(name) do
+    about = %{
+      "environment" => environment.name,
+      "application" => Audit.given(name),
+      "build" => named(selector)
+    }
+
+    with :ok <- deploys_there(scope, environment, "deployment.deploy"),
+         :ok <- not_production(scope, environment, about, "deployment.deploy"),
+         {:ok, build} <- built(scope, environment, name, selector, about) do
+      deploy(scope, environment, build.image, build.manifest, Keyword.put(opts, :build, build))
+    end
+  end
+
+  # As a deployment's own decision asks it, before a build is looked up: an application's builds
+  # are its deployers' to name, and one who may not deploy it there learns nothing of them.
+  defp built(scope, environment, name, selector, about) do
+    application = Applications.get_application_by_name(name)
+
+    with :ok <- deploys_it_there(scope, application, environment, about),
+         {:ok, build} <- Builds.deployable(application, selector) do
+      {:ok, build}
+    else
+      {:error, reason} when reason in [:build_not_found, :repository_required] ->
+        _ =
+          Audit.refused(scope, "deployment.deploy", reason,
+            capability: @deploy,
+            scope: authority_scope(application, environment),
+            details: about
+          )
+
+        {:error, reason}
+
+      {:error, _refused} = refused ->
+        refused
+    end
+  end
+
+  # For an application EHOS does not know, at the whole platform, as a deployment's decision asks:
+  # who holds it there is told there is no such build, and anyone else that they may not deploy.
+  defp deploys_it_there(scope, application, environment, about) do
+    at = authority_scope(application, environment)
+
+    cond do
+      not Authority.allowed?(principal(scope), @deploy, at) ->
+        _ =
+          Audit.refused(scope, "deployment.deploy", :forbidden,
+            capability: @deploy,
+            scope: at,
+            details: about
+          )
+
+        {:error, :forbidden}
+
+      application == nil ->
+        {:error, :build_not_found}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp named({:id, id}), do: %{"id" => Audit.given(id)}
+
+  defp named({:commit, commit, repository}),
+    do: Map.reject(%{"commit" => commit, "repository" => repository}, &is_nil(elem(&1, 1)))
+
+  defp named({:latest, ref, repository}),
+    do: Map.reject(%{"latest" => ref, "repository" => repository}, &is_nil(elem(&1, 1)))
+
   # Named by its keys alone: the values hold a credential's id and documents' bytes, which an
   # error's message would carry into the log, as Keyword.validate!/2's does.
   defp deploy_options!(opts) do
-    case Keyword.split(opts, [:in_force, :credential_jti, :stated, :documents]) do
-      {taken, []} -> taken
+    case Keyword.split(opts, [:in_force, :credential_jti, :stated, :documents, :build]) do
+      {taken, []} -> built_options!(taken)
       {_taken, rest} -> raise ArgumentError, "deploy/5 takes no #{inspect(Keyword.keys(rest))}"
+    end
+  end
+
+  # D-146: a deployment that keeps a build is made from that build's files, and no other.
+  defp its_own_files!(nil, _image, _document), do: :ok
+  defp its_own_files!(%Build{image: image, manifest: document}, image, document), do: :ok
+
+  defp its_own_files!(_build, _image, _document),
+    do: raise(ArgumentError, "deploy/5 takes a build with its own image and manifest")
+
+  # D-146: a build brings its own documents and name.
+  defp built_options!(opts) do
+    case {opts[:build], opts[:documents] || [], opts[:stated] || %{}} do
+      {nil, _documents, _stated} ->
+        opts
+
+      {%Build{}, [], stated} when map_size(stated) == 0 ->
+        opts
+
+      {_build, _documents, _stated} ->
+        raise ArgumentError, "deploy/5 takes a build, with its own documents and name"
     end
   end
 
@@ -691,8 +874,12 @@ defmodule Ehos.Deployments do
     end
   end
 
+  # D-146: a build's documents were read when it was registered, for its application, and are kept.
+  defp graph(_scope, _parsed, %Build{} = build, [], _about),
+    do: {:ok, %{documents: [], skipped: build.graph_skipped_versions}}
+
   # D-123: read before the decision's transaction opens, as the manifest is, and refused as it is.
-  defp graph(scope, parsed, documents, about) do
+  defp graph(scope, parsed, nil, documents, about) do
     case Landscape.read(parsed.manifest.application, documents) do
       {:ok, graph} ->
         {:ok, graph}
@@ -714,9 +901,12 @@ defmodule Ehos.Deployments do
     name = parsed.manifest.application
     runtime = parsed.manifest.runtime
 
+    # D-146: the build first, before any lock an expiry might wait for, so it either removed the
+    # build before or waits for this decision and then finds the build named.
     # D-47: before the deployment's own locks and any role binding is read, so a binding being
     # removed is waited for and then seen (#553). An approval took it already.
-    with :ok <- Authority.lock_bindings(:shared),
+    with :ok <- taken(Keyword.get(opts, :build)),
+         :ok <- Authority.lock_bindings(:shared),
          {:ok, environment} <- held(environment, Cluster.name(name, environment.name)),
          known = Applications.lock_application({:name, name}),
          at = authority_scope(known, environment),
@@ -770,6 +960,9 @@ defmodule Ehos.Deployments do
       end
     end
   end
+
+  defp taken(nil), do: :ok
+  defp taken(%Build{id: id}), do: Builds.take(id)
 
   defp checked(nil, _environment), do: {:ok, %{}}
 
@@ -1067,6 +1260,7 @@ defmodule Ehos.Deployments do
         graph_skipped_versions: latest.graph_skipped_versions,
         # D-129: and where its image came from, which a rotation does not change.
         source: latest.source,
+        build_id: latest.build_id,
         # D-105, #559: the image is still the one its deployer put there, so a rotation keeps the
         # deployer it replaces, whom four eyes compares an approver with, and the identity a
         # pipeline deployed it through (D-110). Whoever set the secret is in `secret.set`'s record.
@@ -1306,6 +1500,7 @@ defmodule Ehos.Deployments do
 
     graph = Keyword.get(opts, :graph, Landscape.none())
     from = Keyword.get(opts, :carried_from)
+    build = Keyword.get(opts, :build)
 
     deployment =
       Repo.insert!(%Deployment{
@@ -1324,13 +1519,29 @@ defmodule Ehos.Deployments do
         graph_skipped_versions: if(from, do: from.graph_skipped_versions, else: graph.skipped),
         # D-129: a promotion's deployment keeps its candidate's source, as it keeps its image.
         source: if(from, do: from.source, else: Keyword.get(opts, :source)),
+        # D-146: and its build, which a promotion carries to production.
+        build_id: built_from(from, build),
         deployed_by_id: Scope.acting_person(scope).id,
         deployed_through_id: scope.deployment_identity && scope.deployment_identity.id
       })
 
-    :ok = if from, do: Landscape.carry(from, deployment), else: Landscape.keep(deployment, graph)
+    :ok = documents(deployment, from, build, graph)
     deployment
   end
+
+  defp built_from(%Deployment{build_id: build_id}, _build), do: build_id
+  defp built_from(nil, %Build{id: id}), do: id
+  defp built_from(nil, nil), do: nil
+
+  # What a promotion's deployment carries from its candidate, or a build's from its build, or what
+  # one from files brought.
+  defp documents(deployment, %Deployment{} = from, _build, _graph),
+    do: Landscape.carry(from, deployment)
+
+  defp documents(deployment, nil, %Build{id: id}, _graph),
+    do: Landscape.keep_built(deployment, id)
+
+  defp documents(deployment, nil, nil, graph), do: Landscape.keep(deployment, graph)
 
   # After the decision: the objects, then the state they leave the deployment in, under the
   # object's lock, so a deployment's objects are never written after a later one's. One a later
@@ -2118,7 +2329,8 @@ defmodule Ehos.Deployments do
         from d in ours,
           where: d.state in @in_force,
           limit: 1,
-          preload: [:manifest_version, :promotion]
+          # D-146: and the build it was made from, without its manifest or stated commits.
+          preload: [:manifest_version, :promotion, build: ^Builds.shown()]
       )
 
     deployments =
@@ -2126,7 +2338,7 @@ defmodule Ehos.Deployments do
         from d in ours,
           where: d.id != ^((in_force && in_force.id) || Ecto.UUID.generate()),
           limit: ^limit,
-          preload: :promotion
+          preload: [:promotion, build: ^Builds.shown()]
       )
 
     nexts = nexts([in_force | deployments], names?)

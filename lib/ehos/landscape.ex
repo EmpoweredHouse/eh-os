@@ -1,6 +1,9 @@
 defmodule Ehos.Landscape do
   @moduledoc """
-  The graph documents a deployment brings, read as one set and kept with it (D-123, #774).
+  The graph documents a deployment brings, read as one set and kept with it (D-123, #774), and a
+  build's, kept the same way (D-146). A document is kept once per application, never changed; one
+  a build brought is removed with it once no deployment and no other build keeps it
+  (`remove_unkept/1`).
 
   `read/2` reads a deployment's documents, each with `Ehos.Landscape.Document.read/2`, and bounds
   them as a set: at most `max_documents/0`, a skipped one counted as any other, at most
@@ -236,6 +239,68 @@ defmodule Ehos.Landscape do
   def keep(%Deployment{}, %{documents: []}), do: :ok
 
   def keep(%Deployment{id: id, application_id: application_id}, %{documents: documents}) do
+    kept = stored(application_id, documents)
+    {domains, parts} = Enum.split_with(documents, &(&1.kind == "domain"))
+
+    :ok = link(@domains, :deployment_id, id, Enum.map(domains, &kept[&1.digest]))
+    link(@parts, :deployment_id, id, Enum.map(parts, &kept[&1.digest]))
+  end
+
+  @doc """
+  Keeps `set`'s documents with the build `build_id` of the application `application_id` (D-146),
+  inside the transaction that registers it, as `keep/2` keeps a deployment's: each document once
+  per application, and the build naming each.
+  """
+  @spec keep_for_build(Ecto.UUID.t(), Ecto.UUID.t(), set()) :: :ok
+  def keep_for_build(_build_id, _application_id, %{documents: []}), do: :ok
+
+  def keep_for_build(build_id, application_id, %{documents: documents}) do
+    kept = stored(application_id, documents)
+
+    link("build_graph_documents", :build_id, build_id, Enum.map(documents, &kept[&1.digest]))
+  end
+
+  @doc """
+  Keeps with `deployment`, made from the build `build_id` (D-146), the documents that build
+  brought, inside the transaction that records it: each is the application's already, and the
+  deployment names each, a domain's apart from its contracts' and process modules', as `keep/2`
+  names them. The build was taken first (`Ehos.Builds.take/1`), so its documents stay while it
+  does; the documents' lock is shared all the same, as whatever else keeps them shares it.
+  """
+  @spec keep_built(Deployment.t(), Ecto.UUID.t()) :: :ok
+  def keep_built(%Deployment{id: id, application_id: application_id}, build_id) do
+    :ok = documents_lock(application_id, :shared)
+
+    for {table, kind} <- [
+          {@domains, dynamic([_l, g], g.kind == "domain")},
+          {@parts, dynamic([_l, g], g.kind != "domain")}
+        ] do
+      {_count, _} =
+        Repo.insert_all(
+          table,
+          from(l in "build_graph_documents",
+            join: g in GraphDocument,
+            on: g.id == l.graph_document_id,
+            where: l.build_id == type(^build_id, :binary_id),
+            where: ^kind,
+            select: %{
+              deployment_id: type(^id, :binary_id),
+              graph_document_id: l.graph_document_id
+            }
+          )
+        )
+    end
+
+    :ok
+  end
+
+  # Each document the application does not have yet, inserted; the id of each, by digest.
+  defp stored(application_id, documents) do
+    # D-146: shared with whatever else keeps the application's documents, and exclusive to a
+    # build's expiry removing them: one waits for the other's transaction, so a document is never
+    # removed while it is being linked, and one removed first is not found and kept anew. A lock
+    # of the application's alone, since the runtime role may lock no row of a document.
+    :ok = documents_lock(application_id, :shared)
     # Only what the application does not have yet is sent, inside the decision's transaction: a
     # redeploy would otherwise send every document again for the conflict to discard (#774).
     had = ids(application_id, Enum.map(documents, & &1.digest))
@@ -273,11 +338,7 @@ defmodule Ehos.Landscape do
         do: Map.new(rows, &{&1.digest, &1.id}),
         else: ids(application_id, Enum.map(rows, & &1.digest))
 
-    kept = Map.merge(had, added)
-    {domains, parts} = Enum.split_with(documents, &(&1.kind == "domain"))
-
-    :ok = link(@domains, id, Enum.map(domains, &kept[&1.digest]))
-    link(@parts, id, Enum.map(parts, &kept[&1.digest]))
+    Map.merge(had, added)
   end
 
   defp name(rows, inserted) do
@@ -332,17 +393,14 @@ defmodule Ehos.Landscape do
     :ok
   end
 
-  defp link(_table, _deployment_id, []), do: :ok
+  defp link(_table, _column, _owner_id, []), do: :ok
 
-  defp link(table, deployment_id, ids) do
+  defp link(table, column, owner_id, ids) do
     {_count, _} =
       Repo.insert_all(
         table,
         for id <- ids do
-          %{
-            deployment_id: Ecto.UUID.dump!(deployment_id),
-            graph_document_id: Ecto.UUID.dump!(id)
-          }
+          %{column => Ecto.UUID.dump!(owner_id), :graph_document_id => Ecto.UUID.dump!(id)}
         end
       )
 
@@ -633,4 +691,59 @@ defmodule Ehos.Landscape do
   # domain's document is drawn and its box opens its domain (#900).
   defp boxed(%{"nodes" => %{"domain" => domains}}),
     do: domains |> Enum.map(& &1["application"]) |> Enum.uniq()
+
+  @doc """
+  Removes, of the application `application_id`'s documents `ids`, each that no deployment and no
+  build keeps, and with it its names (D-146): inside the transaction that removed a build, under
+  the application's documents' lock, so a deployment or a build linking one meanwhile either kept
+  it or finds it gone and keeps it anew. Returns how many were removed.
+  """
+  @spec remove_unkept(Ecto.UUID.t(), [Ecto.UUID.t()]) :: non_neg_integer()
+  def remove_unkept(_application_id, []), do: 0
+
+  def remove_unkept(application_id, ids) do
+    # Every transaction keeping the application's documents has ended, or waits for this one: the
+    # statement below, read after the lock, sees each link it made.
+    :ok = documents_lock(application_id, :exclusive)
+
+    {removed, _} =
+      Repo.delete_all(
+        from g in GraphDocument,
+          as: :g,
+          where: g.id in ^ids and g.application_id == ^application_id,
+          where:
+            not exists(
+              from l in @domains, where: l.graph_document_id == parent_as(:g).id, select: 1
+            ) and
+              not exists(
+                from l in @parts, where: l.graph_document_id == parent_as(:g).id, select: 1
+              ) and
+              not exists(
+                from l in "build_graph_documents",
+                  where: l.graph_document_id == parent_as(:g).id,
+                  select: 1
+              )
+      )
+
+    removed
+  end
+
+  # A transaction's advisory lock on the application's documents, released when it ends.
+  defp documents_lock(application_id, :shared) do
+    _ =
+      Repo.query!("SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))", [
+        "graph_documents:" <> application_id
+      ])
+
+    :ok
+  end
+
+  defp documents_lock(application_id, :exclusive) do
+    _ =
+      Repo.query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+        "graph_documents:" <> application_id
+      ])
+
+    :ok
+  end
 end

@@ -18,20 +18,42 @@ accepted that day in [#995](https://github.com/EmpoweredHouse/eh-os/pull/995), a
 | 0 · The decision | ☑ | D-143 in [#995](https://github.com/EmpoweredHouse/eh-os/pull/995) |
 | 1 · `ehos.yaml/v7` asks for compute, and the pod carries it | ☑ | [#1004](https://github.com/EmpoweredHouse/eh-os/issues/1004); [#1005](https://github.com/EmpoweredHouse/eh-os/pull/1005) |
 | 2 · A deployment that does not fit is refused | ☑ | [#1006](https://github.com/EmpoweredHouse/eh-os/issues/1006); [#1007](https://github.com/EmpoweredHouse/eh-os/pull/1007) |
-| 3 · An environment's own quota | ☐ | |
-| 4 · `ehosctl`, the client and the template | ☐ | |
-| 5 · EHOS's own pods first | ☐ | |
+| 3 · An environment's own quota | ☑ | [#1013](https://github.com/EmpoweredHouse/eh-os/issues/1013); [#1022](https://github.com/EmpoweredHouse/eh-os/pull/1022) |
+| 4 · `ehosctl`, the client and the template | ◐ | [EmpoweredHouse/eh-os-contract#453](https://github.com/EmpoweredHouse/eh-os-contract/issues/453), [EmpoweredHouse/ehos-tools#481](https://github.com/EmpoweredHouse/ehos-tools/issues/481), [EmpoweredHouse/ehos-tools#486](https://github.com/EmpoweredHouse/ehos-tools/issues/486); [EmpoweredHouse/eh-os-contract#473](https://github.com/EmpoweredHouse/eh-os-contract/pull/473), [EmpoweredHouse/ehos-tools#502](https://github.com/EmpoweredHouse/ehos-tools/pull/502), [EmpoweredHouse/ehos-tools#503](https://github.com/EmpoweredHouse/ehos-tools/pull/503), [#1050](https://github.com/EmpoweredHouse/eh-os/pull/1050) |
+| 5 · EHOS's own pods first | ☑ | [#1039](https://github.com/EmpoweredHouse/eh-os/issues/1039); [#1044](https://github.com/EmpoweredHouse/eh-os/pull/1044) |
 | 6 · On a server: a workload that needs 1 GiB | ☐ | |
 
-**Current:** steps 1 and 2 are done: a workload asks for CPU and memory in `ehos.yaml/v7`, and a
-deployment or a promotion that does not fit its environment's quota is refused, `no_room`
-([#1006](https://github.com/EmpoweredHouse/eh-os/issues/1006)).
+**Current:** steps 1, 2, 3 and 5 are done.
 
-**Next:** step 3, an environment's own quota; step 5 may run beside it.
+- A workload asks for CPU and memory in `ehos.yaml/v7`, and a deployment or a promotion that does
+  not fit its environment's quota is refused, `no_room`
+  ([#1006](https://github.com/EmpoweredHouse/eh-os/issues/1006)).
+- An environment that is not ephemeral is given its own quota through the console and the API,
+  within `environments.ceiling`, and the operator clamps a spec above a ceiling instead of
+  refusing it ([#1013](https://github.com/EmpoweredHouse/eh-os/issues/1013), cleanups
+  [#1021](https://github.com/EmpoweredHouse/eh-os/issues/1021)).
+- When the server runs short of memory, EHOS's own pods come first, then production's, then an
+  ephemeral environment's ([#1039](https://github.com/EmpoweredHouse/eh-os/issues/1039)). The
+  controllers the installation brings beside EHOS still run as no class, below EHOS's own:
+  [EmpoweredHouse/ehos-tools#500](https://github.com/EmpoweredHouse/ehos-tools/issues/500).
 
-Until step 5 is in, EHOS's own pods have no priority above a workload's, and the quotas of all
-environments together may promise more than the node has. Release `ehos.yaml/v7` with it, not
-before (#1004's review).
+**Next:** step 4 is under way. Merged on 27 October 2026:
+
+- [EmpoweredHouse/eh-os-contract#473](https://github.com/EmpoweredHouse/eh-os-contract/pull/473):
+  `eh_os_contract_auth` carries the v7 schema and writes `ehos.manifest/v8`, not yet released;
+- [EmpoweredHouse/ehos-tools#502](https://github.com/EmpoweredHouse/ehos-tools/pull/502):
+  `ehosctl env quota show | set | clear`, and [#1050](https://github.com/EmpoweredHouse/eh-os/pull/1050)
+  names it in `docs/ehosctl.md`;
+- [EmpoweredHouse/ehos-tools#503](https://github.com/EmpoweredHouse/ehos-tools/pull/503):
+  `ehosctl deploy --preview` says `compute` and `room`.
+
+What is left of step 4: a release of `eh_os_contract_auth`, then the generated project's
+`ehos.yaml` and `ehosctl verify` on v7 (the rest of
+[EmpoweredHouse/ehos-tools#481](https://github.com/EmpoweredHouse/ehos-tools/issues/481)), and a
+release of `ehosctl` that carries all of it. Step 6, on a server, comes last.
+
+`ehos.yaml/v7` went out in EHOS 0.21.0 on 26 October 2026, before step 5, where #1004's review had
+asked for it to wait.
 
 ## Context
 
@@ -169,17 +191,30 @@ ehos-tools and eh-os-contract. Depends on steps 1 and 3.
 
 ### 5 · EHOS's own pods first
 
-eh-os, the chart. Depends on nothing.
+eh-os, the chart and the operator. Depends on nothing.
 
-- Three `PriorityClass`es:
-  - EHOS's own pods, its databases, OpenBao and the ingress controller, above every workload;
-  - production workloads in the middle;
-  - ephemeral workloads below them.
+- Three `PriorityClass`es the chart installs:
+  - `ehos-platform`, EHOS's own pods, its databases and OpenBao, above every workload;
+  - `ehos-production`, production workloads, at 0 beside every pod that names no class, so a
+    production pod never evicts the controllers the installation brings (cert-manager,
+    CloudNativePG's operator);
+  - `ehos-ephemeral`, ephemeral workloads, below them, and preempting nothing.
+- Every pod of the chart names `ehos-platform`: the governance plane, the operator, OpenBao, the
+  governance plane's egress proxy, the log collector and store, and the database `Cluster`s. A
+  chart test holds every pod template of the chart to it.
+- The operator names a workload's class by its `EhosEnvironment`'s type, which it already reads
+  for the seed: the serving Deployment, the migration and the seed, the grants and reclaim Jobs,
+  and the application's egress proxy. An admission policy refuses a pod in an environment's
+  namespace or in `ehos-egress` that names a class but a workload's.
+- The ingress controller, which ehos-tools' installer runs, already names Kubernetes'
+  `system-cluster-critical`, above all three.
+- Done when:
+  - the chart test passes, and the operator's pods carry their class by the environment's type;
+  - on the cluster, EHOS's pods run as `ehos-platform` and a production and an ephemeral
+    workload's pods as their classes, and a pod naming `ehos-platform` in an environment is
+    refused.
 
-  The operator names the workloads' class by the environment's type.
-- A chart test holds every pod of the chart to the highest class.
-- Done when, on a cluster whose memory runs short, a trial's pod waits and EHOS's and production's
-  are scheduled.
+  What a node short of memory does with them is Kubernetes' scheduling, seen by hand in step 6.
 
 ### 6 · On a server: a workload that needs 1 GiB
 

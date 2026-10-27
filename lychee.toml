@@ -17,6 +17,9 @@ exclude = [
   "^https://github\\.com/EmpoweredHouse/ehos_rehmed",
   # And the application Stage 8's closing test ran with, made from the template in its step 6.
   "^https://github\\.com/EmpoweredHouse/tryout",
+  # OVHcloud's pages, which D-127 cites, answer GitHub's runners now and then with a temporary
+  # redirect to themselves that never ends, while they answer 200 elsewhere (#1049).
+  "^https://(docs|www)\\.ovhcloud\\.com/",
 ]
 exclude_path = ["(^|/)(deps|_build|cover|node_modules)/"]
 include_fragments = "anchor-only"

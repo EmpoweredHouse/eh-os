@@ -40,7 +40,8 @@ defmodule Ehos.Operator.Environment do
     :pull_credential,
     :tmp_size_limit
   ]
-  defstruct @enforce_keys ++ [telemetry: nil, ephemeral: nil, sign_in_limits: nil]
+  defstruct @enforce_keys ++
+              [telemetry: nil, ephemeral: nil, sign_in_limits: nil, ceiling: nil, priority: nil]
 
   @typedoc """
   The installation's settings for every environment, from the chart:
@@ -49,6 +50,8 @@ defmodule Ehos.Operator.Environment do
     * `namespace_role` — the `ClusterRole` that `RoleBinding` binds;
     * `quota` — the `ResourceQuota`'s `hard`;
     * `limits` — the `LimitRange`'s `limits`;
+    * `ceiling` — the most an environment that is not ephemeral may be given, its own quota
+      included (D-143): `environments.ceiling`, each key it leaves out at `quota`'s value;
     * `ephemeral` — an ephemeral environment's, unless its spec names its own, and the ceiling its
       spec is held to: `%{quota: …, limits: …, ceiling: …}` (D-98);
     * `ingress_controller` and `dns` — where they run: `%{"namespace" => …, "podLabels" => …,
@@ -72,6 +75,8 @@ defmodule Ehos.Operator.Environment do
       installation sends them on), or nil when the installation collects no logs (D-93);
     * `sign_in_limits` — how long a sign-in to an application lasts, `%{absolute: …, idle: …}`
       in seconds, which every workload is given (D-113); always set by `settings/5`;
+    * `priority` — the `PriorityClass` each workload's pods run as, by its environment's type,
+      `%{production: …, ephemeral: …}`, or nil from a chart before it, which installs none (D-143);
     * `tmp_size_limit` — the most a pod the operator makes may write to a `/tmp`, a quantity such
       as `512Mi`: the `sizeLimit` of each scratch volume of a workload, its migration and seed
       have one of their own (#576), and of a grants Job (#586).
@@ -81,6 +86,7 @@ defmodule Ehos.Operator.Environment do
           namespace_role: String.t(),
           quota: map(),
           limits: [map()],
+          ceiling: map(),
           ingress_controller: peer(),
           dns: peer(),
           image: String.t(),
@@ -93,6 +99,7 @@ defmodule Ehos.Operator.Environment do
           pull_credential: Path.t() | nil,
           telemetry: peer() | nil,
           sign_in_limits: %{absolute: pos_integer(), idle: pos_integer()} | nil,
+          priority: %{production: String.t(), ephemeral: String.t()} | nil,
           tmp_size_limit: String.t()
         }
 
@@ -139,6 +146,7 @@ defmodule Ehos.Operator.Environment do
     with {:ok, map} <- decode(json),
          {:ok, quota} <- fetch(map, "quota", &is_map/1, "an object"),
          {:ok, limits} <- fetch(map, "limits", &is_list/1, "a list"),
+         {:ok, ceiling} <- ceiling(map, quota, limits),
          {:ok, ingress_controller} <- peer(map, "ingressController"),
          {:ok, dns} <- peer(map, "dns"),
          {:ok, roles} <- fetch(map, "databaseRoles", &is_map/1, "an object"),
@@ -151,6 +159,7 @@ defmodule Ehos.Operator.Environment do
          {:ok, telemetry} <- telemetry(map),
          {:ok, ephemeral} <- ephemeral(map),
          {:ok, sign_in_limits} <- sign_in_limits(map),
+         {:ok, priority} <- priority_classes(map),
          {:ok, tmp_size_limit} <-
            fetch(map, "tmpSizeLimit", &size?/1, "a quantity of bytes, such as 512Mi") do
       {:ok,
@@ -159,6 +168,7 @@ defmodule Ehos.Operator.Environment do
          namespace_role: namespace_role,
          quota: quota,
          limits: limits,
+         ceiling: ceiling,
          ingress_controller: ingress_controller,
          dns: dns,
          image: image,
@@ -172,6 +182,7 @@ defmodule Ehos.Operator.Environment do
          telemetry: telemetry,
          ephemeral: ephemeral,
          sign_in_limits: sign_in_limits,
+         priority: priority,
          tmp_size_limit: tmp_size_limit
        }}
     end
@@ -204,6 +215,51 @@ defmodule Ehos.Operator.Environment do
     end
   end
 
+  # D-143 (#1039): absent from a chart before it, which installs no class, so its workloads name none.
+  defp priority_classes(map) do
+    case Map.fetch(map, "priorityClasses") do
+      :error ->
+        {:ok, nil}
+
+      {:ok, %{"production" => production, "ephemeral" => ephemeral}}
+      when is_binary(production) and production != "" and is_binary(ephemeral) and
+             ephemeral != "" ->
+        {:ok, %{production: production, ephemeral: ephemeral}}
+
+      {:ok, _other} ->
+        {:error,
+         "the environment settings' priorityClasses is not an object of production and " <>
+           "ephemeral, each a class's name"}
+    end
+  end
+
+  # D-143: absent from a chart before it, which is the quota's own; held as the chart and the
+  # governance plane hold it: each key it leaves out at the quota's value, so every key the quota
+  # bounds is bounded, and the quota within it (#1013's review).
+  defp ceiling(map, quota, limits) do
+    quota = Quota.normalized(quota)
+
+    with {:ok, given} <- given_ceiling(map),
+         ceiling = Quota.filled(given, quota),
+         :ok <- setting(Quota.check(ceiling, ceiling), "ceiling"),
+         :ok <- setting(Quota.check(quota, ceiling), "quota"),
+         # An environment's own quota is filled with the keys only the ceiling names, so the
+         # limits give a default for those too, as the chart and the governance plane hold them.
+         :ok <- setting(Quota.check_limits(Quota.normalized_limits(limits), ceiling), "limits") do
+      {:ok, ceiling}
+    end
+  end
+
+  defp setting(:ok, _field), do: :ok
+  defp setting({:error, why}, field), do: {:error, "the environment settings' #{field}: #{why}"}
+
+  defp given_ceiling(map) do
+    case Map.get(map, "ceiling", %{}) do
+      ceiling when is_map(ceiling) -> {:ok, Quota.normalized(ceiling)}
+      _other -> {:error, "the environment settings' ceiling: is not an object"}
+    end
+  end
+
   # D-98: held to the ceiling as the chart and the governance plane hold them.
   defp ephemeral(map) do
     with {:ok, given} <- fetch(map, "ephemeral", &is_map/1, "an object"),
@@ -218,49 +274,67 @@ defmodule Ehos.Operator.Environment do
   end
 
   @doc """
-  The quota and limits an environment's namespace gets, from its `EhosEnvironment`'s spec: an
-  ephemeral one's own, held to the chart's ceiling again (D-98), or the chart's ephemeral ones when
-  it names none; production's are the chart's, and a production spec naming any is refused.
+  The quota and limits an environment's namespace gets, from its `EhosEnvironment`'s spec, and a
+  sentence for each value held to the ceiling (D-143):
+
+    * an ephemeral one's own, filled with the chart's ephemeral ceiling, or the chart's ephemeral
+      ones when it names none (D-98);
+    * any other's own quota merged key by key over the chart's `environments.quota`, and its own
+      limits over `environments.limits` for each resource they name, or the chart's alone.
+
+  Built with `Ehos.Cluster.Quota.own/5`, as the governance plane counts it. Each key the ceiling
+  bounds is applied at the lower of the spec and the ceiling, and the limits are held to that quota
+  (`Ehos.Cluster.Quota.applied/3`), `held` saying what was, and `dropped` the CPU limits left out
+  (D-143): the operator cannot
+  tell a ceiling lowered under a spec from a spec written too high, and treats both alike, which
+  amends D-98's refusal. A value that is not a quantity is still refused, as `QuotaRefused`.
   """
-  @spec resources(map(), t()) :: {:ok, map(), [map()]} | {:error, String.t(), String.t()}
+  @spec resources(map(), t()) ::
+          {:ok, map(), [map()], %{held: [String.t()], dropped: [String.t()]}}
+          | {:error, String.t(), String.t()}
   def resources(%{"type" => "production"} = spec, %__MODULE__{} = settings) do
-    if Map.has_key?(spec, "quota") or Map.has_key?(spec, "limits"),
-      do:
-        {:error, "QuotaRefused", "A production environment names no quota or limits of its own."},
-      else: {:ok, settings.quota, settings.limits}
+    ceiling = settings.ceiling
+
+    spec["quota"]
+    |> Quota.own(spec["limits"], settings.quota, settings.limits, ceiling)
+    |> held(ceiling)
   end
 
-  # Each key the ceiling bounds is held to it, and one the spec leaves out gets the ceiling's
-  # value, so no EhosEnvironment drops a bound the chart sets, and a key the chart adds to the
-  # ceiling later reaches environments made before it. A key the ceiling no longer names only
-  # narrows the namespace, and is kept. A resource the spec's limits name nowhere gets the chart's
-  # ephemeral limits for it, for the same reason: ephemeral-storage (#586) reaches the limits of
-  # environments made before it, which the quota filled with it would refuse otherwise.
-  def resources(%{"quota" => quota} = spec, %__MODULE__{ephemeral: ephemeral}) do
-    ceiling = ephemeral.ceiling
-    quota = Quota.normalized(quota)
-
-    limits =
-      spec
-      |> Map.get("limits", [])
-      |> Quota.normalized_limits()
-      |> Quota.filled_limits(ephemeral.limits)
-
-    with true <- is_map(quota) || {:error, "is not an object of quantities"},
-         :ok <- Quota.check(Map.take(quota, Map.keys(ceiling)), ceiling),
-         quota = Quota.filled(quota, ceiling),
-         :ok <- Quota.check_limits(limits, quota) do
-      {:ok, quota, limits}
-    else
-      {:error, why} -> {:error, "QuotaRefused", "The environment's quota or limits: #{why}."}
-    end
+  # A key the ceiling no longer names only narrows the namespace, and is kept. A key the spec leaves
+  # out gets the ceiling's value, so no EhosEnvironment drops a bound the chart sets, and a key the
+  # chart adds to the ceiling later reaches environments made before it. A resource the spec's
+  # limits name nowhere gets the chart's ephemeral limits for it, for the same reason:
+  # ephemeral-storage (#586) reaches the limits of environments made before it, which the quota
+  # filled with it would refuse otherwise.
+  def resources(%{"quota" => quota} = spec, %__MODULE__{ephemeral: ephemeral})
+      when not is_nil(quota) do
+    quota
+    |> Quota.own(spec["limits"], %{}, ephemeral.limits, ephemeral.ceiling)
+    |> held(ephemeral.ceiling)
   end
 
   def resources(%{"limits" => _limits}, %__MODULE__{}),
     do: {:error, "QuotaRefused", "The environment's limits name no quota to hold them to."}
 
   def resources(_ephemeral_spec, %__MODULE__{ephemeral: ephemeral}),
-    do: {:ok, ephemeral.quota, ephemeral.limits}
+    do: {:ok, ephemeral.quota, ephemeral.limits, %{held: [], dropped: []}}
+
+  defp held({quota, _limits}, _ceiling) when not is_map(quota),
+    do: refused("is not an object of quantities")
+
+  defp held({quota, limits}, ceiling) do
+    {quota, limits, held, dropped} = Quota.applied(quota, limits, ceiling)
+
+    with :ok <- Quota.check(Map.take(quota, Map.keys(ceiling)), ceiling),
+         :ok <- Quota.check_limits(limits, quota) do
+      {:ok, quota, limits, %{held: held, dropped: dropped}}
+    else
+      {:error, why} -> refused(why)
+    end
+  end
+
+  defp refused(why),
+    do: {:error, "QuotaRefused", "The environment's quota or limits: #{why}."}
 
   # D-93: absent or null when the installation collects no logs, a chart from before Stage 15's
   # step 3 among them.
@@ -482,6 +556,19 @@ defmodule Ehos.Operator.Environment do
   @spec tmp_volume(t(), String.t()) :: map()
   def tmp_volume(%{tmp_size_limit: size}, name \\ "tmp"),
     do: %{"name" => name, "emptyDir" => %{"sizeLimit" => size}}
+
+  @doc """
+  What a pod spec in an environment of `type`, `:production` or `:ephemeral`, adds to run as its
+  `PriorityClass` (D-143): `priorityClassName` naming the chart's class for that type, so the
+  scheduler places a production environment's pods before an ephemeral one's, and EHOS's own
+  before both; nothing when the chart installs no class or the type is not known. Every pod the
+  operator makes there, a workload's, its egress proxy's or a grants Job's, takes it from here.
+  """
+  @spec priority(t(), :production | :ephemeral | nil) :: map()
+  def priority(%{priority: %{} = classes}, type) when type in [:production, :ephemeral],
+    do: %{"priorityClassName" => Map.fetch!(classes, type)}
+
+  def priority(_settings, _type), do: %{}
 
   @doc "The name of the pull credential's copy in each environment's namespace."
   @spec pull_secret_name() :: String.t()

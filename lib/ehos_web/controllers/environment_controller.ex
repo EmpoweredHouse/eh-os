@@ -106,6 +106,26 @@ defmodule EhosWeb.EnvironmentController do
   end
 
   @doc """
+  Sets, changes or clears the quota and limits of an environment that is not ephemeral (D-143):
+  `quota` and `limits` as given, either left out kept, null giving it back to the chart. Answers
+  the environment and `no_longer_fit`, the applications whose next deployment there no longer fits.
+  """
+  def update(conn, %{"name" => name} = params) do
+    scope = conn.assigns.current_scope
+    attrs = Map.take(params, ["quota", "limits"])
+
+    with :ok <- Environments.may_manage(scope, "environment_quota.set", %{"name" => name}),
+         {:ok, env} <- environment_named(name),
+         {:ok, %{environment: updated, no_longer_fit: names}} <-
+           Environments.set_quota(scope, env, attrs) do
+      json(conn, %{environment: environment(updated), no_longer_fit: names})
+    else
+      {:error, :no_environment} -> no_environment(conn)
+      {:error, reason} -> environment_refused(conn, reason, name)
+    end
+  end
+
+  @doc """
   Binds a resource in the environment: its default for the resource's kind, or, with
   `application`, that application's own.
   """
@@ -190,7 +210,8 @@ defmodule EhosWeb.EnvironmentController do
       application: env.application && env.application.name,
       template: env.template && env.template.name,
       expires_at: env.expires_at,
-      # D-98: what an ephemeral one got when it was made; null for production's, the chart's.
+      # D-98: what an ephemeral one got when it was made; D-143: any other's own, over the
+      # chart's; null for the chart's alone.
       quota: env.quota,
       limits: env.limits,
       # D-98: the seed profile its template named when it was made; null when none, and for
@@ -282,6 +303,7 @@ defmodule EhosWeb.EnvironmentController do
               :invalid_expiry,
               :confirmation_required,
               :not_ephemeral,
+              :ephemeral,
               :name_not_its_own
             ],
        do: :unprocessable_entity

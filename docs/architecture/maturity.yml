@@ -276,6 +276,12 @@ concepts:
     records: [D-110, D-114, D-121]
     stages: [8]
     pulls: [533, 539, 541, 546, 548, 556]
+  builds:
+    area: operation
+    title: Builds, registered before they are deployed
+    badge: building
+    records: [D-146]
+    plans: [builds-as-records.md]
   deployment-lifecycle:
     area: operation
     title: A deployment and its lifecycle
@@ -381,7 +387,7 @@ concepts:
     area: cross-cutting
     title: The governance plane's trust boundary
     badge: built
-    records: [D-26, D-33, D-39, D-55, D-90, D-99, D-104, D-115, D-117, D-118, D-125, D-135]
+    records: [D-26, D-33, D-39, D-55, D-90, D-99, D-104, D-115, D-117, D-118, D-125, D-135, D-143]
     stages: [3, 5]
     pulls: [512]
     gaps: [G-21, G-23]

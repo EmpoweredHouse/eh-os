@@ -17,7 +17,10 @@ defmodule EhosWeb.PromotionsLive do
   the list only lists; the address it had below the list, `?promotion=<id>`, patches there, so
   links in mail and bookmarks keep leading to it. Its review shows what its approval binds to (the candidate's image
   and manifest digests, and the authority it puts in force against the version in force now), why
-  production would refuse it today, what was not checked, and whether four eyes holds. Approving,
+  production would refuse it today, what was not checked, and whether four eyes holds. A candidate
+  made from a build shows the build (D-146), and, to whoever sees production's side, the review
+  lists the commits its run stated between production's commit and its own, under GitHub's
+  comparison. Approving,
   refusing with a reason and withdrawing go through `Ehos.Promotions`, which checks and records
   each, as the API does.
   """
@@ -150,9 +153,9 @@ defmodule EhosWeb.PromotionsLive do
             <:col :let={candidate} label="Environment">{candidate.environment.name}</:col>
             <:col :let={candidate} label="Image">
               <span class="font-mono text-xs">{short(candidate.deployment.image_digest)}</span>
-              <.source
+              <.origin
                 id={"candidate-source-#{candidate.deployment.id}"}
-                source={candidate.deployment.source}
+                deployment={candidate.deployment}
                 by={candidate.by}
               />
             </:col>
@@ -524,8 +527,11 @@ defmodule EhosWeb.PromotionsLive do
         </:item>
         <%!-- D-129: where the candidate came from, read by whoever approves; what is approved is
         the image and manifest above. --%>
-        <:item :if={@review.promotion.candidate.source} title="Came from">
-          <.source id="review-source" source={@review.promotion.candidate.source} />
+        <:item
+          :if={origin?(@review.promotion.candidate)}
+          title="Came from"
+        >
+          <.origin id="review-source" deployment={@review.promotion.candidate} />
         </:item>
       </.list>
 
@@ -542,6 +548,49 @@ defmodule EhosWeb.PromotionsLive do
           >
             {@review.promotion.in_force_digest || "none"}
           </span>
+        </:item>
+        <%!-- D-146: what the candidate changes in production's code, on GitHub, from the commits
+        GitHub's token named for each; otherwise what is missing to compare them. --%>
+        <:item :if={@review.compare} title="What it changes">
+          <a
+            :if={@review.compare.url}
+            id="review-compare"
+            href={@review.compare.url}
+            class="underline"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Compare on GitHub
+          </a>
+          <span
+            :if={!@review.compare.url}
+            id="review-compare-missing"
+            data-missing={Enum.join(@review.compare.missing, " ")}
+            class="text-fg-secondary"
+          >
+            {compare_missing(@review.compare.missing)}
+          </span>
+          <%!-- D-146: the commits between, as the candidate's run stated them, never links: the
+          comparison above is what a reader checks them against. --%>
+          <%!-- GitHub's token named both commits: the same one is no run's word. --%>
+          <p :if={@review.changes == []} id="review-changes-none" class="mt-2 text-xs">
+            The candidate runs the commit production runs.
+          </p>
+          <div
+            :if={@review.changes not in [nil, []]}
+            id="review-changes"
+            class="mt-2 text-xs text-fg-secondary"
+          >
+            <span class="font-mono uppercase tracking-[0.07em] text-[10px] text-fg-tertiary">
+              Stated by the run
+            </span>
+            <ol class="space-y-0.5">
+              <li :for={change <- @review.changes} id={"review-change-#{change.commit}"}>
+                <span class="font-mono">{String.slice(change.commit, 0, 12)}</span>
+                <bdi :if={change.title}>{change.title}</bdi>
+              </li>
+            </ol>
+          </div>
         </:item>
         <:item title="Capabilities added">
           <.capability_list
@@ -1167,4 +1216,24 @@ defmodule EhosWeb.PromotionsLive do
 
   defp relay_said([host]), do: "#{host} is"
   defp relay_said(hosts), do: Enum.join(hosts, ", ") <> " are"
+
+  # D-146: why the review gives no comparison, as `Ehos.Promotions.review/3` names it.
+  defp compare_missing(["same_repository"]),
+    do: "Not compared: production and the candidate come from different repositories."
+
+  defp compare_missing(["in_force_unknown" | candidate]) do
+    "Not compared: EHOS does not know which deployment production ran when it was asked for." <>
+      if(candidate == [], do: "", else: " The candidate names no commit GitHub's token gave.")
+  end
+
+  defp compare_missing(missing) do
+    parts =
+      Enum.map(missing, fn
+        "in_force" -> "production's deployment"
+        "candidate" -> "the candidate"
+      end)
+
+    "Not compared: #{Enum.join(parts, " and ")} #{if length(parts) > 1, do: "name", else: "names"} " <>
+      "no commit GitHub's token gave."
+  end
 end

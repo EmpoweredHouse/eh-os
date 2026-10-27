@@ -18,6 +18,7 @@ defmodule Ehos.Environments.Cluster do
           ready: boolean() | :unknown,
           reason: String.t() | nil,
           message: String.t() | nil,
+          clamped: String.t() | nil,
           deleting: boolean()
         }
 
@@ -49,24 +50,27 @@ defmodule Ehos.Environments.Cluster do
 
   @doc """
   The status an `EhosEnvironment` object carries, read from its `Ready` condition (D-28). No
-  condition yet is `:unknown`.
+  condition yet is `:unknown`. `clamped` is what the operator said it held to the installation's
+  ceiling, from its `QuotaClamped` condition, or nil when it held nothing (D-143).
   """
   @spec status(map()) :: status()
   def status(object) do
-    ready =
-      object
-      |> get_in(["status", "conditions"])
-      |> List.wrap()
-      |> Enum.find(&(is_map(&1) and &1["type"] == "Ready"))
+    conditions = object |> get_in(["status", "conditions"]) |> List.wrap()
+    ready = Enum.find(conditions, &(is_map(&1) and &1["type"] == "Ready"))
+    clamped = Enum.find(conditions, &(is_map(&1) and &1["type"] == "QuotaClamped"))
 
     %{
       type: get_in(object, ["spec", "type"]),
       ready: ready(ready),
       reason: ready && ready["reason"],
       message: ready && ready["message"],
+      clamped: clamped(clamped),
       deleting: is_map_key(object["metadata"] || %{}, "deletionTimestamp")
     }
   end
+
+  defp clamped(%{"status" => "True", "message" => message}) when is_binary(message), do: message
+  defp clamped(_none), do: nil
 
   defp ready(%{"status" => "True"}), do: true
   defp ready(%{"status" => "False"}), do: false

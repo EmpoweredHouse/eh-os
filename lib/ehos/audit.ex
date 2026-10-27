@@ -75,6 +75,11 @@ defmodule Ehos.Audit do
     "deployment.read" =>
       "Read an application's deployments in an environment (recorded only when refused)",
     "deployment.preview" => "Preview what deploying a manifest to an environment would change",
+    "build.register" =>
+      "Register a build of an application: its image, bundle and the commit it came from (D-146)",
+    "build.read" => "Read an application's builds (recorded only when refused)",
+    "build.expire" =>
+      "Remove a build no deployment names, past 30 days or its ref's 50 newest (D-146)",
     "deployment.deploy" => "Deploy an application's image, with its manifest, to an environment",
     "promotion.request" => "Ask to promote a candidate to a production environment (D-105)",
     "promotion.approve" => "Approve a promotion, which decides the production deployment (D-105)",
@@ -89,6 +94,8 @@ defmodule Ehos.Audit do
     "environment.remove" => "Remove an environment",
     "environment.extend" => "Extend an ephemeral environment's life",
     "environment.expire" => "Take down an ephemeral environment past its expiry",
+    "environment_quota.set" =>
+      "Set, change or clear the quota and limits of an environment that is not ephemeral (D-143)",
     "environment_template.create" => "Create a template ephemeral environments are made from",
     "environment_template.update" =>
       "Change a template's seed profile, or whether it is the default",

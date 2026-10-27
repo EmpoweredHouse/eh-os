@@ -32,6 +32,14 @@ app.kubernetes.io/component: {{ .component }}
 {{- printf "%s-%s" .context.Release.Name .component | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
+{{- /*
+D-143 (#1039): the name of the PriorityClass `for` names, platform, production or ephemeral
+(templates/priority-classes.yaml).
+*/ -}}
+{{- define "ehos.priorityClass" -}}
+{{- include "ehos.name" (dict "context" .context "component" .for) -}}
+{{- end -}}
+
 {{/* The image, by digest only (docs/architecture/platform/releases-and-compatibility.md). */}}
 {{- define "ehos.image" -}}
 {{- $digest := required "image.digest is required: EHOS runs an image by digest, never by tag" .Values.image.digest -}}
@@ -267,11 +275,12 @@ refuses rather than start an operator with no quota or network rules to apply.
 {{- define "ehos.environmentSettings" -}}
 {{- $reuse := "is required; `helm upgrade --reuse-values` from before 0.3.0 leaves it unset, so use --reset-then-reuse-values (D-55)" -}}
 {{- $environments := .Values.environments | default dict -}}
-{{- include "ehos.productionLimitsCover" $environments -}}
+{{- include "ehos.productionLimitsCover" (dict "limits" $environments.limits "quota" (include "ehos.environmentCeiling" . | fromJson)) -}}
 {{- $collector := include "ehos.telemetryCollectorPeer" . -}}
 {{- toJson (dict
       "quota" (required (printf "environments.quota %s" $reuse) $environments.quota)
       "limits" (required (printf "environments.limits %s" $reuse) $environments.limits)
+      "ceiling" (include "ehos.environmentCeiling" . | fromJson)
       "ingressController" (required (printf "environments.ingressController %s" $reuse) $environments.ingressController)
       "dns" (required (printf "environments.dns %s" $reuse) $environments.dns)
       "databaseRoles" (required (printf "environments.databaseRoles %s" $reuse) $environments.databaseRoles)
@@ -282,6 +291,7 @@ refuses rather than start an operator with no quota or network rules to apply.
       "ehosCa" (not (empty $environments.caCertificate))
       "signIn" (include "ehos.signInLimits" . | fromJson)
       "tmpSizeLimit" (include "ehos.tmpSizeLimit" .)
+      "priorityClasses" (dict "production" (include "ehos.priorityClass" (dict "context" . "for" "production")) "ephemeral" (include "ehos.priorityClass" (dict "context" . "for" "ephemeral")))
       "telemetry" (ternary ($collector | fromJson) nil (ne $collector ""))) -}}
 {{- end -}}
 
@@ -293,14 +303,62 @@ the operator's settings hold them.
 {{- define "ehos.environmentQuota" -}}
 {{- $reuse := "is required; `helm upgrade --reuse-values` from before 0.3.0 leaves it unset, so use --reset-then-reuse-values (D-55)" -}}
 {{- $environments := .Values.environments | default dict -}}
-{{- include "ehos.productionLimitsCover" $environments -}}
+{{- include "ehos.productionLimitsCover" (dict "limits" $environments.limits "quota" (include "ehos.environmentCeiling" . | fromJson)) -}}
 {{- toJson (dict
       "quota" (required (printf "environments.quota %s" $reuse) $environments.quota)
-      "limits" (required (printf "environments.limits %s" $reuse) $environments.limits)) -}}
+      "limits" (required (printf "environments.limits %s" $reuse) $environments.limits)
+      "ceiling" (include "ehos.environmentCeiling" . | fromJson)) -}}
 {{- end -}}
 
 {{- /*
-#586: production's limits give a default for each requests.* and limits.* key its quota bounds, as
+D-143: the most an environment that is not ephemeral may be given, its own quota included:
+environments.ceiling, each key it leaves out held at environments.quota's value, so an empty one is
+environments.quota and an environment's own quota may only narrow it. Refused here as the
+governance plane refuses it at start: an object of at most 16 quantities, which environments.quota
+is within, key by key.
+*/ -}}
+{{- define "ehos.environmentCeiling" -}}
+{{- $environments := .Values.environments | default dict -}}
+{{- $quota := $environments.quota | default dict -}}
+{{- $given := $environments.ceiling | default dict -}}
+{{- if not (kindIs "map" $given) -}}
+{{- fail "environments.ceiling is not an object of quantities (D-143)" -}}
+{{- end -}}
+{{- $ceiling := merge (deepCopy $given) $quota -}}
+{{- if gt (len $ceiling) 16 -}}
+{{- fail "environments.ceiling names more than 16 keys with environments.quota's (D-143)" -}}
+{{- end -}}
+{{- range $key, $value := $given -}}
+{{- $most := include "ehos.quantity" (dict "name" (printf "environments.ceiling.%s" $key) "value" $value) | float64 -}}
+{{- if hasKey $quota $key -}}
+{{- $amount := include "ehos.quantity" (dict "name" (printf "environments.quota.%s" $key) "value" (index $quota $key)) | float64 -}}
+{{- if gt $amount $most -}}
+{{- fail (printf "environments.quota.%s must be at most environments.ceiling's %v (D-143)" $key $value) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- toJson $ceiling -}}
+{{- end -}}
+
+{{- /*
+D-143: an environment's limits give no container a CPU limit, so none names cpu under default or
+max: a pod asking for more CPU than a LimitRange's default limit would be invalid (#1013).
+*/ -}}
+{{- define "ehos.noCpuLimit" -}}
+{{- range $item := (.limits | default list) -}}
+{{- if kindIs "map" $item -}}
+{{- range $kind := list "default" "max" -}}
+{{- if hasKey (get $item $kind | default dict) "cpu" -}}
+{{- fail (printf "%s: a container's %s.cpu gives it a CPU limit, which EHOS sets none of (D-143)" $.name $kind) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{- /*
+#586: production's limits give a default for each requests.* and limits.* key its quota bounds,
+and each its ceiling bounds, which an environment's own quota is filled with (D-143), as
 Kubernetes defaults a LimitRange item of type Container: a default request from any of
 defaultRequest, default, max and min, a default limit from default or max. A quota bounding a key no container is given refuses
 every pod, so the chart refuses first: a list in a values file replaces the chart's whole, so
@@ -308,6 +366,7 @@ limits of an installation's own lack a resource the chart's quota gained, epheme
 them. The ephemeral ones are held by ehos.ephemeralQuota.
 */ -}}
 {{- define "ehos.productionLimitsCover" -}}
+{{- include "ehos.noCpuLimit" (dict "name" "environments.limits" "limits" .limits) -}}
 {{- $covered := dict -}}
 {{- range $item := (.limits | default list) -}}
 {{- if and (kindIs "map" $item) (eq (get $item "type") "Container") -}}
@@ -758,6 +817,7 @@ quota bounds the disk and its limits must give every container a default for it.
 {{- if gt (len $limits) 16 -}}
 {{- fail "environments.ephemeral.limits has more than 16 items (D-98)" -}}
 {{- end -}}
+{{- include "ehos.noCpuLimit" (dict "name" "environments.ephemeral.limits" "limits" $limits) -}}
 {{- $filled := merge (deepCopy $quota) $ceiling -}}
 {{- $covered := dict -}}
 {{- range $item := $limits -}}

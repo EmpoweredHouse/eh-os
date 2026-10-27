@@ -81,6 +81,7 @@ spec:
         app.kubernetes.io/component: telemetry-store
     spec:
       automountServiceAccountToken: false
+      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform") }}
       securityContext:
         {{- include "ehos.podSecurityContext" . | nindent 8 }}
       containers:

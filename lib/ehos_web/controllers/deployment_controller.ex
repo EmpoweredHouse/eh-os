@@ -16,6 +16,13 @@ defmodule EhosWeb.DeploymentController do
   answered as a refused manifest is, with `reasons`; the deployment keeps those it read
   (`Ehos.Landscape`).
 
+  `POST /api/v1/deployments?environment=<name>&application=<name>&build=<id | commit | latest>`,
+  with `ref=` for `latest` and `repository=<owner/name>` where builds of more than one match, and no
+  body, deploys a build its application registered (D-146, `Ehos.Deployments.deploy_build/5`): 404
+  `build_not_found` for none, 422 `repository_required` for builds of several repositories, and 422
+  `invalid` for a body, an `image`, a stated `commit` or a stray `ref` beside it, refused before a
+  part is read. Every other answer is the table's.
+
   | Status | When |
   | --- | --- |
   | 201 | The deployment was decided, its objects are written, and it is `activating` |
@@ -51,7 +58,8 @@ defmodule EhosWeb.DeploymentController do
   `reasons`; a 502 and a 409 `superseded` add the deployment, as a 201 has it.
 
   Every refusal is recorded, with why, but a 413, a missing parameter, a multipart body
-  `EhosWeb.Plugs.DeploymentParts` refuses, and a name no environment has.
+  `EhosWeb.Plugs.DeploymentParts` refuses, a name no environment has, and a deployment of a build
+  whose parameters are refused (422 `invalid`) or that has a body.
   A 502 is a decision recorded, and a deployment that failed: the Kubernetes API, which EHOS stands
   in front of, did not take what it was given. It is never a 503, which at EHOS's address is the
   edge's alone: the chart's page for a governance plane with no ready pod replaces any 503's body,
@@ -61,6 +69,7 @@ defmodule EhosWeb.DeploymentController do
   use EhosWeb, :controller
 
   alias Ehos.Applications
+  alias Ehos.DeploymentIdentities.DeploymentIdentity
   alias Ehos.Deployments
   alias Ehos.Environments
 
@@ -82,6 +91,26 @@ defmodule EhosWeb.DeploymentController do
   plug EhosWeb.Plugs.DeploymentParts, [{:documents, false} | @parts] when action == :preview
 
   @doc false
+  def create(%{assigns: %{build: {name, selector}}} = conn, _params) do
+    %{environment: environment, current_scope: scope} = conn.assigns
+
+    # D-146: the build is the files; a body beside it would be a second set.
+    if conn.private.ehos_raw_body == "" do
+      scope
+      |> Deployments.deploy_build(environment, name, selector,
+        credential_jti: conn.assigns[:credential_jti]
+      )
+      |> respond(conn, environment)
+    else
+      refuse(
+        conn,
+        :unprocessable_entity,
+        :invalid,
+        "A deployment of a build has no body: the build holds its manifest and graph documents."
+      )
+    end
+  end
+
   def create(conn, _params) do
     %{environment: environment, image: image, current_scope: scope} = conn.assigns
 
@@ -177,6 +206,7 @@ defmodule EhosWeb.DeploymentController do
       image: deployment.image,
       manifest_digest: deployment.manifest_digest,
       source: deployment.source,
+      build: deployment.build_id,
       failure: deployment.failure,
       # #802: the promotion that brought it to production, and the deployment decided next.
       promotion: deployment.promotion && deployment.promotion.id,
@@ -296,13 +326,19 @@ defmodule EhosWeb.DeploymentController do
   defp target(conn, _opts) do
     conn = fetch_query_params(conn)
 
-    with {:ok, name, image, action} <- target_parameters(action_name(conn), conn.query_params),
+    with {:ok, name, target, action} <- target_parameters(action_name(conn), conn.query_params),
+         :ok <- no_parts_beside(conn, target),
          {:ok, environment} <- environment(conn, name),
          :ok <- may_deploy_there(conn, environment, action) do
-      conn |> assign(:environment, environment) |> assign(:image, image)
+      conn |> assign(:environment, environment) |> targeted(target)
     else
       {:error, status, code, message} -> conn |> refuse(status, code, message) |> halt()
     end
+  end
+
+  defp target_parameters(:create, %{"build" => _build} = params) do
+    with {:ok, name, built} <- build_parameters(params),
+         do: {:ok, name, {:build, built}, "deployment.deploy"}
   end
 
   defp target_parameters(:create, params) do
@@ -311,6 +347,92 @@ defmodule EhosWeb.DeploymentController do
 
   defp target_parameters(:preview, params) do
     with {:ok, name} <- preview_parameters(params), do: {:ok, name, nil, "deployment.preview"}
+  end
+
+  defp targeted(conn, {:build, built}), do: conn |> assign(:build, built) |> assign(:image, nil)
+  defp targeted(conn, image), do: assign(conn, :image, image)
+
+  # A multipart body beside a build is refused before a part of it is read (#786).
+  defp no_parts_beside(%{private: %{ehos_multipart: _type}}, {:build, _built}),
+    do:
+      {:error, :unprocessable_entity, :invalid,
+       "A deployment of a build has no body: the build holds its manifest and graph documents."}
+
+  defp no_parts_beside(_conn, _target), do: :ok
+
+  # D-146: `build` is a build's id, a commit, or `latest` with a `ref`, of the application named,
+  # each commit or ref within `repository` when one is given. A build names its own image and its
+  # source, so neither an image nor a stated commit is taken beside it.
+  defp build_parameters(
+         %{"environment" => name, "application" => application, "build" => build} = params
+       )
+       when is_binary(name) and is_binary(application) and is_binary(build) do
+    with :ok <- none_beside(params),
+         {:ok, repository} <- repository(params["repository"]),
+         {:ok, selector} <- selector(build, params["ref"], repository) do
+      {:ok, name, {application, selector}}
+    end
+  end
+
+  defp build_parameters(_params),
+    do:
+      {:error, :unprocessable_entity, :invalid,
+       "A deployment of a build needs the parameters environment, application and build."}
+
+  defp none_beside(params) do
+    case Enum.filter(["image", "commit"], &Map.has_key?(params, &1)) do
+      [] ->
+        :ok
+
+      given ->
+        {:error, :unprocessable_entity, :invalid,
+         "A deployment of a build takes no #{Enum.join(given, " or ")}: the build names its own."}
+    end
+  end
+
+  defp repository(nil), do: {:ok, nil}
+
+  defp repository(repository) do
+    if DeploymentIdentity.repository_name?(repository),
+      do: {:ok, repository},
+      else: {:error, :unprocessable_entity, :invalid, "repository is owner/name, as on GitHub."}
+  end
+
+  # GitHub's token names a ref in full, `refs/heads/main`, and `latest` is looked up by it.
+  defp selector("latest", "refs/" <> _ = ref, repository) do
+    case Deployments.stated_source(nil, ref) do
+      {:ok, _stated} ->
+        {:ok, {:latest, ref, repository}}
+
+      {:error, field, rule} ->
+        {:error, :unprocessable_entity, :invalid, "The #{field} given is refused: #{rule}."}
+    end
+  end
+
+  defp selector("latest", _none_or_short, _repository),
+    do:
+      {:error, :unprocessable_entity, :invalid,
+       "build=latest needs the ref it is the latest of, in full, as refs/heads/main."}
+
+  defp selector(build, ref, repository) do
+    cond do
+      ref != nil ->
+        {:error, :unprocessable_entity, :invalid, "ref is taken with build=latest alone."}
+
+      match?({:ok, %{commit: _}}, Deployments.stated_source(build, nil)) ->
+        {:ok, {:commit, build, repository}}
+
+      repository != nil ->
+        {:error, :unprocessable_entity, :invalid,
+         "repository is taken with a commit or build=latest alone: a build's id names one build."}
+
+      match?({:ok, _id}, Ecto.UUID.cast(build)) ->
+        {:ok, {:id, build}}
+
+      true ->
+        {:error, :unprocessable_entity, :invalid,
+         "build is a build's id, a commit of 40 or 64 lowercase hexadecimal characters, or latest."}
+    end
   end
 
   defp may_deploy_there(conn, environment, action) do
@@ -371,6 +493,13 @@ defmodule EhosWeb.DeploymentController do
     refuse(conn, :conflict, :superseded, message, body(deployment))
   end
 
+  # D-146: no build of that application has that id, or matches; or one an expiry removed meanwhile.
+  defp respond({:error, :build_not_found}, conn, _environment),
+    do: refused(conn, :not_found, :build_not_found, :build_not_found)
+
+  defp respond({:error, :repository_required}, conn, _environment),
+    do: refused(conn, :unprocessable_entity, :repository_required, :repository_required)
+
   # FM-29: OpenBao did not answer, and the manifest declares secrets; trying again may work.
   defp respond({:error, :secrets_unavailable}, conn, _environment),
     do: refused(conn, :service_unavailable, :secrets_unavailable, :secrets_unavailable)
@@ -396,6 +525,7 @@ defmodule EhosWeb.DeploymentController do
       authority_digest: deployment.authority_digest,
       state: deployment.state,
       source: deployment.source,
+      build: deployment.build_id,
       failure: deployment.failure
     }
   end

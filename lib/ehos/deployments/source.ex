@@ -26,6 +26,7 @@ defmodule Ehos.Deployments.Source do
 
   @exchange "deployment_identity.exchange"
   @max_ref_bytes 255
+  @github "https://github.com"
 
   @typedoc "A deployment's source, as kept on it and given by the API."
   @type t :: %{required(String.t()) => term()}
@@ -63,24 +64,37 @@ defmodule Ehos.Deployments.Source do
   # D-110: the exchange's record, allowed, that names this credential; its claims as GitHub signed
   # them and Ehos.DeploymentIdentities.Exchange checked them.
   defp exchanged(identity, jti) when is_binary(jti) do
-    details =
-      Repo.one(
-        from e in Event,
-          where:
-            e.action == @exchange and e.outcome == :allowed and e.subject_id == ^identity and
-              fragment("?->>'credential_jti' = ?", e.details, ^jti),
-          order_by: [desc: e.occurred_at],
-          limit: 1,
-          select: e.details
-      )
-
-    case details do
-      %{} -> run(details)
+    case exchange(identity, jti) do
+      %{} = details -> run(details)
       nil -> nil
     end
   end
 
   defp exchanged(_identity, _none), do: nil
+
+  @doc """
+  What GitHub's token named, for a credential of `scope`'s deployment identity whose exchange
+  recorded `credential_jti`: the exchange's details as `Ehos.DeploymentIdentities.Exchange` kept
+  them, `repository_id` and `job_workflow_ref` among them; nil for any other scope or credential.
+  A build takes its token's fields from it (D-146), as a deployment takes its source.
+  """
+  @spec token(Scope.t() | nil, String.t() | nil) :: map() | nil
+  def token(%Scope{deployment_identity: %{id: identity}}, jti) when is_binary(jti),
+    do: exchange(identity, jti)
+
+  def token(_scope, _jti), do: nil
+
+  defp exchange(identity, jti) do
+    Repo.one(
+      from e in Event,
+        where:
+          e.action == @exchange and e.outcome == :allowed and e.subject_id == ^identity and
+            fragment("?->>'credential_jti' = ?", e.details, ^jti),
+        order_by: [desc: e.occurred_at],
+        limit: 1,
+        select: e.details
+    )
+  end
 
   defp run(details) do
     %{
@@ -119,6 +133,53 @@ defmodule Ehos.Deployments.Source do
     do:
       "a ref follows git's rules for a ref name, in printable ASCII, at most " <>
         "#{@max_ref_bytes} bytes"
+
+  @doc """
+  GitHub's comparison of what `from` ran with what `to` runs, `/compare/<from>...<to>` (D-146):
+  `{:ok, url}` when both are a `github_run` source naming a commit of the same repository, built
+  from those two alone, each part encoded; otherwise `{:error, missing}`, the parts that lack it:
+  `:from` or `:to` for a source that names no commit GitHub's token gave, `:repository` for two of
+  different repositories. A stated source never makes a link.
+  """
+  @spec compare(t() | nil, t() | nil) :: {:ok, String.t()} | {:error, [:from | :to | :repository]}
+  def compare(from, to) do
+    case {token_commit(from), token_commit(to)} do
+      {{:ok, repository, from}, {:ok, repository, to}} ->
+        {:ok, "#{@github}/#{repository}/compare/#{from}...#{to}"}
+
+      {{:ok, _from_repository, _from}, {:ok, _to_repository, _to}} ->
+        {:error, [:repository]}
+
+      {from, to} ->
+        {:error, for({:error, part} <- [{from, :from}, {to, :to}], do: part)}
+    end
+  end
+
+  # A repository and a commit as GitHub's token named them, the repository as its encoded path.
+  defp token_commit(%{"kind" => "github_run", "repository" => repository, "commit" => commit})
+       when is_binary(repository) and is_binary(commit) do
+    with {:ok, path} <- repository_path(repository),
+         true <- commit?(commit) do
+      {:ok, path, commit}
+    else
+      _not_one -> :error
+    end
+  end
+
+  defp token_commit(_source), do: :error
+
+  # As EhosWeb.SourceComponents builds a commit's link: `owner/name`, each part encoded.
+  defp repository_path(repository) do
+    case String.split(repository, "/") do
+      [owner, name] when owner != "" and name != "" ->
+        {:ok,
+         URI.encode(owner, &URI.char_unreserved?/1) <>
+           "/" <> URI.encode(name, &URI.char_unreserved?/1)}
+
+      _other ->
+        :error
+    end
+  end
 
   defp commit?(value), do: value =~ ~r/\A(?:[0-9a-f]{40}|[0-9a-f]{64})\z/
 

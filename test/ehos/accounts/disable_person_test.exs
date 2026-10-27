@@ -59,7 +59,11 @@ defmodule Ehos.Accounts.DisablePersonTest do
       {person, _tokens} = disable!(scope, person_fixture())
       forget_sent_email()
 
-      assert Accounts.request_login_link(nil, person.email, &"/people/log-in/#{&1}") ==
+      assert Accounts.request_login_link(
+               nil,
+               person.email,
+               &"https://ehos.test/people/log-in/#{&1}"
+             ) ==
                {:error, :disabled}
 
       assert_no_email_sent()
@@ -69,7 +73,13 @@ defmodule Ehos.Accounts.DisablePersonTest do
       {person, _tokens} = disable!(scope, person_fixture())
 
       assert Accounts.invite_person(person.email) == {:error, :disabled}
-      assert {:error, :disabled} = Accounts.invite_person(scope, person.email, & &1)
+
+      assert {:error, :disabled} =
+               Accounts.invite_person(
+                 scope,
+                 person.email,
+                 &"https://ehos.test/people/log-in/#{&1}"
+               )
 
       assert_raise ArgumentError, ~r/disabled/, fn ->
         capture_io(fn -> Release.print_invitation(person.email) end)
@@ -182,7 +192,11 @@ defmodule Ehos.Accounts.DisablePersonTest do
       bind_role(operator, "ehos.platform_operator")
       email = unique_person_email()
 
-      assert Accounts.invite_person(Scope.for_person(operator), email, & &1) ==
+      assert Accounts.invite_person(
+               Scope.for_person(operator),
+               email,
+               &"https://ehos.test/people/log-in/#{&1}"
+             ) ==
                {:error, :forbidden}
 
       assert Accounts.get_person_by_email(email) == nil
@@ -192,20 +206,32 @@ defmodule Ehos.Accounts.DisablePersonTest do
       joined = person_fixture()
       tokens_before = Repo.aggregate(Ehos.Accounts.PersonToken, :count)
 
-      assert Accounts.invite_person(scope, joined.email, & &1) == {:error, :joined}
+      assert Accounts.invite_person(scope, joined.email, &"https://ehos.test/people/log-in/#{&1}") ==
+               {:error, :joined}
+
       assert Repo.aggregate(Ehos.Accounts.PersonToken, :count) == tokens_before
     end
 
     test "invites again someone invited who has not joined yet", %{scope: scope} do
       invited = unconfirmed_person_fixture()
 
-      assert {:ok, person, :mailed} = Accounts.invite_person(scope, invited.email, & &1)
+      assert {:ok, person, :mailed} =
+               Accounts.invite_person(
+                 scope,
+                 invited.email,
+                 &"https://ehos.test/people/log-in/#{&1}"
+               )
+
       assert person.id == invited.id
     end
 
     test "returns the reasons an address is refused", %{scope: scope} do
       assert {:error, %Ecto.Changeset{} = changeset} =
-               Accounts.invite_person(scope, "not an address", & &1)
+               Accounts.invite_person(
+                 scope,
+                 "not an address",
+                 &"https://ehos.test/people/log-in/#{&1}"
+               )
 
       assert %{email: [_ | _]} = errors_on(changeset)
     end

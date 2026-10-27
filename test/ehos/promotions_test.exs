@@ -144,6 +144,48 @@ defmodule Ehos.PromotionsTest do
         (environment || c.production).name
       )
 
+  # D-146: a build of main by its pipeline's run, its commit `commit`, with what the run stated.
+  defp build!(c, commit, stated) do
+    Repo.insert!(%Ehos.Builds.Build{
+      application_id: c.application.id,
+      image: @later,
+      image_digest: "sha256:" <> String.duplicate("b", 64),
+      manifest: File.read!(@v2),
+      manifest_digest: "sha256:" <> String.duplicate("d", 64),
+      bundle_digest: String.duplicate("e", 64),
+      repository_id: 7,
+      repository: "EmpoweredHouse/ledger",
+      ref: "refs/heads/main",
+      commit: commit,
+      event: "push",
+      run_id: System.unique_integer([:positive]),
+      run_attempt: 1,
+      stated: stated,
+      registered_by_id: c.developer.person.id,
+      registered_at: DateTime.utc_now()
+    })
+  end
+
+  # A build of `commit` deployed to an ephemeral environment of its own and seen running.
+  defp built_candidate!(c, commit, stated) do
+    build = build!(c, commit, stated)
+    environment = ephemeral(c, "build-#{System.unique_integer([:positive])}")
+
+    {:ok, deployment} =
+      Deployments.deploy_build(c.developer, environment, "ledger", {:id, build.id})
+
+    assert_received {:written, _spec}
+    activated(deployment)
+  end
+
+  # Production running a build of `commit`, promoted and seen running.
+  defp promoted_build!(c, commit) do
+    {:ok, promotion} = request(c, nil, built_candidate!(c, commit, %{}))
+    {:ok, %Promotion{deployment: deployment}} = Promotions.approve(c.owner, promotion.id)
+    assert_received {:written, _spec}
+    activated(deployment)
+  end
+
   defp requested!(c) do
     {:ok, promotion} = request(c)
     promotion
@@ -371,6 +413,105 @@ defmodule Ehos.PromotionsTest do
       assert [%{domain: "ledger"}] = carried = Landscape.documents(deployment)
       assert carried == Landscape.documents(documented)
       assert deployment.graph_skipped_versions == [2]
+    end
+
+    # D-146 (#1045): production made from main's build, and a candidate whose run stated the commits
+    # before it: the review lists those between, as stated, under GitHub's comparison.
+    @tag evidence: "D-146"
+    test "lists the commits between production's and the candidate's, as the run stated them",
+         c do
+      running = String.duplicate("a", 40)
+      between = String.duplicate("b", 40)
+      candidate = String.duplicate("c", 40)
+
+      production = promoted_build!(c, running)
+
+      tried =
+        built_candidate!(c, candidate, %{
+          "title" => "Pay invoices in złoty",
+          "commits" => [
+            %{"commit" => between, "title" => "Lend a book for longer"},
+            %{"commit" => running, "title" => "What production runs"},
+            %{"commit" => String.duplicate("d", 40), "title" => "Older"}
+          ]
+        })
+
+      {:ok, promotion} = request(c, nil, tried)
+      assert {:ok, review} = Promotions.review(c.owner, promotion.id)
+
+      assert review.compare.url =~ "/compare/#{running}...#{candidate}"
+      assert production.source["commit"] == running
+
+      assert review.changes == [
+               %{commit: candidate, title: "Pay invoices in złoty"},
+               %{commit: between, title: "Lend a book for longer"}
+             ]
+
+      # Production's side only: someone who acts in an ephemeral environment alone sees neither.
+      tester = person_fixture()
+
+      bind_role(
+        tester,
+        "ehos.application_administrator",
+        {:application, c.application.id, c.ephemeral.id}
+      )
+
+      assert {:ok, unseen} = Promotions.review(Scope.for_person(tester), promotion.id)
+      assert unseen.changes == nil
+      assert unseen.compare == nil
+    end
+
+    @tag evidence: "D-146"
+    test "lists no commit when production's is not among those the candidate's run stated", c do
+      _production = promoted_build!(c, String.duplicate("a", 40))
+      tried = built_candidate!(c, String.duplicate("c", 40), %{"title" => "Elsewhere"})
+
+      {:ok, promotion} = request(c, nil, tried)
+      assert {:ok, review} = Promotions.review(c.owner, promotion.id)
+      assert review.compare.url
+      assert review.changes == nil
+
+      # A candidate made from files names no build's commits either.
+      assert {:ok, files} = Promotions.review(c.owner, c.promotion.id)
+      assert files.changes == nil
+    end
+
+    # D-146 (#1037): a candidate made from a build carries it to production, with its name.
+    @tag evidence: "D-146"
+    test "carries the candidate's build to production", c do
+      build =
+        Repo.insert!(%Ehos.Builds.Build{
+          application_id: c.application.id,
+          image: @later,
+          image_digest: "sha256:" <> String.duplicate("b", 64),
+          manifest: File.read!(@v2),
+          manifest_digest: "sha256:" <> String.duplicate("d", 64),
+          bundle_digest: String.duplicate("e", 64),
+          repository_id: 7,
+          repository: "EmpoweredHouse/ledger",
+          ref: "refs/heads/main",
+          commit: String.duplicate("f", 40),
+          event: "push",
+          run_id: 81,
+          run_attempt: 1,
+          registered_by_id: c.developer.person.id,
+          registered_at: DateTime.utc_now()
+        })
+
+      environment = ephemeral(c, "build-#{System.unique_integer([:positive])}")
+
+      {:ok, deployment} =
+        Deployments.deploy_build(c.developer, environment, "ledger", {:id, build.id})
+
+      assert_received {:written, _spec}
+      built = activated(deployment)
+
+      {:ok, promotion} = request(c, nil, built)
+      assert {:ok, %Promotion{deployment: production}} = Promotions.approve(c.owner, promotion.id)
+
+      assert production.build_id == build.id
+      assert production.source == built.source
+      assert %{"kind" => "github_run", "run_id" => 81} = production.source
     end
 
     test "is refused to the requester and the candidate's deployer, with four eyes", c do
@@ -1016,6 +1157,177 @@ defmodule Ehos.PromotionsTest do
                {:error, :forbidden}
 
       assert [_refused] = events("promotion.read", :refused)
+    end
+  end
+
+  # D-146 (#1012): a promotion's review links to GitHub's comparison of production's deployment
+  # with the candidate, from the commits GitHub's token named for each.
+  describe "a review's comparison with production" do
+    @describetag evidence: "D-146"
+
+    @production_commit String.duplicate("1", 40)
+    @candidate_commit String.duplicate("2", 40)
+
+    setup c do
+      # Production runs the first candidate, promoted; a second candidate is asked for after it.
+      {:ok, v2, _} = Applications.submit_manifest(c.admin, File.read!(@v2))
+      {:ok, _} = Applications.activate(c.admin, v2, c.production)
+      {:ok, first} = request(c)
+      {:ok, %Promotion{deployment: running}} = Promotions.approve(c.owner, first.id)
+      assert_received {:written, _spec}
+      running = activated(running)
+
+      next = candidate(c, ephemeral(c, "next-#{System.unique_integer([:positive])}"), @later)
+      sourced(running, run("acme/office", @production_commit))
+      sourced(next, run("acme/office", @candidate_commit))
+      {:ok, promotion} = request(c, nil, next)
+
+      %{running: running, next: next, promotion: promotion}
+    end
+
+    defp run(repository, commit),
+      do: %{
+        "kind" => "github_run",
+        "repository" => repository,
+        "ref" => "refs/heads/main",
+        "commit" => commit,
+        "run_id" => 7,
+        "run_attempt" => 1
+      }
+
+    defp sourced(deployment, source),
+      do:
+        Repo.update_all(from(d in Deployment, where: d.id == ^deployment.id),
+          set: [source: source]
+        )
+
+    test "keeps the deployment active in production when it is asked for", c do
+      assert Repo.reload!(c.promotion).in_force_deployment_id == c.running.id
+    end
+
+    test "links the two commits GitHub's token named of one repository", c do
+      assert {:ok, %{compare: compare}} = Promotions.review(c.owner, c.promotion.id)
+
+      assert compare == %{
+               url:
+                 "https://github.com/acme/office/compare/#{@production_commit}...#{@candidate_commit}",
+               missing: []
+             }
+    end
+
+    test "says which side names no commit GitHub's token gave, and links nothing", c do
+      sourced(c.next, %{"kind" => "stated", "commit" => @candidate_commit, "stated_by" => "a@b.c"})
+
+      assert {:ok, %{compare: %{url: nil, missing: ["candidate"]}}} =
+               Promotions.review(c.owner, c.promotion.id)
+
+      sourced(c.running, nil)
+
+      assert {:ok, %{compare: %{url: nil, missing: ["in_force", "candidate"]}}} =
+               Promotions.review(c.owner, c.promotion.id)
+    end
+
+    test "says two repositories are not compared", c do
+      sourced(c.next, run("acme/ledger", @candidate_commit))
+
+      assert {:ok, %{compare: %{url: nil, missing: ["same_repository"]}}} =
+               Promotions.review(c.owner, c.promotion.id)
+    end
+
+    test "is production's side, told to no one who does not act there", c do
+      elsewhere = person_fixture()
+      bind_role(elsewhere, "ehos.process_owner", {:application, c.application.id, c.ephemeral.id})
+
+      assert {:ok, %{there?: false, compare: nil}} =
+               Promotions.review(Scope.for_person(elsewhere), c.promotion.id)
+    end
+
+    test "once approved, compares with the deployment kept, not the one its approval made", c do
+      assert {:ok, %Promotion{state: :approved, deployment: made}} =
+               Promotions.approve(c.owner, c.promotion.id)
+
+      assert_received {:written, _spec}
+      # Production now runs the candidate's commit, which the kept deployment does not.
+      assert activated(made).source["commit"] == @candidate_commit
+
+      assert {:ok, %{compare: %{url: url}}} = Promotions.review(c.owner, c.promotion.id)
+      assert url =~ "/compare/#{@production_commit}...#{@candidate_commit}"
+    end
+
+    test "of one asked for before the deployment was kept, while it waits, compares with " <>
+           "production now",
+         c do
+      Repo.update_all(from(p in Promotion, where: p.id == ^c.promotion.id),
+        set: [in_force_deployment_id: nil]
+      )
+
+      assert {:ok, %{compare: %{url: url}}} = Promotions.review(c.owner, c.promotion.id)
+      assert url =~ "/compare/#{@production_commit}...#{@candidate_commit}"
+    end
+
+    test "of one decided before the deployment was kept, never compares it with itself", c do
+      assert {:ok, %Promotion{deployment: made}} = Promotions.approve(c.owner, c.promotion.id)
+      assert_received {:written, _spec}
+      _running = activated(made)
+
+      Repo.update_all(from(p in Promotion, where: p.id == ^c.promotion.id),
+        set: [in_force_deployment_id: nil]
+      )
+
+      assert {:ok, %{compare: %{url: nil, missing: ["in_force_unknown"]}}} =
+               Promotions.review(c.owner, c.promotion.id)
+    end
+
+    test "of one asked for before the deployment was kept, once production moved, is unknown",
+         c do
+      Repo.update_all(from(p in Promotion, where: p.id == ^c.promotion.id),
+        set: [in_force_deployment_id: nil]
+      )
+
+      {:ok, _} = Applications.activate(c.admin, first_version(c), c.production)
+
+      assert {:ok, %{changed: true, compare: %{url: nil, missing: ["in_force_unknown"]}}} =
+               Promotions.review(c.owner, c.promotion.id)
+    end
+
+    test "asked for while nothing was active in production, compares with what runs while it waits",
+         c do
+      Repo.update_all(from(d in Deployment, where: d.id == ^c.running.id), set: [state: :failed])
+      other = candidate(c, ephemeral(c, "other-#{System.unique_integer([:positive])}"), @later)
+      sourced(other, run("acme/office", @candidate_commit))
+      {:ok, waiting} = request(c, nil, other)
+      assert Repo.reload!(waiting).in_force_deployment_id == nil
+
+      assert {:ok, %{compare: %{url: nil, missing: ["in_force_unknown"]}}} =
+               Promotions.review(c.owner, waiting.id)
+
+      Repo.update_all(from(d in Deployment, where: d.id == ^c.running.id), set: [state: :active])
+      assert {:ok, %{compare: %{url: url}}} = Promotions.review(c.owner, waiting.id)
+      assert url =~ "/compare/#{@production_commit}...#{@candidate_commit}"
+    end
+  end
+
+  describe "a review's comparison with nothing in production" do
+    @describetag evidence: "D-146"
+
+    test "is none, and the promotion keeps no deployment", c do
+      promotion = requested!(c)
+      assert Repo.reload!(promotion).in_force_deployment_id == nil
+      assert {:ok, %{there?: true, compare: nil}} = Promotions.review(c.owner, promotion.id)
+    end
+
+    test "is none once production changed, though a deployment runs there now", c do
+      promotion = requested!(c)
+      {:ok, v2, _} = Applications.submit_manifest(c.admin, File.read!(@v2))
+      {:ok, _} = Applications.activate(c.admin, v2, c.production)
+      other = candidate(c, ephemeral(c, "prod-#{System.unique_integer([:positive])}"), @later)
+
+      # As if it ran in production: what runs there is not what the request was made against.
+      Repo.update_all(from(d in Deployment, where: d.id == ^other.id),
+        set: [environment_id: c.production.id]
+      )
+
+      assert {:ok, %{changed: true, compare: nil}} = Promotions.review(c.owner, promotion.id)
     end
   end
 

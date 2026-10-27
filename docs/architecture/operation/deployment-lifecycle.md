@@ -37,6 +37,11 @@ In one transaction, so that two deployments decided at once cannot both pass:
 Then the manifest's version is put in force and the deployment is recorded, `pending`, with
 everything the operator needs to make it. The decision is recorded, allowed or refused.
 
+A deployment is made from files, an image and a manifest with the graph documents, or from a
+[build](builds.md) its application's CI registered, named by its id, a commit or `latest` of a
+ref. One from a build is decided by the same checks, from the build's own files, takes the build
+first so it cannot be removed meanwhile, and keeps it; a promotion and a rotation keep it too.
+
 ## Its states
 
 - **pending → activating** once its object is written to the cluster, or **failed** if the cluster

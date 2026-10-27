@@ -21,7 +21,9 @@ defmodule EhosWeb.TLSTransport do
   front hides it, every client counts as one.
 
   A connection without a valid header is closed: only the ingress controller is meant to reach
-  this port. The header is believed as it comes, so a pod in the cluster that reaches the port
+  this port. The header is read when Thousand Island first asks for the peer's address, before
+  the handshake, so such a connection is closed before Thousand Island's connection telemetry
+  starts. The header is believed as it comes, so a pod in the cluster that reaches the port
   directly can name any address, and so use up that address's share or set the `remote_ip` a
   request is seen from; nothing of EHOS decides by `remote_ip`. A `LOCAL` header, which Traefik
   sends for its own health checks, and a `PROXY` one whose family is unspecified count against the
@@ -79,18 +81,44 @@ defmodule EhosWeb.TLSTransport do
 
   @impl ThousandIsland.Transport
   def handshake(socket) do
-    deadline = System.monotonic_time(:millisecond) + setting(:handshake_timeout, 10_000)
-
-    with {:ok, client} <- proxy_header(socket, deadline),
+    with {:ok, client} <- client(socket),
          :ok <- admit(client),
          {:ok, port} <- :inet.port(socket),
-         {:ok, tls} <- tls_handshake(socket, :persistent_term.get({__MODULE__, port}), deadline) do
-      Process.put({__MODULE__, :client}, client)
+         {:ok, tls} <-
+           tls_handshake(socket, :persistent_term.get({__MODULE__, port}), deadline()) do
       {:ok, tls}
     else
       {:error, reason} ->
         _ = :gen_tcp.close(socket)
         {:error, reason}
+    end
+  end
+
+  # The client the header names, read once in the connection's process: Thousand Island asks for
+  # the peer's address before the handshake, and keeps what it is told (`peername/1`).
+  defp client(socket) do
+    case Process.get({__MODULE__, :client}) do
+      nil ->
+        with {:ok, client} <- proxy_header(socket, deadline()) do
+          Process.put({__MODULE__, :client}, client)
+          {:ok, client}
+        end
+
+      client ->
+        {:ok, client}
+    end
+  end
+
+  # One deadline for the header and the handshake, from the first time either is waited for.
+  defp deadline do
+    case Process.get({__MODULE__, :deadline}) do
+      nil ->
+        deadline = System.monotonic_time(:millisecond) + setting(:handshake_timeout, 10_000)
+        Process.put({__MODULE__, :deadline}, deadline)
+        deadline
+
+      deadline ->
+        deadline
     end
   end
 
@@ -195,10 +223,18 @@ defmodule EhosWeb.TLSTransport do
   @impl ThousandIsland.Transport
   def sockname(socket), do: transport(socket).sockname(socket)
 
+  # Before the handshake, the header is read here: a connection without a valid one is closed.
   @impl ThousandIsland.Transport
-  def peername(socket) do
+  def peername(socket) when is_port(socket) do
+    with {:error, reason} <- client(socket) do
+      _ = :gen_tcp.close(socket)
+      {:error, reason}
+    end
+  end
+
+  def peername(tls_socket) do
     case Process.get({__MODULE__, :client}) do
-      nil -> transport(socket).peername(socket)
+      nil -> SSL.peername(tls_socket)
       client -> {:ok, client}
     end
   end

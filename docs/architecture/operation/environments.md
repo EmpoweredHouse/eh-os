@@ -34,9 +34,28 @@ There is no third type: no permanent staging environment.
   writes past its own share is evicted alone; ephemeral environments are counted, but nothing
   bounds how many production ones there are
   ([#624](https://github.com/EmpoweredHouse/eh-os/issues/624)).
-  A production environment's quota and limits are the chart's, the same for every one. Decided,
-  not built yet: each may be given its own through EHOS, within a ceiling the chart sets, and each
-  change recorded ([D-143](../../adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md)).
+  A production environment's quota and limits are the chart's until it is given its own through
+  EHOS, by whoever may make one, within a ceiling the chart sets; each change is recorded, and
+  decided one at a time with the deployments there
+  ([D-143](../../adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md)). A
+  quota lowered below what is deployed is taken: nothing running stops, and the decision names the
+  applications whose next deployment no longer fits. The operator holds every environment's quota
+  to its ceiling again, and a ceiling lowered under one applies at once, the environment saying so;
+  the governance plane counts a deployment against what is applied.
+- **Who comes first.** The quotas of all environments together may promise more than the server
+  holds. When it runs short, the scheduler places EHOS's own pods first: the governance plane, the
+  operator, OpenBao and the databases. Production's pods come next, and then an ephemeral
+  environment's, which evict nothing to start
+  ([`priority-classes.yaml`](../../../deploy/charts/ehos/templates/priority-classes.yaml),
+  [D-143](../../adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md)).
+  The ingress controller runs as Kubernetes' own critical class, above them all. The operator
+  gives a workload's pods their class from the environment's object, and an admission policy
+  refuses a pod in an environment that names EHOS's own
+  ([`operator-admission.yaml`](../../../deploy/charts/ehos/templates/operator-admission.yaml)).
+  Priority makes no room the server does not have: a pod of EHOS's that does not fit even then
+  still waits. The controllers the installation brings beside EHOS, cert-manager, trust-manager
+  and CloudNativePG's operator, run as no class, so a pod of EHOS's can evict one it depends on
+  ([EmpoweredHouse/ehos-tools#500](https://github.com/EmpoweredHouse/ehos-tools/issues/500)).
 
 What does not keep them apart: every environment reaches every address the installation serves
 publicly, through the ingress controller

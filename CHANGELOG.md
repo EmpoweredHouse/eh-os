@@ -17,21 +17,95 @@ GitHub (`docs/releases.md`).
   `idempotency_key_reused`, and a repeat while the first sends `idempotency_key_in_progress`, or
   once it never ended `idempotency_key_abandoned` (D-147, #1016).
 
+- Wherever a version is listed (candidates, a promotion's review, "In force", "Before"), a
+  deployment made from a build shows the build: its commit and run from GitHub's token, linked,
+  and its title, author and time as the run stated them. A promotion's review lists the commits
+  between production's and the candidate's, as the candidate's run stated them, when production's
+  commit is among them; `GET /api/v1/promotions/:id` gives them as `changes`, and the candidate's
+  `build` (D-146, #1045).
+- When the server runs short of memory, EHOS's own pods come first, then production's, then an
+  ephemeral environment's. The chart installs three `PriorityClass`es:
+  - `ehos-platform` for the governance plane, the operator, OpenBao, the governance plane's
+    egress proxy, the log collector and store, and the PostgreSQL clusters;
+  - `ehos-production` at 0, beside any pod that names no class;
+  - `ehos-ephemeral` below them, evicting nothing.
+
+  The operator gives a workload's pods, its Jobs and its egress proxy their class from the
+  environment's type, and an admission policy refuses `ehos-platform` in an environment. An
+  upgrade restarts every pod of EHOS's and every workload once; on a server short of memory an
+  ephemeral environment's new pod may wait, and its rollout be reported stalled, until there is
+  room. A PostgreSQL cluster's instances take their class at their next restart, which
+  CloudNativePG does not make for it: `kubectl annotate clusters.postgresql.cnpg.io -n ehos-data
+  shared kubectl.kubernetes.io/restartedAt="$(date -u +%FT%TZ)" --overwrite`, and the same for
+  `trial` and, in `ehos-system`, `ehos-governance-db`, restarts one, which a cluster of one
+  instance is down for. An uninstall keeps the three classes (D-143, #1039).
+- The application's page has a Builds tab: the builds its CI registered, newest first and by ref,
+  each with its commit and run linked from GitHub's token and its title, author and time as the
+  run stated them. "Deploy to an ephemeral environment" opens the deploy page for that build, which
+  offers the application's own ephemeral environments where the person may deploy, previews the
+  build's manifest there and deploys the build once confirmed (D-146, #1045).
+- An environment that is not ephemeral can be given its own quota and limits, on its page in the
+  console and with `PATCH /api/v1/environments/:name`, by whoever holds `ehos.environment.manage`:
+  merged over the chart's, within the chart's new `environments.ceiling`, which is empty by default
+  and then `environments.quota`. Each change is recorded as `environment_quota.set`, with what it
+  was and what it became. A quota lowered below what is deployed is taken, and the answer's
+  `no_longer_fit`, the page and the record name the applications whose next deployment no longer
+  fits; an ephemeral environment is refused, `ephemeral` (D-143, #1013).
+- An application's builds: its CI registers each build it publishes with
+  `POST /api/v1/applications/:name/builds`. A build is the image, pinned by digest, the bundle
+  `mix eh_os_contract.bundle` wrote (its manifest, graph documents and `bundle.json`, each checked
+  against its size and SHA-256), and the commit, ref and run GitHub's token names, never what the
+  request says. A person may register one too, stated by them. One build is kept per run attempt,
+  and at most 60 registrations a minute are taken per application. `GET
+  /api/v1/applications/:name/builds` lists them, newest first, by ref, and EHOS serves the
+  bundle's schema at `/schemas/ehos.bundle/v1.json` (D-146, #1032).
+- A build no deployment names is removed 30 days after it was registered, or as its ref's 51st
+  unused build, oldest first, with the graph documents nothing else keeps, by the governance plane
+  itself every ten minutes and recorded as `build.expire` (D-146, #1032).
+- A deployment can name a build in place of its files:
+  `POST /api/v1/deployments?environment=E&application=A&build=…`, with a build's id, a commit, or
+  `latest` and a `ref` in full (`refs/heads/main`). A commit and `latest` resolve among the builds
+  GitHub's token named, to the highest run and then attempt, within `repository` when builds of
+  more than one match. The
+  deployment is decided as one from the same files, is named as its build is, and keeps it, as its
+  promotion to production does; a deployment's answer and an application's history give its
+  `build`. A build a deployment names is kept for good (D-146, #1037).
+
+### Changed
+
+- **Breaking:** an environment's limits may no longer give a CPU limit: the chart, a template and
+  an environment's own refuse `cpu` under `default` or `max`, which made a container asking for
+  more CPU invalid. The operator drops such a limit from an environment it applies (D-143, #1013).
+- A ceiling lowered below what an environment was given no longer leaves its object refused
+  (`QuotaRefused`) and its namespace as it was: the operator applies the ceiling's values, holds
+  the limits within them, and says so in the object's `QuotaClamped` condition, and on the
+  environment's page. The governance plane counts a deployment against what is applied (D-143,
+  #1013).
+
+### Fixed
+
+- A quota or a container's limit a fraction of a thousandth above its bound, such as
+  `requests.cpu: "2.0004"` under a ceiling of `2`, is held to the bound: EHOS compared quantities
+  rounded to thousandths, and Kubernetes stores them whole. A deployment's room counts what a pod
+  takes rounded up and a quota's bound rounded down, so a deployment asking for 2 cores, with room for its
+  rollout, under a quota of `3.9996` is refused, `no_room`, before Kubernetes refuses its pod
+  (#1021).
+
+## [0.21.0] - 2026-10-26
+
+### Added
+
+- A promotion's review links to GitHub's comparison of what production ran when it was asked for
+  and the candidate, when both were deployed with a pipeline's credential from one repository, and
+  otherwise says which of the two names no commit GitHub's token gave. It is part of production's
+  side of the review, in the console and as `compare` in `GET /api/v1/promotions/:id`; a promotion
+  keeps the deployment it compares with (D-146, #1012).
 - `ehos.yaml/v7` lets a workload say how much CPU and memory it needs, in `needs.compute`: `cpu`
   is each container's request, with no CPU limit, and `memory` both its request and its limit.
   The serving container, the migration and the seed carry them; without them every container
   takes its environment's defaults, as before. A manifest that takes v7 is an `ehos.manifest/v8`.
   The check page, the review of a deployment and the preview's `compute` show what is asked (D-143,
   #1004).
-- A deployment or a promotion that does not fit its environment's quota is refused before it
-  reaches the cluster, `no_room`: EHOS counts one pod of each application in force there, the new
-  version in place of the old, and room for one more pod for the rollout, against every key the
-  quota bounds, and holds the container to the environment's limits: their most, their least,
-  and the CPU limit they give. The refusal and the preview
-  say how much is needed and how much whose quota holds; the preview's `room` says whether it
-  fits, and a promotion's review what its candidate asks for. A rotation of a secret is never
-  refused for it. The chart gives the governance plane production's quota and limits as
-  `EHOS_ENVIRONMENT_QUOTA` (D-143, #1006).
 - A deployment's and a promotion's review mark a host outside the installation that is the
   installation's mail relay, by its name, the aliases it leads through or an address it resolves
   to, and say that an application reaching a relay which admits the server by its address can send
@@ -41,6 +115,39 @@ GitHub (`docs/releases.md`).
   refused for it: a relay that requires a user, and no longer admits the server by its address, is
   what closes it (D-141, #984).
 
+### Changed
+
+- **Breaking:** `POST /api/v1/mail` sends an application's `html` as given. EHOS no longer
+  cleans it: `<style>`, comments, classes and every inline style reach the mail program, so a
+  designed layout keeps its colours, fonts and width. An application that relied on EHOS removing
+  scripts, forms or frames removes them itself, or asks EHOS to refuse them with
+  `"verify_html": true`: the call is then refused, `invalid`, for a script, a form, a frame, an
+  object, an event attribute, a refreshing `<meta>` or an address whose scheme is not `http`,
+  `https`, `mailto`, `tel` or `cid`, a UNC path included, read as a browser reads the HTML,
+  comments and stylesheets included (D-140, #1023).
+- The console's templates (#986): each template has one page, `/templates/:name`, where its seed
+  profile, whether it is the default, its resources, quota and limits are read and changed, and
+  which shows the applications that keep secret defaults on it, as far as the reader may see their
+  secrets. A new template names its resources when it is created. Quota is a table beside the
+  installation's values and the ceiling, and limits are fields for each resource, in place of a
+  LimitRange's JSON. The list counts the applications keeping defaults on each template, and offers
+  no removal it would refuse. `/templates/:name/edit` leads to the new page.
+- **Breaking:** a template may no longer be named `new`, the console's page that creates one: the
+  API refuses the name, 422. A template already named so keeps working, but its page is no longer
+  reachable in the console; read and change it through the API (#986).
+- **Breaking:** a deployment or a promotion that does not fit its environment's quota is refused
+  before it reaches the cluster, `no_room`: EHOS counts one pod of each application in force there,
+  the new version in place of the old, and room for one more pod for the rollout, against every key
+  the quota bounds, and holds the container to the environment's limits: their most, their least,
+  and the CPU limit they give. The refusal and the preview say how much is needed and how much whose
+  quota holds; the preview's `room` says whether it fits, and a promotion's review what its
+  candidate asks for. A rotation of a secret is never refused for it. The chart gives the governance
+  plane production's quota and limits as `EHOS_ENVIRONMENT_QUOTA` (D-143, #1006). Before upgrading,
+  check that each environment's quota has room for its applications' pods and one more: a deployment
+  0.20.0 took may now be refused until production's `environments.quota` or `environments.limits`,
+  or an ephemeral environment's template, allow it. Upgrade the chart with the image: under an older
+  chart EHOS checks against the quota and limits built into it, whatever the installation set.
+
 ### Fixed
 
 - An application's workload refused `mail.send` is recorded at most 60 times a minute for each
@@ -49,7 +156,6 @@ GitHub (`docs/releases.md`).
   Every refusal left out of the audit record past such a bound is now counted: each node of the
   governance plane writes to EHOS's own logs, once a minute, how many refusals of each credential
   or principal it left out, for the 100 most refused and the rest summed (#1000).
-
 - An application's workload refused a read of the people is recorded at most 60 times a minute,
   where each refused read was a row: a workload looping on a read it may not make, as any that asks
   to send mail can now try, filled the audit record by up to the people API's 600 calls a minute.
@@ -57,32 +163,36 @@ GitHub (`docs/releases.md`).
   already was, at most 60 rows a minute of one credential and 60 of all the workload's, counted
   apart from the presented ones. Past the bound it is refused all the same, unrecorded. A person's
   own refused reads are each recorded, as before (#974).
-
 - The `ehos.yaml` check and the deploy page no longer say that an application's hosts outside the
   installation are still refused: the check says that in each environment it is deployed to the
   workload is given a proxy of its own, through which a client that uses it reaches them, and the
   deploy page's needs table binds each host to that proxy (D-135, #970).
-
 - `POST /api/v1/mail` answers a body past 8 MB under a credential that does not verify, or none,
   401 with its challenge, where it answered 413: a workload whose credential EHOS no
   longer takes, as after its keys rotate, was told its message was too large instead of to take a
   new credential (#980).
-
 - A template in EHOS's API carries `secret_defaults`: the applications keeping secret defaults on
   it, named with how many for each whose secrets the caller may list, and the others counted, so
   `GET /api/v1/environment-templates/:name` says who holds a template whose removal is refused as
   `in_use` (#988). `ehosctl` is to show it with EmpoweredHouse/ehos-tools#470.
 
-### Changed
+### Security
 
-- The console's templates (#986): each template has one page, `/templates/:name`, where its seed
-  profile, whether it is the default, its resources, quota and limits are read and changed, and
-  which shows the applications that keep secret defaults on it, as far as the reader may see their
-  secrets. A new template names its resources when it is created. Quota is a table beside the
-  installation's values and the ceiling, and limits are fields for each resource, in place of a
-  LimitRange's JSON. The list counts the applications keeping defaults on each template, and offers
-  no removal it would refuse. `/templates/:name/edit` leads to the new page. A template may no
-  longer be named `new`, the console's page that creates one.
+- jose 1.11.13, from 1.11.12, for the eight advisories published against it on 26 October 2026
+  (EEF-CVE-2026-65625 to EEF-CVE-2026-65632). They concern JWE, ECDSA, RSA private keys, key
+  agreement and exporting keys; EHOS decrypts no JWE and verifies only Ed25519 signatures and
+  GitHub's RS256 ones, so none was found to reach it. They are fixed all the same, and
+  `mix hex.audit` is clean again (#1030).
+- Bandit 1.14.0, from 1.12.5, for the advisories published against it on 26 October 2026. Those
+  that reach EHOS, which serves HTTP/1.1: a chunked request body sent as 1-byte chunks used many
+  times its size in memory (EEF-CVE-2026-111101); a bare CR or LF in a chunk extension let a
+  request be smuggled (EEF-CVE-2026-114216); a long `Content-Length` or `Host` port took quadratic
+  time to parse (EEF-CVE-2026-113436); a LiveView socket could be made to hold far more than its
+  message limit with 1-byte continuation frames (EEF-CVE-2026-114213), and kept receiving frames
+  after the server closed it (EEF-CVE-2026-110314); and a request target's authority went
+  unchecked, a large port wrapping (EEF-CVE-2026-105660), which EHOS never acted on. The HTTP/2
+  ones, EEF-CVE-2026-105659 among them, are fixed too, though EHOS does not serve HTTP/2.
+  `mix hex.audit` no longer lets any advisory pass (#510, #492).
 
 ## [0.20.0] - 2026-10-24
 

@@ -94,7 +94,7 @@ pinned is the digest.
 
 | Status | Body | When |
 | --- | --- | --- |
-| 201 | `deployment`, `image`, `digest`, `authority_digest`, `state: "activating"`, `source` | The deployment was decided, and its objects written |
+| 201 | `deployment`, `image`, `digest`, `authority_digest`, `state: "activating"`, `source`, `build` (null when made from files) | The deployment was decided, and its objects written |
 | 401 | `error` and `message` ([terminal-api.md](terminal-api.md#calling-it)), and a `WWW-Authenticate` challenge | As for a submission |
 | 403 | `forbidden` | The caller does not hold `ehos.application.deploy` there, or `ehos.application.register` too for a manifest that puts another authority in force |
 | 404 | `not_found` | No environment has that name, or it was removed meanwhile |
@@ -106,6 +106,46 @@ pinned is the digest.
 
 Every refusal is `{"error": "<code>", "message": "<sentence>"}`, the sentence the deploy page says
 ([refusals.md](refusals.md)), with the fields the table names beside it.
+
+### Deploying a build
+
+A build an application's CI registered ([builds-api.md](builds-api.md)) is deployed by naming it,
+with no body: the build holds its image, its manifest and its graph documents
+([D-146](adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)).
+
+```bash
+curl --fail-with-body -X POST -H "Authorization: Bearer $EHOS_CREDENTIAL" \
+  "https://ehos.example.com/api/v1/deployments?environment=try-42&application=ledger&build=latest&ref=refs/heads/main"
+```
+
+- `build` is a build's id, looked up within the application named and otherwise not found; a
+  commit, 40 or 64 lowercase hexadecimal characters; or `latest`, with the `ref` it is the latest
+  of.
+- `ref` is a ref as GitHub's token names it, in full: `refs/heads/main`, `refs/pull/42/merge`.
+- A commit and `latest` are resolved by EHOS among the builds whose commit or ref GitHub's token
+  named, to the highest run and then attempt, so an old run run again does not pass a newer one. A
+  build a person registered is deployed by its id alone, whatever ref they stated.
+- `repository`, `owner/name` as on GitHub, in any case, is needed when the builds that match come
+  from more than one repository, and narrows them to the repository that last registered a build
+  under that name, so one deleted and made again under its old name is not taken for the new one.
+- `image`, a stated `commit`, a `ref` without `latest`, and a body are refused beside `build`.
+
+The deployment is decided exactly as one of the same files is, refused where that one would be,
+and keeps its build: its answer's `build`, and the application's history's
+([deployments-api.md](deployments-api.md)). It is named as its build is: `github_run`, the run
+that registered the build, or `stated`, as the person who registered it stated it. A promotion
+carries the build to production, and a build a deployment names is kept for good. A build being
+removed meanwhile is waited for, a few seconds at most, and the deployment is then refused as not
+found.
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 403 | `forbidden` | The caller does not hold `ehos.application.deploy` for the application there, or, for a name no application has, at the whole platform |
+| 404 | `build_not_found` | No build of the application has that id, or matches the commit or `latest`, the application is none (to someone who may deploy at the whole platform), or the build was removed meanwhile |
+| 422 | `repository_required` | Builds of more than one repository match, and `repository` names none |
+| 422 | `invalid` | `application` or `build` is missing, `build` or `repository` is outside its form, `latest` has no full `ref`, or something is sent beside the build that it names itself; not recorded, as a missing parameter is not |
+
+Every other answer is the table's above.
 
 What the deploy page shows before it is confirmed is `POST /api/v1/deployments/preview`, with the
 same body and the environment's name alone as parameter (P-4, #373). It writes nothing, and answers

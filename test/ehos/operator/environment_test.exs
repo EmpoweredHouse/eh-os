@@ -10,7 +10,13 @@ defmodule Ehos.Operator.EnvironmentTest do
 
   @settings_json Jason.encode!(%{
                    "quota" => %{"pods" => "20", "requests.cpu" => "2"},
-                   "limits" => [%{"type" => "Container", "default" => %{"memory" => "512Mi"}}],
+                   "limits" => [
+                     %{
+                       "type" => "Container",
+                       "defaultRequest" => %{"cpu" => "100m"},
+                       "default" => %{"memory" => "512Mi"}
+                     }
+                   ],
                    "ingressController" => %{
                      "namespace" => "kube-system",
                      "podLabels" => %{"app.kubernetes.io/name" => "traefik"},
@@ -143,7 +149,13 @@ defmodule Ehos.Operator.EnvironmentTest do
                %{"hard" => %{"pods" => "20", "requests.cpu" => "2"}}
 
       assert by_name[{"LimitRange", "ehos-environment"}]["spec"]["limits"] ==
-               [%{"type" => "Container", "default" => %{"memory" => "512Mi"}}]
+               [
+                 %{
+                   "type" => "Container",
+                   "defaultRequest" => %{"cpu" => "100m"},
+                   "default" => %{"memory" => "512Mi"}
+                 }
+               ]
     end
 
     # #586: a quota that starts bounding a resource refuses every pod made before the default for
@@ -243,6 +255,77 @@ defmodule Ehos.Operator.EnvironmentTest do
   end
 
   describe "settings" do
+    # D-143 (#1039): the classes a workload's pods run as, which a chart before it gives none of.
+    test "read the PriorityClasses of production and ephemeral workloads" do
+      read = fn classes ->
+        @settings_json
+        |> Jason.decode!()
+        |> then(&if(classes == :none, do: &1, else: Map.put(&1, "priorityClasses", classes)))
+        |> Jason.encode!()
+        |> Environment.settings({"ehos-system", "ehos-operator"}, "role", @image)
+      end
+
+      assert {:ok, %Environment{priority: %{production: "p", ephemeral: "e"}} = settings} =
+               read.(%{"production" => "p", "ephemeral" => "e"})
+
+      assert Environment.priority(settings, :production) == %{"priorityClassName" => "p"}
+      assert Environment.priority(settings, nil) == %{}
+      assert {:ok, %Environment{priority: nil} = old} = read.(:none)
+      assert Environment.priority(old, :ephemeral) == %{}
+
+      for classes <- [%{"production" => "p"}, %{"production" => "", "ephemeral" => "e"}] do
+        assert {:error, "the environment settings' priorityClasses is not an object" <> _} =
+                 read.(classes)
+      end
+    end
+
+    # #1013's review: a ceiling leaving a key out holds it at the quota's value, so the operator
+    # bounds every key the quota does whatever the chart sent, and refuses a quota above it.
+    test "fill environments.ceiling with the quota's keys, and refuse a quota above it" do
+      read = fn ceiling ->
+        @settings_json
+        |> Jason.decode!()
+        |> Map.put("quota", %{"pods" => "20", "requests.memory" => "4Gi"})
+        |> Map.put("ceiling", ceiling)
+        |> Jason.encode!()
+        |> Environment.settings({"ehos-system", "ehos-operator"}, "role", @image)
+      end
+
+      assert {:ok, %Environment{ceiling: %{"pods" => "20", "requests.memory" => "16Gi"}}} =
+               read.(%{"requests.memory" => "16Gi"})
+
+      assert {:error,
+              "the environment settings' quota: requests.memory is more than the ceiling's 2Gi"} =
+               read.(%{"requests.memory" => "2Gi"})
+
+      # #1013's second review: a key only the ceiling names reaches every production namespace, so
+      # the limits must give a default for it.
+      assert {:error, "the environment settings' limits: give no default for limits.cpu" <> _} =
+               read.(%{"limits.cpu" => "4"})
+
+      assert {:error, "the environment settings' ceiling: is not an object"} = read.([])
+
+      # A production spec cannot raise a key the chart's ceiling left out above the quota's.
+      {:ok, settings} = read.(%{"requests.memory" => "16Gi"})
+
+      assert {:ok, %{"pods" => "20"}, _limits, %{held: [_held]}} =
+               Environment.resources(
+                 %{"type" => "production", "quota" => %{"pods" => "100000"}},
+                 settings
+               )
+
+      # #1013's second review: an ephemeral spec whose quota is null is the chart's ephemeral one,
+      # as the governance plane counts it, not the whole ceiling.
+      assert {:ok, %{"pods" => "6"}, _limits, _applied} =
+               Environment.resources(%{"type" => "ephemeral", "quota" => nil}, settings)
+
+      # #1013's review: a key only the ceiling names bounds a production namespace too.
+      {:ok, settings} = read.(%{"services.loadbalancers" => "0"})
+
+      assert {:ok, %{"services.loadbalancers" => "0"}, _limits, _applied} =
+               Environment.resources(%{"type" => "production"}, settings)
+    end
+
     test "read the log collector, and none when the chart names none (D-93)" do
       assert settings().telemetry == nil
 

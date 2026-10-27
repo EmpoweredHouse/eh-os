@@ -1,0 +1,79 @@
+suite: what the scheduler places first (D-143)
+templates:
+  - templates/*.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+tests:
+  # #1039: every pod EHOS's chart runs comes before any application's, whichever template adds it.
+  - it: gives every Deployment of the chart EHOS's own class
+    documentSelector:
+      path: kind
+      value: Deployment
+      matchMany: true
+      skipEmptyTemplates: true
+    asserts:
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: ehos-platform
+
+  - it: gives every DaemonSet of the chart EHOS's own class
+    documentSelector:
+      path: kind
+      value: DaemonSet
+      matchMany: true
+      skipEmptyTemplates: true
+    asserts:
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: ehos-platform
+
+  - it: gives every database the chart runs EHOS's own class
+    documentSelector:
+      path: kind
+      value: Cluster
+      matchMany: true
+      skipEmptyTemplates: true
+    asserts:
+      - equal:
+          path: spec.priorityClassName
+          value: ehos-platform
+
+  - it: places EHOS above every workload, production at 0, and an ephemeral environment below, evicting nothing
+    template: templates/priority-classes.yaml
+    asserts:
+      - equal:
+          path: value
+          value: 1000000
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: ehos-platform
+        documentIndex: 0
+      - equal:
+          path: value
+          value: 0
+        documentIndex: 1
+      - equal:
+          path: value
+          value: -1000
+        documentIndex: 2
+      - equal:
+          path: preemptionPolicy
+          value: Never
+        documentIndex: 2
+      - equal:
+          path: globalDefault
+          value: false
+        documentIndex: 2
+
+  # #1039's review: what a kept database and an environment's workloads name stays with them.
+  - it: keeps the classes on uninstall, as the databases that name them are kept
+    template: templates/priority-classes.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep

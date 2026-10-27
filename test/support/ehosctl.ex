@@ -3,10 +3,12 @@ defmodule Ehos.Ehosctl do
   `ehosctl`, the binary a developer installs, run by the cluster tests as a person runs it in a
   terminal (Stage 7's closing test, test/cluster/ehosctl_test.exs).
 
-  `binary!/1` is the release's binary for this machine, the one eh-os's tooling pins
-  (`Ehos.Dev.Ehosctl`), downloaded with the token in `EHOSCTL_RELEASE_TOKEN` and checked against
-  its release's `SHA256SUMS` and the SHA-256 pinned there; `EHOSCTL_TEST_BINARY` names a binary to
-  run instead, built by hand before the release exists.
+  `binary!/0` is the release's binary for this machine, the one eh-os's tooling pins
+  (`Ehos.Dev.Ehosctl`), in `Ehos.Dev.Ehosctl.dir/0`: the one there already when its SHA-256 is the
+  pinned one, or downloaded with the token in `EHOSCTL_RELEASE_TOKEN` and checked against its
+  release's `SHA256SUMS` and that SHA-256. Every test module of a run shares it, and CI's Cluster
+  job brings it from its cache (#867). `EHOSCTL_TEST_BINARY` names a binary to run instead, built
+  by hand before the release exists.
 
   Each person runs it in a terminal of their own (`terminal!/3`): its configuration and its
   sign-in in a directory of the test's, the sign-in's refresh token in a file there rather than
@@ -50,14 +52,14 @@ defmodule Ehos.Ehosctl do
   def version, do: Ehosctl.version()
 
   @doc """
-  The binary to run, executable, in `dir`: the one `EHOSCTL_TEST_BINARY` names, or the release's
-  for this machine, downloaded and checked against `SHA256SUMS`.
+  The binary to run, executable: the one `EHOSCTL_TEST_BINARY` names, or the release's for this
+  machine, kept or downloaded and checked by its SHA-256.
   """
-  @spec binary!(Path.t()) :: Path.t()
-  def binary!(dir) do
+  @spec binary!() :: Path.t()
+  def binary! do
     case System.get_env("EHOSCTL_TEST_BINARY", "") do
       "" ->
-        download!(dir)
+        release!()
 
       path ->
         path = Path.expand(path)
@@ -70,7 +72,7 @@ defmodule Ehos.Ehosctl do
 
   @doc """
   Takes the token `EHOSCTL_RELEASE_TOKEN` holds out of the process's environment, keeping it for
-  `binary!/1` alone. test/test_helper.exs calls it before any test runs, so no process a test
+  `binary!/0` alone. test/test_helper.exs calls it before any test runs, so no process a test
   starts (kubectl, docker, `mix`, `ehosctl` and what they run) inherits the token.
   """
   @spec take_release_token() :: :ok
@@ -83,23 +85,21 @@ defmodule Ehos.Ehosctl do
     System.delete_env("EHOSCTL_RELEASE_TOKEN")
   end
 
-  defp download!(dir) do
-    token =
-      case :persistent_term.get({__MODULE__, :release_token}, "") do
-        "" ->
-          flunk(
-            "EHOSCTL_RELEASE_TOKEN is not set: it is a GitHub token that reads " <>
-              "EmpoweredHouse/ehos-tools' releases, or set EHOSCTL_TEST_BINARY to an ehosctl " <>
-              "binary to run instead"
-          )
+  # The token is asked for only when no binary of the pinned build is there yet.
+  defp release! do
+    case Ehosctl.binary(Ehosctl.dir(), :persistent_term.get({__MODULE__, :release_token}, "")) do
+      {:ok, path} ->
+        path
 
-        token ->
-          token
-      end
+      {:error, :no_token} ->
+        flunk(
+          "EHOSCTL_RELEASE_TOKEN is not set: it is a GitHub token that reads " <>
+            "EmpoweredHouse/ehos-tools' releases, or set EHOSCTL_TEST_BINARY to an ehosctl " <>
+            "binary to run instead"
+        )
 
-    case Ehosctl.binary(dir, token) do
-      {:ok, path} -> path
-      {:error, message} -> flunk(message)
+      {:error, message} ->
+        flunk(message)
     end
   end
 
