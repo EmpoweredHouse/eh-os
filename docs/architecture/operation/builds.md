@@ -51,7 +51,9 @@ This is being built in [builds as records](../../plans/builds-as-records.md):
 
 - **Deploying from files stays**, for an application built outside CI and for every client
   made before builds; such a deployment keeps D-129's name or none.
-- **The console shows no build yet** (step 5), and `ehosctl` registers none
+- **The console lists builds and deploys one**, on the application's Builds tab, but does not yet
+  show the build a deployment was made from where a version is listed, nor what a promotion
+  changes (step 5); `ehosctl` registers none
   ([EmpoweredHouse/ehos-tools#498](https://github.com/EmpoweredHouse/ehos-tools/issues/498)).
 - **The binding between the image and the commit is the run's word**, as D-146 says: a workflow on
   an accepted ref can register any digest. A build provenance attestation would close it.

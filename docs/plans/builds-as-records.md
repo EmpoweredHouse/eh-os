@@ -20,7 +20,7 @@ proposed in [#1008](https://github.com/EmpoweredHouse/eh-os/pull/1008) and accep
 | 2 · The bundle, and one command that writes it | ☑ | [#1014](https://github.com/EmpoweredHouse/eh-os/issues/1014); [#1020](https://github.com/EmpoweredHouse/eh-os/pull/1020), [eh-os-contract#459](https://github.com/EmpoweredHouse/eh-os-contract/pull/459); follow-up [#1019](https://github.com/EmpoweredHouse/eh-os/issues/1019) |
 | 3 · A build, registered | ☑ | [#1032](https://github.com/EmpoweredHouse/eh-os/issues/1032); [#1034](https://github.com/EmpoweredHouse/eh-os/pull/1034), [#1035](https://github.com/EmpoweredHouse/eh-os/pull/1035); follow-up [#1033](https://github.com/EmpoweredHouse/eh-os/issues/1033) |
 | 4 · A deployment names a build | ☑ | [#1037](https://github.com/EmpoweredHouse/eh-os/issues/1037); [#1043](https://github.com/EmpoweredHouse/eh-os/pull/1043); follow-ups [#1040](https://github.com/EmpoweredHouse/eh-os/issues/1040), [#1041](https://github.com/EmpoweredHouse/eh-os/issues/1041), [#1042](https://github.com/EmpoweredHouse/eh-os/issues/1042) |
-| 5 · Builds in the console | ☐ | |
+| 5 · Builds in the console | ◐ | [#1045](https://github.com/EmpoweredHouse/eh-os/issues/1045) |
 | 6 · `ehosctl` | ☐ | |
 | 7 · The template registers and deploys builds | ☐ | |
 | 8 · On a server: merged, built, tried and promoted | ☐ | |
@@ -189,24 +189,34 @@ eh-os. Depends on step 3.
 
 ### 5 · Builds in the console
 
-eh-os. Depends on steps 1, 3 and 4.
+eh-os. Depends on steps 1, 3 and 4. Two pull requests under one issue.
 
-- The application's page lists its builds by ref: commit title, author, commit time, when
-  registered, ref or pull request, links to the commit and the run built from the token's fields;
-  "Deploy to an ephemeral environment" for someone holding `ehos.application.deploy`, asking which.
-- Wherever a version is listed (candidates, promotions, a promotion's review, "In force", "Before"),
-  a deployment from a build shows its build under D-129's labels, "stated by the run" for the run's
-  fields, the digest beside it.
-- A promotion's review shows the commits between production's and the candidate's when the version
-  in force's commit is among those the candidate's build stated, as stated by the run, under step
-  1's link and within production's side of the review. The API gives them as `changes`.
-- `docs/DESIGN.md`'s rules; a line in `CHANGELOG.md`.
+- **5a, the builds.** The application's page gets a Builds tab, `?tab=builds`, for whoever may
+  read its builds (`Ehos.Builds.list/3`): newest first, filtered by a ref GitHub's token named; each
+  build's commit title, author and commit time as stated, when registered and by whom, its ref or
+  pull request, and links to the commit and the run built from the token's fields alone. Beside
+  each, for someone holding `ehos.application.deploy` in one of the application's ephemeral
+  environments, "Deploy to an ephemeral environment", which asks which and deploys it by id
+  (`Ehos.Deployments.deploy_build/5`), the deployment's tab then linked.
+- **5b, a build wherever a version is listed** (candidates, a promotion's review, "In force",
+  "Before"): a deployment from a build shows its build under D-129's labels, "From GitHub's token"
+  for the run and the commit, "Stated by the run" (or by the person) for its title, author and
+  time, the digest beside it; one from files as today. The deployments' history and the
+  promotions' overview preload the build, without its manifest.
+- **5b, what a promotion changes.** When step 1's link is made and the commit production runs is
+  the candidate build's own or among the commits it stated, the review lists the candidate's
+  commit and those before it down to production's, titled, as stated by the run, under the link and
+  within production's side of the review. The API gives them as `changes`, null otherwise.
+- `docs/DESIGN.md`'s rules; the console's action's row in `docs/ehosctl.md`; a line in
+  `CHANGELOG.md` with each pull request.
 - Done when:
   - each of those places shows a build-made deployment's build, and a files-made one as today;
-  - the review's list appears only when the in-force commit is in the build's list, and only to
+  - the Builds tab lists and filters builds, and deploys one to an ephemeral environment, offered
+    only where the person may deploy;
+  - the review's list appears only when production's commit is in the build's list, and only to
     whoever sees production's side;
-  - no link is made from a stated field, and a stated title with another script is shown under
-    "stated by".
+  - no link is made from a stated field, and a stated title with another script, or a format
+    character, is shown under "stated by" as text.
 
 ### 6 · `ehosctl`
 

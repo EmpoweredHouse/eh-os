@@ -21,9 +21,15 @@ defmodule EhosWeb.ApplicationLive do
   holder of `ehos.application.deploy` there. The open tab is read again when one of the
   application's deployments there moves (D-65).
 
-  The tab also lists the other applications whose pages ask, by their deployment in force there,
-  for credentials for this one, and those agreed to, with "Agree" and "Withdraw" for a holder of
-  `ehos.application.deploy` there (D-64, D-70).
+  The Builds tab, `?tab=builds`, is for whoever may read the application's builds (D-146): the
+  builds its CI registered, newest first, filtered by a ref GitHub's token named (`&ref=`), each
+  with what the token named, linked, and what the run stated, as text; and, for a holder of
+  `ehos.application.deploy` in one of the application's ephemeral environments, "Deploy to an
+  ephemeral environment", which opens the deploy page for that build (`EhosWeb.DeployLive`).
+
+  An environment's tab also lists the other applications whose pages ask, by their deployment in
+  force there, for credentials for this one, and those agreed to, with "Agree" and "Withdraw" for
+  a holder of `ehos.application.deploy` there (D-64, D-70).
   """
 
   use EhosWeb, :live_view
@@ -39,6 +45,7 @@ defmodule EhosWeb.ApplicationLive do
   alias Ehos.Applications.EhosYaml.Mail
   alias Ehos.Applications.ManifestVersion
   alias Ehos.Authority
+  alias Ehos.Builds
   alias Ehos.DeploymentIdentities
   alias Ehos.Deployments
   alias Ehos.Environments.Templates
@@ -106,6 +113,15 @@ defmodule EhosWeb.ApplicationLive do
         >
           Template defaults
         </.tab>
+        <%!-- D-146: what its CI registered, for whoever may read its builds. --%>
+        <.tab
+          :if={@builds?}
+          id="tab-builds"
+          patch={~p"/applications/#{@application.name}?#{[tab: "builds"]}"}
+          active={@tab == :builds}
+        >
+          Builds
+        </.tab>
         <.tab
           :for={environment <- @tabs}
           id={"tab-#{environment.name}"}
@@ -136,7 +152,11 @@ defmodule EhosWeb.ApplicationLive do
         </.link>
       </div>
 
-      <p :if={not @register? and @tabs == [] and @tab != :defaults} id="no-tabs" class="text-sm">
+      <p
+        :if={not @register? and @tabs == [] and @tab not in [:defaults, :builds]}
+        id="no-tabs"
+        class="text-sm"
+      >
         You may deploy this application, but in no environment there is yet.
       </p>
 
@@ -198,6 +218,15 @@ defmodule EhosWeb.ApplicationLive do
         :if={@tab == :defaults and is_nil(@setting)}
         application={@application}
         defaults={@defaults}
+      />
+
+      <.builds
+        :if={@tab == :builds}
+        application={@application}
+        builds={@builds}
+        refs={@build_refs}
+        ref={@build_ref}
+        targets={@build_targets}
       />
 
       <%!-- #767: an activation is reviewed in place of the tab, at its own address. --%>
@@ -712,6 +741,70 @@ defmodule EhosWeb.ApplicationLive do
   end
 
   attr :application, :map, required: true
+  attr :builds, :list, required: true
+  attr :refs, :list, required: true
+  attr :ref, :string, default: nil
+  attr :targets, :list, required: true
+
+  # D-146: the builds its CI registered, the newest first, and the one ref they are filtered by.
+  defp builds(assigns) do
+    ~H"""
+    <.section id="builds" title="Builds">
+      <:description>
+        What {@application.name}'s CI registered of each image it published, newest first, with the
+        commit it came from. Where it came from is GitHub's token's; its title, author and time are
+        what the run read from its checkout, stated rather than checked. Deploying one makes it a
+        candidate in an ephemeral environment, after the deploy page shows what it would do there.
+      </:description>
+      <.form
+        :if={@refs != []}
+        for={to_form(%{"ref" => @ref || ""})}
+        id="builds-filter"
+        phx-change="filter_builds"
+      >
+        <.input
+          type="select"
+          name="ref"
+          label="Ref"
+          value={@ref || ""}
+          options={[{"Every ref", ""} | Enum.map(@refs, &{visible(&1), &1})]}
+        />
+      </.form>
+      <.table id="builds-list" rows={@builds} row_id={&"build-#{&1.id}"} align="middle">
+        <:col :let={build} label="Build">
+          <.build id={"build-source-#{build.id}"} build={build} />
+          <span class="block font-mono text-xs text-fg-tertiary">{short_image(build.image)}</span>
+        </:col>
+        <:col :let={build} label="Registered">
+          <span class="eh-record whitespace-nowrap">{at(build.registered_at)}</span>
+          <span :if={build.registered_by_person} class="block text-xs text-fg-secondary">
+            by {build.registered_by_person.email}
+          </span>
+        </:col>
+        <%!-- The decision is made on the deploy page, which asks where and previews it first. --%>
+        <:action :let={build} :if={@targets != []}>
+          <.link
+            id={"deploy-build-#{build.id}"}
+            navigate={~p"/deploy?#{[application: @application.name, build: build.id]}"}
+            class="btn btn-secondary whitespace-nowrap"
+          >
+            Deploy to an ephemeral environment
+          </.link>
+        </:action>
+        <:empty>
+          <span id="no-builds">
+            {if @ref,
+              do: "No build of #{visible(@ref)} is registered.",
+              else:
+                "No build is registered: #{@application.name}'s CI registers each build it publishes."}
+          </span>
+        </:empty>
+      </.table>
+    </.section>
+    """
+  end
+
+  attr :application, :map, required: true
   attr :defaults, :list, required: true
 
   # D-98, D-99: what an ephemeral environment made from each template resolves a secret to when it
@@ -923,6 +1016,8 @@ defmodule EhosWeb.ApplicationLive do
      |> assign_defaults()
      |> assign(:logs?, false)
      |> assign(:trusts?, DeploymentIdentities.listable?(scope, application))
+     |> assign(:builds?, Builds.readable?(scope, application))
+     |> assign(builds: [], build_refs: [], build_ref: nil, build_targets: [])
      |> stream_configure(:past, dom_id: &past_id/1)
      |> stream(:past, [])
      |> load()}
@@ -991,6 +1086,31 @@ defmodule EhosWeb.ApplicationLive do
 
       _none ->
         {:noreply, push_patch(socket, to: ~p"/applications/#{socket.assigns.application.name}")}
+    end
+  end
+
+  # D-146: the builds, read again each time they are shown, for whoever may read them; anyone else
+  # goes to the page's own address.
+  def handle_params(%{"tab" => "builds"} = params, _uri, socket) do
+    %{current_scope: scope, application: application} = socket.assigns
+    ref = if params["ref"] in [nil, ""], do: nil, else: params["ref"]
+
+    # The listing first: a reader it refuses is recorded, as the API records them.
+    with {:ok, builds} <- Builds.list(scope, application.name, ref: ref),
+         {:ok, refs} <- Builds.refs(scope, application.name) do
+      {:noreply,
+       socket
+       |> assign(tab: :builds, environment: nil, logs?: false, pending: nil, setting: nil)
+       # The commits each build stated before it are its promotion's to show, not the list's.
+       |> assign(builds: Enum.map(builds, &%{&1 | stated: Map.delete(&1.stated, "commits")}))
+       |> assign(build_refs: refs, build_ref: ref)
+       |> assign(:build_targets, build_targets(socket))}
+    else
+      {:error, _not_theirs} ->
+        {:noreply,
+         socket
+         |> assign(:builds?, false)
+         |> push_patch(to: ~p"/applications/#{application.name}")}
     end
   end
 
@@ -1081,6 +1201,19 @@ defmodule EhosWeb.ApplicationLive do
   end
 
   defp unoffered(socket, _offered_or_redirected), do: socket
+
+  # The application's own ephemeral environments where the person may deploy it: whether to offer
+  # deploying a build, which the deploy page decides; production is reached by promotion (D-105).
+  defp build_targets(%{assigns: %{current_scope: scope, application: application, tabs: tabs}}) do
+    Enum.filter(tabs, fn environment ->
+      environment.type == :ephemeral and environment.application_id == application.id and
+        Authority.allowed?(
+          scope.person,
+          "ehos.application.deploy",
+          {:application, application.id, environment.id}
+        )
+    end)
+  end
 
   defp open_tab(socket, environment) do
     %{current_scope: scope, application: application} = socket.assigns
@@ -1434,6 +1567,17 @@ defmodule EhosWeb.ApplicationLive do
   end
 
   def handle_event("cancel", _params, socket), do: {:noreply, back_to_roles(socket)}
+
+  def handle_event("filter_builds", params, socket) do
+    query =
+      case params["ref"] do
+        ref when is_binary(ref) and ref != "" -> [tab: "builds", ref: ref]
+        _every -> [tab: "builds"]
+      end
+
+    {:noreply,
+     push_patch(socket, to: ~p"/applications/#{socket.assigns.application.name}?#{query}")}
+  end
 
   # D-70: an event can name any client, or none; the decision checks it and records a refusal.
   def handle_event(action, params, %{assigns: %{environment: %{} = environment}} = socket)

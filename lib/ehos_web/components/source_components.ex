@@ -1,7 +1,8 @@
 defmodule EhosWeb.SourceComponents do
   @moduledoc """
   Where a deployment came from, beside its digest (D-129): the GitHub run its credential was
-  exchanged for, or what its deployer stated. Who vouches for it is a label this module writes, from
+  exchanged for, or what its deployer stated; and a build, what GitHub's token named of the run
+  that registered it and what that run or its registrant stated (D-146). Who vouches for it is a label this module writes, from
   the kind EHOS set, never from the text that follows it; a statement's label names its stater as
   EHOS kept them; only a run's commit and run are linked, and
   only from the repository and the numeric run id its token named.
@@ -68,6 +69,118 @@ defmodule EhosWeb.SourceComponents do
 
   def source(assigns), do: ~H""
 
+  attr :id, :string, required: true
+
+  attr :build, :map,
+    required: true,
+    doc: "an `Ehos.Builds.Build`, its `registered_by_person` loaded"
+
+  @doc """
+  A build (D-146): what GitHub's token named of its run, linked as a deployment's run is, and what
+  the run or the person stated of its commit, under a label of its own and never linked.
+  """
+  def build(assigns) do
+    ~H"""
+    <span id={@id} class="block text-xs text-fg-secondary" data-kind="build">
+      <%= if @build.run_id do %>
+        <span class="font-mono uppercase tracking-[0.07em] text-[10px] text-fg-tertiary">
+          From GitHub's token
+        </span>
+        <span class="block">
+          <span class="font-mono">{visible(@build.repository)}</span>
+          <span :if={ref(@build.ref)}>· {visible(ref(@build.ref))}</span>
+        </span>
+        <span :if={@build.commit} class="block">
+          {if pull_request?(@build.ref), do: "test-merge commit", else: "commit"}
+          <%= if url = commit_url(%{"repository" => @build.repository, "commit" => @build.commit}) do %>
+            <a
+              href={url}
+              title={@build.commit}
+              class="font-mono underline"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {short(@build.commit)}
+            </a>
+          <% else %>
+            <span class="font-mono break-all">{visible(@build.commit)}</span>
+          <% end %>
+        </span>
+        <span
+          :if={
+            url =
+              run_url(%{
+                "repository" => @build.repository,
+                "run_id" => @build.run_id,
+                "run_attempt" => @build.run_attempt
+              })
+          }
+          class="block"
+        >
+          built by
+          <a href={url} class="underline" target="_blank" rel="noopener noreferrer">
+            run {@build.run_id}{if @build.run_attempt, do: ", attempt #{@build.run_attempt}"}
+          </a>
+        </span>
+      <% end %>
+      <.stated id={"#{@id}-stated"} build={@build} />
+    </span>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :build, :map, required: true
+
+  # What was stated of a build, as its stater wrote it, text and never a link: by the run, for a
+  # pipeline's build, or by the person who registered it.
+  defp stated(%{build: %{stated: stated}} = assigns) do
+    # The commits stated before it are a promotion's to list, not a build's to show.
+    assigns = assign(assigns, :stated, Map.delete(stated || %{}, "commits"))
+
+    ~H"""
+    <span :if={@stated != %{}} id={@id} class="block mt-1" data-kind="stated">
+      <span class="font-mono uppercase tracking-[0.07em] text-[10px] text-fg-tertiary">
+        {stater(@build)}
+      </span>
+      <%!-- Each stated value isolated, so its direction cannot reorder EHOS's words beside it. --%>
+      <span :if={@stated["title"]} class="block text-fg-primary"><bdi>{@stated["title"]}</bdi></span>
+      <span :if={@stated["author"] || @stated["committed_at"]} class="block">
+        <bdi :if={@stated["author"]}>{@stated["author"]}</bdi><span :if={
+          @stated["author"] && @stated["committed_at"]
+        }>, </span><span :if={@stated["committed_at"]}>{committed(@stated["committed_at"])}</span>
+      </span>
+      <span :if={@stated["pull_request"]} class="block">
+        {pull_request(@stated["pull_request"])}
+      </span>
+      <span :if={@stated["pull_request"]["title"]} class="block">
+        <bdi>{@stated["pull_request"]["title"]}</bdi>
+      </span>
+      <span :if={@stated["commit"]} class="block">
+        commit <span class="font-mono break-all">{@stated["commit"]}</span>
+      </span>
+      <span :if={@stated["ref"]} class="block font-mono">{@stated["ref"]}</span>
+    </span>
+    """
+  end
+
+  defp pull_request(%{"number" => number}) when is_integer(number), do: "pull request ##{number}"
+  defp pull_request(_pull_request), do: "pull request"
+
+  # Checked as RFC 3339 in UTC when it was registered.
+  defp committed(nil), do: nil
+
+  defp committed(at) do
+    case DateTime.from_iso8601(at) do
+      {:ok, at, 0} -> Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")
+      _other -> at
+    end
+  end
+
+  defp stater(%{run_id: run_id}) when is_integer(run_id), do: "Stated by the run"
+
+  defp stater(%{registered_by_person: %{email: email}}), do: "Stated by #{email}"
+  defp stater(_build), do: "Stated by whoever registered it"
+
   # A token's ref as a person reads it: a pull request's merge ref by its number first, a branch or
   # a tag by its name, as it was at the run.
   defp ref("refs/pull/" <> rest) do
@@ -86,15 +199,18 @@ defmodule EhosWeb.SourceComponents do
 
   defp short(commit) when is_binary(commit), do: String.slice(commit, 0, 12)
 
-  # A token's text is GitHub's, which allows format characters in a branch's name: a right-to-left
-  # override or a zero-width space is shown as its code point, never applied.
-  defp visible(text) when is_binary(text),
+  @doc """
+  A token's text as it is shown: GitHub allows format characters in a branch's name, so a
+  right-to-left override or a zero-width space is shown as its code point, never applied.
+  """
+  @spec visible(term()) :: term()
+  def visible(text) when is_binary(text),
     do:
       Regex.replace(~r/\p{Cf}/u, text, fn char ->
         "<U+" <> (char |> String.to_charlist() |> hd() |> Integer.to_string(16)) <> ">"
       end)
 
-  defp visible(other), do: other
+  def visible(other), do: other
 
   # Built from what GitHub's token named and Exchange checked, each part encoded; nothing stated.
   defp commit_url(%{"repository" => repository, "commit" => commit})

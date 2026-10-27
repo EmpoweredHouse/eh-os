@@ -394,10 +394,49 @@ defmodule Ehos.Builds do
   @spec list(Scope.t() | nil, String.t(), keyword()) ::
           {:ok, [Build.t()]} | {:error, :not_found | :forbidden}
   def list(scope, name, opts \\ []) when is_binary(name) do
-    with {:ok, application} <- application(name) do
-      if reads?(scope, application) do
-        {:ok, listed(application, opts)}
-      else
+    with {:ok, application} <- application(name),
+         :ok <- readable(scope, application) do
+      {:ok, listed(application, opts)}
+    end
+  end
+
+  @doc """
+  Whether `scope` may read `application`'s builds, as `list/3` asks: to show where they are
+  listed, without reading one or recording anything.
+  """
+  @spec readable?(Scope.t() | nil, Application.t()) :: boolean()
+  def readable?(scope, %Application{} = application), do: reads?(scope, application)
+
+  @doc """
+  The build `id` of the application `name`, with its manifest, for a reader `list/3` admits, as
+  a deployment from it is previewed: `:not_found` for none of that application's, and a refusal
+  recorded as `build.read` as `list/3` records it.
+  """
+  @spec get(Scope.t() | nil, String.t(), String.t()) ::
+          {:ok, Build.t()} | {:error, :not_found | :forbidden}
+  def get(scope, name, id) when is_binary(name) and is_binary(id) do
+    with {:ok, application} <- application(name),
+         :ok <- readable(scope, application) do
+      case deployable(application, {:id, id}) do
+        {:ok, build} -> {:ok, build}
+        {:error, :build_not_found} -> {:error, :not_found}
+      end
+    end
+  end
+
+  defp readable(scope, application) do
+    principal = Scope.principal(scope)
+
+    cond do
+      reads?(scope, application) ->
+        :ok
+
+      # D-145: a reader looping on what they may not read is refused all the same, unrecorded past
+      # its bound, so the console's pages cannot fill the record.
+      not Audit.recordable?(["build.read_refused:principal:#{principal && principal.id}"]) ->
+        {:error, :forbidden}
+
+      true ->
         _ =
           Audit.refused(scope, "build.read", :forbidden,
             capability: @deploy,
@@ -405,6 +444,30 @@ defmodule Ehos.Builds do
             details: %{"application" => application.name}
           )
 
+        {:error, :forbidden}
+    end
+  end
+
+  @doc """
+  The refs GitHub's token named for the application `name`'s builds, the newest built first, at
+  most 50, for the reader `list/3` admits: what a listing filters by. A person's stated ref is none
+  of them.
+  """
+  @spec refs(Scope.t() | nil, String.t()) ::
+          {:ok, [String.t()]} | {:error, :not_found | :forbidden}
+  def refs(scope, name) when is_binary(name) do
+    with {:ok, application} <- application(name) do
+      if reads?(scope, application) do
+        {:ok,
+         Repo.all(
+           from b in Build,
+             where: b.application_id == ^application.id and not is_nil(b.ref),
+             group_by: b.ref,
+             order_by: [desc: max(b.registered_at)],
+             limit: @list_limit,
+             select: b.ref
+         )}
+      else
         {:error, :forbidden}
       end
     end

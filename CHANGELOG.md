@@ -27,6 +27,11 @@ GitHub (`docs/releases.md`).
   shared kubectl.kubernetes.io/restartedAt="$(date -u +%FT%TZ)" --overwrite`, and the same for
   `trial` and, in `ehos-system`, `ehos-governance-db`, restarts one, which a cluster of one
   instance is down for. An uninstall keeps the three classes (D-143, #1039).
+- The application's page has a Builds tab: the builds its CI registered, newest first and by ref,
+  each with its commit and run linked from GitHub's token and its title, author and time as the
+  run stated them. "Deploy to an ephemeral environment" opens the deploy page for that build, which
+  offers the application's own ephemeral environments where the person may deploy, previews the
+  build's manifest there and deploys the build once confirmed (D-146, #1045).
 - An environment that is not ephemeral can be given its own quota and limits, on its page in the
   console and with `PATCH /api/v1/environments/:name`, by whoever holds `ehos.environment.manage`:
   merged over the chart's, within the chart's new `environments.ceiling`, which is empty by default
