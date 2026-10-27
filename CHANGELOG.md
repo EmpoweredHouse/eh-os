@@ -23,10 +23,10 @@ GitHub (`docs/releases.md`).
   upgrade restarts every pod of EHOS's and every workload once; on a server short of memory an
   ephemeral environment's new pod may wait, and its rollout be reported stalled, until there is
   room. A PostgreSQL cluster's instances take their class at their next restart, which
-  CloudNativePG does not make for it: `kubectl cnpg restart`, or `kubectl annotate cluster -n
-  ehos-data shared kubectl.kubernetes.io/restartedAt="$(date -u +%FT%TZ)" --overwrite`, and the
-  same for `trial` and, in `ehos-system`, `ehos-governance-db`, restarts one, which a cluster of
-  one instance is down for (D-143, #1039).
+  CloudNativePG does not make for it: `kubectl annotate clusters.postgresql.cnpg.io -n ehos-data
+  shared kubectl.kubernetes.io/restartedAt="$(date -u +%FT%TZ)" --overwrite`, and the same for
+  `trial` and, in `ehos-system`, `ehos-governance-db`, restarts one, which a cluster of one
+  instance is down for. An uninstall keeps the three classes (D-143, #1039).
 - An environment that is not ephemeral can be given its own quota and limits, on its page in the
   console and with `PATCH /api/v1/environments/:name`, by whoever holds `ehos.environment.manage`:
   merged over the chart's, within the chart's new `environments.ceiling`, which is empty by default

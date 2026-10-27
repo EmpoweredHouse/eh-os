@@ -53,8 +53,8 @@ There is no third type: no permanent staging environment.
   refuses a pod in an environment that names EHOS's own
   ([`operator-admission.yaml`](../../../deploy/charts/ehos/templates/operator-admission.yaml)).
   Priority makes no room the server does not have: a pod of EHOS's that does not fit even then
-  still waits. The controllers the installation brings beside EHOS, cert-manager and
-  CloudNativePG's operator, run as no class, so a pod of EHOS's can evict one it depends on
+  still waits. The controllers the installation brings beside EHOS, cert-manager, trust-manager
+  and CloudNativePG's operator, run as no class, so a pod of EHOS's can evict one it depends on
   ([EmpoweredHouse/ehos-tools#500](https://github.com/EmpoweredHouse/ehos-tools/issues/500)).
 
 What does not keep them apart: every environment reaches every address the installation serves

@@ -27,25 +27,23 @@ defmodule Ehos.Cluster.PriorityTest do
              |> List.last() == "ehos-platform"
     end
 
-    for ns <- [namespace()] do
-      output = kubectl!(["-n", ns, "get", "pods", "-o", "json"])
-      # kubectl merges its warnings into the output: the object starts at the first brace.
-      {start, _length} = :binary.match(output, "{")
-      pods = output |> binary_part(start, byte_size(output) - start) |> Jason.decode!()
+    ns = namespace()
+    output = kubectl!(["-n", ns, "get", "pods", "-o", "json"])
+    # kubectl merges its warnings into the output: the object starts at the first brace.
+    {start, _length} = :binary.match(output, "{")
+    pods = output |> binary_part(start, byte_size(output) - start) |> Jason.decode!()
 
-      running =
-        for pod <- pods["items"],
-            pod["status"]["phase"] not in ["Succeeded", "Failed"],
-            not Map.has_key?(pod["metadata"]["labels"] || %{}, "cnpg.io/cluster"),
-            do: pod
+    running =
+      for pod <- pods["items"],
+          pod["status"]["phase"] not in ["Succeeded", "Failed"],
+          not Map.has_key?(pod["metadata"]["labels"] || %{}, "cnpg.io/cluster"),
+          do: pod
 
-      assert running != [], "#{ns} runs no pod"
+    assert running != [], "#{ns} runs no pod"
 
-      for pod <- running do
-        assert {pod["metadata"]["name"], pod["spec"]["priorityClassName"],
-                pod["spec"]["priority"]} ==
-                 {pod["metadata"]["name"], "ehos-platform", 1_000_000}
-      end
+    for pod <- running do
+      assert {pod["metadata"]["name"], pod["spec"]["priorityClassName"], pod["spec"]["priority"]} ==
+               {pod["metadata"]["name"], "ehos-platform", 1_000_000}
     end
   end
 end

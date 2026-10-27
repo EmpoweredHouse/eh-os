@@ -273,8 +273,10 @@ defmodule Ehos.Operator.EnvironmentTest do
       assert {:ok, %Environment{priority: nil} = old} = read.(:none)
       assert Environment.priority(old, :ephemeral) == %{}
 
-      assert {:error, "the environment settings' priorityClasses is not an object" <> _} =
-               read.(%{"production" => "p"})
+      for classes <- [%{"production" => "p"}, %{"production" => "", "ephemeral" => "e"}] do
+        assert {:error, "the environment settings' priorityClasses is not an object" <> _} =
+                 read.(classes)
+      end
     end
 
     # #1013's review: a ceiling leaving a key out holds it at the quota's value, so the operator

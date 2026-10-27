@@ -228,7 +228,8 @@ defmodule Ehos.Operator.Environment do
 
       {:ok, _other} ->
         {:error,
-         "the environment settings' priorityClasses is not an object of production and ephemeral"}
+         "the environment settings' priorityClasses is not an object of production and " <>
+           "ephemeral, each a class's name"}
     end
   end
 
