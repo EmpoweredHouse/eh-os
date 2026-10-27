@@ -20,19 +20,18 @@ proposed in [#1008](https://github.com/EmpoweredHouse/eh-os/pull/1008) and accep
 | 2 · The bundle, and one command that writes it | ☑ | [#1014](https://github.com/EmpoweredHouse/eh-os/issues/1014); [#1020](https://github.com/EmpoweredHouse/eh-os/pull/1020), [eh-os-contract#459](https://github.com/EmpoweredHouse/eh-os-contract/pull/459); follow-up [#1019](https://github.com/EmpoweredHouse/eh-os/issues/1019) |
 | 3 · A build, registered | ☑ | [#1032](https://github.com/EmpoweredHouse/eh-os/issues/1032); [#1034](https://github.com/EmpoweredHouse/eh-os/pull/1034), [#1035](https://github.com/EmpoweredHouse/eh-os/pull/1035); follow-up [#1033](https://github.com/EmpoweredHouse/eh-os/issues/1033) |
 | 4 · A deployment names a build | ☑ | [#1037](https://github.com/EmpoweredHouse/eh-os/issues/1037); [#1043](https://github.com/EmpoweredHouse/eh-os/pull/1043); follow-ups [#1040](https://github.com/EmpoweredHouse/eh-os/issues/1040), [#1041](https://github.com/EmpoweredHouse/eh-os/issues/1041), [#1042](https://github.com/EmpoweredHouse/eh-os/issues/1042) |
-| 5 · Builds in the console | ◐ | [#1045](https://github.com/EmpoweredHouse/eh-os/issues/1045) |
+| 5 · Builds in the console | ☑ | [#1045](https://github.com/EmpoweredHouse/eh-os/issues/1045); [#1047](https://github.com/EmpoweredHouse/eh-os/pull/1047), [#1049](https://github.com/EmpoweredHouse/eh-os/pull/1049) |
 | 6 · `ehosctl` | ☐ | |
 | 7 · The template registers and deploys builds | ☐ | |
 | 8 · On a server: merged, built, tried and promoted | ☐ | |
 
-**Current:** steps 1 to 4 are done, the last merged on 27 October 2026 with
-[#1036](https://github.com/EmpoweredHouse/eh-os/pull/1036), which fixed the test
-[#1022](https://github.com/EmpoweredHouse/eh-os/pull/1022) broke. Cluster had not finished on
-[#1043](https://github.com/EmpoweredHouse/eh-os/pull/1043) when it was merged, so it runs by hand on
-`main`.
+**Current:** steps 1 to 5 are done, the last merged on 27 October 2026. Cluster passed on `main`
+after step 4; it runs by hand on `main` once more for step 5, whose pull requests changed nothing it
+installs.
 
-**Next:** step 5, builds in the console: an application's builds by ref, and a deployment's build
-wherever a version is listed.
+**Next:** step 6, `ehosctl`, in ehos-tools
+([EmpoweredHouse/ehos-tools#498](https://github.com/EmpoweredHouse/ehos-tools/issues/498)), which
+holds the request's form for `deploy --build` and the reviews' notes for `builds register`.
 
 ## Context
 
