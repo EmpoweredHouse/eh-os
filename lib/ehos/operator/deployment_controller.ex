@@ -112,7 +112,7 @@ defmodule Ehos.Operator.DeploymentController do
            {:ok, settings} <- settings(),
            {:ok, workload} <- Workload.from_deployment(axn.resource),
            {:ok, namespace_uid} <- environment(axn.conn, workload.environment, settings),
-           :ok <- seeded_where_ephemeral(axn.conn, workload),
+           {:ok, workload} <- typed(axn.conn, workload),
            {:ok, axn} <- data(axn, workload.binding, settings),
            {:ok, axn, source} <- rollout(axn, workload),
            {:ok, applied, source} <- source_workload(axn, workload, source),
@@ -244,7 +244,7 @@ defmodule Ehos.Operator.DeploymentController do
   # migration is not run again either way.
   defp source_workload(axn, workload, {:restore, spec} = source) do
     with {:ok, restored} <- Workload.from_deployment(Map.put(axn.resource, "spec", spec)),
-         :ok <- seeded_where_ephemeral(axn.conn, restored) do
+         {:ok, restored} <- typed(axn.conn, restored) do
       # D-135 (#902): only the hosts both specs name. One the stalled deployment dropped is refused
       # at once; one it added, only once its rollout is available.
       {:ok, %{restored | egress: Enum.filter(restored.egress, &(&1 in workload.egress))}, source}
@@ -979,28 +979,39 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
-  # D-98's second check: the governance plane seeds in an ephemeral environment only, and the
-  # operator refuses a seed anywhere else, should a spec that asks for one reach another. One that
-  # says nothing, or is not found, is not ephemeral; an environment's type does not change.
-  defp seeded_where_ephemeral(_conn, %Workload{seed: nil}), do: :ok
+  # The environment's type, read from its EhosEnvironment, never the deployment's spec, which its
+  # pods' PriorityClass follows (D-143, #1039); one not found names no class. D-98's second check
+  # too: the governance plane seeds in an ephemeral environment only, and the operator refuses a
+  # seed anywhere else, should a spec that asks for one reach another. One that says nothing, or is
+  # not found, is not ephemeral; an environment's type does not change.
+  defp typed(conn, %Workload{environment: environment} = workload) do
+    case {ephemeral(conn, environment), workload.seed} do
+      {:ephemeral, _seed} ->
+        {:ok, of_type(workload, :ephemeral)}
 
-  defp seeded_where_ephemeral(conn, %Workload{environment: environment}) do
-    case ephemeral(conn, environment) do
-      :ephemeral ->
-        :ok
+      {:not_ephemeral, nil} ->
+        {:ok, of_type(workload, :production)}
 
-      :not_ephemeral ->
+      {:not_ephemeral, _seed} ->
         {:error, "SeedRefused",
          "The deployment asks to be seeded in #{environment}, which is not ephemeral: " <>
            "only an ephemeral environment is seeded."}
 
-      :not_found ->
+      {:not_found, nil} ->
+        {:ok, workload}
+
+      {:not_found, _seed} ->
         {:error, "SeedRefused",
          "The deployment asks to be seeded in #{environment}, whose EhosEnvironment is not found."}
 
-      {:error, reason} ->
+      {{:error, reason}, _seed} ->
         {:error, "EnvironmentNotReady", "EhosEnvironment #{environment}: #{describe(reason)}"}
     end
+  end
+
+  defp of_type(workload, type) do
+    binding = workload.binding && %{workload.binding | environment_type: type}
+    %{workload | environment_type: type, binding: binding}
   end
 
   defp pulled(conn, environment, %{"metadata" => metadata}, settings) do
@@ -1770,7 +1781,10 @@ defmodule Ehos.Operator.DeploymentController do
   end
 
   defp reclaim_started(conn, binding, settings, name) do
-    case Kube.impl().create(conn, Binding.reclaim_job(binding, settings)) do
+    # D-100: a reclaim runs only where the environment says it is ephemeral, and as its class.
+    job = Binding.reclaim_job(%{binding | environment_type: :ephemeral}, settings)
+
+    case Kube.impl().create(conn, job) do
       result when result in [:ok, {:error, :already_exists}] ->
         {:error, "Reclaiming", "The reclaim Job #{name} is starting."}
 

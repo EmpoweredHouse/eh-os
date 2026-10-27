@@ -11,6 +11,22 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- When the server runs short of memory, EHOS's own pods come first, then production's, then an
+  ephemeral environment's. The chart installs three `PriorityClass`es:
+  - `ehos-platform` for the governance plane, the operator, OpenBao, the governance plane's
+    egress proxy, the log collector and store, and the PostgreSQL clusters;
+  - `ehos-production` at 0, beside any pod that names no class;
+  - `ehos-ephemeral` below them, evicting nothing.
+
+  The operator gives a workload's pods, its Jobs and its egress proxy their class from the
+  environment's type, and an admission policy refuses `ehos-platform` in an environment. An
+  upgrade restarts every pod of EHOS's and every workload once; on a server short of memory an
+  ephemeral environment's new pod may wait, and its rollout be reported stalled, until there is
+  room. A PostgreSQL cluster's instances take their class at their next restart, which
+  CloudNativePG does not make for it: `kubectl annotate clusters.postgresql.cnpg.io -n ehos-data
+  shared kubectl.kubernetes.io/restartedAt="$(date -u +%FT%TZ)" --overwrite`, and the same for
+  `trial` and, in `ehos-system`, `ehos-governance-db`, restarts one, which a cluster of one
+  instance is down for. An uninstall keeps the three classes (D-143, #1039).
 - An environment that is not ephemeral can be given its own quota and limits, on its page in the
   console and with `PATCH /api/v1/environments/:name`, by whoever holds `ehos.environment.manage`:
   merged over the chart's, within the chart's new `environments.ceiling`, which is empty by default

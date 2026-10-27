@@ -32,6 +32,14 @@ app.kubernetes.io/component: {{ .component }}
 {{- printf "%s-%s" .context.Release.Name .component | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
+{{- /*
+D-143 (#1039): the name of the PriorityClass `for` names, platform, production or ephemeral
+(templates/priority-classes.yaml).
+*/ -}}
+{{- define "ehos.priorityClass" -}}
+{{- include "ehos.name" (dict "context" .context "component" .for) -}}
+{{- end -}}
+
 {{/* The image, by digest only (docs/architecture/platform/releases-and-compatibility.md). */}}
 {{- define "ehos.image" -}}
 {{- $digest := required "image.digest is required: EHOS runs an image by digest, never by tag" .Values.image.digest -}}
@@ -283,6 +291,7 @@ refuses rather than start an operator with no quota or network rules to apply.
       "ehosCa" (not (empty $environments.caCertificate))
       "signIn" (include "ehos.signInLimits" . | fromJson)
       "tmpSizeLimit" (include "ehos.tmpSizeLimit" .)
+      "priorityClasses" (dict "production" (include "ehos.priorityClass" (dict "context" . "for" "production")) "ephemeral" (include "ehos.priorityClass" (dict "context" . "for" "ephemeral")))
       "telemetry" (ternary ($collector | fromJson) nil (ne $collector ""))) -}}
 {{- end -}}
 

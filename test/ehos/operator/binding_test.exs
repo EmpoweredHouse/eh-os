@@ -205,6 +205,23 @@ defmodule Ehos.Operator.BindingTest do
       assert container["resources"]["limits"]["memory"]
     end
 
+    # D-143 (#1039): both Jobs run as their environment's class, and as none without one.
+    test "run as the environment's PriorityClass" do
+      for {type, class} <- [production: "ehos-production", ephemeral: "ehos-ephemeral", nil: nil],
+          binding = %{@binding | environment_type: type},
+          job <- [
+            Binding.grants_job(binding, settings()),
+            Binding.reclaim_job(binding, settings())
+          ] do
+        assert job["spec"]["template"]["spec"]["priorityClassName"] == class
+      end
+
+      # A chart before D-143 installs no class, and names none.
+      settings = %{settings() | priority: nil}
+      job = Binding.grants_job(%{@binding | environment_type: :production}, settings)
+      refute Map.has_key?(job["spec"]["template"]["spec"], "priorityClassName")
+    end
+
     # #586: on the node's disk, a scratch volume bounded by the installation's size, in both Jobs.
     test "writes to a /tmp of at most the installation's size" do
       settings = %{settings() | tmp_size_limit: "64Mi"}

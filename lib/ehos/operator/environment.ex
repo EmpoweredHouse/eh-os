@@ -40,7 +40,8 @@ defmodule Ehos.Operator.Environment do
     :pull_credential,
     :tmp_size_limit
   ]
-  defstruct @enforce_keys ++ [telemetry: nil, ephemeral: nil, sign_in_limits: nil, ceiling: nil]
+  defstruct @enforce_keys ++
+              [telemetry: nil, ephemeral: nil, sign_in_limits: nil, ceiling: nil, priority: nil]
 
   @typedoc """
   The installation's settings for every environment, from the chart:
@@ -74,6 +75,8 @@ defmodule Ehos.Operator.Environment do
       installation sends them on), or nil when the installation collects no logs (D-93);
     * `sign_in_limits` — how long a sign-in to an application lasts, `%{absolute: …, idle: …}`
       in seconds, which every workload is given (D-113); always set by `settings/5`;
+    * `priority` — the `PriorityClass` each workload's pods run as, by its environment's type,
+      `%{production: …, ephemeral: …}`, or nil from a chart before it, which installs none (D-143);
     * `tmp_size_limit` — the most a pod the operator makes may write to a `/tmp`, a quantity such
       as `512Mi`: the `sizeLimit` of each scratch volume of a workload, its migration and seed
       have one of their own (#576), and of a grants Job (#586).
@@ -96,6 +99,7 @@ defmodule Ehos.Operator.Environment do
           pull_credential: Path.t() | nil,
           telemetry: peer() | nil,
           sign_in_limits: %{absolute: pos_integer(), idle: pos_integer()} | nil,
+          priority: %{production: String.t(), ephemeral: String.t()} | nil,
           tmp_size_limit: String.t()
         }
 
@@ -155,6 +159,7 @@ defmodule Ehos.Operator.Environment do
          {:ok, telemetry} <- telemetry(map),
          {:ok, ephemeral} <- ephemeral(map),
          {:ok, sign_in_limits} <- sign_in_limits(map),
+         {:ok, priority} <- priority_classes(map),
          {:ok, tmp_size_limit} <-
            fetch(map, "tmpSizeLimit", &size?/1, "a quantity of bytes, such as 512Mi") do
       {:ok,
@@ -177,6 +182,7 @@ defmodule Ehos.Operator.Environment do
          telemetry: telemetry,
          ephemeral: ephemeral,
          sign_in_limits: sign_in_limits,
+         priority: priority,
          tmp_size_limit: tmp_size_limit
        }}
     end
@@ -206,6 +212,24 @@ defmodule Ehos.Operator.Environment do
     case is_binary(value) && Quantity.millicores(value) do
       {:ok, thousandths} -> thousandths >= 1000
       _not_one -> false
+    end
+  end
+
+  # D-143 (#1039): absent from a chart before it, which installs no class, so its workloads name none.
+  defp priority_classes(map) do
+    case Map.fetch(map, "priorityClasses") do
+      :error ->
+        {:ok, nil}
+
+      {:ok, %{"production" => production, "ephemeral" => ephemeral}}
+      when is_binary(production) and production != "" and is_binary(ephemeral) and
+             ephemeral != "" ->
+        {:ok, %{production: production, ephemeral: ephemeral}}
+
+      {:ok, _other} ->
+        {:error,
+         "the environment settings' priorityClasses is not an object of production and " <>
+           "ephemeral, each a class's name"}
     end
   end
 
@@ -532,6 +556,19 @@ defmodule Ehos.Operator.Environment do
   @spec tmp_volume(t(), String.t()) :: map()
   def tmp_volume(%{tmp_size_limit: size}, name \\ "tmp"),
     do: %{"name" => name, "emptyDir" => %{"sizeLimit" => size}}
+
+  @doc """
+  What a pod spec in an environment of `type`, `:production` or `:ephemeral`, adds to run as its
+  `PriorityClass` (D-143): `priorityClassName` naming the chart's class for that type, so the
+  scheduler places a production environment's pods before an ephemeral one's, and EHOS's own
+  before both; nothing when the chart installs no class or the type is not known. Every pod the
+  operator makes there, a workload's, its egress proxy's or a grants Job's, takes it from here.
+  """
+  @spec priority(t(), :production | :ephemeral | nil) :: map()
+  def priority(%{priority: %{} = classes}, type) when type in [:production, :ephemeral],
+    do: %{"priorityClassName" => Map.fetch!(classes, type)}
+
+  def priority(_settings, _type), do: %{}
 
   @doc "The name of the pull credential's copy in each environment's namespace."
   @spec pull_secret_name() :: String.t()

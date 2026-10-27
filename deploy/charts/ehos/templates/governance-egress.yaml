@@ -142,6 +142,7 @@ spec:
     spec:
       # It talks to nothing in the cluster but its DNS, the Kubernetes API included.
       automountServiceAccountToken: false
+      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform") }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}

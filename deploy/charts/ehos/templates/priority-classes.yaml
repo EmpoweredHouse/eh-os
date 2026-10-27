@@ -1,0 +1,54 @@
+{{- /*
+D-143 (#1039): what the scheduler places first when the node runs short. EHOS's own pods, its
+databases and OpenBao above every workload; a production workload at 0, beside every pod that names
+no class, so it never evicts the controllers the installation brings (cert-manager, trust-manager,
+CloudNativePG's operator); an ephemeral workload below them, evicting nothing to start. The ingress
+controller runs as Kubernetes' own system-cluster-critical, above all three (ehos-tools'
+installer). EHOS's own class is above those controllers too, which run as no class, so a pending
+pod of EHOS's may evict one it depends on until the installer gives them a class of their own
+(EmpoweredHouse/ehos-tools#500).
+*/ -}}
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: {{ include "ehos.priorityClass" (dict "context" . "for" "platform") }}
+  annotations:
+    # What a kept database and an environment's workloads name, which Kubernetes would refuse to
+    # make again without it: kept as they are (#1039's review).
+    helm.sh/resource-policy: keep
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+value: 1000000
+globalDefault: false
+preemptionPolicy: PreemptLowerPriority
+description: EHOS's own pods, its databases and OpenBao, before any application (D-143).
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: {{ include "ehos.priorityClass" (dict "context" . "for" "production") }}
+  annotations:
+    # What a kept database and an environment's workloads name, which Kubernetes would refuse to
+    # make again without it: kept as they are (#1039's review).
+    helm.sh/resource-policy: keep
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+value: 0
+globalDefault: false
+preemptionPolicy: PreemptLowerPriority
+description: A production environment's workloads, before an ephemeral environment's (D-143).
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: {{ include "ehos.priorityClass" (dict "context" . "for" "ephemeral") }}
+  annotations:
+    # What a kept database and an environment's workloads name, which Kubernetes would refuse to
+    # make again without it: kept as they are (#1039's review).
+    helm.sh/resource-policy: keep
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+value: -1000
+globalDefault: false
+preemptionPolicy: Never
+description: An ephemeral environment's workloads, which give way to the rest and evict nothing (D-143).

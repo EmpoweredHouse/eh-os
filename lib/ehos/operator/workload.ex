@@ -69,7 +69,8 @@ defmodule Ehos.Operator.Workload do
                 compute: nil,
                 seed: nil,
                 secrets: [],
-                egress: []
+                egress: [],
+                environment_type: nil
               ]
 
   @typedoc "An endpoint the workload listens on, and whether EHOS exposes it."
@@ -114,7 +115,9 @@ defmodule Ehos.Operator.Workload do
   where it is probed, the migrate command (empty when none runs), its data binding, if any,
   whether it signs people in, whether it reads the people (D-81), its seed, if it is seeded
   (D-98), the secrets it is given, sorted by name (D-99), the hosts outside the installation it
-  reaches through its proxy, sorted (D-135), and the CPU and memory it asks for (D-143).
+  reaches through its proxy, sorted (D-135), and the CPU and memory it asks for (D-143); and its
+  environment's type, which the operator reads from the `EhosEnvironment`, never the deployment's
+  spec, and its pods' `PriorityClass` follows (D-143).
   """
   @type t :: %__MODULE__{
           application: String.t(),
@@ -130,7 +133,8 @@ defmodule Ehos.Operator.Workload do
           compute: compute() | nil,
           seed: seed() | nil,
           secrets: [secret()],
-          egress: [egress()]
+          egress: [egress()],
+          environment_type: :production | :ephemeral | nil
         }
 
   @typedoc "The installation's settings (`Ehos.Operator.Environment`)."
@@ -806,6 +810,7 @@ defmodule Ehos.Operator.Workload do
       "volumes" => volumes(workload, settings)
     }
     |> Map.merge(Environment.image_pull_secrets(settings))
+    |> Map.merge(Environment.priority(settings, workload.environment_type))
   end
 
   defp migration(%__MODULE__{migrate: []}, _settings), do: []

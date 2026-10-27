@@ -28,7 +28,9 @@ defmodule Ehos.Operator.Binding do
 
   @enforce_keys [:application, :environment, :resource, :schema]
   # D-100: whether its data is dropped with its deployment, as the spec asks.
-  defstruct @enforce_keys ++ [reclaim: false]
+  # D-143: the environment's type, which the operator reads from the EhosEnvironment, and the Jobs'
+  # PriorityClass follows.
+  defstruct @enforce_keys ++ [reclaim: false, environment_type: nil]
 
   @typedoc "A deployment's data binding."
   @type t :: %__MODULE__{
@@ -36,7 +38,8 @@ defmodule Ehos.Operator.Binding do
           environment: String.t(),
           resource: String.t(),
           schema: String.t(),
-          reclaim: boolean()
+          reclaim: boolean(),
+          environment_type: :production | :ephemeral | nil
         }
 
   @typedoc """
@@ -444,7 +447,9 @@ defmodule Ehos.Operator.Binding do
       ]
     }
 
-    Map.merge(pod, Environment.image_pull_secrets(settings))
+    pod
+    |> Map.merge(Environment.image_pull_secrets(settings))
+    |> Map.merge(Environment.priority(settings, binding.environment_type))
   end
 
   @doc "The label a role carries when it is made to be dropped with its deployment (D-100)."

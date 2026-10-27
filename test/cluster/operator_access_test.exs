@@ -11,6 +11,7 @@ defmodule Ehos.Cluster.OperatorAccessTest do
   @writes "ehos-operator-writes"
   @addresses "ehos-addresses"
   @images "ehos-environment-images"
+  @priority "ehos-environment-priority"
 
   setup_all do
     dir =
@@ -456,6 +457,42 @@ defmodule Ehos.Cluster.OperatorAccessTest do
       end
     end
 
+    # D-143 (#1039): a workload's class or none, never EHOS's own.
+    @tag evidence: "D-143"
+    test "runs as a workload's PriorityClass or none, and is refused EHOS's own", %{
+      image: image,
+      managed: managed,
+      tmp_dir: dir
+    } do
+      for class <- [nil, "ehos-production", "ehos-ephemeral"] do
+        assert {_output, 0} =
+                 kubectl([
+                   "-n",
+                   managed,
+                   "create",
+                   "--dry-run=server",
+                   "-f",
+                   write!(pod(image, priority: class), dir)
+                 ]),
+               inspect(class)
+      end
+
+      for class <- ["ehos-platform", "system-cluster-critical"] do
+        {output, status} =
+          kubectl([
+            "-n",
+            managed,
+            "create",
+            "--dry-run=server",
+            "-f",
+            write!(pod(image, priority: class), dir)
+          ])
+
+        assert status != 0 and output =~ "ValidatingAdmissionPolicy '#{@priority}'",
+               "#{class} was not refused: #{output}"
+      end
+    end
+
     test "outside an environment is not the policy's", %{unlabelled: unlabelled, tmp_dir: dir} do
       assert {_output, 0} =
                kubectl([
@@ -616,6 +653,12 @@ defmodule Ehos.Cluster.OperatorAccessTest do
       case opts[:init] do
         nil -> spec
         init -> Map.put(spec, "initContainers", [container.("init", init)])
+      end
+
+    spec =
+      case opts[:priority] do
+        nil -> spec
+        class -> Map.put(spec, "priorityClassName", class)
       end
 
     %{"apiVersion" => "v1", "kind" => "Pod", "metadata" => %{"name" => "probe"}, "spec" => spec}
