@@ -91,6 +91,19 @@ defmodule EhosWeb.SourceComponents do
     """
   end
 
+  @doc """
+  Whether `origin/1` has anything to show of `deployment`: its source, or a build GitHub's token
+  named or whose stater stated more than the commits before it.
+  """
+  @spec origin?(map()) :: boolean()
+  def origin?(%{source: %{} = _source}), do: true
+  def origin?(%{build: %{run_id: run_id}}) when is_integer(run_id), do: true
+
+  def origin?(%{build: %{stated: %{} = stated}}),
+    do: map_size(Map.delete(stated, "commits")) > 0
+
+  def origin?(_deployment), do: false
+
   attr :id, :string, required: true
 
   attr :build, :map,

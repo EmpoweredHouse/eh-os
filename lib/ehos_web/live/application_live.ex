@@ -481,7 +481,7 @@ defmodule EhosWeb.ApplicationLive do
           </:item>
           <%!-- D-129: where it came from, beside the digest; nothing is decided on it. --%>
           <:item
-            :if={@history.in_force.deployment.source || @history.in_force.deployment.build}
+            :if={origin?(@history.in_force.deployment)}
             title="Came from"
           >
             <.origin

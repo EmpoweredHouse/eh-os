@@ -286,4 +286,30 @@ defmodule EhosWeb.BuildVersionsLiveTest do
 
     assert has_element?(view, "#in-force-source-stated", "Tried by hand")
   end
+
+  test "the listings read no build's stated commits; the review does", c do
+    environment = Repo.get!(Ehos.Environments.Environment, c.candidate.environment_id)
+
+    {:ok, history} =
+      Deployments.history(Scope.for_person(c.developer), c.application, environment)
+
+    refute Map.has_key?(history.in_force.deployment.build.stated, "commits")
+    assert history.in_force.deployment.build.stated["title"] == "Pay invoices in złoty"
+
+    {:ok, overview} = Promotions.overview(Scope.for_person(c.owner), "ledger")
+    candidate = Enum.find(overview.candidates, &(&1.deployment.id == c.candidate.id))
+    refute Map.has_key?(candidate.deployment.build.stated, "commits")
+
+    {:ok, review} = Promotions.review(Scope.for_person(c.owner), c.promotion.id)
+    assert [_, _] = review.promotion.candidate.build.stated["commits"]
+  end
+
+  test "a person's build that stated nothing shows no origin", c do
+    nothing = built!(c, nil, %{}, :person)
+
+    {:ok, view, _html} =
+      c.owner |> as() |> live(~p"/applications/ledger/promotions/#{requested(c, nothing).id}")
+
+    refute has_element?(view, "#review-source")
+  end
 end

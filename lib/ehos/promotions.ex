@@ -1286,7 +1286,8 @@ defmodule Ehos.Promotions do
   #
   # The commits are in the order the run stated them, newest first along first parents (D-146), so
   # on a branch merged by pull requests each is one pull request's merge; each commit once.
-  defp changes(%{"commit" => running}, %Deployment{build: %Build{} = build}) do
+  defp changes(%{"commit" => running}, %Deployment{build: %Build{run_id: run_id} = build})
+       when is_integer(run_id) do
     stated = build.stated || %{}
 
     listed =

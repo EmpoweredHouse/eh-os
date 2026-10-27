@@ -528,7 +528,7 @@ defmodule EhosWeb.PromotionsLive do
         <%!-- D-129: where the candidate came from, read by whoever approves; what is approved is
         the image and manifest above. --%>
         <:item
-          :if={@review.promotion.candidate.source || @review.promotion.candidate.build}
+          :if={origin?(@review.promotion.candidate)}
           title="Came from"
         >
           <.origin id="review-source" deployment={@review.promotion.candidate} />
