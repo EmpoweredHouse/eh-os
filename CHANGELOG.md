@@ -20,8 +20,11 @@ GitHub (`docs/releases.md`).
 
   The operator gives a workload's pods, its Jobs and its egress proxy their class from the
   environment's type, and an admission policy refuses `ehos-platform` in an environment. An
-  upgrade restarts every pod of EHOS, its databases included, and every workload once
-  (D-143, #1039).
+  upgrade restarts every pod of EHOS's and every workload once. A PostgreSQL cluster takes its
+  class at its next restart, which CloudNativePG does not make for it: `kubectl annotate cluster -n
+  ehos-data shared kubectl.kubernetes.io/restartedAt="$(date -u +%FT%TZ)"`, and the same for
+  `trial` and, in `ehos-system`, `ehos-governance-db`, restarts one, which a cluster of one
+  instance is down for (D-143, #1039).
 - An environment that is not ephemeral can be given its own quota and limits, on its page in the
   console and with `PATCH /api/v1/environments/:name`, by whoever holds `ehos.environment.manage`:
   merged over the chart's, within the chart's new `environments.ceiling`, which is empty by default

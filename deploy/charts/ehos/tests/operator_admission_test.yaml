@@ -11,7 +11,7 @@ tests:
   - it: installs each policy with a binding that denies what it refuses
     asserts:
       - hasDocuments:
-          count: 12
+          count: 14
       - equal:
           path: spec.validationActions
           value: ["Deny"]
@@ -365,3 +365,22 @@ tests:
       - matchRegex:
           path: spec.variables[2].expression
           pattern: "\\[\\?'kubernetes.io/metadata.name'\\].orValue\\(''\\) == 'ehos-egress' &&\\s+peer.podSelector.\\?matchLabels.orValue\\(\\{\\}\\) == \\{\\s+'app.kubernetes.io/component': 'egress-proxy',\\s+'ehos.empowered.house/application': string\\(object.spec.podSelector"
+
+  # D-143 (#1039): a pod in an environment, or a proxy in ehos-egress, runs as a workload's class or
+  # none, never EHOS's own; the CEL itself is compiled and held on the cluster
+  # (test/cluster/operator_access_test.exs).
+  - it: holds an environment's pods to a workload's PriorityClass
+    documentIndex: 12
+    asserts:
+      - equal:
+          path: metadata.name
+          value: ehos-environment-priority
+      - isKind:
+          of: ValidatingAdmissionPolicy
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "in\\s+\\['', 'ehos-production',\\s+'ehos-ephemeral'\\]"
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "request.namespace == 'ehos-egress'"
+
