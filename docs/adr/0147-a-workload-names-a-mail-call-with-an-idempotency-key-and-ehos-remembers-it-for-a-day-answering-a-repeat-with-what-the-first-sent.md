@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-27
 decision-makers: [Emil]
 consulted: [D-38, D-39, D-46, D-140, D-145]
