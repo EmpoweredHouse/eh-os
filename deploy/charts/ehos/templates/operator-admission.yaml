@@ -457,6 +457,53 @@ spec:
   policyName: {{ include "ehos.name" (dict "context" . "component" "environment-images") }}
   validationActions: ["Deny"]
 ---
+# D-143 (#1039): a pod in an environment, or an application's proxy in ehos-egress, runs as a
+# workload's class or as none, at 0, beside production's: never as EHOS's own, which would put it
+# before EHOS's own pods when the node runs short. Which of the two an environment's pods take is
+# the operator's, by its EhosEnvironment: the namespace does not say its type.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ include "ehos.name" (dict "context" . "component" "environment-priority") }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: operator
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        resources: ["pods"]
+        operations: ["CREATE", "UPDATE"]
+  variables:
+    - name: managed
+      expression: >-
+        namespaceObject != null &&
+        namespaceObject.metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator'
+  validations:
+    - expression: >-
+        !(variables.managed || request.namespace == {{ $egress | squote }}) ||
+        object.spec.?priorityClassName.orValue('') in
+          ['', {{ include "ehos.priorityClass" (dict "context" . "for" "production") | squote }},
+           {{ include "ehos.priorityClass" (dict "context" . "for" "ephemeral") | squote }}]
+      message: >-
+        A pod in an environment runs as {{ include "ehos.priorityClass" (dict "context" . "for" "production") }}
+        or {{ include "ehos.priorityClass" (dict "context" . "for" "ephemeral") }}, never ahead of EHOS's own
+        pods.
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ include "ehos.name" (dict "context" . "component" "environment-priority") }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: operator
+spec:
+  policyName: {{ include "ehos.name" (dict "context" . "component" "environment-priority") }}
+  validationActions: ["Deny"]
+---
 # D-54, D-55: a namespace labelled as the operator's is an environment's: ehos-data admits it on
 # 5432, the image policy above applies there, and the operator's policy trusts its environment
 # label. Whoever else may create or label namespaces, a GitOps controller or a CI deployer, may

@@ -11,6 +11,17 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- When the server runs short of memory, EHOS's own pods come first, then production's, then an
+  ephemeral environment's. The chart installs three `PriorityClass`es:
+  - `ehos-platform` for the governance plane, the operator, OpenBao, the egress proxy, the log
+    collector and store, and both PostgreSQL clusters;
+  - `ehos-production` at 0, beside any pod that names no class;
+  - `ehos-ephemeral` below them, evicting nothing.
+
+  The operator gives a workload's pods, its Jobs and its egress proxy their class from the
+  environment's type, and an admission policy refuses `ehos-platform` in an environment. An
+  upgrade restarts every pod of EHOS, its databases included, and every workload once
+  (D-143, #1039).
 - An environment that is not ephemeral can be given its own quota and limits, on its page in the
   console and with `PATCH /api/v1/environments/:name`, by whoever holds `ehos.environment.manage`:
   merged over the chart's, within the chart's new `environments.ceiling`, which is empty by default

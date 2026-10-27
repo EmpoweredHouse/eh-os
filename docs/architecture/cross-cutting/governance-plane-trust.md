@@ -140,6 +140,12 @@ application, without anything in EHOS saying so
   the server allowed, and writes the namespace's quota itself
   ([`Ehos.Operator.Environment`](../../../lib/ehos/operator/environment.ex),
   [D-143](../../adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md)).
+- **Who comes first.** No workload it deploys runs ahead of EHOS's own pods when the server runs
+  short: the operator chooses a workload's class by its environment's type, and an admission policy
+  refuses EHOS's own class in an environment, whoever creates the pod
+  ([`operator-admission.yaml`](../../../deploy/charts/ehos/templates/operator-admission.yaml),
+  `test/cluster/operator_access_test.exs`). It can still make an environment production, and put its
+  workloads beside production's.
 - **The machine.** Nothing it can write takes control of the server underneath, though it can
   exhaust it.
 
