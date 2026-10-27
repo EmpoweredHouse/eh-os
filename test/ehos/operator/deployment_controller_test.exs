@@ -697,6 +697,27 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       end
     end
 
+    # #1039's review: every deployment now reads the EhosEnvironment, not a seeded one alone.
+    test "an EhosEnvironment that cannot be read fails the pass, and writes nothing", %{
+      cluster: cluster
+    } do
+      stub(KubeMock, :get, fn
+        _conn, _api, "EhosEnvironment", _namespace, _name ->
+          {:error, :timeout}
+
+        _conn, _api, kind, namespace, name ->
+          case Agent.get(cluster, &Map.get(&1, {kind, namespace, name})) do
+            nil -> {:error, :not_found}
+            object -> {:ok, object}
+          end
+      end)
+
+      result = ExUnit.CaptureLog.with_log(fn -> run(:add, deployment()) end) |> elem(0)
+
+      assert %{"status" => "False", "reason" => "EnvironmentNotReady"} = ready(result)
+      refute fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+    end
+
     test "is none for an environment whose EhosEnvironment is not found", %{cluster: cluster} do
       run(:add, deployment())
       applied_by_cloudnativepg(cluster)

@@ -222,7 +222,8 @@ defmodule Ehos.Operator.Environment do
         {:ok, nil}
 
       {:ok, %{"production" => production, "ephemeral" => ephemeral}}
-      when is_binary(production) and is_binary(ephemeral) ->
+      when is_binary(production) and production != "" and is_binary(ephemeral) and
+             ephemeral != "" ->
         {:ok, %{production: production, ephemeral: ephemeral}}
 
       {:ok, _other} ->

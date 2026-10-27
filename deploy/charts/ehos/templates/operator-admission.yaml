@@ -797,7 +797,10 @@ spec:
 # D-143 (#1039): a pod in an environment, or an application's proxy in ehos-egress, runs as a
 # workload's class or as none, at 0, beside production's: never as EHOS's own, which would put it
 # before EHOS's own pods when the node runs short. Which of the two an environment's pods take is
-# the operator's, by its EhosEnvironment: the namespace does not say its type.
+# the operator's, by its EhosEnvironment: the namespace does not say its type. On a cluster with a
+# globalDefault PriorityClass, Kubernetes writes its name into a pod that names none before this
+# policy reads it, and the policy refuses that pod: it fails closed, and every pod the operator
+# makes names its class.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:

@@ -185,12 +185,12 @@ eh-os, the chart and the operator. Depends on nothing.
     CloudNativePG's operator);
   - `ehos-ephemeral`, ephemeral workloads, below them, and preempting nothing.
 - Every pod of the chart names `ehos-platform`: the governance plane, the operator, OpenBao, the
-  egress proxy, the log collector and store, and both database `Cluster`s. A chart test holds
-  every pod template of the chart to it.
+  governance plane's egress proxy, the log collector and store, and the database `Cluster`s. A
+  chart test holds every pod template of the chart to it.
 - The operator names a workload's class by its `EhosEnvironment`'s type, which it already reads
   for the seed: the serving Deployment, the migration and the seed, the grants and reclaim Jobs,
   and the application's egress proxy. An admission policy refuses a pod in an environment's
-  namespace or in `ehos-egress` that names `ehos-platform`, or names no workload class.
+  namespace or in `ehos-egress` that names a class but a workload's.
 - The ingress controller, which ehos-tools' installer runs, already names Kubernetes'
   `system-cluster-critical`, above all three.
 - Done when:

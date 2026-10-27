@@ -69,3 +69,11 @@ tests:
           path: globalDefault
           value: false
         documentIndex: 2
+
+  # #1039's review: what a kept database and an environment's workloads name stays with them.
+  - it: keeps the classes on uninstall, as the databases that name them are kept
+    template: templates/priority-classes.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
