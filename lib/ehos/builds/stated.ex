@@ -27,6 +27,7 @@ defmodule Ehos.Builds.Stated do
   @max_number 2_147_483_647
   @fields ~w(commit ref title author committed_at pull_request commits)
   @person_only ~w(commit ref)
+  @max_keys 8
 
   @bidi ~r/[\x{202A}-\x{202E}\x{2066}-\x{2069}]/u
   @control ~r/\p{Cc}/u
@@ -47,6 +48,10 @@ defmodule Ehos.Builds.Stated do
   @spec read(term(), :pipeline | :person, DateTime.t()) :: {:ok, t()} | {:error, [reason(), ...]}
   def read(nil, _by, _now), do: {:ok, %{}}
 
+  # A mapping far past the fields a stated value names is refused before each key is read.
+  def read(%{} = fields, _by, _now) when map_size(fields) > @max_keys,
+    do: {:error, [{[], "must hold only #{Enum.join(@fields, ", ")}"}]}
+
   def read(%{} = fields, by, %DateTime{} = now) when by in [:pipeline, :person] do
     reasons =
       Enum.flat_map(fields, fn {key, value} -> field(key, value, by, now) end)
@@ -63,7 +68,8 @@ defmodule Ehos.Builds.Stated do
 
   defp field("ref", value, _by, _now) do
     case Source.stated(nil, value) do
-      {:ok, _stated} -> []
+      {:ok, _stated} when is_binary(value) -> []
+      {:ok, _none} -> [{["ref"], "must be a ref"}]
       {:error, _field, rule} -> [{["ref"], rule}]
     end
   end
@@ -119,6 +125,9 @@ defmodule Ehos.Builds.Stated do
 
   defp time(path, _value, _now), do: [{path, "must be an RFC 3339 time in UTC"}]
 
+  defp pull_request(%{} = pull_request) when map_size(pull_request) > @max_keys,
+    do: [{["pull_request"], "must hold only number, head and title"}]
+
   defp pull_request(%{} = pull_request) do
     Enum.flat_map(pull_request, fn
       {"number", number} when is_integer(number) and number in 1..@max_number -> []
@@ -136,6 +145,9 @@ defmodule Ehos.Builds.Stated do
     commits
     |> Enum.with_index()
     |> Enum.flat_map(fn
+      {%{} = entry, index} when map_size(entry) > @max_keys ->
+        [{["commits", index], "must hold only commit and title"}]
+
       {%{} = entry, index} ->
         missing =
           for key <- ~w(commit title),

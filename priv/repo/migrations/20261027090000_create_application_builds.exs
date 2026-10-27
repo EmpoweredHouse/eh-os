@@ -51,6 +51,7 @@ defmodule Ehos.Repo.Migrations.CreateApplicationBuilds do
 
     # Listed by ref, newest first, and removed by ref and age (Ehos.Builds.Expirer).
     create index(:application_builds, [:application_id, :ref, :registered_at])
+    create index(:application_builds, [:application_id, :registered_at, :id])
     create index(:application_builds, [:registered_at])
 
     # A token's fields come together, or not at all.

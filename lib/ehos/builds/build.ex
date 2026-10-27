@@ -27,7 +27,8 @@ defmodule Ehos.Builds.Build do
     belongs_to :application, Application
     field :image, :string
     field :image_digest, :string
-    field :manifest, :binary
+    # Up to 1 MiB, read only by what deploys it: a listing never loads it.
+    field :manifest, :binary, load_in_query: false
     field :manifest_digest, :string
     field :bundle_digest, :string
     field :graph_skipped_versions, {:array, :integer}, default: []
@@ -45,8 +46,4 @@ defmodule Ehos.Builds.Build do
     belongs_to :registered_by_person, Person, foreign_key: :registered_by_id, define_field: false
     field :registered_at, :utc_datetime_usec, read_after_writes: true
   end
-
-  @doc "Whether GitHub's token named its fields: a pipeline registered it."
-  @spec from_token?(t()) :: boolean()
-  def from_token?(%__MODULE__{run_id: run_id}), do: is_integer(run_id)
 end

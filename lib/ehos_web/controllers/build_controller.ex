@@ -23,7 +23,10 @@ defmodule EhosWeb.BuildController do
   | 429 | `too_many_calls`: more than 60 registrations of the application in a minute on this node |
 
   A refusal answers `{"error", "message"}`, `docs/refusals.md`'s code and its sentence. Every
-  refusal of a registration but a 404 and a 429 is in the audit record as `build.register`.
+  registration whose parts were read, kept or refused, is in the audit record as `build.register`,
+  and so is a refusal of who may register, at most 60 a minute of one principal (D-145); a body
+  refused for its form before its parts are read (413, and a 422 with no `reasons`) is not, as a
+  deployment's is not.
   """
 
   use EhosWeb, :controller
@@ -126,7 +129,8 @@ defmodule EhosWeb.BuildController do
       image_digest: build.image_digest,
       manifest_digest: build.manifest_digest,
       bundle_digest: build.bundle_digest,
-      ref: build.ref || build.stated["ref"],
+      # GitHub's token's alone; what a person stated stays under `stated`.
+      ref: build.ref,
       source: source(build),
       stated: build.stated,
       registered_at: build.registered_at,

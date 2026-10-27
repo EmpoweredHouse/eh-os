@@ -179,7 +179,11 @@ defmodule EhosWeb.BuildControllerTest do
       assert build["bundle_digest"] =~ ~r/\A[0-9a-f]{64}\z/
 
       kept = Repo.get!(Build, build["id"])
-      assert kept.manifest == File.read!(@v2)
+
+      # Kept as sent, and read only by what deploys it.
+      assert Repo.one!(from b in Build, where: b.id == ^kept.id, select: b.manifest) ==
+               File.read!(@v2)
+
       assert kept.registered_by_id == c.grace.id
 
       assert [%GraphDocument{domain: "ledger"}] =
@@ -294,6 +298,36 @@ defmodule EhosWeb.BuildControllerTest do
       assert [_refused] = events(:refused)
     end
 
+    test "by one application's pipeline is refused for another application", c do
+      other = "other#{System.unique_integer([:positive])}"
+      submit_manifest!(c.administrator, rename_manifest(manifest_fixture(), other))
+
+      conn = register(credential(c), parts(), other)
+      assert %{"error" => "forbidden"} = json_response(conn, 403)
+      assert [%Event{outcome: :refused}] = events(:refused)
+    end
+
+    test "refused for who calls is recorded at most 60 times a minute of one principal", _c do
+      stranger = person_fixture()
+      for _n <- 1..60, do: Ehos.RateLimit.hit("build.register:#{stranger.id}", 60_000, 60)
+
+      conn = register(person_credential(stranger), parts())
+      assert %{"error" => "forbidden"} = json_response(conn, 403)
+      assert events(:refused) == []
+    end
+
+    test "says at most 50 reasons, and refuses a stated mapping past its fields at once", c do
+      wrong = for _n <- 1..60, do: %{"commit" => "x", "title" => "y"}
+      conn = register(credential(c), parts(stated: %{"commits" => wrong}))
+      assert %{"reasons" => reasons} = json_response(conn, 422)
+      assert length(reasons) == 51
+      assert List.last(reasons) == "and 10 more reasons, not listed"
+
+      many = Map.new(1..1_000, &{"k#{&1}", &1})
+      conn = register(credential(c, Map.put(@main, "run_id", "51009")), parts(stated: many))
+      assert %{"reasons" => ["stated: must hold only " <> _]} = json_response(conn, 422)
+    end
+
     test "of an application that does not exist is not found", c do
       assert %{"error" => "not_found"} =
                c |> credential() |> register(parts(), "none") |> json_response(404)
@@ -316,10 +350,8 @@ defmodule EhosWeb.BuildControllerTest do
       stated = %{"commit" => String.duplicate("e", 40), "ref" => "refs/heads/main"}
       conn = register(person_credential(c.grace), parts(stated: stated))
 
-      assert %{
-               "build" =>
-                 %{"source" => nil, "stated" => ^stated, "ref" => "refs/heads/main"} = build
-             } =
+      # A ref they state is theirs, never the token's: it stays under `stated`.
+      assert %{"build" => %{"source" => nil, "stated" => ^stated, "ref" => nil} = build} =
                json_response(conn, 201)
 
       assert build["registered_by"] == c.grace.email
@@ -350,6 +382,21 @@ defmodule EhosWeb.BuildControllerTest do
 
       assert %{"builds" => [%{"ref" => "refs/heads/main"}]} = read.("?ref=refs/heads/main")
       assert %{"builds" => [_one]} = read.("?limit=1")
+    end
+
+    test "never finds a build by a ref they stated, nor loads a manifest to list them", c do
+      stated = %{"commit" => String.duplicate("e", 40), "ref" => "refs/heads/main"}
+      c.grace |> person_credential() |> register(parts(stated: stated)) |> json_response(201)
+
+      conn =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{person_credential(c.grace)}")
+        |> get("/api/v1/applications/ledger/builds?ref=refs/heads/main")
+
+      assert %{"builds" => []} = json_response(conn, 200)
+
+      assert {:ok, [%Build{manifest: nil}]} =
+               Ehos.Builds.list(Scope.for_person(c.grace), "ledger")
     end
 
     test "with nothing in the application reads none, and the refusal is recorded", _c do

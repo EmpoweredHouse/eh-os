@@ -80,17 +80,19 @@ A field outside its form, or a key not named here, refuses the build, with a rea
 | 404 | `not_found`: no such application |
 | 409 | `already_registered`: this run attempt registered another image or bundle |
 | 413 | `too_large`: a part past its size |
-| 422 | `invalid`, with `reasons`: a part missing or out of its place, a file not the one `bundle.json` names, `bundle.json`, the manifest, a graph document or a stated field refused; `invalid_image`: the image is not pinned by digest |
+| 422 | `invalid`: a part missing or out of its place, or a body that is not `multipart/form-data`, with the message alone; or, with `reasons` (at most 50, each cut to 256 characters), a file not the one `bundle.json` names, `bundle.json`, the manifest, a graph document or a stated field refused; `invalid_image`: the image is not pinned by digest |
 | 429 | `too_many_calls`: past 60 registrations of the application in a minute |
 
-Every registration taken past the rate, allowed or refused, is `build.register` in the audit record,
-with the image and the run.
+Every registration whose parts were read, kept or refused, is `build.register` in the audit record,
+with the image and the run, and so is a refusal of who may register, at most 60 a minute of one
+principal. A body refused for its form before its parts are read, a 413 or a 422 with no
+`reasons`, is not recorded, as a deployment's is not.
 
 ## Reading builds
 
 `GET /api/v1/applications/:name/builds` lists an application's builds, newest first, to a person who
 holds `ehos.application.deploy`, `ehos.application.register` or `ehos.release.approve` anywhere in
-it, as its promotions are read. A pipeline's credential reads none. `ref` keeps one ref's builds;
+it, as its promotions are read. A pipeline's credential reads none. `ref` keeps the builds GitHub's token named that ref for;
 `limit`, from 1 to 200, at most so many (50 unless given). A refusal is recorded as `build.read`.
 
 A build is:
@@ -120,5 +122,10 @@ A build is:
 }
 ```
 
-`source` is null for a person's build, whose `ref` is the one they stated. `registered_by` is the
-person a pipeline acts for, or who registered it.
+`ref` and `source` are GitHub's token's alone, and null for a person's build: a ref they stated is
+under `stated`, and `?ref=` never finds it. `registered_by` is the person a pipeline acts for, or
+who registered it, and null for an agent.
+
+A build keeps what was stated of it, a commit's author among it, for as long as the build is kept:
+a build is never changed, and is removed whole once no deployment names it (the expirer, later in
+step 3).

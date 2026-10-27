@@ -37,8 +37,8 @@ defmodule Ehos.Builds do
   alias Ehos.Audit
   alias Ehos.Audit.Unrecorded
   alias Ehos.Authority
-  alias Ehos.Bundle
   alias Ehos.Builds.{Build, Stated}
+  alias Ehos.Bundle
   alias Ehos.Deployments.Source
   alias Ehos.Landscape
   alias Ehos.Repo
@@ -49,6 +49,8 @@ defmodule Ehos.Builds do
   @action "build.register"
   @per_minute 60
   @window_ms 60_000
+  @max_reasons 50
+  @max_reason_length 256
   @list_limit 50
   @max_list_limit 200
 
@@ -87,14 +89,24 @@ defmodule Ehos.Builds do
   end
 
   defp allowed(scope, application) do
-    if Authority.allowed?(Scope.principal(scope), @deploy, {:application, application.id}) do
-      :ok
-    else
-      refused(scope, application, :forbidden, %{})
+    principal = Scope.principal(scope)
+
+    cond do
+      Authority.allowed?(principal, @deploy, {:application, application.id}) ->
+        :ok
+
+      # D-145: a caller looping on what it may not do is refused all the same, unrecorded past
+      # its bound, so it cannot fill the record.
+      Audit.recordable?(["#{@action}:#{principal && principal.id}"]) ->
+        refused(scope, application, :forbidden, %{})
+
+      true ->
+        {:error, :forbidden}
     end
   end
 
-  # Every registration counts, allowed or not: a loop of refused ones is bounded as well.
+  # Every registration admitted counts against its application, its parts well formed or not, so
+  # one that loops on refused ones is bounded as well.
   defp within_rate(application) do
     key = "#{@action}:#{application.id}"
 
@@ -180,7 +192,7 @@ defmodule Ehos.Builds do
         {:ok, stated}
 
       {:error, reasons} ->
-        {:error, Enum.map(reasons, fn {path, rule} -> "stated.#{path(path)}: #{rule}" end)}
+        {:error, Enum.map(reasons, fn {path, rule} -> "#{path(["stated" | path])}: #{rule}" end)}
     end
   end
 
@@ -234,19 +246,23 @@ defmodule Ehos.Builds do
          ]}
 
       true ->
-        case Enum.find_index(Enum.zip(graph, documents), fn {file, bytes} ->
-               not same?(file, bytes)
-             end) do
-          nil ->
-            :ok
+        documents(graph, documents)
+    end
+  end
 
-          index ->
-            {:error,
-             [
-               "graph document #{index + 1}: is not #{Enum.at(graph, index)["path"]}, which " <>
-                 "bundle.json names there, by its size and SHA-256"
-             ]}
-        end
+  defp documents(graph, documents) do
+    case Enum.find_index(Enum.zip(graph, documents), fn {file, bytes} ->
+           not same?(file, bytes)
+         end) do
+      nil ->
+        :ok
+
+      index ->
+        {:error,
+         [
+           "graph document #{index + 1}: is not #{Enum.at(graph, index)["path"]}, which " <>
+             "bundle.json names there, by its size and SHA-256"
+         ]}
     end
   end
 
@@ -296,7 +312,7 @@ defmodule Ehos.Builds do
         conflict_target:
           {:unsafe_fragment,
            "(application_id, repository_id, run_id, run_attempt) WHERE run_id IS NOT NULL"},
-        returning: true
+        returning: Build.__schema__(:query_fields)
       )
 
     if count == 1, do: {:ok, hd(kept)}, else: :exists
@@ -339,7 +355,19 @@ defmodule Ehos.Builds do
     ]
   end
 
+  # A request's reasons, as a manifest's are: at most 50, each cut, and a line for the rest.
+  defp bounded_reasons(reasons) do
+    reasons = Enum.map(reasons, &Ehos.Text.cut(&1, @max_reason_length))
+
+    case Enum.split(reasons, @max_reasons) do
+      {listed, []} -> listed
+      {listed, rest} -> listed ++ ["and #{length(rest)} more reasons, not listed"]
+    end
+  end
+
   defp refused(scope, application, refusal, details) do
+    refusal = if is_list(refusal), do: bounded_reasons(refusal), else: refusal
+
     entry =
       [capability: @deploy, scope: {:application, application.id}]
       |> Keyword.put(:details, Map.put(details, "application", application.name))
@@ -350,8 +378,8 @@ defmodule Ehos.Builds do
 
   @doc """
   The application `name`'s builds, newest first, for someone who holds `ehos.application.deploy`,
-  `ehos.application.register` or `ehos.release.approve` anywhere in it: with `ref:`, that ref's
-  alone; at most `limit:` of them, 50 unless asked, 200 at most. A refusal is recorded as
+  `ehos.application.register` or `ehos.release.approve` anywhere in it: with `ref:`, the builds
+  whose ref GitHub's token named so, never one a person stated; at most `limit:` of them, 50 unless asked, 200 at most. A refusal is recorded as
   `build.read`; an allowed read is not.
   """
   @spec list(Scope.t() | nil, String.t(), keyword()) ::
@@ -359,24 +387,7 @@ defmodule Ehos.Builds do
   def list(scope, name, opts \\ []) when is_binary(name) do
     with {:ok, application} <- application(name) do
       if reads?(scope, application) do
-        limit = opts |> Keyword.get(:limit, @list_limit) |> min(@max_list_limit) |> max(1)
-
-        query =
-          from b in Build,
-            where: b.application_id == ^application.id,
-            order_by: [desc: b.registered_at, desc: b.id],
-            limit: ^limit
-
-        query =
-          case Keyword.get(opts, :ref) do
-            nil ->
-              query
-
-            ref ->
-              from b in query, where: b.ref == ^ref or fragment("?->>'ref' = ?", b.stated, ^ref)
-          end
-
-        {:ok, Repo.all(from b in query, preload: :registered_by_person)}
+        {:ok, listed(application, opts)}
       else
         _ =
           Audit.refused(scope, "build.read", :forbidden,
@@ -387,6 +398,26 @@ defmodule Ehos.Builds do
 
         {:error, :forbidden}
       end
+    end
+  end
+
+  defp listed(application, opts) do
+    limit = opts |> Keyword.get(:limit, @list_limit) |> min(@max_list_limit) |> max(1)
+
+    query =
+      from b in Build,
+        where: b.application_id == ^application.id,
+        order_by: [desc: b.registered_at, desc: b.id],
+        limit: ^limit,
+        preload: :registered_by_person
+
+    case Keyword.get(opts, :ref) do
+      nil ->
+        Repo.all(query)
+
+      # GitHub's token's ref alone: one a person stated is theirs, never a pipeline's.
+      ref ->
+        Repo.all(from b in query, where: b.ref == ^ref)
     end
   end
 

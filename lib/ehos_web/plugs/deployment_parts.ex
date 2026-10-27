@@ -52,7 +52,11 @@ defmodule EhosWeb.Plugs.DeploymentParts do
 
   @impl true
   def call(%Conn{private: %{ehos_multipart: type}} = conn, opts) do
-    conn = Conn.put_req_header(conn, "content-type", type)
+    # What the body is a deployment's or a build's, for a refusal that reads no option.
+    conn =
+      conn
+      |> Conn.put_req_header("content-type", type)
+      |> Conn.put_private(:ehos_parts_of, opts.body)
 
     result =
       with {:ok, leading, conn} <- leading(conn, opts, opts.leading, %{}),
@@ -92,7 +96,7 @@ defmodule EhosWeb.Plugs.DeploymentParts do
         end
 
       {:ok, _name, conn} ->
-        invalid(conn, "A #{opts.body}'s body holds the part #{name} in its place.")
+        invalid(conn, "A #{opts.body}'s body holds the part #{name} there, and another came.")
 
       {:done, conn} ->
         invalid(conn, "A #{opts.body}'s body holds the part #{name}, and ends before it.")
@@ -199,7 +203,11 @@ defmodule EhosWeb.Plugs.DeploymentParts do
   rescue
     error in RuntimeError ->
       if error.message =~ "body terminated too soon",
-        do: invalid(conn, "The body ends before its last part does."),
+        do:
+          invalid(
+            conn,
+            "A #{conn.private[:ehos_parts_of]}'s body ends before its last part does."
+          ),
         else: reraise(error, __STACKTRACE__)
   end
 
