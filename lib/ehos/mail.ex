@@ -164,11 +164,12 @@ defmodule Ehos.Mail do
 
       # What was sent is recorded, then kept with the key, even when the record raises: the
       # results are known, and a repeat is answered them rather than abandoned.
-      try do
-        _event = Audit.allowed!(scope, "mail.send", Keyword.put(entry, :details, details))
-      after
-        :ok = finished(claim, results)
-      end
+      _event =
+        try do
+          Audit.allowed!(scope, "mail.send", Keyword.put(entry, :details, details))
+        after
+          :ok = finished(claim, results)
+        end
 
       {:ok, results}
     else
