@@ -83,7 +83,7 @@ defmodule Ehos.Application do
       [EhosWeb.Endpoint] ++
       health_server() ++
       four_eyes_recorded(Phoenix.Endpoint.server?(:ehos, EhosWeb.Endpoint)) ++
-      poller() ++ expirer() ++ pruner()
+      poller() ++ expirer() ++ build_expirer() ++ pruner()
   end
 
   def children(:operator), do: [Ehos.Operator]
@@ -154,6 +154,11 @@ defmodule Ehos.Application do
   # D-98, D-100: one on each governance node, unless configured off, as tests and development are.
   defp expirer do
     if Expirer.enabled?(), do: [Expirer], else: []
+  end
+
+  # D-146: one on each governance node, unless configured off, as tests and development are.
+  defp build_expirer do
+    if Ehos.Builds.Expirer.enabled?(), do: [Ehos.Builds.Expirer], else: []
   end
 
   # #129: one on each governance node, unless configured off, as tests are.

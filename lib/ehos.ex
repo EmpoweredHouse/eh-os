@@ -25,6 +25,7 @@ defmodule Ehos do
       Authority,
       Builds,
       Builds.Build,
+      Builds.Expirer,
       Bundle,
       Credentials,
       Credentials.Keys,

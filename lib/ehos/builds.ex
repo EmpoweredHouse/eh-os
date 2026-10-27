@@ -49,6 +49,10 @@ defmodule Ehos.Builds do
   @action "build.register"
   @per_minute 60
   @window_ms 60_000
+  @max_age_days 30
+  @max_unused_per_ref 50
+  @expire_per_page 100
+  @expire_budget_ms 60_000
   @max_reasons 50
   @max_reason_length 256
   @list_limit 50
@@ -419,6 +423,222 @@ defmodule Ehos.Builds do
       ref ->
         Repo.all(from b in query, where: b.ref == ^ref)
     end
+  end
+
+  @doc """
+  The builds no deployment names that are due to go, at `now` (D-146): each registered more than
+  `max_age_days/0` days before, or past the newest `max_unused_per_ref/0` unused builds of its
+  ref in its repository, so pushes to one ref, a pull request's, never remove another ref's. A
+  person's builds, which no token named a ref of, are counted as theirs. Taken `limit` at a time,
+  oldest first, each removed by `expire/2` (or `expire:`), for at most `budget_ms` milliseconds,
+  or until none is due. Returns each one's result, by id.
+
+  No deployment names a build until a deployment can be made from one (step 4 of builds as
+  records), so every build is unused until then.
+  """
+  @spec expire_due(DateTime.t(), keyword()) :: [{Ecto.UUID.t(), term()}]
+  def expire_due(now \\ DateTime.utc_now(), opts \\ []) do
+    limit = Keyword.get(opts, :limit, @expire_per_page)
+    until = System.monotonic_time(:millisecond) + Keyword.get(opts, :budget_ms, @expire_budget_ms)
+    expire = Keyword.get(opts, :expire, &expire/2)
+    expire_pages(now, {limit, until, expire}, MapSet.new(), [])
+  end
+
+  # A page at a time while one was full and time is left; a build another node is removing is
+  # left to it, and not asked for again in this pass.
+  defp expire_pages(now, {limit, until, expire} = page_of, seen, results) do
+    page = now |> due(limit + MapSet.size(seen)) |> Enum.reject(&MapSet.member?(seen, &1))
+    results = results ++ for(id <- page, do: {id, expire.(id, now)})
+    seen = Enum.reduce(page, seen, &MapSet.put(&2, &1))
+
+    if length(page) >= limit and System.monotonic_time(:millisecond) < until,
+      do: expire_pages(now, page_of, seen, results),
+      else: results
+  end
+
+  @doc "How many days a build no deployment names is kept."
+  @spec max_age_days() :: pos_integer()
+  def max_age_days, do: @max_age_days
+
+  @doc "How many unused builds of one ref are kept, the newest."
+  @spec max_unused_per_ref() :: pos_integer()
+  def max_unused_per_ref, do: @max_unused_per_ref
+
+  defp cutoff(now), do: DateTime.add(now, -@max_age_days, :day)
+
+  # Those past their age, by the index on `registered_at`; then those past their ref's newest, of
+  # the refs that hold more, which a scan of the builds kept finds: at most 30 days of them, and 50
+  # a ref past that.
+  defp due(now, limit) do
+    aged =
+      Repo.all(
+        from b in Build,
+          where: b.registered_at < ^cutoff(now),
+          order_by: [asc: b.registered_at, asc: b.id],
+          limit: ^limit,
+          select: {b.registered_at, b.id}
+      )
+
+    # By time and then id: a DateTime struct compares by its fields, the day before the month.
+    (aged ++ beyond_newest(:token, limit) ++ beyond_newest(:person, limit))
+    |> Enum.uniq()
+    |> Enum.sort_by(fn {at, id} -> {DateTime.to_unix(at, :microsecond), id} end)
+    |> Enum.take(limit)
+    |> Enum.map(&elem(&1, 1))
+  end
+
+  # A ref's builds past its newest, of the refs that hold more, in each repository.
+  defp beyond_newest(:token, limit) do
+    crowded =
+      from b in Build,
+        where: not is_nil(b.ref),
+        group_by: [b.application_id, b.repository_id, b.ref],
+        having: count() > ^@max_unused_per_ref,
+        select: %{application_id: b.application_id, repository_id: b.repository_id, ref: b.ref}
+
+    from(b in Build,
+      join: c in subquery(crowded),
+      on:
+        c.application_id == b.application_id and c.repository_id == b.repository_id and
+          c.ref == b.ref,
+      windows: [
+        newest: [
+          partition_by: [b.application_id, b.repository_id, b.ref],
+          order_by: [desc: b.registered_at, desc: b.id]
+        ]
+      ],
+      select: %{id: b.id, registered_at: b.registered_at, rank: over(row_number(), :newest)}
+    )
+    |> past_newest(limit)
+  end
+
+  # A person's builds past their newest, of the people who registered more.
+  defp beyond_newest(:person, limit) do
+    crowded =
+      from b in Build,
+        where: is_nil(b.ref),
+        group_by: [b.application_id, b.registered_by_id],
+        having: count() > ^@max_unused_per_ref,
+        select: %{application_id: b.application_id, registered_by_id: b.registered_by_id}
+
+    from(b in Build,
+      join: c in subquery(crowded),
+      on:
+        c.application_id == b.application_id and c.registered_by_id == b.registered_by_id and
+          is_nil(b.ref),
+      windows: [
+        newest: [
+          partition_by: [b.application_id, b.registered_by_id],
+          order_by: [desc: b.registered_at, desc: b.id]
+        ]
+      ],
+      select: %{id: b.id, registered_at: b.registered_at, rank: over(row_number(), :newest)}
+    )
+    |> past_newest(limit)
+  end
+
+  defp past_newest(ranked, limit) do
+    Repo.all(
+      from r in subquery(ranked),
+        where: r.rank > ^@max_unused_per_ref,
+        order_by: [asc: r.registered_at, asc: r.id],
+        limit: ^limit,
+        select: {r.registered_at, r.id}
+    )
+  end
+
+  @doc """
+  Removes the build `id` because it is due (`expire_due/2`), with its graph documents nothing
+  else keeps, as the governance plane's own decision, recorded as `build.expire`. A node takes a
+  build only while no other node is removing it, and asks again whether it is still due: a build
+  another node removes, or whose application's documents are being kept for more than five
+  seconds, is `:taken`; one removed already `:not_found`; one no longer due `:not_due`; none of
+  them recorded, since nothing was decided.
+  """
+  @spec expire(Ecto.UUID.t(), DateTime.t()) ::
+          {:ok, non_neg_integer()} | {:error, :taken | :not_found | :not_due}
+  def expire(id, now \\ DateTime.utc_now()) do
+    Repo.transact(fn ->
+      # A deployment keeping the application's documents is waited for a few seconds at most, so
+      # an expiry neither holds up the deployments queued behind it nor overruns its pass.
+      _ = Repo.query!("SET LOCAL lock_timeout = '5s'")
+
+      with :ok <- taken_here(id),
+           %Build{} = build <- Repo.get(Build, id) || {:error, :not_found},
+           true <- due?(build, now) || {:error, :not_due} do
+        removed(build)
+      end
+    end)
+  rescue
+    error in Postgrex.Error ->
+      if error.postgres[:code] == :lock_not_available,
+        do: {:error, :taken},
+        else: reraise(error, __STACKTRACE__)
+  end
+
+  # The runtime role may lock no build's row, so a node takes it by a lock of its own, released
+  # when its transaction ends; another node holding it leaves the build to that one.
+  defp taken_here(id) do
+    case Repo.query!("SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0))", ["build:" <> id]) do
+      %{rows: [[true]]} -> :ok
+      %{rows: [[false]]} -> {:error, :taken}
+    end
+  end
+
+  defp removed(build) do
+    {_count, links} =
+      Repo.delete_all(
+        from(l in "build_graph_documents",
+          where: l.build_id == type(^build.id, :binary_id),
+          select: type(l.graph_document_id, :binary_id)
+        )
+      )
+
+    Repo.delete!(build)
+    removed = Landscape.remove_unkept(build.application_id, links)
+
+    _ =
+      Audit.allowed!(Scope.governance(), "build.expire",
+        scope: {:application, build.application_id},
+        details: %{
+          "build_id" => build.id,
+          "registered_at" => DateTime.to_iso8601(build.registered_at),
+          "ref" => build.ref,
+          "graph_documents_removed" => removed
+        }
+      )
+
+    {:ok, removed}
+  end
+
+  # Asked again inside the decision: still past its age, or still past its ref's newest.
+  defp due?(build, now) do
+    DateTime.compare(build.registered_at, cutoff(now)) == :lt or
+      Repo.aggregate(newer(build), :count) >= @max_unused_per_ref
+  end
+
+  defp newer(%Build{ref: nil} = build) do
+    from b in Build,
+      where:
+        b.application_id == ^build.application_id and is_nil(b.ref) and
+          b.registered_by_id == ^build.registered_by_id,
+      where: ^newer_than(build)
+  end
+
+  defp newer(build) do
+    from b in Build,
+      where:
+        b.application_id == ^build.application_id and b.ref == ^build.ref and
+          b.repository_id == ^build.repository_id,
+      where: ^newer_than(build)
+  end
+
+  defp newer_than(build) do
+    dynamic(
+      [b],
+      b.registered_at > ^build.registered_at or
+        (b.registered_at == ^build.registered_at and b.id > ^build.id)
+    )
   end
 
   # As an application's promotions are read (D-105): holding one of these anywhere in it.

@@ -47,11 +47,14 @@ defmodule Ehos.Repo.RuntimeRoleTest do
 
     expected = fn
       "audit_events" -> @append_only
-      # D-123: a graph document, and what a deployment carried, are never changed (#774).
-      "graph_documents" -> @append_only
+      # D-123: what a deployment carried is never changed (#774).
       "deployment_graph_documents" -> @append_only
       # D-134: and what it carried of its contracts' and process modules' (#884).
       "deployment_graph_parts" -> @append_only
+      # D-146: a graph document is never changed, and removed once nothing keeps it, with the build
+      # that brought it; its names go with it by their foreign key, and are otherwise never removed,
+      # since a promotion's check reads them (D-132, #1032).
+      "graph_documents" -> @removed_whole
       "graph_document_names" -> @append_only
       # D-146: a build, and the documents it holds, are never changed, and are removed whole (#1032).
       "application_builds" -> @removed_whole

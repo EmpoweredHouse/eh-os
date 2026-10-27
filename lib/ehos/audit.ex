@@ -78,6 +78,8 @@ defmodule Ehos.Audit do
     "build.register" =>
       "Register a build of an application: its image, bundle and the commit it came from (D-146)",
     "build.read" => "Read an application's builds (recorded only when refused)",
+    "build.expire" =>
+      "Remove a build no deployment names, past 30 days or its ref's 50 newest (D-146)",
     "deployment.deploy" => "Deploy an application's image, with its manifest, to an environment",
     "promotion.request" => "Ask to promote a candidate to a production environment (D-105)",
     "promotion.approve" => "Approve a promotion, which decides the production deployment (D-105)",

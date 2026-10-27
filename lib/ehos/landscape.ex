@@ -1,6 +1,9 @@
 defmodule Ehos.Landscape do
   @moduledoc """
-  The graph documents a deployment brings, read as one set and kept with it (D-123, #774).
+  The graph documents a deployment brings, read as one set and kept with it (D-123, #774), and a
+  build's, kept the same way (D-146). A document is kept once per application, never changed; one
+  a build brought is removed with it once no deployment and no other build keeps it
+  (`remove_unkept/1`).
 
   `read/2` reads a deployment's documents, each with `Ehos.Landscape.Document.read/2`, and bounds
   them as a set: at most `max_documents/0`, a skipped one counted as any other, at most
@@ -259,6 +262,11 @@ defmodule Ehos.Landscape do
 
   # Each document the application does not have yet, inserted; the id of each, by digest.
   defp stored(application_id, documents) do
+    # D-146: shared with whatever else keeps the application's documents, and exclusive to a
+    # build's expiry removing them: one waits for the other's transaction, so a document is never
+    # removed while it is being linked, and one removed first is not found and kept anew. A lock
+    # of the application's alone, since the runtime role may lock no row of a document.
+    :ok = documents_lock(application_id, :shared)
     # Only what the application does not have yet is sent, inside the decision's transaction: a
     # redeploy would otherwise send every document again for the conflict to discard (#774).
     had = ids(application_id, Enum.map(documents, & &1.digest))
@@ -649,4 +657,59 @@ defmodule Ehos.Landscape do
   # domain's document is drawn and its box opens its domain (#900).
   defp boxed(%{"nodes" => %{"domain" => domains}}),
     do: domains |> Enum.map(& &1["application"]) |> Enum.uniq()
+
+  @doc """
+  Removes, of the application `application_id`'s documents `ids`, each that no deployment and no
+  build keeps, and with it its names (D-146): inside the transaction that removed a build, under
+  the application's documents' lock, so a deployment or a build linking one meanwhile either kept
+  it or finds it gone and keeps it anew. Returns how many were removed.
+  """
+  @spec remove_unkept(Ecto.UUID.t(), [Ecto.UUID.t()]) :: non_neg_integer()
+  def remove_unkept(_application_id, []), do: 0
+
+  def remove_unkept(application_id, ids) do
+    # Every transaction keeping the application's documents has ended, or waits for this one: the
+    # statement below, read after the lock, sees each link it made.
+    :ok = documents_lock(application_id, :exclusive)
+
+    {removed, _} =
+      Repo.delete_all(
+        from g in GraphDocument,
+          as: :g,
+          where: g.id in ^ids and g.application_id == ^application_id,
+          where:
+            not exists(
+              from l in @domains, where: l.graph_document_id == parent_as(:g).id, select: 1
+            ) and
+              not exists(
+                from l in @parts, where: l.graph_document_id == parent_as(:g).id, select: 1
+              ) and
+              not exists(
+                from l in "build_graph_documents",
+                  where: l.graph_document_id == parent_as(:g).id,
+                  select: 1
+              )
+      )
+
+    removed
+  end
+
+  # A transaction's advisory lock on the application's documents, released when it ends.
+  defp documents_lock(application_id, :shared) do
+    _ =
+      Repo.query!("SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))", [
+        "graph_documents:" <> application_id
+      ])
+
+    :ok
+  end
+
+  defp documents_lock(application_id, :exclusive) do
+    _ =
+      Repo.query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+        "graph_documents:" <> application_id
+      ])
+
+    :ok
+  end
 end
