@@ -394,19 +394,48 @@ defmodule Ehos.Builds do
   @spec list(Scope.t() | nil, String.t(), keyword()) ::
           {:ok, [Build.t()]} | {:error, :not_found | :forbidden}
   def list(scope, name, opts \\ []) when is_binary(name) do
-    with {:ok, application} <- application(name) do
-      if reads?(scope, application) do
-        {:ok, listed(application, opts)}
-      else
-        _ =
-          Audit.refused(scope, "build.read", :forbidden,
-            capability: @deploy,
-            scope: {:application, application.id},
-            details: %{"application" => application.name}
-          )
+    with {:ok, application} <- application(name),
+         :ok <- readable(scope, application) do
+      {:ok, listed(application, opts)}
+    end
+  end
 
-        {:error, :forbidden}
+  @doc """
+  Whether `scope` may read `application`'s builds, as `list/3` asks: to show where they are
+  listed, without reading one or recording anything.
+  """
+  @spec readable?(Scope.t() | nil, Application.t()) :: boolean()
+  def readable?(scope, %Application{} = application), do: reads?(scope, application)
+
+  @doc """
+  The build `id` of the application `name`, with its manifest, for a reader `list/3` admits, as
+  a deployment from it is previewed: `:not_found` for none of that application's, and a refusal
+  recorded as `build.read` as `list/3` records it.
+  """
+  @spec get(Scope.t() | nil, String.t(), String.t()) ::
+          {:ok, Build.t()} | {:error, :not_found | :forbidden}
+  def get(scope, name, id) when is_binary(name) and is_binary(id) do
+    with {:ok, application} <- application(name),
+         :ok <- readable(scope, application) do
+      case deployable(application, {:id, id}) do
+        {:ok, build} -> {:ok, build}
+        {:error, :build_not_found} -> {:error, :not_found}
       end
+    end
+  end
+
+  defp readable(scope, application) do
+    if reads?(scope, application) do
+      :ok
+    else
+      _ =
+        Audit.refused(scope, "build.read", :forbidden,
+          capability: @deploy,
+          scope: {:application, application.id},
+          details: %{"application" => application.name}
+        )
+
+      {:error, :forbidden}
     end
   end
 

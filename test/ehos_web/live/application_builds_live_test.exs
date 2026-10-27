@@ -174,16 +174,39 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     assert has_element?(view, "#build-source-#{pull.id}", "pull request #7")
   end
 
-  test "deploys a build to an ephemeral environment of the application, and opens its tab", c do
-    build = build!(c, run(41))
+  test "leads to the deploy page for a build, which previews it there and then deploys it", c do
+    build = build!(c, run(41), %{"title" => "Lend a book for longer"})
+    production = environment_fixture(%{type: "production"})
+    elsewhere = environment_fixture()
 
     {:ok, view, _html} = live(c.conn, ~p"/applications/ledger?#{[tab: "builds"]}")
 
-    view
-    |> form("#deploy-build-#{build.id}", %{"environment" => c.try.name})
-    |> render_submit(%{"build" => build.id})
+    assert has_element?(
+             view,
+             "#deploy-build-#{build.id}[href='/deploy?application=ledger&build=#{build.id}']"
+           )
 
-    assert_patch(view, ~p"/applications/ledger?#{[environment: c.try.name]}")
+    {:ok, deploy, _html} = live(c.conn, ~p"/deploy?#{[application: "ledger", build: build.id]}")
+
+    # The build in place of the image and the manifest, and only the application's own
+    # ephemeral environments to choose from.
+    assert has_element?(deploy, "#deploy-build", "Lend a book for longer")
+    refute has_element?(deploy, "#deploy-upload")
+    refute has_element?(deploy, "textarea")
+    assert has_element?(deploy, "#deploy-form option[value='#{c.try.name}']")
+    refute has_element?(deploy, "#deploy-form option[value='#{production.name}']")
+    refute has_element?(deploy, "#deploy-form option[value='#{elsewhere.name}']")
+
+    deploy
+    |> form("#deploy-form", %{"deployment" => %{"environment" => c.try.name}})
+    |> render_submit()
+
+    assert has_element?(deploy, "#deploy-preview")
+    assert has_element?(deploy, "#deploy-image", @image)
+    refute Repo.exists?(Deployment)
+
+    deploy |> element("#confirm-deploy") |> render_click()
+    assert_redirect(deploy, ~p"/applications/ledger?#{[environment: c.try.name]}")
 
     assert %Deployment{build_id: build_id} =
              Repo.one!(from d in Deployment, where: d.environment_id == ^c.try.id)
@@ -191,11 +214,26 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     assert build_id == build.id
   end
 
+  test "refuses the deploy page a build of another application, or one the person may not read",
+       c do
+    other = submit_manifest!(c.administrator, rename_manifest(manifest_fixture(), "elsewhere"))
+
+    theirs =
+      build!(c, run(41))
+      |> Ecto.Changeset.change(application_id: other.application_id)
+      |> Repo.update!()
+
+    assert {:error, {:redirect, %{to: "/deploy", flash: %{"error" => _}}}} =
+             live(c.conn, ~p"/deploy?#{[application: "ledger", build: theirs.id]}")
+
+    assert {:error, {:redirect, %{to: "/deploy"}}} =
+             live(c.conn, ~p"/deploy?#{[application: "ledger", build: "not-an-id"]}")
+  end
+
   test "offers no deployment to someone who may deploy in none of its ephemeral environments",
        c do
     build = build!(c, run(41))
     reader = person_fixture()
-    bind_role(reader, "ehos.process_owner", {:application, c.application.id})
 
     bind_role(
       reader,
@@ -208,15 +246,30 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
 
     assert has_element?(view, "#build-#{build.id}")
     refute has_element?(view, "#deploy-build-#{build.id}")
-
-    # Sent anyway, it is refused and deploys nothing.
-    render_hook(view, "deploy_build", %{"build" => build.id, "environment" => c.try.name})
-    refute Repo.exists?(from d in Deployment, where: d.build_id == ^build.id)
   end
 
-  test "says there is no build yet", c do
+  test "shows a ref's format characters as code points, and a stated joiner as written", c do
+    override = "refs/heads/\u202Emain"
+    build = build!(c, run(41, override), %{"title" => "Fix 👩\u200D💻 tools"})
+
+    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger?#{[tab: "builds"]}")
+
+    assert has_element?(view, "#build-source-#{build.id}", "<U+202E>main")
+    assert has_element?(view, "#builds-filter option", "refs/heads/<U+202E>main")
+    # Applied nowhere it is read: only the filter's value, which names the ref, holds it.
+    refute view |> element("#builds-list") |> render() =~ "\u202E"
+    refute view |> element("#builds-filter option[value='#{override}']") |> render() =~ ">\u202E"
+    assert has_element?(view, "#build-source-#{build.id}-stated bdi", "Fix 👩\u200D💻 tools")
+  end
+
+  test "says there is no build yet, and none of a ref, with its format characters shown", c do
     {:ok, view, _html} = live(c.conn, ~p"/applications/ledger?#{[tab: "builds"]}")
     assert has_element?(view, "#no-builds", "registers each build it publishes")
     refute has_element?(view, "#builds-filter")
+
+    {:ok, view, _html} =
+      live(c.conn, ~p"/applications/ledger?#{[tab: "builds", ref: "refs/heads/\u202Emain"]}")
+
+    assert has_element?(view, "#no-builds", "No build of refs/heads/<U+202E>main")
   end
 end

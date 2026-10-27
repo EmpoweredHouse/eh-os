@@ -141,16 +141,19 @@ defmodule EhosWeb.SourceComponents do
       <span class="font-mono uppercase tracking-[0.07em] text-[10px] text-fg-tertiary">
         {stater(@build)}
       </span>
-      <span :if={@stated["title"]} class="block text-fg-primary">{@stated["title"]}</span>
+      <%!-- Each stated value isolated, so its direction cannot reorder EHOS's words beside it. --%>
+      <span :if={@stated["title"]} class="block text-fg-primary"><bdi>{@stated["title"]}</bdi></span>
       <span :if={@stated["author"] || @stated["committed_at"]} class="block">
-        {Enum.join(
-          Enum.reject([@stated["author"], committed(@stated["committed_at"])], &is_nil/1),
-          ", "
-        )}
+        <bdi :if={@stated["author"]}>{@stated["author"]}</bdi><span :if={
+          @stated["author"] && @stated["committed_at"]
+        }>, </span><span :if={@stated["committed_at"]}>{committed(@stated["committed_at"])}</span>
       </span>
       <span :if={@stated["pull_request"]} class="block">
-        pull request #{@stated["pull_request"]["number"]}{if @stated["pull_request"]["title"],
-          do: ": #{@stated["pull_request"]["title"]}"}
+        pull request<span :if={@stated["pull_request"]["number"]}> #{@stated["pull_request"]["number"]}</span><span :if={
+          @stated["pull_request"]["title"]
+        }>
+          : <bdi>{@stated["pull_request"]["title"]}</bdi>
+        </span>
       </span>
       <span :if={@stated["commit"]} class="block">
         commit <span class="font-mono break-all">{@stated["commit"]}</span>
@@ -195,15 +198,18 @@ defmodule EhosWeb.SourceComponents do
 
   defp short(commit) when is_binary(commit), do: String.slice(commit, 0, 12)
 
-  # A token's text is GitHub's, which allows format characters in a branch's name: a right-to-left
-  # override or a zero-width space is shown as its code point, never applied.
-  defp visible(text) when is_binary(text),
+  @doc """
+  A token's text as it is shown: GitHub allows format characters in a branch's name, so a
+  right-to-left override or a zero-width space is shown as its code point, never applied.
+  """
+  @spec visible(term()) :: term()
+  def visible(text) when is_binary(text),
     do:
       Regex.replace(~r/\p{Cf}/u, text, fn char ->
         "<U+" <> (char |> String.to_charlist() |> hd() |> Integer.to_string(16)) <> ">"
       end)
 
-  defp visible(other), do: other
+  def visible(other), do: other
 
   # Built from what GitHub's token named and Exchange checked, each part encoded; nothing stated.
   defp commit_url(%{"repository" => repository, "commit" => commit})
