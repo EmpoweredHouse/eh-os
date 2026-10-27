@@ -2329,7 +2329,8 @@ defmodule Ehos.Deployments do
         from d in ours,
           where: d.state in @in_force,
           limit: 1,
-          preload: [:manifest_version, :promotion]
+          # D-146: and the build it was made from, without its manifest or stated commits.
+          preload: [:manifest_version, :promotion, build: ^Builds.shown()]
       )
 
     deployments =
@@ -2337,7 +2338,7 @@ defmodule Ehos.Deployments do
         from d in ours,
           where: d.id != ^((in_force && in_force.id) || Ecto.UUID.generate()),
           limit: ^limit,
-          preload: :promotion
+          preload: [:promotion, build: ^Builds.shown()]
       )
 
     nexts = nexts([in_force | deployments], names?)

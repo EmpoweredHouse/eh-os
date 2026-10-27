@@ -29,7 +29,14 @@ and a manifest someone paired
   registering reaches no environment. The same run attempt registering again gets the build it
   registered, and a different bundle from it is refused. At most 60 registrations a minute are
   taken per application on each node ([builds-api.md](../../builds-api.md)).
-- **Read by whoever reads the application's promotions**, newest first, by ref.
+- **Read by whoever reads the application's promotions**, newest first, by ref, on the
+  application's Builds tab, which leads to the deploy page for a build: its preview there, then
+  its deployment.
+- **Shown wherever a version is listed.** A candidate, a promotion's review, "In force" and
+  "Before" show a build-made deployment's build: what GitHub's token named, linked, and what the
+  run stated, as text. A promotion's review lists, under GitHub's comparison and to whoever sees
+  production's side, the commits the candidate's run stated between production's commit and its
+  own ([promotion](promotion.md)).
 - **Deployed by name.** A deployment names a build by its id, a commit or `latest` of a ref, which
   EHOS resolves among the builds GitHub's token named, never one a person stated. It is decided
   as one from the build's files is, keeps the build and its name, and a promotion carries both to
@@ -51,9 +58,8 @@ This is being built in [builds as records](../../plans/builds-as-records.md):
 
 - **Deploying from files stays**, for an application built outside CI and for every client
   made before builds; such a deployment keeps D-129's name or none.
-- **The console lists builds and deploys one**, on the application's Builds tab, but does not yet
-  show the build a deployment was made from where a version is listed, nor what a promotion
-  changes (step 5); `ehosctl` registers none
-  ([EmpoweredHouse/ehos-tools#498](https://github.com/EmpoweredHouse/ehos-tools/issues/498)).
+- **`ehosctl` registers none yet**, nor deploys one
+  ([EmpoweredHouse/ehos-tools#498](https://github.com/EmpoweredHouse/ehos-tools/issues/498)), and
+  the template's pipeline does not register its builds (step 7).
 - **The binding between the image and the commit is the run's word**, as D-146 says: a workflow on
   an accepted ref can register any digest. A build provenance attestation would close it.

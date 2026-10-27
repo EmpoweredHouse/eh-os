@@ -480,10 +480,13 @@ defmodule EhosWeb.ApplicationLive do
             </span>
           </:item>
           <%!-- D-129: where it came from, beside the digest; nothing is decided on it. --%>
-          <:item :if={@history.in_force.deployment.source} title="Came from">
-            <.source
+          <:item
+            :if={origin?(@history.in_force.deployment)}
+            title="Came from"
+          >
+            <.origin
               id="in-force-source"
-              source={@history.in_force.deployment.source}
+              deployment={@history.in_force.deployment}
               by={@history.in_force.by}
             />
           </:item>
@@ -560,10 +563,10 @@ defmodule EhosWeb.ApplicationLive do
           </:col>
           <:col :let={{id, past}} label="Image">
             <span class="font-mono text-xs" title={image(past)}>{short_image(image(past))}</span>
-            <.source
+            <.origin
               :if={past.kind != :refused}
               id={"#{id}-source"}
-              source={past.deployment.source}
+              deployment={past.deployment}
               by={past.by}
             />
           </:col>

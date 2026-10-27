@@ -138,15 +138,14 @@ D-105 names how what runs departs from the target, which is D-16's build stage (
   has no lifecycle of its own yet ([G-17](../../ADR.md#g-17)).
 - **A rollback takes the full path**, through an ephemeral environment and an approval.
 
-D-146 names how the name a candidate is shown by departs from the target. EHOS learns of a version
-only when it is deployed, so a candidate a person deployed without stating a commit is shown by its
-digest alone, and a review compares it with production only when both were deployed by a pipeline.
-In the target, CI registers
-each **build** it publishes, the image with the manifest and graph documents one command wrote, and
-the commit GitHub's token names; a candidate made from a build is named by its commit's title,
-author and time, and a promotion's review lists, beside the comparison, the commits between
-production's and the candidate's
+A candidate made from a **build** its application's CI registered is named by its commit's title,
+author and time, as the run stated them beside what GitHub's token named, and a promotion's review
+lists, under the comparison and within production's side, the commits the candidate's run stated
+between production's commit and its own
 ([D-146](../../adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)).
+Until the template's pipeline registers its builds ([builds as records](../../plans/builds-as-records.md),
+step 7), most candidates are deployed from files: one a person deployed without stating a commit is
+shown by its digest alone, and its review lists no commits.
 
 ## Where what runs falls short
 

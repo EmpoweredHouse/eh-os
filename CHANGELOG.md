@@ -11,6 +11,12 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- Wherever a version is listed (candidates, a promotion's review, "In force", "Before"), a
+  deployment made from a build shows the build: its commit and run from GitHub's token, linked,
+  and its title, author and time as the run stated them. A promotion's review lists the commits
+  between production's and the candidate's, as the candidate's run stated them, when production's
+  commit is among them; `GET /api/v1/promotions/:id` gives them as `changes`, and the candidate's
+  `build` (D-146, #1045).
 - When the server runs short of memory, EHOS's own pods come first, then production's, then an
   ephemeral environment's. The chart installs three `PriorityClass`es:
   - `ehos-platform` for the governance plane, the operator, OpenBao, the governance plane's
