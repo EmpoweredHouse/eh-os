@@ -9,6 +9,27 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Added
+
+- An environment that is not ephemeral can be given its own quota and limits, on its page in the
+  console and with `PATCH /api/v1/environments/:name`, by whoever holds `ehos.environment.manage`:
+  merged over the chart's, within the chart's new `environments.ceiling`, which is empty by default
+  and then `environments.quota`. Each change is recorded as `environment_quota.set`, with what it
+  was and what it became. A quota lowered below what is deployed is taken, and the answer's
+  `no_longer_fit`, the page and the record name the applications whose next deployment no longer
+  fits; an ephemeral environment is refused, `ephemeral` (D-143, #1013).
+
+### Changed
+
+- **Breaking:** an environment's limits may no longer give a CPU limit: the chart, a template and
+  an environment's own refuse `cpu` under `default` or `max`, which made a container asking for
+  more CPU invalid. The operator drops such a limit from an environment it applies (D-143, #1013).
+- A ceiling lowered below what an environment was given no longer leaves its object refused
+  (`QuotaRefused`) and its namespace as it was: the operator applies the ceiling's values, holds
+  the limits within them, and says so in the object's `QuotaClamped` condition, and on the
+  environment's page. The governance plane counts a deployment against what is applied (D-143,
+  #1013).
+
 ## [0.21.0] - 2026-10-26
 
 ### Added

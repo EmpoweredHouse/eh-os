@@ -70,8 +70,8 @@ defmodule Ehos.Cluster.EnvironmentTest do
   end
 
   # D-98: the quota and limits the governance plane writes into an ephemeral environment's spec
-  # are applied; one above the chart's ceiling is refused by the operator, and nothing is made; a
-  # production one naming any is refused by the API server.
+  # are applied; one above the chart's ceiling is applied at the ceiling's values (D-143); and a
+  # production environment's own is merged over the chart's.
   # Every key the chart's ephemeral quota names, which the governance plane writes; the ceiling's
   # others the operator fills in.
   @within %{
@@ -83,7 +83,7 @@ defmodule Ehos.Cluster.EnvironmentTest do
 
   @tag :own_environment
   @tag evidence: "D-98"
-  test "applies an ephemeral environment's own quota, and refuses one above the ceiling",
+  test "applies an environment's own quota, and clamps one above the ceiling",
        %{tmp_dir: dir} do
     within = "cluster-test-#{System.unique_integer([:positive])}"
     above = "cluster-test-#{System.unique_integer([:positive])}"
@@ -141,34 +141,49 @@ defmodule Ehos.Cluster.EnvironmentTest do
            |> hd()
            |> get_in(["max", "memory"]) == "512Mi"
 
-    refused =
-      await("#{above} was not refused", 60, fn ->
+    # D-143 amends D-98: a spec above the ceiling is applied at the ceiling's values, and reported.
+    clamped =
+      await("#{above} was not clamped", 60, fn ->
         status = get!(["-n", namespace(), "ehosenvironment", above])["status"] || %{}
-        Enum.find(status["conditions"] || [], &(&1["reason"] == "QuotaRefused"))
+        Enum.find(status["conditions"] || [], &(&1["reason"] == "AboveCeiling"))
       end)
 
-    assert refused["message"] =~ "pods is more than the ceiling's 20"
-    assert {_not_found, 1} = kubectl(["get", "namespace", "ehos-env-#{above}", "-o", "name"])
+    assert clamped["message"] =~ "pods 99 is held to the ceiling's 20"
+    await_ready(above)
 
-    production =
-      "cluster-test-#{System.unique_integer([:positive])}"
+    assert get!(["-n", "ehos-env-#{above}", "resourcequota", "ehos-environment"])["spec"]["hard"][
+             "pods"
+           ] == "20"
+
+    # D-143: a production environment's own quota, merged over the chart's.
+    production = "cluster-test-#{System.unique_integer([:positive])}"
+
+    manifest =
+      production
       |> environment()
-      |> put_in(["spec"], %{"type" => "production", "quota" => %{"pods" => "1"}})
+      |> put_in(["spec"], %{"type" => "production", "quota" => %{"pods" => "7"}})
 
-    assert {output, status} =
-             kubectl([
-               "--as",
-               service_account("governance"),
-               "-n",
-               namespace(),
-               "apply",
-               "--dry-run=server",
-               "-f",
-               write!(production, dir)
-             ])
+    kubectl!([
+      "--as",
+      service_account("governance"),
+      "-n",
+      namespace(),
+      "apply",
+      "-f",
+      write!(manifest, dir)
+    ])
 
-    assert status != 0
-    assert output =~ "A production environment names no quota or limits of its own."
+    on_exit(fn ->
+      kubectl(["-n", namespace(), "delete", "ehosenvironment", production, "--wait=false"])
+    end)
+
+    await_ready(production)
+
+    hard =
+      get!(["-n", "ehos-env-#{production}", "resourcequota", "ehos-environment"])["spec"]["hard"]
+
+    assert hard["pods"] == "7"
+    assert hard["requests.memory"] == "4Gi"
   end
 
   # D-98, D-101, #482: the operator drops a deployment's data only where its environment says it

@@ -421,6 +421,10 @@ defmodule EhosWeb.EnvironmentsLive do
   def refusal(:not_ephemeral),
     do: "Only an ephemeral environment expires and is extended."
 
+  def refusal(:ephemeral),
+    do:
+      "An ephemeral environment's quota and limits are its template's, set on the Templates page."
+
   def refusal(:expiry_too_long),
     do:
       "An ephemeral environment lives at most #{Ephemeral.settings().max_hours} " <>

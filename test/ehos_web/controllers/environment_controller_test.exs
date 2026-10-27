@@ -177,6 +177,85 @@ defmodule EhosWeb.EnvironmentControllerTest do
     end
   end
 
+  # D-143 (#1013): an environment's own quota, as the environment page sets it.
+  describe "an environment's own quota" do
+    @describetag evidence: "D-143"
+
+    test "is set, changed and cleared, each answering the environment", c do
+      env = environment_fixture(%{type: "production"})
+      stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
+
+      assert %{
+               "environment" => %{"quota" => %{"pods" => "8"}, "limits" => nil},
+               "no_longer_fit" => []
+             } =
+               c.conn
+               |> as(c.operator)
+               |> patch(~p"/api/v1/environments/#{env.name}", %{"quota" => %{"pods" => 8}})
+               |> json_response(200)
+
+      limits = [%{"type" => "Container", "default" => %{"memory" => "1Gi"}}]
+
+      assert %{"environment" => %{"quota" => %{"pods" => "8"}, "limits" => ^limits}} =
+               c.conn
+               |> as(c.operator)
+               |> patch(~p"/api/v1/environments/#{env.name}", %{"limits" => limits})
+               |> json_response(200)
+
+      assert %{"environment" => %{"quota" => nil, "limits" => nil}} =
+               c.conn
+               |> as(c.operator)
+               |> patch(~p"/api/v1/environments/#{env.name}", %{"quota" => nil, "limits" => nil})
+               |> json_response(200)
+
+      assert Repo.aggregate(
+               from(e in Event,
+                 where: e.action == "environment_quota.set" and e.outcome == :allowed
+               ),
+               :count
+             ) == 3
+    end
+
+    test "refuses above the ceiling, an ephemeral environment, a reader and an unknown name", c do
+      env = environment_fixture(%{type: "production"})
+      ephemeral = environment_fixture()
+
+      assert %{"error" => "invalid", "fields" => %{"quota" => [why]}} =
+               c.conn
+               |> as(c.operator)
+               |> patch(~p"/api/v1/environments/#{env.name}", %{
+                 "quota" => %{"requests.memory" => "16Gi"}
+               })
+               |> json_response(422)
+
+      assert why =~ "more than the ceiling's 4Gi"
+
+      assert %{"error" => "ephemeral"} =
+               c.conn
+               |> as(c.operator)
+               |> patch(~p"/api/v1/environments/#{ephemeral.name}", %{"quota" => %{"pods" => "1"}})
+               |> json_response(422)
+
+      # Asked for the capability before the name is looked up, and recorded.
+      for name <- [env.name, "no-such-environment"] do
+        assert %{"error" => "forbidden"} =
+                 c.conn
+                 |> as(c.nobody)
+                 |> patch(~p"/api/v1/environments/#{name}", %{"quota" => %{"pods" => "1"}})
+                 |> json_response(403)
+      end
+
+      assert length(Enum.filter(refused("environment_quota.set"), &(&1.reason == "forbidden"))) ==
+               2
+
+      assert %{"error" => "not_found"} =
+               c.conn
+               |> as(c.operator)
+               |> patch(~p"/api/v1/environments/no-such-environment", %{"quota" => %{}})
+               |> json_response(404)
+    end
+  end
+
   describe "binding" do
     test "binds a default and an application's own, and unbinds", c do
       env = environment_fixture()

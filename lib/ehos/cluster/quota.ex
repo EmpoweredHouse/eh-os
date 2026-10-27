@@ -1,6 +1,8 @@
 defmodule Ehos.Cluster.Quota do
   @moduledoc """
-  An ephemeral environment's quota and limits, held to the installation's ceiling (D-98).
+  An environment's quota and limits, held to the installation's ceiling: an ephemeral one's to
+  `environments.ephemeral.ceiling` (D-98), any other's own to `environments.ceiling` (D-143). The
+  text below speaks of the ephemeral ones, and holds for both.
 
   A quota is a `ResourceQuota`'s `hard`: a map of a resource's name to a Kubernetes quantity
   (`"500m"`, `"2"`, `"1Gi"`). The ceiling is the most any ephemeral environment may get, and its
@@ -21,8 +23,12 @@ defmodule Ehos.Cluster.Quota do
   quota refuses a container naming none. A resource that limits name nowhere takes the
   installation's (`filled_limits/2`), as a quota takes the ceiling's keys.
 
-  The governance plane refuses a template, and its own settings at start, with these; the operator
-  refuses an `EhosEnvironment`'s spec with them again, as a second check.
+  Limits give no container a CPU limit: no `cpu` under `default` or `max` (D-143).
+
+  The governance plane refuses a template, an environment's own quota, and its own settings at
+  start, with these. The operator holds an `EhosEnvironment`'s spec to them again, as a second
+  check, clamping what is above the ceiling (`clamped/2`, `clamped_limits/2`) and refusing what is
+  not a quantity.
   """
 
   alias Ehos.Cluster.Quantity
@@ -36,6 +42,9 @@ defmodule Ehos.Cluster.Quota do
   @kinds ~w(defaultRequest default max min)
   # #586: ephemeral-storage, the node's disk a container writes to, its scratch volume included.
   @resources ~w(cpu memory ephemeral-storage)
+
+  # The kinds that give a container a limit, which for CPU EHOS never sets (D-143).
+  @cpu_unlimited ~w(default max)
 
   # More keys than any quota or ceiling has reasons for, and a bound on what is checked.
   @max_keys 16
@@ -232,6 +241,11 @@ defmodule Ehos.Cluster.Quota do
         amount(value) == nil ->
           {:error, "a container's #{kind}.#{resource} is not a quantity"}
 
+        # D-143: no CPU limit, which a default or a max would give every container, and which
+        # makes a pod asking for more CPU than it invalid (#1013).
+        resource == "cpu" and kind in @cpu_unlimited ->
+          {:error, "a container's #{kind}.cpu gives it a CPU limit, which EHOS sets none of"}
+
         true ->
           nil
       end
@@ -379,6 +393,175 @@ defmodule Ehos.Cluster.Quota do
           {:error,
            "give no default for #{key}, which the quota bounds, so a container naming none would be refused"}
     end)
+  end
+
+  @doc """
+  An environment's own `quota` and `limits` over the installation's `base_quota` and `base_limits`,
+  before they are held to `ceiling` (`applied/3`), as the operator applies them and the governance
+  plane counts them, so both read one quota (D-98, D-143): the quota merged key by key over the
+  base, then every key only the ceiling names given the ceiling's value, so no namespace drops a
+  bound the chart sets; the limits given the base's for each resource they name nowhere
+  (`filled_limits/2`). Nil is the installation's alone. A quota that is not a map is left for
+  `check/2` to refuse.
+  """
+  @spec own(term(), term(), quota(), limits(), quota()) :: {term(), term()}
+  def own(quota, limits, base_quota, base_limits, ceiling) do
+    quota =
+      case normalized(quota || %{}) do
+        own when is_map(own) -> base_quota |> Map.merge(own) |> filled(ceiling)
+        other -> other
+      end
+
+    limits = (limits || []) |> normalized_limits() |> filled_limits(base_limits)
+    {quota, limits}
+  end
+
+  @doc """
+  What a namespace is given for `quota` and `limits` under `ceiling`: the quota clamped to the
+  ceiling (`clamped/2`), the limits without a CPU limit (`without_cpu_limit/1`) and held to that
+  quota (`clamped_limits/2`), the sentences of what was held to the ceiling, and apart from them
+  those of a CPU limit dropped, which is no matter of the ceiling. The operator applies it, and the governance plane counts a deployment against it, so the
+  two read one quota (D-143).
+  """
+  @spec applied(quota(), term(), quota()) :: {quota(), term(), [String.t()], [String.t()]}
+  def applied(quota, limits, ceiling) do
+    {quota, held_quota} = clamped(quota, ceiling)
+    {limits, dropped} = without_cpu_limit(limits)
+    {limits, held_limits} = clamped_limits(limits, quota)
+    {quota, limits, held_quota ++ held_limits, dropped}
+  end
+
+  @doc """
+  `limits` without the CPU limit an item's `default` or `max` would give every container, which
+  D-143 sets none of, and a sentence for each dropped (#1013's review): limits made before EHOS
+  refused one, a template's among them, are applied all the same. The CPU request Kubernetes took
+  from it is kept, written as the item's `defaultRequest.cpu` when it gave none, so a quota bounding
+  `requests.cpu` still finds a default. Limits of another shape are left as they are.
+  """
+  @spec without_cpu_limit(term()) :: {term(), [String.t()]}
+  def without_cpu_limit(limits) when is_list(limits) and length(limits) <= @max_keys do
+    if Enum.all?(limits, &(is_map(&1) and &1["type"] == "Container" and small?(&1))),
+      do:
+        limits
+        |> Enum.map_reduce([], &without_cpu_limit_item/2)
+        |> then(fn {items, dropped} -> {items, Enum.reverse(dropped)} end),
+      else: {limits, []}
+  end
+
+  def without_cpu_limit(limits), do: {limits, []}
+
+  defp without_cpu_limit_item(item, dropped) do
+    request = get_in(effective(item), ["defaultRequest", "cpu"])
+
+    case for(kind <- @cpu_unlimited, is_map(item[kind]), is_map_key(item[kind], "cpu"), do: kind) do
+      [] ->
+        {item, dropped}
+
+      kinds ->
+        item =
+          kinds
+          |> Enum.reduce(item, fn kind, item ->
+            Map.update!(item, kind, &Map.delete(&1, "cpu"))
+          end)
+          |> given("defaultRequest", "cpu", request)
+
+        {item,
+         Enum.reverse(
+           for(
+             kind <- kinds,
+             do: "a container's #{kind}.cpu is not applied: EHOS sets no CPU limit"
+           )
+         ) ++ dropped}
+    end
+  end
+
+  @doc """
+  `quota` with each key `ceiling` bounds at the lower of the two, and a sentence for each key that
+  was lowered (D-143, "Above the ceiling"): the operator cannot tell a ceiling lowered under a quota
+  from a quota written too high, and applies the ceiling's value for both. A key the ceiling does
+  not bound, or a value that is not a quantity, is left for `check/2` to keep or refuse.
+
+      iex> Ehos.Cluster.Quota.clamped(%{"pods" => "30", "requests.cpu" => "1"}, %{"pods" => "20", "requests.cpu" => "2"})
+      {%{"pods" => "20", "requests.cpu" => "1"}, ["pods 30 is held to the ceiling's 20"]}
+  """
+  @spec clamped(quota(), quota()) :: {quota(), [String.t()]}
+  def clamped(quota, ceiling) when is_map(quota) and is_map(ceiling) do
+    quota
+    |> Enum.sort()
+    |> Enum.map_reduce([], fn {key, value}, held ->
+      with {:ok, most} <- amount(ceiling[key]),
+           {:ok, asked} <- amount(value),
+           true <- asked > most do
+        {{key, ceiling[key]}, ["#{key} #{value} is held to the ceiling's #{ceiling[key]}" | held]}
+      else
+        _within -> {{key, value}, held}
+      end
+    end)
+    |> then(fn {pairs, held} -> {Map.new(pairs), Enum.reverse(held)} end)
+  end
+
+  @doc """
+  `limits` held to `quota`, as `check_limits/2` holds them, by lowering what is above it, with a
+  sentence for each value lowered: what a container is given or may ask for at most the quota's
+  bound, as Kubernetes defaults it, then `min` ≤ `defaultRequest` ≤ `default` ≤ `max` again by
+  lowering the smaller kinds. What the operator
+  applies once it has clamped a quota, so its namespace takes every pod the limits give. Limits of
+  another shape are left as they are, for `check_limits/2` to refuse.
+  """
+  @spec clamped_limits(term(), quota()) :: {term(), [String.t()]}
+  def clamped_limits(limits, quota) when is_list(limits) and length(limits) <= @max_keys do
+    if Enum.all?(limits, &(is_map(&1) and &1["type"] == "Container" and small?(&1))),
+      do:
+        limits
+        |> Enum.map_reduce([], &clamped_item(&1, quota, &2))
+        |> then(fn {items, held} -> {items, Enum.reverse(held)} end),
+      else: {limits, []}
+  end
+
+  def clamped_limits(limits, _quota), do: {limits, []}
+
+  defp clamped_item(item, quota, held) do
+    Enum.reduce(@resources, {item, held}, &clamped_resource(&2, quota, &1))
+  end
+
+  # Each kind at most its bound in the quota, then at most the kind above it, from max down, on the
+  # values Kubernetes would give; a value is written only where it changed.
+  defp clamped_resource({item, held}, quota, resource) do
+    effective = effective(item)
+
+    {values, _above} =
+      @order
+      |> Enum.reverse()
+      |> Enum.flat_map_reduce(nil, fn kind, above ->
+        with value when is_binary(value) <- get_in(effective, [kind, resource]),
+             {:ok, amount} <- amount(value) do
+          bounds = [above | Enum.map(bounds_of(kind, resource), &bound_in(quota, &1))]
+          lowest = Enum.min_by([{amount, value} | Enum.reject(bounds, &is_nil/1)], &elem(&1, 0))
+          {[{kind, value, lowest}], lowest}
+        else
+          _not_given -> {[], above}
+        end
+      end)
+
+    Enum.reduce(values, {item, held}, fn {kind, value, {lowest, text}}, {item, held} ->
+      if amount(value) == {:ok, lowest},
+        do: {item, held},
+        else:
+          {given(item, kind, resource, text),
+           ["a container's #{kind}.#{resource} #{value} is held to #{text}" | held]}
+    end)
+  end
+
+  defp bounds_of(kind, resource) do
+    scope = Enum.find_value(@bounded_by, fn {bounded, scope} -> bounded == kind && scope end)
+    keys(scope, resource)
+  end
+
+  defp bound_in(quota, key) do
+    with value when is_binary(value) <- quota[key],
+         {:ok, amount} <- amount(value),
+         do: {amount, value},
+         else: (_none -> nil)
   end
 
   @doc """

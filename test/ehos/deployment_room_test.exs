@@ -20,6 +20,7 @@ defmodule Ehos.DeploymentRoomTest do
   alias Ehos.Audit.Event
   alias Ehos.Deployments
   alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Environments.Quotas
 
   @moduletag evidence: "D-143"
 
@@ -187,13 +188,11 @@ defmodule Ehos.DeploymentRoomTest do
 
   test "production's quota is the chart's, and a promotion's check is refused as a deployment is",
        c do
-    before = Application.get_env(:ehos, Ehos.Environments.Quotas)
+    before = Application.get_env(:ehos, Quotas)
 
-    Application.put_env(:ehos, Ehos.Environments.Quotas,
-      settings: %{quota: %{"requests.memory" => "768Mi"}}
-    )
+    Application.put_env(:ehos, Quotas, settings: %{quota: %{"requests.memory" => "768Mi"}})
 
-    on_exit(fn -> Application.put_env(:ehos, Ehos.Environments.Quotas, before || []) end)
+    on_exit(fn -> Application.put_env(:ehos, Quotas, before || []) end)
 
     production = environment_fixture(%{type: "production"})
     {:ok, parsed} = Manifest.parse(manifest(%{"memory" => "512Mi"}))
@@ -206,6 +205,41 @@ defmodule Ehos.DeploymentRoomTest do
     assert ("requests.memory: the applications in #{production.name} with this one, and room " <>
               "for one rollout, need 1Gi; the quota of #{production.name}, the installation's for " <>
               "every environment that is not ephemeral, holds 768Mi") in Deployments.refusals(
+             production,
+             application,
+             parsed
+           )
+  end
+
+  # D-143's Confirmation, "A lowered ceiling" (#1013): a deployment that fits the quota as set but
+  # not a ceiling the chart lowered under it is refused, and the reason names the ceiling.
+  test "a ceiling lowered under an environment's own quota narrows what its next deployment may use",
+       c do
+    before = Application.get_env(:ehos, Quotas)
+    on_exit(fn -> Application.put_env(:ehos, Quotas, before || []) end)
+
+    production =
+      %{type: "production"}
+      |> environment_fixture()
+      |> Ecto.Changeset.change(quota: %{"requests.memory" => "2Gi"})
+      |> Repo.update!()
+
+    Application.put_env(:ehos, Quotas,
+      settings: %{
+        ceiling: Map.put(Quotas.settings().quota, "requests.memory", "768Mi")
+      }
+    )
+
+    {:ok, parsed} = Manifest.parse(manifest(%{"memory" => "512Mi"}))
+
+    {:ok, version, :created} =
+      Applications.submit_manifest(c.admin, manifest(%{"memory" => "512Mi"}))
+
+    application = Repo.get!(Ehos.Applications.Application, version.application_id)
+
+    assert ("requests.memory: the applications in #{production.name} with this one, and room " <>
+              "for one rollout, need 1Gi; the quota of #{production.name}, its own, held to the " <>
+              "installation's ceiling, holds 768Mi") in Deployments.refusals(
              production,
              application,
              parsed

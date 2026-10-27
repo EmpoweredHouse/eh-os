@@ -26,6 +26,7 @@ An environment and a resource are named by their name; a binding by its `id`.
 | Removing a production environment | `ehos.environment.remove_production`, at the whole platform, which only `ehos.administrator` holds ([D-100](adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md)) |
 | Creating, extending and removing an ephemeral environment | `ehos.application.deploy` on the application it belongs to ([D-98](adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)); one of no application, which only the release command makes, is extended and removed with `ehos.environment.manage` at the whole platform, and its removal withdraws every application's deployments there ([D-133](adr/0133-an-ephemeral-environment-of-no-application-is-taken-down-whole-by-whoever-holds-ehos-environment-manage-and-expires-like-any-other.md)) |
 | Creating, changing and removing a template, and naming its resources | `ehos.environment.manage`, at the whole platform |
+| Setting, changing and clearing the quota and limits of an environment that is not ephemeral | `ehos.environment.manage`, at the whole platform ([D-143](adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md)) |
 | Binding, unbinding, classifying | `ehos.resource.manage`, at the whole platform |
 
 A refused read is recorded as `environment.read` or `resource.read`, an allowed one is not. Every
@@ -44,6 +45,7 @@ names exist, and the record keeps what they gave.
 | `POST /api/v1/environments` `{"name", "type": "ephemeral", "application", "template"?, "expires_in"?}` | 201 `{"environment": ...}`: one that belongs to `application`, made from `template` (the installation's default without one), its default bindings the template's, expiring `expires_in` seconds from now (the installation's default without one, at most its maximum) |
 | `POST /api/v1/environments/:name/extend` `{"expires_in"?}` | 200 `{"environment": ...}`: an ephemeral environment now expires `expires_in` seconds from now, or the default from now; as often as needed |
 | `DELETE /api/v1/environments/:name` `{"confirm"}` | 200 `{"environment": ...}`, removed; `confirm` must be its name |
+| `PATCH /api/v1/environments/:name` `{"quota"?, "limits"?}` | 200 `{"environment": ..., "no_longer_fit": [...]}`: an environment that is not ephemeral given its own quota and limits, either left out kept, null giving it back to the installation's; `no_longer_fit` names the applications deployed there whose next deployment no longer fits (below) |
 | `POST /api/v1/environments/:name/bindings` `{"resource", "application"?}` | 201 `{"binding": ...}`: the default for the resource's kind, or with `application` that application's own |
 | `DELETE /api/v1/environments/:name/bindings/:id` | 200 `{"binding": {"id"}}`; 404 for a binding that is not this environment's |
 | `GET /api/v1/resources` | 200 `{"resources": [{"name", "kind", "provider", "version", "serves"}]}`; `serves` is `production`, `non_production` or null |
@@ -51,7 +53,7 @@ names exist, and the record keeps what they gave.
 
 An environment is `{"name", "type", "application", "template", "expires_at", "quota", "limits",
 "seed_profile"}`:
-all but the first two are null for a production environment, and `expires_at` is when an ephemeral
+all but the first two and its own `quota` and `limits` are null for a production environment, and `expires_at` is when an ephemeral
 one is removed unless it is extended, null for one of no application made before EHOS 0.18 that nobody has extended since (D-133). `seed_profile` is the seed profile its template named when it
 was made, which its application's seed is run with (D-98), null when it named none; one made
 before EHOS 0.9 took its template's profile when EHOS was upgraded. `quota` and `limits` are the `ResourceQuota` and `LimitRange`
@@ -59,9 +61,9 @@ its namespace got when it was made: its template's over the installation's (D-98
 ephemeral environment made before D-98, which gets the installation's ephemeral ones. A key the
 chart adds to the ceiling later reaches every ephemeral namespace at the ceiling's value, and one it
 drops stays in the namespaces that have it. If the chart lowers a ceiling's value below what an
-environment was given, the operator refuses its object (`QuotaRefused`, in its status) and
-realises nothing more of it: its namespace keeps what it had, its quota and its network rules
-included, until it is removed. The installation sets how long one lives by default (24 hours), the longest it may be
+environment was given, the operator applies the ceiling's value instead, holds the limits within
+that quota, and says so in its status (`QuotaClamped`); a deployment there is counted against what
+is applied (D-143). The installation sets how long one lives by default (24 hours), the longest it may be
 given at once (7 days), and how many ephemeral environments there may be for one application (3)
 and in all (6). An application that is not there is `no_application` only to whoever holds
 `ehos.application.deploy` at the whole platform, and `forbidden` to anyone else, so asking tells
@@ -82,6 +84,28 @@ which it does not move (D-54).
 
 Registering a resource is not a call: it stays a platform operation, `mix ehos.resources.register`
 or the release command.
+
+### An environment's own quota
+
+An environment that is not ephemeral gets the installation's `environments.quota` and
+`environments.limits` until it is given its own
+([D-143](adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md)).
+Its `quota` is merged key by key over the installation's, and its `limits` replace the
+installation's for each resource they name, in the shape a template's take (below). The result
+must be within `environments.ceiling`, which whoever runs the server sets and which is by default
+the installation's quota, so out of the box an environment's own quota may only narrow it. Its
+limits give no container a CPU limit: no `cpu` under `default` or `max`. Anything else is refused as
+422 `invalid`, with the field's reason; an ephemeral environment, whose quota is its template's,
+as 422 `ephemeral`.
+
+Each change is recorded as `environment_quota.set`, with what the quota and limits were and what
+they became. A quota below what is deployed there is taken: the pods running there keep running,
+and the answer's `no_longer_fit`, which the record keeps too, names the applications whose next
+deployment there would be refused for room (`no_room`, [deployments-api.md](deployments-api.md))
+until the quota or what they ask for changes. The change is decided one at a time with the
+deployments there, under the lock they take. If the chart later lowers the ceiling below what an
+environment was given, the operator applies the ceiling's value, and the environment's status says
+so (`QuotaClamped`).
 
 ### Templates
 
@@ -140,6 +164,7 @@ default is refused as 409 `default_taken`; trying again takes the place from it.
 | 409 | `default_taken` | Another decision made a different template the default meanwhile; trying again takes the place from it |
 | 422 | `invalid` | A field: an environment's name or type, with `fields`; a missing `resource`; a class that is neither |
 | 422 | `application_required` | An ephemeral environment asked for without the application it belongs to |
+| 422 | `ephemeral` | Setting the quota of an ephemeral environment, whose quota is its template's |
 | 422 | `confirmation_required` | A removal whose `confirm` is not the environment's name |
 | 422 | `expiry_too_long`, `invalid_expiry`, `not_ephemeral` | `expires_in` past the installation's maximum, or not a whole number of seconds from 60; extending a production environment |
 | 422 | `across_the_line`, `schema_too_long`, `schema_too_long_elsewhere`, `schema_reserved` | D-57's line, or a schema's name PostgreSQL would cut or reserves ([D-63](adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md)) |

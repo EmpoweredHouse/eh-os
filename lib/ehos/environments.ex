@@ -78,6 +78,7 @@ defmodule Ehos.Environments do
           | :invalid_expiry
           | :too_many_for_application
           | :template_above_ceiling
+          | :ephemeral
           | :too_many_ephemeral
           | :confirmation_required
           | :extended
@@ -368,6 +369,62 @@ defmodule Ehos.Environments do
       end
     end)
   end
+
+  @doc """
+  Sets, changes or clears the quota and limits of an environment that is not ephemeral, as a
+  decision of `scope`, who needs `ehos.environment.manage` on the whole platform (D-143), and
+  writes them into its `EhosEnvironment`, which the operator applies.
+
+  `attrs` holds `quota`, merged key by key over the chart's `environments.quota`, and `limits`,
+  which replace the chart's `environments.limits` for each resource they name; either left out is
+  kept, and nil, `%{}` or `[]` gives it back to the chart. The result is held to
+  `environments.ceiling` (`Ehos.Environments.Quotas.check_own/2`), and refused, as an invalid
+  changeset, above it, with limits that are not a container's within it, or naming a CPU limit.
+
+  The decision is taken under the lock every deployment to the environment takes
+  (`Ehos.Deployments.lock_environment/1`), so it and a deployment are decided one after the other.
+  A quota below what is deployed there is taken, and its record names the applications whose next
+  rollout no longer fits (`Ehos.Deployments.no_longer_fit/1`); their pods are not stopped.
+
+  Refused for an ephemeral environment, whose quota is its template's (`:ephemeral`), and when the
+  API server refuses the object or cannot be reached, which changes nothing.
+  """
+  @spec set_quota(Scope.t() | nil, Environment.t(), map()) ::
+          {:ok, %{environment: Environment.t(), no_longer_fit: [String.t()]}}
+          | {:error, refusal()}
+  def set_quota(scope, %Environment{} = environment, attrs) do
+    attrs = Map.new(attrs, fn {key, value} -> {to_string(key), value} end)
+
+    entry = [
+      capability: @manage,
+      # What was given, as the record keeps it (D-46).
+      details: Map.merge(details(environment), given(Map.take(attrs, ["quota", "limits"])))
+    ]
+
+    Audit.decide(scope, "environment_quota.set", entry, fn ->
+      with :ok <- permitted(scope),
+           :ok <- Ehos.Deployments.lock_environment(environment),
+           %Environment{} = locked <- lock_current(environment.id, :update),
+           :ok <- not_its_templates(locked),
+           {:ok, updated} <- locked |> Environment.quota_changeset(attrs) |> Repo.update(),
+           :ok <- written(updated) do
+        no_longer_fit = Ehos.Deployments.no_longer_fit(updated)
+
+        {:ok, %{environment: updated, no_longer_fit: no_longer_fit},
+         details: %{
+           "was" => %{"quota" => locked.quota, "limits" => locked.limits},
+           "became" => %{"quota" => updated.quota, "limits" => updated.limits},
+           "no_longer_fit" => no_longer_fit
+         }}
+      else
+        nil -> {:error, :not_found}
+        refused -> refused
+      end
+    end)
+  end
+
+  defp not_its_templates(%Environment{type: :ephemeral}), do: {:error, :ephemeral}
+  defp not_its_templates(%Environment{}), do: :ok
 
   defp owner(%Environment{application_id: nil}), do: {:error, :not_ephemeral}
 
