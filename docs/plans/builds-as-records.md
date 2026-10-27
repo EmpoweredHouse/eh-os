@@ -18,17 +18,22 @@ proposed in [#1008](https://github.com/EmpoweredHouse/eh-os/pull/1008) and accep
 | 0 · The decision | ☑ | D-146 in [#1008](https://github.com/EmpoweredHouse/eh-os/pull/1008), accepted in [#1011](https://github.com/EmpoweredHouse/eh-os/pull/1011) |
 | 1 · What a promotion changes, from the commits EHOS holds today | ☑ | [#1012](https://github.com/EmpoweredHouse/eh-os/issues/1012); [#1017](https://github.com/EmpoweredHouse/eh-os/pull/1017); follow-up [#1015](https://github.com/EmpoweredHouse/eh-os/issues/1015) |
 | 2 · The bundle, and one command that writes it | ☑ | [#1014](https://github.com/EmpoweredHouse/eh-os/issues/1014); [#1020](https://github.com/EmpoweredHouse/eh-os/pull/1020), [eh-os-contract#459](https://github.com/EmpoweredHouse/eh-os-contract/pull/459); follow-up [#1019](https://github.com/EmpoweredHouse/eh-os/issues/1019) |
-| 3 · A build, registered | ◐ | [#1032](https://github.com/EmpoweredHouse/eh-os/issues/1032) |
+| 3 · A build, registered | ☑ | [#1032](https://github.com/EmpoweredHouse/eh-os/issues/1032); [#1034](https://github.com/EmpoweredHouse/eh-os/pull/1034), [#1035](https://github.com/EmpoweredHouse/eh-os/pull/1035); follow-up [#1033](https://github.com/EmpoweredHouse/eh-os/issues/1033) |
 | 4 · A deployment names a build | ☐ | |
 | 5 · Builds in the console | ☐ | |
 | 6 · `ehosctl` | ☐ | |
 | 7 · The template registers and deploys builds | ☐ | |
 | 8 · On a server: merged, built, tried and promoted | ☐ | |
 
-**Current:** step 3, in [#1032](https://github.com/EmpoweredHouse/eh-os/issues/1032); steps 1 and 2 are done, merged on 26 October 2026.
+**Current:** steps 1 to 3 are done, the last merged on 27 October 2026. Cluster failed on
+[#1035](https://github.com/EmpoweredHouse/eh-os/pull/1035) for a test
+[#1022](https://github.com/EmpoweredHouse/eh-os/pull/1022) broke, which
+[#1036](https://github.com/EmpoweredHouse/eh-os/pull/1036) fixes; it is merged, and Cluster passes on
+`main`, before step 4 starts.
 
-**Next:** step 3, a build registered, which takes the bundle's form from step 2 (`Ehos.Bundle`,
-`priv/schemas/ehos.bundle/v1.json`) and serves the schema at `/schemas/ehos.bundle/v1.json`.
+**Next:** step 4, a deployment names a build. A deployment naming a build takes the build before
+`Ehos.Landscape` keeps its documents, so an expiry cannot deadlock with it (on #1032), and the
+expirer then keeps every build a deployment names.
 
 ## Context
 
