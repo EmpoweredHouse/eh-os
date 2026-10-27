@@ -260,6 +260,40 @@ defmodule Ehos.Landscape do
     link("build_graph_documents", :build_id, build_id, Enum.map(documents, &kept[&1.digest]))
   end
 
+  @doc """
+  Keeps with `deployment`, made from the build `build_id` (D-146), the documents that build
+  brought, inside the transaction that records it: each is the application's already, and the
+  deployment names each, a domain's apart from its contracts' and process modules', as `keep/2`
+  names them. The build was taken first (`Ehos.Builds.take/1`), so its documents stay while it
+  does; the documents' lock is shared all the same, as whatever else keeps them shares it.
+  """
+  @spec keep_built(Deployment.t(), Ecto.UUID.t()) :: :ok
+  def keep_built(%Deployment{id: id, application_id: application_id}, build_id) do
+    :ok = documents_lock(application_id, :shared)
+
+    for {table, kind} <- [
+          {@domains, dynamic([_l, g], g.kind == "domain")},
+          {@parts, dynamic([_l, g], g.kind != "domain")}
+        ] do
+      {_count, _} =
+        Repo.insert_all(
+          table,
+          from(l in "build_graph_documents",
+            join: g in GraphDocument,
+            on: g.id == l.graph_document_id,
+            where: l.build_id == type(^build_id, :binary_id),
+            where: ^kind,
+            select: %{
+              deployment_id: type(^id, :binary_id),
+              graph_document_id: l.graph_document_id
+            }
+          )
+        )
+    end
+
+    :ok
+  end
+
   # Each document the application does not have yet, inserted; the id of each, by digest.
   defp stored(application_id, documents) do
     # D-146: shared with whatever else keeps the application's documents, and exclusive to a

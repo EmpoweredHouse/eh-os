@@ -57,7 +57,7 @@ words, starting with "None:".
 | GET | /api/v1/applications/:name/versions/:digest/review | `ehosctl apps review`; `ehosctl apps activate`, for the version it replaces |
 | POST | /api/v1/applications/manifests | `ehosctl apps register` |
 | GET | /api/v1/audit | `ehosctl audit` |
-| POST | /api/v1/deployments | `ehosctl deploy`; with the application's graph documents, its domains', contracts' and process modules' (D-134), EmpoweredHouse/ehos-tools#361 |
+| POST | /api/v1/deployments | `ehosctl deploy`; with the application's graph documents, its domains', contracts' and process modules' (D-134), EmpoweredHouse/ehos-tools#361; `ehosctl deploy --build` names a build (D-146), EmpoweredHouse/ehos-tools#498 |
 | POST | /api/v1/deployments/preview | `ehosctl deploy --preview` |
 | POST | /api/v1/ehos-yaml/check | `ehosctl verify` |
 | GET | /api/v1/environments | `ehosctl env list` |

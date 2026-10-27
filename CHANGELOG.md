@@ -29,6 +29,14 @@ GitHub (`docs/releases.md`).
 - A build no deployment names is removed 30 days after it was registered, or as its ref's 51st
   unused build, oldest first, with the graph documents nothing else keeps, by the governance plane
   itself every ten minutes and recorded as `build.expire` (D-146, #1032).
+- A deployment can name a build in place of its files:
+  `POST /api/v1/deployments?environment=E&application=A&build=…`, with a build's id, a commit, or
+  `latest` and a `ref` in full (`refs/heads/main`). A commit and `latest` resolve among the builds
+  GitHub's token named, to the highest run and then attempt, within `repository` when builds of
+  more than one match. The
+  deployment is decided as one from the same files, is named as its build is, and keeps it, as its
+  promotion to production does; a deployment's answer and an application's history give its
+  `build`. A build a deployment names is kept for good (D-146, #1037).
 
 ### Changed
 

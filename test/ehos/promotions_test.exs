@@ -373,6 +373,44 @@ defmodule Ehos.PromotionsTest do
       assert deployment.graph_skipped_versions == [2]
     end
 
+    # D-146 (#1037): a candidate made from a build carries it to production, with its name.
+    @tag evidence: "D-146"
+    test "carries the candidate's build to production", c do
+      build =
+        Repo.insert!(%Ehos.Builds.Build{
+          application_id: c.application.id,
+          image: @later,
+          image_digest: "sha256:" <> String.duplicate("b", 64),
+          manifest: File.read!(@v2),
+          manifest_digest: "sha256:" <> String.duplicate("d", 64),
+          bundle_digest: String.duplicate("e", 64),
+          repository_id: 7,
+          repository: "EmpoweredHouse/ledger",
+          ref: "refs/heads/main",
+          commit: String.duplicate("f", 40),
+          event: "push",
+          run_id: 81,
+          run_attempt: 1,
+          registered_by_id: c.developer.person.id,
+          registered_at: DateTime.utc_now()
+        })
+
+      environment = ephemeral(c, "build-#{System.unique_integer([:positive])}")
+
+      {:ok, deployment} =
+        Deployments.deploy_build(c.developer, environment, "ledger", {:id, build.id})
+
+      assert_received {:written, _spec}
+      built = activated(deployment)
+
+      {:ok, promotion} = request(c, nil, built)
+      assert {:ok, %Promotion{deployment: production}} = Promotions.approve(c.owner, promotion.id)
+
+      assert production.build_id == build.id
+      assert production.source == built.source
+      assert %{"kind" => "github_run", "run_id" => 81} = production.source
+    end
+
     test "is refused to the requester and the candidate's deployer, with four eyes", c do
       bind_role(c.developer.person, "ehos.process_owner", {:application, c.application.id})
 

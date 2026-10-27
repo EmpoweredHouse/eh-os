@@ -62,6 +62,10 @@ defmodule Ehos.DeploymentIdentities.DeploymentIdentity do
     timestamps(type: :utc_datetime, updated_at: false)
   end
 
+  @doc "Whether `name` is a repository's name as GitHub writes one, `owner/name`."
+  @spec repository_name?(term()) :: boolean()
+  def repository_name?(name), do: is_binary(name) and name =~ @repository
+
   @doc """
   A changeset that makes a trust from what its setter gave: `repository`, `repository_owner_id`,
   `repository_id`, `refs`, `environments`, `ref_protected` and `workflow`. Its id, application and

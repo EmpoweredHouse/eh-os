@@ -27,6 +27,11 @@ defmodule Ehos.Builds do
   the audit record.
 
   `list/3` gives an application's builds, newest first, to someone who may read its promotions.
+
+  A deployment names a build (`Ehos.Deployments.deploy_build/5`): `deployable/2` finds it, by its
+  id, a commit or the newest of a ref, and `take/1` holds it against an expiry while the
+  deployment is decided. A build a deployment names is kept for good; one none names is removed
+  by `expire_due/2` after `max_age_days/0`, or past its ref's newest `max_unused_per_ref/0`.
   """
 
   import Ecto.Query
@@ -425,6 +430,140 @@ defmodule Ehos.Builds do
     end
   end
 
+  @typedoc """
+  How a deployment names a build (D-146): by its id; by a commit; or the newest of a ref. A commit
+  and a ref are GitHub's token's, each within the repository named, or nil for any.
+  """
+  @type selector ::
+          {:id, String.t()}
+          | {:commit, String.t(), String.t() | nil}
+          | {:latest, String.t(), String.t() | nil}
+
+  @doc """
+  The build of `application` that `selector` names, with its manifest, for a deployment (D-146).
+
+  An id is looked up within the application alone. A commit or `latest` resolves only among the
+  builds whose commit or ref GitHub's token named, never one a person registered or whose stated
+  ref matches, to the highest run and then attempt, so an old run run again does not pass a newer
+  one. A repository named by its name is the one that last registered a build under it; when the
+  builds come from more than one repository and none is named, it is `:repository_required`.
+  Otherwise `:build_not_found`.
+  """
+  @spec deployable(Application.t(), selector()) ::
+          {:ok, Build.t()} | {:error, :build_not_found | :repository_required}
+  def deployable(%Application{id: application_id}, {:id, id}) do
+    case Ecto.UUID.cast(id) do
+      {:ok, id} ->
+        one(from b in Build, where: b.application_id == ^application_id and b.id == ^id)
+
+      :error ->
+        {:error, :build_not_found}
+    end
+  end
+
+  def deployable(%Application{} = application, {:commit, commit, repository}),
+    do: newest(application, dynamic([b], b.commit == ^commit), repository)
+
+  def deployable(%Application{} = application, {:latest, ref, repository}),
+    do: newest(application, dynamic([b], b.ref == ^ref), repository)
+
+  defp newest(application, matching, repository) do
+    query =
+      from b in Build,
+        where: b.application_id == ^application.id and not is_nil(b.run_id),
+        where: ^matching
+
+    newest = from b in query, order_by: [desc: b.run_id, desc: b.run_attempt], limit: 1
+
+    case repository do
+      # The repository named, by its name as GitHub's, whose case it ignores: of the repositories
+      # that registered builds under it, the one that did last, so one deleted and recreated under
+      # its old name is never taken for the new one.
+      repository when is_binary(repository) ->
+        one(from b in newest, where: b.repository_id == subquery(named(application, repository)))
+
+      nil ->
+        case Repo.all(from b in query, distinct: true, select: b.repository_id, limit: 2) do
+          [] -> {:error, :build_not_found}
+          [_one] -> one(newest)
+          [_one, _other] -> {:error, :repository_required}
+        end
+    end
+  end
+
+  defp named(application, repository) do
+    from b in Build,
+      where: b.application_id == ^application.id and not is_nil(b.run_id),
+      where: fragment("lower(?)", b.repository) == ^String.downcase(repository),
+      order_by: [desc: b.registered_at, desc: b.id],
+      limit: 1,
+      select: b.repository_id
+  end
+
+  defp one(query) do
+    case Repo.one(from b in query, select_merge: %{manifest: b.manifest}) do
+      %Build{} = build -> {:ok, Repo.preload(build, :registered_by_person)}
+      nil -> {:error, :build_not_found}
+    end
+  end
+
+  @doc """
+  Takes the build `id` for the deployment being decided in this transaction, before anything keeps
+  the application's documents, and asks whether it is still there (D-146): `:ok`, or
+  `:build_not_found` for one an expiry removed meanwhile.
+
+  The runtime role may lock no build's row, so this is the advisory lock an expiry takes, held
+  until the transaction ends, and shared: deployments of one build, to several environments at
+  once, do not wait for each other, and an expiry, which takes it alone, leaves a build any of
+  them holds. Here it is waited for: an expiry holds it a few seconds at most, and asks again under
+  it whether a deployment names the build. Taken before the documents' lock, in
+  the order an expiry takes the two, so neither waits for the other in a circle.
+  """
+  @spec take(Ecto.UUID.t()) :: :ok | {:error, :build_not_found}
+  def take(id) do
+    _ =
+      Repo.query!("SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))", [
+        "build:" <> id
+      ])
+
+    if Repo.exists?(from b in Build, where: b.id == ^id),
+      do: :ok,
+      else: {:error, :build_not_found}
+  end
+
+  @doc """
+  The name a deployment made from `build` keeps (D-129, D-146): what GitHub's token named of its
+  run, or the commit and ref the person who registered it stated, as theirs; nil when they stated
+  neither. Its `registered_by_person` is loaded.
+  """
+  @spec source(Build.t()) :: Source.t() | nil
+  def source(%Build{run_id: nil, stated: stated} = build) do
+    case Map.take(stated || %{}, ["commit", "ref"]) do
+      named when map_size(named) == 0 ->
+        nil
+
+      named ->
+        %{
+          "kind" => "stated",
+          "commit" => named["commit"],
+          "ref" => named["ref"],
+          "stated_by" => build.registered_by_person && build.registered_by_person.email
+        }
+    end
+  end
+
+  def source(%Build{} = build) do
+    %{
+      "kind" => "github_run",
+      "repository" => build.repository,
+      "ref" => build.ref,
+      "commit" => build.commit,
+      "event" => build.event,
+      "run_id" => build.run_id,
+      "run_attempt" => build.run_attempt
+    }
+  end
+
   @doc """
   The builds no deployment names that are due to go, at `now` (D-146): each registered more than
   `max_age_days/0` days before, or past the newest `max_unused_per_ref/0` unused builds of its
@@ -433,8 +572,8 @@ defmodule Ehos.Builds do
   oldest first, each removed by `expire/2` (or `expire:`), for at most `budget_ms` milliseconds,
   or until none is due. Returns each one's result, by id.
 
-  No deployment names a build until a deployment can be made from one (step 4 of builds as
-  records), so every build is unused until then.
+  A build a deployment names is kept for good, and is neither listed here nor counted among its
+  ref's unused builds.
   """
   @spec expire_due(DateTime.t(), keyword()) :: [{Ecto.UUID.t(), term()}]
   def expire_due(now \\ DateTime.utc_now(), opts \\ []) do
@@ -474,6 +613,7 @@ defmodule Ehos.Builds do
       Repo.all(
         from b in Build,
           where: b.registered_at < ^cutoff(now),
+          where: ^unnamed(),
           order_by: [asc: b.registered_at, asc: b.id],
           limit: ^limit,
           select: {b.registered_at, b.id}
@@ -492,6 +632,7 @@ defmodule Ehos.Builds do
     crowded =
       from b in Build,
         where: not is_nil(b.ref),
+        where: ^unnamed(),
         group_by: [b.application_id, b.repository_id, b.ref],
         having: count() > ^@max_unused_per_ref,
         select: %{application_id: b.application_id, repository_id: b.repository_id, ref: b.ref}
@@ -501,6 +642,7 @@ defmodule Ehos.Builds do
       on:
         c.application_id == b.application_id and c.repository_id == b.repository_id and
           c.ref == b.ref,
+      where: ^unnamed(),
       windows: [
         newest: [
           partition_by: [b.application_id, b.repository_id, b.ref],
@@ -517,6 +659,7 @@ defmodule Ehos.Builds do
     crowded =
       from b in Build,
         where: is_nil(b.ref),
+        where: ^unnamed(),
         group_by: [b.application_id, b.registered_by_id],
         having: count() > ^@max_unused_per_ref,
         select: %{application_id: b.application_id, registered_by_id: b.registered_by_id}
@@ -526,6 +669,7 @@ defmodule Ehos.Builds do
       on:
         c.application_id == b.application_id and c.registered_by_id == b.registered_by_id and
           is_nil(b.ref),
+      where: ^unnamed(),
       windows: [
         newest: [
           partition_by: [b.application_id, b.registered_by_id],
@@ -552,8 +696,8 @@ defmodule Ehos.Builds do
   else keeps, as the governance plane's own decision, recorded as `build.expire`. A node takes a
   build only while no other node is removing it, and asks again whether it is still due: a build
   another node removes, or whose application's documents are being kept for more than five
-  seconds, is `:taken`; one removed already `:not_found`; one no longer due `:not_due`; none of
-  them recorded, since nothing was decided.
+  seconds, is `:taken`; one removed already `:not_found`; one no longer due, a deployment naming
+  it meanwhile included, `:not_due`; none of them recorded, since nothing was decided.
   """
   @spec expire(Ecto.UUID.t(), DateTime.t()) ::
           {:ok, non_neg_integer()} | {:error, :taken | :not_found | :not_due}
@@ -611,18 +755,29 @@ defmodule Ehos.Builds do
     {:ok, removed}
   end
 
-  # Asked again inside the decision: still past its age, or still past its ref's newest.
+  # Asked again inside the decision: named by no deployment, and still past its age or still past
+  # its ref's newest unused builds.
   defp due?(build, now) do
-    DateTime.compare(build.registered_at, cutoff(now)) == :lt or
-      Repo.aggregate(newer(build), :count) >= @max_unused_per_ref
+    Repo.exists?(from b in Build, where: b.id == ^build.id, where: ^unnamed()) and
+      (DateTime.compare(build.registered_at, cutoff(now)) == :lt or
+         Repo.aggregate(newer(build), :count) >= @max_unused_per_ref)
   end
+
+  # D-146: a build a deployment names is kept for good, and is not one of its ref's unused builds.
+  defp unnamed,
+    do:
+      dynamic(
+        [b],
+        fragment("NOT EXISTS (SELECT 1 FROM deployments AS d WHERE d.build_id = ?)", b.id)
+      )
 
   defp newer(%Build{ref: nil} = build) do
     from b in Build,
       where:
         b.application_id == ^build.application_id and is_nil(b.ref) and
           b.registered_by_id == ^build.registered_by_id,
-      where: ^newer_than(build)
+      where: ^newer_than(build),
+      where: ^unnamed()
   end
 
   defp newer(build) do
@@ -630,7 +785,8 @@ defmodule Ehos.Builds do
       where:
         b.application_id == ^build.application_id and b.ref == ^build.ref and
           b.repository_id == ^build.repository_id,
-      where: ^newer_than(build)
+      where: ^newer_than(build),
+      where: ^unnamed()
   end
 
   defp newer_than(build) do

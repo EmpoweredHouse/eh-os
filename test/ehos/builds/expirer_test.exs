@@ -12,6 +12,7 @@ defmodule Ehos.Builds.ExpirerTest do
   alias Ehos.Audit.Event
   alias Ehos.Builds
   alias Ehos.Builds.{Build, Expirer}
+  alias Ehos.Deployments.Deployment
   alias Ehos.Landscape.GraphDocument
 
   @moduletag evidence: "D-146"
@@ -23,7 +24,7 @@ defmodule Ehos.Builds.ExpirerTest do
     bind_role(person, "ehos.administrator")
     name = "builds#{System.unique_integer([:positive])}"
     version = submit_manifest!(person, rename_manifest(manifest_fixture(), name))
-    %{application_id: version.application_id, person: person, name: name}
+    %{application_id: version.application_id, version: version, person: person, name: name}
   end
 
   defp build!(c, ref, registered_at, opts \\ []) do
@@ -82,6 +83,27 @@ defmodule Ehos.Builds.ExpirerTest do
       Repo.insert_all("build_graph_documents", [
         %{build_id: Ecto.UUID.dump!(build.id), graph_document_id: Ecto.UUID.dump!(document.id)}
       ])
+
+  # A deployment of the application that names `build`, as one made from it keeps it (#1037).
+  defp named!(c, build) do
+    environment = environment_fixture()
+
+    Repo.insert!(%Deployment{
+      application_id: c.application_id,
+      environment_id: environment.id,
+      manifest_version_id: c.version.id,
+      image: build.image,
+      image_digest: build.image_digest,
+      manifest_digest: c.version.digest,
+      authority_digest: c.version.authority_digest,
+      names: [c.name],
+      object: "#{c.name}-#{environment.name}",
+      state: :active,
+      spec: %{},
+      build_id: build.id,
+      deployed_by_id: c.person.id
+    })
+  end
 
   defp ago(days), do: DateTime.add(@now, -days, :day)
   defp kept?(build), do: Repo.get(Build, build.id) != nil
@@ -149,6 +171,31 @@ defmodule Ehos.Builds.ExpirerTest do
              from n in "graph_document_names",
                where: n.graph_document_id == type(^alone.id, :binary_id)
            )
+  end
+
+  # D-146 (#1037): a build a deployment names is kept for good, whatever became of the deployment.
+  test "keeps a build a deployment names, however old", c do
+    named = build!(c, "refs/heads/main", ago(90))
+    named!(c, named)
+
+    assert Builds.expire_due(@now) == []
+    assert Builds.expire(named.id, @now) == {:error, :not_due}
+    assert kept?(named)
+  end
+
+  test "counts no build a deployment names among its ref's unused ones", c do
+    named = build!(c, "refs/pull/7/merge", ago(10))
+    named!(c, named)
+    unused = for n <- 1..50, do: build!(c, "refs/pull/7/merge", DateTime.add(ago(9), n, :second))
+
+    assert Builds.expire_due(@now) == []
+    assert Builds.expire(hd(unused).id, @now) == {:error, :not_due}
+
+    # A 51st unused one: the oldest unused goes, and the named one stays.
+    _newest = build!(c, "refs/pull/7/merge", ago(1))
+    assert [{id, {:ok, _}}] = Builds.expire_due(@now)
+    assert id == hd(unused).id
+    assert kept?(named)
   end
 
   test "is asked again under the build's lock, and a build not due stays", c do
