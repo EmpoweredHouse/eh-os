@@ -1,7 +1,7 @@
 defmodule Ehos.SignIn.Prune do
   @moduledoc """
-  Deletes a sign-in table's expired rows in batches (#162), for the stores `Ehos.SignIn.Pruner`
-  prunes.
+  Deletes a table's expired rows in batches (#162), for the stores `Ehos.SignIn.Pruner` prunes:
+  sign-in's, and the keys of mail calls (D-147).
 
   Each statement deletes at most one batch, the oldest rows picked once by a `SELECT … ORDER BY …
   LIMIT … FOR UPDATE SKIP LOCKED` whose rows the `DELETE` finds by `ctid`, and the batches are
@@ -32,7 +32,7 @@ defmodule Ehos.SignIn.Prune do
   latest `column` the one before deleted, so the rows the condition keeps below it are read once a
   pass, not once a batch.
   """
-  @spec delete_before(module(), atom(), integer(), keyword()) :: non_neg_integer()
+  @spec delete_before(module(), atom(), integer() | DateTime.t(), keyword()) :: non_neg_integer()
   def delete_before(schema, column, cutoff, opts \\ []) do
     # A batch of none would come back short never.
     batch = Keyword.get(opts, :batch, @batch)
@@ -56,10 +56,10 @@ defmodule Ehos.SignIn.Prune do
   @spec batch_query(
           module(),
           atom(),
-          integer(),
+          integer() | DateTime.t(),
           pos_integer(),
           Ecto.Query.dynamic_expr() | nil,
-          integer() | nil
+          integer() | DateTime.t() | nil
         ) :: Ecto.Query.t()
   def batch_query(schema, column, cutoff, batch, where \\ nil, since \\ nil) do
     expired =
@@ -85,13 +85,17 @@ defmodule Ehos.SignIn.Prune do
   defp since(query, _column, nil), do: query
   defp since(query, column, since), do: from(r in query, where: field(r, ^column) >= ^since)
 
+  # Times compare by their own order, not as terms.
+  defp latest([%DateTime{} | _] = times), do: Enum.max(times, DateTime)
+  defp latest(values), do: Enum.max(values)
+
   defp delete_batches(query, batch, since, deleted) do
     case Repo.delete_all(query.(since)) do
       {rows, _returned} when is_integer(rows) and rows < batch ->
         deleted + rows
 
       {rows, returned} when is_integer(rows) ->
-        delete_batches(query, batch, Enum.max(returned), deleted + rows)
+        delete_batches(query, batch, latest(returned), deleted + rows)
     end
   end
 end

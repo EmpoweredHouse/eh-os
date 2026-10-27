@@ -209,7 +209,7 @@ concepts:
     area: authority
     title: Mail an application sends
     badge: built
-    records: [D-140, D-141]
+    records: [D-140, D-141, D-147]
     pulls: [971, 975, 977]
   enforcement-points:
     area: authority

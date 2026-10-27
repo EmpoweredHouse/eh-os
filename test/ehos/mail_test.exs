@@ -19,6 +19,7 @@ defmodule Ehos.MailTest do
   alias Ehos.Deployments.ClusterMock
   alias Ehos.Mail
   alias Ehos.Mail.Agreements
+  alias Ehos.Mail.{IdempotencyKey, IdempotencyKeys}
   alias Ehos.Workloads
 
   @moduletag evidence: "D-140"
@@ -644,5 +645,189 @@ defmodule Ehos.MailTest do
     on_exit(fn -> Elixir.Application.put_env(:ehos, :mail, mail) end)
 
     assert {:error, :mail_disabled, _} = Mail.send_mail(c.scope, message(to))
+  end
+
+  describe "an Idempotency-Key (D-147)" do
+    @describetag evidence: "D-147"
+
+    setup c do
+      agree(c, :internal)
+      %{to: [%{"person" => c.reader.id}, %{"person" => c.administrator.id}]}
+    end
+
+    defp key_row(c, key),
+      do: Repo.get_by(IdempotencyKey, workload_id: c.workload.id, key: key)
+
+    defp began(c, key, seconds_ago, results \\ :kept) do
+      set = [began_at: DateTime.add(DateTime.utc_now(), -seconds_ago)]
+      set = if results == :kept, do: set, else: Keyword.put(set, :results, results)
+
+      {1, _} =
+        Repo.update_all(
+          from(k in IdempotencyKey, where: k.workload_id == ^c.workload.id and k.key == ^key),
+          set: set
+        )
+    end
+
+    defp flush_emails do
+      receive do
+        {:email, _email} -> flush_emails()
+      after
+        0 -> :ok
+      end
+    end
+
+    defp sent_today(c), do: Ehos.RateLimit.get("mail_messages:#{c.workload.id}", 86_400_000)
+
+    test "a repeat sends nothing, answers what the first sent, and counts once", c do
+      assert {:ok, first} = Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-1")
+      assert_email_sent(to: [{"", c.reader.email}])
+      assert_email_sent(to: [{"", c.administrator.email}])
+
+      # The same JSON in another order is the same message.
+      repeat = c.to |> message() |> Enum.reverse() |> Map.new()
+      assert {:ok, ^first} = Mail.send_mail(c.scope, repeat, idempotency_key: "k-1")
+      assert {:ok, ^first} = Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-1")
+
+      assert_no_email_sent()
+      assert sent_today(c) == 2
+      assert [_] = events(:allowed)
+
+      # The row keeps no recipient, subject or body.
+      %IdempotencyKey{results: kept} = key_row(c, "k-1")
+      refute inspect(kept) =~ c.reader.id
+      refute inspect(kept) =~ "A document waits"
+    end
+
+    test "another key, or none, sends again", c do
+      assert {:ok, _} = Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-1")
+      assert {:ok, _} = Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-2")
+      assert {:ok, _} = Mail.send_mail(c.scope, message(c.to))
+      assert sent_today(c) == 6
+    end
+
+    test "is the workload's own: another workload's same key is another", c do
+      other = Workloads.ensure!(c.ledger.id, environment_fixture().id)
+      digest = :crypto.hash(:sha256, "a body")
+
+      assert {:claimed, _} = IdempotencyKeys.claim(c.workload.id, "k-1", digest)
+      assert {:claimed, _} = IdempotencyKeys.claim(other.id, "k-1", digest)
+      assert :in_progress = IdempotencyKeys.claim(other.id, "k-1", digest)
+    end
+
+    test "with another body is refused, and recorded, sending nothing", c do
+      assert {:ok, _} = Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-1")
+      flush_emails()
+
+      assert {:error, :idempotency_key_reused, [_]} =
+               Mail.send_mail(c.scope, message(c.to, %{"text" => "Another."}),
+                 idempotency_key: "k-1"
+               )
+
+      assert_no_email_sent()
+      assert [%{reason: "idempotency_key_reused"}] = events(:refused)
+    end
+
+    test "while the first sends is in progress, and abandoned past 5 minutes", c do
+      assert {:ok, _} = Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-1")
+      flush_emails()
+
+      began(c, "k-1", 60, nil)
+
+      assert {:error, :idempotency_key_in_progress, _} =
+               Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-1")
+
+      began(c, "k-1", 5 * 60)
+
+      assert {:error, :idempotency_key_abandoned, _} =
+               Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-1")
+
+      # Another body is refused for that, whatever the first call's state.
+      assert {:error, :idempotency_key_reused, _} =
+               Mail.send_mail(c.scope, message(c.to, %{"text" => "Another."}),
+                 idempotency_key: "k-1"
+               )
+
+      assert_no_email_sent()
+    end
+
+    test "past 24 hours is a new key, and the pruner deletes it", c do
+      assert {:ok, first} = Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-1")
+      flush_emails()
+      began(c, "k-1", 24 * 60 * 60 + 1)
+
+      assert {:ok, again} = Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-1")
+      refute again == first
+      assert_email_sent(to: [{"", c.reader.email}])
+
+      assert {:ok, _} = Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-2")
+      began(c, "k-2", 24 * 60 * 60 + 1)
+      :ok = IdempotencyKeys.prune()
+      assert key_row(c, "k-1")
+      refute key_row(c, "k-2")
+    end
+
+    test "is not taken by a refused call, and given back by one past the day's limit", c do
+      {:ok, _} = Agreements.withdraw(c.admin, c.ledger.id, c.target.id)
+
+      assert {:error, :not_agreed, _} =
+               Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-1")
+
+      refute key_row(c, "k-1")
+
+      agree(c, :internal)
+      limits = Elixir.Application.get_env(:ehos, :rate_limits, %{})
+
+      Elixir.Application.put_env(
+        :ehos,
+        :rate_limits,
+        Map.put(Map.new(limits), :mail_messages, %{limit: 1})
+      )
+
+      on_exit(fn -> Elixir.Application.put_env(:ehos, :rate_limits, limits) end)
+
+      assert {:error, :too_many_messages, _} =
+               Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-1")
+
+      refute key_row(c, "k-1")
+
+      assert {:ok, [%{sent: true}]} =
+               Mail.send_mail(c.scope, message(tl(c.to)), idempotency_key: "k-1")
+    end
+
+    test "calls at once with one key send each recipient one message", c do
+      results =
+        1..8
+        |> Task.async_stream(
+          fn _ -> Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-1") end,
+          timeout: :infinity
+        )
+        |> Enum.map(fn {:ok, result} -> result end)
+
+      assert [{:ok, first} | _] = sent = Enum.filter(results, &match?({:ok, _}, &1))
+      assert Enum.all?(sent, &(&1 == {:ok, first}))
+
+      assert Enum.all?(
+               results -- sent,
+               &match?({:error, :idempotency_key_in_progress, _}, &1)
+             )
+
+      assert_email_sent(to: [{"", c.reader.email}])
+      assert_email_sent(to: [{"", c.administrator.email}])
+      assert_no_email_sent()
+      assert sent_today(c) == 2
+    end
+
+    test "is refused when it is not 1 to 255 visible ASCII characters, or given twice", c do
+      for key <- ["", "a b", "ą", String.duplicate("k", 256), ["k-1", "k-2"]] do
+        assert {:error, :invalid, ["Idempotency-Key: " <> _]} =
+                 Mail.send_mail(c.scope, message(c.to), idempotency_key: key)
+      end
+
+      assert {:ok, _} =
+               Mail.send_mail(c.scope, message(c.to),
+                 idempotency_key: "\"" <> String.duplicate("k", 253) <> "\""
+               )
+    end
   end
 end

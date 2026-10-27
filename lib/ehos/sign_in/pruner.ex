@@ -3,8 +3,8 @@ defmodule Ehos.SignIn.Pruner do
   Forgets what sign-in no longer needs, on a schedule (#129, #138, #162): ended sessions
   (`Ehos.SignIn.prune_ended_sessions/0`), expired authorization codes
   (`Ehos.SignIn.CodeStore.prune/0`), expired refresh tokens (`Ehos.SignIn.RefreshStore.prune/0`)
-  and used client assertions that expired (`Ehos.SignIn.Token.prune_client_assertions/0`), a
-  minute or less after the node starts and then `interval` milliseconds after each pass. Each
+  and used client assertions that expired (`Ehos.SignIn.Token.prune_client_assertions/0`), and
+  the keys of mail calls past their day (`Ehos.Mail.IdempotencyKeys.prune/0`, D-147), a minute or less after the node starts and then `interval` milliseconds after each pass. Each
   table then holds what it must keep and about one interval more, whether or not anyone signs in.
   The first pass comes soon, at a random moment, so nodes that restart more often than the
   interval still prune, and not all at once.
@@ -19,13 +19,14 @@ defmodule Ehos.SignIn.Pruner do
   Configured with `config :ehos, Ehos.SignIn.Pruner`: `enabled` (the governance plane starts it
   when true), `interval` and `first_within`. Nothing else prunes these tables, the used client
   assertions included, which no token request deletes any more: while no node's pruner runs, all
-  four grow.
+  five grow.
   """
 
   use GenServer
 
   require Logger
 
+  alias Ehos.Mail.IdempotencyKeys
   alias Ehos.SignIn
   alias Ehos.SignIn.{CodeStore, RefreshStore, Token}
 
@@ -82,7 +83,8 @@ defmodule Ehos.SignIn.Pruner do
       {"ended sign-in sessions", &SignIn.prune_ended_sessions/0},
       {"sign-in codes", &CodeStore.prune/0},
       {"refresh tokens", &RefreshStore.prune/0},
-      {"client assertions", &Token.prune_client_assertions/0}
+      {"client assertions", &Token.prune_client_assertions/0},
+      {"mail idempotency keys", &IdempotencyKeys.prune/0}
     ]
 
   defp schedule(opts) do

@@ -121,7 +121,7 @@ application's developer knows it.
 
 ### Confirmation
 
-Tests in `test/ehos/mail_test.exs` and `test/ehos_web/controllers/mail_controller_test.exs`, written
+Tests in `test/ehos/mail_test.exs` and `test/ehos_web/workload_mail_api_test.exs`, written
 with the change:
 
 - a call repeated with its key sends once, answers the same, and counts once against the day;
