@@ -64,8 +64,8 @@ words, starting with "None:".
 | POST | /api/v1/environments | `ehosctl env create`; an ephemeral one with `--app`, `--template` and `--ttl` (D-98) |
 | DELETE | /api/v1/environments/:name | `ehosctl env remove`, which sends as `confirm` the name typed when asked on a terminal, or given as `--confirm` (D-100) |
 | POST | /api/v1/environments/:name/extend | `ehosctl env extend` |
-| GET | /api/v1/environments/:name | `ehosctl env show` |
-| PATCH | /api/v1/environments/:name | EmpoweredHouse/ehos-tools#486, for `ehosctl env quota set` and `clear`: an environment's own quota and limits (D-143) |
+| GET | /api/v1/environments/:name | `ehosctl env show`, `ehosctl env quota show` (D-143) |
+| PATCH | /api/v1/environments/:name | `ehosctl env quota set` and `clear`: an environment's own quota and limits (D-143) |
 | GET | /api/v1/environments/:name/landscape | EmpoweredHouse/ehos-tools#361, for `ehosctl landscape` |
 | GET | /api/v1/applications/:name/deployments/:id/graph | `ehosctl graph` (D-134) |
 | GET | /api/v1/applications/:name/deployments/:id/graph/:kind/:ref | `ehosctl graph --domain`, `--contract` or `--process` (D-134) |
