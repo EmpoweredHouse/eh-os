@@ -64,6 +64,24 @@ defmodule Ehos.Cluster.Quantity do
   @spec bytes(term()) :: {:ok, integer()} | :error
   def bytes(text), do: scaled(text, 0)
 
+  @doc """
+  The quantity exactly, in its base unit, cores, bytes or a count, as a `Decimal`: what Kubernetes
+  stores, for comparing one bound with another where rounding to a whole unit would let a value a
+  fraction above a bound through (#1021). Taken only where `millicores/1` takes it.
+
+      iex> Ehos.Cluster.Quantity.exact("2.0004")
+      {:ok, Decimal.new("2.0004")}
+  """
+  @spec exact(term()) :: {:ok, Decimal.t()} | :error
+  def exact(text) do
+    with {:ok, _millicores} <- millicores(text),
+         [_all, number | suffix] <- Regex.run(@pattern, text) do
+      {:ok, number |> Decimal.new() |> multiply(suffix) |> Decimal.normalize()}
+    else
+      _not_one -> :error
+    end
+  end
+
   @doc "The quantity as an integer: a pod count, `\"20\"`."
   @spec count(term()) :: {:ok, integer()} | :error
   def count(text), do: scaled(text, 0)

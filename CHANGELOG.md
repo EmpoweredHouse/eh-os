@@ -41,6 +41,12 @@ GitHub (`docs/releases.md`).
   environment's page. The governance plane counts a deployment against what is applied (D-143,
   #1013).
 
+### Fixed
+
+- A quota or a container's limit a fraction of a thousandth above its bound, such as
+  `requests.cpu: "2.0004"` under a ceiling of `2`, is held to the bound: EHOS compared quantities
+  rounded to thousandths, and Kubernetes stores them whole (#1021).
+
 ## [0.21.0] - 2026-10-26
 
 ### Added

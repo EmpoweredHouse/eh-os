@@ -71,4 +71,16 @@ defmodule Ehos.Cluster.QuantityTest do
     assert Quantity.bytes("7Ei") == {:ok, 7 * Integer.pow(2, 60)}
     assert Quantity.millicores("0.000000001") == {:ok, 0}
   end
+
+  # #1021: exactly, for holding one bound to another.
+  test "reads a quantity exactly, and only what millicores/1 takes" do
+    assert Quantity.exact("2.0004") == {:ok, Decimal.new("2.0004")}
+    assert {:ok, exact} = Quantity.exact("1Gi")
+    assert Decimal.equal?(exact, 1_073_741_824)
+    assert {:ok, exact} = Quantity.exact("250m")
+    assert Decimal.equal?(exact, Decimal.new("0.25"))
+    assert Quantity.exact("lots") == :error
+    assert Quantity.exact(nil) == :error
+    assert Quantity.exact("9Ei") == :error
+  end
 end
