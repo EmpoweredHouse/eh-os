@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-5.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-26](../../adr/0026-one-image-two-roles.md), [D-33](../../adr/0033-credential-format-and-keys.md), [D-39](../../adr/0039-audit-record-of-platform-decisions.md), [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-90](../../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md), [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md), [D-115](../../adr/0115-a-compromised-governance-plane-reaches-every-application-and-nothing-ehos-keeps-can-be-relied-on-to-show-what-it-did.md), [D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), [D-118](../../adr/0118-a-workload-s-migration-and-seed-get-no-secret-of-its-own-a-stand-in-for-the-session-key-and-a-tmp-apart.md), [D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md), [D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)
+**Records:** [D-26](../../adr/0026-one-image-two-roles.md), [D-33](../../adr/0033-credential-format-and-keys.md), [D-39](../../adr/0039-audit-record-of-platform-decisions.md), [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-90](../../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md), [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md), [D-115](../../adr/0115-a-compromised-governance-plane-reaches-every-application-and-nothing-ehos-keeps-can-be-relied-on-to-show-what-it-did.md), [D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), [D-118](../../adr/0118-a-workload-s-migration-and-seed-get-no-secret-of-its-own-a-stand-in-for-the-session-key-and-a-tmp-apart.md), [D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md), [D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md), [D-143](../../adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md)
 
 **Known gaps:** [G-21](../../ADR.md#g-21), [G-23](../../ADR.md#g-23)
 
@@ -113,7 +113,10 @@ application, without anything in EHOS saying so
    it names, overwrites a secret's value or deletes it with every earlier version, and can fill the
    server's disk by making enough environments and workloads: each pod is evicted alone past its own
    limit and each environment is held to its quota, but nothing bounds how many there are
-   ([#624](https://github.com/EmpoweredHouse/eh-os/issues/624)).
+   ([#624](https://github.com/EmpoweredHouse/eh-os/issues/624)). It sets any environment's quota
+   within the chart's ceiling, down to nothing, so that no pod there starts again; it could already
+   withdraw every deployment, so this is no new reach
+   ([D-143](../../adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md)).
 7. **Mail from EHOS's address.** Where mail is set up, it holds the mail server's password, and
    sends mail as EHOS to anyone.
 8. **A few ways to send it out**: the mail relay's port, open to every public address unless the
@@ -141,6 +144,11 @@ application, without anything in EHOS saying so
   rules are the operator's, and in an environment admission holds none of its rules for connections
   in ([`operator-admission.yaml`](../../../deploy/charts/ehos/templates/operator-admission.yaml)), so a compromised operator could widen them, gaining nothing it
   lacked, as it already reaches every application's data ([D-144](../../adr/0144-the-governance-plane-reaches-the-data-instances-and-the-environments-workloads-for-a-session-s-tunnel-and-each-workload-admits-it-only-to-the-ports-it-serves.md)); none of it runs yet ([reaching an application's data](../operation/data-sessions.md)).
+- **How much an environment may hold.** The operator holds every environment's quota to the
+  ceilings the chart sets, whatever its object names, so it raises none beyond what whoever runs
+  the server allowed, and writes the namespace's quota itself
+  ([`Ehos.Operator.Environment`](../../../lib/ehos/operator/environment.ex),
+  [D-143](../../adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md)).
 - **The machine.** Nothing it can write takes control of the server underneath, though it can
   exhaust it.
 

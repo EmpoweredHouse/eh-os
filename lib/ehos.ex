@@ -35,6 +35,7 @@ defmodule Ehos do
       Environments.Environment,
       Environments.Ephemeral,
       Environments.Expirer,
+      Environments.Quotas,
       Environments.Template,
       Environments.TemplateBinding,
       Environments.Templates,

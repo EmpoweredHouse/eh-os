@@ -266,6 +266,15 @@ defmodule EhosWeb.TLSCertificateTest do
                )
     end
 
+    test "closes a connection that sends nothing at all", %{tmp_dir: dir} do
+      port = start_listener(dir)
+      {:ok, socket} = :gen_tcp.connect(~c"127.0.0.1", port, [:binary, active: false])
+
+      # Thousand Island asks for the peer before the handshake, and the header is waited for then,
+      # within the same bound.
+      assert {:error, :closed} = :gen_tcp.recv(socket, 0, 10_000)
+    end
+
     test "closes a connection that does not finish its handshake", %{tmp_dir: dir} do
       port = start_listener(dir)
       {:ok, socket} = :gen_tcp.connect(~c"127.0.0.1", port, [:binary, active: false])

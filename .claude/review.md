@@ -122,6 +122,10 @@ Look for these on purpose; each one has already happened here.
 - A rule that a label or field "never changes" on UPDATE holds only for one object: deleting it
   and making it again changes it. Where the object stands for something that outlives it (a
   PostgreSQL role CloudNativePG adopts by name), the DELETE must be limited too (#468).
+- What the governance plane counts and what the operator applies come from one function, never
+  two copies of one rule: an environment's quota was built in three places, and #1013's two
+  reviews found them apart twice (a ceiling left unfilled, a key filled only for ephemeral
+  environments). `Ehos.Cluster.Quota.own/5` and `applied/3` are that function for a quota.
 - A listing and a database read made one after the other are not one view: a write that passed
   its check before a decision can land between them. Release what reserves a name only past a
   window in which such a write has landed (#468, D-101).

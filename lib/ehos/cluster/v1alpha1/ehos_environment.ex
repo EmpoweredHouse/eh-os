@@ -12,8 +12,9 @@ defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
         type: production
 
   An ephemeral environment's spec also carries the quota and limits it got from its template over
-  the chart's (D-98), which the operator applies, holding them to the chart's ceiling again; one
-  without them gets the chart's ephemeral ones, and production never names any.
+  the chart's (D-98), and one that is not ephemeral those an administrator gave it, over the chart's
+  (D-143). The operator applies them, holding them to the chart's ceiling again; one without them
+  gets the chart's.
   """
 
   use Bonny.API.Version, hub: true
@@ -45,12 +46,14 @@ defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
                 type: :object,
                 maxProperties: 16,
                 additionalProperties: @quantity,
-                description: "An ephemeral environment's ResourceQuota hard limits (D-98)."
+                description:
+                  "The environment's own ResourceQuota hard limits: an ephemeral one's from its template (D-98), any other's set through EHOS (D-143)."
               },
               limits: %{
                 type: :array,
                 maxItems: 16,
-                description: "An ephemeral environment's LimitRange limits (D-98).",
+                description:
+                  "The environment's own LimitRange limits, as its quota is given (D-98, D-143).",
                 items: %{
                   type: :object,
                   required: ["type"],
@@ -65,10 +68,6 @@ defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
               }
             },
             "x-kubernetes-validations": [
-              %{
-                rule: "self.type == 'ephemeral' || (!has(self.quota) && !has(self.limits))",
-                message: "A production environment names no quota or limits of its own."
-              },
               # D-98: the operator seeds and drops data only where an environment says it is
               # ephemeral, so the type an environment was made with is the one it keeps.
               %{

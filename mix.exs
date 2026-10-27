@@ -4,7 +4,7 @@ defmodule Ehos.MixProject do
   def project do
     [
       app: :ehos,
-      version: "0.21.0-dev",
+      version: "0.22.0-dev",
       # The version CI tests and .tool-versions pins; `listeners` needs 1.18 at least.
       elixir: "~> 1.20",
       elixirc_paths: elixirc_paths(Mix.env()),
@@ -20,26 +20,7 @@ defmodule Ehos.MixProject do
       # test/apps holds applications of their own, which the cluster tests build into images; their
       # dependencies' tests are not ours.
       test_load_filters: [&test_file?/1],
-      test_ignore_filters: [&String.starts_with?(&1, "test/apps/")],
-      # Advisories `mix hex.audit` lets pass, each with why it does not reach EHOS; remove one as
-      # soon as its package has a release that fixes it.
-      hex: [
-        # Bandit's HTTP/2 stack, where a trickle of WINDOW_UPDATE frames pins a stream's process.
-        # EHOS serves HTTP/1.1 alone, on the endpoint and the probes' listener
-        # (`http_2_options: [enabled: false]`, config/config.exs), so the stack never runs.
-        # Remove once a Bandit release after 1.12.5 fixes it (#492).
-        #
-        # Bandit's HTTP/1 request target, whose authority a client may set to choose `conn.host`
-        # and `conn.port`. EHOS acts on neither: redirects go to the configured host
-        # (EhosWeb.Plugs.ForceSSL), sockets' origins are checked against it, and URLs are built
-        # from the endpoint's configuration; Plug.SSL's own exclusion of localhost, which a plain
-        # `Host` header reaches as well, is the one place it looks. Bandit 1.13.0 fixes both
-        # advisories, but answers every
-        # refusal of Plug.Parsers with 500, since Plug raises it without the conn the body was
-        # read into and 1.13 refuses a stale conn. Remove once Plug or Phoenix answers a parser's
-        # refusal on the conn Bandit last returned, and Bandit is bumped (#510).
-        ignore_advisories: ["EEF-CVE-2026-105659", "EEF-CVE-2026-105660"]
-      ]
+      test_ignore_filters: [&String.starts_with?(&1, "test/apps/")]
     ]
   end
 
@@ -129,7 +110,9 @@ defmodule Ehos.MixProject do
       {:phoenix_html, "~> 4.1"},
       {:phoenix_live_reload, "~> 1.2", only: :dev},
       {:phoenix_live_view, "~> 1.1.0"},
-      {:lazy_html, ">= 0.1.0", only: :test},
+      # #1023: an application's HTML, verified on request, is read as a browser reads it, with
+      # lexbor's HTML5 parser; the tests read the console's pages with it too.
+      {:lazy_html, "~> 0.1.13"},
       {:mox, "~> 1.2", only: :test},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
@@ -146,13 +129,14 @@ defmodule Ehos.MixProject do
        app: false,
        compile: false,
        depth: 1},
-      # D-72: the EmpoweredHouse design system's tokens, its Tailwind and daisyUI layer and its
-      # fonts. Not on Hex: from ehos-tools, which is private, pinned to the commit tagged
-      # `ehos_design-v0.2.0`, which carries the listbox's components (D-86).
-      {:ehos_design, "~> 0.2.0",
+      # D-72: the EmpoweredHouse design system's tokens, its Tailwind and daisyUI layer, its fonts
+      # and its mail layout. Not on Hex: from ehos-tools, which is private, pinned to the commit
+      # tagged `ehos_design-v0.4.1`, which carries EhosDesign.Mail (D-122) with the wordmark's
+      # spacing as EHOS's layout had it.
+      {:ehos_design, "~> 0.4.1",
        github: "EmpoweredHouse/ehos-tools",
        sparse: "packages/ehos_design",
-       ref: "ca48a79808e1a05a07bd4c0794cd535eb6cf9eb6"},
+       ref: "cc5610bdb1038192d0a64efa0718a2ee9f9cd988"},
       # D-123: the component that draws graph.v1 documents and joins domains into a landscape, the
       # same one an application's dashboard draws with. Not on Hex: from eh-os-contract, which is
       # private, pinned to the commit of EmpoweredHouse/eh-os-contract#412, after the one tagged
@@ -167,13 +151,6 @@ defmodule Ehos.MixProject do
       {:swoosh, "~> 1.16"},
       # The SMTP adapter's transport (D-36).
       {:gen_smtp, "~> 1.3"},
-      # D-122: the HTML of EHOS's mail is written in HEEx, and premailex moves its stylesheet into
-      # inline styles, reading the HTML with Floki, which is plain Elixir.
-      {:premailex, "~> 1.0"},
-      # D-140: an application's own HTML is cleaned before EHOS sends it: scripts, forms, frames,
-      # event attributes and javascript: links removed, what mail clients render kept.
-      {:html_sanitize_ex, "~> 1.5"},
-      {:floki, "~> 0.38"},
       {:req, "~> 0.5"},
       # D-80: the people API is rate-limited per principal, in memory on each node.
       {:hammer, "~> 7.5"},
@@ -185,11 +162,12 @@ defmodule Ehos.MixProject do
       {:jcs, "~> 0.2.0"},
       # D-33: credentials are Ed25519-signed JWTs, signed and checked with Joken over JOSE.
       {:joken, "~> 2.7"},
-      {:jose, "~> 1.11"},
+      # 1.11.13 at least: 1.11.12 has eight advisories (EEF-CVE-2026-65625 to EEF-CVE-2026-65632).
+      {:jose, ">= 1.11.13 and < 2.0.0"},
       # D-64, D-66: the OpenID Connect provider's protocol core, behind EHOS's own endpoints and
       # stores, without attesto_phoenix. Pinned exactly: every upgrade is reviewed as EHOS's code.
       {:attesto, "== 2.1.0"},
-      {:bandit, "~> 1.5"},
+      {:bandit, "~> 1.14"},
       {:logger_json, "~> 7.0"},
       {:bonny, "~> 1.5"},
       {:k8s, "~> 2.8"},

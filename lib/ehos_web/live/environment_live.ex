@@ -23,12 +23,13 @@ defmodule EhosWeb.EnvironmentLive do
   use EhosWeb.Authorize, capability: :platform_capabilities, scope: :anywhere
 
   import EhosWeb.EnvironmentComponents
+  import EhosWeb.QuotaComponents
 
   alias Ehos.Deployments
   alias Ehos.Environments
-  alias Ehos.Environments.Ephemeral
+  alias Ehos.Environments.{Ephemeral, Quotas}
   alias Ehos.Resources
-  alias EhosWeb.{EnvironmentsLive, ResourcesLive}
+  alias EhosWeb.{EnvironmentsLive, ResourcesLive, TemplateResources}
 
   # How often the operator's report is read again while the page is open.
   @refresh_ms 5_000
@@ -253,6 +254,67 @@ defmodule EhosWeb.EnvironmentLive do
             </:form>
           </.resource_panel>
         </.section>
+        <.section
+          :if={@environment.type != :ephemeral}
+          id="environment-quota"
+          title="Quota and limits"
+        >
+          <:description>
+            How much the applications deployed here may request in all, and what each of their
+            containers is given and may ask for. What is left empty is the installation's. Its own
+            may be at most the installation's ceiling, which whoever runs the server sets. Saving
+            changes the namespace at once and stops no running pod; a deployment that no longer
+            fits is refused from then on.
+          </:description>
+          <p
+            :if={@manage? and is_map(@state) and is_binary(@state[:clamped])}
+            id="environment-quota-clamped"
+            class="text-sm"
+          >
+            The installation's ceiling is lower than what it was given, so the operator applies
+            less: {@state.clamped}
+          </p>
+          <p :if={@no_longer_fit != []} id="environment-quota-no-longer-fit" class="text-sm">
+            The next deployment of {Enum.join(@no_longer_fit, ", ")} would not fit this quota: its
+            pods keep running, and a deployment of it is refused until the quota or what it asks
+            for changes.
+          </p>
+          <.form
+            for={@quota_form}
+            id="environment-quota-form"
+            phx-submit="quota"
+            class="space-y-6"
+          >
+            <.quota_table
+              id="environment-quota-table"
+              keys={@quota_keys}
+              installation={@installation_quota}
+              ceiling={@ceiling}
+              quota={@environment.quota || %{}}
+              manage?={@manage?}
+              own_label="This environment"
+            />
+            <.limits_table
+              :if={@limits_fields != :items}
+              id="environment-limits-fields"
+              fields={@limits_fields}
+              installation={@installation_limits}
+              manage?={@manage?}
+              owner="environment"
+            />
+            <div :if={@limits_fields == :items} id="environment-limits-items" class="space-y-2">
+              <p class="text-sm">
+                Its limits give what these fields cannot show, which only the API sets. They are
+                shown as they are, and saving here keeps them.
+              </p>
+              <pre class="overflow-x-auto rounded-lg border border-line-faint bg-surface-1 p-3 font-mono text-[12px]">{Jason.encode!(@environment.limits, pretty: true)}</pre>
+            </div>
+            <.button :if={@manage?} variant="primary" id="environment-quota-button">
+              Save
+            </.button>
+          </.form>
+        </.section>
+
         <.section :if={@remove?} id="environment-removal" title="Remove this environment">
           <:description>
             The operator deletes its namespace and everything running in it{whose(@environment)}. Type its name, <span class="font-mono">{@environment.name}</span>, to remove it.
@@ -414,6 +476,8 @@ defmodule EhosWeb.EnvironmentLive do
          |> assign(:default_form, to_form(%{}, as: :default))
          |> assign(:override_form, to_form(%{}, as: :override))
          |> stream(:overrides, [])
+         |> quota_settings()
+         |> quota_loaded(environment)
          |> ask()}
     end
   end
@@ -531,6 +595,43 @@ defmodule EhosWeb.EnvironmentLive do
              Calendar.strftime(extended.expires_at, "%Y-%m-%d %H:%M UTC") <> "."
          )
          |> assign(:environment, preloaded(extended))}
+
+      {:error, reason} ->
+        {:noreply, put_flash(socket, :error, EnvironmentsLive.refusal(reason))}
+    end
+  end
+
+  # D-143: a quota's empty fields are the installation's, and limits with no fields filled the
+  # installation's; limits the fields cannot show are kept. Ehos.Environments refuses the rest.
+  def handle_event("quota", params, socket) do
+    environment = socket.assigns.environment
+    fields = given(params, "resources", "quota")
+
+    attrs =
+      if socket.assigns.limits_fields == :items,
+        do: %{"quota" => TemplateResources.quota_given(fields)},
+        else: %{
+          "quota" => TemplateResources.quota_given(fields),
+          "limits" => TemplateResources.given(given(params, "resources", "limits"))
+        }
+
+    case Environments.set_quota(socket.assigns.current_scope, environment, attrs) do
+      {:ok, %{environment: updated, no_longer_fit: names}} ->
+        {:noreply,
+         socket
+         |> put_flash(:info, saved(updated, names))
+         |> assign(:environment, preloaded(updated))
+         |> assign(:limits_fields, TemplateResources.fields(updated.limits))
+         |> assign(:no_longer_fit, names)}
+
+      {:error, :not_found} ->
+        {:noreply,
+         socket
+         |> put_flash(:error, EnvironmentsLive.refusal(:not_found))
+         |> push_navigate(to: ~p"/environments")}
+
+      {:error, %Ecto.Changeset{} = changeset} ->
+        {:noreply, put_flash(socket, :error, quota_refusal(changeset))}
 
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, EnvironmentsLive.refusal(reason))}
@@ -686,6 +787,48 @@ defmodule EhosWeb.EnvironmentLive do
 
     socket
     |> stream(:deployed, deployed, reset: true)
+  end
+
+  # D-143: what an environment that is not ephemeral may be given, its own beside the
+  # installation's and the ceiling.
+  defp quota_settings(socket) do
+    settings = Quotas.settings()
+
+    socket
+    |> assign(:quota_keys, settings.ceiling |> Map.keys() |> TemplateResources.quota_keys())
+    |> assign(:installation_quota, settings.quota)
+    |> assign(:ceiling, settings.ceiling)
+    |> assign(:installation_limits, TemplateResources.installation_fields(settings.limits))
+    |> assign(:quota_form, to_form(%{}, as: :resources))
+  end
+
+  # The applications whose next deployment would not fit, for whoever may change the quota: they
+  # are the ones to tell when it is lowered. Read once the page is connected, not for its first
+  # render as well.
+  defp quota_loaded(socket, environment) do
+    socket
+    |> assign(:limits_fields, TemplateResources.fields(environment.limits))
+    |> assign(
+      :no_longer_fit,
+      if(socket.assigns.manage? and environment.type != :ephemeral and connected?(socket),
+        do: Deployments.no_longer_fit(environment),
+        else: []
+      )
+    )
+  end
+
+  defp saved(environment, []), do: "#{environment.name}'s quota and limits are saved."
+
+  defp saved(environment, names),
+    do:
+      "#{environment.name}'s quota and limits are saved. The next deployment of " <>
+        "#{Enum.join(names, ", ")} no longer fits; its pods keep running."
+
+  defp quota_refusal(%Ecto.Changeset{errors: errors}) do
+    case Enum.find(errors, fn {field, _error} -> field in [:quota, :limits] end) do
+      {field, {why, _opts}} -> "Its #{field}: #{why}."
+      nil -> "The environment changed meanwhile. Try again."
+    end
   end
 
   # Asks the cluster in a task once the page is connected; the first render shows `:pending`.

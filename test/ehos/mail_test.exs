@@ -1,7 +1,7 @@
 defmodule Ehos.MailTest do
   # D-140: an application's workload sends mail through EHOS as far as its mail agreement allows:
   # to people only at internal, to any address at external; one message to each recipient, from
-  # MAIL_FROM under the application's name, its own HTML cleaned; nothing sent when anything is
+  # MAIL_FROM under the application's name, its own HTML as written; nothing sent when anything is
   # refused; every call recorded without its content. Not async: one test turns mail off, and one
   # sets the day's limit, in the application's environment.
   use Ehos.DataCase, async: false
@@ -12,7 +12,7 @@ defmodule Ehos.MailTest do
   import Mox
   import Swoosh.TestAssertions
 
-  alias Ehos.Accounts.Scope
+  alias Ehos.Accounts.{PersonNotifier, Scope}
   alias Ehos.Applications
   alias Ehos.Audit.{Event, Unrecorded}
   alias Ehos.Deployments
@@ -311,51 +311,172 @@ defmodule Ehos.MailTest do
     end)
   end
 
-  test "cleans the HTML of what runs, submits or embeds, and keeps what mail renders", c do
+  # D-140, amended by #1023: the HTML is the application's, sent as it wrote it. EHOS's own
+  # invitation is the fixture: a <style> with the narrow screen's rules, Outlook's conditional
+  # comments, classes, and inline styles with uppercase colours and quoted font names.
+  test "sends the application's HTML byte for byte", c do
     agree(c, :internal)
 
-    html = """
-    <p style="color:red;background:url(javascript:steal());width:expression(steal())" onclick="steal()">Hi <a href="javascript:steal()">bad</a> <a href="https://a.example.org/x">ok</a></p>
-    <script>steal()</script><style>p{color:blue}</style>
-    <form action="https://evil.example.org"><input name="password"></form>
-    <iframe src="https://evil.example.org"></iframe>
-    <table cellpadding="4"><tr><td bgcolor="#ffffff">cell</td></tr></table>
-    <img src="cid:logo"><img src="data:image/png;base64,AAAA"><hr style="border-top:1px solid #cccccc">
-    """
+    {:ok, %{html_body: html}} =
+      PersonNotifier.deliver_invitation(c.reader, "https://console.example.test/x", nil)
+
+    assert_email_sent(fn email -> assert email.html_body == html end)
+
+    for kept <- [
+          "<style>",
+          "@media",
+          "<!--[if mso]>",
+          ~s(class="panel"),
+          ~s("Albert Sans"),
+          "#F0EEE9"
+        ] do
+      assert html =~ kept, kept
+    end
 
     assert {:ok, _} =
              Mail.send_mail(c.scope, message([%{"person" => c.reader.id}], %{"html" => html}))
 
-    assert_email_sent(fn email ->
-      html = email.html_body
+    assert_email_sent(fn email -> assert email.html_body == html end)
+  end
 
-      for gone <- [
-            "onclick",
-            "javascript:",
-            "<script",
-            ">steal()",
-            "p{color",
-            "<form",
-            "<input",
-            "<iframe",
-            "data:",
-            "expression",
-            "url("
+  test "sends what a mail program might not show as given too: scripts, forms and their links",
+       c do
+    agree(c, :internal)
+
+    html =
+      ~s[<p onclick="x()">Hi</p><script>x()</script><form action="https://a.example.org">] <>
+        ~s[<input name="p"></form><a href="javascript:x()">a</a>]
+
+    assert {:ok, _} =
+             Mail.send_mail(c.scope, message([%{"person" => c.reader.id}], %{"html" => html}))
+
+    assert_email_sent(fn email -> assert email.html_body == html end)
+  end
+
+  describe "verify_html" do
+    test "refuses, on request, HTML with what could run, submit or reach outside the web", c do
+      agree(c, :internal)
+      to = [%{"person" => c.reader.id}]
+
+      html = """
+      <p onClick="x()">Hi <a href="java\tscript:x()">a</a> <a href="search-ms:query=x">b</a></p>
+      <img src="file://host/share/a.png"><img src="\\\\host\\share\\b.png">
+      <script>x()</script><form action="https://a.example.org"><input></form>
+      <meta http-equiv="refresh" content="0;url=https://a.example.org">
+      <div style="background: url('ms-msdt:x')"></div><style>p { background: url(smb://host/x) }</style>
+      """
+
+      assert {:error, :invalid, reasons} =
+               Mail.send_mail(c.scope, message(to, %{"html" => html, "verify_html" => true}))
+
+      for reason <- [
+            "html: has an event attribute, onclick",
+            "html: href: the scheme javascript: is not allowed",
+            "html: href: the scheme search-ms: is not allowed",
+            "html: src: the scheme file: is not allowed",
+            "html: src: a UNC path is not allowed",
+            "html: has a <script>",
+            "html: has a <form>",
+            "html: has a <meta>",
+            "html: a stylesheet: the scheme ms-msdt: is not allowed",
+            "html: a stylesheet: the scheme smb: is not allowed"
           ] do
-        refute html =~ gone, gone
+        assert reason in reasons, reason
       end
 
-      for kept <- [
-            ~s(style="color: red;),
-            ~s(href="https://a.example.org/x"),
-            ~s(bgcolor="#ffffff"),
-            ~s(cellpadding="4"),
-            ~s(src="cid:logo"),
-            ~s(<hr style="border-top: 1px solid #cccccc")
-          ] do
-        assert html =~ kept, kept
+      assert_no_email_sent()
+    end
+
+    # What another parser than a browser's, or a stylesheet's escapes, would hide.
+    test "reads the HTML as a browser does, comments and stylesheets included", c do
+      agree(c, :internal)
+      to = [%{"person" => c.reader.id}]
+
+      cases = [
+        {~s[<img/src="x"/onerror=alert(1)>], "html: has an event attribute, onerror"},
+        {~s(<!--><img src=x onerror=1>-->), "html: has an event attribute, onerror"},
+        {~s(<!-- x --!><img onerror=1>-->), "html: has an event attribute, onerror"},
+        {~s(<!--[if mso]><v:fill src="file://host/x"/><![endif]-->),
+         "html: src: the scheme file: is not allowed"},
+        {~s(<img srcset="https://a.example.org/1.png 1x, file://host/2.png 2x">),
+         "html: srcset: the scheme file: is not allowed"},
+        {~s(<svg><set attributeName="href" to="javascript:x"/></svg>),
+         "html: to: the scheme javascript: is not allowed"},
+        {~s[<style>@import 'file://host/x.css';</style>],
+         "html: a stylesheet: the scheme file: is not allowed"},
+        {~s[<p style="background: url(fil\\65://host/x.png)">a</p>],
+         "html: a stylesheet: the scheme file: is not allowed"},
+        {~s[<p style="background: u\\72l(smb://host/x)">a</p>],
+         "html: a stylesheet: the scheme smb: is not allowed"},
+        {~s(<meta http-equiv="Refresh" content="0;url=https://a.example.org">),
+         "html: has a <meta>"}
+      ]
+
+      for {html, reason} <- cases do
+        assert {:error, :invalid, reasons} =
+                 Mail.send_mail(c.scope, message(to, %{"html" => html, "verify_html" => true}))
+
+        assert reason in reasons, "#{html}: #{inspect(reasons)}"
       end
-    end)
+
+      # A content type, as mail frameworks write it, is no redirect.
+      ok = ~s(<meta http-equiv="Content-Type" content="text/html; charset=utf-8"><p>Hi</p>)
+
+      assert {:ok, _} =
+               Mail.send_mail(c.scope, message(to, %{"html" => ok, "verify_html" => true}))
+
+      assert_email_sent(fn email -> assert email.html_body == ok end)
+    end
+
+    test "verifies only HTML within the limit, and gathers a bounded list of reasons", c do
+      agree(c, :internal)
+      to = [%{"person" => c.reader.id}]
+      many = String.duplicate(~s(<b onx=1 oy=1 href="javascript:x">a</b>), 2000)
+
+      assert {:error, :invalid, reasons} =
+               Mail.send_mail(c.scope, message(to, %{"html" => many, "verify_html" => true}))
+
+      assert length(reasons) <= 20
+
+      big = String.duplicate("<b onx=1>a</b>", 40_000)
+
+      assert {:error, :invalid, ["text, html: must be at most 512 KB together"]} =
+               Mail.send_mail(c.scope, message(to, %{"html" => big, "verify_html" => true}))
+    end
+
+    test "sends a designed message it verifies as written, and verifies nothing unasked", c do
+      agree(c, :internal)
+      to = [%{"person" => c.reader.id}]
+
+      {:ok, %{html_body: html}} =
+        PersonNotifier.deliver_invitation(c.reader, "https://console.example.test/x", nil)
+
+      assert_email_sent()
+
+      html =
+        html <>
+          ~s(<a href="mailto:a@example.org">m</a><a href="tel:+48123">t</a><img src="cid:logo">)
+
+      assert {:ok, _} =
+               Mail.send_mail(c.scope, message(to, %{"html" => html, "verify_html" => true}))
+
+      assert_email_sent(fn email -> assert email.html_body == html end)
+
+      unsafe = ~s[<a href="javascript:x()">a</a>]
+
+      for verify <- [false, nil] do
+        assert {:ok, _} =
+                 Mail.send_mail(
+                   c.scope,
+                   message(to, %{"html" => unsafe, "verify_html" => verify})
+                 )
+
+        assert_email_sent(fn email -> assert email.html_body == unsafe end)
+      end
+
+      assert {:error, :invalid, ["verify_html: must be true or false"]} =
+               Mail.send_mail(c.scope, message(to, %{"html" => unsafe, "verify_html" => "yes"}))
+    end
   end
 
   test "refuses a message that is not one, every reason at once", c do
@@ -548,11 +669,11 @@ defmodule Ehos.MailTest do
     end
   end
 
-  test "drops HTML that cleans to nothing, and refuses an id list past one header line", c do
+  test "drops HTML that is only blanks, and refuses an id list past one header line", c do
     agree(c, :internal)
     to = [%{"person" => c.reader.id}]
 
-    assert {:ok, _} = Mail.send_mail(c.scope, message(to, %{"html" => "<script>x()</script>  "}))
+    assert {:ok, _} = Mail.send_mail(c.scope, message(to, %{"html" => " \n "}))
     assert_email_sent(fn email -> assert email.html_body == nil end)
 
     ids = for i <- 1..20, do: "<#{String.duplicate("a", 60)}#{i}@reply.office.example.org>"

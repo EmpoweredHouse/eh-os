@@ -54,7 +54,7 @@ defmodule Ehos.Promotions do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Deployments
-  alias Ehos.Deployments.Deployment
+  alias Ehos.Deployments.{Deployment, Source}
   alias Ehos.Environments
   alias Ehos.Environments.Environment
   alias Ehos.Landscape.Readers, as: ReaderCheck
@@ -546,6 +546,8 @@ defmodule Ehos.Promotions do
         manifest_digest: candidate.manifest_digest,
         authority_digest: candidate.authority_digest,
         in_force_digest: in_force && in_force.digest,
+        # D-146: what its review compares the candidate with; the version alone names no image.
+        in_force_deployment_id: running_id(application, environment),
         state: :requested,
         requested_by_id: scope.person.id,
         # D-132: a break on purpose of nothing is an ordinary request.
@@ -1019,6 +1021,11 @@ defmodule Ehos.Promotions do
   - `promotion`, with its application, environments and candidate;
   - `in_force`, the digest of the version in force in production now, and `changed`, whether it
     is no longer the one at the request, which refuses the approval;
+  - `compare`, GitHub's comparison of the deployment active in production when it was asked for
+    with the candidate, `%{url: url, missing: []}`, or `%{url: nil, missing: reasons}`: `in_force`
+    or `candidate` for one that names no commit GitHub's token gave, `same_repository`, or
+    `in_force_unknown` when EHOS does not know that deployment; nil when nothing was in force
+    (D-146);
   - `authority`, `"unchanged"` or `"changed"` against it, or, once the promotion is decided,
     against the version in force when it was asked for (`in_force_digest`), with `diff` and
     `described` as an activation's review shows them, and `register`, whether approving also needs
@@ -1131,6 +1138,7 @@ defmodule Ehos.Promotions do
     %{
       in_force: nil,
       changed: false,
+      compare: nil,
       authority: nil,
       diff: nil,
       described: nil,
@@ -1182,10 +1190,12 @@ defmodule Ehos.Promotions do
       end
 
     diff = Applications.diff(from, to)
+    changed? = requested? and (in_force && in_force.digest) != promotion.in_force_digest
 
     %{
       in_force: in_force && in_force.digest,
-      changed: requested? and (in_force && in_force.digest) != promotion.in_force_digest,
+      changed: changed?,
+      compare: compare(promotion, requested?, changed?),
       authority: authority,
       diff: diff,
       # D-141: of the hosts it adds there, those that are the installation's mail relay, looked up
@@ -1234,6 +1244,69 @@ defmodule Ehos.Promotions do
 
   defp person_of(%Scope{person: person}), do: person
   defp person_of(_scope), do: nil
+
+  # D-146, #1012: GitHub's comparison of production's deployment with the candidate, from the
+  # commits GitHub's token named for each, or what is missing to make it. Nil when nothing ran in
+  # production to compare with.
+  defp compare(promotion, requested?, changed?) do
+    case in_force_deployment(promotion, requested?, changed?) do
+      :none ->
+        nil
+
+      :unknown ->
+        # Whether the candidate names a commit is told as well: it lacks one whatever ran.
+        {:error, missing} = Source.compare(nil, promotion.candidate.source)
+
+        %{
+          url: nil,
+          missing: ["in_force_unknown" | if(:to in missing, do: ["candidate"], else: [])]
+        }
+
+      in_force ->
+        case Source.compare(in_force.source, promotion.candidate.source) do
+          {:ok, url} -> %{url: url, missing: []}
+          {:error, missing} -> %{url: nil, missing: Enum.map(missing, &missing/1)}
+        end
+    end
+  end
+
+  # The deployment kept when it was asked for. While none is kept, the one running now, but only
+  # while it waits and production has not moved since: once approved, that is its own deployment,
+  # the candidate compared with itself. `:unknown` when one ran then that is not known now.
+  defp in_force_deployment(
+         %Promotion{in_force_deployment: %Deployment{} = kept},
+         _requested?,
+         _changed?
+       ),
+       do: kept
+
+  # A kept one read without its preload would fall to what runs now: refused rather than told.
+  defp in_force_deployment(
+         %Promotion{
+           in_force_deployment: %Ecto.Association.NotLoaded{},
+           in_force_deployment_id: id
+         },
+         _requested?,
+         _changed?
+       )
+       when is_binary(id),
+       do: raise(ArgumentError, "a promotion is reviewed with its in-force deployment preloaded")
+
+  defp in_force_deployment(%Promotion{in_force_digest: nil} = promotion, requested?, changed?) do
+    running =
+      requested? and not changed? and running(promotion.application, promotion.environment)
+
+    running || :none
+  end
+
+  defp in_force_deployment(promotion, true = _requested?, false = _changed?),
+    do: running(promotion.application, promotion.environment) || :unknown
+
+  defp in_force_deployment(_promotion, _requested?, _changed?), do: :unknown
+
+  defp missing(:from), do: "in_force"
+  defp missing(:to), do: "candidate"
+  defp missing(:repository), do: "same_repository"
 
   defp in_force_when_asked(%Promotion{in_force_digest: nil}), do: nil
 
@@ -1520,6 +1593,13 @@ defmodule Ehos.Promotions do
     |> Map.new(&{&1.environment_id, &1})
   end
 
+  defp running_id(application, environment) do
+    case running(application, environment) do
+      %Deployment{id: id} -> id
+      nil -> nil
+    end
+  end
+
   # What production runs: its newest deployment that is active. A rotation still starting has not
   # replaced it yet.
   defp running(application, environment) do
@@ -1664,7 +1744,13 @@ defmodule Ehos.Promotions do
            Repo.one(
              from p in Promotion,
                where: p.id == ^id,
-               preload: [:application, :environment, :manifest_version, candidate: :environment]
+               preload: [
+                 :application,
+                 :environment,
+                 :manifest_version,
+                 :in_force_deployment,
+                 candidate: :environment
+               ]
            ) do
       {:ok, promotion}
     else

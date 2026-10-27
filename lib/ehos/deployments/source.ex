@@ -26,6 +26,7 @@ defmodule Ehos.Deployments.Source do
 
   @exchange "deployment_identity.exchange"
   @max_ref_bytes 255
+  @github "https://github.com"
 
   @typedoc "A deployment's source, as kept on it and given by the API."
   @type t :: %{required(String.t()) => term()}
@@ -119,6 +120,53 @@ defmodule Ehos.Deployments.Source do
     do:
       "a ref follows git's rules for a ref name, in printable ASCII, at most " <>
         "#{@max_ref_bytes} bytes"
+
+  @doc """
+  GitHub's comparison of what `from` ran with what `to` runs, `/compare/<from>...<to>` (D-146):
+  `{:ok, url}` when both are a `github_run` source naming a commit of the same repository, built
+  from those two alone, each part encoded; otherwise `{:error, missing}`, the parts that lack it:
+  `:from` or `:to` for a source that names no commit GitHub's token gave, `:repository` for two of
+  different repositories. A stated source never makes a link.
+  """
+  @spec compare(t() | nil, t() | nil) :: {:ok, String.t()} | {:error, [:from | :to | :repository]}
+  def compare(from, to) do
+    case {token_commit(from), token_commit(to)} do
+      {{:ok, repository, from}, {:ok, repository, to}} ->
+        {:ok, "#{@github}/#{repository}/compare/#{from}...#{to}"}
+
+      {{:ok, _from_repository, _from}, {:ok, _to_repository, _to}} ->
+        {:error, [:repository]}
+
+      {from, to} ->
+        {:error, for({:error, part} <- [{from, :from}, {to, :to}], do: part)}
+    end
+  end
+
+  # A repository and a commit as GitHub's token named them, the repository as its encoded path.
+  defp token_commit(%{"kind" => "github_run", "repository" => repository, "commit" => commit})
+       when is_binary(repository) and is_binary(commit) do
+    with {:ok, path} <- repository_path(repository),
+         true <- commit?(commit) do
+      {:ok, path, commit}
+    else
+      _not_one -> :error
+    end
+  end
+
+  defp token_commit(_source), do: :error
+
+  # As EhosWeb.SourceComponents builds a commit's link: `owner/name`, each part encoded.
+  defp repository_path(repository) do
+    case String.split(repository, "/") do
+      [owner, name] when owner != "" and name != "" ->
+        {:ok,
+         URI.encode(owner, &URI.char_unreserved?/1) <>
+           "/" <> URI.encode(name, &URI.char_unreserved?/1)}
+
+      _other ->
+        :error
+    end
+  end
 
   defp commit?(value), do: value =~ ~r/\A(?:[0-9a-f]{40}|[0-9a-f]{64})\z/
 

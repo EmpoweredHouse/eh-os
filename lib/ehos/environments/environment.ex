@@ -20,6 +20,9 @@ defmodule Ehos.Environments.Environment do
 
   import Ecto.Changeset
 
+  alias Ehos.Cluster.Quota
+  alias Ehos.Environments.Quotas
+
   @type t :: %__MODULE__{}
 
   @max_name_length 54
@@ -37,7 +40,8 @@ defmodule Ehos.Environments.Environment do
     belongs_to :created_by, Ehos.Accounts.Principal
     field :expires_at, :utc_datetime
     # D-98: the quota and limits an ephemeral environment got when it was made, from its template
-    # over the chart's; nil for production, which has the chart's production quota.
+    # over the chart's. D-143: any other's own, set through EHOS, merged over the chart's; nil for
+    # the chart's alone.
     field :quota, :map
     field :limits, {:array, :map}
     # D-98: the seed profile an ephemeral environment's applications are seeded with, as its
@@ -68,4 +72,34 @@ defmodule Ehos.Environments.Environment do
     |> check_constraint(:type, name: :production_is_nobodys)
     |> check_constraint(:application_id, name: :owned_is_ephemeral_and_expires)
   end
+
+  @doc """
+  A changeset that sets, changes or clears an environment's own `quota` and `limits` (D-143):
+  normalized as a `ResourceQuota` writes them, an empty one nil, and both held to the
+  installation's ceiling when the change gives either (`Ehos.Environments.Quotas.check_own/2`).
+  """
+  @spec quota_changeset(t(), map()) :: Ecto.Changeset.t()
+  def quota_changeset(environment, attrs) do
+    environment
+    |> cast(attrs, [:quota, :limits])
+    |> update_change(:quota, &empty_as_nil(Quota.normalized(&1)))
+    |> update_change(:limits, &empty_as_nil(Quota.normalized_limits(&1)))
+    |> held_to_ceiling()
+  end
+
+  defp held_to_ceiling(%Ecto.Changeset{valid?: false} = changeset), do: changeset
+
+  defp held_to_ceiling(changeset) do
+    if changed?(changeset, :quota) or changed?(changeset, :limits) do
+      case Quotas.check_own(get_field(changeset, :quota), get_field(changeset, :limits)) do
+        :ok -> changeset
+        {:error, field, why} -> add_error(changeset, field, why)
+      end
+    else
+      changeset
+    end
+  end
+
+  defp empty_as_nil(empty) when empty in [%{}, []], do: nil
+  defp empty_as_nil(given), do: given
 end

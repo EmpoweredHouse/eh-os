@@ -102,6 +102,15 @@ defmodule Ehos.Accounts.PersonNotifierTest do
                Phoenix.Router.route_info(EhosWeb.Router, "GET", "/people/log-in", "localhost")
     end
 
+    # The layout leads a button only to an absolute http, https or mailto link, and raises on
+    # another, so the console's own link is held to it here.
+    test "the console's sign-in link is one the mail's layout leads to", %{person: person} do
+      url = EhosWeb.Endpoint.url() <> "/people/log-in/SFMyNTY.abc-def_123"
+
+      assert {:ok, email} = PersonNotifier.deliver_login_instructions(person, url)
+      assert email.text_body =~ "\n#{url}\n"
+    end
+
     test "an inviter's name with markup in it is shown as text", %{person: person} do
       inviter = %Person{email: "anna@example.com", name: "<b>Anna</b>"}
 

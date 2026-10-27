@@ -38,7 +38,9 @@ defmodule Ehos.Operator.EnvironmentControllerUnconfiguredTest do
       |> axn(resource: resource, conn: %K8s.Conn{})
       |> EnvironmentController.call(EnvironmentController.init([]))
 
-    assert [%{"type" => "Ready", "status" => "False", "reason" => "NotConfigured"}] =
-             status(result)["conditions"]
+    assert [
+             %{"type" => "Ready", "status" => "False", "reason" => "NotConfigured"},
+             %{"type" => "QuotaClamped", "status" => "Unknown"}
+           ] = status(result)["conditions"]
   end
 end

@@ -52,7 +52,9 @@ defmodule EhosWeb.PersonLive.OwnMailRefusedTest do
     person: person
   } do
     {result, _log} =
-      with_log(fn -> Accounts.request_login_link(nil, person.email, &"/people/log-in/#{&1}") end)
+      with_log(fn ->
+        Accounts.request_login_link(nil, person.email, &"https://ehos.test/people/log-in/#{&1}")
+      end)
 
     assert result == {:error, :not_mailed}
     assert [%Event{}] = allowed("session.link_request")

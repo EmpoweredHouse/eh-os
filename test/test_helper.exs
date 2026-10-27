@@ -31,6 +31,8 @@ ephemeral = environments["ephemeral"]
     "ehosCa" => true,
     # D-113: the chart's defaults, D-66's limits.
     "signIn" => %{"absolute" => 43_200, "idle" => 3_600},
+    # D-143: each key the ceiling leaves out at the quota's value, as the chart renders it.
+    "ceiling" => Map.merge(environments["quota"], environments["ceiling"] || %{}),
     "ephemeral" => %{
       "quota" => ephemeral["quota"],
       "limits" => ephemeral["limits"],

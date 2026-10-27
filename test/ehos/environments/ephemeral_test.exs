@@ -487,15 +487,6 @@ defmodule Ehos.Environments.EphemeralTest do
       assert details["why"] == "pods is more than the ceiling's 8"
       refute Environments.get_environment_by_name("ledger-pr-11")
     end
-
-    test "are none of a production environment's", _c do
-      production = environment_fixture(%{type: "production", name: "eu"})
-      assert production.quota == nil and production.limits == nil
-
-      assert_raise Ecto.ConstraintError, ~r/production_has_no_quota_of_its_own/, fn ->
-        production |> Ecto.Changeset.change(quota: %{"pods" => "1"}) |> Repo.update!()
-      end
-    end
   end
 
   describe "extending an ephemeral environment" do
