@@ -20,7 +20,7 @@ accepted that day in [#995](https://github.com/EmpoweredHouse/eh-os/pull/995), a
 | 2 · A deployment that does not fit is refused | ☑ | [#1006](https://github.com/EmpoweredHouse/eh-os/issues/1006); [#1007](https://github.com/EmpoweredHouse/eh-os/pull/1007) |
 | 3 · An environment's own quota | ☑ | [#1013](https://github.com/EmpoweredHouse/eh-os/issues/1013); [#1022](https://github.com/EmpoweredHouse/eh-os/pull/1022) |
 | 4 · `ehosctl`, the client and the template | ☐ | |
-| 5 · EHOS's own pods first | ◐ | [#1039](https://github.com/EmpoweredHouse/eh-os/issues/1039) |
+| 5 · EHOS's own pods first | ◐ | [#1039](https://github.com/EmpoweredHouse/eh-os/issues/1039); [#1044](https://github.com/EmpoweredHouse/eh-os/pull/1044) |
 | 6 · On a server: a workload that needs 1 GiB | ☐ | |
 
 **Current:** steps 1 to 3 are done. A workload asks for CPU and memory in `ehos.yaml/v7`, and a
