@@ -467,7 +467,8 @@ defmodule Ehos.Builds do
   defp cutoff(now), do: DateTime.add(now, -@max_age_days, :day)
 
   # Those past their age, by the index on `registered_at`; then those past their ref's newest, of
-  # the refs that hold more, each found by its own index.
+  # the refs that hold more, which a scan of the builds kept finds: at most 30 days of them, and 50
+  # a ref past that.
   defp due(now, limit) do
     aged =
       Repo.all(
@@ -478,9 +479,10 @@ defmodule Ehos.Builds do
           select: {b.registered_at, b.id}
       )
 
+    # By time and then id: a DateTime struct compares by its fields, the day before the month.
     (aged ++ beyond_newest(:token, limit) ++ beyond_newest(:person, limit))
     |> Enum.uniq()
-    |> Enum.sort()
+    |> Enum.sort_by(fn {at, id} -> {DateTime.to_unix(at, :microsecond), id} end)
     |> Enum.take(limit)
     |> Enum.map(&elem(&1, 1))
   end
@@ -549,19 +551,29 @@ defmodule Ehos.Builds do
   Removes the build `id` because it is due (`expire_due/2`), with its graph documents nothing
   else keeps, as the governance plane's own decision, recorded as `build.expire`. A node takes a
   build only while no other node is removing it, and asks again whether it is still due: a build
-  another node removes is `:taken`, one removed already `:not_found`, one no longer due `:not_due`,
-  none of them recorded, since nothing was decided.
+  another node removes, or whose application's documents are being kept for more than five
+  seconds, is `:taken`; one removed already `:not_found`; one no longer due `:not_due`; none of
+  them recorded, since nothing was decided.
   """
   @spec expire(Ecto.UUID.t(), DateTime.t()) ::
           {:ok, non_neg_integer()} | {:error, :taken | :not_found | :not_due}
   def expire(id, now \\ DateTime.utc_now()) do
     Repo.transact(fn ->
+      # A deployment keeping the application's documents is waited for a few seconds at most, so
+      # an expiry neither holds up the deployments queued behind it nor overruns its pass.
+      _ = Repo.query!("SET LOCAL lock_timeout = '5s'")
+
       with :ok <- taken_here(id),
            %Build{} = build <- Repo.get(Build, id) || {:error, :not_found},
            true <- due?(build, now) || {:error, :not_due} do
         removed(build)
       end
     end)
+  rescue
+    error in Postgrex.Error ->
+      if error.postgres[:code] == :lock_not_available,
+        do: {:error, :taken},
+        else: reraise(error, __STACKTRACE__)
   end
 
   # The runtime role may lock no build's row, so a node takes it by a lock of its own, released

@@ -99,6 +99,19 @@ defmodule Ehos.Builds.ExpirerTest do
              Repo.all(from e in Event, where: e.action == "build.expire")
   end
 
+  # A build past its age and one past its ref's newest come from two queries, sorted together.
+  test "removes the oldest first, by time and not by a date's fields", c do
+    late_in_august = build!(c, "refs/heads/main", ~U[2026-08-31 10:00:00.000000Z])
+    first_of_october = ~U[2026-10-01 00:00:00.000000Z]
+
+    [crowded | _newer] =
+      for n <- 0..50,
+          do: build!(c, "refs/pull/7/merge", DateTime.add(first_of_october, n, :second))
+
+    assert [{first, _}, {second, _}] = Builds.expire_due(@now, limit: 1)
+    assert [first, second] == [late_in_august.id, crowded.id]
+  end
+
   test "removes a ref's 51st unused build, oldest first, and no other ref's", c do
     oldest = build!(c, "refs/pull/7/merge", ago(10))
     newer = for n <- 1..50, do: build!(c, "refs/pull/7/merge", DateTime.add(ago(9), n, :second))

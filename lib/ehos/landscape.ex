@@ -695,12 +695,18 @@ defmodule Ehos.Landscape do
   end
 
   # A transaction's advisory lock on the application's documents, released when it ends.
-  defp documents_lock(application_id, mode) do
-    function =
-      if mode == :shared, do: "pg_advisory_xact_lock_shared", else: "pg_advisory_xact_lock"
-
+  defp documents_lock(application_id, :shared) do
     _ =
-      Repo.query!("SELECT #{function}(hashtextextended($1, 0))", [
+      Repo.query!("SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))", [
+        "graph_documents:" <> application_id
+      ])
+
+    :ok
+  end
+
+  defp documents_lock(application_id, :exclusive) do
+    _ =
+      Repo.query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
         "graph_documents:" <> application_id
       ])
 
