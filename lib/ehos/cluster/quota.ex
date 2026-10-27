@@ -544,14 +544,14 @@ defmodule Ehos.Cluster.Quota do
               Decimal
             )
 
-          {[{kind, value, lowest}], lowest}
+          {[{kind, value, amount, lowest}], lowest}
         else
           _not_given -> {[], above}
         end
       end)
 
-    Enum.reduce(values, {item, held}, fn {kind, value, {lowest, text}}, {item, held} ->
-      if Decimal.equal?(elem(amount(value), 1), lowest),
+    Enum.reduce(values, {item, held}, fn {kind, value, amount, {lowest, text}}, {item, held} ->
+      if Decimal.equal?(amount, lowest),
         do: {item, held},
         else:
           {given(item, kind, resource, text),

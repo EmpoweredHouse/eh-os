@@ -314,7 +314,7 @@ defmodule Ehos.Deployments do
     given = compute |> Room.compute_resources() |> Room.given(limits)
 
     steady = [Room.footprint(given) | for({id, pod} <- pods.largest, id != own, do: pod)]
-    extra = [Room.footprint(Room.given(Room.grants_job(), limits)) | Map.get(pods.each, own, [])]
+    extra = [pods.grants_job | Map.get(pods.each, own, [])]
 
     reasons =
       for(
@@ -329,9 +329,10 @@ defmodule Ehos.Deployments do
     {reasons, whose}
   end
 
-  # What each deployment in force takes under `limits`, counted once (#1021): each application's
-  # pods, of which a deployment of it replaces whichever runs, and the largest of them, key by key,
-  # since any may be the one running, which is what the application counts at beside another's.
+  # What each deployment in force, and the grants Job, takes under `limits`, counted once (#1021):
+  # each application's pods, of which a deployment of it replaces whichever runs, and the largest of
+  # them, key by key, since any may be the one running, which is what the application counts at
+  # beside another's.
   defp in_force_pods(rows, limits) do
     each =
       Enum.group_by(
@@ -342,7 +343,11 @@ defmodule Ehos.Deployments do
         end
       )
 
-    %{each: each, largest: Map.new(each, fn {id, pods} -> {id, Room.largest(pods)} end)}
+    %{
+      each: each,
+      largest: Map.new(each, fn {id, pods} -> {id, Room.largest(pods)} end),
+      grants_job: Room.footprint(Room.given(Room.grants_job(), limits))
+    }
   end
 
   defp compute_map(nil), do: nil

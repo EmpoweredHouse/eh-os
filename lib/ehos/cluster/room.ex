@@ -21,8 +21,11 @@ defmodule Ehos.Cluster.Room do
   An application with several deployments in force counts at the largest, key by key
   (`largest/1`), since any of them may be the one running.
 
-  `Ehos.Cluster.Quota` still reads a limit or a quota's value in thousandths, so a memory value
-  there above about 8 PiB is not a quantity to it.
+  What a pod takes is rounded up to a whole unit, and a quota's bound down, so a fraction of a unit
+  never makes a pod Kubernetes would refuse look as if it fits; a container is compared with its
+  limits exactly. `Ehos.Cluster.Quota` and `Ehos.Cluster.Quantity.exact/1` take a value only within
+  a signed 64-bit number of thousandths, so a memory value above about 8 PiB is not a quantity to
+  them.
   """
 
   alias Ehos.Cluster.{Quantity, Quota}
@@ -109,7 +112,7 @@ defmodule Ehos.Cluster.Room do
     for scope <- ~w(requests limits),
         {resource, value} <- Map.get(given, scope, %{}),
         resource in @resources,
-        {:ok, amount} <- [amount(resource, value)],
+        {:ok, amount} <- [amount(resource, value, :ceiling)],
         into: %{"pods" => 1},
         do: {"#{scope}.#{resource}", amount}
   end
@@ -129,7 +132,7 @@ defmodule Ehos.Cluster.Room do
     for {key, bound} <- Enum.sort(quota),
         counted = counted_as(key),
         counted != nil,
-        {:ok, most} <- [amount(resource_of(counted), bound)],
+        {:ok, most} <- [amount(resource_of(counted), bound, :floor)],
         needed = sum(steady, counted) + largest(steady ++ extra, counted),
         needed > most,
         do: %{key: key, needed: said(counted, needed), quota: bound}
@@ -172,17 +175,28 @@ defmodule Ehos.Cluster.Room do
       do: "#{resource} #{request} is more than the #{limit} limit every container is given there"
   end
 
+  # Exactly, as Kubernetes compares a container with its limits (#1021); in whole units for a value
+  # too large for thousandths, which only a byte count is.
   defp more?(a, b, resource) do
-    case {amount(resource, a), amount(resource, b)} do
-      {{:ok, a}, {:ok, b}} -> a > b
-      _unreadable -> false
+    case {Quantity.exact(a), Quantity.exact(b)} do
+      {{:ok, a}, {:ok, b}} ->
+        Decimal.gt?(a, b)
+
+      _not_exact ->
+        case {amount(resource, a), amount(resource, b)} do
+          {{:ok, a}, {:ok, b}} -> a > b
+          _unreadable -> false
+        end
     end
   end
 
-  # A value in its resource's unit: millicores of CPU, bytes otherwise, and a pod count.
-  defp amount("cpu", value), do: Quantity.millicores(value)
-  defp amount("pods", value), do: Quantity.count(value)
-  defp amount(_bytes, value), do: Quantity.bytes(value)
+  # A value in its resource's unit: millicores of CPU, bytes otherwise, and a pod count. What a pod
+  # takes is rounded up, and a quota's bound down, so a fraction of a unit never makes a pod Kubernetes
+  # refuses look as if it fits (#1021).
+  defp amount(resource, value, rounding \\ :half_up)
+  defp amount("cpu", value, rounding), do: Quantity.millicores(value, rounding)
+  defp amount("pods", value, rounding), do: Quantity.count(value, rounding)
+  defp amount(_bytes, value, rounding), do: Quantity.bytes(value, rounding)
 
   defp resource_of("pods"), do: "pods"
   defp resource_of(key), do: key |> String.split(".") |> List.last()

@@ -191,4 +191,20 @@ defmodule Ehos.Cluster.RoomTest do
              ]
     end
   end
+
+  # #1021: a fraction of a unit never makes a pod Kubernetes refuses look as if it fits.
+  test "rounds what a pod takes up and a quota's bound down" do
+    pod = Room.footprint(%{"requests" => %{"cpu" => "2"}})
+
+    assert [%{key: "requests.cpu", needed: "4", quota: "3.9996"}] =
+             Room.shortfalls(%{"requests.cpu" => "3.9996"}, [pod], [pod])
+
+    assert Room.footprint(%{"requests" => %{"cpu" => "0.0001"}})["requests.cpu"] == 1
+
+    assert ["memory 2Gi is more than the most one container may have there, 2147483647.9"] =
+             Room.refusals(
+               %{"requests" => %{}, "limits" => %{"memory" => "2Gi"}},
+               [%{"type" => "Container", "max" => %{"memory" => "2147483647.9"}}]
+             )
+  end
 end

@@ -45,7 +45,9 @@ GitHub (`docs/releases.md`).
 
 - A quota or a container's limit a fraction of a thousandth above its bound, such as
   `requests.cpu: "2.0004"` under a ceiling of `2`, is held to the bound: EHOS compared quantities
-  rounded to thousandths, and Kubernetes stores them whole (#1021).
+  rounded to thousandths, and Kubernetes stores them whole. A deployment's room counts what a pod
+  takes rounded up and a quota's bound rounded down, so a deployment asking for 2 cores under a
+  quota of `1.9996` is refused, `no_room`, before Kubernetes refuses its pod (#1021).
 
 ## [0.21.0] - 2026-10-26
 
