@@ -98,26 +98,35 @@ defmodule EhosWeb.BuildVersionsLiveTest do
 
   # A build of main of `commit`, deployed by its id to an ephemeral environment of its own and
   # seen running.
-  defp built!(c, commit, stated) do
+  defp built!(c, commit, stated, token \\ :pipeline) do
+    run =
+      if token == :pipeline,
+        do: %{
+          repository_id: 7,
+          repository: "EmpoweredHouse/ledger",
+          ref: "refs/heads/main",
+          commit: commit,
+          event: "push",
+          run_id: System.unique_integer([:positive]),
+          run_attempt: 1
+        },
+        else: %{}
+
     build =
-      Repo.insert!(%Build{
-        application_id: c.application.id,
-        image: @image,
-        image_digest: "sha256:" <> String.duplicate("a", 64),
-        manifest: File.read!(@v2),
-        manifest_digest: "sha256:" <> String.duplicate("d", 64),
-        bundle_digest: String.duplicate("e", 64),
-        repository_id: 7,
-        repository: "EmpoweredHouse/ledger",
-        ref: "refs/heads/main",
-        commit: commit,
-        event: "push",
-        run_id: System.unique_integer([:positive]),
-        run_attempt: 1,
-        stated: stated,
-        registered_by_id: c.developer.id,
-        registered_at: DateTime.utc_now()
-      })
+      Repo.insert!(
+        %Build{
+          application_id: c.application.id,
+          image: @image,
+          image_digest: "sha256:" <> String.duplicate("a", 64),
+          manifest: File.read!(@v2),
+          manifest_digest: "sha256:" <> String.duplicate("d", 64),
+          bundle_digest: String.duplicate("e", 64),
+          stated: stated,
+          registered_by_id: c.developer.id,
+          registered_at: DateTime.utc_now()
+        }
+        |> Map.merge(run)
+      )
 
     {:ok, environment} =
       Environments.create_ephemeral(Scope.for_person(c.developer), %{
@@ -139,6 +148,23 @@ defmodule EhosWeb.BuildVersionsLiveTest do
   end
 
   defp as(person), do: build_conn() |> log_in_person(person)
+
+  defp api(person, path) do
+    {:ok, %{token: token}} = ehos_credential(person)
+    build_conn() |> put_req_header("authorization", "Bearer #{token}") |> get(path)
+  end
+
+  defp requested(c, deployment) do
+    {:ok, promotion} =
+      Promotions.request(
+        Scope.for_person(c.developer),
+        "ledger",
+        deployment.id,
+        c.production.name
+      )
+
+    promotion
+  end
 
   test "a candidate made from a build shows it, its title stated by the run", c do
     {:ok, view, _html} = c.owner |> as() |> live(~p"/applications/ledger/promotions")
@@ -200,5 +226,64 @@ defmodule EhosWeb.BuildVersionsLiveTest do
 
     refute has_element?(view, "#in-force-source[data-kind='build']")
     assert has_element?(view, "#deployment-#{c.candidate.id}-source[data-kind='build']")
+  end
+
+  test "the API gives the commits it brings and the candidate's build, as the review shows", c do
+    review = c.owner |> api("/api/v1/promotions/#{c.promotion.id}") |> json_response(200)
+
+    assert review["build"] == c.candidate.build_id
+
+    assert review["changes"] == [
+             %{"commit" => @candidate, "title" => "Pay invoices in złoty"},
+             %{"commit" => @between, "title" => "Lend a book for longer"}
+           ]
+
+    listed = c.owner |> api("/api/v1/applications/ledger/promotions") |> json_response(200)
+    assert %{"build" => build} = Enum.find(listed["candidates"], &(&1["id"] == c.candidate.id))
+    assert build == c.candidate.build_id
+  end
+
+  test "lists each commit once, the candidate's own title null when its run stated none", c do
+    twice =
+      built!(c, @candidate, %{
+        "commits" => [
+          %{"commit" => @candidate, "title" => "Its own, again"},
+          %{"commit" => @between, "title" => "Lend a book for longer"},
+          %{"commit" => @between, "title" => "Lend a book for longer"},
+          %{"commit" => @running, "title" => "What production runs"}
+        ]
+      })
+
+    {:ok, review} = Promotions.review(Scope.for_person(c.owner), requested(c, twice).id)
+    assert Enum.map(review.changes, & &1.commit) == [@candidate, @between]
+    assert hd(review.changes).title == nil
+  end
+
+  test "lists none when the candidate runs production's commit", c do
+    same = built!(c, @running, %{"title" => "What production runs, built again"})
+
+    {:ok, view, _html} =
+      c.owner |> as() |> live(~p"/applications/ledger/promotions/#{requested(c, same).id}")
+
+    assert has_element?(view, "#review-changes-none", "runs the commit production runs")
+    refute has_element?(view, "#review-changes")
+  end
+
+  test "a person's build that stated only its title is shown where its source is none", c do
+    stated = built!(c, nil, %{"title" => "Tried by hand"}, :person)
+    assert stated.source == nil
+
+    {:ok, view, _html} =
+      c.owner |> as() |> live(~p"/applications/ledger/promotions/#{requested(c, stated).id}")
+
+    assert has_element?(view, "#review-source-stated", "Stated by #{c.developer.email}")
+    refute has_element?(view, "#review-changes")
+
+    environment = Repo.get!(Ehos.Environments.Environment, stated.environment_id)
+
+    {:ok, view, _html} =
+      c.developer |> as() |> live(~p"/applications/ledger?#{[environment: environment.name]}")
+
+    assert has_element?(view, "#in-force-source-stated", "Tried by hand")
   end
 end

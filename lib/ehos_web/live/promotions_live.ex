@@ -527,7 +527,10 @@ defmodule EhosWeb.PromotionsLive do
         </:item>
         <%!-- D-129: where the candidate came from, read by whoever approves; what is approved is
         the image and manifest above. --%>
-        <:item :if={@review.promotion.candidate.source} title="Came from">
+        <:item
+          :if={@review.promotion.candidate.source || @review.promotion.candidate.build}
+          title="Came from"
+        >
           <.origin id="review-source" deployment={@review.promotion.candidate} />
         </:item>
       </.list>
@@ -569,14 +572,19 @@ defmodule EhosWeb.PromotionsLive do
           </span>
           <%!-- D-146: the commits between, as the candidate's run stated them, never links: the
           comparison above is what a reader checks them against. --%>
-          <div :if={@review.changes} id="review-changes" class="mt-2 text-xs text-fg-secondary">
+          <%!-- GitHub's token named both commits: the same one is no run's word. --%>
+          <p :if={@review.changes == []} id="review-changes-none" class="mt-2 text-xs">
+            The candidate runs the commit production runs.
+          </p>
+          <div
+            :if={@review.changes not in [nil, []]}
+            id="review-changes"
+            class="mt-2 text-xs text-fg-secondary"
+          >
             <span class="font-mono uppercase tracking-[0.07em] text-[10px] text-fg-tertiary">
               Stated by the run
             </span>
-            <p :if={@review.changes == []} id="review-changes-none">
-              The candidate runs the commit production runs.
-            </p>
-            <ol :if={@review.changes != []} class="space-y-0.5">
+            <ol class="space-y-0.5">
               <li :for={change <- @review.changes} id={"review-change-#{change.commit}"}>
                 <span class="font-mono">{String.slice(change.commit, 0, 12)}</span>
                 <bdi :if={change.title}>{change.title}</bdi>

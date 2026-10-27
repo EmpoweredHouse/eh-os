@@ -401,6 +401,17 @@ defmodule Ehos.Builds do
   end
 
   @doc """
+  A build as a version is listed with it, for a preload: without its manifest, which only what
+  deploys it reads, nor the commits its run stated before it, which only a promotion's review
+  lists; with the person who registered it.
+  """
+  @spec shown() :: {Ecto.Query.t(), [atom()]}
+  def shown do
+    {from(b in Build, select_merge: %{stated: fragment("? - 'commits'", b.stated)}),
+     [:registered_by_person]}
+  end
+
+  @doc """
   Whether `scope` may read `application`'s builds, as `list/3` asks: to show where they are
   listed, without reading one or recording anything.
   """

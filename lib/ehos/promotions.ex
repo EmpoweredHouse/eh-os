@@ -53,6 +53,7 @@ defmodule Ehos.Promotions do
   alias Ehos.Applications.EhosYaml
   alias Ehos.Audit
   alias Ehos.Authority
+  alias Ehos.Builds
   alias Ehos.Builds.Build
   alias Ehos.Deployments
   alias Ehos.Deployments.{Deployment, Source}
@@ -1282,20 +1283,30 @@ defmodule Ehos.Promotions do
   # before it, down to the one production runs, each titled as the run stated it, newest first; nil
   # when production's commit is not among them, or the candidate was made from no pipeline's
   # build. Empty when the candidate runs production's commit.
-  defp changes(%{"commit" => running}, %Deployment{build: %Build{run_id: run_id} = build})
-       when is_integer(run_id) do
+  #
+  # The commits are in the order the run stated them, newest first along first parents (D-146), so
+  # on a branch merged by pull requests each is one pull request's merge; each commit once.
+  defp changes(%{"commit" => running}, %Deployment{build: %Build{} = build}) do
     stated = build.stated || %{}
 
     listed =
-      [%{commit: build.commit, title: stated["title"]}] ++
-        for %{"commit" => commit} = before <- stated["commits"] || [],
-            do: %{commit: commit, title: before["title"]}
+      ([%{commit: build.commit, title: stated["title"]}] ++
+         for(
+           %{"commit" => commit} = before <- stated["commits"] || [],
+           do: %{commit: commit, title: before["title"]}
+         ))
+      |> Enum.uniq_by(& &1.commit)
 
     case Enum.find_index(listed, &(&1.commit == running)) do
       nil -> nil
       index -> Enum.take(listed, index)
     end
   end
+
+  # A candidate read without its build would read as one made from files: refused rather than told.
+  defp changes(_running, %Deployment{build: %Ecto.Association.NotLoaded{}, build_id: id})
+       when is_binary(id),
+       do: raise(ArgumentError, "a promotion is reviewed with its candidate's build preloaded")
 
   defp changes(_running, _candidate), do: nil
 
@@ -1483,8 +1494,8 @@ defmodule Ehos.Promotions do
               e.type == :ephemeral and e.application_id == ^application.id and
               is_nil(e.removed_at),
           order_by: [desc: d.inserted_at],
-          # D-146: and the build each was made from, without its manifest.
-          preload: [:manifest_version, environment: e, build: :registered_by_person]
+          # D-146: and the build each was made from, without its manifest or stated commits.
+          preload: [:manifest_version, environment: e, build: ^Builds.shown()]
       )
 
     promotions =

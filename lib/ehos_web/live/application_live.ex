@@ -480,7 +480,10 @@ defmodule EhosWeb.ApplicationLive do
             </span>
           </:item>
           <%!-- D-129: where it came from, beside the digest; nothing is decided on it. --%>
-          <:item :if={@history.in_force.deployment.source} title="Came from">
+          <:item
+            :if={@history.in_force.deployment.source || @history.in_force.deployment.build}
+            title="Came from"
+          >
             <.origin
               id="in-force-source"
               deployment={@history.in_force.deployment}

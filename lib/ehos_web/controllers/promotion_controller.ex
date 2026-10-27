@@ -19,7 +19,8 @@ defmodule EhosWeb.PromotionController do
     console's Promotions page does (`Ehos.Promotions.waiting/1`);
   - `GET /api/v1/promotions/:id` is its review, as the console shows it before an approval
     (`Ehos.Promotions.review/3`): production's side, its version, the link to what the candidate
-    changes there (`compare`, D-146) and the commits between (`changes`), the authority against it and its refusals, what the check
+    changes there (`compare`, D-146) and the commits between (`changes`), the authority against
+    it and its refusals, what the check
     of the readers there says (`readers_said`) and, for a break on purpose, the readers it breaks (`breaks`) and whether the caller may approve that
     (`breaks_held`), only to a caller who acts there; 403, recorded as `promotion.read`, to one who
     may read nothing of the application;
@@ -225,7 +226,9 @@ defmodule EhosWeb.PromotionController do
             at: candidate.deployment.inserted_at,
             addresses: candidate.addresses,
             # D-129: where it came from; `source.kind` says who vouches for it.
-            source: candidate.deployment.source
+            source: candidate.deployment.source,
+            # D-146: the build it was made from, or null.
+            build: candidate.deployment.build_id
           }
         end,
       production: Enum.map(overview.production, & &1.name),
