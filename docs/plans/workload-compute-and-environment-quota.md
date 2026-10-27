@@ -20,7 +20,7 @@ accepted that day in [#995](https://github.com/EmpoweredHouse/eh-os/pull/995), a
 | 2 · A deployment that does not fit is refused | ☑ | [#1006](https://github.com/EmpoweredHouse/eh-os/issues/1006); [#1007](https://github.com/EmpoweredHouse/eh-os/pull/1007) |
 | 3 · An environment's own quota | ☑ | [#1013](https://github.com/EmpoweredHouse/eh-os/issues/1013); [#1022](https://github.com/EmpoweredHouse/eh-os/pull/1022) |
 | 4 · `ehosctl`, the client and the template | ☐ | |
-| 5 · EHOS's own pods first | ☐ | |
+| 5 · EHOS's own pods first | ◐ | [#1039](https://github.com/EmpoweredHouse/eh-os/issues/1039) |
 | 6 · On a server: a workload that needs 1 GiB | ☐ | |
 
 **Current:** steps 1 to 3 are done. A workload asks for CPU and memory in `ehos.yaml/v7`, and a
@@ -176,17 +176,30 @@ ehos-tools and eh-os-contract. Depends on steps 1 and 3.
 
 ### 5 · EHOS's own pods first
 
-eh-os, the chart. Depends on nothing.
+eh-os, the chart and the operator. Depends on nothing.
 
-- Three `PriorityClass`es:
-  - EHOS's own pods, its databases, OpenBao and the ingress controller, above every workload;
-  - production workloads in the middle;
-  - ephemeral workloads below them.
+- Three `PriorityClass`es the chart installs:
+  - `ehos-platform`, EHOS's own pods, its databases and OpenBao, above every workload;
+  - `ehos-production`, production workloads, at 0 beside every pod that names no class, so a
+    production pod never evicts the controllers the installation brings (cert-manager,
+    CloudNativePG's operator);
+  - `ehos-ephemeral`, ephemeral workloads, below them, and preempting nothing.
+- Every pod of the chart names `ehos-platform`: the governance plane, the operator, OpenBao, the
+  egress proxy, the log collector and store, and both database `Cluster`s. A chart test holds
+  every pod template of the chart to it.
+- The operator names a workload's class by its `EhosEnvironment`'s type, which it already reads
+  for the seed: the serving Deployment, the migration and the seed, the grants and reclaim Jobs,
+  and the application's egress proxy. An admission policy refuses a pod in an environment's
+  namespace or in `ehos-egress` that names `ehos-platform`, or names no workload class.
+- The ingress controller, which ehos-tools' installer runs, already names Kubernetes'
+  `system-cluster-critical`, above all three.
+- Done when:
+  - the chart test passes, and the operator's pods carry their class by the environment's type;
+  - on the cluster, EHOS's pods run as `ehos-platform` and a production and an ephemeral
+    workload's pods as their classes, and a pod naming `ehos-platform` in an environment is
+    refused.
 
-  The operator names the workloads' class by the environment's type.
-- A chart test holds every pod of the chart to the highest class.
-- Done when, on a cluster whose memory runs short, a trial's pod waits and EHOS's and production's
-  are scheduled.
+  What a node short of memory does with them is Kubernetes' scheduling, seen by hand in step 6.
 
 ### 6 · On a server: a workload that needs 1 GiB
 
