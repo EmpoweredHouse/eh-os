@@ -21,17 +21,15 @@ proposed in [#1008](https://github.com/EmpoweredHouse/eh-os/pull/1008) and accep
 | 3 · A build, registered | ☑ | [#1032](https://github.com/EmpoweredHouse/eh-os/issues/1032); [#1034](https://github.com/EmpoweredHouse/eh-os/pull/1034), [#1035](https://github.com/EmpoweredHouse/eh-os/pull/1035); follow-up [#1033](https://github.com/EmpoweredHouse/eh-os/issues/1033) |
 | 4 · A deployment names a build | ☑ | [#1037](https://github.com/EmpoweredHouse/eh-os/issues/1037); [#1043](https://github.com/EmpoweredHouse/eh-os/pull/1043); follow-ups [#1040](https://github.com/EmpoweredHouse/eh-os/issues/1040), [#1041](https://github.com/EmpoweredHouse/eh-os/issues/1041), [#1042](https://github.com/EmpoweredHouse/eh-os/issues/1042) |
 | 5 · Builds in the console | ☑ | [#1045](https://github.com/EmpoweredHouse/eh-os/issues/1045); [#1047](https://github.com/EmpoweredHouse/eh-os/pull/1047), [#1049](https://github.com/EmpoweredHouse/eh-os/pull/1049) |
-| 6 · `ehosctl` | ◐ | [#1051](https://github.com/EmpoweredHouse/eh-os/issues/1051), [ehos-tools#498](https://github.com/EmpoweredHouse/ehos-tools/issues/498) |
+| 6 · `ehosctl` | ☑ | [#1051](https://github.com/EmpoweredHouse/eh-os/issues/1051), [ehos-tools#498](https://github.com/EmpoweredHouse/ehos-tools/issues/498); [ehos-tools#514](https://github.com/EmpoweredHouse/ehos-tools/pull/514) |
 | 7 · The template registers and deploys builds | ☐ | |
 | 8 · On a server: merged, built, tried and promoted | ☐ | |
 
-**Current:** steps 1 to 5 are done, the last merged on 27 October 2026. Cluster passed on `main`
-after step 4; it runs by hand on `main` once more for step 5, whose pull requests changed nothing it
-installs.
+**Current:** steps 1 to 6 are done, the last merged on 27 October 2026: `ehosctl` registers, lists
+and deploys builds (ehos-tools#514), in no release yet. Neither are EHOS's builds routes nor
+eh-os-contract's `mix eh_os_contract.bundle`: step 7's template needs all three released.
 
-**Next:** step 6, `ehosctl`, under way in ehos-tools since 27 October 2026
-([EmpoweredHouse/ehos-tools#498](https://github.com/EmpoweredHouse/ehos-tools/issues/498)), which
-holds the request's form for `deploy --build` and the reviews' notes for `builds register`.
+**Next:** step 7, the template registers and deploys builds, in ehos-tools.
 
 ## Context
 
@@ -241,8 +239,10 @@ ehos-tools. Depends on steps 2, 3 and 4.
 ehos-tools, `ehos_app`. Depends on step 6.
 
 - `check` writes the bundle; `publish` registers the build after the index is pushed, on a push to
-  `main` and on a pull request, with `id-token: write` and `fetch-depth: 101`; `preview` deploys the
-  build its own run registered, by id.
+  `main` and on a pull request, with `id-token: write` and a checkout deep enough for the 100
+  commits `ehosctl builds register` reads before the commit: `fetch-depth: 101` on a push, 102 on a
+  pull request, whose test merge is one commit above its head (ehos-tools#498); `preview` deploys
+  the build its own run registered, by id.
 - A repository whose trust does not accept `refs/heads/main` keeps today's behaviour there, and
   `publish` says how to add the ref, with the trust requiring a protected ref (D-146,
   Consequences). The workflow's comment says that another flow changes its `push` branches and the
