@@ -61,9 +61,10 @@ application's developer knows it.
 2. **Scope.** A key belongs to the calling workload, which is one application in one environment
    (D-81). The same key from another workload is another key.
 3. **Where it is kept.** A table, `mail_idempotency_keys`, holds one row for each workload and key:
-   the SHA-256 of the call's body in [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785)'s
-   canonical form, as [D-38](0038-manifest-schema-and-digest.md) digests a manifest, so the same
-   JSON written in another order is the same message; when the call began; and, once it ended, what
+   the SHA-256 of the message as EHOS read it, in [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785)'s
+   canonical form, as [D-38](0038-manifest-schema-and-digest.md) digests a manifest, each attachment
+   by its own SHA-256, so the same JSON written in another order is the same message, and a key
+   EHOS does not read is no part of it; when the call began; and, once it ended, what
    each recipient came to. A unique index on the workload and the key decides which of two calls
    at once owns the key, on any node.
 4. **How long.** A key is remembered for 24 hours from its first call. Past that, it is a new key,

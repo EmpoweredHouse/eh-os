@@ -33,7 +33,8 @@ defmodule Ehos.Mail do
   (`:idempotency_key_reused`), and so is one while the first sends (`:idempotency_key_in_progress`)
   or after it never ended (`:idempotency_key_abandoned`). A call refused at 4 gives the key back.
 
-  Every call is recorded as `mail.send`, sent or refused, with the level, how many recipients,
+  Every call is recorded as `mail.send`, sent or refused, but a repeat answered with what its
+  key's first call sent, which decides nothing new, with the level, how many recipients,
   people by their ids and the domains of addresses, how many attachments, their types and size,
   and how many the relay took: never the subject, a body, a reply address, an address or a file's
   name or content (D-46). A workload's refused calls are rows up to 60 a minute, and past that are
@@ -142,19 +143,21 @@ defmodule Ehos.Mail do
          {:ok, reach} <- agreed(workload),
          {:ok, message} <- read(params, attachment_bytes()),
          {:ok, recipients, reply_to} <- within(message, reach),
-         {:ok, claim} <- claimed(workload, key, params, recipients),
+         {:ok, claim} <- claimed(workload, key, params, message, recipients),
          :ok <- released(counted(workload, length(recipients)), claim) do
       # Each message is tried apart, and one that fails or raises is said not sent, so what was
       # sent is always answered and recorded.
       results = deliver(workload, message, recipients, reply_to)
-      :ok = finished(claim, results)
 
       details =
         reach.level
         |> recorded(recipients, results)
         |> Map.merge(attachments_recorded(message.attachments))
 
+      # What was sent is recorded before the key keeps it: a key left unfinished is answered
+      # abandoned, while a record lost would hide messages sent.
       _event = Audit.allowed!(scope, "mail.send", Keyword.put(entry, :details, details))
+      :ok = finished(claim, results)
 
       {:ok, results}
     else
@@ -197,12 +200,14 @@ defmodule Ehos.Mail do
     do: {:error, :invalid, ["Idempotency-Key: must be given once, as a string"]}
 
   # D-147: the call takes its key once D-140's checks pass, or is answered what an earlier call
-  # with it came to. The digest is of the body's RFC 8785 form, as D-38's of a manifest, so the
-  # same JSON in another order is the same message.
-  defp claimed(_workload, nil, _params, _recipients), do: {:ok, nil}
+  # with it came to. The digest is of the message as read, in RFC 8785's form as D-38's of a
+  # manifest, so the same JSON in another order is the same message, and what EHOS does not read
+  # is no part of it. Each attachment counts by its own SHA-256: encoding 13 MB of base64 took
+  # four seconds, a repeat's as well.
+  defp claimed(_workload, nil, _params, _message, _recipients), do: {:ok, nil}
 
-  defp claimed(%Workload{id: id}, key, params, recipients) do
-    digest = :crypto.hash(:sha256, Jcs.encode(params))
+  defp claimed(%Workload{id: id}, key, params, message, recipients) do
+    digest = :crypto.hash(:sha256, Jcs.encode(digested(params, message)))
 
     case IdempotencyKeys.claim(id, key, digest) do
       {:claimed, claim} ->
@@ -226,6 +231,31 @@ defmodule Ehos.Mail do
              "which of its messages were sent"
          ]}
     end
+  end
+
+  defp digested(params, message) do
+    pair = fn {kind, value} -> %{Atom.to_string(kind) => value} end
+
+    %{
+      "to" => Enum.map(message.to, pair),
+      "reply_to" => message.reply_to && pair.(message.reply_to),
+      "subject" => message.subject,
+      "text" => message.text,
+      "html" => message.html,
+      "verify_html" => params["verify_html"] == true,
+      "in_reply_to" => message.in_reply_to,
+      "references" => message.references,
+      "attachments" =>
+        Enum.map(message.attachments, fn file ->
+          %{
+            "filename" => file.filename,
+            "content_type" => file.content_type,
+            "sha256" => Base.encode16(:crypto.hash(:sha256, file.data), case: :lower),
+            "inline" => file.inline,
+            "content_id" => file.cid
+          }
+        end)
+    }
   end
 
   defp released(:ok, _claim), do: :ok

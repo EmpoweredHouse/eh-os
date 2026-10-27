@@ -810,6 +810,10 @@ defmodule Ehos.MailTest do
       assert {:ok, ^first} = Mail.send_mail(c.scope, repeat, idempotency_key: "k-1")
       assert {:ok, ^first} = Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-1")
 
+      # What EHOS does not read is no part of the message: a body filled with it costs no digest.
+      filled = message(c.to, %{"filler" => String.duplicate("x", 1_000_000)})
+      assert {:ok, ^first} = Mail.send_mail(c.scope, filled, idempotency_key: "k-1")
+
       assert_no_email_sent()
       assert sent_today(c) == 2
       assert [_] = events(:allowed)

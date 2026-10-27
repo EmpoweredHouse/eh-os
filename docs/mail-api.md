@@ -104,7 +104,7 @@ Idempotency-Key: 5f0c9a1e-2b7d-4c3e-9a8f-0d6e4b1c2a37
 - For 24 hours from the first call, a repeat with the same key and the same body sends nothing, is
   not counted against the day, and is answered the first call's `200`, each recipient's `sent`,
   `message_id`, and `relay_response` or `reason` as they were. The same JSON with its keys in
-  another order is the same body.
+  another order is the same body, and a key EHOS does not read is no part of it.
 - After 24 hours the key is a new one, and a call with it sends again.
 - Without the header a call is never matched to another.
 
