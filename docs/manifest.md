@@ -121,11 +121,12 @@ curl --fail-with-body -X POST -H "Authorization: Bearer $EHOS_CREDENTIAL" \
 - `build` is a build's id, looked up within the application named and otherwise not found; a
   commit, 40 or 64 lowercase hexadecimal characters; or `latest`, with the `ref` it is the latest
   of.
+- `ref` is a ref as GitHub's token names it, in full: `refs/heads/main`, `refs/pull/42/merge`.
 - A commit and `latest` are resolved by EHOS among the builds whose commit or ref GitHub's token
   named, to the highest run and then attempt, so an old run run again does not pass a newer one. A
   build a person registered is deployed by its id alone, whatever ref they stated.
-- `repository`, `owner/name` as on GitHub, is needed when the builds that match come from more
-  than one repository, and narrows them to its own.
+- `repository`, `owner/name` as on GitHub, in any case, is needed when the builds that match come
+  from more than one repository, and narrows them to those registered under that name.
 - `image`, a stated `commit`, a `ref` without `latest`, and a body are refused beside `build`.
 
 The deployment is decided exactly as one of the same files is, refused where that one would be,
@@ -138,9 +139,10 @@ found.
 
 | Status | `error` | When |
 | --- | --- | --- |
-| 404 | `build_not_found` | No build of the application has that id, or matches the commit or `latest`, the application is none, or the build was removed meanwhile |
+| 403 | `forbidden` | The caller does not hold `ehos.application.deploy` for the application there, or, for a name no application has, at the whole platform |
+| 404 | `build_not_found` | No build of the application has that id, or matches the commit or `latest`, the application is none (to someone who may deploy at the whole platform), or the build was removed meanwhile |
 | 422 | `repository_required` | Builds of more than one repository match, and `repository` names none |
-| 422 | `invalid` | `application` or `build` is missing or outside its form, `latest` has no `ref`, or something is sent beside the build that it names itself |
+| 422 | `invalid` | `application` or `build` is missing, `build` or `repository` is outside its form, `latest` has no full `ref`, or something is sent beside the build that it names itself; not recorded, as a missing parameter is not |
 
 Every other answer is the table's above.
 

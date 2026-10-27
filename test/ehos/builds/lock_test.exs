@@ -71,6 +71,15 @@ defmodule Ehos.Builds.LockTest do
     assert Task.await(deployment) == {:ok, {:error, :build_not_found}}
   end
 
+  # Shared: deployments of one build to several environments at once go on side by side.
+  test "two deployments of one build do not wait for each other", c do
+    first = hold(fn -> {:ok, :ok} = taken_as_the_runtime_role(c.build.id) end)
+
+    {second, _backend} = Ehos.Unboxed.async(fn -> taken_as_the_runtime_role(c.build.id) end)
+    assert Task.yield(second, 2_000) == {:ok, {:ok, :ok}}
+    commit(first)
+  end
+
   test "an expiry leaves a build a deployment holds, which is kept", c do
     deployment = hold(fn -> {:ok, :ok} = taken_as_the_runtime_role(c.build.id) end)
 

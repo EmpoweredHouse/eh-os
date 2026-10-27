@@ -269,6 +269,34 @@ defmodule EhosWeb.DeploymentBuildTest do
              c |> by_build(@commit, %{repository: "acme/other"}) |> json_response(404)
   end
 
+  test "takes a repository recreated under its name as the one named, to its newest run", c do
+    old = build!(c, run(41))
+    _recreated = build!(c, run(12, 1, %{repository_id: 9}))
+
+    assert %{"build" => id} =
+             c
+             |> by_build("latest", %{ref: "refs/heads/main", repository: "EmpoweredHouse/ledger"})
+             |> json_response(201)
+
+    # The highest run of that name: GitHub numbers runs across its repositories.
+    assert id == old.id
+  end
+
+  test "makes a deployment that keeps a build from that build's files alone", c do
+    build =
+      Repo.one!(
+        from b in Build,
+          where: b.id == ^build!(c, run(41)).id,
+          select_merge: %{manifest: b.manifest}
+      )
+
+    assert_raise ArgumentError, ~r/its own image and manifest/, fn ->
+      Ehos.Deployments.deploy(Scope.for_person(c.administrator), c.target, @image, build.manifest,
+        build: build
+      )
+    end
+  end
+
   test "is 403 for someone who may not deploy the application there, before a build is sought",
        c do
     other = submit_manifest!(c.administrator, rename_manifest(manifest_fixture(), "elsewhere"))
@@ -305,6 +333,7 @@ defmodule EhosWeb.DeploymentBuildTest do
     for bad <- [
           %{build: "latest"},
           %{build: "latest", ref: "refs/heads/../main"},
+          %{build: "latest", ref: "main"},
           %{build: "v1.2"},
           %{build: @commit, repository: "not a repository"},
           %{application: nil}

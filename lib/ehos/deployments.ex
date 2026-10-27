@@ -649,6 +649,7 @@ defmodule Ehos.Deployments do
     # skip the check that what is deployed is what the person confirmed.
     opts = deploy_options!(opts)
     build = Keyword.get(opts, :build)
+    :ok = its_own_files!(build, image, document)
     # D-129: where it came from, read before the decision, outside its locks; D-146: a build's
     # deployment is named as its build is.
     opts =
@@ -704,20 +705,20 @@ defmodule Ehos.Deployments do
       when is_binary(name) do
     about = %{
       "environment" => environment.name,
-      "application" => name,
+      "application" => Audit.given(name),
       "build" => named(selector)
     }
 
     with :ok <- deploys_there(scope, environment, "deployment.deploy"),
          :ok <- not_production(scope, environment, about, "deployment.deploy"),
-         {:ok, build} <- deployable(scope, environment, name, selector, about) do
+         {:ok, build} <- built(scope, environment, name, selector, about) do
       deploy(scope, environment, build.image, build.manifest, Keyword.put(opts, :build, build))
     end
   end
 
   # As a deployment's own decision asks it, before a build is looked up: an application's builds
   # are its deployers' to name, and one who may not deploy it there learns nothing of them.
-  defp deployable(scope, environment, name, selector, about) do
+  defp built(scope, environment, name, selector, about) do
     application = Applications.get_application_by_name(name)
 
     with :ok <- deploys_it_there(scope, application, environment, about),
@@ -779,6 +780,13 @@ defmodule Ehos.Deployments do
       {_taken, rest} -> raise ArgumentError, "deploy/5 takes no #{inspect(Keyword.keys(rest))}"
     end
   end
+
+  # D-146: a deployment that keeps a build is made from that build's files, and no other.
+  defp its_own_files!(nil, _image, _document), do: :ok
+  defp its_own_files!(%Build{image: image, manifest: document}, image, document), do: :ok
+
+  defp its_own_files!(%Build{}, _image, _document),
+    do: raise(ArgumentError, "deploy/5 takes a build with its own image and manifest")
 
   # D-146: a build brings its own documents and name.
   defp built_options!(opts) do

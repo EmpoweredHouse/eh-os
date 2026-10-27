@@ -44,7 +44,7 @@ defmodule Ehos.Builds do
   alias Ehos.Authority
   alias Ehos.Builds.{Build, Stated}
   alias Ehos.Bundle
-  alias Ehos.Deployments.{Deployment, Source}
+  alias Ehos.Deployments.Source
   alias Ehos.Landscape
   alias Ehos.Repo
 
@@ -472,24 +472,23 @@ defmodule Ehos.Builds do
         where: b.application_id == ^application.id and not is_nil(b.run_id),
         where: ^matching
 
-    # A repository's name is GitHub's, whose case it ignores.
-    query =
-      if repository,
-        do:
-          from(b in query,
+    newest = from b in query, order_by: [desc: b.run_id, desc: b.run_attempt], limit: 1
+
+    case repository do
+      # The repository named, by its name as GitHub's, whose case it ignores: one recreated under
+      # its old name is the one named, and its newest run is taken.
+      repository when is_binary(repository) ->
+        one(
+          from b in newest,
             where: fragment("lower(?)", b.repository) == ^String.downcase(repository)
-          ),
-        else: query
+        )
 
-    case Repo.all(from b in query, distinct: true, select: b.repository_id, limit: 2) do
-      [] ->
-        {:error, :build_not_found}
-
-      [_one] ->
-        one(from b in query, order_by: [desc: b.run_id, desc: b.run_attempt], limit: 1)
-
-      [_one, _other] ->
-        {:error, :repository_required}
+      nil ->
+        case Repo.all(from b in query, distinct: true, select: b.repository_id, limit: 2) do
+          [] -> {:error, :build_not_found}
+          [_one] -> one(newest)
+          [_one, _other] -> {:error, :repository_required}
+        end
     end
   end
 
@@ -506,13 +505,18 @@ defmodule Ehos.Builds do
   `:build_not_found` for one an expiry removed meanwhile.
 
   The runtime role may lock no build's row, so this is the advisory lock an expiry takes, held
-  until the transaction ends. Here it is waited for: an expiry holds it a few seconds at most, and
-  asks again under it whether a deployment names the build. Taken before the documents' lock, in
+  until the transaction ends, and shared: deployments of one build, to several environments at
+  once, do not wait for each other, and an expiry, which takes it alone, leaves a build any of
+  them holds. Here it is waited for: an expiry holds it a few seconds at most, and asks again under
+  it whether a deployment names the build. Taken before the documents' lock, in
   the order an expiry takes the two, so neither waits for the other in a circle.
   """
   @spec take(Ecto.UUID.t()) :: :ok | {:error, :build_not_found}
   def take(id) do
-    _ = Repo.query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", ["build:" <> id])
+    _ =
+      Repo.query!("SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))", [
+        "build:" <> id
+      ])
 
     if Repo.exists?(from b in Build, where: b.id == ^id),
       do: :ok,
@@ -746,7 +750,7 @@ defmodule Ehos.Builds do
   # Asked again inside the decision: named by no deployment, and still past its age or still past
   # its ref's newest unused builds.
   defp due?(build, now) do
-    not Repo.exists?(from d in Deployment, where: d.build_id == ^build.id) and
+    Repo.exists?(from b in Build, where: b.id == ^build.id, where: ^unnamed()) and
       (DateTime.compare(build.registered_at, cutoff(now)) == :lt or
          Repo.aggregate(newer(build), :count) >= @max_unused_per_ref)
   end

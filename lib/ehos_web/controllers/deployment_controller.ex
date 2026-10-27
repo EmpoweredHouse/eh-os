@@ -58,7 +58,8 @@ defmodule EhosWeb.DeploymentController do
   `reasons`; a 502 and a 409 `superseded` add the deployment, as a 201 has it.
 
   Every refusal is recorded, with why, but a 413, a missing parameter, a multipart body
-  `EhosWeb.Plugs.DeploymentParts` refuses, and a name no environment has.
+  `EhosWeb.Plugs.DeploymentParts` refuses, a name no environment has, and a deployment of a build
+  whose parameters are refused (422 `invalid`) or that has a body.
   A 502 is a decision recorded, and a deployment that failed: the Kubernetes API, which EHOS stands
   in front of, did not take what it was given. It is never a 503, which at EHOS's address is the
   edge's alone: the chart's page for a governance plane with no ready pod replaces any 503's body,
@@ -397,7 +398,8 @@ defmodule EhosWeb.DeploymentController do
       else: {:error, :unprocessable_entity, :invalid, "repository is owner/name, as on GitHub."}
   end
 
-  defp selector("latest", ref, repository) when is_binary(ref) do
+  # GitHub's token names a ref in full, `refs/heads/main`, and `latest` is looked up by it.
+  defp selector("latest", "refs/" <> _ = ref, repository) do
     case Deployments.stated_source(nil, ref) do
       {:ok, _stated} ->
         {:ok, {:latest, ref, repository}}
@@ -407,9 +409,10 @@ defmodule EhosWeb.DeploymentController do
     end
   end
 
-  defp selector("latest", nil, _repository),
+  defp selector("latest", _none_or_short, _repository),
     do:
-      {:error, :unprocessable_entity, :invalid, "build=latest needs the ref it is the latest of."}
+      {:error, :unprocessable_entity, :invalid,
+       "build=latest needs the ref it is the latest of, in full, as refs/heads/main."}
 
   defp selector(build, ref, repository) do
     cond do
