@@ -22,6 +22,8 @@ GitHub (`docs/releases.md`).
 - An environment's landscape draws an application whose active deployment sent no graph documents,
   or none of a version EHOS reads, as a dashed box of its own, "no graph described", that opens
   the application's page, instead of only naming it in a sentence under the picture (#1078).
+  `GET /api/v1/environments/:name/landscape` answers such applications as the landscape's
+  `nodes.application`, and the deployment of each in `deployments`; `beside` still names them.
 - A new server runs Kubernetes 1.37 (k3s `v1.37.1+k3s1`), on which a policy of EHOS's admission
   made again no longer refuses every new environment's pods until the API server restarts, as on
   1.36 (D-148, #923). A server made before keeps its k3s: D-148 says how to move it by hand.

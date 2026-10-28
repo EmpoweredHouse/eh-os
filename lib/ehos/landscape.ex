@@ -538,10 +538,11 @@ defmodule Ehos.Landscape do
   (`Ehos.Deployments.visible_applications/3`); `scope` may be `{:held, scopes}`, the scopes
   `Ehos.Deployments.landscape_environment/2` read, so they are not read again. Each is drawn from its latest `active` deployment
   there, so not from one being rolled out or one that failed; one with none is named beside the
-  picture, as are one whose `active` deployment carried no documents and the versions of the format
-  each did not read. Every domain whose document was read has a box, whether or not it publishes or
+  picture. Every domain whose document was read has a box, whether or not it publishes or
   subscribes to anything (#900), and an application whose `active` deployment carried no document
-  read here has one too, drawn as one nothing describes (#1078). The applications with an `active` deployment there that `scope`
+  read here has one too, drawn as one nothing describes (#1078); such applications are also named
+  in `no_documents`, and the versions of the format each did not read in `unread_versions`. The
+  applications with an `active` deployment there that `scope`
   may not see are counted, and not named (D-137): those D-98 lets the environment hold, so in an
   ephemeral environment only its own application. Nothing is recorded.
   """
@@ -632,16 +633,14 @@ defmodule Ehos.Landscape do
 
     landscape = Join.join(entries)
     with_active = MapSet.new(active, & &1.application_id)
-    # The applications with a box, each once in the order of their boxes.
-    boxed = entries |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
 
     %{
       landscape: landscape,
-      drawn: boxed,
+      # The applications with a box, each once in the order of their boxes: every one with an
+      # `active` deployment, since one nothing describes has a box too (#1078).
+      drawn: entries |> Enum.map(&elem(&1, 0)) |> Enum.uniq(),
       # D-134: the deployment each box is drawn from, where its domain's contracts are opened.
-      deployments:
-        for(d <- active, into: %{}, do: {deployed[d.application_id], d.id})
-        |> Map.take(boxed),
+      deployments: for(d <- active, into: %{}, do: {deployed[d.application_id], d.id}),
       no_active_deployment:
         for(id <- visible, not MapSet.member?(with_active, id), do: deployed[id]) |> Enum.sort(),
       no_documents: for(%{documents: [], skipped: []} = d <- drawn, do: d.application),
