@@ -608,12 +608,40 @@ CloudNativePG refuses the settings it fixes itself. */ -}}
 {{- if or (kindIs "map" $value) (kindIs "slice" $value) (kindIs "invalid" $value) -}}
 {{- fail (printf "dataResources.postgres %s: %s must be a single value" $name $setting) -}}
 {{- end -}}
+{{- if has $setting (list "reserved_connections" "authentication_timeout" "max_prepared_transactions") -}}
+{{- fail (printf "dataResources.postgres %s: %s is EHOS's to keep (D-149); reservedConnections and sessionConnections size an instance's connections" $name $setting) -}}
+{{- end -}}
 {{- if and (kindIs "float64" $value) (eq (float64 (int64 $value)) $value) -}}
 {{- $_ := set $parameters $setting (printf "%d" (int64 $value)) -}}
 {{- else -}}
 {{- $_ := set $parameters $setting (toString $value) -}}
 {{- end -}}
 {{- end -}}
+{{- /* D-149: the connections an instance keeps for its applications' roles and ehos_sessions, and
+how many its people's sessions may take. Both are fixed when the instance starts, so they are named
+here, and must fit beside the superuser's within max_connections, PostgreSQL's defaults where
+`parameters` does not set them. */ -}}
+{{- if lt (int $version) 16 -}}
+{{- fail (printf "dataResources.postgres %s: version must be 16 or later, which keeps connections for the applications (D-149)" $name) -}}
+{{- end -}}
+{{- $reserved := include "ehos.wholeNumber" (dict "value" (.reservedConnections | default 40) "what" (printf "dataResources.postgres %s: reservedConnections" $name)) | int -}}
+{{- $sessions := 10 -}}
+{{- if hasKey . "sessionConnections" -}}
+{{- $sessions = include "ehos.wholeNumber" (dict "value" .sessionConnections "what" (printf "dataResources.postgres %s: sessionConnections" $name)) | int -}}
+{{- end -}}
+{{- if le $reserved 3 -}}
+{{- fail (printf "dataResources.postgres %s: reservedConnections must be more than ehos_sessions's 3, to keep connections for the applications too (D-149)" $name) -}}
+{{- end -}}
+{{- $max := include "ehos.wholeNumber" (dict "value" (get $parameters "max_connections" | default "100") "what" (printf "dataResources.postgres %s: max_connections" $name)) | int -}}
+{{- $superuser := include "ehos.wholeNumber" (dict "value" (get $parameters "superuser_reserved_connections" | default "3") "what" (printf "dataResources.postgres %s: superuser_reserved_connections" $name)) | int -}}
+{{- if or (gt (add $superuser $reserved $sessions) $max) (ge (add $superuser $reserved) $max) -}}
+{{- fail (printf "dataResources.postgres %s: superuser_reserved_connections (%d), reservedConnections (%d) and sessionConnections (%d) must fit within max_connections (%d), leaving at least one connection unreserved (D-149)" $name $superuser $reserved $sessions $max) -}}
+{{- end -}}
+{{- $_ := set $parameters "reserved_connections" (toString $reserved) -}}
+{{- $_ := set $parameters "authentication_timeout" "5s" -}}
+{{- $_ := set $parameters "max_prepared_transactions" "0" -}}
+{{- /* Each sign-in, with its role, leads to a session's person (D-149); before 18 the setting is on or off. */ -}}
+{{- $_ := set $parameters "log_connections" (ternary "authorization" "on" (ge (int $version) 18)) -}}
 {{- $instances = append $instances (dict
       "name" $name
       "version" (int $version)
@@ -622,9 +650,26 @@ CloudNativePG refuses the settings it fixes itself. */ -}}
       "storageSize" (required (printf "dataResources.postgres %s: storageSize is required" $name) .storageSize)
       "storageClass" (.storageClass | default "")
       "resources" (.resources | default dict)
-      "parameters" $parameters) -}}
+      "parameters" $parameters
+      "reservedConnections" $reserved
+      "sessionConnections" $sessions) -}}
 {{- end -}}
 {{- toJson $instances -}}
+{{- end -}}
+
+{{/*
+A whole number of zero or more, given as a number or as its digits, as text: `value`, named by
+`what` when it is not one.
+*/}}
+{{- define "ehos.wholeNumber" -}}
+{{- $value := .value -}}
+{{- if and (or (kindIs "float64" $value) (kindIs "int64" $value) (kindIs "int" $value)) (eq (float64 (int64 $value)) (float64 $value)) (ge (int64 $value) 0) -}}
+{{- printf "%d" (int64 $value) -}}
+{{- else if and (kindIs "string" $value) (regexMatch "^[0-9]{1,6}$" $value) -}}
+{{- $value -}}
+{{- else -}}
+{{- fail (printf "%s must be a whole number of zero or more" .what) -}}
+{{- end -}}
 {{- end -}}
 
 {{/*

@@ -85,17 +85,168 @@ tests:
           value: false
       # #524: shared_buffers a quarter of its limit, as a string, as CloudNativePG takes them.
       - equal:
-          path: spec.postgresql.parameters
-          value:
-            shared_buffers: 64MB
+          path: spec.postgresql.parameters.shared_buffers
+          value: 64MB
 
-  - it: leaves an instance with no parameters to PostgreSQL's own settings
+  # D-149: what EHOS keeps on every instance, beside the settings an installation gives.
+  - it: keeps connections for the applications, signs in briefly, logs each sign-in and prepares no transaction
+    documentSelector:
+      path: kind
+      value: Cluster
+      matchMany: true
+    asserts:
+      - equal:
+          path: spec.postgresql.parameters.reserved_connections
+          value: "40"
+      - equal:
+          path: spec.postgresql.parameters.authentication_timeout
+          value: 5s
+      - equal:
+          path: spec.postgresql.parameters.log_connections
+          value: authorization
+      - equal:
+          path: spec.postgresql.parameters.max_prepared_transactions
+          value: "0"
+
+  - it: leaves an instance with no parameters to PostgreSQL's own settings but EHOS's
     documentSelector:
       path: metadata.name
       value: shared
     asserts:
-      - notExists:
+      - equal:
           path: spec.postgresql.parameters
+          value:
+            reserved_connections: "40"
+            authentication_timeout: 5s
+            log_connections: authorization
+            max_prepared_transactions: "0"
+
+  - it: keeps as many connections and gives sessions as many as an instance names
+    documentSelector:
+      path: metadata.name
+      value: shared
+    set:
+      dataResources.postgres:
+        - name: shared
+          version: 18
+          imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb
+          storageSize: 1Gi
+          reservedConnections: 150
+          sessionConnections: 20
+          parameters:
+            max_connections: 200
+            superuser_reserved_connections: 5
+    asserts:
+      - equal:
+          path: spec.postgresql.parameters.reserved_connections
+          value: "150"
+      - equal:
+          path: spec.postgresql.parameters.max_connections
+          value: "200"
+
+  - it: refuses an instance whose kept connections and sessions' share do not fit max_connections
+    set:
+      dataResources.postgres:
+        - name: shared
+          version: 18
+          imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb
+          storageSize: 1Gi
+          reservedConnections: 80
+          sessionConnections: 18
+    asserts:
+      - failedTemplate:
+          errorPattern: "superuser_reserved_connections \\(3\\), reservedConnections \\(80\\) and sessionConnections \\(18\\) must fit within max_connections \\(100\\)"
+
+  - it: counts the superuser's connections and max_connections as the parameters set them
+    set:
+      dataResources.postgres:
+        - name: shared
+          version: 18
+          imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb
+          storageSize: 1Gi
+          parameters:
+            max_connections: 60
+            superuser_reserved_connections: 11
+    asserts:
+      - failedTemplate:
+          errorPattern: "superuser_reserved_connections \\(11\\), reservedConnections \\(40\\) and sessionConnections \\(10\\) must fit within max_connections \\(60\\)"
+
+  - it: refuses kept connections that leave none unreserved, even with no sessions
+    set:
+      dataResources.postgres:
+        - name: shared
+          version: 18
+          imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb
+          storageSize: 1Gi
+          reservedConnections: 97
+          sessionConnections: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: "leaving at least one connection unreserved"
+
+  - it: refuses kept connections no more than ehos_sessions's own
+    set:
+      dataResources.postgres:
+        - name: shared
+          version: 18
+          imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb
+          storageSize: 1Gi
+          reservedConnections: 3
+    asserts:
+      - failedTemplate:
+          errorPattern: "reservedConnections must be more than ehos_sessions's 3"
+
+  - it: refuses a share that is not a whole number
+    set:
+      dataResources.postgres:
+        - name: shared
+          version: 18
+          imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb
+          storageSize: 1Gi
+          sessionConnections: 2.5
+    asserts:
+      - failedTemplate:
+          errorPattern: "sessionConnections must be a whole number of zero or more"
+
+  - it: refuses the settings EHOS keeps for the connections
+    set:
+      dataResources.postgres:
+        - name: shared
+          version: 18
+          imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb
+          storageSize: 1Gi
+          parameters:
+            max_prepared_transactions: 10
+    asserts:
+      - failedTemplate:
+          errorPattern: "max_prepared_transactions is EHOS's to keep"
+
+  - it: refuses a version before 16, which keeps no connections for the applications
+    set:
+      dataResources.postgres:
+        - name: shared
+          version: 15
+          imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb
+          storageSize: 1Gi
+    asserts:
+      - failedTemplate:
+          errorPattern: "version must be 16 or later"
+
+  # Before 18, log_connections is on or off; on logs the role each sign-in is authorized as.
+  - it: logs each sign-in before 18 too
+    documentSelector:
+      path: metadata.name
+      value: shared
+    set:
+      dataResources.postgres:
+        - name: shared
+          version: 17
+          imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb
+          storageSize: 1Gi
+    asserts:
+      - equal:
+          path: spec.postgresql.parameters.log_connections
+          value: "on"
 
   # CloudNativePG appends `host all all all scram-sha-256`: the chart's rules must refuse first.
   - it: admits application roles to apps only, over TLS, and apps_owner from nowhere
@@ -278,7 +429,7 @@ tests:
           imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb
           storageSize: 1Gi
           parameters:
-            max_connections: 50
+            max_connections: 100
             effective_cache_size: 1048576
             checkpoint_completion_target: 0.9
             jit: false
@@ -287,11 +438,15 @@ tests:
       - equal:
           path: spec.postgresql.parameters
           value:
-            max_connections: "50"
+            max_connections: "100"
             effective_cache_size: "1048576"
             checkpoint_completion_target: "0.9"
             jit: "false"
             pg_stat_statements.max: "1000"
+            reserved_connections: "40"
+            authentication_timeout: 5s
+            log_connections: authorization
+            max_prepared_transactions: "0"
 
   - it: refuses a parameter that is not a single value
     set:

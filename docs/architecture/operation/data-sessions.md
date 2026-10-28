@@ -69,8 +69,13 @@ decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/10
 
 ## What runs today
 
-None of this is built. No person reaches an application's database through EHOS: the owner's and
-the runtime role's passwords are written only into the application's own namespace
+No person reaches an application's database through EHOS yet. What is built is the instances'
+side: each instance with a binding has the managing role `ehos_sessions`, whose password no part of
+EHOS is given yet; the grants give it what the runtime role has, to grant on, and take the
+schema's routines from every role but the runtime role; and each instance keeps connections for
+its applications and `ehos_sessions`, times a sign-in out after five seconds, logs each sign-in
+with its role and prepares no transaction (D-149). The owner's and the runtime role's passwords are
+written only into the application's own namespace
 ([resources and schemas](resources-and-schemas.md)), and each instance admits only EHOS's
 environment namespaces and CloudNativePG's operator. The way that exists is the cluster's own
 access, outside the product, and nothing EHOS keeps records it
