@@ -33,7 +33,7 @@ the reading found for the other steps is written into them below. No step has co
 
 **Next:**
 
-1. Step 1b: #1068 merged, D-149 accepted on 28 October 2026.
+1. Step 1b: #1068 merged.
 2. Step 2: the managing role `ehos_sessions` on every instance, the admission policy's exception,
    and the grants Job's new grants and `EXECUTE` revoke; its issue opened when it starts.
 
