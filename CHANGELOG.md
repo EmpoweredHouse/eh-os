@@ -17,6 +17,11 @@ GitHub (`docs/releases.md`).
   `idempotency_key_reused`, and a repeat while the first sends `idempotency_key_in_progress`, or
   once it never ended `idempotency_key_abandoned` (D-147, #1016).
 
+### Fixed
+
+- A promotion asked for while production's newest deployment was still starting links GitHub's
+  comparison from that deployment's commit, not the one it replaces (#1015).
+
 ## [0.22.0] - 2026-10-27
 
 ### Added

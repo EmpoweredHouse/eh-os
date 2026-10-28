@@ -1290,6 +1290,44 @@ defmodule Ehos.PromotionsTest do
                Promotions.review(c.owner, c.promotion.id)
     end
 
+    # #1015: the version in force is already the promoted one while its deployment starts.
+    test "asked for while a promoted deployment starts, keeps it, not the one it replaces", c do
+      assert {:ok, %Promotion{state: :approved, deployment: made}} =
+               Promotions.approve(c.owner, c.promotion.id)
+
+      assert_received {:written, _spec}
+      assert Repo.reload!(made).state == :activating
+
+      other = candidate(c, ephemeral(c, "other-#{System.unique_integer([:positive])}"), @later)
+      {:ok, waiting} = request(c, nil, other)
+
+      assert Repo.reload!(waiting).in_force_deployment_id == made.id
+    end
+
+    test "asked for before a promoted deployment's objects are written, keeps it", c do
+      assert {:ok, %Promotion{state: :approved, deployment: made}} =
+               Promotions.approve(c.owner, c.promotion.id)
+
+      assert_received {:written, _spec}
+      # As it is between its decision and the write that moves it on.
+      Repo.update_all(from(d in Deployment, where: d.id == ^made.id), set: [state: :pending])
+
+      other = candidate(c, ephemeral(c, "other-#{System.unique_integer([:positive])}"), @later)
+      {:ok, waiting} = request(c, nil, other)
+
+      assert Repo.reload!(waiting).in_force_deployment_id == made.id
+    end
+
+    # #1015: an activation puts a version in force with no deployment of its own; production still
+    # runs the deployment it had.
+    test "asked for after an activation alone, keeps the deployment production runs", c do
+      {:ok, _} = Applications.activate(c.admin, first_version(c), c.production)
+      other = candidate(c, ephemeral(c, "other-#{System.unique_integer([:positive])}"), @later)
+      {:ok, waiting} = request(c, nil, other)
+
+      assert Repo.reload!(waiting).in_force_deployment_id == c.running.id
+    end
+
     test "asked for while nothing was active in production, compares with what runs while it waits",
          c do
       Repo.update_all(from(d in Deployment, where: d.id == ^c.running.id), set: [state: :failed])
