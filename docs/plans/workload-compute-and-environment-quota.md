@@ -19,11 +19,11 @@ accepted that day in [#995](https://github.com/EmpoweredHouse/eh-os/pull/995), a
 | 1 · `ehos.yaml/v7` asks for compute, and the pod carries it | ☑ | [#1004](https://github.com/EmpoweredHouse/eh-os/issues/1004); [#1005](https://github.com/EmpoweredHouse/eh-os/pull/1005) |
 | 2 · A deployment that does not fit is refused | ☑ | [#1006](https://github.com/EmpoweredHouse/eh-os/issues/1006); [#1007](https://github.com/EmpoweredHouse/eh-os/pull/1007) |
 | 3 · An environment's own quota | ☑ | [#1013](https://github.com/EmpoweredHouse/eh-os/issues/1013); [#1022](https://github.com/EmpoweredHouse/eh-os/pull/1022) |
-| 4 · `ehosctl`, the client and the template | ◐ | [EmpoweredHouse/eh-os-contract#453](https://github.com/EmpoweredHouse/eh-os-contract/issues/453), [EmpoweredHouse/ehos-tools#481](https://github.com/EmpoweredHouse/ehos-tools/issues/481), [EmpoweredHouse/ehos-tools#486](https://github.com/EmpoweredHouse/ehos-tools/issues/486); [EmpoweredHouse/eh-os-contract#473](https://github.com/EmpoweredHouse/eh-os-contract/pull/473), [EmpoweredHouse/ehos-tools#502](https://github.com/EmpoweredHouse/ehos-tools/pull/502), [EmpoweredHouse/ehos-tools#503](https://github.com/EmpoweredHouse/ehos-tools/pull/503), [#1050](https://github.com/EmpoweredHouse/eh-os/pull/1050) |
+| 4 · `ehosctl`, the client and the template | ☑ | [EmpoweredHouse/eh-os-contract#453](https://github.com/EmpoweredHouse/eh-os-contract/issues/453), [EmpoweredHouse/ehos-tools#481](https://github.com/EmpoweredHouse/ehos-tools/issues/481), [EmpoweredHouse/ehos-tools#486](https://github.com/EmpoweredHouse/ehos-tools/issues/486); [EmpoweredHouse/eh-os-contract#473](https://github.com/EmpoweredHouse/eh-os-contract/pull/473), [EmpoweredHouse/ehos-tools#502](https://github.com/EmpoweredHouse/ehos-tools/pull/502), [EmpoweredHouse/ehos-tools#503](https://github.com/EmpoweredHouse/ehos-tools/pull/503), [EmpoweredHouse/ehos-tools#519](https://github.com/EmpoweredHouse/ehos-tools/pull/519), [#1050](https://github.com/EmpoweredHouse/eh-os/pull/1050) |
 | 5 · EHOS's own pods first | ☑ | [#1039](https://github.com/EmpoweredHouse/eh-os/issues/1039); [#1044](https://github.com/EmpoweredHouse/eh-os/pull/1044) |
 | 6 · On a server: a workload that needs 1 GiB | ☐ | |
 
-**Current:** steps 1, 2, 3 and 5 are done.
+**Current:** steps 1 to 5 are done.
 
 - A workload asks for CPU and memory in `ehos.yaml/v7`, and a deployment or a promotion that does
   not fit its environment's quota is refused, `no_room`
@@ -36,21 +36,26 @@ accepted that day in [#995](https://github.com/EmpoweredHouse/eh-os/pull/995), a
   ephemeral environment's ([#1039](https://github.com/EmpoweredHouse/eh-os/issues/1039)). The
   controllers the installation brings beside EHOS still run as no class, below EHOS's own:
   [EmpoweredHouse/ehos-tools#500](https://github.com/EmpoweredHouse/ehos-tools/issues/500).
+- `ehosctl` shows what a deployment's containers ask for and whether its environment has room
+  ([EmpoweredHouse/ehos-tools#503](https://github.com/EmpoweredHouse/ehos-tools/pull/503)), and
+  shows, sets and clears an environment's own quota
+  ([EmpoweredHouse/ehos-tools#502](https://github.com/EmpoweredHouse/ehos-tools/pull/502),
+  [#1050](https://github.com/EmpoweredHouse/eh-os/pull/1050)). A generated project writes
+  `ehos.yaml/v7` and pins eh-os-contract v0.12.0, which reads it
+  ([EmpoweredHouse/eh-os-contract#473](https://github.com/EmpoweredHouse/eh-os-contract/pull/473),
+  [EmpoweredHouse/ehos-tools#519](https://github.com/EmpoweredHouse/ehos-tools/pull/519)); an
+  existing one in v3 to v6 is moved to v7 at every run, as the user decided on 28 October 2026.
 
-**Next:** step 4 is under way. Merged on 27 October 2026:
+**Not released yet:** `ehos_app` and `ehosctl` with step 4 wait for a release, which the user
+deferred on 28 October 2026 while several sessions change things in parallel. Until then
+`ehosctl init` writes `ehos.yaml/v4`, and ehos-tools' `docs/golden-path.md` and README say so;
+they move to v7 with that release.
 
-- [EmpoweredHouse/eh-os-contract#473](https://github.com/EmpoweredHouse/eh-os-contract/pull/473):
-  `eh_os_contract_auth` carries the v7 schema and writes `ehos.manifest/v8`, not yet released;
-- [EmpoweredHouse/ehos-tools#502](https://github.com/EmpoweredHouse/ehos-tools/pull/502):
-  `ehosctl env quota show | set | clear`, and [#1050](https://github.com/EmpoweredHouse/eh-os/pull/1050)
-  names it in `docs/ehosctl.md`;
-- [EmpoweredHouse/ehos-tools#503](https://github.com/EmpoweredHouse/ehos-tools/pull/503):
-  `ehosctl deploy --preview` says `compute` and `room`.
-
-What is left of step 4: a release of `eh_os_contract_auth`, then the generated project's
-`ehos.yaml` and `ehosctl verify` on v7 (the rest of
-[EmpoweredHouse/ehos-tools#481](https://github.com/EmpoweredHouse/ehos-tools/issues/481)), and a
-release of `ehosctl` that carries all of it. Step 6, on a server, comes last.
+**Next:** step 6, on a server, once those releases are out. Open beside it:
+[EmpoweredHouse/ehos-tools#500](https://github.com/EmpoweredHouse/ehos-tools/issues/500) (the
+controllers the installation brings run as no class) and
+[EmpoweredHouse/ehos-tools#501](https://github.com/EmpoweredHouse/ehos-tools/issues/501) (four
+refusal codes missing from `ehosctl`'s table).
 
 `ehos.yaml/v7` went out in EHOS 0.21.0 on 26 October 2026, before step 5, where #1004's review had
 asked for it to wait.
