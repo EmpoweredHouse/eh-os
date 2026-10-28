@@ -264,8 +264,7 @@ milestone. Ends with it on `main`.
   `sslrootcert` and channel binding required, in each client family's own words
   (`channelBinding=require` for JDBC), for clients that cannot give a name apart from the address,
   and says a client must verify the CA and enforce channel binding (libpq 13+, pgjdbc 42.7.12+).
-- `doctor` checks that `psql` is libpq 16 or later, for `require_auth`.
-- `doctor` checks for `psql`. A WebSocket client from a maintained library (Mint.WebSocket is the
+- `doctor` checks for `psql` and that the libpq it uses is 16 or later, for `require_auth`. A WebSocket client from a maintained library (Mint.WebSocket is the
   candidate), named on the issue.
 - Depends on step 5's routes. Ends with `ehosctl` released with them.
 
