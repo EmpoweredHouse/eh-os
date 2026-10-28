@@ -1,0 +1,122 @@
+defmodule Ehos.Cluster.ComputeTest do
+  # Step 6 of the workload compute plan (#1055), D-143's "On a cluster": an application that needs
+  # 1 GiB of memory, twice a container's default, says so in `ehos.yaml/v7`; where its environment
+  # has no room for it, its deployment is refused, recorded with the reason; given room through
+  # EHOS, within the ceiling the chart sets, it runs with that request and limit.
+  #
+  # The image is `ehos-ledger`'s, by digest, with its manifest made an `ehos.manifest/v8` whose
+  # workload asks for `needs.compute.memory: 1Gi`. With the chart's defaults it fits production's
+  # quota (`requests.memory: 4Gi`) but not an ephemeral environment's (`requests.memory: 1Gi`,
+  # beside the grants Job), so the candidate goes through a template given a quota of its own, and
+  # production is first given one too narrow, to show its refusal and the change that lifts it.
+  #
+  # Production here is `compute`, an environment of its own, so that the other tests keep theirs;
+  # it keeps the deployment between runs, as `promotion` does, and each run narrows its quota
+  # again. The candidate's environment, `ledger-compute-<run>`, is one of the three ephemeral ones
+  # an application may have (D-98), and is removed when the run ends.
+  use Ehos.ClusterCase, async: false
+
+  alias Ehos.Dev.ServerCheck
+
+  @moduletag timeout: :timer.minutes(20)
+
+  @script "test/support/cluster/compute.exs"
+  @marker "COMPUTE"
+  @image ServerCheck.ledger_image()
+  @production "compute"
+  @memory "1Gi"
+
+  setup_all do
+    require_pull_credential!(@image)
+    # Unique across runs on a cluster that keeps what earlier ones made.
+    run = System.system_time(:millisecond)
+
+    on_exit(fn ->
+      with %{"removed" => false, "why" => why} <-
+             governance_eval!(@script, @marker, action: "remove", run: run) do
+        IO.warn("ledger-compute-#{run} was not removed: #{why}")
+      end
+    end)
+
+    ran =
+      governance_eval!(@script, @marker,
+        action: "run",
+        run: run,
+        production: @production,
+        image: @image,
+        manifest: manifest()
+      )
+
+    %{ran: ran}
+  end
+
+  # ehos-ledger's manifest, as the fixture holds it, made the version that carries `needs.compute`:
+  # `ehos.manifest/v8` for an `ehos.yaml/v7`, as `eh_os_contract_auth` 0.9.0 writes it.
+  defp manifest do
+    ServerCheck.ledger_manifest()
+    |> File.read!()
+    |> Jason.decode!()
+    |> Map.merge(%{"schema" => "ehos.manifest/v8", "ehos_yaml" => "ehos.yaml/v7"})
+    |> put_in(["needs", "compute"], %{"memory" => @memory})
+    |> Jason.encode!()
+  end
+
+  @tag evidence: "D-143"
+  test "an ephemeral environment with the chart's quota refuses it, naming what is missing",
+       %{ran: ran} do
+    assert ran["small_refused"] == %{"reason" => ":no_room"}
+    reasons = ran["small_reasons"]
+
+    assert Enum.any?(reasons, &(&1 =~ "requests.memory" and &1 =~ "template candidates")),
+           inspect(reasons)
+  end
+
+  @tag evidence: "D-143"
+  test "a template given its own quota within the ceiling runs it, asking for 1Gi with that limit",
+       %{ran: ran} do
+    assert ran["template_quota"]["requests.memory"] == "3Gi"
+    assert ran["candidate"]["state"] == "active"
+    assert_runs_with_memory("ehos-env-" <> ran["candidate_environment"])
+  end
+
+  @tag evidence: "D-143"
+  test "production with its own narrow quota refuses the promotion; raised through EHOS, takes it",
+       %{ran: ran} do
+    assert %{"reason" => reason} = ran["narrow_promotion"]
+    assert reason =~ "would_be_refused" and reason =~ "requests.memory", reason
+
+    # Both changes are decided and recorded as `environment_quota.set` (P-4).
+    assert [%{"outcome" => "allowed"}, %{"outcome" => "allowed"}] = ran["quota_decisions"]
+    assert ran["production_quota"] == %{"requests.memory" => "3Gi"}
+
+    production = ran["production"]
+    assert production["object"] == "ledger-#{@production}"
+    assert production["manifest_digest"] == ran["candidate"]["manifest_digest"]
+    await_deployment(production, "active", 600)
+
+    namespace = "ehos-env-#{@production}"
+    assert_runs_with_memory(namespace)
+
+    # The namespace's quota is the one EHOS was given.
+    hard =
+      Jason.decode!(
+        kubectl!(["-n", namespace, "get", "resourcequota", "ehos-environment", "-o", "json"])
+      )["spec"]["hard"]
+
+    assert hard["requests.memory"] == "3Gi"
+  end
+
+  # D-143: `memory` is the serving container's request and limit, and no CPU limit is set; the
+  # pods that serve run it.
+  defp assert_runs_with_memory(namespace) do
+    workload =
+      Jason.decode!(kubectl!(["-n", namespace, "get", "deployment", "ledger", "-o", "json"]))
+
+    [app] = for c <- workload["spec"]["template"]["spec"]["containers"], c["name"] == "app", do: c
+    assert app["resources"]["requests"]["memory"] == @memory
+    assert app["resources"]["limits"]["memory"] == @memory
+    refute Map.has_key?(app["resources"]["limits"], "cpu")
+
+    _ready = kubectl!(["-n", namespace, "rollout", "status", "deployment/ledger", "--timeout=6m"])
+  end
+end
