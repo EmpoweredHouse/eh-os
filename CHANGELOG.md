@@ -9,8 +9,6 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
-## [0.22.0] - 2026-10-27
-
 ### Added
 
 - `POST /api/v1/mail` takes an `Idempotency-Key` header, so a workload can send a call cut off on
@@ -18,6 +16,10 @@ GitHub (`docs/releases.md`).
   sends nothing and answers what the first call sent; another body is refused
   `idempotency_key_reused`, and a repeat while the first sends `idempotency_key_in_progress`, or
   once it never ended `idempotency_key_abandoned` (D-147, #1016).
+
+## [0.22.0] - 2026-10-27
+
+### Added
 
 - An application's builds: its CI registers each build it publishes with
   `POST /api/v1/applications/:name/builds`. A build is the image, pinned by digest, the bundle
