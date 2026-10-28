@@ -145,30 +145,33 @@ defmodule Ehos.Mail do
          {:ok, recipients, reply_to} <- within(message, reach),
          {:ok, claim} <- claimed(workload, key, params, message, recipients),
          :ok <- released(counted(workload, length(recipients)), claim) do
-      # Each message is tried apart, and one that fails or raises is said not sent, so what was
-      # sent is always answered and recorded. What raises before any is tried, reading the
-      # application, gives the key back, since nothing was sent.
-      results =
+      # What raises before any message is tried, reading the application or the sender, gives
+      # the key back, since nothing was sent.
+      sender =
         try do
-          deliver(workload, message, recipients, reply_to)
+          sender(workload)
         rescue
           exception ->
             _ = released(:raised, claim)
             reraise exception, __STACKTRACE__
         end
 
+      # Each message is tried apart, and one that fails or raises is said not sent, so what was
+      # sent is always answered and recorded.
+      results = deliver(sender, message, recipients, reply_to)
+
       details =
         reach.level
         |> recorded(recipients, results)
         |> Map.merge(attachments_recorded(message.attachments))
 
-      # What was sent is recorded, then kept with the key, even when the record raises: the
-      # results are known, and a repeat is answered them rather than abandoned.
-      _event =
+      # What was sent is kept with the key, and recorded even when keeping it raises: a key
+      # left unfinished is answered abandoned, while a record lost would hide messages sent.
+      :ok =
         try do
-          Audit.allowed!(scope, "mail.send", Keyword.put(entry, :details, details))
+          finished(claim, results)
         after
-          :ok = finished(claim, results)
+          _event = Audit.allowed!(scope, "mail.send", Keyword.put(entry, :details, details))
         end
 
       {:ok, results}
@@ -927,12 +930,25 @@ defmodule Ehos.Mail do
     end
   end
 
-  defp deliver(workload, message, recipients, reply_to) do
+  defp sender(workload) do
     application = Repo.get!(Application, workload.application_id)
     environment = Repo.get!(Environment, workload.environment_id)
     {_name, sender} = Mailer.from()
-    domain = sender |> String.split("@") |> List.last()
 
+    %{
+      application: application,
+      environment: environment,
+      sender: sender,
+      domain: sender |> String.split("@") |> List.last()
+    }
+  end
+
+  defp deliver(
+         %{application: application, environment: environment, sender: sender, domain: domain},
+         message,
+         recipients,
+         reply_to
+       ) do
     deadline = System.monotonic_time(:millisecond) + @send_budget_ms
 
     for {{kind, value} = _recipient, address} <- recipients do

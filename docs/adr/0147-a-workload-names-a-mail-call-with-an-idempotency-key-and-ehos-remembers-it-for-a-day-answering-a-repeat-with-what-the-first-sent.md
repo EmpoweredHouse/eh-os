@@ -121,7 +121,8 @@ application's developer knows it.
 - Neutral: a repeat after an agreement is withdrawn or narrowed, or a recipient disabled, is
   refused as a new call is, `not_agreed` or `beyond_agreement`, not answered with what the first
   sent, so an application that never got the first answer does not learn its `message_id`s then.
-  It sends nothing either way, and what the first call sent is in the audit record.
+  It sends nothing either way, and what the first call sent is in the audit record, unless
+  writing that record failed.
 
 ### Confirmation
 
