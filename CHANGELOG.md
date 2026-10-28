@@ -19,6 +19,10 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- The console's menu has a Landscape page, where the reader chooses the environment; an
+  application's tab opens it with the application's box selected and in view, and says when the
+  application's deployment there sent no graph documents and how one sends them. An environment's
+  `/environments/NAME/landscape` leads there (#1079).
 - An environment's landscape draws an application whose active deployment sent no graph documents,
   or none of a version EHOS reads, as a dashed box of its own, "no graph described", that opens
   the application's page, instead of only naming it in a sentence under the picture (#1078).

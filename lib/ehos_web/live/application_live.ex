@@ -142,15 +142,30 @@ defmodule EhosWeb.ApplicationLive do
           <.icon name="hero-queue-list" class="size-4" /> {@environment.name}'s logs
         </.link>
 
-        <%!-- D-123 (#799): an environment whose tab shows is one whose landscape its reader may read. --%>
+        <%!-- D-123 (#799): an environment whose tab shows is one whose landscape its reader may read;
+        it opens at this application (#1079). --%>
         <.link
           id="environment-landscape"
-          navigate={~p"/environments/#{@environment.name}/landscape"}
+          navigate={
+            ~p"/landscape?#{[environment: @environment.name, application: @application.name]}"
+          }
           class="inline-flex items-center gap-1 text-sm underline"
         >
           <.icon name="hero-share" class="size-4" /> {@environment.name}'s landscape
         </.link>
       </div>
+
+      <%!-- #1079: why its box there is one nothing describes, and how a deployment describes it. --%>
+      <p
+        :if={is_binary(@tab) and @history.in_force != nil and not @graph?}
+        id="environment-landscape-undescribed"
+        class="text-sm text-fg-secondary"
+      >
+        Its deployment in force here sent no graph documents, so the landscape draws it as a box
+        nothing describes. A deployment sends them with <code>ehosctl deploy --graph</code>, once for
+        each document <code>mix eh_os_contract.graph --output-dir</code> writes, or with a build that
+        holds them.
+      </p>
 
       <p
         :if={not @register? and @tabs == [] and @tab not in [:defaults, :builds]}

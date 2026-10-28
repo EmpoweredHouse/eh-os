@@ -38,7 +38,9 @@ defmodule EhosWeb.DeploymentGraphLive do
         <% end %>
         <:subtitle>
           The contracts and process modules this deployment to
-          <.link navigate={~p"/environments/#{@environment.name}/landscape"}>
+          <.link navigate={
+            ~p"/landscape?#{[environment: @environment.name, application: @application.name]}"
+          }>
             {@environment.name}
           </.link>
           declared, as its graph documents describe them: what each contract records and answers,

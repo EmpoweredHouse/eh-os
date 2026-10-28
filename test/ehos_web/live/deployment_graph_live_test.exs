@@ -85,7 +85,10 @@ defmodule EhosWeb.DeploymentGraphLiveTest do
   describe "the landscape" do
     test "opens a box's domain, and a contract in it, on its deployment's page", c do
       {:ok, view, _html} =
-        live(log_in_person(c.conn, c.administrator), ~p"/environments/#{c.target.name}/landscape")
+        live(
+          log_in_person(c.conn, c.administrator),
+          ~p"/landscape?#{[environment: c.target.name]}"
+        )
 
       view
       |> element(~s([data-ehg-group$="domain:Ledger.Domain"] button.ehg-group-title))

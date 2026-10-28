@@ -123,6 +123,9 @@ defmodule EhosWeb.Navigation do
          icon: "hero-server-stack",
          nested?: true
        }},
+      # D-123 (#1079): an environment's applications as one system, for whoever may see one there.
+      {EhosWeb.LandscapeLive,
+       %{id: "nav-landscape", label: "Landscape", to: ~p"/landscape", icon: "hero-share"}},
       # D-98: and the templates ephemeral environments are made from; changing them needs more.
       {EhosWeb.TemplatesLive,
        %{

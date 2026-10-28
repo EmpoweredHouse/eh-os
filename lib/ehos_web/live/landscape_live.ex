@@ -10,6 +10,11 @@ defmodule EhosWeb.LandscapeLive do
   in it, opens on the page of the deployment it is drawn from (`EhosWeb.DeploymentGraphLive`,
   D-134).
 
+  It is a page of the console's menu, `/landscape` (#1079): `environment` names the environment,
+  which a reader who may read the landscape of several chooses there, and `application` the
+  application whose box it opens at, selected, as an application's tab links to it. The
+  environment's own address, `/environments/:name/landscape`, leads here.
+
   Open to whoever may read the landscape there, as `GET /api/v1/environments/:name/landscape` is
   (`Ehos.Deployments.landscape_environment/2`): someone who holds `ehos.application.deploy` or
   `ehos.application.register` for an application there, by D-98's rule. Someone who holds neither
@@ -33,7 +38,11 @@ defmodule EhosWeb.LandscapeLive do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <.header>
-        The landscape of {@environment.name}
+        <%= if @environment do %>
+          The landscape of {@environment.name}
+        <% else %>
+          Landscape
+        <% end %>
         <:subtitle>
           The applications here you may see, joined where one publishes a fact another subscribes
           to, as their latest active deployments declare it.
@@ -43,7 +52,28 @@ defmodule EhosWeb.LandscapeLive do
         </:subtitle>
       </.header>
 
+      <.form
+        :if={length(@environments) > 1 or is_nil(@environment)}
+        for={@picker}
+        id="landscape-environment-form"
+        phx-change="environment"
+        class="mb-6 max-w-xs"
+      >
+        <.input
+          field={@picker[:environment]}
+          id="landscape-environment"
+          type="select"
+          label="Environment"
+          prompt="Choose an environment"
+          options={Enum.map(@environments, & &1.name)}
+        />
+      </.form>
+
       <%= cond do %>
+        <% is_nil(@environment) -> %>
+          <p id="landscape-choose" class="text-sm text-fg-secondary">
+            Choose the environment whose landscape to draw.
+          </p>
         <% is_nil(@landscape) -> %>
           <p id="landscape-loading" class="text-sm text-fg-secondary">Joining the landscape…</p>
         <% @landscape.drawn == [] -> %>
@@ -58,6 +88,7 @@ defmodule EhosWeb.LandscapeLive do
               document={@landscape.landscape}
               view={:landscape}
               link={opener(@landscape.deployments)}
+              select={EhOsContract.GraphRenderer.Landscape.box(@landscape.landscape, @application)}
             />
             <p id="landscape-drawn" class="text-sm text-fg-secondary">
               Drawn: <.application_links names={@landscape.drawn} />
@@ -143,26 +174,41 @@ defmodule EhosWeb.LandscapeLive do
     """
   end
 
+  # The environment's own address, from before the page was in the menu (#1079).
   @impl true
-  def mount(%{"name" => name}, _session, socket) do
+  def mount(%{"name" => name}, _session, socket),
+    do: {:ok, push_navigate(socket, to: ~p"/landscape?#{[environment: name]}")}
+
+  def mount(_params, _session, socket) do
+    {:ok,
+     socket
+     |> assign(:page_title, "Landscape")
+     |> assign(:environments, Deployments.landscape_environments(socket.assigns.current_scope))
+     |> assign(environment: nil, application: nil, landscape: nil)}
+  end
+
+  @impl true
+  def handle_params(%{"environment" => name} = params, _uri, socket) when name != "" do
     case Deployments.landscape_environment(socket.assigns.current_scope, name) do
       {:ok, environment, held} ->
         # The first render only says the page is there: the join is done once, when it connects.
         landscape =
           if connected?(socket), do: Landscape.of_environment({:held, held}, environment)
 
-        {:ok,
+        {:noreply,
          socket
          |> assign(:page_title, "Landscape of #{environment.name}")
          |> assign(:environment, environment)
-         |> assign(:landscape, landscape)}
+         |> assign(:application, params["application"])
+         |> assign(:landscape, landscape)
+         |> assign(:picker, to_form(%{"environment" => environment.name}))}
 
       {:error, :not_found} ->
-        {:ok,
+        {:noreply,
          socket |> put_flash(:error, "No environment is named #{name}.") |> redirect(to: ~p"/")}
 
       {:error, :forbidden} ->
-        {:ok,
+        {:noreply,
          socket
          |> put_flash(
            :error,
@@ -172,4 +218,28 @@ defmodule EhosWeb.LandscapeLive do
          |> redirect(to: ~p"/")}
     end
   end
+
+  # No environment named: the only one the reader may read, or the choice.
+  def handle_params(_params, _uri, socket) do
+    case socket.assigns.environments do
+      [only] ->
+        {:noreply, push_patch(socket, to: ~p"/landscape?#{[environment: only.name]}")}
+
+      _several ->
+        {:noreply,
+         assign(socket,
+           environment: nil,
+           application: nil,
+           landscape: nil,
+           picker: to_form(%{"environment" => ""})
+         )}
+    end
+  end
+
+  @impl true
+  def handle_event("environment", %{"environment" => ""}, socket),
+    do: {:noreply, push_patch(socket, to: ~p"/landscape")}
+
+  def handle_event("environment", %{"environment" => name}, socket),
+    do: {:noreply, push_patch(socket, to: ~p"/landscape?#{[environment: name]}")}
 end
