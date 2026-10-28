@@ -11,8 +11,9 @@
 # - `"run"`, with `production`, `run` (a number unique to the run), `image` and `manifest` (an
 #   `ehos.manifest/v8` whose workload asks for 1Gi of memory):
 #   - the ephemeral environment `ledger-small-<run>`, made from the template `candidates`, which
-#     names no quota of its own and so has the chart's ephemeral one, refuses the deployment, and
-#     is removed;
+#     names no quota of its own and so has the chart's ephemeral one, refuses the deployment; it
+#     is removed with the other when the run ends, since one removed while the operator is still
+#     making it can leave its namespace behind (#1058);
 #   - the template `compute`, given a quota of its own within `environments.ephemeral.ceiling`,
 #     makes `ledger-compute-<run>`, where the image is deployed and becomes active: the candidate;
 #   - the production environment `production`, served by `shared` (environment.exs), given a quota
@@ -156,8 +157,6 @@ end
             |> Enum.filter(&(&1.outcome == :refused and &1.details["environment"] == small))
             |> Enum.flat_map(&(&1.details["room"] || []))
 
-          {:ok, _removed} = Environments.remove(admin, in_small, in_small.name)
-
           # A template of its own, its quota raised through EHOS.
           template = template_named.(admin, "compute", trial)
           {:ok, template} = Templates.update(admin, template, %{"quota" => template_quota})
@@ -208,7 +207,6 @@ end
           }
 
         "remove" ->
-          # Both: a run that failed before removing the first leaves it too.
           left =
             for name <- [small, large],
                 result = removed.(admin, name),
