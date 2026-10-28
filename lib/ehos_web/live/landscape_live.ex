@@ -188,7 +188,8 @@ defmodule EhosWeb.LandscapeLive do
   end
 
   @impl true
-  def handle_params(%{"environment" => name} = params, _uri, socket) when name != "" do
+  def handle_params(%{"environment" => name} = params, _uri, socket)
+      when is_binary(name) and name != "" do
     case Deployments.landscape_environment(socket.assigns.current_scope, name) do
       {:ok, environment, held} ->
         # The first render only says the page is there: the join is done once, when it connects.
@@ -219,7 +220,7 @@ defmodule EhosWeb.LandscapeLive do
     end
   end
 
-  # No environment named: the only one the reader may read, or the choice.
+  # No environment named, or none by its name: the only one the reader may read, or the choice.
   def handle_params(_params, _uri, socket) do
     case socket.assigns.environments do
       [only] ->
@@ -240,6 +241,8 @@ defmodule EhosWeb.LandscapeLive do
   def handle_event("environment", %{"environment" => ""}, socket),
     do: {:noreply, push_patch(socket, to: ~p"/landscape")}
 
-  def handle_event("environment", %{"environment" => name}, socket),
+  def handle_event("environment", %{"environment" => name}, socket) when is_binary(name),
     do: {:noreply, push_patch(socket, to: ~p"/landscape?#{[environment: name]}")}
+
+  def handle_event("environment", _params, socket), do: {:noreply, socket}
 end

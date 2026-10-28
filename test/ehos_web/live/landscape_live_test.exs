@@ -109,6 +109,17 @@ defmodule EhosWeb.LandscapeLiveTest do
       assert has_element?(view, "#landscape-canvas .ehg-panel")
     end
 
+    # #1079's review: a query naming no environment by text asks which, rather than crash.
+    test "asks which environment for an environment that is not a name", c do
+      other = environment_fixture()
+      default_binding_fixture(other, resource_fixture(serves: :non_production))
+
+      {:ok, view, _html} =
+        live(log_in_person(c.conn, c.administrator), "/landscape?environment[]=#{c.target.name}")
+
+      assert has_element?(view, "#landscape-choose")
+    end
+
     test "sends the environment's old address to it", c do
       assert {:error, {:live_redirect, %{to: to}}} =
                live(
