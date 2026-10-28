@@ -390,7 +390,7 @@ Found while building Stages 3 and 4, each once at least.
   https://github.com/EmpoweredHouse/eh-os.git BRANCH`.
 - **Signing keys.** A key file the chart mounts is `-r--r-----` for the image's group. Outside the
   repository asdf has no kubectl version: run the chart README's rotation with
-  `ASDF_KUBECTL_VERSION=1.37.1`.
+  `ASDF_KUBECTL_VERSION=1.36.4`.
 - **Privileged ports in CI.** An unprivileged user cannot listen on a port below 1024 on Linux (CI's
   runner), while Docker's daemon binds it. `Ehos.Dev.Cluster.port_free?/2` asks by connecting. A
   cluster test that passes on macOS can still fail there.
