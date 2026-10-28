@@ -90,9 +90,10 @@ defmodule EhosWeb.DeploymentGraphLive do
           <strong>Open this contract</strong>
           in the panel beside the picture, to see its units, commands, events, read models and
           queries; there, click a unit and <strong>Open this unit</strong>
-          for its lifecycle. The path above the picture goes back up. <strong>Processes</strong>
-          shows the domain's process modules the same way, and <strong>Owner</strong>
-          reads the model in the client's words instead of the engineer's.
+          for its lifecycle. The path above the picture goes back up, and <strong>Processes</strong>
+          beside the domain in it shows the domain's process modules the same way. The panel says
+          each in the client's words; <strong>Technical details</strong>
+          at its top unfolds what the code says of it.
         </p>
       </section>
 
