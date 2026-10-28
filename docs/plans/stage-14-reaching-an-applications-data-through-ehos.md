@@ -88,9 +88,9 @@ from them, as D-116.
 3. **Both ways to use it**: `ehosctl db connect` starts `psql` with the password it was given
    and ends the session when `psql` exits; `ehosctl db tunnel` keeps the tunnel open and prints the
    connection for a client of the person's choice. The password is the person's, for one session.
-4. **`ehosctl tunnel` reaches the ports an application serves** (waiting, since D-149, for
-   [#1070](https://github.com/EmpoweredHouse/eh-os/issues/1070)), decided by a
-   capability of its own and recorded the same way.
+4. **`ehosctl tunnel` reaches the ports an application serves**, decided by a
+   capability of its own and recorded the same way. Since D-149 it is not in this stage: it waits
+   for [#1070](https://github.com/EmpoweredHouse/eh-os/issues/1070).
 5. **A credential lives one hour unless asked otherwise, eight at most**; the installation may set
    a lower ceiling.
 
@@ -196,10 +196,11 @@ milestone. Ends with it on `main`.
 - `Ehos.DataAccess` (name decided on the issue): opening a session checks, in D-116's order, that
   the principal is a person, the capability for the application × environment, one open database
   session per person there and the instance's limit; asks OpenBao for the credential and renews it
-  for a longer lifetime; keeps the session (person, application, environment, kind, level or port,
+  for a longer lifetime; keeps the session (person, application, environment, level,
   role's name, lease, opened, expires, ended and why) and records it; ending it revokes the lease.
   One function behind the console, `/api/v1` and `ehosctl`.
-- The capabilities in `Ehos.Authority`'s catalogue and the roles the record names, with
+- The data capabilities in `Ehos.Authority`'s catalogue (`ehos.data.read`, `ehos.data.write`) and
+  the roles that hold them (D-116, without the port ones, which wait for #1070), with
   `ehos.data.write` holding only at one application × environment; audit actions
   `data.session.open` and `data.session.end`; ending a session for its person or whoever holds
   `ehos.role_binding.manage` there. Each new capability implies `ehos.console.use`, as every EHOS
@@ -260,9 +261,10 @@ milestone. Ends with it on `main`.
   the gateway's address over `wss` with a client certificate for it; nothing it sends is a secret.
 - `db connect` gives `psql` `host` and `hostaddr` apart, `sslmode=verify-full`, `sslrootcert`,
   `channel_binding=require` and `require_auth=scram-sha-256`. `db tunnel` prints `sslmode=verify-ca`,
-  `sslrootcert` and `channel_binding=require` for clients that cannot give a name apart from the
-  address, and says a client must enforce channel binding (libpq 13+, pgjdbc 42.7.12+) or it can hand
-  its password to the gateway.
+  `sslrootcert` and channel binding required, in each client family's own words
+  (`channelBinding=require` for JDBC), for clients that cannot give a name apart from the address,
+  and says a client must verify the CA and enforce channel binding (libpq 13+, pgjdbc 42.7.12+).
+- `doctor` checks that `psql` is libpq 16 or later, for `require_auth`.
 - `doctor` checks for `psql`. A WebSocket client from a maintained library (Mint.WebSocket is the
   candidate), named on the issue.
 - Depends on step 5's routes. Ends with `ehosctl` released with them.

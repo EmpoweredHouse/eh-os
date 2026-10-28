@@ -42,26 +42,28 @@ Read again on 28 October 2026, that answer costs more than it seemed:
 - **A bearer secret.** Any design that opens the tunnel with something copyable lets a person hand a
   session to whoever they like, an agent among them, which D-116 refuses.
 
-The first answer to that, D-149 as first written, also took on port sessions, an inventory of the
-instances' roles and a budget of each instance's connections, and grew past what one stage should
-carry. On 28 October the user cut it down to database sessions; the rest waits for decisions of its
-own (below).
+The first answer to that, D-149 as first written, also took on port sessions and an inventory of
+the instances' roles, and grew past what one stage should carry. On 28 October the user cut it down
+to database sessions; those two wait for decisions of their own (below).
 
 D-116 also left two of its own consequences for later that this record takes up: a session holding
 back a migration, and sessions taking an instance's connections from its applications.
 
 ## Decision drivers
 
-1. Nothing short of taking over the governance plane reaches an application's data: D-125 holds
-   unchanged.
+1. Nothing short of taking over the governance plane reaches an application's data from the
+   governance plane: D-125 holds unchanged. (A part taken over, the governance plane or the gateway,
+   reaches what this record says it does under Consequences.)
 2. The part that carries a session's bytes holds no credential that opens the data, no key that
    issues one, and no access to OpenBao.
-3. A session is used only by the client that opened it: nothing it hands out opens it elsewhere.
+3. A session is used only by the client that opened it: no identifier or public key it hands out
+   opens it elsewhere.
 4. Sessions never hold back a deployment, and do not take the connections an instance keeps for its
    applications.
 5. Reading or writing a production environment's data, its people's personal data among it, is
    granted for that environment by name.
-6. For the person, one command, and any PostgreSQL client they prefer; an open session outlives a
+6. For the person, one command, and any PostgreSQL client they prefer that enforces channel
+   binding; an open session outlives a
    deployment of the console. For the console and the API, no long-lived connection and no load a
    stranger can cause.
 7. Standard tools do what they already do (D-116's driver 6), and the new part is small enough to
@@ -134,8 +136,10 @@ How a client proves its session to the tunnel:
   listener, and the data instances in `ehos-data` on 5432. Nothing else.
 - **The governance plane's egress rule** (D-125) is unchanged. A rule of the chart's for
   connections in admits the gateway's pods, named by their namespace and their labels, to the
-  governance plane's internal listener, and nothing else to it. Where the governance plane has no
-  rule for connections in today, the chart's new one keeps its other ports reachable as they are.
+  governance plane's internal listener, and nothing else to it, beside the `governance-ingress` rule
+  that admits the ingress controller to the console's listeners where the console is served, which
+  it leaves as it is. Where the governance plane has no rule for connections in today, the chart's
+  new one keeps its other ports reachable as they are.
 
 ### The internal listener
 
@@ -169,16 +173,18 @@ How a client proves its session to the tunnel:
   reaches OpenBao, which ends the session's connections and role on its own.
 - **Before calling the governance plane** the gateway refuses a request with no client certificate
   or a malformed identifier, and bounds requests per source address and in all.
-- **The governance plane counts** a session's open WebSockets when it resolves one, from what each
-  gateway replica reports with its checks; a replica's count not reported for thirty seconds lapses.
-  D-116's limits per session hold however many gateway replicas run.
+- **The governance plane counts** a session's open WebSockets: resolving one reserves a slot in the
+  session's row under a lock, atomically, and refuses past D-116's limit; a close releases it. Each
+  gateway replica reports its open WebSockets with its checks, and a replica's slots not reported for
+  thirty seconds lapse, so a replica that dies does not hold them. So the limits hold however many
+  gateway replicas run and however many resolve at once.
 - **The gateway logs** each tunnel's open and close: session, source address, bytes each way.
 
 ### What a database client must check
 
-- **`ehosctl` keeps the data CA's key** from the first time it logs in to an installation on a
-  machine, beyond logging out and in again, and uses it for every session; a session's response
-  that names another is refused. cert-manager renewing the certificate changes nothing, since the
+- **`ehosctl` keeps the data CA's certificate, pinned by its public key,** from the first time it
+  logs in to an installation on a machine, beyond logging out and in again, and uses it for every
+  session; a session's response that names another is refused. cert-manager renewing the certificate changes nothing, since the
   data CA's Certificate keeps its key (`rotationPolicy: Never`). The key changes only when the
   installation administrator rotates it, with the old and new CAs trusted side by side while the
   instances are signed again; the administrator reads the new key's fingerprint from the cluster,
@@ -192,22 +198,31 @@ How a client proves its session to the tunnel:
   - the governance plane hands the session's password to the client and names its key to the
     gateway, so it can open the person's session itself; a line in the instance's log names a
     session's role, not proof that its person acted (D-115).
+- **What holds the gateway out.** The gateway holds no certificate from the data CA, which signs only
+  the instances' server certificates in `ehos-data`, so a client that verifies the instance against
+  the kept CA refuses the gateway posing as one. Channel binding is the second check: it ties the
+  client's SCRAM proof to the TLS it actually has, so even a gateway that also obtained one instance's
+  key, and so could pass a check that trusts every instance's certificate, gets no proof another
+  instance accepts and no password.
 - **`ehosctl db connect`** gives `psql` the instance's name as `host`, the local address as
   `hostaddr`, `sslmode=verify-full`, the kept CA as `sslrootcert`, `channel_binding=require` and
-  `require_auth=scram-sha-256`. Its TLS and SCRAM run end to end with the instance, so the gateway
-  can neither read the session nor take the password.
+  `require_auth=scram-sha-256`, which needs libpq 16 or later; `ehosctl doctor` checks `psql`'s
+  version. Its TLS and SCRAM run end to end with the instance, so the gateway can neither read the
+  session nor take the password.
 - **`ehosctl db tunnel`** prints the connection for a client of the person's choice. Many clients,
   those on JDBC among them, cannot give a name apart from the address they connect to, so they
   cannot check the name on the instance's certificate through a local port. The connection it prints
-  therefore asks for `sslmode=verify-ca` with the kept CA and `channel_binding=require`. Channel
-  binding ties the password's proof to the TLS between the client and the instance, so the gateway,
-  which holds no certificate from the data CA, can neither read the session nor take the password;
-  what is lost is the check that it is this instance, which only a governance plane taken over could
-  exploit, as above.
-- **Which clients qualify.** A client must enforce `channel_binding=require`: libpq 13 or later, or
-  pgjdbc 42.7.12 or later, the first release that does not silently fall back to plain SCRAM
-  (CVE-2026-54291). `ehosctl db tunnel` says so when it prints the connection, and that a client
-  without it can hand its password to the gateway.
+  therefore asks for the CA to be verified with the kept CA, not the name, and channel binding
+  required. That check trusts every instance's certificate the data CA signed, not only this one's,
+  so channel binding is what stops a gateway that also holds one instance's key.
+- **Which clients qualify.** A client must verify the CA and enforce channel binding. `ehosctl db
+  tunnel` prints the connection in each client family's own words: for libpq and its clients
+  (libpq 13 or later), `sslmode=verify-ca`, `sslrootcert` and `channel_binding=require`; for JDBC
+  (pgjdbc 42.7.12 or later, the first release that does not silently fall back to plain SCRAM,
+  CVE-2026-54291), `sslmode=verify-ca`, `sslrootcert` and `channelBinding=require`, since pgjdbc
+  ignores a parameter it does not know. It says that a client which does not honour both can hand
+  its session to a gateway that holds an instance's key. Other drivers qualify when they enforce
+  both; the step names those it has tried.
 - **On the person's machine**, `ehosctl` listens on the loopback address only. Any process of the
   person's machine can reach that listener while it is open; a session still asks for its password,
   which stops another user of the machine, but not a process of the person's own, which can read it.
@@ -219,8 +234,9 @@ How a client proves its session to the tunnel:
 
 - **Their rules** admit the gateway's pods on 5432, in a rule of the chart's selecting every
   instance, as `ehos-data-from-environments` does. OpenBao's own way in is D-116's.
-- **Connections kept for the applications.** Each instance sets `reserved_connections`. The operator
-  makes every application role, owner and runtime, and `ehos_sessions`, a member of
+- **Connections kept for the applications.** Each instance sets `reserved_connections`, sized for its
+  applications' roles and `ehos_sessions`'s connection limit of 3 together. The operator makes every
+  application role, owner and runtime, and `ehos_sessions`, a member of
   `pg_use_reserved_connections`, so a session role never takes those slots and OpenBao can always
   end a session. The admission policy admits that membership beside `ehos_sessions`'s
   `pg_signal_backend` (D-116), and still refuses every other one (amending D-55).
@@ -260,14 +276,18 @@ How a client proves its session to the tunnel:
 - A revocation OpenBao reports failed stops the deployment, with the reason, until it succeeds or
   the installation administrator ends the session's role through EHOS, an action of its own that is
   recorded. An outage of OpenBao or of the instance stops deployments to an application ×
-  environment with an open database session until then.
+  environment with an open database session until then. A revocation that fails at a lease's own
+  expiry is reported to no one until the instances' inventory (#1071); the gateway has closed the
+  session's tunnels by then, and `VALID UNTIL` refuses a new sign-in.
 - New sessions are refused until the rollout is done. `ehosctl` says why a session ended or was
   refused.
 
 ### Not in this record
 
 - **Port sessions**, [#1070](https://github.com/EmpoweredHouse/eh-os/issues/1070): D-116's
-  `ehosctl tunnel`, the ports an application lets people reach, and the rules for them.
+  `ehosctl tunnel`, the ports an application lets people reach, and the rules for them. Its record
+  carries this record's production rule over to `ehos.port.reach`, so no port session is built under
+  D-116's wider grant.
 - **The instances' inventory**, [#1071](https://github.com/EmpoweredHouse/eh-os/issues/1071): finding
   a role neither an application nor an open session accounts for (D-116's "a later step may list the
   instance's roles"), and showing an instance whose connections run out.
@@ -284,8 +304,9 @@ How a client proves its session to the tunnel:
   person's client a false CA.
 - Good, because a production environment's data is reached only by someone bound there by name, a
   binding that is recorded and visible until it is removed.
-- Good, because sessions no longer hold back a deployment or take the connections kept for the
-  applications.
+- Good, because sessions no longer hold back a deployment, and a session role never takes the
+  connections kept for the applications; connections that never sign in still can, unseen until
+  #1071.
 - Good, because a person uses the PostgreSQL client they prefer through `ehosctl db tunnel`, and an
   open session survives a deployment of the console, whose server carries no tunnel.
 - Bad, because there is one more part: a gateway with an address, a certificate and network rules
@@ -293,9 +314,9 @@ How a client proves its session to the tunnel:
 - Bad, because the gateway's address is a new public surface. Mitigation: it serves one endpoint,
   which refuses a request without a client certificate before any other work, and holds nothing a
   request could read.
-- Bad, because a gateway taken over reaches every instance's 5432, can open connections that never
-  sign in and deny an instance for as long as it does, and reads a session whose client does not
-  enforce channel binding.
+- Bad, because a gateway taken over reaches every instance's 5432 and can open connections that
+  never sign in and deny an instance for as long as it does; one that also obtains an instance's key
+  reads a `db tunnel` session whose client does not enforce channel binding.
 - Bad, because `ehosctl` must be what opens a session: another tool cannot make the key pair. A
   client other than `psql` reaches the instance through `ehosctl db tunnel`, and must be recent
   enough to enforce channel binding.
@@ -325,16 +346,21 @@ How a client proves its session to the tunnel:
   governance plane's internal listener are reached; an instance's 8000, a workload, the governance
   plane's public listeners, the Kubernetes API and OpenBao are refused. From any pod but the ingress
   controller's, the gateway is refused; from any pod but the gateway's, the internal listener is.
-- **A cluster test of a tunnel.**
+- **A cluster test of a tunnel** (FM-16, FM-20, FM-21, P-4 for the session it opens).
   - Bytes pass both ways for the session's key.
-  - Refused: no client certificate, another key, another session's identifier, an ended or expired
-    session, and plain `ws`.
+  - Refused: no client certificate, another key, another session's identifier, a malformed one, an
+    ended or expired session, plain `ws`, and requests past the per-source bound.
+  - With two gateway replicas resolving at once, a session never has more open WebSockets than its
+    limit; a replica stopped without reporting releases its slots within thirty seconds.
+  - A PROXY header from a pod other than the ingress controller's is not believed.
   - The tunnel closes within fifteen seconds of the session ending through the governance plane.
   - With the governance plane stopped, an open tunnel stays to its expiry and a new one is refused.
   - A client with `ehosctl db connect`'s settings refuses a server that is not the instance; a client
-    with `db tunnel`'s refuses a server the data CA did not sign and a server that answers without
-    channel binding.
-- **Reaching production.** A person bound `ehos.data_reader` at the whole platform or at an
+    with `db tunnel`'s, in libpq's words and in pgjdbc's, refuses a server the data CA did not sign,
+    a server that answers without channel binding, and a server presenting another instance's real
+    certificate and key.
+  - `ehosctl` writes the session's private key nowhere on disk.
+- **Reaching production** (P-6). A person bound `ehos.data_reader` at the whole platform or at an
   application is refused a session in a production environment and given one in an ephemeral one;
   so is an administrator with no binding there; a binding at that application × production
   environment opens one. An administrator bound at the platform can bind `ehos.data_reader` and
@@ -343,8 +369,10 @@ How a client proves its session to the tunnel:
 - **The data CA.** A session's response naming a CA other than the one kept at login is refused by
   `ehosctl`, also after logging out and in again; a renewed certificate with the same key is taken;
   a new key is taken only with its fingerprint typed.
-- **Admission.** A `DatabaseRole` membership other than `pg_use_reserved_connections`, and
-  `ehos_sessions`'s `pg_signal_backend`, is refused.
+- **Admission.** A `DatabaseRole` membership of `pg_use_reserved_connections` is admitted; any other
+  but `ehos_sessions`'s `pg_signal_backend` is refused.
+- **The instances' settings.** `max_prepared_transactions` is 0, `authentication_timeout` five
+  seconds and `log_connections` includes `authorization`, on every instance the chart makes.
 - **Connections.** On an instance whose `max_connections` is small enough for sessions to fill the
   unreserved slots, an application still connects, and OpenBao still ends a session. A session past
   its instance's share is refused; a session the instance refuses is reported as such by `ehosctl`;
@@ -374,9 +402,14 @@ How a client proves its session to the tunnel:
 
 - Good, because there is no tunnel: any client connects straight to the instance with a certificate
   and key the session issues, and PostgreSQL checks the certificate itself (`cert` in `pg_hba`).
+- Good, because every client could verify the instance's real name, with no loss to `verify-ca`.
 - Bad, because every instance's TLS handshake faces the internet: anyone can reach PostgreSQL's code
-  before it authenticates, and fill its connection slots, which no rule in front can bound per
-  source while the TLS passes through.
+  before it authenticates and take its connection slots. The ingress controller can bound concurrent
+  connections per source address even with TLS passed through, which narrows that but does not keep
+  a stranger out.
+- Bad, because routing by server name needs PostgreSQL's direct TLS negotiation
+  (`sslnegotiation=direct`, libpq 17 or later), which limits clients as much as channel binding does
+  here.
 - Bad, because a certificate's expiry, like `VALID UNTIL`, is checked only when a connection opens,
   so ending a session still needs OpenBao or EHOS to end its connections; and EHOS could not close a
   session's connections itself.
