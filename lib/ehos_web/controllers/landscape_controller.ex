@@ -24,6 +24,27 @@ defmodule EhosWeb.LandscapeController do
   import EhosWeb.APIRefusal, only: [refuse: 4]
 
   @doc false
+  # ehos-tools#546: the environments whose landscape the caller may read, by name, as the console's
+  # landscape page offers them.
+  def environments(conn, _params) do
+    case Deployments.listed_landscapes(conn.assigns.current_scope) do
+      {:ok, environments} ->
+        json(conn, %{
+          environments: for(e <- environments, do: %{name: e.name, type: e.type})
+        })
+
+      {:error, :forbidden} ->
+        refuse(
+          conn,
+          :forbidden,
+          :forbidden,
+          "Reading a landscape needs ehos.application.deploy or ehos.application.register " <>
+            "for an application."
+        )
+    end
+  end
+
+  @doc false
   def show(conn, %{"name" => name}) do
     case Deployments.landscape_environment(conn.assigns.current_scope, name) do
       {:error, :not_found} ->

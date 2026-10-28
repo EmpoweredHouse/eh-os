@@ -11,6 +11,9 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- `GET /api/v1/landscape/environments` lists the environments whose landscape the caller may
+  read, as the console's landscape page offers them, for `ehosctl landscape` without `--env`
+  ([ehos-tools#546](https://github.com/EmpoweredHouse/ehos-tools/issues/546)).
 - `POST /api/v1/mail` takes an `Idempotency-Key` header, so a workload can send a call cut off on
   the way again without mailing anyone twice: for 24 hours a repeat with the same key and body
   sends nothing and answers what the first call sent; another body is refused

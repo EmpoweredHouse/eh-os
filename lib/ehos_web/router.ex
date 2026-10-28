@@ -207,8 +207,10 @@ defmodule EhosWeb.Router do
 
       get "/applications/:name/builds", BuildController, :index
 
-      # D-123 (#791): an environment's landscape, for what the caller may see there.
+      # D-123 (#791): an environment's landscape, for what the caller may see there; and the
+      # environments whose landscape the caller may read (ehos-tools#546).
       get "/environments/:name/landscape", LandscapeController, :show
+      get "/landscape/environments", LandscapeController, :environments
       # D-134 (#890): what a deployment carried of its graph documents, and one of them.
       get "/applications/:name/deployments/:id/graph", DeploymentGraphController, :index
       get "/applications/:name/deployments/:id/graph/:kind/:ref", DeploymentGraphController, :show
