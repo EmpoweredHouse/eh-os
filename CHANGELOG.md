@@ -34,6 +34,13 @@ GitHub (`docs/releases.md`).
   deployment then fails or is withdrawn, a promotion that waits compares with what production runs
   (#1015).
 
+### Security
+
+- Bandit 1.14.1, from 1.14.0, for EEF-CVE-2026-116078: HTTP/2 request bodies made of one-byte DATA
+  frames amplified Bandit's memory use. EHOS serves HTTP/1.1 alone, which this does not reach; the
+  same release stops an `Accept-Encoding` q-value with a very long integer part from answering 500,
+  which HTTP/1.1 does reach.
+
 ## [0.22.0] - 2026-10-27
 
 ### Added
