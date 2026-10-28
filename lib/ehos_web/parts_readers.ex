@@ -9,7 +9,8 @@ defmodule EhosWeb.PartsReaders do
   credentials read at most four at once, as `EhosWeb.Plugs.RateLimit` counts them, so fresh
   credentials from one repository do not multiply it. A caller past its bound is answered 429
   `too_many_calls` at once, its parts unread. The bound is each caller's own: one reading slowly
-  holds back no one else, as a place shared by all callers would.
+  holds back no one else, as a place shared by all callers would. What a node holds in all is
+  bounded by how many callers read at once, not by a number of its own (#1060).
 
   A request holds its place from its controller's `call/2` to its answer, in a `Registry` that
   gives it back when the request's process ends.

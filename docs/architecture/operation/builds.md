@@ -29,7 +29,7 @@ and a manifest someone paired
   registering reaches no environment. The same run attempt registering again gets the build it
   registered, and a different bundle from it is refused. At most 60 registrations a minute are
   taken on each node per application and ref, and 240 of the application, so a pull request's
-  run never spends `main`'s; and a caller reads one registration's or deployment's parts at a time,
+  run spends its own ref's 60, not `main`'s; and a caller reads one registration's or deployment's parts at a time,
   a deployment identity four, so no one holds many bodies in memory at once
   ([builds-api.md](../../builds-api.md)).
 - **Read by whoever reads the application's promotions**, newest first, by ref, on the

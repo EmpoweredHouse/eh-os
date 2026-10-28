@@ -19,10 +19,20 @@ defmodule EhosWeb.PartsReadersTest do
           send(test, {:holding, self()})
           receive do: (:let_go -> conn)
         end)
+
+        send(test, {:let_go, self()})
       end)
 
     assert_receive {:holding, ^holder}
     holder
+  end
+
+  defp wait_until(done?, tries \\ 100) do
+    cond do
+      done?.() -> :ok
+      tries == 0 -> flunk("not within a second")
+      true -> Process.sleep(10) && wait_until(done?, tries - 1)
+    end
   end
 
   defp read(conn), do: PartsReaders.read(conn, fn -> Plug.Conn.send_resp(conn, 200, "read") end)
@@ -43,7 +53,7 @@ defmodule EhosWeb.PartsReadersTest do
     assert read(conn_of(Scope.for_person(person_fixture()))).status == 200
 
     send(holder, :let_go)
-    Process.sleep(10)
+    assert_receive {:let_go, ^holder}
     assert read(conn_of(grace)).status == 200
   end
 
@@ -61,8 +71,11 @@ defmodule EhosWeb.PartsReadersTest do
     holder = hold(conn_of(grace))
 
     Process.unlink(holder)
+    ref = Process.monitor(holder)
     Process.exit(holder, :kill)
-    Process.sleep(10)
+    assert_receive {:DOWN, ^ref, :process, ^holder, :killed}
+    # The Registry learns of the exit on its own, a moment later.
+    wait_until(fn -> Registry.count_match(PartsReaders, "person:#{grace.person.id}", :_) == 0 end)
 
     assert read(conn_of(grace)).status == 200
   end

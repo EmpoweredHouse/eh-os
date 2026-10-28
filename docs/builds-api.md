@@ -28,7 +28,8 @@ refusal is `{"error": "<code>", "message": "<sentence>"}`, with the code of
 - **a person's credential**, holding `ehos.application.deploy` on the application.
 
 At most 60 registrations a minute are taken on each node of the governance plane per application and
-ref, the ref GitHub's token names, so a pull request's workflow never spends `main`'s; a person's
+ref, the ref GitHub's token names, so a pull request's workflow spends its own ref's 60, not
+`main`'s; a person's
 are counted per application and person; and the application's together, at most 240.
 Past them the answer is 429 `too_many_calls`, with `retry-after`, and the refusal is counted in EHOS's
 logs rather than recorded.
