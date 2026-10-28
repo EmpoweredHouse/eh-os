@@ -62,9 +62,9 @@ A **role binding** joins a principal, a role and a scope:
   only.
 
 A role binding to the whole platform holds everywhere, one to an application holds in each of its
-environments, and one to an environment holds only there. Reaching an application's data in a production environment holds only from a binding at that
-environment, whatever the role ([D-149](../../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md)); this is not built yet, and today a wider binding still grants
-it there. A role the version in force no longer
+environments, and one to an environment holds only there. `ehos.data.read` and `ehos.data.write` in a production environment hold only from a binding at
+that environment, whatever the role ([D-149](../../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md)); like reaching an application's data at all, this is
+not built yet ([the plan that builds it](../../plans/stage-14-reaching-an-applications-data-through-ehos.md)). A role the version in force no longer
 declares grants nothing; its role binding stays, is shown as such, and grants again if a later
 version declares the role again.
 

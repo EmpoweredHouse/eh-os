@@ -9,11 +9,10 @@
 <!-- /generated -->
 
 A person who needs to look at the rows behind a bug asks EHOS for a **data session**: a
-time-limited way into one application's database in one environment. Reaching a port an
-application serves the same way waits for a decision of its own
-([#1070](https://github.com/EmpoweredHouse/eh-os/issues/1070))
-([D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md)). EHOS decides it from the
-person's role bindings, and records its opening, its refusal and its end.
+time-limited way into one application's database in one environment
+([D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md)).
+EHOS decides it from the person's role bindings, and records its opening, its refusal and its
+end.
 
 ## A session's own role
 
@@ -40,10 +39,13 @@ instance. The gateway holds no password, no key that opens the data or issues a 
 no access to OpenBao, and a client proves its
 session with a key that never leaves `ehosctl`, so the gateway carries what it cannot read for a
 client that enforces channel binding. A production environment's data is reached only by someone
-bound there by name, which an administrator may do for themselves: a record of who, not a second
-person's consent ([#1072](https://github.com/EmpoweredHouse/eh-os/issues/1072)); `ehosctl` keeps the data CA from a person's first login on a machine, so a
-later false one is refused; a session's role never takes the connections kept for the applications, and a deployment ends the database sessions it would wait on. Port sessions wait for a decision of their
-own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/1070)).
+bound there by name, which an administrator may do for themselves (an application's administrator
+only to read): a record of who, not a second person's consent
+([#1072](https://github.com/EmpoweredHouse/eh-os/issues/1072)). `ehosctl` keeps the data CA from a
+person's first login on a machine, so a later false one is refused; a session's role never takes
+the connections kept for the applications; and a deployment ends every open database session on
+its application × environment before it runs. Port sessions, which D-116 also decided, wait for a
+decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/1070)).
 
 ## What it does not protect against
 
@@ -58,8 +60,8 @@ own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/1070)).
 - **A compromised data gateway** reaches every instance's PostgreSQL port: it can deny an instance
   with connections that never sign in, unseen until the instances' inventory
   ([#1071](https://github.com/EmpoweredHouse/eh-os/issues/1071)), and with an instance's key it
-  reads every session to that instance, and a session to another whose client does not enforce
-  channel binding.
+  reads every session to that instance, and a `db tunnel` session to another whose client does not
+  enforce channel binding.
 - **A session holds what its person chooses to** until something ends it: it can keep a transaction
   open and hold locks, which a deployment ends before it runs.
 - **Restoring OpenBao from an older snapshot** loses the leases of sessions opened since, and their
