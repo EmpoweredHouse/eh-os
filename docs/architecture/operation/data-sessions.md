@@ -40,6 +40,8 @@ instance and no workload. The gateway holds no password, no key and no access to
 proves its session with a key that never leaves `ehosctl`; and the gateway reaches a port only where
 the application marks it in `ehos.yaml`. Each instance keeps connections for its applications, a
 deployment ends the database sessions it would wait on, and a role nothing accounts for is found.
+A production environment's data is read only by someone bound there by name, and each instance's
+connections are budgeted so its applications' always fit.
 
 ## What it does not protect against
 

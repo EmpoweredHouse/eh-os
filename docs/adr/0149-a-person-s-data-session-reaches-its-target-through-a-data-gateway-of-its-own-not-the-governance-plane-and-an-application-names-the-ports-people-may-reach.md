@@ -2,14 +2,16 @@
 status: proposed
 date: 2026-10-28
 decision-makers: [Emil]
-consulted: ["#962", "#964", "#536", "#553", "#778", D-26, D-55, D-115, D-116, D-117, D-125, D-136, "PostgreSQL 18's reserved_connections, pg_use_reserved_connections, log_connections and libpq's channel_binding and require_auth", "OpenBao's ACL path globbing", "HashiCorp Boundary", "Teleport's database access"]
+consulted: ["#962", "#964", "#536", "#570", "#574", "#553", "#778", D-26, D-55, D-115, D-116, D-117, D-125, D-136, "PostgreSQL 18's reserved_connections, pg_use_reserved_connections, log_connections and libpq's channel_binding and require_auth", "OpenBao's ACL path globbing", "HashiCorp Boundary", "Teleport's database access"]
 ---
 
 # D-149 · A person's data session reaches its target through a data gateway of its own, not the governance plane, and an application names the ports people may reach
 
-Amends [D-116](0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md)
-(where the tunnel runs, how a client proves its session, which ports it reaches, and what keeps
-sessions from taking an instance or holding back a deployment), [D-26](0026-one-image-two-roles.md)
+Amends [D-54](0054-resources-bindings-and-a-schema-with-two-roles.md) (a binding fits its
+instance's connections), [D-116](0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md)
+(where the tunnel runs, how a client proves its session, which ports it reaches, who may read a
+production environment, and what keeps sessions from taking an instance or holding back a
+deployment), [D-26](0026-one-image-two-roles.md)
 (two more roles of EHOS's image), [D-55](0055-operator-realises-environments-and-deployments.md)
 (the memberships and roles the admission policy admits) and
 [D-136](0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-and-runs-no-pod-there-without-its-deny-by-default.md)
@@ -64,7 +66,9 @@ D-116 also left three of its own consequences for later:
 6. A role that neither an application nor an open session accounts for is found, whatever its name.
 7. For the person, one command as before, and an open session that outlives a deployment of the
    console. For the console and the API, no long-lived connection and no load a stranger can cause.
-8. Standard tools do what they already do (D-116's driver 6), and each new part is small enough to
+8. Reading a production environment's data, its people's personal data among it, is granted for
+   that environment by name, as writing anywhere is.
+9. Standard tools do what they already do (D-116's driver 6), and each new part is small enough to
    read whole.
 
 ## Considered options
@@ -94,6 +98,18 @@ Which ports a port session reaches:
   identifier opens nothing, and the gateway never sees the person's API credential.
 - **Only the ports the application marks**, because the application knows which of its ports trust
   the cluster's network.
+
+### Who may read a production environment
+
+- **`ehos.data.read` and `ehos.data.write` in a production environment hold only from a binding at
+  that application × that environment.** A binding of `ehos.data_reader` at the whole platform or at an application
+  still reads every ephemeral environment within it, and no production one. The same holds for
+  every role that holds either, `ehos.application_administrator` and `ehos.administrator` included
+  (D-116 let an administrator bound on an application write in each of its environments): an administrator who needs production's data binds the role to
+  themselves there, and that binding is recorded like any other (amending D-116's table of roles).
+- `ehos.port.reach` follows the same rule, since a port session reaches the same application.
+- Who may bind it there is D-31's rule, unchanged: someone who holds `ehos.data.read` and
+  `ehos.role_binding.manage` at that application × environment, or at a wider scope.
 
 ### The gateway
 
@@ -164,6 +180,13 @@ Which ports a port session reaches:
 
 ### What a database client must check
 
+- **`ehosctl` keeps the data CA** it is given the first time it logs in to an installation, and uses
+  that one for every session. A session's response that names another CA is refused, and the person
+  is told: the CA changes only when the installation administrator rotates it, which they announce,
+  and the person then accepts the new one explicitly. So a governance plane taken over after that
+  login can mint itself a session, but cannot hand a person's client a false CA and read their
+  session. A first login to a governance plane already taken over is not protected.
+
 - `ehosctl db connect` and the connection `ehosctl db tunnel` prints carry `sslmode=verify-full`,
   the data CA as `sslrootcert`, `channel_binding=require` and `require_auth=scram-sha-256`. With
   them, the client's TLS and SCRAM run end to end with the instance, so the gateway can neither read
@@ -187,9 +210,14 @@ Which ports a port session reaches:
   which ports the rule names; the operator's code and its tests do.
 - **`ehosctl` verifies the gateway's certificate** against the CA it trusts for the console, so an
   impostor cannot pose as the gateway for a port session.
-- **On the person's machine**, `ehosctl tunnel` listens on the loopback address only, under a host
-  name of the tunnel's own (`<application>-<environment>.localhost`). The key protects the way to the
-  gateway, not that listener: any process of the person's machine can use it while it is open, and a
+- **`ehosctl db connect` listens only until `psql` has connected**: it accepts as many connections as
+  `psql` opens while it starts, then stops listening, and listens again only when `psql` asks to
+  reconnect. A Unix socket would shut every other process out entirely, but libpq does not run TLS
+  over one, and the session's TLS and channel binding must reach the instance.
+- **On the person's machine**, `ehosctl db tunnel` and `ehosctl tunnel` listen on the loopback address
+  only, `ehosctl tunnel` under a host name of the tunnel's own
+  (`<application>-<environment>.localhost`). The key protects the way to the gateway, not that
+  listener: any process of the person's machine can use it while it is open, and a
   page in the person's browser can reach it by rebinding a name to the loopback address. Ports the
   application marks must authenticate what they serve, as a public one does.
 
@@ -206,13 +234,27 @@ Which ports a port session reaches:
   cannot leave a transaction that outlives its connection and holds a lock or its role.
 - **What that does not hold.** A backend takes its slot before it signs in, so connections that
   never sign in can fill the reserved slots too, for `authentication_timeout` each, which each
-  instance sets to ten seconds. What reaches 5432 is the applications' pods, CloudNativePG's operator,
+  instance sets to five seconds. What reaches 5432 is the applications' pods, CloudNativePG's operator,
   OpenBao, the gateway and the inventory, and the gateway bounds its connections per instance; so
   this is a way for one of those, a gateway taken over among them, to deny an instance, not for a
-  stranger.
-- **How many to keep** follows the instance's applications. How many connections an instance needs
-  is #536, open; until it is settled, the step sets a number the chart can change, and the reserved
-  slots are shared by every application on the instance.
+  stranger. A pooler in front of every instance could bound connections per source, at the cost of
+  one more part on every connection the applications make; instead it is seen: the inventory also
+  reports each instance's connections in use against its `max_connections`, and the governance plane
+  shows the installation administrator an instance above four fifths of it.
+- **Each instance's connection budget.** `reserved_connections` can be set only when the instance
+  starts, so the chart names it per instance, beside `max_connections`. The governance plane keeps
+  each instance's budget:
+  - a binding whose owner and runtime roles' connection limits, added to those already on the
+    instance and `ehos_sessions`'s, would exceed its reserved slots is refused, with the reason
+    (amending D-54); bindings made before this version that already exceed it are kept and shown;
+  - a session that would take the instance's unreserved slots past what remains after the gateway's
+    and the inventory's is refused, whatever the installation's limit on sessions per instance says;
+  - the chart refuses an instance whose reserved slots and session slots do not fit within its
+    `max_connections`.
+
+  So the applications' connections fit, which
+  [#536](https://github.com/EmpoweredHouse/eh-os/issues/536) found nothing held, and sessions never
+  take them.
 - **Each sign-in is in the instance's log** (`log_connections` with `authorization`), so a line there
   leads to a session's role, and so to its person through EHOS's record. A failed sign-in is logged
   as an error in any case.
@@ -242,7 +284,7 @@ Which ports a port session reaches:
   the chart's lets it reach the instances on 5432 and the governance plane's internal listener, and
   nothing else.
 - It reads the catalogue only: every role with its attributes, its memberships and who granted
-  them, and sends that to the governance plane's internal listener.
+  them, and the connections in use, and sends that to the governance plane's internal listener.
 - **The governance plane compares** each role with what EHOS expects of it: each application's owner
   and runtime roles, `ehos_sessions`, `ehos_inventory`, the instance's own (`postgres`, `apps_owner`,
   CloudNativePG's `streaming_replica`) and PostgreSQL's predefined `pg_` roles, each with the
@@ -264,7 +306,12 @@ Which ports a port session reaches:
 - Good, because the gateway holds no password, no key that opens the data or issues a credential,
   and no OpenBao access, and a client that keeps
   `ehosctl`'s settings gives it nothing to take.
-- Good, because a session opens only for the client holding its key, which never leaves `ehosctl`.
+- Good, because a session opens only for the client holding its key, which never leaves `ehosctl`,
+  and a governance plane taken over after a person's first login cannot read that person's session.
+- Good, because a production environment's data is read only by someone bound there by name, and
+  that binding is recorded.
+- Good, because each instance's connections are budgeted, so an application's connections fit and
+  a session never takes them (#536).
 - Good, because an application chooses which ports people may reach, in its `ehos.yaml`, in the
   review of every deployment.
 - Good, because sessions no longer hold back a deployment or take the connections kept for the
@@ -292,6 +339,12 @@ Which ports a port session reaches:
 - Bad, because a port session's open tunnels close five minutes into an outage of the governance
   plane, and a failed revocation stops deployments.
 - Bad, because `log_connections` logs every sign-in, the applications' too.
+- Bad, because an administrator or an application's administrator now binds a role to themselves
+  before reading production, one more step each time.
+- Bad, because the budget can refuse a binding an instance would have taken before, and an
+  instance's reserved slots change only with a restart, which the chart's upgrade makes.
+- Bad, because `ehosctl db tunnel`'s and `ehosctl tunnel`'s listeners stay open to the person's other
+  processes while they run, and the first login trusts the CA it is given.
 - Neutral: what a governance plane taken over reaches is unchanged
   ([D-115](0115-a-compromised-governance-plane-reaches-every-application-and-nothing-ehos-keeps-can-be-relied-on-to-show-what-it-did.md)).
   It still mints any session for a key of its own, hands a client a false CA, and deploys any image.
@@ -325,6 +378,16 @@ Which ports a port session reaches:
   it should not hold, are each recorded within two runs of the inventory; an instance whose reports
   stop is shown within fifteen minutes. The report endpoint refuses the gateway's account, and the
   session endpoints the inventory's.
+- **Reading production.** A person bound `ehos.data_reader` at the whole platform or at an
+  application is refused a session in a production environment and given one in an ephemeral one;
+  so is an administrator with no binding there; a binding at that application × production
+  environment opens one.
+- **The data CA.** A session's response naming a CA other than the one kept at login is refused by
+  `ehosctl`.
+- **`db connect`'s listener.** A second connection to it, once `psql` has connected, is refused.
+- **The budget.** A binding past an instance's reserved slots is refused; a session past its
+  unreserved ones is refused; an instance with connections above four fifths of `max_connections`
+  is shown.
 - **A silent governance plane.** A database session's tunnel stays open; a port session's closes
   after five minutes.
 - Stage 14's closing test, with `ehosctl tunnel` refused an unmarked port.
@@ -393,11 +456,10 @@ on 23 October 2026 and never merged (#964, closed unmerged). D-144's number is n
 
 Not in this record:
 
-- whether reading `production` needs a binding for that environment by name, as writing does
-  ([#570](https://github.com/EmpoweredHouse/eh-os/issues/570),
-  [#574](https://github.com/EmpoweredHouse/eh-os/issues/574));
 - recording what a session ran;
-- how many connections each instance keeps for its applications (#536).
+- personal data beyond who may read it
+  ([#570](https://github.com/EmpoweredHouse/eh-os/issues/570),
+  [#574](https://github.com/EmpoweredHouse/eh-os/issues/574)).
 
 Revisit if a session's bytes must be read to be recorded, which a protocol-aware gateway could do;
 if an access proxy from outside comes to take EHOS's roles as its own; or if a client other than

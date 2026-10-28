@@ -160,8 +160,12 @@ milestone. Ends with it on `main`.
   role.
 - Each instance keeps connections for its applications (D-149): `reserved_connections` set, every
   application role and `ehos_sessions` a member of `pg_use_reserved_connections` (the admission
-  policy admitting exactly that membership), `authentication_timeout` at ten seconds, and
+  policy admitting exactly that membership), `authentication_timeout` at five seconds, and
   `log_connections` with `authorization`.
+- Each instance's connection budget (D-149): `reserved_connections` per instance in the chart, the
+  chart refusing an instance whose reserved and session slots do not fit `max_connections`, and the
+  governance plane refusing a binding past the reserved slots, keeping and showing those made
+  before. This closes [#536](https://github.com/EmpoweredHouse/eh-os/issues/536).
 - `ehos_inventory` on each instance (D-149): sign-in and a connection limit of 1, admitted by
   name and attributes, its password in a Secret in `ehos-data`; `max_prepared_transactions` at 0.
 - Tests: the Job's statements and the admission policy (unit); on the cluster, `ehos_sessions` can
@@ -203,6 +207,9 @@ milestone. Ends with it on `main`.
   capability does (D-131).
 - Opening a session waits for a role binding being removed and reads the person again under that
   lock, as issuing a credential does (#553).
+- `ehos.data.read`, `ehos.data.write` and `ehos.port.reach` in a production environment only from a
+  binding at that application × that environment, for every role (D-149).
+- A session refused past its instance's unreserved slots (D-149).
 - A session's key (D-149): the public half `ehosctl` sends when it opens a session, kept with it.
 - A deployment refuses new database sessions on its application × environment under the lock that
   opening one takes, ends the open ones, and is stopped by a revocation OpenBao reports failed
@@ -239,8 +246,9 @@ milestone. Ends with it on `main`.
   listener admitting the gateway and the inventory. D-125's rule is unchanged.
 - The inventory (`EHOS_ROLE=inventory`): a CronJob in `ehos-data` every five minutes, with its own
   rule to the instances and the internal listener, reporting every role with its attributes,
-  memberships and grantors; the governance plane recording and showing each role it does not
-  account for or that holds more than it should, and an instance whose reports stop.
+  memberships and grantors, and the connections in use; the governance plane recording and showing
+  each role it does not account for or that holds more than it should, an instance whose reports
+  stop, and an instance above four fifths of its `max_connections`.
 - Tests: D-149's Confirmation.
 - Depends on step 4.
 
@@ -253,6 +261,10 @@ milestone. Ends with it on `main`.
   interrupted, printing the connection (host, port, `hostaddr`, user, password, the CA's path, when
   it expires) for another client.
 - `ehosctl tunnel <app> --env E --serve <name> [--local L]`: a port the application serves.
+- `ehosctl` keeps the data CA from the first login to an installation, refuses a session naming
+  another, and takes a new one only when the person accepts it.
+- `ehosctl db connect` stops listening once `psql` has connected, and listens again only for a
+  reconnection.
 - `ehosctl` makes a key pair per session, keeps the private half in memory, and opens each tunnel at
   the gateway's address over `wss` with a client certificate for it; nothing it sends is a secret.
 - The connection it gives a database client carries `sslmode=verify-full`, `sslrootcert`,
@@ -309,10 +321,9 @@ milestone closed.
   instance, create roles and end connections. Its password is in a Secret in `ehos-data` and in
   OpenBao, and whoever can write OpenBao's database roles can have it run any statement within that
   (D-116's consequences).
-- **Connections an instance has to give.** Sessions take up to 27 connections from an instance
-  beside its applications' (D-116); D-149 keeps a share for the applications, but nothing sums the
-  applications' own against `max_connections`, which each instance may now set (#524):
-  [#536](https://github.com/EmpoweredHouse/eh-os/issues/536), open.
+- **Connections an instance has to give.** D-149 budgets each instance (step 2): a binding past its
+  reserved slots is refused, which may refuse one an instance took before; changing the reserved
+  slots restarts the instance.
 - **A session holds what its person chooses to.** Its timeouts can be overridden, so an open
   transaction can block a migration until the session ends; a deployment ends the sessions on its
   application × environment first (D-149), and step 4's limits bound the rest.
