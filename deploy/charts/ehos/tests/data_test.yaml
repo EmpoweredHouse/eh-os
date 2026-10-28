@@ -191,7 +191,7 @@ tests:
           version: 18
           imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb
           storageSize: 1Gi
-          reservedConnections: 3
+          reservedConnections: 0
     asserts:
       - failedTemplate:
           errorPattern: "reservedConnections must be more than ehos_sessions's 3"

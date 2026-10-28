@@ -624,7 +624,10 @@ here, and must fit beside the superuser's within max_connections, PostgreSQL's d
 {{- if lt (int $version) 16 -}}
 {{- fail (printf "dataResources.postgres %s: version must be 16 or later, which keeps connections for the applications (D-149)" $name) -}}
 {{- end -}}
-{{- $reserved := include "ehos.wholeNumber" (dict "value" (.reservedConnections | default 40) "what" (printf "dataResources.postgres %s: reservedConnections" $name)) | int -}}
+{{- $reserved := 40 -}}
+{{- if hasKey . "reservedConnections" -}}
+{{- $reserved = include "ehos.wholeNumber" (dict "value" .reservedConnections "what" (printf "dataResources.postgres %s: reservedConnections" $name)) | int -}}
+{{- end -}}
 {{- $sessions := 10 -}}
 {{- if hasKey . "sessionConnections" -}}
 {{- $sessions = include "ehos.wholeNumber" (dict "value" .sessionConnections "what" (printf "dataResources.postgres %s: sessionConnections" $name)) | int -}}

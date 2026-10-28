@@ -278,18 +278,19 @@ defmodule Ehos.Cluster.BindingTest do
     filler = "ehos_filler_#{System.unique_integer([:positive])}"
     password = Base.encode16(:crypto.strong_rand_bytes(16))
 
-    superuser("CREATE ROLE #{filler} LOGIN PASSWORD '#{password}'")
     on_exit(fn -> superuser("DROP ROLE IF EXISTS #{filler}") end)
 
     tls = "host=127.0.0.1 dbname=apps sslmode=require"
 
     # Each line is the role it signs in as, after as many more connections of the filler's as
-    # there are unreserved slots free, which hold for a minute.
+    # there are unreserved slots free, which hold for half a minute: 20 such connections took 73 Mi
+    # of the instance's 512 Mi on 28 October 2026, so the 57 of the chart's defaults take about 210.
     script = """
+    psql -d apps -tAc "CREATE ROLE #{filler} LOGIN PASSWORD '#{password}'" >/dev/null
     free=$(psql -d apps -tAc "SELECT current_setting('max_connections')::int - current_setting('superuser_reserved_connections')::int - current_setting('reserved_connections')::int - (SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend')")
     i=0
     while [ "$i" -lt "$((free + 2))" ]; do
-      PGPASSWORD='#{password}' psql "#{tls} user=#{filler}" -tAc 'SELECT pg_sleep(60)' >/dev/null 2>&1 &
+      PGPASSWORD='#{password}' psql "#{tls} user=#{filler}" -tAc 'SELECT pg_sleep(30)' >/dev/null 2>&1 &
       i=$((i + 1))
     done
     sleep 8
@@ -312,7 +313,7 @@ defmodule Ehos.Cluster.BindingTest do
       @data,
       "get",
       "secret",
-      "ehos-role-ehos-sessions-#{@instance}",
+      "ehos-sessions-#{@instance}",
       "-o",
       "jsonpath={.data.password}"
     ])
