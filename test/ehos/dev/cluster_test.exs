@@ -1000,7 +1000,17 @@ defmodule Ehos.Dev.ClusterTest do
       {"gh", ["auth", "token"]} => Keyword.get(opts, :gh, {"gho_from_gh\n", 0}),
       {"git", ["rev-parse", "HEAD"]} => Keyword.get(opts, :head, {"#{@commit}\n", 0}),
       {"git", ["status", "--porcelain", "--untracked-files=all"]} =>
-        Keyword.get(opts, :git_status, {"", 0})
+        Keyword.get(opts, :git_status, {"", 0}),
+      # D-148: the k3s release the cluster's node runs.
+      {"kubectl",
+       [
+         "--context",
+         "k3d-ehos",
+         "get",
+         "nodes",
+         "--output",
+         "jsonpath={.items[*].status.nodeInfo.kubeletVersion}"
+       ]} => {Keyword.get(opts, :k3s_running, "v1.37.1+k3s1"), 0}
     }
 
     stub(CommandRunnerMock, :run, fn program, args ->
@@ -1022,9 +1032,6 @@ defmodule Ehos.Dev.ClusterTest do
 
         match?({"k3d", ["cluster", "get", _, "--output", "json"]}, {program, args}) ->
           {k3d_description(published), 0}
-
-        match?({"kubectl", [_, _, "get", "nodes" | _]}, {program, args}) ->
-          {Keyword.get(opts, :k3s_running, "v1.37.1+k3s1"), 0}
 
         Map.has_key?(fixed, {program, args}) ->
           fixed[{program, args}]
