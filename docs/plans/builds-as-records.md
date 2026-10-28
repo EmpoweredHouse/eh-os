@@ -26,9 +26,9 @@ proposed in [#1008](https://github.com/EmpoweredHouse/eh-os/pull/1008) and accep
 | 8 · On a server: merged, built, tried and promoted | ☐ | |
 
 **Current:** steps 1 to 6 are done, the last merged on 27 October 2026: `ehosctl` registers, lists
-and deploys builds (ehos-tools#514). `ehosctl` 0.28.0 and eh-os-contract v0.12.0, with
-`mix eh_os_contract.bundle`, are released; EHOS 0.22.0, with the builds routes, is merged and waits
-for its tag.
+and deploys builds (ehos-tools#514). Released on 27 and 28 October 2026: `ehosctl` 0.28.0,
+eh-os-contract v0.12.0 with `mix eh_os_contract.bundle`, and EHOS 0.22.0 with the builds routes.
+The follow-ups #1015, #1033 and #1042 are merged; #1041 waits for the user's decision on D-145.
 
 **Next:** step 7, the template registers and deploys builds, in ehos-tools ([#1056](https://github.com/EmpoweredHouse/eh-os/issues/1056)), started on 28 October 2026.
 
