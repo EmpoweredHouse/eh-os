@@ -331,9 +331,14 @@ defmodule EhosWeb.LandscapeControllerTest do
         set: [removed_at: DateTime.utc_now()]
       )
 
-      before = Repo.aggregate(Event, :count)
+      # Issuing the reader's credential is recorded; reading the list is not.
+      reads = fn ->
+        Repo.aggregate(from(e in Event, where: e.action == "deployment.read"), :count)
+      end
+
+      before = reads.()
       assert %{"environments" => []} = json_response(environments(c.conn, reader), 200)
-      assert Repo.aggregate(Event, :count) == before
+      assert reads.() == before
     end
 
     test "is 401 without a credential", c do
