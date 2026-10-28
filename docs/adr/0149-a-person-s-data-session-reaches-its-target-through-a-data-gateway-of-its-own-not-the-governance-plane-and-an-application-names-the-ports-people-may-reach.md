@@ -115,18 +115,21 @@ Which ports a port session reaches:
   - the data instances in `ehos-data`, on 5432;
   - the pods labelled `app.kubernetes.io/component: workload` in the namespaces the operator made, on
     any port, narrowed by each workload's own rule below.
-- **The governance plane's egress rule** (D-125) is unchanged. A new rule of the chart's admits
-  the gateway's pods, and the inventory's, to the governance plane's internal listener, and nothing
-  else to it.
+- **The governance plane's egress rule** (D-125) is unchanged. A rule of the chart's for
+  connections in admits the gateway's pods and the inventory's, each named by its namespace and its
+  pods, to the governance plane's internal listener, and nothing else to it. Where the governance
+  plane has no rule for connections in today, the chart's new one keeps its other ports reachable as
+  they are.
 
 ### The internal listener
 
-- A listener of its own on the governance plane, TLS from the installation's CA, which the gateway
-  and the inventory verify. It serves the gateway's two calls (resolve a session, check it) and the
-  inventory's report, and nothing of the console or the API.
-- It accepts a caller by its projected service-account token, verified against the cluster for the
-  gateway's or the inventory's service account by name (`TokenReview` or the issuer's keys, chosen
-  on the step's issue, the result cached for the token's life).
+- A listener of its own on the governance plane, over TLS with a certificate from a CA the chart
+  names, which the gateway and the inventory verify. It serves the gateway's two calls (resolve a
+  session, check it) and the inventory's report, and nothing of the console or the API.
+- It accepts a caller by its projected service-account token, verified against the cluster with
+  its audience (`TokenReview` or the issuer's keys, chosen on the step's issue, the result cached a
+  few minutes at most). Each call takes one account by name: resolving and checking a session the
+  gateway's, the report the inventory's.
 - It runs on a pool and a concurrency limit of its own, so the gateway's calls cannot take the
   console's database connections.
 
@@ -146,14 +149,17 @@ Which ports a port session reaches:
   session's row, the person's role bindings, the person not disabled. The gateway closes the
   session's tunnels when the answer is no and when the session expires, and reports each close, with
   its reason, until the governance plane acknowledges it.
-- **While the governance plane does not answer**, as during its own deployment, the gateway keeps
-  open tunnels to their known expiry and refuses new ones. A revocation can only be decided by the
-  governance plane, so nothing is lost meanwhile. OpenBao's lease still ends a database session on
-  time, whatever the gateway does.
+- **While the governance plane does not answer**, as during its own deployment, the gateway refuses
+  new tunnels. It keeps a database session's open tunnels to their known expiry: a revocation the
+  governance plane decided reaches OpenBao, which ends the session's connections and role on its
+  own. A port session has no such second end, so its tunnels close after five minutes without an
+  answer, longer than a deployment of the console takes.
 - **Before calling the governance plane** the gateway refuses a request with no client certificate
   or a malformed identifier, and bounds requests per source address and in all.
-- **The governance plane counts** a session's open WebSockets when it resolves one. The limits per
-  session (D-116's numbers) and per instance hold however many gateway replicas run.
+- **The governance plane counts** a session's open WebSockets when it resolves one, from what each
+  gateway replica reports with its checks; a replica's count not reported for thirty seconds lapses,
+  so a replica that dies does not hold a person's slots. The limits per session (D-116's numbers) and
+  per instance hold however many gateway replicas run.
 - **The gateway logs** each tunnel's open and close: session, source address, bytes each way.
 
 ### What a database client must check
@@ -177,10 +183,15 @@ Which ports a port session reaches:
   names each peer as a `namespaceSelector` on exactly one namespace by name together with a
   `podSelector`: the ingress controller's pods in its namespace, or the gateway's in `ehos-system`.
   A `podSelector` alone selects the environment's own pods, which an application could label like
-  the gateway's.
-- **On the person's machine**, `ehosctl tunnel` listens on the loopback address only, and on a host
-  name of the tunnel's own (`<application>-<environment>.localhost`), so a browser keeps one
-  tunnelled application's cookies from another's.
+  the gateway's; an `ipBlock`, and a rule with no peer, admit every source. Admission does not check
+  which ports the rule names; the operator's code and its tests do.
+- **`ehosctl` verifies the gateway's certificate** against the CA it trusts for the console, so an
+  impostor cannot pose as the gateway for a port session.
+- **On the person's machine**, `ehosctl tunnel` listens on the loopback address only, under a host
+  name of the tunnel's own (`<application>-<environment>.localhost`). The key protects the way to the
+  gateway, not that listener: any process of the person's machine can use it while it is open, and a
+  page in the person's browser can reach it by rebinding a name to the loopback address. Ports the
+  application marks must authenticate what they serve, as a public one does.
 
 ### The instances
 
@@ -189,18 +200,22 @@ Which ports a port session reaches:
 - **Connections kept for the applications.** Each instance sets `reserved_connections`. The operator
   makes every application role, owner and runtime, and `ehos_sessions`, a member of
   `pg_use_reserved_connections`, so a session role never takes those slots and OpenBao can always
-  end a session. The admission policy admits exactly that membership and still refuses every other
-  one (amending D-55).
+  end a session. The admission policy admits that membership beside `ehos_sessions`'s
+  `pg_signal_backend` (D-116), and still refuses every other one (amending D-55).
+- **No prepared transactions.** Each instance keeps `max_prepared_transactions` at 0, so a session
+  cannot leave a transaction that outlives its connection and holds a lock or its role.
 - **What that does not hold.** A backend takes its slot before it signs in, so connections that
-  never sign in can fill the reserved slots too, for `authentication_timeout` each, ten seconds. Only
-  the gateway and the inventory reach 5432 besides the applications and OpenBao; the gateway bounds
-  its connections per instance; so this is a way for a gateway taken over to deny an instance, not
-  for a stranger.
+  never sign in can fill the reserved slots too, for `authentication_timeout` each, which each
+  instance sets to ten seconds. What reaches 5432 is the applications' pods, CloudNativePG's operator,
+  OpenBao, the gateway and the inventory, and the gateway bounds its connections per instance; so
+  this is a way for one of those, a gateway taken over among them, to deny an instance, not for a
+  stranger.
 - **How many to keep** follows the instance's applications. How many connections an instance needs
   is #536, open; until it is settled, the step sets a number the chart can change, and the reserved
   slots are shared by every application on the instance.
 - **Each sign-in is in the instance's log** (`log_connections` with `authorization`), so a line there
-  leads to a session's role, and so to its person through EHOS's record.
+  leads to a session's role, and so to its person through EHOS's record. A failed sign-in is logged
+  as an error in any case.
 
 ### A deployment comes first
 
@@ -210,7 +225,9 @@ Which ports a port session reaches:
   `ALTER TABLE`, and every deployment does, because a workload may change its schema at boot as well
   as in its migration.
 - A revocation OpenBao reports failed stops the deployment, with the reason, until it succeeds or
-  someone ends the session's role by hand.
+  the installation administrator ends the session's role through EHOS, an action of its own that is
+  recorded. An outage of OpenBao or of the instance stops deployments to an application ×
+  environment with an open database session until then.
 - New sessions are refused until the rollout is done. `ehosctl` says why a session ended or was
   refused.
 
@@ -218,23 +235,34 @@ Which ports a port session reaches:
 
 - **The inventory** is EHOS's image started with `EHOS_ROLE=inventory`, a CronJob of the chart's in
   `ehos-data` every five minutes, with a service account bound to no role.
-- It signs in to each instance as `ehos_inventory`, a `DatabaseRole` the operator writes with sign-in,
-  a connection limit of 1 and a statement timeout, and nothing else. Its password is in a Secret in
-  `ehos-data` that only the inventory mounts. `pg_hba` admits it to the `postgres` database alone, not
-  to `apps`.
-- It lists every role on the instance with the memberships each holds and who granted them, and
-  sends the list to the governance plane's internal listener.
-- **The governance plane compares** it with the roles it accounts for: each application's owner and
-  runtime roles, `ehos_sessions`, `ehos_inventory`, CloudNativePG's own, and the role of each open
-  session. It records each other role, whatever its name, and shows it to the installation
-  administrator, who drops it. EHOS drops nothing itself: a stray role is evidence of what made it.
-- The gateway has no part in this, so a gateway taken over cannot hide a role.
+- It signs in to each instance's `apps` database as `ehos_inventory`, a `DatabaseRole` the operator
+  writes with sign-in, a connection limit of 1 and nothing else, which the admission policy admits by
+  exactly that name and those attributes (amending D-55). It sets its own statement timeout on its
+  connection. Its password is in a Secret in `ehos-data` that only the inventory mounts. A rule of
+  the chart's lets it reach the instances on 5432 and the governance plane's internal listener, and
+  nothing else.
+- It reads the catalogue only: every role with its attributes, its memberships and who granted
+  them, and sends that to the governance plane's internal listener.
+- **The governance plane compares** each role with what EHOS expects of it: each application's owner
+  and runtime roles, `ehos_sessions`, `ehos_inventory`, the instance's own (`postgres`, `apps_owner`,
+  CloudNativePG's `streaming_replica`) and PostgreSQL's predefined `pg_` roles, each with the
+  attributes and memberships it should hold, and the role of each open session. A role it does not
+  account for, whatever its name, or one holding more than it should, is recorded when two reports
+  in a row show it (so a session being opened is not one) and shown to the installation
+  administrator, who acts on it. EHOS drops nothing itself: a stray role is evidence of what made it.
+- **A report that does not come** is shown too: an instance with no report for fifteen minutes,
+  whether the CronJob failed, was suspended or was removed, or the instance had no connection to
+  give.
+- The gateway has no part in this, so a gateway taken over cannot hide a role. Whoever can start a
+  pod under the inventory's account in `ehos-data` can send a false report; that is the cluster's
+  own access, or the operator's, which already reaches every application's data.
 
 ### Consequences
 
 - Good, because the governance plane connects to what it did before. A flaw that makes it connect
   where it should not reaches no application's data or port.
-- Good, because the gateway holds no password, no key and no OpenBao access, and a client that keeps
+- Good, because the gateway holds no password, no key that opens the data or issues a credential,
+  and no OpenBao access, and a client that keeps
   `ehosctl`'s settings gives it nothing to take.
 - Good, because a session opens only for the client holding its key, which never leaves `ehosctl`.
 - Good, because an application chooses which ports people may reach, in its `ehos.yaml`, in the
@@ -243,9 +271,9 @@ Which ports a port session reaches:
   applications, and a role nothing accounts for is found.
 - Good, because an open session survives a deployment of the console, and the console's server
   carries no tunnel.
-- Bad, because there are two more parts: a gateway with an address, a certificate and three network
-  rules, and an inventory with a role on every instance; and an internal listener on the governance
-  plane.
+- Bad, because there are two more parts: a gateway with an address, a certificate and network
+  rules of its own, and an inventory with a role on every instance; an internal listener on the
+  governance plane; and rules on the ingress controller, the instances and each marked workload.
 - Bad, because the gateway's address is a new public surface. Mitigation: it serves one endpoint,
   which refuses a request without a client certificate before any other work, and holds nothing a
   request could read.
@@ -258,9 +286,12 @@ Which ports a port session reaches:
 - Bad, because `ehos.yaml` gets a new version, and the template and `eh_os_contract_auth` carry it.
 - Bad, because every deployment ends the database sessions on its application × environment, and
   refuses new ones while it rolls out.
-- Bad, because the inventory role can sign in to every instance's `postgres` database and read its
-  catalogue, and its password sits in `ehos-data` beside the others.
-- Bad, because `log_connections` logs every sign-in, the applications' too, and every attempt.
+- Bad, because the inventory role can sign in to every instance's `apps` database with PUBLIC's
+  rights there: the catalogue, `pg_stat_activity`, temporary tables. Its password sits in
+  `ehos-data` beside the others.
+- Bad, because a port session's open tunnels close five minutes into an outage of the governance
+  plane, and a failed revocation stops deployments.
+- Bad, because `log_connections` logs every sign-in, the applications' too.
 - Neutral: what a governance plane taken over reaches is unchanged
   ([D-115](0115-a-compromised-governance-plane-reaches-every-application-and-nothing-ehos-keeps-can-be-relied-on-to-show-what-it-did.md)).
   It still mints any session for a key of its own, hands a client a false CA, and deploys any image.
@@ -282,14 +313,20 @@ Which ports a port session reaches:
   - The tunnel closes within fifteen seconds of the session ending through the governance plane.
   - With the governance plane stopped, an open tunnel stays to its expiry and a new one is refused.
   - A database client with `ehosctl`'s settings refuses a server that is not the instance.
-- **Admission.** An environment's rule for connections in whose peer is a `podSelector` alone, or
-  names another namespace or pods, is refused; so is a membership on a `DatabaseRole` other than
-  `pg_use_reserved_connections`.
-- **Connections.** With the instance's sessions at their limit, an application still connects, and
-  OpenBao still ends a session.
+- **Admission.** An environment's rule for connections in whose peer is a `podSelector` alone, an
+  `ipBlock`, another namespace or other pods, or which has no peer, is refused. A `DatabaseRole`
+  membership other than `pg_use_reserved_connections`, and `ehos_sessions`'s `pg_signal_backend`, is
+  refused; `ehos_inventory` with any other attribute is refused.
+- **Connections.** On an instance whose `max_connections` is small enough for sessions to fill the
+  unreserved slots, an application still connects, and OpenBao still ends a session.
 - **A deployment comes first.** A deployment ends the open sessions on its application × environment;
   a session asked for while it starts is refused, never left open; a failed revocation stops it.
-- **A stray role.** A role made by hand, under any name, is recorded within five minutes.
+- **A stray role.** A role made by hand, under any name, and an application's role given a membership
+  it should not hold, are each recorded within two runs of the inventory; an instance whose reports
+  stop is shown within fifteen minutes. The report endpoint refuses the gateway's account, and the
+  session endpoints the inventory's.
+- **A silent governance plane.** A database session's tunnel stays open; a port session's closes
+  after five minutes.
 - Stage 14's closing test, with `ehosctl tunnel` refused an unmarked port.
 
 ## Pros and cons of the options

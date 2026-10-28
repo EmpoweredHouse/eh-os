@@ -162,8 +162,8 @@ milestone. Ends with it on `main`.
   application role and `ehos_sessions` a member of `pg_use_reserved_connections` (the admission
   policy admitting exactly that membership), `authentication_timeout` at ten seconds, and
   `log_connections` with `authorization`.
-- `ehos_inventory` on each instance (D-149): sign-in, a connection limit of 1 and a statement
-  timeout, its password in a Secret in `ehos-data`, and `pg_hba` admitting it to `postgres` alone.
+- `ehos_inventory` on each instance (D-149): sign-in and a connection limit of 1, admitted by
+  name and attributes, its password in a Secret in `ehos-data`; `max_prepared_transactions` at 0.
 - Tests: the Job's statements and the admission policy (unit); on the cluster, `ehos_sessions` can
   make a role, grant it `SELECT` on a schema, end its connection and drop it after it made a large
   object; a role it makes cannot create a table or call a function a later migration made; the
@@ -237,9 +237,10 @@ milestone. Ends with it on `main`.
   on any port); the ingress controller's gaining the gateway's port; the gateway admitting the ingress
   controller alone; the instances admitting the gateway and the inventory on 5432; the internal
   listener admitting the gateway and the inventory. D-125's rule is unchanged.
-- The inventory (`EHOS_ROLE=inventory`): a CronJob in `ehos-data` every five minutes, listing every
-  role with its memberships and grantors and reporting it; the governance plane recording and
-  showing each role it does not account for.
+- The inventory (`EHOS_ROLE=inventory`): a CronJob in `ehos-data` every five minutes, with its own
+  rule to the instances and the internal listener, reporting every role with its attributes,
+  memberships and grantors; the governance plane recording and showing each role it does not
+  account for or that holds more than it should, and an instance whose reports stop.
 - Tests: D-149's Confirmation.
 - Depends on step 4.
 
@@ -280,7 +281,8 @@ On the local cluster, in `test/cluster/`:
 4. a session's credential stops working when it expires: the open connection is ended and a new
    sign-in is refused, also for a session whose role made a large object;
 5. a session ended from the console closes its tunnel;
-6. `ehosctl tunnel` reaches a port the application serves and is refused its health port;
+6. `ehosctl tunnel` reaches a port the application marks for it, and is refused an unmarked one
+   and its health port;
 7. every opening, refusal and end is in the audit record, without the password.
 
 **It ends** when the Cluster job passes and the stage's row in `docs/TESTING.md` holds.
