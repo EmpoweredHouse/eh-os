@@ -370,6 +370,21 @@ defmodule EhosWeb.LandscapeLiveTest do
         ~p"/applications/pending?environment=#{c.target.name}"
       )
 
+    assert has_element?(application, "#environment-landscape")
+    refute has_element?(application, "#environment-landscape-undescribed")
+  end
+
+  test "speaks on the tab of the latest active deployment, as the landscape draws from", c do
+    deploy(c, "twice", [], :active)
+    deploy(c, "twice", [domain_graph("twice", [], [])], :active)
+
+    {:ok, application, _html} =
+      live(
+        log_in_person(c.conn, c.administrator),
+        ~p"/applications/twice?environment=#{c.target.name}"
+      )
+
+    assert has_element?(application, "#environment-landscape")
     refute has_element?(application, "#environment-landscape-undescribed")
   end
 

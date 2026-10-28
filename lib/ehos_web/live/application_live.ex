@@ -171,7 +171,8 @@ defmodule EhosWeb.ApplicationLive do
         id="environment-landscape-undescribed"
         class="text-sm text-fg-secondary"
       >
-        Its active deployment here sent graph documents only of version {unread_versions(@description)}, which this EHOS does not read, so the landscape draws it as a box nothing describes until
+        Its active deployment here sent graph documents only of {unread_versions(@description)},
+        which this EHOS does not read, so the landscape draws it as a box nothing describes until
         its pipeline deploys again to an EHOS that reads them.
       </p>
 
@@ -1029,6 +1030,7 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(:environment, nil)
      |> assign(:history, nil)
      |> assign(:graph?, false)
+     |> assign(:description, nil)
      |> assign(:deploy?, false)
      |> assign(:sign_in, [])
      |> assign(:people, nil)
@@ -1838,5 +1840,6 @@ defmodule EhosWeb.ApplicationLive do
   defp none_or(names), do: Enum.join(names, ", ")
 
   # #1079: the versions of the format the deployment the landscape draws from sent, none read.
-  defp unread_versions({:unread, versions}), do: Enum.join(versions, ", ")
+  defp unread_versions({:unread, [version]}), do: "version #{version}"
+  defp unread_versions({:unread, versions}), do: "versions #{Enum.join(versions, ", ")}"
 end
