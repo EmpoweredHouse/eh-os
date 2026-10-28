@@ -8,12 +8,17 @@
 # Everything goes through the functions the console calls, so each is decided and recorded as it is
 # there (D-143):
 #
-# - `"run"`, with `production`, `run` (a number unique to the run), `image` and `manifest` (an
-#   `ehos.manifest/v8` whose workload asks for 1Gi of memory):
-#   - the ephemeral environment `ledger-small-<run>`, made from the template `candidates`, which
-#     names no quota of its own and so has the chart's ephemeral one, refuses the deployment; it
-#     is removed with the other when the run ends, since one removed while the operator is still
-#     making it can leave its namespace behind (#1058);
+# - `"refuse"`, with `run` (a number unique to the run), `image` and `manifest` (an
+#   `ehos.manifest/v8` whose workload asks for 1Gi of memory): the ephemeral environment
+#   `ledger-small-<run>`, made from the template `candidates`, which names no quota of its own and
+#   so has the chart's ephemeral one, refuses the deployment. Prints the refusal and the reasons it
+#   was recorded with. Ledger's environments of these names that an interrupted run left over an
+#   hour ago are removed first, since an application may have only three ephemeral environments
+#   (D-98).
+# - `"run"`, with `production`, `run`, `image` and `manifest`, once the operator has made
+#   `ledger-small-<run>`, since one removed while it is still being made can leave its namespace
+#   behind (#1058):
+#   - `ledger-small-<run>` is removed;
 #   - the template `compute`, given a quota of its own within `environments.ephemeral.ceiling`,
 #     makes `ledger-compute-<run>`, where the image is deployed and becomes active: the candidate;
 #   - the production environment `production`, served by `shared` (environment.exs), given a quota
@@ -21,13 +26,12 @@
 #     `environments.ceiling`, it takes it, approved by ledger's process owner as environment.exs's
 #     `approved` has it, and the deployment becomes active.
 #
-#   Prints each refusal, the reasons the first was recorded with, the candidate's and production's
-#   deployments, the quota production was given, and the audit record's decisions on production's
-#   quota since the action began. The names are new each run: a removed environment's database
-#   binding, and so its schema's name, stays until the operator has taken its data down. Ledger's
-#   environments of these names that an interrupted run left over an hour ago are removed first,
-#   since an application may have only three ephemeral environments (D-98), and production's quota
-#   is narrowed again, so each run shows the refusal.
+#   Prints the promotion's refusal, the candidate's and production's deployments, the quota
+#   production was given, and the audit record's decisions on production's quota since the action
+#   began. Production's quota is narrowed again each run, so each shows the refusal.
+#
+#   The names are new each run: a removed environment's database binding, and so its schema's
+#   name, stays until the operator has taken its data down.
 # - `"remove"`, with `run`: removes `ledger-small-<run>` and `ledger-compute-<run>` where they are,
 #   as their application's deployer would. Prints whether they were.
 
@@ -127,7 +131,7 @@ end
 
     result =
       case given.action do
-        "run" ->
+        "refuse" ->
           {:ok, version, _known} = Applications.submit_manifest(admin, given.manifest)
           application = Repo.get!(Applications.Application, version.application_id)
 
@@ -156,6 +160,17 @@ end
             recorded.("deployment.deploy", since)
             |> Enum.filter(&(&1.outcome == :refused and &1.details["environment"] == small))
             |> Enum.flat_map(&(&1.details["room"] || []))
+
+          %{small_refused: small_refused, small_reasons: small_reasons}
+
+        "run" ->
+          {:ok, version, _known} = Applications.submit_manifest(admin, given.manifest)
+          application = Repo.get!(Applications.Application, version.application_id)
+          trial = classified_trial.(admin)
+
+          # The first is removed once the operator has made it (the test waits for that), so the
+          # run holds one of ledger's three at a time.
+          {:ok, _removed} = removed.(admin, small)
 
           # A template of its own, its quota raised through EHOS.
           template = template_named.(admin, "compute", trial)
@@ -191,8 +206,6 @@ end
             end
 
           %{
-            small_refused: small_refused,
-            small_reasons: small_reasons,
             template_quota: template.quota,
             candidate: deployment.(candidate),
             candidate_environment: large,

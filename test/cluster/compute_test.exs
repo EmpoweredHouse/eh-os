@@ -12,8 +12,9 @@ defmodule Ehos.Cluster.ComputeTest do
   #
   # Production here is `compute`, an environment of its own, so that the other tests keep theirs;
   # it keeps the deployment between runs, as `promotion` does, and each run narrows its quota
-  # again. The candidate's environment, `ledger-compute-<run>`, is one of the three ephemeral ones
-  # an application may have (D-98), and is removed when the run ends.
+  # again. Its two ephemeral environments, `ledger-small-<run>` and the candidate's
+  # `ledger-compute-<run>`, exist one at a time, one of the three an application may have (D-98),
+  # and the second is removed when the run ends.
   use Ehos.ClusterCase, async: false
 
   alias Ehos.Dev.ServerCheck
@@ -38,6 +39,31 @@ defmodule Ehos.Cluster.ComputeTest do
       end
     end)
 
+    refused =
+      governance_eval!(@script, @marker,
+        action: "refuse",
+        run: run,
+        image: @image,
+        manifest: manifest()
+      )
+
+    # Removed only once the operator has made it: one removed while it is being made can leave its
+    # namespace behind (#1058).
+    small = "ledger-small-#{run}"
+
+    await("the operator did not make #{small}", 120, fn ->
+      case kubectl(["-n", "ehos-system", "get", "ehosenvironment", small, "-o", "json"]) do
+        {output, 0} ->
+          Enum.any?(
+            Jason.decode!(output)["status"]["conditions"] || [],
+            &(&1["type"] == "Ready" and &1["status"] == "True")
+          )
+
+        _not_yet ->
+          false
+      end
+    end)
+
     ran =
       governance_eval!(@script, @marker,
         action: "run",
@@ -47,7 +73,7 @@ defmodule Ehos.Cluster.ComputeTest do
         manifest: manifest()
       )
 
-    %{ran: ran}
+    %{ran: Map.merge(ran, refused)}
   end
 
   # ehos-ledger's manifest, as the fixture holds it, made the version that carries `needs.compute`:
@@ -121,7 +147,7 @@ defmodule Ehos.Cluster.ComputeTest do
         "get",
         "pods",
         "-l",
-        "ehos.empowered.house/application=ledger,!job-name",
+        "ehos.empowered.house/application=ledger,app.kubernetes.io/component=workload",
         "--field-selector=status.phase=Running",
         "-o",
         "json"
