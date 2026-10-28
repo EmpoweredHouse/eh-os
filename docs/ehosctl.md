@@ -19,8 +19,8 @@ words, starting with "None:".
 | --- | --- | --- |
 | GET | /api/v1 | `ehosctl versions`, and any command when this installation lacks its route |
 | GET | /api/v1/applications/:name/versions | `ehosctl apps show`; `ehosctl apps review` and `apps activate` to find a version given by a short digest |
-| POST | /api/v1/applications/:name/builds | EmpoweredHouse/ehos-tools#498, `ehosctl builds register`, which the template's CI calls |
-| GET | /api/v1/applications/:name/builds | EmpoweredHouse/ehos-tools#498, `ehosctl builds list` |
+| POST | /api/v1/applications/:name/builds | EmpoweredHouse/ehos-tools#498, `ehosctl builds register`, on ehosctl's `main` and in no release yet; the template's CI is to call it (builds as records, step 7) |
+| GET | /api/v1/applications/:name/builds | EmpoweredHouse/ehos-tools#498, `ehosctl builds list`, on ehosctl's `main` and in no release yet |
 | GET | /api/v1/applications/:name/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promotions` |
 | POST | /api/v1/applications/:name/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promote`, with a reason for breaking readers on purpose (D-132) |
 | GET | /api/v1/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promotions --waiting` |
@@ -57,7 +57,7 @@ words, starting with "None:".
 | GET | /api/v1/applications/:name/versions/:digest/review | `ehosctl apps review`; `ehosctl apps activate`, for the version it replaces |
 | POST | /api/v1/applications/manifests | `ehosctl apps register` |
 | GET | /api/v1/audit | `ehosctl audit` |
-| POST | /api/v1/deployments | `ehosctl deploy`; with the application's graph documents, its domains', contracts' and process modules' (D-134), EmpoweredHouse/ehos-tools#361; `ehosctl deploy --build` names a build (D-146), EmpoweredHouse/ehos-tools#498 |
+| POST | /api/v1/deployments | `ehosctl deploy`; with the application's graph documents, its domains', contracts' and process modules' (D-134), EmpoweredHouse/ehos-tools#361; `ehosctl deploy --build` names a build and `--bundle` sends a bundle's files (D-146), EmpoweredHouse/ehos-tools#498, on ehosctl's `main` and in no release yet |
 | POST | /api/v1/deployments/preview | `ehosctl deploy --preview` |
 | POST | /api/v1/ehos-yaml/check | `ehosctl verify` |
 | GET | /api/v1/environments | `ehosctl env list` |
