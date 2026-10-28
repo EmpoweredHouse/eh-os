@@ -17,6 +17,12 @@ GitHub (`docs/releases.md`).
   `idempotency_key_reused`, and a repeat while the first sends `idempotency_key_in_progress`, or
   once it never ended `idempotency_key_abandoned` (D-147, #1016).
 
+### Changed
+
+- The 60 build registrations a minute are counted per application and ref, and a person's per
+  application and person, so a pull request's workflow can no longer use up `main`'s and stop its
+  builds being registered for a minute (D-146, amended; #1033).
+
 ## [0.22.0] - 2026-10-27
 
 ### Added

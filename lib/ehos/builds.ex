@@ -6,9 +6,10 @@ defmodule Ehos.Builds do
   `admit/2` decides whether a caller may register a build of an application at all: someone
   holding `ehos.application.deploy` at the application, which a pipeline's credential holds at
   its own (D-110, the clause by which it makes an ephemeral environment), and at most
-  `max_per_minute/0` registrations a minute per application on each node, past which the
-  answer is `{:rate_limited, retry_after_ms}`, counted (`Ehos.Audit.Unrecorded`) and not
-  recorded. Only then are the parts read.
+  `max_per_minute/0` registrations a minute on each node per application and ref, the ref
+  GitHub's token named, or per application and person for a person's, past which the answer is
+  `{:rate_limited, retry_after_ms}`, counted (`Ehos.Audit.Unrecorded`) and not recorded. Only
+  then are the parts read.
 
   `register/4` takes the parts of the request, each as its bytes: `build`, JSON with `image`,
   pinned by digest, and `stated`, the fields the run or the person stated
@@ -78,22 +79,23 @@ defmodule Ehos.Builds do
           | :already_registered
           | [String.t(), ...]
 
-  @doc "The most registrations taken a minute per application, on each node."
+  @doc "The most registrations taken a minute per application and ref, or person, on each node."
   @spec max_per_minute() :: pos_integer()
   def max_per_minute, do: @per_minute
 
   @doc """
   Whether `scope` may register a build of the application named `name`: `{:ok, application}`, or
   `:not_found`, `:forbidden`, recorded as `build.register`, or `{:rate_limited, retry_after_ms}`,
-  counted and not recorded. Reads no part of the request.
+  counted and not recorded. With `credential_jti:`, the credential a pipeline called with, whose
+  exchange names the ref its registrations are counted under. Reads no part of the request.
   """
-  @spec admit(Scope.t() | nil, String.t()) ::
+  @spec admit(Scope.t() | nil, String.t(), keyword()) ::
           {:ok, Application.t()}
           | {:error, :not_found | :forbidden | {:rate_limited, non_neg_integer()}}
-  def admit(scope, name) when is_binary(name) do
+  def admit(scope, name, opts \\ []) when is_binary(name) do
     with {:ok, application} <- application(name),
          :ok <- allowed(scope, application) do
-      within_rate(application)
+      within_rate(application, bucket(scope, Keyword.get(opts, :credential_jti)))
     end
   end
 
@@ -114,10 +116,11 @@ defmodule Ehos.Builds do
     end
   end
 
-  # Every registration admitted counts against its application, its parts well formed or not, so
-  # one that loops on refused ones is bounded as well.
-  defp within_rate(application) do
-    key = "#{@action}:#{application.id}"
+  # Every registration admitted counts against its application and ref, its parts well formed or
+  # not, so one that loops on refused ones is bounded as well; a pull request's run spends its own
+  # ref's registrations and never main's (#1033).
+  defp within_rate(application, bucket) do
+    key = "#{@action}:#{application.id}:#{bucket}"
 
     case Ehos.RateLimit.hit(key, @window_ms, @per_minute) do
       {:allow, _count} ->
@@ -128,6 +131,17 @@ defmodule Ehos.Builds do
         {:error, {:rate_limited, retry_after_ms}}
     end
   end
+
+  # A pipeline's ref as its exchange recorded it; a credential whose exchange is not found shares
+  # one bucket, and register/4 refuses it. A person's registrations are counted as theirs.
+  defp bucket(%Scope{deployment_identity: %{}} = scope, jti) do
+    case Source.token(scope, jti) do
+      %{"ref" => ref} when is_binary(ref) -> "ref:#{ref}"
+      _none -> "ref:"
+    end
+  end
+
+  defp bucket(scope, _jti), do: "principal:#{Scope.principal(scope).id}"
 
   @doc """
   Registers a build of `application`, which `admit/2` admitted `scope` for, from `parts`. With
