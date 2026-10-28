@@ -41,6 +41,17 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
 
     assert {:denied, @writes} =
              as(operator, ["-n", @data, "delete", "secret", "#{@instance}-ca", "--dry-run=server"])
+
+    # D-116: the managing role's password is created once and never replaced (#1073). The one
+    # deleted is the test's, made as the operator writes it, for an instance that does not exist.
+    sessions = "ehos-sessions-cluster-test-#{System.unique_integer([:positive])}"
+    assert :allowed = create_as(operator, @data, password(sessions), dir)
+
+    assert {_output, 0} = kubectl(["-n", @data, "create", "-f", write!(password(sessions), dir)])
+    on_exit(fn -> kubectl(["-n", @data, "delete", "secret", sessions, "--wait=false"]) end)
+
+    assert {:denied, @writes} =
+             as(operator, ["-n", @data, "delete", "secret", sessions, "--dry-run=server"])
   end
 
   # CloudNativePG's own validation refuses a role with `ensure: absent`, a reserved role's name

@@ -233,7 +233,7 @@ defmodule Ehos.Operator.Binding do
 
   @doc "The name of `resource`'s managing role's password Secret in `ehos-data`."
   @spec sessions_secret_name(String.t()) :: String.t()
-  def sessions_secret_name(resource), do: "ehos-role-ehos-sessions-" <> resource
+  def sessions_secret_name(resource), do: "ehos-sessions-" <> resource
 
   @doc """
   The managing role's password Secret in `ehos-data`, which its `DatabaseRole` names and

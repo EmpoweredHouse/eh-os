@@ -124,7 +124,7 @@ defmodule Ehos.Operator.BindingTest do
                "inRoles" => ["pg_signal_backend", "pg_use_reserved_connections"],
                "connectionLimit" => 3,
                "databaseRoleReclaimPolicy" => "retain",
-               "passwordSecret" => %{"name" => "ehos-role-ehos-sessions-shared"}
+               "passwordSecret" => %{"name" => "ehos-sessions-shared"}
              } = manifest["spec"]
 
       for key <- ~w(superuser createdb replication bypassrls clientCertificate validUntil) do
@@ -132,7 +132,7 @@ defmodule Ehos.Operator.BindingTest do
       end
 
       password = Binding.sessions_password("shared", "secret")
-      assert password["metadata"]["name"] == "ehos-role-ehos-sessions-shared"
+      assert password["metadata"]["name"] == "ehos-sessions-shared"
       assert password["metadata"]["namespace"] == "ehos-data"
       assert password["metadata"]["labels"]["cnpg.io/reload"] == "true"
       assert password["stringData"] == %{"username" => "ehos_sessions", "password" => "secret"}
