@@ -22,14 +22,15 @@ proposed in [#1008](https://github.com/EmpoweredHouse/eh-os/pull/1008) and accep
 | 4 · A deployment names a build | ☑ | [#1037](https://github.com/EmpoweredHouse/eh-os/issues/1037); [#1043](https://github.com/EmpoweredHouse/eh-os/pull/1043); follow-ups [#1040](https://github.com/EmpoweredHouse/eh-os/issues/1040), [#1041](https://github.com/EmpoweredHouse/eh-os/issues/1041), [#1042](https://github.com/EmpoweredHouse/eh-os/issues/1042) |
 | 5 · Builds in the console | ☑ | [#1045](https://github.com/EmpoweredHouse/eh-os/issues/1045); [#1047](https://github.com/EmpoweredHouse/eh-os/pull/1047), [#1049](https://github.com/EmpoweredHouse/eh-os/pull/1049) |
 | 6 · `ehosctl` | ☑ | [#1051](https://github.com/EmpoweredHouse/eh-os/issues/1051), [ehos-tools#498](https://github.com/EmpoweredHouse/ehos-tools/issues/498); [ehos-tools#514](https://github.com/EmpoweredHouse/ehos-tools/pull/514) |
-| 7 · The template registers and deploys builds | ☐ | |
+| 7 · The template registers and deploys builds | ◐ | [#1056](https://github.com/EmpoweredHouse/eh-os/issues/1056) |
 | 8 · On a server: merged, built, tried and promoted | ☐ | |
 
 **Current:** steps 1 to 6 are done, the last merged on 27 October 2026: `ehosctl` registers, lists
-and deploys builds (ehos-tools#514), in no release yet. Neither are EHOS's builds routes nor
-eh-os-contract's `mix eh_os_contract.bundle`: step 7's template needs all three released.
+and deploys builds (ehos-tools#514). `ehosctl` 0.28.0 and eh-os-contract v0.12.0, with
+`mix eh_os_contract.bundle`, are released; EHOS 0.22.0, with the builds routes, is merged and waits
+for its tag.
 
-**Next:** step 7, the template registers and deploys builds, in ehos-tools.
+**Next:** step 7, the template registers and deploys builds, in ehos-tools ([#1056](https://github.com/EmpoweredHouse/eh-os/issues/1056)), started on 28 October 2026.
 
 ## Context
 
