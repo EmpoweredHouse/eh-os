@@ -19,6 +19,11 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- In a deployment's graph and on an environment's landscape, the explorer has one path, with the
+  domain's processes as a step beside it, says in a line what each place shows, and no longer
+  offers the "Engineering" / "Owner" switch; the panel says each element in the client's words
+  and folds what the code says of it under "Technical details"
+  ([eh-os-contract#490](https://github.com/EmpoweredHouse/eh-os-contract/issues/490)).
 - On an environment's landscape and in a deployment's graph, the zoom is one button in the
   picture's corner, whose menu holds "Closer", "Farther", "Readable" and "Whole picture", rather
   than a row of buttons over the picture; Escape closes the menu alone
