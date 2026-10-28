@@ -274,7 +274,7 @@ cloudnativepgOperator:
 # or non-production ones (D-57), on the console's Resources page.
 dataResources:
   # -- The PostgreSQL instances. Each entry is a `name` (a DNS label of at most 50 characters,
-  # starting with a letter), the major `version` its image runs, its `imageName` by digest, and its
+  # starting with a letter, not with `ehos-`), the major `version` its image runs, its `imageName` by digest, and its
   # `instances`, `storageSize`, `storageClass` and `resources`, as for the governance database, and
   # optionally `parameters`, PostgreSQL's settings for it (CloudNativePG's `postgresql.parameters`),
   # such as `shared_buffers` sized to its memory limit, each a single value. Refused: a setting that

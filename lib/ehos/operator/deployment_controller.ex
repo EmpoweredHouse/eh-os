@@ -866,19 +866,19 @@ defmodule Ehos.Operator.DeploymentController do
     granted? = granted == job
 
     with :ok <- owned(conn, binding),
-         :ok <- supported(conn, binding),
+         {:ok, instance} <- supported(conn, binding),
          :ok <- passwords(conn, binding),
          :ok <- roles(conn, binding, settings),
          :ok <- schema(conn, binding),
-         :ok <- sessions(conn, binding),
+         :ok <- sessions(conn, binding, instance),
          :ok <- applied(conn, Binding.network_policy(binding), "NetworkPolicyNotApplied") do
-      if granted?, do: {:ok, job}, else: grant(conn, binding, settings, granted)
+      if granted?, do: {:ok, job}, else: grant(conn, binding, settings, granted, instance)
     end
   end
 
-  defp grant(conn, binding, settings, granted) do
+  defp grant(conn, binding, settings, granted, instance) do
     with :ok <- created_by_cloudnativepg(conn, binding),
-         :ok <- let_go(conn, binding),
+         :ok <- let_go(conn, binding, instance),
          do: grants(conn, binding, settings, granted)
   end
 
@@ -1194,9 +1194,13 @@ defmodule Ehos.Operator.DeploymentController do
     name = binding.resource
 
     case Kube.impl().get(conn, "postgresql.cnpg.io/v1", "Cluster", @data, name) do
-      {:ok, %{"status" => %{"pgDataImageInfo" => %{"majorVersion" => version}}}}
-      when is_integer(version) and version >= 16 ->
-        :ok
+      {:ok,
+       %{
+         "metadata" => %{"uid" => uid},
+         "status" => %{"pgDataImageInfo" => %{"majorVersion" => version}}
+       }}
+      when is_integer(version) and version >= 16 and is_binary(uid) ->
+        {:ok, uid}
 
       {:ok, %{"status" => %{"pgDataImageInfo" => %{"majorVersion" => version}}}}
       when is_integer(version) ->
@@ -1217,15 +1221,19 @@ defmodule Ehos.Operator.DeploymentController do
 
   # D-116, D-150: the instance's managing role, which the grants Job grants to, so it is there
   # before the Job runs. CloudNativePG makes it from its object, once: it would revoke, at each
-  # reconcile, the memberships the role gets in the roles it makes, so the object is deleted once
-  # applied (`let_go/2`), the role kept, and the instance's apps Database marked. A marked instance
-  # gets nothing again; an object a stopped pass left there goes. Its password is written once, and
-  # only here: a create that finds it there keeps it, since the operator may not read it.
-  defp sessions(conn, binding) do
+  # reconcile, the memberships the role gets in the roles it makes. So once it is applied, the
+  # instance's apps Database is marked with the instance's Cluster's uid, and only then the object
+  # deleted, the role kept. A pass on a marked instance deletes an object a stopped or concurrent
+  # pass left, and writes nothing else; a mark of an earlier Cluster of that name, whose role went
+  # with it, counts for nothing. Its password is written once, and only here: a create that finds
+  # it there keeps it, since the operator may not read it.
+  defp sessions(conn, binding, instance) do
     with {:ok, database} <- apps_database(conn, binding) do
-      if sessions_made?(database),
-        do: let_go_of_object(conn, binding),
-        else: sessions_written(conn, binding)
+      cond do
+        sessions_made?(database, instance) -> let_go_of_object(conn, binding)
+        sessions_applied?(conn, binding) -> marked(conn, binding, database, instance)
+        true -> sessions_written(conn, binding)
+      end
     end
   end
 
@@ -1241,10 +1249,8 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
-  defp sessions_made?(database) do
-    {key, value} = Binding.sessions_mark()
-    get_in(database, ["metadata", "annotations", key]) == value
-  end
+  defp sessions_made?(database, instance),
+    do: get_in(database, ["metadata", "annotations", Binding.sessions_mark()]) == instance
 
   defp apps_database(conn, binding) do
     name = Binding.database_name(binding.resource)
@@ -1255,16 +1261,13 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
-  # D-150: once CloudNativePG has made the managing role, the instance is marked, and only then is
-  # its object deleted, so a pass stopped between the two finds the mark and deletes it.
-  defp let_go(conn, binding) do
+  # The grants wait for the mark. Another binding's pass may have made the object again after this
+  # one's was let go, between this pass's `sessions/3` and here: it goes too.
+  defp let_go(conn, binding, instance) do
     with {:ok, database} <- apps_database(conn, binding) do
-      cond do
-        # Another binding's pass may have made the object again after this one's was let go.
-        sessions_made?(database) -> let_go_of_object(conn, binding)
-        sessions_applied?(conn, binding) -> marked(conn, binding, database)
-        true -> {:error, "Provisioning", "CloudNativePG has not made the role ehos_sessions yet."}
-      end
+      if sessions_made?(database, instance),
+        do: let_go_of_object(conn, binding),
+        else: {:error, "Provisioning", "CloudNativePG has not made the role ehos_sessions yet."}
     end
   end
 
@@ -1279,10 +1282,10 @@ defmodule Ehos.Operator.DeploymentController do
     |> current?(&(&1["applied"] == true))
   end
 
-  defp marked(conn, binding, database) do
-    {key, value} = Binding.sessions_mark()
+  defp marked(conn, binding, database, instance) do
+    changes = %{"metadata" => %{"annotations" => %{Binding.sessions_mark() => instance}}}
 
-    case Kube.impl().merge(conn, database, %{"metadata" => %{"annotations" => %{key => value}}}) do
+    case Kube.impl().merge(conn, database, changes) do
       :ok ->
         let_go_of_object(conn, binding)
 

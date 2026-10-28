@@ -205,10 +205,17 @@ defmodule Ehos.Cluster.BindingTest do
   # migration made, ends with its connection, and is dropped with the large object it made.
   test "the managing role makes a session's role, ends its connection and drops it", %{a: a} do
     # D-150: CloudNativePG made it and holds it no more, so nothing revokes what it makes.
-    assert {_output, status} =
-             kubectl(["-n", @data, "get", "databaserole", "#{@instance}-ehos-sessions"])
-
-    assert status != 0
+    assert kubectl!([
+             "-n",
+             @data,
+             "get",
+             "databaserole",
+             "#{@instance}-ehos-sessions",
+             "--ignore-not-found",
+             "-o",
+             "name"
+           ])
+           |> String.trim() == ""
 
     assert kubectl!([
              "-n",
@@ -219,7 +226,17 @@ defmodule Ehos.Cluster.BindingTest do
              "-o",
              ~s|jsonpath={.metadata.annotations.ehos\.empowered\.house/sessions-role}|
            ])
-           |> last_line() == "made"
+           |> last_line() ==
+             kubectl!([
+               "-n",
+               @data,
+               "get",
+               "cluster",
+               @instance,
+               "-o",
+               "jsonpath={.metadata.uid}"
+             ])
+             |> last_line()
 
     sessions = {"ehos_sessions", sessions_password!()}
     suffix = System.unique_integer([:positive])

@@ -119,8 +119,13 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
     # object naming ehos_sessions is not, nor one that would drop the role. Made by the test, for a
     # cluster that does not exist, so CloudNativePG touches no real role.
     misnamed = put_in(sessions, ["metadata", "name"], "#{instance}-other")
-    dropped = put_in(sessions, ["spec", "databaseRoleReclaimPolicy"], "delete")
-    dropped = put_in(dropped, ["metadata", "name"], "#{instance}-dropped")
+    # Its own name, for another instance, so only the reclaim policy tells it apart.
+    other = "#{instance}x"
+
+    dropped =
+      other
+      |> Binding.sessions_role()
+      |> put_in(["spec", "databaseRoleReclaimPolicy"], "delete")
 
     for manifest <- [sessions, misnamed, dropped] do
       assert {_output, 0} = kubectl(["-n", @data, "create", "-f", write!(manifest, dir)])

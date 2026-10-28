@@ -53,7 +53,8 @@ GitHub (`docs/releases.md`).
   `deploy/k3d/ehos.yaml` pins, since k3d cannot move a cluster that exists to another image: run
   `mix ehos.cluster down`, then `up` (D-148).
 - **Breaking:** the chart refuses a `dataResources.postgres` instance before PostgreSQL 16, one
-  whose connections do not fit within its `max_connections`, and `parameters` setting
+  named with the prefix `ehos-`, one whose connections do not fit within its `max_connections`, and
+  `parameters` setting
   `reserved_connections`, `authentication_timeout` or `max_prepared_transactions`, which EHOS now
   keeps; the operator writes no database role on an instance before 16 (D-149, #1073).
 - Each data instance keeps connections for its applications, 40 unless its `dataResources.postgres`

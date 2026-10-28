@@ -233,11 +233,11 @@ defmodule Ehos.Operator.Binding do
 
   @doc """
   The annotation on an instance's `apps` `Database` once its managing role is made and its object
-  let go (D-150): CloudNativePG would otherwise revoke the memberships the role gets in the roles it
-  makes.
+  let go (D-150), whose value is the uid of the instance's `Cluster` it was made on: CloudNativePG
+  would otherwise revoke the memberships the role gets in the roles it makes.
   """
-  @spec sessions_mark() :: {String.t(), String.t()}
-  def sessions_mark, do: {"ehos.empowered.house/sessions-role", "made"}
+  @spec sessions_mark() :: String.t()
+  def sessions_mark, do: "ehos.empowered.house/sessions-role"
 
   @doc "The name of `resource`'s managing role's password Secret in `ehos-data`."
   @spec sessions_secret_name(String.t()) :: String.t()

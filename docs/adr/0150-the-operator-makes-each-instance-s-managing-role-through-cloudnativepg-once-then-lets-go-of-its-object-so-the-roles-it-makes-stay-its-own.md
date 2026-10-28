@@ -62,11 +62,14 @@ a role that makes other roles needs.
 - **Making it.** The operator creates the Secret `ehos-sessions-<instance>` in `ehos-data` once,
   with a password it generates, then writes the `DatabaseRole` `<instance>-ehos-sessions` as D-116
   and D-149 describe it, kept when its object goes (`retain`).
-- **Letting go.** Once CloudNativePG reports the object applied, for its current generation, the
-  operator marks the instance's `apps` `Database` object with the annotation
-  `ehos.empowered.house/sessions-role: made`, and then deletes the `DatabaseRole` object. A pass
-  that finds the mark deletes the object if it is still there (a pass stopped between the two), and
-  writes nothing else. The grants Job waits for the mark, not for the object.
+- **Letting go.** Once CloudNativePG reports the object applied, for its current generation, any
+  pass on the instance marks its `apps` `Database` object with the annotation
+  `ehos.empowered.house/sessions-role`, whose value is the uid of the instance's `Cluster`, and then
+  deletes the `DatabaseRole` object. A pass that finds the mark deletes the object if it is still
+  there (a pass stopped between the two, or another binding's that made it again), and writes
+  nothing else. A mark naming another `Cluster`, an earlier one of that name whose role went with
+  it, counts for nothing, so the role is made again. The grants Job waits for the mark, not for the
+  object.
 - **Two bindings at once.** A pass of another binding on the instance may make the object again
   after it was let go; the pass that finds the mark deletes it, whatever made it.
 - **The admission policy** lets the operator delete exactly that object, `ehos_sessions` with
@@ -102,7 +105,8 @@ a role that makes other roles needs.
 - Bad, because the password cannot be changed by the operator through CloudNativePG while sessions
   are open. Mitigation: step 3 decides how, before OpenBao is given the password.
 - Bad, because the mark lives on another object, the instance's `apps` `Database`: deleting that
-  object by hand, which nothing does, would have the operator make the `DatabaseRole` again.
+  object, or its mark, by hand, which nothing does, has the operator make the `DatabaseRole` again,
+  and CloudNativePG revoke what the role held until it is let go again a pass later.
 - Neutral: an installation that ran the role through its object for a while, before this record,
   does not exist: nothing of D-116's managing role is released.
 

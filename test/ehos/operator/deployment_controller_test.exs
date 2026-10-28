@@ -27,6 +27,9 @@ defmodule Ehos.Operator.DeploymentControllerTest do
   # A password as the operator makes them, 43 URL-safe characters, written before a pass stopped.
   @stopped String.duplicate("s", 43)
 
+  # The chart's instance's Cluster, which the managing role's mark names (D-150).
+  @instance_uid "5e55105e-0000-4000-8000-000000000000"
+
   setup :verify_on_exit!
 
   setup do
@@ -118,7 +121,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     %{
       "apiVersion" => "postgresql.cnpg.io/v1",
       "kind" => "Cluster",
-      "metadata" => %{"name" => "shared", "namespace" => "ehos-data"},
+      "metadata" => %{"name" => "shared", "namespace" => "ehos-data", "uid" => @instance_uid},
       "status" => %{"pgDataImageInfo" => %{"majorVersion" => version}}
     }
   end
@@ -374,7 +377,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     # so nothing revokes the memberships it gets in the roles it makes. The grants wait for it.
     test "makes the instance's managing role once, then lets go of its object, before the grants",
          %{cluster: cluster} do
-      {key, value} = Binding.sessions_mark()
+      {key, value} = {Binding.sessions_mark(), @instance_uid}
 
       marked? = fn ->
         fetch(cluster, "Database", "ehos-data", "shared-apps")["metadata"]["annotations"][key] ==
@@ -415,10 +418,41 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       refute fetch(cluster, "DatabaseRole", "ehos-data", "shared-ehos-sessions")
     end
 
+    # A granted binding runs no grants again, but a mark that is gone, or names a Cluster made
+    # before this one, whose role went with it, has the role made again, and let go again.
+    test "makes the managing role again for a mark lost or of an earlier instance", %{
+      cluster: cluster
+    } do
+      key = Binding.sessions_mark()
+      run(:add, deployment())
+      applied_by_cloudnativepg(cluster)
+      run(:reconcile, deployment())
+      job_succeeded(cluster)
+      granted = run(:reconcile, deployment())
+      assert %{"reason" => "Provisioned"} = data_ready(granted)
+      done = put_in(deployment(), ["status"], %{"grantsJob" => status(granted)["grantsJob"]})
+
+      update(cluster, "Database", "ehos-data", "shared-apps", fn database ->
+        put_in(database, ["metadata", "annotations", key], "an-earlier-cluster")
+      end)
+
+      run(:reconcile, done)
+      assert fetch(cluster, "DatabaseRole", "ehos-data", "shared-ehos-sessions")
+
+      applied_by_cloudnativepg(cluster)
+      run(:reconcile, done)
+      refute fetch(cluster, "DatabaseRole", "ehos-data", "shared-ehos-sessions")
+
+      assert fetch(cluster, "Database", "ehos-data", "shared-apps")["metadata"]["annotations"][
+               key
+             ] ==
+               @instance_uid
+    end
+
     # D-150: another binding's pass marks the instance and lets go of the object between this
     # pass's write of it and its own check, so this pass finds the mark with the object back.
     test "lets go of an object another pass made again after the mark", %{cluster: cluster} do
-      {key, value} = Binding.sessions_mark()
+      {key, value} = {Binding.sessions_mark(), @instance_uid}
       run(:add, deployment())
       applied_by_cloudnativepg(cluster)
       reads = :counters.new(1, [])
