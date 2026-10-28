@@ -13,24 +13,29 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md, the milestone | ☑ on `main` on 17 October 2026 (`af365177`) | [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/11) |
 | 1 · The record: who is given what, by whom, and how it ends | ☑ merged on 17 October 2026; [D-116](../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md) accepted by the user | [#609](https://github.com/EmpoweredHouse/eh-os/issues/609); PR #611, PR #617 (the acceptance) |
+| 1b · Where the tunnel runs: a data gateway of its own | ◐ [D-149](../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md) accepted by the user on 28 October 2026, merging; D-144, accepted on 23 October 2026, replaced unmerged | [#962](https://github.com/EmpoweredHouse/eh-os/issues/962); PR #1068, PR #964 (closed) |
 | 2 · A managing role on every instance | ☐ | |
 | 3 · OpenBao issues a person's database credential | ☐ | |
 | 4 · A session: decided, recorded, ended | ☐ | |
-| 5 · The tunnel through EHOS | ☐ | |
-| 6 · `ehosctl db connect`, `db tunnel` and `tunnel` (ehos-tools) | ☐ | |
+| 5 · The data gateway | ☐ | |
+| 6 · `ehosctl db connect` and `db tunnel` (ehos-tools) | ☐ | |
 | 7 · The console's sessions | ☐ | |
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
 
-**Current:** step 1 (#609) is done: D-116 accepted by the user on 17 October 2026 and merged
-(PR #611, the acceptance in PR #617), with the architecture's concept "Reaching an application's data" marked Decided. No
-step of Stage 14 has code yet. Stage 8 is still in progress (its step 6).
+**Current:** the stage started on 23 October 2026, Stage 8 and Stage 16 being closed. Its plan was
+read that day against what changed after D-116 (D-117 to D-139, and the code since): the shape
+holds, and one thing collided. D-125, accepted after D-116, lets the governance plane connect only to
+what its rule names, which leaves out the data instances and the applications' pods the tunnel
+reaches. Step 1b (#962) answers it with D-149, accepted on 28 October 2026: a data gateway of its own carries the
+tunnels, and D-144, accepted on 23 October 2026 and never merged, is replaced (#962 says why). What
+the reading found for the other steps is written into them below. No step has code yet.
 
 **Next:**
 
-1. Step 2, once Stage 8 and then Stage 16 are closed (the user, 17 and 19 October 2026): the
-   managing role `ehos_sessions` on every instance, the admission policy's exception, and the
-   grants Job's new grants and `EXECUTE` revoke; its issue opened when it starts.
+1. Step 1b: #1068 merged.
+2. Step 2: the managing role `ehos_sessions` on every instance, the admission policy's exception,
+   and the grants Job's new grants and `EXECUTE` revoke; its issue opened when it starts.
 
 ## Context
 
@@ -49,7 +54,8 @@ Nobody but a workload reaches an application's database today, and that is by de
   ([D-104](../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)).
 - **Who can reach the instance**: each instance's network rules admit the environment namespaces on
   5432 and CloudNativePG's operator; `pg_hba` admits application roles to the `apps` database only,
-  over TLS. The governance plane cannot reach it.
+  over TLS. The governance plane cannot reach it, and with D-149 it never will: a data gateway of
+  its own reaches the instances for a session's tunnel, from step 5.
 - **So a person's only way in** is a kubeconfig: read the Secret, `kubectl port-forward`.
   [D-87](../adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)
   calls that the platform plane, outside the product and not offered by it, and says reaching an
@@ -83,7 +89,8 @@ from them, as D-116.
    and ends the session when `psql` exits; `ehosctl db tunnel` keeps the tunnel open and prints the
    connection for a client of the person's choice. The password is the person's, for one session.
 4. **`ehosctl tunnel` reaches the ports an application serves**, decided by a
-   capability of its own and recorded the same way.
+   capability of its own and recorded the same way. Since D-149 it is not in this stage: it waits
+   for [#1070](https://github.com/EmpoweredHouse/eh-os/issues/1070).
 5. **A credential lives one hour unless asked otherwise, eight at most**; the installation may set
    a lower ceiling.
 
@@ -94,8 +101,8 @@ accepted on 17 October 2026. The steps below follow it; where they differ, the r
 
 ## Work in other repositories
 
-- **ehos-tools**: step 6 (`ehosctl db connect`, `db tunnel`, `tunnel`, and `doctor` checking for
-  `psql`), with an issue there, and `ehosctl`'s release with them.
+- **ehos-tools**: step 6 (`ehosctl db connect`, `db tunnel`, and `doctor` checking for `psql`),
+  with an issue there, and `ehosctl`'s release with them.
 - **eh-os-contract**: nothing.
 
 ## The steps
@@ -125,6 +132,20 @@ milestone. Ends with it on `main`.
   in the same pull request (the `ehos-dev:architecture` skill): a new crossing, the governance plane
   to the data instances.
 
+### 1b · Where the tunnel runs: a data gateway of its own
+
+- D-149, amending D-116, D-26, D-31 and D-55: database sessions' tunnels run through a data gateway,
+  a role of EHOS's image that holds nothing that opens the data, not the governance plane, whose rule
+  (D-125) stays as it is; a client proves its session with a key of its own; production's data is
+  reached only from a binding there; each instance keeps connections for its applications; a
+  deployment ends the database sessions on its application × environment first.
+- Cut down on 28 October 2026 to database sessions: port sessions wait for
+  [#1070](https://github.com/EmpoweredHouse/eh-os/issues/1070), the instances' inventory for
+  [#1071](https://github.com/EmpoweredHouse/eh-os/issues/1071).
+- It replaces D-144, accepted on 23 October 2026 and never merged (#964, closed).
+- The architecture's pages name the gateway as planned while the record is proposed.
+- Depends on step 1. Ends with D-149 accepted by the user and merged.
+
 ### 2 · A managing role on every instance
 
 - The operator writes the `DatabaseRole` `ehos_sessions` on each managed instance the first time it
@@ -137,6 +158,15 @@ milestone. Ends with it on `main`.
   what exists and as the owner's default privileges; and revokes `EXECUTE` on the schema's routines
   from `PUBLIC`, through the owner's global default privileges as well, granting it to the runtime
   role.
+- Each instance keeps connections for its applications (D-149): `reserved_connections` set, every
+  application role and `ehos_sessions` a member of `pg_use_reserved_connections` (the admission
+  policy admitting exactly that membership), `authentication_timeout` at five seconds, and
+  `log_connections` with `authorization`.
+- The data CA's Certificate keeps its key (`rotationPolicy: Never`), and a rotation of its key
+  trusts the old and new CAs side by side (D-149).
+- Each instance's sessions' share (D-149): `reserved_connections` and the sessions' share per
+  instance in the chart, which refuses an instance whose slots do not fit `max_connections`;
+  `max_prepared_transactions` at 0.
 - Tests: the Job's statements and the admission policy (unit); on the cluster, `ehos_sessions` can
   make a role, grant it `SELECT` on a schema, end its connection and drop it after it made a large
   object; a role it makes cannot create a table or call a function a later migration made; the
@@ -152,6 +182,10 @@ milestone. Ends with it on `main`.
 - The policies D-116 lists, in `initialize` for a new installation and as an upgrade step through
   `ehos-admin` for an existing one, written in `docs/INSTALLING.md`.
 - OpenBao's egress to `ehos-data` on 5432, the instances admitting it, and the data CA mounted.
+  One rule of the chart's selects every instance, as `ehos-data-from-environments` does; #523's
+  rules per instance are for an instance's own pods.
+- A binding's removal (#652) holds until its leases are revoked and its two OpenBao roles removed,
+  as it holds for its grants Job; an expiring ephemeral environment (D-133) goes the same way.
 - Tests: the chart's (the policies, the network rules); on the cluster, a credential works, works no
   more after its lease is revoked, and its open connection is gone; a torn-down binding's leases are
   revoked and its OpenBao roles removed.
@@ -162,13 +196,27 @@ milestone. Ends with it on `main`.
 - `Ehos.DataAccess` (name decided on the issue): opening a session checks, in D-116's order, that
   the principal is a person, the capability for the application × environment, one open database
   session per person there and the instance's limit; asks OpenBao for the credential and renews it
-  for a longer lifetime; keeps the session (person, application, environment, kind, level or port,
+  for a longer lifetime; keeps the session (person, application, environment, level,
   role's name, lease, opened, expires, ended and why) and records it; ending it revokes the lease.
   One function behind the console, `/api/v1` and `ehosctl`.
-- The capabilities in `Ehos.Authority`'s catalogue and the roles the record names, with
+- The data capabilities in `Ehos.Authority`'s catalogue (`ehos.data.read`, `ehos.data.write`) and
+  the roles that hold them (D-116, without the port ones, which wait for #1070), with
   `ehos.data.write` holding only at one application × environment; audit actions
   `data.session.open` and `data.session.end`; ending a session for its person or whoever holds
-  `ehos.role_binding.manage` there.
+  `ehos.role_binding.manage` there. Each new capability implies `ehos.console.use`, as every EHOS
+  capability does (D-131).
+- Opening a session waits for a role binding being removed and reads the person again under that
+  lock, as issuing a credential does (#553).
+- `ehos.data.read` and `ehos.data.write` in a production environment only from a binding at that
+  application × that environment, for every role (D-149).
+- A session refused past its instance's sessions' share (D-149).
+- D-31's check that a binder holds what they bind, and what the bindings page offers, counting the
+  binder's roles at a wider scope before the production exception, so an administrator can bind
+  these roles at a production environment.
+- A session's key (D-149): the public half `ehosctl` sends when it opens a session, kept with it.
+- A deployment refuses new database sessions on its application × environment under the lock that
+  opening one takes, ends the open ones, and is stopped by a revocation OpenBao reports failed
+  (D-149).
 - `/api/v1` routes to open, list and end sessions, and their rows in `docs/ehosctl.md`, which the
   router's test holds.
 - Tests: granted and refused at each scope, and refused for an agent; the limits; a refused request
@@ -177,24 +225,28 @@ milestone. Ends with it on `main`.
   that opens the session.
 - Depends on step 3.
 
-### 5 · The tunnel through EHOS
+### 5 · The data gateway
 
-- A WebSocket endpoint on the governance plane's server that pipes one TCP connection per
-  WebSocket between an open session and its target, the instance's read-write service or an entry
-  of the application's `serves`; as many WebSockets per session as D-116 allows, and a bound on how
-  many a server holds.
-- Checked again every fifteen seconds against the session's row and the person's role bindings,
-  which also closes on one replica a session ended through another; closed at expiry; each close
-  ends the session with its reason.
-- The network rules: the data instances admit the governance plane's server on 5432; an
-  environment admits it on each port an application serves, to that application's pods (the
-  operator writes both).
-- Tests: bytes pass both ways; the tunnel closes at expiry and on revocation; a session cannot be
-  used by another person; the health port and a port the application does not serve are refused;
-  the credential is never in a URL.
+- `EHOS_ROLE=gateway` (D-26 amended): a Deployment in `ehos-system`, its own address passed through
+  on the HTTPS entry point with the PROXY header, its own certificate; no database connection, no
+  OpenBao, no Kubernetes API access.
+- One endpoint over `wss`: a WebSocket per TCP connection, opened with a TLS client certificate for
+  the session's key and the session's identifier, piped to the instance the governance plane
+  resolves; checked every fifteen seconds; open tunnels kept and new ones refused while the
+  governance plane is silent; closes reported until acknowledged; requests without a certificate
+  refused before any call, and bounded per source and in all; each tunnel's open and close logged.
+- The governance plane's internal listener: TLS from a CA the chart names, its own pool and
+  concurrency limit, the gateway taken by its projected service-account token for its account by
+  name (`TokenReview` or the issuer's keys, chosen on the issue); it counts each session's open
+  WebSockets.
+- The network rules: the gateway's (DNS, the internal listener, the instances on 5432); the ingress
+  controller's gaining the gateway's port; the gateway admitting the ingress controller alone; the
+  instances admitting the gateway on 5432; the internal listener admitting the gateway. D-125's rule
+  is unchanged.
+- Tests: D-149's Confirmation.
 - Depends on step 4.
 
-### 6 · `ehosctl db connect`, `db tunnel` and `tunnel` (ehos-tools)
+### 6 · `ehosctl db connect` and `db tunnel` (ehos-tools)
 
 - `ehosctl db connect <app> --env E [--write] [--ttl D]`: opens a session, listens on a local port,
   starts `psql` with the connection as libpq variables and the password in a temporary password file
@@ -202,9 +254,17 @@ milestone. Ends with it on `main`.
 - `ehosctl db tunnel <app> --env E [--write] [--ttl D]`: the same tunnel, kept open until
   interrupted, printing the connection (host, port, `hostaddr`, user, password, the CA's path, when
   it expires) for another client.
-- `ehosctl tunnel <app> --env E --serve <name> [--local L]`: a port the application serves.
-- The person's credential travels in the WebSocket's `Authorization` header, never in its URL.
-- `doctor` checks for `psql`. A WebSocket client from a maintained library (Mint.WebSocket is the
+- `ehosctl` keeps the data CA from the first login to an installation on a machine, beyond logging
+  out, refuses a session naming another, and takes a new one only when the person types its
+  fingerprint, given by the installation administrator outside EHOS.
+- `ehosctl` makes a key pair per session, keeps the private half in memory, and opens each tunnel at
+  the gateway's address over `wss` with a client certificate for it; nothing it sends is a secret.
+- `db connect` gives `psql` `host` and `hostaddr` apart, `sslmode=verify-full`, `sslrootcert`,
+  `channel_binding=require` and `require_auth=scram-sha-256`. `db tunnel` prints `sslmode=verify-ca`,
+  `sslrootcert` and channel binding required, in each client family's own words
+  (`channelBinding=require` for JDBC), for clients that cannot give a name apart from the address,
+  and says a client must verify the CA and enforce channel binding (libpq 13+, pgjdbc 42.7.12+).
+- `doctor` checks for `psql` and that the libpq it uses is 16 or later, for `require_auth`. A WebSocket client from a maintained library (Mint.WebSocket is the
   candidate), named on the issue.
 - Depends on step 5's routes. Ends with `ehosctl` released with them.
 
@@ -226,7 +286,7 @@ On the local cluster, in `test/cluster/`:
 4. a session's credential stops working when it expires: the open connection is ended and a new
    sign-in is refused, also for a session whose role made a large object;
 5. a session ended from the console closes its tunnel;
-6. `ehosctl tunnel` reaches a port the application serves and is refused its health port;
+6. a client other than `psql`, through `ehosctl db tunnel`, selects with channel binding enforced;
 7. every opening, refusal and end is in the audit record, without the password.
 
 **It ends** when the Cluster job passes and the stage's row in `docs/TESTING.md` holds.
@@ -245,15 +305,21 @@ milestone closed.
 
 ## Risks
 
-- **A new crossing.** The governance plane, the most exposed component, reaches the data instances'
-  port for the first time, and passes a credential once. The record states what it adds to D-115's
-  threat model; step 5's tests hold that a session serves only its person and its target.
+- **A new component on a public address.** The data gateway reaches every instance's 5432 and
+  serves one endpoint to the internet; it holds no password, no key and no OpenBao access, and a
+  gateway taken over can deny an instance with connections that never sign in.
+  The governance plane passes a credential once, and reaches no instance (D-149).
 - **A privileged role on every instance.** The managing role can read and write every schema on its
   instance, create roles and end connections. Its password is in a Secret in `ehos-data` and in
   OpenBao, and whoever can write OpenBao's database roles can have it run any statement within that
   (D-116's consequences).
+- **Connections an instance has to give.** D-149 keeps the applications' connections from sessions
+  and bounds sessions to a share per instance, but whether the applications' own fit among
+  themselves is [#536](https://github.com/EmpoweredHouse/eh-os/issues/536), open; changing the
+  reserved slots restarts the instance.
 - **A session holds what its person chooses to.** Its timeouts can be overridden, so an open
-  transaction can block a migration until the session ends; step 4's limits and ending a session
-  from the console bound it.
-- **Long-lived connections through the API.** A tunnel holds a server's connection for up to eight
-  hours; step 5 bounds how many, and a deployment of EHOS ends them, which `ehosctl` reports.
+  transaction can block a migration until the session ends; a deployment ends the sessions on its
+  application × environment first (D-149), and step 4's limits bound the rest.
+- **Long-lived connections through the gateway.** A tunnel holds a gateway's connection for up to
+  eight hours; step 5 bounds how many, and a deployment of the gateway ends them, which `ehosctl`
+  reports. A deployment of the console does not.
