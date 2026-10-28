@@ -533,7 +533,10 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
         |> post("/api/v1/deployments?" <> URI.encode_query(query), "")
       end
 
-      assert by_build.(colleagues).status == 404
+      # Refused as an environment it cannot see, before the build is sought, and nothing made.
+      assert %{"error" => "not_found"} = by_build.(colleagues) |> json_response(404)
+      theirs = Repo.get_by!(Environment, name: colleagues)
+      refute Repo.exists?(from d in Deployment, where: d.environment_id == ^theirs.id)
 
       assert %{"environment" => %{"name" => ^own}} =
                build_conn()
