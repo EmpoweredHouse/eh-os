@@ -21,9 +21,9 @@ GitHub (`docs/releases.md`).
   and at most 60 registrations a minute are taken per application. `GET
   /api/v1/applications/:name/builds` lists them, newest first, by ref, and EHOS serves the
   bundle's schema at `/schemas/ehos.bundle/v1.json` (D-146, #1032).
-- A build no deployment names is removed 30 days after it was registered, or as its ref's 51st
-  unused build, oldest first, with the graph documents nothing else keeps, by the governance plane
-  itself every ten minutes and recorded as `build.expire` (D-146, #1032).
+- A build that no deployment names is removed 30 days after it was registered, or as its ref's
+  51st unused build, oldest first, with the graph documents nothing else keeps, by the governance
+  plane itself every ten minutes and recorded as `build.expire` (D-146, #1032).
 - A deployment can name a build in place of its files:
   `POST /api/v1/deployments?environment=E&application=A&build=…`, with a build's id, a commit, or
   `latest` and a `ref` in full (`refs/heads/main`). A commit and `latest` resolve among the builds
