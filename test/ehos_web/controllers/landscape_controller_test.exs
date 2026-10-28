@@ -265,15 +265,12 @@ defmodule EhosWeb.LandscapeControllerTest do
     end
 
     test "lists the environments whose landscape the caller may read, by name", c do
-      names =
-        for e <- json_response(environments(c.conn, c.administrator), 200)["environments"],
-            do: e["name"]
+      listed = json_response(environments(c.conn, c.administrator), 200)["environments"]
+      names = for e <- listed, do: e["name"]
 
       assert c.target.name in names
       assert names == Enum.sort(names)
-
-      assert [%{"name" => _, "type" => _} | _] =
-               json_response(environments(c.conn, c.administrator), 200)["environments"]
+      assert Enum.all?(listed, &match?(%{"name" => _, "type" => _}, &1))
     end
 
     test "leaves out another application's ephemeral environment for a reader bound on one", c do
@@ -310,13 +307,33 @@ defmodule EhosWeb.LandscapeControllerTest do
       refute theirs.name in names
     end
 
-    test "is 403, recorded, to someone who may read no landscape anywhere", c do
+    test "is 403, recorded as the caller's, to someone who may read no landscape anywhere", c do
       stranger = person_fixture()
       assert %{"error" => "forbidden"} = json_response(environments(c.conn, stranger), 403)
 
-      assert Repo.exists?(
-               from e in Event, where: e.action == "deployment.read" and e.outcome == :refused
-             )
+      assert [_refused] =
+               Repo.all(
+                 from e in Event,
+                   where:
+                     e.action == "deployment.read" and e.outcome == :refused and
+                       e.actor_id == ^stranger.id
+               )
+    end
+
+    test "is an empty list, recorded nowhere, to one whose grant is only where no environment is",
+         c do
+      gone = environment_fixture()
+      ledger = Repo.one!(from a in Application, where: a.name == "ledger")
+      reader = person_fixture()
+      bind_role(reader, "ehos.application_administrator", {:application, ledger.id, gone.id})
+
+      Repo.update_all(from(e in Environment, where: e.id == ^gone.id),
+        set: [removed_at: DateTime.utc_now()]
+      )
+
+      before = Repo.aggregate(Event, :count)
+      assert %{"environments" => []} = json_response(environments(c.conn, reader), 200)
+      assert Repo.aggregate(Event, :count) == before
     end
 
     test "is 401 without a credential", c do
