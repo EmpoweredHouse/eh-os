@@ -6,6 +6,8 @@ decision-makers: [Emil]
 
 # D-31 · Authority is granted by binding roles to principals, and a credential carries the union of what they grant
 
+*Amended by [D-149](0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md) (accepted, 28 October 2026, not built yet):* `ehos.data.read` and `ehos.data.write` in a production environment hold only from a binding at that application × environment, whatever wider binding a person has; a binder's check still counts their wider bindings, so an administrator binds those roles there themselves.
+
 *Extended by [D-40](0040-queries-in-the-contract-with-scope.md) (proposed, 25 September 2026):* a
 binding of a role whose actor declares scope dimensions also carries values for them, and the union
 is taken per capability.

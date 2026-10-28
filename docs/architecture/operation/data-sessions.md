@@ -4,7 +4,7 @@
 
 **Maturity:** [Decided](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md)
+**Records:** [D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md), [D-149](../../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md)
 
 <!-- /generated -->
 
@@ -29,25 +29,24 @@ person's role bindings, and records its opening, its refusal and its end.
 
 ## The way in
 
-The person's client reaches the instance through a tunnel in EHOS's API, never directly: the
-instances stay off the network outside the cluster. The client verifies the instance's certificate
-itself, so a governance plane working as built carries what it cannot read. A port's tunnel
-carries whatever the application speaks there.
+The person's client reaches the instance through a tunnel EHOS opens for the session, never
+directly: the instances stay off the network outside the cluster. The client verifies the
+instance's certificate itself, so what carries the tunnel carries what it cannot read.
 
-Planned, in a record not yet accepted ([D-149](../../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md), proposed): the
-tunnel runs through a data gateway of its own, not the governance plane, which connects to no
+The tunnel runs through a data gateway of its own ([D-149](../../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md)), not the governance plane, which connects to no
 instance. The gateway holds no password, no key and no access to OpenBao, and a client proves its
 session with a key that never leaves `ehosctl`, so the gateway carries what it cannot read for a
 client that enforces channel binding. A production environment's data is reached only by someone
 bound there by name; `ehosctl` keeps the data CA from a person's first login on a machine, so a
-later false one is refused; sessions never take the connections kept for the applications, and a
+later false one is refused; a session's role never takes the connections kept for the applications,
+and a
 deployment ends the database sessions it would wait on. Port sessions wait for a decision of their
 own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/1070)).
 
 ## What it does not protect against
 
 - **A compromised governance plane** can mint a session on any schema, and hand a client a false
-  certificate authority to read its session. Planned, in a record not yet accepted (D-149), it does
+  certificate authority to read its session. Since D-149 it does
   so only at a person's first login on a machine, but can still point a session at another
   instance and open a person's session with the password it handed over. It already reaches every application's data
   ([D-115](../../adr/0115-a-compromised-governance-plane-reaches-every-application-and-nothing-ehos-keeps-can-be-relied-on-to-show-what-it-did.md)).

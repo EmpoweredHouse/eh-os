@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-28
 decision-makers: [Emil]
 consulted: ["#962", "#964", "#536", "#553", "#570", "#574", "#778", D-26, D-31, D-55, D-102, D-115, D-116, D-117, D-125, "PostgreSQL 18's reserved_connections, pg_use_reserved_connections and log_connections, and libpq's channel_binding and require_auth", "pgjdbc 42.7.12 (CVE-2026-54291)", "HashiCorp Boundary", "Teleport's database access"]
@@ -114,7 +114,8 @@ How a client proves its session to the tunnel:
   `ehos.data_writer`, themselves included. So reaching production's data is self-service for those
   who administer it, and what it adds is a binding of its own, recorded and visible on the bindings
   page until it is removed, not a second person's consent. Asking for one, or a binding that
-  expires, is a later decision.
+  expires, is a later decision,
+  [#1072](https://github.com/EmpoweredHouse/eh-os/issues/1072).
 - **What it does not cover.** An application's logs, which `ehos.telemetry.read` reads without a
   binding by name (D-102), carry personal data too; that is left to #570 and #574.
 
@@ -300,6 +301,7 @@ How a client proves its session to the tunnel:
 - **The instances' inventory**, [#1071](https://github.com/EmpoweredHouse/eh-os/issues/1071): finding
   a role neither an application nor an open session accounts for (D-116's "a later step may list the
   instance's roles"), and showing an instance whose connections run out.
+- A second person's consent, or an expiring binding, for production's data (#1072).
 - Recording what a session ran; and personal data beyond who may read it (#570, #574).
 
 ### Consequences
