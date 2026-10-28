@@ -21,7 +21,7 @@ accepted that day in [#995](https://github.com/EmpoweredHouse/eh-os/pull/995), a
 | 3 · An environment's own quota | ☑ | [#1013](https://github.com/EmpoweredHouse/eh-os/issues/1013); [#1022](https://github.com/EmpoweredHouse/eh-os/pull/1022) |
 | 4 · `ehosctl`, the client and the template | ☑ | [EmpoweredHouse/eh-os-contract#453](https://github.com/EmpoweredHouse/eh-os-contract/issues/453), [EmpoweredHouse/ehos-tools#481](https://github.com/EmpoweredHouse/ehos-tools/issues/481), [EmpoweredHouse/ehos-tools#486](https://github.com/EmpoweredHouse/ehos-tools/issues/486); [EmpoweredHouse/eh-os-contract#473](https://github.com/EmpoweredHouse/eh-os-contract/pull/473), [EmpoweredHouse/ehos-tools#502](https://github.com/EmpoweredHouse/ehos-tools/pull/502), [EmpoweredHouse/ehos-tools#503](https://github.com/EmpoweredHouse/ehos-tools/pull/503), [EmpoweredHouse/ehos-tools#519](https://github.com/EmpoweredHouse/ehos-tools/pull/519), [#1050](https://github.com/EmpoweredHouse/eh-os/pull/1050) |
 | 5 · EHOS's own pods first | ☑ | [#1039](https://github.com/EmpoweredHouse/eh-os/issues/1039); [#1044](https://github.com/EmpoweredHouse/eh-os/pull/1044) |
-| 6 · On a server: a workload that needs 1 GiB | ☐ | |
+| 6 · On a server: a workload that needs 1 GiB | ◐ | [#1055](https://github.com/EmpoweredHouse/eh-os/issues/1055); [#1063](https://github.com/EmpoweredHouse/eh-os/pull/1063) |
 
 **Current:** steps 1 to 5 are done.
 
@@ -51,11 +51,17 @@ deferred on 28 October 2026 while several sessions change things in parallel. Un
 `ehosctl init` writes `ehos.yaml/v4`, and ehos-tools' `docs/golden-path.md` and README say so;
 they move to v7 with that release.
 
-**Next:** step 6, on a server, once those releases are out. Open beside it:
+**Next:** step 6 ([#1055](https://github.com/EmpoweredHouse/eh-os/issues/1055)). Its cluster
+test is [#1063](https://github.com/EmpoweredHouse/eh-os/pull/1063): a 1 GiB workload refused by an
+ephemeral environment with the chart's quota, run from a template given its own, and promoted
+once production's own quota is raised through EHOS. The same by hand on a trial server through
+`ehosctl` waits for those releases. Open beside it:
 [EmpoweredHouse/ehos-tools#500](https://github.com/EmpoweredHouse/ehos-tools/issues/500) (the
-controllers the installation brings run as no class) and
+controllers the installation brings run as no class),
 [EmpoweredHouse/ehos-tools#501](https://github.com/EmpoweredHouse/ehos-tools/issues/501) (four
-refusal codes missing from `ehosctl`'s table).
+refusal codes missing from `ehosctl`'s table) and
+[#1058](https://github.com/EmpoweredHouse/eh-os/issues/1058) (an environment removed while the
+operator is still making it leaves its namespace).
 
 `ehos.yaml/v7` went out in EHOS 0.21.0 on 26 October 2026, before step 5, where #1004's review had
 asked for it to wait.
