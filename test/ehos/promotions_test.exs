@@ -1167,6 +1167,7 @@ defmodule Ehos.PromotionsTest do
 
     @production_commit String.duplicate("1", 40)
     @candidate_commit String.duplicate("2", 40)
+    @next_commit String.duplicate("3", 40)
 
     setup c do
       # Production runs the first candidate, promoted; a second candidate is asked for after it.
@@ -1288,6 +1289,68 @@ defmodule Ehos.PromotionsTest do
 
       assert {:ok, %{changed: true, compare: %{url: nil, missing: ["in_force_unknown"]}}} =
                Promotions.review(c.owner, c.promotion.id)
+    end
+
+    # #1015: the version in force is already the promoted one while its deployment starts.
+    test "asked for while a promoted deployment starts, keeps it, not the one it replaces", c do
+      assert {:ok, %Promotion{state: :approved, deployment: made}} =
+               Promotions.approve(c.owner, c.promotion.id)
+
+      assert_received {:written, _spec}
+      assert Repo.reload!(made).state == :activating
+
+      other = candidate(c, ephemeral(c, "other-#{System.unique_integer([:positive])}"), @later)
+      sourced(other, run("acme/office", @next_commit))
+      {:ok, waiting} = request(c, nil, other)
+
+      assert Repo.reload!(waiting).in_force_deployment_id == made.id
+      # From the promoted candidate's commit, which it runs, never the one before it.
+      assert {:ok, %{compare: %{url: url}}} = Promotions.review(c.owner, waiting.id)
+      assert url =~ "/compare/#{@candidate_commit}...#{@next_commit}"
+    end
+
+    test "asked for before a promoted deployment's objects are written, keeps it", c do
+      assert {:ok, %Promotion{state: :approved, deployment: made}} =
+               Promotions.approve(c.owner, c.promotion.id)
+
+      assert_received {:written, _spec}
+      # As it is between its decision and the write that moves it on.
+      Repo.update_all(from(d in Deployment, where: d.id == ^made.id), set: [state: :pending])
+
+      other = candidate(c, ephemeral(c, "other-#{System.unique_integer([:positive])}"), @later)
+      sourced(other, run("acme/office", @next_commit))
+      {:ok, waiting} = request(c, nil, other)
+
+      assert Repo.reload!(waiting).in_force_deployment_id == made.id
+      # From the promoted candidate's commit, which it runs, never the one before it.
+      assert {:ok, %{compare: %{url: url}}} = Promotions.review(c.owner, waiting.id)
+      assert url =~ "/compare/#{@candidate_commit}...#{@next_commit}"
+    end
+
+    test "keeping a deployment that then failed, compares with what runs while it waits", c do
+      assert {:ok, %Promotion{deployment: made}} = Promotions.approve(c.owner, c.promotion.id)
+      assert_received {:written, _spec}
+
+      other = candidate(c, ephemeral(c, "other-#{System.unique_integer([:positive])}"), @later)
+      sourced(other, run("acme/office", @candidate_commit))
+      {:ok, waiting} = request(c, nil, other)
+      assert Repo.reload!(waiting).in_force_deployment_id == made.id
+
+      # It never ran: production still runs the deployment it was to replace.
+      Repo.update_all(from(d in Deployment, where: d.id == ^made.id), set: [state: :failed])
+
+      assert {:ok, %{compare: %{url: url}}} = Promotions.review(c.owner, waiting.id)
+      assert url =~ "/compare/#{@production_commit}...#{@candidate_commit}"
+    end
+
+    # #1015: an activation puts a version in force with no deployment of its own; production still
+    # runs the deployment it had.
+    test "asked for after an activation alone, keeps the deployment production runs", c do
+      {:ok, _} = Applications.activate(c.admin, first_version(c), c.production)
+      other = candidate(c, ephemeral(c, "other-#{System.unique_integer([:positive])}"), @later)
+      {:ok, waiting} = request(c, nil, other)
+
+      assert Repo.reload!(waiting).in_force_deployment_id == c.running.id
     end
 
     test "asked for while nothing was active in production, compares with what runs while it waits",
