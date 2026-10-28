@@ -1023,11 +1023,11 @@ defmodule Ehos.Promotions do
   - `promotion`, with its application, environments and candidate;
   - `in_force`, the digest of the version in force in production now, and `changed`, whether it
     is no longer the one at the request, which refuses the approval;
-  - `compare`, GitHub's comparison of production's deployment of the version in force when it was
-    asked for, the newest pending, starting or active, with the candidate, `%{url: url, missing: []}`,
-    or `%{url: nil, missing: reasons}`: `in_force` or `candidate` for one that names no commit
-    GitHub's token gave, `same_repository`, or `in_force_unknown` when EHOS does not know that
-    deployment; nil when nothing was in force (D-146);
+  - `compare`, GitHub's comparison of production's deployment in force when it was asked for, the
+    newest pending, starting or active, or what runs now if that one never ran, with the candidate,
+    `%{url: url, missing: []}`, or `%{url: nil, missing: reasons}`: `in_force` or `candidate` for
+    one that names no commit GitHub's token gave, `same_repository`, or `in_force_unknown` when EHOS
+    does not know that deployment; nil when nothing was in force (D-146);
   - `authority`, `"unchanged"` or `"changed"` against it, or, once the promotion is decided,
     against the version in force when it was asked for (`in_force_digest`), with `diff` and
     `described` as an activation's review shows them, and `register`, whether approving also needs
@@ -1314,6 +1314,18 @@ defmodule Ehos.Promotions do
   # The deployment kept when it was asked for. While none is kept, the one running now, but only
   # while it waits and production has not moved since: once approved, that is its own deployment,
   # the candidate compared with itself. `:unknown` when one ran then that is not known now.
+  # #1015: one kept while pending or starting that then failed, or was withdrawn, never ran: while
+  # the promotion waits and production has not moved, what runs now; once decided, unknown.
+  defp in_force_deployment(
+         %Promotion{in_force_deployment: %Deployment{state: state}} = promotion,
+         requested?,
+         changed?
+       )
+       when state in [:failed, :withdrawn] do
+    (requested? and not changed? and running(promotion.application, promotion.environment)) ||
+      :unknown
+  end
+
   defp in_force_deployment(
          %Promotion{in_force_deployment: %Deployment{} = kept},
          _requested?,
@@ -1637,8 +1649,8 @@ defmodule Ehos.Promotions do
 
   # #1015: production's deployment in force when it is asked for (D-65, `Deployment.in_force/0`,
   # written out for the partial index): one a promotion approved just before may be pending or
-  # starting, its version in force already, while the one it replaces is still active; and a version
-  # put in force by an activation alone runs as that deployment.
+  # starting, its version in force already, while the one it replaces is still active; and a
+  # version put in force by an activation alone runs as that deployment.
   defp in_force_deployment_id(application, environment) do
     Repo.one(
       from d in Deployment,

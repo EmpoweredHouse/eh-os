@@ -1318,6 +1318,22 @@ defmodule Ehos.PromotionsTest do
       assert Repo.reload!(waiting).in_force_deployment_id == made.id
     end
 
+    test "keeping a deployment that then failed, compares with what runs while it waits", c do
+      assert {:ok, %Promotion{deployment: made}} = Promotions.approve(c.owner, c.promotion.id)
+      assert_received {:written, _spec}
+
+      other = candidate(c, ephemeral(c, "other-#{System.unique_integer([:positive])}"), @later)
+      sourced(other, run("acme/office", @candidate_commit))
+      {:ok, waiting} = request(c, nil, other)
+      assert Repo.reload!(waiting).in_force_deployment_id == made.id
+
+      # It never ran: production still runs the deployment it was to replace.
+      Repo.update_all(from(d in Deployment, where: d.id == ^made.id), set: [state: :failed])
+
+      assert {:ok, %{compare: %{url: url}}} = Promotions.review(c.owner, waiting.id)
+      assert url =~ "/compare/#{@production_commit}...#{@candidate_commit}"
+    end
+
     # #1015: an activation puts a version in force with no deployment of its own; production still
     # runs the deployment it had.
     test "asked for after an activation alone, keeps the deployment production runs", c do
