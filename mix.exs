@@ -154,6 +154,9 @@ defmodule Ehos.MixProject do
       {:req, "~> 0.5"},
       # D-80: the people API is rate-limited per principal, in memory on each node.
       {:hammer, "~> 7.5"},
+      # #1033: how many requests read a deployment's or a build's parts at once, its holders
+      # monitored; already here through Finch.
+      {:nimble_pool, "~> 1.1"},
       {:telemetry_metrics, "~> 1.0"},
       {:telemetry_poller, "~> 1.0"},
       {:gettext, "~> 0.26"},

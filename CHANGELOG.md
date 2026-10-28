@@ -22,6 +22,9 @@ GitHub (`docs/releases.md`).
 - The 60 build registrations a minute are counted per application and ref, and a person's per
   application and person, so a pull request's workflow can no longer use up `main`'s and stop its
   builds being registered for a minute (D-146, amended; #1033).
+- At most four deployments and build registrations read their parts at once on each node of the
+  governance plane; one that waits five seconds for a place is answered 429 `too_many_calls`, so
+  many large bodies at once no longer risk the governance plane's memory (#1033).
 
 ## [0.22.0] - 2026-10-27
 
