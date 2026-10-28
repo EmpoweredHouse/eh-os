@@ -379,6 +379,19 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert fetch(cluster, "Secret", "ehos-data", "ehos-role-ehos-sessions-shared") == secret
     end
 
+    # #1073: an upgrade's image names the grants Job anew, so a binding an earlier version granted
+    # is granted again, ehos_sessions's privileges and the EXECUTE revoke with it.
+    test "runs the grants Job again for a binding an earlier image granted", %{cluster: cluster} do
+      earlier =
+        put_in(deployment(), ["status"], %{"grantsJob" => "ehos-grants-ledger-0123456789"})
+
+      run(:add, earlier)
+      applied_by_cloudnativepg(cluster)
+
+      assert %{"reason" => "Granting"} = data_ready(run(:reconcile, earlier))
+      assert fetch(cluster, "Job", "ehos-env-production", Binding.job_name(@binding, settings()))
+    end
+
     # #892: on a node with no CPU to spare, the Job's pod waits until the Job's deadline.
     test "says why when the scheduler cannot place the grants Job's pod", %{cluster: cluster} do
       run(:add, deployment())

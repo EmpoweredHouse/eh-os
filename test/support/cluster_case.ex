@@ -645,6 +645,8 @@ defmodule Ehos.ClusterCase do
     _dropped =
       for sql <- [
             "DROP SCHEMA IF EXISTS #{schema} CASCADE",
+            # The owner's default privilege in every schema (D-116), which the schema leaves.
+            "DROP OWNED BY #{schema}_owner",
             "DROP ROLE IF EXISTS #{schema}_app",
             "DROP ROLE IF EXISTS #{schema}_owner"
           ] do

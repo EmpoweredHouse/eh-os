@@ -200,6 +200,149 @@ defmodule Ehos.Cluster.BindingTest do
              "must be owner"
   end
 
+  # D-116: what OpenBao will run as the instance's managing role for a person's session, run here
+  # by the test: the session's role reads the schema, and makes nothing, calls no routine a later
+  # migration made, ends with its connection, and is dropped with the large object it made.
+  test "the managing role makes a session's role, ends its connection and drops it", %{a: a} do
+    sessions = {"ehos_sessions", sessions_password!()}
+    suffix = System.unique_integer([:positive])
+    person = {"ehos_s_test#{suffix}", Base.encode16(:crypto.strong_rand_bytes(16))}
+    {name, password} = person
+
+    # A later migration: a table, a row, and a routine, all after the grants ran.
+    assert {_output, 0} =
+             sql(
+               a.owner,
+               "CREATE TABLE #{a.schema}.rows_#{suffix} (v int); " <>
+                 "INSERT INTO #{a.schema}.rows_#{suffix} VALUES (1); " <>
+                 "CREATE FUNCTION #{a.schema}.later_#{suffix}() RETURNS int LANGUAGE sql AS 'SELECT 42'"
+             )
+
+    assert {_output, 0} =
+             sql(
+               sessions,
+               "CREATE ROLE #{name} LOGIN PASSWORD '#{password}' CONNECTION LIMIT 3; " <>
+                 "GRANT #{name} TO ehos_sessions WITH INHERIT TRUE, SET FALSE; " <>
+                 "GRANT USAGE ON SCHEMA #{a.schema} TO #{name}; " <>
+                 "GRANT SELECT ON ALL TABLES IN SCHEMA #{a.schema} TO #{name}; " <>
+                 "GRANT SELECT ON ALL SEQUENCES IN SCHEMA #{a.schema} TO #{name}"
+             )
+
+    on_exit(fn -> superuser("DROP OWNED BY #{name}; DROP ROLE IF EXISTS #{name}") end)
+
+    assert {output, 0} = sql(person, "SELECT v FROM #{a.schema}.rows_#{suffix}")
+    assert last_line(output) == "1"
+
+    assert refused(sql(person, "CREATE TABLE #{a.schema}.made (id int)"), "CREATE TABLE") =~
+             "permission denied"
+
+    assert refused(sql(person, "SELECT #{a.schema}.later_#{suffix}()"), "a later routine") =~
+             "permission denied for function"
+
+    # The application still calls what its migrations make.
+    assert {output, 0} = sql(a.runtime, "SELECT #{a.schema}.later_#{suffix}()")
+    assert last_line(output) == "42"
+
+    assert {_output, 0} = sql(person, "SELECT lo_create(0)")
+
+    held = Task.async(fn -> sql(person, "SELECT pg_sleep(120)") end)
+
+    await("the session's connection did not open", 30, fn ->
+      case sql(sessions, "SELECT count(*) FROM pg_stat_activity WHERE usename = '#{name}'") do
+        {output, 0} -> last_line(output) == "1"
+        _not_yet -> false
+      end
+    end)
+
+    assert {output, 0} =
+             sql(
+               sessions,
+               "ALTER ROLE #{name} NOLOGIN; " <>
+                 "SELECT bool_and(pg_terminate_backend(pid, 10000)) FROM pg_stat_activity " <>
+                 "WHERE usename = '#{name}'"
+             )
+
+    assert last_line(output) == "t"
+    assert {_output, status} = Task.await(held, :timer.seconds(30))
+    assert status != 0
+
+    # DROP ROLE refuses a role that still owns a large object: DROP OWNED BY took it.
+    assert {_output, 0} = sql(sessions, "DROP OWNED BY #{name}; DROP ROLE #{name}")
+  end
+
+  # D-149: a role that is not an application's, as a session's is not, cannot take the connections
+  # the instance keeps for the applications; with every other slot taken, the runtime role still
+  # signs in. The test's own role fills them, as the instance's superuser makes it, for a moment.
+  test "with the unreserved connections full, an application still connects", %{a: a} do
+    {runtime, runtime_password} = a.runtime
+    filler = "ehos_filler_#{System.unique_integer([:positive])}"
+    password = Base.encode16(:crypto.strong_rand_bytes(16))
+
+    superuser("CREATE ROLE #{filler} LOGIN PASSWORD '#{password}'")
+    on_exit(fn -> superuser("DROP ROLE IF EXISTS #{filler}") end)
+
+    tls = "host=127.0.0.1 dbname=apps sslmode=require"
+
+    # Each line is the role it signs in as, after as many more connections of the filler's as
+    # there are unreserved slots free, which hold for a minute.
+    script = """
+    free=$(psql -d apps -tAc "SELECT current_setting('max_connections')::int - current_setting('superuser_reserved_connections')::int - current_setting('reserved_connections')::int - (SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend')")
+    i=0
+    while [ "$i" -lt "$((free + 2))" ]; do
+      PGPASSWORD='#{password}' psql "#{tls} user=#{filler}" -tAc 'SELECT pg_sleep(60)' >/dev/null 2>&1 &
+      i=$((i + 1))
+    done
+    sleep 8
+    echo "filler: $(PGCONNECT_TIMEOUT=5 PGPASSWORD='#{password}' psql "#{tls} user=#{filler}" -tAc 'SELECT 1' 2>&1)"
+    echo "runtime: $(PGCONNECT_TIMEOUT=5 PGPASSWORD='#{runtime_password}' psql "#{tls} user=#{runtime}" -tAc 'SELECT 1' 2>&1)"
+    psql -d apps -tAc "SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE usename = '#{filler}'" >/dev/null
+    wait
+    """
+
+    {output, 0} = in_instance(script)
+
+    assert output =~ ~r/^runtime: 1$/m
+    assert output =~ ~r/^filler: .*pg_use_reserved_connections/m
+  end
+
+  # The managing role's password, which the operator wrote once in ehos-data (D-116).
+  defp sessions_password! do
+    kubectl!([
+      "-n",
+      @data,
+      "get",
+      "secret",
+      "ehos-role-ehos-sessions-#{@instance}",
+      "-o",
+      "jsonpath={.data.password}"
+    ])
+    |> last_line()
+    |> Base.decode64!()
+  end
+
+  # Runs `query` as the instance's superuser, over its local socket, as the cleanup does.
+  defp superuser(query) do
+    kubectl(
+      ["-n", @data, "exec", "#{@instance}-1", "-c", "postgres", "--"] ++
+        ["psql", "-d", "apps", "-v", "ON_ERROR_STOP=1", "-tAc", query]
+    )
+  end
+
+  # Runs `script` in the instance's container: it reaches the pod on stdin, so what it holds is in
+  # no command's arguments.
+  defp in_instance(script) do
+    System.cmd(
+      "sh",
+      [
+        "-c",
+        ~s|printf '%s' "$SCRIPT" \| kubectl --context #{Cluster.context(cluster())} | <>
+          "-n #{@data} exec -i #{@instance}-1 -c postgres -- sh -s"
+      ],
+      env: [{"SCRIPT", script}],
+      stderr_to_stdout: true
+    )
+  end
+
   # D-55: the environment's egress to its data is its applications' pods', each to its own.
   test "an application's pods reach their instance, and another pod in the environment does not",
        %{a: a, env_namespace: ns, dir: dir} do
