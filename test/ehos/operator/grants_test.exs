@@ -16,25 +16,35 @@ defmodule Ehos.Operator.GrantsTest do
     owner = "#{schema}_owner"
     runtime = "#{schema}_app"
 
+    # The instance's ehos_sessions (D-116), a role of the test's own: a role's name is the server's.
+    sessions = "#{schema}_sessions"
+
     for sql <- [
           "CREATE ROLE #{owner} NOLOGIN",
           "CREATE ROLE #{runtime} NOLOGIN",
+          "CREATE ROLE #{sessions} NOLOGIN CREATEROLE",
           "CREATE SCHEMA #{schema} AUTHORIZATION #{owner}",
-          # A table the owner created before the grants, as a first migration might.
+          # A table and a routine the owner created before the grants, as a first migration might.
           "SET LOCAL ROLE #{owner}",
-          "CREATE TABLE #{schema}.before (id bigserial PRIMARY KEY)"
+          "CREATE TABLE #{schema}.before (id bigserial PRIMARY KEY)",
+          "CREATE FUNCTION #{schema}.before_f() RETURNS int LANGUAGE sql AS 'SELECT 1'"
         ] do
       Repo.query!(sql)
     end
 
-    %{schema: schema, owner: owner, runtime: runtime}
+    %{schema: schema, owner: owner, runtime: runtime, sessions: sessions}
+  end
+
+  defp granted(%{schema: schema, owner: owner, runtime: runtime, sessions: sessions}) do
+    for statement <- Grants.statements(schema, owner, runtime, sessions),
+        do: Repo.query!(statement)
   end
 
   defp privilege?(sql), do: match?(%{rows: [[true]]}, Repo.query!(sql))
 
   test "the runtime role may use the schema, and read and write every table, before and after",
-       %{schema: schema, owner: owner, runtime: runtime} do
-    for statement <- Grants.statements(schema, owner, runtime), do: Repo.query!(statement)
+       %{schema: schema, owner: owner, runtime: runtime} = context do
+    granted(context)
 
     # A table the owner creates afterwards gets the default privileges.
     Repo.query!("CREATE TABLE #{schema}.after (id bigserial PRIMARY KEY)")
@@ -73,13 +83,93 @@ defmodule Ehos.Operator.GrantsTest do
     assert ~s|search_path="#{schema}"| in settings or "search_path=#{schema}" in settings
   end
 
-  test "runs again with the same result", %{schema: schema, owner: owner, runtime: runtime} do
-    for _twice <- 1..2,
-        statement <- Grants.statements(schema, owner, runtime),
-        do: Repo.query!(statement)
+  test "runs again with the same result", %{schema: schema, runtime: runtime} = context do
+    for _twice <- 1..2, do: granted(context)
 
     Repo.query!("RESET ROLE")
     assert privilege?("SELECT has_table_privilege('#{runtime}', '#{schema}.before', 'SELECT')")
+  end
+
+  # D-116: ehos_sessions may give a session's role what the runtime role has, and nothing more.
+  test "the managing role holds the runtime role's privileges, and may grant them", context do
+    %{schema: schema, sessions: sessions, runtime: runtime} = context
+    granted(context)
+    Repo.query!("CREATE TABLE #{schema}.after (id bigserial PRIMARY KEY)")
+    Repo.query!("RESET ROLE")
+
+    assert privilege?(
+             "SELECT has_schema_privilege('#{sessions}', '#{schema}', 'USAGE WITH GRANT OPTION')"
+           )
+
+    refute privilege?("SELECT has_schema_privilege('#{sessions}', '#{schema}', 'CREATE')")
+
+    for table <- ["before", "after"], privilege <- ~w(SELECT INSERT UPDATE DELETE) do
+      assert privilege?(
+               "SELECT has_table_privilege('#{sessions}', '#{schema}.#{table}', " <>
+                 "'#{privilege} WITH GRANT OPTION')"
+             ),
+             "#{sessions} cannot grant #{privilege} on #{table}"
+    end
+
+    for table <- ["before", "after"], privilege <- ~w(TRUNCATE REFERENCES TRIGGER) do
+      refute privilege?(
+               "SELECT has_table_privilege('#{sessions}', '#{schema}.#{table}', '#{privilege}')"
+             )
+    end
+
+    for sequence <- ["before_id_seq", "after_id_seq"] do
+      assert privilege?(
+               "SELECT has_sequence_privilege('#{sessions}', '#{schema}.#{sequence}', " <>
+                 "'USAGE WITH GRANT OPTION')"
+             )
+    end
+
+    # As OpenBao would, a session's role is given to read the schema: it reads, and makes nothing.
+    person = "#{schema}_person"
+
+    for sql <- [
+          "SET LOCAL ROLE #{sessions}",
+          "CREATE ROLE #{person} NOLOGIN",
+          "GRANT USAGE ON SCHEMA #{schema} TO #{person}",
+          "GRANT SELECT ON ALL TABLES IN SCHEMA #{schema} TO #{person}",
+          "RESET ROLE"
+        ],
+        do: Repo.query!(sql)
+
+    assert privilege?("SELECT has_table_privilege('#{person}', '#{schema}.after', 'SELECT')")
+    refute privilege?("SELECT has_table_privilege('#{person}', '#{schema}.after', 'INSERT')")
+    refute privilege?("SELECT has_schema_privilege('#{person}', '#{schema}', 'CREATE')")
+
+    refute privilege?(
+             "SELECT has_table_privilege('#{runtime}', '#{schema}.after', 'SELECT WITH GRANT OPTION')"
+           )
+  end
+
+  # D-116: a session's role calls no routine the migrations made, before the grants or after;
+  # the application's runtime role still calls them all.
+  test "only the runtime role and the owner execute the schema's routines", context do
+    %{schema: schema, owner: owner, runtime: runtime, sessions: sessions} = context
+    granted(context)
+    Repo.query!("CREATE FUNCTION #{schema}.after_f() RETURNS int LANGUAGE sql AS 'SELECT 2'")
+    Repo.query!("CREATE PROCEDURE #{schema}.after_p() LANGUAGE sql AS 'SELECT 3'")
+    Repo.query!("RESET ROLE")
+
+    for routine <- ["before_f()", "after_f()", "after_p()"] do
+      assert privilege?(
+               "SELECT has_function_privilege('#{runtime}', '#{schema}.#{routine}', 'EXECUTE')"
+             )
+
+      assert privilege?(
+               "SELECT has_function_privilege('#{owner}', '#{schema}.#{routine}', 'EXECUTE')"
+             )
+
+      for role <- [sessions, "public"] do
+        refute privilege?(
+                 "SELECT has_function_privilege('#{role}', '#{schema}.#{routine}', 'EXECUTE')"
+               ),
+               "#{role} executes #{routine}"
+      end
+    end
   end
 
   test "refuses a name the binding would not derive, rather than quote it into SQL" do
@@ -130,6 +220,8 @@ defmodule Ehos.Operator.GrantsTest do
 
         for sql <- [
               "DROP SCHEMA IF EXISTS #{schema} CASCADE",
+              # The owner's default privileges in every schema (D-116).
+              "DROP OWNED BY #{schema}_owner",
               "DROP ROLE IF EXISTS #{schema}_app",
               "DROP ROLE IF EXISTS #{schema}_owner"
             ],
@@ -137,6 +229,15 @@ defmodule Ehos.Operator.GrantsTest do
       end)
 
       password = Base.url_encode64(:crypto.strong_rand_bytes(18))
+
+      # The Job grants to the instance's ehos_sessions (D-116), which the server keeps for every
+      # test that runs it: a role is the server's, not a database's.
+      Postgrex.query!(
+        admin,
+        "DO $$ BEGIN CREATE ROLE ehos_sessions NOLOGIN; " <>
+          "EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $$",
+        []
+      )
 
       for sql <- [
             "CREATE ROLE #{schema}_owner LOGIN PASSWORD '#{password}'",

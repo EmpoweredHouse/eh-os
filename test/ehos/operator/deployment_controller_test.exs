@@ -262,7 +262,11 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
   # What CloudNativePG does once the operator has written the roles and the schema.
   defp applied_by_cloudnativepg(cluster, generation \\ 1) do
-    for role <- ["ehos-ledger-production-owner", "ehos-ledger-production-app"] do
+    for role <- [
+          "shared-ehos-sessions",
+          "ehos-ledger-production-owner",
+          "ehos-ledger-production-app"
+        ] do
       update(
         cluster,
         "DatabaseRole",
@@ -347,6 +351,32 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       assert %{"status" => "True", "reason" => "Provisioned"} =
                data_ready(run(:reconcile, deployment()))
+    end
+
+    # D-116: the instance's managing role, written with the first binding there, its password
+    # once; the grants Job, which grants to it, waits for it as for the binding's own roles.
+    test "makes the instance's managing role, its password once, before the grants", %{
+      cluster: cluster
+    } do
+      run(:add, deployment())
+
+      secret = fetch(cluster, "Secret", "ehos-data", "ehos-role-ehos-sessions-shared")
+      assert secret["data"]["username"] == Base.encode64("ehos_sessions")
+      assert fetch(cluster, "DatabaseRole", "ehos-data", "shared-ehos-sessions")
+
+      applied_by_cloudnativepg(cluster)
+
+      update(cluster, "DatabaseRole", "ehos-data", "shared-ehos-sessions", fn role ->
+        put_in(role, ["status", "applied"], false)
+      end)
+
+      assert %{"reason" => "Provisioning"} = data_ready(run(:reconcile, deployment()))
+      refute fetch(cluster, "Job", "ehos-env-production", Binding.job_name(@binding, settings()))
+
+      applied_by_cloudnativepg(cluster)
+      assert %{"reason" => "Granting"} = data_ready(run(:reconcile, deployment()))
+
+      assert fetch(cluster, "Secret", "ehos-data", "ehos-role-ehos-sessions-shared") == secret
     end
 
     # #892: on a node with no CPU to spare, the Job's pod waits until the Job's deadline.

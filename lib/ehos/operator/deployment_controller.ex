@@ -867,6 +867,7 @@ defmodule Ehos.Operator.DeploymentController do
 
     with :ok <- owned(conn, binding),
          :ok <- passwords(conn, binding),
+         :ok <- sessions(conn, binding),
          :ok <- roles(conn, binding, settings),
          :ok <- schema(conn, binding),
          :ok <- applied(conn, Binding.network_policy(binding), "NetworkPolicyNotApplied") do
@@ -1184,6 +1185,21 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
+  # D-116: the instance's managing role, which the grants Job grants to, so it is there before the
+  # Job runs. Its password is written once, and only here: a create that finds it there keeps it,
+  # since the operator may not read it, and the role goes on with the one OpenBao was given.
+  defp sessions(conn, binding) do
+    password = Binding.sessions_password(binding.resource, Binding.new_password())
+
+    case Kube.impl().create(conn, password) do
+      result when result in [:ok, {:error, :already_exists}] ->
+        applied(conn, Binding.sessions_role(binding.resource), "RoleNotApplied")
+
+      {:error, reason} ->
+        {:error, "PasswordNotWritten", "#{password["metadata"]["name"]}: #{describe(reason)}"}
+    end
+  end
+
   defp roles(conn, binding, settings) do
     each(
       [:owner, :app],
@@ -1234,15 +1250,16 @@ defmodule Ehos.Operator.DeploymentController do
   defp schema_written(:ok), do: :ok
   defp schema_written({:error, reason}), do: {:error, "SchemaNotAdded", describe(reason)}
 
-  # The grants need both roles and the schema to exist. A role's status is its own, and counts only
-  # for the object's current generation. The Database's is every binding's: CloudNativePG does not
-  # advance its observed generation while any one schema fails, so the binding's own schema's
-  # entry is what counts, and one broken binding does not hold up the others.
+  # The grants need both roles, the managing role (D-116) and the schema to exist. A role's status
+  # is its own, and counts only for the object's current generation. The Database's is every
+  # binding's: CloudNativePG does not advance its observed generation while any one schema fails,
+  # so the binding's own schema's entry is what counts, and one broken binding does not hold up the
+  # others.
   defp created_by_cloudnativepg(conn, binding) do
     roles_applied? =
-      Enum.all?([:owner, :app], fn role ->
-        name = Binding.role_object_name(binding, role)
-
+      [Binding.sessions_object_name(binding.resource)]
+      |> Enum.concat(Enum.map([:owner, :app], &Binding.role_object_name(binding, &1)))
+      |> Enum.all?(fn name ->
         conn
         |> Kube.impl().get("postgresql.cnpg.io/v1", "DatabaseRole", @data, name)
         |> current?(&(&1["applied"] == true))

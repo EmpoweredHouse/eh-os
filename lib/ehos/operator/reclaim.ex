@@ -4,7 +4,9 @@ defmodule Ehos.Operator.Reclaim do
   the environment's namespace when its deployment, whose spec asks `data.reclaim: delete`, is
   deleted. It connects as the schema's owner role, which owns the schema and every table its
   migrations made, so dropping it needs no superuser, and can drop nothing that is not its own.
-  The default privileges the grants gave the runtime role go with the schema.
+  The default privileges the grants gave in the schema go with it; the one they set in every
+  schema, `EXECUTE` taken from `PUBLIC` (D-116), is set back, so nothing keeps CloudNativePG from
+  dropping the owner role.
 
   It runs once the operator has checked that the environment is not a production one; the
   governance plane asks it only for an ephemeral one. The roles, their passwords and the schema's
@@ -47,7 +49,10 @@ defmodule Ehos.Operator.Reclaim do
   The statements, for `schema` and its `owner`, who runs them.
 
       iex> Ehos.Operator.Reclaim.statements("ehos_ledger_pr_1", "ehos_ledger_pr_1_owner")
-      [~s|DROP SCHEMA IF EXISTS "ehos_ledger_pr_1" CASCADE|]
+      [
+        ~s|DROP SCHEMA IF EXISTS "ehos_ledger_pr_1" CASCADE|,
+        ~s|ALTER DEFAULT PRIVILEGES FOR ROLE "ehos_ledger_pr_1_owner" GRANT EXECUTE ON ROUTINES TO PUBLIC|
+      ]
   """
   @spec statements(String.t(), String.t()) :: [String.t()]
   def statements(schema, owner) do
@@ -56,6 +61,10 @@ defmodule Ehos.Operator.Reclaim do
       raise ArgumentError, "#{inspect(owner)} is not the schema #{inspect(schema)}'s owner"
     end
 
-    [~s|DROP SCHEMA IF EXISTS "#{schema}" CASCADE|]
+    [
+      ~s|DROP SCHEMA IF EXISTS "#{schema}" CASCADE|,
+      # Back to PostgreSQL's own default, which removes the owner's entry.
+      ~s|ALTER DEFAULT PRIVILEGES FOR ROLE "#{owner}" GRANT EXECUTE ON ROUTINES TO PUBLIC|
+    ]
   end
 end
