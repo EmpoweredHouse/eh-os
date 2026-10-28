@@ -19,6 +19,10 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- On an environment's landscape and in a deployment's graph, the zoom is one button in the
+  picture's corner, whose menu holds "Closer", "Farther", "Readable" and "Whole picture", rather
+  than a row of buttons over the picture; Escape closes the menu alone
+  ([eh-os-contract#489](https://github.com/EmpoweredHouse/eh-os-contract/issues/489)).
 - On an environment's landscape, and in a deployment's graph, a box that opens something — its
   domain, its application's page, a contract, a unit or a process — ends its title in a mark, "›",
   and shows when pointed at or reached by the keyboard; a domain's box on the landscape with
