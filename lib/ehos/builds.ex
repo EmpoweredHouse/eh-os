@@ -119,9 +119,9 @@ defmodule Ehos.Builds do
   end
 
   # Every registration admitted counts against its application and ref, its parts well formed or
-  # not, so one that loops on refused ones is bounded as well; a pull request's run spends its own
-  # ref's registrations, not main's, and the application's together (#1033). The application's together are bounded at four
-  # times that, so runs on many refs do not multiply it without end; counted once its ref's admits it.
+  # not, so one that loops on refused ones is bounded as well: a pull request's run spends its own
+  # ref's registrations, not main's (#1033). The application's together are bounded at four times
+  # that, so runs on many refs do not multiply it without end, counted once its ref's admits it.
   defp within_rate(application, bucket) do
     keys = [
       {"#{@action}:#{application.id}:#{bucket}", @per_minute},
