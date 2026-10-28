@@ -34,6 +34,13 @@ instances stay off the network outside the cluster. The client verifies the inst
 itself, so a governance plane working as built carries what it cannot read. A port's tunnel
 carries whatever the application speaks there.
 
+Planned, in a record not yet accepted ([D-149](../../adr/0149-a-person-s-data-session-reaches-its-target-through-a-data-gateway-of-its-own-not-the-governance-plane-and-an-application-names-the-ports-people-may-reach.md), proposed): the
+tunnel runs through a data gateway of its own, not the governance plane, which connects to no
+instance and no workload. The gateway holds no session's password and no key; it reaches a port
+only where the application marks it in `ehos.yaml`. Each instance keeps connections for its
+applications, a deployment ends the database sessions it would wait on, and roles no session names
+are found.
+
 ## What it does not protect against
 
 - **A compromised governance plane** can mint a session on any schema, and hand a client a false
