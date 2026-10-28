@@ -136,6 +136,25 @@ defmodule Ehos.Landscape.ReadingTest do
       refute "failing" in boxes(landscape)
     end
 
+    # #1078: an application whose active deployment carried no document the landscape reads is a
+    # box of its own, drawn as one nothing describes, not a name under the picture alone.
+    test "draws an application its active deployment did not describe as a box of its own", c do
+      active(c, "lending", [graph_fixture("lending")])
+      active(c, "nodocs", [])
+      active(c, "unread", [ledger_graph_of_version(2)])
+
+      landscape = Landscape.of_environment(c.admin, c.target)
+
+      assert Enum.map(landscape.landscape["nodes"]["application"], & &1["application"]) ==
+               ["nodocs", "unread"]
+
+      assert landscape.drawn == ["lending", "nodocs", "unread"]
+      assert Map.keys(landscape.deployments) == ["lending", "nodocs", "unread"]
+      # The API's answer still names them beside the picture, as ehosctl reads it.
+      assert landscape.no_documents == ["nodocs"]
+      assert landscape.unread_versions == [%{application: "unread", versions: [2]}]
+    end
+
     test "draws a domain that publishes and subscribes to nothing as a box of its own", c do
       active(c, "lending", [graph_fixture("lending")])
 

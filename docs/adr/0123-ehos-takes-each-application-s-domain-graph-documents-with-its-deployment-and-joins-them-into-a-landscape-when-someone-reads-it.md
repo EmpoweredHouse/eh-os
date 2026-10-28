@@ -32,6 +32,14 @@ the console opens its domain from it (D-134). Such domains are no longer named b
 the API's `quiet_domains` stays, always empty, since `ehosctl` 0.23.0 and earlier refuse an answer
 without it; they no longer name such an application, and the next `ehosctl` lists it as drawn.
 
+*Amended on 28 October 2026 ([#1078](https://github.com/EmpoweredHouse/eh-os/issues/1078)):* an
+application whose `active` deployment carried no domain document EHOS reads has a box too, dashed
+and empty, titled "no graph described", which leads to the application's page; it no longer has
+only its name beside the picture on the console, where nothing said what the sentence belonged to.
+The box says only that nothing describes it, not that it has no contracts. The API still names such
+applications in `beside.no_documents` and `beside.unread_versions`, as `ehosctl landscape` reads
+them, and its `landscape` has them as its `"application"` nodes.
+
 *Amended by [D-137](0137-the-landscape-tells-a-reader-how-many-applications-there-it-leaves-out-for-them-and-names-none-of-them.md) (23 October 2026):* beside the picture,
 the landscape says how many applications with an `active` deployment in that environment the reader
 may not see, and still names none of them.

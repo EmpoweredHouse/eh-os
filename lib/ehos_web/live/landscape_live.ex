@@ -2,7 +2,8 @@ defmodule EhosWeb.LandscapeLive do
   @moduledoc """
   An environment's landscape (D-123, #799): its applications as one system, a box for each domain
   whose document an active deployment carried, empty where it publishes and subscribes to nothing
-  (#900), and between the boxes each name a fact is published under, drawn
+  (#900), a dashed one for an application whose active deployment carried none, which leads to
+  its page (#1078), and between the boxes each name a fact is published under, drawn
   by eh_os_contract_graph's canvas from `Ehos.Landscape.of_environment/2`; beside it, what the
   picture leaves out, with how many applications running there the reader may not see (D-137), and
   each application named leads to its page. A box's domain, and a contract
@@ -47,8 +48,7 @@ defmodule EhosWeb.LandscapeLive do
           <p id="landscape-loading" class="text-sm text-fg-secondary">Joining the landscape…</p>
         <% @landscape.drawn == [] -> %>
           <p id="landscape-empty" class="text-sm text-fg-secondary">
-            Nothing here is drawn: no application you may see has an active deployment here that
-            sent its domain's graph document.
+            Nothing here is drawn: no application you may see has an active deployment here.
           </p>
         <% true -> %>
           <section id="landscape" class="space-y-2">
@@ -69,10 +69,6 @@ defmodule EhosWeb.LandscapeLive do
         <p :if={@landscape.no_active_deployment != []} id="landscape-no-active">
           No active deployment here, so not drawn:
           <.application_links names={@landscape.no_active_deployment} />
-        </p>
-        <p :if={@landscape.no_documents != []} id="landscape-no-documents">
-          Their active deployment sent no graph documents, so not drawn:
-          <.application_links names={@landscape.no_documents} />
         </p>
         <p
           :for={unread <- @landscape.unread_versions}
@@ -104,13 +100,17 @@ defmodule EhosWeb.LandscapeLive do
         "A role from an administrator would show them;"
 
   # D-134 (#890): a box's domain, or a contract in it, opens on the page of the deployment the box
-  # is drawn from.
+  # is drawn from; the box of an application nothing describes, on the application's page (#1078).
   defp opener(deployments) do
-    fn application, module, contract ->
-      case deployments do
-        %{^application => id} -> graph_path(application, id, module, contract)
-        _none -> nil
-      end
+    fn
+      application, nil, nil ->
+        if Map.has_key?(deployments, application), do: ~p"/applications/#{application}"
+
+      application, module, contract ->
+        case deployments do
+          %{^application => id} -> graph_path(application, id, module, contract)
+          _none -> nil
+        end
     end
   end
 
