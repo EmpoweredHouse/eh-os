@@ -19,8 +19,9 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
-- On an environment's landscape, a box that opens its domain or its application's page ends its
-  title in a mark, "›", and shows when pointed at or reached by the keyboard; a domain's box with
+- On an environment's landscape, and in a deployment's graph, a box that opens something — its
+  domain, its application's page, a contract, a unit or a process — ends its title in a mark, "›",
+  and shows when pointed at or reached by the keyboard; a domain's box on the landscape with
   nothing published or subscribed says so inside it; and such an empty box no longer widens by a
   pixel, laying the picture out again, each time the page is updated
   ([eh-os-contract#488](https://github.com/EmpoweredHouse/eh-os-contract/issues/488)).
