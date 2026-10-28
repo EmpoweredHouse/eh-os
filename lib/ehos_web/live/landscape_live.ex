@@ -75,7 +75,12 @@ defmodule EhosWeb.LandscapeLive do
           id={"landscape-unread-#{unread.application}"}
         >
           <.link navigate={~p"/applications/#{unread.application}"}>{unread.application}</.link>
-          sent graph documents of version {Enum.join(unread.versions, ", ")}, which this EHOS does
+          <%!-- #1078: where they were all it sent, they are why its box is one nothing describes. --%>
+          {if undescribed?(@landscape, unread.application),
+            do: "has a box nothing describes: it"} sent graph documents of version {Enum.join(
+            unread.versions,
+            ", "
+          )}, which this EHOS does
           not read; they are drawn once its pipeline deploys again to an EHOS that reads them.
         </p>
         <%!-- D-137: how many are left out for this reader, and never which. --%>
@@ -119,6 +124,10 @@ defmodule EhosWeb.LandscapeLive do
     query = Enum.reject([domain: module, at: at], &is_nil(elem(&1, 1)))
     ~p"/applications/#{application}/deployments/#{id}/graph?#{query}"
   end
+
+  # An application the landscape has a box for that nothing describes (#1078).
+  defp undescribed?(%{landscape: %{"nodes" => nodes}}, application),
+    do: Enum.any?(nodes["application"] || [], &(&1["application"] == application))
 
   attr :names, :list, required: true
 

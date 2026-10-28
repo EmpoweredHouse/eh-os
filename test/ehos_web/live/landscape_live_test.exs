@@ -183,6 +183,22 @@ defmodule EhosWeb.LandscapeLiveTest do
     assert has_element?(view, ~s(#landscape-canvas a.ehg-open[href="/applications/nodocs"]))
   end
 
+  # #1078: a version this EHOS does not read is why its box is one nothing describes, and the
+  # sentence beside the picture says so, rather than that it sent documents the picture lacks.
+  test "says why an application that sent only an unread version has a box nothing describes",
+       c do
+    quiet = environment_fixture()
+    default_binding_fixture(quiet, resource_fixture(serves: :non_production))
+    deploy(%{c | target: quiet}, "unread", [ledger_graph_of_version(2)], :active)
+    deploy(%{c | target: quiet}, "ledger", [ledger_graph(), ledger_graph_of_version(2)], :active)
+
+    {:ok, view, _html} = open(c.conn, c.administrator, quiet)
+
+    assert has_element?(view, ~s(#landscape-canvas [data-ehg-group$="/application:unread"]))
+    assert view |> element("#landscape-unread-unread") |> render() =~ "nothing describes"
+    refute view |> element("#landscape-unread-ledger") |> render() =~ "nothing describes"
+  end
+
   test "says so when nothing is drawn", c do
     empty = environment_fixture()
     {:ok, view, _html} = open(c.conn, c.administrator, empty)
