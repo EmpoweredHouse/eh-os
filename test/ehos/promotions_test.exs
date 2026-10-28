@@ -1167,6 +1167,7 @@ defmodule Ehos.PromotionsTest do
 
     @production_commit String.duplicate("1", 40)
     @candidate_commit String.duplicate("2", 40)
+    @next_commit String.duplicate("3", 40)
 
     setup c do
       # Production runs the first candidate, promoted; a second candidate is asked for after it.
@@ -1299,9 +1300,13 @@ defmodule Ehos.PromotionsTest do
       assert Repo.reload!(made).state == :activating
 
       other = candidate(c, ephemeral(c, "other-#{System.unique_integer([:positive])}"), @later)
+      sourced(other, run("acme/office", @next_commit))
       {:ok, waiting} = request(c, nil, other)
 
       assert Repo.reload!(waiting).in_force_deployment_id == made.id
+      # From the promoted candidate's commit, which it runs, never the one before it.
+      assert {:ok, %{compare: %{url: url}}} = Promotions.review(c.owner, waiting.id)
+      assert url =~ "/compare/#{@candidate_commit}...#{@next_commit}"
     end
 
     test "asked for before a promoted deployment's objects are written, keeps it", c do
@@ -1313,9 +1318,13 @@ defmodule Ehos.PromotionsTest do
       Repo.update_all(from(d in Deployment, where: d.id == ^made.id), set: [state: :pending])
 
       other = candidate(c, ephemeral(c, "other-#{System.unique_integer([:positive])}"), @later)
+      sourced(other, run("acme/office", @next_commit))
       {:ok, waiting} = request(c, nil, other)
 
       assert Repo.reload!(waiting).in_force_deployment_id == made.id
+      # From the promoted candidate's commit, which it runs, never the one before it.
+      assert {:ok, %{compare: %{url: url}}} = Promotions.review(c.owner, waiting.id)
+      assert url =~ "/compare/#{@candidate_commit}...#{@next_commit}"
     end
 
     test "keeping a deployment that then failed, compares with what runs while it waits", c do

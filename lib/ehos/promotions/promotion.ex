@@ -7,7 +7,7 @@ defmodule Ehos.Promotions.Promotion do
   version and both of that manifest's digests, and `in_force_digest`, the digest of the version in
   force in production when it was requested, or nil for none. `in_force_deployment` is
   production's deployment in force then, the newest pending, starting or active (D-65), which its
-  review compares the candidate with (D-146, #1015); nil when none ran, and for a promotion asked
+  review compares the candidate with (D-146, #1015); nil when no deployment was in force, and for a promotion asked
   for before it was kept.
 
   Its state is `requested` until it is decided, once:
