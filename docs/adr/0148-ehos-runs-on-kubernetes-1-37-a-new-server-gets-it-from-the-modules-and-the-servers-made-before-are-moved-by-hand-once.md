@@ -88,6 +88,14 @@ servers to move.
   - the documents and tests that name the version, in eh-os (`docs/DEVELOPMENT.md` among them) and
     in ehos-tools.
 
+  k3s 1.37 adds a packaged chart, `gateway-api-crd`, which its helm-controller installs through a
+  binding to `cluster-admin`, as it did k3s's Traefik. EHOS uses no Gateway API, so it is disabled
+  beside Traefik (`disable: [traefik, gateway-api-crd]`), keeping what
+  [D-117](0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md)
+  holds: no `helm-` service account bound to `cluster-admin`. Kubernetes 1.37's storage version
+  migration, on by default, runs as `storage-version-migrator-controller`, one of Kubernetes' own
+  controllers, which D-117 counts as the platform.
+
   What the pin verifies is what D-77 verifies at first boot:
   - `install.sh` is checked against a SHA-256 taken at the commit the tag names, so a tag moved
     later fails the check;
@@ -110,22 +118,27 @@ servers to move.
      key, the token and the cluster's CA keys.
      - It does not hold the volumes under `/var/lib/rancher/k3s/storage`, the databases, or
        `/etc/rancher/k3s`. The move does not touch those.
-  3. Fetch `install.sh` at the new tag, check its SHA-256 and run it with `INSTALL_K3S_VERSION`. It
+  3. Add `gateway-api-crd` to what k3s disables, in a drop-in
+     `/etc/rancher/k3s/config.yaml.d/ehos-gateway-api.yaml` (`disable+: [gateway-api-crd]`), so
+     1.37 does not install it.
+  4. Fetch `install.sh` at the new tag, check its SHA-256 and run it with `INSTALL_K3S_VERSION`. It
      starts k3s at the new version. The flags stay in `/etc/rancher/k3s/config.yaml` and its drop-ins,
      which the installer leaves as they are.
-  4. Check that:
+  5. Check that:
      - the node is Ready at `v1.37.1+k3s1`;
+     - no HelmChart is left in `kube-system`;
      - `k3s secrets-encrypt status` reports encryption enabled, and an existing Secret reads back;
      - a pod is admitted in an ephemeral environment made for the check, which is then removed.
-  5. **If a check fails**, go back:
+  6. **If a check fails**, go back:
      - stop k3s;
+     - remove the drop-in;
      - copy the copy back in place of `/var/lib/rancher/k3s/server`, with `cp -a`, keeping the copy;
      - run `install.sh` at `v1.36.4+k3s1`, checked against its own pinned SHA-256
        `46177d4c99440b4c0311b67233823a8e8a2fc09693f6c89af1a7161e152fbfad`.
 
      Kubernetes does not support going back a minor version over a datastore the newer one has
      written, so the copy is the way back. Whatever was written after the copy is lost.
-  6. **Remove the copy** once the checks pass, or once the way back has been run and checked. The
+  7. **Remove the copy** once the checks pass, or once the way back has been run and checked. The
      same person does it, the same day. Removing a file does not erase it from the disk, which matters
      only if the boot volume is ever copied.
 

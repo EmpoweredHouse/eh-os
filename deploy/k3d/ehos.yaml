@@ -27,9 +27,13 @@ options:
     wait: true
   k3s:
     # D-117: EHOS installs its own Traefik; k3s's bundled one, and the bindings to cluster-admin
-    # it is installed through, are not made.
+    # it is installed through, are not made. D-148: nor k3s 1.37's Gateway API CRDs, a chart its
+    # helm-controller would install through the same kind of binding; EHOS uses none of them.
     extraArgs:
       - arg: --disable=traefik
+        nodeFilters:
+          - server:*
+      - arg: --disable=gateway-api-crd
         nodeFilters:
           - server:*
   kubeconfig:
