@@ -231,6 +231,14 @@ defmodule Ehos.Operator.Binding do
   @spec sessions_object_name(String.t()) :: String.t()
   def sessions_object_name(resource), do: resource <> "-ehos-sessions"
 
+  @doc """
+  The annotation on an instance's `apps` `Database` once its managing role is made and its object
+  let go (D-150): CloudNativePG would otherwise revoke the memberships the role gets in the roles it
+  makes.
+  """
+  @spec sessions_mark() :: {String.t(), String.t()}
+  def sessions_mark, do: {"ehos.empowered.house/sessions-role", "made"}
+
   @doc "The name of `resource`'s managing role's password Secret in `ehos-data`."
   @spec sessions_secret_name(String.t()) :: String.t()
   def sessions_secret_name(resource), do: "ehos-sessions-" <> resource
@@ -259,7 +267,7 @@ defmodule Ehos.Operator.Binding do
   The managing role on `resource` (D-116), as a `DatabaseRole` in `ehos-data`: it logs in, makes
   roles, ends their connections and may take the connections kept for the applications (D-149),
   within a connection limit of 3, and has nothing more, as the admission policy requires. It is
-  kept when its object goes.
+  kept when its object goes, which the operator deletes once CloudNativePG has made it (D-150).
   """
   @spec sessions_role(String.t()) :: map()
   def sessions_role(resource) do

@@ -204,6 +204,23 @@ defmodule Ehos.Cluster.BindingTest do
   # by the test: the session's role reads the schema, and makes nothing, calls no routine a later
   # migration made, ends with its connection, and is dropped with the large object it made.
   test "the managing role makes a session's role, ends its connection and drops it", %{a: a} do
+    # D-150: CloudNativePG made it and holds it no more, so nothing revokes what it makes.
+    assert {_output, status} =
+             kubectl(["-n", @data, "get", "databaserole", "#{@instance}-ehos-sessions"])
+
+    assert status != 0
+
+    assert kubectl!([
+             "-n",
+             @data,
+             "get",
+             "database",
+             "#{@instance}-apps",
+             "-o",
+             ~s|jsonpath={.metadata.annotations.ehos\.empowered\.house/sessions-role}|
+           ])
+           |> last_line() == "made"
+
     sessions = {"ehos_sessions", sessions_password!()}
     suffix = System.unique_integer([:positive])
     person = {"ehos_s_test#{suffix}", Base.encode16(:crypto.strong_rand_bytes(16))}

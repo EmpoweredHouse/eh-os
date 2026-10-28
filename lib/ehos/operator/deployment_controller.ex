@@ -868,9 +868,9 @@ defmodule Ehos.Operator.DeploymentController do
     with :ok <- owned(conn, binding),
          :ok <- supported(conn, binding),
          :ok <- passwords(conn, binding),
-         :ok <- sessions(conn, binding),
          :ok <- roles(conn, binding, settings),
          :ok <- schema(conn, binding),
+         :ok <- sessions(conn, binding),
          :ok <- applied(conn, Binding.network_policy(binding), "NetworkPolicyNotApplied") do
       if granted?, do: {:ok, job}, else: grant(conn, binding, settings, granted)
     end
@@ -878,6 +878,7 @@ defmodule Ehos.Operator.DeploymentController do
 
   defp grant(conn, binding, settings, granted) do
     with :ok <- created_by_cloudnativepg(conn, binding),
+         :ok <- let_go(conn, binding),
          do: grants(conn, binding, settings, granted)
   end
 
@@ -1214,10 +1215,21 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
-  # D-116: the instance's managing role, which the grants Job grants to, so it is there before the
-  # Job runs. Its password is written once, and only here: a create that finds it there keeps it,
-  # since the operator may not read it, and the role goes on with the one OpenBao was given.
+  # D-116, D-150: the instance's managing role, which the grants Job grants to, so it is there
+  # before the Job runs. CloudNativePG makes it from its object, once: it would revoke, at each
+  # reconcile, the memberships the role gets in the roles it makes, so the object is deleted once
+  # applied (`let_go/2`), the role kept, and the instance's apps Database marked. A marked instance
+  # gets nothing again; an object a stopped pass left there goes. Its password is written once, and
+  # only here: a create that finds it there keeps it, since the operator may not read it.
   defp sessions(conn, binding) do
+    with {:ok, database} <- apps_database(conn, binding) do
+      if sessions_made?(database),
+        do: let_go_of_object(conn, binding),
+        else: sessions_written(conn, binding)
+    end
+  end
+
+  defp sessions_written(conn, binding) do
     password = Binding.sessions_password(binding.resource, Binding.new_password())
 
     case Kube.impl().create(conn, password) do
@@ -1226,6 +1238,72 @@ defmodule Ehos.Operator.DeploymentController do
 
       {:error, reason} ->
         {:error, "PasswordNotWritten", "#{password["metadata"]["name"]}: #{describe(reason)}"}
+    end
+  end
+
+  defp sessions_made?(database) do
+    {key, value} = Binding.sessions_mark()
+    get_in(database, ["metadata", "annotations", key]) == value
+  end
+
+  defp apps_database(conn, binding) do
+    name = Binding.database_name(binding.resource)
+
+    case Kube.impl().get(conn, "postgresql.cnpg.io/v1", "Database", @data, name) do
+      {:ok, database} -> {:ok, database}
+      {:error, reason} -> {:error, "SchemaNotAdded", "#{name}: #{describe(reason)}"}
+    end
+  end
+
+  # D-150: once CloudNativePG has made the managing role, the instance is marked, and only then is
+  # its object deleted, so a pass stopped between the two finds the mark and deletes it.
+  defp let_go(conn, binding) do
+    with {:ok, database} <- apps_database(conn, binding) do
+      cond do
+        sessions_made?(database) -> :ok
+        sessions_applied?(conn, binding) -> marked(conn, binding, database)
+        true -> {:error, "Provisioning", "CloudNativePG has not made the role ehos_sessions yet."}
+      end
+    end
+  end
+
+  defp sessions_applied?(conn, binding) do
+    conn
+    |> Kube.impl().get(
+      "postgresql.cnpg.io/v1",
+      "DatabaseRole",
+      @data,
+      Binding.sessions_object_name(binding.resource)
+    )
+    |> current?(&(&1["applied"] == true))
+  end
+
+  defp marked(conn, binding, database) do
+    {key, value} = Binding.sessions_mark()
+
+    case Kube.impl().merge(conn, database, %{"metadata" => %{"annotations" => %{key => value}}}) do
+      :ok ->
+        let_go_of_object(conn, binding)
+
+      {:error, reason} ->
+        {:error, "RoleNotApplied",
+         "#{database["metadata"]["name"]}, marking ehos_sessions made: #{describe(reason)}"}
+    end
+  end
+
+  # Read first, so a pass on a marked instance writes nothing.
+  defp let_go_of_object(conn, binding) do
+    name = Binding.sessions_object_name(binding.resource)
+
+    case Kube.impl().get(conn, "postgresql.cnpg.io/v1", "DatabaseRole", @data, name) do
+      {:ok, _object} ->
+        deleted(conn, "postgresql.cnpg.io/v1", "DatabaseRole", @data, name, "RoleNotApplied")
+
+      {:error, :not_found} ->
+        :ok
+
+      {:error, reason} ->
+        {:error, "RoleNotApplied", "#{name}: #{describe(reason)}"}
     end
   end
 
@@ -1279,15 +1357,15 @@ defmodule Ehos.Operator.DeploymentController do
   defp schema_written(:ok), do: :ok
   defp schema_written({:error, reason}), do: {:error, "SchemaNotAdded", describe(reason)}
 
-  # The grants need both roles, the managing role (D-116) and the schema to exist. A role's status
-  # is its own, and counts only for the object's current generation. The Database's is every
-  # binding's: CloudNativePG does not advance its observed generation while any one schema fails,
-  # so the binding's own schema's entry is what counts, and one broken binding does not hold up the
-  # others.
+  # The grants need both roles and the schema to exist, and the managing role, which `let_go/2`
+  # waits for. A role's status is its own, and counts only for the object's current generation.
+  # The Database's is every binding's: CloudNativePG does not advance its observed generation while
+  # any one schema fails, so the binding's own schema's entry is what counts, and one broken binding
+  # does not hold up the others.
   defp created_by_cloudnativepg(conn, binding) do
     roles_applied? =
-      [Binding.sessions_object_name(binding.resource)]
-      |> Enum.concat(Enum.map([:owner, :app], &Binding.role_object_name(binding, &1)))
+      [:owner, :app]
+      |> Enum.map(&Binding.role_object_name(binding, &1))
       |> Enum.all?(fn name ->
         conn
         |> Kube.impl().get("postgresql.cnpg.io/v1", "DatabaseRole", @data, name)

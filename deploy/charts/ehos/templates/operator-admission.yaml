@@ -250,16 +250,24 @@ spec:
     # ehos_sessions (D-116): exactly that name, in the object named for its instance, with its
     # password in the Secret named for it, ehos-sessions-<instance>, logging in, making roles, a
     # member of pg_signal_backend and pg_use_reserved_connections, within 3 connections, and
-    # nothing more; kept, never deleted, and never another role's object. It is made kept when its object goes; D-100: one made for an ephemeral environment
-    # carries ehos.empowered.house/reclaim: delete from its creation, and only such a role is
-    # changed to be dropped with its object, once its schema is. The label never changes, so a
-    # production role cannot be given it later; and only such an object is deleted, so a kept
-    # role's object cannot be deleted and made again, labelled, for the same role.
+    # nothing more; kept, and never another role's object. D-150: its object is deleted once
+    # CloudNativePG has made it, keeping the role, so nothing revokes the memberships it gets in
+    # the roles it makes; made again, it is the same role, with the password its Secret kept. An
+    # application's role is made kept when its object goes; D-100: one made for an ephemeral
+    # environment carries ehos.empowered.house/reclaim: delete from its creation, and only such a
+    # role is changed to be dropped with its object, once its schema is. The label never changes,
+    # so a production role cannot be given it later; and only such an object, or the managing
+    # role's, is deleted, so a kept role's object cannot be deleted and made again, labelled, for
+    # the same role.
     - expression: >-
         request.resource.resource != 'databaseroles' ||
         (request.operation == 'DELETE' &&
          oldObject.spec.?databaseRoleReclaimPolicy.orValue('') == 'delete' &&
          oldObject.metadata.?labels.orValue({})[?'ehos.empowered.house/reclaim'].orValue('') == 'delete') ||
+        (request.operation == 'DELETE' &&
+         oldObject.spec.name == 'ehos_sessions' &&
+         oldObject.metadata.name == oldObject.spec.cluster.name + '-ehos-sessions' &&
+         oldObject.spec.?databaseRoleReclaimPolicy.orValue('') == 'retain') ||
         (request.operation != 'DELETE' &&
          object.metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator' &&
          object.spec.name.matches('^ehos_[a-z0-9][a-z0-9_]{0,51}_(owner|app)$') &&
@@ -302,7 +310,8 @@ spec:
         A database role the operator writes is an application's owner or runtime role, logs in
         with a connection limit, may take its instance's reserved connections, and has no other
         attribute, membership or client certificate; or it is its instance's ehos_sessions, with
-        exactly the attributes D-116 gives it. A role is dropped with its object only when it was
+        exactly the attributes D-116 gives it, whose object is deleted with the role kept (D-150).
+        Any other role is dropped with its object only when it was
         made labelled ehos.empowered.house/reclaim: delete, a label that never changes, and its
         object is deleted only once it is.
       reason: Forbidden

@@ -115,6 +115,26 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
 
     assert :allowed = create_as(operator, @data, sessions, dir)
 
+    # D-150: its object is deleted once CloudNativePG has made the role, which it keeps; another
+    # object naming ehos_sessions is not, nor one that would drop the role. Made by the test, for a
+    # cluster that does not exist, so CloudNativePG touches no real role.
+    misnamed = put_in(sessions, ["metadata", "name"], "#{instance}-other")
+    dropped = put_in(sessions, ["spec", "databaseRoleReclaimPolicy"], "delete")
+    dropped = put_in(dropped, ["metadata", "name"], "#{instance}-dropped")
+
+    for manifest <- [sessions, misnamed, dropped] do
+      assert {_output, 0} = kubectl(["-n", @data, "create", "-f", write!(manifest, dir)])
+      object = manifest["metadata"]["name"]
+
+      on_exit(fn ->
+        kubectl(["-n", @data, "delete", "databaserole", object, "--wait=false"])
+      end)
+    end
+
+    assert :allowed = delete_as(operator, sessions)
+    assert {:denied, @writes} = delete_as(operator, misnamed)
+    assert {:denied, @writes} = delete_as(operator, dropped)
+
     assert :allowed =
              create_as(
                operator,

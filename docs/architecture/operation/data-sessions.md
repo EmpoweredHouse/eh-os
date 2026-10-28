@@ -70,8 +70,9 @@ decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/10
 ## What runs today
 
 No person reaches an application's database through EHOS yet. What is built is the instances'
-side: each instance with a binding has the managing role `ehos_sessions`, whose password no part of
-EHOS is given yet; the grants give it what the runtime role has, to grant on, and take the
+side: each instance with a binding has the managing role `ehos_sessions`, which CloudNativePG makes
+once and then holds no more, so it keeps the roles it will make (D-150, proposed), and whose
+password no part of EHOS is given yet; the grants give it what the runtime role has, to grant on, and take the
 schema's routines from every role but the runtime role; and each instance keeps connections for
 its applications and `ehos_sessions`, times a sign-in out after five seconds, logs each sign-in
 with its role and prepares no transaction (D-149). The owner's and the runtime role's passwords are
