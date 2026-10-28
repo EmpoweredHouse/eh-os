@@ -1260,7 +1260,8 @@ defmodule Ehos.Operator.DeploymentController do
   defp let_go(conn, binding) do
     with {:ok, database} <- apps_database(conn, binding) do
       cond do
-        sessions_made?(database) -> :ok
+        # Another binding's pass may have made the object again after this one's was let go.
+        sessions_made?(database) -> let_go_of_object(conn, binding)
         sessions_applied?(conn, binding) -> marked(conn, binding, database)
         true -> {:error, "Provisioning", "CloudNativePG has not made the role ehos_sessions yet."}
       end

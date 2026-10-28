@@ -569,6 +569,11 @@ environment has nothing to bind a database to, which refuses a deployment that n
 {{- if not (regexMatch "^[a-z]([-a-z0-9]{0,48}[a-z0-9])?$" $name) -}}
 {{- fail (printf "dataResources.postgres: %q must be a DNS label starting with a letter, of at most 50 characters (D-54)" $name) -}}
 {{- end -}}
+{{- /* The operator may create Secrets in ehos-data under ehos-role- and ehos-sessions- (D-55, D-150):
+an instance named so would have CloudNativePG's own Secrets, its client CA's among them, there too. */ -}}
+{{- if hasPrefix "ehos-" $name -}}
+{{- fail (printf "dataResources.postgres: %q must not start with ehos-, which names the operator's Secrets in ehos-data" $name) -}}
+{{- end -}}
 {{- if hasKey $names $name -}}
 {{- fail (printf "dataResources.postgres: %q is listed twice" $name) -}}
 {{- end -}}

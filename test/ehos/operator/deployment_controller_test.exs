@@ -415,6 +415,37 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       refute fetch(cluster, "DatabaseRole", "ehos-data", "shared-ehos-sessions")
     end
 
+    # D-150: another binding's pass marks the instance and lets go of the object between this
+    # pass's write of it and its own check, so this pass finds the mark with the object back.
+    test "lets go of an object another pass made again after the mark", %{cluster: cluster} do
+      {key, value} = Binding.sessions_mark()
+      run(:add, deployment())
+      applied_by_cloudnativepg(cluster)
+      reads = :counters.new(1, [])
+
+      stub(KubeMock, :get, fn _conn, _api, kind, namespace, name ->
+        object = Agent.get(cluster, &Map.get(&1, {kind, namespace, name}))
+
+        object =
+          if kind == "Database" do
+            :counters.add(reads, 1, 1)
+
+            # The schema's read and this pass's write of the object see it unmarked; then the other
+            # pass's mark lands.
+            if :counters.get(reads, 1) > 2,
+              do: put_in(object, ["metadata", "annotations"], %{key => value}),
+              else: object
+          else
+            object
+          end
+
+        if object, do: {:ok, object}, else: {:error, :not_found}
+      end)
+
+      run(:reconcile, deployment())
+      refute fetch(cluster, "DatabaseRole", "ehos-data", "shared-ehos-sessions")
+    end
+
     # D-149: before 16, a role that makes roles may grant itself the server's programs and files,
     # and the applications' roles have no reserved connections to be members of.
     test "writes no role on an instance older than PostgreSQL 16, nor before it says", %{

@@ -67,6 +67,8 @@ a role that makes other roles needs.
   `ehos.empowered.house/sessions-role: made`, and then deletes the `DatabaseRole` object. A pass
   that finds the mark deletes the object if it is still there (a pass stopped between the two), and
   writes nothing else. The grants Job waits for the mark, not for the object.
+- **Two bindings at once.** A pass of another binding on the instance may make the object again
+  after it was let go; the pass that finds the mark deletes it, whatever made it.
 - **The admission policy** lets the operator delete exactly that object, `ehos_sessions` with
   `retain`, so the role stays; and still never lets it delete the Secret, so its password stays the
   one the role was made with. The mark is the operator's to write on its own `Database` object.
@@ -82,9 +84,19 @@ a role that makes other roles needs.
 ### Consequences
 
 - Good, because `ehos_sessions` keeps `ADMIN OPTION` on the roles it makes, so OpenBao renews and
-  drops them, and nothing revokes it behind EHOS's back.
+  drops them, and nothing EHOS runs revokes it.
 - Good, because no superuser is used at run time, and the operator gains only the deletion of one
   object per instance, which leaves the role as it is.
+- Bad, because the operator, taken over, can make the object again whenever it likes: CloudNativePG
+  then revokes the managing role's hold on every open session's role, so OpenBao can neither renew
+  nor drop them, and they stay until someone drops them. No admission rule can refuse it, since a
+  rule sees one object, not the mark on another. It gains no access: the password stays the
+  Secret's, `VALID UNTIL` still refuses a new sign-in, and the role still ends their connections.
+  Mitigation: #1071's inventory finds the roles left.
+- Bad, because the Secret `ehos-sessions-<instance>` is what the role's password rests on: once
+  someone else deletes it, the operator may create it again with a password it chose, and a
+  making of the object would set it. Mitigation: nothing in EHOS deletes it, and the operator may
+  not; deleting it by hand is the installation administrator's, who reaches every database anyway.
 - Bad, because the role's attributes are no longer held by anything after it is made. Mitigation:
   nothing at run time has the superuser that could change them; #1071 finds a role that differs.
 - Bad, because the password cannot be changed by the operator through CloudNativePG while sessions

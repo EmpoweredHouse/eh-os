@@ -221,6 +221,19 @@ tests:
       - failedTemplate:
           errorPattern: "max_prepared_transactions is EHOS's to keep"
 
+  # The operator creates Secrets under ehos-role- and ehos-sessions-: CloudNativePG's for such an
+  # instance, its client CA's among them, would be names the operator could take first.
+  - it: refuses an instance whose name starts with ehos-
+    set:
+      dataResources.postgres:
+        - name: ehos-sessions-eu
+          version: 18
+          imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb
+          storageSize: 1Gi
+    asserts:
+      - failedTemplate:
+          errorPattern: "must not start with ehos-"
+
   - it: refuses a version before 16, which keeps no connections for the applications
     set:
       dataResources.postgres:
