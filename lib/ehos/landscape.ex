@@ -436,6 +436,34 @@ defmodule Ehos.Landscape do
       Repo.exists?(from c in @domains, where: c.deployment_id == type(^deployment_id, :binary_id))
 
   @doc """
+  How the landscape of `environment_id` draws the application `application_id`, from its latest
+  `active` deployment there, as `of_environment/2` does (#1079): `:described` when it carried a
+  domain's document read here; `{:unread, versions}` when it carried only documents of versions
+  this EHOS does not read; `:none` when it carried none; `nil` when it has no `active` deployment
+  there, so no box. For an application's page, which says why its box is one nothing describes.
+  """
+  @spec description(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          :described | :none | {:unread, [pos_integer()]} | nil
+  def description(application_id, environment_id) do
+    latest =
+      Repo.one(
+        from d in Deployment,
+          where:
+            d.application_id == ^application_id and d.environment_id == ^environment_id and
+              d.state == :active,
+          order_by: [desc: d.inserted_at, desc: d.id],
+          limit: 1
+      )
+
+    cond do
+      is_nil(latest) -> nil
+      carried?(latest.id) -> :described
+      latest.graph_skipped_versions != [] -> {:unread, latest.graph_skipped_versions}
+      true -> :none
+    end
+  end
+
+  @doc """
   What `deployment_id` carried, the domains' documents first, without reading any document whole
   (D-134): for a page that draws them one at a time, as the reader enters each.
   """

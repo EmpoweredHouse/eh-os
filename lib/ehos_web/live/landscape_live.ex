@@ -52,8 +52,13 @@ defmodule EhosWeb.LandscapeLive do
         </:subtitle>
       </.header>
 
+      <p :if={@environments == []} id="landscape-none" class="text-sm text-fg-secondary">
+        There is no environment whose landscape you may read: none holds an application you may
+        deploy or register.
+      </p>
+
       <.form
-        :if={length(@environments) > 1 or is_nil(@environment)}
+        :if={length(@environments) > 1 or (is_nil(@environment) and @environments != [])}
         for={@picker}
         id="landscape-environment-form"
         phx-change="environment"
@@ -70,6 +75,7 @@ defmodule EhosWeb.LandscapeLive do
       </.form>
 
       <%= cond do %>
+        <% is_nil(@environment) and @environments == [] -> %>
         <% is_nil(@environment) -> %>
           <p id="landscape-choose" class="text-sm text-fg-secondary">
             Choose the environment whose landscape to draw.
@@ -176,8 +182,13 @@ defmodule EhosWeb.LandscapeLive do
 
   # The environment's own address, from before the page was in the menu (#1079).
   @impl true
-  def mount(%{"name" => name}, _session, socket),
-    do: {:ok, push_navigate(socket, to: ~p"/landscape?#{[environment: name]}")}
+  def mount(%{"name" => name} = params, _session, socket) do
+    query =
+      [environment: name] ++
+        if(is_binary(params["application"]), do: [application: params["application"]], else: [])
+
+    {:ok, push_navigate(socket, to: ~p"/landscape?#{query}")}
+  end
 
   def mount(_params, _session, socket) do
     {:ok,
@@ -229,6 +240,7 @@ defmodule EhosWeb.LandscapeLive do
       _several ->
         {:noreply,
          assign(socket,
+           page_title: "Landscape",
            environment: nil,
            application: nil,
            landscape: nil,

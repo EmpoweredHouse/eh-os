@@ -120,14 +120,53 @@ defmodule EhosWeb.LandscapeLiveTest do
       assert has_element?(view, "#landscape-choose")
     end
 
-    test "sends the environment's old address to it", c do
+    test "sends the environment's old address to it, with the application it names", c do
       assert {:error, {:live_redirect, %{to: to}}} =
                live(
                  log_in_person(c.conn, c.administrator),
-                 ~p"/environments/#{c.target.name}/landscape"
+                 ~p"/environments/#{c.target.name}/landscape?#{[application: "ledger"]}"
                )
 
-      assert to == ~p"/landscape?#{[environment: c.target.name]}"
+      assert to == ~p"/landscape?#{[environment: c.target.name, application: "ledger"]}"
+    end
+
+    test "opens with nothing selected at an application it does not draw", c do
+      {:ok, view, _html} = open(c.conn, c.administrator, c.target, "nobody")
+
+      assert has_element?(view, "#landscape-canvas")
+      refute has_element?(view, "#landscape-canvas .is-selected")
+    end
+
+    test "names the page alone again when the choice goes back to none", c do
+      other = environment_fixture()
+      default_binding_fixture(other, resource_fixture(serves: :non_production))
+      {:ok, view, _html} = open(c.conn, c.administrator, c.target)
+
+      view |> form("#landscape-environment-form", %{"environment" => ""}) |> render_change()
+
+      assert_patch(view, ~p"/landscape")
+      refute page_title(view) =~ "Landscape of"
+    end
+
+    test "says so to a reader who may read the landscape of no environment", c do
+      # Their one grant is on an environment since removed.
+      gone = environment_fixture()
+      reader = person_fixture()
+
+      bind_role(
+        reader,
+        "ehos.application_administrator",
+        {:application, c.ledger.application_id, gone.id}
+      )
+
+      Repo.update_all(from(e in Ehos.Environments.Environment, where: e.id == ^gone.id),
+        set: [removed_at: DateTime.utc_now()]
+      )
+
+      {:ok, view, _html} = live(log_in_person(c.conn, reader), ~p"/landscape")
+
+      assert has_element?(view, "#landscape-none")
+      refute has_element?(view, "#landscape-environment-form")
     end
   end
 
@@ -319,6 +358,33 @@ defmodule EhosWeb.LandscapeLiveTest do
     note = application |> element("#environment-landscape-undescribed") |> render()
     assert note =~ "no graph documents"
     assert note =~ "--graph"
+  end
+
+  # #1079's review: the note speaks of the deployment the landscape draws from, its latest active one.
+  test "says nothing of a box on the tab of a deployment the landscape does not draw yet", c do
+    deploy(c, "pending", [], :pending)
+
+    {:ok, application, _html} =
+      live(
+        log_in_person(c.conn, c.administrator),
+        ~p"/applications/pending?environment=#{c.target.name}"
+      )
+
+    refute has_element?(application, "#environment-landscape-undescribed")
+  end
+
+  test "says on the tab that its deployment sent only a version this EHOS does not read", c do
+    deploy(c, "unread", [ledger_graph_of_version(2)], :active)
+
+    {:ok, application, _html} =
+      live(
+        log_in_person(c.conn, c.administrator),
+        ~p"/applications/unread?environment=#{c.target.name}"
+      )
+
+    note = application |> element("#environment-landscape-undescribed") |> render()
+    assert note =~ "version 2"
+    refute note =~ "--graph"
   end
 
   # #799's review: the static render and the connected mount both joined it.

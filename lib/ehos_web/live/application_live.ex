@@ -157,14 +157,22 @@ defmodule EhosWeb.ApplicationLive do
 
       <%!-- #1079: why its box there is one nothing describes, and how a deployment describes it. --%>
       <p
-        :if={is_binary(@tab) and @history.in_force != nil and not @graph?}
+        :if={is_binary(@tab) and @description == :none}
         id="environment-landscape-undescribed"
         class="text-sm text-fg-secondary"
       >
-        Its deployment in force here sent no graph documents, so the landscape draws it as a box
+        Its active deployment here sent no graph documents, so the landscape draws it as a box
         nothing describes. A deployment sends them with <code>ehosctl deploy --graph</code>, once for
         each document <code>mix eh_os_contract.graph --output-dir</code> writes, or with a build that
         holds them.
+      </p>
+      <p
+        :if={is_binary(@tab) and match?({:unread, _}, @description)}
+        id="environment-landscape-undescribed"
+        class="text-sm text-fg-secondary"
+      >
+        Its active deployment here sent graph documents only of version {unread_versions(@description)}, which this EHOS does not read, so the landscape draws it as a box nothing describes until
+        its pipeline deploys again to an EHOS that reads them.
       </p>
 
       <p
@@ -1256,6 +1264,8 @@ defmodule EhosWeb.ApplicationLive do
         :graph?,
         history.in_force != nil and Landscape.carried?(history.in_force.deployment.id)
       )
+      # #1079: how the landscape there draws it, from its latest active deployment.
+      |> assign(:description, Landscape.description(application.id, environment.id))
       |> assign(
         :deploy?,
         Authority.allowed?(
@@ -1826,4 +1836,7 @@ defmodule EhosWeb.ApplicationLive do
 
   defp none_or([]), do: "none"
   defp none_or(names), do: Enum.join(names, ", ")
+
+  # #1079: the versions of the format the deployment the landscape draws from sent, none read.
+  defp unread_versions({:unread, versions}), do: Enum.join(versions, ", ")
 end
