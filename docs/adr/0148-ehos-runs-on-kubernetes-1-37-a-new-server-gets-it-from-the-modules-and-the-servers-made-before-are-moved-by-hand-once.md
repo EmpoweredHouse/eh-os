@@ -116,7 +116,7 @@ servers to move.
      - a pod is admitted in an ephemeral environment made for the check, which is then removed.
   5. **If a check fails**, go back:
      - stop k3s;
-     - put the copy back in place of `/var/lib/rancher/k3s/server`;
+     - copy the copy back in place of `/var/lib/rancher/k3s/server`, with `cp -a`, keeping the copy;
      - run `install.sh` at `v1.36.4+k3s1`, checked against its own pinned SHA-256
        `46177d4c99440b4c0311b67233823a8e8a2fc09693f6c89af1a7161e152fbfad`.
 
@@ -137,12 +137,12 @@ servers to move.
 
 ### Consequences
 
-- Good, because #923's bug is gone on every server EHOS makes, on the two made before, and on every
-  local cluster made again.
+- Good, because #923's bug is gone on every server made from the modules of the release that pins
+  1.37, on the two made before, and on every local cluster made again.
 - Good, because the two installations keep their people's accounts and their data.
 - Good, because nothing is built that two moves do not need.
-- Good, because [D-59](0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md)'s note
-  no longer holds: it said ClusterTrustBundle's projection is GA only from 1.37. Whether to use it
+- Neutral: [D-59](0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md)'s condition
+  for revisiting ClusterTrustBundle, a Kubernetes of 1.37 or later, is met. Whether to use it
   instead of trust-manager stays D-59's own question.
 - Bad, because a cluster EHOS did not make, kept on 1.36 despite the warning, still has the bug on
   the paths above.
@@ -178,7 +178,8 @@ servers to move.
 
 ### 1. 1.37: new servers from the modules, existing ones moved by hand once
 
-- Good, because it is a change of pins, two tests, and two moves of a few minutes each.
+- Good, because it is a change of pins, a check in `mix ehos.cluster deploy`, a warning in
+  `ehosctl`, their tests, and two moves of a few minutes each.
 - Bad, because it does not scale past a few servers; see Consequences.
 
 ### 2. `ehosctl upgrade --move-k3s`
