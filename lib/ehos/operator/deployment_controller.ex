@@ -866,6 +866,7 @@ defmodule Ehos.Operator.DeploymentController do
     granted? = granted == job
 
     with :ok <- owned(conn, binding),
+         :ok <- supported(conn, binding),
          :ok <- passwords(conn, binding),
          :ok <- sessions(conn, binding),
          :ok <- roles(conn, binding, settings),
@@ -1182,6 +1183,34 @@ defmodule Ehos.Operator.DeploymentController do
 
       {:error, reason} ->
         {:error, "PasswordNotWritten", "#{manifest["metadata"]["name"]}: #{describe(reason)}"}
+    end
+  end
+
+  # D-149: the instance runs PostgreSQL 16 or later, as CloudNativePG reports it, before the roles
+  # are written: before 16, pg_use_reserved_connections is not there, and a role that may make
+  # roles may grant itself any but the superuser, the server's programs and files among them.
+  defp supported(conn, binding) do
+    name = binding.resource
+
+    case Kube.impl().get(conn, "postgresql.cnpg.io/v1", "Cluster", @data, name) do
+      {:ok, %{"status" => %{"pgDataImageInfo" => %{"majorVersion" => version}}}}
+      when is_integer(version) and version >= 16 ->
+        :ok
+
+      {:ok, %{"status" => %{"pgDataImageInfo" => %{"majorVersion" => version}}}}
+      when is_integer(version) ->
+        {:error, "InstanceUnsupported",
+         "The instance #{name} runs PostgreSQL #{version}; EHOS needs 16 or later (D-149)."}
+
+      {:ok, _cluster} ->
+        {:error, "Provisioning",
+         "CloudNativePG has not reported the instance #{name}'s PostgreSQL version yet."}
+
+      {:error, :not_found} ->
+        {:error, "Provisioning", "The instance #{name} is not there."}
+
+      {:error, reason} ->
+        {:error, "Provisioning", "The instance #{name}: #{describe(reason)}"}
     end
   end
 

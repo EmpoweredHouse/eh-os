@@ -30,7 +30,12 @@ defmodule Ehos.Operator.DeploymentControllerTest do
   setup :verify_on_exit!
 
   setup do
-    {:ok, cluster} = Agent.start_link(fn -> %{} end)
+    # The chart's instance, as CloudNativePG reports it (D-149).
+    {:ok, cluster} =
+      Agent.start_link(fn ->
+        %{{"Cluster", "ehos-data", "shared"} => instance(18)}
+      end)
+
     test = self()
 
     stub(KubeMock, :get, fn _conn, _api, kind, namespace, name ->
@@ -108,6 +113,15 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     do: Map.merge(left, right, fn _key, l, r -> deep_merge(l, r) end)
 
   defp deep_merge(_left, right), do: right
+
+  defp instance(version) do
+    %{
+      "apiVersion" => "postgresql.cnpg.io/v1",
+      "kind" => "Cluster",
+      "metadata" => %{"name" => "shared", "namespace" => "ehos-data"},
+      "status" => %{"pgDataImageInfo" => %{"majorVersion" => version}}
+    }
+  end
 
   defp put(cluster, manifest),
     do: Agent.update(cluster, &Map.put(&1, key(manifest), stored(manifest)))
@@ -360,7 +374,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     } do
       run(:add, deployment())
 
-      secret = fetch(cluster, "Secret", "ehos-data", "ehos-role-ehos-sessions-shared")
+      secret = fetch(cluster, "Secret", "ehos-data", "ehos-sessions-shared")
       assert secret["data"]["username"] == Base.encode64("ehos_sessions")
       assert fetch(cluster, "DatabaseRole", "ehos-data", "shared-ehos-sessions")
 
@@ -376,7 +390,27 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       applied_by_cloudnativepg(cluster)
       assert %{"reason" => "Granting"} = data_ready(run(:reconcile, deployment()))
 
-      assert fetch(cluster, "Secret", "ehos-data", "ehos-role-ehos-sessions-shared") == secret
+      assert fetch(cluster, "Secret", "ehos-data", "ehos-sessions-shared") == secret
+    end
+
+    # D-149: before 16, a role that makes roles may grant itself the server's programs and files,
+    # and the applications' roles have no reserved connections to be members of.
+    test "writes no role on an instance older than PostgreSQL 16, nor before it says", %{
+      cluster: cluster
+    } do
+      put(cluster, instance(15))
+
+      assert %{"reason" => "InstanceUnsupported", "message" => message} =
+               data_ready(run(:add, deployment()))
+
+      assert message =~ "PostgreSQL 15"
+
+      put(cluster, Map.delete(instance(18), "status"))
+      assert %{"reason" => "Provisioning"} = data_ready(run(:add, deployment()))
+
+      refute fetch(cluster, "DatabaseRole", "ehos-data", "shared-ehos-sessions")
+      refute fetch(cluster, "DatabaseRole", "ehos-data", "ehos-ledger-production-app")
+      refute fetch(cluster, "Secret", "ehos-data", "ehos-sessions-shared")
     end
 
     # #1073: an upgrade's image names the grants Job anew, so a binding an earlier version granted
