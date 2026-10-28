@@ -41,13 +41,15 @@ proves its session with a key that never leaves `ehosctl`; and the gateway reach
 the application marks it in `ehos.yaml`. Each instance keeps connections for its applications, a
 deployment ends the database sessions it would wait on, and a role nothing accounts for is found.
 A production environment's data is read only by someone bound there by name, `ehosctl` keeps the
-data CA from a person's first login so a later false one is refused, and sessions take only a share
-of each instance's connections that its applications never need.
+data CA from a person's first login on a machine so a later false one is refused, and sessions
+never take the connections kept for the applications and take at most a share of the rest.
 
 ## What it does not protect against
 
 - **A compromised governance plane** can mint a session on any schema, and hand a client a false
-  certificate authority to read its session. It already reaches every application's data
+  certificate authority to read its session. Planned, in a record not yet accepted (D-149), it does
+  so only at a person's first login on a machine, but can still point a session at another
+  instance and open a person's session with the password it handed over. It already reaches every application's data
   ([D-115](../../adr/0115-a-compromised-governance-plane-reaches-every-application-and-nothing-ehos-keeps-can-be-relied-on-to-show-what-it-did.md)).
 - **The managing role on each instance**, which OpenBao uses, can read and write every schema there.
   Whoever can change OpenBao's database roles, or holds that role's password, reaches every

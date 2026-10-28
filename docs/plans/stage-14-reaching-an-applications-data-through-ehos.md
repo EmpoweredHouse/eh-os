@@ -162,6 +162,8 @@ milestone. Ends with it on `main`.
   application role and `ehos_sessions` a member of `pg_use_reserved_connections` (the admission
   policy admitting exactly that membership), `authentication_timeout` at five seconds, and
   `log_connections` with `authorization`.
+- The data CA's Certificate keeps its key (`rotationPolicy: Never`), and a rotation of its key
+  trusts the old and new CAs side by side (D-149).
 - Each instance's sessions' share (D-149): `reserved_connections` and the sessions' share per
   instance in the chart, which refuses an instance whose slots do not fit `max_connections`;
   `ehos_inventory` a member of `pg_use_reserved_connections` too.
@@ -209,8 +211,9 @@ milestone. Ends with it on `main`.
 - `ehos.data.read`, `ehos.data.write` and `ehos.port.reach` in a production environment only from a
   binding at that application × that environment, for every role (D-149).
 - A session refused past its instance's sessions' share (D-149).
-- D-31's check that a binder holds what they bind counting the binder's roles at a wider scope before
-  the production exception, so an administrator can bind these roles at a production environment.
+- D-31's check that a binder holds what they bind, and what the bindings page offers, counting the
+  binder's roles at a wider scope before the production exception, so an administrator can bind
+  these roles at a production environment.
 - A session's key (D-149): the public half `ehosctl` sends when it opens a session, kept with it.
 - A deployment refuses new database sessions on its application × environment under the lock that
   opening one takes, ends the open ones, and is stopped by a revocation OpenBao reports failed
