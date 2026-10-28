@@ -29,7 +29,7 @@ refusal is `{"error": "<code>", "message": "<sentence>"}`, with the code of
 
 At most 60 registrations a minute are taken on each node of the governance plane per application and
 ref, the ref GitHub's token names, so a pull request's workflow never spends `main`'s; a person's
-are counted per application and person.
+are counted per application and person; and the application's together, at most 240.
 Past them the answer is 429 `too_many_calls`, with `retry-after`, and the refusal is counted in EHOS's
 logs rather than recorded.
 
@@ -83,7 +83,7 @@ A field outside its form, or a key not named here, refuses the build, with a rea
 | 409 | `already_registered`: this run attempt registered another image or bundle |
 | 413 | `too_large`: a part past its size |
 | 422 | `invalid`: a part missing or out of its place, or a body that is not `multipart/form-data`, with the message alone; or, with `reasons` (at most 50, each cut to 256 characters, and then a line saying how many more there are), a file not the one `bundle.json` names, `bundle.json`, the manifest, a graph document or a stated field refused; `invalid_image`: the image is not pinned by digest |
-| 429 | `too_many_calls`: past 60 registrations in a minute of the application and the ref, or the person; or four registrations and deployments reading their parts on the node for five seconds |
+| 429 | `too_many_calls`: past 60 registrations in a minute of the application and the ref, or the person, or 240 of the application; or the caller's credential, or person, already reading another registration's or deployment's parts on the node, or four of its deployment identity's |
 
 Every registration whose parts were read, kept or refused, is `build.register` in the audit record,
 with the image and the run, and so is a refusal of who may register, at most 60 a minute of one

@@ -1,18 +1,23 @@
 defmodule EhosWeb.PartsReadersTest do
-  # The places are the node's: a test that holds them all runs alone.
-  use EhosWeb.ConnCase, async: false
+  use EhosWeb.ConnCase, async: true
 
+  import Ehos.AccountsFixtures
+
+  alias Ehos.Accounts.Scope
   alias EhosWeb.PartsReaders
 
-  # Holds a place until told to let go, or until it or the test ends.
-  defp hold do
+  defp conn_of(scope, jti \\ nil),
+    do: build_conn() |> assign(:current_scope, scope) |> assign(:credential_jti, jti)
+
+  # Reads as `conn`'s caller until told to let go, or until it or the test ends.
+  defp hold(conn) do
     test = self()
 
     holder =
       spawn_link(fn ->
-        PartsReaders.run(fn ->
+        PartsReaders.read(conn, fn ->
           send(test, {:holding, self()})
-          receive do: (:let_go -> :ok)
+          receive do: (:let_go -> conn)
         end)
       end)
 
@@ -20,49 +25,68 @@ defmodule EhosWeb.PartsReadersTest do
     holder
   end
 
-  defp hold_all, do: for(_n <- 1..PartsReaders.max(), do: hold())
+  defp read(conn), do: PartsReaders.read(conn, fn -> Plug.Conn.send_resp(conn, 200, "read") end)
 
-  test "runs as many at once as there are places, and answers busy past them" do
-    holders = hold_all()
-
-    assert PartsReaders.run(fn -> :ran end) == {:error, :busy}
-
-    send(hd(holders), :let_go)
-    assert PartsReaders.run(fn -> :ran end) == :ran
-
-    Enum.each(holders, &send(&1, :let_go))
+  defp identity_scope do
+    identity = %Ehos.DeploymentIdentities.DeploymentIdentity{id: Ecto.UUID.generate()}
+    %Scope{deployment_identity: identity}
   end
 
-  test "gives a place back when its holder ends without returning" do
-    [holder | holders] = hold_all()
+  test "a person reads one at a time, and another person meanwhile" do
+    grace = Scope.for_person(person_fixture())
+    holder = hold(conn_of(grace))
+
+    conn = read(conn_of(grace))
+    assert %{"error" => "too_many_calls"} = json_response(conn, 429)
+    assert get_resp_header(conn, "retry-after") == ["1"]
+
+    assert read(conn_of(Scope.for_person(person_fixture()))).status == 200
+
+    send(holder, :let_go)
+    Process.sleep(10)
+    assert read(conn_of(grace)).status == 200
+  end
+
+  test "a pipeline's credential reads one at a time, and its identity four" do
+    scope = identity_scope()
+    _holders = for n <- 1..4, do: hold(conn_of(scope, "jti-#{n}"))
+
+    assert json_response(read(conn_of(scope, "jti-1")), 429)
+    assert json_response(read(conn_of(scope, "jti-5")), 429)
+    assert read(conn_of(identity_scope(), "jti-of-another")).status == 200
+  end
+
+  test "gives a place back when its holder ends without answering" do
+    grace = Scope.for_person(person_fixture())
+    holder = hold(conn_of(grace))
 
     Process.unlink(holder)
     Process.exit(holder, :kill)
-    assert PartsReaders.run(fn -> :ran end) == :ran
+    Process.sleep(10)
 
-    Enum.each(holders, &send(&1, :let_go))
+    assert read(conn_of(grace)).status == 200
   end
 
   test "gives a place back when its function raises" do
-    assert_raise RuntimeError, fn -> PartsReaders.run(fn -> raise "refused" end) end
-    holders = hold_all()
-    assert PartsReaders.run(fn -> :ran end) == {:error, :busy}
-    Enum.each(holders, &send(&1, :let_go))
+    grace = Scope.for_person(person_fixture())
+    assert_raise RuntimeError, fn -> PartsReaders.read(conn_of(grace), fn -> raise "no" end) end
+    assert read(conn_of(grace)).status == 200
   end
 
   for {controller, path} <- [
         {EhosWeb.BuildController, "/api/v1/applications/ledger/builds"},
         {EhosWeb.DeploymentController, "/api/v1/deployments"}
       ] do
-    test "#{inspect(controller)} answers a create 429 while every place is held" do
-      holders = hold_all()
+    test "#{inspect(controller)} answers a create 429 while its caller reads another" do
+      grace = Scope.for_person(person_fixture())
+      _holder = hold(conn_of(grace))
 
-      conn = unquote(controller).call(build_conn(:post, unquote(path)), :create)
+      conn =
+        build_conn(:post, unquote(path))
+        |> assign(:current_scope, grace)
+        |> unquote(controller).call(:create)
 
       assert %{"error" => "too_many_calls"} = json_response(conn, 429)
-      assert get_resp_header(conn, "retry-after") == ["1"]
-
-      Enum.each(holders, &send(&1, :let_go))
     end
   end
 end

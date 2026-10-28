@@ -145,8 +145,8 @@ defmodule EhosWeb.BuildControllerTest do
     end) <> "--#{@boundary}--\r\n"
   end
 
-  defp fill(bucket),
-    do: for(_n <- 1..60, do: Ehos.RateLimit.hit("build.register:#{bucket}", 60_000, 60))
+  defp fill(bucket, most \\ 60),
+    do: for(_n <- 1..most, do: Ehos.RateLimit.hit("build.register:#{bucket}", 60_000, most))
 
   defp register(credential, parts, name \\ "ledger") do
     build_conn()
@@ -223,12 +223,13 @@ defmodule EhosWeb.BuildControllerTest do
       assert Repo.aggregate(Build, :count) == 1
     end
 
+    # Each with a credential of its own: one credential reads one registration at a time (#1033).
     test "two registrations of one run attempt at once keep one build", c do
-      credential = credential(c)
-
       statuses =
-        [parts(), parts()]
-        |> Enum.map(fn parts -> Task.async(fn -> register(credential, parts).status end) end)
+        [credential(c), credential(c)]
+        |> Enum.map(fn credential ->
+          Task.async(fn -> register(credential, parts()).status end)
+        end)
         |> Enum.map(&Task.await(&1, 10_000))
 
       assert Enum.sort(statuses) == [200, 201]
@@ -356,6 +357,12 @@ defmodule EhosWeb.BuildControllerTest do
 
       assert c |> credential(pull_request) |> register(parts()) |> json_response(429)
       assert c |> credential() |> register(parts()) |> json_response(201)
+    end
+
+    test "past 240 a minute of the application, on any ref, is refused", c do
+      fill("#{c.application.id}", 240)
+
+      assert c |> credential() |> register(parts()) |> json_response(429)
     end
 
     test "of a person are counted as theirs, apart from any pipeline's", c do
