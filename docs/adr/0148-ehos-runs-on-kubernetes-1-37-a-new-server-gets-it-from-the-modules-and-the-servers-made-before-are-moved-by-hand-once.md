@@ -93,8 +93,10 @@ servers to move.
   beside Traefik (`disable: [traefik, gateway-api-crd]`), keeping what
   [D-117](0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md)
   holds: no `helm-` service account bound to `cluster-admin`. Kubernetes 1.37's storage version
-  migration, on by default, runs as `storage-version-migrator-controller`, one of Kubernetes' own
-  controllers, which D-117 counts as the platform.
+  migration, on by default, runs as `storage-version-migrator-controller`, a controller of
+  `kube-controller-manager`'s own with `list` and `patch` on every resource, Secrets among them, no
+  broader than the garbage collector. This record adds it to the controllers D-117 counts as the
+  platform; only a cluster administrator could run anything else as that account.
 
   What the pin verifies is what D-77 verifies at first boot:
   - `install.sh` is checked against a SHA-256 taken at the commit the tag names, so a tag moved
@@ -119,14 +121,15 @@ servers to move.
      - It does not hold the volumes under `/var/lib/rancher/k3s/storage`, the databases, or
        `/etc/rancher/k3s`. The move does not touch those.
   3. Add `gateway-api-crd` to what k3s disables, in a drop-in
-     `/etc/rancher/k3s/config.yaml.d/ehos-gateway-api.yaml` (`disable+: [gateway-api-crd]`), so
-     1.37 does not install it.
+     `/etc/rancher/k3s/config.yaml.d/ehos-gateway-api.yaml` (`disable+: [gateway-api-crd]`), written
+     with `umask 077` as `ehosctl` writes D-117's, so 1.37 does not install it.
   4. Fetch `install.sh` at the new tag, check its SHA-256 and run it with `INSTALL_K3S_VERSION`. It
      starts k3s at the new version. The flags stay in `/etc/rancher/k3s/config.yaml` and its drop-ins,
      which the installer leaves as they are.
   5. Check that:
      - the node is Ready at `v1.37.1+k3s1`;
-     - no HelmChart is left in `kube-system`;
+     - no HelmChart is left in `kube-system`, on a server already switched off k3s's Traefik
+       (D-117, #823), as both servers are;
      - `k3s secrets-encrypt status` reports encryption enabled, and an existing Secret reads back;
      - a pod is admitted in an ephemeral environment made for the check, which is then removed.
   6. **If a check fails**, go back:
