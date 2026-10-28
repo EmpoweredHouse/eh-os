@@ -23,12 +23,12 @@
 #   Prints each refusal, the reasons the first was recorded with, the candidate's and production's
 #   deployments, the quota production was given, and the audit record's decisions on production's
 #   quota since the action began. The names are new each run: a removed environment's database
-#   binding, and so its schema's name, stays until the operator has taken its data down. What an
-#   interrupted run left over 25 minutes ago is removed first, since an application may have only
-#   three ephemeral environments (D-98), and production's quota is narrowed again, so each run
-#   shows the refusal.
-# - `"remove"`, with `run`: removes `ledger-compute-<run>`, as its application's deployer would.
-#   Prints whether it was.
+#   binding, and so its schema's name, stays until the operator has taken its data down. Ledger's
+#   environments of these names that an interrupted run left over an hour ago are removed first,
+#   since an application may have only three ephemeral environments (D-98), and production's quota
+#   is narrowed again, so each run shows the refusal.
+# - `"remove"`, with `run`: removes `ledger-small-<run>` and `ledger-compute-<run>` where they are,
+#   as their application's deployer would. Prints whether they were.
 
 import Ecto.Query, only: [from: 2]
 
@@ -127,18 +127,21 @@ end
     result =
       case given.action do
         "run" ->
-          # Older than a test may last (the test's module timeout), so no running one loses its own.
-          started_before = DateTime.add(DateTime.utc_now(), -25, :minute)
+          {:ok, version, _known} = Applications.submit_manifest(admin, given.manifest)
+          application = Repo.get!(Applications.Application, version.application_id)
+
+          # Older than a run may last, its waits and the tests after it together, so no running
+          # one loses its own; ledger's alone, named as a run names them.
+          started_before = DateTime.add(DateTime.utc_now(), -60, :minute)
 
           for %{type: :ephemeral, name: name} = leftover <- Environments.list_environments(),
-              String.starts_with?(name, ["ledger-small-", "ledger-compute-"]),
+              leftover.application_id == application.id,
+              name =~ ~r/\Aledger-(small|compute)-[0-9]+\z/,
               DateTime.before?(leftover.inserted_at, started_before) do
             Environments.remove(admin, leftover, leftover.name)
           end
 
           trial = classified_trial.(admin)
-          {:ok, version, _known} = Applications.submit_manifest(admin, given.manifest)
-          application = Repo.get!(Applications.Application, version.application_id)
 
           # The chart's ephemeral quota holds no 1Gi workload beside the grants Job.
           template_named.(admin, "candidates", trial)
@@ -166,7 +169,11 @@ end
                 active.(made)
 
               {:error, reason} ->
-                why = List.last(recorded.("deployment.deploy", since)).details
+                why =
+                  for %{outcome: :refused, details: %{"environment" => ^large} = details} <-
+                        recorded.("deployment.deploy", since),
+                      do: details
+
                 raise "the candidate was refused: #{inspect(reason)}, #{inspect(why)}"
             end
 
@@ -201,10 +208,14 @@ end
           }
 
         "remove" ->
-          case removed.(admin, large) do
-            {:ok, _removed} -> %{removed: true}
-            other -> %{removed: false, why: inspect(other)}
-          end
+          # Both: a run that failed before removing the first leaves it too.
+          left =
+            for name <- [small, large],
+                result = removed.(admin, name),
+                not match?({:ok, _removed}, result) and result != :none,
+                do: "#{name}: #{inspect(result)}"
+
+          if left == [], do: %{removed: true}, else: %{removed: false, why: Enum.join(left, "; ")}
       end
 
     Jason.encode!(result)

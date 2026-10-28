@@ -34,7 +34,7 @@ defmodule Ehos.Cluster.ComputeTest do
     on_exit(fn ->
       with %{"removed" => false, "why" => why} <-
              governance_eval!(@script, @marker, action: "remove", run: run) do
-        IO.warn("ledger-compute-#{run} was not removed: #{why}")
+        IO.warn("an environment of run #{run} was not removed: #{why}")
       end
     end)
 
@@ -106,17 +106,37 @@ defmodule Ehos.Cluster.ComputeTest do
     assert hard["requests.memory"] == "3Gi"
   end
 
-  # D-143: `memory` is the serving container's request and limit, and no CPU limit is set; the
-  # pods that serve run it.
+  # D-143: `memory` is the serving container's request and limit, and no CPU limit is set, in the
+  # workload's spec and in each pod that serves once its rollout is done.
   defp assert_runs_with_memory(namespace) do
     workload =
       Jason.decode!(kubectl!(["-n", namespace, "get", "deployment", "ledger", "-o", "json"]))
 
-    [app] = for c <- workload["spec"]["template"]["spec"]["containers"], c["name"] == "app", do: c
-    assert app["resources"]["requests"]["memory"] == @memory
-    assert app["resources"]["limits"]["memory"] == @memory
-    refute Map.has_key?(app["resources"]["limits"], "cpu")
-
     _ready = kubectl!(["-n", namespace, "rollout", "status", "deployment/ledger", "--timeout=6m"])
+
+    pods =
+      kubectl!([
+        "-n",
+        namespace,
+        "get",
+        "pods",
+        "-l",
+        "ehos.empowered.house/application=ledger,!job-name",
+        "--field-selector=status.phase=Running",
+        "-o",
+        "json"
+      ])
+      |> Jason.decode!()
+      |> Map.fetch!("items")
+      |> Enum.reject(&is_map_key(&1["metadata"], "deletionTimestamp"))
+
+    assert [_one | _more] = pods
+
+    for spec <- [workload["spec"]["template"]["spec"] | Enum.map(pods, & &1["spec"])] do
+      [app] = for c <- spec["containers"], c["name"] == "app", do: c
+      assert app["resources"]["requests"]["memory"] == @memory
+      assert app["resources"]["limits"]["memory"] == @memory
+      refute Map.has_key?(app["resources"]["limits"], "cpu")
+    end
   end
 end

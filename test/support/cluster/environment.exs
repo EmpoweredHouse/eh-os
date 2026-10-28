@@ -12,8 +12,8 @@
 # telemetry_test.exs), and ledger's candidate environment, leaving room for isolation's or
 # promotion_test.exs's, which never run at once, and for browser_sign_in.exs's, which it removes
 # once its candidate is promoted, and compute_test.exs's, one at a time, which it removes when its
-# run ends. deployment_status_test.exs and landscape_test.exs make their own
-# each run and remove it when done (D-133).
+# run ends. deployment_status_test.exs and landscape_test.exs make their own each run and remove it
+# when done (D-133).
 #
 # - `kept.(environment)` is `environment`, one of no application kept from run to run, extended
 #   to the installation's default life from now: the release command gives it an expiry (D-133),
