@@ -21,8 +21,10 @@ GitHub (`docs/releases.md`).
 
 - A new server runs Kubernetes 1.37 (k3s `v1.37.1+k3s1`), on which a policy of EHOS's admission
   made again no longer refuses every new environment's pods until the API server restarts, as on
-  1.36 (D-148, #923). A server made before keeps its k3s: D-148 says how to move it by hand. A local
-  cluster on an older k3s is refused by `mix ehos.cluster deploy` until it is made again.
+  1.36 (D-148, #923). A server made before keeps its k3s: D-148 says how to move it by hand.
+- **Breaking:** `mix ehos.cluster up` and `deploy` refuse a local cluster that runs an older k3s than
+  `deploy/k3d/ehos.yaml` pins, since k3d cannot move a cluster that exists to another image: run
+  `mix ehos.cluster down`, then `up` (D-148).
 - The 60 build registrations a minute are counted per application and ref, and a person's per
   application and person, with at most 240 of the application, so one pull request's workflow can no longer use up `main`'s and stop its
   builds being registered for a minute (D-146, amended; #1033).

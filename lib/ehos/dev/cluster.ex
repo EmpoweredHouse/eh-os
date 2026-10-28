@@ -814,29 +814,40 @@ defmodule Ehos.Dev.Cluster do
     args = ["get", "nodes", "--output", "jsonpath={.items[*].status.nodeInfo.kubeletVersion}"]
 
     case runner.run("kubectl", ["--context", context(cluster) | args]) do
-      {output, 0} ->
-        case Enum.find(String.split(output), &older?(&1, cluster.k3s)) do
-          nil ->
-            :ok
-
-          running ->
-            {:error,
-             "The cluster #{cluster.name} runs k3s #{running}, older than the #{cluster.k3s} " <>
-               "deploy/k3d/ehos.yaml pins, on which a policy made again refuses every new " <>
-               "environment's pods (D-148, #923). Run `mix ehos.cluster down`, then " <>
-               "`mix ehos.cluster up`"}
-        end
-
-      {output, _status} ->
-        {:error, "kubectl could not list the cluster's nodes:\n" <> output}
+      {output, 0} -> node_k3s(cluster, String.split(output))
+      {output, _status} -> {:error, "kubectl could not list the cluster's nodes:\n" <> output}
     end
   end
 
-  defp older?(running, pinned) do
-    with {:ok, running} <- kubernetes_version(running),
-         {:ok, pinned} <- kubernetes_version(pinned),
-         do: Version.compare(running, pinned) == :lt,
-         else: (_unparsed -> false)
+  # Each node's release must be read, and none older than the pin; an answer that names no release,
+  # or one that cannot be read, is refused rather than taken for a cluster that passes.
+  defp node_k3s(cluster, []),
+    do: {:error, "No node of the cluster #{cluster.name} said which k3s it runs"}
+
+  defp node_k3s(cluster, running) do
+    {:ok, pinned} = kubernetes_version(cluster.k3s)
+
+    case Enum.find(running, &(kubernetes_version(&1) == :error)) do
+      nil ->
+        case Enum.find(
+               running,
+               &(Version.compare(elem(kubernetes_version(&1), 1), pinned) == :lt)
+             ) do
+          nil -> :ok
+          older -> {:error, older_k3s(cluster, older)}
+        end
+
+      unread ->
+        {:error,
+         "A node of the cluster #{cluster.name} runs k3s #{inspect(unread)}, which is not a release"}
+    end
+  end
+
+  defp older_k3s(cluster, running) do
+    "The cluster #{cluster.name} runs k3s #{running}, older than the #{cluster.k3s} " <>
+      "deploy/k3d/ehos.yaml pins, on which a policy made again refuses every new " <>
+      "environment's pods (D-148, #923). Run `mix ehos.cluster down`, then " <>
+      "`mix ehos.cluster up`"
   end
 
   # `v1.37.1+k3s1` is Kubernetes 1.37.1; k3s's own revision after the `+` is not compared.

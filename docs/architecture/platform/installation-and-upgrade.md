@@ -20,8 +20,8 @@ nothing runs on the server but the cluster, EHOS and the applications EHOS deplo
 1. **The server.** OpenTofu describes it, one module for each cloud, and cloud-init installs k3s on
    it with its secrets encrypted
    ([D-77](../../adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md)).
-   That k3s is Kubernetes 1.37, which a server made before is moved to by hand once; nothing moves
-   a server's k3s in place yet
+   That k3s is Kubernetes 1.37. A server made before is moved to it by hand once, on that same
+   server
    ([D-148](../../adr/0148-ehos-runs-on-kubernetes-1-37-a-new-server-gets-it-from-the-modules-and-the-servers-made-before-are-moved-by-hand-once.md)).
    Its size is given in the provider's own terms, kept with the installation, and changed in place;
    a change that would replace the server is refused unless asked for

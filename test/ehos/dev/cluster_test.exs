@@ -559,6 +559,18 @@ defmodule Ehos.Dev.ClusterTest do
       refute Enum.any?(calls.(), &match?({"kubectl", [_, _, "apply" | _]}, &1))
     end
 
+    test "is refused when no node says which k3s it runs, or one says what is not a release", %{
+      tmp_dir: dir
+    } do
+      for {running, said} <- [{"", "No node"}, {"v1.37.1+k3s1 latest", ~s("latest")}] do
+        calls = record_calls(exists: true, k3s_running: running)
+
+        assert {:error, message} = deploy(ca_file: Path.join(dir, "ca.crt"))
+        assert message =~ said
+        refute Enum.any?(calls.(), &match?({"docker", _}, &1))
+      end
+    end
+
     test "goes on where it runs the pinned release, another revision of it, or a newer one", %{
       tmp_dir: dir
     } do
@@ -798,6 +810,7 @@ defmodule Ehos.Dev.ClusterTest do
       stub(CommandRunnerMock, :run, fn
         "k3d", ["cluster", "get", _name, "--output", "json"] -> {k3d_description([443]), 0}
         "k3d", _args -> {"", 0}
+        "kubectl", [_, _, "get", "nodes" | _] -> {"v1.37.1+k3s1", 0}
         "kubectl", _args -> {"", 0}
         _program, _args -> {:error, :not_found}
       end)
