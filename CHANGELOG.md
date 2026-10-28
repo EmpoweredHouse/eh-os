@@ -52,12 +52,15 @@ GitHub (`docs/releases.md`).
 - **Breaking:** `mix ehos.cluster up` and `deploy` refuse a local cluster that runs an older k3s than
   `deploy/k3d/ehos.yaml` pins, since k3d cannot move a cluster that exists to another image: run
   `mix ehos.cluster down`, then `up` (D-148).
+- **Breaking:** the chart refuses a `dataResources.postgres` instance before PostgreSQL 16, one
+  whose connections do not fit within its `max_connections`, and `parameters` setting
+  `reserved_connections`, `authentication_timeout` or `max_prepared_transactions`, which EHOS now
+  keeps; the operator writes no database role on an instance before 16 (D-149, #1073).
 - Each data instance keeps connections for its applications, 40 unless its `dataResources.postgres`
   entry names `reservedConnections`, beside a share for people's database sessions,
   `sessionConnections`, 10 unless named; it times out a sign-in after 5 seconds, logs each sign-in
-  with its role, and prepares no transaction. The upgrade restarts each instance once. The chart
-  refuses an instance whose connections do not fit within its `max_connections`, one before
-  PostgreSQL 16, and `parameters` setting what EHOS keeps (D-149, #1073).
+  with its role, and prepares no transaction. The upgrade restarts each instance once (D-149,
+  #1073).
 - Each instance has the role `ehos_sessions`, through which EHOS will make and drop people's
   database sessions' roles; an application's runtime role, no longer every role, may call the
   routines its migrations make (D-116, #1073).
