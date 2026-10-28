@@ -30,8 +30,14 @@ defmodule Ehos.Cluster.EnvironmentIsolatedAgainTest do
         Path.join(System.tmp_dir!(), "ehos-isolated-again-#{System.unique_integer([:positive])}")
 
       File.mkdir_p!(tmp)
-      Enum.each([policy, binding], &apply_as_helm!(&1, tmp))
+      # Each is tried, the binding even if the policy fails, and a failure is said after both.
+      failed =
+        for object <- [policy, binding], elem(apply_as_helm(object, tmp), 1) != 0, do: object
+
       File.rm_rf!(tmp)
+
+      if failed != [],
+        do: flunk("#{@isolated} could not be put back as the chart made it: #{inspect(failed)}")
     end)
 
     kubectl!(["delete", "validatingadmissionpolicybinding", @isolated, "--wait=true"])
@@ -40,7 +46,7 @@ defmodule Ehos.Cluster.EnvironmentIsolatedAgainTest do
     # and a policy made again at once finds it still running. Nothing outside the API server shows
     # when it has stopped; 5 s reproduced #923 on k3s 1.36.4 every time it was tried.
     Process.sleep(5000)
-    Enum.each([policy, binding], &apply_as_helm!(&1, dir))
+    for object <- [policy, binding], do: {_output, 0} = apply_as_helm(object, dir)
 
     # The policy is in force again before anything is asked of it: an environment's namespace with
     # no deny-by-default is refused its pod. Until the admission plugin loads the policy, that pod
@@ -64,12 +70,19 @@ defmodule Ehos.Cluster.EnvironmentIsolatedAgainTest do
       match?({_output, 0}, kubectl(["-n", managed, "get", "networkpolicy", "ehos-default-deny"]))
     end)
 
-    # On 1.36 the policy never reads the new environment's parameter, however long it is given.
-    assert create_as(replicaset_controller(), managed, pod, dir) == :allowed
+    # The admission plugin sees the new deny-by-default a moment after it is written. On 1.36 the
+    # policy never reads it, however long it is given.
+    await(
+      "a pod in #{managed} was still refused after #{@isolated} was made again",
+      30,
+      fn ->
+        create_as(replicaset_controller(), managed, pod, dir) == :allowed
+      end
+    )
   end
 
-  defp apply_as_helm!(object, dir) do
-    kubectl!([
+  defp apply_as_helm(object, dir) do
+    kubectl([
       "apply",
       "--server-side",
       "--field-manager=helm",

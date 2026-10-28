@@ -89,14 +89,14 @@ defmodule Ehos.Dev.Cluster do
   # image named some other way is refused, rather than leaving the cluster's k3s unchecked (D-148).
   defp k3s_release(nil), do: nil
 
-  defp k3s_release("rancher/k3s:v" <> _ = image) do
-    "rancher/k3s:" <> tag = image
-    String.replace(tag, "-k3s", "+k3s")
-  end
-
   defp k3s_release(image) do
-    raise ArgumentError,
-          "deploy/k3d/ehos.yaml: image is #{inspect(image)}, not rancher/k3s:v<version>-k3s<n>"
+    with "rancher/k3s:" <> tag <- image,
+         release = String.replace(tag, "-k3s", "+k3s"),
+         {:ok, _version} <- kubernetes_version(release) do
+      release
+    else
+      _other -> invalid!("image", "rancher/k3s:v<major>.<minor>.<patch>-k3s<n>")
+    end
   end
 
   # A mistake in the file is reported with the field it is in, not as a MatchError. D-45: the

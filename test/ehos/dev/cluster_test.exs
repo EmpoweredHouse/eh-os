@@ -66,10 +66,16 @@ defmodule Ehos.Dev.ClusterTest do
     """
 
     test "refuses a k3s image it cannot read the release from" do
-      config = @valid <> "image: docker.io/rancher/k3s:latest\n"
+      for image <- [
+            "docker.io/rancher/k3s:latest",
+            "rancher/k3s:v1.37-k3s1",
+            "rancher/k3s:vlatest"
+          ] do
+        config = @valid <> "image: #{image}\n"
 
-      error = assert_raise ArgumentError, fn -> Cluster.parse_config(config) end
-      assert error.message =~ "not rancher/k3s:v<version>-k3s<n>"
+        error = assert_raise ArgumentError, fn -> Cluster.parse_config(config) end
+        assert error.message =~ "`image` must be rancher/k3s:v<major>.<minor>.<patch>-k3s<n>"
+      end
     end
 
     test "accepts a port written as a number" do
@@ -550,6 +556,7 @@ defmodule Ehos.Dev.ClusterTest do
       assert {:error, message} = up(ca_file: Path.join(dir, "ca.crt"))
       assert message =~ "older than the v1.37.1+k3s1"
       refute Enum.any?(calls.(), &match?({"helm", _}, &1))
+      refute Enum.any?(calls.(), &match?({"kubectl", [_, _, "apply" | _]}, &1))
     end
 
     test "goes on where it runs the pinned release, another revision of it, or a newer one", %{
