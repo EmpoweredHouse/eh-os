@@ -144,10 +144,9 @@ defmodule Ehos.MixProject do
       # element a host selects (#1079), the boxes that say they lead somewhere
       # (EmpoweredHouse/eh-os-contract#488), the zoom in the picture's corner
       # (EmpoweredHouse/eh-os-contract#489), and the explorer's one path and the panel's folded
-      # technical details (EmpoweredHouse/eh-os-contract#490); moved to the next release once
-      # there is one. It
-      # carries the schema of the format it draws, which Ehos.Landscape.Document reads from it
-      # (#701).
+      # technical details (EmpoweredHouse/eh-os-contract#490); moved to the next release once there
+      # is one. It carries the schema of the format it draws, which Ehos.Landscape.Document reads
+      # from it (#701).
       {:eh_os_contract_graph, "~> 0.8.0",
        github: "EmpoweredHouse/eh-os-contract",
        sparse: "packages/eh_os_contract_graph",
