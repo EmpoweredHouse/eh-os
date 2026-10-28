@@ -285,6 +285,15 @@ defmodule EhosWeb.LandscapeLiveTest do
     box = ~s(#landscape-canvas [data-kind="application"][data-ehg-group="1/application:nodocs"])
     assert has_element?(view, box)
     assert has_element?(view, "#landscape-drawn #landscape-application-nodocs")
+
+    # eh-os-contract#488: both boxes lead to a page here, and say so before they are selected.
+    assert has_element?(view, "#{box}.leads .ehg-group-mark")
+
+    assert has_element?(
+             view,
+             ~s(#landscape-canvas [data-ehg-group$="domain:Lending.Domain"].leads)
+           )
+
     refute has_element?(view, "#landscape-no-documents")
 
     view |> element("#{box} button.ehg-group-title") |> render_click()
