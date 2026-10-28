@@ -540,8 +540,9 @@ defmodule Ehos.Landscape do
   there, so not from one being rolled out or one that failed; one with none is named beside the
   picture. Every domain whose document was read has a box, whether or not it publishes or
   subscribes to anything (#900), and an application whose `active` deployment carried no document
-  read here has one too, drawn as one nothing describes (#1078); such applications are also named
-  in `no_documents`, and the versions of the format each did not read in `unread_versions`. The
+  read here has one too, drawn as one nothing describes (#1078). Such an application is also named
+  in `no_documents`, or, where it sent only documents of a version EHOS did not read, in
+  `unread_versions` with that version, as is one drawn from documents of another version. The
   applications with an `active` deployment there that `scope`
   may not see are counted, and not named (D-137): those D-98 lets the environment hold, so in an
   ephemeral environment only its own application. Nothing is recorded.
