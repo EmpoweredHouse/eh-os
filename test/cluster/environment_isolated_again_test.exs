@@ -22,27 +22,35 @@ defmodule Ehos.Cluster.EnvironmentIsolatedAgainTest do
     binding = chart_object!("validatingadmissionpolicybinding", @isolated)
 
     # The chart's objects are put back whatever the test does, so the suite after it runs with the
-    # isolation D-136 holds.
+    # isolation D-136 holds, as Helm applies them: server-side, as its field manager, so the next
+    # `helm upgrade` still owns every field. On 1.36 that cannot mend the API server's cache, which
+    # only a restart does, but `mix ehos.cluster deploy` refuses a cluster on 1.36 (D-148).
     on_exit(fn ->
       tmp =
         Path.join(System.tmp_dir!(), "ehos-isolated-again-#{System.unique_integer([:positive])}")
 
       File.mkdir_p!(tmp)
-
-      for object <- [policy, binding] do
-        kubectl(["apply", "-f", write!(object, tmp)])
-      end
-
+      Enum.each([policy, binding], &apply_as_helm!(&1, tmp))
       File.rm_rf!(tmp)
     end)
 
     kubectl!(["delete", "validatingadmissionpolicybinding", @isolated, "--wait=true"])
     kubectl!(["delete", "validatingadmissionpolicy", @isolated, "--wait=true"])
-    # The API server stops the parameters' cache a moment after the last policy reading them goes;
-    # made again at once, the policy finds it still running.
+    # The API server stops the parameters' cache a moment after the last policy reading them goes,
+    # and a policy made again at once finds it still running. Nothing outside the API server shows
+    # when it has stopped; 5 s reproduced #923 on k3s 1.36.4 every time it was tried.
     Process.sleep(5000)
-    kubectl!(["create", "-f", write!(policy, dir)])
-    kubectl!(["create", "-f", write!(binding, dir)])
+    Enum.each([policy, binding], &apply_as_helm!(&1, dir))
+
+    # The policy is in force again before anything is asked of it: an environment's namespace with
+    # no deny-by-default is refused its pod. Until the admission plugin loads the policy, that pod
+    # would be admitted, and so would the one the test is about, proving nothing.
+    pod = pod()
+    bare = bare_environment_namespace!(dir)
+
+    await("#{@isolated} did not refuse a pod in #{bare} after it was made again", 30, fn ->
+      create_as(replicaset_controller(), bare, pod, dir) == {:denied, @isolated}
+    end)
 
     name = "cluster-test-isolated-#{System.unique_integer([:positive])}"
     managed = "ehos-env-" <> name
@@ -56,25 +64,45 @@ defmodule Ehos.Cluster.EnvironmentIsolatedAgainTest do
       match?({_output, 0}, kubectl(["-n", managed, "get", "networkpolicy", "ehos-default-deny"]))
     end)
 
-    # The admission plugin takes a moment to load a policy made again; on 1.36 it never reads the
-    # parameter, however long it is given.
-    pod = pod()
+    # On 1.36 the policy never reads the new environment's parameter, however long it is given.
+    assert create_as(replicaset_controller(), managed, pod, dir) == :allowed
+  end
 
-    answer =
-      Enum.reduce_while(1..30, nil, fn _attempt, _last ->
-        case create_as(replicaset_controller(), managed, pod, dir) do
-          :allowed ->
-            {:halt, :allowed}
+  defp apply_as_helm!(object, dir) do
+    kubectl!([
+      "apply",
+      "--server-side",
+      "--field-manager=helm",
+      "--force-conflicts",
+      "-f",
+      write!(object, dir)
+    ])
+  end
 
-          other ->
-            Process.sleep(1000)
-            {:cont, other}
-        end
-      end)
+  # A namespace labelled as an environment's, which only the operator may make, with no network
+  # rules of its own.
+  defp bare_environment_namespace!(dir) do
+    environment = "cluster-test-isolated-bare-#{System.unique_integer([:positive])}"
+    name = "ehos-env-" <> environment
 
-    assert answer == :allowed,
-           "a pod in #{managed} was refused 30 s after #{@isolated} was made again: " <>
-             inspect(answer)
+    manifest = %{
+      "apiVersion" => "v1",
+      "kind" => "Namespace",
+      "metadata" => %{
+        "name" => name,
+        "labels" => %{
+          "app.kubernetes.io/managed-by" => "ehos-operator",
+          "ehos.empowered.house/environment" => environment,
+          "pod-security.kubernetes.io/enforce" => "restricted",
+          "pod-security.kubernetes.io/audit" => "restricted",
+          "pod-security.kubernetes.io/warn" => "restricted"
+        }
+      }
+    }
+
+    kubectl!(["--as", service_account("operator"), "create", "-f", write!(manifest, dir)])
+    on_exit(fn -> kubectl(["delete", "namespace", name, "--wait=false"]) end)
+    name
   end
 
   # The object as the chart wrote it, without what the API server adds, so it can be created again.

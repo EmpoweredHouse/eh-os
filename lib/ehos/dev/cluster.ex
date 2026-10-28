@@ -85,9 +85,19 @@ defmodule Ehos.Dev.Cluster do
     }
   end
 
-  # `rancher/k3s:v1.37.1-k3s1` is k3s release `v1.37.1+k3s1`: an image tag cannot hold a `+`.
-  defp k3s_release("rancher/k3s:" <> tag), do: String.replace(tag, "-k3s", "+k3s")
-  defp k3s_release(_image), do: nil
+  # `rancher/k3s:v1.37.1-k3s1` is k3s release `v1.37.1+k3s1`: an image tag cannot hold a `+`. An
+  # image named some other way is refused, rather than leaving the cluster's k3s unchecked (D-148).
+  defp k3s_release(nil), do: nil
+
+  defp k3s_release("rancher/k3s:v" <> _ = image) do
+    "rancher/k3s:" <> tag = image
+    String.replace(tag, "-k3s", "+k3s")
+  end
+
+  defp k3s_release(image) do
+    raise ArgumentError,
+          "deploy/k3d/ehos.yaml: image is #{inspect(image)}, not rancher/k3s:v<version>-k3s<n>"
+  end
 
   # A mistake in the file is reported with the field it is in, not as a MatchError. D-45: the
   # host's port is 443 because pods reach Traefik on 443, and the issuer's URL must be the same
@@ -216,6 +226,7 @@ defmodule Ehos.Dev.Cluster do
          :ok <- create(cluster, runner, progress, port_free?),
          :ok <- new_for_release(release, target),
          :ok <- own_traefik(cluster, target),
+         :ok <- current_k3s(cluster, runner),
          :ok <- Install.prerequisites(target),
          :ok <- Install.certificate_authority(target),
          :ok <- Install.name_in_cluster(target),
@@ -406,8 +417,8 @@ defmodule Ehos.Dev.Cluster do
   end
 
   @doc """
-  `:ok` when the cluster exists, serves `https://ehos.localhost` (D-45) and runs no k3s Traefik
-  (D-117), or what to do instead; what kubectl answers when it cannot ask the cluster.
+  `:ok` when the cluster exists, serves `https://ehos.localhost` (D-45), runs no k3s Traefik
+  (D-117) and no older k3s than `deploy/k3d/ehos.yaml` pins (D-148), or what to do instead; what kubectl answers when it cannot ask the cluster.
   Same options as `up/1`.
   """
   @spec require_cluster(keyword()) :: :ok | {:error, String.t()}

@@ -65,6 +65,13 @@ defmodule Ehos.Dev.ClusterTest do
     registries: {create: {name: reg, hostPort: "5111"}}
     """
 
+    test "refuses a k3s image it cannot read the release from" do
+      config = @valid <> "image: docker.io/rancher/k3s:latest\n"
+
+      error = assert_raise ArgumentError, fn -> Cluster.parse_config(config) end
+      assert error.message =~ "not rancher/k3s:v<version>-k3s<n>"
+    end
+
     test "accepts a port written as a number" do
       config = String.replace(@valid, ~s("5111"), "5111")
 
@@ -113,9 +120,11 @@ defmodule Ehos.Dev.ClusterTest do
                {"k3d", ["cluster", "get", "ehos"]},
                {"k3d", ["cluster", "create", "--config", "deploy/k3d/ehos.yaml"]},
                # D-117: refused where k3s's bundled Traefik is installed, said for the local
-               # cluster, then by the prerequisites themselves.
+               # cluster, then by the prerequisites themselves; D-148: and where it runs an older
+               # k3s than deploy/k3d/ehos.yaml pins, before anything is installed.
                {"kubectl",
                 ["--context", "k3d-ehos", "get", "crd", "helmcharts.helm.cattle.io" | _]},
+               {"kubectl", ["--context", "k3d-ehos", "get", "nodes" | _]},
                {"kubectl",
                 ["--context", "k3d-ehos", "get", "crd", "helmcharts.helm.cattle.io" | _]},
                # D-117, #828: an ExternalName Service only where EHOS makes one, before Traefik.
@@ -532,6 +541,14 @@ defmodule Ehos.Dev.ClusterTest do
       assert message =~ "runs k3s v1.36.4+k3s1, older than the v1.37.1+k3s1"
       assert message =~ "`mix ehos.cluster down`, then `mix ehos.cluster up`"
       refute Enum.any?(calls.(), &match?({"docker", _}, &1))
+      refute Enum.any?(calls.(), &match?({"helm", _}, &1))
+    end
+
+    test "is refused by up/1 before anything is installed", %{tmp_dir: dir} do
+      calls = record_calls(exists: true, k3s_running: "v1.36.4+k3s1")
+
+      assert {:error, message} = up(ca_file: Path.join(dir, "ca.crt"))
+      assert message =~ "older than the v1.37.1+k3s1"
       refute Enum.any?(calls.(), &match?({"helm", _}, &1))
     end
 

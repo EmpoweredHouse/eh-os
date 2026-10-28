@@ -81,7 +81,9 @@ servers to move.
 - **The version.** k3s release `v1.37.1+k3s1`, in every place 1.36.4 is pinned now:
   - k3d's image `rancher/k3s:v1.37.1-k3s1`;
   - each module's `k3s_version` and `install.sh`'s SHA-256 at that tag;
-  - `kubectl` 1.37.1 in eh-os and in `ehos_platform`;
+  - `kubectl` 1.37.1 in `ehos_platform`, and in eh-os's `.tool-versions`, which a test holds to it
+    and which follows it ([ehos-tools#528](https://github.com/EmpoweredHouse/ehos-tools/issues/528));
+    until then a 1.36 client works with a 1.37 API server, one minor version apart;
   - the chart's validation;
   - the documents and tests that name the version, in eh-os (`docs/DEVELOPMENT.md` among them) and
     in ehos-tools.
