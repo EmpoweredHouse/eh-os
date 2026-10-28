@@ -80,11 +80,15 @@ pipeline writes and sends every document with `ehos_app` 0.19.0 and `ehosctl` 0.
 - **What it leaves out, said beside it.** A domain with nothing published or subscribed has a box
   all the same, empty and saying how many contracts it has, so an application that sent its
   domain's document is drawn and its domain can be opened from it
-  ([#900](https://github.com/EmpoweredHouse/eh-os/issues/900)). An application with no `active`
-  deployment there has no box. Beside the picture, the console names the applications the reader
-  may see that have no `active` deployment there, those whose `active` deployment sent no
-  documents, and those whose `active` deployment carries documents of a version EHOS did not read
-  when they were submitted, with the version, so none is mistaken for another. It also says how
+  ([#900](https://github.com/EmpoweredHouse/eh-os/issues/900)). An application whose `active`
+  deployment sent no domain document EHOS reads has a box of its own, dashed and empty, "no graph
+  described", that leads to its page: nothing says what it publishes or subscribes to, which is not
+  to say it has no contracts ([#1078](https://github.com/EmpoweredHouse/eh-os/issues/1078)). An
+  application with no `active` deployment there has no box. Beside the picture, the console names
+  the applications the reader may see that have no `active` deployment there, and those whose
+  `active` deployment carries documents of a version EHOS did not read when they were submitted,
+  with the version, so none is mistaken for another; the API also names those whose deployment
+  sent no documents, as `beside.no_documents`. It also says how
   many applications with an `active` deployment there the reader may not see, naming none, so a
   picture of a part is not taken for the whole, and points to the reader's roles; the API answers
   it as `beside.hidden_applications`, and `ehosctl landscape` shows it.

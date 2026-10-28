@@ -113,14 +113,16 @@ defmodule EhosWeb.LandscapeLiveTest do
     assert has_element?(view, "#landscape-hidden #landscape-hidden-roles[href='/me']")
   end
 
-  test "says how many it leaves out where it draws nothing for its reader", c do
+  test "says how many it leaves out beside the one box nothing describes it draws for its reader",
+       c do
     elsewhere = deploy(c, "nodocs", [], :active)
     reader = person_fixture()
     bind_role(reader, "ehos.application_administrator", {:application, elsewhere.application_id})
 
     {:ok, view, _html} = open(c.conn, reader, c.target)
 
-    assert has_element?(view, "#landscape-empty")
+    # #1078: its deployment sent no graph documents, so its box is the one nothing describes.
+    assert has_element?(view, ~s(#landscape-canvas [data-ehg-group="0/application:nodocs"]))
     hidden = view |> element("#landscape-hidden") |> render()
     assert hidden =~ "2 applications running here"
     assert hidden =~ "would show them;"
@@ -161,6 +163,40 @@ defmodule EhosWeb.LandscapeLiveTest do
     assert has_element?(view, "#landscape-canvas [data-ehg-group]")
     assert has_element?(view, "#landscape-drawn #landscape-application-lending")
     refute has_element?(view, "#landscape-empty")
+  end
+
+  # #1078: on the picture, as a box nothing describes, which leads to the application's page.
+  test "draws an application whose active deployment sent no graph documents as its box", c do
+    quiet = environment_fixture()
+    default_binding_fixture(quiet, resource_fixture(serves: :non_production))
+    deploy(%{c | target: quiet}, "lending", [graph_fixture("lending")], :active)
+    deploy(%{c | target: quiet}, "nodocs", [], :active)
+
+    {:ok, view, _html} = open(c.conn, c.administrator, quiet)
+
+    box = ~s(#landscape-canvas [data-kind="application"][data-ehg-group="1/application:nodocs"])
+    assert has_element?(view, box)
+    assert has_element?(view, "#landscape-drawn #landscape-application-nodocs")
+    refute has_element?(view, "#landscape-no-documents")
+
+    view |> element("#{box} button.ehg-group-title") |> render_click()
+    assert has_element?(view, ~s(#landscape-canvas a.ehg-open[href="/applications/nodocs"]))
+  end
+
+  # #1078: a version this EHOS does not read is why its box is one nothing describes, and the
+  # sentence beside the picture says so, rather than that it sent documents the picture lacks.
+  test "says why an application that sent only an unread version has a box nothing describes",
+       c do
+    quiet = environment_fixture()
+    default_binding_fixture(quiet, resource_fixture(serves: :non_production))
+    deploy(%{c | target: quiet}, "unread", [ledger_graph_of_version(2)], :active)
+    deploy(%{c | target: quiet}, "ledger", [ledger_graph(), ledger_graph_of_version(2)], :active)
+
+    {:ok, view, _html} = open(c.conn, c.administrator, quiet)
+
+    assert has_element?(view, ~s(#landscape-canvas [data-ehg-group$="/application:unread"]))
+    assert view |> element("#landscape-unread-unread") |> render() =~ "nothing describes"
+    refute view |> element("#landscape-unread-ledger") |> render() =~ "nothing describes"
   end
 
   test "says so when nothing is drawn", c do

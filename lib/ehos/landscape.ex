@@ -538,9 +538,12 @@ defmodule Ehos.Landscape do
   (`Ehos.Deployments.visible_applications/3`); `scope` may be `{:held, scopes}`, the scopes
   `Ehos.Deployments.landscape_environment/2` read, so they are not read again. Each is drawn from its latest `active` deployment
   there, so not from one being rolled out or one that failed; one with none is named beside the
-  picture, as are one whose `active` deployment carried no documents and the versions of the format
-  each did not read. Every domain whose document was read has a box, whether or not it publishes or
-  subscribes to anything (#900). The applications with an `active` deployment there that `scope`
+  picture. Every domain whose document was read has a box, whether or not it publishes or
+  subscribes to anything (#900), and an application whose `active` deployment carried no document
+  read here has one too, drawn as one nothing describes (#1078). Such an application is also named
+  in `no_documents`, or, where it sent only documents of a version EHOS did not read, in
+  `unread_versions` with that version, as is one drawn from documents of another version. The
+  applications with an `active` deployment there that `scope`
   may not see are counted, and not named (D-137): those D-98 lets the environment hold, so in an
   ephemeral environment only its own application. Nothing is recorded.
   """
@@ -621,19 +624,24 @@ defmodule Ehos.Landscape do
       end
       |> Enum.sort_by(& &1.application)
 
-    landscape =
-      Join.join(for d <- drawn, document <- d.documents, do: {d.application, document.document})
+    # #1078: an application whose deployment carried no document read here is an entry too, which
+    # the canvas draws as a box nothing describes.
+    entries =
+      Enum.flat_map(drawn, fn
+        %{application: application, documents: []} -> [{application, :none}]
+        d -> for document <- d.documents, do: {d.application, document.document}
+      end)
 
+    landscape = Join.join(entries)
     with_active = MapSet.new(active, & &1.application_id)
-    boxed = boxed(landscape)
 
     %{
       landscape: landscape,
-      drawn: boxed,
+      # The applications with a box, each once in the order of their boxes: every one with an
+      # `active` deployment, since one nothing describes has a box too (#1078).
+      drawn: entries |> Enum.map(&elem(&1, 0)) |> Enum.uniq(),
       # D-134: the deployment each box is drawn from, where its domain's contracts are opened.
-      deployments:
-        for(d <- active, into: %{}, do: {deployed[d.application_id], d.id})
-        |> Map.take(boxed),
+      deployments: for(d <- active, into: %{}, do: {deployed[d.application_id], d.id}),
       no_active_deployment:
         for(id <- visible, not MapSet.member?(with_active, id), do: deployed[id]) |> Enum.sort(),
       no_documents: for(%{documents: [], skipped: []} = d <- drawn, do: d.application),
@@ -685,12 +693,6 @@ defmodule Ehos.Landscape do
     )
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
   end
-
-  # The applications with a box, each once in the order of their boxes. Every domain has one, an
-  # empty one where it publishes and subscribes to nothing, so an application that sent its
-  # domain's document is drawn and its box opens its domain (#900).
-  defp boxed(%{"nodes" => %{"domain" => domains}}),
-    do: domains |> Enum.map(& &1["application"]) |> Enum.uniq()
 
   @doc """
   Removes, of the application `application_id`'s documents `ids`, each that no deployment and no
