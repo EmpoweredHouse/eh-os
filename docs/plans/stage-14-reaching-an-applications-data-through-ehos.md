@@ -13,7 +13,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md, the milestone | ☑ on `main` on 17 October 2026 (`af365177`) | [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/11) |
 | 1 · The record: who is given what, by whom, and how it ends | ☑ merged on 17 October 2026; [D-116](../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md) accepted by the user | [#609](https://github.com/EmpoweredHouse/eh-os/issues/609); PR #611, PR #617 (the acceptance) |
-| 1b · Where the tunnel runs: a data gateway of its own | ◐ [D-149](../adr/0149-a-person-s-data-session-reaches-its-target-through-a-data-gateway-of-its-own-not-the-governance-plane-and-an-application-names-the-ports-people-may-reach.md) proposed; D-144, accepted on 23 October 2026, replaced unmerged | [#962](https://github.com/EmpoweredHouse/eh-os/issues/962) |
+| 1b · Where the tunnel runs: a data gateway of its own | ◐ [D-149](../adr/0149-a-person-s-data-session-reaches-its-target-through-a-data-gateway-of-its-own-not-the-governance-plane-and-an-application-names-the-ports-people-may-reach.md) proposed; D-144, accepted on 23 October 2026, replaced unmerged | [#962](https://github.com/EmpoweredHouse/eh-os/issues/962); PR #1068, PR #964 (closed) |
 | 2 · A managing role on every instance | ☐ | |
 | 3 · OpenBao issues a person's database credential | ☐ | |
 | 4 · A session: decided, recorded, ended | ☐ | |
