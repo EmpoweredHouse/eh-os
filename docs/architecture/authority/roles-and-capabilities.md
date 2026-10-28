@@ -62,7 +62,9 @@ A **role binding** joins a principal, a role and a scope:
   only.
 
 A role binding to the whole platform holds everywhere, one to an application holds in each of its
-environments, and one to an environment holds only there. A role the version in force no longer
+environments, and one to an environment holds only there. Planned, in a record not yet accepted
+([D-149](../../adr/0149-a-person-s-data-session-reaches-its-target-through-a-data-gateway-of-its-own-not-the-governance-plane-and-an-application-names-the-ports-people-may-reach.md), proposed): reaching an application's data or ports in a
+production environment holds only from a binding at that environment, whatever the role. A role the version in force no longer
 declares grants nothing; its role binding stays, is shown as such, and grants again if a later
 version declares the role again.
 
