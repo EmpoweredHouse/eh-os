@@ -50,7 +50,7 @@ defmodule EhosWeb.EnvironmentLive do
           <.link
             :if={@landscape?}
             id="environment-landscape"
-            navigate={~p"/environments/#{@environment.name}/landscape"}
+            navigate={~p"/landscape?#{[environment: @environment.name]}"}
             class="inline-flex items-center gap-1 text-sm underline"
           >
             <.icon name="hero-share" class="size-4" /> Landscape

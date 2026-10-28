@@ -2150,6 +2150,19 @@ defmodule Ehos.Deployments do
   def reads_landscape?(scope, %Environment{} = environment),
     do: Enum.any?(held(scope), &reads_in?(&1, environment))
 
+  @doc """
+  The environments whose landscape `scope` may read, as `reads_landscape?/2` tells of each, by
+  name: for the landscape's page to offer them (#1079). Nothing is recorded.
+  """
+  @spec landscape_environments(Scope.t() | nil) :: [Environment.t()]
+  def landscape_environments(scope) do
+    held = held(scope)
+
+    for environment <- Environments.list_environments(),
+        Enum.any?(held, &reads_in?(&1, environment)),
+        do: environment
+  end
+
   # Whether a scope holds some application there: the whole platform, an application whose
   # environment it may be, or one there.
   defp reads_in?(:platform, _environment), do: true

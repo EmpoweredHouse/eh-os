@@ -142,15 +142,39 @@ defmodule EhosWeb.ApplicationLive do
           <.icon name="hero-queue-list" class="size-4" /> {@environment.name}'s logs
         </.link>
 
-        <%!-- D-123 (#799): an environment whose tab shows is one whose landscape its reader may read. --%>
+        <%!-- D-123 (#799): an environment whose tab shows is one whose landscape its reader may read;
+        it opens at this application (#1079). --%>
         <.link
           id="environment-landscape"
-          navigate={~p"/environments/#{@environment.name}/landscape"}
+          navigate={
+            ~p"/landscape?#{[environment: @environment.name, application: @application.name]}"
+          }
           class="inline-flex items-center gap-1 text-sm underline"
         >
           <.icon name="hero-share" class="size-4" /> {@environment.name}'s landscape
         </.link>
       </div>
+
+      <%!-- #1079: why its box there is one nothing describes, and how a deployment describes it. --%>
+      <p
+        :if={is_binary(@tab) and @description == :none}
+        id="environment-landscape-undescribed"
+        class="text-sm text-fg-secondary"
+      >
+        Its active deployment here sent no graph documents, so the landscape draws it as a box
+        nothing describes. A deployment sends them with <code>ehosctl deploy --graph</code>, once for
+        each document <code>mix eh_os_contract.graph --output-dir</code> writes, or with a build that
+        holds them.
+      </p>
+      <p
+        :if={is_binary(@tab) and match?({:unread, _}, @description)}
+        id="environment-landscape-undescribed"
+        class="text-sm text-fg-secondary"
+      >
+        Its active deployment here sent graph documents only of {unread_versions(@description)},
+        which this EHOS does not read, so the landscape draws it as a box nothing describes until
+        its pipeline deploys again to an EHOS that reads them.
+      </p>
 
       <p
         :if={not @register? and @tabs == [] and @tab not in [:defaults, :builds]}
@@ -1006,6 +1030,7 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(:environment, nil)
      |> assign(:history, nil)
      |> assign(:graph?, false)
+     |> assign(:description, nil)
      |> assign(:deploy?, false)
      |> assign(:sign_in, [])
      |> assign(:people, nil)
@@ -1241,6 +1266,8 @@ defmodule EhosWeb.ApplicationLive do
         :graph?,
         history.in_force != nil and Landscape.carried?(history.in_force.deployment.id)
       )
+      # #1079: how the landscape there draws it, from its latest active deployment.
+      |> assign(:description, Landscape.description(application.id, environment.id))
       |> assign(
         :deploy?,
         Authority.allowed?(
@@ -1811,4 +1838,8 @@ defmodule EhosWeb.ApplicationLive do
 
   defp none_or([]), do: "none"
   defp none_or(names), do: Enum.join(names, ", ")
+
+  # #1079: the versions of the format the deployment the landscape draws from sent, none read.
+  defp unread_versions({:unread, [version]}), do: "version #{version}"
+  defp unread_versions({:unread, versions}), do: "versions #{Enum.join(versions, ", ")}"
 end

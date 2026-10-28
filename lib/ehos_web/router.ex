@@ -451,7 +451,9 @@ defmodule EhosWeb.Router do
       live "/deploy", DeployLive, :new
       live "/environments", EnvironmentsLive, :index
       live "/environments/:name", EnvironmentLive, :show
-      # D-123 (#799): its applications as one system, for whoever may see one of them there.
+      # D-123 (#799): its applications as one system, for whoever may see one of them there; the
+      # page of the menu (#1079), to which the environment's own address leads.
+      live "/landscape", LandscapeLive, :index
       live "/environments/:name/landscape", LandscapeLive, :show
       live "/templates", TemplatesLive, :index
       live "/templates/new", TemplatesLive, :new
