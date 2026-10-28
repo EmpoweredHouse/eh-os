@@ -34,15 +34,15 @@ instances stay off the network outside the cluster. The client verifies the inst
 itself, so a governance plane working as built carries what it cannot read. A port's tunnel
 carries whatever the application speaks there.
 
-Planned, in a record not yet accepted ([D-149](../../adr/0149-a-person-s-data-session-reaches-its-target-through-a-data-gateway-of-its-own-not-the-governance-plane-and-an-application-names-the-ports-people-may-reach.md), proposed): the
+Planned, in a record not yet accepted ([D-149](../../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md), proposed): the
 tunnel runs through a data gateway of its own, not the governance plane, which connects to no
-instance and no workload. The gateway holds no password, no key and no access to OpenBao; a client
-proves its session with a key that never leaves `ehosctl`; and the gateway reaches a port only where
-the application marks it in `ehos.yaml`. Each instance keeps connections for its applications, a
-deployment ends the database sessions it would wait on, and a role nothing accounts for is found.
-A production environment's data is read only by someone bound there by name, `ehosctl` keeps the
-data CA from a person's first login on a machine so a later false one is refused, and sessions
-never take the connections kept for the applications and take at most a share of the rest.
+instance. The gateway holds no password, no key and no access to OpenBao, and a client proves its
+session with a key that never leaves `ehosctl`, so the gateway carries what it cannot read for a
+client that enforces channel binding. A production environment's data is reached only by someone
+bound there by name; `ehosctl` keeps the data CA from a person's first login on a machine, so a
+later false one is refused; sessions never take the connections kept for the applications, and a
+deployment ends the database sessions it would wait on. Port sessions wait for a decision of their
+own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/1070)).
 
 ## What it does not protect against
 
