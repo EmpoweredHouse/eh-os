@@ -19,6 +19,11 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- On an environment's landscape, a box that opens its domain or its application's page ends its
+  title in a mark, "›", and shows when pointed at or reached by the keyboard; a domain's box with
+  nothing published or subscribed says so inside it; and such an empty box no longer widens by a
+  pixel, laying the picture out again, each time the page is updated
+  ([eh-os-contract#488](https://github.com/EmpoweredHouse/eh-os-contract/issues/488)).
 - The console's menu has a Landscape page, where the reader chooses the environment; an
   application's tab opens it with the application's box selected and in view, and says when the
   application's deployment there sent no graph documents and how one sends them. An environment's
