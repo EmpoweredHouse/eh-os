@@ -54,9 +54,9 @@ GitHub (`docs/releases.md`).
   `mix ehos.cluster down`, then `up` (D-148).
 - **Breaking:** the chart refuses a `dataResources.postgres` instance before PostgreSQL 16, one
   named with the prefix `ehos-`, one whose connections do not fit within its `max_connections`, and
-  `parameters` setting
-  `reserved_connections`, `authentication_timeout` or `max_prepared_transactions`, which EHOS now
-  keeps; the operator writes no database role on an instance before 16 (D-149, #1073).
+  `parameters` setting `reserved_connections`, `authentication_timeout` or
+  `max_prepared_transactions`, which EHOS now keeps; the operator writes no database role on an
+  instance before 16 (D-149, #1073).
 - Each data instance keeps connections for its applications, 40 unless its `dataResources.postgres`
   entry names `reservedConnections`, beside a share for people's database sessions,
   `sessionConnections`, 10 unless named; it times out a sign-in after 5 seconds, logs each sign-in
