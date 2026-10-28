@@ -14,6 +14,7 @@ defmodule Ehos.DeploymentSecretsTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Audit.Event
+  alias Ehos.Builds.Build
   alias Ehos.Cluster.SecretStore
   alias Ehos.Deployments
   alias Ehos.Deployments.{ClusterMock, Deployment}
@@ -335,6 +336,41 @@ defmodule Ehos.DeploymentSecretsTest do
 
       assert [event] = rotations(:allowed)
       assert event.details["replaces"] == first.id
+    end
+
+    # #1042: a deployment made from a build keeps naming it once a rotation replaces it (D-146).
+    test "keeps the build the deployment it replaces was made from", c do
+      :ok = set(c, {:environment, c.target.name}, "smtp_password")
+      {:ok, first} = deploy(c.admin, c.target, declaring([%{"name" => "smtp_password"}]))
+      assert_received {:deployment, _first}
+
+      build =
+        Repo.insert!(%Build{
+          application_id: first.application_id,
+          image: first.image,
+          image_digest: first.image_digest,
+          manifest: "{}",
+          manifest_digest: "sha256:" <> String.duplicate("d", 64),
+          bundle_digest: String.duplicate("e", 64),
+          graph_skipped_versions: [],
+          stated: %{},
+          registered_by_id: c.admin.person.id,
+          registered_at: DateTime.utc_now()
+        })
+
+      Repo.update_all(from(d in Deployment, where: d.id == ^first.id), set: [build_id: build.id])
+
+      assert {:ok, %{rotated: [rotated]}} =
+               Secrets.set(
+                 c.admin,
+                 "ledger",
+                 {:environment, c.target.name},
+                 "smtp_password",
+                 @value
+               )
+
+      assert rotated.build_id == build.id
+      written_by_rotation(rotated)
     end
 
     # D-135 (#902): the hosts it puts in force again are recorded, as a deployment's are.

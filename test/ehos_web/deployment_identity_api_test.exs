@@ -10,6 +10,7 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.GitHubTokenFixtures
+  import Ehos.GraphDocumentFixtures
   import Ehos.ResourcesFixtures
   import Mox
 
@@ -17,12 +18,14 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
   alias Ehos.Applications
   alias Ehos.Audit.Event
   alias Ehos.Authority
+  alias Ehos.Builds.Build
   alias Ehos.Credentials
   alias Ehos.DeploymentIdentities
   alias Ehos.DeploymentIdentities.{DeploymentIdentity, GitHubAccount}
   alias Ehos.Deployments.{ClusterMock, Deployment}
   alias Ehos.Environments
   alias Ehos.Environments.{Environment, Templates}
+  alias Ehos.Landscape
   alias Ehos.Promotions
   alias Ehos.Repo
   alias Ehos.SignIn
@@ -497,6 +500,54 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
 
       removed = as_pull_request.(:delete, ~p"/api/v1/environments/#{own}?confirm=#{own}")
       assert removed.status == 200
+    end
+
+    # #1042: a build is deployed through the same check of where, D-121's pin included.
+    test "a pull request's credential deploys a build to its own preview alone", c do
+      own = "#{c.application.name}-pr-7"
+      {_conn, colleagues} = ephemeral(c, "#{c.application.name}-pr-8")
+      pull_request = credential(c, %{})
+
+      build =
+        Repo.insert!(%Build{
+          application_id: c.application.id,
+          image: @image,
+          image_digest: "sha256:" <> String.duplicate("a", 64),
+          manifest: File.read!(@v2),
+          manifest_digest: "sha256:" <> String.duplicate("d", 64),
+          bundle_digest: String.duplicate("e", 64),
+          graph_skipped_versions: [],
+          stated: %{},
+          registered_by_id: c.grace.id,
+          registered_at: DateTime.utc_now()
+        })
+
+      {:ok, set} = Landscape.read("ledger", [ledger_graph()])
+      :ok = Landscape.keep_for_build(build.id, build.application_id, set)
+
+      by_build = fn environment ->
+        query = %{environment: environment, application: c.application.name, build: build.id}
+
+        build_conn()
+        |> as(pull_request)
+        |> post("/api/v1/deployments?" <> URI.encode_query(query), "")
+      end
+
+      assert by_build.(colleagues).status == 404
+
+      assert %{"environment" => %{"name" => ^own}} =
+               build_conn()
+               |> as(pull_request)
+               |> post(~p"/api/v1/environments", %{
+                 name: own,
+                 type: "ephemeral",
+                 application: c.application.name,
+                 template: c.template
+               })
+               |> json_response(201)
+
+      assert %{"deployment" => id} = by_build.(own) |> json_response(201)
+      assert Repo.get!(Deployment, id).build_id == build.id
     end
 
     test "it makes only names after its application, so a taken name tells it of no other's", c do
