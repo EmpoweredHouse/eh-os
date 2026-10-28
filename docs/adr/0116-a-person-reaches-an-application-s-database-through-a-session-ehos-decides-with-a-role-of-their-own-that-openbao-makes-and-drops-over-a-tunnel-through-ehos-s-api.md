@@ -7,6 +7,8 @@ consulted: [D-54, D-87, D-99, D-104, D-109, D-115, "#609", CloudNativePG 1.30's 
 
 # D-116 · A person reaches an application's database through a session EHOS decides, with a role of their own that OpenBao makes and drops, over a tunnel through EHOS's API
 
+*Amended by [D-149](0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md) (accepted, 28 October 2026, not built yet):* a person's database session reaches its instance through a data gateway of EHOS's image, not the governance plane, whose rule (D-125) stays as it is; a client proves its session with a key of its own; reading or writing a production environment's data holds only from a binding at that environment; each instance keeps connections for its applications and gives sessions a share; a deployment ends the database sessions on its application × environment first; and port sessions wait for a decision of their own (#1070).
+
 Amends [D-54](0054-resources-bindings-and-a-schema-with-two-roles.md) (a managing role on each
 instance, and what the grants Job grants and revokes), [D-55](0055-operator-realises-environments-and-deployments.md)
 (the admission policy's one exception), [D-87](0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)

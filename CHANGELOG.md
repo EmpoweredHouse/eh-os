@@ -31,6 +31,13 @@ GitHub (`docs/releases.md`).
   past it, so one caller's many large bodies at once no longer risk the governance plane's memory
   (#1033).
 
+### Fixed
+
+- A promotion asked for while production's newest deployment was still pending or starting links
+  GitHub's comparison from that deployment's commit, not the one it replaces; and if that
+  deployment then fails or is withdrawn, a promotion that waits compares with what production runs
+  (#1015).
+
 ## [0.22.0] - 2026-10-27
 
 ### Added
