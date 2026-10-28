@@ -31,6 +31,7 @@ defmodule EhosWeb.DeploymentController do
   | 409 | `promotion_required`: the environment is a production one, which only a promotion reaches (D-105, `POST /api/v1/applications/:name/promotions`); or the environment cannot take it: a need it cannot bind (FM-28), a database the application used there and the manifest drops, a name another application's is there, a name or a host too long, a schema another binding holds, a binding that moved meanwhile, or `no_room`, the environment's quota or limits having no room for what it asks for (D-143); or a later deployment of the application there was decided first, and this one is `superseded` |
   | 413 | The body is larger than a manifest may be (`EhosWeb.Plugs.RawBody`), or a part of a multipart body larger than a manifest or a graph document may be, its graph documents larger than they may be in all, or a part's headers larger than theirs (`EhosWeb.Plugs.DeploymentParts`) |
   | 422 | The environment or the image is missing, the image is not pinned by digest, the manifest or a graph document is refused, with `reasons` as a submission's, or a multipart body does not start with its one `manifest` part, holds a part of another name, or ends before its last part does |
+  | 429 | `too_many_calls`: another of the caller's deployments or build registrations reading its parts on this node (`EhosWeb.PartsReaders`), with `retry-after`, not recorded |
   | 502 | The deployment was decided, and the cluster did not take its objects: it is `failed`, with `failure` saying why |
 
   `POST /api/v1/deployments/preview?environment=<name>`, with the same body and no image, nothing
@@ -89,6 +90,12 @@ defmodule EhosWeb.DeploymentController do
   plug :target when action in [:create, :preview]
   plug EhosWeb.Plugs.DeploymentParts, @parts when action == :create
   plug EhosWeb.Plugs.DeploymentParts, [{:documents, false} | @parts] when action == :preview
+
+  # #1033: a deployment reads its parts in one of its caller's few places, from before the caller is
+  # admitted to its answer.
+  @impl Plug
+  def call(conn, :create), do: EhosWeb.PartsReaders.read(conn, fn -> super(conn, :create) end)
+  def call(conn, action), do: super(conn, action)
 
   @doc false
   def create(%{assigns: %{build: {name, selector}}} = conn, _params) do

@@ -7,6 +7,17 @@ consulted: []
 
 # D-146 · A build is a record of its own, registered by CI with the commit it came from; a deployment names a build, and a promotion's review links to what changed
 
+*Amended on 28 October 2026 ([#1033](https://github.com/EmpoweredHouse/eh-os/issues/1033)):* the 60
+registrations a minute on each node are counted per application and ref, the ref GitHub's token
+named, and a person's per application and person, rather than per application alone, with at
+most 240 a minute of the application, so runs on many refs do not multiply it without end. A pull
+request's workflow, which any ref a trust accepts can run, then spends its own ref's
+registrations and the application's 240, not `main`'s 60; runs on four refs at once at their
+bound would still spend the application's; a `pull_request_target` workflow runs on its base's ref, and
+spends that ref's. Counting only well-formed registrations would still let one ref
+fill the bucket with valid ones, and keeping the rule left `main` blockable from any accepted ref.
+The choice was the user's, who left it to the assistant.
+
 ## Context and problem statement
 
 The console names a version of an application by its image digest, `sha256:f29668981d13`, and since
@@ -123,7 +134,8 @@ D-110's reach as well (below, under Consequences). A person holding `ehos.applic
 registration, and each refused, is in the audit record as `build.register`. Registering takes
 `ehos.application.deploy` on the application, the clause by which a pipeline's credential already
 makes an environment, which reaches no environment and so has no D-121 pin. At most 60
-registrations a minute are taken per application on each node of the governance plane; past them the
+registrations a minute are taken per application and ref on each node of the governance plane (as
+amended above); past them the
 answer is 429 and the refusals are counted, not each recorded, as D-110's exchange counts.
 
 **How long a build is kept.** A build that a deployment names is kept for good, as that deployment's

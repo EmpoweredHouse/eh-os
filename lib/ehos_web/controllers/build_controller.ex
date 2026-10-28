@@ -20,7 +20,7 @@ defmodule EhosWeb.BuildController do
   | 409 | `already_registered`: the run attempt registered another bundle or image |
   | 413 | A part larger than it may be (`EhosWeb.Plugs.DeploymentParts`) |
   | 422 | `invalid`: a part missing or out of its place, with the message alone; a part refused, with `reasons`; `invalid_image`: the image is not pinned by digest |
-  | 429 | `too_many_calls`: more than 60 registrations of the application in a minute on this node |
+  | 429 | `too_many_calls`: more than 60 registrations in a minute on this node of the application and the ref its pipeline's run is on, or of the application by the same person; or more than 240 of the application; or another of the caller's registrations or deployments reading its parts on this node (`EhosWeb.PartsReaders`) |
 
   A refusal answers `{"error", "message"}`, `docs/refusals.md`'s code and its sentence. Every
   registration whose parts were read, kept or refused, is in the audit record as `build.register`,
@@ -49,10 +49,16 @@ defmodule EhosWeb.BuildController do
     most: Ehos.Landscape.max_documents()
   ]
 
-  # D-146: who may register, and the application's rate, settled before any part is read.
+  # D-146: who may register, and the rate of the application and ref, settled before any part is read.
   plug :admit when action == :create
   plug :multipart when action == :create
   plug EhosWeb.Plugs.DeploymentParts, @parts when action == :create
+
+  # #1033: a registration reads its parts in one of its caller's few places, from before the caller is
+  # admitted to its answer.
+  @impl Plug
+  def call(conn, :create), do: EhosWeb.PartsReaders.read(conn, fn -> super(conn, :create) end)
+  def call(conn, action), do: super(conn, action)
 
   @doc false
   def create(conn, _params) do
@@ -100,7 +106,9 @@ defmodule EhosWeb.BuildController do
   defp ref(_other), do: {:error, :invalid, "ref is a ref's name, at most 255 bytes."}
 
   defp admit(conn, _opts) do
-    case Builds.admit(conn.assigns.current_scope, conn.path_params["name"]) do
+    case Builds.admit(conn.assigns.current_scope, conn.path_params["name"],
+           credential_jti: conn.assigns[:credential_jti]
+         ) do
       {:ok, application} -> assign(conn, :application, application)
       {:error, refusal} -> conn |> refused(refusal) |> halt()
     end

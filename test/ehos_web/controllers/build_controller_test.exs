@@ -145,6 +145,9 @@ defmodule EhosWeb.BuildControllerTest do
     end) <> "--#{@boundary}--\r\n"
   end
 
+  defp fill(bucket, most \\ 60),
+    do: for(_n <- 1..most, do: Ehos.RateLimit.hit("build.register:#{bucket}", 60_000, most))
+
   defp register(credential, parts, name \\ "ledger") do
     build_conn()
     |> put_req_header("authorization", "Bearer #{credential}")
@@ -220,12 +223,13 @@ defmodule EhosWeb.BuildControllerTest do
       assert Repo.aggregate(Build, :count) == 1
     end
 
+    # Each with a credential of its own: one credential reads one registration at a time (#1033).
     test "two registrations of one run attempt at once keep one build", c do
-      credential = credential(c)
-
       statuses =
-        [parts(), parts()]
-        |> Enum.map(fn parts -> Task.async(fn -> register(credential, parts).status end) end)
+        [credential(c), credential(c)]
+        |> Enum.map(fn credential ->
+          Task.async(fn -> register(credential, parts()).status end)
+        end)
         |> Enum.map(&Task.await(&1, 10_000))
 
       assert Enum.sort(statuses) == [200, 201]
@@ -335,8 +339,8 @@ defmodule EhosWeb.BuildControllerTest do
                c |> credential() |> register(parts(), "none") |> json_response(404)
     end
 
-    test "past 60 a minute of the application is refused, counted and not recorded", c do
-      for _n <- 1..60, do: Ehos.RateLimit.hit("build.register:#{c.application.id}", 60_000, 60)
+    test "past 60 a minute of the application and ref is refused, counted and not recorded", c do
+      fill("#{c.application.id}:ref:refs/heads/main")
 
       conn = register(credential(c), parts())
       assert %{"error" => "too_many_calls"} = json_response(conn, 429)
@@ -344,6 +348,28 @@ defmodule EhosWeb.BuildControllerTest do
       assert String.to_integer(seconds) in 1..60
       assert events(:refused) == []
       refute Repo.exists?(Build)
+    end
+
+    # #1033: a pull request's workflow spends its own ref's registrations, never main's.
+    test "past 60 a minute of a pull request's ref leaves main's to register", c do
+      pull_request = %{"ref" => "refs/pull/7/merge", "event_name" => "pull_request"}
+      fill("#{c.application.id}:ref:refs/pull/7/merge")
+
+      assert c |> credential(pull_request) |> register(parts()) |> json_response(429)
+      assert c |> credential() |> register(parts()) |> json_response(201)
+    end
+
+    test "past 240 a minute of the application, on any ref, is refused", c do
+      fill("#{c.application.id}", 240)
+
+      assert c |> credential() |> register(parts()) |> json_response(429)
+    end
+
+    test "of a person are counted as theirs, apart from any pipeline's", c do
+      fill("#{c.application.id}:principal:#{c.grace.id}")
+
+      assert c.grace |> person_credential() |> register(parts()) |> json_response(429)
+      assert c |> credential() |> register(parts()) |> json_response(201)
     end
   end
 
