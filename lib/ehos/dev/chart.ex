@@ -23,7 +23,7 @@ defmodule Ehos.Dev.Chart do
   @chart "deploy/charts/ehos"
   # kubeconform downloads schemas on demand; kept here, a run needs the network only for new ones.
   @schema_cache "_build/kubeconform-cache"
-  @kubernetes_version "1.36.4"
+  @kubernetes_version "1.37.1"
   @unittest_source "https://github.com/helm-unittest/helm-unittest"
   @unittest_version "1.1.2"
 

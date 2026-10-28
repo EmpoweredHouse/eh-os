@@ -35,6 +35,9 @@ defmodule Ehos.Cluster.ControllerAccessTest do
               "system:serviceaccount:kube-system:replication-controller",
               "system:serviceaccount:kube-system:statefulset-controller",
               "system:serviceaccount:kube-system:persistent-volume-binder",
+              # D-148: Kubernetes 1.37's storage version migration, on by default: list and patch
+              # on every resource, Secrets among them, no broader than the garbage collector.
+              "system:serviceaccount:kube-system:storage-version-migrator-controller",
               "system:serviceaccount:kube-system:local-path-provisioner-service-account"
             ])
 

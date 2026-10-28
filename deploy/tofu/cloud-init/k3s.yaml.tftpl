@@ -6,7 +6,8 @@ write_files:
   # Read by k3s at start. Secrets are encrypted in k3s's datastore, and the admin kubeconfig, which
   # `ehosctl server tunnel` copies over SSH, is readable by root alone. k3s's bundled Traefik is
   # not installed, nor the bindings to cluster-admin it is installed through: `ehosctl` 0.19.0 and
-  # later install EHOS's own, and refuse a server that runs k3s's (D-117, #823).
+  # later install EHOS's own, and refuse a server that runs k3s's (D-117, #823). Nor are k3s 1.37's
+  # Gateway API CRDs, a chart installed the same way, which EHOS does not use (D-148).
   - path: /etc/rancher/k3s/config.yaml
     permissions: "0600"
     content: |
@@ -14,6 +15,7 @@ write_files:
       write-kubeconfig-mode: "0600"
       disable:
         - traefik
+        - gateway-api-crd
 
 runcmd:
   # Oracle's Ubuntu images end iptables' INPUT and FORWARD chains with a REJECT, which refuses HTTP

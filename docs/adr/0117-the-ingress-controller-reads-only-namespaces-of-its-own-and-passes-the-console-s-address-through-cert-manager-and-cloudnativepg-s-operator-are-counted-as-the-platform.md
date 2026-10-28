@@ -7,6 +7,10 @@ consulted: ["#579 and its comment", "the local cluster's RBAC, asked as every se
 
 # D-117 · The ingress controller reads only namespaces of its own and passes the console's address through; cert-manager and CloudNativePG's operator are counted as the platform
 
+*Amended by [D-148](0148-ehos-runs-on-kubernetes-1-37-a-new-server-gets-it-from-the-modules-and-the-servers-made-before-are-moved-by-hand-once.md) (accepted, 28 October 2026):* k3s 1.37's `gateway-api-crd` chart is
+disabled beside its Traefik, and Kubernetes 1.37's `storage-version-migrator-controller` is counted
+among Kubernetes' own controllers.
+
 *Amended by [D-135](0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md) (accepted, 22 October 2026, not built yet):* beside `ehos-addresses`, the chart makes `ehos-egress`, with Helm's managed-by label, a Role for the operator and a policy that refuses every other writer, for the proxies through which applications reach hosts outside the installation.
 
 *Corrected on 19 October 2026, as Emil decided under

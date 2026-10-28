@@ -75,13 +75,13 @@ variable "ssh_from" {
 variable "k3s_version" {
   description = "The k3s release to install: the one the local cluster pins in deploy/k3d/ehos.yaml."
   type        = string
-  default     = "v1.36.4+k3s1"
+  default     = "v1.37.1+k3s1"
 }
 
 variable "k3s_install_sha256" {
   description = "SHA-256 of install.sh at the tag of k3s_version; the server refuses any other script."
   type        = string
-  default     = "46177d4c99440b4c0311b67233823a8e8a2fc09693f6c89af1a7161e152fbfad"
+  default     = "ed01f89fd977bf20ac1516bbebf8370bf3ddbaa55dac8aba610956a4c78cc00b"
 }
 
 variable "state_passphrase" {

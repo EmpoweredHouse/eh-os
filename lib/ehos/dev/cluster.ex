@@ -47,14 +47,15 @@ defmodule Ehos.Dev.Cluster do
   @cert_manager_namespace "cert-manager"
 
   @enforce_keys [:name, :https_port, :registry, :registry_port]
-  defstruct @enforce_keys
+  defstruct @enforce_keys ++ [k3s: nil]
 
   @typedoc "What `deploy/k3d/ehos.yaml` says about the cluster."
   @type t :: %__MODULE__{
           name: String.t(),
           https_port: pos_integer(),
           registry: String.t(),
-          registry_port: pos_integer()
+          registry_port: pos_integer(),
+          k3s: String.t() | nil
         }
 
   @typedoc "The outcome of a command, with a sentence a developer can act on."
@@ -62,7 +63,7 @@ defmodule Ehos.Dev.Cluster do
 
   @doc """
   Reads a k3d configuration: the cluster's name, the host port of the load balancer's HTTPS
-  mapping, and the registry it creates.
+  mapping, the registry it creates, and the k3s release its image pins, when it names one.
 
       iex> Ehos.Dev.Cluster.parse_config(\"""
       ...> metadata: {name: ehos}
@@ -79,8 +80,23 @@ defmodule Ehos.Dev.Cluster do
       name: string!(config, ["metadata", "name"]),
       https_port: https_port!(config),
       registry: string!(config, ["registries", "create", "name"]),
-      registry_port: port!(config, ["registries", "create", "hostPort"])
+      registry_port: port!(config, ["registries", "create", "hostPort"]),
+      k3s: k3s_release(config["image"])
     }
+  end
+
+  # `rancher/k3s:v1.37.1-k3s1` is k3s release `v1.37.1+k3s1`: an image tag cannot hold a `+`. An
+  # image named some other way is refused, rather than leaving the cluster's k3s unchecked (D-148).
+  defp k3s_release(nil), do: nil
+
+  defp k3s_release(image) do
+    with "rancher/k3s:" <> tag <- image,
+         release = String.replace(tag, "-k3s", "+k3s"),
+         {:ok, _version} <- kubernetes_version(release) do
+      release
+    else
+      _other -> invalid!("image", "rancher/k3s:v<major>.<minor>.<patch>-k3s<n>")
+    end
   end
 
   # A mistake in the file is reported with the field it is in, not as a MatchError. D-45: the
@@ -210,6 +226,7 @@ defmodule Ehos.Dev.Cluster do
          :ok <- create(cluster, runner, progress, port_free?),
          :ok <- new_for_release(release, target),
          :ok <- own_traefik(cluster, target),
+         :ok <- current_k3s(cluster, runner),
          :ok <- Install.prerequisites(target),
          :ok <- Install.certificate_authority(target),
          :ok <- Install.name_in_cluster(target),
@@ -400,8 +417,8 @@ defmodule Ehos.Dev.Cluster do
   end
 
   @doc """
-  `:ok` when the cluster exists, serves `https://ehos.localhost` (D-45) and runs no k3s Traefik
-  (D-117), or what to do instead; what kubectl answers when it cannot ask the cluster.
+  `:ok` when the cluster exists, serves `https://ehos.localhost` (D-45), runs no k3s Traefik
+  (D-117) and no older k3s than `deploy/k3d/ehos.yaml` pins (D-148), or what to do instead; what kubectl answers when it cannot ask the cluster.
   Same options as `up/1`.
   """
   @spec require_cluster(keyword()) :: :ok | {:error, String.t()}
@@ -764,7 +781,8 @@ defmodule Ehos.Dev.Cluster do
       do:
         with(
           :ok <- require_https(cluster, runner),
-          do: own_traefik(cluster, target(cluster, runner, &Install.quiet/1))
+          :ok <- own_traefik(cluster, target(cluster, runner, &Install.quiet/1)),
+          do: current_k3s(cluster, runner)
         ),
       else: {:error, "There is no cluster #{cluster.name}. Run `mix ehos.cluster up`"}
   end
@@ -786,6 +804,57 @@ defmodule Ehos.Dev.Cluster do
         error
     end
   end
+
+  # D-148 (#923): a cluster created on an older k3s keeps it, since k3d cannot move a cluster that
+  # exists to another image; on Kubernetes 1.36 a policy made again refuses every new environment's
+  # pods until the API server restarts. Refused, with what to do; a newer k3s is left alone.
+  defp current_k3s(%__MODULE__{k3s: nil}, _runner), do: :ok
+
+  defp current_k3s(cluster, runner) do
+    args = ["get", "nodes", "--output", "jsonpath={.items[*].status.nodeInfo.kubeletVersion}"]
+
+    case runner.run("kubectl", ["--context", context(cluster) | args]) do
+      {output, 0} -> node_k3s(cluster, String.split(output))
+      {output, _status} -> {:error, "kubectl could not list the cluster's nodes:\n" <> output}
+    end
+  end
+
+  # Each node's release must be read, and none older than the pin; an answer that names no release,
+  # or one that cannot be read, is refused rather than taken for a cluster that passes.
+  defp node_k3s(cluster, []),
+    do: {:error, "No node of the cluster #{cluster.name} said which k3s it runs"}
+
+  defp node_k3s(cluster, running) do
+    {:ok, pinned} = kubernetes_version(cluster.k3s)
+
+    case Enum.find(running, &(kubernetes_version(&1) == :error)) do
+      nil ->
+        case Enum.find(
+               running,
+               &(Version.compare(elem(kubernetes_version(&1), 1), pinned) == :lt)
+             ) do
+          nil -> :ok
+          older -> {:error, older_k3s(cluster, older)}
+        end
+
+      unread ->
+        {:error,
+         "A node of the cluster #{cluster.name} runs k3s #{inspect(unread)}, which is not a release"}
+    end
+  end
+
+  defp older_k3s(cluster, running) do
+    "The cluster #{cluster.name} runs k3s #{running}, older than the #{cluster.k3s} " <>
+      "deploy/k3d/ehos.yaml pins, on which a policy made again refuses every new " <>
+      "environment's pods (D-148, #923). Run `mix ehos.cluster down`, then " <>
+      "`mix ehos.cluster up`"
+  end
+
+  # `v1.37.1+k3s1` is Kubernetes 1.37.1; k3s's own revision after the `+` is not compared.
+  defp kubernetes_version("v" <> version),
+    do: version |> String.split("+") |> hd() |> Version.parse()
+
+  defp kubernetes_version(_other), do: :error
 
   # A cluster created before D-45 publishes 8080 and not 443, and k3d cannot add a port to a
   # cluster that exists, so it is refused rather than reported as serving https://ehos.localhost.

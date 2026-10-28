@@ -277,6 +277,10 @@ defmodule Ehos.Dev.LedgerTest do
         {"kubectl", [_, _, "get", "secret" | _]} ->
           {Base.encode64(@ca_pem), 0}
 
+        # D-148: the cluster runs the k3s release deploy/k3d/ehos.yaml pins.
+        {"kubectl", [_, _, "get", "nodes" | _]} ->
+          {"v1.37.1+k3s1", 0}
+
         {"docker", ["push" | _]} ->
           {"dev: digest: #{@digest} size: 856\n", 0}
 

@@ -7,6 +7,9 @@ consulted: []
 
 # D-77 · The server under an installation is described in OpenTofu, k3s is installed on it by cloud-init, and Mix runs both
 
+*Amended by [D-148](0148-ehos-runs-on-kubernetes-1-37-a-new-server-gets-it-from-the-modules-and-the-servers-made-before-are-moved-by-hand-once.md) (accepted, 28 October 2026):* k3s is
+Kubernetes 1.37, and the servers made before it are moved to it by hand once.
+
 *Amended by [D-117](0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md) (accepted, 19 October
 2026, not built yet):* k3s is configured with its bundled Traefik disabled; EHOS installs its own.
 
