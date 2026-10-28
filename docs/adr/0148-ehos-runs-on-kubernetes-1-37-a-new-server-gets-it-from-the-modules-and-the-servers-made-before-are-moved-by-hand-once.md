@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-28
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-27, D-59, D-77, D-79, D-136, D-138, "#923", "#249", "kubernetes/kubernetes#134423", "ehos-tools T-13"]
 ---
 
@@ -72,7 +72,8 @@ data that matters yet. No installation ran in production for a client.
 
 ## Decision outcome
 
-Chosen option: **1, "1.37: new servers from the modules, the existing ones moved by hand once"**.
+Chosen option: **1, "1.37: new servers from the modules, the existing ones moved by hand once"**,
+accepted by Emil on 28 October 2026.
 It removes the cause on every server EHOS makes and keeps every account. It also leaves out a
 command whose review found a dozen ways for an automated move to go wrong, when there are only two
 servers to move.
