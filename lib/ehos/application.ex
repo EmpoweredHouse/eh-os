@@ -72,6 +72,8 @@ defmodule Ehos.Application do
       # D-99: the writes of the deployments a secret's setting moved, after the decisions.
       # At most so many at once; past it, the poller writes what they would have.
       {Task.Supervisor, name: Ehos.Deployments.Rotations, max_children: 8},
+      # #1033: the deployments and registrations each caller reads the parts of at once.
+      EhosWeb.PartsReaders,
       # D-110: GitHub's OIDC keys, and the exchanges refused before a trust is known, counted.
       Ehos.DeploymentIdentities.GitHubKeys,
       Ehos.DeploymentIdentities.Refusals,

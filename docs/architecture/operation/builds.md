@@ -28,7 +28,10 @@ and a manifest someone paired
   is the one route a pipeline's credential reaches beyond its application's ephemeral environments;
   registering reaches no environment. The same run attempt registering again gets the build it
   registered, and a different bundle from it is refused. At most 60 registrations a minute are
-  taken per application on each node ([builds-api.md](../../builds-api.md)).
+  taken on each node per application and ref, and 240 of the application, so a pull request's
+  run spends its own ref's 60, not `main`'s; and a caller reads one registration's or deployment's parts at a time,
+  a deployment identity four, so no one holds many bodies in memory at once
+  ([builds-api.md](../../builds-api.md)).
 - **Read by whoever reads the application's promotions**, newest first, by ref, on the
   application's Builds tab, which leads to the deploy page for a build: its preview there, then
   its deployment.

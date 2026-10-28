@@ -102,6 +102,7 @@ pinned is the digest.
 | 413 | `too_large` | The body is larger than 1 MiB |
 | 422 | `invalid`, with `reasons` for a manifest; `invalid_image` | A parameter is missing, a stated `commit` or `ref` is outside its form, or the manifest is refused, or is an `ehos.manifest/v1`; the image is not named by digest |
 | 409 | `superseded`, with the deployment, `state: "superseded"` | A later deployment of the application there was decided before this one's objects were written, so they are not |
+| 429 | `too_many_calls`, with `Retry-After` | The caller's credential, or person, was already reading another deployment's or build registration's parts on the node, or four of its deployment identity's were |
 | 502 | `cluster_refused`, with the deployment, `state: "failed"` and `failure` | The deployment was decided, and the cluster did not take its objects |
 
 Every refusal is `{"error": "<code>", "message": "<sentence>"}`, the sentence the deploy page says
