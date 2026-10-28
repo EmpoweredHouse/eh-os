@@ -13,7 +13,7 @@ defmodule Ehos.Dev.DoctorTest do
   @tool_versions """
   erlang 28.5.0.7
   elixir 1.20.4-otp-28
-  kubectl 1.36.4
+  kubectl 1.37.1
   k3d 5.9.0
   helm 4.3.0
   kubeconform 0.8.0
@@ -26,7 +26,7 @@ defmodule Ehos.Dev.DoctorTest do
 
   @outputs %{
     "docker" => {"28.0.4\n", 0},
-    "kubectl" => {"Client Version: v1.36.4\nKustomize Version: v5.8.1\n", 0},
+    "kubectl" => {"Client Version: v1.37.1\nKustomize Version: v5.8.1\n", 0},
     "k3d" => {"k3d version v5.9.0\nk3s version v1.35.5-k3s1 (default)\n", 0},
     "helm" => {"v4.3.0+gbec5b06\n", 0},
     "kubeconform" => {"v0.8.0\n", 0},
@@ -120,7 +120,7 @@ defmodule Ehos.Dev.DoctorTest do
     end
 
     test "does not accept a longer version that starts with the pinned one" do
-      stub_programs(%{"kubectl" => {"Client Version: v1.36.40\n", 0}})
+      stub_programs(%{"kubectl" => {"Client Version: v1.37.10\n", 0}})
 
       assert [{"kubectl", _message}] = failures(run_doctor())
     end

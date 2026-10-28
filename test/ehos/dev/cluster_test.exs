@@ -42,7 +42,8 @@ defmodule Ehos.Dev.ClusterTest do
                name: "ehos",
                https_port: 443,
                registry: "k3d-ehos-registry.localhost",
-               registry_port: 5111
+               registry_port: 5111,
+               k3s: "v1.37.1+k3s1"
              }
 
       assert Cluster.url(cluster) == "https://ehos.localhost"
@@ -53,7 +54,7 @@ defmodule Ehos.Dev.ClusterTest do
     test "pins the k3s image to the Kubernetes version the chart is validated against" do
       config = YamlElixir.read_from_string!(File.read!("deploy/k3d/ehos.yaml"))
 
-      assert config["image"] == "rancher/k3s:v1.36.4-k3s1"
+      assert config["image"] == "rancher/k3s:v1.37.1-k3s1"
     end
   end
 
@@ -161,6 +162,8 @@ defmodule Ehos.Dev.ClusterTest do
                {"k3d", ["cluster", "get", "ehos", "--output", "json"]},
                {"kubectl",
                 ["--context", "k3d-ehos", "get", "crd", "helmcharts.helm.cattle.io" | _]},
+               # D-148: refused where the cluster runs an older k3s than deploy/k3d/ehos.yaml pins.
+               {"kubectl", ["--context", "k3d-ehos", "get", "nodes" | _]},
                {"git", ["rev-parse", "HEAD"]},
                {"git", ["status", "--porcelain", "--untracked-files=all"]},
                {"docker",
@@ -516,6 +519,31 @@ defmodule Ehos.Dev.ClusterTest do
       assert {:error, message} = deploy(ca_file: Path.join(dir, "ca.crt"))
       assert message =~ "`kubectl` failed"
       refute Enum.any?(calls.(), &match?({"docker", _}, &1))
+    end
+  end
+
+  describe "deploy/1 to a cluster created on an older k3s than deploy/k3d/ehos.yaml pins" do
+    # D-148 (#923): k3d cannot move a cluster to another image, and on Kubernetes 1.36 a policy
+    # made again refuses every new environment's pods until the API server restarts.
+    test "is refused before the build, naming both versions and what to do", %{tmp_dir: dir} do
+      calls = record_calls(exists: true, k3s_running: "v1.36.4+k3s1")
+
+      assert {:error, message} = deploy(ca_file: Path.join(dir, "ca.crt"))
+      assert message =~ "runs k3s v1.36.4+k3s1, older than the v1.37.1+k3s1"
+      assert message =~ "`mix ehos.cluster down`, then `mix ehos.cluster up`"
+      refute Enum.any?(calls.(), &match?({"docker", _}, &1))
+      refute Enum.any?(calls.(), &match?({"helm", _}, &1))
+    end
+
+    test "goes on where it runs the pinned release, another revision of it, or a newer one", %{
+      tmp_dir: dir
+    } do
+      for running <- ["v1.37.1+k3s1", "v1.37.1+k3s2", "v1.38.0+k3s1"] do
+        calls = record_calls(exists: true, k3s_running: running)
+
+        assert {:ok, _message} = deploy(ca_file: Path.join(dir, "ca.crt"))
+        assert Enum.any?(calls.(), &match?({"docker", ["build" | _]}, &1)), running
+      end
     end
   end
 
@@ -994,6 +1022,9 @@ defmodule Ehos.Dev.ClusterTest do
 
         match?({"k3d", ["cluster", "get", _, "--output", "json"]}, {program, args}) ->
           {k3d_description(published), 0}
+
+        match?({"kubectl", [_, _, "get", "nodes" | _]}, {program, args}) ->
+          {Keyword.get(opts, :k3s_running, "v1.37.1+k3s1"), 0}
 
         Map.has_key?(fixed, {program, args}) ->
           fixed[{program, args}]

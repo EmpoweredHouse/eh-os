@@ -102,7 +102,7 @@ defmodule Ehos.Dev.Doctor do
   end
 
   defp check_external(tool, pinned, {output, 0}, prefix) do
-    # The pinned version must not be the start of a longer one: 1.36.4 is not 1.36.40.
+    # The pinned version must not be the start of a longer one: 1.37.1 is not 1.37.10.
     if output =~ ~r/#{Regex.escape(prefix <> pinned)}(?![\d.])/ do
       {:ok, tool, "#{tool} #{pinned}"}
     else

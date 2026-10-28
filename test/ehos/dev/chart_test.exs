@@ -44,7 +44,7 @@ defmodule Ehos.Dev.ChartTest do
       assert "governance.host=ehos.example.com" in set
     end
 
-    test "validates against Kubernetes 1.36.4 and the pinned CRDs catalog, skipping only CRD objects",
+    test "validates against Kubernetes 1.37.1 and the pinned CRDs catalog, skipping only CRD objects",
          %{chart: chart} do
       test_pid = self()
 
@@ -58,7 +58,7 @@ defmodule Ehos.Dev.ChartTest do
       check(chart)
 
       assert_received {:kubeconform, args}
-      assert ["-strict", "-summary", "-kubernetes-version", "1.36.4" | rest] = args
+      assert ["-strict", "-summary", "-kubernetes-version", "1.37.1" | rest] = args
       assert ["-schema-location", "default", "-schema-location", catalog | rest] = rest
       assert catalog =~ ~r"^https://raw.githubusercontent.com/datreeio/CRDs-catalog/[0-9a-f]{40}/"
       assert ["-skip", "CustomResourceDefinition", "-cache", cache, _rendered_dir] = rest

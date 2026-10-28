@@ -102,7 +102,7 @@ the cluster ([D-45](adr/0045-local-cluster-serves-ehos-over-tls.md)).
 What it does, in order:
 
 1. Creates the k3d cluster described by `deploy/k3d/ehos.yaml`: one k3s server pinned to
-   `rancher/k3s:v1.36.4-k3s1`, without k3s's bundled Traefik, port 443 published for the Traefik
+   `rancher/k3s:v1.37.1-k3s1`, without k3s's bundled Traefik, port 443 published for the Traefik
    the installer installs, and a registry on port 5111.
    It checks both ports are free first. An existing cluster is kept; one that runs k3s's Traefik
    is refused (below).
@@ -163,6 +163,10 @@ in the cluster gets the same file as a ConfigMap and names it to `eh_os_contract
 A cluster created before D-45 keeps its port 8080: run `mix ehos.cluster down` once, then `up`.
 One created before EHOS installed its own Traefik runs k3s's, which `up` and `deploy` refuse: run
 `mix ehos.cluster down` once, then `up` ([#762](https://github.com/EmpoweredHouse/eh-os/issues/762)).
+One created on an older k3s than `deploy/k3d/ehos.yaml` pins keeps it, since k3d cannot move a
+cluster to another image, and `deploy` refuses it: run `mix ehos.cluster down` once, then `up`. On
+Kubernetes 1.36 a policy made again refused every new environment's pods until the API server
+restarted ([D-148](adr/0148-ehos-runs-on-kubernetes-1-37-a-new-server-gets-it-from-the-modules-and-the-servers-made-before-are-moved-by-hand-once.md)).
 One created before D-62 keeps its CA in `ehos-system` until `mix ehos.cluster up` runs once, which
 makes a new CA in cert-manager's namespace, removes the old one, and has the console's certificate
 issued again: trust the new `_build/k3d/ca.crt` in place of the old.
@@ -386,7 +390,7 @@ Found while building Stages 3 and 4, each once at least.
   https://github.com/EmpoweredHouse/eh-os.git BRANCH`.
 - **Signing keys.** A key file the chart mounts is `-r--r-----` for the image's group. Outside the
   repository asdf has no kubectl version: run the chart README's rotation with
-  `ASDF_KUBECTL_VERSION=1.36.4`.
+  `ASDF_KUBECTL_VERSION=1.37.1`.
 - **Privileged ports in CI.** An unprivileged user cannot listen on a port below 1024 on Linux (CI's
   runner), while Docker's daemon binds it. `Ehos.Dev.Cluster.port_free?/2` asks by connecting. A
   cluster test that passes on macOS can still fail there.
