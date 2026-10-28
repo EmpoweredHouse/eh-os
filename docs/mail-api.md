@@ -77,9 +77,49 @@ The answer is 200 `{"messages": [...]}`, one per recipient in the order given:
 - `sent: false` comes with `reason`: the relay did not take the message, did not answer within 30
   seconds, or the call's two minutes had passed before its turn. The others were still tried.
   Trying that one again is the application's choice. A call cut off on the way, by a proxy's
-  timeout, may have sent some messages already, so a retry can send them twice.
+  timeout, may have sent some messages already, so a retry without
+  [its key](#trying-a-call-again) can send them twice.
 - `sent: true` means the relay took the message, not that it was delivered: a bounce goes to
   `MAIL_FROM`, which EHOS does not read. Keep `message_id` to tie what you learn later to it.
+
+## Trying a call again
+
+A call may be named by an `Idempotency-Key` header
+([D-147](adr/0147-a-workload-names-a-mail-call-with-an-idempotency-key-and-ehos-remembers-it-for-a-day-answering-a-repeat-with-what-the-first-sent.md)),
+so that a call cut off on the way, timed out, or answered 5xx can be sent again without mailing
+anyone twice:
+
+```http
+POST /api/v1/mail
+Authorization: Bearer <the workload's credential>
+Content-Type: application/json
+Idempotency-Key: 5f0c9a1e-2b7d-4c3e-9a8f-0d6e4b1c2a37
+```
+
+- The key is 1 to 255 visible ASCII characters, taken as given; a new random UUID for each message
+  is what to send. It is the workload's own: another application's, or another environment's, same
+  key is another key.
+- A call takes its key once it passes every check above. A refused call takes none, so the same key
+  can be sent again once the refusal no longer holds; a repeat goes through the checks again first.
+- For 24 hours from the first call, a repeat with the same key and the same body sends nothing, is
+  not counted against the day, and is answered the first call's `200`, each recipient's `sent`,
+  `message_id`, and `relay_response` or `reason` as they were. The same JSON with its keys in
+  another order is the same body, and a key EHOS does not read is no part of it.
+- After 24 hours the key is a new one, and a call with it sends again.
+- Without the header a call is never matched to another.
+
+A repeat is refused, sending nothing, when:
+
+- 422 `idempotency_key_reused`: the key named a call with another body in the last 24 hours;
+- 409 `idempotency_key_in_progress`: the first call is still sending, begun less than 5 minutes
+  ago. Try again shortly: a call ends within its two minutes;
+- 409 `idempotency_key_abandoned`: the first call began 5 minutes ago or more and never ended, as
+  when the node of the governance plane that took it stopped while it sent. EHOS does not know
+  which of its messages went. A call with a new key sends them all again; whether to is the
+  application's choice.
+
+`EhOsContract.Auth.Mail.deliver/1` takes the key as `idempotency_key:`
+([eh-os-contract](https://github.com/EmpoweredHouse/eh-os-contract)).
 
 ## Refusals
 
@@ -91,18 +131,22 @@ about, such as `to[1].address`:
   active deployment asks for no mail;
 - 403 `beyond_agreement`: a recipient or the reply address the agreement does not allow, a person
   disabled, or an id that names no one;
-- 422 `invalid`: the message is not one, an attachment included, every reason at once;
+- 422 `invalid`: the message is not one, an attachment included, every reason at once, or its
+  `Idempotency-Key` is not one;
 - 429 `too_many_calls` past 60 calls a minute, and `too_many_messages` when a call would pass 1000
   messages a day, counted per workload on each node of the governance plane, so calls made at once
   may pass it by what each of them sends;
-- 503 `mail_disabled`: the installation sends no mail.
+- 503 `mail_disabled`: the installation sends no mail;
+- 409 and 422 for a key, as [trying a call again](#trying-a-call-again) says.
 
 ## What is recorded
 
 Every call sent, and every refused one up to the bound below, is `mail.send` in the audit record,
 under the workload: the level, how many recipients, people by their ids, addresses by their domain
 only, how many attachments, their types and their size together, and how many the relay took. Never
-the subject, a body, a reply address, an address, or a file's name or content.
+the subject, a body, a reply address, an address, or a file's name or content. A repeat answered
+with what its key's first call sent decides nothing new and is not recorded again; one refused for
+its key is.
 
 A workload's refused calls are rows up to 60 a minute for each reason, on each node of the
 governance plane. Past that, a call is refused all the same and left out of the record, so a

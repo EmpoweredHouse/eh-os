@@ -9,6 +9,14 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Added
+
+- `POST /api/v1/mail` takes an `Idempotency-Key` header, so a workload can send a call cut off on
+  the way again without mailing anyone twice: for 24 hours a repeat with the same key and body
+  sends nothing and answers what the first call sent; another body is refused
+  `idempotency_key_reused`, and a repeat while the first sends `idempotency_key_in_progress`, or
+  once it never ended `idempotency_key_abandoned` (D-147, #1016).
+
 ## [0.22.0] - 2026-10-27
 
 ### Added

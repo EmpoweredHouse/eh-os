@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/pull/977) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-140](../../adr/0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md), [D-141](../../adr/0141-ehos-asks-an-installation-to-authenticate-to-its-mail-relay-and-a-deployment-s-review-says-when-a-host-it-reaches-is-that-relay-rather-than-refusing-it.md)
+**Records:** [D-140](../../adr/0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md), [D-141](../../adr/0141-ehos-asks-an-installation-to-authenticate-to-its-mail-relay-and-a-deployment-s-review-says-when-a-host-it-reaches-is-that-relay-rather-than-refusing-it.md), [D-147](../../adr/0147-a-workload-names-a-mail-call-with-an-idempotency-key-and-ehos-remembers-it-for-a-day-answering-a-repeat-with-what-the-first-sent.md)
 
 <!-- /generated -->
 
@@ -34,6 +34,13 @@ Writing to the company's people and writing to anyone are two decisions, each ma
   reads the people directory under a people agreement reads the addresses there.
 - The audit record names the application, the environment and the recipients, and keeps no
   content, no file name and no external address.
+- EHOS hands each message to the relay within the call and keeps no queue, so a call cut off on
+  the way may have sent some of its messages. A workload that names its call with a key can try it
+  again: for a day, a repeat sends nothing and is answered what the first call sent, whichever node
+  of the governance plane takes it
+  ([D-147](../../adr/0147-a-workload-names-a-mail-call-with-an-idempotency-key-and-ehos-remembers-it-for-a-day-answering-a-repeat-with-what-the-first-sent.md)).
+  A call whose node stopped while it sent is the one EHOS cannot answer: it says so, and the
+  application decides.
 
 ## What it does not protect against
 

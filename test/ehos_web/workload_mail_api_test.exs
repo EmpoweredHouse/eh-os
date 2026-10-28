@@ -153,8 +153,9 @@ defmodule EhosWeb.WorkloadMailAPITest do
     body["access_token"]
   end
 
-  defp send_mail(token, body) do
+  defp send_mail(token, body, headers \\ []) do
     build_conn()
+    |> prepend_req_headers(headers)
     |> put_req_header("authorization", "Bearer #{token}")
     |> put_req_header("content-type", "application/json")
     |> post(~p"/api/v1/mail", Jason.encode!(body))
@@ -179,6 +180,29 @@ defmodule EhosWeb.WorkloadMailAPITest do
 
     {:ok, _} = Agreements.withdraw(c.admin, c.ledger.id, c.target.id)
     assert %{"error" => "not_agreed"} = token |> send_mail(body(c)) |> json_response(403)
+    assert_no_email_sent()
+  end
+
+  # D-147: a call named by an Idempotency-Key, repeated, sends once and is answered the same.
+  @tag evidence: "D-147"
+  test "answers a repeat of an Idempotency-Key with what the first sent, and sends nothing", c do
+    {:ok, _} = Agreements.agree(c.admin, c.ledger.id, c.target.id, %{level: :internal})
+    token = credential(c)
+    key = [{"idempotency-key", Ecto.UUID.generate()}]
+
+    first = token |> send_mail(body(c), key) |> json_response(200)
+    assert_email_sent(to: [{"", c.administrator.email}])
+    assert ^first = token |> send_mail(body(c), key) |> json_response(200)
+    assert_no_email_sent()
+
+    assert %{"error" => "idempotency_key_reused", "reasons" => [_]} =
+             token |> send_mail(%{body(c) | "text" => "Another."}, key) |> json_response(422)
+
+    assert %{"error" => "invalid", "reasons" => ["Idempotency-Key: " <> _]} =
+             token
+             |> send_mail(body(c), [{"idempotency-key", "k-1"}, {"idempotency-key", "k-2"}])
+             |> json_response(422)
+
     assert_no_email_sent()
   end
 

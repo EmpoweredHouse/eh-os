@@ -27,7 +27,14 @@ defmodule Ehos.Mail do
      the application and the environment; and answers, for each, whether the relay took it, its
      `message_id`, and the relay's own answer as it wrote it.
 
-  Every call is recorded as `mail.send`, sent or refused, with the level, how many recipients,
+  A call named by an `Idempotency-Key` (D-147, `Ehos.Mail.IdempotencyKeys`) takes the key between
+  3 and 4. While the key is remembered, 24 hours, a repeat with the same body sends nothing and is
+  answered the first call's results; one with another body is refused
+  (`:idempotency_key_reused`), and so is one while the first sends (`:idempotency_key_in_progress`)
+  or after it never ended (`:idempotency_key_abandoned`). A call refused at 4 gives the key back.
+
+  Every call is recorded as `mail.send`, sent or refused, but a repeat answered with what its
+  key's first call sent, which decides nothing new, with the level, how many recipients,
   people by their ids and the domains of addresses, how many attachments, their types and size,
   and how many the relay took: never the subject, a body, a reply address, an address or a file's
   name or content (D-46). A workload's refused calls are rows up to 60 a minute, and past that are
@@ -44,6 +51,7 @@ defmodule Ehos.Mail do
   alias Ehos.Audit
   alias Ehos.Environments.Environment
   alias Ehos.Mail.Agreements
+  alias Ehos.Mail.IdempotencyKeys
   alias Ehos.Mailer
   alias Ehos.Repo
   alias Ehos.Workloads.Workload
@@ -104,39 +112,74 @@ defmodule Ehos.Mail do
           | :invalid
           | :beyond_agreement
           | :too_many_messages
+          | :idempotency_key_reused
+          | :idempotency_key_in_progress
+          | :idempotency_key_abandoned
 
   @doc """
   Sends what `params` asks, as the workload of `scope`. Returns each recipient's result in the
   order given, or the refusal with the reasons for it, each naming the path of the value it is
   about.
+
+  `idempotency_key:` names the call (D-147). A call D-140's checks pass takes the key; while it is
+  remembered, a repeat with the same body sends nothing and is answered the first call's results,
+  and one with another body, or while the first sends or after it was abandoned, is refused.
   """
-  @spec send_mail(Scope.t() | nil, map()) ::
+  @spec send_mail(Scope.t() | nil, map(), keyword()) ::
           {:ok, [result()]} | {:error, refusal(), [String.t()]}
-  def send_mail(%Scope{person: nil, workload: %Workload{} = workload} = scope, params)
+  def send_mail(scope, params, opts \\ [])
+
+  def send_mail(%Scope{person: nil, workload: %Workload{} = workload} = scope, params, opts)
       when is_map(params) do
     entry = [
       scope: {:application, workload.application_id, workload.environment_id},
       subject_id: workload.id
     ]
 
-    with :ok <- mailing(),
+    key = Keyword.get(opts, :idempotency_key)
+
+    with :ok <- key_valid(key),
+         :ok <- mailing(),
          {:ok, reach} <- agreed(workload),
          {:ok, message} <- read(params, attachment_bytes()),
          {:ok, recipients, reply_to} <- within(message, reach),
-         :ok <- counted(workload, length(recipients)) do
+         {:ok, claim} <- claimed(workload, key, params, message, recipients),
+         :ok <- released(counted(workload, length(recipients)), claim) do
+      # What raises before any message is tried, reading the application or the sender, gives
+      # the key back, since nothing was sent.
+      sender =
+        try do
+          sender(workload)
+        rescue
+          exception ->
+            _ = released(:raised, claim)
+            reraise exception, __STACKTRACE__
+        end
+
       # Each message is tried apart, and one that fails or raises is said not sent, so what was
       # sent is always answered and recorded.
-      results = deliver(workload, message, recipients, reply_to)
+      results = deliver(sender, message, recipients, reply_to)
 
       details =
         reach.level
         |> recorded(recipients, results)
         |> Map.merge(attachments_recorded(message.attachments))
 
-      _event = Audit.allowed!(scope, "mail.send", Keyword.put(entry, :details, details))
+      # What was sent is kept with the key, and recorded even when keeping it raises: a key
+      # left unfinished is answered abandoned, while a record lost would hide messages sent.
+      :ok =
+        try do
+          finished(claim, results)
+        after
+          _event = Audit.allowed!(scope, "mail.send", Keyword.put(entry, :details, details))
+        end
 
       {:ok, results}
     else
+      # D-147: a repeat of a call that ended decides nothing new, so it is answered, not recorded.
+      {:repeated, results} ->
+        {:ok, results}
+
       # D-145, #1000: a workload looping on a message it may not send is a row up to the bound,
       # counted apart for each reason, so 60 malformed calls do not hide one beyond its agreement.
       {:error, reason, reasons} = refused ->
@@ -154,9 +197,107 @@ defmodule Ehos.Mail do
     end
   end
 
-  def send_mail(scope, _params) do
+  def send_mail(scope, _params, _opts) do
     _event = Audit.refused(scope, "mail.send", :forbidden)
     {:error, :forbidden, ["only an application's workload sends mail through EHOS"]}
+  end
+
+  # D-147: 1 to 255 visible ASCII characters, taken as given.
+  defp key_valid(nil), do: :ok
+
+  defp key_valid(key) when is_binary(key) do
+    if key =~ ~r/\A[\x21-\x7E]{1,255}\z/,
+      do: :ok,
+      else: {:error, :invalid, ["Idempotency-Key: must be 1 to 255 visible ASCII characters"]}
+  end
+
+  defp key_valid(_key),
+    do: {:error, :invalid, ["Idempotency-Key: must be given once, as a string"]}
+
+  # D-147: the call takes its key once D-140's checks pass, or is answered what an earlier call
+  # with it came to. The digest is of the message as read, in RFC 8785's form as D-38's of a
+  # manifest, so the same JSON in another order is the same message, and what EHOS does not read
+  # is no part of it. Each attachment counts by its own SHA-256: encoding 13 MB of base64 took
+  # four seconds, a repeat's as well; text and HTML, up to 512 KB, a tenth of one.
+  defp claimed(_workload, nil, _params, _message, _recipients), do: {:ok, nil}
+
+  defp claimed(%Workload{id: id}, key, params, message, recipients) do
+    digest = :crypto.hash(:sha256, Jcs.encode(digested(params, message)))
+
+    case IdempotencyKeys.claim(id, key, digest) do
+      {:claimed, claim} ->
+        {:ok, claim}
+
+      {:done, results} ->
+        {:repeated, repeated(results, recipients)}
+
+      :reused ->
+        {:error, :idempotency_key_reused,
+         ["Idempotency-Key: was used in the last 24 hours for another message"]}
+
+      :in_progress ->
+        {:error, :idempotency_key_in_progress,
+         ["Idempotency-Key: the call that used it first is still sending"]}
+
+      :abandoned ->
+        {:error, :idempotency_key_abandoned,
+         [
+           "Idempotency-Key: the call that used it first never ended, and EHOS does not know " <>
+             "which of its messages were sent"
+         ]}
+    end
+  end
+
+  defp digested(params, message) do
+    pair = fn {kind, value} -> %{Atom.to_string(kind) => value} end
+
+    %{
+      "to" => Enum.map(message.to, pair),
+      "reply_to" => message.reply_to && pair.(message.reply_to),
+      "subject" => message.subject,
+      "text" => sha256(message.text),
+      "html" => message.html && sha256(message.html),
+      "verify_html" => params["verify_html"] == true,
+      "in_reply_to" => message.in_reply_to,
+      "references" => message.references,
+      "attachments" =>
+        Enum.map(message.attachments, fn file ->
+          %{
+            "filename" => file.filename,
+            "content_type" => file.content_type,
+            "sha256" => sha256(file.data),
+            "inline" => file.inline,
+            "content_id" => file.cid
+          }
+        end)
+    }
+  end
+
+  defp sha256(data), do: Base.encode16(:crypto.hash(:sha256, data), case: :lower)
+
+  defp released(:ok, _claim), do: :ok
+  defp released(refused, nil), do: refused
+
+  defp released(refused, claim) do
+    :ok = IdempotencyKeys.release(claim)
+    refused
+  end
+
+  # What each recipient came to is kept without the recipient, which a repeat, whose message the
+  # digest shows is the same, gives again; the relay's answer is kept as it wrote it, an address
+  # it names included, for the key's day.
+  defp finished(nil, _results), do: :ok
+
+  defp finished(claim, results),
+    do: IdempotencyKeys.finish(claim, Enum.map(results, &Map.delete(&1, :to)))
+
+  defp repeated(kept, recipients) do
+    Enum.zip_with(kept, recipients, fn result, {{kind, value}, _address} ->
+      result
+      |> Map.take(~w(sent message_id relay_response reason))
+      |> Map.new(fn {name, value} -> {String.to_existing_atom(name), value} end)
+      |> Map.put(:to, %{Atom.to_string(kind) => value})
+    end)
   end
 
   defp mailing do
@@ -789,12 +930,25 @@ defmodule Ehos.Mail do
     end
   end
 
-  defp deliver(workload, message, recipients, reply_to) do
+  defp sender(workload) do
     application = Repo.get!(Application, workload.application_id)
     environment = Repo.get!(Environment, workload.environment_id)
     {_name, sender} = Mailer.from()
-    domain = sender |> String.split("@") |> List.last()
 
+    %{
+      application: application,
+      environment: environment,
+      sender: sender,
+      domain: sender |> String.split("@") |> List.last()
+    }
+  end
+
+  defp deliver(
+         %{application: application, environment: environment, sender: sender, domain: domain},
+         message,
+         recipients,
+         reply_to
+       ) do
     deadline = System.monotonic_time(:millisecond) + @send_budget_ms
 
     for {{kind, value} = _recipient, address} <- recipients do
