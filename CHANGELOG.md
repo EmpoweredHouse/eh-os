@@ -58,13 +58,17 @@ GitHub (`docs/releases.md`).
   `max_prepared_transactions`, which EHOS now keeps; the operator writes no database role on an
   instance before 16 (D-149, #1073).
 - Each data instance keeps connections for its applications, 40 unless its `dataResources.postgres`
-  entry names `reservedConnections`, beside a share for people's database sessions,
-  `sessionConnections`, 10 unless named; it times out a sign-in after 5 seconds, logs each sign-in
-  with its role, and prepares no transaction. The upgrade restarts each instance once (D-149,
-  #1073).
+  entry names `reservedConnections` (more than 3), beside a share for people's database sessions
+  once EHOS opens them, `sessionConnections`, 10 unless named; it times out a sign-in after 5
+  seconds, logs each sign-in with its role, and prepares no transaction. The upgrade restarts each
+  instance once (D-149, #1073).
 - Each instance has the role `ehos_sessions`, through which EHOS will make and drop people's
-  database sessions' roles; an application's runtime role, no longer every role, may call the
-  routines its migrations make (D-116, #1073).
+  database sessions' roles. It may make roles, end other roles' connections and use the
+  connections kept for applications, and may read and write, and grant reading and writing of,
+  every table and sequence of each application bound on the instance; its password is in the
+  Secret `ehos-sessions-<instance>` in `ehos-data` (D-116, D-150, #1073).
+- An application's runtime role, no longer every role, may call the routines its migrations make
+  (D-116, #1073).
 - The 60 build registrations a minute are counted per application and ref, and a person's per
   application and person, with at most 240 of the application, so one pull request's workflow can no longer use up `main`'s and stop its
   builds being registered for a minute (D-146, amended; #1033).
