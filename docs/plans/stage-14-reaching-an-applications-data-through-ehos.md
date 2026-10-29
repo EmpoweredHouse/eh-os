@@ -14,7 +14,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 0 · This plan, the stage in ROADMAP.md, the milestone | ☑ on `main` on 17 October 2026 (`af365177`) | [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/11) |
 | 1 · The record: who is given what, by whom, and how it ends | ☑ merged on 17 October 2026; [D-116](../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md) accepted by the user | [#609](https://github.com/EmpoweredHouse/eh-os/issues/609); PR #611, PR #617 (the acceptance) |
 | 1b · Where the tunnel runs: a data gateway of its own | ☑ merged on 28 October 2026 (`a6d686fa`); [D-149](../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md) accepted by the user; D-144, accepted on 23 October 2026, replaced unmerged | [#962](https://github.com/EmpoweredHouse/eh-os/issues/962); PR #1068, PR #964 (closed) |
-| 2 · A managing role on every instance | ◐ built and reviewed on 28 October 2026; waits for D-150's acceptance, then the Cluster job and merge | [#1073](https://github.com/EmpoweredHouse/eh-os/issues/1073); PR #1077 |
+| 2 · A managing role on every instance | ☑ merged on 29 October 2026 (`690a357f`); [D-150](../adr/0150-the-operator-makes-each-instance-s-managing-role-through-cloudnativepg-once-then-lets-go-of-its-object-so-the-roles-it-makes-stay-its-own.md) accepted by the user | [#1073](https://github.com/EmpoweredHouse/eh-os/issues/1073); PR #1077 |
 | 3 · OpenBao issues a person's database credential | ☐ | |
 | 4 · A session: decided, recorded, ended | ☐ | |
 | 5 · The data gateway | ☐ | |
@@ -29,14 +29,14 @@ holds, and one thing collided. D-125, accepted after D-116, lets the governance 
 what its rule names, which leaves out the data instances and the applications' pods the tunnel
 reaches. Step 1b (#962) answers it with D-149, accepted on 28 October 2026: a data gateway of its own carries the
 tunnels, and D-144, accepted on 23 October 2026 and never merged, is replaced (#962 says why). What
-the reading found for the other steps is written into them below. No step has code yet.
+the reading found for the other steps is written into them below. Step 2, the managing role on every instance, is the first with code, merged on 29 October 2026.
 
 **Next:**
 
-1. Step 2 (#1073, PR #1077): built. Its review found that CloudNativePG revokes every membership a
-   managed role's object does not list, so `ehos_sessions` would lose its hold on the roles it
-   makes; D-150 (proposed) has the operator make the role once and let go of its object. The pull
-   request merges once the user accepts D-150 and its checks, Cluster included, pass.
+1. Step 3 (OpenBao issues a person's database credential): open its issue under the milestone and
+   tighten the step there first. Two questions shape it, both written into the step below: how
+   `ehos_sessions`'s password is replaced when OpenBao loses its connection, and what a write
+   session may execute (#1075, the user's decision).
 
 ## Context
 
@@ -180,6 +180,13 @@ milestone. Ends with it on `main`.
   `ehos_sessions`'s password, and two roles per binding, `<schema>_read` and `<schema>_write`, with
   D-116's statements; default lifetime one hour, eight at most, the installation's ceiling in
   `dataAccess.maxSessionTtl`.
+- How `ehos_sessions`'s password is replaced when OpenBao loses its connection, decided before
+  OpenBao is given it: D-150 ends D-116's recovery, since making the role's object again would have
+  CloudNativePG take the open sessions' roles from it, and the Secret `ehos-sessions-<instance>` is
+  create-only by admission.
+- What `<schema>_write` may execute: a write session cannot insert where a default or constraint
+  calls the schema's own routine (#1075); either D-116 records it as a limitation, or the grants
+  give `EXECUTE` on routines that are not `SECURITY DEFINER`.
 - The policies D-116 lists, in `initialize` for a new installation and as an upgrade step through
   `ehos-admin` for an existing one, written in `docs/INSTALLING.md`.
 - OpenBao's egress to `ehos-data` on 5432, the instances admitting it, and the data CA mounted.
@@ -210,7 +217,10 @@ milestone. Ends with it on `main`.
   lock, as issuing a credential does (#553).
 - `ehos.data.read` and `ehos.data.write` in a production environment only from a binding at that
   application × that environment, for every role (D-149).
-- A session refused past its instance's sessions' share (D-149).
+- A session refused past its instance's sessions' share (D-149). The chart checks
+  `sessionConnections` but does not pass it on yet: add it to `ehos.dataResourcesSettings` in
+  `_helpers.tpl` and to `Ehos.Resources.settings/1`, which reads only an entry's name, kind,
+  provider and version today.
 - D-31's check that a binder holds what they bind, and what the bindings page offers, counting the
   binder's roles at a wider scope before the production exception, so an administrator can bind
   these roles at a production environment.
