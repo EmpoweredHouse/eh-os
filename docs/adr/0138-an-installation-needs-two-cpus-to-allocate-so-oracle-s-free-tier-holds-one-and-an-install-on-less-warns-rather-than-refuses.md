@@ -7,6 +7,10 @@ consulted: [D-77, D-84, "#892", "#253", "ehos-tools#431"]
 
 # D-138 · An installation needs two CPUs to allocate, so Oracle's free tier holds one, and an install on less warns rather than refuses
 
+*Amended by [D-142](0142-an-installation-needs-6-gb-of-memory-as-well-as-two-cpus-install-warns-below-either-and-a-chart-test-holds-ehos-s-requests-to-half-of-both.md) (29 October 2026):* an installation needs 6 GB of memory as well as two
+CPUs, `ehosctl install` and `upgrade` warn below either, and a chart test holds EHOS's own requests
+to half of both.
+
 ## Context and problem statement
 
 [D-84](0084-up-takes-the-server-s-size-in-the-provider-s-own-terms-keeps-it-and-resizes-a-server-in-place.md)

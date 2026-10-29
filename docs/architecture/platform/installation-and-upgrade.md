@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-13.md), interim ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-08](../../ADR.md#d-08), [D-77](../../adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md), [D-79](../../adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md), [D-83](../../adr/0083-a-server-on-aws-is-an-ec2-graviton-instance-and-on-gcp-a-compute-engine-instance-each-made-by-its-own-module.md), [D-84](../../adr/0084-up-takes-the-server-s-size-in-the-provider-s-own-terms-keeps-it-and-resizes-a-server-in-place.md), [D-92](../../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md), [D-124](../../adr/0124-a-server-s-public-address-outlives-the-server-on-oracle-a-reserved-address-released-only-by-down.md), [D-126](../../adr/0126-a-server-is-made-only-in-the-cloud-the-operator-names-with-no-default-provider.md), [D-127](../../adr/0127-a-server-on-ovhcloud-is-a-public-cloud-instance-described-with-the-openstack-provider-behind-a-floating-ip.md), [D-138](../../adr/0138-an-installation-needs-two-cpus-to-allocate-so-oracle-s-free-tier-holds-one-and-an-install-on-less-warns-rather-than-refuses.md), [D-139](../../adr/0139-on-aws-and-gcp-the-provider-refuses-deleting-the-server-until-ehosctl-lifts-it-and-oracle-and-ovhcloud-say-they-cannot.md), [D-148](../../adr/0148-ehos-runs-on-kubernetes-1-37-a-new-server-gets-it-from-the-modules-and-the-servers-made-before-are-moved-by-hand-once.md)
+**Records:** [D-08](../../ADR.md#d-08), [D-77](../../adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md), [D-79](../../adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md), [D-83](../../adr/0083-a-server-on-aws-is-an-ec2-graviton-instance-and-on-gcp-a-compute-engine-instance-each-made-by-its-own-module.md), [D-84](../../adr/0084-up-takes-the-server-s-size-in-the-provider-s-own-terms-keeps-it-and-resizes-a-server-in-place.md), [D-92](../../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md), [D-124](../../adr/0124-a-server-s-public-address-outlives-the-server-on-oracle-a-reserved-address-released-only-by-down.md), [D-126](../../adr/0126-a-server-is-made-only-in-the-cloud-the-operator-names-with-no-default-provider.md), [D-127](../../adr/0127-a-server-on-ovhcloud-is-a-public-cloud-instance-described-with-the-openstack-provider-behind-a-floating-ip.md), [D-138](../../adr/0138-an-installation-needs-two-cpus-to-allocate-so-oracle-s-free-tier-holds-one-and-an-install-on-less-warns-rather-than-refuses.md), [D-139](../../adr/0139-on-aws-and-gcp-the-provider-refuses-deleting-the-server-until-ehosctl-lifts-it-and-oracle-and-ovhcloud-say-they-cannot.md), [D-142](../../adr/0142-an-installation-needs-6-gb-of-memory-as-well-as-two-cpus-install-warns-below-either-and-a-chart-test-holds-ehos-s-requests-to-half-of-both.md), [D-148](../../adr/0148-ehos-runs-on-kubernetes-1-37-a-new-server-gets-it-from-the-modules-and-the-servers-made-before-are-moved-by-hand-once.md)
 
 <!-- /generated -->
 
@@ -29,6 +29,9 @@ nothing runs on the server but the cluster, EHOS and the applications EHOS deplo
    An installation needs two CPUs to allocate, so Oracle's free tier holds one; `ehosctl install`
    and `upgrade` warn below that rather than refuse
    ([D-138](../../adr/0138-an-installation-needs-two-cpus-to-allocate-so-oracle-s-free-tier-holds-one-and-an-install-on-less-warns-rather-than-refuses.md)).
+   It needs 6 GB of memory as well, warned of in the same way, and EHOS's own pods ask for no more
+   than half of either, so that the rest is left to the applications
+   ([D-142](../../adr/0142-an-installation-needs-6-gb-of-memory-as-well-as-two-cpus-install-warns-below-either-and-a-chart-test-holds-ehos-s-requests-to-half-of-both.md)).
    Its public address is a resource of its own, which a server made again keeps and only the
    server's removal releases, since the console's host and whatever outside the installation
    admits it by address depend on it
@@ -75,6 +78,10 @@ What runs today departs from this in places:
 
 - Only Oracle Cloud has made a real server. The AWS, Google Cloud and OVHcloud modules are
   checked, but no account has run them.
+- Only the CPU is warned of. Nothing checks the memory yet
+  ([ehos-tools#446](https://github.com/EmpoweredHouse/ehos-tools/issues/446)), and nothing holds
+  EHOS's own requests to half of either
+  ([#952](https://github.com/EmpoweredHouse/eh-os/issues/952)).
 - The installation's state is kept on the installation administrator's workstation, encrypted, and
   is not shared
   ([D-77](../../adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md)).

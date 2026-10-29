@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-23
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-84, D-138, "#892", "#952", "ehos-tools#446"]
 ---
 
@@ -78,7 +78,7 @@ And for holding EHOS's requests to the floor (#952):
 
 ## Decision outcome
 
-Chosen options: **"A 6 GB floor"** and **"A. A test in eh-os"**, both proposed for Emil to decide.
+Chosen options: **"A 6 GB floor"** and **"A. A test in eh-os"**.
 
 A 6 GB floor holds the limits of EHOS's own pods (about 3.3 GiB) and k3s's own 2 GB together, with
 a little left for an application, so EHOS fits even when its pods use what they are allowed to. A
@@ -187,11 +187,12 @@ size the second installation runs on, and it is a comfortable size, not a floor.
 
 Decided under [#892](https://github.com/EmpoweredHouse/eh-os/issues/892), whose follow-ups
 [ehos-tools#446](https://github.com/EmpoweredHouse/ehos-tools/issues/446) and
-[#952](https://github.com/EmpoweredHouse/eh-os/issues/952) implement it. It amends D-138: once it is
-accepted, D-138 points here from under its title and in the index, and
-`docs/architecture/platform/installation-and-upgrade.md` names the memory floor beside the CPU one.
-Its table was corrected while it was proposed, on 29 October 2026, for the requests ehos_platform
-0.13.0 gives its prerequisites ([ehos-tools#576](https://github.com/EmpoweredHouse/ehos-tools/issues/576)).
+[#952](https://github.com/EmpoweredHouse/eh-os/issues/952) implement it. It amends D-138, which points here from under its title and in the index, and
+[installation and upgrade](../architecture/platform/installation-and-upgrade.md) names the memory
+floor beside the CPU one. Its table was corrected while it was proposed, on 29 October 2026, for the
+requests ehos_platform 0.13.0 gives its prerequisites
+([ehos-tools#576](https://github.com/EmpoweredHouse/ehos-tools/issues/576)), and Emil accepted it
+the same day.
 
 Revisit when the chart test's budget is reached, when an installation at 6 GB is shown to be
 evicted with one small application, or when k3s is run with memory reserved for itself, which would
