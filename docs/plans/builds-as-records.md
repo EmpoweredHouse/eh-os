@@ -23,7 +23,7 @@ proposed in [#1008](https://github.com/EmpoweredHouse/eh-os/pull/1008) and accep
 | 5 · Builds in the console | ☑ | [#1045](https://github.com/EmpoweredHouse/eh-os/issues/1045); [#1047](https://github.com/EmpoweredHouse/eh-os/pull/1047), [#1049](https://github.com/EmpoweredHouse/eh-os/pull/1049) |
 | 6 · `ehosctl` | ☑ | [#1051](https://github.com/EmpoweredHouse/eh-os/issues/1051), [ehos-tools#498](https://github.com/EmpoweredHouse/ehos-tools/issues/498); [ehos-tools#514](https://github.com/EmpoweredHouse/ehos-tools/pull/514) |
 | 7 · The template registers and deploys builds | ☑ | [#1056](https://github.com/EmpoweredHouse/eh-os/issues/1056), [ehos-tools#554](https://github.com/EmpoweredHouse/ehos-tools/issues/554); [ehos-tools#569](https://github.com/EmpoweredHouse/ehos-tools/pull/569); follow-up [#1088](https://github.com/EmpoweredHouse/eh-os/issues/1088) |
-| 8 · On a server: merged, built, tried and promoted | ☐ | |
+| 8 · On a server: merged, built, tried and promoted | ◐ | [#1089](https://github.com/EmpoweredHouse/eh-os/issues/1089) |
 
 **Current:** steps 1 to 7 are done, the last merged on 29 October 2026: the template's CI registers
 each build it publishes and deploys its preview from it (ehos-tools#569), in no `ehos_app` release
@@ -32,7 +32,7 @@ yet. Released on 27 and 28 October 2026: `ehosctl` 0.28.0, eh-os-contract v0.12.
 the follow-up #1033, and #1042. Closed: #1041, D-145 kept as it is. Waiting for the user's choice:
 issue #1088, a trust that cannot require `main` protected beside pull requests.
 
-**Next:** step 8, on the user's server, then the releases of `ehos_app` and of `ehosctl`'s pin on it.
+**Next:** step 8 (#1089), being prepared: a trial application from the template at ehos-tools' `main`, run on the user's server together with the user, then the releases of `ehos_app` and of `ehosctl`'s pin on it.
 
 ## Context
 
