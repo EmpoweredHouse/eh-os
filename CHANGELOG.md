@@ -62,11 +62,12 @@ GitHub (`docs/releases.md`).
   once EHOS opens them, `sessionConnections`, 10 unless named; it times out a sign-in after 5
   seconds, logs each sign-in with its role, and prepares no transaction. The upgrade restarts each
   instance once (D-149, #1073).
-- Each instance has the role `ehos_sessions`, through which EHOS will make and drop people's
-  database sessions' roles. It may make roles, end other roles' connections and use the
-  connections kept for applications, and may read and write, and grant reading and writing of,
-  every table and sequence of each application bound on the instance; its password is in the
-  Secret `ehos-sessions-<instance>` in `ehos-data` (D-116, D-150, #1073).
+- Each instance with an application bound to it has the role `ehos_sessions`, through which EHOS
+  will make and drop people's database sessions' roles. It may make roles; end any connection on
+  the instance but a superuser's, the applications' included; and take up to 3 of the connections
+  kept for applications. It may read and write every table, and use every sequence, of each
+  application bound on the instance, and grant the same. Its password is in the Secret
+  `ehos-sessions-<instance>` in `ehos-data` (D-116, D-149, D-150, #1073).
 - An application's runtime role, no longer every role, may call the routines its migrations make
   (D-116, #1073).
 - The 60 build registrations a minute are counted per application and ref, and a person's per

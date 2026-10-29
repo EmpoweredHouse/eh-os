@@ -265,9 +265,10 @@ defmodule Ehos.Operator.Binding do
 
   @doc """
   The managing role on `resource` (D-116), as a `DatabaseRole` in `ehos-data`: it logs in, makes
-  roles, ends their connections and may take the connections kept for the applications (D-149),
-  within a connection limit of 3, and has nothing more, as the admission policy requires. It is
-  kept when its object goes, which the operator deletes once CloudNativePG has made it (D-150).
+  roles, may end any connection but a superuser's (`pg_signal_backend`, the applications' too) and
+  may take the connections kept for the applications (D-149), within a connection limit of 3, and
+  has nothing more, as the admission policy requires. It is kept when its object goes, which the
+  operator deletes once CloudNativePG has made it (D-150).
   """
   @spec sessions_role(String.t()) :: map()
   def sessions_role(resource) do
