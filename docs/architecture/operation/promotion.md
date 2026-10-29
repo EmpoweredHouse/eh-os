@@ -34,6 +34,13 @@ one repository; otherwise it says which side names none. The link is built from 
 alone, never from a stated one, and is part of production's side of the review
 ([D-146](../../adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)).
 
+A candidate made from a [build](builds.md) its application's CI registered is named, beside what
+GitHub's token named, by its commit's title, author and time as the run stated them. Under the
+comparison, the review lists the commits the candidate's run stated between production's commit and
+its own: on a branch merged by squashed pull requests, one line per pull request, by its title. A
+candidate deployed from files has no such list, and one whose deployer stated no commit is shown by
+its digest alone.
+
 ## A promotion
 
 A promotion is a record of its own, with its own states: requested, then approved, refused or
@@ -138,23 +145,10 @@ D-105 names how what runs departs from the target, which is D-16's build stage (
   has no lifecycle of its own yet ([G-17](../../ADR.md#g-17)).
 - **A rollback takes the full path**, through an ephemeral environment and an approval.
 
-A candidate made from a **build** its application's CI registered is named by its commit's title,
-author and time, as the run stated them beside what GitHub's token named, and a promotion's review
-lists, under the comparison and within production's side, the commits the candidate's run stated
-between production's commit and its own
-([D-146](../../adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)).
-Until the template's pipeline registers its builds ([builds as records](../../plans/builds-as-records.md),
-step 7), most candidates are deployed from files: one a person deployed without stating a commit is
-shown by its digest alone, and its review lists no commits.
-
 ## Where what runs falls short
 
-- **`ehosctl deploy` does not state a person's commit and ref yet**; EHOS's API takes them
-  ([EmpoweredHouse/ehos-tools#362](https://github.com/EmpoweredHouse/ehos-tools/issues/362)).
 - **`ehosctl` cannot request or approve a promotion yet**; the console and EHOS's API do
   ([EmpoweredHouse/ehos-tools#246](https://github.com/EmpoweredHouse/ehos-tools/issues/246)).
-- **The process owner role can be bound in a non-production environment**, where it approves nothing
-  ([#554](https://github.com/EmpoweredHouse/eh-os/issues/554)).
 
 ## Where the detail is
 

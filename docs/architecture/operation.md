@@ -71,7 +71,7 @@ records, and EHOS's operator makes what was decided real in the cluster.
 | [Secrets](operation/secrets.md) | Built |
 | [Promotion to production](operation/promotion.md) | Built |
 | [A deployment's own identity](operation/deployment-identity.md) | Built |
-| [Builds, registered before they are deployed](operation/builds.md) | Building |
+| [Builds, registered before they are deployed](operation/builds.md) | Built |
 | [A deployment and its lifecycle](operation/deployment-lifecycle.md) | Built |
 | [The operator and EHOS's cluster objects](operation/operator-and-cluster-objects.md) | Built |
 | [Reaching a host outside the installation](operation/hosts-outside.md) | Building |
