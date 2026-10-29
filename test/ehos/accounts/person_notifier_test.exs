@@ -11,7 +11,7 @@ defmodule Ehos.Accounts.PersonNotifierTest do
 
   @url "http://ehos.test/people/log-in/SFMyNTY.abc-def_123"
 
-  describe "the three messages (D-122)" do
+  describe "the messages (D-122)" do
     @describetag evidence: "D-122"
 
     setup do
@@ -128,6 +128,42 @@ defmodule Ehos.Accounts.PersonNotifierTest do
 
       assert {:ok, email} = PersonNotifier.deliver_login_instructions(person, @url)
       assert email.subject == "Your sign-in link for #{host}"
+    end
+
+    # D-151: one link, to the promotion's review; the names are escaped, and a requester who is no
+    # longer there is nobody's.
+    @tag evidence: "D-151"
+    test "a promotion waiting names the application, the environment and who asked, in both parts",
+         %{person: person} do
+      application = %Ehos.Applications.Application{name: "ledger"}
+      environment = %Ehos.Environments.Environment{name: "production"}
+      requester = %Person{email: "anna@example.com", name: "<b>Anna</b>"}
+
+      assert {:ok, email} =
+               PersonNotifier.deliver_promotion_waiting(
+                 person,
+                 {application, environment, requester},
+                 @url
+               )
+
+      assert email.subject == "ledger waits for your approval in office"
+      assert email.to == [{"", person.email}]
+
+      for part <- parts(email) do
+        assert part =~ "to promote a candidate of ledger to production"
+      end
+
+      assert email.html_body =~ "&lt;b&gt;Anna&lt;/b&gt; (anna@example.com) asked"
+      assert email.text_body =~ "<b>Anna</b> (anna@example.com) asked"
+
+      assert {:ok, email} =
+               PersonNotifier.deliver_promotion_waiting(
+                 person,
+                 {application, environment, nil},
+                 @url
+               )
+
+      assert email.text_body =~ "Someone asked to promote"
     end
   end
 

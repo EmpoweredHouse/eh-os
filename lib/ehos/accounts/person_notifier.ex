@@ -1,8 +1,9 @@
 defmodule Ehos.Accounts.PersonNotifier do
   @moduledoc """
-  The emails sign-in sends (D-24): an invitation, a sign-in link, and a link that confirms a new
-  address; and the one that tells an approver a promotion waits for them (D-151). Each is rendered in `ehos_design`'s mail layout, `EhosDesign.Mail`, as HTML and as plain
-  text (D-122).
+  The emails EHOS sends a person: sign-in's (D-24), an invitation, a sign-in link and a link that
+  confirms a new address; and the one that tells an approver a promotion waits for them (D-151).
+  Each is rendered in `ehos_design`'s mail layout, `EhosDesign.Mail`, as HTML and as plain text
+  (D-122).
 
   Each link must be absolute, as the console's are: the layout raises `ArgumentError` on any
   other, since it leads a button only to an `http`, `https` or `mailto` link.
@@ -180,7 +181,7 @@ defmodule Ehos.Accounts.PersonNotifier do
       end
 
     Map.merge(base, %{
-      subject: "#{application.name} waits for your approval in #{environment.name}",
+      subject: "#{application.name} waits for your approval in #{installation}",
       preview: "A promotion to production waits for you to approve or refuse it.",
       label: "Promotion",
       heading: "#{application.name} waits for your approval",
