@@ -68,7 +68,6 @@ defmodule EhosWeb.MyRolesLiveTest do
     view |> element("#new-agent") |> render_click()
     refute has_element?(view, "#my-agents")
     refute has_element?(view, "#my-bindings")
-    refute has_element?(view, "#my-github-accounts")
 
     # Left without creating, the page reads its lists again.
     view |> element("#back-to-my-roles") |> render_click()

@@ -3,7 +3,9 @@ defmodule EhosWeb.WaitingPromotionsLive do
   The promotions waiting for the signed-in person's approval (D-105), at `/promotions`, for whoever
   holds `ehos.release.approve` anywhere: a process owner holds nothing else, so the applications'
   list does not lead them there. Each links to its review on the application's promotions page
-  (`EhosWeb.PromotionsLive`).
+  (`EhosWeb.PromotionsLive`). The menu calls it Approvals, for what it holds; when it holds
+  nothing, it says where promotions are asked for and listed, linked for whoever may open the
+  applications (#1095).
   """
 
   use EhosWeb, :live_view
@@ -26,12 +28,7 @@ defmodule EhosWeb.WaitingPromotionsLive do
         </:subtitle>
       </.header>
 
-      <p :if={@waiting == []} id="nothing-waiting" class="text-sm text-fg-tertiary">
-        Nothing waits for your approval.
-      </p>
-
       <.table
-        :if={@waiting != []}
         id="waiting-promotions"
         rows={@waiting}
         row_id={&"waiting-#{&1.id}"}
@@ -51,12 +48,35 @@ defmodule EhosWeb.WaitingPromotionsLive do
             Review
           </.link>
         </:col>
+        <:empty>
+          <span id="nothing-waiting">Nothing waits for your approval.</span>
+          <span :if={@applications?} id="where-promotions-are">
+            Promotions are asked for, and all of them listed, on each application's page, under
+            Candidates and promotions:
+            <.link id="to-applications" navigate={~p"/applications"} class="underline">
+              Applications
+            </.link>
+          </span>
+          <span :if={not @applications?} id="where-promotions-are">
+            When someone asks to promote a candidate you may approve, it is listed here.
+          </span>
+        </:empty>
       </.table>
     </Layouts.app>
     """
   end
 
   @impl true
-  def mount(_params, _session, socket),
-    do: {:ok, assign(socket, :waiting, Promotions.waiting(socket.assigns.current_scope))}
+  def mount(_params, _session, socket) do
+    scope = socket.assigns.current_scope
+
+    {:ok,
+     socket
+     |> assign(:page_title, "Approvals")
+     |> assign(:waiting, Promotions.waiting(scope))
+     |> assign(
+       :applications?,
+       EhosWeb.Authorize.permits?(scope.person, EhosWeb.ApplicationsLive.__authorize__())
+     )}
+  end
 end

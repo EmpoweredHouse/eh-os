@@ -1,8 +1,9 @@
 defmodule Ehos.Accounts.PersonNotifier do
   @moduledoc """
-  The emails sign-in sends (D-24): an invitation, a sign-in link, and a link that confirms a new
-  address. Each is rendered in `ehos_design`'s mail layout, `EhosDesign.Mail`, as HTML and as plain
-  text (D-122).
+  The emails EHOS sends a person: sign-in's (D-24), an invitation, a sign-in link and a link that
+  confirms a new address; and the one that tells an approver a promotion waits for them (D-151).
+  Each is rendered in `ehos_design`'s mail layout, `EhosDesign.Mail`, as HTML and as plain text
+  (D-122).
 
   Each link must be absolute, as the console's are: the layout raises `ArgumentError` on any
   other, since it leads a button only to an `http`, `https` or `mailto` link.
@@ -66,6 +67,20 @@ defmodule Ehos.Accounts.PersonNotifier do
           {:ok, Swoosh.Email.t()} | {:error, term()}
   def deliver_update_email_instructions(%Person{} = person, url) do
     deliver(person.email, address_change(person, url))
+  end
+
+  @doc """
+  Mails `person` that the promotion of `application` to `environment`, asked for by `requester`,
+  waits for their approval, with `url`, its review in the console (D-151).
+  """
+  @spec deliver_promotion_waiting(
+          Person.t(),
+          {Ehos.Applications.Application.t(), Ehos.Environments.Environment.t(),
+           Person.t() | nil},
+          String.t()
+        ) :: {:ok, Swoosh.Email.t()} | {:error, term()}
+  def deliver_promotion_waiting(%Person{} = person, promotion, url) do
+    deliver(person.email, promotion_waiting(promotion, url))
   end
 
   @spec invitation(Person.t(), String.t(), Person.t() | nil) :: Message.t()
@@ -146,6 +161,40 @@ defmodule Ehos.Accounts.PersonNotifier do
          [
            "This link works once, within #{days} days. Do not forward it.",
            "If you did not ask for this change, ignore this message: no account changes."
+         ]}
+      ]
+    })
+  end
+
+  @spec promotion_waiting(
+          {Ehos.Applications.Application.t(), Ehos.Environments.Environment.t(),
+           Person.t() | nil},
+          String.t()
+        ) :: Message.t()
+  defp promotion_waiting({application, environment, requester}, url) do
+    {%{context: installation} = base, _console} = base()
+
+    asked =
+      case requester do
+        %Person{} -> "#{Person.display_name(requester)} asked"
+        nil -> "Someone asked"
+      end
+
+    Map.merge(base, %{
+      subject: "#{application.name} waits for your approval in #{installation}",
+      preview: "A promotion to production waits for you to approve or refuse it.",
+      label: "Promotion",
+      heading: "#{application.name} waits for your approval",
+      body: [
+        {:paragraph,
+         "#{asked} to promote a candidate of #{application.name} to #{environment.name}, a production environment of #{installation}. You may approve or refuse it."},
+        {:paragraph,
+         "Its review says what approving it puts in production, and what production would refuse."},
+        action("Review the promotion", url),
+        {:notice,
+         [
+           "Nothing reaches production until someone who may approve it does.",
+           "You are told because you may approve promotions of #{application.name} there."
          ]}
       ]
     })

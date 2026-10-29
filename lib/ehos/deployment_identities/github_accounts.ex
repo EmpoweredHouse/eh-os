@@ -148,6 +148,26 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
   end
 
   @doc """
+  How many claims wait that `scope`, a people manager, may confirm: those of other people
+  (#1094). Refused for anyone else.
+  """
+  @spec confirmable(Scope.t() | nil) :: {:ok, non_neg_integer()} | {:error, :forbidden}
+  def confirmable(scope) do
+    if manager?(scope) do
+      {:ok,
+       Repo.aggregate(
+         from(g in GitHubAccount,
+           where:
+             is_nil(g.confirmed_at) and is_nil(g.removed_at) and g.person_id != ^scope.person.id
+         ),
+         :count
+       )}
+    else
+      {:error, :forbidden}
+    end
+  end
+
+  @doc """
   Confirms the claim `id` for the GitHub id `github_id` it names, as a people manager who is not
   its person. Refused when the claim changed, was withdrawn or confirmed meanwhile, and when
   another person has the account linked.

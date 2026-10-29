@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-8.md), interim ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md), [D-119](../../adr/0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md), [D-128](../../adr/0128-four-eyes-on-promotions-is-off-unless-an-installation-turns-it-on-and-an-installation-that-had-it-keeps-it.md), [D-129](../../adr/0129-a-deployment-shows-beside-its-digest-the-github-run-its-credential-was-exchanged-for-or-what-its-deployer-states.md), [D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md), [D-146](../../adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)
+**Records:** [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md), [D-119](../../adr/0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md), [D-128](../../adr/0128-four-eyes-on-promotions-is-off-unless-an-installation-turns-it-on-and-an-installation-that-had-it-keeps-it.md), [D-129](../../adr/0129-a-deployment-shows-beside-its-digest-the-github-run-its-credential-was-exchanged-for-or-what-its-deployer-states.md), [D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md), [D-146](../../adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md), [D-151](../../adr/0151-a-requested-promotion-is-mailed-to-the-nearest-of-the-people-it-waits-for-never-to-its-requester.md)
 
 **Known gaps:** [G-16](../../ADR.md#g-16), [G-17](../../ADR.md#g-17)
 
@@ -91,6 +91,23 @@ request or the approval, and a refused approval leaves the promotion requested.
 What the checks leave out (whether the image serves what its manifest declares, the fields a reader
 uses, and applications that declare nothing) is in [what stays interim](#what-stays-interim). Each
 refusal, by its code, is in [promotions-api.md](../../promotions-api.md).
+
+## Who is told
+
+A promotion waits for the people who may approve it, and they learn of it in two ways
+([D-151](../../adr/0151-a-requested-promotion-is-mailed-to-the-nearest-of-the-people-it-waits-for-never-to-its-requester.md)):
+
+- **In the console**, under **Approvals**: the promotions waiting for the signed-in person, by the
+  rules above, and nothing else. A process owner, who may hold nothing else, reaches them only
+  there. The promotions themselves, asked for and decided, are on each application's page, under
+  **Candidates and promotions**.
+- **By mail**, when the installation sends it: a request that makes a promotion mails, once it has
+  committed, the nearest of the people it waits for, never its requester nor someone who has never
+  signed in. Only those who may approve it on the application or its environment are mailed; the
+  holders at the whole platform, such as an administrator, are mailed instead only when nobody
+  nearer, the requester included, may approve it. The message names the application, the
+  environment and who asked, and links to the review. Asking again for the same candidate sends
+  nothing, and a message that cannot be sent changes nothing.
 
 ## Four eyes
 

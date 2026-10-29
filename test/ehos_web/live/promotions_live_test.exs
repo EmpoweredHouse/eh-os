@@ -69,6 +69,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     Repo.update_all(from(d in Deployment, where: d.id == ^candidate.id), set: [state: :active])
 
     %{
+      administrator: administrator,
       developer: developer,
       owner: owner,
       production: production,
@@ -1273,9 +1274,22 @@ defmodule EhosWeb.PromotionsLiveTest do
     assert has_element?(view, "#promote-#{c.candidate.id}-#{c.production.name}")
   end
 
-  test "a process owner finds Promotions in the navigation", c do
+  # #1095: the entry is named for what it holds, and an empty page says where promotions are.
+  test "a process owner finds Approvals in the navigation, told where promotions are when none waits",
+       c do
     {:ok, view, _html} = c.conn |> log_in_person(c.owner) |> live(~p"/me")
-    assert has_element?(view, "#nav-promotions")
+    assert has_element?(view, "#nav-approvals", "Approvals")
+
+    {:ok, view, _html} = build_conn() |> log_in_person(c.owner) |> live(~p"/promotions")
+    assert has_element?(view, "#nav-approvals[aria-current=page]")
+    assert has_element?(view, "#nothing-waiting")
+    # They may not open the applications, so nothing links there.
+    assert has_element?(view, "#where-promotions-are", "listed here")
+    refute has_element?(view, "#to-applications")
+
+    {:ok, view, _html} = build_conn() |> log_in_person(c.administrator) |> live(~p"/promotions")
+    assert has_element?(view, "#where-promotions-are", "Candidates and promotions")
+    assert has_element?(view, "#to-applications[href='/applications']")
   end
 
   test "the owner, who may not deploy, is offered no promotion of a candidate", c do
@@ -1289,7 +1303,7 @@ defmodule EhosWeb.PromotionsLiveTest do
   test "someone with nothing in the application is sent away, and sees no promotions link", c do
     stranger = person_fixture()
     {:ok, view, _html} = c.conn |> log_in_person(stranger) |> live(~p"/me")
-    refute has_element?(view, "#nav-promotions")
+    refute has_element?(view, "#nav-approvals")
 
     assert {:error, {:redirect, _}} =
              c.conn |> log_in_person(stranger) |> live(~p"/applications/ledger/promotions")

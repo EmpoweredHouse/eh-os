@@ -365,8 +365,8 @@ gh run download <run> -R EmpoweredHouse/<application> -n ehos-deployment -D ~/.e
 The application's first promotion puts its roles and capabilities in force in production, as does
 any later one that changes them. Approving such a promotion also needs `ehos.application.register`
 there ([D-119](adr/0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md)). So bind the process owner `ehos.registrar` as well, the role that holds
-that alone, on the application in production. Until then, **Promotions** does not list the
-promotion as waiting for them; the application's own promotions page still shows it, and its
+that alone, on the application in production. Until then, **Approvals** does not list the
+promotion as waiting for them, nor are they mailed about it; the application's own promotions page still shows it, and its
 review says what is missing.
 
 **Hosts outside the installation.** An application reaches nothing outside the installation but
@@ -424,7 +424,8 @@ ehosctl deploy <application> --env <application>-try \
 
 1. On the application's page, **Candidates and promotions** lists the candidate. Choose **Promote
    to production**.
-2. The process owner finds it under **Promotions**. They review what the approval binds to (the
+2. The process owner is mailed a link to it, when the installation sends mail, and finds it under
+   **Approvals** too ([D-151](adr/0151-a-requested-promotion-is-mailed-to-the-nearest-of-the-people-it-waits-for-never-to-its-requester.md)). They review what the approval binds to (the
    image, the manifest, the authority it changes, and what production would refuse) and choose
    **Approve**.
 3. Production's deployment is then decided from the same image and manifest, against production's
