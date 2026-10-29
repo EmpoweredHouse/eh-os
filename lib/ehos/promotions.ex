@@ -404,20 +404,13 @@ defmodule Ehos.Promotions do
          again?
        ) do
     decided =
-      Audit.decide(scope, "promotion.request", entry, fn ->
+      scope
+      |> Audit.decide("promotion.request", entry, fn ->
         requested(scope, {application, environment, candidate, parsed, at}, asked)
       end)
+      |> mailed()
 
     case decided do
-      # D-151: a request that made a promotion tells the people it waits for, once it committed;
-      # the one already waiting was told when it was made.
-      {:ok, {:made, promotion}} ->
-        :ok = WaitingMail.mail(promotion)
-        {:ok, promotion}
-
-      {:ok, {:waiting, promotion}} ->
-        {:ok, promotion}
-
       # Named, so the caller can review it and say it is the one they replace. Read after the
       # decision, it is the one waiting now, which may have replaced the one that refused; one
       # decided meanwhile leaves none, and the request is made again, once.
@@ -441,6 +434,16 @@ defmodule Ehos.Promotions do
         decided
     end
   end
+
+  # D-151: a request that made a promotion tells the people it waits for, once it committed; the
+  # one already waiting was told when it was made.
+  defp mailed({:ok, {:made, promotion}}) do
+    :ok = WaitingMail.mail(promotion)
+    {:ok, promotion}
+  end
+
+  defp mailed({:ok, {:waiting, promotion}}), do: {:ok, promotion}
+  defp mailed(refused), do: refused
 
   defp would_be_refused(scope, entry, refusals, environment, readers) do
     details =

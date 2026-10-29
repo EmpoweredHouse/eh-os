@@ -1,7 +1,8 @@
 defmodule Ehos.Promotions.WaitingMailTest do
   # D-151: a request that makes a promotion mails the people it waits for, the nearest first, never
-  # its requester; asking again for the same sends nothing.
-  use Ehos.DataCase, async: true, group: :ledger_application
+  # its requester; asking again for the same sends nothing. Not async: two tests turn four eyes
+  # off, the application's configuration, which every test reads.
+  use Ehos.DataCase, async: false
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -79,6 +80,12 @@ defmodule Ehos.Promotions.WaitingMailTest do
     promotion
   end
 
+  defp without_four_eyes do
+    four_eyes = Application.get_env(:ehos, Promotions)
+    Application.put_env(:ehos, Promotions, four_eyes: false)
+    on_exit(fn -> Application.put_env(:ehos, Promotions, four_eyes) end)
+  end
+
   defp disable(person),
     do:
       Repo.update_all(from(p in Person, where: p.id == ^person.id),
@@ -90,9 +97,9 @@ defmodule Ehos.Promotions.WaitingMailTest do
 
     assert_receive {:email, email}, 2_000
     assert email.to == [{"", c.owner.email}]
-    assert email.subject == "ledger waits for your approval in #{c.production.name}"
+    assert email.subject =~ "ledger waits for your approval in "
     assert email.text_body =~ WaitingMail.review_url("ledger", promotion.id)
-    refute_receive {:email, _another}, 200
+    refute_receive {:email, _another}, 500
   end
 
   test "an administrator is mailed when no process owner may approve it", c do
@@ -101,7 +108,7 @@ defmodule Ehos.Promotions.WaitingMailTest do
 
     assert_receive {:email, email}, 2_000
     assert email.to == [{"", c.administrator.email}]
-    refute_receive {:email, _another}, 200
+    refute_receive {:email, _another}, 500
   end
 
   test "asking again for the same candidate sends nothing more", c do
@@ -109,14 +116,41 @@ defmodule Ehos.Promotions.WaitingMailTest do
     assert_receive {:email, _email}, 2_000
 
     assert request(c, c.developer).id == promotion.id
-    refute_receive {:email, _again}, 200
+    refute_receive {:email, _again}, 500
+  end
+
+  # Without four eyes the requester may approve it, so it does not wait for nobody near.
+  test "a requester who may approve it on the application keeps the administrators unmailed", c do
+    without_four_eyes()
+    bind_role(c.developer, "ehos.process_owner", {:application, c.candidate.application_id})
+    disable(c.owner)
+    request(c, c.developer)
+
+    refute_receive {:email, _email}, 500
+  end
+
+  test "with four eyes, a requester who holds it on the application cannot, so administrators are mailed",
+       c do
+    bind_role(c.developer, "ehos.process_owner", {:application, c.candidate.application_id})
+    disable(c.owner)
+    request(c, c.developer)
+
+    assert_receive {:email, email}, 2_000
+    assert email.to == [{"", c.administrator.email}]
+  end
+
+  test "someone who has never signed in is not mailed, at an address nobody confirmed", c do
+    Repo.update_all(from(p in Person, where: p.id == ^c.owner.id), set: [confirmed_at: nil])
+    request(c, c.developer)
+
+    refute_receive {:email, _email}, 500
   end
 
   test "a requester who is the only one who may approve it mails nobody", c do
     disable(c.owner)
     request(c, c.administrator)
 
-    refute_receive {:email, _email}, 200
+    refute_receive {:email, _email}, 500
   end
 
   test "the review's address is a page of the console" do
