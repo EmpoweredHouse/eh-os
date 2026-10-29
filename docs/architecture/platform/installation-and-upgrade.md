@@ -29,8 +29,9 @@ nothing runs on the server but the cluster, EHOS and the applications EHOS deplo
    An installation needs two CPUs to allocate, so Oracle's free tier holds one; `ehosctl install`
    and `upgrade` warn below that rather than refuse
    ([D-138](../../adr/0138-an-installation-needs-two-cpus-to-allocate-so-oracle-s-free-tier-holds-one-and-an-install-on-less-warns-rather-than-refuses.md)).
-   It needs 6 GB of memory as well, warned of in the same way, and EHOS's own pods ask for no more
-   than half of either; the rest, less what k3s itself takes, is left to the applications
+   It needs 6 GB of memory as well, warned of in the same way. EHOS's own pods ask for no more
+   than half of either, the rest, less what k3s itself takes, being the applications', and are
+   allowed no more memory than k3s leaves of the floor
    ([D-142](../../adr/0142-an-installation-needs-6-gb-of-memory-as-well-as-two-cpus-install-warns-below-either-and-a-chart-test-holds-ehos-s-requests-to-half-of-both.md)).
    Its public address is a resource of its own, which a server made again keeps and only the
    server's removal releases, since the console's host and whatever outside the installation
@@ -80,7 +81,7 @@ What runs today departs from this in places:
   checked, but no account has run them.
 - Only the CPU is warned of. Nothing checks the memory yet
   ([ehos-tools#446](https://github.com/EmpoweredHouse/ehos-tools/issues/446)), and nothing holds
-  EHOS's own requests to half of either
+  EHOS's own requests and limits to the floors
   ([#952](https://github.com/EmpoweredHouse/eh-os/issues/952)).
 - The installation's state is kept on the installation administrator's workstation, encrypted, and
   is not shared
