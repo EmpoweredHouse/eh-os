@@ -359,7 +359,9 @@ A pull request's run then deploys its own build as a preview. The generated `DEV
 "Previews of pull requests", says how to set it up, once per repository and per developer: the
 trust, with `refs/heads/main` beside the pull requests' ref once a ruleset protects `main`; the
 repository's `EHOSCTL_URL` and `EHOSCTL_CA_PEM`; and each developer's GitHub account, claimed
-from their first refused run and confirmed by someone else. The application's page lists its builds
+from their first refused run and confirmed by another person who holds `ehos.people.manage`. An
+installation of one person has no one to confirm it, so invite a second person first
+([#1092](https://github.com/EmpoweredHouse/eh-os/issues/1092)). The application's page lists its builds
 under **Builds**, and `ehosctl builds list <application>` does too.
 
 **Who approves.** A promotion is approved by the application's process owner: someone bound
@@ -421,12 +423,12 @@ unless it is extended.
 ehosctl deploy <application> --env <application>-try --build latest --ref refs/heads/main
 ```
 
-or, in the console, **Deploy** from the build on the application's **Builds**. The deployment
-names the build, and through it the commit and the run, wherever it is shown, and a promotion's
-review then links to GitHub's comparison with production's commit and lists the commits between
-them, each a pull request's title when pull requests are merged squashed. Without a registered build, deploy the artifact's files: in **Deploy**, the
-ephemeral environment, the image as `ghcr.io/empoweredhouse/<application>@sha256:…` from `image`,
-and the manifest file.
+or, in the console, the application's **Builds**, then **Deploy to an ephemeral environment** on
+the build. The deployment names the build, and through it the commit and the run, wherever it is
+shown, and a promotion's review then links to GitHub's comparison with production's commit and
+lists the commits between them, each a pull request's title when pull requests are merged squashed.
+Without a registered build, deploy the artifact's files: in **Deploy**, the ephemeral environment,
+the image as `ghcr.io/empoweredhouse/<application>@sha256:…` from `image`, and the manifest file.
 
 - **Preview** shows what EHOS would do and why it would refuse. Nothing changes until you confirm.
 - EHOS then makes the application's database schema and roles on `trial`, grants them, runs its
@@ -438,7 +440,7 @@ it failed:
 
 ```bash
 ehosctl deploy <application> --env <application>-try \
-  --image "$(cat ~/.ehos/trial/<application>/image)" --manifest ~/.ehos/trial/<application>/ehos.bundle/ehos.manifest.json
+  --image "$(cat ~/.ehos/trial/<application>/image)" --bundle ~/.ehos/trial/<application>/ehos.bundle
 ```
 
 **4 · Promote it to production.**
@@ -688,7 +690,7 @@ it was making, which the console then shows. If even that is lost, every resourc
 | --- | --- | --- |
 | `Out of host capacity` from `up` | Oracle has no free ARM machine there now | Again later, or `--availability-domain` |
 | `ssh: connect … Operation timed out` | The firewall does not admit your current address | `up` again, with every address as `--ssh-from <address>` (step 1) |
-| `The cluster does not answer through the tunnel` | The tunnel closed | `ehosctl server tunnel` |
+| `The cluster does not answer through the tunnel` | The tunnel closed | `ehosctl server tunnel`, with `EHOS_STATE_PASSPHRASE` as in step 2 |
 | `… is not installed, or not at the version EHOS pins` | A tool `ehosctl` runs is missing | `ehosctl doctor` names it and the `mise install` that adds it |
 | A connection to the console fails, or its certificate is not EHOS's | EHOS's console is restarting, or stopped: nothing else answers for its address | Wait a minute; `kubectl -n ehos-system get pods` |
 | `production has no resource bound for a postgres database` | Step 5 not finished | Classify `shared` and bind it |

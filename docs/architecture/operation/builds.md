@@ -59,8 +59,8 @@ and a manifest someone paired
 
 - **Deploying from files stays**, for an application built outside CI and for every client
   made before builds; such a deployment keeps D-129's name or none. A project the template made
-  registers its builds once it is upgraded to an `ehos_app` that does, and its repository names the
-  installation ([builds as records](../../plans/builds-as-records.md), step 7).
+  before its pipeline registered builds registers none until it is upgraded and its repository
+  names the installation.
 - **The binding between the image and the commit is the run's word**, as D-146 says: a workflow on
   an accepted ref can register any digest. A build provenance attestation would close it.
 - **`main`'s builds lean on a ruleset EHOS does not check**: a trust that accepts pull requests

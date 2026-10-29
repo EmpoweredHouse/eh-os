@@ -36,10 +36,10 @@ alone, never from a stated one, and is part of production's side of the review
 
 A candidate made from a [build](builds.md) its application's CI registered is named, beside what
 GitHub's token named, by its commit's title, author and time as the run stated them. Under the
-comparison, the review lists the commits the candidate's run stated between production's commit and
-its own: on a branch merged by squashed pull requests, one line per pull request, by its title. A
-candidate deployed from files has no such list, and one whose deployer stated no commit is shown by
-its digest alone.
+comparison, and to whoever sees production's side, the review lists the commits the candidate's run
+stated between production's commit and its own: on a branch merged by squashed pull requests, one
+line per pull request, by its title. There is no list when production's commit is not among those
+the run stated, or the candidate was deployed from files.
 
 ## A promotion
 
