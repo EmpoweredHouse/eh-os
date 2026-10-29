@@ -73,6 +73,7 @@ with an attachment and was refused an address; agreed `external`, it mailed the 
 the agreement was withdrawn, its next message was refused, each call in the audit record
 ([#982](https://github.com/EmpoweredHouse/eh-os/issues/982)). EHOS sends its own
 mail, sign-in links, address changes and invitations ([the people directory](people-directory.md)),
+and a promotion's to the people it waits for ([promotion to production](../operation/promotion.md#who-is-told)),
 and an application's under its mail agreement. An application may still send through a provider of
 its own, over a host its `ehos.yaml` names under `needs.egress`: EHOS reviews that host as any
 other, and neither sees nor decides the mail sent through it. EHOS receives no mail; how an

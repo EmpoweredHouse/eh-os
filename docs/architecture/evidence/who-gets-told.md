@@ -26,7 +26,9 @@ not, and a process module's conformance report names it. Nobody is sent anything
 ## What is not built
 
 - **Delivery.** Nothing sends a finding to anyone: EHOS sends its own mail only to sign people in,
-  invite them and confirm a changed address, and an application's only as its mail agreement allows
+  invite them, confirm a changed address and tell an approver that a promotion waits for them
+  ([promotion to production](../operation/promotion.md#who-is-told)), and an application's only as
+  its mail agreement allows
   ([the mail an application sends](../authority/application-mail.md)).
 - **A reader.** EHOS does not read the conformance report
   ([declared against observed](conformance.md)), so it has nothing to route.
