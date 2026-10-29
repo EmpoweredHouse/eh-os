@@ -7,8 +7,9 @@ defmodule EhosWeb.GitHubAccountsLive do
   It needs no capability: a person sees their own accounts and claims one from a run of theirs
   that EHOS refused because no person was linked to it, where GitHub signed the account's id and
   login. A people manager (`ehos.people.manage`) also sees the claims waiting, and confirms or
-  refuses each; nobody confirms their own. Each action goes through
-  `Ehos.DeploymentIdentities.GitHubAccounts`, which checks and records it, as the API does.
+  refuses each; nobody confirms their own, unless they are the only people manager (D-152). Each
+  action goes through `Ehos.DeploymentIdentities.GitHubAccounts`, which checks and records it, as
+  the API does.
   """
 
   use EhosWeb, :live_view
@@ -24,7 +25,7 @@ defmodule EhosWeb.GitHubAccountsLive do
         <:subtitle>
           A run of GitHub Actions in a trusted repository deploys a candidate on behalf of the
           person its GitHub account is linked to, who may then not approve its promotion. Linking
-          takes you and a people manager.
+          takes you and a people manager, or you alone if you are the only one.
           <.docs_link path="architecture/operation/deployment-identity.md">
             A deployment's own identity
           </.docs_link>
@@ -95,9 +96,9 @@ defmodule EhosWeb.GitHubAccountsLive do
       <.section :if={@manager?} id="waiting" title="Waiting for you">
         <:description>
           The GitHub accounts people claimed, each waiting for a people manager to confirm or
-          refuse it; nobody confirms their own. A login is whatever its owner chose. Check the run
-          with the person, outside EHOS, before you confirm: from then on that account's runs
-          deploy on their behalf.
+          refuse it; nobody confirms their own unless they are the only people manager. A login is
+          whatever its owner chose. Check the run with the person, outside EHOS, before you
+          confirm: from then on that account's runs deploy on their behalf.
         </:description>
         <.table id="waiting-claims" rows={@streams.waiting}>
           <:col :let={{_id, %{account: account}}} label="Person">{account.person.email}</:col>
@@ -111,9 +112,9 @@ defmodule EhosWeb.GitHubAccountsLive do
           <:col :let={{_id, %{run: run}}} label="From the run">
             <.run :if={run} run={run} />
           </:col>
-          <:col :let={{_id, %{account: account}}} label="">
+          <:col :let={{_id, %{account: account, confirmable: confirmable}}} label="">
             <.button
-              :if={account.person_id != @current_scope.person.id}
+              :if={confirmable}
               id={"confirm-#{account.id}"}
               phx-click="confirm"
               phx-value-id={account.id}
@@ -177,7 +178,7 @@ defmodule EhosWeb.GitHubAccountsLive do
       {:ok, account} ->
         {:noreply,
          socket
-         |> put_flash(:info, "#{account.login} is claimed; a people manager confirms it.")
+         |> put_flash(:info, claimed(account, socket.assigns.manager?))
          |> load()}
 
       {:error, reason} ->
@@ -221,11 +222,17 @@ defmodule EhosWeb.GitHubAccountsLive do
     |> stream(:waiting, waiting, reset: true)
   end
 
+  defp claimed(account, false),
+    do: "#{account.login} is claimed; a people manager confirms it."
+
+  defp claimed(account, true),
+    do: "#{account.login} is claimed; a people manager confirms it, you if you are the only one."
+
   defp said(:forbidden), do: "That needs ehos.people.manage."
   defp said(:not_found), do: "That GitHub account is no longer there."
   defp said(:not_claimable), do: "That run is no longer one to claim from."
   defp said(:changed), do: "The claim changed since it was shown."
-  defp said(:self), do: "Your own GitHub account is confirmed by someone else."
+  defp said(:self), do: "Your own GitHub account is confirmed by another people manager."
   defp said(:already_linked), do: "That GitHub account is already linked to another person."
 
   defp at(%DateTime{} = at), do: Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")

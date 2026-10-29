@@ -9,9 +9,10 @@ defmodule EhosWeb.GitHubAccountController do
     names;
   - `DELETE /api/v1/me/github-accounts/:id` removes one's own;
   - `GET /api/v1/github-accounts` lists the claims waiting, each with the run it was claimed
-    from and whether another person claims the same account, for a people manager;
+    from, whether another person claims the same account and whether one may confirm it, for a
+    people manager;
   - `POST /api/v1/github-accounts/:id/confirm` with `{"github_id": id}` confirms one, as a
-    people manager who is not its person;
+    people manager who is not its person, or who is the only people manager (D-152);
   - `DELETE /api/v1/github-accounts/:id` removes one, as a people manager.
   """
 
@@ -51,13 +52,19 @@ defmodule EhosWeb.GitHubAccountController do
       {:ok, waiting} ->
         json(conn, %{
           accounts:
-            Enum.map(waiting, fn %{account: account, run: run, contested: contested} ->
+            Enum.map(waiting, fn %{
+                                   account: account,
+                                   run: run,
+                                   contested: contested,
+                                   confirmable: confirmable
+                                 } ->
               account
               |> shown()
               |> Map.merge(%{
                 person: %{id: account.person.id, email: account.person.email},
                 run: run,
-                contested: contested
+                contested: contested,
+                confirmable: confirmable
               })
             end)
         })
@@ -128,7 +135,13 @@ defmodule EhosWeb.GitHubAccountController do
       )
 
   defp refused(conn, :self),
-    do: refuse(conn, :conflict, :self, "Your own GitHub account is confirmed by someone else.")
+    do:
+      refuse(
+        conn,
+        :conflict,
+        :self,
+        "Your own GitHub account is confirmed by another people manager."
+      )
 
   defp refused(conn, :already_linked),
     do:

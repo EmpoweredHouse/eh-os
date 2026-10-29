@@ -1,6 +1,7 @@
 defmodule EhosWeb.GitHubAccountControllerTest do
   # D-110 (#530): GitHub accounts through EHOS's API, by the functions the console calls: claimed
-  # by a person from a run of theirs, confirmed by a people manager, and the refusals.
+  # by a person from a run of theirs, confirmed by a people manager (or, D-152, by themselves as the
+  # only one), and the refusals.
   use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Ehos.AccountsFixtures
@@ -110,5 +111,39 @@ defmodule EhosWeb.GitHubAccountControllerTest do
       )
 
     assert %{"error" => "not_found"} = json_response(conn, 404)
+  end
+
+  # D-152 (#1092): one's own claim is confirmed by another people manager while there is one, and
+  # by oneself when there is none.
+  @tag evidence: "D-152"
+  test "one's own claim is refused as self while another people manager may confirm it", c do
+    conn = build_conn() |> as(c.administrator) |> get("/api/v1/me/github-accounts")
+    assert %{"claimable" => [%{"exchange" => exchange}]} = json_response(conn, 200)
+
+    conn =
+      build_conn()
+      |> as(c.administrator)
+      |> post("/api/v1/me/github-accounts", Jason.encode!(%{exchange: exchange}))
+
+    assert %{"account" => %{"id" => id, "github_id" => github_id}} = json_response(conn, 201)
+
+    conn = build_conn() |> as(c.administrator) |> get("/api/v1/github-accounts")
+    assert %{"accounts" => [%{"id" => ^id, "confirmable" => true}]} = json_response(conn, 200)
+
+    bind_role(c.grace, "ehos.administrator")
+    conn = build_conn() |> as(c.administrator) |> get("/api/v1/github-accounts")
+    assert %{"accounts" => [%{"id" => ^id, "confirmable" => false}]} = json_response(conn, 200)
+
+    confirm = fn ->
+      build_conn()
+      |> as(c.administrator)
+      |> post("/api/v1/github-accounts/#{id}/confirm", Jason.encode!(%{github_id: github_id}))
+    end
+
+    assert %{"error" => "self"} = json_response(confirm.(), 409)
+
+    {:ok, _disabled} = Ehos.Accounts.disable_person(Scope.for_person(c.administrator), c.grace)
+    assert %{"account" => %{"confirmed_by_id" => by}} = json_response(confirm.(), 200)
+    assert by == c.administrator.id
   end
 end
