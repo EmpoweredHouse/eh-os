@@ -9,6 +9,8 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-10-29
+
 ### Added
 
 - `GET /api/v1/landscape/environments` lists the environments whose landscape the caller may
