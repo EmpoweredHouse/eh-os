@@ -46,16 +46,26 @@ accepted that day in [#995](https://github.com/EmpoweredHouse/eh-os/pull/995), a
   [EmpoweredHouse/ehos-tools#519](https://github.com/EmpoweredHouse/ehos-tools/pull/519)); an
   existing one in v3 to v6 is moved to v7 at every run, as the user decided on 28 October 2026.
 
-**Not released yet:** `ehos_app` and `ehosctl` with step 4 wait for a release, which the user
-deferred on 28 October 2026 while several sessions change things in parallel. Until then
-`ehosctl init` writes `ehos.yaml/v4`, and ehos-tools' `docs/golden-path.md` and README say so;
-they move to v7 with that release.
+**Released:** EHOS 0.22.0 carries steps 1 to 5, and ehosctl 0.28.0 carries `env quota` and
+`compute` and `room` in `deploy --preview`, both on 28 October 2026. **Not released yet:**
+`ehos_app` with [EmpoweredHouse/ehos-tools#519](https://github.com/EmpoweredHouse/ehos-tools/pull/519),
+whose release now also carries the builds plan's breaking change to the generated CI
+([EmpoweredHouse/ehos-tools#554](https://github.com/EmpoweredHouse/ehos-tools/issues/554)), and the
+`ehosctl` that pins it; the user deferred it on 28 October 2026. Until then `ehosctl init` writes
+`ehos.yaml/v4`, and ehos-tools' `docs/golden-path.md` and README say so; they move to v7 with that
+release.
 
 **Next:** step 6 ([#1055](https://github.com/EmpoweredHouse/eh-os/issues/1055)). Its cluster
-test is [#1063](https://github.com/EmpoweredHouse/eh-os/pull/1063): a 1 GiB workload refused by an
-ephemeral environment with the chart's quota, run from a template given its own, and promoted
-once production's own quota is raised through EHOS. The same by hand on a trial server through
-`ehosctl` waits for those releases. Open beside it:
+test is [#1063](https://github.com/EmpoweredHouse/eh-os/pull/1063), green in CI's Cluster job: a
+1 GiB workload refused by an ephemeral environment with the chart's quota, run from a template
+given its own, and promoted once production's own quota is raised through EHOS. Left is the same
+by hand on a trial server upgraded to EHOS 0.22.0 and ehosctl 0.28.0. It does not wait for
+`ehos_app`: the trial application's `ehos.yaml` is moved to v7 by hand, with its `eh_os_contract`
+moved to `~> 0.12.0` and `eh_os_contract_auth` to `~> 0.9.0`, which write the manifest that reads
+it. Once it is seen, `docs/architecture/maturity.yml` names
+[#1044](https://github.com/EmpoweredHouse/eh-os/pull/1044) and
+[#1063](https://github.com/EmpoweredHouse/eh-os/pull/1063) under D-143's concepts, which do not
+name them yet. Open beside it:
 [EmpoweredHouse/ehos-tools#500](https://github.com/EmpoweredHouse/ehos-tools/issues/500) (the
 controllers the installation brings run as no class),
 [EmpoweredHouse/ehos-tools#501](https://github.com/EmpoweredHouse/ehos-tools/issues/501) (four
