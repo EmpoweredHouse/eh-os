@@ -7,6 +7,7 @@ defmodule Ehos.Cluster.BindingTest do
   use Ehos.ClusterCase, async: false
 
   alias Ehos.Dev.Cluster
+  alias Ehos.Operator.Binding
 
   @moduletag :tmp_dir
   @moduletag evidence: "P-3"
@@ -217,17 +218,19 @@ defmodule Ehos.Cluster.BindingTest do
            ])
            |> String.trim() == ""
 
-    assert kubectl!([
+    # A jsonpath names an annotation with its dots escaped.
+    mark = String.replace(Binding.sessions_mark(), ".", "\\.")
+
+    assert kubectl_stdout!([
              "-n",
              @data,
              "get",
              "database",
              "#{@instance}-apps",
              "-o",
-             ~S|jsonpath={.metadata.annotations.ehos\.empowered\.house/sessions-role}|
-           ])
-           |> last_line() ==
-             kubectl!([
+             "jsonpath={.metadata.annotations.#{mark}}"
+           ]) ==
+             kubectl_stdout!([
                "-n",
                @data,
                "get",
@@ -236,7 +239,6 @@ defmodule Ehos.Cluster.BindingTest do
                "-o",
                "jsonpath={.metadata.uid}"
              ])
-             |> last_line()
 
     sessions = {"ehos_sessions", sessions_password!()}
     suffix = System.unique_integer([:positive])
