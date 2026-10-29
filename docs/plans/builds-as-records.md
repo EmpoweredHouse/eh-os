@@ -27,12 +27,15 @@ proposed in [#1008](https://github.com/EmpoweredHouse/eh-os/pull/1008) and accep
 
 **Current:** steps 1 to 7 are done, the last merged on 29 October 2026: the template's CI registers
 each build it publishes and deploys its preview from it (ehos-tools#569), in no `ehos_app` release
-yet. Released on 27 and 28 October 2026: `ehosctl` 0.28.0, eh-os-contract v0.12.0 with
-`mix eh_os_contract.bundle`, and EHOS 0.22.0 with the builds routes. Follow-ups merged: #1015,
-the follow-up #1033, and #1042. Closed: #1041, D-145 kept as it is. Waiting for the user's choice:
-issue #1088, a trust that cannot require `main` protected beside pull requests.
+yet. Released: `ehosctl` 0.28.0, eh-os-contract v0.12.0 with `mix eh_os_contract.bundle`, EHOS 0.22.0
+with the builds routes, and on 29 October 2026 EHOS 0.23.0, with #1015, #1033 and D-148's k3s 1.37,
+which the user chose step 8 to run on. Waiting for the user's choice: issue #1088, a trust that
+cannot require `main` protected beside pull requests.
 
-**Next:** step 8 (#1089), being prepared: a trial application from the template at ehos-tools' `main`, run on the user's server together with the user, then the releases of `ehos_app` and of `ehosctl`'s pin on it.
+**Next:** step 8 (#1089), prepared: the trial application `office-client`, generated from the
+template at ehos-tools' `main`, waits for its repository, ruleset and secrets, and the runbook on the
+issue for the user's server with EHOS 0.23.0. Then the releases of `ehos_app` and of `ehosctl`'s
+pin on it.
 
 ## Context
 
