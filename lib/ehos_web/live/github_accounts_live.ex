@@ -7,8 +7,9 @@ defmodule EhosWeb.GitHubAccountsLive do
   It needs no capability: a person sees their own accounts and claims one from a run of theirs
   that EHOS refused because no person was linked to it, where GitHub signed the account's id and
   login. A people manager (`ehos.people.manage`) also sees the claims waiting, and confirms or
-  refuses each; nobody confirms their own, unless they are the only people manager (D-152). Each action goes through
-  `Ehos.DeploymentIdentities.GitHubAccounts`, which checks and records it, as the API does.
+  refuses each; nobody confirms their own, unless they are the only people manager (D-152). Each
+  action goes through `Ehos.DeploymentIdentities.GitHubAccounts`, which checks and records it, as
+  the API does.
   """
 
   use EhosWeb, :live_view
@@ -95,9 +96,9 @@ defmodule EhosWeb.GitHubAccountsLive do
       <.section :if={@manager?} id="waiting" title="Waiting for you">
         <:description>
           The GitHub accounts people claimed, each waiting for a people manager to confirm or
-          refuse it; nobody confirms their own unless they are the only people manager. A login is whatever its owner chose. Check the run
-          with the person, outside EHOS, before you confirm: from then on that account's runs
-          deploy on their behalf.
+          refuse it; nobody confirms their own unless they are the only people manager. A login is
+          whatever its owner chose. Check the run with the person, outside EHOS, before you
+          confirm: from then on that account's runs deploy on their behalf.
         </:description>
         <.table id="waiting-claims" rows={@streams.waiting}>
           <:col :let={{_id, %{account: account}}} label="Person">{account.person.email}</:col>
@@ -177,7 +178,10 @@ defmodule EhosWeb.GitHubAccountsLive do
       {:ok, account} ->
         {:noreply,
          socket
-         |> put_flash(:info, "#{account.login} is claimed; a people manager confirms it.")
+         |> put_flash(
+           :info,
+           "#{account.login} is claimed; a people manager confirms it, you if you are the only one."
+         )
          |> load()}
 
       {:error, reason} ->

@@ -115,6 +115,7 @@ defmodule EhosWeb.GitHubAccountControllerTest do
 
   # D-152 (#1092): one's own claim is confirmed by another people manager while there is one, and
   # by oneself when there is none.
+  @tag evidence: "D-152"
   test "one's own claim is refused as self while another people manager may confirm it", c do
     conn = build_conn() |> as(c.administrator) |> get("/api/v1/me/github-accounts")
     assert %{"claimable" => [%{"exchange" => exchange}]} = json_response(conn, 200)

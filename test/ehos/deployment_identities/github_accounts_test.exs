@@ -101,6 +101,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
     assert actor == c.admin.person.id
   end
 
+  @tag evidence: "D-152"
   test "nobody confirms their own claim while another people manager could", c do
     {:error, 400, _, _} = exchange(c)
     bind_role(c.grace.person, "ehos.administrator")
@@ -114,6 +115,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
   end
 
   # D-152 (#1092): an installation of one person links its own account.
+  @tag evidence: "D-152"
   test "the only people manager confirms their own claim, recorded as a self-confirmation", c do
     {:error, 400, _, _} = exchange(c)
     [%{exchange: exchange, github_id: github_id}] = GitHubAccounts.claimable(c.admin)
@@ -129,6 +131,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
              rows("github_account.confirm")
   end
 
+  @tag evidence: "D-152"
   test "a disabled people manager could not confirm, so the other confirms their own", c do
     {:error, 400, _, _} = exchange(c)
     bind_role(c.grace.person, "ehos.administrator")
@@ -141,6 +144,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
     assert {:ok, _linked} = GitHubAccounts.confirm(c.admin, claim.id, github_id)
   end
 
+  @tag evidence: "D-152"
   test "a confirmation by another people manager is recorded as not a self-confirmation", c do
     {:error, 400, _, _} = exchange(c)
     [%{exchange: exchange, github_id: github_id}] = GitHubAccounts.claimable(c.grace)

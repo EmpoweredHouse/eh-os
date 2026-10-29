@@ -12,10 +12,10 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
      them, each with the GitHub id and login GitHub signed and the run's repository, ref, event,
      commit and address, and the person picks theirs (`claim/2`). The claim keeps the run.
   2. **A people manager confirms it**, someone holding `ehos.people.manage` who is not that
-     person, unless nobody else holds it (`confirm/3`, D-152), shown the run the claim was made from and whether someone else claims
-     the same account; a login alone proves nothing, since its owner chose it. The confirmation
-     names the exact claim and GitHub id, and is refused if the claim was withdrawn or another
-     person has the account linked.
+     person, unless nobody else holds it (`confirm/3`, D-152), shown the run the claim was made
+     from and whether someone else claims the same account; a login alone proves nothing, since
+     its owner chose it. The confirmation names the exact claim and GitHub id, and is refused if
+     the claim was withdrawn or another person has the account linked.
   3. **Either may remove it** (`remove/2`); the account's next run is refused.
 
   A bot's account (a login GitHub ends in `[bot]`) is never offered or linked: its runs are refused,
@@ -179,8 +179,8 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
 
   @doc """
   Confirms the claim `id` for the GitHub id `github_id` it names, as a people manager who is not
-  its person, or who is and is the only people manager (D-152). Refused when the claim changed, was withdrawn or confirmed meanwhile, and when
-  another person has the account linked.
+  its person, or who is and is the only people manager (D-152). Refused when the claim changed,
+  was withdrawn or confirmed meanwhile, and when another person has the account linked.
   """
   @spec confirm(Scope.t() | nil, term(), term()) ::
           {:ok, GitHubAccount.t()} | {:error, refusal()}

@@ -117,7 +117,8 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
   end
 
   @tag evidence: "D-152"
-  test "People counts a people manager's own claim once the other is disabled, and not after", c do
+  test "People counts a people manager's own claim once the other is disabled, and not after",
+       c do
     bind_role(c.grace, "ehos.administrator")
     {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/github-accounts")
     view |> element("#claimable-runs button") |> render_click()

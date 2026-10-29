@@ -89,6 +89,12 @@ bound, with nothing to set or remember. The user chose it on 29 October 2026.
   claim and the self-confirmation are recorded, the colleague sees their runs refused as
   `actor_unknown` and their account offered no more, and binding a second people manager restores
   D-110's rule.
+- Bad, because of two people managers, one can disable the other, confirm their own claim alone,
+  and enable them again. Mitigated: each of the three is recorded with its principal, disabling
+  ends the other's sessions, and the same people manager could as well invite a second account
+  of their own to confirm, which D-110 never stopped either.
+- Neutral: a person invited as a people manager who has not signed in yet counts as another who
+  may confirm, so a claim waits for them, as it would for anyone who holds the right.
 - Neutral: an installation that wants a second person for every link binds a second people
   manager, as one that wants four eyes turns them on.
 

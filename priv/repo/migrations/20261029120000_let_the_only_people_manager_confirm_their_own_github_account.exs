@@ -8,7 +8,13 @@ defmodule Ehos.Repo.Migrations.LetTheOnlyPeopleManagerConfirmTheirOwnGitHubAccou
     drop constraint(:github_accounts, :confirmed_by_another)
   end
 
+  # Back under D-110, a link its own person confirmed is a claim again, waiting for another.
   def down do
+    execute """
+    UPDATE github_accounts SET confirmed_at = NULL, confirmed_by_id = NULL
+    WHERE confirmed_by_id = person_id
+    """
+
     create constraint(:github_accounts, :confirmed_by_another,
              check: "confirmed_by_id IS NULL OR confirmed_by_id <> person_id"
            )
