@@ -140,7 +140,8 @@ environment a pod belongs to.
   workloads or jobs there run, nor which password
   secret a database role it changes names; the restricted pod security standard and the image rule
   still hold. It may make an instance's managing role's `DatabaseRole` again, which takes from that
-  role its hold on every open database session's role
+  role its hold on the roles of every open database session, so OpenBao can neither renew nor drop
+  them and they stay until someone does
   ([D-150](../../adr/0150-the-operator-makes-each-instance-s-managing-role-through-cloudnativepg-once-then-lets-go-of-its-object-so-the-roles-it-makes-stay-its-own.md)).
 
 ## Where what runs falls short

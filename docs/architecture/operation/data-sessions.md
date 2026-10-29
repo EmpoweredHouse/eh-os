@@ -58,11 +58,13 @@ decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/10
   Whoever can change OpenBao's database roles, or holds that role's password, reaches every
   application's data on the instance, and could leave a role nothing removes. Once made, nothing
   holds its attributes, and its password rests on the Secret `ehos-sessions-<instance>`, which only
-  an administrator can delete
+  the installation's administrator can delete: once it is gone, the operator may make it again with a
+  password it chose, which the next making of the role's object would set
   ([D-150](../../adr/0150-the-operator-makes-each-instance-s-managing-role-through-cloudnativepg-once-then-lets-go-of-its-object-so-the-roles-it-makes-stay-its-own.md)).
 - **A compromised operator** can make the managing role's `DatabaseRole` again: CloudNativePG then
-  takes from the role its hold on every open session's role, which OpenBao can then neither renew
-  nor drop, and which stay until someone drops them (D-150).
+  takes from the role its hold on the roles of every open session, which OpenBao can then neither
+  renew nor drop, and which stay until someone drops them; the instances' inventory
+  ([#1071](https://github.com/EmpoweredHouse/eh-os/issues/1071)) would find them (D-150).
 - **A compromised data gateway** reaches every instance's PostgreSQL port: it can deny an instance
   with connections that never sign in, unseen until the instances' inventory
   ([#1071](https://github.com/EmpoweredHouse/eh-os/issues/1071)), and with an instance's key it
