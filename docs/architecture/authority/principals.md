@@ -93,7 +93,8 @@ acts for the person who started the run, whose GitHub account is linked to them:
 the refused runs their page lists, and a person who manages people, not they, confirms it, unless
 they are the only one who does
 ([D-152](../../adr/0152-a-people-manager-confirms-their-own-github-account-only-when-nobody-else-may-and-it-is-recorded-as-a-self-confirmation.md)). Nothing
-but that confirmation checks that the run was theirs. It reaches only the application's ephemeral
+but another person's confirmation checks that the run was theirs; a self-confirmation checks
+nothing and records only their word. It reaches only the application's ephemeral
 environments, and only while that person, not disabled, may deploy the whole application, so it
 never holds what they do not
 ([D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md)). How it deploys is
