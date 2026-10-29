@@ -12,9 +12,10 @@ GitHub (`docs/releases.md`).
 ### Added
 
 - A promotion, once requested, mails the people it waits for, with a link to its review: those
-  who may approve it on its application or environment, and an administrator only when nobody
-  nearer may; never its requester, and nothing when it is asked for again
-  ([D-151](docs/adr/0151-a-requested-promotion-is-mailed-to-the-people-it-waits-for-the-nearest-first-never-to-its-requester.md),
+  who may approve it on its application or environment, and an administrator instead only when
+  nobody nearer may; never its requester nor someone who has never signed in, and nothing when it
+  is asked for again
+  ([D-151](docs/adr/0151-a-requested-promotion-is-mailed-to-the-nearest-of-the-people-it-waits-for-never-to-its-requester.md),
   [#1097](https://github.com/EmpoweredHouse/eh-os/issues/1097)).
 - The console's menu has **GitHub accounts** under *Your access*, for anyone signed in, and
   **People** tells a people manager how many GitHub accounts wait for them to confirm, with a link

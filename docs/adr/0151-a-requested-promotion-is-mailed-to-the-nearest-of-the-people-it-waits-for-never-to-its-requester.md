@@ -5,7 +5,7 @@ decision-makers: [Emil]
 consulted: [D-36, D-105, D-119, D-122, D-128, D-132]
 ---
 
-# D-151 · A requested promotion is mailed to the people it waits for, the nearest first, never to its requester
+# D-151 · A requested promotion is mailed to the nearest of the people it waits for, never to its requester
 
 ## Context and problem statement
 
@@ -40,7 +40,7 @@ which of them, when, and how it fails.
 ## Decision outcome
 
 Chosen option: **2, the nearest of them**, because it reaches the process owner every time and an
-administrator only when the promotion would otherwise wait for nobody they know of.
+administrator only when the promotion would otherwise wait for nobody nearer.
 
 - **When.** A request that makes a new promotion sends it, a newer request that withdraws an older
   one included. Asking again for the same candidate, which returns the request already waiting,
@@ -54,12 +54,16 @@ administrator only when the promotion would otherwise wait for nobody they know 
   and with four eyes not its deployer
   ([D-128](0128-four-eyes-on-promotions-is-off-unless-an-installation-turns-it-on-and-an-installation-that-had-it-keeps-it.md)).
   Never its requester, even without four eyes: they have just asked. Never a disabled person, an
-  agent, or someone who may not open the console.
-- **The nearest first.** Among them, those who hold `ehos.release.approve` on the application or on
-  its environment are mailed, and nobody else. When none does, those who hold it at the whole
-  platform are.
-- **How.** After the request commits, off the caller's process. A message that cannot be sent is
-  logged without its address, as a sign-in link is, and changes nothing. An installation without
+  agent, someone who may not open the console, or someone who has never signed in, whose address
+  only an invitation went to.
+- **Only the nearest.** Among the people who may approve it, those who hold
+  `ehos.release.approve` on the application or on its environment are mailed, and nobody else.
+  Only when none of them does are those who hold it at the whole platform mailed instead. The
+  requester counts among them: without four eyes, a requester who holds it on the application may
+  approve it, so administrators are not mailed about it.
+- **How.** After the request commits, off the caller's process, which works out whom to mail too:
+  a request never waits for it. A message that cannot be sent, or a failure to work out whom, is
+  logged without an address, as a sign-in link's is, and changes nothing. An installation without
   SMTP sends nothing (D-36).
 - **What.** The application, the production environment, who asked, and the review's address in
   the console as the message's one link. Nothing of the image or the manifest: the review shows
@@ -74,6 +78,9 @@ administrator only when the promotion would otherwise wait for nobody they know 
   owner is. They still see each in the menu entry and on the application's page.
 - Bad, because a promotion that waits for a process owner who is away is mailed to nobody else.
   Binding a second process owner, or none, is the installation's choice.
+- Bad, because a person who asks again and again, alternating two candidates, mails the approvers
+  each time, and the installation's relay, whose quota sign-in links share, with them. Bounding
+  that is [#1098](https://github.com/EmpoweredHouse/eh-os/issues/1098).
 - Bad, because there is no way to stop these messages but giving up the role. Approving is the
   role's duty; a setting can come when someone asks for one.
 - Neutral: the console's list and the mail follow one rule, so a person mailed always finds the
@@ -83,8 +90,9 @@ administrator only when the promotion would otherwise wait for nobody they know 
 
 `test/ehos/promotions/waiting_mail_test.exs`: a request mails the process owner it waits for and
 not its requester; an administrator is not mailed while a process owner may approve, and is when
-none may; asking again for the same candidate sends nothing; a requester alone in the installation
-mails nobody.
+none may; a requester who may approve it on the application keeps the administrators unmailed,
+unless four eyes keeps them from approving; someone who has never signed in is not mailed; asking
+again for the same candidate sends nothing; a requester alone in the installation mails nobody.
 
 ## Pros and cons of the options
 

@@ -425,7 +425,7 @@ ehosctl deploy <application> --env <application>-try \
 1. On the application's page, **Candidates and promotions** lists the candidate. Choose **Promote
    to production**.
 2. The process owner is mailed a link to it, when the installation sends mail, and finds it under
-   **Approvals** too ([D-151](adr/0151-a-requested-promotion-is-mailed-to-the-people-it-waits-for-the-nearest-first-never-to-its-requester.md)). They review what the approval binds to (the
+   **Approvals** too ([D-151](adr/0151-a-requested-promotion-is-mailed-to-the-nearest-of-the-people-it-waits-for-never-to-its-requester.md)). They review what the approval binds to (the
    image, the manifest, the authority it changes, and what production would refuse) and choose
    **Approve**.
 3. Production's deployment is then decided from the same image and manifest, against production's
