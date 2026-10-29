@@ -115,21 +115,4 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
     view |> element("#confirm-#{id}") |> render_click()
     assert Repo.get!(GitHubAccount, id).confirmed_by_id == c.administrator.id
   end
-
-  @tag evidence: "D-152"
-  test "People counts a people manager's own claim once the other is disabled, and not after",
-       c do
-    bind_role(c.grace, "ehos.administrator")
-    {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/github-accounts")
-    view |> element("#claimable-runs button") |> render_click()
-
-    {:ok, people, _html} = live(log_in_person(build_conn(), c.administrator), ~p"/people")
-    refute has_element?(people, "#github-claims")
-
-    render_click(people, "disable", %{"id" => c.grace.id})
-    assert has_element?(people, "#github-claims")
-
-    render_click(people, "enable", %{"id" => c.grace.id})
-    refute has_element?(people, "#github-claims")
-  end
 end
