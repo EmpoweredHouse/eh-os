@@ -18,6 +18,19 @@ spends that ref's. Counting only well-formed registrations would still let one r
 fill the bucket with valid ones, and keeping the rule left `main` blockable from any accepted ref.
 The choice was the user's, who left it to the assistant.
 
+*Amended on 29 October 2026 ([#1015](https://github.com/EmpoweredHouse/eh-os/issues/1015)):* a
+promotion keeps, when it is asked for, production's deployment in force
+([D-65](0065-a-deployment-is-pending-until-its-objects-are-written.md)), the newest pending,
+starting or active, whatever its version, rather than the newest active. A promotion approved just
+before has put its version in force while its deployment is still pending or starting, and the
+deployment it replaces is still active: keeping that one compared the candidate with the version
+before. A version put in force by an activation alone runs as the deployment it had. When the
+deployment kept failed or was withdrawn, it never ran: while the promotion waits and production has
+not moved, its review compares with the one active now, and once it is decided says
+`in_force_unknown`. Keeping only the newest deployment of the version in force was tried first and
+left out a pending one and a version put in force by an activation. The user agreed on 29 October
+2026.
+
 ## Context and problem statement
 
 The console names a version of an application by its image digest, `sha256:f29668981d13`, and since
@@ -184,8 +197,8 @@ is a rule about what may reach production, and needs its own record once builds 
   D-129's two labels, with "stated by the run" for the run's fields; the digest stays beside it.
 - **A promotion's review** shows what it changes in production. A version in force is a manifest
   version, which deployments of several images share, so a promotion keeps, when it is asked for,
-  the deployment active in production then, and the review compares with that one; while none is
-  kept, with the one active now. When the candidate's build and that deployment both name a commit
+  the deployment active in production then (production's deployment in force, as amended above),
+  and the review compares with that one; while none is kept, with the one active now. When the candidate's build and that deployment both name a commit
   of the same repository from GitHub's token, a link to GitHub's
   comparison of the two (`/compare/<in force>...<candidate>`); and, when the version in force's commit
   is among the commits the candidate's build stated, those between the two, titled, as stated by the
@@ -285,7 +298,8 @@ Tests to write when it is built; none exists yet:
 - A promotion's review gives the comparison link only when both commits come from GitHub's token for
   the same repository, and the list only when the version in force's commit is among the build's
   stated commits; both only to whoever sees production's side of the review, and a decided
-  promotion compares with the deployment active in production when it was asked for.
+  promotion compares with the deployment active in production when it was asked for (in force, as
+  amended above).
 - An unused build is removed after 30 days, or as the 51st unused one of its ref, and a used one is
   not; a pull request's pushes remove no other ref's builds; a commit or `latest` resolves within
   one repository, to the highest run and attempt; a deployment of a build being removed either keeps it or is refused.
