@@ -106,11 +106,12 @@ defmodule EhosWeb.Navigation do
        }},
       {EhosWeb.DeployLive,
        %{id: "nav-deploy", label: "Deploy", to: ~p"/deploy", icon: "hero-rocket-launch"}},
-      # D-105: what waits for a process owner's approval, who may hold nothing else.
+      # D-105: what waits for a process owner's approval, who may hold nothing else. Named for
+      # what it holds: the promotions themselves are on each application's page (#1095).
       {EhosWeb.WaitingPromotionsLive,
        %{
-         id: "nav-promotions",
-         label: "Promotions",
+         id: "nav-approvals",
+         label: "Approvals",
          to: ~p"/promotions",
          icon: "hero-arrow-up-circle"
        }},
@@ -166,6 +167,16 @@ defmodule EhosWeb.Navigation do
          label: "Credentials",
          to: ~p"/credentials",
          icon: "hero-key",
+         section: "Your access"
+       }},
+      # D-110: the GitHub accounts one's pipelines deploy as, and for a people manager the claims
+      # waiting; anyone signed in sees their own (#1094).
+      {:signed_in,
+       %{
+         id: "nav-github-accounts",
+         label: "GitHub accounts",
+         to: ~p"/github-accounts",
+         icon: "hero-code-bracket",
          section: "Your access"
        }},
       # D-82: what was done in one's own name needs no capability.

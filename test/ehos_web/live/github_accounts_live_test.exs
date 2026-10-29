@@ -71,8 +71,31 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
     assert has_element?(manager, "#no-waiting")
   end
 
-  test "My roles links to it", c do
+  # #1094: anyone signed in reaches it from the menu, and a people manager from People too.
+  test "the menu leads to it, and People tells a people manager the claims waiting", c do
     {:ok, view, _html} = live(log_in_person(c.conn, c.grace), ~p"/me")
-    assert has_element?(view, "#my-github-accounts")
+    assert has_element?(view, "#nav-github-accounts[href='/github-accounts']")
+
+    {:ok, view, _html} = live(log_in_person(build_conn(), c.administrator), ~p"/people")
+    refute has_element?(view, "#github-claims")
+
+    {:ok, grace, _html} = live(log_in_person(build_conn(), c.grace), ~p"/github-accounts")
+    grace |> element("#claimable-runs button") |> render_click()
+
+    {:ok, view, _html} = live(log_in_person(build_conn(), c.administrator), ~p"/people")
+    assert has_element?(view, "#github-claims", "A GitHub account someone claimed waits")
+
+    assert has_element?(
+             view,
+             "#github-claims a#review-github-claims[href='/github-accounts#waiting']"
+           )
+  end
+
+  test "People does not count a people manager's own claim, which they may not confirm", c do
+    {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/github-accounts")
+    view |> element("#claimable-runs button") |> render_click()
+
+    {:ok, view, _html} = live(log_in_person(build_conn(), c.administrator), ~p"/people")
+    refute has_element?(view, "#github-claims")
   end
 end

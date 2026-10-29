@@ -83,16 +83,6 @@ defmodule EhosWeb.MyRolesLive do
         </:empty>
       </.table>
 
-      <%!-- D-110: the GitHub account one's CI runs are attributed to. --%>
-      <.link
-        :if={not @creating_agent?}
-        id="my-github-accounts"
-        navigate={~p"/github-accounts"}
-        class="text-sm underline"
-      >
-        My GitHub accounts
-      </.link>
-
       <.section :if={not @creating_agent?} id="agents" title="My agents">
         <:actions>
           <.button id="new-agent" class="btn btn-secondary btn-sm" patch={~p"/me?new"}>
