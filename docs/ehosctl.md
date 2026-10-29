@@ -19,8 +19,8 @@ words, starting with "None:".
 | --- | --- | --- |
 | GET | /api/v1 | `ehosctl versions`, and any command when this installation lacks its route |
 | GET | /api/v1/applications/:name/versions | `ehosctl apps show`; `ehosctl apps review` and `apps activate` to find a version given by a short digest |
-| POST | /api/v1/applications/:name/builds | EmpoweredHouse/ehos-tools#498, `ehosctl builds register`, on ehosctl's `main` and in no release yet; the template's CI is to call it (builds as records, step 7) |
-| GET | /api/v1/applications/:name/builds | EmpoweredHouse/ehos-tools#498, `ehosctl builds list`, on ehosctl's `main` and in no release yet |
+| POST | /api/v1/applications/:name/builds | `ehosctl builds register` (ehosctl 0.28.0, EmpoweredHouse/ehos-tools#498), which the template's CI calls on a pull request and on `main` (EmpoweredHouse/ehos-tools#569, in no `ehos_app` release yet) |
+| GET | /api/v1/applications/:name/builds | `ehosctl builds list` (ehosctl 0.28.0, EmpoweredHouse/ehos-tools#498) |
 | GET | /api/v1/applications/:name/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promotions` |
 | POST | /api/v1/applications/:name/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promote`, with a reason for breaking readers on purpose (D-132) |
 | GET | /api/v1/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promotions --waiting` |
