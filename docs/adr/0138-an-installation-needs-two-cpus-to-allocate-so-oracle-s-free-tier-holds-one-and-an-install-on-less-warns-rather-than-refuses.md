@@ -9,7 +9,7 @@ consulted: [D-77, D-84, "#892", "#253", "ehos-tools#431"]
 
 *Amended by [D-142](0142-an-installation-needs-6-gb-of-memory-as-well-as-two-cpus-install-warns-below-either-and-a-chart-test-holds-ehos-s-requests-to-half-of-both.md) (accepted, 29 October 2026, not built yet):* an installation needs 6 GB of memory as well as two
 CPUs, `ehosctl install` and `upgrade` warn below either, and a chart test holds EHOS's own requests
-to half of both.
+to half of both, and its memory limits to what k3s leaves of the floor.
 
 ## Context and problem statement
 

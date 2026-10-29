@@ -30,8 +30,8 @@ nothing runs on the server but the cluster, EHOS and the applications EHOS deplo
    and `upgrade` warn below that rather than refuse
    ([D-138](../../adr/0138-an-installation-needs-two-cpus-to-allocate-so-oracle-s-free-tier-holds-one-and-an-install-on-less-warns-rather-than-refuses.md)).
    It needs 6 GB of memory as well, warned of in the same way. EHOS's own pods ask for no more
-   than half of either, the rest, less what k3s itself takes, being the applications', and are
-   allowed no more memory than k3s leaves of the floor
+   than half of either, the rest, less what k3s itself takes, being the applications', and their
+   memory limits stay within what k3s leaves of the floor
    ([D-142](../../adr/0142-an-installation-needs-6-gb-of-memory-as-well-as-two-cpus-install-warns-below-either-and-a-chart-test-holds-ehos-s-requests-to-half-of-both.md)).
    Its public address is a resource of its own, which a server made again keeps and only the
    server's removal releases, since the console's host and whatever outside the installation

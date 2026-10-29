@@ -52,8 +52,8 @@ short of CPU, not of memory.
 2. **An installation that runs stays upgradable**: nothing here refuses a server that serves
    applications today (D-138's second driver).
 3. **One number, said once, and held**: the size EHOS needs is stated in one record, checked by the
-   code that installs, and a change to what EHOS requests, or to what it is allowed to use, turns a
-   test red rather than drifting past the size unnoticed.
+   code that installs, and a change to what EHOS requests, or a larger limit, turns a test red
+   rather than drifting past the size unnoticed.
 4. **A floor, not a comfortable size**: the number is the least that runs EHOS with room for a
    small application, not what a busy installation wants.
 
@@ -83,12 +83,13 @@ And for holding what EHOS asks for to the floor (#952):
 Chosen options: **"A 6 GB floor"** and **"A. A test in eh-os"**.
 
 A 6 GB floor holds the limits of EHOS's own pods (3.75 GiB, counting a pod with no limit at its
-request) and k3s's own 2 GB together, with a little left for an application, so EHOS fits even when
-its pods use what they are allowed to; option A's second sum keeps it so. A
-4 GB floor holds the requests (about 1.75 GiB) beside k3s only at a full 4 GB, not at the 3.5 GiB
-its warning would allow, and never the limits: under load the node runs out and the kubelet
-evicts. An 8 GB floor is every default, but would warn about the size the second installation runs
-on, and it is a comfortable size, not a floor.
+request) and k3s's own 2 GB together at a full 6 GiB, with 256 Mi left, so EHOS fits when its pods
+use what their limits allow; not at the 5 GiB its warning allows, which the consequences say.
+Option A's second sum keeps EHOS within what k3s leaves of the floor, but not the 256 Mi for an
+application. A 4 GB floor holds the requests (about 1.75 GiB) beside k3s only at a full 4 GB, not
+at the 3.5 GiB its warning would allow, and never the limits: under load the node runs out and the
+kubelet evicts. An 8 GB floor is every default, but would warn about the size the second
+installation runs on, and it is a comfortable size, not a floor.
 
 - `ehosctl install` and `upgrade` add up the memory the cluster's nodes have to allocate, as they
   add up CPU (D-138). Below 5 GiB they print a warning naming this record, and go on. 5 GiB of
@@ -108,8 +109,9 @@ on, and it is a comfortable size, not a floor.
   share for EHOS would give an application less than the floor promises. The next component or
   larger request that passes 1000m is the point at which this record and D-138's 2000m are
   revisited, or a request trimmed, which is what the test is for.
-- The limits' budget is 4 GiB, which the 3.75 GiB of today's limits leave 256 Mi of. A limit raised
-  past it, or a component added with one, is revisited the same way, or a limit lowered.
+- The limits' budget is 4 GiB, which the 3.75 GiB of today's limits leave 256 Mi of. A larger
+  limit, or a request of a pod with none, or a component added, that passes it is revisited the
+  same way, or a limit lowered.
 
 ### Consequences
 
@@ -131,14 +133,18 @@ on, and it is a comfortable size, not a floor.
   need together, so a server that reports between the two is not warned of, and can evict under
   load. Mitigation: none in this record. The measurement ehos-tools#446 makes says how far a 6 GB
   server is from 5.75 GiB, and raising the threshold toward it is this record's revisit.
+- Bad, because a pod with no limit counts at its request, so a limit removed lowers the sum, and
+  the pods ehos_platform and k3s install, Traefik, metrics-server and the five controllers, may use
+  any memory. Mitigation: every pod of the chart's own has a limit today, and a review of the chart
+  keeps it so; the others are measured with the rest when the check is written.
 - Bad, because until ehos_platform exposes its floors, option A's test states them a second time.
   Mitigation: it cites this record, and moving to ehos_platform's value is part of the same
   ehos-tools change that adds the memory check.
-- Bad, because half of each floor for EHOS's own pods leaves 70m of CPU of headroom against the
-  budget once eh-os pins ehos_platform 0.12.1 (about 1.25 GiB of memory requests, and 256 Mi of
-  limits), so the test is likely to go red with the next component that requests CPU or sets a
-  limit. Mitigation: that is the moment the record
-  asks to be revisited, with D-138's 2000m beside it, rather than a drift found later.
+- Bad, because the budgets leave 70m of CPU of headroom once eh-os pins ehos_platform 0.12.1, about
+  1.25 GiB of memory requests, and 256 Mi of limits against the floor less k3s's, so the test is
+  likely to go red with the next component that requests CPU or adds to the limits. Mitigation:
+  that is the moment the record asks to be revisited, with D-138's 2000m beside it, rather than a
+  drift found later.
 
 ### Confirmation
 
@@ -168,7 +174,8 @@ on, and it is a comfortable size, not a floor.
 
 ### A 6 GB floor
 
-- Good, because it holds EHOS's limits and k3s together, with room for a small application.
+- Good, because at a full 6 GiB it holds EHOS's limits and k3s together, with 256 Mi left, and
+  room for a small application's requests.
 - Good, because a server sized as D-84 once advised, 1 OCPU and 6 GB, passes the memory check and is
   warned of only for its CPU, which is what #892 found.
 - Bad, because it is still tight once there are several applications; it is a floor.
@@ -202,9 +209,9 @@ on, and it is a comfortable size, not a floor.
 Decided under [#892](https://github.com/EmpoweredHouse/eh-os/issues/892), whose follow-ups
 [ehos-tools#446](https://github.com/EmpoweredHouse/ehos-tools/issues/446) and
 [#952](https://github.com/EmpoweredHouse/eh-os/issues/952) implement it. It amends D-138, which
-points here from under its title and in the index, and
-[installation and upgrade](../architecture/platform/installation-and-upgrade.md) names the memory
-floor beside the CPU one. Its table was corrected while it was proposed, on 29 October 2026, for the
+points here from under its title and in the index, and [installation and
+upgrade](../architecture/platform/installation-and-upgrade.md) names the memory floor beside the CPU
+one. Its table was corrected while it was proposed, on 29 October 2026, for the
 requests ehos_platform 0.12.1 gives its prerequisites
 ([ehos-tools#576](https://github.com/EmpoweredHouse/ehos-tools/issues/576)), and Emil accepted it
 the same day, with option A holding the limits as well as the requests.
