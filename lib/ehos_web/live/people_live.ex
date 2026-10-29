@@ -310,14 +310,9 @@ defmodule EhosWeb.PeopleLive do
   # D-110, #1094: the claims a people manager may confirm, which are not their own; the page that
   # confirms them asks again.
   defp assign_claims(socket) do
-    scope = socket.assigns.current_scope
-
-    case GitHubAccounts.waiting(scope) do
-      {:ok, waiting} ->
-        assign(socket, :claims, Enum.count(waiting, &(&1.account.person_id != scope.person.id)))
-
-      {:error, :forbidden} ->
-        assign(socket, :claims, 0)
+    case GitHubAccounts.confirmable(socket.assigns.current_scope) do
+      {:ok, count} -> assign(socket, :claims, count)
+      {:error, :forbidden} -> assign(socket, :claims, 0)
     end
   end
 
