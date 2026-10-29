@@ -252,4 +252,98 @@ defmodule EhosWeb.LandscapeControllerTest do
     conn = get(c.conn, "/api/v1/environments/#{c.target.name}/landscape")
     assert %{"error" => "missing"} = json_response(conn, 401)
   end
+
+  # ehos-tools#546: the environments whose landscape the caller may read, as the console's
+  # landscape page offers them, for `ehosctl landscape` to list.
+  describe "GET /api/v1/landscape/environments" do
+    defp environments(conn, person) do
+      {:ok, %{token: token}} = ehos_credential(person)
+
+      conn
+      |> put_req_header("authorization", "Bearer #{token}")
+      |> get("/api/v1/landscape/environments")
+    end
+
+    test "lists the environments whose landscape the caller may read, by name", c do
+      listed = json_response(environments(c.conn, c.administrator), 200)["environments"]
+      names = for e <- listed, do: e["name"]
+
+      assert c.target.name in names
+      assert names == Enum.sort(names)
+      assert Enum.all?(listed, &match?(%{"name" => _, "type" => _}, &1))
+    end
+
+    test "leaves out another application's ephemeral environment for a reader bound on one", c do
+      ledger = Repo.one!(from a in Application, where: a.name == "ledger")
+
+      {:ok, template} =
+        Templates.create(Scope.for_person(c.administrator), %{
+          "name" => "sandbox-#{System.unique_integer([:positive])}"
+        })
+
+      theirs = environment_fixture()
+
+      Repo.update_all(from(e in Environment, where: e.id == ^theirs.id),
+        set: [
+          application_id: ledger.id,
+          template_id: template.id,
+          expires_at: DateTime.add(DateTime.utc_now(), 3600)
+        ]
+      )
+
+      {:ok, other, :created} =
+        Applications.submit_manifest(
+          Scope.for_person(c.administrator),
+          @v2 |> File.read!() |> Jason.decode!() |> rename_manifest_v2("other") |> Jason.encode!()
+        )
+
+      reader = person_fixture()
+      bind_role(reader, "ehos.application_administrator", {:application, other.application_id})
+
+      names =
+        for e <- json_response(environments(c.conn, reader), 200)["environments"], do: e["name"]
+
+      assert c.target.name in names
+      refute theirs.name in names
+    end
+
+    test "is 403, recorded as the caller's, to someone who may read no landscape anywhere", c do
+      stranger = person_fixture()
+      assert %{"error" => "forbidden"} = json_response(environments(c.conn, stranger), 403)
+
+      assert [_refused] =
+               Repo.all(
+                 from e in Event,
+                   where:
+                     e.action == "deployment.read" and e.outcome == :refused and
+                       e.actor_id == ^stranger.id
+               )
+    end
+
+    test "is an empty list, recorded nowhere, to one whose grant is only where no environment is",
+         c do
+      gone = environment_fixture()
+      ledger = Repo.one!(from a in Application, where: a.name == "ledger")
+      reader = person_fixture()
+      bind_role(reader, "ehos.application_administrator", {:application, ledger.id, gone.id})
+
+      Repo.update_all(from(e in Environment, where: e.id == ^gone.id),
+        set: [removed_at: DateTime.utc_now()]
+      )
+
+      # Issuing the reader's credential is recorded; reading the list is not.
+      reads = fn ->
+        Repo.aggregate(from(e in Event, where: e.action == "deployment.read"), :count)
+      end
+
+      before = reads.()
+      assert %{"environments" => []} = json_response(environments(c.conn, reader), 200)
+      assert reads.() == before
+    end
+
+    test "is 401 without a credential", c do
+      conn = get(c.conn, "/api/v1/landscape/environments")
+      assert %{"error" => "missing"} = json_response(conn, 401)
+    end
+  end
 end

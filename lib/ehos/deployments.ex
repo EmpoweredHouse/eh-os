@@ -2155,9 +2155,27 @@ defmodule Ehos.Deployments do
   name: for the landscape's page to offer them (#1079). Nothing is recorded.
   """
   @spec landscape_environments(Scope.t() | nil) :: [Environment.t()]
-  def landscape_environments(scope) do
-    held = held(scope)
+  def landscape_environments(scope), do: readable_landscapes(held(scope))
 
+  @doc """
+  The environments whose landscape `scope` may read, as `landscape_environments/1` gives them, for
+  `GET /api/v1/landscape/environments` (ehos-tools#546): `{:error, :forbidden}` to one who holds
+  `ehos.application.deploy` and `ehos.application.register` nowhere, recorded as a refused
+  `deployment.read` as a read of a landscape is; a list, empty or not, recorded nowhere, otherwise.
+  """
+  @spec listed_landscapes(Scope.t() | nil) :: {:ok, [Environment.t()]} | {:error, :forbidden}
+  def listed_landscapes(scope) do
+    case held(scope) do
+      [] ->
+        _ = refuse_read(scope, %{}, [])
+        {:error, :forbidden}
+
+      held ->
+        {:ok, readable_landscapes(held)}
+    end
+  end
+
+  defp readable_landscapes(held) do
     for environment <- Environments.list_environments(),
         Enum.any?(held, &reads_in?(&1, environment)),
         do: environment

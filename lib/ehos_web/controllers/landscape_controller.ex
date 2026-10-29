@@ -14,6 +14,15 @@ defmodule EhosWeb.LandscapeController do
 
   A caller who may see an application there, none of which is deployed there, gets an empty picture
   with nothing beside it (`Ehos.Deployments.landscape_environment/2`).
+
+  `GET /api/v1/landscape/environments`: the environments whose landscape the caller may read, as
+  the console's landscape page offers them, for `ehosctl landscape` without `--env`
+  (ehos-tools#546, `Ehos.Deployments.listed_landscapes/1`).
+
+  | Status | When |
+  | --- | --- |
+  | 200 | `environments`, each with its `name` and `type`, by name; none to a caller who holds either capability only where no environment is; nothing recorded |
+  | 403 | The caller holds `ehos.application.deploy` and `ehos.application.register` nowhere; recorded as `deployment.read` |
   """
 
   use EhosWeb, :controller
@@ -22,6 +31,27 @@ defmodule EhosWeb.LandscapeController do
   alias Ehos.Landscape
 
   import EhosWeb.APIRefusal, only: [refuse: 4]
+
+  @doc false
+  # ehos-tools#546: the environments whose landscape the caller may read, by name, as the console's
+  # landscape page offers them.
+  def environments(conn, _params) do
+    case Deployments.listed_landscapes(conn.assigns.current_scope) do
+      {:ok, environments} ->
+        json(conn, %{
+          environments: for(e <- environments, do: %{name: e.name, type: e.type})
+        })
+
+      {:error, :forbidden} ->
+        refuse(
+          conn,
+          :forbidden,
+          :forbidden,
+          "Reading a landscape needs ehos.application.deploy or ehos.application.register " <>
+            "for an application."
+        )
+    end
+  end
 
   @doc false
   def show(conn, %{"name" => name}) do
