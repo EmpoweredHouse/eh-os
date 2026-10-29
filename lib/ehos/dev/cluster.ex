@@ -30,7 +30,7 @@ defmodule Ehos.Dev.Cluster do
   """
 
   alias Ehos.Dev.Release
-  alias EhosPlatform.CommandRunner
+  alias EhosPlatform.CommandRunnerImpl
   alias EhosPlatform.Install
 
   @config_file "deploy/k3d/ehos.yaml"
@@ -582,7 +582,7 @@ defmodule Ehos.Dev.Cluster do
       |> Keyword.get_lazy(:config, fn -> File.read!(@config_file) end)
       |> parse_config()
 
-    runner = Keyword.get(opts, :runner, CommandRunner.System)
+    runner = Keyword.get(opts, :runner, CommandRunnerImpl)
     progress = Keyword.get(opts, :progress, fn _line -> :ok end)
     {cluster, runner, progress}
   end
@@ -746,7 +746,7 @@ defmodule Ehos.Dev.Cluster do
   @spec build_and_push(t(), String.t(), Path.t(), keyword()) ::
           {:ok, String.t()} | {:error, String.t()}
   def build_and_push(%__MODULE__{} = cluster, name, context, opts) do
-    runner = Keyword.get(opts, :runner, CommandRunner.System)
+    runner = Keyword.get(opts, :runner, CommandRunnerImpl)
     progress = Keyword.get(opts, :progress, fn _line -> :ok end)
 
     # Pushed through the registry's port on this machine; the cluster pulls it by the registry's

@@ -25,7 +25,7 @@ defmodule Ehos.Dev.Markdown do
   since the lock file is not maintained on its own.
   """
 
-  alias EhosPlatform.CommandRunner
+  alias EhosPlatform.CommandRunnerImpl
 
   @typedoc "The outcome of the check, with a sentence a developer can act on."
   @type check :: {:ok | :error, String.t()}
@@ -49,7 +49,7 @@ defmodule Ehos.Dev.Markdown do
   """
   @spec check(keyword()) :: check()
   def check(opts \\ []) do
-    runner = Keyword.get(opts, :runner, CommandRunner.System)
+    runner = Keyword.get(opts, :runner, CommandRunnerImpl)
     root = opts |> Keyword.get_lazy(:root, &File.cwd!/0) |> Path.expand()
     tool = Keyword.get(opts, :tool, Path.join(root, @tool))
 

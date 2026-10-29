@@ -7,7 +7,7 @@ defmodule Ehos.Dev.Doctor do
   to fix it.
   """
 
-  alias EhosPlatform.CommandRunner
+  alias EhosPlatform.CommandRunnerImpl
 
   @typedoc "The outcome of one check, with a sentence a developer can act on."
   @type check :: {:ok | :error, name :: String.t(), message :: String.t()}
@@ -38,7 +38,7 @@ defmodule Ehos.Dev.Doctor do
   """
   @spec run(keyword()) :: [check()]
   def run(opts \\ []) do
-    runner = Keyword.get(opts, :runner, CommandRunner.System)
+    runner = Keyword.get(opts, :runner, CommandRunnerImpl)
     runtime = Keyword.get_lazy(opts, :runtime, &current_runtime/0)
 
     pinned =

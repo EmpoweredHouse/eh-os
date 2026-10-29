@@ -10,7 +10,7 @@ defmodule Ehos.Dev.Tofu do
   when a provider changes.
   """
 
-  alias EhosPlatform.CommandRunner
+  alias EhosPlatform.CommandRunnerImpl
 
   @typedoc "The outcome of one check, with a sentence a developer can act on."
   @type check :: {:ok | :error, name :: String.t(), message :: String.t()}
@@ -34,7 +34,7 @@ defmodule Ehos.Dev.Tofu do
   # The build directory is the developer's own `_build`, or a test's temporary one.
   # sobelow_skip ["Traversal.FileModule"]
   def check(opts \\ []) do
-    runner = Keyword.get(opts, :runner, CommandRunner.System)
+    runner = Keyword.get(opts, :runner, CommandRunnerImpl)
     root = Keyword.get(opts, :root, @root)
     build = Keyword.get(opts, :build, "_build")
     plugin_cache = Path.expand(Path.join(build, Path.basename(@plugin_cache)))
