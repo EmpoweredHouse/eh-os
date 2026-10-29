@@ -178,10 +178,7 @@ defmodule EhosWeb.GitHubAccountsLive do
       {:ok, account} ->
         {:noreply,
          socket
-         |> put_flash(
-           :info,
-           "#{account.login} is claimed; a people manager confirms it, you if you are the only one."
-         )
+         |> put_flash(:info, claimed(account, socket.assigns.manager?))
          |> load()}
 
       {:error, reason} ->
@@ -224,6 +221,12 @@ defmodule EhosWeb.GitHubAccountsLive do
     |> stream(:claimable, GitHubAccounts.claimable(scope), reset: true)
     |> stream(:waiting, waiting, reset: true)
   end
+
+  defp claimed(account, false),
+    do: "#{account.login} is claimed; a people manager confirms it."
+
+  defp claimed(account, true),
+    do: "#{account.login} is claimed; a people manager confirms it, you if you are the only one."
 
   defp said(:forbidden), do: "That needs ehos.people.manage."
   defp said(:not_found), do: "That GitHub account is no longer there."

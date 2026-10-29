@@ -60,6 +60,8 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
     view |> element("#claimable-runs button") |> render_click()
     assert [%GitHubAccount{id: id, confirmed_at: nil}] = Repo.all(GitHubAccount)
     assert has_element?(view, "#no-claimable")
+    assert has_element?(view, "#flash-info", "a people manager confirms it.")
+    refute has_element?(view, "#flash-info", "you if you are the only one")
 
     {:ok, manager, _html} =
       live(log_in_person(build_conn(), c.administrator), ~p"/github-accounts")
@@ -107,6 +109,7 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
   test "the only people manager confirms their own claim, and People counts it", c do
     {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/github-accounts")
     view |> element("#claimable-runs button") |> render_click()
+    assert has_element?(view, "#flash-info", "you if you are the only one")
     [%GitHubAccount{id: id}] = Repo.all(GitHubAccount)
 
     {:ok, people, _html} = live(log_in_person(build_conn(), c.administrator), ~p"/people")

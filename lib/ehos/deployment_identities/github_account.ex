@@ -4,7 +4,8 @@ defmodule Ehos.DeploymentIdentities.GitHubAccount do
   and four eyes keeps them from approving what those runs put on trial.
 
   A link takes two people. The person claims the account from one of their own refused runs, which
-  GitHub signed with the account's id and login, and a people manager who is not them confirms it.
+  GitHub signed with the account's id and login, and a people manager who is not them confirms it,
+  unless the person is the only people manager (D-152): then `confirmed_by_id` is `person_id`.
   It holds while it is confirmed and not removed; only such a link holds the account's id.
   """
 

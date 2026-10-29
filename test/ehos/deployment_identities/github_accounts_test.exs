@@ -101,7 +101,6 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
     assert actor == c.admin.person.id
   end
 
-  @tag evidence: "D-152"
   test "nobody confirms their own claim while another people manager could", c do
     {:error, 400, _, _} = exchange(c)
     bind_role(c.grace.person, "ehos.administrator")
