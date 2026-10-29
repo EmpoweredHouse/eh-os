@@ -23,15 +23,16 @@ status says why. Short of memory, a pod that was scheduled is OOM-killed when it
 or evicted when the node runs low, and the console, the operator or a database restarts with
 nothing in a deployment's status saying why.
 
-What EHOS's own pods ask for on `main` today, rendered with `helm template` and read from
-ehos_platform and k3s:
+What EHOS's own pods ask for, rendered with `helm template` from `main` on 29 October 2026, read
+from ehos_platform as its 0.13.0 installs them, and from k3s:
 
 | | Memory request | Memory limit | CPU request |
 | --- | --- | --- | --- |
 | The chart's long-running pods: governance, operator, OpenBao, egress proxy, log collector, log store, and the governance, shared and trial database instances | 1248 Mi | 3200 Mi | 560m |
 | Traefik, installed by ehos_platform | 64 Mi | none | 100m |
+| cert-manager's controller, cainjector and webhook, trust-manager and CloudNativePG's operator, installed by ehos_platform, with requests from 0.13.0 ([ehos-tools#576](https://github.com/EmpoweredHouse/ehos-tools/issues/576)) | 336 Mi | none | 70m |
 | k3s's CoreDNS and metrics-server | 140 Mi | 170 Mi (CoreDNS only) | 200m |
-| **Together** | **about 1.4 GiB** | **about 3.3 GiB, Traefik unbounded** | **860m** |
+| **Together** | **about 1.75 GiB** | **about 3.3 GiB, Traefik and the five controllers unbounded** | **930m** |
 | A grants or reclaim Job, while it runs | 128 Mi | 256 Mi | 50m |
 
 k3s itself, its API server, datastore and kubelet, runs outside any pod and reserves nothing by
@@ -68,10 +69,11 @@ short of CPU, not of memory.
 And for holding EHOS's requests to the floor (#952):
 
 - **A. A test in eh-os over `helm template`**, which adds up the default requests of every
-  long-running pod the chart makes, with Traefik's and k3s's add-ons, and holds the sums to half of
-  each floor: 1000m of CPU and 3 GiB of memory. The floors are read from ehos_platform, which eh-os
-  already depends on (`mix.exs`), once ehos_platform exposes them; until then the test states them
-  and cites this record.
+  long-running pod the chart makes, with the requests of the prerequisites ehos_platform installs
+  and of k3s's add-ons, and holds the sums to half of each floor: 1000m of CPU and 3 GiB of memory.
+  The floors, and the prerequisites' requests, are read from ehos_platform, which eh-os already
+  depends on (`mix.exs`), once ehos_platform exposes them; until then the test states them and
+  cites this record.
 - **B. No test**: the record's "Revisit" condition, as D-138 has it.
 
 ## Decision outcome
@@ -80,7 +82,7 @@ Chosen options: **"A 6 GB floor"** and **"A. A test in eh-os"**, both proposed f
 
 A 6 GB floor holds the limits of EHOS's own pods (about 3.3 GiB) and k3s's own 2 GB together, with
 a little left for an application, so EHOS fits even when its pods use what they are allowed to. A
-4 GB floor holds the requests (about 1.4 GiB) beside k3s, but not the limits: under load the
+4 GB floor holds the requests (about 1.75 GiB) beside k3s, but not the limits: under load the
 node runs out and the kubelet evicts. An 8 GB floor is every default, but would warn about the
 size the second installation runs on, and it is a comfortable size, not a floor.
 
@@ -96,6 +98,11 @@ size the second installation runs on, and it is a comfortable size, not a floor.
   decides when the warning is printed.
 - The chart's requests are held to half of each floor by option A. Raising a budget means
   revisiting this record and ehos_platform's floors together.
+- The CPU budget stays 1000m although EHOS's own pods come within 70m of it once eh-os pins
+  ehos_platform 0.13.0. Half of D-138's 2000m is what that floor leaves an application; a larger
+  share for EHOS would give an application less than the floor promises. The next component or
+  larger request that passes 1000m is the point at which this record and D-138's 2000m are
+  revisited, or a request trimmed, which is what the test is for.
 
 ### Consequences
 
@@ -116,8 +123,10 @@ size the second installation runs on, and it is a comfortable size, not a floor.
 - Bad, because until ehos_platform exposes its floors, option A's test states them a second time.
   Mitigation: it cites this record, and moving to ehos_platform's value is part of the same
   ehos-tools change that adds the memory check.
-- Neutral: half of each floor for EHOS's own pods leaves today 140m of CPU and about 1.6 GiB of
-  memory of headroom against the budget, so the test does not constrain present work.
+- Bad, because half of each floor for EHOS's own pods leaves 70m of CPU of headroom against the
+  budget once eh-os pins ehos_platform 0.13.0 (about 1.25 GiB of memory), so the CPU test is likely
+  to go red with the next component that requests CPU. Mitigation: that is the moment the record
+  asks to be revisited, with D-138's 2000m beside it, rather than a drift found later.
 
 ### Confirmation
 
@@ -125,7 +134,7 @@ size the second installation runs on, and it is a comfortable size, not a floor.
   warning just under and at 5 GiB, with several nodes, and with no answer, as it holds the CPU
   warning (ehos-tools#431); the warning's text holds `--memory-gb 12`.
 - In eh-os, a chart test (#952) fails when the default requests of EHOS's long-running pods, with
-  Traefik's and k3s's add-ons, pass 1000m of CPU or 3 GiB of memory.
+  those of ehos_platform's prerequisites and k3s's add-ons, pass 1000m of CPU or 3 GiB of memory.
 - `docs/INSTALLING.md` names 6 GB as an installation's least memory and the troubleshooting row
   names the whole size. No test holds that text.
 
@@ -181,6 +190,8 @@ Decided under [#892](https://github.com/EmpoweredHouse/eh-os/issues/892), whose 
 [#952](https://github.com/EmpoweredHouse/eh-os/issues/952) implement it. It amends D-138: once it is
 accepted, D-138 points here from under its title and in the index, and
 `docs/architecture/platform/installation-and-upgrade.md` names the memory floor beside the CPU one.
+Its table was corrected while it was proposed, on 29 October 2026, for the requests ehos_platform
+0.13.0 gives its prerequisites ([ehos-tools#576](https://github.com/EmpoweredHouse/ehos-tools/issues/576)).
 
 Revisit when the chart test's budget is reached, when an installation at 6 GB is shown to be
 evicted with one small application, or when k3s is run with memory reserved for itself, which would
