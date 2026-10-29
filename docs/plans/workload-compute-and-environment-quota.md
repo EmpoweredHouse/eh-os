@@ -34,8 +34,10 @@ accepted that day in [#995](https://github.com/EmpoweredHouse/eh-os/pull/995), a
   [#1021](https://github.com/EmpoweredHouse/eh-os/issues/1021)).
 - When the server runs short of memory, EHOS's own pods come first, then production's, then an
   ephemeral environment's ([#1039](https://github.com/EmpoweredHouse/eh-os/issues/1039)). The
-  controllers the installation brings beside EHOS still run as no class, below EHOS's own:
-  [EmpoweredHouse/ehos-tools#500](https://github.com/EmpoweredHouse/ehos-tools/issues/500).
+  controllers the installation brings beside EHOS run as `system-cluster-critical`, above EHOS's
+  own, with requests of their own
+  ([EmpoweredHouse/ehos-tools#500](https://github.com/EmpoweredHouse/ehos-tools/issues/500),
+  [EmpoweredHouse/ehos-tools#576](https://github.com/EmpoweredHouse/ehos-tools/issues/576)).
 - `ehosctl` shows what a deployment's containers ask for and whether its environment has room
   ([EmpoweredHouse/ehos-tools#503](https://github.com/EmpoweredHouse/ehos-tools/pull/503)), and
   shows, sets and clears an environment's own quota
@@ -47,31 +49,31 @@ accepted that day in [#995](https://github.com/EmpoweredHouse/eh-os/pull/995), a
   existing one in v3 to v6 is moved to v7 at every run, as the user decided on 28 October 2026.
 
 **Released:** EHOS 0.22.0 carries steps 1 to 5, and ehosctl 0.28.0 carries `env quota` and
-`compute` and `room` in `deploy --preview`, both on 28 October 2026. **Not released yet:**
-`ehos_app` with [EmpoweredHouse/ehos-tools#519](https://github.com/EmpoweredHouse/ehos-tools/pull/519),
-whose release now also carries the builds plan's breaking change to the generated CI
-([EmpoweredHouse/ehos-tools#554](https://github.com/EmpoweredHouse/ehos-tools/issues/554)), and the
-`ehosctl` that pins it; the user deferred it on 28 October 2026. Until then `ehosctl init` writes
-`ehos.yaml/v4`, and ehos-tools' `docs/golden-path.md` and README say so; they move to v7 with that
-release.
+`compute` and `room` in `deploy --preview`, both on 28 October 2026. On 29 October 2026
+`ehos_app` 0.22.0 carries
+[EmpoweredHouse/ehos-tools#519](https://github.com/EmpoweredHouse/ehos-tools/pull/519), and
+ehosctl 0.29.0 pins it, so `ehosctl init` writes `ehos.yaml/v7`; `ehos_platform` 0.12.0 carries
+[EmpoweredHouse/ehos-tools#500](https://github.com/EmpoweredHouse/ehos-tools/issues/500) and
+0.12.1 [#576](https://github.com/EmpoweredHouse/ehos-tools/issues/576). eh-os still pins
+`ehos_platform ~> 0.11.0`, and the chart's comment in
+`deploy/charts/ehos/templates/priority-classes.yaml` still names #500 as a gap; both move in one
+pull request. ehos-tools' `docs/golden-path.md` still shows `ehos.yaml/v4` and
+`ehos.manifest/v4` in its `verify` example.
 
 **Next:** step 6 ([#1055](https://github.com/EmpoweredHouse/eh-os/issues/1055)). Its cluster
 test is [#1063](https://github.com/EmpoweredHouse/eh-os/pull/1063), green in CI's Cluster job: a
 1 GiB workload refused by an ephemeral environment with the chart's quota, run from a template
 given its own, and promoted once production's own quota is raised through EHOS. Left is the same
-by hand on a trial server upgraded to EHOS 0.22.0 and ehosctl 0.28.0. It does not wait for
-`ehos_app`: the trial application's `ehos.yaml` is moved to v7 by hand, with its `eh_os_contract`
-moved to `~> 0.12.0` and `eh_os_contract_auth` to `~> 0.9.0`, which write the manifest that reads
-it. Once it is seen, `docs/architecture/maturity.yml` names
+by hand on a trial server upgraded to EHOS 0.22.0, with an application made by ehosctl 0.29.0. Once
+it is seen, `docs/architecture/maturity.yml` names
 [#1044](https://github.com/EmpoweredHouse/eh-os/pull/1044) and
 [#1063](https://github.com/EmpoweredHouse/eh-os/pull/1063) under D-143's concepts, which do not
-name them yet. Open beside it:
-[EmpoweredHouse/ehos-tools#500](https://github.com/EmpoweredHouse/ehos-tools/issues/500) (the
-controllers the installation brings run as no class),
-[EmpoweredHouse/ehos-tools#501](https://github.com/EmpoweredHouse/ehos-tools/issues/501) (four
-refusal codes missing from `ehosctl`'s table) and
-[#1058](https://github.com/EmpoweredHouse/eh-os/issues/1058) (an environment removed while the
-operator is still making it leaves its namespace).
+name them yet. Open beside it: [#1058](https://github.com/EmpoweredHouse/eh-os/issues/1058) (an
+environment removed while the operator is still making it leaves its namespace).
+[EmpoweredHouse/ehos-tools#501](https://github.com/EmpoweredHouse/ehos-tools/issues/501) (refusal
+codes missing from `ehosctl`'s table) is closed by
+[EmpoweredHouse/ehos-tools#575](https://github.com/EmpoweredHouse/ehos-tools/pull/575), released
+in ehosctl 0.29.0.
 
 `ehos.yaml/v7` went out in EHOS 0.21.0 on 26 October 2026, before step 5, where #1004's review had
 asked for it to wait.
