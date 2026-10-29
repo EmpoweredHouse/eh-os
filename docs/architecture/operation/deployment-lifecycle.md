@@ -74,10 +74,12 @@ stage boots a candidate in a throwaway environment and checks it serves what its
 ([D-16](../../ADR.md#d-16)). Until that exists, a candidate is any deployment running in an ephemeral environment of its
 application, and promotion trusts the trial ([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)).
 
-A deployment is also made today from two files its deployer pairs, an image and a manifest, so
-nothing says they are one commit's. In the target, a deployment names a **build**, which CI
-registered with the bundle one command wrote and the commit GitHub's token names, and deploying
-files stays for what is built outside CI
+A deployment made from files pairs an image and a manifest its deployer chose, and is named only
+as D-129 names it: by the run whose credential deployed it, or by what its deployer stated. One made
+from a build names the build, and through it the commit GitHub's token named for a pipeline's
+build, or the one a person stated for theirs; either way the image is that commit's by the word of
+whoever registered it ([builds](builds.md)). Deploying files stays for
+what is built outside CI and for every client made before builds
 ([D-146](../../adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)).
 
 ## Where what runs falls short

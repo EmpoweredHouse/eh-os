@@ -279,9 +279,10 @@ concepts:
   builds:
     area: operation
     title: Builds, registered before they are deployed
-    badge: building
+    badge: built
     records: [D-146]
-    plans: [builds-as-records.md]
+    pulls: [1017, 1020, 1034, 1035, 1043, 1047, 1049]
+    releases: [0.22.0, 0.23.0]
   deployment-lifecycle:
     area: operation
     title: A deployment and its lifecycle

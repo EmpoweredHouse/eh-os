@@ -154,10 +154,11 @@ installations in one account have not been run yet (#253).
 ## 2 · Open the tunnel
 
 ```bash
-ehosctl server tunnel
+EHOS_STATE_PASSPHRASE="$(security find-generic-password -s ehos-state-trial -w)" ehosctl server tunnel
 ```
 
-The server's Kubernetes API is never open to the internet. The tunnel brings it to
+The tunnel reads where the server is from the installation's state, so it needs the state
+passphrase, as `up` does. The server's Kubernetes API is never open to the internet. The tunnel brings it to
 `127.0.0.1:16443` (or, while another installation's tunnel holds that, the next port; `--port`
 chooses one) and writes `~/.ehos/trial/kubeconfig` with the context `ehos-trial`. It closes
 when the server restarts, your address changes or the workstation sleeps: run it again. Check it
@@ -344,12 +345,24 @@ candidate is refused the same way in its ephemeral environment.
 ## 6 · Deploy an application
 
 An application made from EHOS's template publishes, from its own CI on `main`, one image index for
-both architectures and the manifest EHOS reads, as the artifact `ehos-deployment`
-(`image` and `ehos.manifest.json`). A pull request's CI builds the image but publishes nothing.
+both architectures and the bundle EHOS reads, as the artifact `ehos-deployment` (`image` and
+`ehos.bundle`, with the manifest in `ehos.bundle/ehos.manifest.json`):
 
 ```bash
 gh run download <run> -R EmpoweredHouse/<application> -n ehos-deployment -D ~/.ehos/trial/<application>
 ```
+
+Once the repository names the installation and EHOS trusts it, each run of CI also registers its
+**build** with EHOS: the image, the bundle, and the commit GitHub's token names
+([D-146](adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)).
+A pull request's run then deploys its own build as a preview. The generated `DEVELOPMENT.md`,
+"Previews of pull requests", says how to set it up, once per repository and per developer: the
+trust, with `refs/heads/main` beside the pull requests' ref once a ruleset protects `main`; the
+repository's `EHOSCTL_URL` and `EHOSCTL_CA_PEM`; and each developer's GitHub account, claimed
+from their first refused run and confirmed by another person who holds `ehos.people.manage`. An
+installation of one person has no one to confirm it, so invite a second person first
+([#1092](https://github.com/EmpoweredHouse/eh-os/issues/1092)). The application's page lists its builds
+under **Builds**, and `ehosctl builds list <application>` does too.
 
 **Who approves.** A promotion is approved by the application's process owner: someone bound
 `ehos.process_owner` on it, in **Bindings**.
@@ -404,8 +417,20 @@ whichever node it runs on, so give no service one node's address there
 application, for example `<application>-try`. It is made from `sandbox` and expires in a day
 unless it is extended.
 
-**3 · Deploy the candidate there.** In the console, **Deploy**: the ephemeral environment, the
-image as `ghcr.io/empoweredhouse/<application>@sha256:…` from `image`, and the manifest file.
+**3 · Deploy the candidate there.** From a build CI registered, the newest of `main`:
+
+```bash
+ehosctl deploy <application> --env <application>-try --build latest --ref refs/heads/main
+```
+
+or, in the console, the application's **Builds**, then **Deploy to an ephemeral environment** on
+the build. The deployment names the build, and through it the commit and the run, wherever it is
+shown, and a promotion's review then links to GitHub's comparison with production's commit and
+lists the commits between them, each a pull request's title when pull requests are merged squashed.
+Without a registered build, deploy the artifact's files: in **Deploy**, the ephemeral environment,
+the image as `ghcr.io/empoweredhouse/<application>@sha256:…` from `image`, and the manifest file,
+which leaves out the graph documents the landscape draws; the terminal's `--bundle` below sends
+them.
 
 - **Preview** shows what EHOS would do and why it would refuse. Nothing changes until you confirm.
 - EHOS then makes the application's database schema and roles on `trial`, grants them, runs its
@@ -417,7 +442,7 @@ it failed:
 
 ```bash
 ehosctl deploy <application> --env <application>-try \
-  --image "$(cat ~/.ehos/trial/<application>/image)" --manifest ~/.ehos/trial/<application>/ehos.manifest.json
+  --image "$(cat ~/.ehos/trial/<application>/image)" --bundle ~/.ehos/trial/<application>/ehos.bundle
 ```
 
 **4 · Promote it to production.**
@@ -668,7 +693,7 @@ it was making, which the console then shows. If even that is lost, every resourc
 | --- | --- | --- |
 | `Out of host capacity` from `up` | Oracle has no free ARM machine there now | Again later, or `--availability-domain` |
 | `ssh: connect … Operation timed out` | The firewall does not admit your current address | `up` again, with every address as `--ssh-from <address>` (step 1) |
-| `The cluster does not answer through the tunnel` | The tunnel closed | `ehosctl server tunnel` |
+| `The cluster does not answer through the tunnel` | The tunnel closed | `ehosctl server tunnel`, with `EHOS_STATE_PASSPHRASE` as in step 2 |
 | `… is not installed, or not at the version EHOS pins` | A tool `ehosctl` runs is missing | `ehosctl doctor` names it and the `mise install` that adds it |
 | A connection to the console fails, or its certificate is not EHOS's | EHOS's console is restarting, or stopped: nothing else answers for its address | Wait a minute; `kubectl -n ehos-system get pods` |
 | `production has no resource bound for a postgres database` | Step 5 not finished | Classify `shared` and bind it |

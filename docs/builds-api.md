@@ -6,7 +6,7 @@ came from before anyone deploys it
 A build is the image, by its digest, with the bundle one command wrote beside it
 ([bundle.md](bundle.md)), and the commit, ref and run GitHub's token names. A person may register a
 build too; what they state of it is shown as stated by them. `ehosctl builds register` and
-`ehosctl builds list` will call these routes
+`ehosctl builds list` call these routes
 ([EmpoweredHouse/ehos-tools#498](https://github.com/EmpoweredHouse/ehos-tools/issues/498)). Set by
 step 3 of [builds as records](plans/builds-as-records.md)
 ([#1032](https://github.com/EmpoweredHouse/eh-os/issues/1032)).

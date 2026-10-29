@@ -2,7 +2,7 @@
 
 <!-- generated: concept builds -->
 
-**Maturity:** [Building](../../plans/builds-as-records.md) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/pull/1049) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-146](../../adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)
 
@@ -57,12 +57,13 @@ and a manifest someone paired
 
 ## Where what runs falls short
 
-This is being built in [builds as records](../../plans/builds-as-records.md):
-
 - **Deploying from files stays**, for an application built outside CI and for every client
-  made before builds; such a deployment keeps D-129's name or none.
-- **`ehosctl` registers none yet**, nor deploys one
-  ([EmpoweredHouse/ehos-tools#498](https://github.com/EmpoweredHouse/ehos-tools/issues/498)), and
-  the template's pipeline does not register its builds (step 7).
+  made before builds; such a deployment keeps D-129's name or none. A project the template made
+  before its pipeline registered builds registers none until it is upgraded and its repository
+  names the installation.
 - **The binding between the image and the commit is the run's word**, as D-146 says: a workflow on
   an accepted ref can register any digest. A build provenance attestation would close it.
+- **`main`'s builds lean on a ruleset EHOS does not check**: a trust that accepts pull requests
+  cannot also require the branch beside them to be protected, so only a GitHub ruleset keeps
+  anything but a merged pull request off `main`
+  ([#1088](https://github.com/EmpoweredHouse/eh-os/issues/1088)).
