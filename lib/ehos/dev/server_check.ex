@@ -138,8 +138,9 @@ defmodule Ehos.Dev.ServerCheck do
       tests.
     * `:runner` and `:progress` — as for `EhosPlatform.Server`.
     * `:sleep` — waits a number of milliseconds between this run's own tries; for tests.
-    * `:platform_clock` — the `EhosPlatform.Clock` the server's and the install's own waits go
-      through, given to them as their `:clock`. Defaults to `EhosPlatform.ClockImpl`; for tests.
+    * `:platform_clock` — the `EhosPlatform.Clock` given to `EhosPlatform.Server` and the install's
+      target as their `:clock` (a module, unlike this run's own `:clock`), should a call of theirs
+      wait. Defaults to `EhosPlatform.ClockImpl`; for tests.
     * `:home` — where the installation's files are read, `~/.ehos` unless given, which is where
       `ehosctl` writes them; another, for tests.
     * `:http` — makes one HTTPS request from Req's options. Defaults to Req; for tests.
