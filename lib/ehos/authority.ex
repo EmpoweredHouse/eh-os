@@ -426,13 +426,46 @@ defmodule Ehos.Authority do
         distinct: true,
         select: {b.application_id, b.environment_id}
     )
-    |> Enum.map(fn
-      {nil, nil} -> :platform
-      {application_id, nil} -> {:application, application_id}
-      {application_id, environment_id} -> {:application, application_id, environment_id}
+    |> Enum.map(fn {application_id, environment_id} ->
+      scope_of(application_id, environment_id)
     end)
     |> within_owner(principal, capability)
   end
+
+  @doc """
+  The people who hold `capability` at `scope`, each with the scopes they hold it at that contain
+  `scope`, the nearest first: a binding on the whole platform, on the application or on the
+  environment itself. Neither agents nor disabled people: who may be asked to act there, as a
+  promotion's mail asks (D-151).
+  """
+  @spec people_holding(capability(), scope()) :: [{Person.t(), [scope()]}]
+  def people_holding(capability, scope) do
+    roles = Map.fetch!(@roles_granting, capability!(capability))
+
+    from(b in RoleBinding,
+      join: p in Person,
+      on: p.id == b.principal_id,
+      where: b.role in ^roles and is_nil(p.disabled_at),
+      where: ^containing(scope),
+      distinct: true,
+      select: {p, b.application_id, b.environment_id}
+    )
+    |> Repo.all()
+    |> Enum.group_by(&elem(&1, 0), fn {_person, application_id, environment_id} ->
+      scope_of(application_id, environment_id)
+    end)
+    |> Enum.map(fn {person, scopes} -> {person, Enum.sort_by(scopes, &nearness/1, :desc)} end)
+  end
+
+  defp scope_of(nil, nil), do: :platform
+  defp scope_of(application_id, nil), do: {:application, application_id}
+
+  defp scope_of(application_id, environment_id),
+    do: {:application, application_id, environment_id}
+
+  defp nearness(:platform), do: 0
+  defp nearness({:application, _application_id}), do: 1
+  defp nearness({:application, _application_id, _environment_id}), do: 2
 
   defp within_owner(scopes, principal, capability) do
     case owner(principal) do

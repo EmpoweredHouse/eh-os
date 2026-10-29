@@ -61,7 +61,7 @@ defmodule Ehos.Promotions do
   alias Ehos.Environments.Environment
   alias Ehos.Landscape.Readers, as: ReaderCheck
   alias Ehos.Mail.Relay, as: MailRelay
-  alias Ehos.Promotions.{Promotion, Readers}
+  alias Ehos.Promotions.{Promotion, Readers, WaitingMail}
   alias Ehos.Repo
   alias Ehos.Secrets
 
@@ -409,6 +409,15 @@ defmodule Ehos.Promotions do
       end)
 
     case decided do
+      # D-151: a request that made a promotion tells the people it waits for, once it committed;
+      # the one already waiting was told when it was made.
+      {:ok, {:made, promotion}} ->
+        :ok = WaitingMail.mail(promotion)
+        {:ok, promotion}
+
+      {:ok, {:waiting, promotion}} ->
+        {:ok, promotion}
+
       # Named, so the caller can review it and say it is the one they replace. Read after the
       # decision, it is the one waiting now, which may have replaced the one that refused; one
       # decided meanwhile leaves none, and the request is made again, once.
@@ -474,7 +483,8 @@ defmodule Ehos.Promotions do
                  same_break?(&1, asked))
            ) do
         %Promotion{} = same ->
-          {:ok, same, details: %{"promotion_id" => same.id, "already_waiting" => true}}
+          {:ok, {:waiting, same},
+           details: %{"promotion_id" => same.id, "already_waiting" => true}}
 
         nil ->
           replacing(
@@ -557,7 +567,7 @@ defmodule Ehos.Promotions do
         breaks_readers: if(asked.break, do: Readers.broken_readers(asked.readers), else: [])
       })
 
-    {:ok, promotion,
+    {:ok, {:made, promotion},
      details: %{
        "promotion_id" => promotion.id,
        "candidate_environment" => candidate.environment.name,
