@@ -124,8 +124,10 @@ defmodule Ehos.Promotions.WaitingMailTest do
     without_four_eyes()
     bind_role(c.developer, "ehos.process_owner", {:application, c.candidate.application_id})
     disable(c.owner)
-    request(c, c.developer)
+    promotion = request(c, c.developer)
 
+    # Asked of the rule itself, so a task that failed is not taken for nobody to tell.
+    assert WaitingMail.recipients(promotion) == []
     refute_receive {:email, _email}, 500
   end
 
@@ -139,17 +141,21 @@ defmodule Ehos.Promotions.WaitingMailTest do
     assert email.to == [{"", c.administrator.email}]
   end
 
+  # Nor do they keep the administrators from being told.
   test "someone who has never signed in is not mailed, at an address nobody confirmed", c do
     Repo.update_all(from(p in Person, where: p.id == ^c.owner.id), set: [confirmed_at: nil])
     request(c, c.developer)
 
-    refute_receive {:email, _email}, 500
+    assert_receive {:email, email}, 2_000
+    assert email.to == [{"", c.administrator.email}]
+    refute_receive {:email, _another}, 500
   end
 
   test "a requester who is the only one who may approve it mails nobody", c do
     disable(c.owner)
-    request(c, c.administrator)
+    promotion = request(c, c.administrator)
 
+    assert WaitingMail.recipients(promotion) == []
     refute_receive {:email, _email}, 500
   end
 
