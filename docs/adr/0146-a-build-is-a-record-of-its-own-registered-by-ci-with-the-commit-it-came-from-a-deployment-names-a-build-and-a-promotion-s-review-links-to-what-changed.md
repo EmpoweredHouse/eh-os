@@ -20,7 +20,7 @@ The choice was the user's, who left it to the assistant.
 
 *Amended on 29 October 2026 ([#1015](https://github.com/EmpoweredHouse/eh-os/issues/1015)):* a
 promotion keeps, when it is asked for, production's deployment in force
-([D-65](0065-a-deployment-is-pending-until-its-objects-are-written.md)), the newest pending,
+([D-65](0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md)), the newest pending,
 starting or active, whatever its version, rather than the newest active. A promotion approved just
 before has put its version in force while its deployment is still pending or starting, and the
 deployment it replaces is still active: keeping that one compared the candidate with the version
