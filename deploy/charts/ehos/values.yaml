@@ -274,13 +274,22 @@ cloudnativepgOperator:
 # or non-production ones (D-57), on the console's Resources page.
 dataResources:
   # -- The PostgreSQL instances. Each entry is a `name` (a DNS label of at most 50 characters,
-  # starting with a letter), the major `version` its image runs, its `imageName` by digest, and its
+  # starting with a letter, not with `ehos-`), the major `version` its image runs, its `imageName` by digest, and its
   # `instances`, `storageSize`, `storageClass` and `resources`, as for the governance database, and
   # optionally `parameters`, PostgreSQL's settings for it (CloudNativePG's `postgresql.parameters`),
   # such as `shared_buffers` sized to its memory limit, each a single value. Refused: a setting that
   # would weaken TLS or the passwords' hashing, or log the statements that set roles' passwords;
-  # CloudNativePG refuses those it fixes itself. An application gets a schema on one of them, with
-  # two roles. A second instance, for a region or for one application, is another entry. An entry
+  # CloudNativePG refuses those it fixes itself. D-149: `reservedConnections`, 40 unless given, the
+  # connections the instance keeps for its applications' roles and EHOS's managing role, whose 3
+  # count among them, and `sessionConnections`, 10 unless given, how many people's database
+  # sessions may take once EHOS opens them: with `superuser_reserved_connections` they must fit
+  # within `max_connections`, 3 and 100 unless `parameters` sets them, leaving at least one
+  # unreserved.
+  # Changing `reservedConnections` restarts the instance. EHOS also keeps `authentication_timeout`
+  # at 5s, `max_prepared_transactions` at 0 and `log_connections` on each sign-in's role, so
+  # `parameters` may not set them, and refuses a `version` before 16. An application gets a schema
+  # on one of them, with two roles. A second instance, for a region or for one application, is
+  # another entry. An entry
   # removed stays registered, since bindings may name it, and its Cluster and data are kept, as they
   # are on `helm uninstall`: delete one with `kubectl` once nothing is bound to it.
   postgres:

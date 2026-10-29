@@ -27,10 +27,18 @@ defmodule Ehos.Operator.DeploymentControllerTest do
   # A password as the operator makes them, 43 URL-safe characters, written before a pass stopped.
   @stopped String.duplicate("s", 43)
 
+  # The chart's instance's Cluster, which the managing role's mark names (D-150).
+  @instance_uid "5e55105e-0000-4000-8000-000000000000"
+
   setup :verify_on_exit!
 
   setup do
-    {:ok, cluster} = Agent.start_link(fn -> %{} end)
+    # The chart's instance, as CloudNativePG reports it (D-149).
+    {:ok, cluster} =
+      Agent.start_link(fn ->
+        %{{"Cluster", "ehos-data", "shared"} => instance(18)}
+      end)
+
     test = self()
 
     stub(KubeMock, :get, fn _conn, _api, kind, namespace, name ->
@@ -108,6 +116,15 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     do: Map.merge(left, right, fn _key, l, r -> deep_merge(l, r) end)
 
   defp deep_merge(_left, right), do: right
+
+  defp instance(version) do
+    %{
+      "apiVersion" => "postgresql.cnpg.io/v1",
+      "kind" => "Cluster",
+      "metadata" => %{"name" => "shared", "namespace" => "ehos-data", "uid" => @instance_uid},
+      "status" => %{"pgDataImageInfo" => %{"majorVersion" => version}}
+    }
+  end
 
   defp put(cluster, manifest),
     do: Agent.update(cluster, &Map.put(&1, key(manifest), stored(manifest)))
@@ -262,7 +279,13 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
   # What CloudNativePG does once the operator has written the roles and the schema.
   defp applied_by_cloudnativepg(cluster, generation \\ 1) do
-    for role <- ["ehos-ledger-production-owner", "ehos-ledger-production-app"] do
+    # The managing role's object goes once applied (D-150): a later call finds it gone.
+    for role <- [
+          "shared-ehos-sessions",
+          "ehos-ledger-production-owner",
+          "ehos-ledger-production-app"
+        ],
+        fetch(cluster, "DatabaseRole", "ehos-data", role) do
       update(
         cluster,
         "DatabaseRole",
@@ -347,6 +370,147 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       assert %{"status" => "True", "reason" => "Provisioned"} =
                data_ready(run(:reconcile, deployment()))
+    end
+
+    # D-116, D-150: the instance's managing role, written with the first binding there, its
+    # password once; once CloudNativePG has made it, the instance is marked and the object let go,
+    # so nothing revokes the memberships it gets in the roles it makes. The grants wait for it.
+    test "makes the instance's managing role once, then lets go of its object, before the grants",
+         %{cluster: cluster} do
+      {key, value} = {Binding.sessions_mark(), @instance_uid}
+
+      marked? = fn ->
+        fetch(cluster, "Database", "ehos-data", "shared-apps")["metadata"]["annotations"][key] ==
+          value
+      end
+
+      run(:add, deployment())
+
+      secret = fetch(cluster, "Secret", "ehos-data", "ehos-sessions-shared")
+      assert secret["data"]["username"] == Base.encode64("ehos_sessions")
+      assert fetch(cluster, "DatabaseRole", "ehos-data", "shared-ehos-sessions")
+
+      applied_by_cloudnativepg(cluster)
+
+      update(cluster, "DatabaseRole", "ehos-data", "shared-ehos-sessions", fn role ->
+        put_in(role, ["status", "applied"], false)
+      end)
+
+      assert %{"reason" => "Provisioning"} = data_ready(run(:reconcile, deployment()))
+      refute fetch(cluster, "Job", "ehos-env-production", Binding.job_name(@binding, settings()))
+      refute marked?.()
+
+      applied_by_cloudnativepg(cluster)
+      assert %{"reason" => "Granting"} = data_ready(run(:reconcile, deployment()))
+      assert marked?.()
+      refute fetch(cluster, "DatabaseRole", "ehos-data", "shared-ehos-sessions")
+
+      # Marked, a pass writes nothing of the managing role's again.
+      flush_writes()
+      run(:reconcile, deployment())
+      refute_received {:wrote, _verb, {"DatabaseRole", "ehos-data", "shared-ehos-sessions"}}
+      refute_received {:wrote, _verb, {"Secret", "ehos-data", "ehos-sessions-shared"}}
+      assert fetch(cluster, "Secret", "ehos-data", "ehos-sessions-shared") == secret
+
+      # A pass stopped between the mark and the deletion left the object: the next deletes it.
+      put(cluster, Binding.sessions_role("shared"))
+      run(:reconcile, deployment())
+      refute fetch(cluster, "DatabaseRole", "ehos-data", "shared-ehos-sessions")
+    end
+
+    # A granted binding runs no grants again, but a mark that is gone, or names a Cluster made
+    # before this one, whose role went with it, has the role made again, and let go again.
+    test "makes the managing role again for a mark lost or of an earlier instance", %{
+      cluster: cluster
+    } do
+      key = Binding.sessions_mark()
+      run(:add, deployment())
+      applied_by_cloudnativepg(cluster)
+      run(:reconcile, deployment())
+      job_succeeded(cluster)
+      granted = run(:reconcile, deployment())
+      assert %{"reason" => "Provisioned"} = data_ready(granted)
+      done = put_in(deployment(), ["status"], %{"grantsJob" => status(granted)["grantsJob"]})
+
+      update(cluster, "Database", "ehos-data", "shared-apps", fn database ->
+        put_in(database, ["metadata", "annotations", key], "an-earlier-cluster")
+      end)
+
+      run(:reconcile, done)
+      assert fetch(cluster, "DatabaseRole", "ehos-data", "shared-ehos-sessions")
+
+      applied_by_cloudnativepg(cluster)
+      run(:reconcile, done)
+      refute fetch(cluster, "DatabaseRole", "ehos-data", "shared-ehos-sessions")
+
+      assert fetch(cluster, "Database", "ehos-data", "shared-apps")["metadata"]["annotations"][
+               key
+             ] ==
+               @instance_uid
+    end
+
+    # D-150: another binding's pass marks the instance and lets go of the object between this
+    # pass's write of it and its own check, so this pass finds the mark with the object back.
+    test "lets go of an object another pass made again after the mark", %{cluster: cluster} do
+      {key, value} = {Binding.sessions_mark(), @instance_uid}
+      run(:add, deployment())
+      applied_by_cloudnativepg(cluster)
+      reads = :counters.new(1, [])
+
+      stub(KubeMock, :get, fn _conn, _api, kind, namespace, name ->
+        object = Agent.get(cluster, &Map.get(&1, {kind, namespace, name}))
+
+        object =
+          if kind == "Database" do
+            :counters.add(reads, 1, 1)
+
+            # The schema's read and this pass's write of the object see it unmarked; then the other
+            # pass's mark lands.
+            if :counters.get(reads, 1) > 2,
+              do: put_in(object, ["metadata", "annotations"], %{key => value}),
+              else: object
+          else
+            object
+          end
+
+        if object, do: {:ok, object}, else: {:error, :not_found}
+      end)
+
+      run(:reconcile, deployment())
+      refute fetch(cluster, "DatabaseRole", "ehos-data", "shared-ehos-sessions")
+    end
+
+    # D-149: before 16, a role that makes roles may grant itself the server's programs and files,
+    # and the applications' roles have no reserved connections to be members of.
+    test "writes no role on an instance older than PostgreSQL 16, nor before it says", %{
+      cluster: cluster
+    } do
+      put(cluster, instance(15))
+
+      assert %{"reason" => "InstanceUnsupported", "message" => message} =
+               data_ready(run(:add, deployment()))
+
+      assert message =~ "PostgreSQL 15"
+
+      put(cluster, Map.delete(instance(18), "status"))
+      assert %{"reason" => "Provisioning"} = data_ready(run(:add, deployment()))
+
+      refute fetch(cluster, "DatabaseRole", "ehos-data", "shared-ehos-sessions")
+      refute fetch(cluster, "DatabaseRole", "ehos-data", "ehos-ledger-production-app")
+      refute fetch(cluster, "Secret", "ehos-data", "ehos-sessions-shared")
+    end
+
+    # #1073: an upgrade's image names the grants Job anew, so a binding an earlier version granted
+    # is granted again, ehos_sessions's privileges and the EXECUTE revoke with it.
+    test "runs the grants Job again for a binding an earlier image granted", %{cluster: cluster} do
+      earlier =
+        put_in(deployment(), ["status"], %{"grantsJob" => "ehos-grants-ledger-0123456789"})
+
+      run(:add, earlier)
+      applied_by_cloudnativepg(cluster)
+
+      assert %{"reason" => "Granting"} = data_ready(run(:reconcile, earlier))
+      assert fetch(cluster, "Job", "ehos-env-production", Binding.job_name(@binding, settings()))
     end
 
     # #892: on a node with no CPU to spare, the Job's pod waits until the Job's deadline.
@@ -2019,6 +2183,8 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         &put_in(&1, ["metadata", "deletionTimestamp"], "2026-10-14T10:00:00Z")
       )
 
+      # The managing role's object went as the binding was granted (D-150).
+      flush_writes()
       run(:reconcile, deployment(deleting: true) |> reclaiming())
 
       refute_received {:finalizers, _}

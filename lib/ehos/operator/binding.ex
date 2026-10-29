@@ -17,7 +17,9 @@ defmodule Ehos.Operator.Binding do
     * in the environment's namespace, the rule that lets the application's pods reach the
       instance on 5432, and nothing else of `ehos-data`;
     * the grants Job, run as the owner role, which gives the runtime role what CloudNativePG does
-      not manage (`Ehos.Operator.Grants`).
+      not manage (`Ehos.Operator.Grants`);
+    * on the instance, once for every binding there, the managing role `ehos_sessions` and its
+      password, which OpenBao makes and drops a person's session's role with (D-116).
 
   Every object carries the managed-by label, which the admission policies recognise, and the
   environment's and application's labels.
@@ -52,6 +54,11 @@ defmodule Ehos.Operator.Binding do
   @type role :: :owner | :app
 
   @data "ehos-data"
+  @sessions "ehos_sessions"
+  # D-149: a role in it may take the connections an instance keeps for its applications.
+  @reserved "pg_use_reserved_connections"
+  # D-116: a session's role holds at most 3 connections, and OpenBao's connection 2 of these.
+  @sessions_connection_limit 3
   @application_label Ehos.Cluster.application_label()
   @environment_pattern ~r/\A[a-z0-9]([-a-z0-9]{0,52}[a-z0-9])?\z/
   @resource_pattern ~r/\A[a-z]([-a-z0-9]{0,48}[a-z0-9])?\z/
@@ -176,8 +183,9 @@ defmodule Ehos.Operator.Binding do
   def new_password, do: 32 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false)
 
   @doc """
-  A role, as a `DatabaseRole` in `ehos-data`: it logs in, within its connection limit, and has no
-  other attribute, membership or client certificate, as the admission policy requires (D-55).
+  A role, as a `DatabaseRole` in `ehos-data`: it logs in, within its connection limit, may take the
+  connections the instance keeps for its applications (D-149), and has no other attribute,
+  membership or client certificate, as the admission policy requires (D-55).
   """
   @spec database_role(t(), role(), settings()) :: map()
   def database_role(binding, role, settings) do
@@ -204,10 +212,91 @@ defmodule Ehos.Operator.Binding do
           "EHOS: #{binding.application} in #{binding.environment}, #{role_purpose(role)}",
         "login" => true,
         "connectionLimit" => limit,
+        # D-149: a session's role never takes the connections kept for the applications.
+        "inRoles" => [@reserved],
         "databaseRoleReclaimPolicy" => "retain",
         "passwordSecret" => %{"name" => secret_name(binding, role)}
       }
     }
+  end
+
+  @doc """
+  The managing role's name in PostgreSQL, the same on every instance (D-116): OpenBao connects as
+  it to make, renew and drop a person's session's role.
+  """
+  @spec sessions_role_name() :: String.t()
+  def sessions_role_name, do: @sessions
+
+  @doc "The name of `resource`'s managing role's `DatabaseRole` object in `ehos-data`."
+  @spec sessions_object_name(String.t()) :: String.t()
+  def sessions_object_name(resource), do: resource <> "-ehos-sessions"
+
+  @doc """
+  The annotation on an instance's `apps` `Database` once its managing role is made and its object
+  let go (D-150), whose value is the uid of the instance's `Cluster` it was made on: CloudNativePG
+  would otherwise revoke the memberships the role gets in the roles it makes.
+  """
+  @spec sessions_mark() :: String.t()
+  def sessions_mark, do: "ehos.empowered.house/sessions-role"
+
+  @doc "The name of `resource`'s managing role's password Secret in `ehos-data`."
+  @spec sessions_secret_name(String.t()) :: String.t()
+  def sessions_secret_name(resource), do: "ehos-sessions-" <> resource
+
+  @doc """
+  The managing role's password Secret in `ehos-data`, which its `DatabaseRole` names and
+  CloudNativePG reloads. It is written once, and has no copy: only OpenBao is given the password
+  (D-116).
+  """
+  @spec sessions_password(String.t(), String.t()) :: map()
+  def sessions_password(resource, password) do
+    %{
+      "apiVersion" => "v1",
+      "kind" => "Secret",
+      "type" => "kubernetes.io/basic-auth",
+      "metadata" => %{
+        "name" => sessions_secret_name(resource),
+        "namespace" => @data,
+        "labels" => Map.put(sessions_labels(resource), "cnpg.io/reload", "true")
+      },
+      "stringData" => %{"username" => @sessions, "password" => password}
+    }
+  end
+
+  @doc """
+  The managing role on `resource` (D-116), as a `DatabaseRole` in `ehos-data`: it logs in, makes
+  roles, may end any connection but a superuser's (`pg_signal_backend`, the applications' too) and
+  may take the connections kept for the applications (D-149), within a connection limit of 3, and
+  has nothing more, as the admission policy requires. It is kept when its object goes, which the
+  operator deletes once CloudNativePG has made it (D-150).
+  """
+  @spec sessions_role(String.t()) :: map()
+  def sessions_role(resource) do
+    %{
+      "apiVersion" => "postgresql.cnpg.io/v1",
+      "kind" => "DatabaseRole",
+      "metadata" => %{
+        "name" => sessions_object_name(resource),
+        "namespace" => @data,
+        "labels" => sessions_labels(resource)
+      },
+      "spec" => %{
+        "cluster" => %{"name" => resource},
+        "name" => @sessions,
+        "comment" => "EHOS: makes and drops people's database sessions' roles, through OpenBao",
+        "login" => true,
+        "createrole" => true,
+        "inRoles" => ["pg_signal_backend", @reserved],
+        "connectionLimit" => @sessions_connection_limit,
+        "databaseRoleReclaimPolicy" => "retain",
+        "passwordSecret" => %{"name" => sessions_secret_name(resource)}
+      }
+    }
+  end
+
+  defp sessions_labels(resource) do
+    {managed_by, operator} = Environment.managed_by()
+    %{managed_by => operator, "ehos.empowered.house/resource" => resource}
   end
 
   defp role_purpose(:owner), do: "owner: migrates its schema"

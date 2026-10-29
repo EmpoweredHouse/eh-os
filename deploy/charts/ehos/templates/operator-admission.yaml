@@ -244,24 +244,37 @@ spec:
     # D-54, D-55: a database role is an application's owner or runtime role, able to log in and
     # nothing more: named ehos_… (D-63), so never PostgreSQL's, CloudNativePG's, apps_owner or a
     # role of a server EHOS does not run, with no superuser, role or database creation,
-    # replication, bypass of row security, membership, or client certificate, which the client CA
-    # would sign. It is made kept when its object goes; D-100: one made for an ephemeral environment
-    # carries ehos.empowered.house/reclaim: delete from its creation, and only such a role is
-    # changed to be dropped with its object, once its schema is. The label never changes, so a
-    # production role cannot be given it later; and only such an object is deleted, so a kept
-    # role's object cannot be deleted and made again, labelled, for the same role.
+    # replication, bypass of row security, or client certificate, which the client CA would sign,
+    # and no membership but pg_use_reserved_connections, so it may take the connections its
+    # instance keeps for its applications (D-149). Or it is the instance's managing role,
+    # ehos_sessions (D-116): exactly that name, in the object named for its instance, with its
+    # password in the Secret named for it, ehos-sessions-<instance>, logging in, making roles, a
+    # member of pg_signal_backend and pg_use_reserved_connections, within 3 connections, and
+    # nothing more; kept, and never another role's object. D-150: its object is deleted once
+    # CloudNativePG has made it, keeping the role, so nothing revokes the memberships it gets in
+    # the roles it makes; made again, it is the same role, with the password its Secret kept. An
+    # application's role is made kept when its object goes; D-100: one made for an ephemeral
+    # environment carries ehos.empowered.house/reclaim: delete from its creation, and only such a
+    # role is changed to be dropped with its object, once its schema is. The label never changes,
+    # so a production role cannot be given it later; and only such an object, or the managing
+    # role's, is deleted, so a kept role's object cannot be deleted and made again, labelled, for
+    # the same role.
     - expression: >-
         request.resource.resource != 'databaseroles' ||
         (request.operation == 'DELETE' &&
          oldObject.spec.?databaseRoleReclaimPolicy.orValue('') == 'delete' &&
          oldObject.metadata.?labels.orValue({})[?'ehos.empowered.house/reclaim'].orValue('') == 'delete') ||
+        (request.operation == 'DELETE' &&
+         oldObject.spec.name == 'ehos_sessions' &&
+         oldObject.metadata.name == oldObject.spec.cluster.name + '-ehos-sessions' &&
+         oldObject.spec.?databaseRoleReclaimPolicy.orValue('') == 'retain') ||
         (request.operation != 'DELETE' &&
          object.metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator' &&
          object.spec.name.matches('^ehos_[a-z0-9][a-z0-9_]{0,51}_(owner|app)$') &&
          !object.spec.?superuser.orValue(false) && !object.spec.?createrole.orValue(false) &&
          !object.spec.?createdb.orValue(false) && !object.spec.?replication.orValue(false) &&
          !object.spec.?bypassrls.orValue(false) &&
-         object.spec.?inRoles.orValue([]).size() == 0 &&
+         object.spec.?inRoles.orValue([]).all(role, role == 'pg_use_reserved_connections') &&
          !has(object.spec.clientCertificate) && !has(object.spec.validUntil) &&
          object.spec.?login.orValue(false) &&
          object.spec.?connectionLimit.orValue(-1) > 0 &&
@@ -275,12 +288,32 @@ spec:
          (request.operation == 'CREATE' ||
           (object.spec.name == oldObject.spec.name && object.spec.cluster == oldObject.spec.cluster &&
            object.metadata.?labels.orValue({})[?'ehos.empowered.house/reclaim'].orValue('') ==
-             oldObject.metadata.?labels.orValue({})[?'ehos.empowered.house/reclaim'].orValue(''))))
+             oldObject.metadata.?labels.orValue({})[?'ehos.empowered.house/reclaim'].orValue('')))) ||
+        (request.operation != 'DELETE' &&
+         object.metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator' &&
+         object.spec.name == 'ehos_sessions' &&
+         object.metadata.name == object.spec.cluster.name + '-ehos-sessions' &&
+         object.spec.?login.orValue(false) && object.spec.?createrole.orValue(false) &&
+         !object.spec.?superuser.orValue(false) && !object.spec.?createdb.orValue(false) &&
+         !object.spec.?replication.orValue(false) && !object.spec.?bypassrls.orValue(false) &&
+         object.spec.?inRoles.orValue([]).size() == 2 &&
+         'pg_signal_backend' in object.spec.inRoles &&
+         'pg_use_reserved_connections' in object.spec.inRoles &&
+         !has(object.spec.clientCertificate) && !has(object.spec.validUntil) &&
+         object.spec.?connectionLimit.orValue(-1) == 3 &&
+         object.spec.?ensure.orValue('present') == 'present' &&
+         object.spec.?databaseRoleReclaimPolicy.orValue('') == 'retain' &&
+         object.spec.?passwordSecret.name.orValue('') == 'ehos-sessions-' + object.spec.cluster.name &&
+         (request.operation == 'CREATE' ||
+          (object.spec.cluster == oldObject.spec.cluster && oldObject.spec.name == 'ehos_sessions')))
       message: >-
         A database role the operator writes is an application's owner or runtime role, logs in
-        with a connection limit, and has no other attribute, membership or client certificate. It
-        is dropped with its object only when it was made labelled ehos.empowered.house/reclaim:
-        delete, a label that never changes, and its object is deleted only once it is.
+        with a connection limit, may take its instance's reserved connections, and has no other
+        attribute, membership or client certificate; or it is its instance's ehos_sessions, with
+        exactly the attributes D-116 gives it, whose object is deleted with the role kept (D-150).
+        Any other role is dropped with its object only when it was
+        made labelled ehos.empowered.house/reclaim: delete, a label that never changes, and its
+        object is deleted only once it is.
       reason: Forbidden
     # A database is apps, owned by apps_owner, kept when its object goes, with no extension,
     # foreign data wrapper or server; the operator changes only its schemas, each named ehos_…
@@ -317,18 +350,21 @@ spec:
         changing one it keeps.
       reason: Forbidden
     # D-55: a password's Secret there is the operator's, under its prefix, so CloudNativePG's own
-    # Secrets, the client CA's key among them, are out of its reach.
+    # Secrets, the client CA's key among them, are out of its reach. D-116: the managing role's,
+    # ehos-sessions-<instance>, is only ever created, so its password is never replaced with one
+    # the operator chose afterwards, and no application role's name can take it.
     - expression: >-
         request.resource.resource != 'secrets' || request.namespace != {{ $data | squote }} ||
         (request.operation == 'CREATE' &&
-         object.metadata.name.startsWith('ehos-role-') &&
+         (object.metadata.name.startsWith('ehos-role-') || object.metadata.name.startsWith('ehos-sessions-')) &&
          object.metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator') ||
         (request.operation == 'DELETE' &&
          request.name.startsWith('ehos-role-') &&
          oldObject.metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator')
       message: >-
         In {{ $data }} the operator creates and deletes only its roles' passwords: Secrets named
-        ehos-role-…, labelled as its own.
+        ehos-role-…, labelled as its own; and creates, never deletes, the managing role's,
+        ehos-sessions-….
       reason: Forbidden
     # D-135 (#918): a proxy's rule in ehos-egress selects that proxy's pods, admits in only its
     # application's workload in that environment, and out only DNS and public addresses, the

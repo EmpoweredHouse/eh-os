@@ -459,6 +459,15 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
   databases, EHOS and the applications come back in under two minutes, with their data. Reopen
   the tunnel. Do not *stop* the instance in Oracle's console: starting it again needs free capacity,
   as making it does.
+- **A data instance's connections** (EHOS 0.23.0 and later,
+  [D-149](adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md)):
+  each instance keeps `reservedConnections` for its applications, 40 unless the chart's
+  `dataResources.postgres` entry names more, and lets people's database sessions take
+  `sessionConnections`, 10 unless named. PostgreSQL reads the first only when it starts, so the
+  upgrade that brings it, and any change to it, restarts the instance: CloudNativePG does it by
+  itself, and the instance's applications lose their connections for the seconds it takes. The
+  chart refuses an instance whose connections do not fit within its `max_connections`, and one
+  older than PostgreSQL 16.
 - **EHOS down**: if the console is unreachable, applications keep serving the people already signed
   in, for what their credential grants until it expires; nobody can sign in again, and nothing can
   be deployed until it is back.

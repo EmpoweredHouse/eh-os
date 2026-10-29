@@ -41,6 +41,17 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
 
     assert {:denied, @writes} =
              as(operator, ["-n", @data, "delete", "secret", "#{@instance}-ca", "--dry-run=server"])
+
+    # D-116: the managing role's password is created once and never replaced (#1073). The one
+    # deleted is the test's, made as the operator writes it, for an instance that does not exist.
+    sessions = "ehos-sessions-cluster-test-#{System.unique_integer([:positive])}"
+    assert :allowed = create_as(operator, @data, password(sessions), dir)
+
+    assert {_output, 0} = kubectl(["-n", @data, "create", "-f", write!(password(sessions), dir)])
+    on_exit(fn -> kubectl(["-n", @data, "delete", "secret", sessions, "--wait=false"]) end)
+
+    assert {:denied, @writes} =
+             as(operator, ["-n", @data, "delete", "secret", sessions, "--dry-run=server"])
   end
 
   # CloudNativePG's own validation refuses a role with `ensure: absent`, a reserved role's name
@@ -91,6 +102,86 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
           |> Enum.map(&{&1, role(&1)})
           |> each_created_as(operator, dir) do
       refute answer == :allowed, "#{name} was admitted"
+    end
+  end
+
+  # D-116, D-149: the instance's managing role, exactly as the operator writes it, and an
+  # application's roles taking the connections the instance keeps for them. The managing role is
+  # written for an instance that does not exist, as the shared instance's is the operator's already.
+  test "writes the managing role with exactly its attributes, and the reserved connections' membership",
+       %{operator: operator, tmp_dir: dir} do
+    instance = "cluster-test-#{System.unique_integer([:positive])}"
+    sessions = Binding.sessions_role(instance)
+
+    assert :allowed = create_as(operator, @data, sessions, dir)
+
+    # D-150: its object is deleted once CloudNativePG has made the role, which it keeps; another
+    # object naming ehos_sessions is not, nor one that would drop the role. Made by the test, for a
+    # cluster that does not exist, so CloudNativePG touches no real role.
+    misnamed = put_in(sessions, ["metadata", "name"], "#{instance}-other")
+    # Its own name, for another instance, so only the reclaim policy tells it apart.
+    other = "#{instance}x"
+
+    dropped =
+      other
+      |> Binding.sessions_role()
+      |> put_in(["spec", "databaseRoleReclaimPolicy"], "delete")
+
+    for manifest <- [sessions, misnamed, dropped] do
+      assert {_output, 0} = kubectl(["-n", @data, "create", "-f", write!(manifest, dir)])
+      object = manifest["metadata"]["name"]
+
+      on_exit(fn ->
+        kubectl(["-n", @data, "delete", "databaserole", object, "--wait=false"])
+      end)
+    end
+
+    assert :allowed = delete_as(operator, sessions)
+    assert {:denied, @writes} = delete_as(operator, misnamed)
+    assert {:denied, @writes} = delete_as(operator, dropped)
+
+    assert :allowed =
+             create_as(
+               operator,
+               @data,
+               role("ehos_billing_production_app", %{
+                 "inRoles" => ["pg_use_reserved_connections"]
+               }),
+               dir
+             )
+
+    for {why, answer} <-
+          [
+            another_name: put_in(sessions, ["spec", "name"], "ehos_x_app"),
+            another_object: put_in(sessions, ["metadata", "name"], "#{instance}-other"),
+            another_instance: put_in(sessions, ["spec", "cluster", "name"], "#{instance}x"),
+            another_password:
+              put_in(sessions, ["spec", "passwordSecret", "name"], "ehos-role-ehos-x-app"),
+            superuser: put_in(sessions, ["spec", "superuser"], true),
+            createdb: put_in(sessions, ["spec", "createdb"], true),
+            replication: put_in(sessions, ["spec", "replication"], true),
+            bypassrls: put_in(sessions, ["spec", "bypassrls"], true),
+            no_createrole: put_in(sessions, ["spec", "createrole"], false),
+            more_connections: put_in(sessions, ["spec", "connectionLimit"], 4),
+            another_membership:
+              put_in(sessions, ["spec", "inRoles"], ["pg_signal_backend", "apps_owner"]),
+            a_further_membership:
+              update_in(sessions, ["spec", "inRoles"], &(&1 ++ ["pg_read_all_data"])),
+            no_signal: put_in(sessions, ["spec", "inRoles"], ["pg_use_reserved_connections"]),
+            expiring: put_in(sessions, ["spec", "validUntil"], "2026-10-01T00:00:00Z"),
+            dropped_with_its_object:
+              put_in(sessions, ["spec", "databaseRoleReclaimPolicy"], "delete"),
+            unlabelled: unlabelled(sessions),
+            # An application's roles have no other membership, nor the managing role's.
+            application_signals: role("ehos_x_app", %{"inRoles" => ["pg_signal_backend"]}),
+            application_makes_roles:
+              role("ehos_x_app", %{
+                "createrole" => true,
+                "inRoles" => ["pg_use_reserved_connections"]
+              })
+          ]
+          |> each_created_as(operator, dir) do
+      assert {:denied, @writes} == answer, "a database role with #{why} was admitted"
     end
   end
 

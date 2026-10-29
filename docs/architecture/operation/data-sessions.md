@@ -4,7 +4,7 @@
 
 **Maturity:** [Decided](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md), [D-149](../../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md)
+**Records:** [D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md), [D-149](../../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md), [D-150](../../adr/0150-the-operator-makes-each-instance-s-managing-role-through-cloudnativepg-once-then-lets-go-of-its-object-so-the-roles-it-makes-stay-its-own.md)
 
 <!-- /generated -->
 
@@ -56,7 +56,15 @@ decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/10
   ([D-115](../../adr/0115-a-compromised-governance-plane-reaches-every-application-and-nothing-ehos-keeps-can-be-relied-on-to-show-what-it-did.md)).
 - **The managing role on each instance**, which OpenBao uses, can read and write every schema there.
   Whoever can change OpenBao's database roles, or holds that role's password, reaches every
-  application's data on the instance, and could leave a role nothing removes.
+  application's data on the instance, and could leave a role nothing removes. Once made, nothing
+  holds its attributes, and its password rests on the Secret `ehos-sessions-<instance>`, which only
+  the installation's administrator can delete: once it is gone, the operator may make it again with a
+  password it chose, which the next making of the role's object would set
+  ([D-150](../../adr/0150-the-operator-makes-each-instance-s-managing-role-through-cloudnativepg-once-then-lets-go-of-its-object-so-the-roles-it-makes-stay-its-own.md)).
+- **A compromised operator** can make the managing role's `DatabaseRole` again: CloudNativePG then
+  takes from the role its hold on the roles of every open session, which OpenBao can then neither
+  renew nor drop, and which stay until someone drops them; the instances' inventory
+  ([#1071](https://github.com/EmpoweredHouse/eh-os/issues/1071)) would find them (D-150).
 - **A compromised data gateway** reaches every instance's PostgreSQL port: it can deny an instance
   with connections that never sign in, unseen until the instances' inventory
   ([#1071](https://github.com/EmpoweredHouse/eh-os/issues/1071)), and with an instance's key it
@@ -69,8 +77,14 @@ decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/10
 
 ## What runs today
 
-None of this is built. No person reaches an application's database through EHOS: the owner's and
-the runtime role's passwords are written only into the application's own namespace
+No person reaches an application's database through EHOS yet. What is built is the instances'
+side: each instance with a binding has the managing role `ehos_sessions`, which CloudNativePG makes
+once and then holds no more, so it keeps the roles it will make (D-150), and whose
+password no part of EHOS is given yet; the grants give it what the runtime role has, to grant on, and take the
+schema's routines from every role but the runtime role; and each instance keeps connections for
+its applications and `ehos_sessions`, times a sign-in out after five seconds, logs each sign-in
+with its role and prepares no transaction (D-149). The owner's and the runtime role's passwords are
+written only into the application's own namespace
 ([resources and schemas](resources-and-schemas.md)), and each instance admits only EHOS's
 environment namespaces and CloudNativePG's operator. The way that exists is the cluster's own
 access, outside the product, and nothing EHOS keeps records it

@@ -54,6 +54,24 @@ GitHub (`docs/releases.md`).
 - **Breaking:** `mix ehos.cluster up` and `deploy` refuse a local cluster that runs an older k3s than
   `deploy/k3d/ehos.yaml` pins, since k3d cannot move a cluster that exists to another image: run
   `mix ehos.cluster down`, then `up` (D-148).
+- **Breaking:** the chart refuses a `dataResources.postgres` instance before PostgreSQL 16, one
+  named with the prefix `ehos-`, one whose connections do not fit within its `max_connections`, and
+  `parameters` setting `reserved_connections`, `authentication_timeout` or
+  `max_prepared_transactions`, which EHOS now keeps; the operator writes no database role on an
+  instance before 16 (D-149, #1073).
+- Each data instance keeps connections for its applications, 40 unless its `dataResources.postgres`
+  entry names `reservedConnections` (more than 3), beside a share for people's database sessions
+  once EHOS opens them, `sessionConnections`, 10 unless named; it times out a sign-in after 5
+  seconds, logs each sign-in with its role, and prepares no transaction. The upgrade restarts each
+  instance once (D-149, #1073).
+- Each instance with an application bound to it has the role `ehos_sessions`, through which EHOS
+  will make and drop people's database sessions' roles. It may make roles; end any connection on
+  the instance but a superuser's, the applications' included; and take up to 3 of the connections
+  kept for applications. It may read and write every table, and use every sequence, of each
+  application bound on the instance, and grant the same. Its password is in the Secret
+  `ehos-sessions-<instance>` in `ehos-data` (D-116, D-149, D-150, #1073).
+- An application's runtime role, no longer every role, may call the routines its migrations make
+  (D-116, #1073).
 - The 60 build registrations a minute are counted per application and ref, and a person's per
   application and person, with at most 240 of the application, so one pull request's workflow can no longer use up `main`'s and stop its
   builds being registered for a minute (D-146, amended; #1033).

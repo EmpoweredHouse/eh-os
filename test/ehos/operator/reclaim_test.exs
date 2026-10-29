@@ -20,7 +20,7 @@ defmodule Ehos.Operator.ReclaimTest do
     end
   end
 
-  test "drops the schema and its tables, as its owner, and is safe to run again" do
+  test "drops the schema and its tables, as its owner, leaves the role droppable, and is safe to run again" do
     schema = "reclaim_run_#{System.unique_integer([:positive])}"
     owner = "#{schema}_owner"
 
@@ -44,6 +44,8 @@ defmodule Ehos.Operator.ReclaimTest do
           "CREATE SCHEMA #{schema} AUTHORIZATION #{owner}",
           "SET ROLE #{owner}",
           "CREATE TABLE #{schema}.entries (id int)",
+          # What the grants set in every schema (D-116), which the schema does not take with it.
+          "ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON ROUTINES FROM PUBLIC",
           "RESET ROLE"
         ],
         do: Postgrex.query!(admin, sql, [])
@@ -69,5 +71,16 @@ defmodule Ehos.Operator.ReclaimTest do
              Postgrex.query!(admin, "SELECT count(*) FROM pg_namespace WHERE nspname = $1", [
                schema
              ])
+
+    # So CloudNativePG can drop the role once its object is deleted.
+    assert %{rows: [[0]]} =
+             Postgrex.query!(
+               admin,
+               "SELECT count(*) FROM pg_default_acl JOIN pg_roles r ON defaclrole = r.oid " <>
+                 "WHERE r.rolname = $1",
+               [owner]
+             )
+
+    Postgrex.query!(admin, "DROP ROLE #{owner}", [])
   end
 end

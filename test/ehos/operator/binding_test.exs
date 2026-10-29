@@ -94,12 +94,48 @@ defmodule Ehos.Operator.BindingTest do
         assert name == "ehos_ledger_production_#{role}"
         assert secret == "ehos-role-ehos-ledger-production-#{role}"
 
+        # D-149: the one membership the admission policy admits, the instance's reserved slots.
+        assert manifest["spec"]["inRoles"] == ["pg_use_reserved_connections"]
+
         # Every attribute the admission policy refuses is absent.
-        for key <-
-              ~w(superuser createrole createdb replication bypassrls inRoles clientCertificate) do
+        for key <- ~w(superuser createrole createdb replication bypassrls clientCertificate) do
           refute Map.has_key?(manifest["spec"], key)
         end
       end
+    end
+
+    # D-116: one per instance, the same name on each, and exactly what the admission policy admits.
+    test "include the instance's managing role, which makes roles and ends their connections" do
+      manifest = Binding.sessions_role("shared")
+
+      assert manifest["metadata"]["name"] == "shared-ehos-sessions"
+      assert manifest["metadata"]["namespace"] == "ehos-data"
+
+      assert manifest["metadata"]["labels"] == %{
+               "app.kubernetes.io/managed-by" => "ehos-operator",
+               "ehos.empowered.house/resource" => "shared"
+             }
+
+      assert %{
+               "cluster" => %{"name" => "shared"},
+               "name" => "ehos_sessions",
+               "login" => true,
+               "createrole" => true,
+               "inRoles" => ["pg_signal_backend", "pg_use_reserved_connections"],
+               "connectionLimit" => 3,
+               "databaseRoleReclaimPolicy" => "retain",
+               "passwordSecret" => %{"name" => "ehos-sessions-shared"}
+             } = manifest["spec"]
+
+      for key <- ~w(superuser createdb replication bypassrls clientCertificate validUntil) do
+        refute Map.has_key?(manifest["spec"], key)
+      end
+
+      password = Binding.sessions_password("shared", "secret")
+      assert password["metadata"]["name"] == "ehos-sessions-shared"
+      assert password["metadata"]["namespace"] == "ehos-data"
+      assert password["metadata"]["labels"]["cnpg.io/reload"] == "true"
+      assert password["stringData"] == %{"username" => "ehos_sessions", "password" => "secret"}
     end
 
     test "have their passwords in ehos-data, reloaded by CloudNativePG, and a copy in the environment" do
