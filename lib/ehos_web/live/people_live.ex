@@ -308,7 +308,8 @@ defmodule EhosWeb.PeopleLive do
   end
 
   # D-110, #1094: the claims a people manager may confirm, their own only when no one else may
-  # (D-152); the page that confirms them asks again.
+  # (D-152), so disabling or enabling a people manager changes it; the page that confirms them
+  # asks again.
   defp assign_claims(socket) do
     case GitHubAccounts.confirmable(socket.assigns.current_scope) do
       {:ok, count} -> assign(socket, :claims, count)
@@ -405,6 +406,7 @@ defmodule EhosWeb.PeopleLive do
       {:noreply,
        socket
        |> show_person(person)
+       |> assign_claims()
        |> put_flash(:info, "#{person.email} is disabled.")}
     else
       nil -> {:noreply, put_flash(socket, :error, "That person no longer exists.")}
@@ -428,6 +430,7 @@ defmodule EhosWeb.PeopleLive do
       {:noreply,
        socket
        |> show_person(person)
+       |> assign_claims()
        |> put_flash(:info, "#{person.email} can sign in again.")}
     else
       nil -> {:noreply, put_flash(socket, :error, "That person no longer exists.")}
