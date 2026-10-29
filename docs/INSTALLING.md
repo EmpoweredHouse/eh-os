@@ -428,7 +428,9 @@ the build. The deployment names the build, and through it the commit and the run
 shown, and a promotion's review then links to GitHub's comparison with production's commit and
 lists the commits between them, each a pull request's title when pull requests are merged squashed.
 Without a registered build, deploy the artifact's files: in **Deploy**, the ephemeral environment,
-the image as `ghcr.io/empoweredhouse/<application>@sha256:…` from `image`, and the manifest file.
+the image as `ghcr.io/empoweredhouse/<application>@sha256:…` from `image`, and the manifest file,
+which leaves out the graph documents the landscape draws; the terminal's `--bundle` below sends
+them.
 
 - **Preview** shows what EHOS would do and why it would refuse. Nothing changes until you confirm.
 - EHOS then makes the application's database schema and roles on `trial`, grants them, runs its

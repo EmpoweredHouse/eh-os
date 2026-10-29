@@ -38,8 +38,8 @@ A candidate made from a [build](builds.md) its application's CI registered is na
 GitHub's token named, by its commit's title, author and time as the run stated them. Under the
 comparison, and to whoever sees production's side, the review lists the commits the candidate's run
 stated between production's commit and its own: on a branch merged by squashed pull requests, one
-line per pull request, by its title. There is no list when production's commit is not among those
-the run stated, or the candidate was deployed from files.
+line per pull request, by its title. The list comes only with the comparison, for a candidate
+whose build CI registered, and only when production's commit is among those its run stated.
 
 ## A promotion
 
