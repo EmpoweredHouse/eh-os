@@ -28,6 +28,13 @@ GitHub (`docs/releases.md`).
   each application's page, and links the applications for whoever may open them
   ([#1095](https://github.com/EmpoweredHouse/eh-os/issues/1095)). **My roles** no longer links to
   the GitHub accounts, which the menu does.
+- The only person who holds `ehos.people.manage` confirms their own GitHub account's claim, in the
+  console and through `POST /api/v1/github-accounts/:id/confirm`, so an installation of one person
+  links its account and its pipelines deploy; the confirmation is recorded as a self-confirmation
+  (`self_confirmed`), and the claims waiting say whether the caller may confirm each
+  (`confirmable`). While another person holds it, one's own claim is still refused as `self`
+  ([D-152](docs/adr/0152-a-people-manager-confirms-their-own-github-account-only-when-nobody-else-may-and-it-is-recorded-as-a-self-confirmation.md),
+  [#1092](https://github.com/EmpoweredHouse/eh-os/issues/1092)).
 
 ## [0.23.0] - 2026-10-29
 

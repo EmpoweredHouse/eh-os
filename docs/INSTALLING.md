@@ -359,9 +359,11 @@ A pull request's run then deploys its own build as a preview. The generated `DEV
 "Previews of pull requests", says how to set it up, once per repository and per developer: the
 trust, with `refs/heads/main` beside the pull requests' ref once a ruleset protects `main`; the
 repository's `EHOSCTL_URL` and `EHOSCTL_CA_PEM`; and each developer's GitHub account, claimed
-from their first refused run and confirmed by another person who holds `ehos.people.manage`. An
-installation of one person has no one to confirm it, so invite a second person first
-([#1092](https://github.com/EmpoweredHouse/eh-os/issues/1092)). The application's page lists its builds
+from their first refused run and confirmed by another person who holds `ehos.people.manage`. If
+you are the only one who holds it, as on an installation of one person, you confirm your own claim
+on **GitHub accounts** or with `ehosctl people github confirm`, and EHOS records it as a
+self-confirmation
+([D-152](adr/0152-a-people-manager-confirms-their-own-github-account-only-when-nobody-else-may-and-it-is-recorded-as-a-self-confirmation.md)). The application's page lists its builds
 under **Builds**, and `ehosctl builds list <application>` does too.
 
 **Who approves.** A promotion is approved by the application's process owner: someone bound

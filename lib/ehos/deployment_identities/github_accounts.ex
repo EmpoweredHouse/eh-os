@@ -4,14 +4,15 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
   account starts are attributed to its person, and four eyes keeps them from approving what those
   runs put on trial.
 
-  Linking takes two people, and nobody types an id or a login:
+  Linking takes two people, unless only one person may manage people, and nobody types an id or a
+  login:
 
   1. **The person claims it** from one of their own refused runs: `claimable/1` lists the recent
      exchanges refused as `actor_unknown` in the applications the person may deploy, anywhere in
      them, each with the GitHub id and login GitHub signed and the run's repository, ref, event,
      commit and address, and the person picks theirs (`claim/2`). The claim keeps the run.
   2. **A people manager confirms it**, someone holding `ehos.people.manage` who is not that
-     person (`confirm/3`), shown the run the claim was made from and whether someone else claims
+     person, unless nobody else holds it (`confirm/3`, D-152), shown the run the claim was made from and whether someone else claims
      the same account; a login alone proves nothing, since its owner chose it. The confirmation
      names the exact claim and GitHub id, and is refused if the claim was withdrawn or another
      person has the account linked.
@@ -20,7 +21,8 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
   A bot's account (a login GitHub ends in `[bot]`) is never offered or linked: its runs are refused,
   as D-110 says. Only a confirmed link holds the account, so a claim cannot block a colleague's; a
   person claims an account once while the claim holds. Each step is recorded as
-  `github_account.claim`, `.confirm` or `.remove`, with both principals.
+  `github_account.claim`, `.confirm` or `.remove`, with both principals; a confirmation records
+  whether it was the person's own (`self_confirmed`).
   """
 
   import Ecto.Query
@@ -53,8 +55,13 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
           at: DateTime.t()
         }
 
-  @typedoc "A claim waiting for a people manager: its account and person, its run, and whether another person claims the same account."
-  @type waiting :: %{account: GitHubAccount.t(), run: run() | nil, contested: boolean()}
+  @typedoc "A claim waiting for a people manager: its account and person, its run, whether another person claims the same account, and whether the one asking may confirm it."
+  @type waiting :: %{
+          account: GitHubAccount.t(),
+          run: run() | nil,
+          contested: boolean(),
+          confirmable: boolean()
+        }
 
   @typedoc "Why a call was refused."
   @type refusal :: :forbidden | :not_found | :not_claimable | :already_linked | :changed | :self
@@ -111,7 +118,8 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
 
   @doc """
   The claims waiting for a people manager, the oldest first, each with its person, the run it was
-  claimed from, and whether another person claims the same account; for someone holding
+  claimed from, whether another person claims the same account, and whether `scope` may confirm
+  it: not their own, unless they are the only people manager (D-152); for someone holding
   `ehos.people.manage`, and refused for anyone else.
   """
   @spec waiting(Scope.t() | nil) :: {:ok, [waiting()]} | {:error, :forbidden}
@@ -133,13 +141,15 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
         |> Map.new(&{&1.id, run(&1)})
 
       claims = Enum.frequencies_by(accounts, & &1.github_id)
+      alone? = only_manager?(scope)
 
       {:ok,
        Enum.map(accounts, fn account ->
          %{
            account: account,
            run: runs[account.exchange_id],
-           contested: claims[account.github_id] > 1
+           contested: claims[account.github_id] > 1,
+           confirmable: account.person_id != scope.person.id or alone?
          }
        end)}
     else
@@ -149,19 +159,19 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
 
   @doc """
   How many claims wait that `scope`, a people manager, may confirm: those of other people
-  (#1094). Refused for anyone else.
+  (#1094), and their own when nobody else may confirm it (D-152). Refused for anyone else.
   """
   @spec confirmable(Scope.t() | nil) :: {:ok, non_neg_integer()} | {:error, :forbidden}
   def confirmable(scope) do
     if manager?(scope) do
-      {:ok,
-       Repo.aggregate(
-         from(g in GitHubAccount,
-           where:
-             is_nil(g.confirmed_at) and is_nil(g.removed_at) and g.person_id != ^scope.person.id
-         ),
-         :count
-       )}
+      waiting = from g in GitHubAccount, where: is_nil(g.confirmed_at) and is_nil(g.removed_at)
+
+      waiting =
+        if only_manager?(scope),
+          do: waiting,
+          else: from(g in waiting, where: g.person_id != ^scope.person.id)
+
+      {:ok, Repo.aggregate(waiting, :count)}
     else
       {:error, :forbidden}
     end
@@ -169,7 +179,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
 
   @doc """
   Confirms the claim `id` for the GitHub id `github_id` it names, as a people manager who is not
-  its person. Refused when the claim changed, was withdrawn or confirmed meanwhile, and when
+  its person, or who is and is the only people manager (D-152). Refused when the claim changed, was withdrawn or confirmed meanwhile, and when
   another person has the account linked.
   """
   @spec confirm(Scope.t() | nil, term(), term()) ::
@@ -264,7 +274,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
     with :ok <- if(manager?(scope), do: :ok, else: {:error, :missing_capability}),
          %GitHubAccount{} = account <- locked(id) || {:error, :not_found},
          :ok <- same_claim(account, github_id),
-         :ok <- if(account.person_id == scope.person.id, do: {:error, :self}, else: :ok),
+         {:ok, self?} <- own(account, scope),
          :ok <- if(bot?(account.login), do: {:error, :changed}, else: :ok),
          :ok <- free(account) do
       account
@@ -278,7 +288,11 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
         {:ok, account} ->
           {:ok, account,
            subject_id: account.person_id,
-           details: %{"github_id" => account.github_id, "login" => account.login}}
+           details: %{
+             "github_id" => account.github_id,
+             "login" => account.login,
+             "self_confirmed" => self?
+           }}
 
         # Another confirmation of the same account committed first.
         {:error, _changeset} ->
@@ -286,6 +300,14 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
       end
     end
   end
+
+  # D-152: one's own claim only when nobody else may confirm it, read under the bindings' lock
+  # this confirmation holds, so a people manager bound meanwhile is seen or waited for.
+  defp own(%GitHubAccount{person_id: id}, %Scope{person: %Person{id: id}} = scope) do
+    if only_manager?(scope), do: {:ok, true}, else: {:error, :self}
+  end
+
+  defp own(_account, _scope), do: {:ok, false}
 
   # The GitHub id the confirmer was shown, as a number or its digits; anything else is not it.
   defp same_claim(%GitHubAccount{} = account, github_id) do
@@ -404,6 +426,13 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
   defp bot?(login), do: String.ends_with?(login, "[bot]")
 
   defp manager?(scope), do: Authority.allowed?(person(scope), @manage, :platform)
+
+  # No other person, not disabled, holds `ehos.people.manage`, so nobody else could confirm.
+  defp only_manager?(%Scope{person: %Person{id: id}}) do
+    @manage
+    |> Authority.people_holding(:platform)
+    |> Enum.all?(fn {person, _scopes} -> person.id == id end)
+  end
 
   defp person(%Scope{person: %Person{} = person}), do: person
   defp person(_scope), do: nil

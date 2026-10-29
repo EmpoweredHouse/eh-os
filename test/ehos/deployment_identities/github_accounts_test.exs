@@ -1,13 +1,15 @@
 defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
   # D-110 (#530): a GitHub account linked to a person by two people. The person claims it from a
   # run of theirs EHOS refused, whose id and login GitHub signed, and a people manager who is not
-  # them confirms it; then that account's runs deploy on the person's behalf.
+  # them confirms it, or they themselves when nobody else may (D-152); then that account's runs
+  # deploy on the person's behalf.
   use Ehos.DataCase, async: true, group: :office_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.GitHubTokenFixtures
 
+  alias Ehos.Accounts
   alias Ehos.Accounts.Scope
   alias Ehos.Applications.Application
   alias Ehos.Audit.Event
@@ -99,14 +101,53 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
     assert actor == c.admin.person.id
   end
 
-  test "nobody confirms their own claim", c do
+  test "nobody confirms their own claim while another people manager could", c do
     {:error, 400, _, _} = exchange(c)
     bind_role(c.grace.person, "ehos.administrator")
     [%{exchange: exchange, github_id: github_id}] = GitHubAccounts.claimable(c.grace)
     {:ok, claim} = GitHubAccounts.claim(c.grace, exchange)
 
+    assert {:ok, [%{confirmable: false}]} = GitHubAccounts.waiting(c.grace)
+    assert {:ok, 0} = GitHubAccounts.confirmable(c.grace)
     assert {:error, :self} = GitHubAccounts.confirm(c.grace, claim.id, github_id)
     assert is_nil(Repo.get!(GitHubAccount, claim.id).confirmed_at)
+  end
+
+  # D-152 (#1092): an installation of one person links its own account.
+  test "the only people manager confirms their own claim, recorded as a self-confirmation", c do
+    {:error, 400, _, _} = exchange(c)
+    [%{exchange: exchange, github_id: github_id}] = GitHubAccounts.claimable(c.admin)
+    {:ok, claim} = GitHubAccounts.claim(c.admin, exchange)
+
+    assert {:ok, [%{confirmable: true}]} = GitHubAccounts.waiting(c.admin)
+    assert {:ok, 1} = GitHubAccounts.confirmable(c.admin)
+    assert {:ok, linked} = GitHubAccounts.confirm(c.admin, claim.id, github_id)
+    assert linked.confirmed_by_id == c.admin.person.id
+    assert {:ok, %{"access_token" => _}} = exchange(c)
+
+    assert [%Event{outcome: :allowed, details: %{"self_confirmed" => true}}] =
+             rows("github_account.confirm")
+  end
+
+  test "a disabled people manager could not confirm, so the other confirms their own", c do
+    {:error, 400, _, _} = exchange(c)
+    bind_role(c.grace.person, "ehos.administrator")
+    [%{exchange: exchange, github_id: github_id}] = GitHubAccounts.claimable(c.admin)
+    {:ok, claim} = GitHubAccounts.claim(c.admin, exchange)
+    assert {:error, :self} = GitHubAccounts.confirm(c.admin, claim.id, github_id)
+
+    {:ok, _disabled} = Accounts.disable_person(c.admin, c.grace.person)
+
+    assert {:ok, _linked} = GitHubAccounts.confirm(c.admin, claim.id, github_id)
+  end
+
+  test "a confirmation by another people manager is recorded as not a self-confirmation", c do
+    {:error, 400, _, _} = exchange(c)
+    [%{exchange: exchange, github_id: github_id}] = GitHubAccounts.claimable(c.grace)
+    {:ok, claim} = GitHubAccounts.claim(c.grace, exchange)
+    {:ok, _linked} = GitHubAccounts.confirm(c.admin, claim.id, github_id)
+
+    assert [%Event{details: %{"self_confirmed" => false}}] = rows("github_account.confirm")
   end
 
   test "only a people manager confirms, and only the claim shown", c do

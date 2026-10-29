@@ -1,7 +1,7 @@
 defmodule EhosWeb.GitHubAccountsLiveTest do
   # D-110 (#530): GitHub accounts in the console, through Ehos.DeploymentIdentities.GitHubAccounts
   # as the API goes (P-4): a person claims theirs from a refused run, and a people manager who is
-  # not them confirms it.
+  # not them confirms it, or they themselves when nobody else may (D-152).
   use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Phoenix.LiveViewTest
@@ -91,11 +91,27 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
            )
   end
 
-  test "People does not count a people manager's own claim, which they may not confirm", c do
+  test "People does not count a people manager's own claim, which another may confirm", c do
+    bind_role(c.grace, "ehos.administrator")
     {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/github-accounts")
     view |> element("#claimable-runs button") |> render_click()
+    [%GitHubAccount{id: id}] = Repo.all(GitHubAccount)
+    refute has_element?(view, "#confirm-#{id}")
 
     {:ok, view, _html} = live(log_in_person(build_conn(), c.administrator), ~p"/people")
     refute has_element?(view, "#github-claims")
+  end
+
+  # D-152 (#1092): an installation of one person links its own account.
+  test "the only people manager confirms their own claim, and People counts it", c do
+    {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/github-accounts")
+    view |> element("#claimable-runs button") |> render_click()
+    [%GitHubAccount{id: id}] = Repo.all(GitHubAccount)
+
+    {:ok, people, _html} = live(log_in_person(build_conn(), c.administrator), ~p"/people")
+    assert has_element?(people, "#github-claims")
+
+    view |> element("#confirm-#{id}") |> render_click()
+    assert Repo.get!(GitHubAccount, id).confirmed_by_id == c.administrator.id
   end
 end

@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-29
 decision-makers: [Emil]
 consulted: [D-110, D-128]
@@ -63,6 +63,10 @@ bound, with nothing to set or remember. The user chose it on 29 October 2026.
 - **Recorded as a self-confirmation.** `github_account.confirm` records `"self_confirmed": true`
   in its details, and false otherwise, as a promotion's approval records `self_approved` ([D-105](0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)).
   The account itself shows it: its `confirmed_by_id` is its `person_id`.
+- **The database no longer refuses it.** The check constraint `confirmed_by_another`, which held
+  a link's confirmer apart from its person, is dropped: whether anyone else could confirm is read
+  from the bindings, which a check constraint cannot see. The rule is the context's alone, as who
+  may confirm someone else's claim already was.
 - **Shown where a claim waits.** The console and `GET /api/v1/github-accounts` list the person's
   own claim among those they may confirm only when they may confirm it, and the count of claims
   waiting for them ([#1094](https://github.com/EmpoweredHouse/eh-os/issues/1094)) counts it then.

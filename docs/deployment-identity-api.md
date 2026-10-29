@@ -145,11 +145,14 @@ minutes is a row, which a person claims the account from, and the rest are count
 
 A run is attributed to the person its GitHub account is linked to. Linking takes two people, and
 nobody types an id or a login: the person claims the account from one of their own refused runs,
-whose id and login GitHub signed, and a people manager who is not them confirms it. A login is
+whose id and login GitHub signed, and a people manager who is not them confirms it. Where nobody
+else holds `ehos.people.manage`, the only people manager confirms their own claim, recorded as a
+self-confirmation ([D-152](adr/0152-a-people-manager-confirms-their-own-github-account-only-when-nobody-else-may-and-it-is-recorded-as-a-self-confirmation.md)). A login is
 whatever its owner chose, so the people manager is shown the run itself, and whether someone else
 claims the same account, and checks with the person outside EHOS. A bot's account, a login ending
 in `[bot]`, is never offered or linked. Only a confirmed link holds the account, so a claim cannot
-block a colleague's. Each step is recorded as `github_account.claim`, `.confirm` or `.remove`.
+block a colleague's. Each step is recorded as `github_account.claim`, `.confirm` or `.remove`,
+and a confirmation with `self_confirmed`.
 
 The runs one may claim from are those of the applications one may deploy anywhere in them: a
 refused run names only its application, since its environment is decided later.
@@ -159,8 +162,8 @@ refused run names only its application, since its environment is decided later.
 | `GET /api/v1/me/github-accounts` | a person | 200 `{"accounts": [account], "claimable": [run]}`: one's accounts, and the exchanges of the last week refused as `actor_unknown` in the applications one may deploy, one per account, at most 20 |
 | `POST /api/v1/me/github-accounts` with `{"exchange": id}` | a person, and a claimable exchange | 201 `{"account": account}`; 422 `not_claimable` |
 | `DELETE /api/v1/me/github-accounts/:id` | the account's person, or a people manager | 200 `{"account": account}` with `removed_at` |
-| `GET /api/v1/github-accounts` | `ehos.people.manage` | 200 `{"accounts": [account with "person": {"id", "email"}, "run" and "contested"]}`, the claims waiting, the oldest first: `run` is what GitHub signed of the run it was claimed from (repository, ref, event, commit and the run's page on GitHub), and `contested` says another person claims the same account |
-| `POST /api/v1/github-accounts/:id/confirm` with `{"github_id": id}` | `ehos.people.manage`, not the account's person | 200 `{"account": account}`; 409 `changed` when the claim is no longer the one shown, `self` for one's own, `already_linked` when another person has the account |
+| `GET /api/v1/github-accounts` | `ehos.people.manage` | 200 `{"accounts": [account with "person": {"id", "email"}, "run", "contested" and "confirmable"]}`, the claims waiting, the oldest first: `run` is what GitHub signed of the run it was claimed from (repository, ref, event, commit and the run's page on GitHub), `contested` says another person claims the same account, and `confirmable` whether the caller may confirm it |
+| `POST /api/v1/github-accounts/:id/confirm` with `{"github_id": id}` | `ehos.people.manage`, not the account's person unless no other person, not disabled, holds it | 200 `{"account": account}`; 409 `changed` when the claim is no longer the one shown, `self` for one's own while another people manager may confirm it, `already_linked` when another person has the account |
 | `DELETE /api/v1/github-accounts/:id` | the account's person, or `ehos.people.manage` | 200 `{"account": account}` |
 
 A run is `{"exchange", "github_id", "login", "repository", "ref", "event_name", "sha", "run_url",
