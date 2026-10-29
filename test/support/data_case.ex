@@ -42,8 +42,22 @@ defmodule Ehos.DataCase do
   def setup_sandbox(tags) do
     pid = Sandbox.start_owner!(Ehos.Repo, shared: not tags[:async])
     on_exit(fn -> Sandbox.stop_owner(pid) end)
+    # Run before the owner stops: a promotion's mail reads the database off the test's process.
+    on_exit(fn -> promotion_mail_sent(50) end)
     Ehos.ApplicationGroups.watch(tags)
     deployments_cluster_stub()
+  end
+
+  # D-151: a request's mail works out whom to tell in a task of its own, through this test's
+  # sandbox. Waited for, briefly, so it does not outlive the sandbox and crash; tasks of tests that
+  # run beside this one are waited for too, within the same second.
+  defp promotion_mail_sent(0), do: :ok
+
+  defp promotion_mail_sent(attempts) do
+    if Task.Supervisor.children(Ehos.Promotions.WaitingMail) != [] do
+      Process.sleep(20)
+      promotion_mail_sent(attempts - 1)
+    end
   end
 
   # D-100: creating an environment asks whether a deployment object still names its name, and a
