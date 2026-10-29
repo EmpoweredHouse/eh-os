@@ -54,16 +54,16 @@ administrator only when the promotion would otherwise wait for nobody nearer.
   and with four eyes not its deployer
   ([D-128](0128-four-eyes-on-promotions-is-off-unless-an-installation-turns-it-on-and-an-installation-that-had-it-keeps-it.md)).
   Never its requester, even without four eyes: they have just asked. Never a disabled person, an
-  agent, someone who may not open the console, or someone who has never signed in, whose address
-  only an invitation went to.
-- **Only the nearest.** Among the people who may approve it, those who hold
-  `ehos.release.approve` on the application or on its environment are mailed, and nobody else.
-  Only when none of them does are those who hold it at the whole platform mailed instead. The
-  requester counts among them: without four eyes, a requester who holds it on the application may
-  approve it, so administrators are not mailed about it.
+  agent, or someone who has never signed in, whose address only an invitation went to.
+- **Only the nearest.** Among those people, the ones who hold `ehos.release.approve` on the
+  application or on its environment are mailed, and nobody else. Only when none of them does are
+  those who hold it at the whole platform mailed instead. The requester counts among them: without
+  four eyes, a requester who holds it on the application may approve it, so administrators are not
+  mailed about it. Someone who has never signed in does not: a process owner who has not yet
+  followed their invitation leaves the administrators to be mailed.
 - **How.** After the request commits, off the caller's process, which works out whom to mail too:
   a request never waits for it. A message that cannot be sent, or a failure to work out whom, is
-  logged without an address, as a sign-in link's is, and changes nothing. An installation without
+  logged by the promotion's id, and changes nothing. An installation without
   SMTP sends nothing (D-36).
 - **What.** The application, the production environment, who asked, and the review's address in
   the console as the message's one link. Nothing of the image or the manifest: the review shows
@@ -91,7 +91,8 @@ administrator only when the promotion would otherwise wait for nobody nearer.
 `test/ehos/promotions/waiting_mail_test.exs`: a request mails the process owner it waits for and
 not its requester; an administrator is not mailed while a process owner may approve, and is when
 none may; a requester who may approve it on the application keeps the administrators unmailed,
-unless four eyes keeps them from approving; someone who has never signed in is not mailed; asking
+unless four eyes keeps them from approving; someone who has never signed in is not mailed, and an
+administrator is in their place; asking
 again for the same candidate sends nothing; a requester alone in the installation mails nobody.
 
 ## Pros and cons of the options
