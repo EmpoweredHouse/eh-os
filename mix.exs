@@ -97,7 +97,7 @@ defmodule Ehos.MixProject do
         {:ehos_platform, "~> 0.12.0",
          github: "EmpoweredHouse/ehos-tools",
          sparse: "packages/ehos_platform",
-         ref: "533470b73bdd8145126e0df43e989500a33d33dc"}
+         ref: "b11656410b12582a92f55741855063088689f67b"}
     end
   end
 
