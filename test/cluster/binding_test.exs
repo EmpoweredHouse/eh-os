@@ -224,7 +224,7 @@ defmodule Ehos.Cluster.BindingTest do
              "database",
              "#{@instance}-apps",
              "-o",
-             ~s|jsonpath={.metadata.annotations.ehos\.empowered\.house/sessions-role}|
+             ~S|jsonpath={.metadata.annotations.ehos\.empowered\.house/sessions-role}|
            ])
            |> last_line() ==
              kubectl!([
