@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-28
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-54, D-55, D-116, D-149, "#1073", CloudNativePG 1.30.1's DatabaseRole, PostgreSQL 18's CREATEROLE]
 ---
 

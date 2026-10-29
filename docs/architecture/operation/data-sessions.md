@@ -4,7 +4,7 @@
 
 **Maturity:** [Decided](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md), [D-149](../../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md)
+**Records:** [D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md), [D-149](../../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md), [D-150](../../adr/0150-the-operator-makes-each-instance-s-managing-role-through-cloudnativepg-once-then-lets-go-of-its-object-so-the-roles-it-makes-stay-its-own.md)
 
 <!-- /generated -->
 
@@ -71,7 +71,7 @@ decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/10
 
 No person reaches an application's database through EHOS yet. What is built is the instances'
 side: each instance with a binding has the managing role `ehos_sessions`, which CloudNativePG makes
-once and then holds no more, so it keeps the roles it will make (D-150, proposed), and whose
+once and then holds no more, so it keeps the roles it will make (D-150), and whose
 password no part of EHOS is given yet; the grants give it what the runtime role has, to grant on, and take the
 schema's routines from every role but the runtime role; and each instance keeps connections for
 its applications and `ehos_sessions`, times a sign-in out after five seconds, logs each sign-in

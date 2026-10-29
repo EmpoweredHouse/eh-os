@@ -315,7 +315,7 @@ concepts:
     area: operation
     title: Reaching an application's data
     badge: decided
-    records: [D-116, D-149]
+    records: [D-116, D-149, D-150]
   certificates:
     area: operation
     title: Certificates inside an installation
