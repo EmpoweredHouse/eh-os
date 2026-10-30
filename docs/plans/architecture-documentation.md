@@ -68,6 +68,9 @@ Two records decide the method. Read them for what this plan builds:
   - how diagrams are made, skinned and checked;
   - the twelve types;
   - what CI runs.
+- **[D-153](../adr/0153-the-diagram-generator-is-ehos-tools-ehos-diagrams-package-and-eh-os-gives-it-its-vocabulary-and-keeps-maturity.md)**, which amends D-107:
+  - the generator is ehos-tools' `ehos_diagrams` package;
+  - eh-os gives it its vocabulary and keeps maturity.
 
 ## The pages
 
@@ -146,7 +149,8 @@ recorded.
 
 What D-107 says is built:
 
-- `Ehos.Dev.Diagrams` and `mix ehos.gen.diagrams [--check]`;
+- `Ehos.Dev.Diagrams` and `mix ehos.gen.diagrams [--check]` (since D-153, the generator is
+  ehos-tools' `ehos_diagrams`, and `Ehos.Dev.Diagrams` gives it eh-os's paths and vocabulary);
 - the checks;
 - the Docs job;
 - the sources' line in `.claude/review.md`.
