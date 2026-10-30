@@ -3,7 +3,8 @@ defmodule Mix.Tasks.Ehos.Gen.Diagrams do
 
   @moduledoc """
   Writes each diagram in `docs/architecture/diagrams/` into `docs/architecture/img/`, in
-  `ehos_design`'s colours and fonts, light and dark, with the fonts' licences beside them (D-107).
+  `ehos_design`'s colours and fonts, light and dark, with the fonts' licences beside them (D-107),
+  by ehos-tools' `ehos_diagrams` package with eh-os's vocabulary (D-153).
 
       $ mix ehos.gen.diagrams          # writes the outputs, and the pages' generated regions
       $ mix ehos.gen.diagrams --check  # fails if an output differs from its source, a generated
@@ -16,7 +17,7 @@ defmodule Mix.Tasks.Ehos.Gen.Diagrams do
 
   `mix check` runs the `--check` form, so an output edited by hand, left behind by its source, or
   linked from no page fails CI, and so does a concept's Maturity, Records or Known gaps line, or an
-  area page's table, edited by hand. See `Ehos.Dev.Diagrams` and `Ehos.Dev.Maturity`.
+  area page's table, edited by hand. See `Ehos.Dev.Diagrams`, `Ehos.Dev.Maturity` and `EhosDiagrams`.
   """
 
   use Mix.Task
@@ -24,6 +25,10 @@ defmodule Mix.Tasks.Ehos.Gen.Diagrams do
 
   alias Ehos.Dev.Diagrams
   alias Ehos.Dev.Maturity
+  alias EhosDiagrams.Generator
+
+  # ehos_diagrams is a dependency in :dev and :test only, where this task runs.
+  @compile {:no_warn_undefined, [EhosDiagrams.Generator]}
 
   @impl Mix.Task
   def run(args) do
@@ -32,80 +37,58 @@ defmodule Mix.Tasks.Ehos.Gen.Diagrams do
         strict: [check: :boolean, sources: :string, out: :string, skip_pages: :boolean]
       )
 
-    # The skin is in Ehos.Dev.Diagrams: compile it, so an edit to it is what the outputs show.
+    # The vocabulary is read by Ehos.Dev.Diagrams and Ehos.Dev.Maturity: compile them, so an edit
+    # to either is what the outputs show.
     Mix.Task.run("compile")
-    sources = Keyword.get(opts, :sources, Diagrams.sources())
     out = Keyword.get(opts, :out, Diagrams.outputs())
-    design = Diagrams.design()
 
-    rendered = render(sources, out, design)
+    wanted =
+      case Diagrams.render(Keyword.get(opts, :sources, Diagrams.sources()), out) do
+        {:ok, wanted} -> wanted
+        {:error, refused} -> Mix.raise(Enum.join(refused, "\n"))
+      end
 
-    licences =
-      Map.new(Diagrams.licences(), &{Path.join(out, &1), File.read!(Path.join(design.fonts, &1))})
-
-    wanted = Map.merge(rendered, licences)
-    orphans = orphans(rendered, out)
+    orphans = orphans(wanted, out)
 
     # Writing removes an output whose source is gone; checking reports it.
-    if opts[:check], do: check(wanted), else: write(wanted, out, orphans)
+    if opts[:check], do: check(wanted), else: Generator.write(wanted, orphans)
     orphans = if opts[:check], do: orphans, else: []
 
     # The pages, and the badges they show (D-106), unless a test renders elsewhere.
     pages =
       if opts[:skip_pages],
         do: [],
-        else:
-          Diagrams.page_problems(Diagrams.pages(), out) ++
-            Diagrams.mermaid_problems(Diagrams.documents()) ++ maturity(opts[:check])
+        else: Diagrams.page_problems(out) ++ maturity(opts[:check])
+
+    count = Enum.count(wanted, fn {path, _svg} -> String.ends_with?(path, ".svg") end)
 
     case Enum.map(orphans, &"#{&1} has no source") ++ pages do
-      [] -> Mix.shell().info("#{map_size(rendered)} diagrams in #{out} are up to date")
+      [] -> Mix.shell().info("#{count} diagrams in #{out} are up to date")
       problems -> Mix.raise(Enum.join(problems, "\n"))
     end
   end
 
-  # Each source's output by its path, or a failure naming everything a source holds that is refused.
-  defp render(sources, out, design) do
-    vocabulary = Diagrams.vocabulary()
-
-    results =
-      for source <- sources |> Path.join("*.svg") |> Path.wildcard() |> Enum.sort() do
-        id = Path.basename(source, ".svg")
-        {id, Diagrams.render(File.read!(source), id, design, vocabulary)}
-      end
-
-    case for {id, {:error, reasons}} <- results,
-             reason <- reasons,
-             do: "#{sources}/#{id}.svg holds #{reason}" do
-      [] -> for {id, {:ok, svg}} <- results, into: %{}, do: {Path.join(out, id <> ".svg"), svg}
-      refused -> Mix.raise(Enum.join(refused, "\n"))
-    end
-  end
-
   defp check(wanted) do
-    stale = for {path, content} <- Enum.sort(wanted), File.read(path) != {:ok, content}, do: path
+    case Generator.stale(wanted) do
+      [] ->
+        :ok
 
-    if stale != [] do
-      Mix.raise(
-        "#{Enum.join(stale, ", ")} differ from their sources. Run `mix ehos.gen.diagrams` and commit them."
-      )
+      stale ->
+        Mix.raise(
+          "#{Enum.join(stale, ", ")} differ from their sources. Run `mix ehos.gen.diagrams` and commit them."
+        )
     end
-
-    :ok
   end
 
-  defp write(wanted, out, orphans) do
-    File.mkdir_p!(out)
-    Enum.each(orphans, &File.rm!/1)
+  # Every SVG file in the outputs' directory that no source writes, made by hand or not: the
+  # directory holds only outputs, so a diagram cannot skip the checks by being drawn there. The
+  # package's own orphans/2 counts only files it generated.
+  # Compared expanded, since the wildcard drops a "./" that the outputs' paths keep.
+  defp orphans(wanted, out) do
+    written = MapSet.new(Map.keys(wanted), &Path.expand/1)
 
-    Enum.each(wanted, fn {path, content} ->
-      if File.read(path) != {:ok, content}, do: File.write!(path, content)
-    end)
-  end
-
-  defp orphans(rendered, out) do
     for output <- out |> Path.join("*.svg") |> Path.wildcard() |> Enum.sort(),
-        not Map.has_key?(rendered, output),
+        not MapSet.member?(written, Path.expand(output)),
         do: output
   end
 
