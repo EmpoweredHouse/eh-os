@@ -77,15 +77,17 @@ cluster.
 
 What runs today departs from this in places:
 
-- Only Oracle Cloud has made a real server. The AWS, Google Cloud and OVHcloud modules are
-  checked, but no account has run them.
+- Oracle Cloud and Google Cloud have made real servers; no server on Google Cloud has been removed
+  yet. The AWS and OVHcloud modules are checked, but no account has run them
+  ([#273](https://github.com/EmpoweredHouse/eh-os/issues/273)).
 - Only the CPU is warned of. Nothing checks the memory yet
   ([ehos-tools#446](https://github.com/EmpoweredHouse/ehos-tools/issues/446)), and nothing holds
   EHOS's own requests and limits to the floors
   ([#952](https://github.com/EmpoweredHouse/eh-os/issues/952)).
 - The installation's state is kept on the installation administrator's workstation, encrypted, and
-  is not shared
-  ([D-77](../../adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md)).
+  is not shared or locked: one installation administrator owns it, and the others keep a copy for
+  recovery ([#251](https://github.com/EmpoweredHouse/eh-os/issues/251),
+  [D-77](../../adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md)).
 
 The rest of what is not built yet, backups among it, is in
 [INSTALLING.md](../../INSTALLING.md#what-it-does-not-do-yet).
