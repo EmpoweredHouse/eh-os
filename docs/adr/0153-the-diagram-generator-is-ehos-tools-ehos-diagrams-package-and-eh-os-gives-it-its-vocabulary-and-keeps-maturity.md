@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-30
 decision-makers: [Emil]
 consulted: ["#1106", D-72, D-92, D-106, D-107, "ehos-tools T-21", "ehos_diagrams 0.1.0 (ehos-tools 441dac87)"]
@@ -119,7 +119,8 @@ planned dashed, idea dotted, open muted.
 
 ## More information
 
-Decided under [#1106](https://github.com/EmpoweredHouse/eh-os/issues/1106), part B. The package's
+Decided under [#1106](https://github.com/EmpoweredHouse/eh-os/issues/1106), part B. Accepted by the
+user on 30 October 2026, on [#1111](https://github.com/EmpoweredHouse/eh-os/pull/1111). The package's
 own record is ehos-tools' T-21, decided under
 [ehos-tools#638](https://github.com/EmpoweredHouse/ehos-tools/issues/638).
 
