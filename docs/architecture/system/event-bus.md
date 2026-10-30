@@ -1,6 +1,6 @@
 # What carries the events
 
-<!-- generated: concept the-stream -->
+<!-- generated: concept event-bus -->
 
 **Maturity:** [Open](../../ADR.md#g-16) ([what it means](../glossary.md#how-real-a-part-is))
 
@@ -15,8 +15,8 @@ and refuse it to any that did not. No record has chosen what ([G-16](../../ADR.m
 
 ## What it must do
 
-Whatever carries the events has to meet what eh-os-contract already asks of a transport, and what
-EHOS holds everywhere:
+Whatever carries the events has to meet what eh-os-contract already asks of a bus
+(`EhOsContract.Bus`), and what EHOS holds everywhere:
 
 - **hold an event once it says it does**, and deliver it at least once; no order is promised, and the
   receiving application drops repeats;
@@ -28,10 +28,11 @@ EHOS holds everywhere:
 
 ## What is open
 
-- **The transport.** Two remain: calls between the applications' relays over HTTP, which needs an
-  identity for one application calling another ([G-2](../../ADR.md#g-2)) and the work a broker does written by hand,
-  or NATS JetStream, which brings durable subscriptions, recognises repeats and refuses by account,
-  at the cost of one more stateful part in the installation. The choice waits for a record of its own.
+- **The bus adapter.** Two remain: calls between the applications' relays over HTTP, which needs an
+  identity for one application calling another ([G-2](../../ADR.md#g-2)) and the work a broker
+  does written by hand, or NATS JetStream, which keeps each subscriber's position, recognises
+  repeats and refuses by account, at the cost of one more stateful part in the installation. The
+  choice waits for a record of its own.
 - **Where a run across applications is seen.** Each application keeps its own log, and a run across
   several is followed by its correlation; how EHOS would assemble that view without any application's
   data crossing to it is open ([G-14](../../ADR.md#g-14)).
@@ -39,7 +40,7 @@ EHOS holds everywhere:
 
 ## Where the detail is
 
-The two candidates and what each costs: [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), which is proposed. What a transport must do:
+The two candidates and what each costs: [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), which is proposed. What a bus must do:
 [eh-os-contract's own documentation](https://github.com/EmpoweredHouse/eh-os-contract).
 
 Part of [The system of applications](../system.md).
