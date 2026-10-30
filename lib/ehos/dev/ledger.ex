@@ -13,7 +13,7 @@ defmodule Ehos.Dev.Ledger do
   """
 
   alias Ehos.Dev.Cluster
-  alias EhosPlatform.CommandRunner
+  alias EhosPlatform.CommandRunnerImpl
   alias EhosPlatform.TmpDir
 
   @source "test/apps/ledger"
@@ -41,7 +41,7 @@ defmodule Ehos.Dev.Ledger do
       |> Keyword.get_lazy(:config, fn -> File.read!(Cluster.config_file()) end)
       |> Cluster.parse_config()
 
-    runner = Keyword.get(opts, :runner, CommandRunner.System)
+    runner = Keyword.get(opts, :runner, CommandRunnerImpl)
     progress = Keyword.get(opts, :progress, fn _line -> :ok end)
 
     with :ok <- Cluster.require_cluster(opts),

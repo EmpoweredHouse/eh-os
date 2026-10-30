@@ -54,10 +54,8 @@ accepted that day in [#995](https://github.com/EmpoweredHouse/eh-os/pull/995), a
 [EmpoweredHouse/ehos-tools#519](https://github.com/EmpoweredHouse/ehos-tools/pull/519), and
 ehosctl 0.29.0 pins it, so `ehosctl init` writes `ehos.yaml/v7`; `ehos_platform` 0.12.0 carries
 [EmpoweredHouse/ehos-tools#500](https://github.com/EmpoweredHouse/ehos-tools/issues/500) and
-0.12.1 [#576](https://github.com/EmpoweredHouse/ehos-tools/issues/576). eh-os still pins
-`ehos_platform ~> 0.11.0`, and the chart's comment in
-`deploy/charts/ehos/templates/priority-classes.yaml` still names #500 as a gap; both move in one
-pull request. ehos-tools' `docs/golden-path.md` still shows `ehos.yaml/v4` and
+0.12.1 [#576](https://github.com/EmpoweredHouse/ehos-tools/issues/576), and eh-os pins
+`ehos_platform` 0.12.1 and ehosctl 0.29.0. ehos-tools' `docs/golden-path.md` still shows `ehos.yaml/v4` and
 `ehos.manifest/v4` in its `verify` example.
 
 **Next:** step 6 ([#1055](https://github.com/EmpoweredHouse/eh-os/issues/1055)). Its cluster

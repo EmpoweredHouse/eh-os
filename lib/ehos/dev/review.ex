@@ -13,7 +13,7 @@ defmodule Ehos.Dev.Review do
   commit, amend or rebase leaves the new `HEAD` unmarked, so a review always covers what is sent.
   """
 
-  alias EhosPlatform.CommandRunner
+  alias EhosPlatform.CommandRunnerImpl
 
   @marks "ehos-review"
   # Marks older than this are removed when a new one is recorded: their commits were long since
@@ -156,7 +156,7 @@ defmodule Ehos.Dev.Review do
   end
 
   defp options(opts) do
-    {Keyword.get(opts, :runner, CommandRunner.System), Keyword.get(opts, :dir, ".")}
+    {Keyword.get(opts, :runner, CommandRunnerImpl), Keyword.get(opts, :dir, ".")}
   end
 
   defp mark(runner, dir, commit) do

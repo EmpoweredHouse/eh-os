@@ -54,8 +54,13 @@ There is no third type: no permanent staging environment.
   ([`operator-admission.yaml`](../../../deploy/charts/ehos/templates/operator-admission.yaml)).
   Priority makes no room the server does not have: a pod of EHOS's that does not fit even then
   still waits. The controllers the installation brings beside EHOS, cert-manager, trust-manager
-  and CloudNativePG's operator, run as no class, so a pod of EHOS's can evict one it depends on
-  ([EmpoweredHouse/ehos-tools#500](https://github.com/EmpoweredHouse/ehos-tools/issues/500)).
+  and CloudNativePG's operator, run as `system-cluster-critical`, above EHOS's own class, with
+  requests of their own, so no pod of EHOS's evicts one it depends on
+  ([EmpoweredHouse/ehos-tools#500](https://github.com/EmpoweredHouse/ehos-tools/issues/500),
+  [EmpoweredHouse/ehos-tools#576](https://github.com/EmpoweredHouse/ehos-tools/issues/576)). An
+  installation made before
+  [ehosctl 0.29.0](https://github.com/EmpoweredHouse/ehos-tools/releases/tag/v0.29.0) runs them
+  so only once it is installed again or upgraded to another EHOS, as that release's notes say.
 
 What does not keep them apart: every environment reaches every address the installation serves
 publicly, through the ingress controller

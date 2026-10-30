@@ -1,4 +1,5 @@
 Mox.defmock(Ehos.Dev.CommandRunnerMock, for: EhosPlatform.CommandRunner)
+Mox.defmock(Ehos.Dev.ClockMock, for: EhosPlatform.Clock)
 Mox.defmock(Ehos.HealthMock, for: Ehos.Health)
 Mox.defmock(Ehos.Operator.KubeMock, for: Ehos.Operator.Kube)
 Mox.defmock(Ehos.Environments.ClusterMock, for: Ehos.Environments.Cluster)

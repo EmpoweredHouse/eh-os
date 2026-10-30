@@ -6,6 +6,7 @@ defmodule Ehos.Dev.ServerCheckTest do
 
   import Mox
 
+  alias Ehos.Dev.ClockMock
   alias Ehos.Dev.CommandRunnerMock
   alias Ehos.Dev.Ehosctl
   alias Ehos.Dev.ServerCheck
@@ -54,6 +55,7 @@ defmodule Ehos.Dev.ServerCheckTest do
       # Time passes only when the run sleeps, and a second as each step starts: what a test reads
       # of it does not depend on how often the run looks at the clock.
       sleep: &advance/1,
+      platform_clock: ClockMock,
       clock: fn -> Process.get(:now, 0) end,
       progress: fn _step -> advance(1_000) end,
       ehosctl: fn args ->
@@ -63,6 +65,11 @@ defmodule Ehos.Dev.ServerCheckTest do
       remote: &remote/2,
       http: &http/1
     ]
+
+    stub(ClockMock, :sleep, fn ms ->
+      advance(ms)
+      :ok
+    end)
 
     stub(CommandRunnerMock, :run, fn
       "kubectl", args -> kubectl(args)

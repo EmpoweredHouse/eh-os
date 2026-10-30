@@ -36,7 +36,9 @@ defmodule Ehos.Dev.ServerCheck do
   """
 
   alias Ehos.Dev.Ehosctl
+  alias EhosPlatform.ClockImpl
   alias EhosPlatform.CommandRunner
+  alias EhosPlatform.CommandRunnerImpl
   alias EhosPlatform.Install
   alias EhosPlatform.Server
   alias EhosPlatform.TmpDir
@@ -134,7 +136,11 @@ defmodule Ehos.Dev.ServerCheck do
       message}`. Defaults to running `:binary`; for tests.
     * `:remote` — runs a command on the server over SSH. Defaults to `EhosPlatform.Server`'s; for
       tests.
-    * `:runner`, `:progress`, `:sleep` — as for `EhosPlatform.Server`.
+    * `:runner` and `:progress` — as for `EhosPlatform.Server`.
+    * `:sleep` — waits a number of milliseconds between this run's own tries; for tests.
+    * `:platform_clock` — the `EhosPlatform.Clock` given to `EhosPlatform.Server` and the install's
+      target as their `:clock` (a module, unlike this run's own `:clock`), should a call of theirs
+      wait. Defaults to `EhosPlatform.ClockImpl`; for tests.
     * `:home` — where the installation's files are read, `~/.ehos` unless given, which is where
       `ehosctl` writes them; another, for tests.
     * `:http` — makes one HTTPS request from Req's options. Defaults to Req; for tests.
@@ -270,7 +276,7 @@ defmodule Ehos.Dev.ServerCheck do
       name: name,
       dir: Server.dir(server_opts),
       server_opts: server_opts,
-      runner: Keyword.get(opts, :runner, CommandRunner.System),
+      runner: Keyword.get(opts, :runner, CommandRunnerImpl),
       progress: Keyword.get(opts, :progress, fn _line -> :ok end),
       sleep: Keyword.get(opts, :sleep, &Process.sleep/1),
       clock: Keyword.get(opts, :clock, fn -> System.monotonic_time(:millisecond) end),
@@ -293,7 +299,7 @@ defmodule Ehos.Dev.ServerCheck do
 
   # sobelow_skip ["Traversal.FileModule"]
   defp run_valid_ehosctl(opts, name, args) do
-    runner = Keyword.get(opts, :runner, CommandRunner.System)
+    runner = Keyword.get(opts, :runner, CommandRunnerImpl)
     dir = opts |> Keyword.get(:home, "~/.ehos") |> Path.expand() |> Path.join(name)
 
     with {:ok, binary} <- binary(Keyword.fetch!(opts, :binary)) do
@@ -346,12 +352,11 @@ defmodule Ehos.Dev.ServerCheck do
       :oci_profile,
       :runner,
       :progress,
-      :sleep,
-      :detect_address,
       :source
     ])
     |> Keyword.update(:source, Ehos.Dev.source(), &(&1 || Ehos.Dev.source()))
     |> Keyword.put(:name, name)
+    |> Keyword.put(:clock, Keyword.get(opts, :platform_clock, ClockImpl))
   end
 
   ## The steps
@@ -426,7 +431,7 @@ defmodule Ehos.Dev.ServerCheck do
         kubeconfig: Path.join(ctx.dir, "kubeconfig"),
         runner: ctx.runner,
         progress: ctx.progress,
-        sleep: ctx.sleep
+        clock: Keyword.fetch!(ctx.server_opts, :clock)
       }
 
       {:ok, "EHOS #{version} answers at https://#{host}",
@@ -1194,7 +1199,7 @@ defmodule Ehos.Dev.ServerCheck do
   this run's server alone) when it does not exist yet, as on a CI runner, which starts with none.
   """
   @spec ssh_key(Path.t(), module()) :: {:ok, Path.t()} | {:error, String.t()}
-  def ssh_key(path, runner \\ CommandRunner.System) do
+  def ssh_key(path, runner \\ CommandRunnerImpl) do
     path = Path.expand(path)
 
     if File.exists?(path), do: {:ok, path}, else: make_key(path, runner)

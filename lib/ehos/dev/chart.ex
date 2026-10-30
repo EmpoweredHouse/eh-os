@@ -14,7 +14,7 @@ defmodule Ehos.Dev.Chart do
   `setup/1` installs it.
   """
 
-  alias EhosPlatform.CommandRunner
+  alias EhosPlatform.CommandRunnerImpl
   alias EhosPlatform.TmpDir
 
   @typedoc "The outcome of one check, with a sentence a developer can act on."
@@ -56,7 +56,7 @@ defmodule Ehos.Dev.Chart do
   """
   @spec check(keyword()) :: [check()]
   def check(opts \\ []) do
-    runner = Keyword.get(opts, :runner, CommandRunner.System)
+    runner = Keyword.get(opts, :runner, CommandRunnerImpl)
     chart = Keyword.get(opts, :chart, @chart)
     schema_cache = Keyword.get(opts, :schema_cache, @schema_cache)
 
@@ -75,7 +75,7 @@ defmodule Ehos.Dev.Chart do
   """
   @spec setup(keyword()) :: {:ok | :error, String.t()}
   def setup(opts \\ []) do
-    runner = Keyword.get(opts, :runner, CommandRunner.System)
+    runner = Keyword.get(opts, :runner, CommandRunnerImpl)
 
     case unittest_plugin(runner) do
       :pinned ->
