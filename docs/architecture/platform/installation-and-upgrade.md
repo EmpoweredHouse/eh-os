@@ -77,8 +77,9 @@ cluster.
 
 What runs today departs from this in places:
 
-- Only Oracle Cloud has made a real server. The AWS, Google Cloud and OVHcloud modules are
-  checked, but no account has run them.
+- Oracle Cloud and Google Cloud have made real servers; no server on Google Cloud has been removed
+  yet. The AWS and OVHcloud modules are checked, but no account has run them
+  ([#273](https://github.com/EmpoweredHouse/eh-os/issues/273)).
 - Only the CPU is warned of. Nothing checks the memory yet
   ([ehos-tools#446](https://github.com/EmpoweredHouse/ehos-tools/issues/446)), and nothing holds
   EHOS's own requests and limits to the floors
