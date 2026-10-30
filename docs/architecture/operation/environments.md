@@ -58,10 +58,9 @@ There is no third type: no permanent staging environment.
   requests of their own, so no pod of EHOS's evicts one it depends on
   ([EmpoweredHouse/ehos-tools#500](https://github.com/EmpoweredHouse/ehos-tools/issues/500),
   [EmpoweredHouse/ehos-tools#576](https://github.com/EmpoweredHouse/ehos-tools/issues/576)). An
-  installation made with an ehosctl before 0.29.0 runs those controllers so only once ehosctl
-  0.29.0 or later upgrades it to another EHOS, or installs the version it runs again
-  (`ehosctl install --installation <name> --version <that version>`): an upgrade to the version
-  that runs changes nothing.
+  installation made before
+  [ehosctl 0.29.0](https://github.com/EmpoweredHouse/ehos-tools/releases/tag/v0.29.0) runs them
+  so only once it is installed again or upgraded to another EHOS, as that release's notes say.
 
 What does not keep them apart: every environment reaches every address the installation serves
 publicly, through the ingress controller
