@@ -55,7 +55,7 @@ accepted that day in [#995](https://github.com/EmpoweredHouse/eh-os/pull/995), a
 ehosctl 0.29.0 pins it, so `ehosctl init` writes `ehos.yaml/v7`; `ehos_platform` 0.12.0 carries
 [EmpoweredHouse/ehos-tools#500](https://github.com/EmpoweredHouse/ehos-tools/issues/500) and
 0.12.1 [#576](https://github.com/EmpoweredHouse/ehos-tools/issues/576), and eh-os pins
-`ehos_platform` 0.12.1 and ehosctl 0.29.0 (PR_PLACEHOLDER). ehos-tools' `docs/golden-path.md` still shows `ehos.yaml/v4` and
+`ehos_platform` 0.12.1 and ehosctl 0.29.0. ehos-tools' `docs/golden-path.md` still shows `ehos.yaml/v4` and
 `ehos.manifest/v4` in its `verify` example.
 
 **Next:** step 6 ([#1055](https://github.com/EmpoweredHouse/eh-os/issues/1055)). Its cluster
