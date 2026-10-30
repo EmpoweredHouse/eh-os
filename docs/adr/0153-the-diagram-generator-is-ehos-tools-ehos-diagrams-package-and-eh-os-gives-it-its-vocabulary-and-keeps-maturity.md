@@ -81,8 +81,9 @@ planned dashed, idea dotted, open muted.
   above shows.
 - Neutral: an image a page links from the repository's root (`/docs/…`) is now read from the root,
   as GitHub reads it. The package counts as an output with no source only a file it generated;
-  eh-os's task keeps counting every SVG file in `docs/architecture/img/`, so a diagram drawn there
-  by hand cannot skip the checks.
+  eh-os's task keeps counting every SVG file in `docs/architecture/img/`: `--check` reports one
+  that no source writes, and the writing form removes it, so a diagram drawn there by hand cannot
+  skip the checks.
 
 ### Confirmation
 
