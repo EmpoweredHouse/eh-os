@@ -42,7 +42,7 @@ What runs: EHOS knows a contract only through the application manifest generated
 version submitted is kept, named by its digest, and one is in force for each application in each
 environment, put there by a deployment or by registering it alone
 ([the application manifest](../agreement/application-manifest.md)). Inside the application, every
-fact carries the contract version that recorded it, and older facts are read through the contract's
+event carries the contract version that recorded it, and older events are read through the contract's
 upcasts, so history stays readable after the contract changes
 ([a contract's versions](../agreement/contract-version.md)). Nothing records that the process owner
 approved a version ([G-17](../../ADR.md#g-17)): what they approve is the promotion of a deployment.

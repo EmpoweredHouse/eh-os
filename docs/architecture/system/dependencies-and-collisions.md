@@ -11,11 +11,11 @@
 <!-- /generated -->
 
 When one application depends on another, a change to one can break the other: a field it reads
-removed, a fact it subscribes to no longer published, a name another already uses. The target is that
+removed, an event it subscribes to no longer published, a name another already uses. The target is that
 EHOS sees what a change breaks in the applications that depend on it before it is deployed, from a
 graph of who depends on what, and refuses it, naming both sides: [D-16](../../ADR.md#d-16) decides the
 checks, and [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), proposed,
-designs them for published facts. At a promotion,
+designs them for published events. At a promotion,
 [D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md) refuses a candidate that would stop publishing a name another application in
 that environment subscribes to, read from the graph documents deployments carry, unless someone who
 may approve both sides breaks it on purpose. D-20 draws the line between EHOS's two editions here:
@@ -38,7 +38,7 @@ The records name five kinds ([ADR.md](../../ADR.md#c-1)):
 | C-2 | An application declaring under another's name | Capabilities and roles, when a manifest is submitted; what it publishes, only by eh-os-contract when the application compiles |
 | C-3 | A field a reader uses, removed or changed by its owner | No: it needs the graph |
 | C-4 | A reader left on a version its owner no longer publishes | At a promotion, by the names and versions the graph documents declare ([D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md)) |
-| C-5 | Two applications claiming the same business fact | No: no mechanism is proposed ([G-10](../../ADR.md#g-10)) |
+| C-5 | Two applications claiming the same business event | No: no mechanism is proposed ([G-10](../../ADR.md#g-10)) |
 
 A promotion decides production's deployment again, with what production runs now, so a collision
 that arose meanwhile is caught there too ([promotion](../operation/promotion.md)).
@@ -55,11 +55,11 @@ on purpose by someone who may approve both sides ([D-132](../../adr/0132-a-promo
 ## What the graph would need
 
 - **The edges.** EHOS records nothing of which fields of a command one application sends to
-  another. Of published facts it keeps the names each side declares it publishes under and
+  another. Of published events it keeps the names each side declares it publishes under and
   subscribes to, in the graph documents each deployment carries, which the [landscape](landscape.md)
   draws ([D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md)):
-  names, not the fields a reader uses ([how a fact crosses a boundary](fact-delivery.md)).
-- **Versions that mean something.** A published fact carries its version in its name, and two
+  names, not the fields a reader uses ([how an event crosses a boundary](event-delivery.md)).
+- **Versions that mean something.** A published event carries its version in its name, and two
   versions can be published side by side. Under [D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md) a promotion that stops
   publishing a version still subscribed to is refused, so a version may stop once nobody declares
   it.

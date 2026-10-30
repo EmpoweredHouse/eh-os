@@ -22,7 +22,7 @@ internet can reach. This area answers them by linking the areas, not by repeatin
   move from state to state in EHOS's database, a decision recorded with its move;
   what the cluster does is the operator's report, read back, never assumed
   ([the things with a lifecycle](cross-cutting/lifecycles.md)).
-- **Nine properties.** A change and its fact are written together, nothing is declared twice, no
+- **Nine properties.** A change and its event are written together, nothing is declared twice, no
   application reads another's data, and six more; for each, what enforces it, what tests it and
   where it does not hold yet ([what holds everywhere](cross-cutting/properties.md)).
 - **What an application depends on is its contract, its `ehos.yaml` and its credentials**, never

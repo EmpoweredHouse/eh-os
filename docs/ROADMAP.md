@@ -80,7 +80,7 @@ the host implements.
 Remaining:
 
 - Correlation across the application boundary, not only inside one application: an identifier
-  arriving with a request is the one the facts carry.
+  arriving with a request is the one the events carry.
 - An OpenAPI document for the declared commands and queries, generated from the model, beside the
   AsyncAPI one ([D-40](adr/0040-queries-in-the-contract-with-scope.md)).
 - Where the prototype and the architecture disagree, the architecture wins.
@@ -229,7 +229,7 @@ secrets people supply.*
 - A deployment identity for CI: a pipeline proves itself with the token its CI provider gives it
   (GitHub Actions' OIDC), which EHOS exchanges for a credential scoped to that repository and
   environment, so `ehosctl deploy` runs from CI without a stored secret. Its own record, first.
-- Ephemeral environments with an expiry, each with its own data, credentials and space for facts.
+- Ephemeral environments with an expiry, each with its own data, credentials and space for events.
 - Secrets held by name and scope, never by value in a repository.
 - A candidate starts in an ephemeral environment and comes back as a link. Production is reached by
   promoting that same artifact, with the process owner's approval recorded.
@@ -436,7 +436,7 @@ Needs Stage 8's deployments, promotions and rotations; comes before Stage 14, as
 Its record is [D-123](adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md).*
 
 **What it is for.** To let the people who run a company's applications see them as one system: for
-one environment, which domain publishes which fact and which domains subscribe to it, drawn from
+one environment, which domain publishes which event and which domains subscribe to it, drawn from
 what each application declares, by the same component its own dashboard uses.
 
 - Each domain's graph document sent with the deployment, from the commit the pipeline builds, bounded
@@ -461,7 +461,7 @@ says over the graph.
 
 Less certain, and each will be planned properly when the stage before it is done.
 
-- **A second application.** Facts crossing between applications, delivered at least once and
+- **A second application.** Events crossing between applications, delivered at least once and
   accepted once. This is the first real test of whether the contract language generalises.
 - **Safe change.** Before deploying, see what a change breaks in applications that depend on it,
   and approve any widening of permissions separately. D-16's build stage, which Stage 8 leaves out, comes here:

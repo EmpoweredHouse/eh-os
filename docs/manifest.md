@@ -243,7 +243,7 @@ something to run with, or names a capability or a subscription, which puts it in
 below. `ehos.yaml`'s own keys are of the first kind but `egress`, the first of the second kind
 ([D-135](adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
 A key the contract adds is marked before EHOS accepts it, as a subscription to another
-application's facts would be, if [D-41](adr/0041-integration-events-publish-consumes-and-inbox.md)
+application's events would be, if [D-41](adr/0041-integration-events-publish-consumes-and-inbox.md)
 is accepted. D-41 calls it `consumes`, and eh-os-contract, since 0.3.0, `subscribe`. A test fails while a key of any `ehos.yaml`
 version is unmarked.
 

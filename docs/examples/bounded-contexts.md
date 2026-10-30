@@ -4,7 +4,7 @@ These are implementation specifications. They deliberately model two different m
 
 ## Context map
 
-Sales is upstream for the fact that an opportunity was won. Delivery consumes that published fact through a translation layer and owns whether to accept the work. Sales does not write an engagement; Delivery does not modify an opportunity. Delivery's intake workflow is a component within Delivery, not a third bounded context.
+Sales is upstream for the event that an opportunity was won. Delivery consumes that published event through a translation layer and owns whether to accept the work. Sales does not write an engagement; Delivery does not modify an opportunity. Delivery's intake workflow is a component within Delivery, not a third bounded context.
 
 ## Sales
 
@@ -18,10 +18,10 @@ Owned tables in the `sales` schema: opportunities, command receipts, outbox. Pri
 | --- | --- | --- | --- |
 | `sales.create_opportunity.v1` | Customer ref, title, amount, currency, scope | Valid money/currency; create draft in current tenant | `sales.opportunity.create` |
 | `sales.qualify_opportunity.v1` | ID, expected version | Draft only; complete required commercial fields | `sales.opportunity.qualify` |
-| `sales.win_opportunity.v1` | ID, expected version, idempotency key | Qualified only; optimistic version check; emit one won fact | `sales.opportunity.win` |
+| `sales.win_opportunity.v1` | ID, expected version, idempotency key | Qualified only; optimistic version check; emit one won event | `sales.opportunity.win` |
 | `sales.get_opportunity.v1` | ID | Return authorized public view; inaccessible IDs do not leak existence | `sales.opportunity.read` |
 
-Winning returns a receipt of the Sales decision, not a promise that Delivery has accepted it. An identical idempotency key and payload returns the stored result. Reusing that key with a different canonical payload returns conflict. A concurrent second win with another key cannot emit a second won fact.
+Winning returns a receipt of the Sales decision, not a promise that Delivery has accepted it. An identical idempotency key and payload returns the stored result. Reusing that key with a different canonical payload returns conflict. A concurrent second win with another key cannot emit a second won event.
 
 Event `sales.opportunity_won.v1` contains:
 

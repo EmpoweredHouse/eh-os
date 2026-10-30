@@ -63,7 +63,7 @@ nothing backs the database up yet ([#249](https://github.com/EmpoweredHouse/eh-o
 
 Inside the application, in its own database, eh-os-contract keeps:
 
-- **its log of facts**, every fact with the command that caused it, who acted, and the version of
+- **its log of events**, every event with the command that caused it, who acted, and the version of
   the contract that recorded it, written in the same transaction as the change ([D-03](../../ADR.md#d-03)); its
   triggers refuse a change to it from the application's running code, though every start runs the
   application's migrations, from its own image, as the schema's owner, who can drop them, and so can
@@ -73,10 +73,10 @@ Inside the application, in its own database, eh-os-contract keeps:
   with the capability and the contract's version, written before the call goes on; a credential that
   does not verify is refused without a row ([D-34](../../adr/0034-verifier-in-ehos-contract.md), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md)).
 
-The application's log is also what it publishes from: the facts other applications may read are read
+The application's log is also what it publishes from: the events other applications may read are read
 from it, with no separate table for them.
 
-Personal data in a fact is sealed per person, and erasing a person destroys the key, so the fact
+Personal data in an event is sealed per person, and erasing a person destroys the key, so the event
 stays and its personal fields cannot be read.
 
 ## Where what runs falls short
@@ -84,7 +84,7 @@ stays and its personal fields cannot be read.
 - **No tamper evidence.** EHOS's audit record has no chain or signature that would show a row changed
   ([G-21](../../ADR.md#g-21)); nor does an application's record.
 - **An application's command and decision rows can be changed** by its own running code, and its log
-  of facts by the schema's owner
+  of events by the schema's owner
   ([EmpoweredHouse/eh-os-contract#334](https://github.com/EmpoweredHouse/eh-os-contract/issues/334)).
 - **What the cluster does is recorded nowhere**: no installation keeps the cluster's audit log
   ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)).

@@ -32,14 +32,14 @@ For a contract or a process, over a period, from the application's own database:
 - **what never happened**, kept apart from **what has not happened yet**, because work is still
   waiting, and from **what was tried and failed** ([D-13](../../ADR.md#d-13)). An empty period lists nothing as never
   taken;
-- **what happened that was never agreed**: a fact no declared command records. Most of it never
-  happens, because the engine refuses at the moment of acting a fact its command does not declare;
+- **what happened that was never agreed**: an event no declared command records. Most of it never
+  happens, because the engine refuses at the moment of acting an event its command does not declare;
 - **the states things moved through**, against the transitions declared;
 - **for a process**: each run, how long it took against its deadline, and each promise as kept,
   broken, still open, or suspended because an outside system it depends on was down.
 
 Each report says which version of the engine computed it, and a contract's report the contract's
-version in force and how many of its facts came from earlier versions, so two reports can be told
+version in force and how many of its events came from earlier versions, so two reports can be told
 apart ([G-12](../../ADR.md#g-12)).
 
 ## Where it runs

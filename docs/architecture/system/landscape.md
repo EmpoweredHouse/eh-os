@@ -8,10 +8,10 @@
 
 <!-- /generated -->
 
-A company's applications form one system only where one publishes a fact another subscribes to,
+A company's applications form one system only where one publishes an event another subscribes to,
 and nobody sees that system whole from inside any one of them. The **landscape** is the picture of
 it for one environment: a box for each domain there, holding its contracts that publish or
-subscribe, and between the boxes, each name a fact is published under, with an arrow from every
+subscribe, and between the boxes, each name an event is published under, with an arrow from every
 contract that publishes it and to every contract that subscribes to it.
 
 EHOS takes each domain's graph document with the application's deployment, joins them when
@@ -44,7 +44,7 @@ pipeline writes and sends every document with `ehos_app` 0.19.0 and `ehosctl` 0.
 ## The design
 
 - **What an application gives.** One graph document per domain, written by eh-os-contract from the
-  contracts: its contexts, contracts, process modules and actors, and the names it publishes facts
+  contracts: its contexts, contracts, process modules and actors, and the names it publishes events
   under and subscribes to. Never what its log says about them, which stays in the application with
   its [conformance](../evidence/conformance.md).
 - **When it arrives.** The application's pipeline writes the documents from the commit it builds
@@ -67,7 +67,7 @@ pipeline writes and sends every document with `ehos_app` 0.19.0 and `ehosctl` 0.
   itself.
 - **The landscape is joined when it is read.** EHOS takes the documents of each application's
   latest `active` deployment in the environment, which stays the one drawn while a later one is
-  rolled out and after one fails, and joins them by the names facts are published under, with the
+  rolled out and after one fails, and joins them by the names events are published under, with the
   function eh-os-contract provides for it. Nothing joined is kept, so it cannot fall behind
   what was deployed.
 - **Who sees what.** A reader sees the boxes of the applications whose page they may open in that
@@ -119,8 +119,8 @@ pipeline writes and sends every document with `ehos_app` 0.19.0 and `ehosctl` 0.
   reader uses, so it is not the graph that [dependencies and collisions](dependencies-and-collisions.md)
   need. A promotion's check of its readers reads the same documents, not the landscape, which
   still only draws ([D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md)).
-- **Whether a fact crosses.** It draws a subscription whether or not it is granted or delivered;
-  delivery is [how a fact crosses a boundary](fact-delivery.md).
+- **Whether an event crosses.** It draws a subscription whether or not it is granted or delivered;
+  delivery is [how an event crosses a boundary](event-delivery.md).
 - **A person's name, once written.** A label in a graph document is free text in the client's
   language and may name a person, its `source` most of all. EHOS keeps every document, as far as
   the format holds it, as long as the application's manifest versions, which is for good, and

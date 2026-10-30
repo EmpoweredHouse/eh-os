@@ -26,10 +26,10 @@ of its own.
 
 In the application, not in EHOS:
 
-- **every fact** the application records carries the version of the contract that recorded it;
+- **every event** the application records carries the version of the contract that recorded it;
 - **at each start**, the application records the versions it runs, with what changed since the one
   before;
-- **its conformance report** says which versions the facts it read came from
+- **its conformance report** says which versions the events it read came from
   ([declared against observed](../evidence/conformance.md)).
 
 The application manifest may carry the contracts it was made from and their versions, for people to

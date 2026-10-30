@@ -2,7 +2,7 @@ defmodule Ehos.Landscape.Readers do
   @moduledoc """
   What a promotion would break for the applications that read its application there (D-132, #725).
 
-  A name a fact is published under begins with its publisher's name and a dot, which EHOS holds
+  A name an event is published under begins with its publisher's name and a dot, which EHOS holds
   every graph document to as it arrives (D-123), and an application's name has no dot, so the
   publisher of a name is what comes before its first dot. `check/3` reads, from the names kept
   beside the documents deployments carried (`Ehos.Landscape.Names`), without decoding any:

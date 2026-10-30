@@ -1,6 +1,6 @@
-# How a fact crosses a boundary
+# How an event crosses a boundary
 
-<!-- generated: concept fact-delivery -->
+<!-- generated: concept event-delivery -->
 
 **Maturity:** [Planned](../../ROADMAP.md#after-that-in-rough-order) ([what it means](../glossary.md#how-real-a-part-is))
 
@@ -8,21 +8,21 @@
 
 <!-- /generated -->
 
-A fact recorded by one application, a visit booked, is something another, billing, may need to act
+An event recorded by one application, a visit booked, is something another, billing, may need to act
 on. The design proposed in D-41, not yet accepted, is that the application publishes it under a
-versioned name, another application subscribes to that name, and EHOS lets the fact through only
+versioned name, another application subscribes to that name, and EHOS lets the event through only
 where the subscription is granted ([D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md)).
 
-Whatever carries it, a fact is delivered at least once at every step, and its contract declares
-which of its fields make two occurrences the same fact, so the receiver drops a repeat
+Whatever carries it, an event is delivered at least once at every step, and its contract declares
+which of its fields make two occurrences the same event, so the receiver drops a repeat
 ([D-04](../../ADR.md#d-04)).
 
 What runs today: the application's half is built in eh-os-contract; EHOS's half is not started, so no
-fact crosses between two applications on EHOS.
+event crosses between two applications on EHOS.
 
 ## The design proposed
 
-- **Publishing.** A contract declares each fact it publishes, under a name that starts with the
+- **Publishing.** A contract declares each integration event it publishes, under a name that starts with the
   application's and carries a version, with the fields, if any, that make a repeat recognisable.
   No field declared personal is published.
 - **Subscribing.** Another application's contract declares the name it subscribes to and the policy
@@ -33,17 +33,17 @@ fact crosses between two applications on EHOS.
   publishes ([dependencies and collisions](dependencies-and-collisions.md)).
 - **What carries it.** An adapter EHOS runs beside the applications, not in the governance plane,
   delivers only along granted subscriptions, and keeps doing so while EHOS is down
-  ([what carries the facts](the-stream.md)).
+  ([what carries the events](the-stream.md)).
 
 ## What runs in an application
 
 eh-os-contract has the application's half:
 
-- **the relay**: for each fact published, it follows the application's log in order and hands each
-  one to the transport, moving on only when the transport has it, so a fact is delivered at least
+- **the relay**: for each event published, it follows the application's log in order and hands each
+  one to the transport, moving on only when the transport has it, so an event is delivered at least
   once;
-- **the inbox**: a fact received is written, its policy run and the result committed together, and a
-  repeat is dropped by its key; a foreign fact never enters the receiving application's log;
+- **the inbox**: an event received is written, its policy run and the result committed together, and a
+  repeat is dropped by its key; a foreign event never enters the receiving application's log;
 - **the transport's contract**, which any adapter must meet, and an adapter that works only inside
   one running program, for tests and development.
 

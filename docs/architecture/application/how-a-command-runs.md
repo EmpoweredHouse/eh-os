@@ -15,9 +15,9 @@ credential the caller presents. EHOS issued that credential and takes no part in
 application logs of a request reaches the log store EHOS keeps
 ([logs and telemetry](../operation/logs-and-telemetry.md)).
 
-![Inside an application: a request with a credential is checked against EHOS's keys, the engine decides who may and records the decision, the hand-written decision checks the contract's rules, and the facts are written to the application's log in one transaction; reactions run in the transaction or after it commits; numbered connectors for each step](../img/command.svg)
+![Inside an application: a request with a credential is checked against EHOS's keys, the engine decides who may and records the decision, the hand-written decision checks the contract's rules, and the events are written to the application's log in one transaction; reactions run in the transaction or after it commits; numbered connectors for each step](../img/command.svg)
 
-## From a request to a fact
+## From a request to an event
 
 1. **It arrives** at a route derived from the contract, named by the capability, or from one of the
    application's own pages for a person signed in.
@@ -34,10 +34,10 @@ application logs of a request reaches the log store EHOS keeps
    something with an identity the engine generates must carry a key that makes repeating it safe,
    and a repeat of an accepted command returns its first outcome.
 5. **What the rules say.** The engine reads the unit's history, folds it into its state, and calls
-   the decision a person wrote. The decision returns the facts it would record, or the rule that
-   refuses the command. A fact the command does not declare, or a rule the contract does not name, is
+   the decision a person wrote. The decision returns the events it would record, or the rule that
+   refuses the command. An event the command does not declare, or a rule the contract does not name, is
    a defect: nothing is appended.
-6. **One transaction.** The facts are appended to the application's log, each with the command that
+6. **One transaction.** The events are appended to the application's log, each with the command that
    caused it, who acted and the contract's version, and what became of the command is recorded with
    them ([D-03](../../ADR.md#d-03)). Two commands on the same thing at once cannot both win: the second is tried again.
 7. **Reactions.** Those the contract runs in the transaction run before it commits: read models
@@ -52,7 +52,7 @@ defect leaves a record that it failed, never its message.
 
 - **A query** is checked the same way and answered from a read model; it records nothing but the
   decision. The rows it answers are held to the grant's narrowing.
-- **A recording** is a fact a person observed, entered with no decision of its own: who may enter it
+- **A recording** is an event a person observed, entered with no decision of its own: who may enter it
   is checked, and it is appended.
 
 ## What the application's own code may do
@@ -79,7 +79,7 @@ row.
 - **No application calls another as itself**, and acting for a person in another application is
   not designed beyond pages using that person's own credential ([G-2](../../ADR.md#g-2), [G-3](../../ADR.md#g-3)).
 - **What is published reaches nowhere** outside the application yet
-  ([how a fact crosses a boundary](../system/fact-delivery.md)).
+  ([how an event crosses a boundary](../system/event-delivery.md)).
 - **The application's log as what is published from** is the shape of
   [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), which is proposed, not of
   D-03's separate outbox.

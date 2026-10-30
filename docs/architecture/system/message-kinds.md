@@ -1,4 +1,4 @@
-# Commands, facts and queries
+# Commands, events and queries
 
 <!-- generated: concept message-kinds -->
 
@@ -13,17 +13,18 @@
 Applications, and the people using them, talk in four ways, each declared in the contract
 ([what a contract declares](../agreement/contract-declarations.md)):
 
-| Kind | What it is | Creates a fact |
+| Kind | What it is | Creates an event |
 | --- | --- | --- |
 | **Command** | An intention to change something, decided by the owner's rules | Yes, when accepted |
-| **Recording** | A fact a person observed, entered by whoever may | Yes |
+| **Recording** | An event a person observed, entered by whoever may | Yes |
 | **Query** | A request for current state | No |
-| **Fact** | Something that already happened, kept in the owner's log | It is one |
+| **Event** | Something that already happened, kept in the owner's log | It is one |
 
 A command, a recording and a query are each a **capability** of an application EHOS can grant, and
 nothing else of an application is
-([D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)). A fact is never granted as a capability today: reading another application's facts is a
-subscription, which is not carried to EHOS ([G-16](../../ADR.md#g-16)).
+([D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)). An event is never a person's capability. For an event of another application that a policy takes,
+eh-os-contract derives a `subscribe` capability of the application, which the manifest does not
+carry ([G-16](../../ADR.md#g-16)).
 
 ## What crosses between applications today
 
@@ -35,16 +36,16 @@ subscription, which is not carried to EHOS ([G-16](../../ADR.md#g-16)).
   ([how a command runs](../application/how-a-command-runs.md)).
 - **Nothing as an application.** No application holds a credential of its own for another; its own key reaches
   only EHOS's API.
-- **No facts.** An application can declare what it publishes, and its relay is ready to hand it on,
-  but nothing carries a fact to another application
-  ([how a fact crosses a boundary](fact-delivery.md)).
+- **No events.** An application can declare what it publishes, and its relay is ready to hand it on,
+  but nothing carries an event to another application
+  ([how an event crosses a boundary](event-delivery.md)).
 
 ## What holds
 
-- **History stays with its owner.** A fact lives in the application that recorded it; another learns
+- **History stays with its owner.** An event lives in the application that recorded it; another learns
   its history by asking the owner, never by reading its database ([D-03](../../ADR.md#d-03)).
 - **A command goes to its owner.** No application decides another's rule; it can only ask.
-- **What runs across applications is correlated, not merged.** Each fact carries a correlation that
+- **What runs across applications is correlated, not merged.** Each event carries a correlation that
   a later view could follow across applications; how EHOS would assemble it without any
   application's data crossing to it is open
   ([G-14](../../ADR.md#g-14)).

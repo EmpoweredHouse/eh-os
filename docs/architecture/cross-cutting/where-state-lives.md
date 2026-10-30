@@ -38,18 +38,18 @@ All of it in its own schema, which no other application's roles reach ([D-02](..
 [D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md)):
 
 - **its business tables**, which the business decides how long to keep;
-- **its log of facts**, written with each change and never rewritten by the running code, which
+- **its log of events**, written with each change and never rewritten by the running code, which
   conformance reads ([what gets recorded](../evidence/what-is-recorded.md));
 - **the commands it was sent**, so a repeated command is answered rather than run twice, and **the
-  facts it received**, so one delivered twice changes nothing;
+  events it received**, so one delivered twice changes nothing;
 - **its decisions on calls**, allowed and refused, and **the last set of EHOS's public keys** it
   fetched, so it decides while EHOS is down ([how a command
   runs](../application/how-a-command-runs.md));
 - **the sessions of the people signed in to its pages**
   ([signing in to an application](../authority/application-sign-in.md)).
 
-The facts it publishes are read from its log; there is no second table of them
-([how a fact crosses a boundary](../system/fact-delivery.md)).
+The events it publishes are read from its log; there is no second table of them
+([how an event crosses a boundary](../system/event-delivery.md)).
 
 ## What is lost with what
 

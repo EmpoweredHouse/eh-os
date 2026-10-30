@@ -11,7 +11,7 @@
 <!-- /generated -->
 
 An application owns its data and nothing else. In each environment it has a schema of its own on a
-database EHOS gives it, and everything it records lives there: its log of facts, what became of each
+database EHOS gives it, and everything it records lives there: its log of events, what became of each
 command, its decisions on calls, and its own tables. Nothing outside it reads that schema, EHOS
 included ([D-02](../../ADR.md#d-02), [D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md)).
 
@@ -24,7 +24,7 @@ included ([D-02](../../ADR.md#d-02), [D-54](../../adr/0054-resources-bindings-an
   read and write rows but not change the schema. The running application uses the runtime role.
 - **Its migrations.** They run at every start of the workload, before it serves, from the
   application's own image, as the owner role.
-- **eh-os-contract's tables**, made by those migrations: the application's log of facts, its command
+- **eh-os-contract's tables**, made by those migrations: the application's log of events, its command
   and decision records, its sign-in sessions, the keys it checks credentials with, which its running code can change, and
   the work its
   reactions still have to do ([what gets recorded](../evidence/what-is-recorded.md)).

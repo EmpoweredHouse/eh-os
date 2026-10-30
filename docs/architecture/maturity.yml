@@ -139,20 +139,20 @@ concepts:
   # The system of applications
   message-kinds:
     area: system
-    title: Commands, facts and queries
+    title: Commands, events and queries
     badge: built
     records: [D-03, D-64, D-68, D-73]
     stages: [4, 5, 9]
     gaps: [G-14, G-16]
-  fact-delivery:
+  event-delivery:
     area: system
-    title: How a fact crosses a boundary
+    title: How an event crosses a boundary
     badge: planned
     records: [D-04, D-41]
     roadmap: after-that-in-rough-order
   the-stream:
     area: system
-    title: What carries the facts
+    title: What carries the events
     badge: open
     records: [D-41]
     gaps: [G-16, G-14]

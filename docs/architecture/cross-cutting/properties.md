@@ -17,8 +17,8 @@ where it does not hold yet.
 
 ## The nine
 
-**1. A change and the fact it produces are written together, or neither is.** In an application,
-eh-os-contract's engine writes the facts and the change in one transaction, and the log refuses
+**1. A change and the event it produces are written together, or neither is.** In an application,
+eh-os-contract's engine writes the events and the change in one transaction, and the log refuses
 being rewritten by the running code ([D-03](../../ADR.md#d-03)). In EHOS, an allowed decision and
 its row in the audit record are one transaction
 ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)). Tests roll both back on a failure;
@@ -62,7 +62,7 @@ in, renewing a credential and reading the people directory need EHOS, so while i
 signs in, and calls between applications stop when their credentials expire.
 
 **8. A correlation identifier is attached from the first command**, so one business process can be
-followed. Inside an application, the engine gives every command and fact one and refuses a fact
+followed. Inside an application, the engine gives every command and event one and refuses an event
 without it. Nothing yet carries it from one application to another, or into EHOS's record and logs
 ([G-14](../../ADR.md#g-14)).
 

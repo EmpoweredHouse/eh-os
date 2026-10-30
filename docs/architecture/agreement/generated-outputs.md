@@ -15,7 +15,7 @@ own code to the contract, what other people and systems read, and what EHOS read
 ## What holds the code to the contract
 
 - **The structure.** When the application compiles, eh-os-contract turns each contract into the
-  shapes of its commands, facts, states and queries, and into a behaviour for each unit, reaction
+  shapes of its commands, events, states and queries, and into a behaviour for each unit, reaction
   and query that the application's own code must implement. They are never files, so they cannot
   be edited.
 - **The checks.** A contract that breaks its own rules, or reaches into another's, does not compile.
@@ -29,7 +29,7 @@ and a decision is written to pass its scenarios ([D-11](../../ADR.md#d-11)).
 
 Computed from the compiled contract while the application runs:
 
-- **its API's description**, as OpenAPI, and the facts it publishes, as AsyncAPI;
+- **its API's description**, as OpenAPI, and the events it publishes, as AsyncAPI;
 - **the model and its graph**, for tools that draw the process.
 
 The contract is also written as pages, the one output made only when a developer asks: for developers, and for the

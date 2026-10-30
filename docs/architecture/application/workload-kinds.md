@@ -17,8 +17,8 @@ deployed ([D-19](../../ADR.md#d-19)):
 | **Utility service** | A converter, a mail sender, an application's frontend; any language | None | Identity, deployment, environments, secrets, observability and egress, and nothing that needs a contract |
 | **External system** | Something EHOS does not deploy, such as another product | None | A registered identity and grants |
 
-The line between them is the contract: publishing a fact needs one, serving requests does not. A
-utility that starts recording facts has stopped being a utility ([D-19](../../ADR.md#d-19)).
+The line between them is the contract: publishing an event needs one, serving requests does not. A
+utility that starts recording events has stopped being a utility ([D-19](../../ADR.md#d-19)).
 
 A **frontend** is a utility. While it serves one application it may live inside that application's
 workload; when it serves several it becomes a workload of its own, registered like any other, and
@@ -38,7 +38,7 @@ it from an application.
   application's workload and name the others, each of which agrees first, until EHOS deploys a
   workload without a contract ([D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md);
   [signing in to an application](../authority/application-sign-in.md)).
-- **A check that a utility records no fact.** Nothing would stop one.
+- **A check that a utility records no event.** Nothing would stop one.
 - **External systems.** None can be registered, so none has an identity to call an application with.
   An application reaching out to one is a separate gap ([G-1](../../ADR.md#g-1)).
 
