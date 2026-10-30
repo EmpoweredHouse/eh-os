@@ -101,4 +101,20 @@ defmodule Mix.Tasks.Ehos.Gen.DiagramsTest do
     refute File.exists?(gone)
     Diagrams.run(["--check" | args])
   end
+
+  test "checking fails on an SVG made by hand beside the outputs, and writing removes it", %{
+    out: out,
+    args: args
+  } do
+    Diagrams.run(args)
+    drawn = Path.join(out, "drawn.svg")
+    File.write!(drawn, ~s(<svg xmlns="http://www.w3.org/2000/svg"/>))
+
+    assert_raise Mix.Error, ~r/drawn.svg has no source/, fn ->
+      Diagrams.run(["--check" | args])
+    end
+
+    Diagrams.run(args)
+    refute File.exists?(drawn)
+  end
 end

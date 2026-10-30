@@ -79,10 +79,10 @@ planned dashed, idea dotted, open muted.
 - Bad, because the package's rules are no longer reviewed in eh-os. A change to them arrives as a
   new version, whose changelog says what changed and whose effect on eh-os's diagrams the check
   above shows.
-- Neutral: two behaviours came with the package. An SVG file in `docs/architecture/img/` that the
-  generator did not write is no longer removed as an output with no source; the page check still
-  reports it if no page links it. An image a page links from the repository's root (`/docs/…`) is
-  read from the root, as GitHub reads it.
+- Neutral: an image a page links from the repository's root (`/docs/…`) is now read from the root,
+  as GitHub reads it. The package counts as an output with no source only a file it generated;
+  eh-os's task keeps counting every SVG file in `docs/architecture/img/`, so a diagram drawn there
+  by hand cannot skip the checks.
 
 ### Confirmation
 

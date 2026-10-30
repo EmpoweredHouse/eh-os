@@ -48,7 +48,7 @@ defmodule Mix.Tasks.Ehos.Gen.Diagrams do
         {:error, refused} -> Mix.raise(Enum.join(refused, "\n"))
       end
 
-    orphans = Generator.orphans(wanted, out)
+    orphans = orphans(wanted, out)
 
     # Writing removes an output whose source is gone; checking reports it.
     if opts[:check], do: check(wanted), else: Generator.write(wanted, orphans)
@@ -78,6 +78,15 @@ defmodule Mix.Tasks.Ehos.Gen.Diagrams do
           "#{Enum.join(stale, ", ")} differ from their sources. Run `mix ehos.gen.diagrams` and commit them."
         )
     end
+  end
+
+  # Every SVG file in the outputs' directory that no source writes, made by hand or not: the
+  # directory holds only outputs, so a diagram cannot skip the checks by being drawn there. The
+  # package's own orphans/2 counts only files it generated.
+  defp orphans(wanted, out) do
+    for output <- out |> Path.join("*.svg") |> Path.wildcard() |> Enum.sort(),
+        not Map.has_key?(wanted, output),
+        do: output
   end
 
   # Writing fills each page's generated region first; checking reports a stale one.
