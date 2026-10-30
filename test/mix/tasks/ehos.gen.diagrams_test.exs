@@ -5,6 +5,8 @@ defmodule Mix.Tasks.Ehos.Gen.DiagramsTest do
   alias Mix.Tasks.Ehos.Gen.Diagrams
 
   @moduletag evidence: "D-107"
+  # Each test's sources are in a directory named after it, which an output names in an XML
+  # comment, where "--" may not be: a test's name says "checking", never "--check".
   @moduletag :tmp_dir
 
   setup %{tmp_dir: dir} do
@@ -32,17 +34,28 @@ defmodule Mix.Tasks.Ehos.Gen.DiagramsTest do
     assert Map.new(outputs, &{&1, File.read!(&1)}) == before
   end
 
-  test "writes an output and the fonts' licences beside it", %{out: out, args: args} do
+  test "writes an output and the fonts' licences beside it", %{
+    sources: sources,
+    out: out,
+    args: args
+  } do
     Diagrams.run(args)
 
+    # The committed output, but for the source its first comment names.
+    source = Path.relative_to_cwd(Path.join(sources, "context.svg"))
+
     assert File.read!(Path.join(out, "context.svg")) ==
-             File.read!("docs/architecture/img/context.svg")
+             String.replace(
+               File.read!("docs/architecture/img/context.svg"),
+               "docs/architecture/diagrams/context.svg",
+               source
+             )
 
     assert File.exists?(Path.join(out, "OFL-albert-sans.txt"))
     assert File.exists?(Path.join(out, "OFL-jetbrains-mono.txt"))
   end
 
-  test "--check fails on an output edited by hand, and writing puts it back", %{
+  test "checking fails on an output edited by hand, and writing puts it back", %{
     out: out,
     args: args
   } do
@@ -72,13 +85,13 @@ defmodule Mix.Tasks.Ehos.Gen.DiagramsTest do
     end
   end
 
-  test "--check fails on an output with no source, and writing removes it", %{
+  test "checking fails on an output with no source, and writing removes it", %{
     out: out,
     args: args
   } do
     Diagrams.run(args)
     gone = Path.join(out, "gone.svg")
-    File.write!(gone, "")
+    File.cp!(Path.join(out, "context.svg"), gone)
 
     assert_raise Mix.Error, ~r/gone.svg has no source/, fn ->
       Diagrams.run(["--check" | args])

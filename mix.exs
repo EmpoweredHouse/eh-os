@@ -33,7 +33,7 @@ defmodule Ehos.MixProject do
   def application do
     [
       mod: {Ehos.Application, []},
-      extra_applications: [:logger, :runtime_tools, xmerl: :optional]
+      extra_applications: [:logger, :runtime_tools]
     ]
   end
 
@@ -46,7 +46,8 @@ defmodule Ehos.MixProject do
   defp dialyzer do
     [
       plt_local_path: "priv/plts",
-      plt_add_apps: [:mix, :ex_unit, :xmerl],
+      # ehos_diagrams is a dependency with `runtime: false`, which the PLT leaves out unless named.
+      plt_add_apps: [:mix, :ex_unit, :ehos_diagrams],
       flags: [:error_handling, :extra_return, :missing_return, :unmatched_returns]
     ]
   end
@@ -140,6 +141,16 @@ defmodule Ehos.MixProject do
        github: "EmpoweredHouse/ehos-tools",
        sparse: "packages/ehos_design",
        ref: "cc5610bdb1038192d0a64efa0718a2ee9f9cd988"},
+      # D-107, amended by D-153: the generator of the architecture's diagrams, shared from
+      # ehos-tools (T-21), which reads this project's ehos_design and the vocabulary
+      # Ehos.Dev.Diagrams gives it. Not on Hex: pinned to the commit tagged `ehos_diagrams-v0.1.0`.
+      # Only `mix ehos.gen.diagrams` runs it, so the release never has it.
+      {:ehos_diagrams, "~> 0.1.0",
+       github: "EmpoweredHouse/ehos-tools",
+       sparse: "packages/ehos_diagrams",
+       ref: "441dac87174a909c165bd194a9437f55f9c0a3a6",
+       only: [:dev, :test],
+       runtime: false},
       # D-123: the component that draws graph.v1 documents and joins domains into a landscape, the
       # same one an application's dashboard draws with. Not on Hex: from eh-os-contract, which is
       # private, pinned to the commit tagged `v0.13.0`, which releases it as 0.9.0. It carries the
