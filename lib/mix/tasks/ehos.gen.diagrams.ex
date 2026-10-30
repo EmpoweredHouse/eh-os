@@ -58,7 +58,7 @@ defmodule Mix.Tasks.Ehos.Gen.Diagrams do
     pages =
       if opts[:skip_pages],
         do: [],
-        else: Diagrams.page_problems() ++ maturity(opts[:check])
+        else: Diagrams.page_problems(out) ++ maturity(opts[:check])
 
     count = Enum.count(wanted, fn {path, _svg} -> String.ends_with?(path, ".svg") end)
 

@@ -21,7 +21,7 @@ defmodule Mix.Tasks.Ehos.Gen.DiagramsTest do
     %{sources: sources, out: out, args: ["--sources", sources, "--out", out, "--skip-pages"]}
   end
 
-  test "--check passes on the committed outputs, and writing them changes nothing" do
+  test "checking passes on the committed outputs, and writing them changes nothing" do
     outputs = Path.wildcard("docs/architecture/img/*.svg")
     before = Map.new(outputs, &{&1, File.read!(&1)})
     count = length(Path.wildcard("docs/architecture/diagrams/*.svg"))
@@ -116,5 +116,14 @@ defmodule Mix.Tasks.Ehos.Gen.DiagramsTest do
 
     Diagrams.run(args)
     refute File.exists?(drawn)
+  end
+
+  test "checking the pages reads the outputs' directory it is given", %{args: args} do
+    Diagrams.run(args)
+    args = List.delete(args, "--skip-pages")
+
+    assert_raise Mix.Error, ~r{/img/context.svg is linked from no page}, fn ->
+      Diagrams.run(["--check" | args])
+    end
   end
 end

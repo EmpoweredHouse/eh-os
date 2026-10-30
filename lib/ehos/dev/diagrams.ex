@@ -60,7 +60,7 @@ defmodule Ehos.Dev.Diagrams do
   source holds that is refused (`EhosDiagrams.Generator.outputs/5`).
   """
   @spec render(Path.t(), Path.t()) :: {:ok, %{Path.t() => String.t()}} | {:error, [String.t()]}
-  def render(sources \\ @sources, outputs \\ @outputs) do
+  def render(sources, outputs) do
     EhosDiagrams.Generator.outputs(sources, outputs, EhosDiagrams.design(), vocabulary(), @origin)
   end
 
@@ -156,11 +156,11 @@ defmodule Ehos.Dev.Diagrams do
 
   @doc """
   What the pages get wrong about the diagrams: an image a page links that does not exist, an
-  output no page links, and a document under `docs/` that holds a Mermaid block.
+  output in `outputs` no page links, and a document under `docs/` that holds a Mermaid block.
   """
-  @spec page_problems() :: [String.t()]
-  def page_problems do
-    EhosDiagrams.Pages.problems(pages(), @outputs) ++ EhosDiagrams.Pages.mermaid(documents())
+  @spec page_problems(Path.t()) :: [String.t()]
+  def page_problems(outputs \\ @outputs) do
+    EhosDiagrams.Pages.problems(pages(), outputs) ++ EhosDiagrams.Pages.mermaid(documents())
   end
 
   @doc "The pages that may link diagrams: the top page and every page under `docs/architecture/`."
