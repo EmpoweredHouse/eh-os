@@ -313,5 +313,8 @@ considers the others in the same session:
   picks it up after `/reload-plugins` or a restart. On a machine
   without a GitHub SSH key, set `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` and store a credential with
   `gh auth setup-git`, since the repository is private.
+- The same marketplace lists `diagram-design`, Cathryn Lavery's plugin, pinned to one commit, which
+  `.claude/settings.json` also enables for the `ehos-dev:diagrams` skill. If you have it from its own
+  marketplace as well, disable that copy, or a session may use another version.
 - Elixir and Erlang versions are pinned in `.tool-versions` and in CI, and dependencies are locked in
   `mix.lock`.
