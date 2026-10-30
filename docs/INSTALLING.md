@@ -16,10 +16,10 @@ Everything from "Install EHOS" on is the same on any provider
 > **AWS and OVHcloud have not made a server yet, and GCP has not removed one.** GCP made its first
 > server on 30 October 2026, with EHOS installed and mail sent
 > ([the run](https://github.com/EmpoweredHouse/eh-os/issues/273#issuecomment-6530797463)); no
-> application has been deployed there yet, and `ehosctl server down` has not run there. The AWS and OVHcloud modules are validated, but no account has run them. The runs that
-> are left are #273. Until they pass, expect to find something only a real cloud shows, and keep an
-> eye on the provider's console for resources left behind. `--provider ovh` needs `ehosctl` 0.19.0
-> or later.
+> application has been deployed there yet, and `ehosctl server down` has not run there. The AWS
+> and OVHcloud modules are validated, but no account has run them. The runs that are left are #273.
+> Until they pass, expect to find something only a real cloud shows, and keep an eye on the
+> provider's console for resources left behind. `--provider ovh` needs `ehosctl` 0.19.0 or later.
 
 **A server is made with `ehosctl` 0.19.0 or later.** It installs EHOS's own Traefik, and a server
 made from EHOS 0.15.0's modules on runs no k3s Traefik
@@ -80,9 +80,11 @@ gcloud org-policies describe compute.vmExternalIpAccess --project=<project> --ef
 ```
 
 The first must say `enforce: false`. If it says `enforce: true`, `up` waits for SSH that never
-admits its key. The second must say `allowAll: true`. If it does not, the server cannot have the
-public address that `up` gives it. If either is wrong, an administrator of the policies of the
-organisation can set an exception for the project, or you use a project outside the policy.
+admits its key. The second must say `allowAll: true`, or name the instance `ehos-<installation>`
+under `allowedValues`. If it says `denyAll: true` or names other instances only, the server cannot
+have the public address that `up` gives it. If either is wrong, ask an administrator of the
+policies of the organisation for an exception for the project. Otherwise, use a project outside
+the policy.
 
 ## 0 · Check your machine
 
@@ -192,10 +194,11 @@ chooses one) and writes `~/.ehos/trial/kubeconfig` with the context `ehos-trial`
 when the server restarts, your address changes or the workstation sleeps: run it again. Check it
 with `KUBECONFIG=~/.ehos/trial/kubeconfig kubectl --context ehos-trial get nodes`.
 
-- If `up` was given `--ssh-key`, give the same key to every later `ehosctl server` command and to
-  `ehosctl install --switch-traefik`. Without it, each tries `~/.ssh/ehos_oci`: SSH answers
-  `Permission denied (publickey)`, and a later `up` puts that key on the server in place of yours
-  (ehos-tools#656).
+- If `up` was given `--ssh-key`, give the same key to every later `ehosctl server` command but
+  `invite`, and to `install` or `upgrade` with `--switch-traefik`. Without it, each tries `~/.ssh/ehos_oci`: SSH answers
+  `Permission denied (publickey)`. A later `up` without it asks for that key on the server: on GCP
+  it puts that key in place of yours, and elsewhere it plans to make the server again, which `up`
+  refuses without `--replace` (ehos-tools#656).
 - If no `kubectl` is on your path, use the one `ehosctl` runs: `mise x kubectl@<version> --
   kubectl …`, with the version `ehosctl doctor` names. The same applies to every `kubectl` line in
   this guide.
@@ -308,7 +311,8 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
 
 ## 4 · Invite the first person
 
-Open the console once, and trust its CA or pass its warning as step 3 says, before you run the
+Open the console once, and trust its CA or click through the warning of the browser as step 3
+says, before you run the
 command. The link that it prints expires after 15 minutes.
 
 ```bash
@@ -617,17 +621,19 @@ Keep these in a password manager that the installation administrators share:
 Do not share these:
 
 - the access to the cloud account: give each installation administrator a sign-in and a role of
-  their own. On GCP, `roles/compute.admin` on the project is enough, since the server has no
-  service account. Do not give Owner or Editor;
+  their own. On GCP, `roles/compute.admin` on the project is enough for `ehosctl server`, since
+  the server has no service account. Do not give Owner or Editor;
 - `GHCR_TOKEN` and the GitHub token that reads EHOS's releases: each installation administrator
   makes their own.
 
 **One installation administrator owns the state.** OpenTofu keeps the state of the server in a
-file on the workstation that ran `up`. Two copies of it diverge: an `up` or a `down` from an old
-copy can make a second server, or remove resources, where no command of the owner sees it. Until
-the state is shared and locked (#251), only its owner runs `ehosctl server up` and `down`. The
-others may open the tunnel from the copy, and keep it to restore the installation if the
-workstation of the owner is lost.
+file on the workstation that ran `up`. Two copies of it diverge. An `up` or a `down` from an old
+copy can make a second server or remove resources, and the owner does not see it. Until the state
+is shared and locked (#251), only its owner runs `ehosctl server up` and `down`. The others keep
+the copy to restore the installation if the workstation of the owner is lost.
+
+SSH admits only the addresses that the last `up` was given. If the others must open the tunnel,
+the owner gives `up` the address of each of them as `--ssh-from`, on every `up`.
 
 Make the copy again after each `up`:
 
@@ -645,14 +651,32 @@ things that the next command writes again:
 - `kubeconfig`, the administrator credential of the cluster, which `ehosctl server tunnel` reads
   from the server each time.
 
-Restore the copy with `tar xzf <file> -C ~/.ehos`. The copy does not hold the entry of the
-installation in the configuration of `ehosctl`: run `ehosctl install --version <the version that
-runs>` once, which adds it and changes nothing on the server.
+To restore the copy on another workstation:
 
-If an installation administrator leaves, remove their cloud role, disable them as a person in EHOS,
-and make a new SSH key: `ehosctl server up --ssh-key <the new key>` puts it on the server in place
-of the old one. `ehosctl` cannot change the state passphrase or the credentials of the cluster
-yet (#1115): what they could read stays valid.
+1. Run `tar xzf <file> -C ~/.ehos`. You now own the state.
+2. Run `ehosctl server up --ssh-key <the key>` from your workstation, so that SSH admits your
+   address. It changes nothing else on the server.
+3. Run `ehosctl server tunnel --ssh-key <the key>`, which writes the `kubeconfig` again.
+4. Run `ehosctl install --version <the version that runs>` with your `GHCR_TOKEN`. It adds the
+   installation to the configuration of `ehosctl`. On the server it changes only the token that
+   the cluster pulls images with.
+
+If an installation administrator leaves:
+
+1. Remove their cloud role, and disable them as a person in EHOS.
+2. If they ran the last `install` or `upgrade`, run `ehosctl install --version <the version that
+   runs>` with your own `GHCR_TOKEN`. The cluster pulls its images with the token of the last
+   person who ran it.
+3. Run `ehosctl server up --ssh-from <address>` with your address and those of the others who
+   stay. SSH then
+   refuses the addresses of the person who left.
+4. On GCP, also make a new SSH key: `ehosctl server up --ssh-key <the new key>` puts it on the
+   server in place of the old one. On AWS, Oracle and OVHcloud a new key makes the server again,
+   with the loss of its databases.
+
+`ehosctl` cannot change the state passphrase or the credentials of the cluster yet (#1115): what
+they could read stays valid. The key of OpenBao can be rotated through `secrets.seal`
+([below](#backing-up-and-restoring-openbao)), but it still opens the snapshots made before.
 
 In 1Password, import the SSH key in the app: *New Item*, *SSH Key*, *Import a Key File*. The
 1Password CLI saves an SSH key from `op item create` that it cannot read back. The passphrase and
@@ -795,7 +819,7 @@ it was making, which the console then shows. If even that is lost, every resourc
 | `The cluster does not answer through the tunnel` | The tunnel closed | `ehosctl server tunnel`, with `EHOS_STATE_PASSPHRASE` as in step 2 |
 | `Permission denied (publickey)` from `ehosctl server tunnel` | The tunnel tried `~/.ssh/ehos_oci`, and `up` put another key on the server | `ehosctl server tunnel --ssh-key <the key up was given>` |
 | `404 Not Found` from `mise use -g github:EmpoweredHouse/ehos-tools` | ehos-tools is private, and mise has no token to read its releases | `MISE_GITHUB_TOKEN` set to a token that reads ehos-tools, on the same command. A fine-grained token with read-only *Contents* on ehos-tools and eh-os is enough; `gh auth token` works too, but it can also write to every repository you can |
-| `GitHub does not show EHOS's releases without a token` from a command that reads EHOS's releases (`server up`, `install`, `upgrade`, `versions`) | EHOS's releases are private | `GITHUB_TOKEN` set to the same read-only token, on the same command |
+| `GitHub does not show EHOS's releases without a token` from a command that reads EHOS's releases, such as `server up`, `install`, `upgrade` or `versions` | EHOS's releases are private | `GITHUB_TOKEN` set to the same read-only token, on the same command |
 | `… is not installed, or not at the version EHOS pins` | A tool `ehosctl` runs is missing | `ehosctl doctor` names it and the `mise install` that adds it |
 | A connection to the console fails, or its certificate is not EHOS's | EHOS's console is restarting, or stopped: nothing else answers for its address | Wait a minute; `kubectl -n ehos-system get pods` |
 | `production has no resource bound for a postgres database` | Step 5 not finished | Classify `shared` and bind it |
