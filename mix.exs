@@ -143,12 +143,12 @@ defmodule Ehos.MixProject do
        ref: "cc5610bdb1038192d0a64efa0718a2ee9f9cd988"},
       # D-107, amended by D-153: the generator of the architecture's diagrams, shared from
       # ehos-tools (T-21), which reads this project's ehos_design and the vocabulary
-      # Ehos.Dev.Diagrams gives it. Not on Hex: pinned to the commit tagged `ehos_diagrams-v0.1.0`.
+      # Ehos.Dev.Diagrams gives it. Not on Hex: pinned to the commit tagged `ehos_diagrams-v0.2.0`.
       # Only `mix ehos.gen.diagrams` runs it, so the release never has it.
-      {:ehos_diagrams, "~> 0.1.0",
+      {:ehos_diagrams, "~> 0.2.0",
        github: "EmpoweredHouse/ehos-tools",
        sparse: "packages/ehos_diagrams",
-       ref: "441dac87174a909c165bd194a9437f55f9c0a3a6",
+       ref: "2198050364cee447b66b010ac31dfd6df9c9262e",
        only: [:dev, :test],
        runtime: false},
       # D-123: the component that draws graph.v1 documents and joins domains into a landscape, the
