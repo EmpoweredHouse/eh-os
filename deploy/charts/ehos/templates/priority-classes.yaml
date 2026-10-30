@@ -4,9 +4,8 @@ databases and OpenBao above every workload; a production workload at 0, beside e
 no class, so it never evicts the controllers the installation brings (cert-manager, trust-manager,
 CloudNativePG's operator); an ephemeral workload below them, evicting nothing to start. The ingress
 controller runs as Kubernetes' own system-cluster-critical, above all three (ehos-tools'
-installer). EHOS's own class is above those controllers too, which run as no class, so a pending
-pod of EHOS's may evict one it depends on until the installer gives them a class of their own
-(EmpoweredHouse/ehos-tools#500).
+installer), and so do those controllers, with requests of their own, so no pod of EHOS's evicts
+one it depends on (EmpoweredHouse/ehos-tools#500, EmpoweredHouse/ehos-tools#576).
 */ -}}
 apiVersion: scheduling.k8s.io/v1
 kind: PriorityClass

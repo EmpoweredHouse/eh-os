@@ -80,10 +80,11 @@ defmodule Ehos.MixProject do
   #
   # Type `mix help deps` for examples and options.
   # D-92: the installation code, shared with `ehosctl`, from ehos-tools as `ehos_design` is, pinned
-  # by the commit of its tag, `ehos_platform-v0.12.0`, whose Traefik reads only `ehos-ingress` and
+  # by the commit of its tag, `ehos_platform-v0.12.1`, whose Traefik reads only `ehos-ingress` and
   # `ehos-addresses` and serves an EHOS from 0.17.0 on (#846), whose `down` lifts GCP's deletion
-  # protection (ehos-tools#430), and which runs `kubectl` 1.37.1 and warns on a cluster older than
-  # Kubernetes 1.37 (D-148, ehos-tools#528). `EHOS_PLATFORM_PATH=<an ehos-tools checkout>`
+  # protection (ehos-tools#430), which runs `kubectl` 1.37.1 and warns on a cluster older than
+  # Kubernetes 1.37 (D-148, ehos-tools#528), and whose controllers beside EHOS run as
+  # `system-cluster-critical`, with requests of their own (ehos-tools#500, ehos-tools#576). `EHOS_PLATFORM_PATH=<an ehos-tools checkout>`
   # takes it from there instead, for what runs on this machine: the tests and `mix ehos.cluster`.
   # The image is built with the pin, so a change to the package that eh-os's code must follow is
   # released and pinned before the image builds with it, and CI tests the package as pinned;
@@ -94,10 +95,10 @@ defmodule Ehos.MixProject do
         {:ehos_platform, path: path |> Path.expand() |> Path.join("packages/ehos_platform")}
 
       _pinned ->
-        {:ehos_platform, "~> 0.12.0",
+        {:ehos_platform, "~> 0.12.1",
          github: "EmpoweredHouse/ehos-tools",
          sparse: "packages/ehos_platform",
-         ref: "b11656410b12582a92f55741855063088689f67b"}
+         ref: "70c78b52027c15a57807208c6bb19bbe4fa81d93"}
     end
   end
 
