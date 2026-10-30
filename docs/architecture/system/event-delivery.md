@@ -11,7 +11,7 @@
 An event recorded by one application, a visit booked, is something another, billing, may need to act
 on. The design proposed in D-41, not yet accepted, is that the application publishes it under a
 versioned name, another application subscribes to that name, and EHOS lets the event through only
-where the receiving application is granted the event's `subscribe` capability
+where the receiving application is granted `<published name>.subscribe`, a capability of its own
 ([D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md)).
 
 Whatever carries it, an event is delivered at least once at every step, and its contract declares
@@ -29,11 +29,11 @@ event crosses between two applications on EHOS.
 - **Subscribing.** Another application's contract declares the name it subscribes to and the policy
   that reacts to it.
 - **What EHOS keeps.** The manifest says what an application publishes and subscribes to; the
-  `subscribe` capability is the application's, in one environment, never part of a person's role;
+  `<published name>.subscribe` capability is the application's, in one environment, never part of a person's role;
   putting a version in force, and promoting it, check that what one side reads the other still
   publishes ([dependencies and collisions](dependencies-and-collisions.md)).
-- **What carries it.** An adapter EHOS runs beside the applications, not in the governance plane,
-  delivers only where a `subscribe` capability is granted, and keeps doing so while EHOS is down
+- **What carries it.** A bus adapter EHOS runs beside the applications, not in the governance
+  plane, delivers only where `<published name>.subscribe` is granted, and keeps doing so while EHOS is down
   ([what carries the events](event-bus.md)).
 
 ## What runs in an application
@@ -45,13 +45,13 @@ eh-os-contract has the application's half:
   once;
 - **the inbox**: an event received is written, its policy run and the result committed together, and a
   repeat is dropped by its key; a foreign event never enters the receiving application's log;
-- **the bus's interface** (`EhOsContract.Bus`), which any adapter must meet, and an adapter that
+- **the bus's interface** (`EhOsContract.Bus`), which any bus adapter must meet, and a bus adapter that
   works only inside one running program, for tests and development.
 
 ## What is not built
 
 - **In EHOS**: nothing of it. The manifest carries no publications or subscribed events, EHOS
-  grants no `subscribe` capability, and no adapter runs. An application's relay that has no bus waits.
+  grants no `<published name>.subscribe`, and no bus adapter runs. An application's relay that has no bus waits.
 - **Who may publish under a name.** Nothing would stop an application publishing under another's
   name on a bus ([#96](https://github.com/EmpoweredHouse/eh-os/issues/96),
   [#201](https://github.com/EmpoweredHouse/eh-os/issues/201)).
