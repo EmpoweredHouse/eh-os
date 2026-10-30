@@ -40,6 +40,13 @@ GitHub (`docs/releases.md`).
   another subscribes to
   ([#1109](https://github.com/EmpoweredHouse/eh-os/issues/1109)).
 
+### Security
+
+- phoenix_html 4.4.0, from 4.3.0, for EEF-CVE-2026-117645: `Phoenix.HTML.attributes_escape/1`
+  escaped an attribute's value but not its name, so a name taken from a request could add
+  attributes and script to a page. EHOS's pages name their attributes in their code, never from a
+  request.
+
 ## [0.23.0] - 2026-10-29
 
 ### Added
