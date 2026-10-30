@@ -44,8 +44,8 @@ defmodule EhosWeb.LandscapeLive do
           Landscape
         <% end %>
         <:subtitle>
-          The applications here you may see, joined where one publishes an event another subscribes
-          to, as their latest active deployments declare it.
+          The applications you may see in this environment, joined where one publishes an event that
+          another subscribes to, as their latest active deployments declare.
           <.docs_link path="architecture/system/landscape.md">
             The landscape of applications
           </.docs_link>

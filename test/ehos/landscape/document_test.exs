@@ -302,7 +302,7 @@ defmodule Ehos.Landscape.DocumentTest do
       assert reason =~ ~s(does not begin with "my.")
     end
 
-    test "a domain that only subscribes may name another application's facts" do
+    test "a domain that only subscribes may name another application's events" do
       # ledger, publishing nothing of its own, still subscribing to billing's and payroll's names.
       subscriber = put_in(decoded("ledger"), ["relations", "publishes"], [])
       assert [_ | _] = subscriber["relations"]["subscribed_by"]

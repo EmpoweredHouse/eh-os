@@ -22,9 +22,9 @@ Applications, and the people using them, talk in four ways, each declared in the
 
 A command, a recording and a query are each a **capability** of an application EHOS can grant, and
 nothing else of an application is
-([D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)). An event is never a person's capability. For an event of another application that a policy takes,
-eh-os-contract derives a `subscribe` capability of the application, which the manifest does not
-carry ([G-16](../../ADR.md#g-16)).
+([D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)). For each event of another application that a policy takes, eh-os-contract derives a capability of
+the application, `<published name>.subscribe`. The manifest does not carry it
+([G-16](../../ADR.md#g-16)).
 
 ## What crosses between applications today
 
@@ -36,7 +36,7 @@ carry ([G-16](../../ADR.md#g-16)).
   ([how a command runs](../application/how-a-command-runs.md)).
 - **Nothing as an application.** No application holds a credential of its own for another; its own key reaches
   only EHOS's API.
-- **No events.** An application can declare what it publishes, and its relay is ready to hand it on,
+- **No integration events.** An application can declare what it publishes, and its relay is ready to hand it on,
   but nothing carries an event to another application
   ([how an event crosses a boundary](event-delivery.md)).
 
