@@ -86,7 +86,10 @@ under `allowedValues`. If it says `denyAll: true` or names other instances only,
 have the public address that `up` gives it. If either is wrong, ask an administrator of the
 policies of the organisation for an exception for the project. Otherwise, use a project outside
 the policy. An organisation can enforce the managed constraints `compute.managed.requireOsLogin`
-and `compute.managed.vmExternalIpAccess` in their place: check them the same way.
+and `compute.managed.vmExternalIpAccess` in their place: check them the same way. A rule of any of
+these policies can have a condition, such as a tag. Then read the rule whose condition matches the
+project and the instance `ehos-<installation>`. `up` gives the server no Resource Manager tags,
+only a network tag and a label, which such conditions do not read.
 
 ## 0 · Check your machine
 
