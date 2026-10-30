@@ -189,7 +189,7 @@ The roadmap does not yet have the two-application stage that builds them.
 - Bad, because the change reaches into accepted text: D-03, G-16, G-14, ARCHITECTURE §3.2, §3.3,
   §4.4, Where the state lives and Seams, and TESTING's P-1. It is made in the same pull request as
   this record and reverted with it if the record is rejected.
-- Neutral: [ARCHITECTURE §3.3](../architecture/system/the-stream.md) stays true. The seam it
+- Neutral: [ARCHITECTURE §3.3](../architecture/system/event-bus.md) stays true. The seam it
   names is `EhOsContract.Bus`.
 
 ### Confirmation

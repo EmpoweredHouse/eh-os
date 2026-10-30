@@ -27,7 +27,7 @@ defmodule Ehos.Cluster.PromotionTest do
   # answered as none (#654), a merged pull request's preview left to expire (#672), and the
   # deployer of a candidate refused its approval (test/ehos/promotions_test.exs, D-119's registrar
   # there too). Not shown anywhere: the collision check FM-27 asks for at promotion, which nothing
-  # does yet (#725); and FM-22, since EHOS has no stream an environment could publish to.
+  # does yet (#725); and FM-22, since EHOS has no bus an environment could publish to.
   #
   # Production here is `promotion`, an environment of its own, so that the other tests keep theirs,
   # and the image is `ehos-ledger`'s, by digest. The ephemeral environment that expires is ledger's,

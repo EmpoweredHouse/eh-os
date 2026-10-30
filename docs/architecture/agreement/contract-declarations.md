@@ -27,7 +27,7 @@ business agreed in a form code can be held to. EHOS reads one thing from it: wha
 - **What is observed.** A **recording**: an event a person observed rather than decided, and who may
   enter it ([D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)).
 - **What crosses to another application.** Integration events published under the domain's name, and
-  subscriptions to another application's.
+  the subscribed events it takes from another application, by their published names.
 - **Examples**: scenarios, each a history and the outcome it must give, which become tests.
 
 A **process** is declared in a module of its own: the stages it runs through, across one or several
@@ -64,8 +64,8 @@ engine, from the credential ([where a permission stops something](../authority/e
 - **Narrowing to rows is declared but not granted.** A command or query a contract narrows to some
   rows is refused through EHOS, because EHOS issues no grant that carries the narrowing
   ([#94](https://github.com/EmpoweredHouse/eh-os/issues/94), [G-9](../../ADR.md#g-9)).
-- **Subscriptions reach no one.** The engine derives a subscription's capability, and EHOS takes
-  none; nothing enforces who may subscribe ([G-16](../../ADR.md#g-16)).
+- **A subscribed event reaches no one yet.** The engine derives the application's capability
+  `<published name>.subscribe`, and EHOS takes none; nothing enforces who may subscribe ([G-16](../../ADR.md#g-16)).
 - **No rule comes from the company.** The target is a layer of rules a company sets once, above
   every contract and owned by whoever is accountable for the standard, that each contract inherits
   rather than restates ([D-21](../../ADR.md#d-21)). Nothing implements it, and its shape is not

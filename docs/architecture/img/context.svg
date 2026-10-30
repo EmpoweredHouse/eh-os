@@ -106,10 +106,10 @@
   <text class="tagt" x="70" y="361" text-anchor="middle">SHARED</text>
   <text class="name" x="56" y="392">Shared services</text>
   <text class="sub" x="56" y="408">bound per environment</text>
-  <rect id="context-stream" class="chip m-open" x="220" y="368" width="72" height="32" rx="4"/>
+  <rect id="context-bus" class="chip m-open" x="220" y="368" width="72" height="32" rx="4"/>
   <rect class="tag" x="242" y="372" width="28" height="10" rx="2"/>
   <text class="tagt" x="256" y="380" text-anchor="middle">OPEN</text>
-  <text class="chipt" x="256" y="394" text-anchor="middle">Stream</text>
+  <text class="chipt" x="256" y="394" text-anchor="middle">Bus</text>
   <rect id="context-data" class="chip" x="300" y="368" width="104" height="32" rx="4"/>
   <text class="chipt" x="352" y="388" text-anchor="middle">Data services</text>
   <rect id="context-secret" class="chip" x="412" y="368" width="112" height="32" rx="4"/>

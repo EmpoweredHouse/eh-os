@@ -119,7 +119,7 @@ pipeline writes and sends every document with `ehos_app` 0.19.0 and `ehosctl` 0.
   reader uses, so it is not the graph that [dependencies and collisions](dependencies-and-collisions.md)
   need. A promotion's check of its readers reads the same documents, not the landscape, which
   still only draws ([D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md)).
-- **Whether an event crosses.** It draws a subscription whether or not it is granted or delivered;
+- **Whether an event crosses.** It draws a subscribed event whether or not it is granted or delivered;
   delivery is [how an event crosses a boundary](event-delivery.md).
 - **A person's name, once written.** A label in a graph document is free text in the client's
   language and may name a person, its `source` most of all. EHOS keeps every document, as far as

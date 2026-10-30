@@ -1,9 +1,9 @@
 <!-- title: EHOS runs beside the client's applications -->
 <!-- desc: The client's application, with the eh_os_contract library inside it, sits beside EHOS's governance plane and operator; both use shared services, and Kubernetes runs everything underneath. -->
 <!-- words: application, governance plane, operator -->
-<!-- technical: eh_os_contract, Shared services, Kubernetes, desired state, Stream, Data services, Secret backend, Telemetry collector -->
+<!-- technical: eh_os_contract, Shared services, Kubernetes, desired state, Bus, Data services, Secret backend, Telemetry collector -->
 <!-- verbs: submits, grants, creates -->
-<!-- parts: client = how-a-command-runs, library = components-and-interfaces, governance = governance-plane-trust, operator = operator-and-cluster-objects, shared = -, stream = the-stream, data = resources-and-schemas, secret = secrets, telemetry = logs-and-telemetry, kubernetes = - -->
+<!-- parts: client = how-a-command-runs, library = components-and-interfaces, governance = governance-plane-trust, operator = operator-and-cluster-objects, shared = -, bus = event-bus, data = resources-and-schemas, secret = secrets, telemetry = logs-and-telemetry, kubernetes = - -->
 <svg viewBox="0 0 1000 680" xmlns="http://www.w3.org/2000/svg">
   <defs>
     <marker id="context-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon class="head" points="0 0, 8 3, 0 6"/></marker>
@@ -89,10 +89,10 @@
   <text class="tagt" x="70" y="361" text-anchor="middle">SHARED</text>
   <text class="name" x="56" y="392">Shared services</text>
   <text class="sub" x="56" y="408">bound per environment</text>
-  <rect id="context-stream" class="chip m-open" x="220" y="368" width="72" height="32" rx="4"/>
+  <rect id="context-bus" class="chip m-open" x="220" y="368" width="72" height="32" rx="4"/>
   <rect class="tag" x="242" y="372" width="28" height="10" rx="2"/>
   <text class="tagt" x="256" y="380" text-anchor="middle">OPEN</text>
-  <text class="chipt" x="256" y="394" text-anchor="middle">Stream</text>
+  <text class="chipt" x="256" y="394" text-anchor="middle">Bus</text>
   <rect id="context-data" class="chip" x="300" y="368" width="104" height="32" rx="4"/>
   <text class="chipt" x="352" y="388" text-anchor="middle">Data services</text>
   <rect id="context-secret" class="chip" x="412" y="368" width="112" height="32" rx="4"/>

@@ -150,7 +150,7 @@ concepts:
     badge: planned
     records: [D-04, D-41]
     roadmap: after-that-in-rough-order
-  the-stream:
+  event-bus:
     area: system
     title: What carries the events
     badge: open
