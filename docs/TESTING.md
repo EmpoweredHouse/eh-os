@@ -142,7 +142,7 @@ agreed and recorded keeps standing, only what needs a decision stops.
 | --- | --- | --- |
 | FM-11 | Governance plane down | Applications serve; credentials verified locally; nothing new deployed, granted or created |
 | FM-12 | Governance plane returns | Desired and actual state reconcile. Designed for deployments by [D-65](adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md): the operator keeps what EHOS's objects say, and the governance plane brings each deployment's record up to date when it returns. Still open: an object no current row names, which D-65 leaves deferred ([#68](https://github.com/EmpoweredHouse/eh-os/issues/68)), and a workload's grants in other applications' contracts ([G-20](ADR.md#g-20)). No test yet; recorded as blocked, not skipped |
-| FM-13 | The bus is down | Producers commit normally; events wait; consumers catch up with none lost or duplicated |
+| FM-13 | The bus adapter is down | Producers commit normally; events wait; consumers catch up with none lost or duplicated |
 | FM-14 | A declared external system is down | The run is suspended, not reported as a breach ([DR-08](#b2-the-drift-catalogue)) |
 | FM-15 | One consumer down | Other consumers continue; its work waits and is delivered when it returns |
 
@@ -165,7 +165,7 @@ From [Part 5](architecture/operation.md).
 
 | ID | Attempt | Asserted behaviour |
 | --- | --- | --- |
-| FM-22 | An ephemeral workload publishes to or subscribes on production's bus | Refused by the bus, not by convention |
+| FM-22 | An ephemeral workload publishes to or subscribes on production's bus | Refused by the bus adapter, not by convention |
 | FM-23 | An ephemeral environment resolves a secret name production also uses | Gets its own value, never production's |
 | FM-24 | Any principal, including one with every permission, reads a secret back through the console, CLI or API | Sees configured, version and last rotation; never the value |
 | FM-25 | A secret is rotated while a workload is pinned to the previous version | The pinned workload keeps running |

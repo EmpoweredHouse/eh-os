@@ -18,7 +18,7 @@ drawn from what each declares it publishes and subscribes to, is decided and not
 - **A command goes to its owner.** An application asks another to change something; only the owner
   decides ([D-15](../ADR.md#d-15), [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md)).
 - **What crosses is granted.** A call is decided by the credential it carries; an event would cross
-  only where the application is granted its `subscribe` capability ([D-34](../adr/0034-verifier-in-ehos-contract.md), [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md), [D-41](../adr/0041-integration-events-publish-consumes-and-inbox.md), proposed).
+  only where the receiving application is granted `<published name>.subscribe` ([D-34](../adr/0034-verifier-in-ehos-contract.md), [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md), [D-41](../adr/0041-integration-events-publish-consumes-and-inbox.md), proposed).
 - **EHOS is not in the path, only behind it.** Calls go from one application to another without
   passing through EHOS, but each carries a credential EHOS issues and renews, so once EHOS is down
   they stop when the credential they carry expires

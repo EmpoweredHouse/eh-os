@@ -64,7 +64,7 @@ engine, from the credential ([where a permission stops something](../authority/e
 - **Narrowing to rows is declared but not granted.** A command or query a contract narrows to some
   rows is refused through EHOS, because EHOS issues no grant that carries the narrowing
   ([#94](https://github.com/EmpoweredHouse/eh-os/issues/94), [G-9](../../ADR.md#g-9)).
-- **A subscribed event reaches no one yet.** The engine derives the application's capability
+- **No subscribed event arrives yet.** The engine derives the application's capability
   `<published name>.subscribe`, and EHOS takes none; nothing enforces who may subscribe ([G-16](../../ADR.md#g-16)).
 - **No rule comes from the company.** The target is a layer of rules a company sets once, above
   every contract and owned by whoever is accountable for the standard, that each contract inherits
