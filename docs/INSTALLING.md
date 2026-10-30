@@ -79,12 +79,14 @@ gcloud org-policies describe compute.requireOsLogin --project=<project> --effect
 gcloud org-policies describe compute.vmExternalIpAccess --project=<project> --effective
 ```
 
-The first must say `enforce: false`. If it says `enforce: true`, `up` waits for SSH that never
+The first must say `enforce: false`, or answer `NOT_FOUND` when no policy sets it. If it says
+`enforce: true`, `up` waits for SSH that never
 admits its key. The second must say `allowAll: true`, or name the instance `ehos-<installation>`
 under `allowedValues`. If it says `denyAll: true` or names other instances only, the server cannot
 have the public address that `up` gives it. If either is wrong, ask an administrator of the
 policies of the organisation for an exception for the project. Otherwise, use a project outside
-the policy.
+the policy. An organisation can enforce the managed constraints `compute.managed.requireOsLogin`
+and `compute.managed.vmExternalIpAccess` in their place: check them the same way.
 
 ## 0 · Check your machine
 
@@ -653,11 +655,13 @@ things that the next command writes again:
 
 To restore the copy on another workstation:
 
-1. Run `tar xzf <file> -C ~/.ehos`. You now own the state.
-2. Run `ehosctl server up --ssh-key <the key>` from your workstation, so that SSH admits your
-   address. It changes nothing else on the server.
-3. Run `ehosctl server tunnel --ssh-key <the key>`, which writes the `kubeconfig` again.
-4. Run `ehosctl install --version <the version that runs>` with your `GHCR_TOKEN`. It adds the
+1. Run `mkdir -p ~/.ehos && tar xzf <file> -C ~/.ehos`. You now own the state.
+2. Run `ehosctl server up --installation <installation> --ssh-key <the key>` from your
+   workstation, so that SSH admits your address. It changes nothing else on the server.
+3. Run `ehosctl server tunnel --installation <installation> --ssh-key <the key>`, which writes the
+   `kubeconfig` again.
+4. Run `ehosctl install --installation <installation> --version <the version that runs>` with your
+   `GHCR_TOKEN`. It adds the
    installation to the configuration of `ehosctl`. On the server it changes only the token that
    the cluster pulls images with.
 
