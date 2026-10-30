@@ -85,8 +85,9 @@ What runs today departs from this in places:
   EHOS's own requests and limits to the floors
   ([#952](https://github.com/EmpoweredHouse/eh-os/issues/952)).
 - The installation's state is kept on the installation administrator's workstation, encrypted, and
-  is not shared
-  ([D-77](../../adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md)).
+  is not shared or locked: one installation administrator owns it, and the others keep a copy for
+  recovery ([#251](https://github.com/EmpoweredHouse/eh-os/issues/251),
+  [D-77](../../adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md)).
 
 The rest of what is not built yet, backups among it, is in
 [INSTALLING.md](../../INSTALLING.md#what-it-does-not-do-yet).

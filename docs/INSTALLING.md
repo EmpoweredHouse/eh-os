@@ -14,8 +14,9 @@ Everything from "Install EHOS" on is the same on any provider
 ([D-79](adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md)).
 
 > **AWS and OVHcloud have not made a server yet, and GCP has not removed one.** GCP made its first
-> server on 30 October 2026, with EHOS installed and mail sent; `ehosctl server down` has not run
-> there. The AWS and OVHcloud modules are validated, but no account has run them. The runs that
+> server on 30 October 2026, with EHOS installed and mail sent
+> ([the run](https://github.com/EmpoweredHouse/eh-os/issues/273#issuecomment-6530797463)); no
+> application has been deployed there yet, and `ehosctl server down` has not run there. The AWS and OVHcloud modules are validated, but no account has run them. The runs that
 > are left are #273. Until they pass, expect to find something only a real cloud shows, and keep an
 > eye on the provider's console for resources left behind. `--provider ovh` needs `ehosctl` 0.19.0
 > or later.
@@ -65,20 +66,23 @@ Give the installation a project of its own, so that its costs and its resources 
 Make the project, attach billing and turn on Compute Engine:
 
 ```bash
-gcloud projects create <project> --organization=<organization id>
+gcloud projects create <project> --organization=<organization id>  # leave out --organization without one
 gcloud billing projects link <project> --billing-account=<billing account id>
 gcloud services enable compute.googleapis.com orgpolicy.googleapis.com --project=<project>
 ```
 
-`gcloud organizations list` and `gcloud billing accounts list` give the two ids. Then check that
-the organisation does not require OS Login:
+`gcloud organizations list` and `gcloud billing accounts list` give the two ids. Then check two
+policies of the organisation:
 
 ```bash
 gcloud org-policies describe compute.requireOsLogin --project=<project> --effective
+gcloud org-policies describe compute.vmExternalIpAccess --project=<project> --effective
 ```
 
-The result must say `enforce: false`. If it says `enforce: true`, `up` waits for SSH that never
-admits its key: use a project outside that policy.
+The first must say `enforce: false`. If it says `enforce: true`, `up` waits for SSH that never
+admits its key. The second must say `allowAll: true`. If it does not, the server cannot have the
+public address that `up` gives it. If either is wrong, an administrator of the policies of the
+organisation can set an exception for the project, or you use a project outside the policy.
 
 ## 0 · Check your machine
 
@@ -111,7 +115,7 @@ twice each:
 | --- | --- | --- |
 | Oracle | `VM.Standard.A1.Flex`, 2 OCPUs, 12 GB, ARM, with a reserved address | the instance's console history in Oracle's console |
 | AWS | EC2 `t4g.large`, 2 vCPUs, 8 GB, ARM, with an Elastic IP | the instance's system log (*Actions*, *Monitor and troubleshoot*) |
-| GCP | `e2-standard-2`, 2 vCPUs, 8 GB, x86, with a static address | the instance's serial port output: `gcloud compute instances get-serial-port-output ehos-<installation> --project <project> --zone <zone> \| grep -A4 'BEGIN SSH HOST KEY FINGERPRINTS'` (the zone is `europe-west3-a` unless `--availability-domain` chose another) |
+| GCP | `e2-standard-2`, 2 vCPUs, 8 GB, x86, with a static address | the instance's serial port output: `gcloud compute instances get-serial-port-output ehos-<installation> --project <project> --zone <zone> \| grep -A4 'BEGIN SSH HOST KEY FINGERPRINTS'` (the first zone of the region, `europe-west3-a`, unless `--region` or `--availability-domain` chose another; `gcloud compute instances list --project <project>` shows it) |
 | OVHcloud | `d2-8`, 4 vCores, 8 GB, x86, behind a floating IP and a router of its own | the instance's console log (`openstack console log show ehos-<installation>`) |
 
 `--provider` has no default for a server not made yet: from ehosctl 0.19.0 on, `up` refuses to
@@ -188,8 +192,10 @@ chooses one) and writes `~/.ehos/trial/kubeconfig` with the context `ehos-trial`
 when the server restarts, your address changes or the workstation sleeps: run it again. Check it
 with `KUBECONFIG=~/.ehos/trial/kubeconfig kubectl --context ehos-trial get nodes`.
 
-- If `up` was given `--ssh-key`, give the tunnel the same key. Without it, the tunnel tries
-  `~/.ssh/ehos_oci`, and SSH answers `Permission denied (publickey)`.
+- If `up` was given `--ssh-key`, give the same key to every later `ehosctl server` command and to
+  `ehosctl install --switch-traefik`. Without it, each tries `~/.ssh/ehos_oci`: SSH answers
+  `Permission denied (publickey)`, and a later `up` puts that key on the server in place of yours
+  (ehos-tools#656).
 - If no `kubectl` is on your path, use the one `ehosctl` runs: `mise x kubectl@<version> --
   kubectl …`, with the version `ehosctl doctor` names. The same applies to every `kubectl` line in
   this guide.
@@ -302,8 +308,8 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
 
 ## 4 · Invite the first person
 
-Trust the installation's CA in your browser before you run the command (step 3). The link that it
-prints works for 15 minutes only.
+Open the console once, and trust its CA or pass its warning as step 3 says, before you run the
+command. The link that it prints expires after 15 minutes.
 
 ```bash
 ehosctl server invite you@example.com --installation trial
@@ -594,41 +600,59 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
   first boot still waits for the network. Past them its first boot has failed, and
   `up --replace` makes it again.
 
-### Share an installation with another operator
+### Share an installation with another installation administrator
 
-An operator makes, reaches, upgrades and removes the server with `ehosctl server`, `install` and
-`upgrade`. A developer who deploys an application is not an operator. Invite a developer as a
-person (step 4), and give them `ca.crt` only.
+An installation administrator makes and removes the server with `ehosctl server`, and installs and
+upgrades EHOS with `ehosctl install` and `upgrade`. A developer who deploys an application is not
+one. Invite a developer as a person (step 4), and give them `ca.crt` only.
 
-Keep these in a password manager that the operators share:
+Keep these in a password manager that the installation administrators share:
 
 - the state passphrase;
 - the SSH key that `up` put on the server;
-- a copy of `~/.ehos/<installation>/`, which holds the encrypted state and the `kubeconfig`, the
-  administrator of the cluster;
-- the key and the snapshots of OpenBao ([below](#backing-up-and-restoring-openbao)).
+- a copy of `~/.ehos/<installation>/`, which holds the encrypted state (below);
+- the key of OpenBao. Keep its snapshots in another place, as
+  [Backing up and restoring OpenBao](#backing-up-and-restoring-openbao) says.
 
 Do not share these:
 
-- the access to the cloud account: give each operator a sign-in and a role of their own, on GCP an
-  IAM role in the project;
-- `GHCR_TOKEN`: each operator makes their own.
+- the access to the cloud account: give each installation administrator a sign-in and a role of
+  their own. On GCP, `roles/compute.admin` on the project is enough, since the server has no
+  service account. Do not give Owner or Editor;
+- `GHCR_TOKEN` and the GitHub token that reads EHOS's releases: each installation administrator
+  makes their own.
 
-**One operator owns the state.** OpenTofu keeps the state of the server in a file on the
-workstation that ran `up`. Two copies of it diverge: an `up` from an old copy can make a second
-server and leave the first one running where no command reaches it. Until the state is shared and
-locked (#251), only its owner runs `ehosctl` against the installation. The other operators keep the
-copy to restore the installation if the workstation of the owner is lost.
+**One installation administrator owns the state.** OpenTofu keeps the state of the server in a
+file on the workstation that ran `up`. Two copies of it diverge: an `up` or a `down` from an old
+copy can make a second server, or remove resources, where no command of the owner sees it. Until
+the state is shared and locked (#251), only its owner runs `ehosctl server up` and `down`. The
+others may open the tunnel from the copy, and keep it to restore the installation if the
+workstation of the owner is lost.
 
-Make the copy again after each `up`, `install` and `upgrade`:
+Make the copy again after each `up`:
 
 ```bash
-tar czf ehos-<installation>-$(date +%F).tgz -C ~/.ehos \
-  --exclude '<installation>/tofu/providers' --exclude '<installation>/tunnel.*' <installation>
+(umask 077; tar czf ehos-<installation>-$(date +%F).tgz -C ~/.ehos \
+  --exclude '<installation>/tofu/providers' --exclude '<installation>/tunnel.*' \
+  --exclude '<installation>/kubeconfig' <installation>)
 ```
 
-The copy leaves out `tofu/providers`, the program of the cloud provider for your workstation, which
-`up` downloads again. Restore the copy with `tar xzf <file> -C ~/.ehos`.
+Put the file in the password manager, then remove it from the disk. The copy leaves out three
+things that the next command writes again:
+
+- `tofu/providers`, the program of the cloud provider for your workstation;
+- the files of the tunnel;
+- `kubeconfig`, the administrator credential of the cluster, which `ehosctl server tunnel` reads
+  from the server each time.
+
+Restore the copy with `tar xzf <file> -C ~/.ehos`. The copy does not hold the entry of the
+installation in the configuration of `ehosctl`: run `ehosctl install --version <the version that
+runs>` once, which adds it and changes nothing on the server.
+
+If an installation administrator leaves, remove their cloud role, disable them as a person in EHOS,
+and make a new SSH key: `ehosctl server up --ssh-key <the new key>` puts it on the server in place
+of the old one. `ehosctl` cannot change the state passphrase or the credentials of the cluster
+yet (#1115): what they could read stays valid.
 
 In 1Password, import the SSH key in the app: *New Item*, *SSH Key*, *Import a Key File*. The
 1Password CLI saves an SSH key from `op item create` that it cannot read back. The passphrase and
@@ -770,8 +794,8 @@ it was making, which the console then shows. If even that is lost, every resourc
 | `ssh: connect … Operation timed out` | The firewall does not admit your current address | `up` again, with every address as `--ssh-from <address>` (step 1) |
 | `The cluster does not answer through the tunnel` | The tunnel closed | `ehosctl server tunnel`, with `EHOS_STATE_PASSPHRASE` as in step 2 |
 | `Permission denied (publickey)` from `ehosctl server tunnel` | The tunnel tried `~/.ssh/ehos_oci`, and `up` put another key on the server | `ehosctl server tunnel --ssh-key <the key up was given>` |
-| `404 Not Found` from `mise use -g github:EmpoweredHouse/ehos-tools` | ehos-tools is private, and mise has no token to read its releases | `MISE_GITHUB_TOKEN="$(gh auth token)" mise use -g github:EmpoweredHouse/ehos-tools@<version>` |
-| `GitHub does not show EHOS's releases without a token` from `up` | EHOS's releases are private | `GITHUB_TOKEN="$(gh auth token)"` on the same command |
+| `404 Not Found` from `mise use -g github:EmpoweredHouse/ehos-tools` | ehos-tools is private, and mise has no token to read its releases | `MISE_GITHUB_TOKEN` set to a token that reads ehos-tools, on the same command. A fine-grained token with read-only *Contents* on ehos-tools and eh-os is enough; `gh auth token` works too, but it can also write to every repository you can |
+| `GitHub does not show EHOS's releases without a token` from a command that reads EHOS's releases (`server up`, `install`, `upgrade`, `versions`) | EHOS's releases are private | `GITHUB_TOKEN` set to the same read-only token, on the same command |
 | `… is not installed, or not at the version EHOS pins` | A tool `ehosctl` runs is missing | `ehosctl doctor` names it and the `mise install` that adds it |
 | A connection to the console fails, or its certificate is not EHOS's | EHOS's console is restarting, or stopped: nothing else answers for its address | Wait a minute; `kubectl -n ehos-system get pods` |
 | `production has no resource bound for a postgres database` | Step 5 not finished | Classify `shared` and bind it |
@@ -793,7 +817,7 @@ Each is an issue, and none of it is needed for a trial:
 - **Two installations on one account, proven**: the options are there (step 1), the run against a
   real account is not (#253).
 - **A server made on AWS or OVHcloud**, which no account has done yet, and a server removed on GCP
-  (#273), and the managed services of these providers (#254 to #258).
+  (#273), and the managed services of AWS, GCP and OVHcloud (#254 to #258).
 - **A cluster other than the k3s `ehosctl server` installs.** Its controllers must act under their own
   service accounts (`--use-service-account-credentials`), as k3s, kubeadm, EKS and GKE run them: the
   admission rule that keeps an application's pod labels lets only `replicaset-controller`,
