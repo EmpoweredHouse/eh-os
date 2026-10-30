@@ -6,7 +6,9 @@ Kubernetes' own system-cluster-critical, ehos-tools' installer runs the ingress 
 controllers the installation brings (cert-manager, trust-manager, CloudNativePG's operator), these
 with requests of their own, so no pod of EHOS's evicts one it depends on
 (EmpoweredHouse/ehos-tools#500, EmpoweredHouse/ehos-tools#576). An installation made with an
-ehosctl before 0.29.0 has them so from its next `ehosctl upgrade`.
+ehosctl before 0.29.0 runs those controllers so only once ehosctl 0.29.0 or later upgrades it to
+another EHOS, or installs the version it runs again (`ehosctl install --installation <name>
+--version <that version>`).
 */ -}}
 apiVersion: scheduling.k8s.io/v1
 kind: PriorityClass
