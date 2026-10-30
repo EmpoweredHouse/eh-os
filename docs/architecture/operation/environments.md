@@ -57,7 +57,8 @@ There is no third type: no permanent staging environment.
   and CloudNativePG's operator, run as `system-cluster-critical`, above EHOS's own class, with
   requests of their own, so no pod of EHOS's evicts one it depends on
   ([EmpoweredHouse/ehos-tools#500](https://github.com/EmpoweredHouse/ehos-tools/issues/500),
-  [EmpoweredHouse/ehos-tools#576](https://github.com/EmpoweredHouse/ehos-tools/issues/576)).
+  [EmpoweredHouse/ehos-tools#576](https://github.com/EmpoweredHouse/ehos-tools/issues/576)). An
+  installation made with an ehosctl before 0.29.0 has them so from its next `ehosctl upgrade`.
 
 What does not keep them apart: every environment reaches every address the installation serves
 publicly, through the ingress controller

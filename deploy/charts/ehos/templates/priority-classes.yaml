@@ -1,11 +1,12 @@
 {{- /*
 D-143 (#1039): what the scheduler places first when the node runs short. EHOS's own pods, its
 databases and OpenBao above every workload; a production workload at 0, beside every pod that names
-no class, so it never evicts the controllers the installation brings (cert-manager, trust-manager,
-CloudNativePG's operator); an ephemeral workload below them, evicting nothing to start. The ingress
-controller runs as Kubernetes' own system-cluster-critical, above all three (ehos-tools'
-installer), and so do those controllers, with requests of their own, so no pod of EHOS's evicts
-one it depends on (EmpoweredHouse/ehos-tools#500, EmpoweredHouse/ehos-tools#576).
+no class; an ephemeral workload below them, evicting nothing to start. Above all three, as
+Kubernetes' own system-cluster-critical, ehos-tools' installer runs the ingress controller and the
+controllers the installation brings (cert-manager, trust-manager, CloudNativePG's operator), these
+with requests of their own, so no pod of EHOS's evicts one it depends on
+(EmpoweredHouse/ehos-tools#500, EmpoweredHouse/ehos-tools#576). An installation made with an
+ehosctl before 0.29.0 has them so from its next `ehosctl upgrade`.
 */ -}}
 apiVersion: scheduling.k8s.io/v1
 kind: PriorityClass

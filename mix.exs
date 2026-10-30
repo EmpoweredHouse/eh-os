@@ -84,8 +84,9 @@ defmodule Ehos.MixProject do
   # `ehos-addresses` and serves an EHOS from 0.17.0 on (#846), whose `down` lifts GCP's deletion
   # protection (ehos-tools#430), which runs `kubectl` 1.37.1 and warns on a cluster older than
   # Kubernetes 1.37 (D-148, ehos-tools#528), and whose controllers beside EHOS run as
-  # `system-cluster-critical`, with requests of their own (ehos-tools#500, ehos-tools#576). `EHOS_PLATFORM_PATH=<an ehos-tools checkout>`
-  # takes it from there instead, for what runs on this machine: the tests and `mix ehos.cluster`.
+  # `system-cluster-critical`, with requests of their own (ehos-tools#500, ehos-tools#576).
+  # `EHOS_PLATFORM_PATH=<an ehos-tools checkout>` takes it from there instead, for what runs on this
+  # machine: the tests and `mix ehos.cluster`.
   # The image is built with the pin, so a change to the package that eh-os's code must follow is
   # released and pinned before the image builds with it, and CI tests the package as pinned;
   # mix.lock and the pin agree (test/ehos/dev/pins_test.exs).
