@@ -2,7 +2,7 @@
 <!-- desc: The contract the business agreed is compiled into an application, which EHOS deploys and runs; what happens is recorded in the contract's words and compared with it, and the difference goes back to whoever corrects the contract or the code. Authority decides every action along the loop, integration events carry it between applications, and the platform delivers and installs all of it. -->
 <!-- words: contract, application, deployment, conformance, grant, event, installation -->
 <!-- verbs: compiled into, deployed, recorded, corrected -->
-<!-- parts: contract = contract-declarations, application = how-a-command-runs, system = fact-delivery, operation = deployment-lifecycle, evidence = conformance, authority = roles-and-capabilities, platform = installation-and-upgrade -->
+<!-- parts: contract = contract-declarations, application = how-a-command-runs, system = event-delivery, operation = deployment-lifecycle, evidence = conformance, authority = roles-and-capabilities, platform = installation-and-upgrade -->
 <svg viewBox="0 0 1000 640" xmlns="http://www.w3.org/2000/svg">
   <defs>
     <marker id="areas-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon class="head" points="0 0, 8 3, 0 6"/></marker>

@@ -10,7 +10,7 @@ application checks calls without EHOS; signing in and renewing a credential stil
 from the credential the caller carries, and records each decision. EHOS makes it reachable, keeps
 what it logs, and never reads its database or decides its calls.
 
-![Inside an application: a request with a credential is checked against EHOS's keys, the engine decides who may and records the decision, the hand-written decision checks the contract's rules, and the facts are written to the application's log in one transaction; reactions run in the transaction or after it commits; numbered connectors for each step](img/command.svg)
+![Inside an application: a request with a credential is checked against EHOS's keys, the engine decides who may and records the decision, the hand-written decision checks the contract's rules, and the events are written to the application's log in one transaction; reactions run in the transaction or after it commits; numbered connectors for each step](img/command.svg)
 
 ## How it holds together
 
@@ -18,7 +18,7 @@ what it logs, and never reads its database or decides its calls.
   ([D-02](../ADR.md#d-02), [D-54](../adr/0054-resources-bindings-and-a-schema-with-two-roles.md)).
 - **It decides alone.** Every call is decided in the application, by the engine, from the credential:
   who may, then what the rules allow ([D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md)).
-- **What happened is written with the change.** The facts a command records and the change are one
+- **What happened is written with the change.** The events a command records and the change are one
   transaction, in the application's own log ([D-03](../ADR.md#d-03)).
 - **It is given what it needs.** What it needs to run is given when it starts, and the keys it
   checks credentials with are fetched again every five minutes and the last set kept, so a running application decides calls while EHOS

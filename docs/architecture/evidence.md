@@ -4,19 +4,19 @@ Whether the software still does what was agreed: what EHOS and each application 
 happened is compared with the contract, who is told, and what keeps running when a part of EHOS
 fails.
 
-An application records every fact in its own log, with the version of the contract that recorded
+An application records every event in its own log, with the version of the contract that recorded
 it. EHOS records every decision it takes, about people, roles, deployments and secrets, in its own
 audit record. The comparison of what was agreed with what happened runs inside the application, on
 its own log. Whom a finding is for is declared with each process; delivering it is not built.
 
-![The process owner agrees a contract; inside the application each fact is recorded in its log, and conformance compares the contract with it; the manifest made from the contract is all EHOS reads, and EHOS records its own decisions in its audit record](img/agreement.svg)
+![The process owner agrees a contract; inside the application each event is recorded in its log, and conformance compares the contract with it; the manifest made from the contract is all EHOS reads, and EHOS records its own decisions in its audit record](img/agreement.svg)
 
 ## How it holds together
 
 - **Two records, kept apart.** EHOS keeps its decisions; each application keeps what happened in
   it, and its own decisions on calls to it. Neither reads the other's ([D-39](../adr/0039-audit-record-of-platform-decisions.md), [D-34](../adr/0034-verifier-in-ehos-contract.md)).
 - **A record is written with what it records.** In EHOS an allowed change and its row are one
-  transaction ([D-39](../adr/0039-audit-record-of-platform-decisions.md)); in an application a fact and the change that produced it are one
+  transaction ([D-39](../adr/0039-audit-record-of-platform-decisions.md)); in an application an event and the change that produced it are one
   ([D-03](../ADR.md#d-03)), and the decision to let the call in is a row written before it ([D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md)).
 - **Refusals are records too.** EHOS records what it refuses as well as what it allows, and an
   application records each decision on a caller whose credential it verified, refusals included
@@ -42,7 +42,7 @@ its own log. Whom a finding is for is declared with each process; delivering it 
 - **Rows added in someone's name.** EHOS's running server may add any row, so whoever runs code in
   it can record an act under any person ([#571](https://github.com/EmpoweredHouse/eh-os/issues/571)).
 - **A person's data kept for good.** EHOS keeps every person's address and every act of theirs, and
-  has no way to erase them; an application can erase a person's personal fields from its facts
+  has no way to erase them; an application can erase a person's personal fields from its events
   ([#570](https://github.com/EmpoweredHouse/eh-os/issues/570)).
 - **An application's log rewritten.** Its triggers refuse the running code, but every start runs the
   application's migrations, from its own image, as the schema's owner, who can drop them; so can

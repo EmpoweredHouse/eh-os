@@ -10,7 +10,7 @@
 
 What every workload writes to its standard output is collected, kept in the installation for a
 while, and read through EHOS by people who may, one application in one environment at a time
-([D-93](../../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)). These are log lines, kept apart from an application's own log of facts, which this page
+([D-93](../../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)). These are log lines, kept apart from an application's own log of events, which this page
 does not cover.
 
 ## Collected

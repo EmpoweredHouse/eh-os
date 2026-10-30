@@ -46,7 +46,7 @@ defmodule Ehos.Applications.Manifest.V2 do
   # application may do, and so is part of the authority form, or `:runtime` when it asks the
   # environment for something to run with. `egress`, the hosts outside the installation the
   # workload reaches, is the first `:authority` one (D-135); a key the contract adds, such as
-  # D-41's subscription to another application's facts, is marked here before it is accepted. The
+  # D-41's subscription to another application's events, is marked here before it is accepted. The
   # two migrations that compute stored versions' authority digests, `20260929120000` and
   # `20261006000001` (D-76), write the authority keys out themselves: a key marked `:authority`
   # here is given to both. A test fails while a key of any `ehos.yaml` version's `needs` is not

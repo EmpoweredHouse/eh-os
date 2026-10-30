@@ -35,6 +35,10 @@ GitHub (`docs/releases.md`).
   (`confirmable`). While another person holds it, one's own claim is still refused as `self`
   ([D-152](docs/adr/0152-a-people-manager-confirms-their-own-github-account-only-when-nobody-else-may-and-it-is-recorded-as-a-self-confirmation.md),
   [#1092](https://github.com/EmpoweredHouse/eh-os/issues/1092)).
+- The **Landscape** page and the architecture pages say *event* where they said *fact*, because
+  *event* is the word of eh-os-contract's glossary. An application publishes an event that
+  another subscribes to
+  ([#1109](https://github.com/EmpoweredHouse/eh-os/issues/1109)).
 
 ## [0.23.0] - 2026-10-29
 

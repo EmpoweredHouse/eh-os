@@ -3,7 +3,7 @@ defmodule EhosWeb.LandscapeLive do
   An environment's landscape (D-123, #799): its applications as one system, a box for each domain
   whose document an active deployment carried, empty where it publishes and subscribes to nothing
   (#900), a dashed one for an application whose active deployment carried none, which leads to
-  its page (#1078), and between the boxes each name a fact is published under, drawn
+  its page (#1078), and between the boxes each name an event is published under, drawn
   by eh_os_contract_graph's canvas from `Ehos.Landscape.of_environment/2`; beside it, what the
   picture leaves out, with how many applications running there the reader may not see (D-137), and
   each application named leads to its page. A box's domain, and a contract
@@ -44,8 +44,8 @@ defmodule EhosWeb.LandscapeLive do
           Landscape
         <% end %>
         <:subtitle>
-          The applications here you may see, joined where one publishes a fact another subscribes
-          to, as their latest active deployments declare it.
+          The applications you may see in this environment, joined where one publishes an event that
+          another subscribes to, as their latest active deployments declare.
           <.docs_link path="architecture/system/landscape.md">
             The landscape of applications
           </.docs_link>

@@ -10,7 +10,7 @@ compiles, the contract becomes the shapes and tests the application's code must 
 pipeline runs, it becomes the application manifest, which tells EHOS what may be granted. EHOS never
 reads the contract itself.
 
-![The process owner agrees a contract; inside the application each fact is recorded in its log, and conformance compares the contract with it; the pipeline generates the application manifest, which is all EHOS reads, and EHOS records its own decisions in its audit record](img/agreement.svg)
+![The process owner agrees a contract; inside the application each event is recorded in its log, and conformance compares the contract with it; the pipeline generates the application manifest, which is all EHOS reads, and EHOS records its own decisions in its audit record](img/agreement.svg)
 
 ## How it holds together
 

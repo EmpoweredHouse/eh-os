@@ -20,13 +20,13 @@ business agreed in a form code can be held to. EHOS reads one thing from it: wha
   application's name in EHOS, and only that one publishes (eh-os-contract's `EhOsContract.Auth`
   refuses to start otherwise).
 - **What decides.** Units that hold state and the rules that guard it: each **command** a unit
-  accepts, who may issue it, the **facts** it records, and the reasons it refuses; the invariants
+  accepts, who may issue it, the **events** it records, and the reasons it refuses; the invariants
   that must always hold, each with an example of a refusal; the states a thing moves through.
-- **What reacts.** Policies, effects on outside systems, and longer-running reactions to facts.
+- **What reacts.** Policies, effects on outside systems, and longer-running reactions to events.
 - **What is read.** Read models and the **queries** over them, with who may ask.
-- **What is observed.** A **recording**: a fact a person observed rather than decided, and who may
+- **What is observed.** A **recording**: an event a person observed rather than decided, and who may
   enter it ([D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)).
-- **What crosses to another application.** Facts published under the domain's name, and
+- **What crosses to another application.** Integration events published under the domain's name, and
   subscriptions to another application's.
 - **Examples**: scenarios, each a history and the outcome it must give, which become tests.
 

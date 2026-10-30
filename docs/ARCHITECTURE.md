@@ -27,13 +27,13 @@ never inside their code.
    Everything else that describes the application, its capabilities, its interfaces and its
    **application manifest**, is generated from the contract, so nothing is declared twice.
 2. **What happens is recorded in the agreement's words.** An application built on the contract
-   writes each **fact** in its own log, in the same transaction as the change that produced it, in
+   writes each **event** in its own log, in the same transaction as the change that produced it, in
    the vocabulary the contract declared.
 3. **The two are compared, and the difference reaches someone who can act.** **Conformance**
    compares what the contract declared with what the log observed. **Drift** goes to the process
    owner, who corrects the contract or the code.
 
-Of this loop, what runs today is the contract, the facts recorded in its words, and the manifest
+Of this loop, what runs today is the contract, the events recorded in its words, and the manifest
 made from it. Nothing yet records the process owner's approval of a version, the comparison runs
 inside an application only when someone asks for it, and no finding is sent to anyone
 ([the agreement](architecture/agreement.md), [evidence](architecture/evidence.md)).
@@ -43,13 +43,13 @@ running, so a change reaches production only as the company allows, and every de
 
 ## The areas
 
-![The loop EHOS closes: the contract is compiled into an application, EHOS deploys it, what happens is recorded and compared with the contract, and the difference goes back to whoever corrects it; authority decides every action, facts carry it between applications, and the platform delivers and installs all of it](architecture/img/areas.svg)
+![The loop EHOS closes: the contract is compiled into an application, EHOS deploys it, what happens is recorded and compared with the contract, and the difference goes back to whoever corrects it; authority decides every action, events carry it between applications, and the platform delivers and installs all of it](architecture/img/areas.svg)
 
 | Area | What it holds |
 | --- | --- |
 | [The agreement](architecture/agreement.md) | Where a contract comes from, what it declares, and what is generated from it |
 | [The application](architecture/application.md) | One process running: what a workload owns, how a command runs, what it is given at start, how it is reached |
-| [The system of applications](architecture/system.md) | How applications cooperate: commands, facts and queries, and how a fact crosses a boundary |
+| [The system of applications](architecture/system.md) | How applications cooperate: commands, events and queries, and how an event crosses a boundary |
 | [Authority](architecture/authority.md) | Who may act, the roles they are bound, the credentials they carry, and where a refusal happens |
 | [Operation](architecture/operation.md) | `ehos.yaml`, environments, resources, secrets, deployment and promotion, the operator, logs |
 | [Evidence](architecture/evidence.md) | What is recorded, conformance, who gets told, and what happens when something breaks |
@@ -180,7 +180,7 @@ Any part that breaks one of these is wrong however well it works. Most are held 
 refuses what would break it; where one holds only in part, or no test yet tries to break it, the
 page on the properties says so.
 
-1. A state change and the fact it produces are written together, or neither is.
+1. A state change and the event it produces are written together, or neither is.
 2. Nothing is declared twice: capabilities, interfaces and permissions are derived from the
    contract.
 3. No application reads another's data directly. It asks, through a governed entry point.
