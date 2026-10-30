@@ -1,5 +1,5 @@
 <!-- title: From what was agreed to what is recorded -->
-<!-- desc: The process owner agrees what a contract says; nothing records that yet. Inside the application, the engine records each event in the application's own log with the contract's version, and conformance compares the contract with that log. The pipeline generates the application manifest from the contract, and EHOS's governance plane reads only that manifest and keeps its own audit record of the decisions it takes. -->
+<!-- desc: The process owner agrees what a contract says; nothing records that yet. Inside the application, the engine appends each event to the application's own log with the contract's version, and conformance compares the contract with that log. The pipeline generates the application manifest from the contract, and EHOS's governance plane reads only that manifest and keeps its own audit record of the decisions it takes. -->
 <!-- words: process owner, contract, event, conformance, application manifest, governance plane, audit record -->
 <!-- technical: ehos.manifest -->
 <!-- verbs: agrees, records, compares, reads, generates -->
