@@ -1,6 +1,6 @@
 <!-- title: The loop EHOS closes, and the areas along it -->
-<!-- desc: The contract the business agreed is compiled into an application, which EHOS deploys and runs; what happens is recorded in the contract's words and compared with it, and the difference goes back to whoever corrects the contract or the code. Authority decides every action along the loop, facts carry it between applications, and the platform delivers and installs all of it. -->
-<!-- words: contract, application, deployment, conformance, grant, fact, installation -->
+<!-- desc: The contract the business agreed is compiled into an application, which EHOS deploys and runs; what happens is recorded in the contract's words and compared with it, and the difference goes back to whoever corrects the contract or the code. Authority decides every action along the loop, integration events carry it between applications, and the platform delivers and installs all of it. -->
+<!-- words: contract, application, deployment, conformance, grant, event, installation -->
 <!-- verbs: compiled into, deployed, recorded, corrected -->
 <!-- parts: contract = contract-declarations, application = how-a-command-runs, system = fact-delivery, operation = deployment-lifecycle, evidence = conformance, authority = roles-and-capabilities, platform = installation-and-upgrade -->
 <svg viewBox="0 0 1000 640" xmlns="http://www.w3.org/2000/svg">
@@ -64,7 +64,7 @@
   <rect id="areas-system" class="n-back m-planned" x="800" y="220" width="140" height="60" rx="6"/>
   <rect class="tag" x="808" y="228" width="112" height="12" rx="2"/>
   <text class="tagt" x="864" y="237" text-anchor="middle">THE SYSTEM · PLANNED</text>
-  <text class="name" x="870" y="256" text-anchor="middle">Fact</text>
+  <text class="name" x="870" y="256" text-anchor="middle">Event</text>
   <text class="sub" x="870" y="271" text-anchor="middle">between applications</text>
 
   <!-- Operation -->
