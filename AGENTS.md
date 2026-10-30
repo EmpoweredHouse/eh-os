@@ -33,7 +33,11 @@ built to be read, reviewed and eventually opened by people who were not in the r
   record first — use the `ehos-dev:write-adr` skill. Never mark a record `accepted` without the user.
 - Before writing text a person reads — a page under `docs/`, the console's words, `ehosctl`'s
   messages, a refusal — load the `ehos-dev:voice` skill; before drawing a diagram, the
-  `ehos-dev:diagrams` skill, which lays it out with `diagram-design`.
+  `ehos-dev:diagrams` skill, which lays it out with `diagram-design`. Load `diagram-design` only
+  through that skill, and never run its commands.
+- How code and tests are written here is `CONTRIBUTING.md`, "Code" and "Tests". The `ehos-dev:elixir`
+  skill reads them first, and they win where it differs: mocks here use `Mox`, not `Hammox`. Code
+  written before one of its rules is not changed in passing.
 - Prefer a standard, community-proven library or tool to writing one; say why when you don't.
 - Mix is the only entry point: aliases and `mix ehos.*` tasks. No Makefile, no shell scripts.
 - Commit after every finished piece of work, verify each step, and update the plan's status section
