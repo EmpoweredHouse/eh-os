@@ -1,9 +1,9 @@
 <!-- title: How a command runs inside an application -->
-<!-- desc: A person, or a page they use, presents a credential EHOS issued. The application checks it with EHOS's keys, which it keeps, so EHOS decides nothing of the call. eh-os-contract's engine decides who may and records each answer, the decision checks the contract's rules, and the facts are written to the application's log in one transaction. -->
-<!-- words: person, contract, fact, governance plane -->
+<!-- desc: A person, or a page they use, presents a credential EHOS issued. The application checks it with EHOS's keys, which it keeps, so EHOS decides nothing of the call. eh-os-contract's engine decides who may and records each answer, the decision checks the contract's rules, and the events are written to the application's log in one transaction. -->
+<!-- words: person, contract, event, governance plane -->
 <!-- technical: eh_os_contract_auth, eh_os_contract, JWKS -->
 <!-- verbs: presents, asks, checks, records -->
-<!-- parts: person = principals, auth = how-a-command-runs, engine = how-a-command-runs, contract = contract-declarations, facts = what-is-recorded, governance = - -->
+<!-- parts: person = principals, auth = how-a-command-runs, engine = how-a-command-runs, contract = contract-declarations, events = what-is-recorded, governance = - -->
 <svg viewBox="0 0 1000 560" xmlns="http://www.w3.org/2000/svg">
   <defs>
     <marker id="command-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon class="head" points="0 0, 8 3, 0 6"/></marker>
@@ -84,8 +84,8 @@
 
   <!-- The application's log -->
   <rect class="knock" x="300" y="248" width="160" height="80" rx="6"/>
-  <rect id="command-facts" class="n-store" x="300" y="248" width="160" height="80" rx="6"/>
-  <text class="name" x="380" y="280" text-anchor="middle">Facts</text>
+  <rect id="command-events" class="n-store" x="300" y="248" width="160" height="80" rx="6"/>
+  <text class="name" x="380" y="280" text-anchor="middle">Events</text>
   <text class="sub" x="380" y="298" text-anchor="middle">the application's log</text>
   <text class="sub" x="380" y="312" text-anchor="middle">one transaction</text>
 
@@ -115,7 +115,7 @@
   <text class="keyt" x="560" y="428">The decision checks the contract's rules.</text>
   <circle class="badge" cx="546" cy="448" r="6"/>
   <text class="badget" x="546" y="451" text-anchor="middle">5</text>
-  <text class="keyt" x="560" y="452">The facts go to the application's log in one transaction.</text>
+  <text class="keyt" x="560" y="452">The events go to the application's log in one transaction.</text>
   <text class="keyt" x="560" y="476">Reactions run in it, or after it commits.</text>
   </g>
 
