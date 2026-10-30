@@ -83,9 +83,12 @@ defmodule Mix.Tasks.Ehos.Gen.Diagrams do
   # Every SVG file in the outputs' directory that no source writes, made by hand or not: the
   # directory holds only outputs, so a diagram cannot skip the checks by being drawn there. The
   # package's own orphans/2 counts only files it generated.
+  # Compared expanded, since the wildcard drops a "./" that the outputs' paths keep.
   defp orphans(wanted, out) do
+    written = MapSet.new(Map.keys(wanted), &Path.expand/1)
+
     for output <- out |> Path.join("*.svg") |> Path.wildcard() |> Enum.sort(),
-        not Map.has_key?(wanted, output),
+        not MapSet.member?(written, Path.expand(output)),
         do: output
   end
 

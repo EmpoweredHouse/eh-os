@@ -126,4 +126,14 @@ defmodule Mix.Tasks.Ehos.Gen.DiagramsTest do
       Diagrams.run(["--check" | args])
     end
   end
+
+  test "an output is its source's however the outputs' directory is written", %{
+    sources: sources,
+    out: out
+  } do
+    args = ["--sources", sources, "--out", Path.join(out, "."), "--skip-pages"]
+    Diagrams.run(args)
+    Diagrams.run(["--check" | args])
+    assert File.exists?(Path.join(out, "context.svg"))
+  end
 end
