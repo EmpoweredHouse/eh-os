@@ -304,7 +304,7 @@ concepts:
     title: Reaching a host outside the installation
     badge: built
     records: [D-135, D-125]
-    pulls: [899, 922, 928, 932, 950]
+    pulls: [896, 899, 904, 922, 928, 932, 950]
     gaps: [G-1, G-23]
   logs-and-telemetry:
     area: operation

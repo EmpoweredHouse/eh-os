@@ -42,11 +42,29 @@ workload the proxy's address and a rule to it alone
 proxy admits only the hosts both specs name, and an activation that would change the hosts is
 refused ([#902](https://github.com/EmpoweredHouse/eh-os/issues/902)). An application made
 from the template since `ehos_app` 0.20.0 has `EhOsContract.Auth.Egress`, which a Req client
-attaches to use the proxy. On a server of one node, a production workload reached its host through
-its proxy, which refused two others, and the proxy's connections left from the server's reserved
-address ([#883](https://github.com/EmpoweredHouse/eh-os/issues/883)), the address
-`docs/INSTALLING.md` says a service outside can admit. Where it falls short: a proxy's rule admits
-the nodes' own public addresses ([#920](https://github.com/EmpoweredHouse/eh-os/issues/920)).
+attaches to use the proxy. On a server of one node, a proxy's connections leave from the server's
+public address, which `docs/INSTALLING.md` names
+([shown on Oracle Cloud](https://github.com/EmpoweredHouse/eh-os/issues/883)).
+
+## Where what runs falls short
+
+- **A name is not the only way out.** The cluster's DNS answers every pod by asking outside
+  ([G-1](../../ADR.md#g-1)), and a new pod is unconfined for a moment
+  ([G-23](../../ADR.md#g-23)).
+- **A proxy's rule admits the nodes' own public addresses**
+  ([#920](https://github.com/EmpoweredHouse/eh-os/issues/920)).
+- **A check of the name does not separate the sites of one front end.** A request whose `Host`
+  names another site behind an admitted host's front end passes, and the proxy checks only the outer
+  name of a client hello encrypted inside another (ECH)
+  ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
+  A malformed client hello can name one host to the proxy and another to the server
+  ([#897](https://github.com/EmpoweredHouse/eh-os/issues/897)).
+- **More than the operator may write in `ehos-egress`.** Every service account in `kube-system`
+  may, so a pod one of them makes can fall under a proxy's rule
+  ([#921](https://github.com/EmpoweredHouse/eh-os/issues/921)).
+- **After a failed deployment, the hosts added and removed are measured against the version in
+  force**, not against what runs, so a deployment can change the hosts that run without the right
+  to change them ([#931](https://github.com/EmpoweredHouse/eh-os/issues/931)).
 
 ## Where the detail is
 
