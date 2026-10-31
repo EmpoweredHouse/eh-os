@@ -319,29 +319,34 @@ defmodule Ehos.Cluster.BindingTest do
     tls = "host=127.0.0.1 dbname=apps sslmode=require"
 
     # After a line with how many slots are taken, each line is the role it signs in as, once the
-    # filler's connections, two more than there are unreserved slots free, have taken every one of
-    # them (#1105); if they have not within half a minute, the script prints their errors instead,
-    # and fails. They hold for a minute: 20 such
-    # connections took 73 Mi of the instance's 512 Mi on 28 October 2026, so the 57 of the chart's
-    # defaults take about 210. The count is of client backends but the one counting, and the
-    # instance's /tmp is read-only, so the filler's errors are kept in /run.
+    # filler's connections have taken every unreserved slot (#1105); if they have not within half a
+    # minute, the script prints their errors instead, and fails. It starts two more than there are
+    # slots free, and each second starts as many as are still missing: PostgreSQL takes a slot
+    # before it refuses a role the reserved ones, so a refused connection can turn away one that
+    # fits. They hold for a minute: 20 such connections took 73 Mi of the instance's 512 Mi on 28
+    # October 2026, so the 57 of the chart's defaults take about 210. The count is of client
+    # backends but the one counting, and the instance's /tmp is read-only, so the filler's errors
+    # are kept in /run.
     script = """
     psql -d apps -tAc "CREATE ROLE #{filler} LOGIN PASSWORD '#{password}'" >/dev/null
     unreserved=$(psql -d apps -tAc "SELECT current_setting('max_connections')::int - current_setting('superuser_reserved_connections')::int - current_setting('reserved_connections')::int")
     used="SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend' AND pid <> pg_backend_pid()"
-    free=$((unreserved - $(psql -d apps -tAc "$used")))
+    count() { PGCONNECT_TIMEOUT=5 PGOPTIONS='-c statement_timeout=5000' psql -d apps -tAc "$used"; }
     errors=$(mktemp /run/filler.XXXXXX) || exit 1
-    i=0
-    while [ "$i" -lt "$((free + 2))" ]; do
-      PGPASSWORD='#{password}' psql "#{tls} user=#{filler}" -tAc 'SELECT pg_sleep(60)' >/dev/null 2>>"$errors" &
-      i=$((i + 1))
-    done
-    waited=0
-    while [ "$(psql -d apps -tAc "$used")" -lt "$unreserved" ] && [ "$waited" -lt 30 ]; do
+    start=$(date +%s)
+    missing=$((unreserved - $(count) + 2))
+    while :; do
+      i=0
+      while [ "$i" -lt "$missing" ]; do
+        PGPASSWORD='#{password}' psql "#{tls} user=#{filler}" -tAc 'SELECT pg_sleep(60)' >/dev/null 2>>"$errors" &
+        i=$((i + 1))
+      done
       sleep 1
-      waited=$((waited + 1))
+      taken=$(count)
+      waited=$(($(date +%s) - start))
+      [ "$taken" -lt "$unreserved" ] && [ "$waited" -lt 30 ] || break
+      missing=$((unreserved - taken))
     done
-    taken=$(psql -d apps -tAc "$used")
     echo "taken: $taken of $unreserved after $waited s"
     if [ "$taken" -ge "$unreserved" ]; then
       echo "filler: $(PGCONNECT_TIMEOUT=5 PGPASSWORD='#{password}' psql "#{tls} user=#{filler}" -tAc 'SELECT 1' 2>&1)"
