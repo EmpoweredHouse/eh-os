@@ -16,6 +16,9 @@ defmodule Ehos.Operator.PullCredentialTest do
 
   @document ~s({"auths":{"ghcr.io":{"auth":"dXNlcjp0b2tlbg=="}}})
 
+  # #1104: Mox may still be global for the test before this one, so the mode is made this
+  # test's before it stubs, as Ehos.DataCase does.
+  setup :set_mox_private
   setup :verify_on_exit!
 
   setup %{tmp_dir: dir} do

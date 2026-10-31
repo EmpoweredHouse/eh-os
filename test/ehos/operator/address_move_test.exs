@@ -17,6 +17,9 @@ defmodule Ehos.Operator.AddressMoveTest do
 
   @namespace_uid "6c1f0e3a-0000-4000-8000-000000000000"
 
+  # #1104: Mox may still be global for the test before this one, so the mode is made this
+  # test's before it stubs, as Ehos.DataCase does.
+  setup :set_mox_private
   setup :verify_on_exit!
 
   setup do

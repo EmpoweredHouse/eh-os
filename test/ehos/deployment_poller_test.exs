@@ -12,8 +12,8 @@ defmodule Ehos.DeploymentPollerTest do
   alias Ehos.Deployments.{ClusterMock, Poller}
 
   @moduletag evidence: "D-65"
+  @moduletag :mox_global
 
-  setup :set_mox_global
   setup :verify_on_exit!
 
   test "lists the deployments' objects every interval, and goes on when the list fails" do

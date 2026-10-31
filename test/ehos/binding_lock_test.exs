@@ -35,12 +35,12 @@ defmodule Ehos.BindingLockTest do
   alias Ehos.Secrets
 
   @moduletag evidence: "D-47"
+  @moduletag :mox_global
 
   @v2 "test/support/fixtures/manifests/ledger.v2.json"
   @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
 
   setup {Ehos.Unboxed, :global_bindings_lock}
-  setup :set_mox_global
   setup :verify_on_exit!
   setup {Req.Test, :set_req_test_to_shared}
 

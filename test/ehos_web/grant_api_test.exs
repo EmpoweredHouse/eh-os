@@ -23,11 +23,10 @@ defmodule EhosWeb.GrantAPITest do
   alias Ehos.Workloads
 
   @moduletag evidence: "D-112"
+  @moduletag :mox_global
 
   @exchange "urn:ietf:params:oauth:grant-type:token-exchange"
   @access_token "urn:ietf:params:oauth:token-type:access_token"
-
-  setup :set_mox_global
 
   setup do
     administrator = person_fixture()

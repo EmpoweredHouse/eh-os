@@ -12,6 +12,9 @@ defmodule Ehos.Operator.EnvironmentControllerUnconfiguredTest do
   @moduletag evidence: "D-55"
   @moduletag :capture_log
 
+  # #1104: Mox may still be global for the test before this one, so the mode is made this
+  # test's before it stubs, as Ehos.DataCase does.
+  setup :set_mox_private
   setup :verify_on_exit!
 
   setup do
