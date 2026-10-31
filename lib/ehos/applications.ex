@@ -487,28 +487,7 @@ defmodule Ehos.Applications do
     held = Authority.scopes(scope && scope.person, @register)
 
     if Enum.any?(held, &within_application?(&1, application_id)) do
-      in_force =
-        Repo.all(
-          from f in VersionInForce,
-            where: f.application_id == ^application_id,
-            preload: :manifest_version
-        )
-        |> Map.new(&{&1.environment_id, &1})
-
-      deployed = Ehos.Deployments.in_force_by_environment(application_id)
-
-      # Someone bound in some environments sees only those; an ephemeral environment of another
-      # application is never this one's, whatever the binding reaches (D-98, #647).
-      environments =
-        for environment <- Ehos.Environments.list_environments(),
-            Ehos.Environments.of_application?(environment, application_id),
-            Enum.any?(
-              held,
-              &Authority.contains?(&1, {:application, application_id, environment.id})
-            ) do
-          {environment, in_force[environment.id], deployed[environment.id]}
-        end
-
+      environments = overview_environments(held, application_id)
       put = put_in_force_events(application_id, Enum.map(environments, &elem(&1, 0).id))
       versions = list_versions(application)
       submitted = submitted_alone(application_id)
@@ -516,7 +495,7 @@ defmodule Ehos.Applications do
 
       labels =
         Ehos.Accounts.principal_labels(
-          for({_e, f, _d} <- environments, f, do: f.activated_by_id) ++
+          for({_e, %{activated_by_id: id}, _d} <- environments, do: id) ++
             for({_id, {_how, event, _d}} <- put, do: event.actor_id) ++
             for({_id, %{deployed_by_id: id}} <- first, do: id) ++
             Map.values(submitted) ++ Enum.map(versions, & &1.submitted_by_id)
@@ -540,6 +519,27 @@ defmodule Ehos.Applications do
        }}
     else
       {:error, :forbidden}
+    end
+  end
+
+  # The environments listed, each with the version in force there and the deployment in force, or
+  # nil. Someone bound in some environments sees only those; an ephemeral environment of another
+  # application is never this one's, whatever the binding reaches (D-98, #647).
+  defp overview_environments(held, application_id) do
+    in_force =
+      Repo.all(
+        from f in VersionInForce,
+          where: f.application_id == ^application_id,
+          preload: :manifest_version
+      )
+      |> Map.new(&{&1.environment_id, &1})
+
+    deployed = Ehos.Deployments.in_force_by_environment(application_id)
+
+    for environment <- Ehos.Environments.list_environments(),
+        Ehos.Environments.of_application?(environment, application_id),
+        Enum.any?(held, &Authority.contains?(&1, {:application, application_id, environment.id})) do
+      {environment, in_force[environment.id], deployed[environment.id]}
     end
   end
 

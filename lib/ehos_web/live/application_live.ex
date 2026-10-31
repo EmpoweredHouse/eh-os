@@ -4,6 +4,12 @@ defmodule EhosWeb.ApplicationLive do
   activation of another version in an environment (D-32); a tab for each environment, with what is
   deployed there (D-52, D-53); and a tab for its template defaults (D-98, D-99).
 
+  The Roles tab says, for each environment, which version is in force, how it came there, by a
+  deployment or activated by hand, and whether the deployment in force carries it; and, for each
+  version, whether it is the latest, where it is in force and deployed, how it arrived, and what
+  changed from the version before it (#1129). Activation is the folded "Put another version in
+  force", for undoing a change to the roles without a new deployment.
+
   Activating shows first what it changes against the version in force there now. A role that
   grows gives everyone bound to it more than they had, and the page says so before anything is
   changed. A version whose authority digest is the one in force, such as one that changes only a
