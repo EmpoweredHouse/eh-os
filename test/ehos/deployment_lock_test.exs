@@ -27,12 +27,12 @@ defmodule Ehos.DeploymentLockTest do
   alias Ehos.Landscape.{Document, GraphDocument}
 
   @moduletag evidence: "D-52"
-  @moduletag :mox_global
 
   @v2 "test/support/fixtures/manifests/ledger.v2.json"
   @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
 
   setup {Ehos.Unboxed, :global_bindings_lock}
+  setup :set_mox_global
   setup :verify_on_exit!
 
   setup do

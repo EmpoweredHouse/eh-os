@@ -32,9 +32,9 @@ defmodule EhosWeb.SignIn.BindingRaceTest do
   alias Ehos.SignIn.{Client, ClientsMock, RefreshToken}
 
   @moduletag evidence: "D-66"
-  @moduletag :mox_global
 
   setup {Ehos.Unboxed, :global_bindings_lock}
+  setup :set_mox_global
   setup :verify_on_exit!
 
   setup do

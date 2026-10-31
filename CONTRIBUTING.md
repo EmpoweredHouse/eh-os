@@ -218,11 +218,9 @@ written.
   `rename_manifest_v2/2`.
 - Mocks exist only at boundaries we own a behaviour for, using `Mox`. We do not mock what we do not
   own; we wrap it in a behaviour first.
-- Mox's mode is set before anything is stubbed, since the test before may still hold it (#1104): a
-  module whose mocks other processes use without an allowance says `@moduletag :mox_global`, not
-  `setup :set_mox_global`, and `Ehos.DataCase` and `EhosWeb.ConnCase` set global mode for it, or
-  private for any other; a module that is not async, uses neither and stubs starts with
-  `setup :set_mox_private`.
+- A module that sets Mox global or `Req.Test` shared uses `Ehos.DataCase` or `EhosWeb.ConnCase`,
+  which give both back to private as each test ends: otherwise the next test, of any module, can
+  find them still held by this one's exiting process, and its stubs refused (#1104).
 - LiveView screens are tested with `Phoenix.LiveViewTest`.
 - Invariants are tested with properties (`StreamData`) where examples would miss cases.
 - Coverage is measured on every run and must not fall. It is a floor, not a goal: a line executed

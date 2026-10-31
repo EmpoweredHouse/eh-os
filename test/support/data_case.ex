@@ -38,10 +38,6 @@ defmodule Ehos.DataCase do
 
   @doc """
   Sets up the sandbox based on the test tags.
-
-  A module whose mocks other processes use without an allowance tags itself
-  `@moduletag :mox_global`, instead of `setup :set_mox_global`, so that Mox is in global mode
-  for its test before anything is stubbed.
   """
   def setup_sandbox(tags) do
     pid = Sandbox.start_owner!(Ehos.Repo, shared: not tags[:async])
@@ -49,15 +45,18 @@ defmodule Ehos.DataCase do
     # Run before the owner stops: a promotion's mail reads the database off the test's process.
     on_exit(fn -> promotion_mail_sent(50) end)
     Ehos.ApplicationGroups.watch(tags)
-    mox_mode(tags)
+    on_exit(&mocks_private/0)
     deployments_cluster_stub()
   end
 
-  # #1104: ExUnit starts a test once the one before it has finished, not once its process has
-  # exited, so Mox can still be global for that process, which only its exit undoes. Setting the
-  # mode, either one, makes it this test's before the stubs below.
-  defp mox_mode(%{mox_global: true} = tags), do: Mox.set_mox_global(tags)
-  defp mox_mode(_tags), do: Mox.set_mox_private()
+  # #1104: a module that sets Mox global, or Req.Test shared, holds that mode for its test's
+  # process until the process's exit reaches their ownership server. ExUnit starts the next test
+  # once this one's on_exit callbacks have run, not once its process has exited, so the next test's
+  # stubs, these below included, could be refused. Each test gives the modes back as it ends.
+  defp mocks_private do
+    Mox.set_mox_private()
+    Req.Test.set_req_test_to_private()
+  end
 
   # D-151: a request's mail works out whom to tell in a task of its own, through this test's
   # sandbox. Waited for, briefly, so it does not outlive the sandbox and crash; tasks of tests that
