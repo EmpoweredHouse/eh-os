@@ -668,7 +668,9 @@ defmodule EhosWeb.ApplicationLive do
         Hosts removed: <.host_list hosts={@changes.egress_removed} />
       </li>
       <li :if={Enum.all?(@changes, fn {_key, changed} -> changed == [] end)} class="unchanged">
-        The roles, their capabilities and the hosts outside the installation do not change.
+        No role, capability, grant rule or host outside the installation is added or removed, and
+        no role gains or loses a capability. A label, a kind or the principals of a capability
+        can still change: the review of an activation shows them.
       </li>
     </ul>
     """
