@@ -92,6 +92,7 @@ API's answers for the same reasons take them over. What follows has only a code 
 | `too_many_calls` | Unavailable | Too many calls. Try again in `<seconds>` seconds. |
 | `too_large` | Invalid | The document is larger than `<n>` bytes. |
 | text EHOS cannot store | Invalid | The request holds a NUL character, or bytes that are not UTF-8, which EHOS cannot store. |
+| `deployment_required` | Gone | A person cannot put a version of the roles in force. Deploy the version with ehosctl deploy. In production, ask for a promotion of a candidate. |
 
 ## Where the codes come from
 

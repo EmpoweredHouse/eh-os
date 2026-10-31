@@ -5,7 +5,8 @@ a deployment puts it in force there, in production a promotion's deployment
 ([D-52](adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md),
 [D-154](adr/0154-the-authority-in-force-in-an-environment-changes-only-with-a-deployment-and-nobody-puts-a-registered-version-in-force-by-hand.md)). These calls list the versions, as the console's application page does, and
 compare one with the version in force in an environment, with the same checks and the same audit
-record. Nobody puts a version in force with them. Submitting a manifest is
+record. Nobody puts a version in force with them. A version that a person put in force by hand
+before an upgrade stays in force until the next deployment there. Submitting a manifest is
 `POST /api/v1/applications/manifests` ([manifest.md](manifest.md)).
 `ehosctl apps register | show | review` is built on them. Set by Stage 7's step 9
 ([#340](https://github.com/EmpoweredHouse/eh-os/issues/340)).
@@ -23,9 +24,9 @@ An application and an environment are named by their names, and a version by its
 
 ## Who may do what
 
-Each call needs `ehos.application.register`. Listing needs it for the application or in any of its
-environments, and lists only the environments where it is held. Reviewing needs it for the
-application in that environment.
+Listing and reviewing need `ehos.application.register`; the activation route answers every caller
+the same, below. Listing needs it for the application or in any of its environments, and lists only
+the environments where it is held. Reviewing needs it for the application in that environment.
 
 A refused listing is recorded as `manifest.read`, an allowed one is not. A refused review is
 recorded as `manifest.review`, an allowed one changes nothing and is not. The record says it came

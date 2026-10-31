@@ -48,7 +48,9 @@ curl --fail-with-body -H "Authorization: Bearer $EHOS_CREDENTIAL" \
 Every submission that reaches a decision is in the audit record, refused or not.
 
 A version is kept forever, and is in force in no environment until a deployment of it puts it in
-force there, in production a promotion's. Nobody puts a version in force by hand. A review shows
+force there, in production a promotion's. Nobody puts a version in force by hand. A version that a
+person put in force by hand before an upgrade stays in force until the next deployment there, and
+the application page's Roles tab marks it. A review shows
 what a version changes against the version in force: capabilities and roles added and removed,
 and roles whose capabilities grew. A role that grew gives everyone bound to it more than they had.
 A version whose authority digest, below, is the one in force changes no one's authority, such as
