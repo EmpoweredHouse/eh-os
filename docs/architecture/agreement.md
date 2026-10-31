@@ -41,7 +41,8 @@ reads the contract itself.
 - **A change of what is granted, in production, without an approval.** Putting a version in force
   without a deployment needs `ehos.application.register` alone, and no process owner approves it
   ([D-105](../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)
-  leaves it so).
+  leaves it so). [D-154](../adr/0154-the-authority-in-force-in-an-environment-changes-only-with-a-deployment-and-nobody-puts-a-registered-version-in-force-by-hand.md)
+  removes it, and is not built yet.
 - **A change of rules that grants nothing new** reaches production with an approval of the
   deployment that does not show it ([a contract's versions](agreement/contract-version.md)).
 

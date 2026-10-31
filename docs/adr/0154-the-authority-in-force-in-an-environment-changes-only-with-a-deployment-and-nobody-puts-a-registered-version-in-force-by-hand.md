@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-31
-decision-makers: []
+decision-makers: [Emil]
 ---
 
 # D-154 · The authority in force in an environment changes only with a deployment, and nobody puts a registered version in force by hand
@@ -166,10 +166,11 @@ changes who may do what.
 
 ## More information
 
-No issue yet. The user asked for this record on 31 October 2026, after a review of the Roles tab
-([#1130](https://github.com/EmpoweredHouse/eh-os/issues/1130) came out of the same review). The
-issue that implements it is opened once it is accepted. An audit of the repository on that day found
-what it changes:
+Decided in [#1131](https://github.com/EmpoweredHouse/eh-os/pull/1131): the user asked for this
+record on 31 October 2026, after a review of the Roles tab
+([#1129](https://github.com/EmpoweredHouse/eh-os/issues/1129)), and accepted it the same day without
+building it then. [#1133](https://github.com/EmpoweredHouse/eh-os/issues/1133) builds it. An audit of
+the repository on that day found what it changes:
 
 - **Code.** The activate and review routes and `EhosWeb.VersionController`'s actions for them;
   `Ehos.Applications.activate/4`, `activate_named/5` and what only they call, among them

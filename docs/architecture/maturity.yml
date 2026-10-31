@@ -89,7 +89,7 @@ concepts:
     title: The application manifest
     badge: built
     interim: true
-    records: [D-32, D-38, D-48, D-52, D-75, D-76, D-105, D-112]
+    records: [D-32, D-38, D-48, D-52, D-75, D-76, D-105, D-112, D-154]
     stages: [4, 5, 6, 11]
     gaps: [G-17]
   contract-version:
