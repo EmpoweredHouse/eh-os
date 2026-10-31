@@ -11,7 +11,6 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
   alias Attesto.AuthorizationCode
   alias Attesto.Secret
   alias Ehos.Accounts.{Person, Scope}
-  alias Ehos.Applications
   alias Ehos.Applications.Application
   alias Ehos.Audit.Event
   alias Ehos.Credentials

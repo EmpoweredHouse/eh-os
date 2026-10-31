@@ -9,7 +9,6 @@ defmodule EhosWeb.SignIn.InstallationLimitsTest do
   import Mox
 
   alias Ehos.Accounts.Scope
-  alias Ehos.Applications
   alias Ehos.Applications.Application
   alias Ehos.Repo
   alias Ehos.SignIn.{Client, ClientsMock}

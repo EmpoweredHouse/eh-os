@@ -6,7 +6,6 @@ defmodule EhosWeb.CredentialsLiveTest do
   import Ehos.AuthorityFixtures
 
   alias Ehos.Accounts.Scope
-  alias Ehos.Applications
   alias Ehos.Audit.Event
   alias Ehos.Credentials
   alias Ehos.Repo

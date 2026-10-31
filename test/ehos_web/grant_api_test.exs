@@ -13,7 +13,6 @@ defmodule EhosWeb.GrantAPITest do
 
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, Scope}
-  alias Ehos.Applications
   alias Ehos.Applications.Application
   alias Ehos.Audit.Event
   alias Ehos.Authority.RoleBinding

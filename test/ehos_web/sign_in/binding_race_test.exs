@@ -25,7 +25,6 @@ defmodule EhosWeb.SignIn.BindingRaceTest do
   import Mox
 
   alias Ehos.Accounts.Scope
-  alias Ehos.Applications
   alias Ehos.Audit.Event
   alias Ehos.Repo
   alias Ehos.RoleBindings

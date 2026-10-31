@@ -12,7 +12,6 @@ defmodule EhosWeb.SignIn.TokenTest do
   alias Attesto.Secret
   alias Ehos.Accounts
   alias Ehos.Accounts.Scope
-  alias Ehos.Applications
   alias Ehos.Applications.Application
   alias Ehos.Audit.Event
   alias Ehos.Authority.RoleBinding

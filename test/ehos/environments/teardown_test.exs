@@ -14,7 +14,6 @@ defmodule Ehos.Environments.TeardownTest do
   import Mox
 
   alias Ehos.Accounts.Scope
-  alias Ehos.Applications
   alias Ehos.Applications.EhosYaml
   alias Ehos.Applications.VersionInForce
   alias Ehos.Audit.Event

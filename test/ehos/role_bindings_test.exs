@@ -7,7 +7,6 @@ defmodule Ehos.RoleBindingsTest do
   alias Ehos.Accounts
   alias Ehos.Accounts.Scope
   alias Ehos.Agents
-  alias Ehos.Applications
   alias Ehos.Applications.ManifestVersion
   alias Ehos.Audit.Event
   alias Ehos.Authority

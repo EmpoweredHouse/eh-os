@@ -7,7 +7,6 @@ defmodule EhosWeb.BindingsLiveTest do
   import Ehos.AuthorityFixtures
 
   alias Ehos.Accounts.Scope
-  alias Ehos.Applications
   alias Ehos.Audit.Event
   alias Ehos.Authority.RoleBinding
   alias Ehos.Repo

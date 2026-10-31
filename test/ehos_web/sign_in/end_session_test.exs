@@ -10,7 +10,6 @@ defmodule EhosWeb.SignIn.EndSessionTest do
 
   alias Attesto.Secret
   alias Ehos.Accounts.Scope
-  alias Ehos.Applications
   alias Ehos.Applications.Application
   alias Ehos.Credentials
   alias Ehos.Repo
