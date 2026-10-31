@@ -15,8 +15,8 @@ record. Nobody puts a version in force with them. Submitting a manifest is
 Every call carries a credential for the audience `ehos` ([terminal-api.md](terminal-api.md)), and
 a body, where there is one, as `application/json`. At most 600 calls a minute reach these routes
 from one principal, counted with the environments' and the role bindings'. A refusal is
-`{"error": "<code>", "message": "<sentence>"}`, with the code of [refusals.md](refusals.md) and the
-page's own sentence.
+`{"error": "<code>", "message": "<sentence>"}`, with the code of [refusals.md](refusals.md) and its
+sentence.
 
 An application and an environment are named by their names, and a version by its digest,
 `sha256:` and 64 hexadecimal digits, which the submission and the listing give.
