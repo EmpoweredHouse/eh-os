@@ -69,9 +69,10 @@ authority in force is always the one built with the code that runs, and producti
 changes who may do what.
 
 - **What goes.** A person can no longer put a registered version in force. The console's activation
-  on the Roles tab, `POST /api/v1/applications/:name/versions/:digest/activate` and
-  `ehosctl apps activate` are removed. The audit action `manifest.activate` stays readable for the
-  records already written.
+  on the Roles tab and `ehosctl apps activate` are removed. For one release,
+  `POST /api/v1/applications/:name/versions/:digest/activate` stays as a route that refuses every
+  request, changes nothing, and names the promotion as the path; the release after removes it. The
+  audit action `manifest.activate` stays readable for the records already written.
 - **What stays.**
   - Registering a version (`POST /api/v1/applications/manifests`, `ehosctl apps register`). It
     creates an application and keeps a version, and puts nothing in force.
@@ -94,8 +95,10 @@ changes who may do what.
 
 ### Consequences
 
-- Good, because the code that runs and the authority it runs with were built together and are
-  always the pair a deployment recorded.
+- Good, because, once each environment has been deployed again after the change, the code that
+  runs and the authority it runs with were built together and are always the pair a deployment
+  recorded. Until then, an environment that keeps a version activated by hand is marked on the
+  Roles tab.
 - Good, because every change of authority in production passes the promotion's review, its approval
   and its four eyes where an installation turns them on
   ([D-128](0128-four-eyes-on-promotions-is-off-unless-an-installation-turns-it-on-and-an-installation-that-had-it-keeps-it.md)).
