@@ -36,7 +36,7 @@ asks for the capabilities its own contracts name; credentials carry those of the
 (`Ehos.Credentials`). A version older than the image refuses people what the code expects them to do;
 a newer one grants capabilities for commands the image does not have. Nothing in EHOS checks the pair.
 It is also the one way to change authority in production that a promotion does not see: D-119
-records that whoever holds `ehos.registrar` there "may put a registered version's authority in force
+records that a process owner who holds `ehos.registrar` there "may then put a registered version's authority in force
 in production alone, by activating it, with no promotion and no four eyes". Reviewing the Roles tab
 on a live installation (31 October 2026), the user asked what the tab is for, and found that its only
 action is one the promotion already does better.
