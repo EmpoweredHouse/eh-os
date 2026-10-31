@@ -20,20 +20,23 @@ holds the whole of what the plan is for and closes with its last step.
 | 3 · A deployment decides and records its hosts | ☑ | [#898](https://github.com/EmpoweredHouse/eh-os/issues/898); [#904](https://github.com/EmpoweredHouse/eh-os/pull/904) |
 | 4 · The operator gives an application its proxy | ☑ | [#918](https://github.com/EmpoweredHouse/eh-os/issues/918); 4a in [#922](https://github.com/EmpoweredHouse/eh-os/pull/922), 4b in [#928](https://github.com/EmpoweredHouse/eh-os/pull/928), 4c in [#932](https://github.com/EmpoweredHouse/eh-os/pull/932) |
 | 5 · The template's client uses the proxy | ☑ | [EmpoweredHouse/eh-os-contract#415](https://github.com/EmpoweredHouse/eh-os-contract/issues/415), plugin in [EmpoweredHouse/eh-os-contract#417](https://github.com/EmpoweredHouse/eh-os-contract/pull/417), released in v0.9.1; [EmpoweredHouse/ehos-tools#427](https://github.com/EmpoweredHouse/ehos-tools/issues/427), pin and guide in [EmpoweredHouse/ehos-tools#433](https://github.com/EmpoweredHouse/ehos-tools/pull/433), `ehos_app` 0.20.0 in [EmpoweredHouse/ehos-tools#436](https://github.com/EmpoweredHouse/ehos-tools/pull/436), `ehosctl` 0.26.0 in [EmpoweredHouse/ehos-tools#439](https://github.com/EmpoweredHouse/ehos-tools/pull/439) and [EmpoweredHouse/ehos-tools#442](https://github.com/EmpoweredHouse/ehos-tools/pull/442), released |
-| 6 · On a server: the address it leaves from, and the first application | ◐ | [#883](https://github.com/EmpoweredHouse/eh-os/issues/883); the address in `docs/INSTALLING.md` in [#950](https://github.com/EmpoweredHouse/eh-os/pull/950); released in [EHOS 0.19.0](https://github.com/EmpoweredHouse/eh-os/releases/tag/v0.19.0) |
+| 6 · On a server: the address it leaves from, and the first application | ☑ | [#883](https://github.com/EmpoweredHouse/eh-os/issues/883); the address in `docs/INSTALLING.md` in [#950](https://github.com/EmpoweredHouse/eh-os/pull/950); released in [EHOS 0.19.0](https://github.com/EmpoweredHouse/eh-os/releases/tag/v0.19.0); shown on a server with EHOS 0.23.0, and the concept Built, in [#1125](https://github.com/EmpoweredHouse/eh-os/pull/1125) |
 
-**Current:** steps 1 to 5 are done: each application that names hosts outside the installation gets
-a proxy of its own in `ehos-egress`, which reaches those hosts alone. `ehos.yaml/v5` names the hosts
-as authority, a deployment shows, records and carries them, and only a deployment changes them (#902).
-A project `ehosctl` 0.26.0 creates, from `ehos_app` 0.20.0, calls them through
-`EhOsContract.Auth.Egress` in `eh_os_contract_auth` 0.6.0, which takes the proxy from
-`EHOS_EGRESS_PROXY`.
+**Current:** the plan is done (31 October 2026). An application that names hosts outside the
+installation in `ehos.yaml/v5` gets a proxy of its own in `ehos-egress`, which reaches those hosts
+alone; only a deployment changes them, as authority. Released in EHOS 0.19.0, eh-os-contract 0.9.1
+(`eh_os_contract_auth` 0.6.0), `ehos_app` 0.20.0 and `ehosctl` 0.26.0. Step 6 showed it on a server
+of one node on Oracle Cloud with EHOS 0.23.0
+([#883](https://github.com/EmpoweredHouse/eh-os/issues/883)): a lookup in production reached a
+public register through the application's proxy, the proxy refused two other hosts, and a request
+from the proxy's pod left from the server's reserved address. The concept is Built, with where it
+falls short on its page (#1125).
 
-**Next:** step 6. EHOS 0.19.0 is released with steps 1 to 5 and the guide's text (#950); #923
-turned out to be a Kubernetes 1.36 bug that an upgrade creating the policy once does not trigger.
-The installation is upgraded to 0.19.0; then the application of #883 names its register's hosts in
-`ehos.yaml/v5`, is deployed and promoted with `ehos.application.register`, and a lookup is shown
-from production, with the address it leaves from.
+**Next:** none in this plan. Open under the
+[milestone](https://github.com/EmpoweredHouse/eh-os/milestone/18), the reviews' follow-ups: #891,
+the cluster port check; #897, #915, #916, #920, #921 and #926 on the proxies and the operator's
+rules; #903, #906, #907, #908 and #931 in the governance plane; #956, #998, #1067 and #1126 in the
+tests and documentation.
 
 ## Context
 
