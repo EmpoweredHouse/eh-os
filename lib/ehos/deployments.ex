@@ -1001,6 +1001,45 @@ defmodule Ehos.Deployments do
     end
   end
 
+  @doc """
+  The deployment in force of an application in each environment where one is, by the
+  environment's id, each with its promotion (D-105), or nil.
+  """
+  @spec in_force_by_environment(Ecto.UUID.t()) :: %{Ecto.UUID.t() => Deployment.t()}
+  def in_force_by_environment(application_id) do
+    Repo.all(
+      from d in Deployment,
+        where: d.application_id == ^application_id and d.state in @in_force,
+        distinct: d.environment_id,
+        order_by: [desc: d.inserted_at, desc: d.id],
+        preload: :promotion
+    )
+    |> Map.new(&{&1.environment_id, &1})
+  end
+
+  @doc """
+  The first deployment of each of an application's versions that a deployment carried, by the
+  version's id, with its environment.
+  """
+  @spec first_by_version(Ecto.UUID.t()) :: %{Ecto.UUID.t() => Deployment.t()}
+  def first_by_version(application_id) do
+    Repo.all(
+      from d in Deployment,
+        where: d.application_id == ^application_id,
+        distinct: d.manifest_version_id,
+        order_by: [asc: d.inserted_at, asc: d.id],
+        preload: :environment
+    )
+    |> Map.new(&{&1.manifest_version_id, &1})
+  end
+
+  @doc "Gets deployments by id, each with its promotion (D-105)."
+  @spec get_deployments([Ecto.UUID.t()]) :: %{Ecto.UUID.t() => Deployment.t()}
+  def get_deployments(ids) do
+    Repo.all(from d in Deployment, where: d.id in ^ids, preload: :promotion)
+    |> Map.new(&{&1.id, &1})
+  end
+
   defp spec_hosts(spec) do
     for host <- Enum.sort_by(spec["egress"] || [], &{&1["host"], &1["port"]}),
         do: "#{host["host"]}:#{host["port"]}"

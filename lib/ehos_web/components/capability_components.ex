@@ -44,9 +44,19 @@ defmodule EhosWeb.CapabilityComponents do
         >
           {@described.kind}
         </CoreComponents.badge>
-        <span class="font-mono text-[11px] break-all text-fg-tertiary">{@name}</span>
+        <span class={[
+          "font-mono text-[11px] [overflow-wrap:anywhere] text-fg-tertiary",
+          @row && "col-span-2 -mt-1 @md:col-span-1 @md:mt-0"
+        ]}>
+          {@name}
+        </span>
       <% else %>
-        <span class={["font-mono text-[12.5px] text-fg", @row && "col-span-3"]}>{@name}</span>
+        <span class={[
+          "font-mono text-[12.5px] [overflow-wrap:anywhere] text-fg",
+          @row && "col-span-full"
+        ]}>
+          {@name}
+        </span>
       <% end %>
     </span>
     """
@@ -54,18 +64,18 @@ defmodule EhosWeb.CapabilityComponents do
 
   @doc """
   Capabilities one to a line, their labels, kinds and names each in a column, so a list reads
-  down as well as across.
+  down as well as across. Where the list is narrow, such as in a table's column, each name goes
+  under its label instead of in a third column, so it is not broken after every letter (#1129).
   """
   attr :class, :any, default: nil
   slot :inner_block, required: true
 
   def capability_grid(assigns) do
     ~H"""
-    <span class={[
-      "grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5",
-      @class
-    ]}>
-      {render_slot(@inner_block)}
+    <span class={["@container block", @class]}>
+      <span class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 @md:grid-cols-[auto_auto_minmax(0,1fr)]">
+        {render_slot(@inner_block)}
+      </span>
     </span>
     """
   end
@@ -139,8 +149,8 @@ defmodule EhosWeb.CapabilityComponents do
   end
 
   @doc """
-  Hosts outside the installation, as `Ehos.Applications.diff/2` gives them: each `host:port`
-  (D-135). Without any, "none".
+  Hosts outside the installation, as `Ehos.Applications.diff/2` gives them: each `host:port`, one
+  to a line (D-135). Without any, "none".
   """
   attr :hosts, :list, required: true
   attr :id, :string, default: nil
@@ -151,7 +161,12 @@ defmodule EhosWeb.CapabilityComponents do
       <%= if @hosts == [] do %>
         none
       <% else %>
-        <span class="font-mono text-[12.5px] text-fg">{Enum.join(@hosts, ", ")}</span>
+        <span
+          :for={host <- @hosts}
+          class="block font-mono text-[12.5px] [overflow-wrap:anywhere] text-fg"
+        >
+          {host}
+        </span>
       <% end %>
     </span>
     """

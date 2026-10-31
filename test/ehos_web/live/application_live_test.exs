@@ -69,14 +69,16 @@ defmodule EhosWeb.ApplicationLiveTest do
     assert has_element?(view, "#environments-#{environment.id}", "none")
     assert has_element?(view, "#versions-#{version.id} [title='#{version.digest}']")
 
-    # #758: each table says what it is, and that activating deploys nothing.
-    assert has_element?(view, "#activation-explained", "without deploying anything")
+    # #758, #1129: each table says what it is, and that activating deploys nothing.
+    assert has_element?(view, "#activation-explained", "through a role binding")
 
     assert has_element?(
              view,
-             "#versions-explained",
-             "which one is in force in each environment"
+             "#put-in-force-explained",
+             "The image in the environment does not change."
            )
+
+    assert has_element?(view, "#versions-explained", "what changed from the version before it")
 
     assert has_element?(view, "#versions-#{version.id}", "office.accountant")
 
