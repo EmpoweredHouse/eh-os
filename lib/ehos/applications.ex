@@ -592,7 +592,7 @@ defmodule Ehos.Applications do
                   e.action == "manifest.activate" or
                     (e.action in ["deployment.deploy", "promotion.approve"] and
                        fragment("? \\? 'activation'", e.details)),
-                order_by: [desc: e.occurred_at],
+                order_by: [desc: e.occurred_at, desc: e.id],
                 limit: 1
             ),
           do: event
@@ -625,10 +625,11 @@ defmodule Ehos.Applications do
       deployment: nil
     }
 
+  # The one who decided it: who deployed, or who approved the promotion.
   defp how_put_in_force(_forced, {:deployment, event, deployment}, labels),
     do: %{
       how: :deployment,
-      by: label(labels, (deployment && deployment.deployed_by_id) || event.actor_id),
+      by: label(labels, event.actor_id),
       at: event.occurred_at,
       deployment: deployment
     }
@@ -668,9 +669,13 @@ defmodule Ehos.Applications do
   defp arrivals(held, application_id, listed) do
     wide? = Enum.any?(held, &(&1 == :platform or &1 == {:application, application_id}))
 
+    # Who submitted it is left out, not that it was submitted on its own.
+    submitted = submitted_alone(application_id)
+
     %{
       wide?: wide?,
-      submitted: if(wide?, do: submitted_alone(application_id), else: %{}),
+      submitted:
+        if(wide?, do: submitted, else: Map.new(submitted, fn {digest, _} -> {digest, nil} end)),
       first: application_id |> Ehos.Deployments.first_by_version() |> listed_only(listed)
     }
   end
@@ -678,7 +683,7 @@ defmodule Ehos.Applications do
   defp arrived_ids(%{wide?: wide?, submitted: submitted, first: first}, versions) do
     deployers = for {_id, {deployment, _environment}} <- first, do: deployment.deployed_by_id
     submitters = if wide?, do: Enum.map(versions, & &1.submitted_by_id), else: []
-    deployers ++ Map.values(submitted) ++ submitters
+    deployers ++ Enum.reject(Map.values(submitted), &is_nil/1) ++ submitters
   end
 
   # A first deployment in an environment not listed keeps only that it was one.

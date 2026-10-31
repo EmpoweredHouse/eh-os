@@ -621,6 +621,12 @@ defmodule EhosWeb.ApplicationLive do
   defp version_changes(assigns) do
     ~H"""
     <ul class="version-changes space-y-1">
+      <li :if={@changes.capabilities_added != []} class="capabilities-added">
+        Capabilities added: {length(@changes.capabilities_added)}
+      </li>
+      <li :if={@changes.capabilities_removed != []} class="capabilities-removed">
+        Capabilities removed: {length(@changes.capabilities_removed)}
+      </li>
       <li :if={@changes.roles_added != []} class="roles-added">
         Roles added:
         <span class="font-mono text-[12.5px] text-fg">{Enum.join(@changes.roles_added, ", ")}</span>
@@ -635,24 +641,26 @@ defmodule EhosWeb.ApplicationLive do
       <li :for={{role, names} <- @changes.roles_shrunk} class="role-shrunk" data-role={role}>
         <span class="font-mono text-[12.5px] text-fg">{role}</span> loses {capabilities_count(names)}
       </li>
+      <li :for={{role, granted} <- @changes.grants_widened} class="grant-widened" data-role={role}>
+        <span class="font-mono text-[12.5px] text-fg">{role}</span>
+        may also grant <span class="font-mono text-[12.5px] text-fg">{Enum.join(granted, ", ")}</span>
+      </li>
+      <li :for={{role, granted} <- @changes.grants_narrowed} class="grant-narrowed" data-role={role}>
+        <span class="font-mono text-[12.5px] text-fg">{role}</span>
+        may no longer grant
+        <span class="font-mono text-[12.5px] text-fg">{Enum.join(granted, ", ")}</span>
+      </li>
       <li :if={@changes.egress_added != []} class="egress-added">
         Hosts added: <.host_list hosts={@changes.egress_added} />
       </li>
       <li :if={@changes.egress_removed != []} class="egress-removed">
         Hosts removed: <.host_list hosts={@changes.egress_removed} />
       </li>
-      <li :if={unchanged?(@changes)} class="unchanged">
-        The roles and the hosts outside the installation do not change.
+      <li :if={Enum.all?(@changes, fn {_key, changed} -> changed == [] end)} class="unchanged">
+        The roles, their capabilities and the hosts outside the installation do not change.
       </li>
     </ul>
     """
-  end
-
-  defp unchanged?(changes) do
-    Enum.all?(
-      [:roles_added, :roles_removed, :roles_grown, :roles_shrunk, :egress_added, :egress_removed],
-      &(changes[&1] == [])
-    )
   end
 
   defp capabilities_count([_one]), do: "1 capability"
@@ -1773,6 +1781,11 @@ defmodule EhosWeb.ApplicationLive do
 
       %{environment: %{id: id} = environment} when id == deployment.environment_id ->
         {:noreply, sign_in_again(socket, environment)}
+
+      # #1129: the Roles tab says which deployment is in force and whether it carries the roles.
+      %{tab: :versions, setting: nil, pending: nil, application: %{id: application_id}}
+      when application_id == deployment.application_id ->
+        {:noreply, load(socket)}
 
       _other ->
         {:noreply, socket}

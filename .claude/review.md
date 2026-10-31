@@ -90,6 +90,13 @@ Look for these on purpose; each one has already happened here.
   redirected so (`EhosWeb.Endpoint.ForceSSLFirst`, #847), as nosniff is said (#794).
 - A CA a developer may trust is namespaced and name-constrained (D-45).
 
+**What a person may see**
+
+- A read for a page that lists only the environments a person holds a capability in must be
+  filtered the same way, every query of it: a deployment, an audit event or a name read across
+  the whole application shows a holder in staging what happens in production, and who did it
+  (#1129). Test a page with someone bound in one environment only.
+
 **Elixir and OTP**
 
 - Behaviours have a real `@callback`, `@impl true` on implementations, and Mox mocks built `for:`
