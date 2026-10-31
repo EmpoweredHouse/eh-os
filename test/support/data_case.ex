@@ -45,7 +45,17 @@ defmodule Ehos.DataCase do
     # Run before the owner stops: a promotion's mail reads the database off the test's process.
     on_exit(fn -> promotion_mail_sent(50) end)
     Ehos.ApplicationGroups.watch(tags)
+    on_exit(&mocks_private/0)
     deployments_cluster_stub()
+  end
+
+  # #1104: a module that sets Mox global, or Req.Test shared, holds that mode for its test's
+  # process until the process's exit reaches their ownership server. ExUnit starts the next test
+  # once this one's on_exit callbacks have run, not once its process has exited, so the next test's
+  # stubs, these below included, could be refused. Each test gives the modes back as it ends.
+  defp mocks_private do
+    Mox.set_mox_private()
+    Req.Test.set_req_test_to_private()
   end
 
   # D-151: a request's mail works out whom to tell in a task of its own, through this test's
