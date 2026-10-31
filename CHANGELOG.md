@@ -36,13 +36,13 @@ GitHub (`docs/releases.md`).
   is now the folded action **Put another version in force**. Capability names in a narrow column
   are no longer broken after every letter
   ([#1129](https://github.com/EmpoweredHouse/eh-os/issues/1129)).
-- The **Template defaults** tab of an application's page is **Secrets for ephemeral environments**.
-  Each table has the heading *Environment template* with its name, and lists the ephemeral
-  environments of the application made from it that the reader can open. Its button is **Set a
-  secret for an environment template**, and its texts, confirmation, messages and refusals say
-  what a value there does. The Templates page's section on application secrets uses the same
-  words, as does the refusal to remove an environment template that still holds such values, in
-  the console and from `DELETE /api/v1/environment-templates/:name`. Its address stays
+- The **Template defaults** tab of an application's page is **Ephemeral secrets**, under the
+  heading *Secrets for ephemeral environments*. Each table has the heading *Environment template*
+  with its name, and lists the ephemeral environments of the application made from it that the
+  reader can open. Its button is **Set a secret**, and its texts, confirmation, messages and
+  refusals say what a value there does. The Templates page's section on application secrets uses
+  the same words, as does the refusal to remove an environment template that still holds such
+  values, in the console and from `DELETE /api/v1/environment-templates/:name`. Its address stays
   `?tab=template-defaults`
   ([#1134](https://github.com/EmpoweredHouse/eh-os/issues/1134)).
 - The only person who holds `ehos.people.manage` confirms their own GitHub account's claim, in the

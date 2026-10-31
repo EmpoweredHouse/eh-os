@@ -406,7 +406,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
 
   # An ephemeral environment of `application` made from `template`, by a name no other test uses.
   defp made_from(template, application) do
-    %{name: "pr-#{System.unique_integer([:positive])}", type: "ephemeral"}
+    %{name: "#{application.name}-pr-#{System.unique_integer([:positive])}", type: "ephemeral"}
     |> environment_fixture()
     |> Ecto.Changeset.change(
       template_id: template.id,

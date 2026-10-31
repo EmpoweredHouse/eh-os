@@ -119,7 +119,7 @@ defmodule EhosWeb.ApplicationLive do
           patch={~p"/applications/#{@application.name}?#{[tab: "template-defaults"]}"}
           active={@tab == :defaults}
         >
-          Secrets for ephemeral environments
+          Ephemeral secrets
         </.tab>
         <%!-- D-146: what its CI registered, for whoever may read its builds. --%>
         <.tab
@@ -1094,7 +1094,7 @@ defmodule EhosWeb.ApplicationLive do
           class="btn btn-secondary btn-sm"
           patch={~p"/applications/#{@application.name}?#{[tab: "template-defaults", set: "default"]}"}
         >
-          Set a secret for an environment template
+          Set a secret
         </.button>
       </:actions>
 
