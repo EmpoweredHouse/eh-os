@@ -4,6 +4,7 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
   # changed from the one before it.
   use EhosWeb.ConnCase, async: true, group: :journal_application
 
+  import Ecto.Query
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -210,7 +211,7 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
     assert has_element?(
              view,
              changes <> ~s( .grant-widened[data-role="journal.clerk"]),
-             "may also grant journal.auditor"
+             "may now grant journal.auditor"
            )
 
     refute has_element?(view, changes <> " .unchanged")
@@ -239,5 +240,37 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
     send(view.pid, {Deployments, :moved, c.deployment})
 
     assert has_element?(view, ~s(#environments-#{c.target.id} .deployed[data-match="false"]))
+  end
+
+  # The version a person chose is still chosen once the tab is read again.
+  test "a deployment that moves keeps the version chosen to put in force", c do
+    other = environment_fixture()
+    {:ok, _details} = Applications.put_version_in_force(c.scope, c.deployed, other)
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal")
+
+    view
+    |> form("#review-#{other.id}")
+    |> render_change(%{environment_id: other.id, version_id: c.submitted.id})
+
+    send(view.pid, {Deployments, :moved, c.deployment})
+
+    assert has_element?(view, "#review-#{other.id} option[value='#{c.submitted.id}'][selected]")
+  end
+
+  # Someone who holds it for the whole application is told where a version was first deployed,
+  # though that environment is removed since.
+  test "names the removed environment a version was first deployed to", c do
+    Repo.update_all(
+      from(e in Ehos.Environments.Environment, where: e.id == ^c.target.id),
+      set: [removed_at: DateTime.utc_now(:second)]
+    )
+
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal")
+
+    assert has_element?(
+             view,
+             "#versions-#{c.deployed.id} .version-arrived",
+             "With a deployment to #{c.target.name}"
+           )
   end
 end

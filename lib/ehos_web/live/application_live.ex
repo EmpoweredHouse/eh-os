@@ -395,7 +395,12 @@ defmodule EhosWeb.ApplicationLive do
               <.deployed row={row} application={@application} />
             </:col>
             <:action :let={{_id, row}}>
-              <.put_in_force row={row} options={@version_options} form={@activation_form} />
+              <.put_in_force
+                row={row}
+                options={@version_options}
+                form={@activation_form}
+                chosen={@chosen[row.id]}
+              />
             </:action>
             <:empty>
               <span id="no-environments">
@@ -574,6 +579,7 @@ defmodule EhosWeb.ApplicationLive do
   attr :row, :map, required: true
   attr :options, :list, required: true
   attr :form, :any, required: true
+  attr :chosen, :string, default: nil
 
   defp put_in_force(assigns) do
     in_force = assigns.row.in_force && assigns.row.in_force.id
@@ -591,15 +597,20 @@ defmodule EhosWeb.ApplicationLive do
       <summary class="cursor-pointer rounded-sm text-[13px] text-fg-secondary underline focus-ring">
         Put another version in force
       </summary>
+      <%!-- The version chosen is kept, so reading the tab again when a deployment moves does not
+           change it under the person choosing (#1129). --%>
       <.form
         for={@form}
         id={"review-#{@row.id}"}
+        phx-change="choose"
         phx-submit="review"
         class="mt-2 flex items-center gap-2"
       >
         <input type="hidden" name="environment_id" value={@row.id} />
         <select name="version_id" class="select select-sm min-w-0 flex-1" aria-label="Version">
-          <option :for={{label, id} <- @options} value={id}>{label}</option>
+          <option :for={{label, id} <- @options} value={id} selected={id == @chosen}>
+            {label}
+          </option>
         </select>
         <.button id={"review-button-#{@row.id}"} class="btn btn-secondary btn-sm">
           Review
@@ -643,7 +654,7 @@ defmodule EhosWeb.ApplicationLive do
       </li>
       <li :for={{role, granted} <- @changes.grants_widened} class="grant-widened" data-role={role}>
         <span class="font-mono text-[12.5px] text-fg">{role}</span>
-        may also grant <span class="font-mono text-[12.5px] text-fg">{Enum.join(granted, ", ")}</span>
+        may now grant <span class="font-mono text-[12.5px] text-fg">{Enum.join(granted, ", ")}</span>
       </li>
       <li :for={{role, granted} <- @changes.grants_narrowed} class="grant-narrowed" data-role={role}>
         <span class="font-mono text-[12.5px] text-fg">{role}</span>
@@ -1247,6 +1258,7 @@ defmodule EhosWeb.ApplicationLive do
     {:ok,
      socket
      |> assign(:activation_form, to_form(%{}))
+     |> assign(:chosen, %{})
      |> assign(:pending, nil)
      |> assign(:tabs, tabs)
      |> assign(:tab, nil)
@@ -1831,6 +1843,12 @@ defmodule EhosWeb.ApplicationLive do
   end
 
   def handle_event("cancel", _params, socket), do: {:noreply, back_to_roles(socket)}
+
+  def handle_event("choose", %{"environment_id" => environment, "version_id" => version}, socket)
+      when is_binary(environment) and is_binary(version),
+      do: {:noreply, update(socket, :chosen, &Map.put(&1, environment, version))}
+
+  def handle_event("choose", _params, socket), do: {:noreply, socket}
 
   def handle_event("filter_builds", params, socket) do
     query =

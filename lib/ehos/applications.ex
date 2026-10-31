@@ -492,14 +492,19 @@ defmodule Ehos.Applications do
       listed =
         Map.new(environments, fn {environment, _f, _d} -> {environment.id, environment} end)
 
-      put = put_in_force_events(application_id, Map.keys(listed))
+      put =
+        put_in_force_events(
+          application_id,
+          for({environment, %VersionInForce{}, _d} <- environments, do: environment.id)
+        )
+
       versions = list_versions(application)
       arrived = arrivals(held, application_id, listed)
 
       labels =
         Ehos.Accounts.principal_labels(
           for({_e, %{activated_by_id: id}, _d} <- environments, do: id) ++
-            for({_id, {_how, event, _d}} <- put, do: event.actor_id) ++
+            for({_id, {_how, event, deployment}} <- put, do: decided_by(event, deployment)) ++
             arrived_ids(arrived, versions)
         )
 
@@ -577,9 +582,9 @@ defmodule Ehos.Applications do
   defp put_in_force_events(_application_id, []), do: %{}
 
   defp put_in_force_events(application_id, environment_ids) do
-    # One read for each environment, along the index on (application_id, environment_id,
-    # occurred_at) from the newest, which stops at the first that matches: a DISTINCT ON over
-    # them all would read the environment's whole record, sign-ins and exchanges included.
+    # One read for each environment, newest first along audit_events_put_in_force_index, which
+    # holds only these events: it stops at the first that names the activation. A DISTINCT ON, or
+    # the index of the whole record, read the environment's sign-ins and exchanges as well.
     events =
       for environment_id <- environment_ids,
           event =
@@ -588,6 +593,8 @@ defmodule Ehos.Applications do
                 where:
                   e.application_id == ^application_id and e.environment_id == ^environment_id,
                 where: e.outcome == :allowed,
+                where:
+                  e.action in ["manifest.activate", "deployment.deploy", "promotion.approve"],
                 where:
                   e.action == "manifest.activate" or
                     (e.action in ["deployment.deploy", "promotion.approve"] and
@@ -625,11 +632,12 @@ defmodule Ehos.Applications do
       deployment: nil
     }
 
-  # The one who decided it: who deployed, or who approved the promotion.
+  # The one who decided it: who approved the promotion, or the person who deployed, which a
+  # pipeline's record names as its deployment identity (D-110).
   defp how_put_in_force(_forced, {:deployment, event, deployment}, labels),
     do: %{
       how: :deployment,
-      by: label(labels, event.actor_id),
+      by: label(labels, decided_by(event, deployment)),
       at: event.occurred_at,
       deployment: deployment
     }
@@ -641,6 +649,12 @@ defmodule Ehos.Applications do
       at: forced.activated_at,
       deployment: nil
     }
+
+  defp decided_by(%Audit.Event{action: "promotion.approve"} = event, _deployment),
+    do: event.actor_id
+
+  defp decided_by(_event, %{deployed_by_id: id}), do: id
+  defp decided_by(event, nil), do: event.actor_id
 
   defp label(labels, id) do
     case labels[id] do
@@ -667,7 +681,7 @@ defmodule Ehos.Applications do
   # capability in some environments only does not read (Ehos.Audit); and a deployment in an
   # environment not listed is not named, nor who decided it.
   defp arrivals(held, application_id, listed) do
-    wide? = Enum.any?(held, &(&1 == :platform or &1 == {:application, application_id}))
+    wide? = Enum.any?(held, &Authority.contains?(&1, {:application, application_id}))
 
     # Who submitted it is left out, not that it was submitted on its own.
     submitted = submitted_alone(application_id)
@@ -676,7 +690,7 @@ defmodule Ehos.Applications do
       wide?: wide?,
       submitted:
         if(wide?, do: submitted, else: Map.new(submitted, fn {digest, _} -> {digest, nil} end)),
-      first: application_id |> Ehos.Deployments.first_by_version() |> listed_only(listed)
+      first: application_id |> Ehos.Deployments.first_by_version() |> named(listed, wide?)
     }
   end
 
@@ -686,8 +700,18 @@ defmodule Ehos.Applications do
     deployers ++ Enum.reject(Map.values(submitted), &is_nil/1) ++ submitters
   end
 
-  # A first deployment in an environment not listed keeps only that it was one.
-  defp listed_only(first, listed) do
+  # Each first deployment with its environment: for someone who holds the capability for the whole
+  # application, any of its environments, removed ones included; for anyone else, a listed one, and
+  # one in an environment not listed keeps only that it was one.
+  defp named(first, listed, wide?) do
+    listed =
+      if wide? do
+        ids = for {_id, deployment} <- first, do: deployment.environment_id
+        Map.new(Repo.all(from e in Environment, where: e.id in ^ids), &{&1.id, &1})
+      else
+        listed
+      end
+
     Map.new(first, fn {version_id, deployment} ->
       case listed[deployment.environment_id] do
         nil -> {version_id, :unlisted}

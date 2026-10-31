@@ -1013,7 +1013,8 @@ defmodule Ehos.Deployments do
 
   @doc """
   The first deployment of each of an application's versions that a deployment carried, by the
-  version's id: its id, its environment's id and who decided it, without its spec.
+  version's id. Only its `id`, `manifest_version_id`, `environment_id`, `deployed_by_id` and
+  `inserted_at` are read; every other field is nil.
   """
   @spec first_by_version(Ecto.UUID.t()) :: %{Ecto.UUID.t() => Deployment.t()}
   def first_by_version(application_id) do
