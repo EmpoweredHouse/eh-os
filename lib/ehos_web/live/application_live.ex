@@ -1014,10 +1014,12 @@ defmodule EhosWeb.ApplicationLive do
     ~H"""
     <.section id="builds" title="Builds">
       <:description>
-        What {@application.name}'s CI registered of each image it published, newest first, with the
-        commit it came from. Where it came from is GitHub's token's; its title, author and time are
-        what the run read from its checkout, stated rather than checked. Deploying one makes it a
-        candidate in an ephemeral environment, after the deploy page shows what it would do there.
+        A build is an image of {@application.name} that its pipeline, or a person, registered with
+        EHOS before anyone deploys it. This list shows each build, newest first. If the pipeline
+        registered the build, GitHub confirms its repository, ref, commit and run. The title, the
+        author and the time of the commit come from the pipeline or the person, and EHOS does not
+        check them. To try a build, deploy it to an ephemeral environment. The deployment is then a
+        candidate, which a person may promote to production.
       </:description>
       <.form
         :if={@refs != []}
@@ -1030,7 +1032,7 @@ defmodule EhosWeb.ApplicationLive do
           name="ref"
           label="Ref"
           value={@ref || ""}
-          options={[{"Every ref", ""} | Enum.map(@refs, &{visible(&1), &1})]}
+          options={[{"All refs", ""} | Enum.map(@refs, &{visible(&1), &1})]}
         />
       </.form>
       <.table id="builds-list" rows={@builds} row_id={&"build-#{&1.id}"} align="middle">
@@ -1056,10 +1058,14 @@ defmodule EhosWeb.ApplicationLive do
         </:action>
         <:empty>
           <span id="no-builds">
-            {if @ref,
-              do: "No build of #{visible(@ref)} is registered.",
-              else:
-                "No build is registered: #{@application.name}'s CI registers each build it publishes."}
+            <%= cond do %>
+              <% @ref && @refs != [] -> %>
+                No builds from {visible(@ref)}. Select another ref, or All refs.
+              <% @ref -> %>
+                No builds from {visible(@ref)}.
+              <% true -> %>
+                No builds. A build shows here when the pipeline of {@application.name}, or a person, registers an image.
+            <% end %>
           </span>
         </:empty>
       </.table>

@@ -23,6 +23,9 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- An application's **Builds** tab says what a build is, what GitHub confirms of it and what EHOS
+  does not check, in shorter sentences; its empty states say how a build gets there, and its ref
+  filter offers **All refs**.
 - The menu entry **Promotions** is **Approvals**, for what it holds: the promotions waiting for the
   signed-in person. Its page, when nothing waits, says that promotions are asked for and listed on
   each application's page, and links the applications for whoever may open them
