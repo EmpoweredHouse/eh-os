@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-11.md), interim ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-32](../../adr/0032-application-manifest.md), [D-38](../../adr/0038-manifest-schema-and-digest.md), [D-48](../../adr/0048-manifest-names-are-at-most-63-characters.md), [D-52](../../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md), [D-75](../../adr/0075-a-label-is-at-most-256-characters-and-holds-no-control-or-format-character.md), [D-76](../../adr/0076-the-authority-form-leaves-out-a-capability-s-process-and-the-manifest-s-contracts.md), [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)
+**Records:** [D-32](../../adr/0032-application-manifest.md), [D-38](../../adr/0038-manifest-schema-and-digest.md), [D-48](../../adr/0048-manifest-names-are-at-most-63-characters.md), [D-52](../../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md), [D-75](../../adr/0075-a-label-is-at-most-256-characters-and-holds-no-control-or-format-character.md), [D-76](../../adr/0076-the-authority-form-leaves-out-a-capability-s-process-and-the-manifest-s-contracts.md), [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md), [D-154](../../adr/0154-the-authority-in-force-in-an-environment-changes-only-with-a-deployment-and-nobody-puts-a-registered-version-in-force-by-hand.md)
 
 **Known gaps:** [G-17](../../ADR.md#g-17)
 
@@ -39,30 +39,35 @@ application is deployed, or alone, to register a version ahead of a deployment.
     workload runs with, its ports, its health or its database, share it.
 - **Keeps every version.** A version is never deleted, so the record keeps naming what was in force.
 - **Puts one version in force in each environment.** A deployment puts its manifest's version in
-  force with it; a version can also be put in force alone. What a credential grants in that
+  force with it, and nothing else does, so the authority in force is the one built with the code
+  that runs. What a credential grants in that
   environment is read from the version in force, so a role binding to a role the version in force
   does not offer grants nothing.
 
 ## Who may change what it grants
 
 Submitting a version needs `ehos.application.register` on the application, or on the whole
-platform for a new application. Putting a version in force needs it in that environment, and so does
-a deployment whose authority digest differs from the one in force, a first one included. The
+platform for a new application. A deployment whose authority digest differs from the one in force,
+a first one included, needs it in that environment as well. The
 application's administrators and the administrator role hold it; the platform operator role does
 not, and a pipeline holds it in its application's ephemeral environments while
 its person does. A deployment that keeps the authority digest stores its version and puts it in
 force with `ehos.application.deploy` alone.
 
 In production, a deployment comes only by promotion, approved by the process owner
-([promotion](../operation/promotion.md)). Putting a version in force without a deployment needs only
-`ehos.application.register`, in production too: it changes what is granted, not the code, and D-105
-leaves it so.
+([promotion](../operation/promotion.md)), so a promotion is the only change of what is granted
+there.
 
 ## What stays interim
 
 D-52 and D-105 name how what runs departs from the target, in which the image is booted and checked
 against the manifest before a promotion: until then, nothing checks that a manifest describes the
 image beside it, and the pipeline publishing both from one commit is the only guard.
+
+[D-154](../../adr/0154-the-authority-in-force-in-an-environment-changes-only-with-a-deployment-and-nobody-puts-a-registered-version-in-force-by-hand.md)
+names the second departure. Until it is built, a person who holds `ehos.application.register` in
+an environment can still put a registered version in force there alone, without a deployment, in
+production too. Nothing then checks that it is the version the code that runs was built with.
 
 ## What EHOS cannot check
 
