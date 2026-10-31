@@ -58,7 +58,8 @@ defmodule Ehos.Conformance.Seed do
   end
 
   # Through the console's own decisions: the first administrator, then a role in the version in
-  # force, as a person would be given one.
+  # force, as a person would be given one. Nothing is deployed in `conformance`, so the version is
+  # put in force with the function a deployment calls (D-154): nobody puts one in force by hand.
   defp granted(person) do
     {:ok, :bound} = Authority.bind_first_administrator(person)
     admin = Scope.for_person(person)
@@ -69,7 +70,8 @@ defmodule Ehos.Conformance.Seed do
     {:ok, environment} =
       Environments.create_environment(%{name: "conformance", type: "ephemeral"})
 
-    {:ok, _in_force} = Applications.activate(admin, version, environment)
+    {:ok, {:ok, _details}} =
+      Repo.transaction(fn -> Applications.put_version_in_force(admin, version, environment) end)
 
     {:ok, _binding} =
       RoleBindings.bind(
