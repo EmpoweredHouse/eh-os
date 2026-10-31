@@ -2,7 +2,8 @@ defmodule EhosWeb.ApplicationLive do
   @moduledoc """
   One application: its roles, as the versions of its manifest in force in each environment, and the
   activation of another version in an environment (D-32); a tab for each environment, with what is
-  deployed there (D-52, D-53); and a tab for its template defaults (D-98, D-99).
+  deployed there (D-52, D-53); and a tab for its secrets for ephemeral environments, by environment
+  template (D-98, D-99).
 
   The Roles tab says, for each environment, which version is in force, how it came there, by a
   deployment or activated by hand, and whether the deployment in force carries it; and, for each
@@ -20,8 +21,9 @@ defmodule EhosWeb.ApplicationLive do
 
   The page opens to anyone who holds `ehos.application.register` or `ehos.application.deploy`
   within the application. The Roles tab and activation are for holders of the first, where they
-  hold it. The template defaults' tab, `?tab=template-defaults`, is for whoever may manage the
-  application's secrets. An environment's tab, `?environment=<name>`, is for holders of either there: the
+  hold it. The tab of its secrets for ephemeral environments, `?tab=template-defaults` (the address
+  keeps the API's name for them, secret defaults; #1134), is for whoever may manage the application's
+  secrets. An environment's tab, `?environment=<name>`, is for holders of either there: the
   deployment in force, with its image and manifest digests, its state and its address, then the
   deployments and refusals before it, with why each failed or was refused, and "Deploy" for a
   holder of `ehos.application.deploy` there. The open tab is read again when one of the
@@ -117,7 +119,7 @@ defmodule EhosWeb.ApplicationLive do
           patch={~p"/applications/#{@application.name}?#{[tab: "template-defaults"]}"}
           active={@tab == :defaults}
         >
-          Template defaults
+          Ephemeral secrets
         </.tab>
         <%!-- D-146: what its CI registered, for whoever may read its builds. --%>
         <.tab
@@ -248,6 +250,7 @@ defmodule EhosWeb.ApplicationLive do
         :if={@tab == :defaults and is_nil(@setting)}
         application={@application}
         defaults={@defaults}
+        environments={@tabs}
       />
 
       <.builds
@@ -1075,17 +1078,20 @@ defmodule EhosWeb.ApplicationLive do
 
   attr :application, :map, required: true
   attr :defaults, :list, required: true
+  attr :environments, :list, required: true
 
-  # D-98, D-99: what an ephemeral environment made from each template resolves a secret to when it
-  # has no value of its own; for whoever manages the application's secrets, never a value.
+  # D-98, D-99: what an ephemeral environment made from each environment template resolves a secret
+  # to when it has no value of its own; for whoever manages the application's secrets, never a
+  # value. #1134: each environment template names the ephemeral environments made from it that the
+  # page already has a tab for, and no other.
   defp template_defaults(assigns) do
     ~H"""
-    <.section id="template-defaults" title="Template defaults">
+    <.section id="template-defaults" title="Secrets for ephemeral environments">
       <:description>
-        The secrets {@application.name} gets in an ephemeral environment made from a template, when the environment has no value of its own. Production never gets them.
-        Each template lists the defaults set for it. Setting a new value restarts the deployments in
-        force in those environments that use it without a pinned version; a default a deployment in
-        force uses cannot be deleted.
+        Each environment template below can have values for the secrets of {@application.name}. An ephemeral environment made from that environment template gets these values, if it has no value of its own. Production never gets them.
+        If you set a new value, EHOS restarts the deployments in force in those ephemeral
+        environments that use the secret without a pinned version. You cannot delete a value while a
+        deployment that is in force, or about to be, uses it.
       </:description>
       <:actions>
         <.button
@@ -1094,18 +1100,39 @@ defmodule EhosWeb.ApplicationLive do
           class="btn btn-secondary btn-sm"
           patch={~p"/applications/#{@application.name}?#{[tab: "template-defaults", set: "default"]}"}
         >
-          Set a default
+          Set a secret
         </.button>
       </:actions>
 
       <p :if={@defaults == []} id="no-template-defaults" class="text-sm text-fg-tertiary">
-        There is no template yet.
+        This installation has no environment template. A person who manages environments makes one on the Templates page.
       </p>
 
-      <div :for={%{template: template, secrets: secrets} <- @defaults} id={"defaults-#{template}"}>
-        <h3 class="font-mono text-sm">{template}</h3>
+      <div
+        :for={%{template: template, template_id: template_id, secrets: secrets} <- @defaults}
+        id={"defaults-#{template}"}
+        class="space-y-2"
+      >
+        <h3 class="text-sm font-medium">
+          Environment template <span class="font-mono">{template}</span>
+        </h3>
+        <p id={"template-environments-#{template}"} class="text-sm text-fg-secondary">
+          <%= case made_from(@environments, template_id) do %>
+            <% [] -> %>
+              No ephemeral environment that you can open is made from it.
+            <% made -> %>
+              Ephemeral environments made from it:
+              <.link
+                :for={environment <- made}
+                patch={~p"/applications/#{@application.name}?#{[environment: environment.name]}"}
+                class="ml-2 whitespace-nowrap font-mono underline"
+              >
+                {environment.name}
+              </.link>
+          <% end %>
+        </p>
         <p :if={secrets == []} id={"no-defaults-#{template}"} class="text-sm text-fg-tertiary">
-          No default is set.
+          No secret of {@application.name} has a value for this environment template.
         </p>
         <.table
           :if={secrets != []}
@@ -1113,9 +1140,9 @@ defmodule EhosWeb.ApplicationLive do
           rows={secrets}
           row_id={&"default-#{template}-#{&1.name}"}
         >
-          <:col :let={secret} label="Name"><span class="font-mono">{secret.name}</span></:col>
+          <:col :let={secret} label="Secret"><span class="font-mono">{secret.name}</span></:col>
           <:col :let={secret} label="Version">{secret.version}</:col>
-          <:col :let={secret} label="Set">{set_when(secret)}</:col>
+          <:col :let={secret} label="Last set">{set_when(secret)}</:col>
           <:col :let={secret} label="">
             <.button
               id={"delete-default-#{template}-#{secret.name}"}
@@ -1123,9 +1150,9 @@ defmodule EhosWeb.ApplicationLive do
               phx-click="delete_default"
               phx-value-template={template}
               phx-value-name={secret.name}
-              data-confirm={"Delete #{secret.name} as #{template}'s default, with every version? It is refused while a deployment in force uses it."}
+              data-confirm={"Delete the secret #{secret.name} for environment template #{template}, with all its versions? Ephemeral environments made from #{template} no longer get this value. You cannot undo this."}
             >
-              Delete
+              Delete secret
             </.button>
           </:col>
         </.table>
@@ -1134,6 +1161,10 @@ defmodule EhosWeb.ApplicationLive do
     """
   end
 
+  # The ephemeral environments among the page's tabs made from an environment template.
+  defp made_from(environments, template_id),
+    do: Enum.filter(environments, &(&1.type == :ephemeral and &1.template_id == template_id))
+
   attr :application, :map, required: true
   attr :defaults, :list, required: true
   attr :form, :any, required: true
@@ -1141,27 +1172,27 @@ defmodule EhosWeb.ApplicationLive do
   # D-98, D-99: as an environment's secret is set, the value sent once and the form emptied.
   defp default_form(assigns) do
     ~H"""
-    <.section id="default-setting" title="Set a template default">
+    <.section id="default-setting" title="Set a secret for an environment template">
       <:description>
-        What {@application.name} gets in an ephemeral environment made from the template, when the environment has no value of its own.
+        An ephemeral environment made from the environment template gets this value, if it has no value of its own. Production never gets it. Nobody can read the value back after you set it.
         <.link
           id="back-to-defaults"
           patch={~p"/applications/#{@application.name}?#{[tab: "template-defaults"]}"}
           class="underline"
         >
-          Back to the template defaults
+          Back to the secrets for ephemeral environments
         </.link>
       </:description>
       <.form for={@form} id="default-form" phx-submit="set_default">
         <.input
           field={@form[:template]}
           type="select"
-          label="Template"
+          label="Environment template"
           options={Enum.map(@defaults, & &1.template)}
         />
-        <.input field={@form[:name]} type="text" label="Name" autocomplete="off" />
+        <.input field={@form[:name]} type="text" label="Secret name" autocomplete="off" />
         <.input field={@form[:value]} type="password" label="Value" autocomplete="new-password" />
-        <.button variant="primary" id="set-default" type="submit">Set</.button>
+        <.button variant="primary" id="set-default" type="submit">Set secret</.button>
       </.form>
     </.section>
     """
@@ -1603,7 +1634,7 @@ defmodule EhosWeb.ApplicationLive do
         {:noreply,
          socket
          |> assign(:default_form, empty_default_form())
-         |> put_flash(:info, set_said(name, "as #{template}'s default", set))
+         |> put_flash(:info, set_said(name, "for environment template #{template}", set))
          |> assign_defaults()
          |> back_to_defaults()}
 
@@ -1696,7 +1727,7 @@ defmodule EhosWeb.ApplicationLive do
       if Secrets.manageable?(scope, application, :application) do
         for template <- Templates.list_templates(),
             {:ok, secrets} <- [Secrets.list(scope, application.name, {:template, template.name})],
-            do: %{template: template.name, secrets: secrets}
+            do: %{template: template.name, template_id: template.id, secrets: secrets}
       end
 
     assign(socket, :defaults, defaults)
@@ -1717,19 +1748,22 @@ defmodule EhosWeb.ApplicationLive do
   defp past_id(%{kind: :deployment, deployment: deployment}), do: "deployment-#{deployment.id}"
   defp past_id(%{kind: :refused, id: id}), do: "refusal-#{id}"
 
-  # As secret_refusal/4 says them, for a template's default.
+  # As secret_refusal/4 says them, for an environment template: in the console's words, which
+  # ehosctl is to share (EmpoweredHouse/ehos-tools#693); the API keeps its own sentences.
   defp default_refusal(:forbidden, _name, application, _template),
-    do: "Managing #{application.name}'s template defaults needs ehos.secret.manage on it."
+    do:
+      "You cannot manage the secrets of #{application.name} for ephemeral environments. This needs ehos.secret.manage on #{application.name}."
 
   defp default_refusal(:not_found, name, _application, template),
-    do: "No default is named #{name} in #{template}, or there is no such template."
+    do:
+      "No secret #{name} has a value for environment template #{template}, or the environment template does not exist. Reload the page."
 
   defp default_refusal({:in_use, _deployments}, name, _application, template),
     do:
-      "#{name} is what a deployment runs with as #{template}'s default; it is deleted once no deployment that may be in force resolves to it."
+      "A deployment that is in force, or about to be, uses #{name} from environment template #{template}, so EHOS did not delete it. Delete it when no such deployment uses it."
 
   defp default_refusal(reason, name, application, _template),
-    do: secret_refusal(reason, name, application, %{name: "the template"})
+    do: secret_refusal(reason, name, application, %{name: "the environment template"})
 
   # The same sentences the API says (docs/secrets-api.md).
   defp secret_refusal(:forbidden, _name, application, environment),
@@ -1941,7 +1975,7 @@ defmodule EhosWeb.ApplicationLive do
           put_flash(
             socket,
             :info,
-            "#{name} is deleted as #{template}'s default, with every version."
+            "You deleted the secret #{name} for environment template #{template}, with all its versions."
           )
 
         {:error, reason} ->

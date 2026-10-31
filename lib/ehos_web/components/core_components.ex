@@ -383,7 +383,7 @@ defmodule EhosWeb.CoreComponents do
   def section(assigns) do
     ~H"""
     <section id={@id} class="space-y-3">
-      <div class={[@actions != [] && "flex items-center justify-between gap-6"]}>
+      <div class={[@actions != [] && "flex flex-wrap items-center justify-between gap-x-6 gap-y-2"]}>
         <h2 class="text-base font-medium tracking-[-0.012em] text-fg">{@title}</h2>
         {render_slot(@actions)}
       </div>
