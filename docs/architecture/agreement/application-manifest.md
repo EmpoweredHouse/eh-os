@@ -39,24 +39,24 @@ application is deployed, or alone, to register a version ahead of a deployment.
     workload runs with, its ports, its health or its database, share it.
 - **Keeps every version.** A version is never deleted, so the record keeps naming what was in force.
 - **Puts one version in force in each environment.** A deployment puts its manifest's version in
-  force with it; a version can also be put in force alone. What a credential grants in that
+  force with it, and nothing else does, so the authority in force is the one built with the code
+  that runs. What a credential grants in that
   environment is read from the version in force, so a role binding to a role the version in force
   does not offer grants nothing.
 
 ## Who may change what it grants
 
 Submitting a version needs `ehos.application.register` on the application, or on the whole
-platform for a new application. Putting a version in force needs it in that environment, and so does
-a deployment whose authority digest differs from the one in force, a first one included. The
+platform for a new application. A deployment whose authority digest differs from the one in force,
+a first one included, needs it in that environment as well. The
 application's administrators and the administrator role hold it; the platform operator role does
 not, and a pipeline holds it in its application's ephemeral environments while
 its person does. A deployment that keeps the authority digest stores its version and puts it in
 force with `ehos.application.deploy` alone.
 
 In production, a deployment comes only by promotion, approved by the process owner
-([promotion](../operation/promotion.md)). Putting a version in force without a deployment needs only
-`ehos.application.register`, in production too: it changes what is granted, not the code, and D-105
-leaves it so.
+([promotion](../operation/promotion.md)), so a promotion is the only change of what is granted
+there.
 
 ## What stays interim
 
@@ -65,9 +65,9 @@ against the manifest before a promotion: until then, nothing checks that a manif
 image beside it, and the pipeline publishing both from one commit is the only guard.
 
 [D-154](../../adr/0154-the-authority-in-force-in-an-environment-changes-only-with-a-deployment-and-nobody-puts-a-registered-version-in-force-by-hand.md)
-names the second departure. In the target, only a deployment puts a version in force, and in
-production only a promotion's. Until that is built, a person who holds `ehos.application.register`
-can still put a version in force alone, as the section above says.
+names the second departure. Until it is built, a person who holds `ehos.application.register` in
+an environment can still put a registered version in force there alone, without a deployment, in
+production too. Nothing then checks that it is the version the code that runs was built with.
 
 ## What EHOS cannot check
 
