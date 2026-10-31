@@ -1019,7 +1019,7 @@ defmodule Ehos.Deployments do
 
   @doc """
   The first deployment of each of an application's versions that a deployment carried, by the
-  version's id, with its environment.
+  version's id: its id, its environment's id and who decided it, without its spec.
   """
   @spec first_by_version(Ecto.UUID.t()) :: %{Ecto.UUID.t() => Deployment.t()}
   def first_by_version(application_id) do
@@ -1028,7 +1028,8 @@ defmodule Ehos.Deployments do
         where: d.application_id == ^application_id,
         distinct: d.manifest_version_id,
         order_by: [asc: d.inserted_at, asc: d.id],
-        preload: :environment
+        select:
+          struct(d, [:id, :manifest_version_id, :environment_id, :deployed_by_id, :inserted_at])
     )
     |> Map.new(&{&1.manifest_version_id, &1})
   end

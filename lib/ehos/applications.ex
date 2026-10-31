@@ -488,17 +488,19 @@ defmodule Ehos.Applications do
 
     if Enum.any?(held, &within_application?(&1, application_id)) do
       environments = overview_environments(held, application_id)
-      put = put_in_force_events(application_id, Enum.map(environments, &elem(&1, 0).id))
+
+      listed =
+        Map.new(environments, fn {environment, _f, _d} -> {environment.id, environment} end)
+
+      put = put_in_force_events(application_id, Map.keys(listed))
       versions = list_versions(application)
-      submitted = submitted_alone(application_id)
-      first = Ehos.Deployments.first_by_version(application_id)
+      arrived = arrivals(held, application_id, listed)
 
       labels =
         Ehos.Accounts.principal_labels(
           for({_e, %{activated_by_id: id}, _d} <- environments, do: id) ++
             for({_id, {_how, event, _d}} <- put, do: event.actor_id) ++
-            for({_id, %{deployed_by_id: id}} <- first, do: id) ++
-            Map.values(submitted) ++ Enum.map(versions, & &1.submitted_by_id)
+            arrived_ids(arrived, versions)
         )
 
       environments =
@@ -512,9 +514,11 @@ defmodule Ehos.Applications do
           }
         end
 
+      arrived = Map.put(arrived, :labels, labels)
+
       {:ok,
        %{
-         versions: overview_versions(versions, environments, submitted, first, labels),
+         versions: overview_versions(versions, environments, arrived),
          environments: environments
        }}
     else
@@ -573,18 +577,25 @@ defmodule Ehos.Applications do
   defp put_in_force_events(_application_id, []), do: %{}
 
   defp put_in_force_events(application_id, environment_ids) do
+    # One read for each environment, along the index on (application_id, environment_id,
+    # occurred_at) from the newest, which stops at the first that matches: a DISTINCT ON over
+    # them all would read the environment's whole record, sign-ins and exchanges included.
     events =
-      Repo.all(
-        from e in Audit.Event,
-          where: e.application_id == ^application_id and e.environment_id in ^environment_ids,
-          where: e.outcome == :allowed,
-          where:
-            e.action == "manifest.activate" or
-              (e.action in ["deployment.deploy", "promotion.approve"] and
-                 fragment("? \\? 'activation'", e.details)),
-          distinct: e.environment_id,
-          order_by: [desc: e.occurred_at, desc: e.id]
-      )
+      for environment_id <- environment_ids,
+          event =
+            Repo.one(
+              from e in Audit.Event,
+                where:
+                  e.application_id == ^application_id and e.environment_id == ^environment_id,
+                where: e.outcome == :allowed,
+                where:
+                  e.action == "manifest.activate" or
+                    (e.action in ["deployment.deploy", "promotion.approve"] and
+                       fragment("? \\? 'activation'", e.details)),
+                order_by: [desc: e.occurred_at],
+                limit: 1
+            ),
+          do: event
 
     deployments =
       events
@@ -642,14 +653,45 @@ defmodule Ehos.Applications do
   defp submitted_alone(application_id) do
     Repo.all(
       from e in Audit.Event,
-        where: e.application_id == ^application_id and e.action == "manifest.submit",
+        # A submission is the application's, in no environment, which the index then narrows to.
+        where: e.application_id == ^application_id and is_nil(e.environment_id),
+        where: e.action == "manifest.submit",
         where: e.outcome == :allowed and fragment("?->>'outcome' = 'created'", e.details),
         select: {fragment("?->>'digest'", e.details), e.actor_id}
     )
     |> Map.new()
   end
 
-  defp overview_versions(versions, environments, submitted, first, labels) do
+  # #1129: who submitted a version is in the application's own record, which someone who holds the
+  # capability in some environments only does not read (Ehos.Audit); and a deployment in an
+  # environment not listed is not named, nor who decided it.
+  defp arrivals(held, application_id, listed) do
+    wide? = Enum.any?(held, &(&1 == :platform or &1 == {:application, application_id}))
+
+    %{
+      wide?: wide?,
+      submitted: if(wide?, do: submitted_alone(application_id), else: %{}),
+      first: application_id |> Ehos.Deployments.first_by_version() |> listed_only(listed)
+    }
+  end
+
+  defp arrived_ids(%{wide?: wide?, submitted: submitted, first: first}, versions) do
+    deployers = for {_id, {deployment, _environment}} <- first, do: deployment.deployed_by_id
+    submitters = if wide?, do: Enum.map(versions, & &1.submitted_by_id), else: []
+    deployers ++ Map.values(submitted) ++ submitters
+  end
+
+  # A first deployment in an environment not listed keeps only that it was one.
+  defp listed_only(first, listed) do
+    Map.new(first, fn {version_id, deployment} ->
+      case listed[deployment.environment_id] do
+        nil -> {version_id, :unlisted}
+        environment -> {version_id, {deployment, environment}}
+      end
+    end)
+  end
+
+  defp overview_versions(versions, environments, arrived) do
     # Each version with the one before it, newest first, and nil for the first.
     pairs = Enum.chunk_every(Enum.map(versions, &ManifestVersion.authority/1) ++ [nil], 2, 1)
 
@@ -668,7 +710,7 @@ defmodule Ehos.Applications do
             e.deployed && e.deployed.manifest_version_id == version.id,
             do: name(e)
           ),
-        arrived: arrived(version, submitted, first, labels),
+        arrived: arrived(version, arrived),
         changes: before && diff(before, authority)
       }
     end
@@ -676,20 +718,25 @@ defmodule Ehos.Applications do
 
   defp name(%{environment: environment}), do: environment.name
 
-  defp arrived(version, submitted, first, labels) do
+  defp arrived(version, %{submitted: submitted, first: first, labels: labels} = arrived) do
     case {Map.fetch(submitted, version.digest), first[version.id]} do
       {{:ok, actor_id}, _first} ->
         %{how: :submitted, by: label(labels, actor_id), environment: nil}
 
-      {:error, %{} = deployment} ->
+      {:error, {deployment, environment}} ->
         %{
           how: :deployment,
           by: label(labels, deployment.deployed_by_id),
-          environment: deployment.environment.name
+          environment: environment.name
         }
 
+      {:error, :unlisted} ->
+        %{how: :deployment, by: nil, environment: nil}
+
+      # Someone who holds it in some environments only is not told who submitted it.
       {:error, nil} ->
-        %{how: :submitted, by: label(labels, version.submitted_by_id), environment: nil}
+        by = if arrived.wide?, do: label(labels, version.submitted_by_id)
+        %{how: :submitted, by: by, environment: nil}
     end
   end
 

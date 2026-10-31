@@ -664,6 +664,8 @@ defmodule EhosWeb.ApplicationLive do
   defp by(nil), do: ""
   defp by(label), do: " by #{label}"
 
+  defp arrived(%{how: :deployment, environment: nil}), do: "With a deployment."
+
   defp arrived(%{how: :deployment, environment: environment, by: by}),
     do: "With a deployment to #{environment}#{by(by)}."
 

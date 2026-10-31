@@ -150,4 +150,32 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
     assert has_element?(view, "#versions-#{c.deployed.id} .version-deployed")
     refute has_element?(view, "#versions-#{c.deployed.id} .version-in-force")
   end
+
+  # Someone who holds it in one environment only is not told of another, nor who acted there, nor
+  # who submitted a version: the application's own record is not theirs to read.
+  test "a holder in one environment is not told of the others, nor of who submitted", c do
+    staging = environment_fixture()
+    staging_admin = person_fixture()
+
+    bind_role(
+      staging_admin,
+      "ehos.application_administrator",
+      {:application, c.deployed.application_id, staging.id}
+    )
+
+    {:ok, view, _html} =
+      build_conn() |> log_in_person(staging_admin) |> live(~p"/applications/journal")
+
+    refute has_element?(view, "#environments-#{c.target.id}")
+
+    deployed = "#versions-#{c.deployed.id} .version-arrived"
+    assert has_element?(view, deployed, "With a deployment.")
+    refute has_element?(view, deployed, c.target.name)
+    refute has_element?(view, deployed, c.administrator.email)
+
+    submitted = "#versions-#{c.submitted.id} .version-arrived"
+    assert has_element?(view, submitted, "Submitted on its own.")
+    refute has_element?(view, submitted, c.administrator.email)
+    refute has_element?(view, "#versions-#{c.deployed.id} .version-deployed")
+  end
 end
