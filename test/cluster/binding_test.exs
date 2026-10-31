@@ -318,9 +318,10 @@ defmodule Ehos.Cluster.BindingTest do
 
     tls = "host=127.0.0.1 dbname=apps sslmode=require"
 
-    # Each line is the role it signs in as, once the filler's connections, two more than there are
-    # unreserved slots free, have taken every one of them (#1105); if they have not within half a
-    # minute, the script prints their errors instead, and fails. They hold for a minute: 20 such
+    # After a line with how many slots are taken, each line is the role it signs in as, once the
+    # filler's connections, two more than there are unreserved slots free, have taken every one of
+    # them (#1105); if they have not within half a minute, the script prints their errors instead,
+    # and fails. They hold for a minute: 20 such
     # connections took 73 Mi of the instance's 512 Mi on 28 October 2026, so the 57 of the chart's
     # defaults take about 210. The count is of client backends but the one counting, and the
     # instance's /tmp is read-only, so the filler's errors are kept in /run.
