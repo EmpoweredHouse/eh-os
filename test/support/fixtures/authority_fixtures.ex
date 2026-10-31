@@ -73,10 +73,7 @@ defmodule Ehos.AuthorityFixtures do
   """
   def put_in_force(%Scope{} = scope, version, environment) do
     {:ok, details} =
-      Ehos.Repo.transaction(fn ->
-        {:ok, details} = Applications.put_version_in_force(scope, version, environment)
-        details
-      end)
+      Ehos.Repo.transact(fn -> Applications.put_version_in_force(scope, version, environment) end)
 
     {:ok, details |> Jason.encode!() |> Jason.decode!()}
   end

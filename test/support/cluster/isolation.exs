@@ -107,10 +107,8 @@ given = Map.new(binding())
                         "leftovers not removed: #{inspect(kept)}"
             end
 
-          {:ok, {:ok, _details}} =
-            Repo.transaction(fn ->
-              Applications.put_version_in_force(admin, version, ephemeral)
-            end)
+          {:ok, _details} =
+            Repo.transact(fn -> Applications.put_version_in_force(admin, version, ephemeral) end)
 
           email = "clerk@isolation.test"
           person = Accounts.get_person_by_email(email) || invite.(email)

@@ -44,8 +44,8 @@ alias Ehos.RoleBindings
 
     {:ok, version, _created_or_known} = Applications.submit_manifest(admin, manifest)
 
-    {:ok, {:ok, _details}} =
-      Repo.transaction(fn -> Applications.put_version_in_force(admin, version, environment) end)
+    {:ok, _details} =
+      Repo.transact(fn -> Applications.put_version_in_force(admin, version, environment) end)
 
     where = {:application, version.application_id, environment.id}
 

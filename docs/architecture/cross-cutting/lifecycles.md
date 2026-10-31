@@ -40,7 +40,8 @@ apart from drift.
 
 What runs: EHOS knows a contract only through the application manifest generated from it. Every
 version submitted is kept, named by its digest, and one is in force for each application in each
-environment, put there only by a deployment
+environment, put there only by a deployment, but for a version a person put there by hand before
+D-154, which stays until the next deployment
 ([the application manifest](../agreement/application-manifest.md)). Inside the application, every
 event carries the contract version that recorded it, and older events are read through the contract's
 upcasts, so history stays readable after the contract changes
