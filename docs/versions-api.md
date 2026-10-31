@@ -100,8 +100,9 @@ deployment of it there would put in force:
 Nobody puts a version in force by hand. `POST /api/v1/applications/:name/versions/:digest/activate`
 refuses every call with 410 and `deployment_required`, changes nothing and records nothing. A later
 release removes the route. A deployment puts its version in force: deploy it with `ehosctl deploy`,
-and in production ask for a promotion of a candidate. To take a capability away at once, remove the
-role bindings that grant it.
+and in production ask for a promotion of a candidate. To take a capability away without a
+deployment, remove the role bindings that grant it. A credential issued from then on does not
+grant it, and one issued before keeps it until it expires, within ten minutes.
 
 ## Refusals
 
