@@ -22,8 +22,8 @@ through a proxy of its own that admits the names it named and no other
   deployment it replaces.
 - **A proxy of its own.** Each application and environment that names a host gets a proxy in a
   namespace the chart makes for proxies alone. It admits only that application's pods, and only the
-  names its deployment carries, checking each in the TLS handshake as well as in the request, so a
-  name in the request cannot carry the connection to another host.
+  names its deployment carries, checking each in the TLS handshake as well as in the `CONNECT`
+  line, so the name in that line cannot carry the connection to another host.
 - **From the server's address.** On a server of one node, what leaves through the proxy leaves
   from the server's public address, so the host outside can admit that address; an installation of
   several nodes gives no single address.
@@ -42,9 +42,10 @@ workload the proxy's address and a rule to it alone
 proxy admits only the hosts both specs name, and an activation that would change the hosts is
 refused ([#902](https://github.com/EmpoweredHouse/eh-os/issues/902)). An application made
 from the template since `ehos_app` 0.20.0 has `EhOsContract.Auth.Egress`, which a Req client
-attaches to use the proxy. On a server of one node, a proxy's connections leave from the server's
-public address, which `docs/INSTALLING.md` names
-([shown on Oracle Cloud](https://github.com/EmpoweredHouse/eh-os/issues/883)).
+attaches to use the proxy. On a server of one node on Oracle Cloud, a production workload reached
+its host through its proxy, the proxy refused two others, and its connections left from the
+server's reserved address ([#883](https://github.com/EmpoweredHouse/eh-os/issues/883)). Nobody has
+checked the address on the other providers yet.
 
 ## Where what runs falls short
 
@@ -53,18 +54,19 @@ public address, which `docs/INSTALLING.md` names
   ([G-23](../../ADR.md#g-23)).
 - **A proxy's rule admits the nodes' own public addresses**
   ([#920](https://github.com/EmpoweredHouse/eh-os/issues/920)).
-- **A check of the name does not separate the sites of one front end.** A request whose `Host`
-  names another site behind an admitted host's front end passes, and the proxy checks only the outer
-  name of a client hello encrypted inside another (ECH)
+- **A check of the name does not separate the sites of one front end.** Inside a tunnel to an
+  admitted host, an HTTP request can name another site on the same front end in its `Host`. With
+  ECH, the proxy checks only the name in the outer hello, not the one encrypted inside it
   ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
-  A malformed client hello can name one host to the proxy and another to the server
-  ([#897](https://github.com/EmpoweredHouse/eh-os/issues/897)).
+  A malformed client hello can name one host to the proxy and another to a server that accepts such
+  a hello ([#897](https://github.com/EmpoweredHouse/eh-os/issues/897)).
 - **More than the operator may write in `ehos-egress`.** Every service account in `kube-system`
-  may, so a pod one of them makes can fall under a proxy's rule
-  ([#921](https://github.com/EmpoweredHouse/eh-os/issues/921)).
-- **After a failed deployment, the hosts added and removed are measured against the version in
-  force**, not against what runs, so a deployment can change the hosts that run without the right
-  to change them ([#931](https://github.com/EmpoweredHouse/eh-os/issues/931)).
+  may, so a pod one of them makes can fall under a proxy's rule; pod security and the image policy
+  still hold that pod ([#921](https://github.com/EmpoweredHouse/eh-os/issues/921)).
+- **After a failed deployment, EHOS measures the hosts a deployment adds and removes against the
+  version in force, not against what runs.** So a deployment can put back hosts that a holder of the
+  right approved for the failed one, without that right. A deployment that restores the hosts that
+  run asks for the right, which it does not need ([#931](https://github.com/EmpoweredHouse/eh-os/issues/931)).
 
 ## Where the detail is
 
