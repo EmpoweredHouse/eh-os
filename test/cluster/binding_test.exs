@@ -318,26 +318,44 @@ defmodule Ehos.Cluster.BindingTest do
 
     tls = "host=127.0.0.1 dbname=apps sslmode=require"
 
-    # Each line is the role it signs in as, after as many more connections of the filler's as
-    # there are unreserved slots free, which hold for half a minute: 20 such connections took 73 Mi
-    # of the instance's 512 Mi on 28 October 2026, so the 57 of the chart's defaults take about 210.
+    # Each line is the role it signs in as, once the filler's connections, two more than there are
+    # unreserved slots free, have taken every one of them, or after half a minute (#1105). They hold
+    # for a minute: 20 such connections took 73 Mi of the instance's 512 Mi on 28 October 2026, so
+    # the 57 of the chart's defaults take about 210. The count is of client backends but the one
+    # counting, and the instance's /tmp is read-only, so the filler's errors are kept in /run.
     script = """
     psql -d apps -tAc "CREATE ROLE #{filler} LOGIN PASSWORD '#{password}'" >/dev/null
-    free=$(psql -d apps -tAc "SELECT current_setting('max_connections')::int - current_setting('superuser_reserved_connections')::int - current_setting('reserved_connections')::int - (SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend')")
+    unreserved=$(psql -d apps -tAc "SELECT current_setting('max_connections')::int - current_setting('superuser_reserved_connections')::int - current_setting('reserved_connections')::int")
+    used="SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend' AND pid <> pg_backend_pid()"
+    free=$((unreserved - $(psql -d apps -tAc "$used")))
+    errors=$(mktemp /run/filler.XXXXXX)
     i=0
     while [ "$i" -lt "$((free + 2))" ]; do
-      PGPASSWORD='#{password}' psql "#{tls} user=#{filler}" -tAc 'SELECT pg_sleep(30)' >/dev/null 2>&1 &
+      PGPASSWORD='#{password}' psql "#{tls} user=#{filler}" -tAc 'SELECT pg_sleep(60)' >/dev/null 2>>"$errors" &
       i=$((i + 1))
     done
-    sleep 8
-    echo "filler: $(PGCONNECT_TIMEOUT=5 PGPASSWORD='#{password}' psql "#{tls} user=#{filler}" -tAc 'SELECT 1' 2>&1)"
-    echo "runtime: $(PGCONNECT_TIMEOUT=5 PGPASSWORD='#{runtime_password}' psql "#{tls} user=#{runtime}" -tAc 'SELECT 1' 2>&1)"
+    waited=0
+    while [ "$(psql -d apps -tAc "$used")" -lt "$unreserved" ] && [ "$waited" -lt 30 ]; do
+      sleep 1
+      waited=$((waited + 1))
+    done
+    taken=$(psql -d apps -tAc "$used")
+    echo "taken: $taken of $unreserved after $waited s"
+    if [ "$taken" -ge "$unreserved" ]; then
+      echo "filler: $(PGCONNECT_TIMEOUT=5 PGPASSWORD='#{password}' psql "#{tls} user=#{filler}" -tAc 'SELECT 1' 2>&1)"
+      echo "runtime: $(PGCONNECT_TIMEOUT=5 PGPASSWORD='#{runtime_password}' psql "#{tls} user=#{runtime}" -tAc 'SELECT 1' 2>&1)"
+      status=0
+    else
+      cat "$errors"
+      status=1
+    fi
     psql -d apps -tAc "SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE usename = '#{filler}'" >/dev/null
     wait
+    rm -f "$errors"
+    exit $status
     """
 
-    {output, 0} = in_instance(script)
-
+    assert {output, 0} = in_instance(script)
     assert output =~ ~r/^runtime: 1$/m
     assert output =~ ~r/^filler: .*pg_use_reserved_connections/m
   end
