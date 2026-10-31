@@ -2,7 +2,7 @@
 
 <!-- generated: concept hosts-outside -->
 
-**Maturity:** [Building](../../plans/reaching-hosts-outside-the-installation.md) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/pull/950) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md), [D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)
 
@@ -22,8 +22,8 @@ through a proxy of its own that admits the names it named and no other
   deployment it replaces.
 - **A proxy of its own.** Each application and environment that names a host gets a proxy in a
   namespace the chart makes for proxies alone. It admits only that application's pods, and only the
-  names its deployment carries, checking each in the TLS handshake as well as in the request, so a
-  name in the request cannot carry the connection to another host.
+  names its deployment carries, checking each in the TLS handshake as well as in the `CONNECT`
+  line, so the name in that line cannot carry the connection to another host.
 - **From the server's address.** On a server of one node, what leaves through the proxy leaves
   from the server's public address, so the host outside can admit that address; an installation of
   several nodes gives no single address.
@@ -34,19 +34,40 @@ rule leaves the mail relay's port, DNS and what the installation adds open besid
 ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md);
 [the governance plane's trust boundary](../cross-cutting/governance-plane-trust.md)).
 
-What runs today: `ehos.yaml/v5` names the hosts, EHOS counts them in the application's authority,
-and the operator gives each application and environment that names one its proxy in `ehos-egress`,
-its workload the proxy's address and a rule to it alone
+What runs: `ehos.yaml/v5` names the hosts, EHOS counts them in the application's authority, and
+the operator gives each application and environment that names one its proxy in `ehos-egress`, its
+workload the proxy's address and a rule to it alone
 ([`EgressProxy`](../../../lib/ehos/operator/egress_proxy.ex),
 `test/cluster/application_egress_test.exs`). While a stalled rollout's last spec is put back, the
 proxy admits only the hosts both specs name, and an activation that would change the hosts is
 refused ([#902](https://github.com/EmpoweredHouse/eh-os/issues/902)). An application made
 from the template since `ehos_app` 0.20.0 has `EhOsContract.Auth.Egress`, which a Req client
-attaches to use the proxy, and
-`docs/INSTALLING.md` says which address the traffic leaves from. Still to come: seeing that address
-from a pod on a server. Meanwhile a proxy's rule admits the nodes' own public addresses
-([#920](https://github.com/EmpoweredHouse/eh-os/issues/920)). The rest is the plan's
-([reaching hosts outside the installation](../../plans/reaching-hosts-outside-the-installation.md)).
+attaches to use the proxy. On a server of one node on Oracle Cloud, a production workload reached
+its host through its proxy, and the proxy refused two other hosts. A request from the proxy's pod
+left from the server's reserved address
+([#883](https://github.com/EmpoweredHouse/eh-os/issues/883)). Nobody has checked the address on the
+other providers yet.
+
+## Where what runs falls short
+
+- **A name is not the only way out.** The cluster's DNS answers every pod by asking outside
+  ([G-1](../../ADR.md#g-1)), and a new pod is unconfined for a moment
+  ([G-23](../../ADR.md#g-23)).
+- **A proxy's rule admits the nodes' own public addresses**
+  ([#920](https://github.com/EmpoweredHouse/eh-os/issues/920)).
+- **A check of the name does not separate the sites of one front end.** Inside a tunnel to an
+  admitted host, an HTTP request can name another site on the same front end in its `Host`. With
+  ECH, the proxy checks only the name in the outer hello, not the one encrypted inside it
+  ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
+  A malformed client hello can name one host to the proxy and another to a server that accepts such
+  a hello ([#897](https://github.com/EmpoweredHouse/eh-os/issues/897)).
+- **More than the operator may write in `ehos-egress`.** Every service account in `kube-system`
+  may, so a pod one of them makes can fall under a proxy's rule; pod security and the image policy
+  still hold that pod ([#921](https://github.com/EmpoweredHouse/eh-os/issues/921)).
+- **After a failed deployment, EHOS measures the hosts a deployment adds and removes against the
+  version in force, not against what runs.** So a deployment can put back hosts that a holder of the
+  right approved for the failed one, without that right. A deployment that restores the hosts that
+  run asks for the right, which it does not need ([#931](https://github.com/EmpoweredHouse/eh-os/issues/931)).
 
 ## Where the detail is
 

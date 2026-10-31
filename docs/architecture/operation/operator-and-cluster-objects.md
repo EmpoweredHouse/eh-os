@@ -79,7 +79,7 @@ environment a pod belongs to.
 
 ## The network
 
-![What reaches into the cluster, and what reaches out of it: anyone reaches the ingress controller, which routes to the console and to each workload's public entries, and through which every workload reaches every public address; the governance plane reaches outside through its proxy and the mail relay's port and DNS directly, a workload reaches a host outside only through a proxy of its own, being built, and the operator connects directly only to DNS, the cluster's API and OpenBao; numbered connectors for what crosses](../img/network.svg)
+![What reaches into the cluster, and what reaches out of it: anyone reaches the ingress controller, which routes to the console and to each workload's public entries, and through which every workload reaches every public address; the governance plane reaches outside through its proxy and the mail relay's port and DNS directly, a workload reaches a host outside only through a proxy of its own, and the operator connects directly only to DNS, the cluster's API and OpenBao; numbered connectors for what crosses](../img/network.svg)
 
 - **Denied by default.** In each environment a workload reaches its own namespace, DNS, the ingress
   controller, the log collector and the database instance it is bound to, which other applications
