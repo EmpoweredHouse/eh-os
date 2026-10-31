@@ -1116,12 +1116,13 @@ defmodule EhosWeb.ApplicationLive do
               No ephemeral environment that you can open is made from it.
             <% made -> %>
               Ephemeral environments made from it:
-              <%= for {environment, index} <- Enum.with_index(made) do %>
-                {if index > 0, do: ", "}<.link
-                  patch={~p"/applications/#{@application.name}?#{[environment: environment.name]}"}
-                  class="font-mono underline"
-                >{environment.name}</.link>
-              <% end %>.
+              <.link
+                :for={environment <- made}
+                patch={~p"/applications/#{@application.name}?#{[environment: environment.name]}"}
+                class="ml-2 whitespace-nowrap font-mono underline"
+              >
+                {environment.name}
+              </.link>
           <% end %>
         </p>
         <p :if={secrets == []} id={"no-defaults-#{template}"} class="text-sm text-fg-tertiary">
