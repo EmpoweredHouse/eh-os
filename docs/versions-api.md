@@ -29,9 +29,9 @@ application in that environment.
 
 A refused listing is recorded as `manifest.read`, an allowed one is not. A refused review is
 recorded as `manifest.review`, an allowed one changes nothing and is not. The record says it came
-through the API, `via: api`. A review asks for the capability before it looks up the version, in the environment named or, when no environment has
-that name, for the whole application, so someone who may not is answered 403 whether or not the
-version exists, and the record keeps what they gave.
+through the API, `via: api`. A review asks for the capability before it looks up the version, in the
+environment named or, when no environment has that name, for the whole application, so someone who
+may not is answered 403 whether or not the version exists, and the record keeps what they gave.
 
 An unknown application is answered 404 only to someone who holds `ehos.application.register` at the
 whole platform, and so could see every application, as the application page tells it. Anyone else
@@ -97,10 +97,10 @@ deployment of it there would put in force:
 ## The activation route
 
 Nobody puts a version in force by hand. `POST /api/v1/applications/:name/versions/:digest/activate`
-refuses every call with 410 and `deployment_required`, changes nothing and records nothing. A
-later release removes the route. A deployment puts its version in force: deploy it with `ehosctl deploy`,
-and in production ask for a promotion of a candidate. To take a capability away at once, remove
-the role bindings that grant it.
+refuses every call with 410 and `deployment_required`, changes nothing and records nothing. A later
+release removes the route. A deployment puts its version in force: deploy it with `ehosctl deploy`,
+and in production ask for a promotion of a candidate. To take a capability away at once, remove the
+role bindings that grant it.
 
 ## Refusals
 

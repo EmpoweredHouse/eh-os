@@ -164,6 +164,19 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
     refute has_element?(view, "#versions-#{c.submitted.id} .version-deployed")
     assert has_element?(view, "#versions-#{c.deployed.id} .version-deployed")
     refute has_element?(view, "#versions-#{c.deployed.id} .version-in-force")
+
+    # The next deployment puts its own version in force, and the mark is gone.
+    {:ok, next} = Deployments.deploy(c.scope, c.target, @image, Jason.encode!(journal()))
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal")
+
+    assert has_element?(
+             view,
+             row <> ~s( .put-in-force[data-how="deployment"]),
+             String.slice(next.id, 0, 8)
+           )
+
+    refute has_element?(view, row <> ~s( .put-in-force[data-how="activation"]))
+    assert has_element?(view, row <> ~s( .deployed[data-match="true"]))
   end
 
   # Someone who holds it in one environment only is not told of another, nor who acted there, nor

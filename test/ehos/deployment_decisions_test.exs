@@ -174,9 +174,19 @@ defmodule Ehos.DeploymentDecisionsTest do
                deployment.manifest_digest
 
       assert {:ok, again} = deploy(c.admin, c.target, grown())
+      assert again.manifest_digest == grown.digest
+      assert Applications.version_in_force(application(c), c.target).id == grown.id
 
-      assert Applications.version_in_force(application(c), c.target).digest ==
-               again.manifest_digest
+      # D-32: the record of the deployment keeps what putting its version in force changed.
+      [event] = for e <- events(:allowed), e.details["deployment_id"] == again.id, do: e
+      assert event.details["activation"]["authority"] == "changed"
+      assert event.details["activation"]["replaced"] == deployment.manifest_digest
+
+      assert event.details["activation"]["diff"]["roles_grown"] == %{
+               "ledger.clerk" => ["ledger.flag_entry"]
+             }
+
+      assert event.details["activation"]["redescribed"] == []
     end
 
     test "of an application EHOS does not know yet creates it, for someone who may at the whole platform",

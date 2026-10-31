@@ -1348,7 +1348,7 @@ defmodule Ehos.PromotionsTest do
 
     # #1015: a version activated by hand before D-154 is in force with no deployment of its own;
     # production still runs the deployment it had, until its next deployment.
-    test "asked for where a version activated by hand is in force, keeps the deployment production runs",
+    test "asked for where a version activated by hand is in force, keeps the running deployment",
          c do
       _event = activated_by_hand(c.admin, first_version(c), c.production)
       other = candidate(c, ephemeral(c, "other-#{System.unique_integer([:positive])}"), @later)

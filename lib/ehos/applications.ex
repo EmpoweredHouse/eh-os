@@ -217,9 +217,9 @@ defmodule Ehos.Applications do
     Repo.get_by!(Application, name: name)
   end
 
-  # D-32: what putting a version in force changes is recorded with it, a role's growth included, and what a
-  # diff of names cannot see: a capability's label, kind or principals, or a role's label, changed
-  # under the same name (#185).
+  # D-32: what putting a version in force changes is recorded with it, a role's growth included, and
+  # what a diff of names cannot see: a capability's label, kind or principals, or a role's label,
+  # changed under the same name (#185).
   defp activation_details(current, version) do
     from = current && ManifestVersion.authority(current)
     to = ManifestVersion.authority(version)
@@ -354,7 +354,8 @@ defmodule Ehos.Applications do
   Each environment has the version in force there, or nil; how it came to be in force
   (`t:put_in_force/0`), or nil; and the deployment in force there, with the version it carries,
   or nil. The two versions differ where a version activated by hand before D-154 is still in force,
-  or after a deployment that failed and left the one before it running: then the roles in force and the running code may disagree.
+  or after a deployment that failed and left the one before it running: then the roles in force and
+  the running code may disagree.
 
   Each version has its roles and their capabilities, and the hosts outside the installation it
   lets the workload reach, `host:port` (D-135); whether it is the latest; the names of the
@@ -483,9 +484,9 @@ defmodule Ehos.Applications do
         }
 
   # The latest allowed event in each environment that put a version in force: an activation from
-  # before D-154, or a deployment's or a promotion's decision, whose details carry the activation. A rotation puts
-  # nothing in force. Read from the record because the version in force says only who and when,
-  # the same for both (#1129).
+  # before D-154, or a deployment's or a promotion's decision, whose details carry the activation. A
+  # rotation puts nothing in force. Read from the record because the version in force says only who
+  # and when, the same for both (#1129).
   defp put_in_force_events(_application_id, []), do: %{}
 
   defp put_in_force_events(application_id, environment_ids) do
@@ -1295,14 +1296,14 @@ defmodule Ehos.Applications do
   defp authority(%{} = authority), do: authority
 
   @doc """
-  What putting the manifest `to` in force changes against `from`, the one in force, or nil when none is:
-  capabilities and roles added and removed, roles whose capabilities grew or shrank, and roles
-  whose grant rule widened or narrowed, and hosts outside the installation the workload reaches
-  that were added or removed, each `host:port` (D-135). A role that grew gives everyone bound to it
-  more than they had (D-10); so does a rule that widened, a new role's included, since whoever
-  holds it may then let more people in (D-112); so does a host added, which the application may
-  then send data to. Each is a manifest's canonical
-  form or authority form, of any version, so a v1 and a v2 are compared by what they grant.
+  What putting the manifest `to` in force changes against `from`, the one in force, or nil when none
+  is: capabilities and roles added and removed, roles whose capabilities grew or shrank, and roles
+  whose grant rule widened or narrowed, and hosts outside the installation the workload reaches that
+  were added or removed, each `host:port` (D-135). A role that grew gives everyone bound to it more
+  than they had (D-10); so does a rule that widened, a new role's included, since whoever holds it
+  may then let more people in (D-112); so does a host added, which the application may then send
+  data to. Each is a manifest's canonical form or authority form, of any version, so a v1 and a v2
+  are compared by what they grant.
   """
   @spec diff(map() | nil, map()) :: %{
           capabilities_added: [String.t()],

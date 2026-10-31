@@ -11,14 +11,15 @@ defmodule EhosWeb.ApplicationLive do
   promotion's (D-154). An environment that still keeps a version activated by hand before D-154 is
   marked, until its next deployment puts that deployment's version in force.
 
-  The page opens to anyone who holds `ehos.application.register` or `ehos.application.deploy`
-  within the application. The Roles tab is for holders of the first, where they hold it. The tab of its secrets for ephemeral environments, `?tab=template-defaults` (the address
-  keeps the API's name for them, secret defaults; #1134), is for whoever may manage the application's
-  secrets. An environment's tab, `?environment=<name>`, is for holders of either there: the
-  deployment in force, with its image and manifest digests, its state and its address, then the
-  deployments and refusals before it, with why each failed or was refused, and "Deploy" for a
-  holder of `ehos.application.deploy` there. The open tab is read again when one of the
-  application's deployments there moves (D-65).
+  The page opens to anyone who holds `ehos.application.register` or `ehos.application.deploy` within
+  the application. The Roles tab is for holders of the first, where they hold it. The tab of its
+  secrets for ephemeral environments, `?tab=template-defaults` (the address keeps the API's name for
+  them, secret defaults; #1134), is for whoever may manage the application's secrets. An
+  environment's tab, `?environment=<name>`, is for holders of either there: the deployment in force,
+  with its image and manifest digests, its state and its address, then the deployments and refusals
+  before it, with why each failed or was refused, and "Deploy" for a holder of
+  `ehos.application.deploy` there. The open tab is read again when one of the application's
+  deployments there moves (D-65).
 
   The Builds tab, `?tab=builds`, is for whoever may read the application's builds (D-146): the
   builds its CI registered, newest first, filtered by a ref GitHub's token named (`&ref=`), each
@@ -542,8 +543,8 @@ defmodule EhosWeb.ApplicationLive do
           <%= if @environment.type == :production do %>
             <%!-- D-105: production is reached only by promoting a candidate. --%>
             A new image reaches it only by promotion: deployed to an ephemeral environment first,
-            then approved on the candidates and promotions page, linked above. The promotion puts the
-            roles of the candidate in force too.
+            then approved on the candidates and promotions page, linked above. The promotion
+            puts the roles of the candidate in force too.
           <% end %>
         </:description>
         <:actions>
@@ -1791,19 +1792,6 @@ defmodule EhosWeb.ApplicationLive do
 
   def agreement_refusal(_action, :not_found, _application, _environment),
     do: "There is no such agreement, or the environment was removed."
-
-  @doc """
-  The sentence for a refused review of a version, which EHOS's API says (`docs/refusals.md`).
-  `action` is what was refused, "review".
-  """
-  @spec refusal(:not_found | :not_its_environment | {:forbidden, String.t()}) :: String.t()
-  def refusal(:not_found), do: "That version or environment does not exist."
-
-  def refusal(:not_its_environment),
-    do:
-      "That environment is an ephemeral one of another application, which alone is put in force there."
-
-  def refusal({:forbidden, action}), do: "To #{action} needs ehos.application.register there."
 
   defp short(%ManifestVersion{digest: digest}), do: short_digest(digest)
 

@@ -204,7 +204,8 @@ Look for these on purpose; each one has already happened here.
 
 - A new or changed section says in a sentence what it shows, and a button that changes something
   says what changes before it is pressed: an installation administrator could not tell from a
-  pilot application's page that setting a secret restarts production (#758). A sentence that only cites a record (`D-105`) is not enough.
+  pilot application's page that setting a secret restarts production (#758). A sentence that
+  only cites a record (`D-105`) is not enough.
 - What belongs to the whole page is not repeated inside each tab.
 
 **`ehosctl`** ([docs/ehosctl.md](../docs/ehosctl.md))

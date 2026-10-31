@@ -1,13 +1,14 @@
 defmodule EhosWeb.VersionController do
   @moduledoc """
   An application's versions and a review of one in an environment, through EHOS's API (Stage 7,
-  step 9, #340), for a caller `EhosWeb.Plugs.APIAuth` has authenticated. Each call goes through the function the application's page calls, which authorizes, decides and
-  records (D-32, D-52), so the API is never wider than the console; `docs/versions-api.md`
-  describes each one. Submitting a manifest is `EhosWeb.ManifestController`'s.
+  step 9, #340), for a caller `EhosWeb.Plugs.APIAuth` has authenticated. The listing is what the
+  application page's Roles tab shows; the review compares a version with the one in force, which
+  only a deployment changes (D-154). Each call goes through `Ehos.Applications`, which authorizes,
+  decides and records (D-32, D-52); `docs/versions-api.md` describes each one. Submitting a
+  manifest is `EhosWeb.ManifestController`'s.
 
   An application and an environment are named by their names, a version by its digest. A refusal
-  answers `{"error", "message"}` with `docs/refusals.md`'s code and the page's own sentence
-  (`EhosWeb.ApplicationLive.refusal/1`).
+  answers `{"error", "message"}` with `docs/refusals.md`'s code and the sentence of `refusal/1`.
   """
 
   use EhosWeb, :controller
@@ -16,7 +17,6 @@ defmodule EhosWeb.VersionController do
 
   alias Ehos.Applications
   alias Ehos.Applications.ManifestVersion
-  alias EhosWeb.ApplicationLive
 
   @doc """
   The application's versions, newest first, each with its roles, and the environments where the
@@ -112,7 +112,7 @@ defmodule EhosWeb.VersionController do
     do: refuse(conn, :not_found, :not_found, "No application is named #{name}.")
 
   defp refused(conn, :forbidden, _name, action),
-    do: refuse(conn, :forbidden, :forbidden, ApplicationLive.refusal({:forbidden, action}))
+    do: refuse(conn, :forbidden, :forbidden, refusal({:forbidden, action}))
 
   defp refused(conn, :no_application, name, _action), do: no_application(conn, name)
 
@@ -121,10 +121,24 @@ defmodule EhosWeb.VersionController do
       conn,
       :conflict,
       :not_its_environment,
-      ApplicationLive.refusal(:not_its_environment)
+      refusal(:not_its_environment)
     )
   end
 
   defp refused(conn, :not_found, _name, _action),
-    do: refuse(conn, :not_found, :not_found, ApplicationLive.refusal(:not_found))
+    do: refuse(conn, :not_found, :not_found, refusal(:not_found))
+
+  @doc """
+  The sentence for a refused review of a version (`docs/refusals.md`). `action` is what was
+  refused, "review".
+  """
+  @spec refusal(:not_found | :not_its_environment | {:forbidden, String.t()}) :: String.t()
+  def refusal(:not_found), do: "That version or environment does not exist."
+
+  def refusal(:not_its_environment),
+    do:
+      "That environment is an ephemeral one of another application, which alone is put in " <>
+        "force there."
+
+  def refusal({:forbidden, action}), do: "To #{action} needs ehos.application.register there."
 end

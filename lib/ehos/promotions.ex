@@ -1043,8 +1043,8 @@ defmodule Ehos.Promotions do
     does not know that deployment; nil when nothing was in force (D-146);
   - `authority`, `"unchanged"` or `"changed"` against it, or, once the promotion is decided,
     against the version in force when it was asked for (`in_force_digest`), with `diff` and
-    `described` as `Ehos.Applications.review/4` shows them, and `register`, whether approving also needs
-    `ehos.application.register` there and whether the reader holds it (P-6);
+    `described` as `Ehos.Applications.review/4` shows them, and `register`, whether approving also
+    needs `ehos.application.register` there and whether the reader holds it (P-6);
   - `refusals`, why production's deployment would be refused today, but for authority, the readers
     it would break among them unless it breaks them on purpose (D-132);
   - `breaks`, the readers a break on purpose breaks today, and `breaks_held`, whether the reader of
