@@ -43,9 +43,10 @@ proxy admits only the hosts both specs name, and an activation that would change
 refused ([#902](https://github.com/EmpoweredHouse/eh-os/issues/902)). An application made
 from the template since `ehos_app` 0.20.0 has `EhOsContract.Auth.Egress`, which a Req client
 attaches to use the proxy. On a server of one node on Oracle Cloud, a production workload reached
-its host through its proxy, the proxy refused two others, and its connections left from the
-server's reserved address ([#883](https://github.com/EmpoweredHouse/eh-os/issues/883)). Nobody has
-checked the address on the other providers yet.
+its host through its proxy, and the proxy refused two other hosts. A request from the proxy's pod
+left from the server's reserved address
+([#883](https://github.com/EmpoweredHouse/eh-os/issues/883)). Nobody has checked the address on the
+other providers yet.
 
 ## Where what runs falls short
 
