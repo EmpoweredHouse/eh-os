@@ -444,9 +444,8 @@ On a server of one node, the traffic leaves from the server's public address, wh
 ([D-124](adr/0124-a-server-s-public-address-outlives-the-server-on-oracle-a-reserved-address-released-only-by-down.md);
 one made before EHOS 0.11.0 moves once, "The address" under [Looking after it](#looking-after-it)),
 the Elastic IP on AWS, the static address on GCP and the floating IP on OVHcloud, each kept until
-`down`. No pod has been seen leaving from it on a server yet; #883 will show it. A service that
-admits its callers by address, such as one that binds an API key to it, can be given it, with two
-cautions:
+`down`. A service that admits its callers by address, such as one that binds an API key to it, can
+be given it, with two cautions:
 
 - **It is the installation's address, not the application's.** Every application on the server
   that names a host, and EHOS itself, leaves from it, so a service that admits it admits them all.

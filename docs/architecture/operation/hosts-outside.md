@@ -2,7 +2,7 @@
 
 <!-- generated: concept hosts-outside -->
 
-**Maturity:** [Building](../../plans/reaching-hosts-outside-the-installation.md) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/pull/950) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md), [D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)
 
@@ -34,19 +34,19 @@ rule leaves the mail relay's port, DNS and what the installation adds open besid
 ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md);
 [the governance plane's trust boundary](../cross-cutting/governance-plane-trust.md)).
 
-What runs today: `ehos.yaml/v5` names the hosts, EHOS counts them in the application's authority,
-and the operator gives each application and environment that names one its proxy in `ehos-egress`,
-its workload the proxy's address and a rule to it alone
+What runs: `ehos.yaml/v5` names the hosts, EHOS counts them in the application's authority, and
+the operator gives each application and environment that names one its proxy in `ehos-egress`, its
+workload the proxy's address and a rule to it alone
 ([`EgressProxy`](../../../lib/ehos/operator/egress_proxy.ex),
 `test/cluster/application_egress_test.exs`). While a stalled rollout's last spec is put back, the
 proxy admits only the hosts both specs name, and an activation that would change the hosts is
 refused ([#902](https://github.com/EmpoweredHouse/eh-os/issues/902)). An application made
 from the template since `ehos_app` 0.20.0 has `EhOsContract.Auth.Egress`, which a Req client
-attaches to use the proxy, and
-`docs/INSTALLING.md` says which address the traffic leaves from. Still to come: seeing that address
-from a pod on a server. Meanwhile a proxy's rule admits the nodes' own public addresses
-([#920](https://github.com/EmpoweredHouse/eh-os/issues/920)). The rest is the plan's
-([reaching hosts outside the installation](../../plans/reaching-hosts-outside-the-installation.md)).
+attaches to use the proxy. On a server of one node, a production workload reached its host through
+its proxy, which refused two others, and the proxy's connections left from the server's reserved
+address ([#883](https://github.com/EmpoweredHouse/eh-os/issues/883)), the address
+`docs/INSTALLING.md` says a service outside can admit. Where it falls short: a proxy's rule admits
+the nodes' own public addresses ([#920](https://github.com/EmpoweredHouse/eh-os/issues/920)).
 
 ## Where the detail is
 
