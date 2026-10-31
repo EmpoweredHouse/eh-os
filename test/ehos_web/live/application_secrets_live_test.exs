@@ -230,16 +230,18 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     {:ok, sandbox} =
       Templates.create(Scope.for_person(c.administrator), %{"name" => "sandbox"})
 
-    {:ok, _other} = Templates.create(Scope.for_person(c.administrator), %{"name" => "review1134"})
+    review = "review-#{System.unique_integer([:positive])}"
+    {:ok, _review} = Templates.create(Scope.for_person(c.administrator), %{"name" => review})
+    made = made_from(sandbox, c.application)
 
-    %{name: "office-pr-7", type: "ephemeral"}
-    |> environment_fixture()
-    |> Ecto.Changeset.change(
-      template_id: sandbox.id,
-      application_id: c.application.id,
-      expires_at: DateTime.add(DateTime.utc_now(:second), 1, :day)
-    )
-    |> Repo.update!()
+    # An ephemeral environment of another application, made from it too, is not this page's.
+    other =
+      submit_manifest!(
+        c.administrator,
+        rename_manifest(manifest_fixture(), "ledger#{System.unique_integer([:positive])}")
+      )
+
+    elsewhere = made_from(sandbox, Repo.preload(other, :application).application)
 
     {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/applications/office")
     refute has_element?(view, "#template-defaults")
@@ -249,8 +251,9 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     assert has_element?(view, "#no-defaults-sandbox")
     assert has_element?(view, "#template-defaults-explained", "Production never gets them")
     assert has_element?(view, "#defaults-sandbox h3", "Environment template sandbox")
-    assert has_element?(view, "#defaults-environments-sandbox a", "office-pr-7")
-    assert has_element?(view, "#defaults-environments-review1134", "No ephemeral environment")
+    assert has_element?(view, "#template-environments-sandbox a", made.name)
+    refute has_element?(view, "#template-environments-sandbox", elsewhere.name)
+    assert has_element?(view, "#template-environments-#{review}", "No ephemeral environment")
 
     # The tab opens the form in its place, and shows again once it is set.
     view |> element("#new-default") |> render_click()
@@ -399,5 +402,17 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
 
     {:ok, view, _html} = live(log_in_person(c.conn, operator), ~p"/applications/office")
     refute has_element?(view, "#template-defaults")
+  end
+
+  # An ephemeral environment of `application` made from `template`, by a name no other test uses.
+  defp made_from(template, application) do
+    %{name: "pr-#{System.unique_integer([:positive])}", type: "ephemeral"}
+    |> environment_fixture()
+    |> Ecto.Changeset.change(
+      template_id: template.id,
+      application_id: application.id,
+      expires_at: DateTime.add(DateTime.utc_now(:second), 1, :day)
+    )
+    |> Repo.update!()
   end
 end

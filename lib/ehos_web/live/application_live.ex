@@ -1082,10 +1082,10 @@ defmodule EhosWeb.ApplicationLive do
     ~H"""
     <.section id="template-defaults" title="Secrets for ephemeral environments">
       <:description>
-        Each environment template below has values for the secrets of {@application.name}. An ephemeral environment made from that environment template gets these values, if it has no value of its own. Production never gets them.
+        Each environment template below can have values for the secrets of {@application.name}. An ephemeral environment made from that environment template gets these values, if it has no value of its own. Production never gets them.
         If you set a new value, EHOS restarts the deployments in force in those ephemeral
-        environments that use the secret without a pinned version. You cannot delete a value that a
-        deployment in force uses.
+        environments that use the secret without a pinned version. You cannot delete a value while a
+        deployment that is in force, or about to be, uses it.
       </:description>
       <:actions>
         <.button
@@ -1110,7 +1110,7 @@ defmodule EhosWeb.ApplicationLive do
         <h3 class="text-sm font-medium">
           Environment template <span class="font-mono">{template}</span>
         </h3>
-        <p id={"defaults-environments-#{template}"} class="text-sm text-fg-secondary">
+        <p id={"template-environments-#{template}"} class="text-sm text-fg-secondary">
           <%= case made_from(@environments, template_id) do %>
             <% [] -> %>
               No ephemeral environment that you can open is made from it.
@@ -1742,7 +1742,8 @@ defmodule EhosWeb.ApplicationLive do
   defp past_id(%{kind: :deployment, deployment: deployment}), do: "deployment-#{deployment.id}"
   defp past_id(%{kind: :refused, id: id}), do: "refusal-#{id}"
 
-  # As secret_refusal/4 says them, for a template's default.
+  # As secret_refusal/4 says them, for an environment template: in the console's words, which
+  # ehosctl is to share (EmpoweredHouse/ehos-tools#693); the API keeps its own sentences.
   defp default_refusal(:forbidden, _name, application, _template),
     do:
       "You cannot manage the secrets of #{application.name} for ephemeral environments. This needs ehos.secret.manage on #{application.name}."
@@ -1753,7 +1754,7 @@ defmodule EhosWeb.ApplicationLive do
 
   defp default_refusal({:in_use, _deployments}, name, _application, template),
     do:
-      "A deployment in force uses #{name} from environment template #{template}, so EHOS did not delete it. Delete it when no deployment in force uses it."
+      "A deployment that is in force, or about to be, uses #{name} from environment template #{template}, so EHOS did not delete it. Delete it when no such deployment uses it."
 
   defp default_refusal(reason, name, application, _template),
     do: secret_refusal(reason, name, application, %{name: "the environment template"})

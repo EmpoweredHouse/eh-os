@@ -41,7 +41,9 @@ GitHub (`docs/releases.md`).
   environments of the application made from it that the reader can open. Its button is **Set a
   secret for an environment template**, and its texts, confirmation, messages and refusals say
   what a value there does. The Templates page's section on application secrets uses the same
-  words. Its address stays `?tab=template-defaults`
+  words, as does the refusal to remove an environment template that still holds such values, in
+  the console and from `DELETE /api/v1/environment-templates/:name`. Its address stays
+  `?tab=template-defaults`
   ([#1134](https://github.com/EmpoweredHouse/eh-os/issues/1134)).
 - The only person who holds `ehos.people.manage` confirms their own GitHub account's claim, in the
   console and through `POST /api/v1/github-accounts/:id/confirm`, so an installation of one person
