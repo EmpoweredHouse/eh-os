@@ -172,6 +172,13 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     assert has_element?(view, "#build-#{pull.id}")
     refute has_element?(view, "#build-#{main.id}")
     assert has_element?(view, "#build-source-#{pull.id}", "pull request #7")
+
+    # A ref no build has: the filter is there, so the empty state points to it.
+    {:ok, view, _html} =
+      live(c.conn, ~p"/applications/ledger?#{[tab: "builds", ref: "refs/heads/gone"]}")
+
+    assert has_element?(view, "#builds-filter")
+    assert has_element?(view, "#no-builds", "Select another ref, or All refs.")
   end
 
   test "leads to the deploy page for a build, which previews it there and then deploys it", c do
@@ -318,6 +325,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
 
     assert has_element?(view, "#build-source-#{build.id}", "<U+202E>main")
     assert has_element?(view, "#builds-filter option", "refs/heads/<U+202E>main")
+    assert has_element?(view, "#builds-filter option[value='']", "All refs")
     # Applied nowhere it is read: only the filter's value, which names the ref, holds it.
     refute view |> element("#builds-list") |> render() =~ "\u202E"
     refute view |> element("#builds-filter option[value='#{override}']") |> render() =~ ">\u202E"
@@ -326,12 +334,15 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
 
   test "says there is no build yet, and none of a ref, with its format characters shown", c do
     {:ok, view, _html} = live(c.conn, ~p"/applications/ledger?#{[tab: "builds"]}")
-    assert has_element?(view, "#no-builds", "registers each build it publishes")
+    assert has_element?(view, "#no-builds", "A build shows here when the pipeline of ledger, or")
     refute has_element?(view, "#builds-filter")
 
     {:ok, view, _html} =
       live(c.conn, ~p"/applications/ledger?#{[tab: "builds", ref: "refs/heads/\u202Emain"]}")
 
-    assert has_element?(view, "#no-builds", "No build of refs/heads/<U+202E>main")
+    assert has_element?(view, "#no-builds", "No builds from refs/heads/<U+202E>main")
+    # With no build at all, there is no filter to point to.
+    refute has_element?(view, "#builds-filter")
+    refute has_element?(view, "#no-builds", "Select another ref")
   end
 end
