@@ -250,12 +250,13 @@ defmodule EhosWeb.TemplatesLive do
           </.form>
         </.section>
 
-        <.section id="template-secrets" title="Application secrets">
+        <.section id="template-secrets" title="Secrets for ephemeral environments">
           <:description>
-            The applications that keep secret defaults on it: what an ephemeral environment made
-            from it gets for a secret it has no value of its own for. They are set and deleted on
-            each application's page, by whoever manages its secrets, and it cannot be removed while
-            any are kept.
+            Applications can have values of their secrets for the ephemeral environments made from
+            this environment template. An ephemeral environment gets such a value if it has no value
+            of its own. A person who manages the secrets of an application sets these values on the
+            page of the application. You cannot remove this environment template while an
+            application has a value here.
           </:description>
           <.table
             :if={@secrets.listed != []}
@@ -273,19 +274,17 @@ defmodule EhosWeb.TemplatesLive do
               </.link>
               <span :if={not kept.manageable?} class="font-mono">{kept.application.name}</span>
             </:col>
-            <:col :let={kept} label="Defaults">{kept.secrets}</:col>
+            <:col :let={kept} label="Secrets with a value">{kept.secrets}</:col>
           </.table>
           <p :if={@secrets.others > 0} id="template-secrets-others" class="text-sm">
-            {applications(@secrets.others)} you may not see the secrets of {if @secrets.listed == [],
-              do: "keep",
-              else: "also keep"} defaults on it.
+            {others_said(@secrets)}
           </p>
           <p
             :if={@secrets.listed == [] and @secrets.others == 0}
             id="template-secrets-none"
             class="text-sm text-fg-tertiary"
           >
-            No application keeps secret defaults on it.
+            No application has a value of its secrets for this environment template.
           </p>
         </.section>
       </div>
@@ -681,6 +680,13 @@ defmodule EhosWeb.TemplatesLive do
   defp applications(1), do: "1 application"
   defp applications(count), do: "#{count} applications"
 
+  # The applications with values here whose secrets the reader cannot see, after those they can.
+  defp others_said(%{listed: listed, others: others}) do
+    also = if listed == [], do: "", else: "also "
+    have = if others == 1, do: "has", else: "have"
+    "#{applications(others)} that you cannot see the secrets of #{also}#{have} values here."
+  end
+
   # The resources a template may name, read with the templates so a class set meanwhile is seen.
   defp load(socket) do
     bindable =
@@ -750,8 +756,8 @@ defmodule EhosWeb.TemplatesLive do
 
   def refusal(:in_use),
     do:
-      "Applications still have secrets as this template's defaults. Whoever manages each " <>
-        "application's secrets deletes them first."
+      "Applications still have values of their secrets for this environment template, so EHOS " <>
+        "did not remove it. A person who manages the secrets of each application deletes them first."
 
   # D-98: a quota or limits above the ceiling, or a seed profile that is not a word, said as the
   # field's own reason.

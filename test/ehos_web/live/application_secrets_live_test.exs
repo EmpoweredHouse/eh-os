@@ -222,11 +222,24 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     assert render(view) =~ "staging"
   end
 
-  # D-98, D-99: a template's defaults for the application, on a tab of their own (#767).
+  # D-98, D-99: a template's defaults for the application, on a tab of their own (#767), said as
+  # its secrets for ephemeral environments, each environment template with the ephemeral
+  # environments made from it (#1134).
   test "an administrator sets a template's default, sees who set it, never the value, and deletes it",
        c do
-    {:ok, _template} =
+    {:ok, sandbox} =
       Templates.create(Scope.for_person(c.administrator), %{"name" => "sandbox"})
+
+    {:ok, _other} = Templates.create(Scope.for_person(c.administrator), %{"name" => "review1134"})
+
+    %{name: "office-pr-7", type: "ephemeral"}
+    |> environment_fixture()
+    |> Ecto.Changeset.change(
+      template_id: sandbox.id,
+      application_id: c.application.id,
+      expires_at: DateTime.add(DateTime.utc_now(:second), 1, :day)
+    )
+    |> Repo.update!()
 
     {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/applications/office")
     refute has_element?(view, "#template-defaults")
@@ -235,6 +248,9 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     assert_patch(view, ~p"/applications/office?#{[tab: "template-defaults"]}")
     assert has_element?(view, "#no-defaults-sandbox")
     assert has_element?(view, "#template-defaults-explained", "Production never gets them")
+    assert has_element?(view, "#defaults-sandbox h3", "Environment template sandbox")
+    assert has_element?(view, "#defaults-environments-sandbox a", "office-pr-7")
+    assert has_element?(view, "#defaults-environments-review1134", "No ephemeral environment")
 
     # The tab opens the form in its place, and shows again once it is set.
     view |> element("#new-default") |> render_click()
@@ -249,7 +265,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
 
     assert_patch(view, ~p"/applications/office?#{[tab: "template-defaults"]}")
     refute html =~ @value
-    assert render(view) =~ "smtp_password is set as sandbox&#39;s default, version 1."
+    assert render(view) =~ "smtp_password is set for environment template sandbox, version 1."
     assert has_element?(view, "#default-sandbox-smtp_password", c.administrator.email)
 
     view |> element("#delete-default-sandbox-smtp_password") |> render_click()
