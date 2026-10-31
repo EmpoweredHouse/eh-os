@@ -319,16 +319,17 @@ defmodule Ehos.Cluster.BindingTest do
     tls = "host=127.0.0.1 dbname=apps sslmode=require"
 
     # Each line is the role it signs in as, once the filler's connections, two more than there are
-    # unreserved slots free, have taken every one of them, or after half a minute (#1105). They hold
-    # for a minute: 20 such connections took 73 Mi of the instance's 512 Mi on 28 October 2026, so
-    # the 57 of the chart's defaults take about 210. The count is of client backends but the one
-    # counting, and the instance's /tmp is read-only, so the filler's errors are kept in /run.
+    # unreserved slots free, have taken every one of them (#1105); if they have not within half a
+    # minute, the script prints their errors instead, and fails. They hold for a minute: 20 such
+    # connections took 73 Mi of the instance's 512 Mi on 28 October 2026, so the 57 of the chart's
+    # defaults take about 210. The count is of client backends but the one counting, and the
+    # instance's /tmp is read-only, so the filler's errors are kept in /run.
     script = """
     psql -d apps -tAc "CREATE ROLE #{filler} LOGIN PASSWORD '#{password}'" >/dev/null
     unreserved=$(psql -d apps -tAc "SELECT current_setting('max_connections')::int - current_setting('superuser_reserved_connections')::int - current_setting('reserved_connections')::int")
     used="SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend' AND pid <> pg_backend_pid()"
     free=$((unreserved - $(psql -d apps -tAc "$used")))
-    errors=$(mktemp /run/filler.XXXXXX)
+    errors=$(mktemp /run/filler.XXXXXX) || exit 1
     i=0
     while [ "$i" -lt "$((free + 2))" ]; do
       PGPASSWORD='#{password}' psql "#{tls} user=#{filler}" -tAc 'SELECT pg_sleep(60)' >/dev/null 2>>"$errors" &
