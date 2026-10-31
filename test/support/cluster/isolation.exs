@@ -14,7 +14,8 @@
 #   ephemeral environments `isolation-pr-*` of ledger's that an interrupted run left over 15
 #   minutes ago, since an application may have only a few; makes `ephemeral`, an ephemeral
 #   environment of ledger's (D-98), from the template `template`, which it makes when there is
-#   none; puts ledger's version in force there as it is in `production`; binds one person,
+#   none; puts ledger's version in force there as it is in `production`, with the function a
+#   deployment calls (D-154); binds one person,
 #   `clerk@isolation.test`, invited on the first run, `ledger.clerk` in both, and issues them a
 #   credential for each with the function sign-in calls, as their pages there would get one
 #   (D-64). Prints both tokens. Nothing is deployed in `ephemeral`: what is tested is the
@@ -106,7 +107,10 @@ given = Map.new(binding())
                         "leftovers not removed: #{inspect(kept)}"
             end
 
-          {:ok, _in_force} = Applications.activate(admin, version, ephemeral)
+          {:ok, {:ok, _details}} =
+            Repo.transaction(fn ->
+              Applications.put_version_in_force(admin, version, ephemeral)
+            end)
 
           email = "clerk@isolation.test"
           person = Accounts.get_person_by_email(email) || invite.(email)

@@ -36,8 +36,8 @@ defmodule EhosWeb.SignIn.TokenTest do
     other_version =
       submit_manifest!(administrator, rename_manifest(manifest_fixture(), other_name))
 
-    {:ok, _} = Applications.activate(admin, own_version, production)
-    {:ok, _} = Applications.activate(admin, other_version, production)
+    {:ok, _} = put_in_force(admin, own_version, production)
+    {:ok, _} = put_in_force(admin, other_version, production)
     own_name = Repo.get!(Application, own_version.application_id).name
 
     own = "#{own_name}/#{production.name}"
@@ -299,7 +299,7 @@ defmodule EhosWeb.SignIn.TokenTest do
       # Sorts before the other application, which the request names.
       first_name = "a#{System.unique_integer([:positive])}"
       version = submit_manifest!(administrator, rename_manifest(manifest_fixture(), first_name))
-      {:ok, _} = Applications.activate(admin, version, context.production)
+      {:ok, _} = put_in_force(admin, version, context.production)
       first = "#{first_name}/#{context.production.name}"
       first_address = "https://#{first_name}.#{context.production.name}.ehos.test"
 

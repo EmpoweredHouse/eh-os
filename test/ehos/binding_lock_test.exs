@@ -112,7 +112,7 @@ defmodule Ehos.BindingLockTest do
         |> Repo.update!()
 
       production = environment_fixture(%{name: production, type: "production"})
-      {:ok, _} = Applications.activate(admin, version, staging)
+      {:ok, _} = put_in_force(admin, version, staging)
       {:ok, _} = Secrets.set(admin, name, {:environment, staging.name}, "key", "value")
 
       # Who decides, with each binding a decision rests on.

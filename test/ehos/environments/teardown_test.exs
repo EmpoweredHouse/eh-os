@@ -69,7 +69,7 @@ defmodule Ehos.Environments.TeardownTest do
         Map.merge(%{"name" => name, "application" => c.application.name}, attrs)
       )
 
-    {:ok, _} = Applications.activate(c.admin, c.version, environment)
+    {:ok, _} = put_in_force(c.admin, c.version, environment)
     object = "#{c.application.name}-#{name}"
 
     for state <- [:superseded, :active] do
@@ -287,7 +287,7 @@ defmodule Ehos.Environments.TeardownTest do
 
     test "a production one is still refused while a deployment may be in force", c do
       production = environment_fixture(%{type: "production", name: "eu"})
-      {:ok, _} = Applications.activate(c.admin, c.version, production)
+      {:ok, _} = put_in_force(c.admin, c.version, production)
 
       assert {:error, :in_use} = Environments.remove(c.admin, production, "eu")
     end

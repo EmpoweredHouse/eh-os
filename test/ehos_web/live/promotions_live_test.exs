@@ -44,7 +44,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     production = environment_fixture(%{type: "production"})
     default_binding_fixture(production, resource_fixture(serves: :production))
     {:ok, version, :created} = Applications.submit_manifest(admin, File.read!(@v2))
-    {:ok, _} = Applications.activate(admin, version, production)
+    {:ok, _} = put_in_force(admin, version, production)
     application = Repo.get!(Ehos.Applications.Application, version.application_id)
 
     developer = person_fixture()
@@ -472,7 +472,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     bind_role(administrator, "ehos.administrator")
     admin = Scope.for_person(administrator)
     {:ok, in_force, :created} = Applications.submit_manifest(admin, ruled.(["ledger.flag_entry"]))
-    {:ok, _} = Applications.activate(admin, in_force, c.production)
+    {:ok, _} = put_in_force(admin, in_force, c.production)
 
     {:ok, candidate} =
       Deployments.deploy(
@@ -821,7 +821,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     admin = person_fixture()
     bind_role(admin, "ehos.administrator")
     {:ok, version, _} = Applications.submit_manifest(Scope.for_person(admin), File.read!(@v2))
-    {:ok, _} = Applications.activate(Scope.for_person(admin), version, other)
+    {:ok, _} = put_in_force(Scope.for_person(admin), version, other)
 
     {:ok, theirs} =
       Promotions.request(Scope.for_person(c.developer), "ledger", c.candidate.id, other.name)

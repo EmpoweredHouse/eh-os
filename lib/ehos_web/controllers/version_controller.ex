@@ -1,8 +1,7 @@
 defmodule EhosWeb.VersionController do
   @moduledoc """
-  An application's versions, a review of one in an environment and its activation there, through
-  EHOS's API (Stage 7, step 9, #340), for a caller `EhosWeb.Plugs.APIAuth` has authenticated. Each
-  call goes through the function the application's page calls, which authorizes, decides and
+  An application's versions and a review of one in an environment, through EHOS's API (Stage 7,
+  step 9, #340), for a caller `EhosWeb.Plugs.APIAuth` has authenticated. Each call goes through the function the application's page calls, which authorizes, decides and
   records (D-32, D-52), so the API is never wider than the console; `docs/versions-api.md`
   describes each one. Submitting a manifest is `EhosWeb.ManifestController`'s.
 
@@ -21,7 +20,7 @@ defmodule EhosWeb.VersionController do
 
   @doc """
   The application's versions, newest first, each with its roles, and the environments where the
-  caller may activate one, each with the version in force there.
+  caller may review one, each with the version in force there.
   """
   def index(conn, %{"name" => name}) do
     case Applications.versions(conn.assigns.current_scope, name) do
@@ -45,7 +44,7 @@ defmodule EhosWeb.VersionController do
     end
   end
 
-  @doc "What activating the version in the environment would change, against what is in force."
+  @doc "What the version changes against the version in force in the environment."
   def review(conn, %{"name" => name, "digest" => digest} = params) do
     with {:ok, environment} <- environment(params),
          {:ok, review} <-
@@ -58,36 +57,19 @@ defmodule EhosWeb.VersionController do
   end
 
   @doc """
-  Puts the version in force in the environment, if the one in force there is still `replacing`,
-  as the review showed it.
+  Refuses every request, `deployment_required`, and changes nothing: only a deployment puts a
+  version in force, in production a promotion's (D-154). The route stays one release so that a
+  script that still calls it is told what to do instead; the release after removes it.
   """
-  def activate(conn, %{"name" => name, "digest" => digest} = params) do
-    with {:ok, environment} <- environment(params),
-         {:ok, replacing} <- replacing(params),
-         {:ok, in_force} <-
-           Applications.activate_named(
-             conn.assigns.current_scope,
-             name,
-             digest,
-             environment,
-             replacing
-           ) do
-      json(conn, %{
-        in_force: %{
-          application: name,
-          environment: environment,
-          version: digest,
-          activated_at: in_force.activated_at
-        }
-      })
-    else
-      {:error, :invalid, message} -> refuse(conn, :unprocessable_entity, :invalid, message)
-      {:error, :changed} -> changed(conn, params["environment"])
-      {:error, :hosts_not_deployed} -> hosts_not_deployed(conn, params["environment"])
-      {:error, :unknown_replacing} -> unknown_replacing(conn, name)
-      {:error, reason} -> refused(conn, reason, name, "activate in #{params["environment"]}")
-    end
-  end
+  def activate(conn, _params),
+    do: refuse(conn, :gone, :deployment_required, deployment_required())
+
+  @doc "What the retired activation route answers (`docs/refusals.md`)."
+  @spec deployment_required() :: String.t()
+  def deployment_required,
+    do:
+      "A person cannot put a version of the roles in force. Deploy the version with " <>
+        "ehosctl deploy. In production, ask for a promotion of a candidate."
 
   defp environment(%{"environment" => environment})
        when is_binary(environment) and environment != "",
@@ -97,19 +79,6 @@ defmodule EhosWeb.VersionController do
     do: {:error, :invalid, "environment must be an environment's name."}
 
   defp environment(_params), do: {:error, :invalid, "environment is required."}
-
-  # Required, so an activation says what it replaces: the version in force as the review showed it.
-  defp replacing(%{"replacing" => digest}) when is_binary(digest) or is_nil(digest),
-    do: {:ok, digest}
-
-  defp replacing(%{"replacing" => _other}),
-    do: {:error, :invalid, "replacing must be a version's digest, or null."}
-
-  defp replacing(_params),
-    do:
-      {:error, :invalid,
-       "replacing is required: the digest of the version in force there, as the review showed " <>
-         "it, or null for none."}
 
   defp version(%{version: %ManifestVersion{} = version, roles: roles, egress: egress}) do
     %{
@@ -135,36 +104,12 @@ defmodule EhosWeb.VersionController do
       in_force: review.in_force && review.in_force.digest,
       authority: review.authority,
       diff: Applications.json_diff(review.diff),
-      described: review.described,
-      hosts_kept: review.hosts_kept
+      described: review.described
     }
   end
 
   defp no_application(conn, name),
     do: refuse(conn, :not_found, :not_found, "No application is named #{name}.")
-
-  # Not `changed`: reviewing again would not change what was sent.
-  defp unknown_replacing(conn, name),
-    do:
-      refuse(
-        conn,
-        :unprocessable_entity,
-        :invalid,
-        "replacing names no version of #{name}: give the whole digest of the version in force " <>
-          "there, as the review shows it, or null for none."
-      )
-
-  defp changed(conn, environment),
-    do: refuse(conn, :conflict, :changed, ApplicationLive.refusal({:changed, environment}))
-
-  defp hosts_not_deployed(conn, environment) do
-    refuse(
-      conn,
-      :conflict,
-      :hosts_not_deployed,
-      ApplicationLive.refusal({:hosts_not_deployed, environment})
-    )
-  end
 
   defp refused(conn, :forbidden, _name, action),
     do: refuse(conn, :forbidden, :forbidden, ApplicationLive.refusal({:forbidden, action}))

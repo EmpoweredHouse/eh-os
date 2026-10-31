@@ -61,7 +61,7 @@ defmodule Ehos.DeploymentLockTest do
         environment = environment_fixture(%{name: environment_name})
 
         {:ok, version, :created} = Applications.submit_manifest(admin, first)
-        {:ok, _} = Applications.activate(admin, version, environment)
+        {:ok, _} = put_in_force(admin, version, environment)
         {:ok, grown_version, :created} = Applications.submit_manifest(admin, grown)
         {admin, environment, grown_version}
       end)
@@ -141,7 +141,7 @@ defmodule Ehos.DeploymentLockTest do
     # Another version is activated, and its transaction holds the application's row.
     holder =
       Ehos.Unboxed.hold(fn ->
-        {:ok, _} = Applications.activate(c.admin, c.grown, c.environment)
+        {:ok, _} = put_in_force(c.admin, c.grown, c.environment)
       end)
 
     {deploy, backend} =
@@ -181,7 +181,7 @@ defmodule Ehos.DeploymentLockTest do
     holder =
       Ehos.Unboxed.hold(fn ->
         {:ok, version, :created} = Applications.submit_manifest(c.admin, document)
-        {:ok, _} = Applications.activate(c.admin, version, c.environment)
+        {:ok, _} = put_in_force(c.admin, version, c.environment)
       end)
 
     {deploy, backend} =

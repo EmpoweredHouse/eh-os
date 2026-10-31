@@ -36,7 +36,7 @@ defmodule Ehos.DeploymentDecisionsTest do
     default_binding_fixture(target, resource)
 
     {:ok, version, :created} = Applications.submit_manifest(admin, File.read!(@v1))
-    {:ok, _} = Applications.activate(admin, version, target)
+    {:ok, _} = put_in_force(admin, version, target)
 
     operator = person_fixture()
     bind_role(operator, "ehos.platform_operator")
@@ -159,6 +159,26 @@ defmodule Ehos.DeploymentDecisionsTest do
       assert {:ok, %Deployment{}} = deploy(c.operator, c.target, v2())
     end
 
+    # D-154: whatever was in force before, a version activated by hand included, the deployment
+    # puts its own in force, so the roles in force are those of the code that runs.
+    test "puts in force the version it carries, whatever was in force before", c do
+      cluster_takes_it()
+      {:ok, grown, :created} = Applications.submit_manifest(c.admin, Jason.encode!(grown()))
+      _event = activated_by_hand(c.admin, grown, c.target)
+      assert Applications.version_in_force(application(c), c.target).id == grown.id
+
+      assert {:ok, deployment} = deploy(c.admin, c.target, v2())
+      refute deployment.manifest_digest == grown.digest
+
+      assert Applications.version_in_force(application(c), c.target).digest ==
+               deployment.manifest_digest
+
+      assert {:ok, again} = deploy(c.admin, c.target, grown())
+
+      assert Applications.version_in_force(application(c), c.target).digest ==
+               again.manifest_digest
+    end
+
     test "of an application EHOS does not know yet creates it, for someone who may at the whole platform",
          c do
       cluster_takes_it()
@@ -253,7 +273,6 @@ defmodule Ehos.DeploymentDecisionsTest do
       assert "other-pr-1 is an ephemeral environment of another application" in refusals
 
       # And no version of another application is put in force there.
-      assert {:error, :not_its_environment} = Applications.activate(c.admin, c.v1, theirs)
       assert Applications.version_in_force(c.v1.application, theirs) == nil
     end
 
@@ -719,64 +738,6 @@ defmodule Ehos.DeploymentDecisionsTest do
                "registry.example.org:443",
                "test.registry.example.org:8443"
              ]
-    end
-
-    # D-135 (#902): only a deployment changes the hosts an application reaches in an environment.
-    test "an activation that would change the deployed hosts is refused, saying to deploy instead",
-         c do
-      cluster_takes_it()
-      {:ok, _deployment} = deploy(c.admin, c.target, reaching(@hosts))
-
-      {:ok, fewer, :created} =
-        Applications.submit_manifest(
-          c.admin,
-          Jason.encode!(
-            reaching([
-              %{"host" => "registry.example.org"},
-              %{"host" => "registry.example.org", "port" => 80}
-            ])
-          )
-        )
-
-      {:ok, review} = Applications.review(c.admin, application(c), fewer.id, c.target.id)
-      refute review.hosts_kept
-
-      assert Applications.activate(c.admin, fewer, c.target) == {:error, :hosts_not_deployed}
-      assert [refused] = events(:refused, "manifest.activate")
-      assert refused.reason == "hosts_not_deployed"
-
-      # The record names the hosts on each side.
-      assert refused.details["egress"] == ["registry.example.org:80", "registry.example.org:443"]
-
-      assert refused.details["deployed"] == [
-               "registry.example.org:443",
-               "test.registry.example.org:8443"
-             ]
-    end
-
-    test "an activation of another version that keeps the deployed hosts is not refused", c do
-      cluster_takes_it()
-      {:ok, _deployment} = deploy(c.admin, c.target, reaching(@hosts))
-
-      # Another version, serving on another port, naming the same hosts in another order.
-      {:ok, same, :created} =
-        @hosts
-        |> Enum.reverse()
-        |> reaching()
-        |> put_in(["serves"], [%{"name" => "web", "port" => 4002, "public" => true}])
-        |> Jason.encode!()
-        |> then(&Applications.submit_manifest(c.admin, &1))
-
-      {:ok, review} = Applications.review(c.admin, application(c), same.id, c.target.id)
-      assert review.hosts_kept
-      assert {:ok, _in_force} = Applications.activate(c.admin, same, c.target)
-    end
-
-    test "an activation where nothing is deployed is not refused for its hosts", c do
-      {:ok, version, :created} =
-        Applications.submit_manifest(c.admin, Jason.encode!(reaching(@hosts)))
-
-      assert {:ok, _in_force} = Applications.activate(c.admin, version, c.target)
     end
 
     test "names no host, and records none, when the manifest names none", c do

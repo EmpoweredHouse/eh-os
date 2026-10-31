@@ -5,10 +5,11 @@
 # reads and opens the repository itself, as Ehos.Release does.
 #
 # It goes through the functions the console calls, so every step is decided and recorded as it is
-# there: the environment `staging`, the manifest submitted and put in force there by an
-# administrator, a clerk bound `ledger.clerk` and an auditor bound `ledger.auditor`, and a
-# credential issued to each for `ledger/staging`, and one refused to a person bound to nothing
-# there. It prints one line, `CREDENTIALS <json>`.
+# there: the environment `staging`, the manifest submitted there by an administrator, a clerk bound
+# `ledger.clerk` and an auditor bound `ledger.auditor`, and a credential issued to each for
+# `ledger/staging`, and one refused to a person bound to nothing there. The manifest is put in
+# force with the function a deployment calls (D-154): ledger runs there, applied with `kubectl`,
+# and no deployment of EHOS's puts it there. It prints one line, `CREDENTIALS <json>`.
 
 import Ecto.Query
 
@@ -42,7 +43,10 @@ alias Ehos.RoleBindings
     admin = Scope.for_person(administrator.())
 
     {:ok, version, _created_or_known} = Applications.submit_manifest(admin, manifest)
-    {:ok, _in_force} = Applications.activate(admin, version, environment)
+
+    {:ok, {:ok, _details}} =
+      Repo.transaction(fn -> Applications.put_version_in_force(admin, version, environment) end)
+
     where = {:application, version.application_id, environment.id}
 
     credential = fn actor ->

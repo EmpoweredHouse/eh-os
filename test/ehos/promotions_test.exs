@@ -369,7 +369,7 @@ defmodule Ehos.PromotionsTest do
       # The version in force in production carries the candidate's authority, so only an approval
       # that expands it needs ehos.application.register.
       {:ok, v2, _} = Applications.submit_manifest(c.admin, File.read!(@v2))
-      {:ok, _} = Applications.activate(c.admin, v2, c.production)
+      {:ok, _} = put_in_force(c.admin, v2, c.production)
       %{promotion: requested!(c)}
     end
 
@@ -539,7 +539,8 @@ defmodule Ehos.PromotionsTest do
 
     # #689: refused once production moved on, it is told against the version at its request.
     test "once decided, is reviewed against the version in force when it was asked for", c do
-      {:ok, _} = Applications.activate(c.admin, first_version(c), c.production)
+      # Production moves on, as another promotion's deployment moves it (D-154).
+      {:ok, _} = put_in_force(c.admin, first_version(c), c.production)
       assert {:ok, _} = Promotions.refuse(c.owner, c.promotion.id, "production moved on")
 
       assert {:ok, review} = Promotions.review(c.owner, c.promotion.id)
@@ -549,7 +550,8 @@ defmodule Ehos.PromotionsTest do
     end
 
     test "is refused when what is in force in production changed since the request", c do
-      {:ok, _} = Applications.activate(c.admin, first_version(c), c.production)
+      # As another promotion's deployment changes it (D-154).
+      {:ok, _} = put_in_force(c.admin, first_version(c), c.production)
 
       assert Promotions.approve(c.owner, c.promotion.id) == {:error, :changed}
       assert state(c.promotion) == :requested
@@ -659,7 +661,7 @@ defmodule Ehos.PromotionsTest do
 
     setup c do
       {:ok, same, _} = Applications.submit_manifest(c.admin, File.read!(@v2))
-      {:ok, _} = Applications.activate(c.admin, same, c.production)
+      {:ok, _} = put_in_force(c.admin, same, c.production)
 
       reaching =
         File.read!(@v2)
@@ -707,7 +709,7 @@ defmodule Ehos.PromotionsTest do
         File.read!(@v2) |> Jason.decode!() |> update_in(["offers", "roles"], &Enum.drop(&1, -1))
 
       {:ok, before, _} = Applications.submit_manifest(c.admin, Jason.encode!(smaller))
-      {:ok, _} = Applications.activate(c.admin, before, c.production)
+      {:ok, _} = put_in_force(c.admin, before, c.production)
       promotion = requested!(c)
 
       bind_role(
@@ -739,7 +741,7 @@ defmodule Ehos.PromotionsTest do
     # D-119: what is in force in production already grants what the candidate does.
     setup c do
       version = Repo.get!(Ehos.Applications.ManifestVersion, c.candidate.manifest_version_id)
-      {:ok, _} = Applications.activate(c.admin, version, c.production)
+      {:ok, _} = put_in_force(c.admin, version, c.production)
       %{promotion: requested!(c)}
     end
 
@@ -828,7 +830,7 @@ defmodule Ehos.PromotionsTest do
     test "is promoted with production's own values, never its environment's (FM-23)", c do
       openbao()
       {:ok, v4, _} = Applications.submit_manifest(c.admin, Jason.encode!(declaring()))
-      {:ok, _} = Applications.activate(c.admin, v4, c.production)
+      {:ok, _} = put_in_force(c.admin, v4, c.production)
 
       for where <- [{:environment, c.ephemeral.name}, {:environment, c.production.name}],
           do: {:ok, _} = Ehos.Secrets.set(c.admin, "ledger", where, "api_key", "a-value")
@@ -853,7 +855,7 @@ defmodule Ehos.PromotionsTest do
     test "rotated by someone else's setting is still its deployer's, who may not approve it", c do
       openbao()
       {:ok, v4, _} = Applications.submit_manifest(c.admin, Jason.encode!(declaring()))
-      {:ok, _} = Applications.activate(c.admin, v4, c.production)
+      {:ok, _} = put_in_force(c.admin, v4, c.production)
 
       for where <- [{:environment, c.ephemeral.name}, {:environment, c.production.name}],
           do: {:ok, _} = Ehos.Secrets.set(c.admin, "ledger", where, "api_key", "a-value")
@@ -901,7 +903,7 @@ defmodule Ehos.PromotionsTest do
     test "is approved only while OpenBao answers, and stays requested (FM-29)", c do
       openbao()
       {:ok, v4, _} = Applications.submit_manifest(c.admin, Jason.encode!(declaring()))
-      {:ok, _} = Applications.activate(c.admin, v4, c.production)
+      {:ok, _} = put_in_force(c.admin, v4, c.production)
 
       for where <- [{:environment, c.ephemeral.name}, {:environment, c.production.name}],
           do: {:ok, _} = Ehos.Secrets.set(c.admin, "ledger", where, "api_key", "a-value")
@@ -1172,7 +1174,7 @@ defmodule Ehos.PromotionsTest do
     setup c do
       # Production runs the first candidate, promoted; a second candidate is asked for after it.
       {:ok, v2, _} = Applications.submit_manifest(c.admin, File.read!(@v2))
-      {:ok, _} = Applications.activate(c.admin, v2, c.production)
+      {:ok, _} = put_in_force(c.admin, v2, c.production)
       {:ok, first} = request(c)
       {:ok, %Promotion{deployment: running}} = Promotions.approve(c.owner, first.id)
       assert_received {:written, _spec}
@@ -1285,7 +1287,8 @@ defmodule Ehos.PromotionsTest do
         set: [in_force_deployment_id: nil]
       )
 
-      {:ok, _} = Applications.activate(c.admin, first_version(c), c.production)
+      # As another promotion's deployment moves it (D-154).
+      {:ok, _} = put_in_force(c.admin, first_version(c), c.production)
 
       assert {:ok, %{changed: true, compare: %{url: nil, missing: ["in_force_unknown"]}}} =
                Promotions.review(c.owner, c.promotion.id)
@@ -1343,10 +1346,11 @@ defmodule Ehos.PromotionsTest do
       assert url =~ "/compare/#{@production_commit}...#{@candidate_commit}"
     end
 
-    # #1015: an activation puts a version in force with no deployment of its own; production still
-    # runs the deployment it had.
-    test "asked for after an activation alone, keeps the deployment production runs", c do
-      {:ok, _} = Applications.activate(c.admin, first_version(c), c.production)
+    # #1015: a version activated by hand before D-154 is in force with no deployment of its own;
+    # production still runs the deployment it had, until its next deployment.
+    test "asked for where a version activated by hand is in force, keeps the deployment production runs",
+         c do
+      _event = activated_by_hand(c.admin, first_version(c), c.production)
       other = candidate(c, ephemeral(c, "other-#{System.unique_integer([:positive])}"), @later)
       {:ok, waiting} = request(c, nil, other)
 
@@ -1382,7 +1386,8 @@ defmodule Ehos.PromotionsTest do
     test "is none once production changed, though a deployment runs there now", c do
       promotion = requested!(c)
       {:ok, v2, _} = Applications.submit_manifest(c.admin, File.read!(@v2))
-      {:ok, _} = Applications.activate(c.admin, v2, c.production)
+      # As another promotion's deployment changes it (D-154).
+      {:ok, _} = put_in_force(c.admin, v2, c.production)
       other = candidate(c, ephemeral(c, "prod-#{System.unique_integer([:positive])}"), @later)
 
       # As if it ran in production: what runs there is not what the request was made against.

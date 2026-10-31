@@ -1,5 +1,6 @@
 defmodule Ehos.Applications.AuthorityDigestTest do
-  # D-52's confirmation: a version's authority digest, and what activating one changes.
+  # D-52's confirmation: a version's authority digest, and what putting one in force changes, as a
+  # deployment records it.
   use Ehos.DataCase, async: true, group: :ledger_application
 
   import Ehos.AccountsFixtures
@@ -8,7 +9,6 @@ defmodule Ehos.Applications.AuthorityDigestTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Applications.Manifest
-  alias Ehos.Audit.Event
 
   @moduletag evidence: "D-52"
 
@@ -28,14 +28,6 @@ defmodule Ehos.Applications.AuthorityDigestTest do
     version
   end
 
-  defp activation(version) do
-    Repo.one!(
-      from e in Event,
-        where: e.action == "manifest.activate" and e.outcome == :allowed,
-        where: fragment("?->>'digest' = ?", e.details, ^version.digest)
-    )
-  end
-
   test "a version stores its authority digest, and a v1 and a v2 that offer the same share it",
        %{scope: scope} do
     v1 = submit(scope, read(@v1))
@@ -48,10 +40,10 @@ defmodule Ehos.Applications.AuthorityDigestTest do
     assert v1.application_id == v2.application_id
   end
 
-  test "a version that changes only serves or health changes no one's authority when activated",
+  test "a version that changes only serves or health changes no one's authority when put in force",
        %{scope: scope, environment: environment} do
     first = submit(scope, read(@v2))
-    {:ok, _} = Applications.activate(scope, first, environment)
+    {:ok, _} = put_in_force(scope, first, environment)
     roles = Applications.roles_in_force(first.application_id, environment.id)
 
     for {changed, index} <-
@@ -71,19 +63,18 @@ defmodule Ehos.Applications.AuthorityDigestTest do
       assert review.authority == "unchanged"
       assert review.diff == Applications.diff(nil, %{"capabilities" => [], "roles" => []})
 
-      {:ok, _} = Applications.activate(scope, version, environment)
+      {:ok, details} = put_in_force(scope, version, environment)
       assert Applications.roles_in_force(version.application_id, environment.id) == roles
 
-      event = activation(version)
-      assert event.details["authority"] == "unchanged", "change #{index}"
-      assert event.details["diff"]["roles_grown"] == %{}
+      assert details["authority"] == "unchanged", "change #{index}"
+      assert details["diff"]["roles_grown"] == %{}
     end
   end
 
   test "a role that gains a capability changes the authority digest, and the review shows it first",
        %{scope: scope, environment: environment} do
     first = submit(scope, read(@v1))
-    {:ok, _} = Applications.activate(scope, first, environment)
+    {:ok, _} = put_in_force(scope, first, environment)
 
     grown =
       put_in(read(@v2), ["offers", "roles", Access.at(1), "capabilities"], [
@@ -100,26 +91,25 @@ defmodule Ehos.Applications.AuthorityDigestTest do
     assert review.authority == "changed"
     assert review.diff.roles_grown == [{"ledger.clerk", ["ledger.flag_entry"]}]
 
-    # Nothing changes until it is activated.
+    # Nothing changes until it is put in force.
     assert Applications.roles_in_force(first.application_id, environment.id)["ledger.clerk"] ==
              ["ledger.record_entry"]
 
-    {:ok, _} = Applications.activate(scope, version, environment)
+    {:ok, details} = put_in_force(scope, version, environment)
 
     assert Applications.roles_in_force(first.application_id, environment.id)["ledger.clerk"] ==
              ["ledger.flag_entry", "ledger.record_entry"]
 
-    event = activation(version)
-    assert event.details["authority"] == "changed"
-    assert event.details["authority_digest"] == version.authority_digest
-    assert event.details["diff"]["roles_grown"] == %{"ledger.clerk" => ["ledger.flag_entry"]}
+    assert details["authority"] == "changed"
+    assert details["authority_digest"] == version.authority_digest
+    assert details["diff"]["roles_grown"] == %{"ledger.clerk" => ["ledger.flag_entry"]}
   end
 
   @tag evidence: "D-112"
   test "a role that may grant another changes the authority digest, and the review shows it first",
        %{scope: scope, environment: environment} do
     first = submit(scope, read(@v2))
-    {:ok, _} = Applications.activate(scope, first, environment)
+    {:ok, _} = put_in_force(scope, first, environment)
 
     ruled =
       read(@v2)
@@ -136,12 +126,11 @@ defmodule Ehos.Applications.AuthorityDigestTest do
     assert review.diff.grants_widened == [{"ledger.clerk", ["ledger.auditor"]}]
     assert review.diff.roles_grown == []
 
-    {:ok, _} = Applications.activate(scope, version, environment)
+    {:ok, details} = put_in_force(scope, version, environment)
 
-    event = activation(version)
-    assert event.details["authority"] == "changed"
-    assert event.details["diff"]["grants_widened"] == %{"ledger.clerk" => ["ledger.auditor"]}
-    assert event.details["diff"]["grants_narrowed"] == %{}
+    assert details["authority"] == "changed"
+    assert details["diff"]["grants_widened"] == %{"ledger.clerk" => ["ledger.auditor"]}
+    assert details["diff"]["grants_narrowed"] == %{}
   end
 
   # D-76: a governance plane still on older rules during a rollout can store a version after the
@@ -150,15 +139,15 @@ defmodule Ehos.Applications.AuthorityDigestTest do
   test "a stale stored authority digest decides nothing, and is replaced when the version is submitted again",
        %{scope: scope, environment: environment} do
     first = submit(scope, read(@v1))
-    {:ok, _} = Applications.activate(scope, first, environment)
+    {:ok, _} = put_in_force(scope, first, environment)
 
     Repo.update_all(from(v in Applications.ManifestVersion, where: v.id == ^first.id),
       set: [authority_digest: "sha256:written-under-d52"]
     )
 
     version = submit(scope, read(@v2))
-    {:ok, _} = Applications.activate(scope, version, environment)
-    assert activation(version).details["authority"] == "unchanged"
+    {:ok, details} = put_in_force(scope, version, environment)
+    assert details["authority"] == "unchanged"
 
     again = submit(scope, read(@v1))
     assert again.id == first.id
@@ -170,7 +159,7 @@ defmodule Ehos.Applications.AuthorityDigestTest do
 
   test "a v2 in force grants the roles its offers name", %{scope: scope, environment: environment} do
     version = submit(scope, read(@v2))
-    {:ok, _} = Applications.activate(scope, version, environment)
+    {:ok, _} = put_in_force(scope, version, environment)
 
     assert Applications.roles_in_force(version.application_id, environment.id) == %{
              "ledger.auditor" => ["ledger.flag_entry"],

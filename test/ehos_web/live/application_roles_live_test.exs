@@ -120,14 +120,22 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
            )
 
     assert has_element?(view, row <> ~s( .deployed[data-match="true"]))
-
-    # Another version is offered, folded; the one in force is not.
-    assert has_element?(view, "#put-in-force-#{c.target.id} option[value='#{c.submitted.id}']")
-    refute has_element?(view, "#put-in-force-#{c.target.id} option[value='#{c.deployed.id}']")
   end
 
-  test "an activation by hand says who made it, and that the deployment carries another", c do
-    {:ok, _in_force} = Applications.activate(c.scope, c.submitted, c.target)
+  # D-154: the tab has no action of its own; only a deployment puts a version in force.
+  @tag evidence: "D-154"
+  test "offers no way to put a version in force by hand", c do
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal")
+
+    refute has_element?(view, "#put-in-force-#{c.target.id}")
+    refute has_element?(view, "#review-#{c.target.id}")
+    refute has_element?(view, "#versions-tab form")
+    assert has_element?(view, "#roles-explained", "A deployment puts its manifest")
+  end
+
+  # D-154: a version activated by hand before it stays until the next deployment, and is marked.
+  test "a version activated by hand is marked, with who made it, until the next deployment", c do
+    _event = activated_by_hand(c.scope, c.submitted, c.target)
 
     {:ok, view, _html} = live(c.conn, ~p"/applications/journal")
 
@@ -137,6 +145,12 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
              view,
              row <> ~s( .put-in-force[data-how="activation"]),
              "Activated by hand by #{c.administrator.email}"
+           )
+
+    assert has_element?(
+             view,
+             row <> ~s( .put-in-force[data-how="activation"]),
+             "The next deployment puts its own"
            )
 
     assert has_element?(view, row <> ~s( .deployed[data-match="false"]), "can disagree")
@@ -236,25 +250,10 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
     {:ok, view, _html} = live(c.conn, ~p"/applications/journal")
     assert has_element?(view, ~s(#environments-#{c.target.id} .deployed[data-match="true"]))
 
-    {:ok, _in_force} = Applications.activate(c.scope, c.submitted, c.target)
+    {:ok, _in_force} = put_in_force(c.scope, c.submitted, c.target)
     send(view.pid, {Deployments, :moved, c.deployment})
 
     assert has_element?(view, ~s(#environments-#{c.target.id} .deployed[data-match="false"]))
-  end
-
-  # The version a person chose is still chosen once the tab is read again.
-  test "a deployment that moves keeps the version chosen to put in force", c do
-    other = environment_fixture()
-    {:ok, _details} = Applications.put_version_in_force(c.scope, c.deployed, other)
-    {:ok, view, _html} = live(c.conn, ~p"/applications/journal")
-
-    view
-    |> form("#review-#{other.id}")
-    |> render_change(%{environment_id: other.id, version_id: c.submitted.id})
-
-    send(view.pid, {Deployments, :moved, c.deployment})
-
-    assert has_element?(view, "#review-#{other.id} option[value='#{c.submitted.id}'][selected]")
   end
 
   # Someone who holds it for the whole application is told where a version was first deployed,

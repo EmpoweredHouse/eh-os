@@ -36,7 +36,7 @@ defmodule Ehos.Landscape.KeepingTest do
     default_binding_fixture(target, resource_fixture(serves: :non_production))
 
     {:ok, version, :created} = Applications.submit_manifest(admin, File.read!(@v1))
-    {:ok, _} = Applications.activate(admin, version, target)
+    {:ok, _} = put_in_force(admin, version, target)
 
     ClusterMock
     |> stub(:apply_application, fn _name -> :ok end)

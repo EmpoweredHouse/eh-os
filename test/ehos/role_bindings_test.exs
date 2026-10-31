@@ -46,8 +46,8 @@ defmodule Ehos.RoleBindingsTest do
     version = submit_manifest!(administrator, with_viewer())
     staging = environment_fixture(%{name: "staging-#{System.unique_integer([:positive])}"})
     production = environment_fixture(%{name: "production-#{System.unique_integer([:positive])}"})
-    {:ok, _} = Applications.activate(admin, version, staging)
-    {:ok, _} = Applications.activate(admin, version, production)
+    {:ok, _} = put_in_force(admin, version, staging)
+    {:ok, _} = put_in_force(admin, version, production)
 
     %{
       administrator: administrator,
@@ -94,7 +94,7 @@ defmodule Ehos.RoleBindingsTest do
   # Another environment, where `version` is in force too.
   defp in_force_environment(c, version) do
     environment = environment_fixture()
-    {:ok, _} = Applications.activate(c.admin, version, environment)
+    {:ok, _} = put_in_force(c.admin, version, environment)
     environment.id
   end
 
@@ -148,7 +148,7 @@ defmodule Ehos.RoleBindingsTest do
         |> put_in(["roles", Access.at(0), "name"], role)
 
       version = submit_manifest!(c.administrator, document)
-      {:ok, _} = Applications.activate(c.admin, version, Repo.get!(Environment, c.staging))
+      {:ok, _} = put_in_force(c.admin, version, Repo.get!(Environment, c.staging))
       grace = person_fixture()
 
       assert {:ok, %RoleBinding{role: ^role}} =
@@ -182,7 +182,7 @@ defmodule Ehos.RoleBindingsTest do
           submitted_by_id: c.administrator.id
         })
 
-      {:ok, _} = Applications.activate(c.admin, version, Repo.get!(Environment, c.staging))
+      {:ok, _} = put_in_force(c.admin, version, Repo.get!(Environment, c.staging))
 
       for role <- roles do
         grace = person_fixture()
@@ -479,7 +479,7 @@ defmodule Ehos.RoleBindingsTest do
           }
 
           version = submit_manifest!(c.administrator, document)
-          {:ok, _} = Applications.activate(c.admin, version, staging)
+          {:ok, _} = put_in_force(c.admin, version, staging)
           scope = {:application, version.application_id, c.staging}
           owner = person_fixture()
           {:ok, _} = RoleBindings.bind(c.admin, owner.id, role, scope)
@@ -675,7 +675,7 @@ defmodule Ehos.RoleBindingsTest do
       refute RoleBindings.covers?(nobody, invitee)
 
       version = submit_manifest!(c.administrator, without_accountant())
-      {:ok, _} = Applications.activate(c.admin, version, Repo.get!(Environment, c.staging))
+      {:ok, _} = put_in_force(c.admin, version, Repo.get!(Environment, c.staging))
       assert RoleBindings.covers?(nobody, invitee)
     end
   end
@@ -876,7 +876,7 @@ defmodule Ehos.RoleBindingsTest do
       narrower = submit_manifest!(c.administrator, without_accountant())
 
       {:ok, _} =
-        Applications.activate(
+        put_in_force(
           c.admin,
           narrower,
           Repo.get!(Ehos.Environments.Environment, c.staging)

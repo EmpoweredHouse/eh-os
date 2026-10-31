@@ -64,10 +64,9 @@ D-52 and D-105 name how what runs departs from the target, in which the image is
 against the manifest before a promotion: until then, nothing checks that a manifest describes the
 image beside it, and the pipeline publishing both from one commit is the only guard.
 
-[D-154](../../adr/0154-the-authority-in-force-in-an-environment-changes-only-with-a-deployment-and-nobody-puts-a-registered-version-in-force-by-hand.md)
-names the second departure. Until it is built, a person who holds `ehos.application.register` in
-an environment can still put a registered version in force there alone, without a deployment, in
-production too. Nothing then checks that it is the version the code that runs was built with.
+An environment where a person put a version in force by hand, before
+[D-154](../../adr/0154-the-authority-in-force-in-an-environment-changes-only-with-a-deployment-and-nobody-puts-a-registered-version-in-force-by-hand.md) removed that, keeps it until its next deployment, and its code
+and its authority can differ until then; the application page's Roles tab marks it.
 
 ## What EHOS cannot check
 

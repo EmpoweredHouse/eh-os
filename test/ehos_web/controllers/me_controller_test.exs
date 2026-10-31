@@ -28,7 +28,7 @@ defmodule EhosWeb.MeControllerTest do
 
     version = submit_manifest!(administrator)
     staging = environment_fixture(%{name: "staging-#{System.unique_integer([:positive])}"})
-    {:ok, _} = Applications.activate(admin, version, staging)
+    {:ok, _} = put_in_force(admin, version, staging)
 
     %{admin: admin, administrator: administrator, app: version.application_id, staging: staging}
   end

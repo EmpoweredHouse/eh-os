@@ -621,11 +621,11 @@ defmodule Ehos.Deployments do
   deployment}}`. When a later deployment of the application there was decided first, it is
   `superseded`, and its objects are not written: `{:error, {:superseded, deployment}}`. The writes
   hold the object's lock, and no row: deployments of other objects go on meanwhile. The version
-  stays in force, as an activation's does.
+  stays in force all the same.
 
   With `in_force:`, the digest of the version in force there that a preview showed, or nil for
   none, the decision is refused as `:changed`, and recorded, when another is in force by then: what
-  is deployed is what the person confirmed, as an activation's `replacing:` makes it.
+  is deployed is what the person confirmed.
 
   With `credential_jti:`, the credential a pipeline called with, whose exchange names the run the
   deployment came from; with `stated:`, what a person states of it (`stated_source/2`). The
@@ -988,20 +988,6 @@ defmodule Ehos.Deployments do
   defp sorted_egress(egress), do: Enum.sort_by(egress, &{&1.host, &1.port})
 
   @doc """
-  The hosts outside the installation the deployment in force of an application in an environment
-  reaches, each `host:port`, in the order a deployment's record gives them; nil when none is in
-  force there (D-135). Only a deployment changes them (#902): an activation that would is
-  refused.
-  """
-  @spec hosts_in_force(Ecto.UUID.t(), Ecto.UUID.t()) :: [String.t()] | nil
-  def hosts_in_force(application_id, environment_id) do
-    case latest_in_force(application_id, environment_id) do
-      nil -> nil
-      deployment -> spec_hosts(deployment.spec)
-    end
-  end
-
-  @doc """
   The deployment in force of an application in each environment where one is, by the
   environment's id.
   """
@@ -1341,10 +1327,10 @@ defmodule Ehos.Deployments do
   # Deployments to an environment follow one another, and so do those making one object, whose
   # name another pair's may be: what makes a name or a binding free cannot change between the check
   # and the write. The environment's lock is always taken first. They share the environment's row,
-  # as an activation and a binding do, so a removal waits for them or is seen by them (D-58). The
-  # application's row is taken after it, and an activation takes the two the other way round: they
-  # do not deadlock only because both share the environment's row, which shares do not wait for.
-  # Neither may take it FOR UPDATE.
+  # as a binding does, so a removal waits for them or is seen by them (D-58). The application's row
+  # is taken after it. Anything that takes the two the other way round does not deadlock with them
+  # only because both share the environment's row, which shares do not wait for: neither may take it
+  # FOR UPDATE.
   defp held(environment, object) do
     _locked = locked(environment.id)
     _locked = locked(object)
@@ -1364,7 +1350,7 @@ defmodule Ehos.Deployments do
       else: {:error, :forbidden, scope: at, details: %{"needs" => capability}}
   end
 
-  # D-52: a deployment that puts another authority in force needs what an activation needs.
+  # D-52: a deployment that puts another authority in force needs what registering it needs.
   defp authority_allowed(scope, application, environment, parsed, at) do
     in_force = application && Applications.version_in_force(application, environment)
 
@@ -1374,7 +1360,7 @@ defmodule Ehos.Deployments do
     end
   end
 
-  # An application EHOS did not know had no row to lock: one submitted and activated meanwhile is
+  # An application EHOS did not know had no row to lock: one submitted and deployed meanwhile is
   # waited for by its creation, and its row is locked once there is one.
   defp created_as_previewed(nil, application, environment, opts) do
     application.id |> Applications.lock_application() |> as_previewed(environment, opts)

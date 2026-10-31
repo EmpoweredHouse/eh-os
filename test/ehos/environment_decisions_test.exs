@@ -317,7 +317,7 @@ defmodule Ehos.EnvironmentDecisionsTest do
     test "is refused while a version is in force there" do
       environment = environment_fixture(%{type: "production"})
       admin = admin()
-      {:ok, _in_force} = Applications.activate(admin, submit_manifest!(admin.person), environment)
+      {:ok, _in_force} = put_in_force(admin, submit_manifest!(admin.person), environment)
 
       assert {:error, :in_use} = Environments.remove(admin, environment, environment.name)
 
@@ -404,7 +404,7 @@ defmodule Ehos.EnvironmentDecisionsTest do
                match?({:application, _, id} when id == environment.id, scope)
              end)
 
-      assert {:error, :not_found} = Applications.activate(admin, version, environment)
+      assert {:error, :not_found} = Applications.put_version_in_force(admin, version, environment)
     end
   end
 

@@ -45,7 +45,7 @@ defmodule Ehos.PromotionsMailRelayTest do
     {:ok, version, :created} = Applications.submit_manifest(admin, File.read!(@v1))
     application = Repo.get!(Ehos.Applications.Application, version.application_id)
     {:ok, same, _} = Applications.submit_manifest(admin, File.read!(@v2))
-    {:ok, _} = Applications.activate(admin, same, production)
+    {:ok, _} = put_in_force(admin, same, production)
 
     developer = Scope.for_person(person_fixture())
     bind_role(developer.person, "ehos.application_administrator", {:application, application.id})

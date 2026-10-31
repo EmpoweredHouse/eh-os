@@ -70,7 +70,7 @@ defmodule Ehos.Audit do
     "role_binding.unbind" => "Remove a role binding",
     "manifest.read" => "Read an application's versions (recorded only when refused)",
     "manifest.submit" => "Submit an application manifest",
-    "manifest.review" => "Review what activating a manifest version would change",
+    "manifest.review" => "Compare a manifest version with the one in force",
     "manifest.activate" => "Activate a manifest version in an environment",
     "deployment.read" =>
       "Read an application's deployments in an environment (recorded only when refused)",

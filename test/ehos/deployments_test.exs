@@ -22,7 +22,7 @@ defmodule Ehos.DeploymentsTest do
     target = environment_fixture()
 
     {:ok, version, :created} = Applications.submit_manifest(admin, File.read!(@v1))
-    {:ok, _} = Applications.activate(admin, version, target)
+    {:ok, _} = put_in_force(admin, version, target)
 
     operator = person_fixture()
     bind_role(operator, "ehos.platform_operator")

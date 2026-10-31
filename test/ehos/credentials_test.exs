@@ -22,8 +22,8 @@ defmodule Ehos.CredentialsTest do
     version = submit_manifest!(administrator)
     staging = environment_fixture(%{name: "staging-#{System.unique_integer([:positive])}"})
     production = environment_fixture(%{name: "production-#{System.unique_integer([:positive])}"})
-    {:ok, _} = Applications.activate(admin, version, staging)
-    {:ok, _} = Applications.activate(admin, version, production)
+    {:ok, _} = put_in_force(admin, version, staging)
+    {:ok, _} = put_in_force(admin, version, production)
 
     # D-131: the console's Credentials page is for someone let in, as an invitation lets them in.
     grace = person_fixture()
@@ -152,7 +152,7 @@ defmodule Ehos.CredentialsTest do
         end)
 
       smaller = submit_manifest!(c.administrator, without)
-      {:ok, _} = Applications.activate(c.admin, smaller, c.staging)
+      {:ok, _} = put_in_force(c.admin, smaller, c.staging)
 
       assert {:error, :no_capability} =
                Credentials.issue(Scope.for_person(c.grace), {:application, c.app, c.staging.id})

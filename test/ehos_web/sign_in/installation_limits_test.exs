@@ -36,7 +36,7 @@ defmodule EhosWeb.SignIn.InstallationLimitsTest do
 
     production = environment_fixture(%{name: "production-#{System.unique_integer([:positive])}"})
     version = submit_manifest!(administrator)
-    {:ok, _} = Applications.activate(admin, version, production)
+    {:ok, _} = put_in_force(admin, version, production)
     name = Repo.get!(Application, version.application_id).name
     own = "#{name}/#{production.name}"
     address = "https://#{name}.#{production.name}.ehos.test"

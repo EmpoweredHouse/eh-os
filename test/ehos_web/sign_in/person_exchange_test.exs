@@ -51,7 +51,7 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
       |> as_v5()
 
     version = submit_manifest!(administrator, ruled)
-    {:ok, _} = Applications.activate(admin, version, production)
+    {:ok, _} = put_in_force(admin, version, production)
     application = Repo.get!(Application, version.application_id)
 
     own = "#{application.name}/#{production.name}"

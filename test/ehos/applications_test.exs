@@ -138,8 +138,8 @@ defmodule Ehos.ApplicationsTest do
     end
   end
 
-  describe "activate/3 and version_in_force/2" do
-    test "a version is in force in the environment it is activated in, and nowhere else (P-6)",
+  describe "put_version_in_force/3 and version_in_force/2" do
+    test "a version is in force in the environment it is put in force in, and nowhere else (P-6)",
          %{scope: scope} do
       version = submit_manifest!(scope.person)
       application = Applications.get_application_by_name("office")
@@ -148,14 +148,13 @@ defmodule Ehos.ApplicationsTest do
 
       assert Applications.version_in_force(application, staging) == nil
 
-      assert {:ok, in_force} = Applications.activate(scope, version, staging)
-      assert in_force.activated_by_id == scope.person.id
+      {:ok, _} = put_in_force(scope, version, staging)
 
       assert Applications.version_in_force(application, staging).id == version.id
       assert Applications.version_in_force(application, production) == nil
     end
 
-    test "activating another version replaces the one in force", %{scope: scope} do
+    test "putting another version in force replaces the one in force", %{scope: scope} do
       first = submit_manifest!(scope.person)
 
       second =
@@ -167,57 +166,9 @@ defmodule Ehos.ApplicationsTest do
       application = Applications.get_application_by_name("office")
       environment = environment_fixture()
 
-      {:ok, _} = Applications.activate(scope, first, environment)
-      {:ok, _} = Applications.activate(scope, second, environment)
+      {:ok, _} = put_in_force(scope, first, environment)
+      {:ok, _} = put_in_force(scope, second, environment)
 
-      assert Applications.version_in_force(application, environment).id == second.id
-    end
-
-    @tag evidence: "D-31"
-    test "activating needs ehos.application.register for the application in that environment", %{
-      scope: scope
-    } do
-      version = submit_manifest!(scope.person)
-      staging = environment_fixture()
-      production = environment_fixture()
-
-      releaser = person_fixture()
-
-      bind_role(
-        releaser,
-        "ehos.application_administrator",
-        {:application, version.application_id, staging.id}
-      )
-
-      releaser_scope = Scope.for_person(releaser)
-
-      assert {:ok, _} = Applications.activate(releaser_scope, version, staging)
-      assert {:error, :forbidden} = Applications.activate(releaser_scope, version, production)
-      assert {:error, :forbidden} = Applications.activate(nil, version, production)
-    end
-  end
-
-  describe "activate/4 with replacing:" do
-    test "activates only over the version the caller saw in force", %{scope: scope} do
-      first = submit_manifest!(scope.person)
-
-      second =
-        submit_manifest!(
-          scope.person,
-          put_in(manifest_fixture(), ["roles", Access.at(0), "label"], "Accountant")
-        )
-
-      application = Applications.get_application_by_name("office")
-      environment = environment_fixture()
-
-      assert {:ok, _} = Applications.activate(scope, first, environment, replacing: nil)
-
-      assert {:error, :changed} =
-               Applications.activate(scope, second, environment, replacing: nil)
-
-      assert Applications.version_in_force(application, environment).id == first.id
-
-      assert {:ok, _} = Applications.activate(scope, second, environment, replacing: first.id)
       assert Applications.version_in_force(application, environment).id == second.id
     end
   end
@@ -233,7 +184,7 @@ defmodule Ehos.ApplicationsTest do
       assert {:ok, %{in_force: nil, diff: %{roles_added: ["office.accountant"]}}} =
                Applications.review(scope, application, version.id, environment.id)
 
-      {:ok, _} = Applications.activate(scope, version, environment)
+      {:ok, _} = put_in_force(scope, version, environment)
 
       assert {:ok, %{in_force: %{id: in_force_id}, diff: %{roles_added: []}}} =
                Applications.review(scope, application, version.id, environment.id)
@@ -267,6 +218,67 @@ defmodule Ehos.ApplicationsTest do
                Applications.review(stranger, application, version.id, environment_fixture().id)
     end
   end
+
+  # Authorized before the ids are looked up, as a binding is: someone not allowed there is refused,
+  # and recorded, whether or not an id names anything, so the answer does not say which do.
+  describe "review/4 for an administrator bound in one environment" do
+    @describetag evidence: "FM-21"
+
+    test "records each refusal, with what was given, whatever the ids name", %{scope: scope} do
+      version = submit_manifest!(scope.person)
+      application = Applications.get_application_by_name("office")
+      staging = environment_fixture()
+      production = environment_fixture(%{type: "production"})
+      staging_admin = person_fixture()
+
+      bind_role(
+        staging_admin,
+        "ehos.application_administrator",
+        {:application, version.application_id, staging.id}
+      )
+
+      staging_scope = Scope.for_person(staging_admin)
+      unknown = Ecto.UUID.generate()
+
+      attempts = [
+        {unknown, production.id},
+        {version.id, unknown},
+        {version.id, "staging"},
+        # A production id in capitals is the same id, and recorded as it.
+        {version.id, String.upcase(production.id)},
+        # Twice, as the console sent an event with no ids, or with a payload that is not a map.
+        {nil, nil},
+        {nil, nil}
+      ]
+
+      for {version_id, environment_id} <- attempts do
+        assert {:error, :forbidden} =
+                 Applications.review(staging_scope, application, version_id, environment_id)
+      end
+
+      assert {:ok, _review} =
+               Applications.review(staging_scope, application, version.id, staging.id)
+
+      rows = Repo.all(from e in Event, where: e.action == "manifest.review")
+      assert length(rows) == 6
+
+      for row <- rows do
+        assert {row.outcome, row.reason, row.capability, row.actor_id} ==
+                 {:refused, "forbidden", "ehos.application.register", staging_admin.id}
+      end
+
+      assert MapSet.new(rows, &{&1.environment_id, &1.details}) ==
+               MapSet.new([
+                 {production.id, %{"digest" => nil}},
+                 {nil, %{"digest" => version.digest, "attempted" => attempted(unknown)}},
+                 {nil, %{"digest" => version.digest, "attempted" => attempted("staging")}},
+                 {production.id, %{"digest" => version.digest}},
+                 {nil, %{"digest" => nil}}
+               ])
+    end
+  end
+
+  defp attempted(environment_id), do: %{"environment_id" => inspect(environment_id)}
 
   describe "get_version/2" do
     test "finds a version of the application only", %{scope: scope} do
@@ -603,8 +615,8 @@ defmodule Ehos.ApplicationsTest do
       staging = environment_fixture(%{name: "staging-#{System.unique_integer([:positive])}"})
       production = environment_fixture(%{name: "prod-#{System.unique_integer([:positive])}"})
       empty = environment_fixture(%{name: "empty-#{System.unique_integer([:positive])}"})
-      {:ok, _} = Applications.activate(admin, version, staging)
-      {:ok, _} = Applications.activate(admin, version, production)
+      {:ok, _} = put_in_force(admin, version, staging)
+      {:ok, _} = put_in_force(admin, version, production)
 
       app = version.application_id
       pairs = [{app, staging.id}, {app, production.id}, {app, empty.id}]
@@ -627,7 +639,7 @@ defmodule Ehos.ApplicationsTest do
       pairs =
         for _ <- 1..4 do
           environment = environment_fixture(%{name: "e-#{System.unique_integer([:positive])}"})
-          {:ok, _} = Applications.activate(admin, version, environment)
+          {:ok, _} = put_in_force(admin, version, environment)
           {version.application_id, environment.id}
         end
 
@@ -665,7 +677,7 @@ defmodule Ehos.ApplicationsTest do
       [one, two, empty] = for _ <- 1..3, do: environment_fixture()
 
       for {version, environment} <- [{office, one}, {office, two}, {other, two}],
-          do: {:ok, _} = Applications.activate(admin, version, environment)
+          do: {:ok, _} = put_in_force(admin, version, environment)
 
       a = office.application_id
       b = other.application_id

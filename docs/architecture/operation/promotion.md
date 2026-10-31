@@ -139,12 +139,11 @@ in the setting's record and the rotation's, never the deployer
 
 ## What is not a promotion
 
-Two changes reach production without one ([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)):
-
-- **rotating a secret**, which keeps the promoted image and changes only a value
-  ([secrets](secrets.md));
-- **activating a version of the application manifest without a deployment**, which changes what the
-  application's roles grant, not its code, and needs `ehos.application.register`.
+One change reaches production without one ([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)):
+**rotating a secret**, which keeps the promoted image and changes only a value
+([secrets](secrets.md)). What the application's roles grant changes only with a promotion, since
+nobody puts a version of the application manifest in force by hand
+([D-154](../../adr/0154-the-authority-in-force-in-an-environment-changes-only-with-a-deployment-and-nobody-puts-a-registered-version-in-force-by-hand.md)).
 
 A rollback is a promotion, of a candidate made from the earlier version.
 

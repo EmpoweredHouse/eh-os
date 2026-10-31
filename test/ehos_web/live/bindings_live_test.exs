@@ -21,8 +21,8 @@ defmodule EhosWeb.BindingsLiveTest do
     staging = environment_fixture(%{name: "staging"})
     production = environment_fixture(%{name: "production"})
     admin = Scope.for_person(administrator)
-    {:ok, _} = Applications.activate(admin, version, staging)
-    {:ok, _} = Applications.activate(admin, version, production)
+    {:ok, _} = put_in_force(admin, version, staging)
+    {:ok, _} = put_in_force(admin, version, production)
 
     %{
       conn: conn,
@@ -213,7 +213,7 @@ defmodule EhosWeb.BindingsLiveTest do
       version = submit_manifest!(c.administrator, document)
       admin = Scope.for_person(c.administrator)
       production = Repo.get!(Ehos.Environments.Environment, c.production.id)
-      {:ok, _} = Applications.activate(admin, version, production)
+      {:ok, _} = put_in_force(admin, version, production)
 
       view = open_form(c.conn, c.administrator)
       place(view, c.administrator, "application:#{c.app}:#{c.production.id}")
@@ -429,7 +429,7 @@ defmodule EhosWeb.BindingsLiveTest do
 
     renamed = put_in(manifest_fixture(), ["roles", Access.at(0), "name"], "office.bookkeeper")
     version = submit_manifest!(c.administrator, renamed)
-    {:ok, _} = Applications.activate(Scope.for_person(c.administrator), version, c.staging)
+    {:ok, _} = put_in_force(Scope.for_person(c.administrator), version, c.staging)
 
     view = open_principal(c.conn, c.administrator, grace)
 

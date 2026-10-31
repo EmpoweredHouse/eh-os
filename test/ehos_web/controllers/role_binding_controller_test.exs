@@ -22,7 +22,7 @@ defmodule EhosWeb.RoleBindingControllerTest do
     staging = environment_fixture()
 
     {:ok, _in_force} =
-      Applications.activate(Scope.for_person(administrator), version, staging)
+      put_in_force(Scope.for_person(administrator), version, staging)
 
     %{
       administrator: administrator,
