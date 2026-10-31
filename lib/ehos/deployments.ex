@@ -1001,6 +1001,41 @@ defmodule Ehos.Deployments do
     end
   end
 
+  @doc """
+  The deployment in force of an application in each environment where one is, by the
+  environment's id.
+  """
+  @spec in_force_by_environment(Ecto.UUID.t()) :: %{Ecto.UUID.t() => Deployment.t()}
+  def in_force_by_environment(application_id) do
+    Repo.all(from d in in_force_query(application_id), distinct: d.environment_id)
+    |> Map.new(&{&1.environment_id, &1})
+  end
+
+  @doc """
+  The first deployment of each of an application's versions that a deployment carried, by the
+  version's id. Only its `id`, `manifest_version_id`, `environment_id`, `deployed_by_id` and
+  `inserted_at` are read; every other field is nil.
+  """
+  @spec first_by_version(Ecto.UUID.t()) :: %{Ecto.UUID.t() => Deployment.t()}
+  def first_by_version(application_id) do
+    Repo.all(
+      from d in Deployment,
+        where: d.application_id == ^application_id,
+        distinct: d.manifest_version_id,
+        order_by: [asc: d.inserted_at, asc: d.id],
+        select:
+          struct(d, [:id, :manifest_version_id, :environment_id, :deployed_by_id, :inserted_at])
+    )
+    |> Map.new(&{&1.manifest_version_id, &1})
+  end
+
+  @doc "Gets deployments by id, each with its promotion (D-105)."
+  @spec get_deployments([Ecto.UUID.t()]) :: %{Ecto.UUID.t() => Deployment.t()}
+  def get_deployments(ids) do
+    Repo.all(from d in Deployment, where: d.id in ^ids, preload: :promotion)
+    |> Map.new(&{&1.id, &1})
+  end
+
   defp spec_hosts(spec) do
     for host <- Enum.sort_by(spec["egress"] || [], &{&1["host"], &1["port"]}),
         do: "#{host["host"]}:#{host["port"]}"
@@ -1231,12 +1266,18 @@ defmodule Ehos.Deployments do
 
   defp latest_in_force(application_id, environment_id) do
     Repo.one(
-      from d in Deployment,
-        where: d.application_id == ^application_id and d.environment_id == ^environment_id,
-        where: d.state in @in_force,
-        order_by: [desc: d.inserted_at, desc: d.id],
+      from d in in_force_query(application_id),
+        where: d.environment_id == ^environment_id,
         limit: 1
     )
+  end
+
+  # An application's deployments that may be in force, newest first: the first of them in an
+  # environment is the one in force there (D-65).
+  defp in_force_query(application_id) do
+    from d in Deployment,
+      where: d.application_id == ^application_id and d.state in @in_force,
+      order_by: [desc: d.inserted_at, desc: d.id]
   end
 
   defp rotation(latest, spec) do

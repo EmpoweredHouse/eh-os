@@ -1,0 +1,276 @@
+defmodule EhosWeb.ApplicationRolesLiveTest do
+  # #1129: the Roles tab says which version is the latest, which is in force in each environment
+  # and how it came there, which one the deployment in force carries, and what each version
+  # changed from the one before it.
+  use EhosWeb.ConnCase, async: true, group: :journal_application
+
+  import Ecto.Query
+  import Phoenix.LiveViewTest
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.ResourcesFixtures
+  import Mox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Applications.ManifestVersion
+  alias Ehos.Deployments
+  alias Ehos.Deployments.ClusterMock
+  alias Ehos.Repo
+
+  @moduletag evidence: "D-32"
+
+  @image "ghcr.io/empoweredhouse/journal@sha256:" <> String.duplicate("a", 64)
+
+  setup :verify_on_exit!
+
+  setup %{conn: conn} do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    scope = Scope.for_person(administrator)
+    target = environment_fixture()
+    default_binding_fixture(target, resource_fixture(serves: :non_production))
+
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _deployment -> :ok end)
+
+    {:ok, deployment} = Deployments.deploy(scope, target, @image, Jason.encode!(journal()))
+
+    # The auditor may also record an entry: the same roles, one of them grown.
+    grown =
+      journal()
+      |> put_in(["offers", "roles", Access.at(0), "capabilities"], [
+        "journal.flag_entry",
+        "journal.record_entry"
+      ])
+
+    {:ok, submitted, :created} = Applications.submit_manifest(scope, Jason.encode!(grown))
+
+    %{
+      conn: log_in_person(conn, administrator),
+      administrator: administrator,
+      scope: scope,
+      target: target,
+      deployed: Repo.get!(ManifestVersion, deployment.manifest_version_id),
+      deployment: deployment,
+      submitted: submitted
+    }
+  end
+
+  defp journal do
+    "test/support/fixtures/manifests/ledger.v2.json"
+    |> File.read!()
+    |> Jason.decode!()
+    |> rename_manifest_v2("journal")
+  end
+
+  test "marks the latest version, and the one in force and deployed in each environment", c do
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal")
+
+    latest = "#versions-#{c.submitted.id}"
+    assert has_element?(view, latest <> " .version-latest")
+    refute has_element?(view, latest <> " .version-in-force")
+    refute has_element?(view, latest <> " .version-deployed")
+
+    deployed = "#versions-#{c.deployed.id}"
+    refute has_element?(view, deployed <> " .version-latest")
+    assert has_element?(view, deployed <> " .version-in-force", "in force in #{c.target.name}")
+    assert has_element?(view, deployed <> " .version-deployed", "deployed in #{c.target.name}")
+  end
+
+  test "says how each version arrived, and what it changed from the one before", c do
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal")
+
+    latest = "#versions-#{c.submitted.id}"
+    assert has_element?(view, latest <> " .version-arrived", "Submitted on its own")
+    assert has_element?(view, latest <> " .version-arrived", c.administrator.email)
+
+    assert has_element?(
+             view,
+             latest <> ~s( .role-grown[data-role="journal.auditor"]),
+             "gains 1 capability"
+           )
+
+    refute has_element?(view, latest <> " .roles-added")
+
+    deployed = "#versions-#{c.deployed.id}"
+
+    assert has_element?(
+             view,
+             deployed <> " .version-arrived",
+             "With a deployment to #{c.target.name}"
+           )
+
+    assert has_element?(view, deployed <> " .version-changes[data-first]")
+
+    # Every role is still there, folded.
+    assert has_element?(view, latest <> ~s( .all-roles details.role[data-role="journal.clerk"]))
+  end
+
+  test "says that the version in force came with the deployment that carries it", c do
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal")
+
+    row = "#environments-#{c.target.id}"
+
+    assert has_element?(
+             view,
+             row <> ~s( .put-in-force[data-how="deployment"]),
+             c.deployment.id |> String.slice(0, 8)
+           )
+
+    assert has_element?(view, row <> ~s( .deployed[data-match="true"]))
+
+    # Another version is offered, folded; the one in force is not.
+    assert has_element?(view, "#put-in-force-#{c.target.id} option[value='#{c.submitted.id}']")
+    refute has_element?(view, "#put-in-force-#{c.target.id} option[value='#{c.deployed.id}']")
+  end
+
+  test "an activation by hand says who made it, and that the deployment carries another", c do
+    {:ok, _in_force} = Applications.activate(c.scope, c.submitted, c.target)
+
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal")
+
+    row = "#environments-#{c.target.id}"
+
+    assert has_element?(
+             view,
+             row <> ~s( .put-in-force[data-how="activation"]),
+             "Activated by hand by #{c.administrator.email}"
+           )
+
+    assert has_element?(view, row <> ~s( .deployed[data-match="false"]), "can disagree")
+
+    assert has_element?(
+             view,
+             "#versions-#{c.submitted.id} .version-in-force",
+             "in force in #{c.target.name}"
+           )
+
+    refute has_element?(view, "#versions-#{c.submitted.id} .version-deployed")
+    assert has_element?(view, "#versions-#{c.deployed.id} .version-deployed")
+    refute has_element?(view, "#versions-#{c.deployed.id} .version-in-force")
+  end
+
+  # Someone who holds it in one environment only is not told of another, nor who acted there, nor
+  # who submitted a version: the application's own record is not theirs to read.
+  test "a holder in one environment is not told of the others, nor of who submitted", c do
+    staging = environment_fixture()
+    default_binding_fixture(staging, resource_fixture(serves: :non_production))
+    staging_admin = person_fixture()
+
+    # The version submitted on its own is deployed there later: it still arrived on its own.
+    {:ok, _deployment} =
+      Deployments.deploy(
+        c.scope,
+        staging,
+        @image,
+        ManifestVersion.document(c.submitted) |> Jason.encode!()
+      )
+
+    bind_role(
+      staging_admin,
+      "ehos.application_administrator",
+      {:application, c.deployed.application_id, staging.id}
+    )
+
+    {:ok, view, _html} =
+      build_conn() |> log_in_person(staging_admin) |> live(~p"/applications/journal")
+
+    refute has_element?(view, "#environments-#{c.target.id}")
+
+    deployed = "#versions-#{c.deployed.id} .version-arrived"
+    assert has_element?(view, deployed, "With a deployment.")
+    refute has_element?(view, deployed, c.target.name)
+    refute has_element?(view, deployed, c.administrator.email)
+
+    assert has_element?(view, "#versions-#{c.submitted.id} .version-deployed", staging.name)
+    submitted = "#versions-#{c.submitted.id} .version-arrived"
+    assert has_element?(view, submitted, "Submitted on its own.")
+    refute has_element?(view, submitted, c.administrator.email)
+    refute has_element?(view, "#versions-#{c.deployed.id} .version-deployed")
+  end
+
+  test "says that the submitted version only widens a grant rule, and not that nothing changes",
+       c do
+    granting =
+      journal()
+      |> Map.merge(%{"schema" => "ehos.manifest/v6", "ehos_yaml" => "ehos.yaml/v5"})
+      |> put_in(["offers", "roles", Access.at(0), "capabilities"], [
+        "journal.flag_entry",
+        "journal.record_entry"
+      ])
+      |> put_in(["offers", "roles", Access.at(1), "may_grant"], ["journal.auditor"])
+
+    {:ok, version, :created} = Applications.submit_manifest(c.scope, Jason.encode!(granting))
+
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal")
+
+    changes = "#versions-#{version.id}"
+
+    assert has_element?(
+             view,
+             changes <> ~s( .grant-widened[data-role="journal.clerk"]),
+             "may now grant journal.auditor"
+           )
+
+    refute has_element?(view, changes <> " .unchanged")
+  end
+
+  # A version put in force without a record of how, as a decision does inside its own: who and
+  # when only.
+  test "a version in force with no record of how says only who put it there, and when", c do
+    other = environment_fixture()
+    {:ok, _details} = Applications.put_version_in_force(c.scope, c.submitted, other)
+
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal")
+
+    put = "#environments-#{other.id} .put-in-force"
+    assert has_element?(view, put, "Put in force by #{c.administrator.email}")
+    refute has_element?(view, put <> "[data-how]")
+    assert has_element?(view, "#environments-#{other.id} .deployed[data-match='none']")
+  end
+
+  # The tab says which deployment is in force as soon as one moves, without a reload.
+  test "the tab reads the roles again when a deployment moves", c do
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal")
+    assert has_element?(view, ~s(#environments-#{c.target.id} .deployed[data-match="true"]))
+
+    {:ok, _in_force} = Applications.activate(c.scope, c.submitted, c.target)
+    send(view.pid, {Deployments, :moved, c.deployment})
+
+    assert has_element?(view, ~s(#environments-#{c.target.id} .deployed[data-match="false"]))
+  end
+
+  # The version a person chose is still chosen once the tab is read again.
+  test "a deployment that moves keeps the version chosen to put in force", c do
+    other = environment_fixture()
+    {:ok, _details} = Applications.put_version_in_force(c.scope, c.deployed, other)
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal")
+
+    view
+    |> form("#review-#{other.id}")
+    |> render_change(%{environment_id: other.id, version_id: c.submitted.id})
+
+    send(view.pid, {Deployments, :moved, c.deployment})
+
+    assert has_element?(view, "#review-#{other.id} option[value='#{c.submitted.id}'][selected]")
+  end
+
+  # Someone who holds it for the whole application is told where a version was first deployed,
+  # though that environment is removed since.
+  test "names the removed environment a version was first deployed to", c do
+    Repo.update_all(
+      from(e in Ehos.Environments.Environment, where: e.id == ^c.target.id),
+      set: [removed_at: DateTime.utc_now(:second)]
+    )
+
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal")
+
+    assert has_element?(
+             view,
+             "#versions-#{c.deployed.id} .version-arrived",
+             "With a deployment to #{c.target.name}"
+           )
+  end
+end

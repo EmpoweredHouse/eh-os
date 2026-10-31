@@ -156,6 +156,20 @@ defmodule EhosWeb.PromotionsLiveTest do
       refute reached?(view, c, "deployed")
     end
 
+    # #1129: the Roles tab says the roles in force in production came with a promotion, and names
+    # who approved it, which decided the deployment, not who asked for it.
+    test "the Roles tab names the promotion and its approver for the roles in production", c do
+      promotion = promoted(c, build_conn())
+      {:ok, _approved} = Promotions.approve(Scope.for_person(c.owner), promotion.id)
+
+      {:ok, view, _html} =
+        build_conn() |> log_in_person(c.administrator) |> live(~p"/applications/ledger")
+
+      row = ~s(#environments-#{c.production.id} .put-in-force[data-how="deployment"])
+      assert has_element?(view, row, "from a promotion by #{c.owner.email}")
+      refute has_element?(view, row, c.developer.email)
+    end
+
     test "marks a candidate, its promotion asked for, approved, and in production", c do
       view = way(c)
       assert at?(view, c, "candidate")

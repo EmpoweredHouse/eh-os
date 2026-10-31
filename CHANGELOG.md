@@ -28,6 +28,14 @@ GitHub (`docs/releases.md`).
   each application's page, and links the applications for whoever may open them
   ([#1095](https://github.com/EmpoweredHouse/eh-os/issues/1095)). **My roles** no longer links to
   the GitHub accounts, which the menu does.
+- The **Roles** tab of an application's page says, for each environment, which version of the
+  roles is in force, since when, and whether a deployment or a person who activated it by hand put
+  it there, and whether the deployment in force carries the same version; a different version is
+  marked. Each version is marked as the latest, in force or deployed, says how it arrived and by
+  whom, and lists what changed from the version before it, with all its roles folded. Activation
+  is now the folded action **Put another version in force**. Capability names in a narrow column
+  are no longer broken after every letter
+  ([#1129](https://github.com/EmpoweredHouse/eh-os/issues/1129)).
 - The only person who holds `ehos.people.manage` confirms their own GitHub account's claim, in the
   console and through `POST /api/v1/github-accounts/:id/confirm`, so an installation of one person
   links its account and its pipelines deploy; the confirmation is recorded as a self-confirmation

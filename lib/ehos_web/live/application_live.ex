@@ -4,6 +4,12 @@ defmodule EhosWeb.ApplicationLive do
   activation of another version in an environment (D-32); a tab for each environment, with what is
   deployed there (D-52, D-53); and a tab for its template defaults (D-98, D-99).
 
+  The Roles tab says, for each environment, which version is in force, how it came there, by a
+  deployment or activated by hand, and whether the deployment in force carries it; and, for each
+  version, whether it is the latest, where it is in force and deployed, how it arrived, and what
+  changed from the version before it (#1129). Activation is the folded "Put another version in
+  force", for undoing a change to the roles without a new deployment.
+
   Activating shows first what it changes against the version in force there now. A role that
   grows gives everyone bound to it more than they had, and the page says so before anything is
   changed. A version whose authority digest is the one in force, such as one that changes only a
@@ -363,70 +369,102 @@ defmodule EhosWeb.ApplicationLive do
       <div
         :if={@tab == :versions and is_nil(@setting) and is_nil(@pending)}
         id="versions-tab"
-        class="space-y-6"
+        class="space-y-8"
       >
         <p id="activation-explained" class="text-sm">
-          {@application.name}'s roles: who may do what in it, in each environment. A version of the
-          roles comes with a deployment's manifest, which puts it in force where it is deployed, or
-          is submitted on its own; it is not a deployment of code. Here another version can be put
-          in force in an environment without deploying anything. Review shows who gains and who
-          loses what there, before anything changes.
-        </p>
-        <.table id="environments" rows={@streams.environments} align="middle">
-          <:col :let={{_id, row}} label="Environment">
-            {row.environment.name}
-            <span class="text-fg-tertiary">({row.environment.type})</span>
-          </:col>
-          <:col :let={{_id, row}} label="In force">
-            <span class="eh-record whitespace-nowrap">{digest_or_none(row.in_force)}</span>
-          </:col>
-          <:col :let={{_id, row}} label="Activate">
-            <.form
-              for={@activation_form}
-              id={"review-#{row.id}"}
-              phx-submit="review"
-              class="flex items-center gap-2"
-            >
-              <input type="hidden" name="environment_id" value={row.id} />
-              <select name="version_id" class="select select-sm min-w-0 flex-1" aria-label="Version">
-                <option :for={{label, id} <- @version_options} value={id}>{label}</option>
-              </select>
-              <.button id={"review-button-#{row.id}"} class="btn btn-secondary btn-sm">
-                Review
-              </.button>
-            </.form>
-          </:col>
-          <:empty>
-            <span id="no-environments">
-              There are no environments yet. Create one on the Environments page.
-            </span>
-          </:empty>
-        </.table>
-
-        <p id="versions-explained" class="text-sm">
-          Every version of {@application.name}'s roles submitted to EHOS, by a deployment or on its
-          own, newest first, with the hosts outside the installation it lets the application reach.
-          The table above says which one is in force in each environment you act in.
+          A role is a set of capabilities that a person gets through a role binding. The roles of {@application.name} come from its application manifest. A deployment puts its manifest
+          in force in its environment.
         </p>
 
-        <.table id="versions" rows={@streams.versions}>
-          <%!-- The digest is shortened as everywhere on the page; the whole of it is its title. --%>
-          <:col :let={{_id, row}} label="Version">
-            <span class="eh-record whitespace-nowrap" title={row.version.digest}>
-              {short(row.version)}
-            </span>
-          </:col>
-          <:col :let={{_id, row}} label="Submitted">
-            <span class="eh-record whitespace-nowrap">{at(row.version.inserted_at)}</span>
-          </:col>
-          <:col :let={{_id, row}} label="Roles">
-            <.role :for={role <- row.roles} role={role} folded class="mb-1.5 last:mb-0" />
-          </:col>
-          <:col :let={{_id, row}} label="Hosts outside">
-            <.host_list hosts={row.egress} />
-          </:col>
-          <:empty>No version is submitted yet.</:empty>
-        </.table>
+        <.section id="roles-in-force" title="Roles in force in each environment">
+          <:description>
+            If a person gets a refusal, find the version in force in their environment. Then compare
+            the capabilities of their role in that version with what the application asks for.
+          </:description>
+          <.table id="environments" rows={@streams.environments}>
+            <:col :let={{_id, row}} label="Environment">
+              <span class="whitespace-nowrap">
+                {row.environment.name}
+                <span class="text-fg-tertiary">({row.environment.type})</span>
+              </span>
+            </:col>
+            <:col :let={{_id, row}} label="In force">
+              <.in_force row={row} application={@application} />
+            </:col>
+            <:col :let={{_id, row}} label="Deployed">
+              <.deployed row={row} application={@application} />
+            </:col>
+            <:action :let={{_id, row}}>
+              <.put_in_force
+                row={row}
+                options={@version_options}
+                form={@activation_form}
+                chosen={@chosen[row.id]}
+              />
+            </:action>
+            <:empty>
+              <span id="no-environments">
+                No environments. An environment shows here when an administrator creates it on the
+                Environments page.
+              </span>
+            </:empty>
+          </.table>
+          <p id="put-in-force-explained" class="text-sm">
+            Use "Put another version in force" only to undo a change to the roles without a new
+            deployment. EHOS shows who gains and who loses capabilities before it changes anything.
+            The image in the environment does not change. EHOS refuses a version that names other
+            hosts outside the installation than the deployment in force there.
+          </p>
+        </.section>
+
+        <.section id="all-versions" title="All versions of the roles" explained="versions-explained">
+          <:description>
+            EHOS keeps each version that {@application.name} submitted, newest first. Each row
+            shows what changed from the version before it.
+          </:description>
+          <.table id="versions" rows={@streams.versions}>
+            <%!-- The digest is shortened as everywhere on the page; the whole of it is its title. --%>
+            <:col :let={{_id, row}} label="Version">
+              <span class="eh-record whitespace-nowrap" title={row.version.digest}>
+                {short(row.version)}
+              </span>
+              <span class="mt-1 flex flex-wrap gap-1">
+                <.badge :if={row.latest} class="version-latest">latest</.badge>
+                <.badge :if={row.in_force_in != []} kind={:accent} class="version-in-force">
+                  in force in {Enum.join(row.in_force_in, ", ")}
+                </.badge>
+                <.badge :if={row.deployed_in != []} class="version-deployed">
+                  deployed in {Enum.join(row.deployed_in, ", ")}
+                </.badge>
+              </span>
+            </:col>
+            <:col :let={{_id, row}} label="Submitted">
+              <span class="eh-record whitespace-nowrap">{at(row.version.inserted_at)}</span>
+              <span class="version-arrived mt-1 block text-xs text-fg-tertiary">
+                {arrived(row.arrived)}
+              </span>
+            </:col>
+            <:col :let={{_id, row}} label="Changes">
+              <.version_changes changes={row.changes} />
+            </:col>
+            <:col :let={{_id, row}} label="Roles">
+              <details class="all-roles" phx-mounted={JS.ignore_attributes("open")}>
+                <summary class="cursor-pointer whitespace-nowrap rounded-sm text-fg focus-ring">
+                  {roles_count(row.roles)}
+                </summary>
+                <div class="mt-2 min-w-64 space-y-1.5">
+                  <.role :for={role <- row.roles} role={role} folded />
+                  <p class="pt-1.5 text-xs text-fg-tertiary">Hosts outside the installation:</p>
+                  <.host_list hosts={row.egress} />
+                </div>
+              </details>
+            </:col>
+            <:empty>
+              No versions. A version shows here when {@application.name} is deployed, or when a
+              person submits its manifest with <code>ehosctl apps register</code>.
+            </:empty>
+          </.table>
+        </.section>
       </div>
     </Layouts.app>
     """
@@ -455,6 +493,204 @@ defmodule EhosWeb.ApplicationLive do
     </.link>
     """
   end
+
+  # #1129: the version in force in an environment, since when, and how it came there: with a
+  # deployment, which a promotion may have decided, or activated by hand.
+  attr :row, :map, required: true
+  attr :application, :map, required: true
+
+  defp in_force(%{row: %{in_force: nil}} = assigns) do
+    ~H"""
+    <span class="in-force">none</span>
+    <span class="mt-1 block text-xs text-fg-tertiary">
+      A deployment puts its roles in force here.
+    </span>
+    """
+  end
+
+  defp in_force(assigns) do
+    ~H"""
+    <span class="in-force eh-record whitespace-nowrap" title={@row.in_force.digest}>
+      {short(@row.in_force)}
+    </span>
+    <span
+      class="put-in-force mt-1 block text-xs text-fg-tertiary"
+      data-how={@row.put_in_force.how}
+    >
+      <%= case @row.put_in_force do %>
+        <% %{how: :activation} = put -> %>
+          Activated by hand{by(put.by)} on {at(put.at)}.
+        <% %{how: :deployment, deployment: %{} = deployment} = put -> %>
+          With <.link
+            patch={~p"/applications/#{@application.name}?#{[environment: @row.environment.name]}"}
+            class="underline"
+          >
+            deployment {String.slice(deployment.id, 0, 8)}
+          </.link>{if deployment.promotion,
+            do: ", from a promotion"}{by(put.by)}, on {at(put.at)}.
+        <% put -> %>
+          Put in force{by(put.by)} on {at(put.at)}.
+      <% end %>
+    </span>
+    """
+  end
+
+  # #1129: whether the deployment in force carries the version in force. When it does not, the
+  # roles in force and the running code may disagree.
+  attr :row, :map, required: true
+  attr :application, :map, required: true
+
+  defp deployed(%{row: %{deployed: nil}} = assigns) do
+    ~H"""
+    <span class="deployed" data-match="none">Nothing is deployed.</span>
+    """
+  end
+
+  defp deployed(assigns) do
+    assigns =
+      assign(
+        assigns,
+        :match?,
+        assigns.row.in_force != nil and
+          assigns.row.in_force.id == assigns.row.deployed.manifest_version_id
+      )
+
+    ~H"""
+    <span class="deployed block" data-match={to_string(@match?)}>
+      <.badge :if={@match?}>same version</.badge>
+      <.badge :if={not @match?} kind={:error}>other version</.badge>
+      <span class="mt-1 block text-xs text-fg-tertiary">
+        <.link
+          patch={~p"/applications/#{@application.name}?#{[environment: @row.environment.name]}"}
+          class="underline"
+        >
+          Deployment {String.slice(@row.deployed.id, 0, 8)}
+        </.link>
+        carries <span class="eh-record" title={@row.deployed.manifest_digest}>{short_digest(@row.deployed.manifest_digest)}</span>.
+        <%= if not @match? do %>
+          The roles in force and the running code can disagree.
+        <% end %>
+      </span>
+    </span>
+    """
+  end
+
+  # #1129: a secondary action, folded: the versions not in force there, each reviewed first.
+  attr :row, :map, required: true
+  attr :options, :list, required: true
+  attr :form, :any, required: true
+  attr :chosen, :string, default: nil
+
+  defp put_in_force(assigns) do
+    in_force = assigns.row.in_force && assigns.row.in_force.id
+
+    assigns =
+      assign(assigns, :options, for({_l, id} = o <- assigns.options, id != in_force, do: o))
+
+    ~H"""
+    <details
+      :if={@options != []}
+      id={"put-in-force-#{@row.id}"}
+      class="text-left font-normal"
+      phx-mounted={JS.ignore_attributes("open")}
+    >
+      <summary class="cursor-pointer rounded-sm text-[13px] text-fg-secondary underline focus-ring">
+        Put another version in force
+      </summary>
+      <%!-- The version chosen is kept, so reading the tab again when a deployment moves does not
+           change it under the person choosing (#1129). --%>
+      <.form
+        for={@form}
+        id={"review-#{@row.id}"}
+        phx-change="choose"
+        phx-submit="review"
+        class="mt-2 flex items-center gap-2"
+      >
+        <input type="hidden" name="environment_id" value={@row.id} />
+        <select name="version_id" class="select select-sm min-w-0 flex-1" aria-label="Version">
+          <option :for={{label, id} <- @options} value={id} selected={id == @chosen}>
+            {label}
+          </option>
+        </select>
+        <.button id={"review-button-#{@row.id}"} class="btn btn-secondary btn-sm">
+          Review
+        </.button>
+      </.form>
+    </details>
+    """
+  end
+
+  # #1129: what a version changed from the one before it, as `Ehos.Applications.diff/2` finds it.
+  attr :changes, :map, required: true
+
+  defp version_changes(%{changes: nil} = assigns) do
+    ~H"""
+    <span class="version-changes" data-first>The first version.</span>
+    """
+  end
+
+  defp version_changes(assigns) do
+    ~H"""
+    <ul class="version-changes space-y-1">
+      <li :if={@changes.capabilities_added != []} class="capabilities-added">
+        Capabilities added: {length(@changes.capabilities_added)}
+      </li>
+      <li :if={@changes.capabilities_removed != []} class="capabilities-removed">
+        Capabilities removed: {length(@changes.capabilities_removed)}
+      </li>
+      <li :if={@changes.roles_added != []} class="roles-added">
+        Roles added:
+        <span class="font-mono text-[12.5px] text-fg">{Enum.join(@changes.roles_added, ", ")}</span>
+      </li>
+      <li :if={@changes.roles_removed != []} class="roles-removed">
+        Roles removed:
+        <span class="font-mono text-[12.5px] text-fg">{Enum.join(@changes.roles_removed, ", ")}</span>
+      </li>
+      <li :for={{role, names} <- @changes.roles_grown} class="role-grown" data-role={role}>
+        <span class="font-mono text-[12.5px] text-fg">{role}</span> gains {capabilities_count(names)}
+      </li>
+      <li :for={{role, names} <- @changes.roles_shrunk} class="role-shrunk" data-role={role}>
+        <span class="font-mono text-[12.5px] text-fg">{role}</span> loses {capabilities_count(names)}
+      </li>
+      <li :for={{role, granted} <- @changes.grants_widened} class="grant-widened" data-role={role}>
+        <span class="font-mono text-[12.5px] text-fg">{role}</span>
+        may now grant <span class="font-mono text-[12.5px] text-fg">{Enum.join(granted, ", ")}</span>
+      </li>
+      <li :for={{role, granted} <- @changes.grants_narrowed} class="grant-narrowed" data-role={role}>
+        <span class="font-mono text-[12.5px] text-fg">{role}</span>
+        may no longer grant
+        <span class="font-mono text-[12.5px] text-fg">{Enum.join(granted, ", ")}</span>
+      </li>
+      <li :if={@changes.egress_added != []} class="egress-added">
+        Hosts added: <.host_list hosts={@changes.egress_added} />
+      </li>
+      <li :if={@changes.egress_removed != []} class="egress-removed">
+        Hosts removed: <.host_list hosts={@changes.egress_removed} />
+      </li>
+      <li :if={Enum.all?(@changes, fn {_key, changed} -> changed == [] end)} class="unchanged">
+        No role, capability, grant rule or host outside the installation is added or removed, and
+        no role gains or loses a capability. A label, a kind or the principals of a capability
+        can still change: the review of an activation shows them.
+      </li>
+    </ul>
+    """
+  end
+
+  defp capabilities_count([_one]), do: "1 capability"
+  defp capabilities_count(names), do: "#{length(names)} capabilities"
+
+  defp roles_count([_one]), do: "1 role"
+  defp roles_count(roles), do: "#{length(roles)} roles"
+
+  defp by(nil), do: ""
+  defp by(label), do: " by #{label}"
+
+  defp arrived(%{how: :deployment, environment: nil}), do: "With a deployment."
+
+  defp arrived(%{how: :deployment, environment: environment, by: by}),
+    do: "With a deployment to #{environment}#{by(by)}."
+
+  defp arrived(%{how: :submitted, by: by}), do: "Submitted on its own#{by(by)}."
 
   attr :application, :map, required: true
   attr :environment, :map, required: true
@@ -1024,6 +1260,7 @@ defmodule EhosWeb.ApplicationLive do
     {:ok,
      socket
      |> assign(:activation_form, to_form(%{}))
+     |> assign(:chosen, %{})
      |> assign(:pending, nil)
      |> assign(:tabs, tabs)
      |> assign(:tab, nil)
@@ -1061,7 +1298,13 @@ defmodule EhosWeb.ApplicationLive do
       {:ok, overview} ->
         socket
         |> assign(:register?, true)
-        |> assign(:version_options, Enum.map(overview.versions, &{short(&1.version), &1.id}))
+        |> assign(
+          :version_options,
+          Enum.map(
+            overview.versions,
+            &{"#{short(&1.version)}, #{at(&1.version.inserted_at)}", &1.id}
+          )
+        )
         |> stream(:versions, overview.versions, reset: true)
         |> stream(:environments, overview.environments, reset: true)
 
@@ -1553,6 +1796,11 @@ defmodule EhosWeb.ApplicationLive do
       %{environment: %{id: id} = environment} when id == deployment.environment_id ->
         {:noreply, sign_in_again(socket, environment)}
 
+      # #1129: the Roles tab says which deployment is in force and whether it carries the roles.
+      %{tab: :versions, setting: nil, pending: nil, application: %{id: application_id}}
+      when application_id == deployment.application_id ->
+        {:noreply, load(socket)}
+
       _other ->
         {:noreply, socket}
     end
@@ -1597,6 +1845,12 @@ defmodule EhosWeb.ApplicationLive do
   end
 
   def handle_event("cancel", _params, socket), do: {:noreply, back_to_roles(socket)}
+
+  def handle_event("choose", %{"environment_id" => environment, "version_id" => version}, socket)
+      when is_binary(environment) and is_binary(version),
+      do: {:noreply, update(socket, :chosen, &Map.put(&1, environment, version))}
+
+  def handle_event("choose", _params, socket), do: {:noreply, socket}
 
   def handle_event("filter_builds", params, socket) do
     query =
@@ -1830,8 +2084,9 @@ defmodule EhosWeb.ApplicationLive do
       "That version names other hosts outside the installation than the deployment in " <>
         "#{environment}. Only a deployment changes them: deploy that version instead."
 
-  defp short(%ManifestVersion{digest: "sha256:" <> hex}),
-    do: "sha256:" <> String.slice(hex, 0, 12)
+  defp short(%ManifestVersion{digest: digest}), do: short_digest(digest)
+
+  defp short_digest("sha256:" <> hex), do: "sha256:" <> String.slice(hex, 0, 12)
 
   defp digest_or_none(nil), do: "none"
   defp digest_or_none(version), do: short(version)
