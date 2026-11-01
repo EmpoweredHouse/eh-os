@@ -233,7 +233,7 @@ defmodule EhosWeb.PeopleControllerTest do
       assert json_response(conn, 409) == %{
                "error" => "joined",
                "message" =>
-                 "They have already joined. They can ask the login page for a sign-in link."
+                 "They have joined already. They can ask for a sign-in link on the sign-in page."
              }
     end
   end
@@ -246,7 +246,7 @@ defmodule EhosWeb.PeopleControllerTest do
 
       assert json_response(conn, 409) == %{
                "error" => "person_disabled",
-               "message" => "They are disabled. Enable them first."
+               "message" => "They are disabled. Enable them, then invite them again."
              }
     end
   end
