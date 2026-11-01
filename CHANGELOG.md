@@ -9,6 +9,8 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-11-01
+
 ### Added
 
 - A promotion, once requested, mails the people it waits for, with a link to its review: those
