@@ -37,15 +37,15 @@ defmodule EhosWeb.DeploymentGraphLive do
           {@application.name}
         <% end %>
         <:subtitle>
-          The contracts and process modules this deployment to
+          The contracts and process modules that this deployment to
           <.link navigate={
             ~p"/landscape?#{[environment: @environment.name, application: @application.name]}"
           }>
             {@environment.name}
           </.link>
-          declared, as its graph documents describe them: what each contract records and answers,
-          and how its processes run. Nothing here says what happened; the application's own
-          dashboard adds that from its log.
+          declared. A contract shows what it records and what it answers. A process module shows
+          how its process runs. This page does not show what occurred. The dashboard of the
+          application shows that, from the log of the application.
           <.docs_link path="architecture/system/landscape.md">
             The landscape of applications
           </.docs_link>
@@ -62,11 +62,11 @@ defmodule EhosWeb.DeploymentGraphLive do
             id="graph-later-link"
             navigate={~p"/applications/#{@application.name}/deployments/#{@later.id}/graph"}
           >
-            draw that one
+            show its contracts
           </.link>.
         </p>
         <p :if={length(@domains) > 1} id="graph-domains">
-          Its domains:
+          Domains of this deployment:
           <span :for={{domain, index} <- Enum.with_index(@domains)}>
             {if index > 0, do: ", "}<.link
               id={"graph-domain-#{domain.domain}"}
@@ -75,10 +75,8 @@ defmodule EhosWeb.DeploymentGraphLive do
           </span>
         </p>
         <p :if={@not_carried != []} id="graph-not-carried">
-          Not drawn, since this deployment did not carry their graph documents: {Enum.join(
-            @not_carried,
-            ", "
-          )}. Opening one says it could not be loaded.
+          This deployment carried no graph document for {Enum.join(@not_carried, ", ")}, so EHOS
+          does not draw them. If you open one, the page says that EHOS cannot load it.
         </p>
       </section>
 
@@ -86,14 +84,14 @@ defmodule EhosWeb.DeploymentGraphLive do
       on the canvas says. --%>
       <section :if={@module} id="graph-how" class="mb-4 text-sm text-fg-secondary">
         <p>
-          The picture starts at the domain's contracts. Click a contract, then
+          The picture starts at the contracts of the domain. To see the units, commands, events,
+          read models and queries of a contract, click the contract. Then select
           <strong>Open this contract</strong>
-          in the panel beside the picture, to see its units, commands, events, read models and
-          queries; there, click a unit and <strong>Open this unit</strong>
-          for its lifecycle. The path above the picture goes back up, and <strong>Processes</strong>
-          beside the domain in it shows the domain's process modules the same way. The panel says
-          each in the client's words; <strong>Technical details</strong>
-          at its top unfolds what the code says of it.
+          in the panel beside the picture. To see the lifecycle of a unit, click the unit and select <strong>Open this unit</strong>. To go back up, use the path above the picture. To see
+          the process modules of the domain, select <strong>Processes</strong>
+          beside the domain in that path. The panel describes each item in the words of the
+          client. To see what the code says, open <strong>Technical details</strong>
+          at the top of the panel.
         </p>
       </section>
 
@@ -107,7 +105,7 @@ defmodule EhosWeb.DeploymentGraphLive do
         />
       <% else %>
         <p id="graph-none" class="text-sm text-fg-secondary">
-          This deployment carried no domain's graph document, so there is nothing to draw.
+          No contracts to draw. This deployment carried no graph document of a domain.
         </p>
       <% end %>
     </Layouts.app>
@@ -120,7 +118,7 @@ defmodule EhosWeb.DeploymentGraphLive do
       {:ok, deployment, later} ->
         {:ok,
          socket
-         |> assign(:page_title, "#{deployment.application.name}'s contracts")
+         |> assign(:page_title, "Contracts of #{deployment.application.name}")
          |> assign(:deployment, deployment)
          |> assign(:application, deployment.application)
          |> assign(:environment, deployment.environment)
@@ -131,7 +129,11 @@ defmodule EhosWeb.DeploymentGraphLive do
       {:error, :not_found} ->
         {:ok,
          socket
-         |> put_flash(:error, "There is no such deployment you may see.")
+         |> put_flash(
+           :error,
+           "EHOS does not find this deployment, or you cannot see it. " <>
+             "Open the application and choose a deployment there."
+         )
          |> redirect(to: ~p"/")}
     end
   end

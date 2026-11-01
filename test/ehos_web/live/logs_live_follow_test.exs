@@ -83,7 +83,7 @@ defmodule EhosWeb.LogsLiveFollowTest do
         view
       end
 
-    assert render(List.last(views)) =~ "already follow three"
+    assert render(List.last(views)) =~ "already follow 3"
     assert Enum.all?(Enum.take(views, 3), &has_element?(&1, "#following"))
 
     :ok = Ehos.Followers.let_go(c.person_id)
@@ -95,7 +95,7 @@ defmodule EhosWeb.LogsLiveFollowTest do
     assert has_element?(view, "#following")
 
     Repo.delete!(%RoleBinding{id: c.binding.id})
-    assert_eventually(fn -> render(view) =~ "you may no longer read these logs" end)
+    assert_eventually(fn -> render(view) =~ "you can no longer read these logs" end)
   end
 
   test "ends the tail when the address names an environment it may not read", c do

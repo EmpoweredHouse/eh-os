@@ -39,7 +39,7 @@ defmodule EhosWeb.DeploymentTrustsLiveTest do
     {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), path(c.application))
 
     assert has_element?(view, "#no-trusts")
-    assert has_element?(view, "#trusts-explained", "may deploy")
+    assert has_element?(view, "#trusts-explained", "can deploy")
 
     # The list opens the form in its place, and shows again once it trusts.
     view |> element("#new-trust-button") |> render_click()
@@ -129,7 +129,7 @@ defmodule EhosWeb.DeploymentTrustsLiveTest do
 
     render_click(view, "untrust", %{"id" => trust.id})
 
-    assert has_element?(view, "#flash-info", "is no longer trusted")
+    assert has_element?(view, "#flash-info", "You stopped trusting")
     assert has_element?(view, "#trust-form")
   end
 
@@ -144,7 +144,7 @@ defmodule EhosWeb.DeploymentTrustsLiveTest do
     view |> form("#trust-form", trust: @trust) |> render_submit()
 
     assert_patch(view, path(c.application))
-    assert has_element?(view, "#flash-error", "needs ehos.role_binding.manage")
+    assert has_element?(view, "#flash-error", "You cannot trust a repository")
     refute has_element?(view, "#trust-form")
     refute has_element?(view, "#new-trust-button")
     assert Repo.all(DeploymentIdentity) == []

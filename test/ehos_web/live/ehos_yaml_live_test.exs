@@ -166,7 +166,8 @@ defmodule EhosWeb.EhosYamlLiveTest do
       live: /l
     """
 
-    assert conn |> open() |> paste(file) |> text("#check-people") =~ "it reads nobody"
+    assert conn |> open() |> paste(file) |> text("#check-people") =~
+             "does not read the people directory"
 
     # v1 and v2 have no needs.people, so the row is not shown for them.
     v2 = String.replace(file, "ehos.yaml/v3", "ehos.yaml/v2")
@@ -175,7 +176,7 @@ defmodule EhosWeb.EhosYamlLiveTest do
     assert conn
            |> open()
            |> paste(file <> "needs:\n  people: read\n")
-           |> text("#check-people") =~ "once someone who manages people agrees"
+           |> text("#check-people") =~ "after a people manager agrees"
   end
 
   # D-98: a seed, run in an ephemeral environment only.
@@ -224,8 +225,8 @@ defmodule EhosWeb.EhosYamlLiveTest do
 
     shown = conn |> open() |> paste(file <> hosts) |> text("#check-egress")
     assert shown =~ "registry.example.org:443, test.registry.example.org:8443"
-    assert shown =~ "ehos.application.register"
-    assert shown =~ "is given a proxy of its own"
+    assert shown =~ "register the application"
+    assert shown =~ "gives the workload a proxy of its own"
     refute shown =~ "still refused"
   end
 
@@ -249,8 +250,8 @@ defmodule EhosWeb.EhosYamlLiveTest do
 
     shown = conn |> open() |> paste(file <> mail) |> text("#check-mail")
     assert shown =~ "to people in EHOS's directory only, with replies to reply.office.example.org"
-    assert shown =~ "ehos.mail.manage"
-    assert shown =~ "sends only as far as that agreement allows"
+    assert shown =~ "A person who manages mail"
+    assert shown =~ "sends only what that mail agreement allows"
   end
 
   # D-143: the CPU and memory the containers ask for, the environment's defaults without it.
@@ -265,7 +266,7 @@ defmodule EhosWeb.EhosYamlLiveTest do
     """
 
     assert conn |> open() |> paste(file) |> text("#check-compute") =~
-             "take the defaults of the environment"
+             "use the defaults of their environment"
 
     v6 = String.replace(file, "ehos.yaml/v7", "ehos.yaml/v6")
     refute conn |> open() |> paste(v6) |> has_element?("#check-compute")
@@ -314,7 +315,7 @@ defmodule EhosWeb.EhosYamlLiveTest do
     assert {:error, [[_ref, :too_large]]} = render_upload(file, "ehos.yaml")
     view |> form("#check-upload") |> render_submit()
 
-    assert text(view, "#check-empty") =~ "The file is larger than 1 MiB, so it was not checked."
+    assert text(view, "#check-empty") =~ "The file is larger than 1 MiB. EHOS did not check it."
 
     file =
       file_input(view, "#check-upload", :document, [

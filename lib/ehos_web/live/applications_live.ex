@@ -18,9 +18,10 @@ defmodule EhosWeb.ApplicationsLive do
       <.header :if={not @uploading?}>
         Applications
         <:subtitle>
-          The applications EHOS governs. An application exists from its first manifest on, which
-          names its roles and what it offers and needs; each new manifest is a version, put in
-          force in an environment on the application's page.
+          The applications that EHOS governs. The first application manifest of an application
+          registers it. The manifest names the roles of the application, and what it offers and
+          needs. Each new manifest adds a version. You deploy a version to an environment on the
+          page of the application.
           <.docs_link path="manifest.md">The application manifest</.docs_link>
         </:subtitle>
         <:actions>
@@ -33,8 +34,8 @@ defmodule EhosWeb.ApplicationsLive do
       <.header :if={@uploading?}>
         Upload a manifest
         <:subtitle>
-          It registers the application when it is new, or adds a version of it.
-          <.docs_link path="manifest.md">The application manifest</.docs_link>
+          An application manifest registers a new application, or adds a version to an application
+          that EHOS has. <.docs_link path="manifest.md">The application manifest</.docs_link>
           <.link id="back-to-applications" patch={~p"/applications"} class="underline">
             Back to the applications
           </.link>
@@ -45,7 +46,10 @@ defmodule EhosWeb.ApplicationsLive do
         <:col :let={{_id, application}} label="Name">
           <.link navigate={~p"/applications/#{application.name}"}>{application.name}</.link>
         </:col>
-        <:empty>No application is registered yet. Upload its manifest to register it.</:empty>
+        <:empty>
+          No applications. An application shows here when EHOS receives its first application
+          manifest.
+        </:empty>
       </.table>
 
       <.form
@@ -64,7 +68,7 @@ defmodule EhosWeb.ApplicationsLive do
           <p class="text-error text-sm">{upload_error(error)}</p>
         <% end %>
         <.button variant="primary" phx-disable-with="Uploading..." id="upload-manifest">
-          Upload
+          Upload manifest
         </.button>
       </.form>
 
@@ -150,8 +154,12 @@ defmodule EhosWeb.ApplicationsLive do
       {:ok, %{application: application} = version, outcome} ->
         message =
           case outcome do
-            :created -> "Recorded #{version.digest} of #{application.name}."
-            :known -> "#{application.name} already has #{version.digest}; nothing changed."
+            :created ->
+              "EHOS recorded the version #{version.digest} of #{application.name}."
+
+            :known ->
+              "#{application.name} already has the version #{version.digest}. " <>
+                "EHOS changed nothing."
           end
 
         {:noreply,
@@ -173,7 +181,10 @@ defmodule EhosWeb.ApplicationsLive do
   """
   @spec refusal(:forbidden) :: String.t()
   def refusal(:forbidden),
-    do: "Registering this application needs ehos.application.register for it."
+    do:
+      "You cannot register this application. " <>
+        "Ask a person who manages role bindings for a role that grants " <>
+        "ehos.application.register."
 
   defp upload_error(:too_large), do: "The manifest is larger than 1 MiB."
   defp upload_error(:not_accepted), do: "A manifest is a .json file."
