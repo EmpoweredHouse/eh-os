@@ -31,8 +31,8 @@ defmodule EhosWeb.InstallationLive do
       <.header>
         Installation
         <:subtitle>
-          Where EHOS runs, and what it and its applications use now. An installation is one EHOS
-          for one company, and serves no other.
+          This page shows where EHOS runs, and what EHOS and its applications use now. An
+          installation is one EHOS for one company. It serves no other company.
           <.docs_link path="architecture/platform/installation-and-upgrade.md">
             Installation and upgrade
           </.docs_link>
@@ -40,10 +40,10 @@ defmodule EhosWeb.InstallationLive do
       </.header>
 
       <.list>
-        <:item title="Name">{@description.name || "not said"}</:item>
-        <:item title="Provider">{@description.provider || "not said"}</:item>
-        <:item title="Region">{@description.region || "not said"}</:item>
-        <:item title="Size">{@description.size || "not said"}</:item>
+        <:item title="Name">{@description.name || "Not set"}</:item>
+        <:item title="Provider">{@description.provider || "Not set"}</:item>
+        <:item title="Region">{@description.region || "Not set"}</:item>
+        <:item title="Size">{@description.size || "Not set"}</:item>
         <:item title="Console">
           <span id="installation-console" class="font-mono">{@description.console}</span>
         </:item>
@@ -58,7 +58,7 @@ defmodule EhosWeb.InstallationLive do
               <% @ehos.commit -> %>
                 {@ehos.commit}
               <% true -> %>
-                not said
+                Not set
             <% end %>
           </span>
         </:item>
@@ -72,13 +72,13 @@ defmodule EhosWeb.InstallationLive do
               {Calendar.strftime(@ehos.installed_at, "%Y-%m-%d %H:%M UTC")}
             </time>
           <% else %>
-            <span id="installation-installed-at">not recorded</span>
+            <span id="installation-installed-at">Not recorded</span>
           <% end %>
         </:item>
         <%!-- #749: set by the chart (D-128), recorded in the audit record when it changes. --%>
         <:item title="Four eyes on promotions">
           <span id="installation-four-eyes" data-four-eyes={to_string(@four_eyes.on)}>
-            {if @four_eyes.on, do: "on", else: "off"}
+            {if @four_eyes.on, do: "On", else: "Off"}
             <time :if={@four_eyes.since} datetime={DateTime.to_iso8601(@four_eyes.since)}>
               since {Calendar.strftime(@four_eyes.since, "%Y-%m-%d %H:%M UTC")}
             </time>
@@ -87,35 +87,35 @@ defmodule EhosWeb.InstallationLive do
       </.list>
 
       <p :if={@reading == :pending} id="installation-pending" class="text-sm text-fg-tertiary">
-        Reading the cluster.
+        EHOS asks the cluster for its state.
       </p>
 
       <.notice :if={@stale?} id="reading-stale" kind={:error}>
-        The cluster could not be read again: what is shown is the last reading, and it is asked
-        again shortly.
+        EHOS cannot read the cluster now. The page shows the last values that EHOS read. EHOS
+        tries again in 15 seconds.
       </.notice>
 
       <.notice :if={@reading == :failed} id="cluster-unavailable" kind={:error}>
-        The cluster could not be read, and it is asked again shortly.
+        EHOS cannot read the cluster. EHOS tries again in 15 seconds.
       </.notice>
 
       <.notice :if={@nodes == :unavailable} id="nodes-unavailable" kind={:error}>
-        The cluster's nodes could not be listed, so they are not shown.
+        EHOS cannot list the nodes of the cluster, so the page does not show them.
       </.notice>
 
       <.notice :if={@quotas == :unavailable} id="quotas-unavailable" kind={:error}>
-        The environments' quotas could not be listed, so they are not shown.
+        EHOS cannot list the quotas of the environments, so the page does not show them.
       </.notice>
 
       <.notice :if={@usage == :unavailable} id="usage-unavailable">
-        The cluster's metrics API did not answer, so what is used now is not shown. A cluster
-        without metrics-server has none.
+        The metrics API of the cluster did not answer, so the page does not show the current use.
+        A cluster without metrics-server has no metrics API.
       </.notice>
 
       <.section id="node-use" title="Nodes">
         <:description>
-          The machines of the cluster EHOS runs on: the CPU and memory each uses now, against what
-          it can give its pods, and all it has.
+          The machines of the cluster that EHOS runs on. For each machine, the table shows the CPU
+          and memory that it uses now, what it can give to pods, and its total capacity.
         </:description>
         <.table id="nodes" rows={@streams.nodes} loading={@reading == :pending}>
           <:col :let={{_id, node}} label="Node"><span class="font-mono">{node.name}</span></:col>
@@ -134,9 +134,9 @@ defmodule EhosWeb.InstallationLive do
 
       <.section id="environment-use" title="Environments">
         <:description>
-          The CPU and memory each environment's pods use now, and what they request against its
-          quota. The quota limits what an environment's pods request; a pod may use more than it
-          requested, up to its limit.
+          The CPU and memory that the pods of each environment use now, and what they request
+          against the quota. The quota limits what the pods of an environment request. A pod can
+          use more than it requested, up to its limit.
         </:description>
         <.table
           id="installation-environments"
@@ -163,14 +163,17 @@ defmodule EhosWeb.InstallationLive do
             </span>
           </:col>
           <:col :let={{_id, environment}} label="Pods">{against(environment, :pods, @quotas)}</:col>
-          <:empty>{unread(@reading) || "There are no environments yet."}</:empty>
+          <:empty>
+            {unread(@reading) ||
+              "No environments. An environment shows here when a person or a pipeline creates it."}
+          </:empty>
         </.table>
       </.section>
 
       <.section id="application-use" title="Applications">
         <:description>
-          What each application runs in each environment now: how many of its pods report their
-          use, and the CPU and memory they use together.
+          What each application runs in each environment now. The table shows the number of its
+          pods that report their use, and the CPU and memory that they use together.
         </:description>
         <.table
           id="installation-applications"
@@ -186,7 +189,7 @@ defmodule EhosWeb.InstallationLive do
           <:col :let={{_id, row}} label="Memory used">{memory(row.used.memory_bytes)}</:col>
           <:empty>
             <span id="no-applications">
-              {unread(@reading) || "No application's pods are running, or their use is not known."}
+              {unread(@reading) || "No pods of applications run, or EHOS does not know their use."}
             </span>
           </:empty>
         </.table>
@@ -205,9 +208,10 @@ defmodule EhosWeb.InstallationLive do
     ~H"""
     <.section id="mail-requests" title="Applications sending mail">
       <:description>
-        These applications ask to send mail through EHOS, in one environment each, to the
-        company's people only or to any address. One sends only as far as the mail agreement here
-        allows, and only while its deployment there still asks.
+        These applications ask to send mail through EHOS. Each row is one application in one
+        environment. An application asks to send to the people of the company only, or to any
+        address. It sends only as far as its mail agreement allows, and only while its deployment
+        still asks.
       </:description>
 
       <.table id="mail" rows={@requests} row_id={&"mail-#{key(&1)}"}>
@@ -225,7 +229,7 @@ defmodule EhosWeb.InstallationLive do
               {agreed(request.agreement)}{if request.by, do: ", by #{request.by}"}
             </span>
           <% else %>
-            <.badge kind={:neutral}>not agreed</.badge>
+            <.badge kind={:neutral}>No mail agreement</.badge>
           <% end %>
         </:col>
         <:col :let={request} label="">
@@ -238,7 +242,7 @@ defmodule EhosWeb.InstallationLive do
               phx-value-environment={request.environment.id}
               phx-value-level={request.asks.level}
             >
-              Agree as asked
+              Agree to request
             </.button>
             <.button
               :if={request.asks && request.asks.level == :external}
@@ -257,7 +261,7 @@ defmodule EhosWeb.InstallationLive do
               phx-value-application={request.application.id}
               phx-value-environment={request.environment.id}
             >
-              Withdraw
+              Withdraw mail agreement
             </.button>
           </div>
         </:col>
@@ -328,7 +332,7 @@ defmodule EhosWeb.InstallationLive do
         level: params["level"],
         reply_domains: domains
       }),
-      "The mail agreement is given."
+      "You gave the mail agreement."
     )
   end
 
@@ -338,7 +342,12 @@ defmodule EhosWeb.InstallationLive do
         socket
       ) do
     result = MailAgreements.withdraw(socket.assigns.current_scope, application, environment)
-    decided(socket, result, "The mail agreement is withdrawn: the next message is refused.")
+
+    decided(
+      socket,
+      result,
+      "You withdrew the mail agreement. EHOS refuses the next message of the application."
+    )
   end
 
   # D-39: an event without its ids, as a crafted one can be, changes nothing.
@@ -359,7 +368,9 @@ defmodule EhosWeb.InstallationLive do
   """
   @spec mail_refusal(atom()) :: String.t()
   def mail_refusal(:forbidden),
-    do: "Agreeing how far an application may send mail needs ehos.mail.manage."
+    do:
+      "You cannot agree how far an application can send mail. " <>
+        "Ask a person who manages role bindings for a role that grants it."
 
   def mail_refusal(:not_found),
     do: "That application, environment or agreement no longer exists."
@@ -369,10 +380,11 @@ defmodule EhosWeb.InstallationLive do
 
   def mail_refusal(:wider_than_asked),
     do:
-      "That application asks to write to the company's people only, so no wider agreement is given."
+      "That application asks to write to the people of the company only. " <>
+        "EHOS gives no wider mail agreement."
 
   def mail_refusal(:domain_not_asked),
-    do: "That application does not name every one of those reply domains there."
+    do: "That application does not name all of those reply domains there."
 
   def mail_refusal(:invalid),
     do: "A mail agreement names a level, internal or external, and at most 8 reply domains."
@@ -392,7 +404,10 @@ defmodule EhosWeb.InstallationLive do
      socket
      |> present(:pending)
      |> assign(:reading, :refused)
-     |> put_flash(:error, "Reading the installation needs a platform capability, now gone.")}
+     |> put_flash(
+       :error,
+       "You no longer hold a platform capability. The page no longer shows the installation."
+     )}
   end
 
   # The task itself failed, as on a database that did not answer: the last reading stays, said to
@@ -455,12 +470,12 @@ defmodule EhosWeb.InstallationLive do
   end
 
   # What an empty table says when the cluster was not read: not that it holds nothing.
-  defp unread(:failed), do: "Not shown: the cluster was not read."
-  defp unread(:refused), do: "Not shown: reading the installation needs a platform capability."
+  defp unread(:failed), do: "EHOS could not read the cluster."
+  defp unread(:refused), do: "You need a platform capability to see this."
 
   defp unread(_reading), do: nil
 
-  defp nodes_empty(:unavailable), do: "Not shown: the nodes could not be listed."
+  defp nodes_empty(:unavailable), do: "EHOS could not list the nodes."
   defp nodes_empty(:available), do: "The cluster lists no nodes."
 
   defp used(nil, _key, _of), do: "not known"

@@ -102,12 +102,12 @@ defmodule EhosWeb.ResourcesLiveTest do
       {:ok, view, _html} = live(conn, ~p"/environments/production")
 
       assert has_element?(view, "#default-resource", "None")
-      assert has_element?(view, "#environment-resources-explained", "PostgreSQL database")
+      assert has_element?(view, "#environment-resources-explained", "PostgreSQL data")
 
       # The page opens the form in its place, and shows again once it binds.
       view |> element("#new-default-resource") |> render_click()
       refute has_element?(view, "#environment-resources")
-      assert has_element?(view, "#resource-setting-explained", "Only resources")
+      assert has_element?(view, "#resource-setting-explained", "only resources that serve")
       assert has_element?(view, "#default-resource-form option[value='#{production.id}']")
       refute has_element?(view, "#default-resource-form option[value='#{other.id}']")
 
@@ -129,7 +129,7 @@ defmodule EhosWeb.ResourcesLiveTest do
 
       render_submit(view, "bind_default", %{"default" => %{"resource" => other.id}})
 
-      assert has_element?(view, "#flash-error", "(D-57)")
+      assert has_element?(view, "#flash-error", "can use only a resource that serves")
       assert has_element?(view, "#default-resource", "None")
 
       assert [%{outcome: :refused, reason: "across_the_line"}] =
@@ -148,7 +148,7 @@ defmodule EhosWeb.ResourcesLiveTest do
 
       assert has_element?(view, "#flash-error", "no longer exists")
       render_click(view, "unbind", %{"id" => ["x"]})
-      assert has_element?(view, "#flash-error", "That binding no longer exists.")
+      assert has_element?(view, "#flash-error", "That resource binding no longer exists.")
     end
 
     # D-58: a default binding names the environment, so it must be removable where it is shown.
@@ -277,7 +277,7 @@ defmodule EhosWeb.ResourcesLiveTest do
       view |> form("#classify-form", resource: %{serves: "production"}) |> render_submit()
 
       assert_patch(view, ~p"/resources")
-      assert has_element?(view, "#flash-error", "set already")
+      assert has_element?(view, "#flash-error", "already set")
       assert has_element?(view, "#resources-#{resource.id}-serves", "non-production")
     end
 
@@ -369,7 +369,7 @@ defmodule EhosWeb.ResourcesLiveTest do
       refute has_element?(view, "#overrides-#{binding.id}-unbind")
 
       render_click(view, "unbind", %{"id" => binding.id})
-      assert has_element?(view, "#flash-error", "does not move")
+      assert has_element?(view, "#flash-error", "You cannot change or remove it.")
     end
 
     test "shows the default, and no form and no application, to someone who may not bind", %{
@@ -405,7 +405,7 @@ defmodule EhosWeb.ResourcesLiveTest do
         "override" => %{"application" => ledger.id, "resource" => resource_fixture().id}
       })
 
-      assert has_element?(view, "#flash-error", "needs ehos.resource.manage")
+      assert has_element?(view, "#flash-error", "You cannot manage resources.")
 
       assert %{outcome: :refused, reason: "forbidden"} =
                Repo.one(
@@ -477,7 +477,7 @@ defmodule EhosWeb.ResourcesLiveTest do
         "resource" => %{"id" => resource.id, "serves" => "non_production"}
       })
 
-      assert has_element?(view, "#flash-error", "set already")
+      assert has_element?(view, "#flash-error", "already set")
       assert has_element?(view, "#resources-#{resource.id}-serves", "production environments")
     end
 
@@ -504,7 +504,7 @@ defmodule EhosWeb.ResourcesLiveTest do
       # Someone who may not classify is refused for that, whatever the request lacks.
       {:ok, view, _html} = live(someone(conn), ~p"/resources")
       render_submit(view, "classify", %{"resource" => %{"id" => resource.id}})
-      assert has_element?(view, "#flash-error", "needs ehos.resource.manage")
+      assert has_element?(view, "#flash-error", "You cannot manage resources.")
       assert Repo.get!(Resource, resource.id).serves == nil
     end
 
@@ -519,7 +519,7 @@ defmodule EhosWeb.ResourcesLiveTest do
       assert has_element?(view, "#flash-error", "no longer exists")
 
       render_click(view, "unbind", %{})
-      assert has_element?(view, "#flash-error", "That binding no longer exists.")
+      assert has_element?(view, "#flash-error", "That resource binding no longer exists.")
     end
 
     test "the creation form takes only text as its resource", %{conn: conn} do
@@ -541,7 +541,7 @@ defmodule EhosWeb.ResourcesLiveTest do
       })
 
       assert Environments.get_environment_by_name("review-2")
-      assert has_element?(view, "#flash-info", "The operator is making its namespace.")
+      assert has_element?(view, "#flash-info", "The operator now makes its namespace.")
     end
 
     test "a resource that is not registered is said to be so", %{conn: conn} do
@@ -582,7 +582,7 @@ defmodule EhosWeb.ResourcesLiveTest do
       assert has_element?(view, "#flash-error", "no longer exists")
 
       render_click(view, "unbind", %{"id" => other.id})
-      assert has_element?(view, "#flash-error", "That binding no longer exists.")
+      assert has_element?(view, "#flash-error", "That resource binding no longer exists.")
       assert Resources.get_binding(other.id)
     end
 

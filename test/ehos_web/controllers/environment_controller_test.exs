@@ -153,7 +153,10 @@ defmodule EhosWeb.EnvironmentControllerTest do
       reader = person_fixture()
       bind_role(reader, "ehos.application_administrator")
 
-      assert %{"error" => "forbidden", "message" => "That needs ehos.environment.manage" <> _} =
+      assert %{
+               "error" => "forbidden",
+               "message" => "You cannot make this change to the environment." <> _
+             } =
                c.conn
                |> as(reader)
                |> post(~p"/api/v1/environments", %{name: "anything", type: "production"})
@@ -169,7 +172,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
       env = environment_fixture(%{type: "production"})
       default_binding_fixture(env, resource_fixture(serves: :production))
 
-      assert %{"error" => "in_use", "message" => "Something still names this environment." <> _} =
+      assert %{"error" => "in_use", "message" => "Other records still use this environment." <> _} =
                c.conn
                |> as(c.operator)
                |> delete(~p"/api/v1/environments/#{env.name}", %{confirm: env.name})
@@ -297,7 +300,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
 
       assert %{
                "error" => "across_the_line",
-               "message" => "A production environment binds only" <> _
+               "message" => "A production environment can use only" <> _
              } =
                c.conn
                |> as(c.operator)
@@ -335,7 +338,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
       for body <- [%{resource: "nothing"}, %{resource: "nothing", application: "nothing"}] do
         assert %{
                  "error" => "forbidden",
-                 "message" => "Classifying and binding resources needs" <> _
+                 "message" => "You cannot manage resources." <> _
                } =
                  c.conn
                  |> as(deployer)
@@ -407,7 +410,10 @@ defmodule EhosWeb.EnvironmentControllerTest do
                |> post(path, %{serves: "non_production"})
                |> json_response(200)
 
-      assert %{"error" => "already_set", "message" => "That resource's class is set already" <> _} =
+      assert %{
+               "error" => "already_set",
+               "message" => "The class of that resource is already set." <> _
+             } =
                c.conn
                |> as(c.operator)
                |> post(path, %{serves: "production"})
