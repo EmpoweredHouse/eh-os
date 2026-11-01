@@ -25,7 +25,8 @@ An application and an environment are named by their names, and a version by its
 ## Who may do what
 
 Each call needs `ehos.application.register`. Listing needs it for the application or in any of its
-environments, and lists only the environments where it is held. Reviewing needs it for the application in that environment.
+environments, and lists only the environments where it is held. Reviewing needs it for the
+application in that environment.
 
 A refused listing is recorded as `manifest.read`, an allowed one is not. A refused review is
 recorded as `manifest.review`, an allowed one changes nothing and is not. The record says it came
@@ -96,9 +97,10 @@ deployment of it there would put in force:
 ## Putting a version in force
 
 Nobody puts a version in force by hand: no call here does it. A deployment puts its version in
-force: deploy it with `ehosctl deploy`, and in production ask for a promotion of a candidate. To take a capability away without a
-deployment, remove the role bindings that grant it. A credential issued from then on does not
-grant it, and one issued before keeps it until it expires, within ten minutes.
+force: deploy it with `ehosctl deploy`, and in production ask for a promotion of a candidate. To
+take a capability away without a deployment, remove the role bindings that grant it. A credential
+issued from then on does not grant it, and one issued before keeps it until it expires, within ten
+minutes.
 
 ## Refusals
 
