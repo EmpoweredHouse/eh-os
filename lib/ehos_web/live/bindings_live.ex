@@ -521,11 +521,11 @@ defmodule EhosWeb.BindingsLive do
   # A principal's bindings by where they hold: the whole platform, then each application, at the
   # application and then in each of its environments.
   defp groups(listed) do
-    held = MapSet.new(listed, &{encode(scope_of(&1.binding)), &1.binding.role})
+    held = MapSet.new(listed, &{encode(RoleBindings.scope_of(&1.binding)), &1.binding.role})
 
     listed
     |> Enum.map(fn one ->
-      encoded = encode(scope_of(one.binding))
+      encoded = encode(RoleBindings.scope_of(one.binding))
       Map.put(one, :covered_by, covered_by(held, encoded, one.binding.role))
     end)
     |> Enum.group_by(&{&1.binding.application_id, &1.binding.environment_id})
@@ -842,10 +842,6 @@ defmodule EhosWeb.BindingsLive do
   defp shown(capabilities), do: Enum.reject(capabilities, &(&1.name == "ehos.console.use"))
 
   defp included(role), do: Authority.included_roles(role)
-
-  defp scope_of(%{application_id: nil}), do: :platform
-  defp scope_of(%{application_id: a, environment_id: nil}), do: {:application, a}
-  defp scope_of(%{application_id: a, environment_id: e}), do: {:application, a, e}
 
   # The other platform role, with where it holds, that already grants all that `role` grants at
   # the place `encoded`: one the principal holds there or at a place that contains it. Nil when
