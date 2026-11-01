@@ -18,7 +18,7 @@ defmodule EhosWeb.WaitingPromotionsLive do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <.header>
-        Promotions waiting for you
+        Approvals
         <:subtitle>
           These promotions wait for your decision. People tried each candidate in an ephemeral
           environment and asked to move it to production. You approve or refuse a promotion with
