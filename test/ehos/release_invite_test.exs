@@ -34,7 +34,7 @@ defmodule Ehos.ReleaseInviteTest do
     # The same scheme, host and port Phoenix builds for the endpoint itself.
     assert %{link | path: nil} |> URI.to_string() == EhosWeb.Endpoint.url()
     {:ok, _lv, html} = live(conn, link.path)
-    assert html =~ "Confirm and stay logged in"
+    assert html =~ "Confirm and stay signed in"
   end
 
   test "the link signs the person in once, and confirms them" do
