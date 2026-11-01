@@ -379,7 +379,7 @@ In the console, or with `ehosctl`:
    (`ehosctl env create production --type production`).
 3. **Environments → production**, section *Resources*: choose `shared` as the default for
    postgres and **Bind** (`ehosctl env bind production shared`).
-4. **Templates**: create `sandbox` as the default template, and choose `trial` as its postgres
+4. **Environment templates**: create `sandbox` as the default environment template, and choose `trial` as its postgres
    (with `ehosctl` 0.28.0 or later: `ehosctl env template create sandbox --default`, then
    `ehosctl env template bind sandbox trial`). An ephemeral environment made from it gets its
    database on `trial`.
