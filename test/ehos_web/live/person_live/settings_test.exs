@@ -40,7 +40,7 @@ defmodule EhosWeb.PersonLive.SettingsTest do
 
       assert {:redirect, %{to: path, flash: flash}} = redirect
       assert path == ~p"/people/log-in"
-      assert %{"error" => "You must log in to access this page."} = flash
+      assert %{"error" => "Sign in to open this page."} = flash
     end
 
     test "redirects if person is not in sudo mode", %{conn: conn} do
@@ -258,7 +258,7 @@ defmodule EhosWeb.PersonLive.SettingsTest do
       assert {:redirect, %{to: path, flash: flash}} = redirect
       assert path == ~p"/people/log-in"
       assert %{"error" => message} = flash
-      assert message == "You must log in to access this page."
+      assert message == "Sign in to open this page."
     end
   end
 end

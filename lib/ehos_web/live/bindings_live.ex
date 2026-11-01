@@ -206,7 +206,7 @@ defmodule EhosWeb.BindingsLive do
                 }
                 class="text-sm underline"
               >
-                Remove
+                Remove role binding
               </.link>
             </div>
           </div>
@@ -241,7 +241,7 @@ defmodule EhosWeb.BindingsLive do
                 data-includes={role}
               >
                 Includes {Enum.join(included(role), ", ")}. If a person holds {role}, these roles add
-                nothing in the same place.
+                nothing in the same place or in a place inside it.
               </dd>
               <dd class={[
                 "mt-1.5 ml-0.5 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1.5",

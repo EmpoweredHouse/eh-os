@@ -420,7 +420,7 @@ defmodule EhosWeb.PersonAuth do
     else
       socket =
         socket
-        |> Phoenix.LiveView.put_flash(:error, "You must log in to access this page.")
+        |> Phoenix.LiveView.put_flash(:error, "Sign in to open this page.")
         |> Phoenix.LiveView.redirect(to: ~p"/people/log-in")
 
       {:halt, socket}
@@ -469,7 +469,7 @@ defmodule EhosWeb.PersonAuth do
       conn
     else
       conn
-      |> put_flash(:error, "You must log in to access this page.")
+      |> put_flash(:error, "Sign in to open this page.")
       |> maybe_store_return_to()
       |> redirect(to: ~p"/people/log-in")
       |> halt()

@@ -11,11 +11,9 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
-- The console's Role bindings page, formerly Bindings, describes each platform role in one
-  sentence and says which other roles it includes: a role that one the person holds already
-  includes, at the same place or one around it, is marked as adding nothing, in the form and on
-  the person's page. Its messages, and the capability descriptions, are rewritten in short
-  sentences.
+- The console's Bindings page is now Role bindings. It describes each platform role in one or two
+  sentences, and says which other roles each role includes. If a person holds a role that
+  includes another, the form and the person's page mark the other role as one that adds nothing.
 - Every page of the console says what it shows, what an action does and what to do after a
   refusal in short sentences, with the words of the glossary: buttons name their action, a
   confirmation says whether the action can be undone, and an empty list says how something gets

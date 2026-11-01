@@ -371,14 +371,14 @@ installation needs two places for data
 
 In the console, or with `ehosctl`:
 
-1. **Resources**: set **Serves** to *production* for `shared`
+1. **Resources**: set the **Class** to *production* for `shared`
    (`ehosctl resources classify shared production`), and to *non-production* for `trial`
    (`ehosctl resources classify trial non_production`). A resource serves production environments
    or the others, never both, and one not set serves none.
 2. **Environments**: create `production`, of type *production*
    (`ehosctl env create production --type production`).
 3. **Environments → production**, section *Resources*: choose `shared` as the default for
-   postgres and **Bind** (`ehosctl env bind production shared`).
+   postgres and **Set default resource** (`ehosctl env bind production shared`).
 4. **Environment templates**: create `sandbox` as the default environment template, and choose `trial` as its postgres
    (with `ehosctl` 0.28.0 or later: `ehosctl env template create sandbox --default`, then
    `ehosctl env template bind sandbox trial`). An ephemeral environment made from it gets its
@@ -502,7 +502,7 @@ ehosctl deploy <application> --env <application>-try \
 2. The process owner is mailed a link to it, when the installation sends mail, and finds it under
    **Approvals** too ([D-151](adr/0151-a-requested-promotion-is-mailed-to-the-nearest-of-the-people-it-waits-for-never-to-its-requester.md)). They review what the approval binds to (the
    image, the manifest, the authority it changes, and what production would refuse) and choose
-   **Approve**.
+   **Approve promotion**.
 3. Production's deployment is then decided from the same image and manifest, against production's
    own data and secrets, and moves as any deployment does. Through the API it is
    `POST /api/v1/applications/<application>/promotions`, then
@@ -517,8 +517,8 @@ kept.
 ## 7 · Let people in
 
 Nobody may use an application until a role of it is bound to them, the platform's administrator
-included. In **Role bindings**: the person, the application's role (`<application>.<role>`, offered as
-you type) and the scope, then **Bind**; or `ehosctl role-bindings bind <application>.<role> --to
+included. In **Role bindings**: choose **Bind roles**, the person, the application in production as where,
+and the application's role (`<application>.<role>`), then **Bind 1 role**; or `ehosctl role-bindings bind <application>.<role> --to
 <email> --app <application> --env production`. An application's role is bound in one of its
 environments. Without it, EHOS refuses to sign them in to the application (*No role bound to you
 there grants anything*), and `ehosctl call` exits 3: *None of your roles is bound in

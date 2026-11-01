@@ -940,7 +940,7 @@ defmodule EhosWeb.ApplicationLive do
       </:actions>
 
       <p :if={@defaults == []} id="no-template-defaults" class="text-sm text-fg-tertiary">
-        This installation has no environment template. A person who manages environments makes one on the Templates page.
+        This installation has no environment template. A person who manages environments makes one on the Environment templates page.
       </p>
 
       <div
@@ -1710,7 +1710,7 @@ defmodule EhosWeb.ApplicationLive do
           put_flash(socket, :info, agreed(action, client, application, environment))
 
         {:error, reason} ->
-          put_flash(socket, :error, agreement_refusal(action, reason, application, environment))
+          put_flash(socket, :error, agreement_refusal(reason, application, environment))
       end
 
     {:noreply, open_tab(socket, environment)}
@@ -1792,19 +1792,19 @@ defmodule EhosWeb.ApplicationLive do
   What the tab says of a refused sign-in agreement or withdrawal (D-70), which the API says too
   (`EhosWeb.AgreementController`).
   """
-  @spec agreement_refusal(String.t(), atom(), named(), named()) :: String.t()
-  def agreement_refusal(_action, :forbidden, application, environment),
+  @spec agreement_refusal(atom(), named(), named()) :: String.t()
+  def agreement_refusal(:forbidden, application, environment),
     do:
       "You cannot change the sign-in agreements of #{application.name} in " <>
         "#{environment.name}. Ask a person who manages role bindings for a role that grants " <>
         "ehos.application.deploy there."
 
-  def agreement_refusal(_action, :not_requested, application, environment),
+  def agreement_refusal(:not_requested, application, environment),
     do:
       "The pages of that application no longer ask for credentials for #{application.name} " <>
         "in #{environment.name}."
 
-  def agreement_refusal(_action, :not_found, _application, _environment),
+  def agreement_refusal(:not_found, _application, _environment),
     do: "The agreement or the environment does not exist."
 
   defp short(%ManifestVersion{digest: digest}), do: short_digest(digest)

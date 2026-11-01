@@ -54,7 +54,9 @@ defmodule Ehos.Authority do
     %{name: "ehos.audit.read", description: "Read the audit record.", stage: 4},
     %{
       name: "ehos.application.deploy",
-      description: "Deploy an application to an environment that is not production.",
+      description:
+        "Deploy an application to an environment that is not production. Make and remove its " <>
+          "ephemeral environments, and ask for a promotion to production.",
       stage: 5
     },
     %{
@@ -92,7 +94,9 @@ defmodule Ehos.Authority do
     # D-93, D-102: an application's logs within scope, and nothing of EHOS's own.
     %{
       name: "ehos.telemetry.read",
-      description: "Read the logs of an application. They can contain the data of its users.",
+      description:
+        "Read the logs of an application. They can contain the data of its users and the " <>
+          "state of a process that crashed.",
       stage: 15
     },
     # D-102: EHOS's own logs, which hold no application's data, at the whole platform.
@@ -264,6 +268,14 @@ defmodule Ehos.Authority do
                  do: other
                )}
             end)
+
+  # Two roles with the same capabilities would each include the other, and a person told that
+  # both add nothing could remove both.
+  for {role, caps} <- @roles, {other, other_caps} <- @roles, role < other do
+    if Enum.sort(caps) == Enum.sort(other_caps) do
+      raise CompileError, description: "#{role} and #{other} grant the same capabilities"
+    end
+  end
 
   @doc """
   The other platform roles that `role` includes: it grants every capability each of them grants,

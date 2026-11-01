@@ -434,7 +434,7 @@ defmodule EhosWeb.PersonAuthTest do
       assert redirected_to(conn) == ~p"/people/log-in"
 
       assert Phoenix.Flash.get(conn.assigns.flash, :error) ==
-               "You must log in to access this page."
+               "Sign in to open this page."
     end
 
     test "stores the path to redirect to on GET", %{conn: conn} do

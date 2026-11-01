@@ -22,7 +22,7 @@ defmodule EhosWeb.SystemSettingsLive do
       <p :if={!@console?} class="flex gap-5 text-sm">
         <.link id="your-applications" navigate={~p"/"} class="underline">Your applications</.link>
         <.link id="log-out" href={~p"/people/log-out"} method="delete" class="underline">
-          Log out
+          Sign out
         </.link>
       </p>
       <.header>
