@@ -231,7 +231,8 @@ written.
 ## The two commands
 
 `mix check` is exactly what CI runs, and it changes nothing: formatting check, unused locked
-dependencies, compilation with warnings as errors, the CRD drift check, the chart checks
+dependencies, compilation with warnings as errors (the conformance build's `conformance/lib/`
+included, though only CI's Conformance job runs it), the CRD drift check, the chart checks
 (`mix ehos.chart.check`: `helm lint`, helm-unittest, kubeconform and the helm-docs drift check),
 `credo --strict`, `sobelow`, `mix deps.audit`, `mix hex.audit`, dialyzer, and the test suite with
 its coverage floor. `mix precommit` formats the

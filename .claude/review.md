@@ -110,9 +110,6 @@ Look for these on purpose; each one has already happened here.
   against whoever waits for it: probes, init containers.
 - Release tasks (`Ehos.Release`) run only in the governance role, and wait for what they need
   with a bounded retry rather than crash-looping.
-- A function removed or renamed is looked for in `conformance/lib/` too, which only
-  `MIX_ENV=conformance` compiles: `mix precommit` passed and CI's Conformance job failed on a
-  call to the removed `Applications.activate/3` (#1140).
 - A constant that has a function is not repeated: the namespace is `Ehos.Cluster.namespace/0`.
 - Documentation says what the code does. A moduledoc that claims to follow something must match
   its semantics.
