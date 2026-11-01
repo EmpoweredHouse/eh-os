@@ -80,6 +80,9 @@ GitHub (`docs/releases.md`).
   escaped an attribute's value but not its name, so a name taken from a request could add
   attributes and script to a page. EHOS's pages name their attributes in their code, never from a
   request.
+- jsv 0.26.2, from 0.25.0, for EEF-CVE-2026-117680: jsv treated a regular expression that ran out of
+  its match budget as no match, so a key could pass `patternProperties` unchecked. EHOS checks each
+  application's `ehos.yaml` and bundle with jsv when they are submitted.
 
 ## [0.23.0] - 2026-10-29
 
