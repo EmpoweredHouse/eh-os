@@ -20,10 +20,11 @@ defmodule EhosWeb.WaitingPromotionsLive do
       <.header>
         Promotions waiting for you
         <:subtitle>
-          Candidates tried in an ephemeral environment and asked to reach production, which you may
-          approve or refuse as their application's process owner or an administrator. Approving one
-          that changes who may do what also takes one who may register the application. With four
-          eyes, whoever deployed a candidate or asked for its promotion does not approve it.
+          These promotions wait for your decision. People tried each candidate in an ephemeral
+          environment and asked to move it to production. You approve or refuse a promotion with
+          the process owner role or the administrator role. If a promotion changes the authority of
+          its application, you also need the right to register the application. If four eyes is
+          on, the person who deployed a candidate or asked for its promotion cannot approve it.
           <.docs_link path="architecture/operation/promotion.md">Promotion to production</.docs_link>
         </:subtitle>
       </.header>
@@ -49,16 +50,17 @@ defmodule EhosWeb.WaitingPromotionsLive do
           </.link>
         </:col>
         <:empty>
-          <span id="nothing-waiting">Nothing waits for your approval.</span>
+          <span id="nothing-waiting">No promotions wait for your approval.</span>
           <span :if={@applications?} id="where-promotions-are">
-            Promotions are asked for, and all of them listed, on each application's page, under
+            A promotion shows here when a person asks to promote a candidate that you can approve.
+            To ask for a promotion or to see all promotions, open an application and select
             Candidates and promotions:
             <.link id="to-applications" navigate={~p"/applications"} class="underline">
               Applications
             </.link>
           </span>
           <span :if={not @applications?} id="where-promotions-are">
-            When someone asks to promote a candidate you may approve, it is listed here.
+            A promotion shows here when a person asks to promote a candidate that you can approve.
           </span>
         </:empty>
       </.table>

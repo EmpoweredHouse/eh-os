@@ -61,7 +61,7 @@ defmodule EhosWeb.PromotionReadersLiveTest do
       |> live(~p"/applications/#{c.sales.name}/promotions/#{promotion.id}")
 
     assert has_element?(review, "#breaks-readers", "office moves next week")
-    assert has_element?(review, "#breaks-readers", "Only someone who may approve")
+    assert has_element?(review, "#breaks-readers", "Only a person who can approve")
     assert has_element?(review, "#readers-said", v(c.sales, "invoiced.v1"))
     refute has_element?(review, "#approve")
   end
