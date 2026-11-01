@@ -19,9 +19,10 @@ defmodule EhosWeb.LogsLive do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <.header>
-        {@application.name}'s logs
+        Logs of {@application.name}
         <:subtitle>
-          What its workloads wrote, newest first, as EHOS keeps them for seven days.
+          The lines that the workloads of {@application.name} wrote, newest first. EHOS keeps the
+          lines for 7 days.
           <.docs_link path="architecture/operation/logs-and-telemetry.md">
             Logs and telemetry
           </.docs_link>

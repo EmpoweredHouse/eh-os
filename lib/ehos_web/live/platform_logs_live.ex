@@ -20,8 +20,8 @@ defmodule EhosWeb.PlatformLogsLive do
       <.header>
         Logs
         <:subtitle>
-          What the governance plane, the operator and the rest of EHOS wrote, newest first. An
-          application's own logs are read from its page, one environment at a time.
+          The lines that the governance plane, the operator and the other parts of EHOS wrote,
+          newest first. To read the logs of an application, open the page of the application.
           <.docs_link path="architecture/operation/logs-and-telemetry.md">
             Logs and telemetry
           </.docs_link>

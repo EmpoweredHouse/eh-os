@@ -23,9 +23,11 @@ defmodule EhosWeb.GitHubAccountsLive do
       <.header>
         GitHub accounts
         <:subtitle>
-          A run of GitHub Actions in a trusted repository deploys a candidate on behalf of the
-          person its GitHub account is linked to, who may then not approve its promotion. Linking
-          takes you and a people manager, or you alone if you are the only one.
+          A run of GitHub Actions in a trusted repository deploys a candidate for a person. EHOS
+          finds that person from the GitHub account that started the run. If four eyes is on, that
+          person cannot approve the promotion of the candidate. You claim your GitHub account here,
+          and a people manager confirms the claim. If you are the only people manager, you confirm
+          it.
           <.docs_link path="architecture/operation/deployment-identity.md">
             A deployment's own identity
           </.docs_link>
@@ -34,8 +36,8 @@ defmodule EhosWeb.GitHubAccountsLive do
 
       <.section id="my-github-accounts" title="Yours">
         <:description>
-          The GitHub accounts you claimed: once a people manager links one to you, the runs it
-          starts in a trusted repository deploy on your behalf.
+          The GitHub accounts that you claimed. After a people manager confirms an account, its
+          runs in a trusted repository deploy on your behalf.
         </:description>
         <.table id="mine" rows={@streams.mine}>
           <:col :let={{_id, account}} label="Account">
@@ -54,21 +56,24 @@ defmodule EhosWeb.GitHubAccountsLive do
               variant="danger"
               phx-click="remove"
               phx-value-id={account.id}
-              data-confirm={"Remove #{account.login}? Its runs are then attributed to nobody."}
+              data-confirm={"Remove the GitHub account #{account.login}? EHOS then refuses its runs. To link it again, claim it from a refused run."}
             >
-              Remove
+              Remove GitHub account
             </.button>
           </:col>
           <:empty>
-            <span id="no-accounts">No GitHub account is linked to you.</span>
+            <span id="no-accounts">
+              No GitHub accounts. An account shows here when you claim it from a refused run.
+            </span>
           </:empty>
         </.table>
       </.section>
 
-      <.section id="claimable" title="Runs to claim from">
+      <.section id="claimable" title="Refused runs">
         <:description>
-          Runs of the last week that EHOS refused because their GitHub account is linked to nobody,
-          in the applications you may deploy. Claim the one that is yours.
+          EHOS refused these runs because no person is linked to their GitHub account. The list
+          shows the runs of the last 7 days in the applications that you can deploy. Claim the one
+          that is yours.
         </:description>
         <.table id="claimable-runs" rows={@streams.claimable}>
           <:col :let={{_id, run}} label="Account">
@@ -82,34 +87,38 @@ defmodule EhosWeb.GitHubAccountsLive do
               id={"claim-#{run.exchange}"}
               phx-click="claim"
               phx-value-exchange={run.exchange}
-              data-confirm={"Is #{run.login} your GitHub account?"}
+              data-confirm={"Claim the GitHub account #{run.login} as yours? Its runs deploy on your behalf after a people manager confirms the claim."}
             >
-              It is mine
+              Claim GitHub account
             </.button>
           </:col>
           <:empty>
-            <span id="no-claimable">No refused run to claim from.</span>
+            <span id="no-claimable">
+              No refused runs. A run shows here when EHOS refuses it because no person is linked to
+              its GitHub account.
+            </span>
           </:empty>
         </.table>
       </.section>
 
-      <.section :if={@manager?} id="waiting" title="Waiting for you">
+      <.section :if={@manager?} id="waiting" title="Claims to confirm">
         <:description>
-          The GitHub accounts people claimed, each waiting for a people manager to confirm or
-          refuse it; nobody confirms their own unless they are the only people manager. A login is
-          whatever its owner chose. Check the run with the person, outside EHOS, before you
-          confirm: from then on that account's runs deploy on their behalf.
+          People claimed these GitHub accounts. A people manager confirms or refuses each claim.
+          Nobody confirms their own claim, unless they are the only people manager. The owner of a
+          GitHub account chooses its login, so a login proves nothing. Before you confirm, check
+          the run with the person outside EHOS. After you confirm, the runs of that account deploy
+          on behalf of that person.
         </:description>
         <.table id="waiting-claims" rows={@streams.waiting}>
           <:col :let={{_id, %{account: account}}} label="Person">{account.person.email}</:col>
-          <:col :let={{_id, %{account: account, contested: contested}}} label="Claims">
+          <:col :let={{_id, %{account: account, contested: contested}}} label="GitHub account">
             <span class="font-mono">{account.login}</span>
             <span class="text-fg-tertiary">({account.github_id})</span>
             <.badge :if={contested} id={"contested-#{account.id}"} kind={:error}>
               claimed by another person too
             </.badge>
           </:col>
-          <:col :let={{_id, %{run: run}}} label="From the run">
+          <:col :let={{_id, %{run: run}}} label="Run">
             <.run :if={run} run={run} />
           </:col>
           <:col :let={{_id, %{account: account, confirmable: confirmable}}} label="">
@@ -119,22 +128,25 @@ defmodule EhosWeb.GitHubAccountsLive do
               phx-click="confirm"
               phx-value-id={account.id}
               phx-value-github_id={account.github_id}
-              data-confirm={"Is #{account.login} #{account.person.email}'s GitHub account?"}
+              data-confirm={"Confirm #{account.login} as the GitHub account of #{account.person.email}? Its runs then deploy on behalf of this person. The person or a people manager can remove the account later."}
             >
-              Confirm
+              Confirm claim
             </.button>
             <.button
               id={"refuse-#{account.id}"}
               variant="danger"
               phx-click="remove"
               phx-value-id={account.id}
-              data-confirm={"Refuse #{account.login} as #{account.person.email}'s GitHub account? The claim is removed."}
+              data-confirm={"Refuse the claim of #{account.person.email} to #{account.login}? EHOS removes the claim. The person can claim the account again from a refused run."}
             >
-              Refuse
+              Refuse claim
             </.button>
           </:col>
           <:empty>
-            <span id="no-waiting">No claim is waiting.</span>
+            <span id="no-waiting">
+              No claims to confirm. A claim shows here when a person claims a GitHub account from a
+              refused run.
+            </span>
           </:empty>
         </.table>
       </.section>
@@ -189,7 +201,10 @@ defmodule EhosWeb.GitHubAccountsLive do
   def handle_event("confirm", params, socket) do
     case GitHubAccounts.confirm(socket.assigns.current_scope, params["id"], params["github_id"]) do
       {:ok, account} ->
-        {:noreply, socket |> put_flash(:info, "#{account.login} is linked.") |> load()}
+        {:noreply,
+         socket
+         |> put_flash(:info, "You confirmed the GitHub account #{account.login}.")
+         |> load()}
 
       {:error, reason} ->
         {:noreply, socket |> put_flash(:error, said(reason)) |> load()}
@@ -199,7 +214,10 @@ defmodule EhosWeb.GitHubAccountsLive do
   def handle_event("remove", params, socket) do
     case GitHubAccounts.remove(socket.assigns.current_scope, params["id"]) do
       {:ok, account} ->
-        {:noreply, socket |> put_flash(:info, "#{account.login} is removed.") |> load()}
+        {:noreply,
+         socket
+         |> put_flash(:info, "You removed the GitHub account #{account.login}.")
+         |> load()}
 
       {:error, reason} ->
         {:noreply, socket |> put_flash(:error, said(reason)) |> load()}
@@ -223,17 +241,32 @@ defmodule EhosWeb.GitHubAccountsLive do
   end
 
   defp claimed(account, false),
-    do: "#{account.login} is claimed; a people manager confirms it."
+    do: "You claimed the GitHub account #{account.login}. A people manager confirms the claim."
 
   defp claimed(account, true),
-    do: "#{account.login} is claimed; a people manager confirms it, you if you are the only one."
+    do:
+      "You claimed the GitHub account #{account.login}. A people manager confirms the claim. " <>
+        "If you are the only people manager, you confirm it."
 
-  defp said(:forbidden), do: "That needs ehos.people.manage."
-  defp said(:not_found), do: "That GitHub account is no longer there."
-  defp said(:not_claimable), do: "That run is no longer one to claim from."
-  defp said(:changed), do: "The claim changed since it was shown."
-  defp said(:self), do: "Your own GitHub account is confirmed by another people manager."
-  defp said(:already_linked), do: "That GitHub account is already linked to another person."
+  defp said(:forbidden),
+    do:
+      "You cannot confirm, refuse or remove this claim. " <>
+        "Ask a person who manages role bindings for a role that lets you manage people."
+
+  defp said(:not_found),
+    do: "EHOS does not find this GitHub account. Somebody removed it. Reload the page."
+
+  defp said(:not_claimable),
+    do: "You cannot claim from this run now. Reload the page and choose a run from the list."
+
+  defp said(:changed),
+    do: "The claim changed after this page loaded. Reload the page and try again."
+
+  defp said(:self),
+    do: "You cannot confirm your own claim. Another people manager must confirm it."
+
+  defp said(:already_linked),
+    do: "The GitHub account is already linked to another person. Refuse this claim."
 
   defp at(%DateTime{} = at), do: Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")
 end
