@@ -35,11 +35,12 @@ defmodule EhosWeb.TemplatesLive do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <.header>
-        New template
+        New environment template
         <:subtitle>
-          What an ephemeral environment made from it gets. Its quota and limits are the
-          installation's until they are changed on its page.
-          <.link navigate={~p"/templates"} class="underline">Back to the templates</.link>
+          An environment template sets what an ephemeral environment gets when a person creates it.
+          The quota and limits of the installation apply until you change them on the page of the
+          environment template.
+          <.link navigate={~p"/templates"} class="underline">Back to environment templates</.link>
         </:subtitle>
       </.header>
 
@@ -47,24 +48,38 @@ defmodule EhosWeb.TemplatesLive do
         <.input
           field={@form[:name]}
           type="text"
-          label={"Name, at most #{Template.max_name_length()} characters"}
+          label="Name"
           autocomplete="off"
         />
+        <p id="template-form-name-help" class="-mt-1 mb-3 text-[13px] text-fg-tertiary">
+          Format: at most {Template.max_name_length()} characters.
+        </p>
         <.input
           field={@form[:seed_profile]}
           type="text"
-          label="Seed profile, handed to each application's seed as EHOS_SEED_PROFILE (optional)"
+          label="Seed profile"
           autocomplete="off"
         />
-        <.input field={@form[:default]} type="checkbox" label="The installation's default" />
+        <p id="template-form-seed-profile-help" class="-mt-1 mb-3 text-[13px] text-fg-tertiary">
+          EHOS gives this value to the seed of each application as EHOS_SEED_PROFILE. If empty,
+          EHOS gives no seed profile.
+        </p>
+        <.input field={@form[:default]} type="checkbox" label="Default environment template" />
+        <p id="template-form-default-help" class="-mt-1 mb-3 text-[13px] text-fg-tertiary">
+          EHOS uses the default environment template when a person does not choose one.
+        </p>
 
         <fieldset id="template-form-resources" class="mt-4 space-y-2">
           <legend class="text-sm text-fg-secondary">
-            The resource it gets for each kind of need, among those serving non-production
+            Resources
           </legend>
+          <p class="text-[13px] text-fg-tertiary">
+            The resource that an ephemeral environment gets for each kind of need. The list shows
+            only resources that serve non-production environments.
+          </p>
           <p :if={@bindable_by_kind == []} id="template-form-no-resources" class="text-sm">
-            No resource serving non-production is registered yet. One can be named on the template's
-            page later.
+            No registered resource serves non-production environments. You can add a resource later,
+            on the page of the environment template.
           </p>
           <div :for={{kind, resources} <- @bindable_by_kind} class="w-72">
             <.input
@@ -80,7 +95,7 @@ defmodule EhosWeb.TemplatesLive do
         </fieldset>
 
         <.button variant="primary" id="create-template" phx-disable-with="Creating...">
-          Create
+          Create environment template
         </.button>
       </.form>
     </Layouts.app>
@@ -96,9 +111,9 @@ defmodule EhosWeb.TemplatesLive do
           default
         </.badge>
         <:subtitle>
-          What an ephemeral environment made from it from now on gets; one made before keeps what
-          it was made with.
-          <.link navigate={~p"/templates"} class="underline">Back to the templates</.link>
+          What a new ephemeral environment from this environment template gets. An ephemeral
+          environment that exists keeps what it got.
+          <.link navigate={~p"/templates"} class="underline">Back to environment templates</.link>
         </:subtitle>
         <:actions>
           <.button
@@ -107,9 +122,9 @@ defmodule EhosWeb.TemplatesLive do
             variant="danger"
             phx-click="remove"
             phx-value-template={@template.name}
-            data-confirm="Environments made from it keep what they were made with. Remove it?"
+            data-confirm={"Remove the environment template #{@template.name}? Ephemeral environments made from it keep what they got. You cannot undo this."}
           >
-            Remove
+            Remove environment template
           </.button>
         </:actions>
       </.header>
@@ -117,8 +132,8 @@ defmodule EhosWeb.TemplatesLive do
       <div class="space-y-10">
         <.section id="template-general" title="General">
           <:description>
-            The seed profile each application's seed is run with, as EHOS_SEED_PROFILE, and whether
-            it is the template an environment is made from when none is named.
+            The seed profile that EHOS gives to the seed of each application as EHOS_SEED_PROFILE.
+            Also, if this is the default environment template.
           </:description>
           <.form
             :if={@manage?}
@@ -132,10 +147,13 @@ defmodule EhosWeb.TemplatesLive do
               field={@general_form[:seed_profile]}
               id="template-seed-profile"
               type="text"
-              label="Seed profile (empty: none)"
+              label="Seed profile"
               autocomplete="off"
             />
-            <.button variant="primary" id="template-general-button">Save the seed profile</.button>
+            <p id="template-seed-profile-help" class="-mt-1 mb-3 text-[13px] text-fg-tertiary">
+              If empty, EHOS gives no seed profile.
+            </p>
+            <.button variant="primary" id="template-general-button">Save seed profile</.button>
           </.form>
           <.list :if={not @manage?}>
             <:item title="Seed profile">
@@ -146,9 +164,10 @@ defmodule EhosWeb.TemplatesLive do
                from another by a form loaded before it moved, or none left, is nobody's choice. --%>
           <div id="template-default-state" class="flex items-center gap-4 text-sm">
             <span :if={@template.default}>
-              It is the installation's default. Another template becomes the default in its place.
+              This is the default environment template. To change the default, make another
+              environment template the default.
             </span>
-            <span :if={not @template.default}>It is not the installation's default.</span>
+            <span :if={not @template.default}>This is not the default environment template.</span>
             <.button
               :if={@manage? and not @template.default}
               id="template-make-default"
@@ -156,15 +175,16 @@ defmodule EhosWeb.TemplatesLive do
               phx-click="make_default"
               phx-value-template={@template.name}
             >
-              Make it the default
+              Make default
             </.button>
           </div>
         </.section>
 
         <.section id="template-resource-bindings" title="Resources">
           <:description>
-            The resource an environment made from it gets for each kind of need. Only resources
-            serving non-production are offered.
+            The resource that an ephemeral environment from this environment template gets for
+            each kind of need. The list shows only resources that serve non-production
+            environments.
           </:description>
           <.table id="template-bindings" rows={@template.bindings} align="middle">
             <:col :let={binding} label="Kind">{binding.kind}</:col>
@@ -182,11 +202,14 @@ defmodule EhosWeb.TemplatesLive do
                   phx-value-template={@template.name}
                   phx-value-kind={binding.kind}
                 >
-                  Remove
+                  Remove resource
                 </.button>
               </div>
             </:col>
-            <:empty>It names no resource yet.</:empty>
+            <:empty>
+              No resources. A resource shows here when a person chooses one for this environment
+              template.
+            </:empty>
           </.table>
           <.form
             :if={@manage? and @bindable != []}
@@ -212,9 +235,10 @@ defmodule EhosWeb.TemplatesLive do
 
         <.section id="template-limits" title="Quota and limits">
           <:description>
-            How much an ephemeral environment made from it may request in all, at most the
-            installation's ceiling, and what each of its containers is given and may ask for. What
-            is left empty is the installation's.
+            The quota limits what an ephemeral environment from this environment template can
+            request in total. The limits set what each container gets and can ask for. If a field
+            is empty, the value of the installation applies. A value cannot be more than the
+            ceiling of the installation.
           </:description>
           <.form
             for={@resources_form}
@@ -241,12 +265,14 @@ defmodule EhosWeb.TemplatesLive do
             />
             <div :if={@limits_fields == :items} id="template-limits-items" class="space-y-2">
               <p class="text-sm">
-                Its limits give what these fields cannot show, which only the API sets. They are
-                shown as they are, and saving here keeps them.
+                The limits of this environment template contain values that these fields cannot
+                show. Only the API can set such values. A save here keeps them.
               </p>
               <pre class="overflow-x-auto rounded-lg border border-line-faint bg-surface-1 p-3 font-mono text-[12px]">{Jason.encode!(@template.limits, pretty: true)}</pre>
             </div>
-            <.button :if={@manage?} variant="primary" id="template-resources-button">Save</.button>
+            <.button :if={@manage?} variant="primary" id="template-resources-button">
+              Save quota and limits
+            </.button>
           </.form>
         </.section>
 
@@ -296,19 +322,18 @@ defmodule EhosWeb.TemplatesLive do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <.header>
-        Templates
+        Environment templates
         <:subtitle>
-          What an ephemeral environment is made from: the resource it gets for each kind of need,
-          the seed profile its applications fill their data with, and its quota and limits within
-          the installation's. The installation's default is the template an environment is made
-          from when none is named.
+          An environment template sets what an ephemeral environment gets: a resource for each kind
+          of need, a seed profile, a quota and limits. EHOS uses the default environment template
+          when a person does not choose one.
           <.docs_link path="architecture/operation/ephemeral-environments.md">
-            Ephemeral environments and templates
+            Ephemeral environments and environment templates
           </.docs_link>
         </:subtitle>
         <:actions>
           <.button :if={@manage?} variant="primary" id="new-template" navigate={~p"/templates/new"}>
-            New template
+            New environment template
           </.button>
         </:actions>
       </.header>
@@ -329,7 +354,7 @@ defmodule EhosWeb.TemplatesLive do
         </:col>
         <:col :let={{id, template}} label="Quota and limits">
           <span :if={template.quota == nil and template.limits == nil} id={"#{id}-installation"}>
-            The installation's
+            From the installation
           </span>
           <ul :if={template.quota} id={"#{id}-quota"} class="space-y-0.5">
             <li :for={key <- TemplateResources.quota_keys(Map.keys(template.quota))}>
@@ -341,7 +366,7 @@ defmodule EhosWeb.TemplatesLive do
             id={"#{id}-limits"}
             class="block whitespace-nowrap text-fg-tertiary"
           >
-            Limits: {if template.limits, do: "its own", else: "the installation's"}
+            Limits: {if template.limits, do: "its own", else: "from the installation"}
           </span>
         </:col>
         <:col :let={{id, template}} label="Resources">
@@ -355,7 +380,7 @@ defmodule EhosWeb.TemplatesLive do
         <:col :let={{id, template}} label="Secrets">
           <span id={"#{id}-secrets"}>
             {if @in_use[template.id],
-              do: "Kept by #{applications(@in_use[template.id])}",
+              do: "Values of #{applications(@in_use[template.id])}",
               else: "None"}
           </span>
         </:col>
@@ -377,7 +402,7 @@ defmodule EhosWeb.TemplatesLive do
               class="btn-sm"
               phx-click="remove"
               phx-value-template={template.name}
-              data-confirm="Environments made from it keep what they were made with. Remove it?"
+              data-confirm={"Remove the environment template #{template.name}? Ephemeral environments made from it keep what they got. You cannot undo this."}
             >
               Remove
             </.button>
@@ -385,7 +410,8 @@ defmodule EhosWeb.TemplatesLive do
         </:col>
         <:empty>
           <span id="no-templates">
-            There are no templates yet. An ephemeral environment is made from one.
+            No environment templates. An environment template shows here when a person creates it
+            with New environment template.
           </span>
         </:empty>
       </.table>
@@ -414,7 +440,7 @@ defmodule EhosWeb.TemplatesLive do
   def handle_params(params, _uri, socket) do
     case socket.assigns.live_action do
       :index ->
-        {:noreply, socket |> assign(:page_title, "Templates") |> load()}
+        {:noreply, socket |> assign(:page_title, "Environment templates") |> load()}
 
       # Its old address, which links and bookmarks may still hold.
       :edit ->
@@ -427,7 +453,7 @@ defmodule EhosWeb.TemplatesLive do
       :new ->
         {:noreply,
          socket
-         |> assign(:page_title, "New template")
+         |> assign(:page_title, "New environment template")
          |> assign(:form, to_form(Templates.change_template()))
          |> load()}
 
@@ -476,7 +502,7 @@ defmodule EhosWeb.TemplatesLive do
   def handle_event("make_default", params, socket) do
     with_template(socket, "environment_template.update", params, fn template ->
       Templates.update(socket.assigns.current_scope, template, %{"default" => true})
-      |> said(socket, &"#{&1.name} is the default.")
+      |> said(socket, &"#{&1.name} is now the default environment template.")
     end)
   end
 
@@ -486,11 +512,11 @@ defmodule EhosWeb.TemplatesLive do
         {:ok, removed} when socket.assigns.live_action == :show ->
           {:noreply,
            socket
-           |> put_flash(:info, "Removed #{removed.name}.")
+           |> put_flash(:info, "You removed the environment template #{removed.name}.")
            |> push_navigate(to: ~p"/templates")}
 
         result ->
-          said(result, socket, &"Removed #{&1.name}.")
+          said(result, socket, &"You removed the environment template #{&1.name}.")
       end
     end)
   end
@@ -500,7 +526,7 @@ defmodule EhosWeb.TemplatesLive do
       changes = Map.take(params, ["seed_profile"])
 
       Templates.update(socket.assigns.current_scope, template, changes)
-      |> said(socket, &"#{&1.name} is saved.")
+      |> said(socket, &"You saved the seed profile of #{&1.name}.")
     end)
   end
 
@@ -512,7 +538,10 @@ defmodule EhosWeb.TemplatesLive do
 
         resource ->
           Templates.bind(socket.assigns.current_scope, template, resource)
-          |> said(socket, &"#{template.name} gets #{resource.name} for #{&1.kind} needs.")
+          |> said(
+            socket,
+            &"The environment template #{template.name} now gives #{resource.name} for #{&1.kind} needs."
+          )
       end
     end)
   end
@@ -535,7 +564,7 @@ defmodule EhosWeb.TemplatesLive do
           said(
             saved,
             assign(socket, :limits_fields, :stored),
-            &"#{&1.name}'s quota and limits are saved."
+            &"You saved the quota and limits of #{&1.name}."
           )
 
         refused ->
@@ -547,13 +576,16 @@ defmodule EhosWeb.TemplatesLive do
   def handle_event("unbind", params, socket) do
     with_template(socket, "environment_template.unbind", params, fn template ->
       Templates.unbind(socket.assigns.current_scope, template, text(params, "kind"))
-      |> said(socket, &"#{template.name} no longer names a #{&1.kind} resource.")
+      |> said(
+        socket,
+        &"The environment template #{template.name} no longer gives a #{&1.kind} resource."
+      )
     end)
   end
 
   # Anything else a crafted request sends: answered, never a crash.
   def handle_event(_event, _params, socket),
-    do: {:noreply, put_flash(socket, :error, "That request was not understood.")}
+    do: {:noreply, put_flash(socket, :error, "EHOS did not understand that request.")}
 
   defp with_template(socket, action, params, fun) do
     name = text(params, "template")
@@ -598,9 +630,10 @@ defmodule EhosWeb.TemplatesLive do
         put_flash(
           socket,
           :error,
-          "Created #{template.name}, but not all its resources: #{refused}"
+          "You created the environment template #{template.name}. " <>
+            "EHOS did not add all its resources. #{refused}"
         ),
-      else: put_flash(socket, :info, "Created #{template.name}.")
+      else: put_flash(socket, :info, "You created the environment template #{template.name}.")
   end
 
   # Why the resource named `name` was not bound to `template` for `kind`, or nil when it was.
@@ -684,7 +717,7 @@ defmodule EhosWeb.TemplatesLive do
   defp others_said(%{listed: listed, others: others}) do
     also = if listed == [], do: "", else: "also "
     have = if others == 1, do: "has", else: "have"
-    "#{applications(others)} that you cannot see the secrets of #{also}#{have} values here."
+    "#{applications(others)} #{also}#{have} values here. You cannot see their secrets."
   end
 
   # The resources a template may name, read with the templates so a class set meanwhile is seen.
@@ -740,19 +773,23 @@ defmodule EhosWeb.TemplatesLive do
 
   @doc false
   @spec refusal(atom() | Ecto.Changeset.t()) :: String.t()
-  def refusal(:forbidden), do: "Changing templates needs ehos.environment.manage."
-  def refusal(:not_found), do: "That template no longer exists."
-  def refusal(:no_binding), do: "That template names no resource of that kind."
+  def refusal(:forbidden),
+    do:
+      "You cannot change environment templates. " <>
+        "Ask a person who manages role bindings for a role that grants it."
+
+  def refusal(:not_found), do: "That environment template no longer exists."
+  def refusal(:no_binding), do: "That environment template gives no resource of that kind."
 
   def refusal(:across_the_line),
     do:
-      "A template names only a resource serving non-production, so no environment made from it " <>
-        "reaches production's data (D-57)."
+      "An environment template can give only a resource that serves non-production " <>
+        "environments. This keeps the data of production away from ephemeral environments."
 
   def refusal(:not_classified), do: ResourcesLive.refusal(:not_classified)
 
   def refusal(:default_taken),
-    do: "Another template became the default meanwhile. Try again."
+    do: "Another environment template became the default at the same time. Try again."
 
   def refusal(:in_use),
     do:
@@ -763,7 +800,7 @@ defmodule EhosWeb.TemplatesLive do
   # field's own reason.
   def refusal(%Ecto.Changeset{errors: errors} = changeset) do
     case Enum.find(errors, fn {field, _error} -> field in [:quota, :limits, :seed_profile] end) do
-      {field, {why, _opts}} -> "Its #{field_name(field)}: #{why}."
+      {field, {why, _opts}} -> "Check the #{field_name(field)}: #{why}."
       nil -> refusal_changed(changeset)
     end
   end
@@ -771,5 +808,6 @@ defmodule EhosWeb.TemplatesLive do
   defp field_name(:seed_profile), do: "seed profile"
   defp field_name(field), do: Atom.to_string(field)
 
-  defp refusal_changed(_changeset), do: "The template changed meanwhile. Try again."
+  defp refusal_changed(_changeset),
+    do: "The environment template changed while you edited it. Try again."
 end

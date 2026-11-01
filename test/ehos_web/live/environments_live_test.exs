@@ -111,7 +111,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       end
 
       assert has_element?(view, "#environments a[href='/environments/production-us']")
-      assert has_element?(view, "#flash-info", "The operator is making its namespace.")
+      assert has_element?(view, "#flash-info", "The operator now makes its namespace.")
     end
 
     # The list is not rendered while the form is open, so what was streamed to it then is gone.
@@ -198,7 +198,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       |> form("#environment-form", environment: %{name: "uat", type: "production"})
       |> render_submit()
 
-      assert has_element?(view, "#flash-error", "could not be reached, so nothing was changed")
+      assert has_element?(view, "#flash-error", "EHOS changed nothing.")
       assert Environments.get_environment_by_name("uat") == nil
     end
 
@@ -225,12 +225,12 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       )
       |> render_submit()
 
-      assert has_element?(view, "#flash-error", "Name it with at most 11 characters.")
+      assert has_element?(view, "#flash-error", "a name of at most 11 characters.")
       assert has_element?(view, "#flash-error", "ehos_#{application.name}_eeeeeeeeeeee would be")
 
       # A binding gone between the refusal and the message leaves nothing to name.
       assert EhosWeb.EnvironmentsLive.refusal({:schema_too_long, []}) =~
-               "an environment of that name. Name it with at most"
+               "too long. Give the environment a name of at most"
 
       assert Environments.get_environment_by_name(String.duplicate("e", 12)) == nil
     end
@@ -275,7 +275,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       |> render_submit()
 
       assert_patch(view, ~p"/environments")
-      assert has_element?(view, "#flash-error", "ehos.application.deploy")
+      assert has_element?(view, "#flash-error", "You cannot make this change")
       refute has_element?(view, "#environment-form")
       refute has_element?(view, "#new-environment")
       assert Environments.get_environment_by_name("office-try") == nil
@@ -306,7 +306,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       |> render_submit()
 
       assert_patch(view, ~p"/environments?new")
-      assert has_element?(view, "#flash-error", "ehos.environment.manage")
+      assert has_element?(view, "#flash-error", "You cannot make this change")
       refute has_element?(view, "#environment-form option[value=production]")
       assert has_element?(view, "#environment-application")
       assert Environments.get_environment_by_name("production-x") == nil
@@ -387,7 +387,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       expect(ClusterMock, :delete_environment, fn "review-6" -> :ok end)
 
       {:ok, view, _html} = live(conn, ~p"/environments/review-6")
-      assert has_element?(view, "#environment-removal-explained", "deletes its namespace")
+      assert has_element?(view, "#environment-removal-explained", "deletes the namespace")
 
       # D-100: not without its name.
       view |> form("#remove-environment", remove: %{confirm: "review-7"}) |> render_submit()
@@ -395,7 +395,9 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       view |> form("#remove-environment", remove: %{confirm: "review-6"}) |> render_submit()
 
-      assert assert_redirect(view, "/environments")["info"] =~ "Removed review-6"
+      assert assert_redirect(view, "/environments")["info"] =~
+               "You removed the environment review-6"
+
       assert Environments.get_environment_by_name("review-6") == nil
     end
 
@@ -483,7 +485,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       refute has_element?(view, "#deployed-ledger8")
       assert has_element?(view, "#deployed_empty:only-child #nothing-deployed")
-      assert has_element?(view, "#environment-deployments-explained", "being started")
+      assert has_element?(view, "#environment-deployments-explained", "deployment in force")
     end
 
     # D-65: a deployment there moved, by the poller, while the page was open.
@@ -531,7 +533,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       assert {:error, {:live_redirect, %{to: "/environments", flash: flash}}} =
                live(conn, ~p"/environments/nowhere")
 
-      assert flash["error"] =~ "There is no environment nowhere."
+      assert flash["error"] =~ "No environment has the name nowhere."
     end
   end
 

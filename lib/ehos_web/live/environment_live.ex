@@ -41,8 +41,8 @@ defmodule EhosWeb.EnvironmentLive do
       <.header>
         {@environment.name}
         <:subtitle>
-          A {@environment.type} environment: what the operator reports of it, what is deployed
-          there, and the resources its applications keep their data on.
+          The state of this {@environment.type} environment, the deployments in it, and the
+          resources that hold the data of its applications.
           <.docs_link path="architecture/operation/environments.md">Environments</.docs_link>
         </:subtitle>
         <:actions>
@@ -81,7 +81,10 @@ defmodule EhosWeb.EnvironmentLive do
           <:item title="State">
             <.status_badge id="environment-state" state={@state} />
           </:item>
-          <:item :if={@manage? and is_map(@state) and @state.message} title="The operator says">
+          <:item
+            :if={@manage? and is_map(@state) and @state.message}
+            title="Message from the operator"
+          >
             <span id="environment-message">{@state.message}</span>
           </:item>
           <:item title="Created">
@@ -90,7 +93,7 @@ defmodule EhosWeb.EnvironmentLive do
           <:item :if={@environment.application} title="Belongs to">
             <span id="environment-application">{@environment.application.name}</span>
           </:item>
-          <:item :if={@environment.template} title="Made from">
+          <:item :if={@environment.template} title="Environment template">
             <span id="environment-template">{@environment.template.name}</span>
           </:item>
           <:item :if={@environment.expires_at} title="Expires">
@@ -112,16 +115,19 @@ defmodule EhosWeb.EnvironmentLive do
             type="number"
             min="1"
             max={@max_hours}
-            label={"Extend it to this many hours from now, at most #{@max_hours}"}
+            label="Hours from now"
           />
-          <.button id="extend-button" class="btn btn-secondary">Extend</.button>
+          <.button id="extend-button" class="btn btn-secondary">Extend environment</.button>
+          <p id="extend-help" class="basis-full text-[13px] text-fg-tertiary">
+            EHOS sets the expiry to this many hours from now. If empty, the default of the
+            installation applies. Format: whole hours, from 1 to {@max_hours}.
+          </p>
         </.form>
 
         <.section id="environment-deployments" title="Deployed here">
           <:description>
-            Each application's deployment in force in {@environment.name}, running or being started
-            as its state says, for the applications whose deployments here you may see, ordered by
-            the application's name.
+            The deployment in force of each application in {@environment.name}. The list shows
+            only the applications whose deployments you can see here.
           </:description>
 
           <.table id="deployed" rows={@streams.deployed}>
@@ -144,22 +150,25 @@ defmodule EhosWeb.EnvironmentLive do
               </span>
             </:col>
             <:empty>
-              <span id="nothing-deployed">Nothing you may see is deployed here.</span>
+              <span id="nothing-deployed">
+                No deployments that you can see. A deployment shows here when a person or a
+                pipeline deploys an application to this environment.
+              </span>
             </:empty>
           </.table>
         </.section>
 
         <.section id="environment-resources" title="Resources">
           <:description>
-            Where an application deployed here keeps its PostgreSQL database: a schema of its own,
-            with an owner role and a runtime role, on one resource. An application keeps the
-            resource it was given, or the default it was first deployed on, so its data does not
-            move when the default changes.
+            Each application here keeps its PostgreSQL data in a schema of its own on one
+            resource. The schema has an owner role and a runtime role. After the first deployment
+            of an application, its resource does not change. A new default resource does not move
+            its data.
           </:description>
 
           <.resource_panel
             title="Default resource"
-            about="An application is first deployed on this one, unless it was given another."
+            about="An application without a resource of its own gets this resource at its first deployment."
           >
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div class="min-w-0">
@@ -171,14 +180,15 @@ defmodule EhosWeb.EnvironmentLive do
                   id="default-resource"
                   class="text-[13.5px] text-fg-secondary"
                 >
-                  None: a deployment that needs a database is refused here
+                  None. EHOS refuses a deployment that needs a database, unless the application
+                  has its own resource here.
                 </span>
                 <span
                   :if={@default_used?}
                   id="default-used"
                   class="mt-0.5 block text-[13px] text-fg-tertiary"
                 >
-                  A deployment uses it, so it can no longer change.
+                  A deployment uses this resource. You cannot change it.
                 </span>
               </div>
               <.button
@@ -187,9 +197,9 @@ defmodule EhosWeb.EnvironmentLive do
                 class="btn btn-secondary btn-sm"
                 phx-click="unbind"
                 phx-value-id={@default.id}
-                data-confirm="Remove the default? A deployment that needs a database is then refused here."
+                data-confirm="Remove the default resource? EHOS then refuses a deployment that needs a database, unless the application has its own resource here. You can set a default resource again."
               >
-                Remove
+                Remove default resource
               </.button>
             </div>
 
@@ -199,7 +209,7 @@ defmodule EhosWeb.EnvironmentLive do
                 class="btn btn-secondary btn-sm"
                 patch={~p"/environments/#{@environment.name}?#{[set: "default"]}"}
               >
-                {if(@default, do: "Change the default", else: "Set the default")}
+                {if(@default, do: "Change default resource", else: "Set default resource")}
               </.button>
             </:form>
           </.resource_panel>
@@ -208,8 +218,8 @@ defmodule EhosWeb.EnvironmentLive do
         needs ehos.application.register. --%>
           <.resource_panel
             :if={@manage_resources?}
-            title="Each application's resource"
-            about="Given here, or kept from its first deployment. One no deployment used yet can be given another."
+            title="Resources of applications"
+            about="A person gives an application its own resource here, or EHOS keeps the resource of its first deployment. You can remove a resource binding that no deployment used."
           >
             <.table id="application-resources" rows={@streams.overrides} align="middle">
               <:col :let={{_id, binding}} label="Application">{binding.application.name}</:col>
@@ -230,15 +240,17 @@ defmodule EhosWeb.EnvironmentLive do
                     class="btn btn-secondary btn-sm"
                     phx-click="unbind"
                     phx-value-id={binding.id}
-                    data-confirm={"Remove #{binding.application.name}'s own binding? It then gets the default."}
+                    data-confirm={"Remove the resource binding of #{binding.application.name}? The next deployment uses the default resource. You can give the application a resource again."}
                   >
-                    Remove
+                    Remove resource binding
                   </.button>
                 </div>
               </:col>
               <:empty>
                 <span id="no-application-resources">
-                  No application is deployed here or given a resource yet.
+                  No resource bindings of applications. A resource binding shows here when a
+                  person gives an application a resource, or when an application is first deployed
+                  here.
                 </span>
               </:empty>
             </.table>
@@ -260,24 +272,27 @@ defmodule EhosWeb.EnvironmentLive do
           title="Quota and limits"
         >
           <:description>
-            How much the applications deployed here may request in all, and what each of their
-            containers is given and may ask for. What is left empty is the installation's. Its own
-            may be at most the installation's ceiling, which whoever runs the server sets. Saving
-            changes the namespace at once and stops no running pod; a deployment that no longer
-            fits is refused from then on.
+            The quota limits what all applications here can request in total. The limits set what
+            each container gets and can ask for. If a field is empty, the value of the installation
+            applies. A value cannot be more than the ceiling, which the installation administrator
+            sets.
+            <span class="mt-1 block">
+              When you save, EHOS changes the namespace at once. Running pods continue to run. EHOS
+              refuses a later deployment that does not fit.
+            </span>
           </:description>
           <p
             :if={@manage? and is_map(@state) and is_binary(@state[:clamped])}
             id="environment-quota-clamped"
             class="text-sm"
           >
-            The installation's ceiling is lower than what it was given, so the operator applies
-            less: {@state.clamped}
+            The ceiling of the installation is lower than the quota of this environment. The
+            operator applies less: {@state.clamped}
           </p>
           <p :if={@no_longer_fit != []} id="environment-quota-no-longer-fit" class="text-sm">
-            The next deployment of {Enum.join(@no_longer_fit, ", ")} would not fit this quota: its
-            pods keep running, and a deployment of it is refused until the quota or what it asks
-            for changes.
+            The next deployment of {Enum.join(@no_longer_fit, ", ")} does not fit this quota. Its
+            pods continue to run. EHOS refuses its deployments until the quota or its requests
+            change.
           </p>
           <.form
             for={@quota_form}
@@ -304,24 +319,31 @@ defmodule EhosWeb.EnvironmentLive do
             />
             <div :if={@limits_fields == :items} id="environment-limits-items" class="space-y-2">
               <p class="text-sm">
-                Its limits give what these fields cannot show, which only the API sets. They are
-                shown as they are, and saving here keeps them.
+                The limits of this environment contain values that these fields cannot show. Only
+                the API can set such values. A save here keeps them.
               </p>
               <pre class="overflow-x-auto rounded-lg border border-line-faint bg-surface-1 p-3 font-mono text-[12px]">{Jason.encode!(@environment.limits, pretty: true)}</pre>
             </div>
             <.button :if={@manage?} variant="primary" id="environment-quota-button">
-              Save
+              Save quota and limits
             </.button>
           </.form>
         </.section>
 
         <.section :if={@remove?} id="environment-removal" title="Remove this environment">
           <:description>
-            The operator deletes its namespace and everything running in it{whose(@environment)}. Type its name, <span class="font-mono">{@environment.name}</span>, to remove it.
+            The operator deletes the namespace of the environment and everything that runs in it.
+            <span id="environment-removal-whose">{whose(@environment)}</span>
+            You cannot undo this. Type the name, <span class="font-mono">{@environment.name}</span>, to remove the environment.
           </:description>
           <.form for={@remove_form} id="remove-environment" phx-submit="remove">
-            <.input field={@remove_form[:confirm]} type="text" label="Its name" autocomplete="off" />
-            <.button id="remove-button" variant="danger">Remove</.button>
+            <.input
+              field={@remove_form[:confirm]}
+              type="text"
+              label="Name of the environment"
+              autocomplete="off"
+            />
+            <.button id="remove-button" variant="danger">Remove environment</.button>
           </.form>
         </.section>
       <% end %>
@@ -332,7 +354,8 @@ defmodule EhosWeb.EnvironmentLive do
   # D-133: an environment of no application may hold applications its remover never deployed.
   defp whose(%{type: :ephemeral, application_id: nil}),
     do:
-      ": every application's deployment here is withdrawn and its data dropped, whoever deployed it"
+      "EHOS withdraws the deployment of each application here and drops its data, " <>
+        "also for applications that other people deployed."
 
   defp whose(_environment), do: ""
 
@@ -352,13 +375,13 @@ defmodule EhosWeb.EnvironmentLive do
       id="resource-setting"
       title={
         if(@setting == :default,
-          do: "#{@environment.name}'s default resource",
-          else: "An application's resource in #{@environment.name}"
+          do: "Default resource of #{@environment.name}",
+          else: "Resource of an application in #{@environment.name}"
         )
       }
     >
       <:description>
-        Only resources that serve {EhosWeb.ResourcesLive.serves(@serves)} are offered.
+        The list shows only resources that serve {EhosWeb.ResourcesLive.serves(@serves)}.
         <.link
           id="back-to-environment"
           patch={~p"/environments/#{@environment.name}"}
@@ -377,12 +400,12 @@ defmodule EhosWeb.EnvironmentLive do
         <.input
           field={@default_form[:resource]}
           type="select"
-          label={if(@default, do: "Change it to", else: "Set it to")}
+          label="Resource"
           options={Enum.map(@bindable, &{&1.name, &1.id})}
           prompt="Choose a resource"
         />
-        <.button variant="primary" id="bind-default" phx-disable-with="Binding...">
-          Set as default
+        <.button variant="primary" id="bind-default" phx-disable-with="Setting...">
+          Set default resource
         </.button>
       </.form>
 
@@ -405,8 +428,8 @@ defmodule EhosWeb.EnvironmentLive do
           options={Enum.map(@bindable, &{&1.name, &1.id})}
           prompt="Choose a resource"
         />
-        <.button variant="primary" id="bind-application" phx-disable-with="Binding...">
-          Bind
+        <.button variant="primary" id="bind-application" phx-disable-with="Giving...">
+          Give resource
         </.button>
       </.form>
     </.section>
@@ -441,7 +464,7 @@ defmodule EhosWeb.EnvironmentLive do
       nil ->
         {:ok,
          socket
-         |> put_flash(:error, "There is no environment #{name}.")
+         |> put_flash(:error, "No environment has the name #{name}.")
          |> push_navigate(to: ~p"/environments")}
 
       environment ->
@@ -571,7 +594,7 @@ defmodule EhosWeb.EnvironmentLive do
          socket
          |> put_flash(
            :info,
-           "Removed #{environment.name}. The operator is deleting its namespace."
+           "You removed the environment #{environment.name}. The operator now deletes its namespace."
          )
          |> push_navigate(to: ~p"/environments")}
 
@@ -650,7 +673,7 @@ defmodule EhosWeb.EnvironmentLive do
         Resources.bind_default(socket.assigns.current_scope, environment, resource)
       end,
       id,
-      "#{environment.name}'s default is now"
+      "The default resource of #{environment.name} is now"
     )
   end
 
@@ -668,7 +691,7 @@ defmodule EhosWeb.EnvironmentLive do
           socket,
           &bind_own(socket.assigns.current_scope, environment, application, &1),
           id,
-          "#{application.name}'s own resource here is now"
+          "The resource of #{application.name} in #{environment.name} is now"
         )
     end
   end
@@ -679,16 +702,21 @@ defmodule EhosWeb.EnvironmentLive do
     with %Resources.Binding{environment_id: environment_id} = binding <- Resources.get_binding(id),
          true <- environment_id == socket.assigns.environment.id,
          {:ok, _removed} <- Resources.unbind(socket.assigns.current_scope, binding) do
-      {:noreply, socket |> put_flash(:info, "Removed the binding.") |> load_bindings()}
+      {:noreply, socket |> put_flash(:info, removed(binding)) |> load_bindings()}
     else
       {:error, reason} ->
         {:noreply, socket |> put_flash(:error, ResourcesLive.refusal(reason)) |> load_bindings()}
 
       _gone ->
         {:noreply,
-         socket |> put_flash(:error, "That binding no longer exists.") |> load_bindings()}
+         socket |> put_flash(:error, "That resource binding no longer exists.") |> load_bindings()}
     end
   end
+
+  defp removed(%Resources.Binding{application_id: nil}), do: "You removed the default resource."
+
+  defp removed(binding),
+    do: "You removed the resource binding of #{Resources.with_names(binding).application.name}."
 
   defp bind_own(scope, environment, application, resource) do
     case Resources.bind_application(scope, environment, application, resource) do
@@ -706,7 +734,7 @@ defmodule EhosWeb.EnvironmentLive do
   defp decide(socket, bind, id, done) do
     case Resources.get_resource(id) do
       nil ->
-        {:noreply, put_flash(socket, :error, "Choose a resource this environment may bind.")}
+        {:noreply, put_flash(socket, :error, "Choose a resource that this environment can use.")}
 
       resource ->
         case bind.(resource) do
@@ -817,17 +845,17 @@ defmodule EhosWeb.EnvironmentLive do
     )
   end
 
-  defp saved(environment, []), do: "#{environment.name}'s quota and limits are saved."
+  defp saved(environment, []), do: "You saved the quota and limits of #{environment.name}."
 
   defp saved(environment, names),
     do:
-      "#{environment.name}'s quota and limits are saved. The next deployment of " <>
-        "#{Enum.join(names, ", ")} no longer fits; its pods keep running."
+      "You saved the quota and limits of #{environment.name}. The next deployment of " <>
+        "#{Enum.join(names, ", ")} does not fit. Its pods continue to run."
 
   defp quota_refusal(%Ecto.Changeset{errors: errors}) do
     case Enum.find(errors, fn {field, _error} -> field in [:quota, :limits] end) do
-      {field, {why, _opts}} -> "Its #{field}: #{why}."
-      nil -> "The environment changed meanwhile. Try again."
+      {field, {why, _opts}} -> "Check the #{field}: #{why}."
+      nil -> "The environment changed while you edited it. Try again."
     end
   end
 

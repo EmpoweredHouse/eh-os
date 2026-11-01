@@ -72,7 +72,7 @@ defmodule EhosWeb.MailAgreementLiveTest do
       {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/installation")
 
       assert has_element?(view, "#mail-#{key(c)}", "to any address")
-      assert has_element?(view, "#mail-#{key(c)}", "not agreed")
+      assert has_element?(view, "#mail-#{key(c)}", "No mail agreement")
       assert has_element?(view, "#mail-requests-explained", "These applications ask")
 
       view |> element("#mail-agree-#{key(c)}") |> render_click()
@@ -84,7 +84,7 @@ defmodule EhosWeb.MailAgreementLiveTest do
 
       view |> element("#mail-withdraw-#{key(c)}") |> render_click()
       assert agreement(c) == nil
-      assert render(view) =~ "the next message is refused"
+      assert render(view) =~ "EHOS refuses the next message"
 
       # A crafted level beyond what is asked is refused by the decision, as the API's is.
       render_hook(view, "mail_agree", %{
@@ -209,7 +209,7 @@ defmodule EhosWeb.MailAgreementLiveTest do
       operator = person_fixture()
       bind_role(operator, "ehos.platform_operator")
 
-      assert %{"error" => "forbidden", "message" => "Agreeing how far" <> _} =
+      assert %{"error" => "forbidden", "message" => "You cannot agree how far" <> _} =
                c.conn
                |> call(operator, :post, path, %{"level" => "internal"})
                |> json_response(403)
