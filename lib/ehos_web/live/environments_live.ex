@@ -420,8 +420,10 @@ defmodule EhosWeb.EnvironmentsLive do
   @spec refusal(atom() | {:schema_too_long, [String.t()]}) :: String.t()
   def refusal(:forbidden),
     do:
-      "You cannot make this change to the environment. " <>
-        "Ask a person who manages role bindings for a role that grants it."
+      "You cannot make this change to the environment. A production environment needs " <>
+        "ehos.environment.manage, and ehos.environment.remove_production to remove it. An " <>
+        "ephemeral environment needs ehos.application.deploy on its application. Ask a person " <>
+        "who manages role bindings for a role that grants it."
 
   def refusal(:application_required),
     do: "An ephemeral environment belongs to one application. Name the application."

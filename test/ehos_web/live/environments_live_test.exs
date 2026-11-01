@@ -275,7 +275,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       |> render_submit()
 
       assert_patch(view, ~p"/environments")
-      assert has_element?(view, "#flash-error", "You cannot make this change")
+      assert has_element?(view, "#flash-error", "ehos.application.deploy")
       refute has_element?(view, "#environment-form")
       refute has_element?(view, "#new-environment")
       assert Environments.get_environment_by_name("office-try") == nil
@@ -306,7 +306,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       |> render_submit()
 
       assert_patch(view, ~p"/environments?new")
-      assert has_element?(view, "#flash-error", "You cannot make this change")
+      assert has_element?(view, "#flash-error", "ehos.environment.manage")
       refute has_element?(view, "#environment-form option[value=production]")
       assert has_element?(view, "#environment-application")
       assert Environments.get_environment_by_name("production-x") == nil

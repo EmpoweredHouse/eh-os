@@ -208,7 +208,7 @@ defmodule EhosWeb.ResourcesLive do
   def refusal(:forbidden),
     do:
       "You cannot manage resources. " <>
-        "Ask a person who manages role bindings for a role that grants it."
+        "Ask a person who manages role bindings for a role that grants ehos.resource.manage."
 
   def refusal(:already_set),
     do: "The class of that resource is already set. You cannot change it."

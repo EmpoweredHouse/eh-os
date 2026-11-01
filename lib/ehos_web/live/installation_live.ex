@@ -370,7 +370,7 @@ defmodule EhosWeb.InstallationLive do
   def mail_refusal(:forbidden),
     do:
       "You cannot agree how far an application can send mail. " <>
-        "Ask a person who manages role bindings for a role that grants it."
+        "Ask a person who manages role bindings for a role that grants ehos.mail.manage."
 
   def mail_refusal(:not_found),
     do: "That application, environment or agreement no longer exists."

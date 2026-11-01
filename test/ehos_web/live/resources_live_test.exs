@@ -405,7 +405,7 @@ defmodule EhosWeb.ResourcesLiveTest do
         "override" => %{"application" => ledger.id, "resource" => resource_fixture().id}
       })
 
-      assert has_element?(view, "#flash-error", "You cannot manage resources.")
+      assert has_element?(view, "#flash-error", "grants ehos.resource.manage")
 
       assert %{outcome: :refused, reason: "forbidden"} =
                Repo.one(
@@ -504,7 +504,7 @@ defmodule EhosWeb.ResourcesLiveTest do
       # Someone who may not classify is refused for that, whatever the request lacks.
       {:ok, view, _html} = live(someone(conn), ~p"/resources")
       render_submit(view, "classify", %{"resource" => %{"id" => resource.id}})
-      assert has_element?(view, "#flash-error", "You cannot manage resources.")
+      assert has_element?(view, "#flash-error", "grants ehos.resource.manage")
       assert Repo.get!(Resource, resource.id).serves == nil
     end
 

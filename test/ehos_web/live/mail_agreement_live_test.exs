@@ -209,10 +209,12 @@ defmodule EhosWeb.MailAgreementLiveTest do
       operator = person_fixture()
       bind_role(operator, "ehos.platform_operator")
 
-      assert %{"error" => "forbidden", "message" => "You cannot agree how far" <> _} =
+      assert %{"error" => "forbidden", "message" => "You cannot agree how far" <> said} =
                c.conn
                |> call(operator, :post, path, %{"level" => "internal"})
                |> json_response(403)
+
+      assert said =~ "ehos.mail.manage"
 
       assert %{"error" => "forbidden"} =
                build_conn()

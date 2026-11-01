@@ -776,7 +776,8 @@ defmodule EhosWeb.TemplatesLive do
   def refusal(:forbidden),
     do:
       "You cannot change environment templates. " <>
-        "Ask a person who manages role bindings for a role that grants it."
+        "Ask a person who manages role bindings for a role that grants " <>
+        "ehos.environment.manage."
 
   def refusal(:not_found), do: "That environment template no longer exists."
   def refusal(:no_binding), do: "That environment template gives no resource of that kind."
