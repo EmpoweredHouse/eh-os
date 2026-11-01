@@ -209,8 +209,8 @@ defmodule EhosWeb.DeployLiveTest do
 
     notice = view |> element("#deploy-mail") |> render()
     assert notice =~ "to any address, with replies to a.example.org, b.example.org"
-    assert notice =~ "agrees in #{c.target.name}, on the Installation page"
-    assert notice =~ "sends only as far as that agreement allows"
+    assert notice =~ "must agree in #{c.target.name}, on the Installation page"
+    assert notice =~ "sends only what that mail agreement allows"
   end
 
   # D-143: the review says what the containers ask for, or that they take the defaults, and whether
@@ -382,7 +382,7 @@ defmodule EhosWeb.DeployLiveTest do
     {:ok, view, _html} = live(c.conn, ~p"/deploy")
 
     preview(view, c.target, %{image: "ghcr.io/empoweredhouse/ledger:latest", manifest: v2()})
-    assert has_element?(view, "#deploy-refused", "by digest")
+    assert has_element?(view, "#deploy-refused", "by its digest")
     refute has_element?(view, "#deploy-preview")
 
     preview(view, c.target, %{image: @image, manifest: "  "})
@@ -446,7 +446,7 @@ defmodule EhosWeb.DeployLiveTest do
       |> render_click()
       |> follow_redirect(c.conn, ~p"/applications/ledger?environment=#{c.target.name}")
 
-    assert has_element?(tab, "#flash-error", "did not take")
+    assert has_element?(tab, "#flash-error", "did not accept its objects")
     assert [%Deployment{id: id, state: :failed}] = Repo.all(Deployment)
     assert has_element?(tab, "#deployment-#{id}-failure", "spec.image")
   end
@@ -467,7 +467,7 @@ defmodule EhosWeb.DeployLiveTest do
 
     preview(view, c.target, %{image: @image, manifest: other})
 
-    assert has_element?(view, "#deploy-refused", "needs ehos.application.deploy")
+    assert has_element?(view, "#deploy-refused", "a role that grants ehos.application.deploy")
     assert Repo.get_by(Event, action: "deployment.preview", outcome: :refused)
   end
 
@@ -495,7 +495,7 @@ defmodule EhosWeb.DeployLiveTest do
     Repo.delete_all(from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^owner.id)
     view |> element("#confirm-deploy") |> render_click()
 
-    assert has_element?(view, "#deploy-refused", "needs ehos.application.deploy")
+    assert has_element?(view, "#deploy-refused", "a role that grants ehos.application.deploy")
     assert Repo.get_by(Event, action: "deployment.deploy", outcome: :refused)
   end
 
@@ -508,7 +508,7 @@ defmodule EhosWeb.DeployLiveTest do
     )
 
     view |> element("#confirm-deploy") |> render_click()
-    assert has_element?(view, "#deploy-refused", "was removed meanwhile")
+    assert has_element?(view, "#deploy-refused", "no longer exists")
   end
 
   test "says why an upload was refused, and previews nothing", c do
