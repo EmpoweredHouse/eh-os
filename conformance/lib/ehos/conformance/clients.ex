@@ -2,8 +2,9 @@ defmodule Ehos.Conformance.Clients do
   @moduledoc """
   The clients of sign-in in the conformance build (D-66): the OpenID Foundation suite's two,
   read from the JSON file `mix ehos.conformance` seeds (`config :ehos, Ehos.Conformance,
-  clients_file:`). Compiled only with `MIX_ENV=conformance`, from `conformance/lib`, so no other
-  build has it.
+  clients_file:`). It lives in `conformance/lib`, which no release compiles. The test build
+  compiles it too, so `mix check` sees a change that breaks it, but configures no sign-in to use
+  it: only the conformance build names it as `Ehos.SignIn`'s clients.
   """
 
   @behaviour Ehos.SignIn.Clients

@@ -267,7 +267,9 @@ jobs:
           GIT_CONFIG_VALUE_1: https://github.com/EmpoweredHouse/eh-os-contract
         run: mix deps.get
 
-      # The conformance build's own code, which `mix check` (in the test build) never compiles.
+      # The conformance build, with config/conformance.exs and so Ehos.SignIn's branch where the
+      # suite's clients may omit PKCE. `mix check` compiles conformance/lib/ too, but with the test
+      # build's configuration, which leaves that branch out (#1141).
       - run: mix compile --warnings-as-errors
 
       - run: mix ehos.conformance

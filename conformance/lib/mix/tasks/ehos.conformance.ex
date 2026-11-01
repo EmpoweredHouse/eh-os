@@ -62,7 +62,7 @@ defmodule Mix.Tasks.Ehos.Conformance do
     if Path.basename(dir) != "conformance-run",
       do: Mix.raise("The conformance run's directory is _build/conformance-run, not #{dir}")
 
-    File.rm_rf!(dir)
+    _removed = File.rm_rf!(dir)
     File.mkdir_p!(Path.join(dir, "results"))
 
     Mix.Task.run("phx.gen.cert", [
