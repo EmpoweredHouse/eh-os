@@ -253,11 +253,13 @@ defmodule Ehos.Authority do
   end
 
   # Each role with the other roles whose every capability it grants: holding it, they add nothing.
+  # Never `ehos.member`, which every role grants but which an invitation binds to outlast them: a
+  # person told to remove it would lose the console with their last other role (D-131).
   @included Map.new(@roles, fn {role, caps} ->
               {role,
                for(
                  {other, other_caps} <- Enum.sort(@roles),
-                 other != role,
+                 other not in [role, @member],
                  Enum.all?(other_caps, &(&1 in caps)),
                  do: other
                )}
@@ -266,6 +268,7 @@ defmodule Ehos.Authority do
   @doc """
   The other platform roles that `role` includes: it grants every capability each of them grants,
   so where it holds, binding one of them adds nothing. `ehos.administrator` includes them all.
+  `ehos.member` is never among them: it keeps the console open once every other role is gone.
   """
   @spec included_roles(role()) :: [role()]
   def included_roles(role), do: Map.get(@included, role, [])

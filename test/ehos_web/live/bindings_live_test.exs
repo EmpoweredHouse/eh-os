@@ -77,6 +77,7 @@ defmodule EhosWeb.BindingsLiveTest do
     bind_role(grace, "ehos.application_administrator", {:application, c.app})
     log_reader = bind_role(grace, "ehos.log_reader", {:application, c.app, c.staging.id})
     member = bind_role(grace, "ehos.member")
+    bind_role(grace, "ehos.platform_operator")
 
     view = open_principal(c.conn, c.administrator, grace)
     assert has_element?(view, "#bindings-#{log_reader.id}-included", "at the application")

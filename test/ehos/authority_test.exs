@@ -119,10 +119,14 @@ defmodule Ehos.AuthorityTest do
       roles = Authority.roles()
 
       assert Enum.sort(Authority.included_roles("ehos.administrator")) ==
-               Enum.sort(Map.keys(roles) -- ["ehos.administrator"])
+               Enum.sort(Map.keys(roles) -- ["ehos.administrator", "ehos.member"])
 
       assert Authority.included_roles("ehos.application_administrator") ==
-               ["ehos.log_reader", "ehos.member", "ehos.registrar"]
+               ["ehos.log_reader", "ehos.registrar"]
+
+      # Every role grants the console, but the binding an invitation made is never said to add
+      # nothing: it keeps the console open once the other roles are gone.
+      for role <- Map.keys(roles), do: refute("ehos.member" in Authority.included_roles(role))
 
       assert Authority.included_roles("ehos.member") == []
 
