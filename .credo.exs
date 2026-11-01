@@ -23,7 +23,7 @@
         #
         included: [
           "lib/",
-          # The conformance build's own code (D-66), compiled only with MIX_ENV=conformance.
+          # The conformance build's own code (D-66), which the test build compiles too.
           "conformance/lib/",
           "src/",
           "test/",

@@ -53,7 +53,8 @@ defmodule Ehos.MixProject do
   end
 
   # The threshold is a floor that must not fall (CONTRIBUTING.md), raised as code gets tests.
-  # Test-support modules are not product code.
+  # Test-support modules are not product code, nor is the conformance build's code, which the
+  # test build compiles and only CI's Conformance job runs (D-66, #1141).
   defp test_coverage do
     [
       summary: [threshold: 94],
@@ -66,14 +67,17 @@ defmodule Ehos.MixProject do
         Ehos.FakeKubernetes,
         Ehos.FirstDeployment,
         Ehos.Unboxed,
-        EhosWeb.ConnCase
+        EhosWeb.ConnCase,
+        # Everything conformance/lib/ holds, which keeps these names to itself.
+        ~r/\A(Mix\.Tasks\.)?Ehos\.Conformance(\.|\z)/
       ]
     ]
   end
 
-  # Specifies which paths to compile per environment.
-  defp elixirc_paths(:test), do: ["lib", "test/support"]
-  # D-66: the conformance build's clients, which no other build compiles.
+  # Specifies which paths to compile per environment. D-66: the conformance build's clients, seed
+  # and task, which a release never compiles; the test build compiles them too, so `mix check`
+  # fails on a change that breaks them (#1141), though only `mix ehos.conformance` runs them.
+  defp elixirc_paths(:test), do: ["lib", "test/support", "conformance/lib"]
   defp elixirc_paths(:conformance), do: ["lib", "conformance/lib"]
   defp elixirc_paths(_), do: ["lib"]
 
