@@ -690,47 +690,6 @@ defmodule Ehos.Applications do
 
   def within_application?(_scope, _application_id), do: false
 
-  @doc """
-  What one of the application's versions changes against the version in force in an environment
-  now, for someone who holds `ehos.application.register` for the application in that environment.
-  The ids are given by the caller, so either may name nothing or not be a string. Only a deployment
-  puts the version in force (D-154).
-
-  A refusal is recorded as a refused `manifest.review` (D-46); a review allowed changes nothing and
-  is not. It is authorized before
-  the ids are looked up, as a binding is: someone not allowed there is refused, and recorded,
-  whether or not the ids name anything, so the answer does not tell them which do. Only someone
-  allowed is told `:not_found`, which is not recorded.
-  """
-  @spec review(Scope.t() | nil, Application.t(), term(), term()) ::
-          {:ok,
-           %{
-             version: ManifestVersion.t(),
-             environment: Environment.t(),
-             in_force: ManifestVersion.t() | nil,
-             authority: String.t(),
-             diff: map(),
-             described: described_diff()
-           }}
-          | {:error, :forbidden | :not_found | :not_its_environment}
-  def review(scope, %Application{} = application, version_id, environment_id) do
-    uuid =
-      case Ecto.UUID.cast(environment_id) do
-        {:ok, uuid} -> uuid
-        :error -> nil
-      end
-
-    with :ok <- authorize_review(scope, application, version_id, environment_id, uuid),
-         %ManifestVersion{} = version <- get_version(application, version_id),
-         %Environment{} = environment <- uuid && Ehos.Environments.get_environment(uuid),
-         :ok <- its_own_for_review(scope, application, version, environment) do
-      {:ok, preview(application, version, environment)}
-    else
-      nil -> {:error, :not_found}
-      {:error, reason} = refused when reason in [:forbidden, :not_its_environment] -> refused
-    end
-  end
-
   # D-98, #647: another application's ephemeral environment is refused, and recorded: only its own
   # application is put in force there.
   defp its_own_for_review(scope, application, version, environment) do
@@ -745,28 +704,6 @@ defmodule Ehos.Applications do
         )
 
       {:error, :not_its_environment}
-    end
-  end
-
-  # An id that is not a UUID names no environment, so it is authorized as the whole application
-  # is. The row keeps it as given, in its details, as Audit.refused/4 keeps any id naming nothing.
-  defp authorize_review(scope, application, version_id, environment_id, uuid) do
-    authorized_at =
-      if uuid,
-        do: {:application, application.id, uuid},
-        else: {:application, application.id}
-
-    with {:error, :forbidden} = refused <- authorize(scope, authorized_at) do
-      version = get_version(application, version_id)
-
-      _ =
-        Audit.refused(scope, "manifest.review", :forbidden,
-          capability: @register,
-          scope: {:application, application.id, uuid || environment_id},
-          details: %{"digest" => version && version.digest}
-        )
-
-      refused
     end
   end
 
@@ -830,28 +767,46 @@ defmodule Ehos.Applications do
       )
 
   @doc """
-  `review/4`, with the application, the version and the environment named as EHOS's API names
-  them: by the application's name, the version's digest and the environment's name. Someone who
-  may not review there is refused, and recorded with what they gave, before the version is looked
-  up: in that environment, or for the whole application when no environment has that name, which
-  is then not found. Another application's ephemeral environment is `:not_its_environment`
-  (D-98, #647). An unknown application is told as `versions/2` tells it.
+  What one of the application's versions changes against the version in force in an environment
+  now, for someone who holds `ehos.application.register` for the application in that environment,
+  each named as EHOS's API names them: the application by its name, the version by its digest, the
+  environment by its name. Only a deployment puts the version in force (D-154).
+
+  Someone who may not review there is refused, and recorded as a refused `manifest.review` with
+  what they gave (D-46), before the version is looked up: in that environment, or for the whole
+  application when no environment has that name, so the answer does not tell them which names
+  exist. Only someone allowed is told `:not_found`, which is not recorded; a review allowed
+  changes nothing and is not recorded either. Another application's ephemeral environment is
+  `:not_its_environment`, recorded (D-98, #647). An unknown application is told as `versions/2`
+  tells it.
   """
   @spec review_named(Scope.t() | nil, String.t(), String.t(), String.t()) ::
-          {:ok, map()}
+          {:ok,
+           %{
+             version: ManifestVersion.t(),
+             environment: Environment.t(),
+             in_force: ManifestVersion.t() | nil,
+             authority: String.t(),
+             diff: map(),
+             described: described_diff()
+           }}
           | {:error, :forbidden | :not_found | :no_application | :not_its_environment}
   def review_named(scope, name, digest, environment_name)
       when is_binary(name) and is_binary(digest) and is_binary(environment_name) do
     given = %{"application" => name, "digest" => digest, "environment" => environment_name}
 
-    with {:ok, application} <- named_for(scope, "manifest.review", name, given),
+    with {:ok, application} <- named_for(scope, name, given),
          environment = Ehos.Environments.get_environment_by_name(environment_name),
-         :ok <- may_register(scope, "manifest.review", application, environment, given) do
-      version = get_version_by_digest(application, digest)
-      # review/4 authorizes again, and answers `:not_found` for a version or environment of none.
-      review(scope, application, version && version.id, environment && environment.id)
+         :ok <- may_review(scope, application, environment, given),
+         {:ok, version} <- found(get_version_by_digest(application, digest)),
+         {:ok, environment} <- found(environment),
+         :ok <- its_own_for_review(scope, application, version, environment) do
+      {:ok, preview(application, version, environment)}
     end
   end
+
+  defp found(nil), do: {:error, :not_found}
+  defp found(found), do: {:ok, found}
 
   # As the application page: only someone who could see every application learns that a name
   # names none.
@@ -867,16 +822,21 @@ defmodule Ehos.Applications do
     end
   end
 
-  defp named_for(scope, action, name, given) do
+  defp named_for(scope, name, given) do
     with {:error, :forbidden} = refused <- named(scope, name) do
-      _ = Audit.refused(scope, action, :forbidden, capability: @register, details: cut(given))
+      _ =
+        Audit.refused(scope, "manifest.review", :forbidden,
+          capability: @register,
+          details: cut(given)
+        )
+
       refused
     end
   end
 
   # Where a review is decided: the environment, or the whole application when no
   # environment has that name, which is then not found.
-  defp may_register(scope, action, application, environment, given) do
+  defp may_review(scope, application, environment, given) do
     at =
       if environment,
         do: {:application, application.id, environment.id},
@@ -884,7 +844,7 @@ defmodule Ehos.Applications do
 
     with {:error, :forbidden} = refused <- authorize(scope, at) do
       _ =
-        Audit.refused(scope, action, :forbidden,
+        Audit.refused(scope, "manifest.review", :forbidden,
           capability: @register,
           scope: at,
           details: cut(given)

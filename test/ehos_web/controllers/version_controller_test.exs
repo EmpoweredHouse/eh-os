@@ -216,7 +216,7 @@ defmodule EhosWeb.VersionControllerTest do
         assert %{"error" => "forbidden", "message" => message} =
                  c.conn |> review(c.nobody, version, environment) |> json_response(403)
 
-        assert message == EhosWeb.VersionController.refusal({:forbidden, "review"})
+        assert message == EhosWeb.VersionController.refusal(:forbidden)
       end
 
       # The record keeps what was given, a digest that names no version included.

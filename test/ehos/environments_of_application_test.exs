@@ -104,10 +104,8 @@ defmodule Ehos.EnvironmentsOfApplicationTest do
     assert {:application, c.ledger.id, c.theirs.id} in scopes
   end
 
-  test "a version is not reviewed in another application's preview, as it is not activated", c do
-    assert {:error, :not_its_environment} =
-             Applications.review(c.scope, c.ledger, c.ledger_version.id, c.own.id)
-
+  test "a version is not reviewed in another application's preview, where it is never in force",
+       c do
     assert {:error, :not_its_environment} =
              Applications.review_named(c.scope, "ledger7", c.ledger_version.digest, c.own.name)
 
@@ -118,7 +116,7 @@ defmodule Ehos.EnvironmentsOfApplicationTest do
              )
 
     assert {:ok, _preview} =
-             Applications.review(c.scope, c.ledger, c.ledger_version.id, c.theirs.id)
+             Applications.review_named(c.scope, "ledger7", c.ledger_version.digest, c.theirs.name)
   end
 
   # Not only the platform's administrator: a binding for the whole application reaches every
