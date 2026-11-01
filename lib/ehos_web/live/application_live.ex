@@ -92,7 +92,7 @@ defmodule EhosWeb.ApplicationLive do
           navigate={~p"/applications/#{@application.name}/deployment-trusts"}
           class="inline-flex items-center gap-1 text-sm underline"
         >
-          <.icon name="hero-cog-6-tooth" class="size-4" /> Deployments from CI
+          <.icon name="hero-cog-6-tooth" class="size-4" /> Trusted repositories
         </.link>
       </div>
 
