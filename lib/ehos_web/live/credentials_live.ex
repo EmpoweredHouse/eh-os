@@ -22,8 +22,8 @@ defmodule EhosWeb.CredentialsLive do
       <.header>
         Credentials
         <:subtitle>
-          A credential proves who you are to an application, or to EHOS's API, and carries what
-          your roles there grant. It lasts ten minutes; ask for a new one when it expires.
+          A credential proves who you are to an application or to the API of EHOS. It carries what
+          your roles there grant. A credential expires after 10 minutes. Then issue a new one.
           <.docs_link path="architecture/authority/credentials-and-keys.md">
             Credentials and keys
           </.docs_link>
@@ -32,7 +32,7 @@ defmodule EhosWeb.CredentialsLive do
 
       <.form for={@form} id="credential-form" phx-submit="issue">
         <.input field={@form[:audience]} type="select" label="For" options={@options} />
-        <.button id="issue-credential" phx-disable-with="Issuing...">Issue a credential</.button>
+        <.button id="issue-credential" phx-disable-with="Issuing...">Issue credential</.button>
       </.form>
 
       <.section :if={@issued} id="issued-credential" title="Your credential">
@@ -41,7 +41,7 @@ defmodule EhosWeb.CredentialsLive do
             id="issued-expires-at"
             datetime={DateTime.to_iso8601(@issued.expires_at)}
           >{Calendar.strftime(@issued.expires_at, "%H:%M:%S UTC")}</time>, with what your roles
-          there grant. Copy it now: it is not shown again.
+          there grant. Copy the credential now. EHOS does not show it again.
         </:description>
         <div :if={@issued.capabilities != []} id="issued-capabilities" class="text-sm">
           It carries:
@@ -86,13 +86,16 @@ defmodule EhosWeb.CredentialsLive do
     do: handle_event("issue", %{"credential" => %{"audience" => ""}}, socket)
 
   defp message(:no_capability),
-    do: "No role bound to you there grants a capability, so no credential was issued."
+    do:
+      "EHOS did not issue a credential. No role that you hold there grants a capability. Ask a person who manages role bindings for a role."
 
-  defp message(:unknown_audience), do: "That application or environment does not exist."
+  defp message(:unknown_audience),
+    do:
+      "EHOS did not issue a credential. That application or environment does not exist. Choose another one."
 
   # D-131: the console was closed to them since the page was opened.
   defp message(:missing_capability),
-    do: "This account no longer has access to EHOS itself, so no credential was issued."
+    do: "EHOS did not issue a credential. Your account no longer has access to EHOS itself."
 
   defp message(:forbidden), do: "Sign in to receive a credential."
 

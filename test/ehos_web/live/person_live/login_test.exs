@@ -9,9 +9,9 @@ defmodule EhosWeb.PersonLive.LoginTest do
     test "renders login page", %{conn: conn} do
       {:ok, _lv, html} = live(conn, ~p"/people/log-in")
 
-      assert html =~ "Log in"
-      assert html =~ "created by invitation"
-      assert html =~ "Log in with email"
+      assert html =~ "Sign in"
+      assert html =~ "You need an invitation"
+      assert html =~ "Sign in with email"
     end
   end
 
@@ -26,7 +26,7 @@ defmodule EhosWeb.PersonLive.LoginTest do
         |> render_submit()
         |> follow_redirect(conn, ~p"/people/log-in")
 
-      assert html =~ "If your email is in our system"
+      assert html =~ "If EHOS knows this email address"
 
       assert Ehos.Repo.get_by!(Ehos.Accounts.PersonToken, person_id: person.id).context ==
                "login"
@@ -40,7 +40,7 @@ defmodule EhosWeb.PersonLive.LoginTest do
         |> render_submit()
         |> follow_redirect(conn, ~p"/people/log-in")
 
-      assert html =~ "If your email is in our system"
+      assert html =~ "If EHOS knows this email address"
     end
   end
 
@@ -71,7 +71,10 @@ defmodule EhosWeb.PersonLive.LoginTest do
       render_submit(form, %{user: %{remember_me: true}})
 
       conn = follow_trigger_action(form, conn)
-      assert Phoenix.Flash.get(conn.assigns.flash, :error) == "Invalid email or password"
+
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) ==
+               "EHOS did not sign you in. The email address or the password is not correct."
+
       assert redirected_to(conn) == ~p"/people/log-in"
     end
   end
@@ -97,9 +100,9 @@ defmodule EhosWeb.PersonLive.LoginTest do
     test "shows login page with email filled in", %{conn: conn, person: person} do
       {:ok, _lv, html} = live(conn, ~p"/people/reauthenticate")
 
-      assert html =~ "You need to reauthenticate"
+      assert html =~ "Sign in again to change your account."
       refute html =~ "Register"
-      assert html =~ "Log in with email"
+      assert html =~ "Sign in with email"
 
       assert html =~
                ~s(<input type="email" name="person[email]" id="login_form_magic_email" value="#{person.email}")
@@ -328,7 +331,9 @@ defmodule EhosWeb.PersonLive.LoginTest do
       render_submit(form)
       conn = follow_trigger_action(form, conn)
 
-      assert Phoenix.Flash.get(conn.assigns.flash, :error) == "Invalid email or password"
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) ==
+               "EHOS did not sign you in. The email address or the password is not correct."
+
       assert redirected_to(conn) == ~p"/people/reauthenticate"
     end
 

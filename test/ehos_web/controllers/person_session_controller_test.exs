@@ -58,7 +58,7 @@ defmodule EhosWeb.PersonSessionControllerTest do
         })
 
       assert redirected_to(conn) == "/foo/bar"
-      assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "Welcome back!"
+      assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "You are signed in."
     end
 
     test "redirects to login page with invalid credentials", %{conn: conn, person: person} do
@@ -67,7 +67,9 @@ defmodule EhosWeb.PersonSessionControllerTest do
           "person" => %{"email" => person.email, "password" => "invalid_password"}
         })
 
-      assert Phoenix.Flash.get(conn.assigns.flash, :error) == "Invalid email or password"
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) ==
+               "EHOS did not sign you in. The email address or the password is not correct."
+
       assert redirected_to(conn) == ~p"/people/log-in"
     end
   end
@@ -104,7 +106,9 @@ defmodule EhosWeb.PersonSessionControllerTest do
 
       assert get_session(conn, :person_token)
       assert redirected_to(conn) == ~p"/"
-      assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "Person confirmed successfully."
+
+      assert Phoenix.Flash.get(conn.assigns.flash, :info) =~
+               "You confirmed your account and signed in."
 
       assert Accounts.get_person!(person.id).confirmed_at
 
@@ -206,7 +210,7 @@ defmodule EhosWeb.PersonSessionControllerTest do
       conn = conn |> log_in_person(person) |> delete(~p"/people/log-out")
       assert redirected_to(conn) == ~p"/"
       refute get_session(conn, :person_token)
-      assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "Logged out successfully"
+      assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "You are signed out."
     end
 
     # #179: "Not you? Log out" on an application's sign-in keeps that sign-in for whoever signs in.
@@ -243,7 +247,7 @@ defmodule EhosWeb.PersonSessionControllerTest do
 
       assert redirected_to(conn) == ~p"/"
       refute get_session(conn, :person_return_to)
-      assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "Logged out successfully"
+      assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "You are signed out."
     end
 
     test "nobody logged in cannot keep a sign-in alive by logging out", %{conn: conn} do
@@ -282,7 +286,7 @@ defmodule EhosWeb.PersonSessionControllerTest do
       conn = delete(conn, ~p"/people/log-out")
       assert redirected_to(conn) == ~p"/"
       refute get_session(conn, :person_token)
-      assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "Logged out successfully"
+      assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "You are signed out."
     end
   end
 end

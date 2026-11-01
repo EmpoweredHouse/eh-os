@@ -11,7 +11,7 @@ defmodule EhosWeb.PersonLive.Confirmation do
     <Layouts.app flash={@flash} log_in={false}>
       <div class="mx-auto max-w-sm">
         <div class="text-center">
-          <.header>Welcome {@person.email}</.header>
+          <.header>Welcome, {@person.email}</.header>
         </div>
 
         <%!-- #832: logging in with someone else's link ends the session it replaces, with what that
@@ -19,8 +19,8 @@ defmodule EhosWeb.PersonLive.Confirmation do
         <.notice :if={@signed_in_as} id="signs-out" class="mb-4 flex gap-3">
           <.icon name="hero-arrows-right-left" class="size-5 shrink-0 text-fg-tertiary" />
           <p>
-            You are signed in as {@signed_in_as}. Logging in as {@person.email} signs {@signed_in_as} out of EHOS and of every application signed in to through it on this
-            browser.
+            You are signed in as {@signed_in_as}. If you sign in as {@person.email}, EHOS signs {@signed_in_as} out of EHOS and of all applications on this browser that use EHOS to
+            sign in.
           </p>
         </.notice>
 
@@ -40,10 +40,10 @@ defmodule EhosWeb.PersonLive.Confirmation do
             phx-disable-with="Confirming..."
             class="btn btn-primary w-full"
           >
-            Confirm and stay logged in
+            Confirm and stay signed in
           </.button>
           <.button phx-disable-with="Confirming..." class="btn btn-secondary w-full mt-2">
-            Confirm and log in only this time
+            Confirm and sign in only this time
           </.button>
         </.form>
 
@@ -58,20 +58,20 @@ defmodule EhosWeb.PersonLive.Confirmation do
         >
           <input type="hidden" name={@form[:token].name} value={@form[:token].value} />
           <%= if @current_scope && !@signed_in_as do %>
-            <.button phx-disable-with="Logging in..." class="btn btn-primary w-full">
-              Log in
+            <.button phx-disable-with="Signing in..." class="btn btn-primary w-full">
+              Sign in
             </.button>
           <% else %>
             <.button
               name={@form[:remember_me].name}
               value="true"
-              phx-disable-with="Logging in..."
+              phx-disable-with="Signing in..."
               class="btn btn-primary w-full"
             >
-              Keep me logged in on this device
+              Sign in and stay signed in on this device
             </.button>
-            <.button phx-disable-with="Logging in..." class="btn btn-secondary w-full mt-2">
-              Log me in only this time
+            <.button phx-disable-with="Signing in..." class="btn btn-secondary w-full mt-2">
+              Sign in only this time
             </.button>
           <% end %>
         </.form>
@@ -80,7 +80,7 @@ defmodule EhosWeb.PersonLive.Confirmation do
           :if={!@person.confirmed_at}
           class="mt-8 rounded-lg border border-line-soft bg-surface-1 px-4 py-3.5 text-[13.5px] text-fg-secondary"
         >
-          Tip: If you prefer passwords, you can enable them in the person settings.
+          To sign in with a password, set a password in your account settings.
         </p>
       </div>
     </Layouts.app>

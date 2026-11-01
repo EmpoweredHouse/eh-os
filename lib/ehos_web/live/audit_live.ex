@@ -19,16 +19,20 @@ defmodule EhosWeb.AuditLive do
       <.header>
         Audit record
         <:subtitle>
-          The newest {@limit} decisions within your scope, allowed and refused: who asked, or EHOS
-          itself, what was decided and, for a refusal, why. Reads are recorded when refused, and
-          reading logs either way; a flood of one refusal is counted in a row a minute. The linked
-          page says what is left out.
+          This page lists the newest {@limit} decisions of EHOS where you can read the audit
+          record. Each row shows who asked, what EHOS decided and, for a refusal, the reason. EHOS
+          records a read only when it refuses the read, but it records each read of logs. EHOS
+          records some refusals that repeat fast as 1 row a minute, with a count. The linked page
+          lists what EHOS does not record.
           <.docs_link path="architecture/evidence/what-is-recorded.md">What gets recorded</.docs_link>
         </:subtitle>
       </.header>
 
       <.audit_table id="audit-events" rows={@streams.events}>
-        <:empty>No decision within your scope is recorded yet.</:empty>
+        <:empty>
+          No decisions. A decision shows here when EHOS allows or refuses an action where you can
+          read the audit record.
+        </:empty>
       </.audit_table>
     </Layouts.app>
     """

@@ -18,7 +18,7 @@ defmodule EhosWeb.PersonLive.ConfirmationTest do
       {token, _hashed} = generate_person_magic_link_token(person)
 
       {:ok, _lv, html} = live(conn, ~p"/people/log-in/#{token}")
-      assert html =~ "Confirm and stay logged in"
+      assert html =~ "Confirm and stay signed in"
     end
 
     test "renders login page for confirmed person", %{conn: conn, confirmed_person: person} do
@@ -26,7 +26,7 @@ defmodule EhosWeb.PersonLive.ConfirmationTest do
 
       {:ok, _lv, html} = live(conn, ~p"/people/log-in/#{token}")
       refute html =~ "Confirm my account"
-      assert html =~ "Keep me logged in on this device"
+      assert html =~ "Sign in and stay signed in on this device"
     end
 
     test "renders login page for already logged in person", %{
@@ -39,7 +39,7 @@ defmodule EhosWeb.PersonLive.ConfirmationTest do
 
       {:ok, _lv, html} = live(conn, ~p"/people/log-in/#{token}")
       refute html =~ "Confirm my account"
-      assert html =~ "Log in"
+      assert html =~ "Sign in"
     end
 
     test "confirms the given token once", %{conn: conn, unconfirmed_person: person} do
@@ -53,7 +53,7 @@ defmodule EhosWeb.PersonLive.ConfirmationTest do
       conn = follow_trigger_action(form, conn)
 
       assert Phoenix.Flash.get(conn.assigns.flash, :info) =~
-               "Person confirmed successfully"
+               "You confirmed your account and signed in."
 
       assert Accounts.get_person!(person.id).confirmed_at
       # we are logged in now
@@ -84,7 +84,7 @@ defmodule EhosWeb.PersonLive.ConfirmationTest do
       conn = follow_trigger_action(form, conn)
 
       assert Phoenix.Flash.get(conn.assigns.flash, :info) =~
-               "Welcome back!"
+               "You are signed in."
 
       assert Accounts.get_person!(person.id).confirmed_at == person.confirmed_at
 
@@ -145,7 +145,7 @@ defmodule EhosWeb.PersonLive.ConfirmationTest do
       conn = follow_trigger_action(form, conn)
 
       assert Phoenix.Flash.get(conn.assigns.flash, :info) ==
-               "Welcome back! You are logged in as #{other.email}; #{signed_in.email} was signed out."
+               "You are signed in. EHOS signed out #{signed_in.email}. You are #{other.email} now."
 
       assert redirected_to(conn) == ~p"/"
 

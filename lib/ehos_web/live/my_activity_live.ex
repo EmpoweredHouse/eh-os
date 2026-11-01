@@ -20,17 +20,19 @@ defmodule EhosWeb.MyActivityLive do
       <.header>
         My activity
         <:subtitle>
-          The decisions made in your name or your agents', allowed and refused, as EHOS's audit
-          record keeps them.
+          This page lists the decisions that EHOS made for actions by you or by your agents. It
+          shows allowed and refused actions, newest first, from the audit record.
           <.docs_link path="architecture/evidence/what-is-recorded.md">What gets recorded</.docs_link>
         </:subtitle>
       </.header>
 
       <.audit_table id="my-activity" rows={@streams.events}>
-        <:empty>Nothing is recorded in your name yet.</:empty>
+        <:empty>
+          No decisions. A decision shows here when you or your agents act in EHOS.
+        </:empty>
       </.audit_table>
 
-      <.button :if={@before} id="older" phx-click="older">Older</.button>
+      <.button :if={@before} id="older" phx-click="older">Show older decisions</.button>
     </Layouts.app>
     """
   end

@@ -9,11 +9,11 @@ defmodule EhosWeb.PersonSessionController do
   alias EhosWeb.SignInController
 
   def create(conn, %{"_action" => "confirmed"} = params) do
-    create(conn, params, "Person confirmed successfully.")
+    create(conn, params, "You confirmed your account and signed in.")
   end
 
   def create(conn, params) do
-    create(conn, params, "Welcome back!")
+    create(conn, params, "You are signed in.")
   end
 
   # magic link login
@@ -54,7 +54,10 @@ defmodule EhosWeb.PersonSessionController do
 
       # In order to prevent user enumeration attacks, don't disclose whether the email is registered.
       conn
-      |> put_flash(:error, "Invalid email or password")
+      |> put_flash(
+        :error,
+        "EHOS did not sign you in. The email address or the password is not correct."
+      )
       |> put_flash(:email, String.slice(email, 0, 160))
       |> redirect(to: log_in_path(conn))
     end
@@ -70,7 +73,10 @@ defmodule EhosWeb.PersonSessionController do
       end
 
     conn
-    |> put_flash(:error, "Invalid email or password")
+    |> put_flash(
+      :error,
+      "EHOS did not sign you in. The email address or the password is not correct."
+    )
     |> redirect(to: log_in_path(conn))
   end
 
@@ -99,7 +105,7 @@ defmodule EhosWeb.PersonSessionController do
 
         conn
         |> put_session(:person_return_to, ~p"/people/settings")
-        |> put_flash(:info, "Password updated successfully!")
+        |> put_flash(:info, "You changed your password.")
         |> PersonAuth.log_in_person(
           %{person | authenticated_at: DateTime.utc_now(:second)},
           person_params
@@ -109,7 +115,7 @@ defmodule EhosWeb.PersonSessionController do
       # disabled since the page was loaded, gets here.
       {:error, _refused} ->
         conn
-        |> put_flash(:error, "The password was not changed.")
+        |> put_flash(:error, "EHOS did not change your password. Enter the new password again.")
         |> redirect(to: ~p"/people/settings")
     end
   end
@@ -118,14 +124,14 @@ defmodule EhosWeb.PersonSessionController do
   # from the page refusing one, "Sign in as someone else" begins its request again (#830).
   def delete(conn, %{"continue" => "sign-in"} = params) do
     case PersonAuth.log_out_person_for_sign_in(conn, params["request"]) do
-      {:ok, conn} -> put_flash(conn, :info, "Logged out. Sign in to continue.")
+      {:ok, conn} -> put_flash(conn, :info, "You are signed out. Sign in to continue.")
       :none -> delete(conn, Map.drop(params, ["continue", "request"]))
     end
   end
 
   def delete(conn, _params) do
     conn
-    |> put_flash(:info, "Logged out successfully.")
+    |> put_flash(:info, "You are signed out.")
     |> PersonAuth.log_out_person()
   end
 
@@ -159,7 +165,7 @@ defmodule EhosWeb.PersonSessionController do
         info
 
       replaced ->
-        "#{info} You are logged in as #{person.email}; #{replaced.email} was signed out."
+        "#{info} EHOS signed out #{replaced.email}. You are #{person.email} now."
     end
   end
 

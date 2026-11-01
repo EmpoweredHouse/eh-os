@@ -245,7 +245,10 @@ defmodule EhosWeb.AgreementControllerTest do
           "/api/v1/applications/ledger/environments/#{c.target.name}/people"
         )
 
-      assert %{"error" => "forbidden", "message" => "Agreeing that an application may read" <> _} =
+      assert %{
+               "error" => "forbidden",
+               "message" => "You cannot give or withdraw a people agreement." <> _
+             } =
                json_response(conn, 403)
 
       [api] = refusals("people.agree") -- [console]

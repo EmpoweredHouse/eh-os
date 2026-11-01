@@ -3,12 +3,15 @@
   <%!-- A navigation of its own, not a redirect of the sign-in form's: see SignInController.continue/2. --%>
   <meta http-equiv="refresh" content={"0;url=" <> @authorize} />
   <section id="sign-in-continue" class="flex max-w-[64ch] flex-col gap-3">
-    <.header>Returning to the application</.header>
+    <.header>EHOS returns you to the application</.header>
     <p class="text-[15px] leading-relaxed text-fg-secondary">
-      <.link id="sign-in-continue-link" href={@authorize} class="text-fg underline">
-        Continue
-      </.link>
-      if nothing happens.
+      If the application does not open, <.link
+        id="sign-in-continue-link"
+        href={@authorize}
+        class="text-fg underline"
+      >
+        continue to the application
+      </.link>.
     </p>
   </section>
 </Layouts.app>

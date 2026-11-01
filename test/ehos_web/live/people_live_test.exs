@@ -214,7 +214,7 @@ defmodule EhosWeb.PeopleLiveTest do
 
       render_click(view, "disable", %{"id" => other.id})
 
-      assert has_element?(view, "#flash-info", "#{other.email} is disabled.")
+      assert has_element?(view, "#flash-info", "You disabled #{other.email}.")
       assert has_element?(view, "#invite-form")
     end
 
@@ -257,7 +257,7 @@ defmodule EhosWeb.PeopleLiveTest do
       view = edit(view, person)
       view |> element("#sign-out-terminals-#{person.id}") |> render_click()
 
-      assert render(view) =~ "Every terminal of #{person.email} is signed out."
+      assert render(view) =~ "You signed out all terminals of #{person.email}."
       assert RefreshStore.get(Secret.hash(issued.token)) == :error
       refute Person.disabled?(Accounts.get_person!(person.id))
     end

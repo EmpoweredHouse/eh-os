@@ -337,7 +337,7 @@ defmodule EhosWeb.PeopleControllerTest do
 
       assert %{
                "error" => "forbidden",
-               "message" => "Inviting, renaming, disabling and enabling" <> _
+               "message" => "You cannot invite, rename, disable or enable people" <> _
              } =
                c.conn
                |> as(c.reader)
