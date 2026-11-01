@@ -16,6 +16,11 @@ GitHub (`docs/releases.md`).
   includes, at the same place or one around it, is marked as adding nothing, in the form and on
   the person's page. Its messages, and the capability descriptions, are rewritten in short
   sentences.
+- Every page of the console says what it shows, what an action does and what to do after a
+  refusal in short sentences, with the words of the glossary: buttons name their action, a
+  confirmation says whether the action can be undone, and an empty list says how something gets
+  into it. The navigation names Environment templates and Audit record, the account pages say
+  Sign in and Sign out, and some refusals that the API returns too are worded anew.
 
 ## [0.24.0] - 2026-11-01
 
