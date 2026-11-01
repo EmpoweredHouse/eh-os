@@ -110,9 +110,10 @@ Look for these on purpose; each one has already happened here.
   against whoever waits for it: probes, init containers.
 - Release tasks (`Ehos.Release`) run only in the governance role, and wait for what they need
   with a bounded retry rather than crash-looping.
-- A change to `Ehos.SignIn`'s `conformance: true` branch (D-66), or to what it reads (`Client`'s
-  `client_id`, `:pkce_optional`), is compiled only with `MIX_ENV=conformance`: run
-  `MIX_ENV=conformance mix compile --warnings-as-errors`, since `mix check` does not see it.
+- `Ehos.SignIn`'s `conformance: true` branch (D-66) is compiled only with `MIX_ENV=conformance`.
+  A change to it, or to what it reads (`Client`'s `client_id`, the `:pkce_optional` setting),
+  can break it unseen: run `MIX_ENV=conformance mix compile --warnings-as-errors`, since
+  `mix check` does not compile it.
 - A constant that has a function is not repeated: the namespace is `Ehos.Cluster.namespace/0`.
 - Documentation says what the code does. A moduledoc that claims to follow something must match
   its semantics.
