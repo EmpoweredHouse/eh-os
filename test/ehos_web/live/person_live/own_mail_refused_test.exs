@@ -44,7 +44,7 @@ defmodule EhosWeb.PersonLive.OwnMailRefusedTest do
         |> render_submit()
       end)
 
-    assert html =~ "The link could not be sent."
+    assert html =~ "EHOS could not send the link."
     assert [%Event{}] = allowed("person.email_change_request")
   end
 

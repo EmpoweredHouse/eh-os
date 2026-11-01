@@ -14,8 +14,8 @@ defmodule EhosWeb.PersonLive.SettingsTest do
         |> log_in_person(person_fixture())
         |> live(~p"/people/settings")
 
-      assert html =~ "Change Email"
-      assert html =~ "Save Password"
+      assert html =~ "Change email"
+      assert html =~ "Save password"
     end
 
     @tag evidence: "D-89"
@@ -27,7 +27,7 @@ defmodule EhosWeb.PersonLive.SettingsTest do
       {:ok, lv, _html} = conn |> log_in_person(person) |> live(~p"/people/settings")
 
       assert has_element?(lv, "#terminals-#{issued.family_id}")
-      assert has_element?(lv, "#terminals-explained", "seven days")
+      assert has_element?(lv, "#terminals-explained", "7 days")
       lv |> element("#sign-out-#{issued.family_id}") |> render_click()
 
       refute has_element?(lv, "#terminals-#{issued.family_id}")
@@ -100,7 +100,7 @@ defmodule EhosWeb.PersonLive.SettingsTest do
         })
         |> render_submit()
 
-      assert result =~ "A link to confirm your email"
+      assert result =~ "EHOS sent a link to the new address."
       assert Accounts.get_person_by_email(person.email)
     end
 
@@ -115,7 +115,7 @@ defmodule EhosWeb.PersonLive.SettingsTest do
           "person" => %{"email" => "with spaces"}
         })
 
-      assert result =~ "Change Email"
+      assert result =~ "Change email"
       assert result =~ "must have the @ sign and no spaces"
     end
 
@@ -129,7 +129,7 @@ defmodule EhosWeb.PersonLive.SettingsTest do
         })
         |> render_submit()
 
-      assert result =~ "Change Email"
+      assert result =~ "Change email"
       assert result =~ "did not change"
     end
   end
@@ -163,7 +163,7 @@ defmodule EhosWeb.PersonLive.SettingsTest do
       assert get_session(new_password_conn, :person_token) != get_session(conn, :person_token)
 
       assert Phoenix.Flash.get(new_password_conn.assigns.flash, :info) =~
-               "Password updated successfully"
+               "You changed your password."
 
       assert Accounts.get_person_by_email_and_password(person.email, new_password)
     end
@@ -181,7 +181,7 @@ defmodule EhosWeb.PersonLive.SettingsTest do
           }
         })
 
-      assert result =~ "Save Password"
+      assert result =~ "Save password"
       assert result =~ "should be at least 12 character(s)"
       assert result =~ "does not match password"
     end
@@ -199,7 +199,7 @@ defmodule EhosWeb.PersonLive.SettingsTest do
         })
         |> render_submit()
 
-      assert result =~ "Save Password"
+      assert result =~ "Save password"
       assert result =~ "should be at least 12 character(s)"
       assert result =~ "does not match password"
     end
@@ -226,7 +226,7 @@ defmodule EhosWeb.PersonLive.SettingsTest do
       assert {:live_redirect, %{to: path, flash: flash}} = redirect
       assert path == ~p"/people/settings"
       assert %{"info" => message} = flash
-      assert message == "Email changed successfully."
+      assert message == "You changed your email address."
       refute Accounts.get_person_by_email(person.email)
       assert Accounts.get_person_by_email(email)
 
@@ -235,7 +235,9 @@ defmodule EhosWeb.PersonLive.SettingsTest do
       assert {:live_redirect, %{to: path, flash: flash}} = redirect
       assert path == ~p"/people/settings"
       assert %{"error" => message} = flash
-      assert message == "Email change link is invalid or it has expired."
+
+      assert message ==
+               "EHOS did not change your email address. The link is not valid or has expired. Ask for a new link."
     end
 
     test "does not update email with invalid token", %{conn: conn, person: person} do
@@ -243,7 +245,10 @@ defmodule EhosWeb.PersonLive.SettingsTest do
       assert {:live_redirect, %{to: path, flash: flash}} = redirect
       assert path == ~p"/people/settings"
       assert %{"error" => message} = flash
-      assert message == "Email change link is invalid or it has expired."
+
+      assert message ==
+               "EHOS did not change your email address. The link is not valid or has expired. Ask for a new link."
+
       assert Accounts.get_person_by_email(person.email)
     end
 

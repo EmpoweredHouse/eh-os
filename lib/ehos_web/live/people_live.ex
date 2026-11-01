@@ -34,25 +34,25 @@ defmodule EhosWeb.PeopleLive do
       <.header :if={not @inviting? and is_nil(@editing)}>
         People
         <:subtitle>
-          The people of this installation: who has been invited and who has joined, and for a
-          people manager who is disabled. Someone joins by an invitation, whose link signs them in
-          once; what they may do comes from the roles bound to them, on the Bindings page. An application reads this list only where a
-          people manager agrees.
+          This page lists the people of this installation, invited or joined. A people manager
+          also sees the disabled people. A person joins with the sign-in link of their invitation.
+          The role bindings of a person give them what they can do. An application reads this list
+          only where a people manager agrees.
           <.docs_link path="architecture/authority/people-directory.md">
             The people directory
           </.docs_link>
         </:subtitle>
         <:actions>
           <.button :if={@manager?} variant="primary" id="invite-person" patch={~p"/people?new"}>
-            Invite someone
+            Invite a person
           </.button>
         </:actions>
       </.header>
 
       <.header :if={@inviting?}>
-        Invite someone
+        Invite a person
         <:subtitle>
-          They sign in with the link the invitation gives them.
+          The invitation gives the person a link that signs them in one time.
           <.link id="back-to-people" patch={~p"/people"} class="underline">
             Back to the people
           </.link>
@@ -69,17 +69,17 @@ defmodule EhosWeb.PeopleLive do
       </.notice>
 
       <.form :if={@inviting?} for={@invite_form} id="invite-form" phx-submit="invite">
-        <.input field={@invite_form[:email]} type="email" label="Invite by email" required />
+        <.input field={@invite_form[:email]} type="email" label="Email" required />
         <.input field={@invite_form[:name]} type="text" label="Name (optional)" />
         <.button variant="primary" phx-disable-with="Inviting..." id="invite-button">
-          Invite
+          Invite person
         </.button>
       </.form>
 
       <.notice :if={@inviting? and @invitation_link} id="invitation-link">
         <p>
-          This installation does not send email. Give {@invitation_link.email} this link: it signs
-          them in once, within 15 minutes.
+          This installation does not send email. Give this link to {@invitation_link.email}. The
+          link signs them in one time, and expires after 15 minutes.
         </p>
         <code class="block break-all font-mono text-xs text-fg">{@invitation_link.url}</code>
       </.notice>
@@ -100,7 +100,10 @@ defmodule EhosWeb.PeopleLive do
             Edit
           </.link>
         </:action>
-        <:empty>No one is listed within your scope.</:empty>
+        <:empty>
+          No people. A person shows here when a people manager or the installation administrator
+          invites them.
+        </:empty>
       </.table>
 
       <.reading_requests
@@ -136,20 +139,20 @@ defmodule EhosWeb.PeopleLive do
     >
       <.input field={@name_form[:name]} type="text" label="Name" />
       <.button variant="primary" phx-disable-with="Saving..." id={"save-name-#{@person.id}"}>
-        Save
+        Save name
       </.button>
     </.form>
 
     <.section :if={not @self?} id="sign-in" title="Sign-in">
       <:description>
-        Signing out their terminals stops their commands within ten minutes, and they can sign in
-        again. Disabling them ends every session at once, open pages included, until a people
-        manager re-enables them.
+        If you sign out the terminals of this person, their commands stop within 10 minutes. They
+        can sign in again. If you disable this person, EHOS ends all their sessions now, open pages
+        included. They cannot sign in until a people manager enables them again.
       </:description>
       <div class="flex flex-wrap gap-3">
         <%= if Person.disabled?(@person) do %>
           <.button id={"enable-#{@person.id}"} phx-click="enable" phx-value-id={@person.id}>
-            Re-enable
+            Enable person
           </.button>
         <% else %>
           <%!-- D-89: a person's terminals signed out, without disabling them. --%>
@@ -157,7 +160,7 @@ defmodule EhosWeb.PeopleLive do
             id={"sign-out-terminals-#{@person.id}"}
             phx-click="sign_out_terminals"
             phx-value-id={@person.id}
-            data-confirm={"Sign out every terminal of #{@person.email}? Their commands stop within ten minutes."}
+            data-confirm={"Sign out all terminals of #{@person.email}? Their commands stop within 10 minutes. They can sign in again."}
           >
             Sign out terminals
           </.button>
@@ -166,9 +169,9 @@ defmodule EhosWeb.PeopleLive do
             id={"disable-#{@person.id}"}
             phx-click="disable"
             phx-value-id={@person.id}
-            data-confirm={"Disable #{@person.email}? Their sessions end now."}
+            data-confirm={"Disable #{@person.email}? EHOS ends all their sessions now. A people manager can enable them again."}
           >
-            Disable
+            Disable person
           </.button>
         <% end %>
       </div>
@@ -181,9 +184,11 @@ defmodule EhosWeb.PeopleLive do
   # D-81: an agreement is given only to an application that asks, and listed until it is withdrawn.
   defp reading_requests(assigns) do
     ~H"""
-    <.section id="reading-requests" title="Applications reading people">
+    <.section id="reading-requests" title="Applications that read the people">
       <:description>
-        These applications ask to read the people listed above, in one environment each. One reads them only once a people manager agrees, and only while its deployment there still asks.
+        These applications ask to read the people listed above, each in one environment. An
+        application reads the people only after a people manager agrees. It stops when its
+        deployment there no longer asks.
       </:description>
 
       <.table id="reading" rows={@requests} row_id={&"reading-#{key(&1)}"}>
@@ -191,7 +196,7 @@ defmodule EhosWeb.PeopleLive do
           <span class="font-mono">{request.application.name}</span>
         </:col>
         <:col :let={request} label="Environment">{request.environment.name}</:col>
-        <:col :let={request} label="Agreement">
+        <:col :let={request} label="People agreement">
           <%= cond do %>
             <% request.agreement && request.asks -> %>
               <.badge kind={:accent}>agreed</.badge>
@@ -210,7 +215,7 @@ defmodule EhosWeb.PeopleLive do
             phx-value-application={request.application.id}
             phx-value-environment={request.environment.id}
           >
-            Agree
+            Give people agreement
           </.button>
           <.button
             :if={request.agreement}
@@ -219,7 +224,7 @@ defmodule EhosWeb.PeopleLive do
             phx-value-application={request.application.id}
             phx-value-environment={request.environment.id}
           >
-            Withdraw
+            Withdraw people agreement
           </.button>
         </:col>
       </.table>
@@ -261,7 +266,7 @@ defmodule EhosWeb.PeopleLive do
       :inviting ->
         {:noreply,
          socket
-         |> assign(inviting?: true, page_title: "Invite someone", invitation_link: nil)
+         |> assign(inviting?: true, page_title: "Invite a person", invitation_link: nil)
          |> assign(:invite_form, invite_form())}
 
       {:editing, %Person{} = person} ->
@@ -349,7 +354,10 @@ defmodule EhosWeb.PeopleLive do
       {:ok, person, :mailed} ->
         {:noreply,
          socket
-         |> put_flash(:info, "Invited #{person.email}. A sign-in link is on its way to them.")
+         |> put_flash(
+           :info,
+           "You invited #{person.email}. EHOS sent them a sign-in link by email."
+         )
          |> push_patch(to: ~p"/people")}
 
       # The link is shown once, on the form, for the person inviting to pass on.
@@ -379,14 +387,15 @@ defmodule EhosWeb.PeopleLive do
          {:ok, person} <- Accounts.rename_person(socket.assigns.current_scope, person, name) do
       {:noreply,
        socket
-       |> put_flash(:info, "#{person.email} is renamed.")
+       |> put_flash(:info, "You renamed #{person.email}.")
        |> push_patch(to: ~p"/people")}
     else
       nil ->
         {:noreply, put_flash(socket, :error, "That person no longer exists.")}
 
       {:error, :disabled} ->
-        {:noreply, put_flash(socket, :error, "You are disabled, so your name cannot change.")}
+        {:noreply,
+         put_flash(socket, :error, "You cannot change the name. Your account is disabled.")}
 
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply,
@@ -405,7 +414,7 @@ defmodule EhosWeb.PeopleLive do
       {:noreply,
        socket
        |> show_person(person)
-       |> put_flash(:info, "#{person.email} is disabled.")}
+       |> put_flash(:info, "You disabled #{person.email}. EHOS ended their sessions.")}
     else
       nil -> {:noreply, put_flash(socket, :error, "That person no longer exists.")}
       {:error, reason} -> {:noreply, put_flash(socket, :error, refusal(reason, nil))}
@@ -415,7 +424,7 @@ defmodule EhosWeb.PeopleLive do
   def handle_event("sign_out_terminals", %{"id" => id}, socket) do
     with %Person{} = person <- Accounts.get_person(id),
          {:ok, _count} <- Terminals.revoke_all(socket.assigns.current_scope, person.id) do
-      {:noreply, put_flash(socket, :info, "Every terminal of #{person.email} is signed out.")}
+      {:noreply, put_flash(socket, :info, "You signed out all terminals of #{person.email}.")}
     else
       nil -> {:noreply, put_flash(socket, :error, "That person no longer exists.")}
       {:error, reason} -> {:noreply, put_flash(socket, :error, refusal(reason, nil))}
@@ -428,7 +437,7 @@ defmodule EhosWeb.PeopleLive do
       {:noreply,
        socket
        |> show_person(person)
-       |> put_flash(:info, "#{person.email} can sign in again.")}
+       |> put_flash(:info, "You enabled #{person.email}. They can sign in again.")}
     else
       nil -> {:noreply, put_flash(socket, :error, "That person no longer exists.")}
       {:error, reason} -> {:noreply, put_flash(socket, :error, refusal(reason, nil))}
@@ -484,8 +493,13 @@ defmodule EhosWeb.PeopleLive do
     end
   end
 
-  defp reading_done("agree"), do: "Agreed. The application may now read the people there."
-  defp reading_done("withdraw"), do: "Withdrawn. The application's next reading is refused."
+  defp reading_done("agree"),
+    do:
+      "You gave the people agreement. The application can now read the people in that environment."
+
+  defp reading_done("withdraw"),
+    do:
+      "You withdrew the people agreement. EHOS refuses the next request of the application to read the people."
 
   @doc """
   What the people page says of a refused agreement to read the people, or its withdrawal (D-81),
@@ -493,10 +507,12 @@ defmodule EhosWeb.PeopleLive do
   """
   @spec reading_refusal(atom()) :: String.t()
   def reading_refusal(:forbidden),
-    do: "Agreeing that an application may read the people needs ehos.people.manage."
+    do:
+      "You cannot give or withdraw a people agreement. " <>
+        "Ask a person who manages role bindings for a role that grants ehos.people.manage."
 
   def reading_refusal(:not_found),
-    do: "That application, environment or agreement no longer exists."
+    do: "That application, environment or people agreement no longer exists."
 
   def reading_refusal(:not_requested),
     do: "That application no longer asks to read the people there."
@@ -509,29 +525,31 @@ defmodule EhosWeb.PeopleLive do
   @spec manage_refusal() :: String.t()
   def manage_refusal,
     do:
-      "Inviting, renaming, disabling and enabling people, and signing out their terminals, " <>
-        "needs ehos.people.manage."
+      "You cannot invite, rename, disable or enable people, or sign out their terminals. " <>
+        "Ask a person who manages role bindings for a role that grants ehos.people.manage."
 
   defp refusal(:forbidden, _email), do: manage_refusal()
 
   defp refusal(:joined, email),
-    do: "#{email} has already joined. They can ask the login page for a sign-in link."
+    do: "#{email} has joined already. They can ask for a sign-in link on the sign-in page."
 
   defp refusal(:beyond_inviter, email),
     do:
-      "#{email} holds roles you could not bind yourself. Without mail their sign-in link would " <>
-        "let you act as them, so an administrator, the release command, or mail has to invite them."
+      "You cannot invite #{email} without email. They hold roles that you do not hold, " <>
+        "and their sign-in link would let you act as them. " <>
+        "Ask a people manager who holds those roles, or the installation administrator, to invite them."
 
   defp refusal(:disabled, email),
-    do: "#{email} is disabled. Re-enable them, then invite them again."
+    do: "#{email} is disabled. Enable them, then invite them again."
 
   defp refusal(:not_mailed, email),
-    do: "#{email} is invited, but the mail could not be sent. Invite them again to retry."
+    do: "EHOS invited #{email}, but could not send the email. Invite them again."
 
   defp refusal(:self, _email), do: "You cannot disable yourself."
   defp refusal(:not_found, _email), do: "That person no longer exists."
 
   defp refusal(:last_administrator, _email),
     do:
-      "That is the last administrator of the platform. Make someone else ehos.administrator first."
+      "That is the last administrator of the platform. " <>
+        "Bind ehos.administrator to another person first."
 end

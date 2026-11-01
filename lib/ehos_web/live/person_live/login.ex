@@ -21,7 +21,7 @@ defmodule EhosWeb.PersonLive.Login do
       <div class="mx-auto max-w-sm space-y-4">
         <div class="text-center">
           <.header>
-            <p>Log in</p>
+            <p>Sign in</p>
             <:subtitle>
               <%!-- D-35: people join by invitation, so there is no sign-up link. --%>
               <%= cond do %>
@@ -29,12 +29,12 @@ defmodule EhosWeb.PersonLive.Login do
                   <%!-- #832: whose link it was is not said: a spent link's token is gone, and
                   the address is not for whoever holds the link to learn. --%>
                   <span id="link-refused">
-                    This sign-in link cannot be used: it has been used already, has expired, or is
-                    not valid. Each link works once, for {@link_minutes} minutes.
+                    You cannot use this sign-in link. It was used already, has expired, or is not
+                    valid. Each link works one time, for {@link_minutes} minutes.
                     <%!-- D-36: an installation without mail promises no link. --%>
                     {if(@mail,
                       do: "Enter your email to get a new one.",
-                      else: "Ask an administrator for a new one."
+                      else: "Ask the installation administrator for a new one."
                     )}
                   </span>
                 <% @application && @current_scope && @why == "again" -> %>
@@ -48,19 +48,20 @@ defmodule EhosWeb.PersonLive.Login do
                   </span>
                 <% @application -> %>
                   <span id="sign-in-to-application">
-                    Sign in to continue to {@application}. EHOS accounts are created by invitation.
+                    Sign in to continue to {@application}. You need an invitation to get an EHOS
+                    account.
                   </span>
                 <% @reauthenticate -> %>
                   <span id="reauthenticate">
-                    You need to reauthenticate to perform sensitive actions on your account.
+                    Sign in again to change your account.
                   </span>
                 <% @current_scope -> %>
                   <span id="signed-in-as">
-                    You are signed in as {@current_scope.person.email}. Logging in as someone else
-                    signs you out.
+                    You are signed in as {@current_scope.person.email}. If you sign in as another
+                    person, EHOS signs you out.
                   </span>
                 <% true -> %>
-                  EHOS accounts are created by invitation.
+                  You need an invitation to get an EHOS account.
               <% end %>
             </:subtitle>
           </.header>
@@ -75,24 +76,25 @@ defmodule EhosWeb.PersonLive.Login do
           <.icon name="hero-command-line" class="size-5 shrink-0 text-fg-tertiary" />
           <div>
             <p>
-              A terminal on this computer, listening on port {@terminal_port}, asks to sign in as you
-              with <code>ehosctl</code>. If you did not just run <code>ehosctl login</code>, close this page.
+              A terminal on this computer asks to sign in as you with <code>ehosctl</code>. It
+              listens on port {@terminal_port}. If you did not run <code>ehosctl login</code>, close
+              this page.
             </p>
             <p :if={!@current_scope}>
-              Only your password signs the terminal in; a link by email does not.
+              Only your password signs in the terminal. A sign-in link by email does not.
             </p>
             <p :if={@current_scope} id="terminal-needs-password">
-              You are signed in, but the terminal needs your password typed here: a sign-in link,
-              or a sign-in made before it asked, does not count for it.
+              You are signed in, but the terminal needs your password on this page. A sign-in link,
+              or an earlier sign-in, does not sign in the terminal.
             </p>
             <p :if={@current_scope}>
-              Not signing a terminal in? <.link
+              If you do not want to sign in a terminal, <.link
                 id="cancel-terminal-sign-in"
                 href={~p"/people/log-in/sign-in"}
                 method="delete"
                 class="underline"
               >
-                Cancel it and go to the console
+                cancel the terminal sign-in and go to the console
               </.link>.
             </p>
           </div>
@@ -126,7 +128,7 @@ defmodule EhosWeb.PersonLive.Login do
             phx-mounted={JS.focus()}
           />
           <.button class="btn btn-primary w-full">
-            Log in with email <span aria-hidden="true">→</span>
+            Sign in with email <span aria-hidden="true">→</span>
           </.button>
         </.form>
 
@@ -159,10 +161,10 @@ defmodule EhosWeb.PersonLive.Login do
             spellcheck="false"
           />
           <.button class="btn btn-primary w-full" name={@form[:remember_me].name} value="true">
-            Log in and stay logged in <span aria-hidden="true">→</span>
+            Sign in and stay signed in <span aria-hidden="true">→</span>
           </.button>
           <.button class="btn btn-secondary w-full mt-2">
-            Log in only this time
+            Sign in only this time
           </.button>
         </.form>
 
@@ -180,7 +182,7 @@ defmodule EhosWeb.PersonLive.Login do
             method="delete"
             class="underline"
           >
-            Log out
+            Sign out
           </.link>
         </p>
       </div>
@@ -272,7 +274,7 @@ defmodule EhosWeb.PersonLive.Login do
         )
 
       info =
-        "If your email is in our system, you will receive instructions for logging in shortly."
+        "If EHOS knows this email address, it sends a sign-in link to it now."
 
       {:noreply,
        socket
@@ -287,7 +289,9 @@ defmodule EhosWeb.PersonLive.Login do
   defp here(_socket), do: ~p"/people/log-in"
 
   defp no_mail_message,
-    do: "This installation does not send email. Ask an administrator for a sign-in link."
+    do:
+      "This installation does not send email. " <>
+        "Ask the installation administrator for a sign-in link."
 
   # Production keeps the Local adapter when SMTP is off; the hint about the development mailbox is
   # only true where mail is actually being stored there.
