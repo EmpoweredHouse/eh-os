@@ -24,9 +24,8 @@ An application and an environment are named by their names, and a version by its
 
 ## Who may do what
 
-Listing and reviewing need `ehos.application.register`; the activation route answers every caller
-the same, below. Listing needs it for the application or in any of its environments, and lists only
-the environments where it is held. Reviewing needs it for the application in that environment.
+Each call needs `ehos.application.register`. Listing needs it for the application or in any of its
+environments, and lists only the environments where it is held. Reviewing needs it for the application in that environment.
 
 A refused listing is recorded as `manifest.read`, an allowed one is not. A refused review is
 recorded as `manifest.review`, an allowed one changes nothing and is not. The record says it came
@@ -44,7 +43,6 @@ is answered 403.
 | --- | --- |
 | `GET /api/v1/applications/:name/versions` | 200 `{"application", "versions": [...], "environments": [...]}` |
 | `GET /api/v1/applications/:name/versions/:digest/review?environment=E` | 200 `{"review": {...}}` |
-| `POST /api/v1/applications/:name/versions/:digest/activate` | 410 `deployment_required`, always: see below |
 
 A version is `{"digest", "authority_digest", "submitted_at", "roles", "egress"}`, newest first,
 each role with its `name`, `label`, `capabilities` and `may_grant`, the roles it may grant (empty
@@ -95,12 +93,10 @@ deployment of it there would put in force:
   more, through them. A capability whose kind or
   principals change is in `grants_changed`, for every role that holds it (#722).
 
-## The activation route
+## Putting a version in force
 
-Nobody puts a version in force by hand. `POST /api/v1/applications/:name/versions/:digest/activate`
-refuses every call with 410 and `deployment_required`, changes nothing and records nothing. A later
-release removes the route. A deployment puts its version in force: deploy it with `ehosctl deploy`,
-and in production ask for a promotion of a candidate. To take a capability away without a
+Nobody puts a version in force by hand: no call here does it. A deployment puts its version in
+force: deploy it with `ehosctl deploy`, and in production ask for a promotion of a candidate. To take a capability away without a
 deployment, remove the role bindings that grant it. A credential issued from then on does not
 grant it, and one issued before keeps it until it expires, within ten minutes.
 
@@ -111,5 +107,4 @@ grant it, and one issued before keeps it until it expires, within ten minutes.
 | 403 | `forbidden` | `ehos.application.register` is not held where the call needs it |
 | 404 | `not_found` | No application of that name, to someone who could see every application; no version of that digest, or no environment of that name, to someone allowed there |
 | 409 | `not_its_environment` | The environment is an ephemeral one that belongs to another application, which alone is put in force there ([D-98](adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)) |
-| 410 | `deployment_required` | Any call of the activation route: only a deployment puts a version in force |
 | 422 | `invalid` | `environment` missing or not text |

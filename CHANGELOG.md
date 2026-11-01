@@ -9,6 +9,14 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Removed
+
+- **Breaking:** `POST /api/v1/applications/:name/versions/:digest/activate` is gone. In 0.24.0 it
+  answered every call `410 deployment_required`; now it is no route, and answers 404. A
+  deployment puts a version in force, and in production a promotion's
+  ([D-154](docs/adr/0154-the-authority-in-force-in-an-environment-changes-only-with-a-deployment-and-nobody-puts-a-registered-version-in-force-by-hand.md),
+  [#1142](https://github.com/EmpoweredHouse/eh-os/issues/1142)).
+
 ## [0.24.0] - 2026-11-01
 
 ### Added
