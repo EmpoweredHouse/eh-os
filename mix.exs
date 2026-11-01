@@ -189,7 +189,7 @@ defmodule Ehos.MixProject do
       # aliases and tags that are refused, and whose detailed tree keeps duplicate keys.
       {:yamerl, "~> 0.10"},
       # D-51: `ehos.yaml`'s JSON Schema is draft 2020-12, which JSV implements in full.
-      {:jsv, "~> 0.25.0"}
+      {:jsv, "~> 0.26.2"}
     ]
   end
 
