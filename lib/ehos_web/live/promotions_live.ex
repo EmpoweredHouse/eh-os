@@ -43,7 +43,8 @@ defmodule EhosWeb.PromotionsLive do
   alias Ehos.Deployments
   alias Ehos.Promotions
 
-  @no_such "No such promotion of this application."
+  @no_such "EHOS cannot show this promotion. " <>
+             "It does not belong to this application, or you cannot read it."
 
   @impl true
   def render(assigns) do
@@ -52,10 +53,11 @@ defmodule EhosWeb.PromotionsLive do
       <.header>
         {if @live_action == :show,
           do: "A promotion of #{@application.name}",
-          else: "#{@application.name}'s promotions"}
+          else: "Promotions of #{@application.name}"}
         <:subtitle>
-          A version reaches production only by promotion: tried in an ephemeral environment, then
-          approved by the application's process owner.
+          A promotion moves a version of {@application.name} to production. People try the version
+          in an ephemeral environment first. A person with the process owner role or the
+          administrator role then approves or refuses the promotion.
           <.docs_link path="architecture/operation/promotion.md">Promotion to production</.docs_link>
           <.link
             :if={@live_action == :show}
@@ -63,7 +65,7 @@ defmodule EhosWeb.PromotionsLive do
             patch={~p"/applications/#{@application.name}/promotions"}
             class="underline"
           >
-            Back to {@application.name}'s promotions
+            Back to the promotions of {@application.name}
           </.link>
           <.link
             :if={@live_action == :index}
@@ -76,17 +78,18 @@ defmodule EhosWeb.PromotionsLive do
       </.header>
 
       <.notice :if={not @four_eyes} id="four-eyes-off">
-        Four eyes is off on this installation: whoever deployed a candidate or asked for its
-        promotion may approve it, and every such approval is recorded as a self-approval.
+        Four eyes is off on this installation. The person who deployed a candidate or asked for
+        its promotion can approve it. EHOS records each such approval as a self-approval.
       </.notice>
 
       <%!-- #764: the list only lists; a promotion is reviewed and decided on its own page. --%>
       <div :if={@live_action == :index} class="space-y-6">
         <%!-- #802: the way to production, and where the application is on it. --%>
-        <.section :if={@overview.production != []} id="way" title="The way to production">
+        <.section :if={@overview.production != []} id="way" title="How a version reaches production">
           <:description>
-            Each version of {@application.name} goes these five steps to a production environment.
-            The step marked is where its newest one is; those before it are done.
+            Each version of {@application.name} goes through these 5 steps to a production
+            environment. The marked step shows where the newest version is. The steps before it
+            are complete.
           </:description>
           <div
             :for={environment <- @overview.production}
@@ -122,26 +125,27 @@ defmodule EhosWeb.PromotionsLive do
               id={"way-#{environment.name}-unknown"}
               class="text-sm text-fg-tertiary"
             >
-              Whether {environment.name} runs a promoted version, and whether an approved one is
-              starting there, is shown to someone who may deploy, register or approve there.
+              EHOS shows the state of {environment.name} only to a person who can deploy, register or
+              approve there.
             </p>
             <p
               :if={@overview.way[environment.id].at == :none}
               id={"way-#{environment.name}-none"}
               class="text-sm text-fg-tertiary"
             >
-              No version of {@application.name} is on its way to {environment.name}.
+              No version of {@application.name} is in these steps for {environment.name}.
             </p>
           </div>
         </.section>
 
         <.section id="candidates" title="Candidates">
           <:description>
-            The deployments of {@application.name} active in its ephemeral environments, each a
-            version that may be promoted: tried at its address, then asked for in production.
+            A candidate is an active deployment of {@application.name} in one of its ephemeral
+            environments. Try a candidate at its address. Then ask for its promotion to production.
           </:description>
           <p :if={@overview.candidates == []} id="no-candidates" class="text-sm text-fg-tertiary">
-            No candidate: nothing of {@application.name}'s runs in an ephemeral environment.
+            No candidates. A candidate shows here when a deployment of {@application.name} is active
+            in an ephemeral environment.
           </p>
           <.table
             :if={@overview.candidates != []}
@@ -207,12 +211,12 @@ defmodule EhosWeb.PromotionsLive do
 
         <.section id="promotions" title="Promotions">
           <:description>
-            The latest {Promotions.history_limit()} promotions of {@application.name} to production
-            asked for, newest first: who asked, who decided and how. Each one's review shows what
-            approving it puts in force.
+            This list shows the latest {Promotions.history_limit()} promotions of {@application.name} to production, newest first. Each row shows who asked for the promotion and who decided
+            it. The review of a promotion shows what an approval puts in force.
           </:description>
           <p :if={@overview.promotions == []} id="no-promotions" class="text-sm text-fg-tertiary">
-            None asked for yet.
+            No promotions. A promotion shows here when a person asks to move a candidate to
+            production.
           </p>
           <.table
             :if={@overview.promotions != []}
@@ -291,8 +295,8 @@ defmodule EhosWeb.PromotionsLive do
   defp replace_notice(assigns) do
     ~H"""
     <.notice id="replace-request">
-      A promotion to {@replacing.environment} that someone else asked for waits for its approval.
-      Asking for this one withdraws theirs.
+      Another person asked for a promotion to {@replacing.environment}. Their request waits for
+      approval. If you replace it, EHOS withdraws their request and records yours.
       <span class="mt-2 flex flex-wrap items-center gap-2">
         <.link
           :if={@replacing.waiting != @current}
@@ -310,7 +314,7 @@ defmodule EhosWeb.PromotionsLive do
           phx-value-replace={@replacing.waiting}
           phx-value-break={@replacing[:break]}
         >
-          Withdraw it and ask for this one
+          Replace their request
         </.button>
       </span>
     </.notice>
@@ -324,7 +328,7 @@ defmodule EhosWeb.PromotionsLive do
   defp break_notice(assigns) do
     ~H"""
     <.notice id="break-readers">
-      A promotion to {@breaking.environment} would break what other applications there read:
+      This promotion to {@breaking.environment} breaks what other applications read there:
       <span :for={refusal <- @breaking.refusals} class="block">{refusal}</span>
       <.form
         for={@breaking.form}
@@ -337,14 +341,17 @@ defmodule EhosWeb.PromotionsLive do
         <.input
           field={@breaking.form[:break]}
           type="textarea"
-          label="Why break them on purpose"
+          label="Reason to break them"
           maxlength="1024"
           required
         />
         <p class="text-sm text-fg-muted">
-          It then waits for someone who may approve the promotions of every application it breaks.
+          The promotion then waits for a person who can approve promotions of each application that
+          it breaks.
         </p>
-        <.button id="break-request" class="btn btn-secondary">Ask to promote, breaking them</.button>
+        <.button id="break-request" class="btn btn-secondary">
+          Ask for the promotion and break them
+        </.button>
       </.form>
     </.notice>
     """
@@ -364,32 +371,34 @@ defmodule EhosWeb.PromotionsLive do
       </h2>
 
       <.notice :if={@review.promotion.state == :requested} id="not-verified">
-        What was tried is not verified: the candidate ran in {@review.promotion.candidate.environment.name}, and EHOS has not checked that its image
-        serves the specifications its manifest names (D-105). Approving says it does what was agreed.
-        What other applications there read of it is checked by the names and versions they
-        subscribe to, not by the fields they use (D-132).
+        The candidate ran in {@review.promotion.candidate.environment.name}. EHOS did not check
+        that its image serves the specifications that its manifest names. If you approve, you
+        confirm that the candidate does what it must do. EHOS checks what other applications read
+        from it by the names and versions that they subscribe to. EHOS does not check the fields
+        that they use.
       </.notice>
 
       <.notice :if={@review.breaks != []} id="breaks-readers">
-        Asked for as a break on purpose: {@review.promotion.break_reason}
+        The requester asked to break other applications on purpose. Reason: {@review.promotion.break_reason}
         <span :for={broken <- @review.breaks} class="block">{broken}</span>
         <span :if={not @review.breaks_held} class="block">
-          Only someone who may approve the promotions of every application it breaks can approve it.
+          Only a person who can approve promotions of each application that it breaks can approve
+          this promotion.
         </span>
       </.notice>
 
       <.notice :if={@review.readers_said != []} id="readers-said">
-        What the check of the applications reading it there could not settle:
+        EHOS could not check these points about the applications that read from it:
         <span :for={said <- @review.readers_said} class="block">{said}</span>
       </.notice>
 
       <.notice :if={@review.changed} id="in-force-changed">
-        The version in force in {@review.promotion.environment.name} changed since this was asked
-        for, so it cannot be approved. Ask for the promotion again.
+        The version in force in {@review.promotion.environment.name} changed after the request.
+        Nobody can approve this promotion now. Ask for the promotion again.
       </.notice>
 
       <.notice :if={@review.refusals != []} id="production-refusals">
-        {@review.promotion.environment.name} would refuse it today:
+        {@review.promotion.environment.name} does not accept this candidate now, for these reasons:
         <span :for={refusal <- @review.refusals} class="block">{refusal}</span>
       </.notice>
 
@@ -397,31 +406,32 @@ defmodule EhosWeb.PromotionsLive do
         :if={@review.promotion.state == :requested and not @review.candidate_active}
         id="candidate-gone"
       >
-        The candidate no longer runs, so the promotion is withdrawn when it is next approved.
+        The candidate is no longer active. If a person tries to approve the promotion, EHOS
+        withdraws it.
       </.notice>
 
       <.notice
         :if={@review.promotion.state == :requested and @review.requester_can_deploy == false}
         id="requester-cannot-deploy"
       >
-        Whoever asked for it no longer may deploy in {@review.promotion.environment.name}, and the
-        deployment would be theirs. Ask for the promotion again.
+        The person who asked for this promotion can no longer deploy in {@review.promotion.environment.name}. EHOS records the deployment as theirs, so nobody can
+        approve it. Ask for the promotion again.
       </.notice>
 
       <.notice
         :if={@review.promotion.state == :requested and @review.self and @review.four_eyes}
         id="self-approval"
       >
-        You deployed this candidate or asked for its promotion, so with four eyes someone else
-        approves it.
+        You deployed this candidate or asked for its promotion. Four eyes is on, so another person
+        must approve it.
       </.notice>
 
       <.notice
         :if={@review.promotion.state == :approved and @review.promotion.self_approved}
         id="self-approved"
       >
-        Approved by whoever deployed the candidate or asked for its promotion, without a second
-        person: four eyes was off on this installation (D-128).
+        The person who deployed the candidate or asked for its promotion approved it. No second
+        person approved it, because four eyes was off on this installation.
       </.notice>
 
       <.notice
@@ -430,7 +440,8 @@ defmodule EhosWeb.PromotionsLive do
         data-state="requested"
       >
         <span data-tense="present">
-          It grants what the version in force grants, so approving it changes no one's authority in {@review.promotion.environment.name}.
+          The candidate grants the same authority as the version in force. An approval changes no
+          one's authority in {@review.promotion.environment.name}.
         </span>
       </.notice>
 
@@ -440,8 +451,8 @@ defmodule EhosWeb.PromotionsLive do
         data-state="approved"
       >
         <span data-tense="past">
-          It granted what the version in force when it was asked for granted, so it changed no one's
-          authority in {@review.promotion.environment.name}.
+          The candidate granted the same authority as the version in force at the time of the
+          request. The approval changed no one's authority in {@review.promotion.environment.name}.
         </span>
       </.notice>
 
@@ -451,16 +462,17 @@ defmodule EhosWeb.PromotionsLive do
         id="not-applied"
         data-state={@review.promotion.state}
       >
-        It was {@review.promotion.state}, so nothing changed in {@review.promotion.environment.name}:
-        what follows is what approving it would have changed.
+        This promotion was {@review.promotion.state}, so nothing changed in {@review.promotion.environment.name}. The lists below show what an approval would have
+        changed.
       </.notice>
 
       <.notice
         :if={@review.register.needed and not @review.register.held}
         id="register-needed"
       >
-        It puts another authority in force, so approving it also needs ehos.application.register
-        in {@review.promotion.environment.name}, which the role ehos.registrar holds.
+        This promotion changes the authority of the application. To approve it, you also need the
+        right to register the application in {@review.promotion.environment.name}. Ask for the
+        role ehos.registrar there.
       </.notice>
 
       <%!-- #689: told of a promotion that waits or put its version in force, not of one that did not. --%>
@@ -473,11 +485,8 @@ defmodule EhosWeb.PromotionsLive do
         data-state={@review.promotion.state}
       >
         <span data-tense={tense(@review.promotion.state)}>
-          These capabilities {changes(@review.promotion.state, :plural)} kind or who may use them, so
-          what everyone bound to a role that holds them in {@review.promotion.environment.name} may do {changes(
-            @review.promotion.state,
-            :singular
-          )}:
+          These capabilities {changes(@review.promotion.state, :plural)} their kind or who can use
+          them. This {changes(@review.promotion.state, :singular)} what people can do in {@review.promotion.environment.name} through a role that holds them:
         </span>
         <.redescribed changes={@review.described.grants_changed} />
       </.notice>
@@ -502,8 +511,8 @@ defmodule EhosWeb.PromotionsLive do
           :if={@review.promotion.reason}
           title={
             if(@review.promotion.state == :withdrawn,
-              do: "Why it was withdrawn",
-              else: "Why it was refused"
+              do: "Reason for the withdrawal",
+              else: "Reason for the refusal"
             )
           }
         >
@@ -529,19 +538,19 @@ defmodule EhosWeb.PromotionsLive do
         the image and manifest above. --%>
         <:item
           :if={origin?(@review.promotion.candidate)}
-          title="Came from"
+          title="Source"
         >
           <.origin id="review-source" deployment={@review.promotion.candidate} />
         </:item>
       </.list>
 
       <.list :if={@review.there?}>
-        <:item title="In force now">
+        <:item title="Version in force now">
           <span id="review-in-force" class={@review.in_force && "font-mono text-xs break-all"}>
             {@review.in_force || "none"}
           </span>
         </:item>
-        <:item :if={@review.promotion.state != :requested} title="In force when it was asked for">
+        <:item :if={@review.promotion.state != :requested} title="Version in force at the request">
           <span
             id="review-in-force-asked"
             class={@review.promotion.in_force_digest && "font-mono text-xs break-all"}
@@ -551,7 +560,7 @@ defmodule EhosWeb.PromotionsLive do
         </:item>
         <%!-- D-146: what the candidate changes in production's code, on GitHub, from the commits
         GitHub's token named for each; otherwise what is missing to compare them. --%>
-        <:item :if={@review.compare} title="What it changes">
+        <:item :if={@review.compare} title="Code changes">
           <a
             :if={@review.compare.url}
             id="review-compare"
@@ -574,7 +583,7 @@ defmodule EhosWeb.PromotionsLive do
           comparison above is what a reader checks them against. --%>
           <%!-- GitHub's token named both commits: the same one is no run's word. --%>
           <p :if={@review.changes == []} id="review-changes-none" class="mt-2 text-xs">
-            The candidate runs the commit production runs.
+            The candidate runs the same commit as production.
           </p>
           <div
             :if={@review.changes not in [nil, []]}
@@ -582,7 +591,7 @@ defmodule EhosWeb.PromotionsLive do
             class="mt-2 text-xs text-fg-secondary"
           >
             <span class="font-mono uppercase tracking-[0.07em] text-[10px] text-fg-tertiary">
-              Stated by the run
+              Commits stated by the pipeline
             </span>
             <ol class="space-y-0.5">
               <li :for={change <- @review.changes} id={"review-change-#{change.commit}"}>
@@ -612,14 +621,14 @@ defmodule EhosWeb.PromotionsLive do
             do: "none",
             else: Enum.join(@review.diff.roles_removed, ", ")}
         </:item>
-        <:item title="Roles that grow">
+        <:item title="Roles that gain capabilities">
           <.role_changes
             changes={@review.diff.roles_grown}
             verb="gains"
             capabilities={@review.described.capabilities}
           />
         </:item>
-        <:item title="Roles that shrink">
+        <:item title="Roles that lose capabilities">
           <.role_changes
             changes={@review.diff.roles_shrunk}
             verb="loses"
@@ -631,7 +640,7 @@ defmodule EhosWeb.PromotionsLive do
             <.grant_changes changes={@review.diff.grants_widened} verb="may grant" />
           </span>
         </:item>
-        <:item title="Roles others may grant that give more">
+        <:item title="Roles that others can grant, which give more">
           <span id="promotion-grantable-grown">
             <.grantable_changes changes={@review.described.grantable_grown} />
           </span>
@@ -652,16 +661,21 @@ defmodule EhosWeb.PromotionsLive do
 
       <%!-- D-141: a host it adds that is the installation's mail relay, which the approver should know. --%>
       <.notice :if={@review.mail_relay != []} id="promotion-mail-relay">
-        {relay_said(@review.mail_relay)} this installation's mail server. Where it admits the server by its address, {@review.promotion.application.name} can send through it as anyone in the company's domain, around its mail agreement and the audit record. Approve it only if that is meant; only a relay that requires a user, and no longer admits the server by its address, closes it.
+        {relay_said(@review.mail_relay)} the mail server of this installation. If the mail server
+        accepts the server of the installation by its address, {@review.promotion.application.name} can send mail as any address in the company domain. This mail does not go through the mail
+        agreement of {@review.promotion.application.name} or the audit record. Approve the promotion
+        only if {@review.promotion.application.name} must do this. To close this path, make the mail
+        relay require a user and refuse the server by its address.
       </.notice>
 
       <%!-- D-143: what its containers ask for; whether production has room is among its refusals. --%>
       <.notice :if={@review.compute} id="promotion-compute">
-        Its containers {Compute.asked(@review.compute)}.
+        The containers of the candidate {Compute.asked(@review.compute)}.
       </.notice>
 
       <p :if={not @review.there?} id="production-unseen" class="text-sm text-fg-tertiary">
-        What it changes in {@review.promotion.environment.name} is shown to those who act there.
+        EHOS shows what the promotion changes in {@review.promotion.environment.name} only to a
+        person who can deploy, register or approve there.
       </p>
 
       <%!-- #710: the decisions in a row; refusing opens its reason's form in their place. --%>
@@ -677,10 +691,10 @@ defmodule EhosWeb.PromotionsLive do
           phx-click="approve"
           phx-value-id={@review.promotion.id}
         >
-          Approve
+          Approve promotion
         </.button>
         <.button :if={@review.approve?} id="refuse-promotion" patch={@refuse_path}>
-          Refuse…
+          Refuse promotion…
         </.button>
         <.button
           :if={@review.withdraw?}
@@ -688,7 +702,7 @@ defmodule EhosWeb.PromotionsLive do
           phx-click="withdraw"
           phx-value-id={@review.promotion.id}
         >
-          Withdraw
+          Withdraw request
         </.button>
       </div>
 
@@ -698,19 +712,19 @@ defmodule EhosWeb.PromotionsLive do
         class="list-disc space-y-1 pl-5 text-sm"
       >
         <li :if={@review.approvable?} id="approve-explained">
-          Approving starts deploying this image to {@review.promotion.environment.name}; it
-          replaces what runs there once it is up, as the deployment's state says.
+          If you approve, EHOS deploys this image to {@review.promotion.environment.name}. When the
+          new deployment is active, it replaces the deployment that runs there now.
         </li>
         <li :if={@review.approve?} id="refuse-explained">
-          Refusing is an approver's decision, the process owner's or an administrator's, that this version does not go to {@review.promotion.environment.name}, with a reason everyone who reads the promotion sees. {if @review.candidate_active,
-            do: "The candidate keeps running where it is.",
-            else: "The candidate no longer runs."}
+          If you refuse, this version does not go to {@review.promotion.environment.name}. Each
+          person who can read the promotion sees your reason. You cannot undo a refusal. {if @review.candidate_active,
+            do: "The candidate stays active.",
+            else: "The candidate is no longer active."}
         </li>
         <li :if={@review.withdraw?} id="withdraw-explained">
-          Withdrawing takes the request back without a decision on it, as its requester or a
-          deployer may. {if @review.candidate_active,
-            do: "It can be asked for again.",
-            else: "The candidate no longer runs, so it cannot be asked for again."}
+          If you withdraw the request, nobody decides on it. {if @review.candidate_active,
+            do: "You can ask for the promotion again.",
+            else: "The candidate is no longer active, so nobody can ask for its promotion again."}
         </li>
       </ul>
 
@@ -725,11 +739,11 @@ defmodule EhosWeb.PromotionsLive do
         <.input
           field={@reason_form[:reason]}
           type="textarea"
-          label="Why it is refused"
+          label="Reason for the refusal"
           rows="3"
         />
         <div class="flex flex-wrap items-center gap-2">
-          <.button id="refuse" type="submit">Refuse</.button>
+          <.button id="refuse" type="submit">Refuse promotion</.button>
           <.button id="refuse-cancel" patch={@path}>Cancel</.button>
         </div>
       </.form>
@@ -793,7 +807,7 @@ defmodule EhosWeb.PromotionsLive do
 
       {:error, _reason} ->
         socket
-        |> put_flash(:error, "You may no longer read its promotions.")
+        |> put_flash(:error, "You can no longer read the promotions of #{application.name}.")
         |> push_navigate(to: ~p"/")
     end
   end
@@ -927,7 +941,8 @@ defmodule EhosWeb.PromotionsLive do
          |> assign(:breaking, nil)
          |> put_flash(
            :info,
-           "Promotion to #{environment} asked for; its process owner approves it."
+           "You asked for a promotion of #{application.name} to #{environment}. " <>
+             "It waits for approval."
          )
          |> push_patch(to: review_path(application, promotion.id))}
 
@@ -977,7 +992,9 @@ defmodule EhosWeb.PromotionsLive do
          reviewed(
            socket,
            id,
-           {:info, "Approved: the production deployment is #{promotion.deployment.state}."}
+           {:info,
+            "You approved the promotion of #{socket.assigns.application.name}. " <>
+              "The deployment in production is #{promotion.deployment.state}."}
          )}
 
       {:error, reason} ->
@@ -1001,7 +1018,10 @@ defmodule EhosWeb.PromotionsLive do
          |> assign(:reason_form, to_form(%{"reason" => written(reason)}, as: :refusal))}
 
       {:ok, _refused} ->
-        {:noreply, socket |> put_flash(:info, "Refused.") |> back_to_review(id)}
+        {:noreply,
+         socket
+         |> put_flash(:info, "You refused the promotion of #{socket.assigns.application.name}.")
+         |> back_to_review(id)}
 
       {:error, reason} ->
         {:noreply, socket |> put_flash(:error, said(reason)) |> back_to_review(id)}
@@ -1010,8 +1030,16 @@ defmodule EhosWeb.PromotionsLive do
 
   def handle_event("withdraw", %{"id" => id}, socket) when is_binary(id) do
     case Promotions.withdraw(socket.assigns.current_scope, id) do
-      {:ok, _withdrawn} -> {:noreply, reviewed(socket, id, {:info, "Withdrawn."})}
-      {:error, reason} -> {:noreply, reviewed(socket, id, {:error, reason})}
+      {:ok, _withdrawn} ->
+        {:noreply,
+         reviewed(
+           socket,
+           id,
+           {:info, "You withdrew the request to promote #{socket.assigns.application.name}."}
+         )}
+
+      {:error, reason} ->
+        {:noreply, reviewed(socket, id, {:error, reason})}
     end
   end
 
@@ -1045,7 +1073,7 @@ defmodule EhosWeb.PromotionsLive do
       {:error, :forbidden} ->
         {:noreply,
          socket
-         |> put_flash(:error, "You may no longer read its promotions.")
+         |> put_flash(:error, "You can no longer read the promotions of #{application.name}.")
          |> push_navigate(to: ~p"/")}
 
       # A promotion gone says so on the next decision, or reading of its address.
@@ -1128,7 +1156,13 @@ defmodule EhosWeb.PromotionsLive do
   # A request just refused as already asked, whose waiting request was decided before the list was
   # read, says so rather than nothing; one shown before and decided since goes quietly.
   defp dropped(socket, %{requested_by: nil}),
-    do: put_flash(socket, :info, "The request waiting there was decided meanwhile; ask again.")
+    do:
+      put_flash(
+        socket,
+        :info,
+        "Another person decided the waiting request before you replaced it. " <>
+          "Ask for the promotion again."
+      )
 
   defp dropped(socket, _shown), do: socket
 
@@ -1146,34 +1180,35 @@ defmodule EhosWeb.PromotionsLive do
     do: Enum.find_index(@steps, &(&1 == step)) <= Enum.find_index(@steps, &(&1 == at))
 
   defp step_name(:deployed), do: "Deployed to an ephemeral environment"
-  defp step_name(:candidate), do: "A candidate"
-  defp step_name(:requested), do: "Asked for"
+  defp step_name(:candidate), do: "Candidate"
+  defp step_name(:requested), do: "Promotion asked for"
   defp step_name(:approved), do: "Approved"
   defp step_name(:in_production), do: "In production"
 
   # What moves a version to the step, and who may.
   defp step_move(:deployed, _environment, _four_eyes?),
     do:
-      "Someone who may deploy the application, or its CI, deploys an image to one of its " <>
-        "ephemeral environments."
+      "A person who can deploy the application, or its pipeline, deploys an image to an " <>
+        "ephemeral environment of the application."
 
   defp step_move(:candidate, _environment, _four_eyes?),
-    do: "Once that deployment is active it is a candidate, to try at its address below."
+    do: "When the deployment is active, it is a candidate. Try it at its address below."
 
   defp step_move(:requested, environment, _four_eyes?),
-    do: "Someone who may deploy to #{environment.name} asks to promote a candidate there."
+    do: "A person who can deploy to #{environment.name} asks for a promotion of a candidate."
 
   defp step_move(:approved, _environment, true),
     do:
-      "The application's process owner approves it, someone other than who asked or deployed it."
+      "A person with the process owner role or the administrator role approves the promotion. " <>
+        "This person did not deploy the candidate or ask for the promotion."
 
   defp step_move(:approved, _environment, false),
-    do: "The application's process owner approves it."
+    do: "A person with the process owner role or the administrator role approves the promotion."
 
   defp step_move(:in_production, environment, _four_eyes?),
     do:
-      "#{environment.name} runs the candidate's own image and manifest once its deployment " <>
-        "there is active."
+      "When the deployment in #{environment.name} is active, #{environment.name} runs the " <>
+        "image and the manifest of the candidate."
 
   # The promotion of the candidate waiting there, which its row links instead of a new request.
   defp waiting_for(overview, candidate_id, environment_id) do
@@ -1204,10 +1239,11 @@ defmodule EhosWeb.PromotionsLive do
     do: ~p"/applications/#{application.name}/promotions/#{id}?#{[refuse: true]}"
 
   defp said(:would_be_refused),
-    do: "Production's deployment would be refused; ask again to see why."
+    do: "Production does not accept this candidate. Ask again to see the reasons."
 
   defp said({:would_be_refused, refusals}),
-    do: "Production's deployment would be refused: #{Enum.join(refusals, "; ")}."
+    do:
+      "Production does not accept this candidate, for these reasons: #{Enum.join(refusals, "; ")}."
 
   defp said(reason) do
     sentence = Promotions.summary(reason)
@@ -1219,21 +1255,24 @@ defmodule EhosWeb.PromotionsLive do
 
   # D-146: why the review gives no comparison, as `Ehos.Promotions.review/3` names it.
   defp compare_missing(["same_repository"]),
-    do: "Not compared: production and the candidate come from different repositories."
+    do:
+      "EHOS cannot compare the code. Production and the candidate come from different " <>
+        "repositories."
 
   defp compare_missing(["in_force_unknown" | candidate]) do
-    "Not compared: EHOS does not know which deployment production ran when it was asked for." <>
-      if(candidate == [], do: "", else: " The candidate names no commit GitHub's token gave.")
+    "EHOS cannot compare the code. EHOS does not know which deployment production ran at the " <>
+      "time of the request." <>
+      if(candidate == [], do: "", else: " The candidate names no commit from the GitHub token.")
   end
 
   defp compare_missing(missing) do
     parts =
       Enum.map(missing, fn
-        "in_force" -> "production's deployment"
+        "in_force" -> "the deployment in production"
         "candidate" -> "the candidate"
       end)
 
-    "Not compared: #{Enum.join(parts, " and ")} #{if length(parts) > 1, do: "name", else: "names"} " <>
-      "no commit GitHub's token gave."
+    "EHOS cannot compare the code. #{String.capitalize(Enum.join(parts, " and "))} " <>
+      "#{if length(parts) > 1, do: "name", else: "names"} no commit from the GitHub token."
   end
 end
