@@ -47,13 +47,15 @@ curl --fail-with-body -H "Authorization: Bearer $EHOS_CREDENTIAL" \
 
 Every submission that reaches a decision is in the audit record, refused or not.
 
-A version is kept forever, and is in force in no environment until someone with
-`ehos.application.register` in that environment activates it. The console shows first what the
-activation changes: capabilities and roles added and removed, and roles whose capabilities grew.
-A role that grew gives everyone bound to it more than they had. A version whose authority digest,
-below, is the one in force changes no one's authority, such as one that changes only a port or a
-health path, and the console says so instead. The API lists, reviews and activates versions as the
-console does ([versions-api.md](versions-api.md)).
+A version is kept forever, and is in force in no environment until a deployment of it puts it in
+force there, in production a promotion's. Nobody puts a version in force by hand. A version that a
+person put in force by hand before an upgrade stays in force until the next deployment there, and
+the application page's Roles tab marks it. A review shows
+what a version changes against the version in force: capabilities and roles added and removed,
+and roles whose capabilities grew. A role that grew gives everyone bound to it more than they had.
+A version whose authority digest, below, is the one in force changes no one's authority, such as
+one that changes only a port or a health path. The API lists and reviews versions
+([versions-api.md](versions-api.md)).
 
 ## Deploying with one
 
@@ -162,7 +164,7 @@ the deploy page does. A name no environment has is 404 `not_found`, and a manife
 The decision is recorded, allowed or refused, but for a body too large, a missing parameter or a
 name no environment has. A deployment is `pending` once decided, and `activating` once the
 cluster has its objects; the decision holds no lock while the cluster is asked. The version stays
-in force when the cluster does not take them, as an activation's does. Whether it became `active`,
+in force when the cluster does not take them. Whether it became `active`,
 or `failed` and why, the API reads as the application's page shows it
 ([deployments-api.md](deployments-api.md)).
 
@@ -387,7 +389,7 @@ out. `schema`, `engine` and `contracts` are not in it (D-76). It is built the sa
 v2, so a v1 and a v2 that offer the same have the same authority digest, and a v2 that changes only
 `serves`, `health`, `needs.database`, `contracts` or a capability's `process` keeps it.
 
-Each version stores both. Its manifest digest is its identity, cited by activations and the audit
+Each version stores both. Its manifest digest is its identity, cited by deployments and the audit
 record, and is never recomputed. Versions stored before v2 were given their authority digest by a
 migration that changed no manifest digest, and every stored version was given it again under D-76's
 form by another; a deployment keeps the authority digest it recorded.

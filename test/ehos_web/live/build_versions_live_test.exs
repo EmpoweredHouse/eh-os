@@ -45,7 +45,7 @@ defmodule EhosWeb.BuildVersionsLiveTest do
     production = environment_fixture(%{type: "production"})
     default_binding_fixture(production, resource_fixture(serves: :production))
     {:ok, version, :created} = Applications.submit_manifest(admin, File.read!(@v2))
-    {:ok, _} = Applications.activate(admin, version, production)
+    {:ok, _} = put_in_force(admin, version, production)
     application = Repo.get!(Ehos.Applications.Application, version.application_id)
 
     developer = person_fixture()

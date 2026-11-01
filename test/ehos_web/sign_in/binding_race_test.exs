@@ -25,7 +25,6 @@ defmodule EhosWeb.SignIn.BindingRaceTest do
   import Mox
 
   alias Ehos.Accounts.Scope
-  alias Ehos.Applications
   alias Ehos.Audit.Event
   alias Ehos.Repo
   alias Ehos.RoleBindings
@@ -63,7 +62,7 @@ defmodule EhosWeb.SignIn.BindingRaceTest do
 
         version = submit_manifest!(administrator, rename_manifest(manifest_fixture(), name))
 
-        {:ok, _} = Applications.activate(admin, version, environment)
+        {:ok, _} = put_in_force(admin, version, environment)
 
         grace = committed_person(people, person_fixture())
 

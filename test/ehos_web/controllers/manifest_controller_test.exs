@@ -180,7 +180,7 @@ defmodule EhosWeb.ManifestControllerTest do
       administrator = registrar()
       version = submit_manifest!(administrator)
       staging = environment_fixture()
-      {:ok, _} = Ehos.Applications.activate(Scope.for_person(administrator), version, staging)
+      {:ok, _} = put_in_force(Scope.for_person(administrator), version, staging)
       grace = person_fixture()
       bind_role(grace, "office.accountant", {:application, version.application_id, staging.id})
 

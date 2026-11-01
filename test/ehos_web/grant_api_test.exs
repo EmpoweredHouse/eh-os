@@ -13,7 +13,6 @@ defmodule EhosWeb.GrantAPITest do
 
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, Scope}
-  alias Ehos.Applications
   alias Ehos.Applications.Application
   alias Ehos.Audit.Event
   alias Ehos.Authority.RoleBinding
@@ -53,7 +52,7 @@ defmodule EhosWeb.GrantAPITest do
       |> as_v5()
 
     version = submit_manifest!(administrator, ruled)
-    {:ok, _} = Applications.activate(admin, version, production)
+    {:ok, _} = put_in_force(admin, version, production)
     application = Repo.get!(Application, version.application_id)
 
     own = "#{application.name}/#{production.name}"

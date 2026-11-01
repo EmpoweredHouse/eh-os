@@ -17,9 +17,8 @@ through a proxy of its own that admits the names it named and no other
 - **Named, as authority.** `ehos.yaml` names each host and its port. The hosts are part of what the
   application may do, so a deployment or a promotion that adds, removes or changes one needs the
   right to change that, and its review names the hosts added and removed
-  ([what a workload asks for](ehos-yaml.md)). Only a deployment changes the hosts in force: an
-  activation of a version that names others is refused, and a secret's rotation keeps those of the
-  deployment it replaces.
+  ([what a workload asks for](ehos-yaml.md)). Only a deployment changes the hosts in force, as it
+  alone puts a version in force, and a secret's rotation keeps those of the deployment it replaces.
 - **A proxy of its own.** Each application and environment that names a host gets a proxy in a
   namespace the chart makes for proxies alone. It admits only that application's pods, and only the
   names its deployment carries, checking each in the TLS handshake as well as in the `CONNECT`
@@ -39,8 +38,7 @@ the operator gives each application and environment that names one its proxy in 
 workload the proxy's address and a rule to it alone
 ([`EgressProxy`](../../../lib/ehos/operator/egress_proxy.ex),
 `test/cluster/application_egress_test.exs`). While a stalled rollout's last spec is put back, the
-proxy admits only the hosts both specs name, and an activation that would change the hosts is
-refused ([#902](https://github.com/EmpoweredHouse/eh-os/issues/902)). An application made
+proxy admits only the hosts both specs name. An application made
 from the template since `ehos_app` 0.20.0 has `EhOsContract.Auth.Egress`, which a Req client
 attaches to use the proxy. On a server of one node on Oracle Cloud, a production workload reached
 its host through its proxy, and the proxy refused two other hosts. A request from the proxy's pod

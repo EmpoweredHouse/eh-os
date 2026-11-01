@@ -10,7 +10,6 @@ defmodule EhosWeb.SignIn.EndSessionTest do
 
   alias Attesto.Secret
   alias Ehos.Accounts.Scope
-  alias Ehos.Applications
   alias Ehos.Applications.Application
   alias Ehos.Credentials
   alias Ehos.Repo
@@ -26,7 +25,7 @@ defmodule EhosWeb.SignIn.EndSessionTest do
     bind_role(administrator, "ehos.administrator")
     production = environment_fixture(%{name: "production-#{System.unique_integer([:positive])}"})
     version = submit_manifest!(administrator)
-    {:ok, _} = Applications.activate(Scope.for_person(administrator), version, production)
+    {:ok, _} = put_in_force(Scope.for_person(administrator), version, production)
     name = Repo.get!(Application, version.application_id).name
 
     own = "#{name}/#{production.name}"

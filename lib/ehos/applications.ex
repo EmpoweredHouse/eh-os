@@ -5,9 +5,9 @@ defmodule Ehos.Applications do
 
   A manifest is submitted by someone who holds `ehos.application.register`: at the whole platform
   for an application that does not exist yet, which the first submission creates, and for the
-  application for a later one. A version is activated in an environment by someone who holds it
-  there. The console shows the difference from the version in force before it activates
-  (`diff/2`); recording it, and gating a growth on approval, come later (step 5, D-10).
+  application for a later one. Only a deployment puts a version in force in an environment, in
+  production a promotion's (D-52, D-105, D-154); nobody puts one in force by hand. A version can be
+  compared with the one in force (`review/4`), which changes nothing.
   """
 
   import Ecto.Query, warn: false
@@ -217,103 +217,9 @@ defmodule Ehos.Applications do
     Repo.get_by!(Application, name: name)
   end
 
-  @doc """
-  Makes `version` the one in force in `environment`, for someone who holds
-  `ehos.application.register` for its application in that environment.
-
-  With `replacing:` it activates only if the version in force there is still that one (its id, or
-  nil for none), so a person who reviewed a difference activates exactly what they were shown;
-  otherwise it returns `{:error, :changed}`. Without it, whatever is in force is replaced.
-
-  A version whose authority digest is the one in force changes no one's authority (D-52), such as
-  one that changes only a port or a health path: its difference is empty, and the record says the
-  authority is unchanged.
-
-  A version that names other hosts outside the installation than the deployment in force there is
-  refused, `{:error, :hosts_not_deployed}`: only a deployment changes them (D-135, #902).
-  """
-  @spec activate(Scope.t() | nil, ManifestVersion.t(), Environment.t(), keyword()) ::
-          {:ok, VersionInForce.t()}
-          | {:error,
-             :forbidden | :changed | :not_found | :not_its_environment | :hosts_not_deployed}
-  def activate(scope, %ManifestVersion{} = version, %Environment{} = environment, opts \\ []) do
-    entry = [
-      capability: @register,
-      scope: {:application, version.application_id, environment.id},
-      details: %{"digest" => version.digest}
-    ]
-
-    Audit.decide(scope, "manifest.activate", entry, fn ->
-      with :ok <- authorize(scope, {:application, version.application_id, environment.id}) do
-        activate_locked(scope.person, version, environment, opts)
-      end
-    end)
-  end
-
-  defp activate_locked(person, version, environment, opts) do
-    # Activations of one application are serialised, so what is in force cannot change between
-    # the check below and the write.
-    %Application{} = lock_application(version.application_id)
-
-    # D-58: and none passes a removal of the environment, which it would come to be named by.
-    case Ehos.Environments.lock_current(environment.id) do
-      %Environment{} = current ->
-        # D-98: only an ephemeral environment's own application is put in force there.
-        if Ehos.Environments.of_application?(current, version.application_id),
-          do: activate_in(person, version, environment, opts),
-          else: {:error, :not_its_environment}
-
-      nil ->
-        {:error, :not_found}
-    end
-  end
-
-  defp activate_in(person, version, environment, opts) do
-    current = in_force(version.application_id, environment.id)
-    current_id = current && current.id
-
-    cond do
-      Keyword.has_key?(opts, :replacing) and opts[:replacing] != current_id ->
-        {:error, :changed}
-
-      changed = hosts_changed(version, environment) ->
-        {:error, :hosts_not_deployed, details: changed}
-
-      true ->
-        {:ok, put_in_force(person, version, environment),
-         details: activation_details(current, version)}
-    end
-  end
-
-  # D-135 (#902): only a deployment changes the hosts an application reaches in an environment. A
-  # version that names other hosts than the deployment in force there would leave its workload
-  # reaching what the version in force no longer names, and a secret rotation, decided from that
-  # deployment's spec, would keep them: it is deployed instead. With nothing deployed there,
-  # nothing reaches a host. Nil when it keeps them; otherwise the hosts on each side, for the
-  # refusal's record, in the order the deployment's are given: by host, then by port.
-  defp hosts_changed(version, environment) do
-    case Ehos.Deployments.hosts_in_force(version.application_id, environment.id) do
-      nil ->
-        nil
-
-      deployed ->
-        named =
-          version |> ManifestVersion.authority() |> egress_of() |> Enum.sort_by(&host_order/1)
-
-        if MapSet.new(named) == MapSet.new(deployed),
-          do: nil,
-          else: %{"egress" => named, "deployed" => deployed}
-    end
-  end
-
-  defp host_order(host_port) do
-    [host, port] = String.split(host_port, ":", parts: 2)
-    {host, String.to_integer(port)}
-  end
-
-  # D-32: what an activation changes is recorded with it, a role's growth included, and what a
-  # diff of names cannot see: a capability's label, kind or principals, or a role's label, changed
-  # under the same name (#185).
+  # D-32: what putting a version in force changes is recorded with it, a role's growth included, and
+  # what a diff of names cannot see: a capability's label, kind or principals, or a role's label,
+  # changed under the same name (#185).
   defp activation_details(current, version) do
     from = current && ManifestVersion.authority(current)
     to = ManifestVersion.authority(version)
@@ -366,8 +272,8 @@ defmodule Ehos.Applications do
   end
 
   @doc """
-  Puts `version` in force in `environment`, as an activation does, and returns what an activation
-  would record of it: the version it replaced, whether the authority changed, and the difference.
+  Puts `version` in force in `environment`, and returns what the decision records of it, under
+  the key `activation`: the version it replaced, whether the authority changed, and the difference.
   `{:error, :not_found}` when the environment is removed.
 
   For a decision that has authorized it, inside that decision's transaction: a deployment whose
@@ -379,7 +285,7 @@ defmodule Ehos.Applications do
           {:ok, map()} | {:error, :not_found}
   def put_version_in_force(%Scope{} = scope, %ManifestVersion{} = version, %Environment{} = env) do
     %Person{} = person = Scope.acting_person(scope)
-    # As an activation is: serialised per application, and never past a removal (D-58).
+    # Serialised per application, and never past a removal (D-58).
     %Application{} = lock_application(version.application_id)
 
     case Ehos.Environments.lock_current(env.id) do
@@ -447,8 +353,9 @@ defmodule Ehos.Applications do
 
   Each environment has the version in force there, or nil; how it came to be in force
   (`t:put_in_force/0`), or nil; and the deployment in force there, with the version it carries,
-  or nil. The two versions differ after an activation by hand, or after a deployment that failed
-  and left the one before it running: then the roles in force and the running code may disagree.
+  or nil. The two versions differ where a version activated by hand before D-154 is still in force,
+  or after a deployment that failed and left the one before it running: then the roles in force and
+  the running code may disagree.
 
   Each version has its roles and their capabilities, and the hosts outside the installation it
   lets the workload reach, `host:port` (D-135); whether it is the latest; the names of the
@@ -553,8 +460,9 @@ defmodule Ehos.Applications do
   end
 
   @typedoc """
-  How the version in force in an environment came there, from the audit record: by an activation,
-  or with a deployment, which a promotion may have decided (D-105). `by` is who did it, and `at`
+  How the version in force in an environment came there, from the audit record: by an activation
+  by hand before D-154, which stays until the next deployment there, or with a deployment, which a
+  promotion may have decided (D-105). `by` is who did it, and `at`
   when. Without a record of either, `how` is nil, and `by` and `at` are what the version in force
   says of who put it there and when.
   """
@@ -575,10 +483,10 @@ defmodule Ehos.Applications do
           environment: String.t() | nil
         }
 
-  # The latest allowed event in each environment that put a version in force: an activation, or a
-  # deployment's or a promotion's decision, whose details carry the activation. A rotation puts
-  # nothing in force. Read from the record because the version in force says only who and when,
-  # the same for both (#1129).
+  # The latest allowed event in each environment that put a version in force: an activation from
+  # before D-154, or a deployment's or a promotion's decision, whose details carry the activation. A
+  # rotation puts nothing in force. Read from the record because the version in force says only who
+  # and when, the same for both (#1129).
   defp put_in_force_events(_application_id, []), do: %{}
 
   defp put_in_force_events(application_id, environment_ids) do
@@ -783,20 +691,16 @@ defmodule Ehos.Applications do
   def within_application?(_scope, _application_id), do: false
 
   @doc """
-  What activating one of the application's versions in an environment would change, against the
-  version in force there now, for someone who holds `ehos.application.register` for the
-  application in that environment. The ids come from the console, so either may name nothing or
-  not be a string.
+  What one of the application's versions changes against the version in force in an environment
+  now, for someone who holds `ehos.application.register` for the application in that environment.
+  The ids are given by the caller, so either may name nothing or not be a string. Only a deployment
+  puts the version in force (D-154).
 
-  The review is the console's way to an activation, so a refusal is recorded as a refused
-  `manifest.review` (D-46); a review allowed changes nothing and is not. It is authorized before
+  A refusal is recorded as a refused `manifest.review` (D-46); a review allowed changes nothing and
+  is not. It is authorized before
   the ids are looked up, as a binding is: someone not allowed there is refused, and recorded,
   whether or not the ids name anything, so the answer does not tell them which do. Only someone
   allowed is told `:not_found`, which is not recorded.
-
-  `hosts_kept` says whether the version names the hosts outside the installation the deployment in
-  force there does, or nothing is deployed there: an activation that would change them is refused
-  (D-135, #902).
   """
   @spec review(Scope.t() | nil, Application.t(), term(), term()) ::
           {:ok,
@@ -806,8 +710,7 @@ defmodule Ehos.Applications do
              in_force: ManifestVersion.t() | nil,
              authority: String.t(),
              diff: map(),
-             described: described_diff(),
-             hosts_kept: boolean()
+             described: described_diff()
            }}
           | {:error, :forbidden | :not_found | :not_its_environment}
   def review(scope, %Application{} = application, version_id, environment_id) do
@@ -828,8 +731,8 @@ defmodule Ehos.Applications do
     end
   end
 
-  # D-98, #647: another application's ephemeral environment is refused, and recorded, as an
-  # activation there is.
+  # D-98, #647: another application's ephemeral environment is refused, and recorded: only its own
+  # application is put in force there.
   defp its_own_for_review(scope, application, version, environment) do
     if Ehos.Environments.of_application?(environment, application.id) do
       :ok
@@ -879,8 +782,7 @@ defmodule Ehos.Applications do
       in_force: in_force,
       authority: change(from, Manifest.authority_digest(to)),
       diff: diff,
-      described: described_diff(from, to),
-      hosts_kept: is_nil(hosts_changed(version, environment))
+      described: described_diff(from, to)
     }
   end
 
@@ -932,8 +834,8 @@ defmodule Ehos.Applications do
   them: by the application's name, the version's digest and the environment's name. Someone who
   may not review there is refused, and recorded with what they gave, before the version is looked
   up: in that environment, or for the whole application when no environment has that name, which
-  is then not found. Another application's ephemeral environment is `:not_its_environment`, as an
-  activation there is (D-98, #647). An unknown application is told as `versions/2` tells it.
+  is then not found. Another application's ephemeral environment is `:not_its_environment`
+  (D-98, #647). An unknown application is told as `versions/2` tells it.
   """
   @spec review_named(Scope.t() | nil, String.t(), String.t(), String.t()) ::
           {:ok, map()}
@@ -950,41 +852,6 @@ defmodule Ehos.Applications do
       review(scope, application, version && version.id, environment && environment.id)
     end
   end
-
-  @doc """
-  `activate/4`, named as `review_named/4` names it, and refused before the version is looked up as
-  a review is. `replacing` is the digest of the version the caller expects in force there, or nil
-  for none: an activation where another is in force by then is refused, `:changed`, as the
-  console's is after its review. A digest that names none of the application's versions was never
-  in force, and is `:unknown_replacing`.
-  """
-  @spec activate_named(Scope.t() | nil, String.t(), String.t(), String.t(), String.t() | nil) ::
-          {:ok, VersionInForce.t()}
-          | {:error,
-             :forbidden
-             | :changed
-             | :not_found
-             | :no_application
-             | :unknown_replacing
-             | :not_its_environment
-             | :hosts_not_deployed}
-  def activate_named(scope, name, digest, environment_name, replacing)
-      when is_binary(name) and is_binary(digest) and is_binary(environment_name) and
-             (is_binary(replacing) or is_nil(replacing)) do
-    given = %{"application" => name, "digest" => digest, "environment" => environment_name}
-
-    with {:ok, application} <- named_for(scope, "manifest.activate", name, given),
-         environment = Ehos.Environments.get_environment_by_name(environment_name),
-         :ok <- may_register(scope, "manifest.activate", application, environment, given),
-         {:ok, version} <- found(get_version_by_digest(application, digest)),
-         {:ok, environment} <- found(environment),
-         {:ok, replacing} <- replacing_id(scope, application, environment, replacing, given) do
-      activate(scope, version, environment, replacing: replacing)
-    end
-  end
-
-  defp found(nil), do: {:error, :not_found}
-  defp found(found), do: {:ok, found}
 
   # As the application page: only someone who could see every application learns that a name
   # names none.
@@ -1007,7 +874,7 @@ defmodule Ehos.Applications do
     end
   end
 
-  # Where a review or an activation is decided: the environment, or the whole application when no
+  # Where a review is decided: the environment, or the whole application when no
   # environment has that name, which is then not found.
   defp may_register(scope, action, application, environment, given) do
     at =
@@ -1031,31 +898,10 @@ defmodule Ehos.Applications do
   # but a digest in its form whole, 71 characters, so the row names the version it was about.
   defp cut(given), do: Map.new(given, fn {key, value} -> {key, kept(key, value)} end)
 
-  defp kept(key, digest) when key in ["digest", "replacing"] and is_binary(digest),
+  defp kept("digest", digest) when is_binary(digest),
     do: if(digest =~ ~r/\Asha256:[0-9a-f]{64}\z/, do: digest, else: Audit.given(digest))
 
   defp kept(_key, value), do: Audit.given(value)
-
-  # The id of the version the caller expects in force, which activate/4 compares under its lock. A
-  # digest of none is a refused activation of someone allowed there, recorded as every one is.
-  defp replacing_id(_scope, _application, _environment, nil, _given), do: {:ok, nil}
-
-  defp replacing_id(scope, application, environment, digest, given) do
-    case get_version_by_digest(application, digest) do
-      %ManifestVersion{id: id} ->
-        {:ok, id}
-
-      nil ->
-        _ =
-          Audit.refused(scope, "manifest.activate", :unknown_replacing,
-            capability: @register,
-            scope: {:application, application.id, environment.id},
-            details: cut(Map.put(given, "replacing", digest))
-          )
-
-        {:error, :unknown_replacing}
-    end
-  end
 
   defp authorize(scope, authority_scope) do
     if Authority.allowed?(scope && scope.person, @register, authority_scope),
@@ -1076,7 +922,7 @@ defmodule Ehos.Applications do
 
   @doc """
   Locks the application's row, by its id or its name, until the transaction ends, and returns it,
-  or nil when there is none, as for a name no application can have (`name?/1`): activations and
+  or nil when there is none, as for a name no application can have (`name?/1`): submissions and
   deployments of one application take it, so what is in force cannot change between their checks
   and their writes (D-32, D-52).
 
@@ -1357,7 +1203,7 @@ defmodule Ehos.Applications do
         }
 
   @doc """
-  Describes what activating `to` where `from` is in force (or nil) changes, for the person who
+  Describes what putting `to` in force where `from` is (or nil) changes, for the person who
   reviews it: what `diff/2` of the two names, and what it cannot (`t:described_diff/0`). Each is a
   canonical form or an authority form.
   """
@@ -1450,14 +1296,14 @@ defmodule Ehos.Applications do
   defp authority(%{} = authority), do: authority
 
   @doc """
-  What activating the manifest `to` changes against `from`, the one in force, or nil when none is:
-  capabilities and roles added and removed, roles whose capabilities grew or shrank, and roles
-  whose grant rule widened or narrowed, and hosts outside the installation the workload reaches
-  that were added or removed, each `host:port` (D-135). A role that grew gives everyone bound to it
-  more than they had (D-10); so does a rule that widened, a new role's included, since whoever
-  holds it may then let more people in (D-112); so does a host added, which the application may
-  then send data to. Each is a manifest's canonical
-  form or authority form, of any version, so a v1 and a v2 are compared by what they grant.
+  What putting the manifest `to` in force changes against `from`, the one in force, or nil when none
+  is: capabilities and roles added and removed, roles whose capabilities grew or shrank, and roles
+  whose grant rule widened or narrowed, and hosts outside the installation the workload reaches that
+  were added or removed, each `host:port` (D-135). A role that grew gives everyone bound to it more
+  than they had (D-10); so does a rule that widened, a new role's included, since whoever holds it
+  may then let more people in (D-112); so does a host added, which the application may then send
+  data to. Each is a manifest's canonical form or authority form, of any version, so a v1 and a v2
+  are compared by what they grant.
   """
   @spec diff(map() | nil, map()) :: %{
           capabilities_added: [String.t()],

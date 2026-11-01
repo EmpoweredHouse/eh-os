@@ -6,7 +6,6 @@ defmodule EhosWeb.CredentialsLiveTest do
   import Ehos.AuthorityFixtures
 
   alias Ehos.Accounts.Scope
-  alias Ehos.Applications
   alias Ehos.Audit.Event
   alias Ehos.Credentials
   alias Ehos.Repo
@@ -18,7 +17,7 @@ defmodule EhosWeb.CredentialsLiveTest do
     bind_role(administrator, "ehos.administrator")
     version = submit_manifest!(administrator)
     staging = environment_fixture(%{name: "staging-#{System.unique_integer([:positive])}"})
-    {:ok, _} = Applications.activate(Scope.for_person(administrator), version, staging)
+    {:ok, _} = put_in_force(Scope.for_person(administrator), version, staging)
 
     %{
       administrator: administrator,

@@ -137,7 +137,7 @@ defmodule Ehos.AuditTest do
     setup %{administrator: administrator, admin: admin} do
       version = submit_manifest!(administrator)
       staging = environment_fixture()
-      {:ok, _} = Applications.activate(admin, version, staging)
+      {:ok, _} = put_in_force(admin, version, staging)
       %{app: version.application_id, staging: staging, version: version}
     end
 
@@ -207,19 +207,11 @@ defmodule Ehos.AuditTest do
                for(e <- events("person.invite"), e.outcome == :refused, do: e.reason)
     end
 
-    test "a manifest refused, and an activation another one overtook", c do
+    test "a manifest refused", c do
       {:error, [_ | _]} = Applications.submit_manifest(c.admin, "{}")
-
-      {:error, :changed} =
-        Applications.activate(c.admin, c.version, c.staging, replacing: Ecto.UUID.generate())
 
       assert %Event{reason: "invalid", details: %{"refusals" => [_ | _]}} =
                latest("manifest.submit")
-
-      assert %Event{reason: "changed", application_id: app, environment_id: env} =
-               latest("manifest.activate")
-
-      assert {app, env} == {c.app, c.staging.id}
     end
 
     test "a submission refused names the application it was for", c do
@@ -242,8 +234,9 @@ defmodule Ehos.AuditTest do
   end
 
   describe "what is allowed is recorded with what it changed" do
+    # What a deployment records of the version it puts in force, under "activation" (D-52).
     @tag evidence: "D-32"
-    test "an activation keeps its diff, a role's growth included", c do
+    test "putting a version in force keeps its diff, a role's growth included", c do
       narrow =
         put_in(manifest_fixture(), ["roles", Access.at(0), "capabilities"], [
           "office.open_month"
@@ -252,46 +245,43 @@ defmodule Ehos.AuditTest do
       staging = environment_fixture()
 
       {:ok, _} =
-        Applications.activate(c.admin, submit_manifest!(c.administrator, narrow), staging)
+        put_in_force(c.admin, submit_manifest!(c.administrator, narrow), staging)
 
       wide = submit_manifest!(c.administrator)
-      {:ok, _} = Applications.activate(c.admin, wide, staging)
+      {:ok, details} = put_in_force(c.admin, wide, staging)
 
-      event = latest("manifest.activate")
-      assert event.outcome == :allowed
-      assert event.details["digest"] == wide.digest
+      assert details["authority"] == "changed"
 
-      assert event.details["diff"]["roles_grown"] == %{
+      assert details["diff"]["roles_grown"] == %{
                "office.accountant" => ["office.retrigger_verification"]
              }
     end
 
-    test "an activation where no role grew keeps the same shape of diff", c do
+    test "putting a version in force where no role grew keeps the same shape of diff", c do
       staging = environment_fixture()
-      {:ok, _} = Applications.activate(c.admin, submit_manifest!(c.administrator), staging)
+      {:ok, details} = put_in_force(c.admin, submit_manifest!(c.administrator), staging)
 
-      assert %{"roles_grown" => %{}, "roles_shrunk" => %{}} =
-               latest("manifest.activate").details["diff"]
+      assert %{"roles_grown" => %{}, "roles_shrunk" => %{}} = details["diff"]
     end
 
     # #185: what a diff of names cannot see is recorded beside it.
-    test "an activation records a label or principals changed under the same name", c do
+    test "putting a version in force records a label or principals changed under the same name",
+         c do
       staging = environment_fixture()
-      {:ok, _} = Applications.activate(c.admin, submit_manifest!(c.administrator), staging)
+      {:ok, _} = put_in_force(c.admin, submit_manifest!(c.administrator), staging)
 
       relabelled =
         manifest_fixture()
         |> put_in(["capabilities", Access.at(0), "label"], "Otwarcie")
         |> put_in(["capabilities", Access.at(0), "principals"], ["agent", "human"])
 
-      {:ok, _} =
-        Applications.activate(c.admin, submit_manifest!(c.administrator, relabelled), staging)
+      {:ok, details} =
+        put_in_force(c.admin, submit_manifest!(c.administrator, relabelled), staging)
 
-      event = latest("manifest.activate")
-      assert event.details["diff"]["capabilities_added"] == []
+      assert details["diff"]["capabilities_added"] == []
 
       # Of each change, only what changed: the kind stayed a command, so it is not kept.
-      assert event.details["redescribed"] == [
+      assert details["redescribed"] == [
                %{
                  "name" => "office.open_month",
                  "from" => %{"label" => "Otwarcie miesiąca księgowego", "principals" => ["human"]},
@@ -300,15 +290,15 @@ defmodule Ehos.AuditTest do
              ]
     end
 
-    test "an activation records a role relabelled", c do
+    test "putting a version in force records a role relabelled", c do
       staging = environment_fixture()
-      {:ok, _} = Applications.activate(c.admin, submit_manifest!(c.administrator), staging)
+      {:ok, _} = put_in_force(c.admin, submit_manifest!(c.administrator), staging)
       relabelled = put_in(manifest_fixture(), ["roles", Access.at(0), "label"], "Główna księgowa")
 
-      {:ok, _} =
-        Applications.activate(c.admin, submit_manifest!(c.administrator, relabelled), staging)
+      {:ok, details} =
+        put_in_force(c.admin, submit_manifest!(c.administrator, relabelled), staging)
 
-      assert latest("manifest.activate").details["redescribed"] == [
+      assert details["redescribed"] == [
                %{
                  "name" => "office.accountant",
                  "from" => %{"label" => "Księgowa"},
@@ -317,11 +307,11 @@ defmodule Ehos.AuditTest do
              ]
     end
 
-    test "an activation that changes no description records none", c do
+    test "putting a version in force that changes no description records none", c do
       staging = environment_fixture()
-      {:ok, _} = Applications.activate(c.admin, submit_manifest!(c.administrator), staging)
+      {:ok, details} = put_in_force(c.admin, submit_manifest!(c.administrator), staging)
 
-      assert latest("manifest.activate").details["redescribed"] == []
+      assert details["redescribed"] == []
     end
 
     test "disabling someone already disabled says it changed nothing", c do
@@ -367,7 +357,7 @@ defmodule Ehos.AuditTest do
     setup %{administrator: administrator, admin: admin} do
       version = submit_manifest!(administrator)
       staging = environment_fixture()
-      {:ok, _} = Applications.activate(admin, version, staging)
+      {:ok, _} = put_in_force(admin, version, staging)
       %{staging: staging, scope: {:application, version.application_id, staging.id}}
     end
 
@@ -405,7 +395,7 @@ defmodule Ehos.AuditTest do
       # allows.
       role = "office." <> String.duplicate("a", 63)
       version = submit_manifest!(c.administrator, with_role(manifest_fixture(), role))
-      {:ok, _} = Applications.activate(c.admin, version, c.staging)
+      {:ok, _} = put_in_force(c.admin, version, c.staging)
 
       {:ok, _} = RoleBindings.bind(c.admin, grace.id, role, c.scope)
       {:error, :already_bound} = RoleBindings.bind(c.admin, grace.id, role, c.scope)

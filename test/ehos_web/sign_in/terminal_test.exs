@@ -12,7 +12,6 @@ defmodule EhosWeb.SignIn.TerminalTest do
   alias Attesto.Secret
   alias Ehos.Accounts
   alias Ehos.Accounts.Scope
-  alias Ehos.Applications
   alias Ehos.Applications.Application
   alias Ehos.Audit.Event
   alias Ehos.Credentials
@@ -41,8 +40,8 @@ defmodule EhosWeb.SignIn.TerminalTest do
     other_version =
       submit_manifest!(administrator, rename_manifest(manifest_fixture(), other_name))
 
-    {:ok, _} = Applications.activate(admin, own_version, production)
-    {:ok, _} = Applications.activate(admin, other_version, production)
+    {:ok, _} = put_in_force(admin, own_version, production)
+    {:ok, _} = put_in_force(admin, other_version, production)
     own_name = Repo.get!(Application, own_version.application_id).name
 
     grace = person_fixture()

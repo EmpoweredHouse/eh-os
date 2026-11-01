@@ -1,12 +1,14 @@
 # The versions API
 
 An application's manifest is kept as a version, and a version is in force in no environment until
-someone activates it there ([D-32](adr/0032-application-manifest.md),
-[D-52](adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md)). These calls do what the
-console's application page does: list the versions, review what activating one would change, and
-activate it, through the same functions, with the same checks and the same audit record. Submitting
-a manifest is `POST /api/v1/applications/manifests` ([manifest.md](manifest.md)).
-`ehosctl apps register | review | activate` is built on them. Set by Stage 7's step 9
+a deployment puts it in force there, in production a promotion's deployment
+([D-52](adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md),
+[D-154](adr/0154-the-authority-in-force-in-an-environment-changes-only-with-a-deployment-and-nobody-puts-a-registered-version-in-force-by-hand.md)). These calls list the versions, as the console's application page does, and
+compare one with the version in force in an environment, with the same checks and the same audit
+record. Nobody puts a version in force with them. A version that a person put in force by hand
+before an upgrade stays in force until the next deployment there. Submitting a manifest is
+`POST /api/v1/applications/manifests` ([manifest.md](manifest.md)).
+`ehosctl apps register | show | review` is built on them. Set by Stage 7's step 9
 ([#340](https://github.com/EmpoweredHouse/eh-os/issues/340)).
 
 ## Calling it
@@ -14,26 +16,23 @@ a manifest is `POST /api/v1/applications/manifests` ([manifest.md](manifest.md))
 Every call carries a credential for the audience `ehos` ([terminal-api.md](terminal-api.md)), and
 a body, where there is one, as `application/json`. At most 600 calls a minute reach these routes
 from one principal, counted with the environments' and the role bindings'. A refusal is
-`{"error": "<code>", "message": "<sentence>"}`, with the code of [refusals.md](refusals.md) and the
-page's own sentence.
+`{"error": "<code>", "message": "<sentence>"}`, with the code of [refusals.md](refusals.md) and its
+sentence.
 
 An application and an environment are named by their names, and a version by its digest,
 `sha256:` and 64 hexadecimal digits, which the submission and the listing give.
 
 ## Who may do what
 
-Each call needs `ehos.application.register`. Listing needs it for the application or in any of its
-environments, and lists only the environments where it is held. Reviewing and activating need it
-for the application in that environment.
+Listing and reviewing need `ehos.application.register`; the activation route answers every caller
+the same, below. Listing needs it for the application or in any of its environments, and lists only
+the environments where it is held. Reviewing needs it for the application in that environment.
 
 A refused listing is recorded as `manifest.read`, an allowed one is not. A refused review is
-recorded as `manifest.review`, an allowed one changes nothing and is not. Every activation is
-recorded, allowed or refused, with what it changed: capabilities and roles added and removed, roles
-that grew or shrank, and descriptions changed under the same name. The record says it came through
-the API, `via: api`, as the console's says `via: console`. A review and an activation ask for the
-capability before they look up the version, in the environment named or, when no environment has
-that name, for the whole application, so someone who may not is answered 403 whether or not the
-version exists, and the record keeps what they gave.
+recorded as `manifest.review`, an allowed one changes nothing and is not. The record says it came
+through the API, `via: api`. A review asks for the capability before it looks up the version, in the
+environment named or, when no environment has that name, for the whole application, so someone who
+may not is answered 403 whether or not the version exists, and the record keeps what they gave.
 
 An unknown application is answered 404 only to someone who holds `ehos.application.register` at the
 whole platform, and so could see every application, as the application page tells it. Anyone else
@@ -45,7 +44,7 @@ is answered 403.
 | --- | --- |
 | `GET /api/v1/applications/:name/versions` | 200 `{"application", "versions": [...], "environments": [...]}` |
 | `GET /api/v1/applications/:name/versions/:digest/review?environment=E` | 200 `{"review": {...}}` |
-| `POST /api/v1/applications/:name/versions/:digest/activate` `{"environment", "replacing"}` | 200 `{"in_force": {"application", "environment", "version", "activated_at"}}` |
+| `POST /api/v1/applications/:name/versions/:digest/activate` | 410 `deployment_required`, always: see below |
 
 A version is `{"digest", "authority_digest", "submitted_at", "roles", "egress"}`, newest first,
 each role with its `name`, `label`, `capabilities` and `may_grant`, the roles it may grant (empty
@@ -54,7 +53,8 @@ or `record`) and `principals`, and `egress` the hosts outside the installation t
 the workload reach, each `host:port`, empty when none (D-135). An environment is `{"name", "in_force"}`, `in_force` the
 digest of the version in force there, or null.
 
-A review is what the console shows before it activates:
+A review is what the version changes against the version in force in the environment, which a
+deployment of it there would put in force:
 
 ```json
 {"review": {
@@ -67,8 +67,7 @@ A review is what the console shows before it activates:
            "egress_removed": []},
   "described": {"capabilities": {…}, "roles_added": [], "redescribed": [], "grants_changed": [],
                 "grantable_grown": [{"role": "ledger.auditor", "granted_by": ["ledger.clerk"],
-                                     "gains": ["ledger.close_month"], "may_grant": []}]},
-  "hosts_kept": true
+                                     "gains": ["ledger.close_month"], "may_grant": []}]}
 }}
 ```
 
@@ -95,16 +94,15 @@ A review is what the console shows before it activates:
   step: a role whose rule names one of `granted_by` is not, though whoever holds it may also give
   more, through them. A capability whose kind or
   principals change is in `grants_changed`, for every role that holds it (#722).
-- `hosts_kept` is false when the version names other hosts outside the installation than the
-  deployment in force there: only a deployment changes those, so its activation is refused,
-  `hosts_not_deployed`, and the version is deployed instead (D-135, as amended for #902). With
-  nothing deployed there it is true.
 
-An activation names in `replacing` the digest of the version it expects in force there, as its
-review showed it, or null when none was. It is required: an activation where another version is
-in force by then is refused, `changed`, as the console's is after its review. The API does not
-require a review first, as a deployment does not: it is the caller's to show what changes before
-they activate, as `ehosctl apps activate` does, and the record keeps the difference either way.
+## The activation route
+
+Nobody puts a version in force by hand. `POST /api/v1/applications/:name/versions/:digest/activate`
+refuses every call with 410 and `deployment_required`, changes nothing and records nothing. A later
+release removes the route. A deployment puts its version in force: deploy it with `ehosctl deploy`,
+and in production ask for a promotion of a candidate. To take a capability away without a
+deployment, remove the role bindings that grant it. A credential issued from then on does not
+grant it, and one issued before keeps it until it expires, within ten minutes.
 
 ## Refusals
 
@@ -112,7 +110,6 @@ they activate, as `ehosctl apps activate` does, and the record keeps the differe
 | --- | --- | --- |
 | 403 | `forbidden` | `ehos.application.register` is not held where the call needs it |
 | 404 | `not_found` | No application of that name, to someone who could see every application; no version of that digest, or no environment of that name, to someone allowed there |
-| 409 | `changed` | The version in force there is not the one `replacing` names: review again |
 | 409 | `not_its_environment` | The environment is an ephemeral one that belongs to another application, which alone is put in force there ([D-98](adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)) |
-| 409 | `hosts_not_deployed` | The version names other hosts outside the installation than the deployment in force there, which only a deployment changes: deploy the version instead ([D-135](adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)) |
-| 422 | `invalid` | `environment` missing or not text; `replacing` missing, or neither null nor the digest of one of the application's versions |
+| 410 | `deployment_required` | Any call of the activation route: only a deployment puts a version in force |
+| 422 | `invalid` | `environment` missing or not text |

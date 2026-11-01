@@ -65,6 +65,33 @@ defmodule Ehos.AuthorityFixtures do
     version
   end
 
+  @doc """
+  Puts `version` in force in `environment`, as a deployment does, for a test whose subject is not
+  the deployment: nobody puts a version in force by hand (D-154). `scope`'s person is recorded as
+  who put it there; no event is recorded. Returns what a deployment records of it, as the record
+  keeps it.
+  """
+  def put_in_force(%Scope{} = scope, version, environment) do
+    {:ok, details} =
+      Ehos.Repo.transact(fn -> Applications.put_version_in_force(scope, version, environment) end)
+
+    {:ok, details |> Jason.encode!() |> Jason.decode!()}
+  end
+
+  @doc """
+  `version` in force in `environment` as an activation by hand left it before D-154: in force, with
+  the record an activation wrote, which the Roles tab still reads.
+  """
+  def activated_by_hand(%Scope{} = scope, version, environment) do
+    {:ok, details} = put_in_force(scope, version, environment)
+
+    Ehos.Audit.allowed!(scope, "manifest.activate",
+      capability: "ehos.application.register",
+      scope: {:application, version.application_id, environment.id},
+      details: Map.put(details, "digest", version.digest)
+    )
+  end
+
   @doc "`document` with the same commands and roles under another application's namespace."
   def rename_manifest(document, name) do
     document

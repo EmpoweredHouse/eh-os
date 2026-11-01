@@ -1043,8 +1043,8 @@ defmodule Ehos.Promotions do
     does not know that deployment; nil when nothing was in force (D-146);
   - `authority`, `"unchanged"` or `"changed"` against it, or, once the promotion is decided,
     against the version in force when it was asked for (`in_force_digest`), with `diff` and
-    `described` as an activation's review shows them, and `register`, whether approving also needs
-    `ehos.application.register` there and whether the reader holds it (P-6);
+    `described` as `Ehos.Applications.review/4` shows them, and `register`, whether approving also
+    needs `ehos.application.register` there and whether the reader holds it (P-6);
   - `refusals`, why production's deployment would be refused today, but for authority, the readers
     it would break among them unless it breaks them on purpose (D-132);
   - `breaks`, the readers a break on purpose breaks today, and `breaks_held`, whether the reader of
@@ -1206,6 +1206,8 @@ defmodule Ehos.Promotions do
       end
 
     diff = Applications.diff(from, to)
+    # Only a deployment moves the version in force in production, another promotion's (D-154): a
+    # request it overtook is told so.
     changed? = requested? and (in_force && in_force.digest) != promotion.in_force_digest
     {compare, changes} = compare(promotion, requested?, changed?)
 
@@ -1662,8 +1664,8 @@ defmodule Ehos.Promotions do
 
   # #1015: production's deployment in force when it is asked for (D-65, `Deployment.in_force/0`,
   # written out for the partial index): one a promotion approved just before may be pending or
-  # starting, its version in force already, while the one it replaces is still active; and a
-  # version put in force by an activation alone runs as that deployment.
+  # starting, its version in force already, while the one it replaces is still active; and where a
+  # version activated by hand before D-154 is still in force, production runs that deployment.
   defp in_force_deployment_id(application, environment) do
     Repo.one(
       from d in Deployment,
@@ -1734,7 +1736,8 @@ defmodule Ehos.Promotions do
         (deployment.image_digest != since.image_digest or
            deployment.manifest_digest != since.manifest_digest)
 
-  # #649: a waiting request, and whether the version in force has moved past it since.
+  # #649: a waiting request, and whether the version in force has moved past it since, with
+  # another promotion's deployment (D-154).
   defp waiting_one(application, promotion, labels) do
     in_force = Applications.version_in_force(application, promotion.environment)
 

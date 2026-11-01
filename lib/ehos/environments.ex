@@ -743,7 +743,7 @@ defmodule Ehos.Environments do
 
     scope
     |> Audit.decide("environment.remove", entry, fn ->
-      # Serialised with every binding and activation there, which lock the row to share it in the
+      # Serialised with every binding and deployment there, which lock the row to share it in the
       # transaction that makes something name the environment: nothing can come to name it between
       # the check and the mark. Only this row is held while the cluster is asked. A binding here
       # waits for it while holding the lock every binding takes (D-47), so other bindings wait

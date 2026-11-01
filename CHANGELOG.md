@@ -35,9 +35,8 @@ GitHub (`docs/releases.md`).
   roles is in force, since when, and whether a deployment or a person who activated it by hand put
   it there, and whether the deployment in force carries the same version; a different version is
   marked. Each version is marked as the latest, in force or deployed, says how it arrived and by
-  whom, and lists what changed from the version before it, with all its roles folded. Activation
-  is now the folded action **Put another version in force**. Capability names in a narrow column
-  are no longer broken after every letter
+  whom, and lists what changed from the version before it, with all its roles folded. Capability
+  names in a narrow column are no longer broken after every letter
   ([#1129](https://github.com/EmpoweredHouse/eh-os/issues/1129)).
 - The **Template defaults** tab of an application's page is **Ephemeral secrets**, under the
   heading *Secrets for ephemeral environments*. Each table has the heading *Environment template*
@@ -59,6 +58,19 @@ GitHub (`docs/releases.md`).
   *event* is the word of eh-os-contract's glossary. An application publishes an event that
   another subscribes to
   ([#1109](https://github.com/EmpoweredHouse/eh-os/issues/1109)).
+
+### Removed
+
+- **Breaking:** nobody puts a version of an application's roles in force by hand any more: only a
+  deployment does, in production a promotion's. The application page's Roles tab has no "Put
+  another version in force", and `POST /api/v1/applications/:name/versions/:digest/activate`
+  answers every call `410 deployment_required` for this release and goes in the next. Deploy the
+  version instead, or ask for a promotion in production. To take a capability away without a
+  deployment, remove the role bindings that grant it: credentials issued from then on do not grant
+  it, and one issued before keeps it until it expires, within ten minutes. A version activated by hand stays in force until the next
+  deployment there, and the Roles tab marks it. The review of a version no longer has `hosts_kept`
+  ([D-154](docs/adr/0154-the-authority-in-force-in-an-environment-changes-only-with-a-deployment-and-nobody-puts-a-registered-version-in-force-by-hand.md),
+  [#1133](https://github.com/EmpoweredHouse/eh-os/issues/1133)).
 
 ### Security
 

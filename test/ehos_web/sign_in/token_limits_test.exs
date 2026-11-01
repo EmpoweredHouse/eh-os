@@ -13,7 +13,6 @@ defmodule EhosWeb.SignIn.TokenLimitsTest do
   alias Attesto.Secret
   alias Ehos.Accounts
   alias Ehos.Accounts.Scope
-  alias Ehos.Applications
   alias Ehos.Applications.Application
   alias Ehos.Repo
   alias Ehos.SignIn.{Client, ClientsMock, RefreshToken}
@@ -39,7 +38,7 @@ defmodule EhosWeb.SignIn.TokenLimitsTest do
 
     production = environment_fixture(%{name: "production-#{System.unique_integer([:positive])}"})
     version = submit_manifest!(administrator)
-    {:ok, _} = Applications.activate(admin, version, production)
+    {:ok, _} = put_in_force(admin, version, production)
     name = Repo.get!(Application, version.application_id).name
     own = "#{name}/#{production.name}"
     own_address = "https://#{name}.#{production.name}.ehos.test"

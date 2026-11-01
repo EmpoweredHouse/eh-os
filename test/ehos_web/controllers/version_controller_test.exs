@@ -1,6 +1,6 @@
 defmodule EhosWeb.VersionControllerTest do
-  # Stage 7, step 9 (#340): an application's versions, a review and an activation through EHOS's
-  # API, with the application page's checks, records and sentences.
+  # Stage 7, step 9 (#340): an application's versions and a review through EHOS's API, with the
+  # application page's checks, records and sentences; and the activation route D-154 retired.
   use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Ecto.Query
@@ -72,24 +72,6 @@ defmodule EhosWeb.VersionControllerTest do
     |> post(~p"/api/v1/applications/office/versions/#{version.digest}/activate", body)
   end
 
-  # A deployment in force in staging that reaches a host office's version does not name (D-135).
-  defp reaching_a_host(c) do
-    Repo.insert!(%Ehos.Deployments.Deployment{
-      application_id: c.application.id,
-      environment_id: c.staging.id,
-      manifest_version_id: c.version.id,
-      image: "ghcr.io/empoweredhouse/office@sha256:" <> String.duplicate("a", 64),
-      image_digest: "sha256:" <> String.duplicate("a", 64),
-      manifest_digest: c.version.digest,
-      authority_digest: c.version.authority_digest,
-      names: [],
-      object: "office-" <> c.staging.name,
-      deployed_by_id: c.administrator.id,
-      state: :active,
-      spec: %{"egress" => [%{"host" => "registry.example.org", "port" => 443}]}
-    })
-  end
-
   describe "listing the versions" do
     test "lists the versions with their roles, and each environment with what is in force", c do
       assert %{"application" => "office", "versions" => [listed], "environments" => envs} =
@@ -159,7 +141,7 @@ defmodule EhosWeb.VersionControllerTest do
   end
 
   describe "reviewing" do
-    test "shows what activating a version would change against what is in force", c do
+    test "shows what a version changes against what is in force", c do
       assert %{"review" => review} =
                c.conn |> review(c.administrator, c.version, c.staging.name) |> json_response(200)
 
@@ -172,12 +154,11 @@ defmodule EhosWeb.VersionControllerTest do
              } = review
 
       assert environment == c.staging.name and digest == c.version.digest
-      assert review["hosts_kept"] == true
       assert review["diff"]["roles_added"] == ["office.accountant"]
       assert [%{"name" => "office.accountant"}] = review["described"]["roles_added"]
 
       {:ok, _in_force} =
-        Applications.activate(Scope.for_person(c.administrator), c.version, c.staging)
+        put_in_force(Scope.for_person(c.administrator), c.version, c.staging)
 
       later = grown(c.administrator)
 
@@ -187,15 +168,6 @@ defmodule EhosWeb.VersionControllerTest do
       assert in_force == c.version.digest
       assert diff["roles_grown"] == %{"office.accountant" => ["office.close_month"]}
       assert diff["grants_widened"] == %{} and diff["grants_narrowed"] == %{}
-    end
-
-    # D-135 (#902): only a deployment changes the hosts an application reaches there.
-    @tag evidence: "D-135"
-    test "says when the version would change the hosts of the deployment in force", c do
-      reaching_a_host(c)
-
-      assert %{"review" => %{"hosts_kept" => false}} =
-               c.conn |> review(c.administrator, c.version, c.staging.name) |> json_response(200)
     end
 
     # #722: the accountant's rule, unchanged, names a client role that grows.
@@ -219,7 +191,7 @@ defmodule EhosWeb.VersionControllerTest do
       end
 
       in_force = ruled.(["office.open_month"])
-      {:ok, _} = Applications.activate(Scope.for_person(c.administrator), in_force, c.staging)
+      {:ok, _} = put_in_force(Scope.for_person(c.administrator), in_force, c.staging)
       grown = ruled.(["office.open_month", "office.retrigger_verification"])
 
       assert %{"review" => %{"diff" => diff, "described" => described}} =
@@ -237,14 +209,14 @@ defmodule EhosWeb.VersionControllerTest do
              ]
     end
 
-    test "refuses someone who may not activate there, recorded, whatever the names", c do
+    test "refuses someone who may not review there, recorded, whatever the names", c do
       unknown = %{c.version | digest: "sha256:" <> String.duplicate("0", 64)}
 
       for {version, environment} <- [{c.version, c.staging.name}, {unknown, "nowhere"}] do
         assert %{"error" => "forbidden", "message" => message} =
                  c.conn |> review(c.nobody, version, environment) |> json_response(403)
 
-        assert message == EhosWeb.ApplicationLive.refusal({:forbidden, "review"})
+        assert message == EhosWeb.VersionController.refusal({:forbidden, "review"})
       end
 
       # The record keeps what was given, a digest that names no version included.
@@ -257,7 +229,7 @@ defmodule EhosWeb.VersionControllerTest do
     test "answers a version or an environment that does not exist, to someone allowed", c do
       unknown = %{c.version | digest: "sha256:" <> String.duplicate("0", 64)}
 
-      # An environment's id is not its name, here as in an activation.
+      # An environment's id is not its name.
       for {version, environment} <- [
             {unknown, c.staging.name},
             {c.version, "nowhere"},
@@ -275,105 +247,24 @@ defmodule EhosWeb.VersionControllerTest do
     end
   end
 
+  # D-154: nobody puts a version in force by hand; the route answers so for one release.
   describe "activating" do
-    test "puts the version in force where the one reviewed is still in force, recorded", c do
-      body = %{environment: c.staging.name, replacing: nil}
-
-      assert %{"in_force" => %{"version" => digest, "environment" => environment}} =
-               c.conn |> activate(c.administrator, c.version, body) |> json_response(200)
-
-      assert digest == c.version.digest and environment == c.staging.name
-      assert Applications.version_in_force(c.application, c.staging).id == c.version.id
-
-      assert [%Event{via: :api, details: %{"digest" => ^digest}}] =
-               rows("manifest.activate", :allowed)
-
-      later = grown(c.administrator)
-      body = %{environment: c.staging.name, replacing: c.version.digest}
-
-      assert %{"in_force" => _} =
-               c.conn |> activate(c.administrator, later, body) |> json_response(200)
-    end
-
-    test "refuses an activation after the version in force changed since the review", c do
-      {:ok, _in_force} =
-        Applications.activate(Scope.for_person(c.administrator), c.version, c.staging)
-
-      later = grown(c.administrator)
-
-      body = %{environment: c.staging.name, replacing: nil}
-
-      assert %{"error" => "changed", "message" => message} =
-               c.conn |> activate(c.administrator, later, body) |> json_response(409)
-
-      assert message =~ "changed after the review"
-
-      assert Applications.version_in_force(c.application, c.staging).id == c.version.id
-    end
-
-    # D-135 (#902): only a deployment changes the hosts an application reaches there.
-    @tag evidence: "D-135"
-    test "refuses an activation that would change the hosts of the deployment in force", c do
-      reaching_a_host(c)
-
-      body = %{environment: c.staging.name, replacing: nil}
-
-      assert %{"error" => "hosts_not_deployed", "message" => message} =
-               c.conn |> activate(c.administrator, c.version, body) |> json_response(409)
-
-      assert message =~ "deploy that version instead"
-      refute Applications.version_in_force(c.application, c.staging)
-    end
-
-    test "needs replacing, so an activation says what it replaces", c do
-      # A digest of no version, such as the short one the console shows, was never in force:
-      # `changed` would send the caller to review again, which would not change it.
-      short = String.slice(c.version.digest, 0, 19)
-
-      for body <- [
-            %{environment: c.staging.name},
-            %{environment: c.staging.name, replacing: 1},
-            %{environment: c.staging.name, replacing: short},
-            %{replacing: nil}
-          ] do
-        assert %{"error" => "invalid"} =
-                 c.conn |> activate(c.administrator, c.version, body) |> json_response(422)
-      end
-
-      assert rows("manifest.activate", :allowed) == []
-
-      # The short digest reached the decision: it is recorded refused, with what was given.
-      assert [%Event{reason: "unknown_replacing", details: details}] =
-               rows("manifest.activate", :refused)
-
-      assert details["replacing"] == short and details["digest"] == c.version.digest
-    end
-
-    test "refuses someone who may not activate there before the version is looked up", c do
-      unknown = %{c.version | digest: "sha256:" <> String.duplicate("0", 64)}
-
-      for version <- [c.version, unknown] do
+    @tag evidence: "D-154"
+    test "is refused to anyone, names the deployment and the promotion, and changes nothing", c do
+      for person <- [c.administrator, c.nobody] do
         body = %{environment: c.staging.name, replacing: nil}
 
-        assert %{"error" => "forbidden"} =
-                 c.conn |> activate(c.nobody, version, body) |> json_response(403)
+        assert c.conn |> activate(person, c.version, body) |> json_response(410) == %{
+                 "error" => "deployment_required",
+                 "message" => EhosWeb.VersionController.deployment_required()
+               }
       end
 
-      assert [first, second] = rows("manifest.activate", :refused)
-      assert first.details["digest"] == c.version.digest
-      assert second.details["digest"] == unknown.digest
-      assert first.environment_id == c.staging.id
-    end
+      assert EhosWeb.VersionController.deployment_required() =~ "ehosctl deploy"
+      refute Applications.version_in_force(c.application, c.staging)
 
-    test "answers a version or an environment that does not exist, to someone allowed", c do
-      unknown = %{c.version | digest: "sha256:" <> String.duplicate("0", 64)}
-
-      for {version, environment} <- [{unknown, c.staging.name}, {c.version, "nowhere"}] do
-        body = %{environment: environment, replacing: nil}
-
-        assert %{"error" => "not_found"} =
-                 c.conn |> activate(c.administrator, version, body) |> json_response(404)
-      end
+      assert rows("manifest.activate", :allowed) == [] and
+               rows("manifest.activate", :refused) == []
     end
   end
 end
