@@ -59,9 +59,6 @@ defmodule Ehos.MixProject do
     [
       summary: [threshold: 94],
       ignore_modules: [
-        Ehos.Conformance.Clients,
-        Ehos.Conformance.Seed,
-        Mix.Tasks.Ehos.Conformance,
         Ehos.ClusterBrowser,
         Ehos.ClusterCase,
         Ehos.DataCase,
@@ -70,13 +67,15 @@ defmodule Ehos.MixProject do
         Ehos.FakeKubernetes,
         Ehos.FirstDeployment,
         Ehos.Unboxed,
-        EhosWeb.ConnCase
+        EhosWeb.ConnCase,
+        ~r/\AEhos\.Conformance\./,
+        Mix.Tasks.Ehos.Conformance
       ]
     ]
   end
 
-  # Specifies which paths to compile per environment. D-66: the conformance build's clients and
-  # task, which a release never compiles; the test build compiles them too, so `mix check` fails on
+  # Specifies which paths to compile per environment. D-66: the conformance build's clients, seed
+  # and task, which a release never compiles; the test build compiles them too, so `mix check` fails on
   # a change that breaks them (#1141), though only `mix ehos.conformance` runs them.
   defp elixirc_paths(:test), do: ["lib", "test/support", "conformance/lib"]
   defp elixirc_paths(:conformance), do: ["lib", "conformance/lib"]
