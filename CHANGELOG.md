@@ -9,6 +9,14 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Changed
+
+- The console's Role bindings page, formerly Bindings, describes each platform role in one
+  sentence and says which other roles it includes: a role that one the person holds already
+  includes, at the same place or one around it, is marked as adding nothing, in the form and on
+  the person's page. Its messages, and the capability descriptions, are rewritten in short
+  sentences.
+
 ## [0.24.0] - 2026-11-01
 
 ### Added

@@ -33,10 +33,9 @@ defmodule EhosWeb.BindingsLive do
       <.header :if={not @binding? and is_nil(@principal)}>
         Role bindings
         <:subtitle>
-          Who holds which role, and where. What a person or an agent may do is never a property of
-          theirs: it is a role bound to them, a platform role at the whole platform, at an
-          application or in one of its environments, an application's role in one of its
-          environments, and it ends when the binding is removed.
+          A role binding gives a role to a person or an agent in one place: the whole platform,
+          an application or an environment. The role decides what they can do there. If you remove
+          the role binding, they lose what the role grants there.
           <.docs_link path="architecture/authority/roles-and-capabilities.md">
             Roles, capabilities and role bindings
           </.docs_link>
@@ -51,10 +50,10 @@ defmodule EhosWeb.BindingsLive do
       <.header :if={not @binding? and @principal}>
         <span id="principal-name">{@principal.label}</span>
         <:subtitle>
-          {kind_said(@principal.kind)}: the roles bound to them where you manage bindings, by where
-          they hold.{if not @principal.bindable?, do: " No role can be bound to them."}
+          {kind_said(@principal.kind)}. The roles that they hold where you manage role bindings,
+          by place.{if not @principal.bindable?, do: " You cannot bind a role to them."}
           <.link id="back-to-bindings" patch={~p"/bindings"} class="underline">
-            Back to the bindings
+            Back to role bindings
           </.link>
         </:subtitle>
         <:actions>
@@ -72,8 +71,8 @@ defmodule EhosWeb.BindingsLive do
       <.header :if={@binding?}>
         Bind roles
         <:subtitle>
-          {if @principal, do: "To #{@principal.label}", else: "To a person or an agent"}, where you
-          manage bindings: choose where, then the roles. Each is its own binding.
+          Give roles to {if @principal, do: @principal.label, else: "a person or an agent"}.
+          Choose the place first, then the roles. EHOS makes one role binding for each role.
           <.link id="back-to-bindings" patch={@back} class="underline">Back</.link>
         </:subtitle>
       </.header>
@@ -103,7 +102,7 @@ defmodule EhosWeb.BindingsLive do
           type="select"
           label="Where"
           options={@places}
-          prompt="Choose where they hold"
+          prompt="Choose a place"
           required
         />
         <fieldset :if={@roles_here != []} id="binding-roles" class="space-y-3 pt-1">
@@ -115,7 +114,8 @@ defmodule EhosWeb.BindingsLive do
               id={"binding-role-#{role.key}"}
               class={[
                 "flex items-start gap-2.5 text-[13.5px]",
-                if(role.held?, do: "opacity-60", else: "cursor-pointer")
+                if(role.held? or role.covered_by, do: "opacity-60"),
+                if(not role.held?, do: "cursor-pointer")
               ]}
             >
               <input
@@ -129,6 +129,13 @@ defmodule EhosWeb.BindingsLive do
               <span>
                 <span class="text-fg">{role.title}</span>
                 <span :if={role.held?} class="ml-1.5 text-xs text-fg-tertiary">bound already</span>
+                <span
+                  :if={not role.held? and role.covered_by}
+                  id={"binding-role-#{role.key}-included"}
+                  class="block text-xs text-fg-secondary"
+                >
+                  Included already: they hold {role.covered_by}. You do not need to bind it.
+                </span>
                 <span class="block text-xs text-fg-tertiary">{role.subtitle}</span>
               </span>
             </label>
@@ -139,7 +146,7 @@ defmodule EhosWeb.BindingsLive do
           id="binding-roles-later"
           class="text-sm text-fg-tertiary"
         >
-          The roles that can be bound there are listed once you choose where.
+          Choose a place. The roles that you can bind there show here.
         </p>
         <div class="pt-2">
           <.button variant="primary" id="bind-button" phx-disable-with="Binding...">
@@ -155,7 +162,9 @@ defmodule EhosWeb.BindingsLive do
         <:col :let={{_id, held}} label="Kind">{held.kind}</:col>
         <:col :let={{_id, held}} label="Roles">{held.count}</:col>
         <:col :let={{_id, held}} label="Where">{held.where}</:col>
-        <:empty>No role is bound within your scope yet.</:empty>
+        <:empty>
+          No role bindings in the places where you manage them. Select Bind roles to add one.
+        </:empty>
       </.table>
 
       <div
@@ -165,7 +174,7 @@ defmodule EhosWeb.BindingsLive do
         class="space-y-5"
       >
         <p id="principal-scopes-empty" class="hidden text-sm text-fg-tertiary only:block">
-          No role is bound to them within your scope.
+          They hold no role in the places where you manage role bindings.
         </p>
         <section :for={{id, group} <- @streams.groups} id={id} class="space-y-2">
           <h2 class="text-base font-medium tracking-[-0.012em] text-fg">
@@ -177,15 +186,27 @@ defmodule EhosWeb.BindingsLive do
               id={"bindings-#{listed.binding.id}"}
               class="flex items-center justify-between gap-3 border-b border-line-faint px-4 py-2.5 last:border-b-0"
             >
-              <span><.binding_role listed={listed} /></span>
+              <span>
+                <.binding_role listed={listed} />
+                <span
+                  :if={listed.covered_by}
+                  id={"bindings-#{listed.binding.id}-included"}
+                  class="block text-[12.5px] text-fg-tertiary"
+                >
+                  Adds nothing: {listed.covered_by} includes this role. You can remove it.
+                </span>
+              </span>
               <.link
                 id={"unbind-#{listed.binding.id}"}
                 phx-click="unbind"
                 phx-value-id={listed.binding.id}
-                data-confirm={"Remove #{listed.binding.role} from #{listed.principal}?"}
+                data-confirm={
+                  "Remove the role binding #{listed.binding.role} for #{listed.principal}? " <>
+                    "They lose what this role grants here. You can bind it again later."
+                }
                 class="text-sm underline"
               >
-                Unbind
+                Remove
               </.link>
             </div>
           </div>
@@ -196,7 +217,7 @@ defmodule EhosWeb.BindingsLive do
         <.disclosure
           :if={@application_roles != []}
           id="application-roles"
-          title="What the application roles grant"
+          title="What each application role grants"
         >
           <section :for={{where, roles} <- @application_roles} class="mb-5 last:mb-0 text-[13px]">
             <h3 class="eh-eyebrow">{where}</h3>
@@ -206,15 +227,27 @@ defmodule EhosWeb.BindingsLive do
           </section>
         </.disclosure>
 
-        <.disclosure id="platform-roles" title="What the platform roles grant">
+        <.disclosure id="platform-roles" title="What each platform role grants">
+          <p class="mb-4 text-[13px] text-fg-secondary">
+            Each platform role also opens the console and the API of EHOS.
+          </p>
           <dl class="space-y-4 text-[13px]">
             <div :for={{role, capabilities} <- @platform_roles} data-role={role}>
               <dt class="font-mono text-[12.5px] font-medium text-fg">{role}</dt>
+              <dd class="mt-1 ml-0.5 text-fg-secondary">{Authority.role_description(role)}</dd>
+              <dd
+                :if={included(role) != []}
+                class="mt-1 ml-0.5 text-fg-secondary"
+                data-includes={role}
+              >
+                Includes {Enum.join(included(role), ", ")}. If a person holds {role}, these roles add
+                nothing in the same place.
+              </dd>
               <dd class={[
                 "mt-1.5 ml-0.5 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1.5",
                 "border-l border-line-soft pl-3"
               ]}>
-                <%= for capability <- capabilities do %>
+                <%= for capability <- shown(capabilities) do %>
                   <span class="font-mono text-[12px] text-fg" data-capability={capability.name}>
                     {capability.name}
                   </span>
@@ -405,7 +438,10 @@ defmodule EhosWeb.BindingsLive do
           for(
             role <- roles,
             here?(role, encoded),
-            do: Map.put(role, :held?, MapSet.member?(held, {encoded, role.name}))
+            do:
+              role
+              |> Map.put(:held?, MapSet.member?(held, {encoded, role.name}))
+              |> Map.put(:covered_by, covered_by(held, encoded, role.name))
           ),
         roles != [],
         do: {group, roles}
@@ -485,7 +521,13 @@ defmodule EhosWeb.BindingsLive do
   # A principal's bindings by where they hold: the whole platform, then each application, at the
   # application and then in each of its environments.
   defp groups(listed) do
+    held = MapSet.new(listed, &{encode(scope_of(&1.binding)), &1.binding.role})
+
     listed
+    |> Enum.map(fn one ->
+      encoded = encode(scope_of(one.binding))
+      Map.put(one, :covered_by, covered_by(held, encoded, one.binding.role))
+    end)
     |> Enum.group_by(&{&1.binding.application_id, &1.binding.environment_id})
     |> Enum.map(fn {{application_id, environment_id}, [first | _] = held} ->
       %{
@@ -516,7 +558,7 @@ defmodule EhosWeb.BindingsLive do
 
   defp bind_label([_one]), do: "Bind 1 role"
   defp bind_label([_ | _] = chosen), do: "Bind #{length(chosen)} roles"
-  defp bind_label([]), do: "Bind"
+  defp bind_label([]), do: "Bind roles"
 
   @impl true
   # What is entered so far is kept, so choosing where does not reset the principal; and the roles
@@ -557,12 +599,15 @@ defmodule EhosWeb.BindingsLive do
     cond do
       keys == [] ->
         # Nothing was asked for: no decision to record.
-        {:noreply, socket |> put_flash(:error, "Choose a role.") |> kept(params, [])}
+        {:noreply, socket |> put_flash(:error, "Choose at least 1 role.") |> kept(params, [])}
 
       length(keys) > length(offered) + 1 ->
         {:noreply,
          socket
-         |> put_flash(:error, "More roles were sent than can be bound there: choose again.")
+         |> put_flash(
+           :error,
+           "The form sent more roles than that place has. Choose the roles again."
+         )
          |> kept(params, [])}
 
       true ->
@@ -578,7 +623,7 @@ defmodule EhosWeb.BindingsLive do
       {:ok, binding} ->
         {:noreply,
          socket
-         |> put_flash(:info, "Removed #{binding.role}.")
+         |> put_flash(:info, "You removed the role binding #{binding.role}.")
          # Reloaded, not only removed: an agent of the same person may now be beyond its owner.
          |> load()}
 
@@ -671,7 +716,7 @@ defmodule EhosWeb.BindingsLive do
         end
       end)
 
-    "Bound #{Enum.map_join(made, ", ", &elem(&1, 0))}." <> note
+    "You bound #{Enum.map_join(made, ", ", &elem(&1, 0))}." <> note
   end
 
   # The roles a form sent: text only, each once; past any place's count, as only a crafted event
@@ -698,14 +743,14 @@ defmodule EhosWeb.BindingsLive do
     production = production_ids()
 
     platform =
-      for {name, capabilities} <- platform_roles,
+      for {name, _capabilities} <- platform_roles,
           scopes = platform_scopes(within_binder, name, scope_options, production),
           scopes != [] do
         %{
           key: name,
           name: name,
           title: name,
-          subtitle: Enum.map_join(capabilities, "; ", & &1.description),
+          subtitle: Authority.role_description(name),
           scopes: scopes
         }
       end
@@ -791,6 +836,38 @@ defmodule EhosWeb.BindingsLive do
         do: {label, scope, roles}
   end
 
+  # What a platform role grants, without opening the console, which every one of them grants and
+  # the page says once; kept for the role that grants nothing else.
+  defp shown([_only] = capabilities), do: capabilities
+  defp shown(capabilities), do: Enum.reject(capabilities, &(&1.name == "ehos.console.use"))
+
+  defp included(role), do: Authority.included_roles(role)
+
+  defp scope_of(%{application_id: nil}), do: :platform
+  defp scope_of(%{application_id: a, environment_id: nil}), do: {:application, a}
+  defp scope_of(%{application_id: a, environment_id: e}), do: {:application, a, e}
+
+  # The other platform role, with where it holds, that already grants all that `role` grants at
+  # the place `encoded`: one the principal holds there or at a place that contains it. Nil when
+  # none does, as for every role of an application.
+  defp covered_by(held, encoded, role) do
+    case covering(held, encoded, role) do
+      nil -> nil
+      {^encoded, other} -> other
+      {"platform", other} -> "#{other} at the whole platform"
+      {_application, other} -> "#{other} at the application"
+    end
+  end
+
+  defp covering(held, encoded, role) do
+    Enum.find(Enum.sort(held), fn {outer, other} ->
+      other != role and role in Authority.included_roles(other) and contains?(outer, encoded)
+    end)
+  end
+
+  defp contains?("platform", _inner), do: true
+  defp contains?(outer, inner), do: inner == outer or String.starts_with?(inner, outer <> ":")
+
   defp platform_roles do
     catalogue = Map.new(Authority.catalogue(), &{&1.name, &1})
 
@@ -804,48 +881,55 @@ defmodule EhosWeb.BindingsLive do
   """
   @spec refusal(atom(), String.t() | nil) :: String.t()
   def refusal(:forbidden, _role),
-    do: "That needs ehos.role_binding.manage over a scope that contains it."
+    do:
+      "You cannot manage role bindings there. " <>
+        "None of your roles grants ehos.role_binding.manage at that place."
 
   def refusal(:escalation, role),
-    do: "You do not hold, in that scope, every capability #{role} grants."
+    do: "You cannot bind #{role} there. It grants capabilities that you do not hold there."
 
   def refusal(:beyond_owner, role),
-    do: "#{role} would give the agent more than its owner holds there."
+    do:
+      "You cannot bind #{role} to this agent there. " <>
+        "It grants more than the owner of the agent holds there."
 
   def refusal(:unknown_principal, _role), do: "Choose a person or an agent."
   def refusal(:unknown_scope, _role), do: "That application or environment no longer exists."
 
   def refusal(:not_its_environment, _role),
     do:
-      "That is an ephemeral environment of another application, which holds nothing of this one."
+      "That is an ephemeral environment of another application. " <>
+        "Choose an environment of this application."
 
   def refusal(:unknown_role, role),
     do:
-      "#{role} is not a role. A platform role is ehos.NAME; an application's is APPLICATION.NAME."
+      "#{role} is not a role. A platform role is ehos.NAME. " <>
+        "A role of an application is APPLICATION.NAME."
 
   def refusal(:platform_only, role),
-    do: "#{role} holds only at the whole platform: bind it there."
+    do: "#{role} applies only at the whole platform. Bind it there."
 
   def refusal(:production_only, role),
     do:
-      "#{role} approves only in production: bind it at the application, in one of its " <>
-        "production environments, or at the whole platform."
+      "#{role} approves only in production. Bind it at the whole platform, at the " <>
+        "application or in a production environment."
 
   def refusal(:needs_environment, role),
-    do: "#{role} is an application's role: bind it in one of the application's environments."
+    do: "#{role} is a role of an application. Bind it in one environment of the application."
 
   def refusal(:wrong_application, role),
-    do: "#{role} belongs to another application than the one chosen."
+    do: "#{role} is a role of another application than the one that you chose."
 
   def refusal(:not_in_force, role),
     do: "#{role} is not a role of the version in force there."
 
-  def refusal(:already_bound, role), do: "#{role} is bound there already."
-  def refusal(:not_found, _role), do: "That binding no longer exists."
+  def refusal(:already_bound, role), do: "They hold #{role} there already."
+  def refusal(:not_found, _role), do: "That role binding no longer exists."
 
   def refusal(:last_administrator, _role),
     do:
-      "That is the last administrator of the platform. Make someone else ehos.administrator first."
+      "That is the last administrator of the platform. " <>
+        "Bind ehos.administrator to another person first."
 
   defp strings(params, keys) when is_map(params),
     do: Map.new(keys, &{&1, if(is_binary(params[&1]), do: params[&1], else: "")})
@@ -862,10 +946,10 @@ defmodule EhosWeb.BindingsLive do
         ""
 
       Ehos.Mailer.enabled?() ->
-        " Their earlier sign-in link no longer works: they can ask for a new one."
+        " Their earlier sign-in link no longer works. They can ask for a new one."
 
       true ->
-        " Their earlier sign-in link no longer works: invite them again for a new one."
+        " Their earlier sign-in link no longer works. Invite them again to send a new one."
     end
   end
 end

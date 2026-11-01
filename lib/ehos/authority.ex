@@ -38,71 +38,67 @@ defmodule Ehos.Authority do
   @catalogue [
     %{
       name: "ehos.people.manage",
-      description: "Invite, disable and re-enable people",
+      description: "Invite people, disable them and enable them again.",
       stage: 4
     },
     %{
       name: "ehos.role_binding.manage",
-      description: "Bind and unbind roles within the binder's scope",
+      description: "Bind roles to people and agents, and remove role bindings.",
       stage: 4
     },
     %{
       name: "ehos.application.register",
-      description: "Submit an application manifest",
+      description: "Register a version of an application manifest.",
       stage: 4
     },
-    %{name: "ehos.audit.read", description: "Read the audit record within scope", stage: 4},
+    %{name: "ehos.audit.read", description: "Read the audit record.", stage: 4},
     %{
       name: "ehos.application.deploy",
-      description: "Deploy a release to an environment",
+      description: "Deploy an application to an environment that is not production.",
       stage: 5
     },
     %{
       name: "ehos.environment.manage",
-      description: "Create environments, and remove those that are not production",
+      description: "Create environments, and remove environments that are not production.",
       stage: 5
     },
     # D-100: removing production is harder than making it.
     %{
       name: "ehos.environment.remove_production",
-      description: "Remove a production environment",
+      description: "Remove a production environment.",
       stage: 8
     },
     %{
       name: "ehos.resource.manage",
-      description: "Set a data resource's class, and bind resources to environments",
+      description: "Set the class of a resource, and make resource bindings.",
       stage: 5
     },
     %{
       name: "ehos.release.approve",
-      description:
-        "Approve or refuse a candidate's promotion to a production environment within scope",
+      description: "Approve or refuse a promotion to production.",
       stage: 8
     },
     %{
       name: "ehos.people.read",
-      description: "See the people of the installation, at the whole platform",
+      description: "See the people of the installation.",
       stage: 11
     },
     # D-103: an application's secrets, apart from deploying it; a value is never read back (D-99).
     %{
       name: "ehos.secret.manage",
-      description:
-        "Set, rotate and delete an application's secrets within scope; never read a value",
+      description: "Set, rotate and delete the secrets of an application. EHOS shows no value.",
       stage: 8
     },
     # D-93, D-102: an application's logs within scope, and nothing of EHOS's own.
     %{
       name: "ehos.telemetry.read",
-      description:
-        "Read an application's logs within scope: whatever the application writes, which may " <>
-          "hold its users' data and a crashed process's state",
+      description: "Read the logs of an application. They can contain the data of its users.",
       stage: 15
     },
     # D-102: EHOS's own logs, which hold no application's data, at the whole platform.
     %{
       name: "ehos.platform_telemetry.read",
-      description: "Read EHOS's own logs, at the whole platform",
+      description: "Read the logs of EHOS itself.",
       stage: 15
     },
     # D-140: how far an application may send mail through EHOS, per environment. Mail to any
@@ -110,18 +106,14 @@ defmodule Ehos.Authority do
     # The plan that builds it runs beside the stages, after Stage 16.
     %{
       name: "ehos.mail.manage",
-      description:
-        "Agree, change and withdraw how far an application may send mail through EHOS in an " <>
-          "environment: to the company's people, or to any address",
+      description: "Make, change and withdraw the mail agreement of an application.",
       stage: 16
     },
     # D-131: the console itself, which a person a process brought in through an application never
     # opens. Every other capability implies it.
     %{
       name: "ehos.console.use",
-      description:
-        "Open the console and EHOS's API as oneself: one's own roles, credentials, activity and " <>
-          "terminals",
+      description: "Open the console and the API of EHOS as yourself.",
       stage: 16
     }
   ]
@@ -170,6 +162,32 @@ defmodule Ehos.Authority do
     "ehos.people_reader" => ["ehos.people.read"],
     # D-131: opening the console, and nothing more: what an invitation binds.
     "ehos.member" => [@console]
+  }
+
+  # What each role is for, in one or two sentences a person who chooses it reads first; what it
+  # grants, capability by capability, is the catalogue's.
+  @role_descriptions %{
+    "ehos.administrator" =>
+      "Grants every platform capability, so it includes every other platform role. " <>
+        "Bind it at the whole platform to the people who run the installation.",
+    "ehos.application_administrator" =>
+      "Runs an application: deploys it, manages its secrets and role bindings, and reads its " <>
+        "logs. It cannot approve a promotion to production.",
+    "ehos.platform_operator" =>
+      "Runs the platform: environments, resources and deployments. " <>
+        "It reads the logs of EHOS, not the logs of an application.",
+    "ehos.log_reader" =>
+      "Reads the logs of an application. The logs can contain the data of its users.",
+    "ehos.process_owner" =>
+      "Approves or refuses a promotion to production. Bind it at the whole platform, at an " <>
+        "application or in a production environment.",
+    "ehos.registrar" =>
+      "Registers a version of an application manifest, without deploying it. A process owner " <>
+        "needs it to approve a promotion that changes the roles of the application.",
+    "ehos.people_reader" =>
+      "Sees the people of the installation. It applies only at the whole platform.",
+    "ehos.member" =>
+      "Opens the console and the API of EHOS. EHOS binds it to each person who is invited."
   }
 
   # Each role with what it implies, so every reader of roles/0 sees what allowed?/3 answers.
@@ -229,6 +247,35 @@ defmodule Ehos.Authority do
   """
   @spec roles() :: %{role() => [capability()]}
   def roles, do: @roles
+
+  if Map.keys(@role_descriptions) |> Enum.sort() != Map.keys(@declared_roles) |> Enum.sort() do
+    raise CompileError, description: "each platform role needs exactly one description"
+  end
+
+  # Each role with the other roles whose every capability it grants: holding it, they add nothing.
+  @included Map.new(@roles, fn {role, caps} ->
+              {role,
+               for(
+                 {other, other_caps} <- Enum.sort(@roles),
+                 other != role,
+                 Enum.all?(other_caps, &(&1 in caps)),
+                 do: other
+               )}
+            end)
+
+  @doc """
+  The other platform roles that `role` includes: it grants every capability each of them grants,
+  so where it holds, binding one of them adds nothing. `ehos.administrator` includes them all.
+  """
+  @spec included_roles(role()) :: [role()]
+  def included_roles(role), do: Map.get(@included, role, [])
+
+  @doc """
+  What the platform role `role` is for, as a person who chooses it reads it first: who holds it,
+  and for which work. What it grants is in `roles/0` and `catalogue/0`.
+  """
+  @spec role_description(role()) :: String.t()
+  def role_description(role), do: Map.fetch!(@role_descriptions, role)
 
   @doc """
   The capabilities that register, deploy and run the platform (D-82): holding any of them, at any

@@ -415,7 +415,7 @@ self-confirmation
 under **Builds**, and `ehosctl builds list <application>` does too.
 
 **Who approves.** A promotion is approved by the application's process owner: someone bound
-`ehos.process_owner` on it, in **Bindings**.
+`ehos.process_owner` on it, in **Role bindings**.
 
 - **An installation of one person** needs nothing more: a new installation runs without four
   eyes, so whoever deployed the candidate or asked for the promotion may approve it, and each
@@ -517,7 +517,7 @@ kept.
 ## 7 · Let people in
 
 Nobody may use an application until a role of it is bound to them, the platform's administrator
-included. In **Bindings**: the person, the application's role (`<application>.<role>`, offered as
+included. In **Role bindings**: the person, the application's role (`<application>.<role>`, offered as
 you type) and the scope, then **Bind**; or `ehosctl role-bindings bind <application>.<role> --to
 <email> --app <application> --env production`. An application's role is bound in one of its
 environments. Without it, EHOS refuses to sign them in to the application (*No role bound to you

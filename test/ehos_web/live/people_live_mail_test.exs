@@ -173,7 +173,7 @@ defmodule EhosWeb.PeopleLiveMailTest do
     end
 
     # With mail, and a link to end: they can ask for another.
-    assert bind.(page, invited) =~ "they can ask for a new one"
+    assert bind.(page, invited) =~ "They can ask for a new one"
 
     # No link to end: nothing to say.
     refute bind.(page, never_invited) =~ "sign-in link"

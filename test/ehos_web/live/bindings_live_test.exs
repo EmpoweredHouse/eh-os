@@ -72,6 +72,26 @@ defmodule EhosWeb.BindingsLiveTest do
 
   defp staging(c), do: "application:#{c.app}:#{c.staging.id}"
 
+  test "a platform role that another role of the principal includes is said to add nothing", c do
+    grace = person_fixture()
+    bind_role(grace, "ehos.application_administrator", {:application, c.app})
+    log_reader = bind_role(grace, "ehos.log_reader", {:application, c.app, c.staging.id})
+    member = bind_role(grace, "ehos.member")
+
+    view = open_principal(c.conn, c.administrator, grace)
+    assert has_element?(view, "#bindings-#{log_reader.id}-included", "at the application")
+    refute has_element?(view, "#bindings-#{member.id}-included")
+
+    # On the form, a role included where it would be bound is said so, and can still be chosen.
+    {:ok, form, _html} =
+      c.conn |> log_in_person(c.administrator) |> live(~p"/bindings/#{grace.id}?new")
+
+    form |> form("#bind-form", binding: %{scope: staging(c)}) |> render_change()
+    assert has_element?(form, "#binding-role-ehos\\.registrar-included")
+    refute has_element?(form, "#binding-role-ehos\\.platform_operator-included")
+    refute has_element?(form, ~s(#binding-roles input[value="ehos.registrar"][disabled]))
+  end
+
   test "an administrator binds an application role in one environment, and sees it by its holder",
        c do
     grace = person_fixture()
@@ -101,7 +121,7 @@ defmodule EhosWeb.BindingsLiveTest do
 
     html = bind(view, grace, ["ehos.platform_operator", "ehos.people_reader"], "platform")
 
-    assert html =~ "Bound ehos.platform_operator, ehos.people_reader."
+    assert html =~ "You bound ehos.platform_operator, ehos.people_reader."
     assert_patch(view, ~p"/bindings/#{grace.id}")
 
     assert ["ehos.people_reader", "ehos.platform_operator"] ==
@@ -131,8 +151,8 @@ defmodule EhosWeb.BindingsLiveTest do
       }
     })
 
-    assert has_element?(view, "#flash-info", "Bound office.accountant.")
-    assert has_element?(view, "#flash-error", "every capability ehos.administrator grants")
+    assert has_element?(view, "#flash-info", "You bound office.accountant.")
+    assert has_element?(view, "#flash-error", "You cannot bind ehos.administrator there")
     assert Repo.get_by(RoleBinding, principal_id: grace.id, role: "office.accountant")
     refute Repo.get_by(RoleBinding, principal_id: grace.id, role: "ehos.administrator")
     assert has_element?(view, "#bind-form")
@@ -159,8 +179,8 @@ defmodule EhosWeb.BindingsLiveTest do
     )
     |> render_submit()
 
-    assert has_element?(view, "#flash-info", "Bound ehos.log_reader.")
-    assert has_element?(view, "#flash-error", "more than its owner holds there")
+    assert has_element?(view, "#flash-info", "You bound ehos.log_reader.")
+    assert has_element?(view, "#flash-error", "more than the owner of the agent holds there")
     assert has_element?(view, checkbox("office.accountant") <> "[checked]")
     assert has_element?(view, checkbox("ehos.log_reader") <> "[disabled]")
   end
@@ -287,7 +307,7 @@ defmodule EhosWeb.BindingsLiveTest do
         |> form("#bind-form", binding: %{principal_id: grace.id, scope: "platform"})
         |> render_submit()
 
-      assert html =~ "Choose a role."
+      assert html =~ "Choose at least 1 role."
       assert Repo.aggregate(Event, :count) == before
     end
 
@@ -346,7 +366,7 @@ defmodule EhosWeb.BindingsLiveTest do
       }
     })
 
-    assert has_element?(view, "#flash-error", "every capability ehos.administrator grants")
+    assert has_element?(view, "#flash-error", "You cannot bind ehos.administrator there")
     refute Repo.get_by(RoleBinding, principal_id: app_admin.id, role: "ehos.administrator")
   end
 
@@ -378,7 +398,7 @@ defmodule EhosWeb.BindingsLiveTest do
         }
       })
 
-    assert html =~ "needs ehos.role_binding.manage"
+    assert html =~ "grants ehos.role_binding.manage at that place"
     refute Repo.get_by(RoleBinding, principal_id: grace.id)
   end
 
@@ -466,7 +486,7 @@ defmodule EhosWeb.BindingsLiveTest do
 
     html = bind(view, invited, ["office.accountant"], staging(c))
 
-    assert html =~ "Bound office.accountant."
+    assert html =~ "You bound office.accountant."
     refute html =~ "sign-in link"
   end
 
@@ -489,7 +509,7 @@ defmodule EhosWeb.BindingsLiveTest do
     })
 
     # A role that is not text is no role: nothing is asked for, and nothing recorded.
-    assert has_element?(view, "#flash-error", "Choose a role.")
+    assert has_element?(view, "#flash-error", "Choose at least 1 role.")
 
     render_hook(view, "bind", %{
       "binding" => %{
@@ -509,7 +529,7 @@ defmodule EhosWeb.BindingsLiveTest do
 
     for payload <- [%{}, %{"id" => %{"x" => "y"}}, ["x"]] do
       render_hook(view, "unbind", payload)
-      assert has_element?(view, "#flash-error", "That binding no longer exists.")
+      assert has_element?(view, "#flash-error", "That role binding no longer exists.")
     end
   end
 
@@ -727,7 +747,7 @@ defmodule EhosWeb.BindingsLiveTest do
       }
     })
 
-    assert has_element?(view, "#flash-error", "More roles were sent than can be bound there")
+    assert has_element?(view, "#flash-error", "The form sent more roles than that place has")
     assert Repo.aggregate(Event, :count) == before
   end
 
