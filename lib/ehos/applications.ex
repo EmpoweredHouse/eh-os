@@ -799,8 +799,8 @@ defmodule Ehos.Applications do
          environment = Ehos.Environments.get_environment_by_name(environment_name),
          :ok <- may_review(scope, application, environment, given),
          {:ok, environment} <- found(environment),
-         {:ok, version} <- found(get_version_by_digest(application, digest)),
-         :ok <- its_own_for_review(scope, application, environment, given) do
+         :ok <- its_own_for_review(scope, application, environment, given),
+         {:ok, version} <- found(get_version_by_digest(application, digest)) do
       {:ok, preview(application, version, environment)}
     end
   end

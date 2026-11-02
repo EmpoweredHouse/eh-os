@@ -125,12 +125,14 @@ defmodule EhosWeb.VersionController do
   @doc "The sentence for a refused review of a version (`docs/refusals.md`)."
   @spec refusal(:forbidden | :not_found | :not_its_environment) :: String.t()
   def refusal(:forbidden),
-    do: "Reviewing a version of an application needs ehos.application.register for it."
+    do:
+      "Reviewing a version needs ehos.application.register for the application, in that " <>
+        "environment or in all of them."
 
   def refusal(:not_found), do: "That version or environment does not exist."
 
   def refusal(:not_its_environment),
     do:
-      "That environment is an ephemeral one of another application. Name one of this " <>
-        "application's environments."
+      "That environment is an ephemeral one of another application. Name a shared " <>
+        "environment, or an ephemeral environment of this application."
 end
