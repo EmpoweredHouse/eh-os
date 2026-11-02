@@ -848,9 +848,10 @@ defmodule Ehos.RoleBindings do
     |> Enum.group_by(& &1.principal_id)
     |> Enum.flat_map(fn {_principal_id, theirs} ->
       by_place = Map.new(theirs, &{{scope_of(&1), &1.role}, &1})
+      held = Map.keys(by_place)
 
       for binding <- theirs,
-          found = included_by(Map.keys(by_place), scope_of(binding), binding.role),
+          found = included_by(held, scope_of(binding), binding.role),
           do: {binding.id, Map.fetch!(by_place, found)}
     end)
     |> Map.new()
