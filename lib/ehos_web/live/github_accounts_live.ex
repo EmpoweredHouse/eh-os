@@ -194,7 +194,7 @@ defmodule EhosWeb.GitHubAccountsLive do
          |> load()}
 
       {:error, reason} ->
-        {:noreply, socket |> put_flash(:error, said(reason)) |> load()}
+        {:noreply, socket |> put_flash(:error, refusal(reason)) |> load()}
     end
   end
 
@@ -207,7 +207,7 @@ defmodule EhosWeb.GitHubAccountsLive do
          |> load()}
 
       {:error, reason} ->
-        {:noreply, socket |> put_flash(:error, said(reason)) |> load()}
+        {:noreply, socket |> put_flash(:error, refusal(reason)) |> load()}
     end
   end
 
@@ -220,7 +220,7 @@ defmodule EhosWeb.GitHubAccountsLive do
          |> load()}
 
       {:error, reason} ->
-        {:noreply, socket |> put_flash(:error, said(reason)) |> load()}
+        {:noreply, socket |> put_flash(:error, refusal(reason)) |> load()}
     end
   end
 
@@ -248,24 +248,29 @@ defmodule EhosWeb.GitHubAccountsLive do
       "You claimed the GitHub account #{account.login}. A people manager confirms the claim. " <>
         "If you are the only people manager, you confirm it."
 
-  defp said(:forbidden),
+  @doc """
+  The sentence for a claim refused for `reason`: the page's, and EHOS's API's where the page asks
+  for nothing that only the page has (`EhosWeb.GitHubAccountController`).
+  """
+  @spec refusal(atom()) :: String.t()
+  def refusal(:forbidden),
     do:
       "You cannot confirm, refuse or remove this claim. " <>
         "Ask a person who manages role bindings for a role that grants ehos.people.manage."
 
-  defp said(:not_found),
+  def refusal(:not_found),
     do: "EHOS does not find this GitHub account. Somebody removed it. Reload the page."
 
-  defp said(:not_claimable),
+  def refusal(:not_claimable),
     do: "You cannot claim from this run now. Reload the page and choose a run from the list."
 
-  defp said(:changed),
+  def refusal(:changed),
     do: "The claim changed after this page loaded. Reload the page and try again."
 
-  defp said(:self),
+  def refusal(:self),
     do: "You cannot confirm your own claim. Another people manager must confirm it."
 
-  defp said(:already_linked),
+  def refusal(:already_linked),
     do: "The GitHub account is already linked to another person. Refuse this claim."
 
   defp at(%DateTime{} = at), do: Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")

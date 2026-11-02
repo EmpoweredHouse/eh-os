@@ -94,7 +94,7 @@ defmodule EhosWeb.LogsPage do
         assign(socket, :follower, follower)
 
       {:error, :too_many_tails} ->
-        LiveView.put_flash(socket, :error, too_many())
+        LiveView.put_flash(socket, :error, refusal(:too_many_tails))
 
       {:error, refusal} ->
         assign(socket, :refusal, refusal)
@@ -157,8 +157,6 @@ defmodule EhosWeb.LogsPage do
       "EHOS stopped the new lines, because they came faster than the page could show them. " <>
         "Select Follow logs to try again."
 
-  defp too_many, do: "You already follow 3 logs. Stop one to follow another."
-
   # A line as the page shows it: an id of its own, its time, its message, where it came from, and
   # the rest of its fields.
   defp shown(fields) do
@@ -175,8 +173,11 @@ defmodule EhosWeb.LogsPage do
     }
   end
 
-  @doc "What a refused reading says, in the page's words."
-  @spec refusal(Telemetry.refusal()) :: String.t()
+  @doc """
+  What a refused reading, or a refused follow, says in the page's words; EHOS's API says the same
+  (`EhosWeb.LogController`).
+  """
+  @spec refusal(Telemetry.refusal() | :too_many_tails) :: String.t()
   def refusal(:forbidden),
     do:
       "You cannot read these logs. " <>
@@ -194,6 +195,8 @@ defmodule EhosWeb.LogsPage do
     do:
       "EHOS cannot show the newest line, because it is too large. " <>
         "Add a Text or Deployment filter to read other lines."
+
+  def refusal(:too_many_tails), do: "You already follow 3 logs. Stop one to follow another."
 
   def refusal({:invalid, reasons}),
     do: Enum.map_join(reasons, " ", &(String.capitalize(&1) <> "."))

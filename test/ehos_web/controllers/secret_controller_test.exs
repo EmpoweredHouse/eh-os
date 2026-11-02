@@ -138,6 +138,8 @@ defmodule EhosWeb.SecretControllerTest do
     assert %{"error" => "forbidden", "message" => message} =
              conn |> as(stranger) |> get(base(c)) |> json_response(403)
 
+    # The application page's sentence.
+    assert message =~ "You cannot manage the secrets of"
     assert message =~ "ehos.secret.manage"
   end
 

@@ -23,6 +23,7 @@ defmodule EhosWeb.SecretController do
   import EhosWeb.APIRefusal, only: [refuse: 4, refuse: 5]
 
   alias Ehos.Secrets
+  alias EhosWeb.ApplicationLive
 
   @doc false
   def index(conn, %{"name" => application} = params) do
@@ -95,51 +96,33 @@ defmodule EhosWeb.SecretController do
     }
   end
 
-  defp refused(conn, :forbidden, params) do
-    refuse(
-      conn,
-      :forbidden,
-      :forbidden,
-      "Managing #{params["name"]}'s secrets #{place(params)} needs ehos.secret.manage there; " <>
-        "seeing which it has needs that or ehos.application.deploy."
-    )
-  end
+  # The application page's sentences (EhosWeb.ApplicationLive), but for a name that names nothing,
+  # where the page asks for a reload.
+  defp refused(conn, :forbidden, params),
+    do: refuse(conn, :forbidden, :forbidden, said(:forbidden, params))
 
   defp refused(conn, :not_found, params) do
     refuse(
       conn,
       :not_found,
       :not_found,
-      "No application is named #{params["name"]}, nothing is #{place(params)}, " <>
-        "or no secret is named #{params["secret"]} there."
+      "EHOS has no application #{params["name"]}, no #{place(params)}, " <>
+        "or no secret #{params["secret"]} there. Check the names."
     )
   end
 
-  defp refused(conn, {:invalid, field, rule}, _params) do
-    refuse(conn, :unprocessable_entity, :invalid, "A secret's #{field} is #{rule}.", %{
+  defp refused(conn, {:invalid, field, rule} = reason, params) do
+    refuse(conn, :unprocessable_entity, :invalid, said(reason, params), %{
       fields: %{field => [rule]}
     })
   end
 
-  defp refused(conn, {:in_use, deployments}, params) do
-    refuse(
-      conn,
-      :conflict,
-      :in_use,
-      "#{params["secret"]} is what a deployment #{place(params)} runs with; " <>
-        "it is deleted once no deployment that may be in force resolves to it.",
-      %{deployments: deployments}
-    )
-  end
+  defp refused(conn, {:in_use, deployments} = reason, params),
+    do: refuse(conn, :conflict, :in_use, said(reason, params), %{deployments: deployments})
 
-  defp refused(conn, :secrets_unavailable, _params) do
-    refuse(
-      conn,
-      :service_unavailable,
-      :secrets_unavailable,
-      "The secret store did not answer, so nothing was set. Try again."
-    )
-  end
+  defp refused(conn, :secrets_unavailable, params),
+    do:
+      refuse(conn, :service_unavailable, :secrets_unavailable, said(:secrets_unavailable, params))
 
   # #506: a refusal no clause above names, as one `Ehos.Secrets` may add later, would otherwise
   # raise with `params`, the value among them, in Bandit's report; it is answered as the store
@@ -148,6 +131,9 @@ defmodule EhosWeb.SecretController do
   @dialyzer {:no_match, refused: 3}
   defp refused(conn, _reason, params), do: refused(conn, :secrets_unavailable, params)
 
-  defp place(%{"environment" => environment}), do: "in #{environment}"
-  defp place(%{"template" => template}), do: "as template #{template}'s default"
+  defp said(reason, params),
+    do: ApplicationLive.secret_refusal(reason, params["secret"], params["name"], where(params))
+
+  defp place(%{"environment" => environment}), do: "environment #{environment}"
+  defp place(%{"template" => template}), do: "environment template #{template}"
 end

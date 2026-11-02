@@ -54,8 +54,7 @@ defmodule EhosWeb.LandscapeLive do
       </.header>
 
       <p :if={@environments == []} id="landscape-none" class="text-sm text-fg-secondary">
-        You cannot read the landscape of an environment. No environment has an application that
-        you can deploy or register.
+        {refusal(:none, nil)}
       </p>
 
       <.form
@@ -222,18 +221,13 @@ defmodule EhosWeb.LandscapeLive do
       {:error, :not_found} ->
         {:noreply,
          socket
-         |> put_flash(:error, "EHOS has no environment named #{name}. Check the name.")
+         |> put_flash(:error, refusal(:not_found, name))
          |> redirect(to: ~p"/")}
 
       {:error, :forbidden} ->
         {:noreply,
          socket
-         |> put_flash(
-           :error,
-           "You cannot read the landscape of #{name}. You need ehos.application.deploy or " <>
-             "ehos.application.register there. Ask a person who manages role bindings for a " <>
-             "role that grants one of them."
-         )
+         |> put_flash(:error, refusal(:forbidden, name))
          |> redirect(to: ~p"/")}
     end
   end
@@ -264,4 +258,23 @@ defmodule EhosWeb.LandscapeLive do
     do: {:noreply, push_patch(socket, to: ~p"/landscape?#{[environment: name]}")}
 
   def handle_event("environment", _params, socket), do: {:noreply, socket}
+
+  @doc """
+  The sentence for a landscape refused for `reason`, of the environment named `name`, or of every
+  environment (`:none`): the page's, and EHOS's API's for the same reason
+  (`EhosWeb.LandscapeController`).
+  """
+  @spec refusal(:none | :not_found | :forbidden, String.t() | nil) :: String.t()
+  def refusal(:none, _name),
+    do:
+      "You cannot read the landscape of an environment. No environment has an application that " <>
+        "you can deploy or register."
+
+  def refusal(:not_found, name), do: "EHOS has no environment named #{name}. Check the name."
+
+  def refusal(:forbidden, name),
+    do:
+      "You cannot read the landscape of #{name}. You need ehos.application.deploy or " <>
+        "ehos.application.register there. Ask a person who manages role bindings for a " <>
+        "role that grants one of them."
 end

@@ -32,6 +32,7 @@ defmodule EhosWeb.LogController do
   import EhosWeb.APIRefusal, only: [refuse: 4]
 
   alias Ehos.Telemetry
+  alias EhosWeb.LogsPage
 
   @doc false
   def index(conn, %{"name" => name, "environment" => environment} = params) do
@@ -79,12 +80,7 @@ defmodule EhosWeb.LogController do
         |> events({follower, ref}, resumed)
 
       {:error, :too_many_tails} ->
-        refuse(
-          conn,
-          :too_many_requests,
-          :too_many_tails,
-          "You already follow three logs. Stop one to follow another."
-        )
+        refuse(conn, :too_many_requests, :too_many_tails, LogsPage.refusal(:too_many_tails))
 
       refused ->
         answer(refused, conn, params, about)
@@ -193,58 +189,28 @@ defmodule EhosWeb.LogController do
     |> json(Map.put(about, :lines, Enum.map(page.lines, &line/1)))
   end
 
-  defp answer({:error, :forbidden}, conn, _params, about) do
-    refuse(
-      conn,
-      :forbidden,
-      :forbidden,
-      "Reading #{whose(about)} needs #{Telemetry.capability(target(about))}#{where(about)}."
-    )
-  end
+  # The logs page's sentences (EhosWeb.LogsPage), but where the page names its own filters.
+  defp answer({:error, :forbidden}, conn, _params, _about),
+    do: refuse(conn, :forbidden, :forbidden, LogsPage.refusal(:forbidden))
 
-  defp answer({:error, :not_found}, conn, _params, about) do
-    refuse(
-      conn,
-      :not_found,
-      :not_found,
-      "No application is named #{about.application}, or no environment #{about.environment}."
-    )
-  end
+  defp answer({:error, :not_found}, conn, _params, _about),
+    do: refuse(conn, :not_found, :not_found, LogsPage.refusal(:not_found))
 
-  defp answer({:error, {:invalid, reasons}}, conn, _params, _about) do
-    refuse(conn, :unprocessable_entity, :invalid, Enum.map_join(reasons, " ", &(&1 <> ".")))
-  end
+  defp answer({:error, {:invalid, _reasons} = invalid}, conn, _params, _about),
+    do: refuse(conn, :unprocessable_entity, :invalid, LogsPage.refusal(invalid))
 
   defp answer({:error, :too_large}, conn, _params, _about) do
     refuse(
       conn,
       :unprocessable_entity,
       :too_large,
-      "The newest line asked for is larger than a reading takes, so none can be shown. " <>
-        "Narrow the reading with grep or deployment."
+      "EHOS cannot show the newest line, because it is too large. " <>
+        "Add the parameter grep or deployment to read other lines."
     )
   end
 
-  defp answer({:error, :unavailable}, conn, _params, _about) do
-    refuse(
-      conn,
-      :service_unavailable,
-      :logs_unavailable,
-      "The logs cannot be read now: this installation keeps none, or its store did not answer. Try again."
-    )
-  end
-
-  defp whose(%{environment: environment} = about),
-    do: "#{about.application}'s logs in #{environment}"
-
-  defp whose(_platform), do: "EHOS's own logs"
-
-  # Only whether the reading is an application's or EHOS's own, for the capability it needs.
-  defp target(%{environment: _environment}), do: {:application, nil, nil}
-  defp target(_platform), do: :platform
-
-  defp where(%{environment: _environment}), do: " for it there"
-  defp where(_platform), do: " at the whole platform"
+  defp answer({:error, :unavailable}, conn, _params, _about),
+    do: refuse(conn, :service_unavailable, :logs_unavailable, LogsPage.refusal(:unavailable))
 
   # A line as the store keeps it: its time, its message, and the attributes the collector set.
   defp line(fields) do

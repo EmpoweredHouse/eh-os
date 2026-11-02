@@ -573,8 +573,8 @@ defmodule EhosWeb.DeployLive do
       |> assign(:pending, %{preview: preview, image: image, document: document})
     else
       {:environment, nil} -> refused(socket, ["Choose an environment that you can deploy to."])
-      {:image, false} -> refused(socket, [image_refused()])
-      {:error, :forbidden} -> refused(socket, [forbidden(name)])
+      {:image, false} -> refused(socket, [refusal(:invalid_image, name)])
+      {:error, :forbidden} -> refused(socket, [refusal(:forbidden, name)])
       {:error, reasons} when is_list(reasons) -> refused(socket, reasons)
     end
   end
@@ -628,7 +628,7 @@ defmodule EhosWeb.DeployLive do
   end
 
   defp deployed({:error, :forbidden}, socket, preview),
-    do: {:noreply, refused(socket, [forbidden(preview.environment.name)])}
+    do: {:noreply, refused(socket, [refusal(:forbidden, preview.environment.name)])}
 
   # D-146: a build removed, or no longer the one named, since it was previewed: there is nothing
   # left to preview again, and its application's builds say what there is.
@@ -652,18 +652,14 @@ defmodule EhosWeb.DeployLive do
        ])}
 
   defp deployed({:error, :not_found}, socket, preview),
-    do:
-      {:noreply,
-       refused(socket, [
-         "#{preview.environment.name} no longer exists. Choose another environment."
-       ])}
+    do: {:noreply, refused(socket, [refusal(:not_found, preview.environment.name)])}
 
   # The environment could not take it after all: something changed since the preview. The
   # refusal is said, and a new preview of the same shows what it would do now. The image and the
   # document were checked by the preview, so they are not what is refused.
   defp deployed({:error, reason}, socket, preview) do
     %{image: image, document: document} = socket.assigns.pending
-    refused = "EHOS refused the deployment: #{Deployments.summary(reason)}."
+    refused = refusal(reason, preview.environment.name)
 
     {:noreply,
      socket
@@ -674,16 +670,27 @@ defmodule EhosWeb.DeployLive do
   defp tab(preview),
     do: ~p"/applications/#{preview.application}?#{[environment: preview.environment.name]}"
 
-  defp image_refused do
+  @doc """
+  The sentence for a deployment to the environment named `environment` refused for `reason`: the
+  page's, and EHOS's API's for the same reason (`EhosWeb.DeploymentController`).
+  """
+  @spec refusal(term(), String.t() | nil) :: String.t()
+  def refusal(:invalid_image, _environment) do
     "The image has no valid digest. Name the image by its digest. Format: " <>
       "<registry>[:<port>]/<repository>@sha256:<64 hexadecimal digits>, in lowercase ASCII."
   end
 
-  defp forbidden(environment) do
+  def refusal(:forbidden, environment) do
     "You cannot deploy this application to #{environment}. Ask a person who manages role " <>
       "bindings for a role that grants ehos.application.deploy there. A manifest that changes " <>
       "the roles in force also needs ehos.application.register."
   end
+
+  def refusal(:not_found, environment),
+    do: "#{environment} no longer exists. Choose another environment."
+
+  def refusal(reason, _environment),
+    do: "EHOS refused the deployment: #{Deployments.summary(reason)}."
 
   defp upload_error(:too_large),
     do: "The manifest is larger than #{div(Applications.max_manifest_bytes(), 1_048_576)} MiB"

@@ -73,6 +73,7 @@ defmodule EhosWeb.DeploymentController do
   alias Ehos.DeploymentIdentities.DeploymentIdentity
   alias Ehos.Deployments
   alias Ehos.Environments
+  alias EhosWeb.DeployLive
 
   import EhosWeb.APIRefusal, only: [refuse: 4, refuse: 5]
 
@@ -184,14 +185,15 @@ defmodule EhosWeb.DeploymentController do
           before: Enum.map(history.before, &past/1)
         })
 
-      # The page never refuses it, so the sentence is the sign-in listing's, which the same tab reads.
+      # The page never refuses it: it shows the tab only to whoever may read it.
       {:error, :forbidden} ->
         refuse(
           conn,
           :forbidden,
           :forbidden,
-          "Reading #{name}'s deployments in #{environment} needs ehos.application.deploy or " <>
-            "ehos.application.register for it there."
+          "You cannot read the deployments of #{name} in #{environment}. Ask a person who " <>
+            "manages role bindings for a role that grants ehos.application.deploy or " <>
+            "ehos.application.register there."
         )
 
       {:error, :not_found} ->
@@ -199,7 +201,7 @@ defmodule EhosWeb.DeploymentController do
           conn,
           :not_found,
           :not_found,
-          "No application is named #{name}, or no environment #{environment}."
+          "EHOS has no application #{name}, or no environment #{environment}. Check the names."
         )
     end
   end
@@ -444,16 +446,12 @@ defmodule EhosWeb.DeploymentController do
 
   defp may_deploy_there(conn, environment, action) do
     case Deployments.deploys_there(conn.assigns.current_scope, environment, action) do
-      :ok -> :ok
-      {:error, :forbidden} -> {:error, :forbidden, :forbidden, forbidden(environment)}
-    end
-  end
+      :ok ->
+        :ok
 
-  # The deploy page's sentence (EhosWeb.DeployLive) for a caller refused the right to deploy.
-  defp forbidden(environment) do
-    "Deploying this application to #{environment.name} needs ehos.application.deploy for it " <>
-      "there, and ehos.application.register as well for a manifest that puts another " <>
-      "authority in force."
+      {:error, :forbidden} ->
+        {:error, :forbidden, :forbidden, DeployLive.refusal(:forbidden, environment.name)}
+    end
   end
 
   # D-110: a pipeline names only its application's ephemeral environments; any other is none to it.
@@ -472,18 +470,19 @@ defmodule EhosWeb.DeploymentController do
 
   # The deploy page's sentences (EhosWeb.DeployLive), for the same reasons.
   defp respond({:error, :forbidden}, conn, environment),
-    do: refuse(conn, :forbidden, :forbidden, forbidden(environment))
+    do: refuse(conn, :forbidden, :forbidden, DeployLive.refusal(:forbidden, environment.name))
 
   defp respond({:error, :not_found}, conn, environment),
-    do: refuse(conn, :not_found, :not_found, "#{environment.name} was removed meanwhile.")
+    do: refuse(conn, :not_found, :not_found, DeployLive.refusal(:not_found, environment.name))
 
-  defp respond({:error, :invalid_image}, conn, _environment) do
-    message =
-      "Name the image by digest: <registry>[:<port>]/<repository>@sha256:<64 hexadecimal " <>
-        "digits>, in lowercase ASCII."
-
-    refuse(conn, :unprocessable_entity, :invalid_image, message)
-  end
+  defp respond({:error, :invalid_image}, conn, environment),
+    do:
+      refuse(
+        conn,
+        :unprocessable_entity,
+        :invalid_image,
+        DeployLive.refusal(:invalid_image, environment.name)
+      )
 
   defp respond({:error, {:cluster_refused, deployment}}, conn, _environment) do
     message =
@@ -518,11 +517,9 @@ defmodule EhosWeb.DeploymentController do
   defp respond({:error, %Ecto.Changeset{} = changeset}, conn, _environment),
     do: refused(conn, :conflict, :conflict, changeset)
 
-  # As the deploy page says a refusal the environment decided: "The deployment was refused: …".
-  defp refused(conn, status, code, reason, extra \\ %{}) do
-    message = "The deployment was refused: #{Deployments.summary(reason)}."
-    refuse(conn, status, code, message, extra)
-  end
+  # As the deploy page says a refusal the environment decided: "EHOS refused the deployment: …".
+  defp refused(conn, status, code, reason, extra \\ %{}),
+    do: refuse(conn, status, code, DeployLive.refusal(reason, nil), extra)
 
   defp body(deployment) do
     %{
