@@ -19,6 +19,10 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- Two refusals of EHOS's API say what to do in the words of the glossary: `unknown_key` and
+  `no_keys` say to try again later if signing in again does not help, and `no_console` says to ask
+  a person who manages role bindings.
+
 - The API refuses a deployment, a secret, a reading of logs, a GitHub account, a landscape and a
   listing of role bindings with new sentences, in the words of the console page that does the
   same. A sentence of the API also names what a terminal cannot see on the page, such as the
