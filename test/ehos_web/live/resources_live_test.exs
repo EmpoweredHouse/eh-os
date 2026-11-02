@@ -194,9 +194,16 @@ defmodule EhosWeb.ResourcesLiveTest do
       [binding] = Resources.bindings(environment)
       assert has_element?(view, "#overrides-#{binding.id}", "ehos_ledger_production")
 
-      view |> element("#overrides-#{binding.id}-unbind") |> render_click()
+      # Its confirmation says what the next deployment gets: a refusal with no default resource.
+      unbind = "#overrides-#{binding.id}-unbind"
+      assert has_element?(view, ~s(#{unbind}[data-confirm*="There is no default resource"]))
+      default_binding_fixture(environment, resource_fixture(name: "shared-db"))
+      {:ok, view, _html} = live(conn, ~p"/environments/production")
+      assert has_element?(view, ~s(#{unbind}[data-confirm*="uses the default resource"]))
 
-      assert Resources.bindings(environment) == []
+      view |> element(unbind) |> render_click()
+
+      refute Enum.any?(Resources.bindings(environment), &(&1.id == binding.id))
 
       assert has_element?(
                view,

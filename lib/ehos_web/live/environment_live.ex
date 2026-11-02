@@ -240,7 +240,7 @@ defmodule EhosWeb.EnvironmentLive do
                     class="btn btn-secondary btn-sm"
                     phx-click="unbind"
                     phx-value-id={binding.id}
-                    data-confirm={"Remove the resource binding of #{binding.application.name}? The next deployment uses the default resource. You can give the application a resource again."}
+                    data-confirm={unbind_confirmation(binding, @default)}
                   >
                     Remove resource binding
                   </.button>
@@ -353,6 +353,18 @@ defmodule EhosWeb.EnvironmentLive do
   end
 
   # D-133: an environment of no application may hold applications its remover never deployed.
+  # What the application's next deployment that needs a database gets once its own resource goes.
+  defp unbind_confirmation(binding, nil) do
+    "Remove the resource binding of #{binding.application.name}? There is no default resource " <>
+      "here, so EHOS refuses its next deployment that needs a database. You can give the " <>
+      "application a resource again."
+  end
+
+  defp unbind_confirmation(binding, _default) do
+    "Remove the resource binding of #{binding.application.name}? Its next deployment uses the " <>
+      "default resource. You can give the application a resource again."
+  end
+
   defp whose(%{type: :ephemeral, application_id: nil}),
     do:
       "EHOS withdraws the deployment of each application here and drops its data, " <>
