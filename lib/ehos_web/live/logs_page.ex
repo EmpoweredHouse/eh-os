@@ -12,6 +12,7 @@ defmodule EhosWeb.LogsPage do
 
   use EhosWeb, :html
 
+  alias Ehos.Authority
   alias Ehos.Telemetry
   alias Phoenix.LiveView
 
@@ -94,7 +95,7 @@ defmodule EhosWeb.LogsPage do
         assign(socket, :follower, follower)
 
       {:error, :too_many_tails} ->
-        LiveView.put_flash(socket, :error, too_many())
+        LiveView.put_flash(socket, :error, refusal(:too_many_tails))
 
       {:error, refusal} ->
         assign(socket, :refusal, refusal)
@@ -157,8 +158,6 @@ defmodule EhosWeb.LogsPage do
       "EHOS stopped the new lines, because they came faster than the page could show them. " <>
         "Select Follow logs to try again."
 
-  defp too_many, do: "You already follow 3 logs. Stop one to follow another."
-
   # A line as the page shows it: an id of its own, its time, its message, where it came from, and
   # the rest of its fields.
   defp shown(fields) do
@@ -175,12 +174,26 @@ defmodule EhosWeb.LogsPage do
     }
   end
 
-  @doc "What a refused reading says, in the page's words."
-  @spec refusal(Telemetry.refusal()) :: String.t()
+  @doc """
+  What a refused reading, or a refused follow, says in the page's words; EHOS's API says the same
+  (`EhosWeb.LogController`), but names for a terminal the capability and the place that the page
+  shows around it: `{:forbidden, capability, place}`.
+  """
+  @spec refusal(
+          Telemetry.refusal()
+          | :too_many_tails
+          | {:forbidden, Authority.capability(), String.t()}
+        ) ::
+          String.t()
   def refusal(:forbidden),
     do:
       "You cannot read these logs. " <>
         "Ask a person who manages role bindings for a role that lets you read them."
+
+  def refusal({:forbidden, capability, place}),
+    do:
+      "You cannot read these logs. Ask a person who manages role bindings for a role that " <>
+        "grants #{capability} #{place}."
 
   def refusal(:not_found),
     do: "EHOS has no application or environment with this name. Choose another environment."
@@ -195,8 +208,10 @@ defmodule EhosWeb.LogsPage do
       "EHOS cannot show the newest line, because it is too large. " <>
         "Add a Text or Deployment filter to read other lines."
 
+  def refusal(:too_many_tails), do: "You already follow 3 logs. Stop one to follow another."
+
   def refusal({:invalid, reasons}),
-    do: Enum.map_join(reasons, " ", &(String.capitalize(&1) <> "."))
+    do: Enum.map_join(reasons, " ", &(first_up(&1) <> "."))
 
   @doc "The filters, the buttons and the lines."
   attr :form, :any, required: true
@@ -277,4 +292,8 @@ defmodule EhosWeb.LogsPage do
 
     "#{Calendar.strftime(at, "%Y-%m-%d %H:%M")} · #{short}"
   end
+
+  # As String.capitalize/1, without lowering the rest: "… not EHOS's" keeps its names.
+  defp first_up(<<first::utf8, rest::binary>>), do: String.upcase(<<first::utf8>>) <> rest
+  defp first_up(""), do: ""
 end

@@ -21,6 +21,7 @@ defmodule EhosWeb.GitHubAccountController do
   import EhosWeb.APIRefusal, only: [refuse: 4]
 
   alias Ehos.DeploymentIdentities.{GitHubAccount, GitHubAccounts}
+  alias EhosWeb.GitHubAccountsLive
 
   @doc false
   def mine(conn, _params) do
@@ -69,8 +70,15 @@ defmodule EhosWeb.GitHubAccountController do
             end)
         })
 
-      {:error, reason} ->
-        refused(conn, reason)
+      # The page shows the claims that wait only to a people manager, and refuses nothing.
+      {:error, :forbidden} ->
+        refuse(
+          conn,
+          :forbidden,
+          :forbidden,
+          "You cannot see the claims that wait. Ask a person who manages role bindings for a " <>
+            "role that grants ehos.people.manage."
+        )
     end
   end
 
@@ -103,18 +111,27 @@ defmodule EhosWeb.GitHubAccountController do
     }
   end
 
+  # The page's sentence (EhosWeb.GitHubAccountsLive) where it fits a terminal; the page's others
+  # ask for a reload, or name what only the page does.
   defp refused(conn, :forbidden),
     do:
       refuse(
         conn,
         :forbidden,
         :forbidden,
-        "Seeing the claims waiting, confirming one, or removing another person's GitHub " <>
-          "account needs ehos.people.manage."
+        "You cannot confirm or remove this GitHub account. A person can remove their own " <>
+          "account. For any other, ask a person who manages role bindings for a role that " <>
+          "grants ehos.people.manage."
       )
 
   defp refused(conn, :not_found),
-    do: refuse(conn, :not_found, :not_found, "There is no such GitHub account in force.")
+    do:
+      refuse(
+        conn,
+        :not_found,
+        :not_found,
+        "EHOS does not find this GitHub account. Somebody removed it, or no account has this id."
+      )
 
   defp refused(conn, :not_claimable),
     do:
@@ -122,7 +139,7 @@ defmodule EhosWeb.GitHubAccountController do
         conn,
         :unprocessable_entity,
         :not_claimable,
-        "That is not a refused run of yours to claim an account from: see the claimable runs."
+        "You cannot claim from this run now. List the runs that you can claim, and choose one."
       )
 
   defp refused(conn, :changed),
@@ -131,24 +148,19 @@ defmodule EhosWeb.GitHubAccountController do
         conn,
         :conflict,
         :changed,
-        "The claim changed, was withdrawn or was confirmed since it was shown."
+        "The claim changed after you read it. Read the claims again, and then try again."
       )
 
   defp refused(conn, :self),
-    do:
-      refuse(
-        conn,
-        :conflict,
-        :self,
-        "Your own GitHub account is confirmed by another people manager."
-      )
+    do: refuse(conn, :conflict, :self, GitHubAccountsLive.refusal(:self))
 
+  # The page refuses such a claim; the API removes it.
   defp refused(conn, :already_linked),
     do:
       refuse(
         conn,
         :conflict,
         :already_linked,
-        "That GitHub account is already linked to another person."
+        "The GitHub account is already linked to another person. Remove this claim."
       )
 end

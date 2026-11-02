@@ -19,7 +19,9 @@ and an environment by their names.
 
 ## Who may do what
 
-Each call needs `ehos.role_binding.manage`. Listing needs it anywhere, and lists the bindings inside
+Each call but the list of platform roles needs `ehos.role_binding.manage`. The platform roles are
+the same in each installation, so each person or agent with a credential can read them. Listing
+role bindings needs `ehos.role_binding.manage` anywhere, and lists the bindings inside
 every scope where it is held. Binding and unbinding need it over the binding's own scope, and
 beyond that:
 
@@ -40,6 +42,7 @@ no binding is answered 403 whether or not they exist, and the record keeps what 
 | Call | Answer |
 | --- | --- |
 | `GET /api/v1/role-bindings` | 200 `{"role_bindings": [...]}`, by role and then by when each was made |
+| `GET /api/v1/role-bindings/roles` | 200 `{"roles": [...]}`: the platform roles, by name, as the page describes them |
 | `GET /api/v1/role-bindings/principals` | 200 `{"principals": [...]}`: whom a binding may name, as the page's form offers them |
 | `POST /api/v1/role-bindings` `{"principal", "role", "application"?, "environment"?}` | 201 `{"role_binding": {"id", "role", "principal", "sign_in_links_ended"}}` |
 | `DELETE /api/v1/role-bindings/:id` | 200 `{"role_binding": {"id", "role"}}` |
@@ -50,7 +53,7 @@ A listed binding is:
 {"id": "…", "role": "ledger.clerk",
  "held_by": {"id": "…", "kind": "person", "name": "ada@example.com"},
  "application": "ledger", "environment": "staging", "gone": false, "beyond_owner": false,
- "granted_by": "grace@example.com", "rule": null, "through": null}
+ "included_by": null, "granted_by": "grace@example.com", "rule": null, "through": null}
 ```
 
 - `held_by.kind` is `person` or `agent`; an agent's `name` says whose agent it is.
@@ -59,12 +62,38 @@ A listed binding is:
 - `gone`: the version in force no longer has the role, so the binding grants nothing.
 - `beyond_owner`: an agent's role grants something its owner does not hold there, which the agent
   then does not hold either.
+- `included_by`: another role binding of the same principal in this listing,
+  `{"id", "role", "application", "environment"}`, whose platform role includes this role at this
+  place, or that holds the same role at a place that contains this one. The binding then adds
+  nothing, and the page says that you can remove it. The nearest place wins: the same place, then
+  the application, then the whole platform. An agent's role binding that is `beyond_owner` still
+  grants what its owner holds there, so it can include another. `included_by` is null when
+  the listing has no such role binding, and for each role of an application. The listing has only
+  the role bindings in the places where you manage them, so a role binding elsewhere can include
+  this role without `included_by` naming it.
 - `granted_by`: the email of the person who made the binding, an agent's name as `held_by` gives
   one, or null for a binding EHOS's release command made.
 - `rule` and `through`: for a binding a person made through their application under their role's
   rule ([D-112](adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md),
   [grants-api.md](grants-api.md)), the role of theirs whose `may_grant` named it and that
   application's name. Both are null for a binding made here or in the console.
+
+A platform role is:
+
+```json
+{"name": "ehos.application_administrator",
+ "description": "Runs an application: deploys it, manages its secrets and role bindings, and reads its logs. It cannot approve a promotion to production.",
+ "includes": ["ehos.log_reader", "ehos.registrar"], "platform_only": false, "production_only": false,
+ "capabilities": [{"name": "ehos.application.deploy", "description": "…"}]}
+```
+
+- `description`: what the role is for, as the page says it.
+- `includes`: the other platform roles that this role includes. This role grants each capability
+  that they grant. Where it holds, a role binding of one of them adds nothing. `ehos.member` is
+  never in the list: it keeps the console open when a person loses each other role.
+- `platform_only`: the role can be bound only at the whole platform.
+- `production_only`: in an environment, the role can be bound only in a production environment.
+- `capabilities`: each capability that the role grants, with its description from the catalogue.
 
 A principal is a person who is not disabled, `{"id", "kind": "person", "email"}`, or an agent
 whose owner is not disabled, `{"id", "kind": "agent", "name", "owner"}` with its owner's email:

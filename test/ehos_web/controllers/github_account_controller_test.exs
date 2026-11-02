@@ -100,7 +100,13 @@ defmodule EhosWeb.GitHubAccountControllerTest do
     assert %{"error" => "not_claimable"} = json_response(conn, 422)
 
     conn = build_conn() |> as(c.grace) |> get("/api/v1/github-accounts")
-    assert %{"error" => "forbidden"} = json_response(conn, 403)
+
+    assert json_response(conn, 403) == %{
+             "error" => "forbidden",
+             "message" =>
+               "You cannot see the claims that wait. Ask a person who manages role bindings " <>
+                 "for a role that grants ehos.people.manage."
+           }
 
     conn =
       build_conn()
@@ -140,7 +146,9 @@ defmodule EhosWeb.GitHubAccountControllerTest do
       |> post("/api/v1/github-accounts/#{id}/confirm", Jason.encode!(%{github_id: github_id}))
     end
 
-    assert %{"error" => "self"} = json_response(confirm.(), 409)
+    # The page's sentence.
+    assert %{"error" => "self", "message" => message} = json_response(confirm.(), 409)
+    assert message == EhosWeb.GitHubAccountsLive.refusal(:self)
 
     {:ok, _disabled} = Ehos.Accounts.disable_person(Scope.for_person(c.administrator), c.grace)
     assert %{"account" => %{"confirmed_by_id" => by}} = json_response(confirm.(), 200)

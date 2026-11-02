@@ -368,7 +368,7 @@ defmodule EhosWeb.BindingsLive do
       {:ok, id} ->
         socket.assigns.current_scope
         |> RoleBindings.held_roles(id)
-        |> MapSet.new(fn {binding_scope, role} -> {encode(binding_scope), role} end)
+        |> MapSet.new()
 
       :error ->
         MapSet.new()
@@ -429,6 +429,7 @@ defmodule EhosWeb.BindingsLive do
 
   defp offered_at(socket, encoded) do
     held = socket.assigns.held
+    place = Map.get(socket.assigns.scopes, encoded)
 
     for {group, roles} <- socket.assigns.role_groups,
         roles =
@@ -437,8 +438,8 @@ defmodule EhosWeb.BindingsLive do
             here?(role, encoded),
             do:
               role
-              |> Map.put(:held?, MapSet.member?(held, {encoded, role.name}))
-              |> Map.put(:covered_by, covered_by(held, encoded, role.name))
+              |> Map.put(:held?, MapSet.member?(held, {place, role.name}))
+              |> Map.put(:covered_by, covered_by(held, place, role.name))
           ),
         roles != [],
         do: {group, roles}
@@ -518,13 +519,8 @@ defmodule EhosWeb.BindingsLive do
   # A principal's bindings by where they hold: the whole platform, then each application, at the
   # application and then in each of its environments.
   defp groups(listed) do
-    held = MapSet.new(listed, &{encode(RoleBindings.scope_of(&1.binding)), &1.binding.role})
-
     listed
-    |> Enum.map(fn one ->
-      encoded = encode(RoleBindings.scope_of(one.binding))
-      Map.put(one, :covered_by, covered_by(held, encoded, one.binding.role))
-    end)
+    |> Enum.map(fn one -> Map.put(one, :covered_by, including(one)) end)
     |> Enum.group_by(&{&1.binding.application_id, &1.binding.environment_id})
     |> Enum.map(fn {{application_id, environment_id}, [first | _] = held} ->
       %{
@@ -840,9 +836,6 @@ defmodule EhosWeb.BindingsLive do
 
   defp included(role), do: Authority.included_roles(role)
 
-  # The other platform role, with where it holds, that already grants all that `role` grants at
-  # the place `encoded`: one the principal holds there or at a place that contains it. Nil when
-  # none does, as for every role of an application.
   # A covered role binding takes nothing away while the one that covers it stays.
   defp unbind_confirmation(%{covered_by: nil} = listed) do
     "Remove the role binding #{listed.binding.role} for #{listed.principal}? " <>
@@ -854,23 +847,28 @@ defmodule EhosWeb.BindingsLive do
       "#{listed.covered_by} still grants what this role grants here. You can bind it again later."
   end
 
-  defp covered_by(held, encoded, role) do
-    case covering(held, encoded, role) do
+  # The other platform role, with where it holds, that already grants all that `role` grants at
+  # `place` (`Ehos.RoleBindings.included_by/3`). Nil when none does, as for every role of an
+  # application.
+  defp covered_by(held, place, role) do
+    case RoleBindings.included_by(held, place, role) do
       nil -> nil
-      {^encoded, other} -> other
-      {"platform", other} -> "#{other} at the whole platform"
-      {_application, other} -> "#{other} at the application"
+      found -> including_label(found, place)
     end
   end
 
-  defp covering(held, encoded, role) do
-    Enum.find(Enum.sort(held), fn {outer, other} ->
-      other != role and role in Authority.included_roles(other) and contains?(outer, encoded)
-    end)
-  end
+  defp including(%{included_by: nil}), do: nil
 
-  defp contains?("platform", _inner), do: true
-  defp contains?(outer, inner), do: inner == outer or String.starts_with?(inner, outer <> ":")
+  defp including(%{included_by: including, binding: binding}),
+    do:
+      including_label(
+        {RoleBindings.scope_of(including), including.role},
+        RoleBindings.scope_of(binding)
+      )
+
+  defp including_label({place, other}, place), do: other
+  defp including_label({:platform, other}, _place), do: "#{other} at the whole platform"
+  defp including_label({_application, other}, _place), do: "#{other} at the application"
 
   defp platform_roles do
     catalogue = Map.new(Authority.catalogue(), &{&1.name, &1})

@@ -1438,7 +1438,10 @@ defmodule EhosWeb.ApplicationLive do
         socket =
           socket
           |> assign(:secret_form, empty_secret_form())
-          |> put_flash(:error, secret_refusal(reason, name, application, environment))
+          |> put_flash(
+            :error,
+            secret_refusal(reason, name, application.name, {:environment, environment.name})
+          )
           |> open_tab(environment)
           |> marked_if_redirected()
 
@@ -1467,7 +1470,10 @@ defmodule EhosWeb.ApplicationLive do
         socket =
           socket
           |> assign(:default_form, empty_default_form())
-          |> put_flash(:error, default_refusal(reason, name, application, template))
+          |> put_flash(
+            :error,
+            secret_refusal(reason, name, application.name, {:template, template})
+          )
           |> assign_defaults()
 
         case socket.assigns.defaults do
@@ -1572,39 +1578,45 @@ defmodule EhosWeb.ApplicationLive do
   defp past_id(%{kind: :deployment, deployment: deployment}), do: "deployment-#{deployment.id}"
   defp past_id(%{kind: :refused, id: id}), do: "refusal-#{id}"
 
-  # As secret_refusal/4 says them, for an environment template: in the console's words, which
-  # ehosctl is to share (EmpoweredHouse/ehos-tools#693); the API keeps its own sentences.
-  defp default_refusal(:forbidden, _name, application, _template),
+  @doc """
+  The sentence for a secret `name` of the application `application` refused for `reason`, in an
+  environment or for an environment template: the page's, and EHOS's API's for the same reason
+  (`EhosWeb.SecretController`).
+  """
+  @spec secret_refusal(
+          term(),
+          String.t() | nil,
+          String.t(),
+          {:environment | :template, String.t()}
+        ) ::
+          String.t()
+  def secret_refusal(:forbidden, _name, application, {:template, _template}),
     do:
-      "You cannot manage the secrets of #{application.name} for ephemeral environments. This needs ehos.secret.manage on #{application.name}."
+      "You cannot manage the secrets of #{application} for ephemeral environments. This needs ehos.secret.manage on #{application}."
 
-  defp default_refusal(:not_found, name, _application, template),
+  def secret_refusal(:forbidden, _name, application, {:environment, environment}),
+    do:
+      "You cannot manage the secrets of #{application} in #{environment}. Ask a person who manages role bindings for a role that grants ehos.secret.manage there."
+
+  def secret_refusal(:not_found, name, _application, {:template, template}),
     do:
       "No secret #{name} has a value for environment template #{template}, or the environment template does not exist. Reload the page."
 
-  defp default_refusal({:in_use, _deployments}, name, _application, template),
+  def secret_refusal(:not_found, name, _application, {:environment, environment}),
+    do: "No secret #{name} exists in #{environment}. Reload the page."
+
+  def secret_refusal({:invalid, field, rule}, _name, _application, _place),
+    do: "The #{field} of the secret is not valid. It must be #{rule}."
+
+  def secret_refusal({:in_use, _deployments}, name, _application, {:template, template}),
     do:
       "A deployment that is in force, or about to be, uses #{name} from environment template #{template}, so EHOS did not delete it. Delete it when no such deployment uses it."
 
-  defp default_refusal(reason, name, application, _template),
-    do: secret_refusal(reason, name, application, %{name: "the environment template"})
-
-  # The same sentences the API says (docs/secrets-api.md).
-  defp secret_refusal(:forbidden, _name, application, environment),
+  def secret_refusal({:in_use, _deployments}, name, _application, {:environment, environment}),
     do:
-      "You cannot manage the secrets of #{application.name} in #{environment.name}. Ask a person who manages role bindings for a role that grants ehos.secret.manage there."
+      "A deployment that is in force, or about to be, uses #{name} in #{environment}, so EHOS did not delete it. Delete it when no such deployment uses it."
 
-  defp secret_refusal(:not_found, name, _application, environment),
-    do: "No secret #{name} exists in #{environment.name}. Reload the page."
-
-  defp secret_refusal({:invalid, field, rule}, _name, _application, _environment),
-    do: "The #{field} of the secret is not valid. It must be #{rule}."
-
-  defp secret_refusal({:in_use, _deployments}, name, _application, environment),
-    do:
-      "A deployment that is in force, or about to be, uses #{name} in #{environment.name}, so EHOS did not delete it. Delete it when no such deployment uses it."
-
-  defp secret_refusal(:secrets_unavailable, _name, _application, _environment),
+  def secret_refusal(:secrets_unavailable, _name, _application, _place),
     do: "The secret store did not answer, so EHOS did not make the change. Try again."
 
   # #802: a deployment another took the place of was replaced by it; one that failed, or was
@@ -1741,7 +1753,11 @@ defmodule EhosWeb.ApplicationLive do
           )
 
         {:error, reason} ->
-          put_flash(socket, :error, secret_refusal(reason, name, application, environment))
+          put_flash(
+            socket,
+            :error,
+            secret_refusal(reason, name, application.name, {:environment, environment.name})
+          )
       end
 
     {:noreply, open_tab(socket, environment)}
@@ -1768,7 +1784,11 @@ defmodule EhosWeb.ApplicationLive do
           )
 
         {:error, reason} ->
-          put_flash(socket, :error, default_refusal(reason, name, application, template))
+          put_flash(
+            socket,
+            :error,
+            secret_refusal(reason, name, application.name, {:template, template})
+          )
       end
 
     {:noreply, assign_defaults(socket)}

@@ -9,7 +9,20 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Added
+
+- `GET /api/v1/role-bindings/roles` lists the platform roles as the Role bindings page describes
+  them: what each role is for, the roles that it includes, where it can be bound, and the
+  capabilities that it grants. Each person and agent with a credential can read it.
+- Each role binding that `GET /api/v1/role-bindings` lists has `included_by`: the other role
+  binding of the same principal that makes it add nothing, or null.
+
 ### Changed
+
+- The API refuses a deployment, a secret, a reading of logs, a GitHub account, a landscape and a
+  listing of role bindings with new sentences, in the words of the console page that does the
+  same. A sentence of the API also names what a terminal cannot see on the page, such as the
+  capability to ask for, and does not tell you to reload a page. The refusal codes stay the same.
 
 - The console's Bindings page is now Role bindings. It describes each platform role in one or two
   sentences, and says which other roles each role includes. If a person holds a role that

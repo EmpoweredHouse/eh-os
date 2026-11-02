@@ -93,7 +93,13 @@ defmodule EhosWeb.BindingsLiveTest do
 
     form |> form("#bind-form", binding: %{scope: staging(c)}) |> render_change()
     assert has_element?(form, "#binding-role-ehos\\.registrar-included")
-    refute has_element?(form, "#binding-role-ehos\\.platform_operator-included")
+    # The same role held at the whole platform includes it in staging too.
+    assert has_element?(
+             form,
+             "#binding-role-ehos\\.platform_operator-included",
+             "ehos.platform_operator at the whole platform"
+           )
+
     refute has_element?(form, ~s(#binding-roles input[value="ehos.registrar"][disabled]))
   end
 
