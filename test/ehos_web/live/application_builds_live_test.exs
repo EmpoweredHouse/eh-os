@@ -242,7 +242,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
 
     {path, flash} = assert_redirect(deploy)
     assert path == ~p"/applications/ledger?#{[tab: "builds"]}"
-    assert flash["error"] =~ "no longer there"
+    assert flash["error"] =~ "The build no longer exists"
     refute Repo.exists?(Deployment)
   end
 
@@ -261,7 +261,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     refute has_element?(deploy, "#deploy-build", "Earlier")
 
     # An upload beside a build is not what would be deployed.
-    assert render_hook(deploy, "preview-upload", %{}) =~ "deployed with its own manifest"
+    assert render_hook(deploy, "preview-upload", %{}) =~ "A build has its own manifest"
     refute has_element?(deploy, "#deploy-preview")
   end
 
@@ -277,7 +277,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     assert has_element?(
              deploy,
              "#no-environments",
-             "ledger has no ephemeral environment you may deploy to"
+             "ledger has no ephemeral environment that you can deploy to"
            )
   end
 
@@ -293,7 +293,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     assert {:error, {:redirect, %{to: "/deploy", flash: %{"error" => error}}}} =
              live(c.conn, ~p"/deploy?#{[application: "ledger", build: theirs.id]}")
 
-    assert error == "No such build, or not one you may read."
+    assert error == "The build does not exist, or you cannot read the builds of this application."
 
     assert {:error, {:redirect, %{to: "/deploy"}}} =
              live(c.conn, ~p"/deploy?#{[application: "ledger", build: "not-an-id"]}")

@@ -11,6 +11,14 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- The console's Bindings page is now Role bindings. It describes each platform role in one or two
+  sentences, and says which other roles each role includes. If a person holds a role that
+  includes another, the form and the person's page mark the other role as one that adds nothing.
+- Every page of the console says what it shows, what an action does and what to do after a
+  refusal in short sentences, with the words of the glossary: buttons name their action, a
+  confirmation says whether the action can be undone, and an empty list says how something gets
+  into it. The navigation names Environment templates and Audit record, the account pages say
+  Sign in and Sign out, and some refusals that the API returns too are worded anew.
 - A refused review of a version (`GET …/versions/:digest/review`, `ehosctl apps review`) says
   in new words what is needed. The record of a review refused in another application's ephemeral
   environment keeps the application, digest and environment given

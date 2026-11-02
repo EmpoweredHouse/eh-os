@@ -195,7 +195,7 @@ defmodule EhosWeb.LandscapeLiveTest do
       |> String.split()
       |> Enum.join(" ")
 
-    assert drawn == "Drawn: billing, ledger"
+    assert drawn == "Drawn applications: billing, ledger"
   end
 
   test "draws for a reader bound on one application its box, and of another only a name it hears",
@@ -215,9 +215,9 @@ defmodule EhosWeb.LandscapeLiveTest do
 
     # D-137: billing runs here and is counted; failing has no active deployment, so it is not.
     hidden = view |> element("#landscape-hidden") |> render()
-    assert hidden =~ "One application running here"
-    assert hidden =~ "would show it;"
-    refute hidden =~ "would show them"
+    assert hidden =~ "You cannot see 1 application that runs here"
+    assert hidden =~ "for a role on it."
+    refute hidden =~ "role on them"
     assert has_element?(view, "#landscape-hidden #landscape-hidden-roles[href='/me']")
   end
 
@@ -232,9 +232,9 @@ defmodule EhosWeb.LandscapeLiveTest do
     # #1078: its deployment sent no graph documents, so its box is the one nothing describes.
     assert has_element?(view, ~s(#landscape-canvas [data-ehg-group="0/application:nodocs"]))
     hidden = view |> element("#landscape-hidden") |> render()
-    assert hidden =~ "2 applications running here"
-    assert hidden =~ "would show them;"
-    refute hidden =~ "would show it"
+    assert hidden =~ "You cannot see 2 applications that run here"
+    assert hidden =~ "for a role on them."
+    refute hidden =~ "role on it."
   end
 
   test "sends away, recorded, a reader who may see nothing there", c do
@@ -251,7 +251,7 @@ defmodule EhosWeb.LandscapeLiveTest do
     assert {:error, {:redirect, %{to: "/", flash: %{"error" => message}}}} =
              open(c.conn, stranger, c.target)
 
-    assert message =~ "landscape needs"
+    assert message =~ "You cannot read the landscape of"
 
     assert [%Event{details: %{"environment" => name}}] =
              Repo.all(
@@ -312,8 +312,8 @@ defmodule EhosWeb.LandscapeLiveTest do
     {:ok, view, _html} = open(c.conn, c.administrator, quiet)
 
     assert has_element?(view, ~s(#landscape-canvas [data-ehg-group$="/application:unread"]))
-    assert view |> element("#landscape-unread-unread") |> render() =~ "nothing describes"
-    refute view |> element("#landscape-unread-ledger") |> render() =~ "nothing describes"
+    assert view |> element("#landscape-unread-unread") |> render() =~ "so its box shows no domain"
+    refute view |> element("#landscape-unread-ledger") |> render() =~ "so its box shows no domain"
   end
 
   test "says so when nothing is drawn", c do

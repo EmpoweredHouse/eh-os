@@ -5,8 +5,8 @@ applications and their account, in no console's words. --%>
     <.header>
       Your applications
       <:subtitle>
-        Signed in as {@current_scope.person.email}. This account opens the applications below; it
-        has no access to EHOS itself.
+        You are signed in as {@current_scope.person.email}. You can open the applications below.
+        You cannot open the EHOS console.
       </:subtitle>
     </.header>
 
@@ -16,15 +16,15 @@ applications and their account, in no console's words. --%>
       </li>
     </ul>
     <p :if={@applications == []} id="no-applications" class="text-fg-secondary">
-      There is no application you can open yet. Ask whoever gave you access to one.
+      You cannot open an application yet. Ask the person who gave you access.
     </p>
 
     <p class="flex flex-wrap gap-x-5 gap-y-2 text-sm">
       <.link id="account-settings" navigate={~p"/people/settings"} class="underline">
-        Your account's settings
+        Account settings
       </.link>
       <.link id="log-out" href={~p"/people/log-out"} method="delete" class="underline">
-        Log out
+        Sign out
       </.link>
     </p>
   </section>

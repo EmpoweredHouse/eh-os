@@ -6,17 +6,17 @@ application, not the console. --%>
       <% :no_role -> %>
         <.header>
           You have no access to {@application || "this application"}
-          <:subtitle>Nothing was sent back to it.</:subtitle>
+          <:subtitle>EHOS sent nothing back to it.</:subtitle>
         </.header>
         <p class="text-[15px] leading-relaxed text-fg-secondary">
           You are signed in as {@person.email}.
           <%= if @granted_by do %>
             <span id="sign-in-refused-granter">
-              {Ehos.Accounts.Person.display_name(@granted_by)} gave you access to it before:
-              ask them, or whoever manages access to it, to give it to you again.
+              {Ehos.Accounts.Person.display_name(@granted_by)} gave you access to it before. Ask
+              them, or a person who manages role bindings for it, to give you access again.
             </span>
           <% else %>
-            Ask whoever manages access to it to give it to you.
+            Ask a person who manages role bindings for it to give you access.
           <% end %>
           Then sign in to it again.
         </p>
@@ -35,8 +35,8 @@ application, not the console. --%>
         </p>
       <% :unknown_client -> %>
         <.header>
-          This sign-in request names no application EHOS serves
-          <:subtitle>Nothing was sent back to the page that asked.</:subtitle>
+          EHOS does not know the application of this sign-in request
+          <:subtitle>EHOS sent nothing back to the page that asked.</:subtitle>
         </.header>
         <p class="text-[15px] leading-relaxed text-fg-secondary">
           EHOS signs people in only to the pages of the workloads it deploys. Go back to the
@@ -44,30 +44,30 @@ application, not the console. --%>
         </p>
       <% refusal when refusal in [:too_large, :repeated_parameter] -> %>
         <.header>
-          This sign-in request is malformed
-          <:subtitle>Nothing was sent back to the page that asked.</:subtitle>
+          EHOS cannot read this sign-in request
+          <:subtitle>EHOS sent nothing back to the page that asked.</:subtitle>
         </.header>
         <p class="text-[15px] leading-relaxed text-fg-secondary">
-          It is longer than a sign-in request can be, or names a parameter more than once. Go
-          back to the application and start again from its own address.
+          The request is too long, or it names a parameter more than once. Go back to the
+          application and start again from its own address.
         </p>
       <% refusal when refusal in [:invalid_id_token_hint, :invalid_post_logout_redirect_uri] -> %>
         <.header>
-          This sign-out request cannot be served
-          <:subtitle>Nobody was signed out, and nothing was sent back.</:subtitle>
+          EHOS refused this sign-out request
+          <:subtitle>EHOS signed out nobody and sent nothing back.</:subtitle>
         </.header>
         <p class="text-[15px] leading-relaxed text-fg-secondary">
-          It names a sign-in EHOS did not issue, or a return address other than the one EHOS
-          assigned its application.
+          The request names a sign-in that EHOS did not issue. Or it names a return address that
+          EHOS did not give to the application.
         </p>
       <% :invalid_redirect_uri -> %>
         <.header>
           This sign-in request does not return to its application
-          <:subtitle>Nothing was sent back to the page that asked.</:subtitle>
+          <:subtitle>EHOS sent nothing back to the page that asked.</:subtitle>
         </.header>
         <p class="text-[15px] leading-relaxed text-fg-secondary">
-          A sign-in returns only to the address EHOS assigned the application. Go back to the
-          application and start again from its own address.
+          EHOS returns a sign-in only to the address that it gave to the application. Go back to
+          the application and start again from its own address.
         </p>
     <% end %>
   </section>

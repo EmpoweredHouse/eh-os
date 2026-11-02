@@ -22,21 +22,21 @@ defmodule EhosWeb.SystemSettingsLive do
       <p :if={!@console?} class="flex gap-5 text-sm">
         <.link id="your-applications" navigate={~p"/"} class="underline">Your applications</.link>
         <.link id="log-out" href={~p"/people/log-out"} method="delete" class="underline">
-          Log out
+          Sign out
         </.link>
       </p>
       <.header>
         System settings
         <:subtitle>
-          How the console looks in this browser. These settings stay on this device and do not
+          How the console looks in this browser. These settings stay on this device. They do not
           follow your account.
         </:subtitle>
       </.header>
 
       <.section id="theme" title="Theme">
         <:description>
-          The console's colours: your system's, light or dark. Your system's follows it as it
-          changes.
+          The colours of the console: those of your system, light or dark. If you choose your
+          system, the console changes when your system changes.
         </:description>
         <Layouts.theme_toggle />
       </.section>

@@ -54,7 +54,7 @@ defmodule EhosWeb.EnvironmentQuotaLiveTest do
     })
     |> render_submit()
 
-    assert render(view) =~ "quota and limits are saved"
+    assert render(view) =~ "You saved the quota and limits of"
     production = Repo.reload!(production)
     assert production.quota == %{"requests.memory" => "2Gi"}
     assert [%{"type" => "Container", "default" => %{"memory" => "1Gi"}}] = production.limits
@@ -83,7 +83,7 @@ defmodule EhosWeb.EnvironmentQuotaLiveTest do
       })
       |> render_submit()
 
-    assert html =~ "Its quota: requests.memory is more than the ceiling&#39;s 4Gi."
+    assert html =~ "Check the quota: requests.memory is more than the ceiling&#39;s 4Gi."
     assert Repo.reload!(production).quota == nil
   end
 

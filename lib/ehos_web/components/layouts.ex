@@ -107,7 +107,7 @@ defmodule EhosWeb.Layouts do
               href={~p"/people/log-in"}
               class="btn btn-secondary btn-sm"
             >
-              Log in
+              Sign in
             </.link>
             <.theme_toggle :if={!@person and @theme_toggle} />
           </div>
@@ -199,7 +199,7 @@ defmodule EhosWeb.Layouts do
           method="delete"
           class="flex items-center gap-2.5 rounded-sm px-2.25 py-2.25 text-[13px] text-error-ink transition-colors duration-200 hover:bg-error-soft"
         >
-          <.icon name="hero-arrow-right-start-on-rectangle" class="size-4" /> Log out
+          <.icon name="hero-arrow-right-start-on-rectangle" class="size-4" /> Sign out
         </.link>
       </div>
     </details>

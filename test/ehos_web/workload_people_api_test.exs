@@ -253,7 +253,8 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
           "nonce" => "n"
         })
 
-      assert html_response(conn, 400) =~ "names no application EHOS serves"
+      assert html_response(conn, 400) =~
+               "EHOS does not know the application of this sign-in request"
 
       # Nor does userinfo tell anything for the workload's own credential, which names no person and
       # is for EHOS, not for an application.

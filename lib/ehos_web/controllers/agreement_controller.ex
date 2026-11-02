@@ -75,7 +75,7 @@ defmodule EhosWeb.AgreementController do
     do: sign_in_decide(conn, params, "withdraw", &SignIn.withdraw/4)
 
   defp sign_in_decide(conn, %{"client" => client} = params, action, decide) do
-    forbidden = &ApplicationLive.agreement_refusal(action, :forbidden, &1, &2)
+    forbidden = &ApplicationLive.agreement_refusal(:forbidden, &1, &2)
 
     sign_in_named(conn, params, forbidden, fn application, environment ->
       case decide.(conn.assigns.current_scope, client, application, environment) do
@@ -91,7 +91,7 @@ defmodule EhosWeb.AgreementController do
           refused(
             conn,
             reason,
-            ApplicationLive.agreement_refusal(action, reason, application, environment)
+            ApplicationLive.agreement_refusal(reason, application, environment)
           )
       end
     end)

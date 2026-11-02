@@ -66,7 +66,7 @@ defmodule EhosWeb.TemplatesLiveTest do
       |> render_submit()
       |> follow_redirect(conn, ~p"/templates/standard")
 
-    assert has_element?(page, "#flash-info", "Created standard.")
+    assert has_element?(page, "#flash-info", "You created the environment template standard.")
     assert has_element?(page, "#template-binding-postgres", "trials")
     assert has_element?(page, "#template-seed-profile[value=demo]")
     refute has_element?(page, "#template-default")
@@ -103,7 +103,7 @@ defmodule EhosWeb.TemplatesLiveTest do
       |> render_click()
       |> follow_redirect(conn, ~p"/templates")
 
-    assert has_element?(list, "#flash-info", "Removed standard.")
+    assert has_element?(list, "#flash-info", "You removed the environment template standard.")
     assert Templates.list_templates() == []
   end
 
@@ -116,14 +116,14 @@ defmodule EhosWeb.TemplatesLiveTest do
     |> form("#template-general-form", general: %{seed_profile: "demo_small"})
     |> render_submit()
 
-    assert has_element?(page, "#flash-info", "standard is saved.")
+    assert has_element?(page, "#flash-info", "You saved the seed profile of standard.")
     assert %{seed_profile: "demo_small"} = Templates.get_template_by_name("standard")
 
     page
     |> form("#template-general-form", general: %{seed_profile: "Not A Word"})
     |> render_submit()
 
-    assert has_element?(page, "#flash-error", "Its seed profile: must be lowercase letters")
+    assert has_element?(page, "#flash-error", "Check the seed profile: must be lowercase letters")
     assert %{seed_profile: "demo_small"} = Templates.get_template_by_name("standard")
 
     # Emptied, it has none.
@@ -172,7 +172,7 @@ defmodule EhosWeb.TemplatesLiveTest do
       |> render_submit()
       |> follow_redirect(conn, ~p"/templates/standard")
 
-    assert has_element?(page, "#flash-error", "Created standard, but not all its resources")
+    assert has_element?(page, "#flash-error", "EHOS did not add all its resources")
     refute has_element?(page, "#template-binding-postgres")
   end
 
@@ -277,6 +277,7 @@ defmodule EhosWeb.TemplatesLiveTest do
 
     render_hook(view, "remove", %{"template" => "standard"})
     assert has_element?(view, "#flash-error", EhosWeb.TemplatesLive.refusal(:forbidden))
+    assert EhosWeb.TemplatesLive.refusal(:forbidden) =~ "grants ehos.environment.manage."
     assert Templates.get_template_by_name("standard")
 
     render_hook(view, "remove", %{"template" => "nothing"})
@@ -325,20 +326,20 @@ defmodule EhosWeb.TemplatesLiveTest do
         "resources" => %{"template" => "standard", "quota" => quota}
       })
 
-      assert has_element?(page, "#flash-error", "Its quota: is invalid.")
+      assert has_element?(page, "#flash-error", "Check the quota: is invalid.")
     end
 
     render_hook(page, "resources", %{
       "resources" => %{"template" => "standard", "quota" => %{"pods" => [-1]}}
     })
 
-    assert has_element?(page, "#flash-error", "Its quota: pods is not a quantity.")
+    assert has_element?(page, "#flash-error", "Check the quota: pods is not a quantity.")
 
     render_hook(page, "resources", %{
       "resources" => %{"template" => "standard", "limits" => "lots"}
     })
 
-    assert has_element?(page, "#flash-error", "Its limits: is invalid.")
+    assert has_element?(page, "#flash-error", "Check the limits: is invalid.")
 
     render_hook(page, "resources", %{
       "resources" => %{
@@ -370,8 +371,8 @@ defmodule EhosWeb.TemplatesLiveTest do
     assert has_element?(page, "#template-quota-row-pods", "Pods")
     assert has_element?(page, "#template-quota-row-pods", "20")
     assert has_element?(page, "#template-quota-pods[placeholder='6']")
-    assert has_element?(page, "#template-limits-explained", "the installation's ceiling")
-    assert has_element?(page, "#template-resource-bindings-explained", "serving non-production")
+    assert has_element?(page, "#template-limits-explained", "the ceiling of the installation")
+    assert has_element?(page, "#template-resource-bindings-explained", "serve non-production")
 
     # A resource with no field given is the installation's, and shows its values.
     assert has_element?(page, "#template-limits-fields-memory-whose", "the installation's")
@@ -400,7 +401,7 @@ defmodule EhosWeb.TemplatesLiveTest do
     )
     |> render_submit()
 
-    assert has_element?(page, "#flash-info", "large's quota and limits are saved.")
+    assert has_element?(page, "#flash-info", "You saved the quota and limits of large.")
 
     assert %{quota: %{"pods" => "10"}, limits: limits} = Templates.get_template_by_name("large")
 
@@ -440,7 +441,12 @@ defmodule EhosWeb.TemplatesLiveTest do
     |> form("#template-resources-form", resources: %{quota: %{"pods" => "21"}})
     |> render_submit()
 
-    assert has_element?(page, "#flash-error", "Its quota: pods is more than the ceiling's 20.")
+    assert has_element?(
+             page,
+             "#flash-error",
+             "Check the quota: pods is more than the ceiling's 20."
+           )
+
     assert Templates.get_template_by_name("large").quota == nil
 
     # Saved, a field shows what is stored, not the text typed for it.
@@ -452,7 +458,7 @@ defmodule EhosWeb.TemplatesLiveTest do
     |> form("#template-resources-form", resources: %{limits: %{"memory" => %{"max" => " 1Gi "}}})
     |> render_submit()
 
-    assert has_element?(page, "#flash-info", "large's quota and limits are saved.")
+    assert has_element?(page, "#flash-info", "You saved the quota and limits of large.")
     assert has_element?(page, "#template-limits-fields-memory-max[value='1Gi']")
 
     # Saved again as it is stored, too.
@@ -493,7 +499,7 @@ defmodule EhosWeb.TemplatesLiveTest do
       Templates.create(operator, %{"name" => "items", "limits" => [item, item]})
 
     {:ok, page, _html} = live(conn, ~p"/templates/items")
-    assert has_element?(page, "#template-limits-items", "only the API sets")
+    assert has_element?(page, "#template-limits-items", "Only the API can set")
     refute has_element?(page, "#template-limits-fields")
 
     page
@@ -519,7 +525,7 @@ defmodule EhosWeb.TemplatesLiveTest do
          %{conn: conn, template: template} do
       {:ok, view, _html} = live(conn, ~p"/templates")
       row = "#templates-#{template.id}"
-      assert has_element?(view, "#{row}-secrets", "Kept by 2 applications")
+      assert has_element?(view, "#{row}-secrets", "Values of 2 applications")
       refute has_element?(view, "#{row}-remove")
     end
 

@@ -103,7 +103,8 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
       {:error, {:live_redirect, %{flash: flash}}} =
         live(conn, ~p"/people/settings/confirm-email/#{token}")
 
-      assert flash["error"] == "That address is someone else's now, so the email was not changed."
+      assert flash["error"] ==
+               "EHOS did not change your email address. Another person uses that address now."
 
       assert [%Event{outcome: :refused, reason: "invalid", details: %{"invalid" => ["email"]}}] =
                events("person.email_change")
@@ -217,7 +218,9 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
         })
 
       assert redirected_to(conn) == ~p"/people/settings"
-      assert Phoenix.Flash.get(conn.assigns.flash, :error) == "The password was not changed."
+
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) ==
+               "EHOS did not change your password. Enter the new password again."
 
       assert [%Event{outcome: :refused, reason: "invalid", details: %{"invalid" => ["password"]}}] =
                events("person.password_change")

@@ -26,7 +26,8 @@ defmodule EhosWeb.MyRolesLive do
       <.header :if={@creating_agent?}>
         New agent
         <:subtitle>
-          An agent acts in your name, with the roles bound to it.
+          An agent holds roles in your name. It cannot act yet, because EHOS issues no credential
+          to an agent.
           <.link id="back-to-my-roles" patch={~p"/me"} class="underline">Back to my roles</.link>
         </:subtitle>
       </.header>
@@ -37,7 +38,7 @@ defmodule EhosWeb.MyRolesLive do
         id="agent-form"
         phx-submit="create_agent"
       >
-        <.input field={@agent_form[:name]} type="text" label="Its name" required />
+        <.input field={@agent_form[:name]} type="text" label="Name" required />
         <.button variant="primary" id="create-agent" phx-disable-with="Creating...">
           Create agent
         </.button>
@@ -46,9 +47,9 @@ defmodule EhosWeb.MyRolesLive do
       <.header :if={not @creating_agent?}>
         My roles
         <:subtitle>
-          The roles bound to you and to your agents, and where they hold, with the applications you
-          may open. An agent is bound roles in your name, never beyond what you hold; it is issued
-          no credential yet, so it does not act.
+          This page lists the role bindings of you and your agents, and the applications that you
+          can open. An agent holds roles in your name, never more than you hold. EHOS issues no
+          credential to an agent yet, so an agent cannot act.
           <.docs_link path="architecture/authority/principals.md">Who can act</.docs_link>
         </:subtitle>
       </.header>
@@ -78,7 +79,7 @@ defmodule EhosWeb.MyRolesLive do
         </:col>
         <:empty>
           <span id="no-bindings">
-            You hold no roles yet. Someone who manages bindings can bind you one.
+            You hold no roles yet. A person who manages role bindings can give you a role.
           </span>
         </:empty>
       </.table>
@@ -90,13 +91,14 @@ defmodule EhosWeb.MyRolesLive do
           </.button>
         </:actions>
         <:description>
-          The agents you created, each to hold only the roles bound to it above.
+          This list shows the agents that you created. Each agent holds only the roles of its role
+          bindings above.
         </:description>
         <.table id="my-agents" rows={@streams.agents}>
           <:col :let={{_id, agent}} label="Name">{agent.name}</:col>
           <:empty>
             <span id="no-agents">
-              You have no agents yet. An agent acts in your name, with the roles bound to it.
+              No agents. An agent shows here when you create it with New agent.
             </span>
           </:empty>
         </.table>
@@ -181,7 +183,10 @@ defmodule EhosWeb.MyRolesLive do
       {:ok, agent} ->
         {:noreply,
          socket
-         |> put_flash(:info, "Created #{agent.name}. It holds nothing until it is bound a role.")
+         |> put_flash(
+           :info,
+           "You created the agent #{agent.name}. It holds no role until a person who manages role bindings gives it one."
+         )
          |> push_patch(to: ~p"/me")}
 
       {:error, %Ecto.Changeset{} = changeset} ->
@@ -201,5 +206,6 @@ defmodule EhosWeb.MyRolesLive do
   """
   @spec refusal(:too_many_agents) :: String.t()
   def refusal(:too_many_agents),
-    do: "You have #{Agents.max_agents()} agents already, the most a person may have."
+    do:
+      "You cannot create an agent. You have #{Agents.max_agents()} agents, the maximum for a person."
 end

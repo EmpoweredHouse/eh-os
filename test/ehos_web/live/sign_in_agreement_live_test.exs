@@ -183,7 +183,7 @@ defmodule EhosWeb.SignInAgreementLiveTest do
         manifest("ledger", %{"applications" => ["tax"]})
       )
 
-    assert has_element?(view, "#flash-error", "may no longer see tax")
+    assert has_element?(view, "#flash-error", "can no longer see tax")
     refute has_element?(view, "#sign-in-requests")
   end
 
@@ -206,7 +206,7 @@ defmodule EhosWeb.SignInAgreementLiveTest do
       assert has_element?(view, "#sign-in-client-ledger", "asks")
 
       view |> element("#agree-ledger") |> render_click()
-      assert has_element?(view, "#flash-info", "ledger's pages may get credentials for tax")
+      assert has_element?(view, "#flash-info", "The pages of ledger can get credentials for tax")
       assert has_element?(view, "#sign-in-client-ledger", "agreed")
       assert has_element?(view, "#sign-in-client-ledger", c.tax_side.email)
 
@@ -214,7 +214,7 @@ defmodule EhosWeb.SignInAgreementLiveTest do
       assert Agreements.agreed(ledger.id, c.target.id) == ["tax"]
 
       view |> element("#withdraw-ledger") |> render_click()
-      assert has_element?(view, "#flash-info", "expires within ten minutes")
+      assert has_element?(view, "#flash-info", "expires within 10 minutes")
       assert Agreements.agreed(ledger.id, c.target.id) == []
       # Still asked, so still listed.
       assert has_element?(view, "#agree-ledger")
@@ -238,7 +238,7 @@ defmodule EhosWeb.SignInAgreementLiveTest do
 
       render_click(view, "agree", %{"client" => "ledger"})
       # Refused; and the tab, read again, is no longer theirs.
-      assert has_element?(view, "#flash-error", "may no longer see tax")
+      assert has_element?(view, "#flash-error", "can no longer see tax")
       assert Repo.get_by(Event, action: "sign_in.agree", outcome: :refused, reason: "forbidden")
     end
 

@@ -75,8 +75,8 @@ defmodule EhosWeb.DeployLiveMailRelayTest do
     assert notice =~
              "alias.example.org:465, smtp-relay.example.com:465 are this installation&#39;s mail server"
 
-    assert notice =~ "around its mail agreement"
-    assert notice =~ "no longer admits the server by its address"
+    assert notice =~ "does not pass the mail agreement or the audit record"
+    assert notice =~ "stop accepting the server by its address"
     refute notice =~ "registry"
     refute has_element?(view, "#deploy-refusals")
   end

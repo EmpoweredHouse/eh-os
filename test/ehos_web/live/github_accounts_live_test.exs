@@ -55,19 +55,19 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
     assert has_element?(view, "#my-github-accounts-explained", "deploy on your behalf")
     assert has_element?(view, "#claimable-explained", "Claim the one that is yours")
     [button] = view |> element("#claimable-runs button") |> render() |> List.wrap()
-    assert button =~ "It is mine"
+    assert button =~ "Claim GitHub account"
 
     view |> element("#claimable-runs button") |> render_click()
     assert [%GitHubAccount{id: id, confirmed_at: nil}] = Repo.all(GitHubAccount)
     assert has_element?(view, "#no-claimable")
-    assert has_element?(view, "#flash-info", "a people manager confirms it.")
-    refute has_element?(view, "#flash-info", "you if you are the only one")
+    assert has_element?(view, "#flash-info", "A people manager confirms the claim.")
+    refute has_element?(view, "#flash-info", "If you are the only people manager")
 
     {:ok, manager, _html} =
       live(log_in_person(build_conn(), c.administrator), ~p"/github-accounts")
 
     assert has_element?(manager, "#confirm-#{id}")
-    assert has_element?(manager, "#waiting-explained", "nobody confirms their own")
+    assert has_element?(manager, "#waiting-explained", "Nobody confirms their own claim")
     manager |> element("#confirm-#{id}") |> render_click()
     assert Repo.get!(GitHubAccount, id).confirmed_by_id == c.administrator.id
     assert has_element?(manager, "#no-waiting")
@@ -109,7 +109,7 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
   test "the only people manager confirms their own claim, and People counts it", c do
     {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/github-accounts")
     view |> element("#claimable-runs button") |> render_click()
-    assert has_element?(view, "#flash-info", "you if you are the only one")
+    assert has_element?(view, "#flash-info", "If you are the only people manager")
     [%GitHubAccount{id: id}] = Repo.all(GitHubAccount)
 
     {:ok, people, _html} = live(log_in_person(build_conn(), c.administrator), ~p"/people")

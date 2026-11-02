@@ -115,6 +115,29 @@ defmodule Ehos.AuthorityTest do
           do: refute("ehos.secret.manage" in roles[role], role)
     end
 
+    test "a role includes each other role whose every capability it grants, and each is described" do
+      roles = Authority.roles()
+
+      assert Enum.sort(Authority.included_roles("ehos.administrator")) ==
+               Enum.sort(Map.keys(roles) -- ["ehos.administrator", "ehos.member"])
+
+      assert Authority.included_roles("ehos.application_administrator") ==
+               ["ehos.log_reader", "ehos.registrar"]
+
+      # Every role grants the console, but the binding an invitation made is never said to add
+      # nothing: it keeps the console open once the other roles are gone.
+      for role <- Map.keys(roles), do: refute("ehos.member" in Authority.included_roles(role))
+
+      assert Authority.included_roles("ehos.member") == []
+
+      for {role, capabilities} <- roles do
+        assert Authority.role_description(role) =~ ~r/\.\z/
+
+        for other <- Authority.included_roles(role),
+            do: assert(Enum.all?(roles[other], &(&1 in capabilities)))
+      end
+    end
+
     test "a capability that is not in the catalogue is refused" do
       assert Authority.capability!("ehos.people.manage") == "ehos.people.manage"
 
