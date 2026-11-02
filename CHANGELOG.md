@@ -19,6 +19,10 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- A call to a path that EHOS's API does not have, under `/api/v1` or `/api`, gets the refusal
+  `no_route`, as JSON with the method and the path, whatever the call accepts. Before, it got an
+  error page without a code. A call to such a path without a credential gets 401, as a call to a
+  route of the API does.
 - Three refusal codes of EHOS's API say what to do in the words of the glossary: `unknown_key`
   and `no_keys` say to try later if a new sign-in does not help, and `no_console` says to ask a
   person who manages role bindings.

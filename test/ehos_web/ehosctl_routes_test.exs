@@ -17,8 +17,9 @@ defmodule EhosWeb.EhosctlRoutesTest do
   end
 
   # A row of the table, however its cells are padded. A line that names a route of /api/v1 but
-  # does not read as a row fails the test rather than being skipped.
-  @row ~r/\A\|\s*(GET|POST|PUT|PATCH|DELETE)\s*\|\s*(\/api\/v1\S*)\s*\|\s*(.+?)\s*\|\s*\z/
+  # does not read as a row fails the test rather than being skipped. The method `*` is the last
+  # route, which matches any method.
+  @row ~r/\A\|\s*(GET|POST|PUT|PATCH|DELETE|\*)\s*\|\s*(\/api\/v1\S*)\s*\|\s*(.+?)\s*\|\s*\z/
 
   defp lines, do: @page |> File.read!() |> String.split("\n")
 

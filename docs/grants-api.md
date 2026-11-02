@@ -136,7 +136,8 @@ the role of the granting person whose rule names it.
 
 ## What the credential may call
 
-Only the two routes above. Any other route of EHOS's API answers 403
+Only the two routes above. A path that EHOS's API does not have answers 404 `no_route`, as it
+does for each credential, and records nothing. Any other route of EHOS's API answers 403
 `presented` ([refusals.md](refusals.md)) and records the refused call, naming the person and the
 workload: at most 60 rows a minute of one credential and 60 of its workload's, the rest refused
 unrecorded. A person disabled since is refused `disabled` (401), recorded the same way. No application accepts it, since its audience is EHOS's.

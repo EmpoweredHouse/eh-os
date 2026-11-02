@@ -107,6 +107,7 @@ words, starting with "None:".
 | POST | /api/v1/mail | None: an application's workload calls it with its own credential, never a person or `ehosctl` ([mail-api.md](mail-api.md), D-140) |
 | POST | /api/v1/role-bindings/grants | None: an application's workload calls it with a person's credential it exchanged, never `ehosctl` ([grants-api.md](grants-api.md), D-112) |
 | DELETE | /api/v1/role-bindings/grants/:person/:role | None: as the grant ([grants-api.md](grants-api.md), D-112) |
+| * | /api/v1/*path | None: the last route, which refuses a path the API does not have as `no_route` |
 
 The routes at `/api/…` answer as these through 0.5 and are not listed: they are the same routes
 ([releases.md](releases.md)).

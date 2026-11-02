@@ -27,6 +27,7 @@ defmodule EhosWeb.DiscoveryController do
     EhosWeb.Router
     |> Phoenix.Router.routes()
     |> Enum.filter(&String.starts_with?(&1.path, @prefix <> "/"))
+    |> Enum.reject(&EhosWeb.UnknownPathController.route?/1)
     |> Enum.map(&%{"method" => &1.verb |> Atom.to_string() |> String.upcase(), "path" => &1.path})
     |> Enum.uniq()
     |> Enum.sort_by(&{&1["path"], &1["method"]})
