@@ -64,9 +64,10 @@ A listed binding is:
   then does not hold either.
 - `included_by`: another role binding of the same principal in this listing,
   `{"id", "role", "application", "environment"}`, whose platform role includes this role at this
-  place. The binding then adds nothing, and the page says that you can remove it. The nearest
-  place wins: the same place, then the application, then the whole platform. A role binding that
-  is `gone` or `beyond_owner` grants nothing, so it includes no role. `included_by` is null when
+  place, or that holds the same role at a place that contains this one. The binding then adds
+  nothing, and the page says that you can remove it. The nearest place wins: the same place, then
+  the application, then the whole platform. An agent's role binding that is `beyond_owner` still
+  grants what its owner holds there, so it can include another. `included_by` is null when
   the listing has no such role binding, and for each role of an application. The listing has only
   the role bindings in the places where you manage them, so a role binding elsewhere can include
   this role without `included_by` naming it.

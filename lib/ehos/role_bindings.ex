@@ -746,7 +746,8 @@ defmodule Ehos.RoleBindings do
   @doc """
   The binding among `held`, as `{scope, role}` for one principal, whose platform role already
   grants all that `role` grants at `place`: a role that includes `role` (`Ehos.Authority.included_roles/1`),
-  held at `place` or at a scope that contains it. A binding of `role` at `place` then adds nothing.
+  held at `place` or at a scope that contains it, or `role` itself held at a scope that contains
+  `place`. A binding of `role` at `place` then adds nothing.
   The nearest place wins, then the first role by name; nil when none, as for every role of an
   application.
   """
@@ -755,7 +756,8 @@ defmodule Ehos.RoleBindings do
   def included_by(held, place, role) do
     held
     |> Enum.filter(fn {outer, other} ->
-      other != role and role in Authority.included_roles(other) and
+      {outer, other} != {place, role} and
+        (other == role or role in Authority.included_roles(other)) and
         Authority.contains?(outer, place)
     end)
     |> Enum.min_by(fn {outer, other} -> {-depth(outer), other} end, fn -> nil end)

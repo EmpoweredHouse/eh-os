@@ -346,6 +346,14 @@ defmodule Ehos.RoleBindingsTest do
                {:platform, "ehos.administrator"}
 
       refute RoleBindings.included_by(held, :platform, "ehos.administrator")
+
+      # The same role at a place that contains this one includes it too.
+      reader = [{{:application, c.app}, "ehos.log_reader"}, {environment, "ehos.log_reader"}]
+
+      assert RoleBindings.included_by(reader, environment, "ehos.log_reader") ==
+               {{:application, c.app}, "ehos.log_reader"}
+
+      refute RoleBindings.included_by(reader, {:application, c.app}, "ehos.log_reader")
       refute RoleBindings.included_by(held, environment, "ehos.member")
       refute RoleBindings.included_by(held, environment, "office.viewer")
 
