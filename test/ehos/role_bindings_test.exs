@@ -328,6 +328,56 @@ defmodule Ehos.RoleBindingsTest do
     end
   end
 
+  describe "included_by/3" do
+    test "names the nearest role binding whose role includes the role there, or nil", c do
+      environment = {:application, c.app, c.staging}
+      other = {:application, Ecto.UUID.generate()}
+
+      held = [
+        {:platform, "ehos.administrator"},
+        {{:application, c.app}, "ehos.application_administrator"},
+        {other, "ehos.administrator"}
+      ]
+
+      assert RoleBindings.included_by(held, environment, "ehos.log_reader") ==
+               {{:application, c.app}, "ehos.application_administrator"}
+
+      assert RoleBindings.included_by(held, :platform, "ehos.log_reader") ==
+               {:platform, "ehos.administrator"}
+
+      refute RoleBindings.included_by(held, :platform, "ehos.administrator")
+      refute RoleBindings.included_by(held, environment, "ehos.member")
+      refute RoleBindings.included_by(held, environment, "office.viewer")
+
+      refute RoleBindings.included_by(
+               tl(held),
+               {:application, c.app},
+               "ehos.application_administrator"
+             )
+    end
+
+    test "is given with each listed binding that adds nothing", c do
+      grace = person_fixture()
+
+      {:ok, wide} =
+        RoleBindings.bind(
+          c.admin,
+          grace.id,
+          "ehos.application_administrator",
+          {:application, c.app}
+        )
+
+      {:ok, narrow} =
+        RoleBindings.bind(c.admin, grace.id, "ehos.log_reader", {:application, c.app, c.staging})
+
+      {:ok, listed} = RoleBindings.list_bindings(c.admin, grace.id)
+      by_id = Map.new(listed, &{&1.binding.id, &1})
+
+      assert by_id[narrow.id].included_by.id == wide.id
+      assert by_id[wide.id].included_by == nil
+    end
+  end
+
   # #295: where the bindings page offers each platform role, by what the binder holds there.
   describe "within_binder/1" do
     test "is true where the binder holds everything a platform role grants, and nowhere else",

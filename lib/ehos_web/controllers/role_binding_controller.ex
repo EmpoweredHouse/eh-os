@@ -1,7 +1,7 @@
 defmodule EhosWeb.RoleBindingController do
   @moduledoc """
   Role bindings through EHOS's API (Stage 7, step 9, #340), for a caller `EhosWeb.Plugs.APIAuth`
-  has authenticated. Each call goes through the function the Bindings page calls, which authorizes,
+  has authenticated. Each call goes through the function the Role bindings page calls, which authorizes,
   decides and records (D-31), so the API is never wider than the console;
   `docs/role-bindings-api.md` describes each one.
 
@@ -15,6 +15,7 @@ defmodule EhosWeb.RoleBindingController do
 
   import EhosWeb.APIRefusal, only: [refuse: 4]
 
+  alias Ehos.Authority
   alias Ehos.RoleBindings
   alias EhosWeb.BindingsLive
 
@@ -30,7 +31,31 @@ defmodule EhosWeb.RoleBindingController do
     end
   end
 
-  @doc "Whom a binding may name, as the Bindings page's form offers them."
+  @doc """
+  The platform roles, as the Role bindings page describes them: what each is for, the roles it
+  includes, where it may be bound, and each capability it grants. They are code, the same in every
+  installation, so any caller may read them.
+  """
+  def roles(conn, _params) do
+    catalogue = Map.new(Authority.catalogue(), &{&1.name, &1.description})
+
+    roles =
+      for {role, capabilities} <- Enum.sort(Authority.roles()) do
+        %{
+          name: role,
+          description: Authority.role_description(role),
+          includes: Authority.included_roles(role),
+          platform_only: Authority.platform_only?(role),
+          production_only: Authority.production_only?(role),
+          capabilities:
+            for(c <- capabilities, do: %{name: c, description: Map.fetch!(catalogue, c)})
+        }
+      end
+
+    json(conn, %{roles: roles})
+  end
+
+  @doc "Whom a binding may name, as the Role bindings page's form offers them."
   def principals(conn, _params) do
     case RoleBindings.principals(conn.assigns.current_scope) do
       {:ok, principals} -> json(conn, %{principals: Enum.map(principals, &principal/1)})
@@ -94,9 +119,22 @@ defmodule EhosWeb.RoleBindingController do
       environment: binding.environment && binding.environment.name,
       gone: listed.gone?,
       beyond_owner: listed.beyond_owner?,
+      included_by: including(listed.included_by),
       granted_by: listed.granted_by,
       rule: listed.grant && listed.grant.rule,
       through: listed.grant && listed.grant.through
+    }
+  end
+
+  # The role binding of the same principal whose role includes this one where it holds.
+  defp including(nil), do: nil
+
+  defp including(binding) do
+    %{
+      id: binding.id,
+      role: binding.role,
+      application: binding.application && binding.application.name,
+      environment: binding.environment && binding.environment.name
     }
   end
 
