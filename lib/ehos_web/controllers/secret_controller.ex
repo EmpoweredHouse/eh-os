@@ -51,9 +51,6 @@ defmodule EhosWeb.SecretController do
           :not_found,
           "EHOS has no application #{application}, or no #{place(params)}. Check the names."
         )
-
-      {:error, reason} ->
-        refused(conn, reason, params)
     end
   end
 
