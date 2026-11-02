@@ -12,6 +12,7 @@ defmodule EhosWeb.LogsPage do
 
   use EhosWeb, :html
 
+  alias Ehos.Authority
   alias Ehos.Telemetry
   alias Phoenix.LiveView
 
@@ -177,11 +178,17 @@ defmodule EhosWeb.LogsPage do
   What a refused reading, or a refused follow, says in the page's words; EHOS's API says the same
   (`EhosWeb.LogController`).
   """
-  @spec refusal(Telemetry.refusal() | :too_many_tails) :: String.t()
+  @spec refusal(Telemetry.refusal() | :too_many_tails | {:forbidden, Authority.capability()}) ::
+          String.t()
   def refusal(:forbidden),
     do:
       "You cannot read these logs. " <>
         "Ask a person who manages role bindings for a role that lets you read them."
+
+  def refusal({:forbidden, capability}),
+    do:
+      "You cannot read these logs. " <>
+        "Ask a person who manages role bindings for a role that grants #{capability} there."
 
   def refusal(:not_found),
     do: "EHOS has no application or environment with this name. Choose another environment."
@@ -199,7 +206,7 @@ defmodule EhosWeb.LogsPage do
   def refusal(:too_many_tails), do: "You already follow 3 logs. Stop one to follow another."
 
   def refusal({:invalid, reasons}),
-    do: Enum.map_join(reasons, " ", &(String.capitalize(&1) <> "."))
+    do: Enum.map_join(reasons, " ", &(first_up(&1) <> "."))
 
   @doc "The filters, the buttons and the lines."
   attr :form, :any, required: true
@@ -280,4 +287,8 @@ defmodule EhosWeb.LogsPage do
 
     "#{Calendar.strftime(at, "%Y-%m-%d %H:%M")} · #{short}"
   end
+
+  # As String.capitalize/1, without lowering the rest: "deployment names ehos's" keeps its names.
+  defp first_up(<<first::utf8, rest::binary>>), do: String.upcase(<<first::utf8>>) <> rest
+  defp first_up(""), do: ""
 end

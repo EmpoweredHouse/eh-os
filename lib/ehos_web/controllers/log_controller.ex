@@ -189,15 +189,22 @@ defmodule EhosWeb.LogController do
     |> json(Map.put(about, :lines, Enum.map(page.lines, &line/1)))
   end
 
-  # The logs page's sentences (EhosWeb.LogsPage), but where the page names its own filters.
-  defp answer({:error, :forbidden}, conn, _params, _about),
-    do: refuse(conn, :forbidden, :forbidden, LogsPage.refusal(:forbidden))
+  # The logs page's sentences (EhosWeb.LogsPage), with the capability a terminal cannot see from a
+  # page, and each filter named as its parameter is.
+  defp answer({:error, :forbidden}, conn, _params, about),
+    do:
+      refuse(
+        conn,
+        :forbidden,
+        :forbidden,
+        LogsPage.refusal({:forbidden, Telemetry.capability(target(about))})
+      )
 
   defp answer({:error, :not_found}, conn, _params, _about),
     do: refuse(conn, :not_found, :not_found, LogsPage.refusal(:not_found))
 
-  defp answer({:error, {:invalid, _reasons} = invalid}, conn, _params, _about),
-    do: refuse(conn, :unprocessable_entity, :invalid, LogsPage.refusal(invalid))
+  defp answer({:error, {:invalid, reasons}}, conn, _params, _about),
+    do: refuse(conn, :unprocessable_entity, :invalid, Enum.map_join(reasons, " ", &(&1 <> ".")))
 
   defp answer({:error, :too_large}, conn, _params, _about) do
     refuse(
@@ -211,6 +218,10 @@ defmodule EhosWeb.LogController do
 
   defp answer({:error, :unavailable}, conn, _params, _about),
     do: refuse(conn, :service_unavailable, :logs_unavailable, LogsPage.refusal(:unavailable))
+
+  # Only whether the reading is an application's or EHOS's own, for the capability it needs.
+  defp target(%{environment: _environment}), do: {:application, nil, nil}
+  defp target(_platform), do: :platform
 
   # A line as the store keeps it: its time, its message, and the attributes the collector set.
   defp line(fields) do

@@ -107,8 +107,8 @@ defmodule EhosWeb.LogControllerTest do
     conn = c.conn |> as(c.reader) |> get(logs(c, c.production))
 
     assert %{"error" => "forbidden", "message" => message} = json_response(conn, 403)
-    # The logs page's sentence.
-    assert message == LogsPage.refusal(:forbidden)
+    # The logs page's sentence, with the capability.
+    assert message == LogsPage.refusal({:forbidden, "ehos.telemetry.read"})
     assert %{outcome: :refused, reason: "missing_capability", via: :api} = latest()
   end
 
@@ -127,7 +127,14 @@ defmodule EhosWeb.LogControllerTest do
 
     conn = c.conn |> as(c.reader) |> get(logs(c, c.staging), %{"since" => "soon"})
     assert %{"error" => "invalid", "message" => message} = json_response(conn, 422)
-    assert message =~ "Since is a duration"
+    assert message =~ "since is a duration"
+  end
+
+  test "the logs page keeps the names in a reason that it starts with a capital", _c do
+    assert LogsPage.refusal(
+             {:invalid, ["deployment names an application's deployment, not ehos's"]}
+           ) ==
+             "Deployment names an application's deployment, not ehos's."
   end
 
   test "tells someone who could read it that a name is none", c do
@@ -156,6 +163,6 @@ defmodule EhosWeb.LogControllerTest do
     assert %{"message" => message} =
              c.conn |> as(c.reader) |> get(~p"/api/v1/platform/logs") |> json_response(403)
 
-    assert message == LogsPage.refusal(:forbidden)
+    assert message == LogsPage.refusal({:forbidden, "ehos.platform_telemetry.read"})
   end
 end
