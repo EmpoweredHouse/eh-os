@@ -99,6 +99,7 @@ defmodule EhosWeb.BindingsLiveTest do
              "#binding-role-ehos\\.platform_operator-included",
              "ehos.platform_operator at the whole platform"
            )
+
     refute has_element?(form, ~s(#binding-roles input[value="ehos.registrar"][disabled]))
   end
 
