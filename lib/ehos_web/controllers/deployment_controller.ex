@@ -248,7 +248,7 @@ defmodule EhosWeb.DeploymentController do
     }
   end
 
-  # Nothing was decided, so not "The deployment was refused": the manifest is, before it is.
+  # Nothing was decided, so not "EHOS refused the deployment": the manifest is, before it is.
   defp refuse_manifest(conn, reasons),
     do:
       refuse(
@@ -457,8 +457,11 @@ defmodule EhosWeb.DeploymentController do
   # D-110: a pipeline names only its application's ephemeral environments; any other is none to it.
   defp environment(conn, name) do
     case Environments.visible_named(conn.assigns.current_scope, name) do
-      nil -> {:error, :not_found, :not_found, "There is no environment of that name."}
-      environment -> {:ok, environment}
+      nil ->
+        {:error, :not_found, :not_found, "EHOS has no environment named #{name}. Check the name."}
+
+      environment ->
+        {:ok, environment}
     end
   end
 

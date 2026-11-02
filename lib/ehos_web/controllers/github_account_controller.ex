@@ -111,9 +111,17 @@ defmodule EhosWeb.GitHubAccountController do
     }
   end
 
-  # The page's sentences (EhosWeb.GitHubAccountsLive), but where it asks for a reload.
+  # The page's sentence (EhosWeb.GitHubAccountsLive) where it fits a terminal; the page's others
+  # ask for a reload, or name what only the page does.
   defp refused(conn, :forbidden),
-    do: refuse(conn, :forbidden, :forbidden, GitHubAccountsLive.refusal(:forbidden))
+    do:
+      refuse(
+        conn,
+        :forbidden,
+        :forbidden,
+        "You cannot confirm or remove this GitHub account. Ask a person who manages role " <>
+          "bindings for a role that grants ehos.people.manage."
+      )
 
   defp refused(conn, :not_found),
     do:
@@ -142,6 +150,16 @@ defmodule EhosWeb.GitHubAccountController do
         "The claim changed after you read it. Read the claims again, and then try again."
       )
 
-  defp refused(conn, reason) when reason in [:self, :already_linked],
-    do: refuse(conn, :conflict, reason, GitHubAccountsLive.refusal(reason))
+  defp refused(conn, :self),
+    do: refuse(conn, :conflict, :self, GitHubAccountsLive.refusal(:self))
+
+  # The page refuses such a claim; the API removes it.
+  defp refused(conn, :already_linked),
+    do:
+      refuse(
+        conn,
+        :conflict,
+        :already_linked,
+        "The GitHub account is already linked to another person. Remove this claim."
+      )
 end

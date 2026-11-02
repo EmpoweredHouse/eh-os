@@ -62,11 +62,14 @@ A listed binding is:
 - `gone`: the version in force no longer has the role, so the binding grants nothing.
 - `beyond_owner`: an agent's role grants something its owner does not hold there, which the agent
   then does not hold either.
-- `included_by`: another role binding of the same principal, `{"id", "role", "application",
-  "environment"}`, whose platform role includes this role at this place. The binding then adds
-  nothing, and the page says that you can remove it. The nearest place wins: the same place, then
-  the application, then the whole platform. It is null when no such role binding exists, and for
-  each role of an application.
+- `included_by`: another role binding of the same principal in this listing,
+  `{"id", "role", "application", "environment"}`, whose platform role includes this role at this
+  place. The binding then adds nothing, and the page says that you can remove it. The nearest
+  place wins: the same place, then the application, then the whole platform. A role binding that
+  is `gone` or `beyond_owner` grants nothing, so it includes no role. `included_by` is null when
+  the listing has no such role binding, and for each role of an application. The listing has only
+  the role bindings in the places where you manage them, so a role binding elsewhere can include
+  this role without `included_by` naming it.
 - `granted_by`: the email of the person who made the binding, an agent's name as `held_by` gives
   one, or null for a binding EHOS's release command made.
 - `rule` and `through`: for a binding a person made through their application under their role's

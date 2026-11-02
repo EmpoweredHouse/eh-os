@@ -33,6 +33,25 @@ defmodule EhosWeb.SecretController do
         |> put_resp_header("cache-control", "no-store")
         |> json(%{application: application, secrets: Enum.map(secrets, &listed/1)})
 
+      # The page lists secrets to whoever may deploy there too, and refuses no listing.
+      {:error, :forbidden} ->
+        refuse(
+          conn,
+          :forbidden,
+          :forbidden,
+          "You cannot see the secrets of #{application} in #{place(params)}. Ask a person who " <>
+            "manages role bindings for a role that grants ehos.secret.manage or " <>
+            "ehos.application.deploy there."
+        )
+
+      {:error, :not_found} ->
+        refuse(
+          conn,
+          :not_found,
+          :not_found,
+          "EHOS has no application #{application}, or no #{place(params)}. Check the names."
+        )
+
       {:error, reason} ->
         refused(conn, reason, params)
     end

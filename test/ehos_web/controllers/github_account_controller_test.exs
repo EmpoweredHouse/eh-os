@@ -100,7 +100,13 @@ defmodule EhosWeb.GitHubAccountControllerTest do
     assert %{"error" => "not_claimable"} = json_response(conn, 422)
 
     conn = build_conn() |> as(c.grace) |> get("/api/v1/github-accounts")
-    assert %{"error" => "forbidden"} = json_response(conn, 403)
+
+    assert json_response(conn, 403) == %{
+             "error" => "forbidden",
+             "message" =>
+               "You cannot see the claims that wait. Ask a person who manages role bindings " <>
+                 "for a role that grants ehos.people.manage."
+           }
 
     conn =
       build_conn()

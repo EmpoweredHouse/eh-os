@@ -158,7 +158,8 @@ defmodule EhosWeb.RoleBindingController do
         conn,
         :forbidden,
         :forbidden,
-        "Reading the role bindings needs ehos.role_binding.manage, held anywhere."
+        "You cannot read the role bindings. Ask a person who manages role bindings for a " <>
+          "role that grants ehos.role_binding.manage."
       )
 
   # `unknown_principal` is a credential's code in docs/refusals.md, which a terminal answers by

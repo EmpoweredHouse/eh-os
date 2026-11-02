@@ -152,7 +152,7 @@ defmodule EhosWeb.DeploymentControllerTest do
 
     assert json_response(conn, 404) == %{
              "error" => "not_found",
-             "message" => "There is no environment of that name."
+             "message" => "EHOS has no environment named nowhere. Check the name."
            }
 
     conn = deploy(build_conn(), c.administrator, %{image: @image})

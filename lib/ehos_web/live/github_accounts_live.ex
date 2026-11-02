@@ -249,8 +249,8 @@ defmodule EhosWeb.GitHubAccountsLive do
         "If you are the only people manager, you confirm it."
 
   @doc """
-  The sentence for a claim refused for `reason`: the page's, and EHOS's API's where the page asks
-  for nothing that only the page has (`EhosWeb.GitHubAccountController`).
+  The sentence for a claim refused for `reason`: the page's, and EHOS's API's where it names
+  nothing that only the page has (`EhosWeb.GitHubAccountController`).
   """
   @spec refusal(atom()) :: String.t()
   def refusal(:forbidden),
