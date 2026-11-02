@@ -193,7 +193,8 @@ environment to it: its name answers `not_found`, the same as a name that is no e
 it learns no other's. It may read them from its first run, before any exists. The deprecated `/api/…`
 paths of the same routes admit it too, until 0.6 removes them.
 
-Every other route of `/api/v1` answers 403 `deployment_identity`, and the refusal is an `api.call`
+A path that `/api/v1` does not have answers 404 `no_route`, as it does for each credential. Every
+other route of `/api/v1` answers 403 `deployment_identity`, and the refusal is an `api.call`
 row naming the identity and the person it acts for, at most 60 a minute of one credential and 60
 of all its identity's; past them it is refused all the same, unrecorded. At `/oauth` it is no
 person's.

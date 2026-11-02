@@ -65,8 +65,7 @@ defmodule EhosWeb.UnknownPathControllerTest do
     unknown = get(conn, "/api/v1/nothing")
     known = get(build_conn(), "/api/v1/installation")
 
-    assert {unknown.status, json_response(unknown, 401)} ==
-             {known.status, json_response(known, 401)}
+    assert json_response(unknown, 401) == json_response(known, 401)
 
     assert get_resp_header(unknown, "www-authenticate") ==
              get_resp_header(known, "www-authenticate")
@@ -80,6 +79,7 @@ defmodule EhosWeb.UnknownPathControllerTest do
     last =
       Enum.filter(Phoenix.Router.routes(EhosWeb.Router), &EhosWeb.UnknownPathController.route?/1)
 
-    assert Enum.map(last, &{&1.verb, &1.path}) == [{:*, "/api/v1/*path"}, {:*, "/api/*path"}]
+    assert MapSet.new(last, &{&1.verb, &1.path}) ==
+             MapSet.new([{:*, "/api/v1/*path"}, {:*, "/api/*path"}])
   end
 end

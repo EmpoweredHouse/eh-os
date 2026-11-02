@@ -13,8 +13,8 @@ defmodule EhosWeb.UnknownPathController do
   import EhosWeb.APIRefusal, only: [refuse: 4]
 
   @doc false
-  @spec not_found(Plug.Conn.t(), map()) :: Plug.Conn.t()
-  def not_found(conn, _params) do
+  @spec no_route(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def no_route(conn, _params) do
     refuse(
       conn,
       :not_found,

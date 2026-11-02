@@ -372,10 +372,11 @@ defmodule EhosWeb.Router do
   # #1147: a path the API does not have is refused as the API refuses, no_route, for any credential
   # a route of the API admits; with none it is refused 401 as on every route, so a caller without a
   # credential learns nothing about which paths exist. Last, so it takes only what no route above
-  # does; `GET /api/v1` does not list it. It answers JSON whatever the request accepts, and is not
-  # marked deprecated under /api, since no route there was; at most 600 calls a minute per
-  # principal, as discovery, since each one is authenticated against the database.
+  # does; `GET /api/v1` does not list it. It answers JSON whatever the request accepts, an error it
+  # raises included, and is not marked deprecated under /api, since no route there was; at most 600
+  # calls a minute per principal, as discovery is.
   pipeline :api_unknown_path do
+    plug :put_format, :json
     plug EhosWeb.Plugs.APIAuth, workloads: true, deployment_identities: true, grants: true
     plug EhosWeb.Plugs.RateLimit, name: :unknown_path_api, limit: 600, window_ms: 60_000
   end
@@ -384,7 +385,7 @@ defmodule EhosWeb.Router do
     scope prefix, EhosWeb do
       pipe_through :api_unknown_path
 
-      match :*, "/*path", UnknownPathController, :not_found
+      match :*, "/*path", UnknownPathController, :no_route
     end
   end
 

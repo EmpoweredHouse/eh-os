@@ -17,7 +17,8 @@ defmodule EhosWeb.Plugs.APIAuth do
   A credential an application's workload exchanged for a person (D-112), which names the workload
   in `act`, is admitted only by a pipeline that says `grants: true`, with a scope that holds the
   person and the workload (`Ehos.Accounts.Scope.presented/2`), while the person is not disabled and
-  the workload exists. Anywhere else it is refused (403) and recorded.
+  the workload exists. On any other route it is refused (403) and recorded; a path the API does not
+  have refuses it as it refuses every credential, `no_route` (`EhosWeb.UnknownPathController`).
   """
 
   @behaviour Plug
