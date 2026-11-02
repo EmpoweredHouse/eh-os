@@ -200,10 +200,7 @@ defmodule EhosWeb.BindingsLive do
                 id={"unbind-#{listed.binding.id}"}
                 phx-click="unbind"
                 phx-value-id={listed.binding.id}
-                data-confirm={
-                  "Remove the role binding #{listed.binding.role} for #{listed.principal}? " <>
-                    "They lose what this role grants here. You can bind it again later."
-                }
+                data-confirm={unbind_confirmation(listed)}
                 class="text-sm underline"
               >
                 Remove role binding
@@ -846,6 +843,17 @@ defmodule EhosWeb.BindingsLive do
   # The other platform role, with where it holds, that already grants all that `role` grants at
   # the place `encoded`: one the principal holds there or at a place that contains it. Nil when
   # none does, as for every role of an application.
+  # A covered role binding takes nothing away while the one that covers it stays.
+  defp unbind_confirmation(%{covered_by: nil} = listed) do
+    "Remove the role binding #{listed.binding.role} for #{listed.principal}? " <>
+      "They lose what this role grants here. You can bind it again later."
+  end
+
+  defp unbind_confirmation(listed) do
+    "Remove the role binding #{listed.binding.role} for #{listed.principal}? " <>
+      "#{listed.covered_by} still grants what this role grants here. You can bind it again later."
+  end
+
   defp covered_by(held, encoded, role) do
     case covering(held, encoded, role) do
       nil -> nil

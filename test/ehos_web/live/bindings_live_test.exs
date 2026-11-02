@@ -83,6 +83,10 @@ defmodule EhosWeb.BindingsLiveTest do
     assert has_element?(view, "#bindings-#{log_reader.id}-included", "at the application")
     refute has_element?(view, "#bindings-#{member.id}-included")
 
+    # Removing a covered role binding takes nothing away; removing the other one does.
+    assert has_element?(view, ~s(#unbind-#{log_reader.id}[data-confirm*="still grants"]))
+    assert has_element?(view, ~s(#unbind-#{member.id}[data-confirm*="They lose"]))
+
     # On the form, a role included where it would be bound is said so, and can still be chosen.
     {:ok, form, _html} =
       c.conn |> log_in_person(c.administrator) |> live(~p"/bindings/#{grace.id}?new")
@@ -91,6 +95,19 @@ defmodule EhosWeb.BindingsLiveTest do
     assert has_element?(form, "#binding-role-ehos\\.registrar-included")
     refute has_element?(form, "#binding-role-ehos\\.platform_operator-included")
     refute has_element?(form, ~s(#binding-roles input[value="ehos.registrar"][disabled]))
+  end
+
+  test "a role held on one application does not cover a role on another", c do
+    other = submit_manifest!(c.administrator, rename_manifest(manifest_fixture(), "elsewhere"))
+    {:ok, _} = put_in_force(Scope.for_person(c.administrator), other, c.staging)
+    grace = person_fixture()
+    bind_role(grace, "ehos.application_administrator", {:application, c.app})
+
+    elsewhere =
+      bind_role(grace, "ehos.log_reader", {:application, other.application_id, c.staging.id})
+
+    view = open_principal(c.conn, c.administrator, grace)
+    refute has_element?(view, "#bindings-#{elsewhere.id}-included")
   end
 
   test "an administrator binds an application role in one environment, and sees it by its holder",
