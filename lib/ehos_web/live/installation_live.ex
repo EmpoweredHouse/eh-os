@@ -210,7 +210,7 @@ defmodule EhosWeb.InstallationLive do
       <:description>
         These applications ask to send mail through EHOS. Each row is one application in one
         environment. An application asks to send to the people of the company only, or to any
-        address. It sends only as far as its mail agreement allows, and only while its deployment
+        address. Through EHOS, it sends only as far as its mail agreement allows, and only while its deployment
         still asks.
       </:description>
 

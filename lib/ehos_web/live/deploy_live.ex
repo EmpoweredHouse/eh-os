@@ -60,8 +60,8 @@ defmodule EhosWeb.DeployLive do
       <p :if={@environments == []} id="no-environments" class="text-sm">
         {if @build,
           do:
-            "#{elem(@build, 0)} has no ephemeral environment that you can deploy to. Make one on " <>
-              "the page of the application. Or ask a person who manages role bindings for a " <>
+            "#{elem(@build, 0)} has no ephemeral environment that you can deploy to. Make one with " <>
+              "New environment on the Environments page. Or ask a person who manages role bindings for a " <>
               "role that grants ehos.application.deploy in one.",
           else:
             "There is no environment that you can deploy to. Ask a person who manages role " <>
@@ -757,13 +757,13 @@ defmodule EhosWeb.DeployLive do
 
   defp mail_said(%{mail: nil, mail_in_force: in_force, environment: environment}) do
     "This deployment asks to send no mail. The deployment in force in #{environment.name} " <>
-      "asks to #{Mail.asked(struct!(Mail, in_force))}. The workload stops sending mail."
+      "asks to #{Mail.asked(struct!(Mail, in_force))}. The workload stops sending mail through EHOS."
   end
 
   defp mail_said(%{mail: mail, mail_in_force: nil, environment: environment}) do
     "This deployment asks to #{Mail.asked(struct!(Mail, mail))}. A person who manages mail " <>
-      "must agree in #{environment.name}, on the Installation page. The workload sends only " <>
-      "what that mail agreement allows."
+      "must agree in #{environment.name}, on the Installation page. Through EHOS, the workload " <>
+      "sends only what that mail agreement allows."
   end
 
   defp mail_said(%{mail: mail, mail_in_force: in_force, environment: environment}) do

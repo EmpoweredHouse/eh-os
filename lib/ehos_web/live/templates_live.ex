@@ -236,8 +236,9 @@ defmodule EhosWeb.TemplatesLive do
         <.section id="template-limits" title="Quota and limits">
           <:description>
             The quota limits what an ephemeral environment from this environment template can
-            request in total. The limits set what each container gets and can ask for. If a field
-            is empty, the value of the installation applies. A value cannot be more than the
+            request in total. The limits set what each container gets and can ask for. An empty
+            quota field takes the value of the installation. A resource takes the limits of the
+            installation only if all its limit fields are empty. A value cannot be more than the
             ceiling of the installation.
           </:description>
           <.form

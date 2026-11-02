@@ -273,9 +273,10 @@ defmodule EhosWeb.EnvironmentLive do
         >
           <:description>
             The quota limits what all applications here can request in total. The limits set what
-            each container gets and can ask for. If a field is empty, the value of the installation
-            applies. A value cannot be more than the ceiling, which the installation administrator
-            sets.
+            each container gets and can ask for. An empty quota field takes the value of the
+            installation. A resource takes the limits of the installation only if all its limit
+            fields are empty. A value cannot be more than the ceiling, which the installation
+            administrator sets.
             <span class="mt-1 block">
               When you save, EHOS changes the namespace at once. Running pods continue to run. EHOS
               refuses a later deployment that does not fit.

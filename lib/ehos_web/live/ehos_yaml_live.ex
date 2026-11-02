@@ -297,7 +297,7 @@ defmodule EhosWeb.EhosYamlLive do
 
   defp mail(mail) do
     "Asks to #{Mail.asked(mail)}. A person who manages mail gives a mail agreement for each " <>
-      "environment. The workload sends only what that mail agreement allows."
+      "environment. Through EHOS, the workload sends only what that mail agreement allows."
   end
 
   # D-143: what its containers ask for; without it, the environment's defaults.
