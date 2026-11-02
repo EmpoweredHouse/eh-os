@@ -43,6 +43,7 @@ defmodule EhosWeb.DiscoveryControllerTest do
     v1 =
       for route <- Phoenix.Router.routes(EhosWeb.Router),
           String.starts_with?(route.path, "/api/v1/"),
+          route.verb != :*,
           uniq: true,
           do: %{
             "method" => route.verb |> Atom.to_string() |> String.upcase(),

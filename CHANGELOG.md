@@ -19,6 +19,9 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- A call to a path that EHOS's API does not have, under `/api/v1` or `/api`, gets the refusal
+  `not_found` as JSON, with the method and the path. Before, it got a plain-text page. A call
+  without a credential still gets 401.
 - The API refuses a deployment, a secret, a reading of logs, a GitHub account, a landscape and a
   listing of role bindings with new sentences, in the words of the console page that does the
   same. A sentence of the API also names what a terminal cannot see on the page, such as the

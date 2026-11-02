@@ -84,7 +84,8 @@ defmodule EhosWeb.EndpointTest do
     test "tells the browser not to sniff an answer: an API's, a page's, a static file's, a socket's" do
       for {path, status} <- [
             {"/api/v1/environments/staging/landscape", 401},
-            {"/api/v1/no-such-route", 404},
+            {"/api/v1/no-such-route", 401},
+            {"/no-such-page", 404},
             {"/api/v1", 401},
             {"/api/environments/staging", 401},
             {"/.well-known/jwks.json", 200},

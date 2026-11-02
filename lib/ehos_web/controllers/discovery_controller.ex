@@ -27,6 +27,8 @@ defmodule EhosWeb.DiscoveryController do
     EhosWeb.Router
     |> Phoenix.Router.routes()
     |> Enum.filter(&String.starts_with?(&1.path, @prefix <> "/"))
+    # The last route, which refuses a path the API does not have, is no route of it.
+    |> Enum.reject(&(&1.verb == :*))
     |> Enum.map(&%{"method" => &1.verb |> Atom.to_string() |> String.upcase(), "path" => &1.path})
     |> Enum.uniq()
     |> Enum.sort_by(&{&1["path"], &1["method"]})

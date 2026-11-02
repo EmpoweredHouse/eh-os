@@ -369,6 +369,24 @@ defmodule EhosWeb.Router do
     post "/mail", MailController, :create
   end
 
+  # #1147: a path the API does not have is refused as the API refuses, not_found, for any credential
+  # a route of the API admits; with none it is refused 401 as on every route, so a caller without a
+  # credential learns nothing about which paths exist. Last, so it takes only what no route above
+  # does; `GET /api/v1` does not list it.
+  pipeline :api_unknown_path do
+    plug :accepts, ["json"]
+    plug EhosWeb.Plugs.APIAuth, workloads: true, deployment_identities: true
+    plug EhosWeb.Plugs.DeprecatedAPI
+  end
+
+  for prefix <- ["/api/v1", "/api"] do
+    scope prefix, EhosWeb do
+      pipe_through :api_unknown_path
+
+      match :*, "/*path", UnknownPathController, :not_found
+    end
+  end
+
   # Enable LiveDashboard and Swoosh mailbox preview in development
   if Application.compile_env(:ehos, :dev_routes) do
     # If you want to use the LiveDashboard in production, you should put
