@@ -286,7 +286,7 @@ defmodule EhosWeb.VersionControllerTest do
       path = "/api/v1/applications/office/versions/#{c.version.digest}/activate"
       conn = c.conn |> as(c.administrator) |> post(path, body)
 
-      assert %{"error" => "not_found"} = json_response(conn, 404)
+      assert %{"error" => "no_route"} = json_response(conn, 404)
 
       refute Applications.version_in_force(c.application, c.staging)
     end

@@ -265,7 +265,9 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
     id = Ecto.UUID.generate()
 
     routes =
-      for %{path: "/api" <> _ = path, verb: verb} <- Phoenix.Router.routes(EhosWeb.Router),
+      for %{path: "/api" <> _ = path, verb: verb} = route <- Phoenix.Router.routes(EhosWeb.Router),
+          # A path the API does not have is refused as no_route, for any credential (#1147).
+          not EhosWeb.UnknownPathController.route?(route),
           {verb, String.replace_prefix(path, "/api/v1/", "/api/")} not in [
             {:get, "/api/people"},
             {:get, "/api/people/:id"},
