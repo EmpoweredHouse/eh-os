@@ -376,6 +376,22 @@ defmodule Ehos.RoleBindingsTest do
       assert by_id[narrow.id].included_by.id == wide.id
       assert by_id[wide.id].included_by == nil
     end
+
+    test "is not given beside a binding that grants nothing", c do
+      owner = person_fixture()
+      bind_role(owner, "ehos.registrar", {:application, c.app})
+      {:ok, agent} = Agents.create_agent(Scope.for_person(owner), "month-closer")
+
+      # The owner does not hold what it grants, so the agent does not either.
+      beyond = bind_role(agent, "ehos.application_administrator")
+      registrar = bind_role(agent, "ehos.registrar", {:application, c.app})
+
+      {:ok, listed} = RoleBindings.list_bindings(c.admin, agent.id)
+      by_id = Map.new(listed, &{&1.binding.id, &1})
+
+      assert by_id[beyond.id].beyond_owner?
+      assert by_id[registrar.id].included_by == nil
+    end
   end
 
   # #295: where the bindings page offers each platform role, by what the binder holds there.
