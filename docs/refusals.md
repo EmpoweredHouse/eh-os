@@ -51,7 +51,7 @@ API's answers for the same reasons take them over. What follows has only a code 
 | --- | --- | --- |
 | `missing`, `no_credential` | Not signed in | You are not signed in. Run `ehosctl login`. |
 | `expired` | Not signed in | Your sign-in has expired. Run `ehosctl login`. |
-| `unknown_key`, `no_keys` | Not accepted | This installation does not recognise the key your credential was signed with. Sign in again; if it happens again, the application has not yet learned EHOS's keys. |
+| `unknown_key`, `no_keys` | Not accepted | This installation does not recognise the key that signed your credential. Sign in again. If the refusal comes again, the application does not have the keys of EHOS yet: try again later. |
 | `bad_signature`, `malformed` | Not accepted | Your credential is damaged or was not issued by EHOS. Sign in again. |
 | `wrong_issuer` | Not accepted | Your credential was issued by another installation. Choose this one and sign in to it. |
 | `wrong_audience` | Not accepted | Your credential is for another application or environment. |
@@ -59,7 +59,7 @@ API's answers for the same reasons take them over. What follows has only a code 
 | `unknown_principal` | Not accepted | This installation does not know who your credential names. Sign in again. |
 | `workload` | Refused | An application's credential may only read the people and send mail. |
 | `deployment_identity` | Refused | A pipeline's credential may only make, deploy to and remove its application's ephemeral environments. |
-| `no_console` | Refused | Your account opens its applications, not EHOS itself. Ask someone who manages bindings to bind you ehos.member. |
+| `no_console` | Refused | Your account opens its applications, not EHOS itself. Ask a person who manages role bindings to bind ehos.member to you. |
 | `presented` | Refused | A credential an application exchanged for you may only grant a role its rule lets yours give, through that application. |
 | `revoked` | Not accepted | This pipeline's credential no longer holds: its trust was removed, or the person it acts for was disabled, unlinked from the GitHub account, or lost `ehos.application.deploy`. |
 | `no_capability` | Refused | None of your roles grants anything in that application and environment, so no credential was issued. Ask for a role binding there. |
