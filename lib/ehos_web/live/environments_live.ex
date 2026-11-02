@@ -421,9 +421,11 @@ defmodule EhosWeb.EnvironmentsLive do
   def refusal(:forbidden),
     do:
       "You cannot make this change to the environment. A production environment needs " <>
-        "ehos.environment.manage, and ehos.environment.remove_production to remove it. An " <>
-        "ephemeral environment needs ehos.application.deploy on its application. Ask a person " <>
-        "who manages role bindings for a role that grants it."
+        "ehos.environment.manage on the whole platform, and " <>
+        "ehos.environment.remove_production there to remove it. An ephemeral environment " <>
+        "needs ehos.application.deploy on its application, or ehos.environment.manage on the " <>
+        "whole platform if it belongs to no application. Ask a person who manages role " <>
+        "bindings for a role that grants the capability that you need."
 
   def refusal(:application_required),
     do: "An ephemeral environment belongs to one application. Name the application."

@@ -251,7 +251,7 @@ defmodule EhosWeb.GitHubAccountsLive do
   defp said(:forbidden),
     do:
       "You cannot confirm, refuse or remove this claim. " <>
-        "Ask a person who manages role bindings for a role that lets you manage people."
+        "Ask a person who manages role bindings for a role that grants ehos.people.manage."
 
   defp said(:not_found),
     do: "EHOS does not find this GitHub account. Somebody removed it. Reload the page."

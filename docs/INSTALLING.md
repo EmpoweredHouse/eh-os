@@ -371,10 +371,11 @@ installation needs two places for data
 
 In the console, or with `ehosctl`:
 
-1. **Resources**: set the **Class** to *production* for `shared`
-   (`ehosctl resources classify shared production`), and to *non-production* for `trial`
-   (`ehosctl resources classify trial non_production`). A resource serves production environments
-   or the others, never both, and one not set serves none.
+1. **Resources**: set the **Class** of `shared` to *Production environments*, then **Set class**
+   (`ehosctl resources classify shared production`). Set the class of `trial` to *Non-production
+   environments* (`ehosctl resources classify trial non_production`). A resource serves production
+   environments or the others, never both, and one not set serves none. You cannot change a class
+   later.
 2. **Environments**: create `production`, of type *production*
    (`ehosctl env create production --type production`).
 3. **Environments → production**, section *Resources*: choose `shared` as the default for
@@ -517,7 +518,7 @@ kept.
 ## 7 · Let people in
 
 Nobody may use an application until a role of it is bound to them, the platform's administrator
-included. In **Role bindings**: choose **Bind roles**, the person, the application in production as where,
+included. In **Role bindings**: choose **Bind roles**, the person as **Principal**, the application in production as where,
 and the application's role (`<application>.<role>`), then **Bind 1 role**; or `ehosctl role-bindings bind <application>.<role> --to
 <email> --app <application> --env production`. An application's role is bound in one of its
 environments. Without it, EHOS refuses to sign them in to the application (*No role bound to you

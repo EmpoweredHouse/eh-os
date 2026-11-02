@@ -277,6 +277,7 @@ defmodule EhosWeb.TemplatesLiveTest do
 
     render_hook(view, "remove", %{"template" => "standard"})
     assert has_element?(view, "#flash-error", EhosWeb.TemplatesLive.refusal(:forbidden))
+    assert EhosWeb.TemplatesLive.refusal(:forbidden) =~ "grants ehos.environment.manage."
     assert Templates.get_template_by_name("standard")
 
     render_hook(view, "remove", %{"template" => "nothing"})

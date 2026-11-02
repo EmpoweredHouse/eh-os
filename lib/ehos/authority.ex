@@ -279,8 +279,9 @@ defmodule Ehos.Authority do
 
   @doc """
   The other platform roles that `role` includes: it grants every capability each of them grants,
-  so where it holds, binding one of them adds nothing. `ehos.administrator` includes them all.
-  `ehos.member` is never among them: it keeps the console open once every other role is gone.
+  so where it holds, binding one of them adds nothing. `ehos.administrator` includes every other
+  role but `ehos.member`, which is never among them: it keeps the console open once every other
+  role is gone.
   """
   @spec included_roles(role()) :: [role()]
   def included_roles(role), do: Map.get(@included, role, [])

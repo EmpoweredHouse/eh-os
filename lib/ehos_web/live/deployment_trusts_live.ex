@@ -67,9 +67,9 @@ defmodule EhosWeb.DeploymentTrustsLive do
       </.header>
 
       <p :if={not @trusting? and not @listable?} id="trusts-unseen" class="text-sm">
-        You cannot see the trusted repositories of {@application.name}. You need a role on the
-        whole application that lets you deploy it or manage its role bindings. Ask a person who
-        manages role bindings for such a role.
+        You cannot see the trusted repositories of {@application.name}. You need
+        ehos.application.deploy or ehos.role_binding.manage on the whole application. Ask a
+        person who manages role bindings for a role that grants one of them.
       </p>
 
       <.section :if={not @trusting? and @listable?} id="trusts" title="Trusted repositories">
@@ -327,9 +327,9 @@ defmodule EhosWeb.DeploymentTrustsLive do
 
   defp said(:forbidden, _action),
     do:
-      "You cannot trust a repository or stop trusting one here. You need roles that let you " <>
-        "deploy the application and manage its role bindings. " <>
-        "Ask a person who manages role bindings for them."
+      "You cannot trust a repository or stop trusting one here. You need " <>
+        "ehos.application.deploy and ehos.role_binding.manage on the application. " <>
+        "Ask a person who manages role bindings for roles that grant them."
 
   defp said(:too_many_trusts, _action),
     do:

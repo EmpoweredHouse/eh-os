@@ -230,9 +230,9 @@ defmodule EhosWeb.LandscapeLive do
          socket
          |> put_flash(
            :error,
-           "You cannot read the landscape of #{name}. You need a role that lets you deploy " <>
-             "or register an application there. " <>
-             "Ask a person who manages role bindings for such a role."
+           "You cannot read the landscape of #{name}. You need ehos.application.deploy or " <>
+             "ehos.application.register there. Ask a person who manages role bindings for a " <>
+             "role that grants one of them."
          )
          |> redirect(to: ~p"/")}
     end
