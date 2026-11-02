@@ -306,8 +306,9 @@ defmodule EhosWeb.Plugs.APIAuth do
 
   defp message(:unknown_key),
     do:
-      "This installation does not recognise the key your credential was signed with. Sign in " <>
-        "again; if it happens again, the application has not yet learned EHOS's keys."
+      "This installation does not recognise the key that signed your credential. Sign in " <>
+        "again. If the refusal comes again, the application does not have the keys of EHOS " <>
+        "yet: try again later."
 
   defp message(reason) when reason in [:bad_signature, :malformed],
     do: "Your credential is damaged or was not issued by EHOS. Sign in again."
@@ -328,8 +329,8 @@ defmodule EhosWeb.Plugs.APIAuth do
 
   defp message(:no_console),
     do:
-      "Your account opens its applications, not EHOS itself. Ask someone who manages bindings " <>
-        "to bind you ehos.member."
+      "Your account opens its applications, not EHOS itself. Ask a person who manages role " <>
+        "bindings to bind ehos.member to you."
 
   defp message(:presented),
     do:
