@@ -377,12 +377,13 @@ defmodule Ehos.RoleBindingsTest do
       assert by_id[wide.id].included_by == nil
     end
 
-    test "is not given beside a binding that grants nothing", c do
+    # An agent holds each capability where its binding and its owner both hold it (D-47), so a
+    # binding beyond its owner still grants what the narrower one would.
+    test "is given beside an agent's binding beyond its owner", c do
       owner = person_fixture()
       bind_role(owner, "ehos.registrar", {:application, c.app})
       {:ok, agent} = Agents.create_agent(Scope.for_person(owner), "month-closer")
 
-      # The owner does not hold what it grants, so the agent does not either.
       beyond = bind_role(agent, "ehos.application_administrator")
       registrar = bind_role(agent, "ehos.registrar", {:application, c.app})
 
@@ -390,7 +391,10 @@ defmodule Ehos.RoleBindingsTest do
       by_id = Map.new(listed, &{&1.binding.id, &1})
 
       assert by_id[beyond.id].beyond_owner?
-      assert by_id[registrar.id].included_by == nil
+      assert by_id[registrar.id].included_by.id == beyond.id
+      assert Authority.allowed?(agent, "ehos.application.register", {:application, c.app})
+      Repo.delete!(registrar)
+      assert Authority.allowed?(agent, "ehos.application.register", {:application, c.app})
     end
   end
 

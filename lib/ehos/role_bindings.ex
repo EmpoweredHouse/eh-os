@@ -58,9 +58,9 @@ defmodule Ehos.RoleBindings do
   A binding as the console lists it: `gone?` when the version in force no longer has its role, and
   `beyond_owner?` when it is an agent's and grants something its owner does not hold there, which
   the agent then does not hold either (D-47). `included_by` is another binding of the same
-  principal, among those listed and neither gone nor beyond its owner, whose platform role includes
-  this one where it holds, so this one adds nothing (`included_by/3`). `granted_by` labels who
-  made it, nil when the release command did; `grant` is set for one a person made through their application (D-112): the role of
+  principal, among those listed, whose platform role includes this one where it holds, so this one
+  adds nothing (`included_by/3`). `granted_by` labels who made it, nil when the release
+  command did; `grant` is set for one a person made through their application (D-112): the role of
   theirs whose rule named it, and the application.
   """
   @type listed :: %{
@@ -824,43 +824,33 @@ defmodule Ehos.RoleBindings do
       |> Map.new()
 
     held = owners_roles(bindings, owners)
+    including = including(bindings)
 
-    listed =
-      for binding <- bindings do
-        %{kind: kind, label: label} = Map.fetch!(labels, binding.principal_id)
+    for binding <- bindings do
+      %{kind: kind, label: label} = Map.fetch!(labels, binding.principal_id)
 
-        %{
-          binding: binding,
-          principal: label,
-          kind: kind,
-          gone?: gone?(binding, in_force),
-          beyond_owner?: beyond_owner?(binding, owners[binding.principal_id], in_force, held),
-          granted_by: get_in(labels, [binding.granted_by_id, :label]),
-          grant: grant(binding)
-        }
-      end
-
-    including = including(listed)
-    Enum.map(listed, &Map.put(&1, :included_by, Map.get(including, &1.binding.id)))
+      %{
+        binding: binding,
+        principal: label,
+        kind: kind,
+        gone?: gone?(binding, in_force),
+        beyond_owner?: beyond_owner?(binding, owners[binding.principal_id], in_force, held),
+        included_by: Map.get(including, binding.id),
+        granted_by: get_in(labels, [binding.granted_by_id, :label]),
+        grant: grant(binding)
+      }
+    end
   end
 
-  # For each binding that adds nothing, the binding of the same principal that includes it. Only a
-  # binding that grants what its role grants includes another: one whose role is gone, or an
-  # agent's beyond its owner, grants nothing, and removing what it seems to include would take
-  # something away.
-  defp including(listed) do
-    listed
-    |> Enum.group_by(& &1.binding.principal_id)
+  # For each binding that adds nothing, the binding of the same principal that includes it.
+  defp including(bindings) do
+    bindings
+    |> Enum.group_by(& &1.principal_id)
     |> Enum.flat_map(fn {_principal_id, theirs} ->
-      by_place =
-        for %{binding: b, gone?: false, beyond_owner?: false} <- theirs,
-            into: %{},
-            do: {{scope_of(b), b.role}, b}
+      by_place = Map.new(theirs, &{{scope_of(&1), &1.role}, &1})
 
-      held = Map.keys(by_place)
-
-      for %{binding: binding} <- theirs,
-          found = included_by(held, scope_of(binding), binding.role),
+      for binding <- theirs,
+          found = included_by(Map.keys(by_place), scope_of(binding), binding.role),
           do: {binding.id, Map.fetch!(by_place, found)}
     end)
     |> Map.new()
