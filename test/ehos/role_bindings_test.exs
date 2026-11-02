@@ -328,6 +328,84 @@ defmodule Ehos.RoleBindingsTest do
     end
   end
 
+  describe "included_by/3" do
+    test "names the nearest role binding whose role includes the role there, or nil", c do
+      environment = {:application, c.app, c.staging}
+      other = {:application, Ecto.UUID.generate()}
+
+      held = [
+        {:platform, "ehos.administrator"},
+        {{:application, c.app}, "ehos.application_administrator"},
+        {other, "ehos.administrator"}
+      ]
+
+      assert RoleBindings.included_by(held, environment, "ehos.log_reader") ==
+               {{:application, c.app}, "ehos.application_administrator"}
+
+      assert RoleBindings.included_by(held, :platform, "ehos.log_reader") ==
+               {:platform, "ehos.administrator"}
+
+      refute RoleBindings.included_by(held, :platform, "ehos.administrator")
+
+      # The same role at a place that contains this one includes it too.
+      reader = [{{:application, c.app}, "ehos.log_reader"}, {environment, "ehos.log_reader"}]
+
+      assert RoleBindings.included_by(reader, environment, "ehos.log_reader") ==
+               {{:application, c.app}, "ehos.log_reader"}
+
+      refute RoleBindings.included_by(reader, {:application, c.app}, "ehos.log_reader")
+      refute RoleBindings.included_by(held, environment, "ehos.member")
+      refute RoleBindings.included_by(held, environment, "office.viewer")
+
+      refute RoleBindings.included_by(
+               tl(held),
+               {:application, c.app},
+               "ehos.application_administrator"
+             )
+    end
+
+    test "is given with each listed binding that adds nothing", c do
+      grace = person_fixture()
+
+      {:ok, wide} =
+        RoleBindings.bind(
+          c.admin,
+          grace.id,
+          "ehos.application_administrator",
+          {:application, c.app}
+        )
+
+      {:ok, narrow} =
+        RoleBindings.bind(c.admin, grace.id, "ehos.log_reader", {:application, c.app, c.staging})
+
+      {:ok, listed} = RoleBindings.list_bindings(c.admin, grace.id)
+      by_id = Map.new(listed, &{&1.binding.id, &1})
+
+      assert by_id[narrow.id].included_by.id == wide.id
+      assert by_id[wide.id].included_by == nil
+    end
+
+    # An agent holds each capability where its binding and its owner both hold it (D-47), so a
+    # binding beyond its owner still grants what the narrower one would.
+    test "is given beside an agent's binding beyond its owner", c do
+      owner = person_fixture()
+      bind_role(owner, "ehos.registrar", {:application, c.app})
+      {:ok, agent} = Agents.create_agent(Scope.for_person(owner), "month-closer")
+
+      beyond = bind_role(agent, "ehos.application_administrator")
+      registrar = bind_role(agent, "ehos.registrar", {:application, c.app})
+
+      {:ok, listed} = RoleBindings.list_bindings(c.admin, agent.id)
+      by_id = Map.new(listed, &{&1.binding.id, &1})
+
+      assert by_id[beyond.id].beyond_owner?
+      assert by_id[registrar.id].included_by.id == beyond.id
+      assert Authority.allowed?(agent, "ehos.application.register", {:application, c.app})
+      Repo.delete!(registrar)
+      assert Authority.allowed?(agent, "ehos.application.register", {:application, c.app})
+    end
+  end
+
   # #295: where the bindings page offers each platform role, by what the binder holds there.
   describe "within_binder/1" do
     test "is true where the binder holds everything a platform role grants, and nowhere else",

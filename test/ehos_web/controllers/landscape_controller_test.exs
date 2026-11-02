@@ -194,7 +194,11 @@ defmodule EhosWeb.LandscapeControllerTest do
     stranger = person_fixture()
 
     for name <- [c.target.name, "no-such-environment"] do
-      assert %{"error" => "forbidden"} = json_response(landscape(c.conn, stranger, name), 403)
+      # The landscape page's sentence, for a name that is none as for one that is.
+      assert json_response(landscape(c.conn, stranger, name), 403) == %{
+               "error" => "forbidden",
+               "message" => EhosWeb.LandscapeLive.refusal(:forbidden, name)
+             }
     end
 
     refused =
@@ -309,7 +313,11 @@ defmodule EhosWeb.LandscapeControllerTest do
 
     test "is 403, recorded as the caller's, to someone who may read no landscape anywhere", c do
       stranger = person_fixture()
-      assert %{"error" => "forbidden"} = json_response(environments(c.conn, stranger), 403)
+
+      assert json_response(environments(c.conn, stranger), 403) == %{
+               "error" => "forbidden",
+               "message" => EhosWeb.LandscapeLive.refusal(:none, nil)
+             }
 
       assert [_refused] =
                Repo.all(

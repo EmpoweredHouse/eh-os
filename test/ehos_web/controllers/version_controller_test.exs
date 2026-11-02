@@ -10,6 +10,8 @@ defmodule EhosWeb.VersionControllerTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Audit.Event
+  alias Ehos.Environments.Environment
+  alias Ehos.Environments.Templates
   alias Ehos.Repo
 
   @moduletag evidence: "D-32"
@@ -210,7 +212,7 @@ defmodule EhosWeb.VersionControllerTest do
         assert %{"error" => "forbidden", "message" => message} =
                  c.conn |> review(c.nobody, version, environment) |> json_response(403)
 
-        assert message == EhosWeb.VersionController.refusal({:forbidden, "review"})
+        assert message == EhosWeb.VersionController.refusal(:forbidden)
       end
 
       # The record keeps what was given, a digest that names no version included.
@@ -218,6 +220,38 @@ defmodule EhosWeb.VersionControllerTest do
       assert known.via == :api and known.environment_id == c.staging.id
       assert given.details["digest"] == unknown.digest
       assert given.details["environment"] == "nowhere"
+    end
+
+    # D-98, #647: another application's ephemeral environment, whatever digest is given.
+    @tag evidence: "D-98"
+    test "refuses another application's ephemeral environment, recorded", c do
+      other = submit_manifest!(c.administrator, rename_manifest(manifest_fixture(), "payroll8"))
+      theirs = environment_fixture()
+
+      {:ok, template} =
+        Templates.create(Scope.for_person(c.administrator), %{
+          "name" => "sandbox-#{System.unique_integer([:positive])}"
+        })
+
+      Repo.update_all(from(e in Environment, where: e.id == ^theirs.id),
+        set: [
+          application_id: other.application_id,
+          expires_at: DateTime.add(DateTime.utc_now(:second), 3600),
+          template_id: template.id
+        ]
+      )
+
+      unknown = %{c.version | digest: "sha256:" <> String.duplicate("0", 64)}
+
+      for version <- [c.version, unknown] do
+        assert c.conn |> review(c.administrator, version, theirs.name) |> json_response(409) ==
+                 %{
+                   "error" => "not_its_environment",
+                   "message" => EhosWeb.VersionController.refusal(:not_its_environment)
+                 }
+      end
+
+      assert [_, _] = rows("manifest.review", :refused)
     end
 
     test "answers a version or an environment that does not exist, to someone allowed", c do

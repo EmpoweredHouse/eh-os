@@ -52,7 +52,7 @@ defmodule EhosWeb.VersionController do
       json(conn, %{review: reviewed(name, review)})
     else
       {:error, :invalid, message} -> refuse(conn, :unprocessable_entity, :invalid, message)
-      {:error, reason} -> refused(conn, reason, name, "review")
+      {:error, reason} -> refused(conn, reason, name)
     end
   end
 
@@ -96,34 +96,28 @@ defmodule EhosWeb.VersionController do
   defp no_application(conn, name),
     do: refuse(conn, :not_found, :not_found, "No application is named #{name}.")
 
-  defp refused(conn, :forbidden, _name, action),
-    do: refuse(conn, :forbidden, :forbidden, refusal({:forbidden, action}))
+  defp refused(conn, :forbidden, _name),
+    do: refuse(conn, :forbidden, :forbidden, refusal(:forbidden))
 
-  defp refused(conn, :no_application, name, _action), do: no_application(conn, name)
+  defp refused(conn, :no_application, name), do: no_application(conn, name)
 
-  defp refused(conn, :not_its_environment, _name, _action) do
-    refuse(
-      conn,
-      :conflict,
-      :not_its_environment,
-      refusal(:not_its_environment)
-    )
-  end
+  defp refused(conn, :not_its_environment, _name),
+    do: refuse(conn, :conflict, :not_its_environment, refusal(:not_its_environment))
 
-  defp refused(conn, :not_found, _name, _action),
+  defp refused(conn, :not_found, _name),
     do: refuse(conn, :not_found, :not_found, refusal(:not_found))
 
-  @doc """
-  The sentence for a refused review of a version (`docs/refusals.md`). `action` is what was
-  refused, "review".
-  """
-  @spec refusal(:not_found | :not_its_environment | {:forbidden, String.t()}) :: String.t()
+  @doc "The sentence for a refused review of a version (`docs/refusals.md`)."
+  @spec refusal(:forbidden | :not_found | :not_its_environment) :: String.t()
+  def refusal(:forbidden),
+    do:
+      "Reviewing a version needs ehos.application.register for the application, in that " <>
+        "environment or in all of them."
+
   def refusal(:not_found), do: "That version or environment does not exist."
 
   def refusal(:not_its_environment),
     do:
-      "That environment is an ephemeral one of another application, which alone is put in " <>
-        "force there."
-
-  def refusal({:forbidden, action}), do: "To #{action} needs ehos.application.register there."
+      "That environment is an ephemeral one of another application. Name a shared " <>
+        "environment, or an ephemeral environment of this application."
 end

@@ -137,7 +137,10 @@ defmodule EhosWeb.AgreementControllerTest do
           "/api/v1/applications/tax/environments/#{c.target.name}/sign-in/ledger"
         )
 
-      assert %{"error" => "forbidden", "message" => "Only someone who may deploy tax in " <> _} =
+      assert %{
+               "error" => "forbidden",
+               "message" => "You cannot change the sign-in agreements of tax in " <> _
+             } =
                json_response(conn, 403)
 
       [api] = refusals("sign_in.agree") -- [console]
@@ -169,7 +172,10 @@ defmodule EhosWeb.AgreementControllerTest do
             "/api/v1/applications/nothing/environments/#{c.target.name}/sign-in/ledger",
             "/api/v1/applications/tax/environments/nowhere/sign-in/ledger"
           ] do
-        assert %{"error" => "forbidden", "message" => "Only someone who may deploy " <> _} =
+        assert %{
+                 "error" => "forbidden",
+                 "message" => "You cannot change the sign-in agreements of " <> _
+               } =
                  build_conn() |> call(stranger, :post, path) |> json_response(403)
 
         assert %{"error" => "not_found"} =
@@ -245,7 +251,10 @@ defmodule EhosWeb.AgreementControllerTest do
           "/api/v1/applications/ledger/environments/#{c.target.name}/people"
         )
 
-      assert %{"error" => "forbidden", "message" => "Agreeing that an application may read" <> _} =
+      assert %{
+               "error" => "forbidden",
+               "message" => "You cannot give or withdraw a people agreement." <> _
+             } =
                json_response(conn, 403)
 
       [api] = refusals("people.agree") -- [console]

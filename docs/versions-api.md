@@ -108,5 +108,5 @@ minutes.
 | --- | --- | --- |
 | 403 | `forbidden` | `ehos.application.register` is not held where the call needs it |
 | 404 | `not_found` | No application of that name, to someone who could see every application; no version of that digest, or no environment of that name, to someone allowed there |
-| 409 | `not_its_environment` | The environment is an ephemeral one that belongs to another application, which alone is put in force there ([D-98](adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)) |
+| 409 | `not_its_environment` | The environment is an ephemeral one that belongs to another application, whose versions alone are reviewed there ([D-98](adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)) |
 | 422 | `invalid` | `environment` missing or not text |

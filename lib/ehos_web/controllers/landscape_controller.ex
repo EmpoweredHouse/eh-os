@@ -29,6 +29,7 @@ defmodule EhosWeb.LandscapeController do
 
   alias Ehos.Deployments
   alias Ehos.Landscape
+  alias EhosWeb.LandscapeLive
 
   import EhosWeb.APIRefusal, only: [refuse: 4]
 
@@ -43,13 +44,7 @@ defmodule EhosWeb.LandscapeController do
         })
 
       {:error, :forbidden} ->
-        refuse(
-          conn,
-          :forbidden,
-          :forbidden,
-          "Reading a landscape needs ehos.application.deploy or ehos.application.register " <>
-            "for an application."
-        )
+        refuse(conn, :forbidden, :forbidden, LandscapeLive.refusal(:none, nil))
     end
   end
 
@@ -57,16 +52,10 @@ defmodule EhosWeb.LandscapeController do
   def show(conn, %{"name" => name}) do
     case Deployments.landscape_environment(conn.assigns.current_scope, name) do
       {:error, :not_found} ->
-        refuse(conn, :not_found, :not_found, "There is no environment of that name.")
+        refuse(conn, :not_found, :not_found, LandscapeLive.refusal(:not_found, name))
 
       {:error, :forbidden} ->
-        refuse(
-          conn,
-          :forbidden,
-          :forbidden,
-          "Reading #{name}'s landscape needs ehos.application.deploy or " <>
-            "ehos.application.register for an application there."
-        )
+        refuse(conn, :forbidden, :forbidden, LandscapeLive.refusal(:forbidden, name))
 
       {:ok, environment, held} ->
         landscape = Landscape.of_environment({:held, held}, environment)

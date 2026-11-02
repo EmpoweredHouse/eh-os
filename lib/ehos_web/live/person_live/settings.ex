@@ -21,27 +21,29 @@ defmodule EhosWeb.PersonLive.Settings do
       <p :if={!@console?} class="flex gap-5 text-sm">
         <.link id="your-applications" navigate={~p"/"} class="underline">Your applications</.link>
         <.link id="log-out" href={~p"/people/log-out"} method="delete" class="underline">
-          Log out
+          Sign out
         </.link>
       </p>
       <div class="text-center">
         <.header>
-          Account Settings
-          <:subtitle>Manage your name, email address, password and signed-in terminals</:subtitle>
+          Account settings
+          <:subtitle>
+            Change your name, email address and password, and sign out your terminals.
+          </:subtitle>
         </.header>
       </div>
 
       <.form for={@name_form} id="name_form" phx-submit="update_name">
         <.input field={@name_form[:name]} type="text" label="Name" autocomplete="name" />
         <.button variant="primary" phx-disable-with="Saving..." id="update-name-button">
-          Save Name
+          Save name
         </.button>
       </.form>
 
       <div class="divider" />
 
       <p :if={not @mail_enabled?} id="email_change_needs_mail" class="text-sm">
-        This installation does not send email, so the address cannot be changed here.
+        You cannot change your email address here. This installation does not send email.
       </p>
 
       <.form for={@email_form} id="email_form" phx-submit="update_email" phx-change="validate_email">
@@ -54,7 +56,7 @@ defmodule EhosWeb.PersonLive.Settings do
           required
         />
         <.button variant="primary" phx-disable-with="Changing..." disabled={not @mail_enabled?}>
-          Change Email
+          Change email
         </.button>
       </.form>
 
@@ -92,7 +94,7 @@ defmodule EhosWeb.PersonLive.Settings do
           spellcheck="false"
         />
         <.button variant="primary" phx-disable-with="Saving...">
-          Save Password
+          Save password
         </.button>
       </.form>
 
@@ -101,11 +103,13 @@ defmodule EhosWeb.PersonLive.Settings do
       <%!-- D-89: each `ehosctl login`, until it ends; a lost laptop's is signed out here. --%>
       <.section id="terminals" title="Signed-in terminals">
         <:description>
-          Each <code>ehosctl login</code> stays signed in for up to seven days, or three without use.
-          Changing your password signs every terminal out.
+          Each <code>ehosctl login</code> stays signed in for up to 7 days, or 3 days without use.
+          If you change your password, EHOS signs out all your terminals.
         </:description>
         <ul id="terminal-list" phx-update="stream" class="space-y-2">
-          <li id="no-terminals" class="hidden only:block text-sm">No terminal is signed in.</li>
+          <li id="no-terminals" class="hidden only:block text-sm">
+            No terminals. A terminal shows here when you run <code>ehosctl login</code>.
+          </li>
           <li
             :for={{id, terminal} <- @streams.terminals}
             id={id}
@@ -120,9 +124,9 @@ defmodule EhosWeb.PersonLive.Settings do
               id={"sign-out-#{terminal.id}"}
               phx-click="sign_out_terminal"
               phx-value-id={terminal.id}
-              data-confirm="Sign this terminal out? It can no longer renew, so its commands stop within ten minutes."
+              data-confirm="Sign out this terminal? Its commands stop within 10 minutes. You can sign in again with ehosctl login."
             >
-              Sign out
+              Sign out terminal
             </.link>
           </li>
         </ul>
@@ -136,15 +140,21 @@ defmodule EhosWeb.PersonLive.Settings do
     socket =
       case Accounts.update_person_email(socket.assigns.current_scope, token) do
         {:ok, _person} ->
-          put_flash(socket, :info, "Email changed successfully.")
+          put_flash(socket, :info, "You changed your email address.")
 
         # The link was good, but someone has taken the address since it was sent.
         {:error, %Ecto.Changeset{}} ->
-          message = "That address is someone else's now, so the email was not changed."
+          message =
+            "EHOS did not change your email address. Another person uses that address now."
+
           put_flash(socket, :error, message)
 
         {:error, :invalid_link} ->
-          put_flash(socket, :error, "Email change link is invalid or it has expired.")
+          put_flash(
+            socket,
+            :error,
+            "EHOS did not change your email address. The link is not valid or has expired. Ask for a new link."
+          )
       end
 
     {:ok, push_navigate(socket, to: ~p"/people/settings")}
@@ -191,7 +201,7 @@ defmodule EhosWeb.PersonLive.Settings do
     case Terminals.revoke(scope, scope.person.id, id) do
       :ok ->
         {:noreply,
-         socket |> stream_terminals() |> put_flash(:info, "The terminal is signed out.")}
+         socket |> stream_terminals() |> put_flash(:info, "You signed out the terminal.")}
 
       {:error, :not_found} ->
         {:noreply,
@@ -231,7 +241,7 @@ defmodule EhosWeb.PersonLive.Settings do
         {:noreply,
          socket
          |> assign(:name_form, to_form(Accounts.Person.name_changeset(person, %{})))
-         |> put_flash(:info, "Your name is saved.")}
+         |> put_flash(:info, "You saved your name.")}
 
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply, assign(socket, :name_form, to_form(changeset, action: :update))}
@@ -275,7 +285,7 @@ defmodule EhosWeb.PersonLive.Settings do
   end
 
   defp no_mail_message,
-    do: "This installation does not send email, so the address cannot be changed here."
+    do: "You cannot change your email address here. This installation does not send email."
 
   defp update_email(params, socket) do
     %{"person" => person_params} = params
@@ -288,11 +298,11 @@ defmodule EhosWeb.PersonLive.Settings do
            &url(~p"/people/settings/confirm-email/#{&1}")
          ) do
       {:ok, _person} ->
-        info = "A link to confirm your email change has been sent to the new address."
+        info = "EHOS sent a link to the new address. Open the link to confirm the change."
         {:noreply, socket |> put_flash(:info, info)}
 
       {:error, :not_mailed} ->
-        {:noreply, put_flash(socket, :error, "The link could not be sent. Try again later.")}
+        {:noreply, put_flash(socket, :error, "EHOS could not send the link. Try again later.")}
 
       {:error, changeset} ->
         {:noreply, assign(socket, :email_form, to_form(changeset, action: :insert))}

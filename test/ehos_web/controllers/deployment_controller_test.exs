@@ -141,10 +141,7 @@ defmodule EhosWeb.DeploymentControllerTest do
 
     assert json_response(conn, 403) == %{
              "error" => "forbidden",
-             "message" =>
-               "Deploying this application to #{c.target.name} needs " <>
-                 "ehos.application.deploy for it there, and ehos.application.register as well " <>
-                 "for a manifest that puts another authority in force."
+             "message" => EhosWeb.DeployLive.refusal(:forbidden, c.target.name)
            }
 
     assert [_] = refusals()
@@ -155,7 +152,7 @@ defmodule EhosWeb.DeploymentControllerTest do
 
     assert json_response(conn, 404) == %{
              "error" => "not_found",
-             "message" => "There is no environment of that name."
+             "message" => "EHOS has no environment named nowhere. Check the name."
            }
 
     conn = deploy(build_conn(), c.administrator, %{image: @image})
@@ -167,7 +164,7 @@ defmodule EhosWeb.DeploymentControllerTest do
   test "is 422 for an image by tag, or a manifest refused, with its reasons", c do
     by_tag = deploy(c.conn, c.administrator, %{environment: c.target.name, image: "x:1"})
 
-    assert %{"error" => "invalid_image", "message" => "Name the image by digest: " <> _} =
+    assert %{"error" => "invalid_image", "message" => "The image has no valid digest. " <> _} =
              json_response(by_tag, 422)
 
     refused =
@@ -175,7 +172,7 @@ defmodule EhosWeb.DeploymentControllerTest do
 
     assert %{
              "error" => "invalid",
-             "message" => "The deployment was refused: the manifest is refused.",
+             "message" => "EHOS refused the deployment: the manifest is refused.",
              "reasons" => [_ | _]
            } = json_response(refused, 422)
   end
@@ -189,7 +186,7 @@ defmodule EhosWeb.DeploymentControllerTest do
     assert json_response(conn, 409) == %{
              "error" => "unbound",
              "message" =>
-               "The deployment was refused: the environment cannot bind what the manifest needs; " <>
+               "EHOS refused the deployment: the environment cannot bind what the manifest needs; " <>
                  "its preview says why."
            }
 
@@ -217,7 +214,7 @@ defmodule EhosWeb.DeploymentControllerTest do
 
     assert %{
              "error" => "secret_unresolved",
-             "message" => "The deployment was refused: a secret" <> _
+             "message" => "EHOS refused the deployment: a secret" <> _
            } =
              json_response(conn, 409)
 
@@ -419,10 +416,7 @@ defmodule EhosWeb.DeploymentControllerTest do
 
       assert json_response(conn, 403) == %{
                "error" => "forbidden",
-               "message" =>
-                 "Deploying this application to #{c.target.name} needs " <>
-                   "ehos.application.deploy for it there, and ehos.application.register as well " <>
-                   "for a manifest that puts another authority in force."
+               "message" => EhosWeb.DeployLive.refusal(:forbidden, c.target.name)
              }
 
       [api] = preview_refusals() -- [console | before]
@@ -596,8 +590,9 @@ defmodule EhosWeb.DeploymentControllerTest do
       assert json_response(history(c.conn, stranger, "ledger", c.target.name), 403) == %{
                "error" => "forbidden",
                "message" =>
-                 "Reading ledger's deployments in #{c.target.name} needs " <>
-                   "ehos.application.deploy or ehos.application.register for it there."
+                 "You cannot read the deployments of ledger in #{c.target.name}. Ask a person " <>
+                   "who manages role bindings for a role that grants ehos.application.deploy or " <>
+                   "ehos.application.register there."
              }
 
       application = Ehos.Applications.get_application_by_name("ledger")

@@ -44,8 +44,9 @@ defmodule EhosWeb.LandscapeLive do
           Landscape
         <% end %>
         <:subtitle>
-          The applications you may see in this environment, joined where one publishes an event that
-          another subscribes to, as their latest active deployments declare.
+          The landscape shows the applications in this environment that you can see. A line joins
+          an application that publishes an event to each application that subscribes to it. The
+          latest active deployment of each application declares these events.
           <.docs_link path="architecture/system/landscape.md">
             The landscape of applications
           </.docs_link>
@@ -53,8 +54,7 @@ defmodule EhosWeb.LandscapeLive do
       </.header>
 
       <p :if={@environments == []} id="landscape-none" class="text-sm text-fg-secondary">
-        There is no environment whose landscape you may read: none holds an application you may
-        deploy or register.
+        {refusal(:none, nil)}
       </p>
 
       <.form
@@ -78,13 +78,16 @@ defmodule EhosWeb.LandscapeLive do
         <% is_nil(@environment) and @environments == [] -> %>
         <% is_nil(@environment) -> %>
           <p id="landscape-choose" class="text-sm text-fg-secondary">
-            Choose the environment whose landscape to draw.
+            Choose an environment to see its landscape.
           </p>
         <% is_nil(@landscape) -> %>
-          <p id="landscape-loading" class="text-sm text-fg-secondary">Joining the landscape…</p>
+          <p id="landscape-loading" class="text-sm text-fg-secondary">
+            EHOS loads the landscape…
+          </p>
         <% @landscape.drawn == [] -> %>
           <p id="landscape-empty" class="text-sm text-fg-secondary">
-            Nothing here is drawn: no application you may see has an active deployment here.
+            No applications to draw. An application that you can see shows here when it has an
+            active deployment in this environment.
           </p>
         <% true -> %>
           <section id="landscape" class="space-y-2">
@@ -97,14 +100,14 @@ defmodule EhosWeb.LandscapeLive do
               select={EhOsContract.GraphRenderer.Landscape.box(@landscape.landscape, @application)}
             />
             <p id="landscape-drawn" class="text-sm text-fg-secondary">
-              Drawn: <.application_links names={@landscape.drawn} />
+              Drawn applications: <.application_links names={@landscape.drawn} />
             </p>
           </section>
       <% end %>
 
       <section :if={@landscape} id="landscape-beside" class="mt-8 space-y-3 text-sm">
         <p :if={@landscape.no_active_deployment != []} id="landscape-no-active">
-          No active deployment here, so not drawn:
+          EHOS does not draw an application that has no active deployment here:
           <.application_links names={@landscape.no_active_deployment} />
         </p>
         <p
@@ -112,34 +115,34 @@ defmodule EhosWeb.LandscapeLive do
           id={"landscape-unread-#{unread.application}"}
         >
           <.link navigate={~p"/applications/#{unread.application}"}>{unread.application}</.link>
+          sent graph documents of version {Enum.join(unread.versions, ", ")}.
           <%!-- #1078: where they were all it sent, they are why its box is one nothing describes. --%>
-          {if undescribed?(@landscape, unread.application),
-            do: "has a box nothing describes: it"} sent graph documents of version {Enum.join(
-            unread.versions,
-            ", "
-          )}, which this EHOS does
-          not read; they are drawn once its pipeline deploys again to an EHOS that reads them.
+          {unread(undescribed?(@landscape, unread.application))} EHOS draws them when {unread.application} deploys again to a version of EHOS that
+          reads them.
         </p>
         <%!-- D-137: how many are left out for this reader, and never which. --%>
         <p :if={@landscape.hidden_applications > 0} id="landscape-hidden">
           {hidden(@landscape.hidden_applications)}
           <.link id="landscape-hidden-roles" navigate={~p"/me"}>My roles</.link>
-          lists the ones you hold.
+          lists the roles that you hold.
         </p>
       </section>
     </Layouts.app>
     """
   end
 
+  defp unread(true), do: "This version of EHOS does not read them, so its box shows no domain."
+  defp unread(false), do: "This version of EHOS does not read them."
+
   defp hidden(1),
     do:
-      "One application running here is not one you may see, so it is not drawn. " <>
-        "A role from an administrator would show it;"
+      "You cannot see 1 application that runs here, so EHOS does not draw it. " <>
+        "To see it, ask a person who manages role bindings for a role on it."
 
   defp hidden(count),
     do:
-      "#{count} applications running here are not ones you may see, so they are not drawn. " <>
-        "A role from an administrator would show them;"
+      "You cannot see #{count} applications that run here, so EHOS does not draw them. " <>
+        "To see them, ask a person who manages role bindings for a role on them."
 
   # D-134 (#890): a box's domain, or a contract in it, opens on the page of the deployment the box
   # is drawn from; the box of an application nothing describes, on the application's page (#1078).
@@ -217,16 +220,14 @@ defmodule EhosWeb.LandscapeLive do
 
       {:error, :not_found} ->
         {:noreply,
-         socket |> put_flash(:error, "No environment is named #{name}.") |> redirect(to: ~p"/")}
+         socket
+         |> put_flash(:error, refusal(:not_found, name))
+         |> redirect(to: ~p"/")}
 
       {:error, :forbidden} ->
         {:noreply,
          socket
-         |> put_flash(
-           :error,
-           "Reading #{name}'s landscape needs ehos.application.deploy or " <>
-             "ehos.application.register for an application there."
-         )
+         |> put_flash(:error, refusal(:forbidden, name))
          |> redirect(to: ~p"/")}
     end
   end
@@ -257,4 +258,23 @@ defmodule EhosWeb.LandscapeLive do
     do: {:noreply, push_patch(socket, to: ~p"/landscape?#{[environment: name]}")}
 
   def handle_event("environment", _params, socket), do: {:noreply, socket}
+
+  @doc """
+  The sentence for a landscape refused for `reason`, of the environment named `name`, or of every
+  environment (`:none`): the page's, and EHOS's API's for the same reason
+  (`EhosWeb.LandscapeController`).
+  """
+  @spec refusal(:none | :not_found | :forbidden, String.t() | nil) :: String.t()
+  def refusal(:none, _name),
+    do:
+      "You cannot read the landscape of an environment. No environment has an application that " <>
+        "you can deploy or register."
+
+  def refusal(:not_found, name), do: "EHOS has no environment named #{name}. Check the name."
+
+  def refusal(:forbidden, name),
+    do:
+      "You cannot read the landscape of #{name}. You need ehos.application.deploy or " <>
+        "ehos.application.register there. Ask a person who manages role bindings for a " <>
+        "role that grants one of them."
 end

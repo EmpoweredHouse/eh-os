@@ -138,7 +138,38 @@ defmodule EhosWeb.SecretControllerTest do
     assert %{"error" => "forbidden", "message" => message} =
              conn |> as(stranger) |> get(base(c)) |> json_response(403)
 
-    assert message =~ "ehos.secret.manage"
+    # The page lists the secrets to whoever may deploy there as well.
+    assert message ==
+             "You cannot see the secrets of #{c.application.name} in environment " <>
+               "#{c.production.name}. Ask a person who manages role bindings for a role that " <>
+               "grants ehos.secret.manage or ehos.application.deploy there."
+
+    # A template's secrets are the application's: its capability is held on the application.
+    assert %{"message" => template} =
+             conn
+             |> as(stranger)
+             |> get("/api/v1/applications/#{c.application.name}/templates/sandbox/secrets")
+             |> json_response(403)
+
+    assert template ==
+             "You cannot see the secrets of #{c.application.name} for ephemeral environments. " <>
+               "Ask a person who manages role bindings for a role that grants " <>
+               "ehos.secret.manage or ehos.application.deploy on #{c.application.name}."
+
+    # Setting one says the application page's sentence.
+    assert %{"message" => set} =
+             conn
+             |> as(stranger)
+             |> put(base(c) <> "/key", Jason.encode!(%{value: "v"}))
+             |> json_response(403)
+
+    assert set ==
+             EhosWeb.ApplicationLive.secret_refusal(
+               :forbidden,
+               "key",
+               c.application.name,
+               {:environment, c.production.name}
+             )
   end
 
   test "an unreachable store is 503 secrets_unavailable (FM-29)", %{conn: conn} = c do

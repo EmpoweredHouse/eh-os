@@ -182,7 +182,7 @@ defmodule EhosWeb.LogsLiveTest do
     Repo.delete!(%RoleBinding{id: c.binding.id})
     view |> form("#log-filters", filters: %{grep: "x"}) |> render_submit()
 
-    assert has_element?(view, "#logs-refused", "may not read")
+    assert has_element?(view, "#logs-refused", "You cannot read these logs")
   end
 
   test "is linked from the application's environment tab", c do

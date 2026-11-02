@@ -148,7 +148,7 @@ defmodule EhosWeb.PromotionsLiveTest do
       view = way(c)
       assert at?(view, c, "deployed")
       refute reached?(view, c, "candidate")
-      assert has_element?(view, "#way-explained", "five steps")
+      assert has_element?(view, "#way-explained", "5 steps")
 
       state(c.candidate, :superseded)
       view = way(c)
@@ -174,7 +174,11 @@ defmodule EhosWeb.PromotionsLiveTest do
       view = way(c)
       assert at?(view, c, "candidate")
       # Four eyes holds here: who approves is said to be someone else.
-      assert has_element?(view, "#way-#{c.production.name}-approved", "someone other than")
+      assert has_element?(
+               view,
+               "#way-#{c.production.name}-approved",
+               "did not deploy the candidate or ask for the promotion"
+             )
 
       promotion = promoted(c, build_conn())
       view = way(c)
@@ -424,7 +428,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     assert has_element?(
              view,
              "#grants-changed[data-state=requested] [data-tense=present]",
-             "may do changes:"
+             "This changes what people can do"
            )
 
     assert has_element?(view, "#grants-changed", "ledger.flag_entry")
@@ -445,7 +449,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     assert has_element?(
              view,
              "#grants-changed[data-state=approved] [data-tense=past]",
-             "may do changed:"
+             "This changed what people can do"
            )
   end
 
@@ -724,7 +728,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     )
 
     view = reviewed(c, approved)
-    assert has_element?(view, "#self-approved", "without a second person")
+    assert has_element?(view, "#self-approved", "No second person approved it")
     render_patch(view, ~p"/applications/ledger/promotions")
     assert has_element?(view, "#self-approved-#{promotion.id}", "self-approved")
   end
@@ -859,7 +863,7 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     # #764: its page, with nothing to show, leads to the list, which says why.
     assert_patch(view, ~p"/applications/ledger/promotions")
-    assert has_element?(view, "#flash-error", ~r/\.\s+No such promotion of this application/)
+    assert has_element?(view, "#flash-error", ~r/\.\s+EHOS cannot show this promotion/)
     refute has_element?(view, "#promotion-review")
     refute has_element?(view, "#refuse-form")
   end
@@ -890,7 +894,7 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     assert_patch(view, ~p"/applications/ledger/promotions")
     assert has_element?(view, "#flash-error", "No such application")
-    refute has_element?(view, "#flash-error", "No such promotion of this application")
+    refute has_element?(view, "#flash-error", "EHOS cannot show this promotion")
   end
 
   test "four eyes keeps the developer from approving their own, and the owner refuses it", c do
@@ -910,8 +914,8 @@ defmodule EhosWeb.PromotionsLiveTest do
     refute has_element?(view, "#refuse-form")
 
     # #758: each decision says what follows from it, beside the buttons.
-    assert has_element?(view, "#approve-explained", "starts deploying this image")
-    assert has_element?(view, "#refuse-explained", "with a reason")
+    assert has_element?(view, "#approve-explained", "EHOS deploys this image")
+    assert has_element?(view, "#refuse-explained", "sees your reason")
     view |> element("#refuse-promotion") |> render_click()
 
     assert_patch(
@@ -1016,7 +1020,7 @@ defmodule EhosWeb.PromotionsLiveTest do
       assert {:error, {:live_redirect, %{to: "/applications/ledger/promotions", flash: flash}}} =
                live(conn, path)
 
-      assert flash["error"] =~ "No such promotion"
+      assert flash["error"] =~ "EHOS cannot show this promotion"
     end
 
     # Patched to from the list, the same.
@@ -1025,7 +1029,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     assert_patch(view, ~p"/applications/ledger/promotions")
     refute has_element?(view, "#promotion-review")
     refute has_element?(view, "#refuse-form")
-    assert has_element?(view, "#flash-error", "No such promotion")
+    assert has_element?(view, "#flash-error", "EHOS cannot show this promotion")
   end
 
   test "an application with no candidate says so", c do
@@ -1038,7 +1042,7 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     assert has_element?(view, "#no-candidates")
     # #760: each section says what it lists, whether or not it lists anything.
-    assert has_element?(view, "#candidates-explained", "active in its ephemeral environments")
+    assert has_element?(view, "#candidates-explained", "in one of its ephemeral environments")
     assert has_element?(view, "#promotions-explained", "newest first")
   end
 
@@ -1056,8 +1060,8 @@ defmodule EhosWeb.PromotionsLiveTest do
       |> live(~p"/applications/ledger/promotions/#{promotion.id}")
 
     assert has_element?(view, "#candidate-gone")
-    assert has_element?(view, "#withdraw-explained", "cannot be asked for again")
-    refute has_element?(view, "#withdraw-explained", "It can be asked for again")
+    assert has_element?(view, "#withdraw-explained", "nobody can ask for its promotion again")
+    refute has_element?(view, "#withdraw-explained", "You can ask for the promotion again")
   end
 
   test "the requester withdraws it", c do
@@ -1065,7 +1069,7 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     view = reviewed(c, promotion, as: c.developer)
 
-    assert has_element?(view, "#withdraw-explained", "without a decision on it")
+    assert has_element?(view, "#withdraw-explained", "nobody decides on it")
     view |> element("#withdraw") |> render_click()
     assert Repo.reload!(promotion).state == :withdrawn
   end
@@ -1164,7 +1168,7 @@ defmodule EhosWeb.PromotionsLiveTest do
              "a newer promotion was requested"
            )
 
-    assert has_element?(view, "#promotion-review", "Why it was withdrawn")
+    assert has_element?(view, "#promotion-review", "Reason for the withdrawal")
   end
 
   # #805: decisions made elsewhere reach an open list and an open promotion's page.
@@ -1298,7 +1302,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     assert has_element?(view, "#nav-approvals[aria-current=page]")
     assert has_element?(view, "#nothing-waiting")
     # They may not open the applications, so nothing links there.
-    assert has_element?(view, "#where-promotions-are", "listed here")
+    assert has_element?(view, "#where-promotions-are", "shows here")
     refute has_element?(view, "#to-applications")
 
     {:ok, view, _html} = build_conn() |> log_in_person(c.administrator) |> live(~p"/promotions")
@@ -1429,7 +1433,7 @@ defmodule EhosWeb.PromotionsLiveTest do
       assert has_element?(
                view,
                "#review-compare-missing[data-missing=candidate]",
-               "the candidate names no commit"
+               "The candidate names no commit"
              )
     end
 

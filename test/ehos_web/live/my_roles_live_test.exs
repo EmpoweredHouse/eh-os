@@ -57,7 +57,7 @@ defmodule EhosWeb.MyRolesLiveTest do
 
     assert view |> element("#my-bindings") |> render() =~ "ehos.member"
     assert has_element?(view, "#my-agents_empty:only-child #no-agents")
-    assert has_element?(view, "#agents-explained", "only the roles bound to it")
+    assert has_element?(view, "#agents-explained", "only the roles of its role")
   end
 
   test "creates an agent of one's own, and refuses the same name twice", %{conn: conn} do

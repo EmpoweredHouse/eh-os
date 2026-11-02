@@ -70,11 +70,63 @@ defmodule EhosWeb.RoleBindingControllerTest do
                "environment" => c.staging.name,
                "gone" => false,
                "beyond_owner" => false,
+               "included_by" => nil,
                # A fixture's binding, made by no one; one a grant made is GrantAPITest's (#798).
                "granted_by" => nil,
                "rule" => nil,
                "through" => nil
              } in listed
+    end
+
+    test "says which role binding a binding adds nothing beside, as the page does", c do
+      wide = bind_role(c.ada, "ehos.application_administrator", {:application, c.application.id})
+      narrow = bind_role(c.ada, "ehos.log_reader", {:application, c.application.id, c.staging.id})
+
+      assert %{"role_bindings" => listed} =
+               c.conn
+               |> as(c.administrator)
+               |> get(~p"/api/v1/role-bindings")
+               |> json_response(200)
+
+      by_id = Map.new(listed, &{&1["id"], &1})
+
+      assert by_id[narrow.id]["included_by"] == %{
+               "id" => wide.id,
+               "role" => "ehos.application_administrator",
+               "application" => "office",
+               "environment" => nil
+             }
+
+      assert by_id[wide.id]["included_by"] == nil
+    end
+
+    test "lists the platform roles as the page describes them, to anyone signed in", c do
+      assert %{"roles" => roles} =
+               c.conn
+               |> as(c.nobody)
+               |> get(~p"/api/v1/role-bindings/roles")
+               |> json_response(200)
+
+      assert Enum.map(roles, & &1["name"]) == Enum.sort(Map.keys(Ehos.Authority.roles()))
+      administrator = Enum.find(roles, &(&1["name"] == "ehos.administrator"))
+
+      assert administrator["description"] ==
+               Ehos.Authority.role_description("ehos.administrator")
+
+      assert "ehos.log_reader" in administrator["includes"]
+      refute "ehos.member" in administrator["includes"]
+
+      assert %{"name" => "ehos.role_binding.manage", "description" => "" <> _} =
+               Enum.find(
+                 administrator["capabilities"],
+                 &(&1["name"] == "ehos.role_binding.manage")
+               )
+
+      assert %{"platform_only" => true, "production_only" => false} =
+               Enum.find(roles, &(&1["name"] == "ehos.people_reader"))
+
+      assert %{"platform_only" => false, "production_only" => true} =
+               Enum.find(roles, &(&1["name"] == "ehos.process_owner"))
     end
 
     test "lists whom a binding may name: people who are not disabled, then agents", c do

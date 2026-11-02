@@ -131,7 +131,7 @@ defmodule EhosWeb.Navigation do
       {EhosWeb.TemplatesLive,
        %{
          id: "nav-templates",
-         label: "Templates",
+         label: "Environment templates",
          to: ~p"/templates",
          icon: "hero-document-duplicate",
          nested?: true
@@ -145,9 +145,9 @@ defmodule EhosWeb.Navigation do
          icon: "hero-circle-stack"
        }},
       {EhosWeb.BindingsLive,
-       %{id: "nav-bindings", label: "Bindings", to: ~p"/bindings", icon: "hero-link"}},
+       %{id: "nav-bindings", label: "Role bindings", to: ~p"/bindings", icon: "hero-link"}},
       {EhosWeb.AuditLive,
-       %{id: "nav-audit", label: "Audit", to: ~p"/audit", icon: "hero-document-text"}},
+       %{id: "nav-audit", label: "Audit record", to: ~p"/audit", icon: "hero-document-text"}},
       # D-93: EHOS's own logs, for whoever reads them at the whole platform. An application's
       # are reached from its page.
       {EhosWeb.PlatformLogsLive,

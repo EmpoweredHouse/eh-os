@@ -231,6 +231,7 @@ defmodule EhosWeb.Router do
       get "/resources", ResourceController, :index
       post "/resources/:name/classify", ResourceController, :classify
       get "/role-bindings", RoleBindingController, :index
+      get "/role-bindings/roles", RoleBindingController, :roles
       get "/role-bindings/principals", RoleBindingController, :principals
       post "/role-bindings", RoleBindingController, :create
       delete "/role-bindings/:id", RoleBindingController, :delete

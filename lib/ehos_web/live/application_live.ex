@@ -56,8 +56,8 @@ defmodule EhosWeb.ApplicationLive do
   alias Ehos.SignIn.Agreements
   alias Ehos.Telemetry
 
-  @form_failed "Something failed after the form was sent, so the page may not show what was set: " <>
-                 "look at the list before setting the value again."
+  @form_failed "The form failed after you sent it, so the page can show an old list. " <>
+                 "Check the list before you set the value again."
 
   @impl true
   def render(assigns) do
@@ -66,7 +66,8 @@ defmodule EhosWeb.ApplicationLive do
       <.header>
         {@application.name}
         <:subtitle>
-          Which version of its roles applies in each environment, and what is deployed there.
+          This page shows the roles of the application in each environment, and what is deployed
+          there.
           <.docs_link path="architecture/operation/deployment-lifecycle.md">
             A deployment and its lifecycle
           </.docs_link>
@@ -91,7 +92,7 @@ defmodule EhosWeb.ApplicationLive do
           navigate={~p"/applications/#{@application.name}/deployment-trusts"}
           class="inline-flex items-center gap-1 text-sm underline"
         >
-          <.icon name="hero-cog-6-tooth" class="size-4" /> Deployments from CI
+          <.icon name="hero-cog-6-tooth" class="size-4" /> Trusted repositories
         </.link>
       </div>
 
@@ -161,19 +162,20 @@ defmodule EhosWeb.ApplicationLive do
         id="environment-landscape-undescribed"
         class="text-sm text-fg-secondary"
       >
-        Its active deployment here sent no graph documents, so the landscape draws it as a box
-        nothing describes. A deployment sends them with <code>ehosctl deploy --graph</code>, once for
-        each document <code>mix eh_os_contract.graph --output-dir</code> writes, or with a build that
-        holds them.
+        The active deployment here sent no graph documents. The landscape shows the application as a
+        box with no description. To describe it, deploy with <code>ehosctl deploy --graph</code> for
+        each document that <code>mix eh_os_contract.graph --output-dir</code> writes. Or deploy a
+        build that holds the documents.
       </p>
       <p
         :if={is_binary(@tab) and match?({:unread, _}, @description)}
         id="environment-landscape-undescribed"
         class="text-sm text-fg-secondary"
       >
-        Its active deployment here sent graph documents only of {unread_versions(@description)},
-        which this EHOS does not read, so the landscape draws it as a box nothing describes until
-        its pipeline deploys again to an EHOS that reads them.
+        The active deployment here sent graph documents only of {unread_versions(@description)}.
+        This installation does not read these versions. The landscape shows the application as a box
+        with no description. The box gets a description when a deployment sends documents that this
+        installation reads.
       </p>
 
       <p
@@ -181,7 +183,7 @@ defmodule EhosWeb.ApplicationLive do
         id="no-tabs"
         class="text-sm"
       >
-        You may deploy this application, but in no environment there is yet.
+        You can deploy this application, but there is no environment for it yet.
       </p>
 
       <.deployments
@@ -284,8 +286,8 @@ defmodule EhosWeb.ApplicationLive do
             </:col>
             <:empty>
               <span id="no-environments">
-                No environments. An environment shows here when an administrator creates it on the
-                Environments page.
+                No environments. An environment shows here when a person who manages environments
+                creates it on the Environments page.
               </span>
             </:empty>
           </.table>
@@ -498,9 +500,9 @@ defmodule EhosWeb.ApplicationLive do
         Hosts removed: <.host_list hosts={@changes.egress_removed} />
       </li>
       <li :if={Enum.all?(@changes, fn {_key, changed} -> changed == [] end)} class="unchanged">
-        No role, capability, grant rule or host outside the installation is added or removed, and
-        no role gains or loses a capability. A label, a kind or the principals of a capability
-        can still change: <code>ehosctl apps review</code> shows them.
+        This version adds or removes no role, capability, grant rule or host outside the
+        installation. No role gains or loses a capability. A label, a kind or the principals of a
+        capability can still change. <code>ehosctl apps review</code> shows these changes.
       </li>
     </ul>
     """
@@ -538,13 +540,13 @@ defmodule EhosWeb.ApplicationLive do
         explained="in-force-explained"
       >
         <:description>
-          The deployment of {@application.name} in force in {@environment.name}, if any: what runs
-          there, or is being started, and its state.
+          This section shows the deployment of {@application.name} that is in force in {@environment.name}, and its state. The deployment in force runs there, or EHOS starts it.
           <%= if @environment.type == :production do %>
             <%!-- D-105: production is reached only by promoting a candidate. --%>
-            A new image reaches it only by promotion: deployed to an ephemeral environment first,
-            then approved on the candidates and promotions page, linked above. The promotion
-            puts the roles of the candidate in force too.
+            In production, only a promotion deploys a new image. First, a person deploys the image
+            to an ephemeral environment. Then a person approves the promotion on the page
+            Candidates and promotions, linked above. The promotion also puts the roles of the
+            candidate in force.
           <% end %>
         </:description>
         <:actions>
@@ -610,7 +612,7 @@ defmodule EhosWeb.ApplicationLive do
           <:item title="Address">
             <span id="in-force-addresses">
               <span :if={@history.addresses == []} id="no-address">
-                None: it serves nothing public
+                None. The application has no public address here.
               </span>
               <a
                 :for={{address, index} <- Enum.with_index(@history.addresses)}
@@ -639,12 +641,13 @@ defmodule EhosWeb.ApplicationLive do
 
       <.section id="before" title="Before">
         <:description>
-          The other deployments of {@application.name} to {@environment.name}, and those refused
-          before they ran, newest first, the latest {Deployments.history_limit()} of each, with how
-          each ended or where it stands: superseded by a later one, failed, or refused. Each says
-          which deployment came next and what that one changed: the image, the manifest, or only
-          the versions of secrets, as setting a secret's value rolls them; and in production, the
-          promotion that brought it.
+          This list shows the other deployments of {@application.name} to {@environment.name},
+          newest first. It also shows the deployments that EHOS refused before they ran. The list
+          keeps the latest {Deployments.history_limit()} deployments and the latest {Deployments.history_limit()} refusals. Each row shows the state of the deployment, for
+          example superseded, failed or refused. Each row names the next deployment and what it
+          changed: the image, the manifest or the versions of secrets. A new value of a secret
+          makes a new deployment with new versions of secrets. In production, a row also links the
+          promotion that brought the deployment.
         </:description>
 
         <.table id="past-deployments" rows={@streams.past}>
@@ -690,7 +693,12 @@ defmodule EhosWeb.ApplicationLive do
             <% end %>
           </:col>
           <:col :let={{_id, past}} label="By">{past.by}</:col>
-          <:empty><span id="no-past-deployments">Nothing before it.</span></:empty>
+          <:empty>
+            <span id="no-past-deployments">
+              No other deployments. A deployment shows here when a later deployment replaces it,
+              when it fails, or when EHOS refuses it.
+            </span>
+          </:empty>
         </.table>
       </.section>
     </div>
@@ -707,7 +715,7 @@ defmodule EhosWeb.ApplicationLive do
     ~H"""
     <.section id="sign-in-requests" title="Sign-in">
       <:description>
-        The pages of these applications ask for credentials for {@application.name} in {@environment.name}. Their pages get one only once someone who may deploy {@application.name} here agrees, and act there with the roles of whoever signs in.
+        The pages of these applications ask for credentials for {@application.name} in {@environment.name}. A page gets credentials only after a person who can deploy {@application.name} here agrees. With the credentials, the page acts in {@application.name} with the roles of the person who signs in.
       </:description>
 
       <.table id="sign-in-clients" rows={@requests} row_id={&"sign-in-client-#{&1.client}"}>
@@ -734,7 +742,7 @@ defmodule EhosWeb.ApplicationLive do
             phx-click="agree"
             phx-value-client={request.client}
           >
-            Agree
+            Agree to request
           </.button>
           <.button
             :if={request.agreement}
@@ -742,7 +750,7 @@ defmodule EhosWeb.ApplicationLive do
             phx-click="withdraw"
             phx-value-client={request.client}
           >
-            Withdraw
+            Withdraw agreement
           </.button>
         </:col>
       </.table>
@@ -760,12 +768,12 @@ defmodule EhosWeb.ApplicationLive do
     ~H"""
     <.section id="secrets" title="Secrets">
       <:description>
-        The credentials {@application.name} gets in {@environment.name}. Nobody reads a value back here, or anywhere: you see that it is set, its version, and who set it when.
-        Setting a new value restarts the deployments in force there that use it without a pinned
-        version{if(@environment.type == :production,
-          do: ", without a promotion, since the image stays the same",
+        This list shows the secrets that {@application.name} gets in {@environment.name}. EHOS does not show the value of a secret. The list shows the version of each secret, who set it, and when.
+        If you set a new value, EHOS restarts the deployments in force here that use the secret
+        without a pinned version.{if(@environment.type == :production,
+          do: " No promotion is necessary, because the image stays the same.",
           else: ""
-        )}. A secret a deployment in force uses cannot be deleted.
+        )} You cannot delete a secret while a deployment that is in force, or about to be, uses it.
       </:description>
       <:actions>
         <.button
@@ -781,7 +789,7 @@ defmodule EhosWeb.ApplicationLive do
       </:actions>
 
       <p :if={@secrets == []} id="no-secrets" class="text-sm text-fg-tertiary">
-        No secret is set for {@application.name} in {@environment.name}.
+        No secrets. A secret shows here when a person who manages the secrets of {@application.name} sets one in {@environment.name}.
       </p>
 
       <.table :if={@secrets != []} id="secrets-list" rows={@secrets} row_id={&"secret-#{&1.name}"}>
@@ -796,9 +804,9 @@ defmodule EhosWeb.ApplicationLive do
             variant="danger"
             phx-click="delete_secret"
             phx-value-name={secret.name}
-            data-confirm={"Delete #{secret.name} in #{@environment.name}, with every version? It is refused while a deployment in force there uses it."}
+            data-confirm={"Delete the secret #{secret.name} in #{@environment.name}, with all its versions? EHOS refuses this while a deployment that is in force, or about to be, uses the secret. You cannot undo this."}
           >
-            Delete
+            Delete secret
           </.button>
         </:col>
       </.table>
@@ -815,7 +823,7 @@ defmodule EhosWeb.ApplicationLive do
     ~H"""
     <.section id="secret-setting" title={"Set a secret in #{@environment.name}"}>
       <:description>
-        A new value is a new version; deployments given the secret unpinned roll to it. Nobody reads it back.
+        EHOS keeps each new value as a new version of the secret. Deployments that use the secret without a pinned version restart with the new version. EHOS does not show the value again.
         <.link
           id="back-to-secrets"
           patch={~p"/applications/#{@application.name}?#{[environment: @environment.name]}"}
@@ -827,7 +835,7 @@ defmodule EhosWeb.ApplicationLive do
       <.form for={@form} id="secret-form" phx-submit="set_secret">
         <.input field={@form[:name]} type="text" label="Name" autocomplete="off" />
         <.input field={@form[:value]} type="password" label="Value" autocomplete="new-password" />
-        <.button variant="primary" id="set-secret" type="submit">Set</.button>
+        <.button variant="primary" id="set-secret" type="submit">Set secret</.button>
       </.form>
     </.section>
     """
@@ -932,7 +940,7 @@ defmodule EhosWeb.ApplicationLive do
       </:actions>
 
       <p :if={@defaults == []} id="no-template-defaults" class="text-sm text-fg-tertiary">
-        This installation has no environment template. A person who manages environments makes one on the Templates page.
+        This installation has no environment template. A person who manages environments makes one on the Environment templates page.
       </p>
 
       <div
@@ -1035,9 +1043,9 @@ defmodule EhosWeb.ApplicationLive do
     <.section id="people-reading" title="People" explained="people-reading-why">
       <:description>
         <%= if @request.asks do %>
-          {@application.name} asks to read the company's people in {@environment.name}. It reads them only once a people manager agrees, on the people page, and only while its deployment here still asks.
+          {@application.name} asks to read the company's people in {@environment.name}. It reads them only after a person who manages people agrees on the People page. It stops when its deployment here no longer asks.
         <% else %>
-          {@application.name} no longer asks to read the company's people in {@environment.name}, so it reads none. The agreement holds for a later deployment that asks again, until a people manager withdraws it on the people page.
+          {@application.name} no longer asks to read the company's people in {@environment.name}, so it reads none. The agreement stays for a later deployment that asks again. A person who manages people can withdraw it on the People page.
         <% end %>
       </:description>
       <p id="people-reading-state" class="text-sm">
@@ -1068,9 +1076,9 @@ defmodule EhosWeb.ApplicationLive do
     <.section id="mail-sending" title="Mail" explained="mail-sending-why">
       <:description>
         <%= if @request.asks do %>
-          {@application.name} asks to {Mail.asked(struct!(Mail, @request.asks))} in {@environment.name}. It sends only as far as a mail agreement allows, given on the Installation page, and only while its deployment here still asks.
+          {@application.name} asks to {Mail.asked(struct!(Mail, @request.asks))} in {@environment.name}. A person who manages mail agrees on the Installation page. Through EHOS, {@application.name} sends only what that mail agreement allows, and only while its deployment here asks.
         <% else %>
-          {@application.name} no longer asks to send mail in {@environment.name}, so it sends none. The mail agreement holds for a later deployment that asks again, until it is withdrawn on the Installation page.
+          {@application.name} no longer asks to send mail in {@environment.name}, so it sends no mail through EHOS. The mail agreement stays for a later deployment that asks again. A person who manages mail can withdraw it on the Installation page.
         <% end %>
       </:description>
       <p id="mail-sending-state" class="text-sm">
@@ -1176,7 +1184,7 @@ defmodule EhosWeb.ApplicationLive do
       nil ->
         {:noreply,
          socket
-         |> put_flash(:error, "You may not see #{socket.assigns.application.name} in #{name}.")
+         |> put_flash(:error, "You cannot see #{socket.assigns.application.name} in #{name}.")
          |> push_patch(to: ~p"/applications/#{socket.assigns.application.name}")}
 
       environment ->
@@ -1377,7 +1385,7 @@ defmodule EhosWeb.ApplicationLive do
       # A binding removed since the page opened.
       {:error, :forbidden} ->
         socket
-        |> put_flash(:error, "You may no longer see #{application.name} in #{environment.name}.")
+        |> put_flash(:error, "You can no longer see #{application.name} in #{environment.name}.")
         |> assign(:tabs, Enum.reject(socket.assigns.tabs, &(&1.id == environment.id)))
         |> push_patch(to: ~p"/applications/#{application.name}")
     end
@@ -1430,7 +1438,10 @@ defmodule EhosWeb.ApplicationLive do
         socket =
           socket
           |> assign(:secret_form, empty_secret_form())
-          |> put_flash(:error, secret_refusal(reason, name, application, environment))
+          |> put_flash(
+            :error,
+            secret_refusal(reason, name, application.name, {:environment, environment.name})
+          )
           |> open_tab(environment)
           |> marked_if_redirected()
 
@@ -1459,7 +1470,10 @@ defmodule EhosWeb.ApplicationLive do
         socket =
           socket
           |> assign(:default_form, empty_default_form())
-          |> put_flash(:error, default_refusal(reason, name, application, template))
+          |> put_flash(
+            :error,
+            secret_refusal(reason, name, application.name, {:template, template})
+          )
           |> assign_defaults()
 
         case socket.assigns.defaults do
@@ -1554,50 +1568,56 @@ defmodule EhosWeb.ApplicationLive do
     rolled =
       case length(rotated) do
         0 -> ""
-        1 -> " One deployment rolls to it."
-        count -> " #{count} deployments roll to it."
+        1 -> " 1 deployment restarts with the new version."
+        count -> " #{count} deployments restart with the new version."
       end
 
-    "#{name} is set #{where}, version #{version}.#{rolled}"
+    "You set the secret #{name} #{where}, version #{version}.#{rolled}"
   end
 
   defp past_id(%{kind: :deployment, deployment: deployment}), do: "deployment-#{deployment.id}"
   defp past_id(%{kind: :refused, id: id}), do: "refusal-#{id}"
 
-  # As secret_refusal/4 says them, for an environment template: in the console's words, which
-  # ehosctl is to share (EmpoweredHouse/ehos-tools#693); the API keeps its own sentences.
-  defp default_refusal(:forbidden, _name, application, _template),
+  @doc """
+  The sentence for a secret `name` of the application `application` refused for `reason`, in an
+  environment or for an environment template: the page's, and EHOS's API's for the same reason
+  (`EhosWeb.SecretController`).
+  """
+  @spec secret_refusal(
+          term(),
+          String.t() | nil,
+          String.t(),
+          {:environment | :template, String.t()}
+        ) ::
+          String.t()
+  def secret_refusal(:forbidden, _name, application, {:template, _template}),
     do:
-      "You cannot manage the secrets of #{application.name} for ephemeral environments. This needs ehos.secret.manage on #{application.name}."
+      "You cannot manage the secrets of #{application} for ephemeral environments. This needs ehos.secret.manage on #{application}."
 
-  defp default_refusal(:not_found, name, _application, template),
+  def secret_refusal(:forbidden, _name, application, {:environment, environment}),
+    do:
+      "You cannot manage the secrets of #{application} in #{environment}. Ask a person who manages role bindings for a role that grants ehos.secret.manage there."
+
+  def secret_refusal(:not_found, name, _application, {:template, template}),
     do:
       "No secret #{name} has a value for environment template #{template}, or the environment template does not exist. Reload the page."
 
-  defp default_refusal({:in_use, _deployments}, name, _application, template),
+  def secret_refusal(:not_found, name, _application, {:environment, environment}),
+    do: "No secret #{name} exists in #{environment}. Reload the page."
+
+  def secret_refusal({:invalid, field, rule}, _name, _application, _place),
+    do: "The #{field} of the secret is not valid. It must be #{rule}."
+
+  def secret_refusal({:in_use, _deployments}, name, _application, {:template, template}),
     do:
       "A deployment that is in force, or about to be, uses #{name} from environment template #{template}, so EHOS did not delete it. Delete it when no such deployment uses it."
 
-  defp default_refusal(reason, name, application, _template),
-    do: secret_refusal(reason, name, application, %{name: "the environment template"})
-
-  # The same sentences the API says (docs/secrets-api.md).
-  defp secret_refusal(:forbidden, _name, application, environment),
+  def secret_refusal({:in_use, _deployments}, name, _application, {:environment, environment}),
     do:
-      "Managing #{application.name}'s secrets in #{environment.name} needs ehos.secret.manage there."
+      "A deployment that is in force, or about to be, uses #{name} in #{environment}, so EHOS did not delete it. Delete it when no such deployment uses it."
 
-  defp secret_refusal(:not_found, name, _application, environment),
-    do: "No secret is named #{name} in #{environment.name}."
-
-  defp secret_refusal({:invalid, field, rule}, _name, _application, _environment),
-    do: "A secret's #{field} is #{rule}."
-
-  defp secret_refusal({:in_use, _deployments}, name, _application, environment),
-    do:
-      "#{name} is what a deployment in #{environment.name} runs with; it is deleted once no deployment that may be in force resolves to it."
-
-  defp secret_refusal(:secrets_unavailable, _name, _application, _environment),
-    do: "The secret store did not answer, so nothing was set. Try again."
+  def secret_refusal(:secrets_unavailable, _name, _application, _place),
+    do: "The secret store did not answer, so EHOS did not make the change. Try again."
 
   # #802: a deployment another took the place of was replaced by it; one that failed, or was
   # withdrawn, was only followed.
@@ -1702,7 +1722,7 @@ defmodule EhosWeb.ApplicationLive do
           put_flash(socket, :info, agreed(action, client, application, environment))
 
         {:error, reason} ->
-          put_flash(socket, :error, agreement_refusal(action, reason, application, environment))
+          put_flash(socket, :error, agreement_refusal(reason, application, environment))
       end
 
     {:noreply, open_tab(socket, environment)}
@@ -1729,11 +1749,15 @@ defmodule EhosWeb.ApplicationLive do
           put_flash(
             socket,
             :info,
-            "#{name} is deleted in #{environment.name}, with every version."
+            "You deleted the secret #{name} in #{environment.name}, with all its versions."
           )
 
         {:error, reason} ->
-          put_flash(socket, :error, secret_refusal(reason, name, application, environment))
+          put_flash(
+            socket,
+            :error,
+            secret_refusal(reason, name, application.name, {:environment, environment.name})
+          )
       end
 
     {:noreply, open_tab(socket, environment)}
@@ -1760,19 +1784,26 @@ defmodule EhosWeb.ApplicationLive do
           )
 
         {:error, reason} ->
-          put_flash(socket, :error, default_refusal(reason, name, application, template))
+          put_flash(
+            socket,
+            :error,
+            secret_refusal(reason, name, application.name, {:template, template})
+          )
       end
 
     {:noreply, assign_defaults(socket)}
   end
 
   defp agreed("agree", client, application, environment),
-    do: "#{client}'s pages may get credentials for #{application.name} in #{environment.name}."
+    do:
+      "You agreed. The pages of #{client} can get credentials for #{application.name} in " <>
+        "#{environment.name}."
 
   defp agreed("withdraw", client, application, environment),
     do:
-      "#{client}'s pages get no more credentials for #{application.name} in " <>
-        "#{environment.name}; one already issued expires within ten minutes."
+      "You withdrew the agreement. The pages of #{client} get no new credentials for " <>
+        "#{application.name} in #{environment.name}. A credential that EHOS already issued " <>
+        "expires within 10 minutes."
 
   # An application or an environment, or only its name, as an API caller gave it.
   @typep named :: %{required(:name) => String.t(), optional(atom()) => term()}
@@ -1781,17 +1812,20 @@ defmodule EhosWeb.ApplicationLive do
   What the tab says of a refused sign-in agreement or withdrawal (D-70), which the API says too
   (`EhosWeb.AgreementController`).
   """
-  @spec agreement_refusal(String.t(), atom(), named(), named()) :: String.t()
-  def agreement_refusal(action, :forbidden, application, environment),
+  @spec agreement_refusal(atom(), named(), named()) :: String.t()
+  def agreement_refusal(:forbidden, application, environment),
     do:
-      "Only someone who may deploy #{application.name} in #{environment.name} may #{action} " <>
-        "(ehos.application.deploy)."
+      "You cannot change the sign-in agreements of #{application.name} in " <>
+        "#{environment.name}. Ask a person who manages role bindings for a role that grants " <>
+        "ehos.application.deploy there."
 
-  def agreement_refusal(_action, :not_requested, application, environment),
-    do: "That application's pages no longer ask for #{application.name} in #{environment.name}."
+  def agreement_refusal(:not_requested, application, environment),
+    do:
+      "The pages of that application no longer ask for credentials for #{application.name} " <>
+        "in #{environment.name}."
 
-  def agreement_refusal(_action, :not_found, _application, _environment),
-    do: "There is no such agreement, or the environment was removed."
+  def agreement_refusal(:not_found, _application, _environment),
+    do: "The agreement or the environment does not exist."
 
   defp short(%ManifestVersion{digest: digest}), do: short_digest(digest)
 

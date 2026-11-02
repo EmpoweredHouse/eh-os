@@ -170,26 +170,30 @@ defmodule EhosWeb.PeopleController do
 
   # The console's sentences (EhosWeb.PeopleLive), without the address the API was not given.
   defp refusal(:joined),
-    do: {:conflict, "They have already joined. They can ask the login page for a sign-in link."}
+    do:
+      {:conflict,
+       "They have joined already. They can ask for a sign-in link on the sign-in page."}
 
-  defp refusal(:disabled), do: {:conflict, "They are disabled. Enable them first."}
+  defp refusal(:disabled),
+    do: {:conflict, "They are disabled. Enable them, then invite them again."}
+
   defp refusal(:self), do: {:conflict, "You cannot disable yourself."}
 
   defp refusal(:last_administrator),
     do:
       {:conflict,
-       "That is the last administrator of the platform. Make someone else ehos.administrator first."}
+       "That is the last administrator of the platform. " <>
+         "Bind ehos.administrator to another person first."}
 
   defp refusal(:not_mailed),
-    do:
-      {:bad_gateway,
-       "They are invited, but the mail could not be sent. Invite them again to retry."}
+    do: {:bad_gateway, "EHOS invited them, but could not send the email. Invite them again."}
 
   defp refusal(:beyond_inviter),
     do:
       {:forbidden,
-       "They hold roles you could not bind yourself. Without mail their sign-in link would let " <>
-         "you act as them, so an administrator, the release command, or mail has to invite them."}
+       "You cannot invite them without email. They hold roles that you do not hold, and their " <>
+         "sign-in link would let you act as them. Ask a people manager who holds those roles, " <>
+         "or the installation administrator, to invite them."}
 
   defp new_name(%{"name" => nil}), do: {:ok, ""}
   defp new_name(body), do: given_text(body, "name", required: true)

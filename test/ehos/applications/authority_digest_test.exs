@@ -55,10 +55,7 @@ defmodule Ehos.Applications.AuthorityDigestTest do
       refute version.digest == first.digest
       assert version.authority_digest == first.authority_digest
 
-      application = Applications.get_application_by_name("ledger")
-
-      {:ok, review} =
-        Applications.review(scope, application, version.id, environment.id)
+      {:ok, review} = Applications.review_named(scope, "ledger", version.digest, environment.name)
 
       assert review.authority == "unchanged"
       assert review.diff == Applications.diff(nil, %{"capabilities" => [], "roles" => []})
@@ -85,8 +82,7 @@ defmodule Ehos.Applications.AuthorityDigestTest do
     version = submit(scope, grown)
     refute version.authority_digest == first.authority_digest
 
-    application = Applications.get_application_by_name("ledger")
-    {:ok, review} = Applications.review(scope, application, version.id, environment.id)
+    {:ok, review} = Applications.review_named(scope, "ledger", version.digest, environment.name)
 
     assert review.authority == "changed"
     assert review.diff.roles_grown == [{"ledger.clerk", ["ledger.flag_entry"]}]
@@ -119,8 +115,7 @@ defmodule Ehos.Applications.AuthorityDigestTest do
     version = submit(scope, ruled)
     refute version.authority_digest == first.authority_digest
 
-    application = Applications.get_application_by_name("ledger")
-    {:ok, review} = Applications.review(scope, application, version.id, environment.id)
+    {:ok, review} = Applications.review_named(scope, "ledger", version.digest, environment.name)
 
     assert review.authority == "changed"
     assert review.diff.grants_widened == [{"ledger.clerk", ["ledger.auditor"]}]

@@ -24,8 +24,8 @@ defmodule EhosWeb.EhosYamlLive do
       <.header>
         Check ehos.yaml
         <:subtitle>
-          Paste or upload an ehos.yaml, or a manifest generated from one, to see what EHOS makes
-          of it. Nothing is recorded. Its schema is served at <span class="font-mono">{@schema_path}</span>.
+          Paste or upload an ehos.yaml, or an application manifest made from one. EHOS checks the
+          file and shows what it reads from it. EHOS records nothing. The schema of ehos.yaml is at <span class="font-mono">{@schema_path}</span>.
           <.docs_link path="ehos-yaml.md">ehos.yaml, what a workload needs</.docs_link>
         </:subtitle>
       </.header>
@@ -34,13 +34,13 @@ defmodule EhosWeb.EhosYamlLive do
         <.input
           field={@form[:document]}
           type="textarea"
-          label="The file"
+          label="File"
           rows="14"
           spellcheck="false"
           class="w-full textarea font-mono text-xs"
         />
         <.button variant="primary" id="check-pasted" phx-disable-with="Checking...">
-          Check
+          Check pasted file
         </.button>
       </.form>
 
@@ -51,13 +51,15 @@ defmodule EhosWeb.EhosYamlLive do
         phx-submit="check-upload"
       >
         <label for={@uploads.document.ref} class="label">
-          Or upload it: ehos.yaml, or a manifest
+          Or upload an ehos.yaml or an application manifest
         </label>
         <.live_file_input upload={@uploads.document} class="file-input" />
         <%= for entry <- @uploads.document.entries, error <- upload_errors(@uploads.document, entry) do %>
           <p class="text-[13px] text-error-ink">{upload_error(error)}.</p>
         <% end %>
-        <.button id="check-uploaded" phx-disable-with="Checking...">Check the file</.button>
+        <.button id="check-uploaded" phx-disable-with="Checking...">
+          Check uploaded file
+        </.button>
       </.form>
 
       <.notice :if={@outcome == :empty} id="check-empty" kind={:error}>
@@ -66,7 +68,8 @@ defmodule EhosWeb.EhosYamlLive do
 
       <section :if={@outcome == :refused} id="check-refused" class="space-y-3">
         <.notice kind={:error}>
-          The file is refused, for {if length(@errors) == 1, do: "this reason", else: "these reasons"}.
+          EHOS refuses the file for {if length(@errors) == 1, do: "this reason", else: "these reasons"}.
+          Correct the file and check it again.
         </.notice>
         <.table
           id="check-errors"
@@ -85,8 +88,8 @@ defmodule EhosWeb.EhosYamlLive do
 
       <section :if={@outcome == :ehos_yaml} id="check-valid" class="space-y-4">
         <.notice>
-          The file is valid <span class="font-mono">{@model.version}</span>. This is what EHOS
-          reads from it, defaults applied.
+          The file is a valid <span class="font-mono">{@model.version}</span>. EHOS reads the
+          values below from it, with the defaults applied.
         </.notice>
 
         <.list>
@@ -114,8 +117,8 @@ defmodule EhosWeb.EhosYamlLive do
 
       <section :if={@outcome == :manifest} id="check-manifest" class="space-y-4">
         <.notice>
-          The manifest is valid <span class="font-mono">{@manifest.version}</span>. This is what
-          EHOS would act on.
+          The manifest is a valid <span class="font-mono">{@manifest.version}</span>. EHOS acts on
+          the values below.
         </.notice>
         <.list>
           <:item title="application">
@@ -138,7 +141,7 @@ defmodule EhosWeb.EhosYamlLive do
           <:col :let={role} label="Grants">
             <span class="font-mono">{Enum.join(role.capabilities, ", ")}</span>
           </:col>
-          <:empty>It declares no roles.</:empty>
+          <:empty>The manifest declares no roles.</:empty>
         </.table>
         <.runtime :if={@manifest.runtime} model={@manifest.runtime} />
       </section>
@@ -190,7 +193,7 @@ defmodule EhosWeb.EhosYamlLive do
         <:col :let={serve} label="Exposure">
           {if serve.public, do: "Asks to be public", else: "Inside the installation only"}
         </:col>
-        <:empty><span id="check-no-serves">It serves nothing but its health port.</span></:empty>
+        <:empty><span id="check-no-serves">The workload serves only its health port.</span></:empty>
       </.table>
     </div>
     """
@@ -247,8 +250,8 @@ defmodule EhosWeb.EhosYamlLive do
 
         message =
           case Enum.flat_map(refused, &upload_errors(config, &1)) do
-            [] -> "The file has not finished uploading; check it again in a moment."
-            [error | _] -> upload_error(error) <> ", so it was not checked."
+            [] -> "The upload of the file is not complete. Wait a moment and check it again."
+            [error | _] -> upload_error(error) <> ". EHOS did not check it."
           end
 
         socket = Enum.reduce(refused, socket, &cancel_upload(&2, :document, &1.ref))
@@ -281,41 +284,42 @@ defmodule EhosWeb.EhosYamlLive do
   end
 
   # D-81: asking grants nothing until someone who manages people agrees.
-  defp people(nil), do: "None: it reads nobody."
+  defp people(nil), do: "None. The workload does not read the people directory."
 
   defp people(:read),
     do:
-      "It reads the company's people as itself, once someone who manages people agrees, and is " <>
-        "given the key it identifies itself with."
+      "The workload reads the people directory as itself, after a people manager agrees. " <>
+        "EHOS gives it a key to identify itself."
 
   # D-140: asking sends nothing until someone who holds ehos.mail.manage agrees, so the page says
   # what the workload asks.
-  defp mail(nil), do: "None: the workload sends no mail through EHOS."
+  defp mail(nil), do: "None. The workload sends no mail through EHOS."
 
   defp mail(mail) do
-    "Asks to #{Mail.asked(mail)}. Someone who holds ehos.mail.manage agrees per environment, " <>
-      "and it sends only as far as that agreement allows."
+    "Asks to #{Mail.asked(mail)}. A person who manages mail gives a mail agreement for each " <>
+      "environment. Through EHOS, the workload sends only what that mail agreement allows."
   end
 
   # D-143: what its containers ask for; without it, the environment's defaults.
   defp compute(nil),
-    do: "None: its containers take the defaults of the environment they run in."
+    do: "None. The containers of the workload use the defaults of their environment."
 
   defp compute(compute), do: "Its containers #{Compute.asked(compute)}."
 
   # D-69: whether its pages sign people in through EHOS, and for which other applications.
-  defp sign_in(nil), do: "None: its pages sign nobody in through EHOS."
+  defp sign_in(nil), do: "None. The pages of the workload sign nobody in through EHOS."
 
   defp sign_in(%{applications: []}),
-    do: "Its pages sign people in, with credentials for its own application."
+    do: "The pages of the workload sign people in, with credentials for its own application."
 
   defp sign_in(%{applications: applications}),
     do:
-      "Its pages sign people in, with credentials for its own application and, once each " <>
-        "agrees, for #{Enum.join(applications, ", ")}."
+      "The pages of the workload sign people in, with credentials for its own application. " <>
+        "With a sign-in agreement from each, they also give credentials for " <>
+        "#{Enum.join(applications, ", ")}."
 
   # D-99: each secret as the variable the workload is given, and its version when it is pinned.
-  defp secrets([]), do: "None: the workload is given no secret."
+  defp secrets([]), do: "None. EHOS gives the workload no secret."
 
   defp secrets(secrets) do
     given =
@@ -324,24 +328,25 @@ defmodule EhosWeb.EhosYamlLive do
         if secret.version, do: "#{variable} (version #{secret.version})", else: variable
       end)
 
-    "Given as #{given}, from each environment's value or its template's default."
+    "EHOS gives them as #{given}. Each value comes from the environment, or from the default " <>
+      "of its environment template."
   end
 
   # D-135: each host with its port, which the workload reaches through a proxy of its own in each
   # environment it is deployed to.
-  defp egress([]), do: "None: the workload reaches no host outside the installation."
+  defp egress([]), do: "None. The workload reaches no host outside the installation."
 
   defp egress(egress) do
     hosts = Enum.map_join(egress, ", ", &"#{&1.host}:#{&1.port}")
 
-    "Asks to reach #{hosts} over TLS, and no other host outside the installation. In each " <>
-      "environment it is deployed to, the workload is given a proxy of its own, through which " <>
-      "a client that uses it (EHOS_EGRESS_PROXY or HTTPS_PROXY) reaches them at a public " <>
-      "address. " <>
-      "A change to the list needs ehos.application.register."
+    "Asks to reach #{hosts} over TLS. It reaches no other host outside the installation. " <>
+      "In each environment, EHOS gives the workload a proxy of its own. " <>
+      "A client that uses the proxy, through EHOS_EGRESS_PROXY or HTTPS_PROXY, reaches these " <>
+      "hosts at a public address. " <>
+      "To change this list, a person needs a role that lets them register the application."
   end
 
-  defp database(nil), do: "None: the workload needs no database."
+  defp database(nil), do: "None. The workload needs no database."
 
   defp database(database) do
     version = if database.version, do: " #{database.version}", else: ", any version"
@@ -366,5 +371,5 @@ defmodule EhosWeb.EhosYamlLive do
     do: "The file is larger than #{div(Applications.max_manifest_bytes(), 1_048_576)} MiB"
 
   # Such as a temporary file LiveView could not write.
-  defp upload_error(_other), do: "The file could not be uploaded"
+  defp upload_error(_other), do: "EHOS could not upload the file"
 end

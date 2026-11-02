@@ -24,7 +24,7 @@ defmodule EhosWeb.DevGraphLive do
       <.header>
         The graph canvas
         <:subtitle>
-          eh_os_contract_graph's example documents, drawn in development only.
+          The example documents of eh_os_contract_graph. This page exists in development only.
         </:subtitle>
       </.header>
 

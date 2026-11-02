@@ -251,7 +251,14 @@ defmodule EhosWeb.DeploymentGraphLiveTest do
 
       expected =
         {:error,
-         {:redirect, %{to: "/", flash: %{"error" => "There is no such deployment you may see."}}}}
+         {:redirect,
+          %{
+            to: "/",
+            flash: %{
+              "error" =>
+                "EHOS does not find this deployment, or you cannot see it. Open the application and choose a deployment there."
+            }
+          }}}
 
       assert graph(c.conn, reader, "ledger", c.ledger) == expected
 

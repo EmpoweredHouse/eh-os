@@ -43,9 +43,8 @@ defmodule EhosWeb.DeployLive do
       <.header>
         Deploy
         <:subtitle>
-          An image, pinned by its digest, with its ehos.manifest/v2 or later, to an environment
-          where you may deploy. EHOS decides all of it first and shows what would change before
-          anything reaches the cluster; production is reached only by promotion.
+          Deploy an image of an application to an environment that is not production. EHOS checks
+          the deployment first. It shows what changes before anything reaches the cluster.
           <.docs_link path="architecture/operation/deployment-lifecycle.md">
             A deployment and its lifecycle
           </.docs_link>
@@ -54,16 +53,19 @@ defmodule EhosWeb.DeployLive do
       </.header>
 
       <p id="production-by-promotion" class="text-sm text-fg-secondary">
-        Production is reached only by promotion: deploy a candidate to an ephemeral environment of
-        its application, try it there, then promote it from the application's page (D-105).
+        Only a promotion deploys to production. Deploy a candidate to an ephemeral environment of
+        its application, and try it there. Then promote it on the page of the application.
       </p>
 
       <p :if={@environments == []} id="no-environments" class="text-sm">
         {if @build,
           do:
-            "#{elem(@build, 0)} has no ephemeral environment you may deploy to: make one from its " <>
-              "page, or ask for ehos.application.deploy in one.",
-          else: "There is no environment you may deploy to."}
+            "#{elem(@build, 0)} has no ephemeral environment that you can deploy to. Make one with " <>
+              "New environment on the Environments page. Or ask a person who manages role bindings for a " <>
+              "role that grants ehos.application.deploy in one.",
+          else:
+            "There is no environment that you can deploy to. Ask a person who manages role " <>
+              "bindings for a role that grants ehos.application.deploy."}
       </p>
 
       <.form
@@ -85,29 +87,36 @@ defmodule EhosWeb.DeployLive do
           :if={is_nil(@build)}
           field={@form[:image]}
           type="text"
-          label="Image, by digest: <registry>/<repository>@sha256:<digest>"
+          label="Image"
+          placeholder="registry.example.com/billing@sha256:4f2a..."
           spellcheck="false"
           phx-debounce="blur"
           autocomplete="off"
           class="w-full input font-mono text-xs"
         />
+        <p :if={is_nil(@build)} id="deploy-image-help" class="text-[13px] text-fg-secondary">
+          Name the image by its digest. Format: &lt;registry&gt;/&lt;repository&gt;@sha256:&lt;digest&gt;.
+        </p>
         <.input
           :if={is_nil(@build)}
           field={@form[:manifest]}
           type="textarea"
-          label="The manifest"
+          label="Manifest"
           rows="12"
           spellcheck="false"
           phx-debounce="blur"
           class="w-full textarea font-mono text-xs"
         />
+        <p :if={is_nil(@build)} id="deploy-manifest-help" class="text-[13px] text-fg-secondary">
+          Paste the application manifest. Format: ehos.manifest/v2 or later.
+        </p>
         <%!-- The one primary action: Preview, until there is a preview to deploy. --%>
         <.button
           variant={if(is_nil(@pending), do: "primary")}
           id="preview-pasted"
           phx-disable-with="Checking..."
         >
-          Preview
+          Preview deployment
         </.button>
       </.form>
 
@@ -118,12 +127,15 @@ defmodule EhosWeb.DeployLive do
         phx-change="validate-upload"
         phx-submit="preview-upload"
       >
-        <label for={@uploads.manifest.ref} class="label">Or upload the manifest (JSON)</label>
+        <label for={@uploads.manifest.ref} class="label">Manifest file</label>
+        <p class="text-[13px] text-fg-secondary">
+          Upload the manifest instead of pasting it. Format: JSON.
+        </p>
         <.live_file_input upload={@uploads.manifest} class="file-input" />
         <%= for entry <- @uploads.manifest.entries, error <- upload_errors(@uploads.manifest, entry) do %>
           <p class="text-[13px] text-error-ink">{upload_error(error)}.</p>
         <% end %>
-        <.button id="preview-uploaded" phx-disable-with="Checking...">Preview the file</.button>
+        <.button id="preview-uploaded" phx-disable-with="Checking...">Preview file</.button>
       </.form>
 
       <section :if={@refused != []} id="deploy-refused" class="space-y-2">
@@ -147,25 +159,25 @@ defmodule EhosWeb.DeployLive do
       </h2>
 
       <.notice :if={not @pending.preview.known} id="deploy-new-application">
-        EHOS does not know {@pending.preview.application} yet: this deployment registers it, with
+        EHOS does not know {@pending.preview.application} yet. This deployment registers it, with
         this manifest as its first version.
       </.notice>
 
       <.notice :if={@pending.preview.authority == "unchanged"} id="deploy-authority-unchanged">
-        This manifest grants what the version in force grants, so deploying it changes no one's
-        authority in {@pending.preview.environment.name}.
+        This manifest grants the same capabilities as the version in force. The deployment changes
+        the authority of no person in {@pending.preview.environment.name}.
       </.notice>
 
       <.notice
         :if={@pending.preview.register.needed and @pending.preview.register.held}
         id="deploy-register-needed"
       >
-        It puts another authority in force in {@pending.preview.environment.name}, which also
-        needs ehos.application.register there. You hold it.
+        This deployment changes the roles in force in {@pending.preview.environment.name}. For
+        this, you also need ehos.application.register there. You hold it.
       </.notice>
 
       <.notice :if={@pending.preview.described.grants_changed != []} id="deploy-grants-changed">
-        These capabilities change kind or who may use them, so what everyone bound to a role that holds them in {@pending.preview.environment.name} may do changes:
+        These capabilities change their kind or the people who can use them. In {@pending.preview.environment.name}, this changes what each person with a role that holds them can do:
         <.redescribed changes={@pending.preview.described.grants_changed} />
       </.notice>
 
@@ -174,7 +186,7 @@ defmodule EhosWeb.DeployLive do
         id="deploy-grants-widened"
         class="rounded-lg border border-line-soft bg-surface-1 px-4 py-3.5 text-[13.5px] leading-relaxed text-fg-secondary"
       >
-        These roles' grant rules widen in {@pending.preview.environment.name}: everyone bound to them may let more people in, through the application:
+        The grant rules of these roles widen in {@pending.preview.environment.name}. Each person with one of these roles can give access to more people, through the application:
         <.grant_changes changes={@pending.preview.diff.grants_widened} verb="may grant" />
       </p>
 
@@ -183,7 +195,7 @@ defmodule EhosWeb.DeployLive do
         id="deploy-grantable-grown"
         class="rounded-lg border border-line-soft bg-surface-1 px-4 py-3.5 text-[13.5px] leading-relaxed text-fg-secondary"
       >
-        These roles give more in {@pending.preview.environment.name}, and rules that do not change name them: everyone bound to a role that may grant them may give more than before, through the application:
+        These roles give more capabilities in {@pending.preview.environment.name}. Grant rules that do not change name these roles. Each person with a role that can grant them can give more than before, through the application:
         <.grantable_changes changes={@pending.preview.described.grantable_grown} />
       </p>
 
@@ -192,7 +204,7 @@ defmodule EhosWeb.DeployLive do
         id="deploy-roles-grown"
         class="rounded-lg border border-line-soft bg-surface-1 px-4 py-3.5 text-[13.5px] leading-relaxed text-fg-secondary"
       >
-        Everyone bound to these roles in {@pending.preview.environment.name} gains capabilities:
+        Each person with one of these roles in {@pending.preview.environment.name} gains capabilities:
         <.role_changes
           changes={@pending.preview.diff.roles_grown}
           verb="gains"
@@ -260,20 +272,18 @@ defmodule EhosWeb.DeployLive do
       <.notice :if={@pending.preview.people} id="deploy-people">
         <%= cond do %>
           <% Map.get(@pending.preview.people, :removes) -> %>
-            This deployment stops reading the company's people: the deployment in force in {@pending.preview.environment.name} asks to, and this one does not.
+            With this deployment, {@pending.preview.application} stops reading the company's people. The deployment in force in {@pending.preview.environment.name} asks to read them, and this one does not.
           <% @pending.preview.people.adds -> %>
-            This deployment asks to read the company's people: {@pending.preview.application} will be
-            given a key to identify itself to EHOS in {@pending.preview.environment.name}, and reads
-            the people only once someone who manages people agrees there.
+            This deployment asks to read the company's people. EHOS gives {@pending.preview.application} a key to identify itself in {@pending.preview.environment.name}. {@pending.preview.application} reads the people only after a person who manages people agrees there.
           <% true -> %>
-            It reads the company's people, as the deployment in force there does, once someone who
-            manages people agrees.
+            {@pending.preview.application} reads the company's people, as the deployment in force
+            there does, after a person who manages people agrees.
         <% end %>
       </.notice>
 
       <%!-- D-141: a host that is the installation's mail relay, which the approver should know. --%>
       <.notice :if={relay_hosts(@pending.preview) != []} id="deploy-mail-relay">
-        {relay_said(relay_hosts(@pending.preview))} this installation's mail server. Where it admits the server by its address, {@pending.preview.application} can send through it as anyone in the company's domain, around its mail agreement and the audit record. Approve it only if that is meant; only a relay that requires a user, and no longer admits the server by its address, closes it.
+        {relay_said(relay_hosts(@pending.preview))} this installation's mail server. If the mail server accepts the server of EHOS by its address, {@pending.preview.application} can send mail through it as any person in the domain of the company. That mail does not pass the mail agreement or the audit record. Deploy only if you intend this. To close this path, configure the mail server to require a user and to stop accepting the server by its address.
       </.notice>
 
       <.notice :if={@pending.preview.mail || @pending.preview.mail_in_force} id="deploy-mail">
@@ -286,8 +296,8 @@ defmodule EhosWeb.DeployLive do
 
       <section :if={@pending.preview.sign_in} id="deploy-sign-in" class="space-y-2">
         <.notice :if={@pending.preview.sign_in.adds} id="deploy-sign-in-added">
-          This deployment signs people in to {@pending.preview.application} through EHOS: its
-          workload becomes a client of sign-in in {@pending.preview.environment.name}.
+          This deployment signs people in to {@pending.preview.application} through EHOS. Its
+          workload becomes a sign-in client in {@pending.preview.environment.name}.
         </.notice>
 
         <.table
@@ -305,7 +315,7 @@ defmodule EhosWeb.DeployLive do
               agreed by its side
             <% else %>
               <span id={"deploy-sign-in-waits-#{other.name}"}>
-                none until someone who may deploy {other.name} in {@pending.preview.environment.name} agrees
+                none until a person who can deploy {other.name} in {@pending.preview.environment.name} agrees
               </span>
             <% end %>
           </:col>
@@ -332,7 +342,7 @@ defmodule EhosWeb.DeployLive do
 
       <section :if={@pending.preview.refusals != []} id="deploy-refusals" class="space-y-2">
         <.notice kind={:error}>
-          The deployment would be refused, for {if length(@pending.preview.refusals) == 1,
+          EHOS would refuse this deployment, for {if length(@pending.preview.refusals) == 1,
             do: "this reason",
             else: "these reasons"}:
           <span :for={refusal <- @pending.preview.refusals} class="block">{refusal}</span>
@@ -347,7 +357,7 @@ defmodule EhosWeb.DeployLive do
           phx-click="deploy"
           phx-disable-with="Deploying..."
         >
-          Deploy
+          Deploy {@pending.preview.application}
         </.button>
         <.button id="cancel-deploy" phx-click="cancel">Cancel</.button>
       </div>
@@ -390,7 +400,10 @@ defmodule EhosWeb.DeployLive do
       {:error, _not_found_or_forbidden} ->
         {:ok,
          socket
-         |> put_flash(:error, "No such build, or not one you may read.")
+         |> put_flash(
+           :error,
+           "The build does not exist, or you cannot read the builds of this application."
+         )
          |> redirect(to: ~p"/deploy")}
     end
   end
@@ -464,7 +477,9 @@ defmodule EhosWeb.DeployLive do
 
   # D-146: a build's manifest is its own; a file uploaded beside it is not what would be deployed.
   def handle_event("preview-upload", _params, %{assigns: %{build: {_name, _build}}} = socket),
-    do: {:noreply, refused(socket, ["A build is deployed with its own manifest."])}
+    do:
+      {:noreply,
+       refused(socket, ["A build has its own manifest, so EHOS does not use an uploaded file."])}
 
   # `path` is the temporary file LiveView wrote the upload to, never a path from the client, so
   # Sobelow's traversal warning does not apply.
@@ -482,8 +497,8 @@ defmodule EhosWeb.DeployLive do
 
         message =
           case Enum.flat_map(refused, &upload_errors(config, &1)) do
-            [] -> "The file has not finished uploading; preview it again in a moment."
-            [error | _] -> upload_error(error) <> ", so it was not read."
+            [] -> "The upload of the file is not complete. Preview it again in a moment."
+            [error | _] -> upload_error(error) <> ". EHOS did not read the file."
           end
 
         socket = Enum.reduce(refused, socket, &cancel_upload(&2, :manifest, &1.ref))
@@ -503,7 +518,7 @@ defmodule EhosWeb.DeployLive do
 
   def handle_event("deploy", _params, %{assigns: %{pending: nil}} = socket),
     do:
-      {:noreply, refused(socket, ["Preview the deployment first: there is nothing to confirm."])}
+      {:noreply, refused(socket, ["There is nothing to confirm. Preview the deployment first."])}
 
   def handle_event("deploy", _params, %{assigns: %{build: {name, build}}} = socket) do
     %{preview: preview} = socket.assigns.pending
@@ -557,9 +572,9 @@ defmodule EhosWeb.DeployLive do
       |> assign(:refused, [])
       |> assign(:pending, %{preview: preview, image: image, document: document})
     else
-      {:environment, nil} -> refused(socket, ["Choose an environment you may deploy to."])
-      {:image, false} -> refused(socket, [image_refused()])
-      {:error, :forbidden} -> refused(socket, [forbidden(name)])
+      {:environment, nil} -> refused(socket, ["Choose an environment that you can deploy to."])
+      {:image, false} -> refused(socket, [refusal(:invalid_image, name)])
+      {:error, :forbidden} -> refused(socket, [refusal(:forbidden, name)])
       {:error, reasons} when is_list(reasons) -> refused(socket, reasons)
     end
   end
@@ -574,7 +589,8 @@ defmodule EhosWeb.DeployLive do
      |> assign(:pending, nil)
      |> put_flash(
        :info,
-       "Deployed #{preview.application} to #{preview.environment.name}: it is #{deployment.state}."
+       "You deployed #{preview.application} to #{preview.environment.name}. " <>
+         "The deployment is #{deployment.state}."
      )
      |> push_navigate(to: tab(preview))}
   end
@@ -585,8 +601,8 @@ defmodule EhosWeb.DeployLive do
      |> assign(:pending, nil)
      |> put_flash(
        :error,
-       "The deployment was decided, but the cluster did not take its objects, so it failed. " <>
-         "Its page says what the cluster answered."
+       "EHOS accepted the deployment, but the cluster did not accept its objects. " <>
+         "The deployment failed. This page shows the answer of the cluster."
      )
      |> push_navigate(to: tab(preview))}
   end
@@ -597,8 +613,8 @@ defmodule EhosWeb.DeployLive do
      |> assign(:pending, nil)
      |> put_flash(
        :error,
-       "A later deployment of #{preview.application} there was decided first, so this one " <>
-         "was not written."
+       "EHOS accepted a later deployment of #{preview.application} there first, so it did " <>
+         "not record this one. Look at the deployment in force before you deploy again."
      )
      |> push_navigate(to: tab(preview))}
   end
@@ -612,7 +628,7 @@ defmodule EhosWeb.DeployLive do
   end
 
   defp deployed({:error, :forbidden}, socket, preview),
-    do: {:noreply, refused(socket, [forbidden(preview.environment.name)])}
+    do: {:noreply, refused(socket, [refusal(:forbidden, preview.environment.name)])}
 
   # D-146: a build removed, or no longer the one named, since it was previewed: there is nothing
   # left to preview again, and its application's builds say what there is.
@@ -621,24 +637,29 @@ defmodule EhosWeb.DeployLive do
     {:noreply,
      socket
      |> assign(:pending, nil)
-     |> put_flash(:error, "The build is no longer there to deploy: it was removed meanwhile.")
+     |> put_flash(
+       :error,
+       "The build no longer exists, so EHOS did not deploy it. Choose another build."
+     )
      |> push_navigate(to: ~p"/applications/#{name}?#{[tab: "builds"]}")}
   end
 
   defp deployed({:error, :not_found}, %{assigns: %{build: {name, _build}}} = socket, preview),
     do:
       {:noreply,
-       refused(socket, ["#{preview.environment.name}, or #{name}, was removed meanwhile."])}
+       refused(socket, [
+         "#{preview.environment.name} or #{name} no longer exists. Reload the page."
+       ])}
 
   defp deployed({:error, :not_found}, socket, preview),
-    do: {:noreply, refused(socket, ["#{preview.environment.name} was removed meanwhile."])}
+    do: {:noreply, refused(socket, [refusal(:not_found, preview.environment.name)])}
 
   # The environment could not take it after all: something changed since the preview. The
   # refusal is said, and a new preview of the same shows what it would do now. The image and the
   # document were checked by the preview, so they are not what is refused.
   defp deployed({:error, reason}, socket, preview) do
     %{image: image, document: document} = socket.assigns.pending
-    refused = "The deployment was refused: #{Deployments.summary(reason)}."
+    refused = refusal(reason, preview.environment.name)
 
     {:noreply,
      socket
@@ -649,23 +670,35 @@ defmodule EhosWeb.DeployLive do
   defp tab(preview),
     do: ~p"/applications/#{preview.application}?#{[environment: preview.environment.name]}"
 
-  defp image_refused do
-    "Name the image by digest: <registry>[:<port>]/<repository>@sha256:<64 hexadecimal " <>
-      "digits>, in lowercase ASCII."
+  @doc """
+  The sentence for a deployment to the environment named `environment` refused for `reason`: the
+  page's, and EHOS's API's for the same reason (`EhosWeb.DeploymentController`).
+  """
+  @spec refusal(term(), String.t() | nil) :: String.t()
+  def refusal(:invalid_image, _environment) do
+    "The image has no valid digest. Name the image by its digest. Format: " <>
+      "<registry>[:<port>]/<repository>@sha256:<64 hexadecimal digits>, in lowercase ASCII."
   end
 
-  defp forbidden(environment) do
-    "Deploying this application to #{environment} needs ehos.application.deploy for it there, " <>
-      "and ehos.application.register as well for a manifest that puts another authority in force."
+  def refusal(:forbidden, environment) do
+    "You cannot deploy this application to #{environment}. Ask a person who manages role " <>
+      "bindings for a role that grants ehos.application.deploy there. A manifest that changes " <>
+      "the roles in force also needs ehos.application.register."
   end
+
+  def refusal(:not_found, environment),
+    do: "#{environment} no longer exists. Choose another environment."
+
+  def refusal(reason, _environment),
+    do: "EHOS refused the deployment: #{Deployments.summary(reason)}."
 
   defp upload_error(:too_large),
     do: "The manifest is larger than #{div(Applications.max_manifest_bytes(), 1_048_576)} MiB"
 
-  defp upload_error(:not_accepted), do: "A manifest is a .json file"
+  defp upload_error(:not_accepted), do: "The manifest must be a .json file"
   defp upload_error(:too_many_files), do: "Upload one manifest at a time"
   # Such as a temporary file LiveView could not write.
-  defp upload_error(_other), do: "The file could not be uploaded"
+  defp upload_error(_other), do: "The upload of the file failed"
 
   # Each need as a row: a database with its binding (D-54), and each host outside the installation
   # the manifest names (D-135), bound to the application's own proxy in the environment.
@@ -730,14 +763,14 @@ defmodule EhosWeb.DeployLive do
   # authority digest does not show. A mail agreement bounds what is sent whatever is asked.
 
   defp mail_said(%{mail: nil, mail_in_force: in_force, environment: environment}) do
-    "This deployment asks to send no mail: the deployment in force in #{environment.name} asks " <>
-      "to #{Mail.asked(struct!(Mail, in_force))}, so the workload stops sending."
+    "This deployment asks to send no mail. The deployment in force in #{environment.name} " <>
+      "asks to #{Mail.asked(struct!(Mail, in_force))}. The workload stops sending mail through EHOS."
   end
 
   defp mail_said(%{mail: mail, mail_in_force: nil, environment: environment}) do
-    "This deployment asks to #{Mail.asked(struct!(Mail, mail))}. Someone who holds " <>
-      "ehos.mail.manage agrees in #{environment.name}, on the Installation page, and the workload " <>
-      "sends only as far as that agreement allows."
+    "This deployment asks to #{Mail.asked(struct!(Mail, mail))}. A person who manages mail " <>
+      "must agree in #{environment.name}, on the Installation page. Through EHOS, the workload " <>
+      "sends only what that mail agreement allows."
   end
 
   defp mail_said(%{mail: mail, mail_in_force: in_force, environment: environment}) do
@@ -755,8 +788,8 @@ defmodule EhosWeb.DeployLive do
         changes -> Enum.join(changes, "; ")
       end
 
-    "This deployment asks to #{Mail.asked(struct!(Mail, mail))}: #{said}. What is sent stays " <>
-      "within the mail agreement in #{environment.name}."
+    "This deployment asks to #{Mail.asked(struct!(Mail, mail))}: #{said}. The mail " <>
+      "agreement in #{environment.name} still limits what the workload sends."
   end
 
   defp level_change(:internal, :external),

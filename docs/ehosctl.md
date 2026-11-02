@@ -103,6 +103,7 @@ words, starting with "None:".
 | POST | /api/v1/role-bindings | `ehosctl role-bindings bind` |
 | DELETE | /api/v1/role-bindings/:id | `ehosctl role-bindings unbind` |
 | GET | /api/v1/role-bindings/principals | `ehosctl role-bindings bind`, to find whom a name means |
+| GET | /api/v1/role-bindings/roles | `ehosctl role-bindings roles` |
 | POST | /api/v1/mail | None: an application's workload calls it with its own credential, never a person or `ehosctl` ([mail-api.md](mail-api.md), D-140) |
 | POST | /api/v1/role-bindings/grants | None: an application's workload calls it with a person's credential it exchanged, never `ehosctl` ([grants-api.md](grants-api.md), D-112) |
 | DELETE | /api/v1/role-bindings/grants/:person/:role | None: as the grant ([grants-api.md](grants-api.md), D-112) |

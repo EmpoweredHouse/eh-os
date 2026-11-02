@@ -34,9 +34,9 @@ defmodule EhosWeb.EnvironmentsLive do
       <.header :if={not @creating?}>
         Environments
         <:subtitle>
-          Where applications run, each with its own data, credentials and policies: production
-          environments, and ephemeral ones, where a change is tried before it is promoted. Each is a
-          namespace the operator makes and keeps, ehos-env-&lt;name&gt;.
+          An environment is a place where applications run. Each environment has its own data,
+          credentials and policies. In an ephemeral environment, people try a change before it goes
+          to production.
           <.docs_link path="architecture/operation/environments.md">Environments</.docs_link>
           <.docs_link path="architecture/operation/ephemeral-environments.md">
             Ephemeral environments
@@ -57,7 +57,7 @@ defmodule EhosWeb.EnvironmentsLive do
       <.header :if={@creating?}>
         New environment
         <:subtitle>
-          The operator makes its namespace, ehos-env-&lt;name&gt;, once it is created.
+          Create a production environment, or an ephemeral environment for one application.
           <.link id="back-to-environments" patch={~p"/environments"} class="underline">
             Back to the environments
           </.link>
@@ -65,7 +65,8 @@ defmodule EhosWeb.EnvironmentsLive do
       </.header>
 
       <p :if={@unknown? and not @creating?} id="cluster-unknown" class="text-sm text-fg-tertiary">
-        The cluster could not be asked what the operator reported.
+        EHOS cannot read the state of the environments from the cluster now. EHOS tries again in
+        5 seconds.
       </p>
 
       <.table :if={not @creating?} id="environments" rows={@streams.environments}>
@@ -88,7 +89,11 @@ defmodule EhosWeb.EnvironmentsLive do
         <:col :let={{id, row}} label="State">
           <.status_badge id={"#{id}-state"} state={row.state} />
         </:col>
-        <:empty><span id="no-environments">There are no environments yet.</span></:empty>
+        <:empty>
+          <span id="no-environments">
+            No environments. An environment shows here when a person or a pipeline creates it.
+          </span>
+        </:empty>
       </.table>
 
       <section :if={@creating?} class="space-y-3">
@@ -96,9 +101,13 @@ defmodule EhosWeb.EnvironmentsLive do
           <.input
             field={@form[:name]}
             type="text"
-            label={"Name, at most #{Environment.max_name_length()} characters"}
+            label="Name"
             autocomplete="off"
           />
+          <p id="environment-name-help" class="-mt-1 mb-3 text-[13px] text-fg-tertiary">
+            The operator makes a namespace for the environment in the cluster: ehos-env-&lt;name&gt;.
+            Format: at most {Environment.max_name_length()} characters.
+          </p>
           <.input field={@form[:type]} type="select" label="Type" options={@types} />
           <%= if @type == :ephemeral do %>
             <.input
@@ -106,7 +115,7 @@ defmodule EhosWeb.EnvironmentsLive do
               id="environment-application"
               type="select"
               value={@chosen["application"]}
-              label="The application it is for"
+              label="Application"
               options={Enum.map(@ephemeral_applications, &{&1.name, &1.name})}
             />
             <.input
@@ -114,9 +123,9 @@ defmodule EhosWeb.EnvironmentsLive do
               id="environment-template"
               type="select"
               value={@chosen["template"]}
-              label="Made from the template"
+              label="Environment template"
               options={Enum.map(@templates, &{&1.name, &1.name})}
-              prompt={if(@templates == [], do: "There are no templates yet")}
+              prompt={if(@templates == [], do: "No environment templates yet")}
             />
             <.input
               name="environment[hours]"
@@ -125,8 +134,12 @@ defmodule EhosWeb.EnvironmentsLive do
               min="1"
               max={@settings.max_hours}
               value={@chosen["hours"] || @settings.default_hours}
-              label={"It expires after this many hours, at most #{@settings.max_hours}"}
+              label="Hours until it expires"
             />
+            <p id="environment-hours-help" class="-mt-1 mb-3 text-[13px] text-fg-tertiary">
+              EHOS removes the environment when it expires.
+              Format: whole hours, from 1 to {@settings.max_hours}.
+            </p>
           <% end %>
           <.input
             :if={@manage_resources? and @type == :production}
@@ -134,12 +147,20 @@ defmodule EhosWeb.EnvironmentsLive do
             id="environment-resource"
             type="select"
             value={@resource}
-            label={"Default resource for a database, among those serving #{EhosWeb.ResourcesLive.serves(@serves)}"}
+            label="Default resource"
             options={Enum.map(@bindable, &{&1.name, &1.id})}
-            prompt="None yet"
+            prompt="None"
           />
+          <p
+            :if={@manage_resources? and @type == :production}
+            id="environment-resource-help"
+            class="-mt-1 mb-3 text-[13px] text-fg-tertiary"
+          >
+            An application that needs a database gets a schema on this resource. The list shows
+            only resources that serve {EhosWeb.ResourcesLive.serves(@serves)}.
+          </p>
           <.button variant="primary" id="create-environment" phx-disable-with="Creating...">
-            Create
+            Create environment
           </.button>
         </.form>
       </section>
@@ -362,7 +383,8 @@ defmodule EhosWeb.EnvironmentsLive do
   defp chosen(_params), do: ""
 
   defp created(socket, environment, id) do
-    made = "Created #{environment.name}. The operator is making its namespace."
+    made =
+      "You created the environment #{environment.name}. The operator now makes its namespace."
 
     # An ephemeral environment's defaults came from its template (D-98).
     case environment.type == :production && Resources.get_resource(id) do
@@ -375,7 +397,7 @@ defmodule EhosWeb.EnvironmentsLive do
             made <> " Its default resource is #{resource.name}."
 
           {:error, reason} ->
-            made <> " Its default resource was not bound: " <> ResourcesLive.refusal(reason)
+            made <> " EHOS did not set its default resource. " <> ResourcesLive.refusal(reason)
         end
     end
   end
@@ -398,32 +420,36 @@ defmodule EhosWeb.EnvironmentsLive do
   @spec refusal(atom() | {:schema_too_long, [String.t()]}) :: String.t()
   def refusal(:forbidden),
     do:
-      "That needs ehos.environment.manage for a production environment, " <>
-        "ehos.environment.remove_production to remove one, or ehos.application.deploy on the " <>
-        "application an ephemeral environment belongs to."
+      "You cannot make this change to the environment. A production environment needs " <>
+        "ehos.environment.manage on the whole platform, and " <>
+        "ehos.environment.remove_production there to remove it. An ephemeral environment " <>
+        "needs ehos.application.deploy on its application, or ehos.environment.manage on the " <>
+        "whole platform if it belongs to no application. Ask a person who manages role " <>
+        "bindings for a role that grants the capability that you need."
 
   def refusal(:application_required),
-    do: "An ephemeral environment belongs to an application: name the application it is for."
+    do: "An ephemeral environment belongs to one application. Name the application."
 
-  def refusal(:no_application), do: "There is no application of that name."
+  def refusal(:no_application), do: "No application has that name."
 
   def refusal(:no_template),
     do:
-      "There is no template of that name, or the installation has no default template. " <>
-        "Templates are kept on the Templates page."
+      "No environment template has that name, or the installation has no default " <>
+        "environment template. Add one on the Environment templates page."
 
   def refusal(:name_not_its_own),
     do:
-      "A pipeline names the environments it makes after its application: " <>
-        "<application>-<anything>, such as ledger-pr-12; a pull request's run names only its own, " <>
+      "A pipeline can create only environments named <application>-<anything>, such as " <>
+        "ledger-pr-12. The pipeline run of a pull request can create only " <>
         "<application>-pr-<number>."
 
   def refusal(:not_ephemeral),
-    do: "Only an ephemeral environment expires and is extended."
+    do: "Only an ephemeral environment expires. You cannot extend this environment."
 
   def refusal(:ephemeral),
     do:
-      "An ephemeral environment's quota and limits are its template's, set on the Templates page."
+      "An ephemeral environment gets its quota and limits from its environment template. " <>
+        "Change them on the Environment templates page."
 
   def refusal(:expiry_too_long),
     do:
@@ -432,47 +458,50 @@ defmodule EhosWeb.EnvironmentsLive do
 
   def refusal(:invalid_expiry),
     do:
-      "How long it lives is a whole number: hours from 1 in the console, or seconds from 60 " <>
-        "as expires_in."
+      "The expiry is not a whole number in range. In the console, give hours from 1. " <>
+        "In the API, give expires_in in seconds from 60."
 
   def refusal(:too_many_for_application),
     do:
-      "This application has as many ephemeral environments as the installation allows " <>
-        "(#{Ephemeral.settings().per_application}). Remove one first."
+      "This application has the maximum number of ephemeral environments: " <>
+        "#{Ephemeral.settings().per_application}. Remove one, then try again."
 
   def refusal(:too_many_ephemeral),
     do:
-      "The installation has as many ephemeral environments as it allows " <>
-        "(#{Ephemeral.settings().per_installation}). Remove one first."
+      "The installation has the maximum number of ephemeral environments: " <>
+        "#{Ephemeral.settings().per_installation}. Remove one, then try again."
 
   def refusal(:template_above_ceiling),
     do:
-      "The template's quota or limits are more than the installation now allows. " <>
-        "Change the template first."
+      "The quota or limits of the environment template are more than the installation now " <>
+        "allows. Change the environment template first."
 
   def refusal(:confirmation_required), do: "Type the environment's name to remove it."
 
   def refusal(:being_removed),
-    do: "An environment of that name is still being removed from the cluster. Try again shortly."
+    do: "The cluster still removes an environment of that name. Try again later."
 
   def refusal(:in_use),
     do:
-      "Something still names this environment. Remove its deployments, role bindings, versions, " <>
-        "resource bindings and secrets first."
+      "Other records still use this environment. Remove its deployments, role bindings, " <>
+        "versions, resource bindings and secrets first."
 
   def refusal(:not_found), do: "That environment no longer exists."
 
   def refusal(:cluster_refused),
-    do: "The cluster refused the change or could not be reached, so nothing was changed."
+    do:
+      "EHOS changed nothing. The cluster refused the change, or EHOS could not reach it. " <>
+        "Try again later."
 
   def refusal({:schema_too_long, schemas}),
     do:
-      "An application with a database has a name too long for an environment of that name" <>
+      "That name makes the database schema of an application too long" <>
         if(schemas == [],
           do: "",
           else:
             ": #{Resources.listed(schemas)} would be longer than " <>
               "#{Resources.max_schema_length()} characters"
         ) <>
-        ". Name it with at most #{Resources.longest_environment_name()} characters."
+        ". Give the environment a name of at most " <>
+        "#{Resources.longest_environment_name()} characters."
 end

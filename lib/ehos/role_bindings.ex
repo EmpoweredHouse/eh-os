@@ -57,7 +57,9 @@ defmodule Ehos.RoleBindings do
   @typedoc """
   A binding as the console lists it: `gone?` when the version in force no longer has its role, and
   `beyond_owner?` when it is an agent's and grants something its owner does not hold there, which
-  the agent then does not hold either (D-47). `granted_by` labels who made it, nil when the release
+  the agent then does not hold either (D-47). `included_by` is another binding of the same
+  principal, among those listed, whose platform role includes this one where it holds, so this one
+  adds nothing (`included_by/3`). `granted_by` labels who made it, nil when the release
   command did; `grant` is set for one a person made through their application (D-112): the role of
   theirs whose rule named it, and the application.
   """
@@ -67,6 +69,7 @@ defmodule Ehos.RoleBindings do
           kind: :person | :agent | :workload | :deployment_identity,
           gone?: boolean(),
           beyond_owner?: boolean(),
+          included_by: RoleBinding.t() | nil,
           granted_by: String.t() | nil,
           grant: %{rule: String.t(), through: String.t()} | nil
         }
@@ -740,6 +743,30 @@ defmodule Ehos.RoleBindings do
     end
   end
 
+  @doc """
+  The binding among `held`, as `{scope, role}` for one principal, whose platform role already
+  grants all that `role` grants at `place`: a role that includes `role` (`Ehos.Authority.included_roles/1`),
+  held at `place` or at a scope that contains it, or `role` itself held at a scope that contains
+  `place`. A binding of `role` at `place` then adds nothing.
+  The nearest place wins, then the first role by name; nil when none, as for every role of an
+  application.
+  """
+  @spec included_by(Enumerable.t({Authority.scope(), String.t()}), Authority.scope(), String.t()) ::
+          {Authority.scope(), String.t()} | nil
+  def included_by(held, place, role) do
+    held
+    |> Enum.filter(fn {outer, other} ->
+      {outer, other} != {place, role} and
+        (other == role or role in Authority.included_roles(other)) and
+        Authority.contains?(outer, place)
+    end)
+    |> Enum.min_by(fn {outer, other} -> {-depth(outer), other} end, fn -> nil end)
+  end
+
+  defp depth(:platform), do: 0
+  defp depth({:application, _application_id}), do: 1
+  defp depth({:application, _application_id, _environment_id}), do: 2
+
   # The bindings inside every scope where the caller manages bindings, as a condition on them; nil
   # where they manage none. The listings of bindings and of roles held share it.
   defp managed_within(scope) do
@@ -799,6 +826,7 @@ defmodule Ehos.RoleBindings do
       |> Map.new()
 
     held = owners_roles(bindings, owners)
+    including = including(bindings)
 
     for binding <- bindings do
       %{kind: kind, label: label} = Map.fetch!(labels, binding.principal_id)
@@ -809,10 +837,26 @@ defmodule Ehos.RoleBindings do
         kind: kind,
         gone?: gone?(binding, in_force),
         beyond_owner?: beyond_owner?(binding, owners[binding.principal_id], in_force, held),
+        included_by: Map.get(including, binding.id),
         granted_by: get_in(labels, [binding.granted_by_id, :label]),
         grant: grant(binding)
       }
     end
+  end
+
+  # For each binding that adds nothing, the binding of the same principal that includes it.
+  defp including(bindings) do
+    bindings
+    |> Enum.group_by(& &1.principal_id)
+    |> Enum.flat_map(fn {_principal_id, theirs} ->
+      by_place = Map.new(theirs, &{{scope_of(&1), &1.role}, &1})
+      held = Map.keys(by_place)
+
+      for binding <- theirs,
+          found = included_by(held, scope_of(binding), binding.role),
+          do: {binding.id, Map.fetch!(by_place, found)}
+    end)
+    |> Map.new()
   end
 
   # D-112: the workload is the binding's own application's, so it is named by that application.

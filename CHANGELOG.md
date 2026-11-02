@@ -9,11 +9,39 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Added
+
+- `GET /api/v1/role-bindings/roles` lists the platform roles as the Role bindings page describes
+  them: what each role is for, the roles that it includes, where it can be bound, and the
+  capabilities that it grants. Each person and agent with a credential can read it.
+- Each role binding that `GET /api/v1/role-bindings` lists has `included_by`: the other role
+  binding of the same principal that makes it add nothing, or null.
+
+### Changed
+
+- The API refuses a deployment, a secret, a reading of logs, a GitHub account, a landscape and a
+  listing of role bindings with new sentences, in the words of the console page that does the
+  same. A sentence of the API also names what a terminal cannot see on the page, such as the
+  capability to ask for, and does not tell you to reload a page. The refusal codes stay the same.
+
+- The console's Bindings page is now Role bindings. It describes each platform role in one or two
+  sentences, and says which other roles each role includes. If a person holds a role that
+  includes another, the form and the person's page mark the other role as one that adds nothing.
+- Every page of the console says what it shows, what an action does and what to do after a
+  refusal in short sentences, with the words of the glossary: buttons name their action, a
+  confirmation says whether the action can be undone, and an empty list says how something gets
+  into it. The navigation names Environment templates and Audit record, the account pages say
+  Sign in and Sign out, and some refusals that the API returns too are worded anew.
+- A refused review of a version (`GET …/versions/:digest/review`, `ehosctl apps review`) says
+  in new words what is needed. The record of a review refused in another application's ephemeral
+  environment keeps the application, digest and environment given
+  ([#1139](https://github.com/EmpoweredHouse/eh-os/issues/1139)).
+
 ### Removed
 
 - **Breaking:** `POST /api/v1/applications/:name/versions/:digest/activate` is gone. In 0.24.0 it
-  answered every call `410 deployment_required`; now it is no route, and answers 404. A
-  deployment puts a version in force, and in production a promotion's
+  answered every call `410 deployment_required`; now the route does not exist, and a call gets
+  404. A deployment puts a version in force. In production, ask for a promotion of a candidate
   ([D-154](docs/adr/0154-the-authority-in-force-in-an-environment-changes-only-with-a-deployment-and-nobody-puts-a-registered-version-in-force-by-hand.md),
   [#1142](https://github.com/EmpoweredHouse/eh-os/issues/1142)).
 

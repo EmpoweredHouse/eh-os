@@ -173,7 +173,7 @@ defmodule Ehos.ApplicationsTest do
     end
   end
 
-  describe "review/4 and overview/2" do
+  describe "review_named/4 and overview/2" do
     test "compare against what is in force now, and name nothing that does not exist", %{
       scope: scope
     } do
@@ -182,19 +182,22 @@ defmodule Ehos.ApplicationsTest do
       environment = environment_fixture()
 
       assert {:ok, %{in_force: nil, diff: %{roles_added: ["office.accountant"]}}} =
-               Applications.review(scope, application, version.id, environment.id)
+               Applications.review_named(scope, "office", version.digest, environment.name)
 
       {:ok, _} = put_in_force(scope, version, environment)
 
       assert {:ok, %{in_force: %{id: in_force_id}, diff: %{roles_added: []}}} =
-               Applications.review(scope, application, version.id, environment.id)
+               Applications.review_named(scope, "office", version.digest, environment.name)
 
       assert in_force_id == version.id
 
-      assert {:error, :not_found} =
-               Applications.review(scope, application, Ecto.UUID.generate(), environment.id)
+      unknown = "sha256:" <> String.duplicate("0", 64)
 
-      assert {:error, :not_found} = Applications.review(scope, application, version.id, "staging")
+      assert {:error, :not_found} =
+               Applications.review_named(scope, "office", unknown, environment.name)
+
+      assert {:error, :not_found} =
+               Applications.review_named(scope, "office", version.digest, "nowhere")
 
       assert {:ok,
               %{
@@ -215,18 +218,23 @@ defmodule Ehos.ApplicationsTest do
       assert {:error, :forbidden} = Applications.overview(stranger, application)
 
       assert {:error, :forbidden} =
-               Applications.review(stranger, application, version.id, environment_fixture().id)
+               Applications.review_named(
+                 stranger,
+                 "office",
+                 version.digest,
+                 environment_fixture().name
+               )
     end
   end
 
-  # Authorized before the ids are looked up, as a binding is: someone not allowed there is refused,
-  # and recorded, whether or not an id names anything, so the answer does not say which do.
-  describe "review/4 for an administrator bound in one environment" do
+  # Authorized before the version is looked up: someone not allowed there is refused, and
+  # recorded with what they gave, whether or not a name names anything, so the answer does not say
+  # which do.
+  describe "review_named/4 for an administrator bound in one environment" do
     @describetag evidence: "FM-21"
 
-    test "records each refusal, with what was given, whatever the ids name", %{scope: scope} do
+    test "records each refusal, with what was given, whatever the names name", %{scope: scope} do
       version = submit_manifest!(scope.person)
-      application = Applications.get_application_by_name("office")
       staging = environment_fixture()
       production = environment_fixture(%{type: "production"})
       staging_admin = person_fixture()
@@ -238,47 +246,46 @@ defmodule Ehos.ApplicationsTest do
       )
 
       staging_scope = Scope.for_person(staging_admin)
-      unknown = Ecto.UUID.generate()
+      unknown = "sha256:" <> String.duplicate("0", 64)
 
       attempts = [
-        {unknown, production.id},
-        {version.id, unknown},
-        {version.id, "staging"},
-        # A production id in capitals is the same id, and recorded as it.
-        {version.id, String.upcase(production.id)},
-        # Twice, as the console sent an event with no ids, or with a payload that is not a map.
-        {nil, nil},
-        {nil, nil}
+        {unknown, production.name},
+        {version.digest, production.name},
+        # No environment has that name: refused for the whole application, as staging_admin
+        # holds nothing there.
+        {version.digest, "nowhere"},
+        # Not a digest: kept as given, cut.
+        {"sha256:abc", production.name}
       ]
 
-      for {version_id, environment_id} <- attempts do
+      for {digest, environment} <- attempts do
         assert {:error, :forbidden} =
-                 Applications.review(staging_scope, application, version_id, environment_id)
+                 Applications.review_named(staging_scope, "office", digest, environment)
       end
 
       assert {:ok, _review} =
-               Applications.review(staging_scope, application, version.id, staging.id)
+               Applications.review_named(staging_scope, "office", version.digest, staging.name)
 
       rows = Repo.all(from e in Event, where: e.action == "manifest.review")
-      assert length(rows) == 6
+      assert length(rows) == 4
 
       for row <- rows do
-        assert {row.outcome, row.reason, row.capability, row.actor_id} ==
-                 {:refused, "forbidden", "ehos.application.register", staging_admin.id}
+        assert {row.outcome, row.reason, row.capability, row.actor_id, row.application_id} ==
+                 {:refused, "forbidden", "ehos.application.register", staging_admin.id,
+                  version.application_id}
       end
+
+      given = &%{"application" => "office", "digest" => &1, "environment" => &2}
 
       assert MapSet.new(rows, &{&1.environment_id, &1.details}) ==
                MapSet.new([
-                 {production.id, %{"digest" => nil}},
-                 {nil, %{"digest" => version.digest, "attempted" => attempted(unknown)}},
-                 {nil, %{"digest" => version.digest, "attempted" => attempted("staging")}},
-                 {production.id, %{"digest" => version.digest}},
-                 {nil, %{"digest" => nil}}
+                 {production.id, given.(unknown, production.name)},
+                 {production.id, given.(version.digest, production.name)},
+                 {nil, given.(version.digest, "nowhere")},
+                 {production.id, given.("sha256:abc", production.name)}
                ])
     end
   end
-
-  defp attempted(environment_id), do: %{"environment_id" => inspect(environment_id)}
 
   describe "get_version/2" do
     test "finds a version of the application only", %{scope: scope} do
