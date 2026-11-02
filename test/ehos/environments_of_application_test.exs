@@ -109,11 +109,18 @@ defmodule Ehos.EnvironmentsOfApplicationTest do
     assert {:error, :not_its_environment} =
              Applications.review_named(c.scope, "ledger7", c.ledger_version.digest, c.own.name)
 
-    assert [%{reason: "not_its_environment"} | _] =
+    # Recorded with what was given, as every refused review is.
+    assert [%{reason: "not_its_environment", details: details}] =
              Repo.all(
                from e in Ehos.Audit.Event,
                  where: e.action == "manifest.review" and e.outcome == :refused
              )
+
+    assert details == %{
+             "application" => "ledger7",
+             "digest" => c.ledger_version.digest,
+             "environment" => c.own.name
+           }
 
     assert {:ok, _preview} =
              Applications.review_named(c.scope, "ledger7", c.ledger_version.digest, c.theirs.name)

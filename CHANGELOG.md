@@ -9,6 +9,14 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Changed
+
+- A refused review of a version (`GET …/versions/:digest/review`, `ehosctl apps review`) says
+  "Reviewing a version of an application needs ehos.application.register for it.", and for
+  another application's ephemeral environment, "Name one of this application's environments."
+  Its record of that refusal keeps the application, digest and environment given, as every other
+  refusal of a review does ([#1139](https://github.com/EmpoweredHouse/eh-os/issues/1139)).
+
 ## [0.24.0] - 2026-11-01
 
 ### Added

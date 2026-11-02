@@ -7,7 +7,7 @@ defmodule Ehos.Applications do
   for an application that does not exist yet, which the first submission creates, and for the
   application for a later one. Only a deployment puts a version in force in an environment, in
   production a promotion's (D-52, D-105, D-154); nobody puts one in force by hand. A version can be
-  compared with the one in force (`review/4`), which changes nothing.
+  compared with the one in force (`review_named/4`), which changes nothing.
   """
 
   import Ecto.Query, warn: false
@@ -690,9 +690,9 @@ defmodule Ehos.Applications do
 
   def within_application?(_scope, _application_id), do: false
 
-  # D-98, #647: another application's ephemeral environment is refused, and recorded: only its own
-  # application is put in force there.
-  defp its_own_for_review(scope, application, version, environment) do
+  # D-98, #647: another application's ephemeral environment is refused, and recorded with what was
+  # given: only its own application's versions are reviewed there.
+  defp its_own_for_review(scope, application, environment, given) do
     if Ehos.Environments.of_application?(environment, application.id) do
       :ok
     else
@@ -700,7 +700,7 @@ defmodule Ehos.Applications do
         Audit.refused(scope, "manifest.review", :not_its_environment,
           capability: @register,
           scope: {:application, application.id, environment.id},
-          details: %{"digest" => version.digest}
+          details: cut(given)
         )
 
       {:error, :not_its_environment}
@@ -798,9 +798,9 @@ defmodule Ehos.Applications do
     with {:ok, application} <- named_for(scope, name, given),
          environment = Ehos.Environments.get_environment_by_name(environment_name),
          :ok <- may_review(scope, application, environment, given),
-         {:ok, version} <- found(get_version_by_digest(application, digest)),
          {:ok, environment} <- found(environment),
-         :ok <- its_own_for_review(scope, application, version, environment) do
+         {:ok, version} <- found(get_version_by_digest(application, digest)),
+         :ok <- its_own_for_review(scope, application, environment, given) do
       {:ok, preview(application, version, environment)}
     end
   end
