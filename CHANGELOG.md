@@ -19,6 +19,10 @@ GitHub (`docs/releases.md`).
   confirmation says whether the action can be undone, and an empty list says how something gets
   into it. The navigation names Environment templates and Audit record, the account pages say
   Sign in and Sign out, and some refusals that the API returns too are worded anew.
+- A refused review of a version (`GET …/versions/:digest/review`, `ehosctl apps review`) says
+  in new words what is needed. The record of a review refused in another application's ephemeral
+  environment keeps the application, digest and environment given
+  ([#1139](https://github.com/EmpoweredHouse/eh-os/issues/1139)).
 
 ## [0.24.0] - 2026-11-01
 
