@@ -176,19 +176,24 @@ defmodule EhosWeb.LogsPage do
 
   @doc """
   What a refused reading, or a refused follow, says in the page's words; EHOS's API says the same
-  (`EhosWeb.LogController`).
+  (`EhosWeb.LogController`), but names for a terminal the capability and the place that the page
+  shows around it: `{:forbidden, capability, place}`.
   """
-  @spec refusal(Telemetry.refusal() | :too_many_tails | {:forbidden, Authority.capability()}) ::
+  @spec refusal(
+          Telemetry.refusal()
+          | :too_many_tails
+          | {:forbidden, Authority.capability(), String.t()}
+        ) ::
           String.t()
   def refusal(:forbidden),
     do:
       "You cannot read these logs. " <>
         "Ask a person who manages role bindings for a role that lets you read them."
 
-  def refusal({:forbidden, capability}),
+  def refusal({:forbidden, capability, place}),
     do:
-      "You cannot read these logs. " <>
-        "Ask a person who manages role bindings for a role that grants #{capability} there."
+      "You cannot read these logs. Ask a person who manages role bindings for a role that " <>
+        "grants #{capability} #{place}."
 
   def refusal(:not_found),
     do: "EHOS has no application or environment with this name. Choose another environment."
@@ -288,7 +293,7 @@ defmodule EhosWeb.LogsPage do
     "#{Calendar.strftime(at, "%Y-%m-%d %H:%M")} · #{short}"
   end
 
-  # As String.capitalize/1, without lowering the rest: "deployment names ehos's" keeps its names.
+  # As String.capitalize/1, without lowering the rest: "… not EHOS's" keeps its names.
   defp first_up(<<first::utf8, rest::binary>>), do: String.upcase(<<first::utf8>>) <> rest
   defp first_up(""), do: ""
 end

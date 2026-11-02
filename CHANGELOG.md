@@ -20,8 +20,9 @@ GitHub (`docs/releases.md`).
 ### Changed
 
 - The API refuses a deployment, a secret, a reading of logs, a GitHub account, a landscape and a
-  listing of role bindings with new sentences. Where the console page refuses the same thing,
-  the API says the sentence of that page. The refusal codes stay the same.
+  listing of role bindings with new sentences, in the words of the console page that does the
+  same. A sentence of the API also names what a terminal cannot see on the page, such as the
+  capability to ask for, and does not tell you to reload a page. The refusal codes stay the same.
 
 - The console's Bindings page is now Role bindings. It describes each platform role in one or two
   sentences, and says which other roles each role includes. If a person holds a role that

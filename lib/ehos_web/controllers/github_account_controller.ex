@@ -119,8 +119,9 @@ defmodule EhosWeb.GitHubAccountController do
         conn,
         :forbidden,
         :forbidden,
-        "You cannot confirm or remove this GitHub account. Ask a person who manages role " <>
-          "bindings for a role that grants ehos.people.manage."
+        "You cannot confirm or remove this GitHub account. A person can remove their own " <>
+          "account. For any other, ask a person who manages role bindings for a role that " <>
+          "grants ehos.people.manage."
       )
 
   defp refused(conn, :not_found),

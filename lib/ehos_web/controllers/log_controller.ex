@@ -197,7 +197,7 @@ defmodule EhosWeb.LogController do
         conn,
         :forbidden,
         :forbidden,
-        LogsPage.refusal({:forbidden, Telemetry.capability(target(about))})
+        LogsPage.refusal({:forbidden, Telemetry.capability(target(about)), place(about)})
       )
 
   defp answer({:error, :not_found}, conn, _params, _about),
@@ -222,6 +222,11 @@ defmodule EhosWeb.LogController do
   # Only whether the reading is an application's or EHOS's own, for the capability it needs.
   defp target(%{environment: _environment}), do: {:application, nil, nil}
   defp target(_platform), do: :platform
+
+  defp place(%{environment: environment} = about),
+    do: "in environment #{environment} of application #{about.application}"
+
+  defp place(_platform), do: "at the whole platform"
 
   # A line as the store keeps it: its time, its message, and the attributes the collector set.
   defp line(fields) do

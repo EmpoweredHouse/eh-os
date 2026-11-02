@@ -39,9 +39,9 @@ defmodule EhosWeb.SecretController do
           conn,
           :forbidden,
           :forbidden,
-          "You cannot see the secrets of #{application} in #{place(params)}. Ask a person who " <>
-            "manages role bindings for a role that grants ehos.secret.manage or " <>
-            "ehos.application.deploy there."
+          "You cannot see the secrets of #{application} #{seen(params, application)}. Ask a " <>
+            "person who manages role bindings for a role that grants ehos.secret.manage or " <>
+            "ehos.application.deploy #{held(params, application)}."
         )
 
       {:error, :not_found} ->
@@ -149,6 +149,13 @@ defmodule EhosWeb.SecretController do
 
   defp said(reason, params),
     do: ApplicationLive.secret_refusal(reason, params["secret"], params["name"], where(params))
+
+  # A template's secrets are the application's, so its capability is held on the application.
+  defp seen(%{"environment" => environment}, _application), do: "in environment #{environment}"
+  defp seen(%{"template" => _template}, _application), do: "for ephemeral environments"
+
+  defp held(%{"environment" => _environment}, _application), do: "there"
+  defp held(%{"template" => _template}, application), do: "on #{application}"
 
   defp place(%{"environment" => environment}), do: "environment #{environment}"
   defp place(%{"template" => template}), do: "environment template #{template}"

@@ -144,6 +144,18 @@ defmodule EhosWeb.SecretControllerTest do
                "#{c.production.name}. Ask a person who manages role bindings for a role that " <>
                "grants ehos.secret.manage or ehos.application.deploy there."
 
+    # A template's secrets are the application's: its capability is held on the application.
+    assert %{"message" => template} =
+             conn
+             |> as(stranger)
+             |> get("/api/v1/applications/#{c.application.name}/templates/sandbox/secrets")
+             |> json_response(403)
+
+    assert template ==
+             "You cannot see the secrets of #{c.application.name} for ephemeral environments. " <>
+               "Ask a person who manages role bindings for a role that grants " <>
+               "ehos.secret.manage or ehos.application.deploy on #{c.application.name}."
+
     # Setting one says the application page's sentence.
     assert %{"message" => set} =
              conn
