@@ -10,6 +10,8 @@ defmodule EhosWeb.VersionControllerTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Audit.Event
+  alias Ehos.Environments.Environment
+  alias Ehos.Environments.Templates
   alias Ehos.Repo
 
   @moduletag evidence: "D-32"
@@ -233,11 +235,11 @@ defmodule EhosWeb.VersionControllerTest do
       theirs = environment_fixture()
 
       {:ok, template} =
-        Ehos.Environments.Templates.create(Scope.for_person(c.administrator), %{
+        Templates.create(Scope.for_person(c.administrator), %{
           "name" => "sandbox-#{System.unique_integer([:positive])}"
         })
 
-      Repo.update_all(from(e in Ehos.Environments.Environment, where: e.id == ^theirs.id),
+      Repo.update_all(from(e in Environment, where: e.id == ^theirs.id),
         set: [
           application_id: other.application_id,
           expires_at: DateTime.add(DateTime.utc_now(:second), 3600),
