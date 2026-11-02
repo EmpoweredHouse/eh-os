@@ -75,6 +75,7 @@ defmodule EhosWeb.PersonLive.WithoutMailTest do
   test "a refused link points to an administrator", %{conn: conn} do
     {:ok, lv, _html} = live(conn, ~p"/people/log-in?link=refused")
 
-    assert lv |> element("#link-refused") |> render() =~ "Ask an administrator for a new one."
+    assert lv |> element("#link-refused") |> render() =~
+             "Ask the installation administrator for a new one."
   end
 end

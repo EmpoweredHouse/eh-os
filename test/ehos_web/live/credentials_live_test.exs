@@ -71,7 +71,7 @@ defmodule EhosWeb.CredentialsLiveTest do
     view |> form("#credential-form", credential: %{audience: "ehos"}) |> render_submit()
 
     assert has_element?(view, "#issued-audience", "ehos")
-    assert has_element?(view, "#issued-credential-explained", "not shown again")
+    assert has_element?(view, "#issued-credential-explained", "does not show it again")
     refute has_element?(view, "#issued-capabilities")
     assert {:ok, _claims} = Credentials.verify(token(view), "ehos")
   end
@@ -116,7 +116,7 @@ defmodule EhosWeb.CredentialsLiveTest do
 
     render_submit(view, "issue", %{"credential" => %{"audience" => "#{c.app}:#{c.staging.id}"}})
 
-    assert has_element?(view, "#flash-error", "No role bound to you there grants a capability")
+    assert has_element?(view, "#flash-error", "No role that you hold there grants a capability")
     refute has_element?(view, "#issued-credential")
 
     assert %Event{outcome: :refused, reason: "no_capability", actor_id: actor} =

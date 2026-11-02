@@ -1,7 +1,7 @@
 # The role bindings API
 
 A person or an agent holds what a role grants where the role is bound to them
-([D-31](adr/0031-roles-and-the-union-credential.md)). These calls do what the console's Bindings
+([D-31](adr/0031-roles-and-the-union-credential.md)). These calls do what the console's Role bindings
 page does, through the same functions, with the same checks and the same audit record.
 `ehosctl role-bindings` is built on them. Set by Stage 7's step 9
 ([#340](https://github.com/EmpoweredHouse/eh-os/issues/340)).

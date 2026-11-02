@@ -265,7 +265,7 @@ defmodule EhosWeb.BuildVersionsLiveTest do
     {:ok, view, _html} =
       c.owner |> as() |> live(~p"/applications/ledger/promotions/#{requested(c, same).id}")
 
-    assert has_element?(view, "#review-changes-none", "runs the commit production runs")
+    assert has_element?(view, "#review-changes-none", "runs the same commit as production")
     refute has_element?(view, "#review-changes")
   end
 

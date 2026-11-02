@@ -105,7 +105,7 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     assert has_element?(view, failed, "a new image")
     refute has_element?(view, "#deployment-#{last.id}-next")
     refute has_element?(view, "#in-force-promotion")
-    assert has_element?(view, "#before-explained", "which deployment came next")
+    assert has_element?(view, "#before-explained", "Each row names the next deployment")
   end
 
   # D-105: production's tab offers a promotion, never a deployment.
@@ -120,7 +120,13 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
 
     # #758: one way there, said where what runs is shown; the application's link is above the tabs.
     refute has_element?(view, "#promote")
-    assert has_element?(view, "#in-force-explained", "A new image reaches it only by promotion")
+
+    assert has_element?(
+             view,
+             "#in-force-explained",
+             "In production, only a promotion deploys a new image"
+           )
+
     assert has_element?(view, "#in-force-explained", "puts the roles of the candidate in force")
     refute has_element?(view, "#production-promotions")
     assert has_element?(view, "#application-links #application-promotions")
@@ -155,7 +161,7 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
 
     assert has_element?(view, "#no-deployment")
     # #760: what the section shows is said with nothing in force too.
-    assert has_element?(view, "#in-force-explained", "what runs there")
+    assert has_element?(view, "#in-force-explained", "The deployment in force runs there")
 
     assert has_element?(
              view,
@@ -203,7 +209,7 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     assert {:error, {:live_redirect, %{to: "/applications/ledger", flash: flash}}} =
              live(operator(c.conn), ~p"/applications/ledger?environment=elsewhere")
 
-    assert flash["error"] =~ "may not see ledger in elsewhere"
+    assert flash["error"] =~ "cannot see ledger in elsewhere"
   end
 
   test "is refused to someone who holds neither capability for it, and recorded", c do

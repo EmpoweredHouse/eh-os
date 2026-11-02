@@ -20,12 +20,12 @@ defmodule EhosWeb.ResourcesLive do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <.header :if={@classifying}>
-        Set <span class="font-mono">{@classifying.name}</span>'s class
+        Set the class of <span class="font-mono">{@classifying.name}</span>
         <:subtitle>
-          Whether it serves production environments or non-production ones. It is set once and
-          never changes (D-57).
+          The class says if the resource serves production environments or non-production
+          environments. You cannot change the class after you set it.
           <.link id="back-to-resources" patch={~p"/resources"} class="underline">
-            Back to the resources
+            Back to resources
           </.link>
         </:subtitle>
       </.header>
@@ -41,7 +41,7 @@ defmodule EhosWeb.ResourcesLive do
           name="resource[serves]"
           id="classify-serves"
           type="select"
-          label="It serves"
+          label="Class"
           value="non_production"
           options={[
             {"Non-production environments", "non_production"},
@@ -52,20 +52,19 @@ defmodule EhosWeb.ResourcesLive do
           variant="primary"
           id="classify-button"
           phx-disable-with="Setting..."
-          data-confirm="A resource's class is set once and never changes. Set it?"
+          data-confirm={"Set the class of #{@classifying.name}? You cannot change the class later."}
         >
-          Set
+          Set class
         </.button>
       </.form>
 
       <.header :if={is_nil(@classifying)}>
         Resources
         <:subtitle>
-          What satisfies an application's needs: the PostgreSQL instances the chart installs and
-          EHOS registers, on which an application that asks for a database gets a schema of its own
-          in each environment.
-          A resource serves production environments or non-production ones, never both, so a
-          candidate never reaches production's data.
+          A resource is a PostgreSQL instance that the chart installs and EHOS registers. An
+          application that needs a database gets a schema of its own on a resource in each
+          environment. A resource serves production environments or non-production environments,
+          not both. Thus a candidate cannot reach the data of production.
           <.docs_link path="architecture/operation/resources-and-schemas.md">
             Resources and schemas
           </.docs_link>
@@ -95,13 +94,15 @@ defmodule EhosWeb.ResourcesLive do
             class="btn btn-secondary btn-sm"
             patch={~p"/resources?#{[classify: resource.name]}"}
           >
-            Set its class
+            Set class
           </.button>
         </:col>
         <:empty>
           <span id="no-resources">
-            No resource is registered. The chart's list, under <code>dataResources</code>, is
-            registered when EHOS is installed or upgraded.
+            No resources. EHOS registers the resources that the chart lists under
+            <code>dataResources</code>
+            when the installation administrator installs or upgrades
+            EHOS.
           </span>
         </:empty>
       </.table>
@@ -156,7 +157,10 @@ defmodule EhosWeb.ResourcesLive do
           {:ok, classified} ->
             {:noreply,
              socket
-             |> put_flash(:info, "#{classified.name} serves #{serves(classified.serves)}.")
+             |> put_flash(
+               :info,
+               "You set the class of #{classified.name}: it serves #{serves(classified.serves)}."
+             )
              |> push_patch(to: ~p"/resources")}
 
           # A class set meanwhile, or a capability gone, leaves nothing to set here: the list says
@@ -201,47 +205,61 @@ defmodule EhosWeb.ResourcesLive do
   @doc false
   @spec refusal(atom() | {:schema_too_long_elsewhere, [String.t()]} | Ecto.Changeset.t()) ::
           String.t()
-  def refusal(:forbidden), do: "Classifying and binding resources needs ehos.resource.manage."
-  def refusal(:already_set), do: "That resource's class is set already, and never changes."
-  def refusal(:invalid), do: "A resource serves production environments or non-production ones."
+  def refusal(:forbidden),
+    do:
+      "You cannot manage resources. " <>
+        "Ask a person who manages role bindings for a role that grants ehos.resource.manage."
+
+  def refusal(:already_set),
+    do: "The class of that resource is already set. You cannot change it."
+
+  def refusal(:invalid),
+    do:
+      "That class is not valid. " <>
+        "Choose production environments or non-production environments."
+
   def refusal(:not_found), do: "That environment or resource no longer exists."
 
   def refusal(:not_classified),
-    do: "That resource's class is not set yet: set it on the Resources page first."
+    do: "The class of that resource is not set. Set it on the Resources page first."
 
   def refusal(:across_the_line),
     do:
-      "A production environment binds only a resource serving production, and any other only " <>
-        "one serving non-production (D-57)."
+      "A production environment can use only a resource that serves production environments. " <>
+        "Any other environment can use only a resource that serves non-production environments."
 
-  def refusal(:used), do: "A deployment has used this binding, so it does not move."
+  def refusal(:used),
+    do: "A deployment has used this resource binding. You cannot change or remove it."
 
   def refusal(:not_its_environment),
     do:
-      "That is an ephemeral environment of another application, which holds nothing of this one."
+      "That is an ephemeral environment of another application. " <>
+        "It holds nothing of this application."
 
   def refusal(:schema_taken),
-    do: "Another binding has that schema's name. Name the application or environment otherwise."
+    do:
+      "Another resource binding has that schema name. " <>
+        "Give the application or the environment another name."
 
   def refusal(:schema_too_long),
     do:
-      "The schema's name, ehos_<application>_<environment>, would be longer than " <>
+      "The name of the schema, ehos_<application>_<environment>, would be longer than " <>
         "#{Resources.max_schema_length()} characters."
 
   def refusal(:schema_reserved),
-    do:
-      "The schema's name would be one PostgreSQL reserves for itself: pg_… or information_schema."
+    do: "PostgreSQL reserves that schema name for itself: pg_… or information_schema."
 
   def refusal(:schema_too_long_elsewhere), do: refusal({:schema_too_long_elsewhere, []})
 
   def refusal({:schema_too_long_elsewhere, environments}),
     do:
-      "This is the application's first binding, and its schema would be longer than " <>
+      "This is the first resource binding of the application. Its schema would be longer than " <>
         "#{Resources.max_schema_length()} characters in " <>
         if(environments == [],
           do: "another environment.",
           else: Resources.listed(environments) <> "."
         )
 
-  def refusal(%Ecto.Changeset{}), do: "The binding changed meanwhile. Try again."
+  def refusal(%Ecto.Changeset{}),
+    do: "The resource binding changed while you edited it. Try again."
 end

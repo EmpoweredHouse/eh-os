@@ -30,7 +30,9 @@ defmodule EhosWeb.ApplicationsLiveTest do
 
     upload(view, Jason.encode!(manifest_fixture()))
 
-    assert assert_redirect(view, "/applications/office")["info"] =~ "Recorded sha256:"
+    assert assert_redirect(view, "/applications/office")["info"] =~
+             "EHOS recorded the version sha256:"
+
     assert Applications.get_application_by_name("office")
   end
 
@@ -48,7 +50,7 @@ defmodule EhosWeb.ApplicationsLiveTest do
     refute has_element?(view, "#applications")
     upload(view, Jason.encode!(manifest_fixture()))
 
-    assert assert_redirect(view, "/applications/office")["info"] =~ "nothing changed"
+    assert assert_redirect(view, "/applications/office")["info"] =~ "EHOS changed nothing"
   end
 
   test "a refused manifest lists every reason and creates nothing", %{conn: conn} do

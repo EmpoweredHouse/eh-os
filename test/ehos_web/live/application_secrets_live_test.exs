@@ -57,8 +57,8 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
 
     assert has_element?(view, "#no-secrets")
     # #758: what setting one does to what runs, in production too.
-    assert has_element?(view, "#secrets-explained", "restarts the deployments in force there")
-    assert has_element?(view, "#secrets-explained", "without a promotion")
+    assert has_element?(view, "#secrets-explained", "restarts the deployments in force here")
+    assert has_element?(view, "#secrets-explained", "No promotion is necessary")
 
     # The tab opens the form in its place, and shows again once it is set.
     view |> element("#new-secret") |> render_click()
@@ -71,14 +71,14 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
 
     assert_patch(view, ~p"/applications/office?#{[environment: "staging"]}")
     refute html =~ @value
-    assert render(view) =~ "smtp_password is set in staging, version 1."
+    assert render(view) =~ "You set the secret smtp_password in staging, version 1."
     assert has_element?(view, "#secret-smtp_password", c.administrator.email)
     # The form is emptied: no value stays in it.
     refute render(view) =~ @value
 
     assert has_element?(
              view,
-             "#delete-secret-smtp_password[data-confirm*='refused while a deployment in force there uses it']"
+             "#delete-secret-smtp_password[data-confirm*='You cannot undo this.']"
            )
 
     view |> element("#delete-secret-smtp_password") |> render_click()
@@ -153,7 +153,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
       |> render_submit()
 
     # The form stays, emptied, with the reason beside it.
-    assert html =~ "A secret&#39;s name is a lowercase word"
+    assert html =~ "The name of the secret is not valid. It must be a lowercase word"
     assert has_element?(view, "#secret-form")
     refute render(view) =~ @value
 
@@ -179,7 +179,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
           |> form("#secret-form", secret: %{name: "smtp_password", value: @value})
           |> render_submit()
 
-        assert html =~ "The secret store did not answer, so nothing was set."
+        assert html =~ "The secret store did not answer, so EHOS did not make the change."
       end)
 
     assert log =~ "Setting a secret failed: exit"
@@ -207,7 +207,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
                    raise ArgumentError, "rendering failed for #{@value}"
                  end)
 
-        assert raised.assigns.flash["error"] =~ "look at the list before setting the value again"
+        assert raised.assigns.flash["error"] =~ "Check the list before you set the value again"
 
         assert {:noreply, _exited} =
                  EhosWeb.ApplicationLive.guard_secret_event(socket, fn ->
@@ -268,7 +268,10 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
 
     assert_patch(view, ~p"/applications/office?#{[tab: "template-defaults"]}")
     refute html =~ @value
-    assert render(view) =~ "smtp_password is set for environment template sandbox, version 1."
+
+    assert render(view) =~
+             "You set the secret smtp_password for environment template sandbox, version 1."
+
     assert has_element?(view, "#default-sandbox-smtp_password", c.administrator.email)
 
     view |> element("#delete-default-sandbox-smtp_password") |> render_click()
@@ -317,7 +320,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     |> render_submit()
 
     assert_patch(view, ~p"/applications/office")
-    assert has_element?(view, "#flash-error", "may no longer see")
+    assert has_element?(view, "#flash-error", "can no longer see")
     refute render(view) =~ @value
   end
 
@@ -343,7 +346,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
 
     assert Enum.count(read, &(&1 == "people_agreements")) == 1
     assert_patch(view, ~p"/applications/office?#{[environment: "staging"]}")
-    assert has_element?(view, "#flash-error", "needs ehos.secret.manage")
+    assert has_element?(view, "#flash-error", "a role that grants ehos.secret.manage")
     refute has_element?(view, "#secret-form")
     refute render(view) =~ @value
   end

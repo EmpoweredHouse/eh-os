@@ -9,6 +9,17 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Changed
+
+- The console's Bindings page is now Role bindings. It describes each platform role in one or two
+  sentences, and says which other roles each role includes. If a person holds a role that
+  includes another, the form and the person's page mark the other role as one that adds nothing.
+- Every page of the console says what it shows, what an action does and what to do after a
+  refusal in short sentences, with the words of the glossary: buttons name their action, a
+  confirmation says whether the action can be undone, and an empty list says how something gets
+  into it. The navigation names Environment templates and Audit record, the account pages say
+  Sign in and Sign out, and some refusals that the API returns too are worded anew.
+
 ## [0.24.0] - 2026-11-01
 
 ### Added

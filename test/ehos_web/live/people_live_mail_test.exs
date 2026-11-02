@@ -43,7 +43,7 @@ defmodule EhosWeb.PeopleLiveMailTest do
       assert_no_email_sent()
 
       {:ok, _lv, html} = live(conn, URI.parse(link).path)
-      assert html =~ "Confirm and stay logged in"
+      assert html =~ "Confirm and stay signed in"
 
       # The next invitation replaces it; it is not kept on the page.
       view |> form("#invite-form", invitation: %{email: unique_person_email()}) |> render_submit()
@@ -119,7 +119,7 @@ defmodule EhosWeb.PeopleLiveMailTest do
 
       html = view |> form("#invite-form", invitation: %{email: joined.email}) |> render_submit()
 
-      assert html =~ "has already joined"
+      assert html =~ "has joined already"
       refute has_element?(view, "#invitation-link")
     end
   end
@@ -173,7 +173,7 @@ defmodule EhosWeb.PeopleLiveMailTest do
     end
 
     # With mail, and a link to end: they can ask for another.
-    assert bind.(page, invited) =~ "they can ask for a new one"
+    assert bind.(page, invited) =~ "They can ask for a new one"
 
     # No link to end: nothing to say.
     refute bind.(page, never_invited) =~ "sign-in link"
@@ -202,7 +202,7 @@ defmodule EhosWeb.PeopleLiveMailTest do
           view |> form("#invite-form", invitation: %{email: email}) |> render_submit()
         end)
 
-      assert html =~ "the mail could not be sent"
+      assert html =~ "could not send the email"
       refute has_element?(view, "#invitation-link")
       assert Accounts.get_person_by_email(email)
     end

@@ -151,7 +151,9 @@ defmodule EhosWeb.TerminalsAPITest do
                |> call(stranger, :delete, "/api/v1/people/#{grace.id}/terminals")
                |> json_response(403)
 
-      assert message =~ "signing out their terminals, needs ehos.people.manage."
+      assert message =~
+               "or sign out their terminals. Ask a person who manages role bindings for a role that grants ehos.people.manage."
+
       assert live?(issued)
 
       [api] = revocations(:refused) -- [console]

@@ -11,9 +11,9 @@
       </:subtitle>
     </.header>
     <p class="text-[15px] leading-relaxed text-fg-secondary">
-      You are signed in as {@person.email}. Signing out signs you out of every application you
-      signed in to on this browser. Nothing was signed out yet: the request did not show it came
-      from you.
+      You are signed in as {@person.email}. If you sign out, EHOS signs you out of all
+      applications that you signed in to on this browser. EHOS did not sign you out yet, because
+      the request did not show that it came from you.
     </p>
     <.form for={%{}} id="sign-out-confirm-form" action={~p"/oauth/end_session"} method="post">
       <input :for={{name, value} <- @request} type="hidden" name={name} value={value} />

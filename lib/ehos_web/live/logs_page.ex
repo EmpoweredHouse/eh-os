@@ -141,12 +141,23 @@ defmodule EhosWeb.LogsPage do
   defp limit(0), do: @kept
   defp limit(_at), do: -@kept
 
-  defp ended(:refused), do: "Following stopped: you may no longer read these logs."
-  defp ended(:expired), do: "Following stopped after an hour. Follow again to go on."
-  defp ended(:unavailable), do: "Following stopped: the log store stopped answering."
-  defp ended(:too_slow), do: "Following stopped: lines came faster than the page could show them."
+  defp ended(:refused),
+    do: "EHOS stopped the new lines, because you can no longer read these logs."
 
-  defp too_many, do: "You already follow three logs. Stop one to follow another."
+  defp ended(:expired),
+    do: "EHOS stopped the new lines after 1 hour. Select Follow logs to continue."
+
+  defp ended(:unavailable),
+    do:
+      "EHOS stopped the new lines, because the log store stopped answering. " <>
+        "Select Follow logs to try again."
+
+  defp ended(:too_slow),
+    do:
+      "EHOS stopped the new lines, because they came faster than the page could show them. " <>
+        "Select Follow logs to try again."
+
+  defp too_many, do: "You already follow 3 logs. Stop one to follow another."
 
   # A line as the page shows it: an id of its own, its time, its message, where it came from, and
   # the rest of its fields.
@@ -166,16 +177,23 @@ defmodule EhosWeb.LogsPage do
 
   @doc "What a refused reading says, in the page's words."
   @spec refusal(Telemetry.refusal()) :: String.t()
-  def refusal(:forbidden), do: "You may not read these logs."
-  def refusal(:not_found), do: "There is nothing of that name."
+  def refusal(:forbidden),
+    do:
+      "You cannot read these logs. " <>
+        "Ask a person who manages role bindings for a role that lets you read them."
+
+  def refusal(:not_found),
+    do: "EHOS has no application or environment with this name. Choose another environment."
 
   def refusal(:unavailable),
     do:
-      "The logs cannot be read now: the log store did not answer, or this installation keeps none."
+      "EHOS cannot read the logs now. The log store did not answer, or this installation " <>
+        "keeps no logs. Try again later."
 
   def refusal(:too_large),
     do:
-      "The newest line asked for is larger than a reading takes. Narrow it with the text or a deployment."
+      "EHOS cannot show the newest line, because it is too large. " <>
+        "Add a Text or Deployment filter to read other lines."
 
   def refusal({:invalid, reasons}),
     do: Enum.map_join(reasons, " ", &(String.capitalize(&1) <> "."))
@@ -210,13 +228,13 @@ defmodule EhosWeb.LogsPage do
           field={@form[:deployment]}
           type="select"
           label="Deployment"
-          prompt="Every deployment"
+          prompt="All deployments"
           options={Enum.map(@deployments, &{deployment_label(&1), &1.id})}
         />
       </div>
-      <.button id="read-logs" type="submit">Read</.button>
+      <.button id="read-logs" type="submit">Read logs</.button>
       <.button :if={not @following} id="follow-logs" type="button" phx-click="follow">
-        Follow
+        Follow logs
       </.button>
       <.button :if={@following} id="stop-following" type="button" phx-click="stop">
         Stop following
@@ -225,7 +243,7 @@ defmodule EhosWeb.LogsPage do
 
     <.notice :if={@refusal} id="logs-refused" kind={:error}>{refusal(@refusal)}</.notice>
     <p :if={@following} id="following" class="text-sm text-fg-tertiary">
-      Following: new lines appear at the top.
+      EHOS adds each new line at the top.
     </p>
 
     <.table id="log-lines" rows={@lines}>
@@ -239,10 +257,14 @@ defmodule EhosWeb.LogsPage do
         <span :if={line.level} class="mr-2 font-mono text-xs uppercase">{line.level}</span>
         <span class="whitespace-pre-wrap break-all font-mono text-xs">{line.message}</span>
       </:col>
-      <:empty><span id="no-log-lines">No lines in this range.</span></:empty>
+      <:empty>
+        <span id="no-log-lines">
+          No log lines in this range. A line shows here when a workload writes it.
+        </span>
+      </:empty>
     </.table>
 
-    <.button :if={@next} id="older-logs" type="button" phx-click="older">Older</.button>
+    <.button :if={@next} id="older-logs" type="button" phx-click="older">Show older lines</.button>
     """
   end
 
