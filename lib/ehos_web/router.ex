@@ -385,7 +385,7 @@ defmodule EhosWeb.Router do
     scope prefix, EhosWeb do
       pipe_through :api_unknown_path
 
-      match :*, "/*path", UnknownPathController, :no_route
+      match :*, "/*path", UnknownPathController, :no_route, warn_on_verify: true
     end
   end
 
