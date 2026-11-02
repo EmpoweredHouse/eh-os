@@ -53,7 +53,6 @@ words, starting with "None:".
 | DELETE | /api/v1/applications/:name/environments/:environment/people | `ehosctl people withdraw` |
 | POST | /api/v1/applications/:name/environments/:environment/mail | `ehosctl mail agree` |
 | DELETE | /api/v1/applications/:name/environments/:environment/mail | `ehosctl mail withdraw` |
-| POST | /api/v1/applications/:name/versions/:digest/activate | None: it refuses every call, `deployment_required`, since only a deployment puts a version in force (D-154), and goes in the next release; `ehosctl apps activate` goes in EmpoweredHouse/ehos-tools#694 |
 | GET | /api/v1/applications/:name/versions/:digest/review | `ehosctl apps review` |
 | POST | /api/v1/applications/manifests | `ehosctl apps register` |
 | GET | /api/v1/audit | `ehosctl audit` |

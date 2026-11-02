@@ -68,12 +68,6 @@ defmodule EhosWeb.VersionControllerTest do
     )
   end
 
-  defp activate(conn, person, version, body) do
-    conn
-    |> as(person)
-    |> post(~p"/api/v1/applications/office/versions/#{version.digest}/activate", body)
-  end
-
   describe "listing the versions" do
     test "lists the versions with their roles, and each environment with what is in force", c do
       assert %{"application" => "office", "versions" => [listed], "environments" => envs} =
@@ -281,24 +275,20 @@ defmodule EhosWeb.VersionControllerTest do
     end
   end
 
-  # D-154: nobody puts a version in force by hand; the route answers so for one release.
+  # D-154: nobody puts a version in force by hand. The route that did answered 410 in 0.24.0, and
+  # is gone since (#1142).
   describe "activating" do
     @tag evidence: "D-154"
-    test "is refused to anyone, names the deployment and the promotion, and changes nothing", c do
-      for person <- [c.administrator, c.nobody] do
-        body = %{environment: c.staging.name, replacing: nil}
+    test "is no route, and puts nothing in force", c do
+      body = %{environment: c.staging.name, replacing: nil}
 
-        assert c.conn |> activate(person, c.version, body) |> json_response(410) == %{
-                 "error" => "deployment_required",
-                 "message" => EhosWeb.VersionController.deployment_required()
-               }
-      end
+      # A plain path: the verified ~p would refuse to name a route the router no longer has.
+      path = "/api/v1/applications/office/versions/#{c.version.digest}/activate"
+      conn = c.conn |> as(c.administrator) |> post(path, body)
 
-      assert EhosWeb.VersionController.deployment_required() =~ "ehosctl deploy"
+      assert {conn.status, conn.resp_body} == {404, "Not Found"}
+
       refute Applications.version_in_force(c.application, c.staging)
-
-      assert rows("manifest.activate", :allowed) == [] and
-               rows("manifest.activate", :refused) == []
     end
   end
 end

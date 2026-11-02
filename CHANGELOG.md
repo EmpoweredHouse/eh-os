@@ -37,6 +37,14 @@ GitHub (`docs/releases.md`).
   environment keeps the application, digest and environment given
   ([#1139](https://github.com/EmpoweredHouse/eh-os/issues/1139)).
 
+### Removed
+
+- **Breaking:** `POST /api/v1/applications/:name/versions/:digest/activate` is gone. In 0.24.0 it
+  answered every call `410 deployment_required`; now the route does not exist, and a call gets
+  404. A deployment puts a version in force. In production, ask for a promotion of a candidate
+  ([D-154](docs/adr/0154-the-authority-in-force-in-an-environment-changes-only-with-a-deployment-and-nobody-puts-a-registered-version-in-force-by-hand.md),
+  [#1142](https://github.com/EmpoweredHouse/eh-os/issues/1142)).
+
 ## [0.24.0] - 2026-11-01
 
 ### Added

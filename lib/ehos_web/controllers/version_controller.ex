@@ -56,21 +56,6 @@ defmodule EhosWeb.VersionController do
     end
   end
 
-  @doc """
-  Refuses every request, `deployment_required`, and changes nothing: only a deployment puts a
-  version in force, in production a promotion's (D-154). The route stays one release so that a
-  script that still calls it is told what to do instead; the release after removes it.
-  """
-  def activate(conn, _params),
-    do: refuse(conn, :gone, :deployment_required, deployment_required())
-
-  @doc "What the retired activation route answers (`docs/refusals.md`)."
-  @spec deployment_required() :: String.t()
-  def deployment_required,
-    do:
-      "A person cannot put a version of the roles in force. Deploy the version with " <>
-        "ehosctl deploy. In production, ask for a promotion of a candidate."
-
   defp environment(%{"environment" => environment})
        when is_binary(environment) and environment != "",
        do: {:ok, environment}

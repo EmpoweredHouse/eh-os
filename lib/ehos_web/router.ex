@@ -237,7 +237,6 @@ defmodule EhosWeb.Router do
       delete "/role-bindings/:id", RoleBindingController, :delete
       get "/applications/:name/versions", VersionController, :index
       get "/applications/:name/versions/:digest/review", VersionController, :review
-      post "/applications/:name/versions/:digest/activate", VersionController, :activate
       # P-4 (#374): the console's two agreements, D-70's and D-81's.
       get "/applications/:name/environments/:environment/sign-in",
           AgreementController,
