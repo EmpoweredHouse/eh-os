@@ -51,10 +51,12 @@ records. Steps finished before 6 October 2026 keep their rows in their plans and
    or `… (D-75, #201)` when a record is involved.
 4. **Decisions go on the issue as comments when they are made.** One past the threshold gets its record
    first (`ehos-dev:write-adr`).
-5. **A pull request** from the template. Its first line is `Closes #N` on the pull request that finishes
-   an issue, `Part of #N` on earlier ones, or `No issue: <why>` for a change that needs none — a typo, a
-   dependency bump. A check (`.github/workflows/pr-links-issue.yml`) fails a pull request whose first line
-   says none of them; it does not decide which one is right.
+5. **A pull request** from the template, written and opened with the `ehos-dev:pull-request` skill
+   (this repository's part is `.claude/review.md`, "The pull request"). Its first line is `Closes #N`
+   on the pull request that finishes an issue, `Part of #N` on earlier ones, or `No issue: <why>` for
+   a change that needs none — a typo, a dependency bump. A check (`.github/workflows/pr-links-issue.yml`)
+   fails a pull request whose first line says none of them (it also accepts GitHub's other closing
+   words, such as `Fixes #N`); it does not decide which one is right.
 6. **Before it is opened**, the author reviews it and `mix precommit` passes ([Commits and pull
    requests](#commits-and-pull-requests)). The review's findings go on the issue too.
 7. **When it is merged**, the plan's row gets ☑ and the pull requests, and the "Current" and "Next" lines
@@ -249,8 +251,11 @@ checks the workflows (`actionlint`, `zizmor`).
 - Commit messages follow the existing history: a short imperative sentence that says what changes
   for a reader ("Describe how EHOS is delivered"), with a body explaining why when it is not obvious.
 - One logical change per pull request. Its first line names the issue it belongs to, or says why it
-  has none ([From a step to `main`](#from-a-step-to-main)); the description says what changed, why,
-  how it was tested and which decision or requirement it serves (`D-xx`, `REQ-xx`, `FM-xx`).
+  has none ([From a step to `main`](#from-a-step-to-main)); the description follows the template
+  every EHOS repository shares, from the problem in plain words to the review, with this
+  repository's Changelog and Traceability sections. The `ehos-dev:pull-request` skill writes it;
+  [its rules](https://github.com/EmpoweredHouse/ehos-tools/blob/ehos-dev-v0.11.0/plugins/ehos-dev/skills/pull-request/references/description.md)
+  say how each section is written.
 - The author reviews the change before opening the pull request: two reviews of
   `origin/main..HEAD` run in parallel, `/code-review` for correctness and
   `engineering:code-review` for security and performance, every finding fixed or answered, then

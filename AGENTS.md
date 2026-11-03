@@ -47,7 +47,14 @@ built to be read, reviewed and eventually opened by people who were not in the r
   issue, as comments made when they happen. Never copy one into the other.
 - Before `gh pr create`, review the change with the `ehos-dev:pre-pr-review` skill, whose part for
   this repository is `.claude/review.md`, and record it with `mix ehos.review record`; a hook refuses
-  to open the pull request otherwise.
+  to open the pull request otherwise. The `ehos-dev:pull-request` skill then writes the description
+  and opens it.
+- A skill named here is invoked with the Skill tool, not recalled. A skill that the session does not
+  know means its plugin did not load (`.claude/settings.json` enables it) or Claude Code holds an
+  older version (`/reload-plugins` or a restart takes the pinned one): tell the user, and in a run
+  with no user, stop and report it, rather than doing its work from memory. When another skill names
+  a skill as optional, do that skill's work without it, as the other skill says, and say so in the
+  pull request.
 - Merge your own pull request once its checks pass; wait for Cluster only when the change touches
   what it installs or runs. A commit that changes no code (a plan's status, a release's version and
   changelog, the next `-dev`) goes to `main` directly. `CONTRIBUTING.md`, "Commits and pull

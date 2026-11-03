@@ -14,7 +14,11 @@ A Claude Code hook (`.claude/settings.json`) runs `mix ehos.review gate` before 
 mentions `gh pr create`, and refuses it while the working tree it runs in has an unmarked `HEAD`.
 Run the command as `cd <worktree> && gh pr create …`, so the gate knows which tree it is; it fires
 for a command in another repository's checkout too, and checks that checkout's `HEAD`. It does not
-see a push to an open pull request.
+see a push to an open pull request. The gate checks `HEAD` before the command runs, and refuses
+only a command that changes directory other than by one leading `cd`. The `ehos-dev:pull-request`
+skill says that a gate also refuses `--head`, `--repo`, `GH_REPO` and a commit, checkout or rebase
+in the same command: eh-os's gate refuses none of these, and does not see `gh pr new`. Do not use
+them.
 
 ## Documentation alone
 
@@ -58,15 +62,30 @@ whose review found it, naming the pull request (`CONTRIBUTING.md`, "Commits and 
 
 ## The pull request
 
-From the template. Its first line names the issue: `Closes #N` on the pull request that finishes
-it, `Part of #N` on one before, `No issue: <why>` when there is none (a check fails it otherwise).
-A change a user of EHOS can see has its line under `## [Unreleased]` in `CHANGELOG.md`; otherwise the
-description says `No changelog: <why>`.
+The `ehos-dev:pull-request` skill writes the description and opens the pull request. This section
+gives the rules that are this repository's own. `.claude/settings.json` pins a tag of `ehos-dev`
+that has the skill. If the session does not have it, its plugin did not load or Claude Code still
+holds an older version: tell the user, who can run `/reload-plugins` or restart, and in a run with
+no user, stop and report it, as `AGENTS.md` says for a skill the session does not know.
 
-CI's Cluster job, close to an hour in October 2026 (#501), skips a draft (D-74): while more pushes
-are expected, open it with `gh pr create --draft`, and run `gh pr ready` once they are done. Wait
-for Cluster before merging: the push to `main` does not run it again, only a run started by hand
-(`gh workflow run CI --ref main`).
+- **The base** is `main`.
+- **A draft** while more pushes are expected: CI's Cluster job, close to an hour in October 2026
+  (#501), skips a draft (D-74). Open it with `--draft`, and run `gh pr ready` once the pushes are
+  done. Wait for Cluster before merging when the change touches what it installs or runs: the push
+  to `main` does not run it again, only a run started by hand (`gh workflow run CI --ref main`).
+- **The title** is a short imperative sentence that says what changes for a reader, as a commit
+  subject is (`CONTRIBUTING.md`, "Commits and pull requests").
+- **The first line** is `Closes #N` on the pull request that finishes an issue, `Part of #N` on one
+  before, or `No issue: <why>` when there is none; an issue of another repository is
+  `owner/repo#N`. CI's `Links an issue` check also accepts GitHub's other closing words (`Fixes`,
+  `Resolves`) and an issue's address, and fails any other first line.
+- **Changelog**, after "What": the line added under `## [Unreleased]` in `CHANGELOG.md`, or, when
+  no user of EHOS sees the change, a line `No changelog: <why>`, which CI's `Changelog` check reads
+  (D-91).
+- **Traceability**, after "Why": the decisions, requirements and failure modes that the change
+  serves (`D-xx`, `REQ-xx`, `FM-xx`, `P-x`), or "None".
+
+This repository has no `review section` check (#1162). Fill in "Review" all the same.
 
 ## Before a fix
 
