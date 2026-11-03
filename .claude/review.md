@@ -58,15 +58,29 @@ whose review found it, naming the pull request (`CONTRIBUTING.md`, "Commits and 
 
 ## The pull request
 
-From the template. Its first line names the issue: `Closes #N` on the pull request that finishes
-it, `Part of #N` on one before, `No issue: <why>` when there is none (a check fails it otherwise).
-A change a user of EHOS can see has its line under `## [Unreleased]` in `CHANGELOG.md`; otherwise the
-description says `No changelog: <why>`.
+The `ehos-dev:pull-request` skill writes the description and opens the pull request. This section
+gives the rules that are this repository's own. `.claude/settings.json` pins a tag of `ehos-dev`
+that has the skill. If the session does not have it, its plugin did not load or Claude Code still
+holds an older version: tell the user, who can run `/reload-plugins` or restart, and in a run with
+no user, stop and report it, as `AGENTS.md` says for a skill the session does not know.
 
-CI's Cluster job, close to an hour in October 2026 (#501), skips a draft (D-74): while more pushes
-are expected, open it with `gh pr create --draft`, and run `gh pr ready` once they are done. Wait
-for Cluster before merging: the push to `main` does not run it again, only a run started by hand
-(`gh workflow run CI --ref main`).
+- **The base** is `main`.
+- **A draft** while more pushes are expected: CI's Cluster job, close to an hour in October 2026
+  (#501), skips a draft (D-74). Open it with `--draft`, and run `gh pr ready` once the pushes are
+  done. Wait for Cluster before merging when the change touches what it installs or runs: the push
+  to `main` does not run it again, only a run started by hand (`gh workflow run CI --ref main`).
+- **The title** is a short imperative sentence that says what changes for a reader, as a commit
+  subject is (`CONTRIBUTING.md`, "Commits and pull requests").
+- **The first line** is `Closes #N` on the pull request that finishes an issue, `Part of #N` on one
+  before, or `No issue: <why>` when there is none; an issue of another repository is
+  `owner/repo#N`. CI's `Links an issue` check fails any other.
+- **Changelog**, after "What": the line added under `## [Unreleased]` in `CHANGELOG.md`, or, when
+  no user of EHOS sees the change, a line `No changelog: <why>`, which CI's `Changelog` check reads
+  (D-91).
+- **Traceability**, after "Why": the decisions, requirements and failure modes that the change
+  serves (`D-xx`, `REQ-xx`, `FM-xx`, `P-x`), or "None".
+
+This repository has no `review section` check: "Review" is filled all the same.
 
 ## Before a fix
 
