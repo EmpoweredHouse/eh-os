@@ -14,7 +14,9 @@ A Claude Code hook (`.claude/settings.json`) runs `mix ehos.review gate` before 
 mentions `gh pr create`, and refuses it while the working tree it runs in has an unmarked `HEAD`.
 Run the command as `cd <worktree> && gh pr create …`, so the gate knows which tree it is; it fires
 for a command in another repository's checkout too, and checks that checkout's `HEAD`. It does not
-see a push to an open pull request.
+see a push to an open pull request. It refuses a second `cd` or `pushd` and `-C`, but not yet
+`--head`, `--repo`, `GH_REPO` or a commit in the same command, which the `ehos-dev:pull-request`
+skill says a gate refuses: do not use them.
 
 ## Documentation alone
 
@@ -73,7 +75,8 @@ no user, stop and report it, as `AGENTS.md` says for a skill the session does no
   subject is (`CONTRIBUTING.md`, "Commits and pull requests").
 - **The first line** is `Closes #N` on the pull request that finishes an issue, `Part of #N` on one
   before, or `No issue: <why>` when there is none; an issue of another repository is
-  `owner/repo#N`. CI's `Links an issue` check fails any other.
+  `owner/repo#N`. CI's `Links an issue` check also accepts GitHub's other closing words (`Fixes`,
+  `Resolves`) and an issue's address, and fails any other first line.
 - **Changelog**, after "What": the line added under `## [Unreleased]` in `CHANGELOG.md`, or, when
   no user of EHOS sees the change, a line `No changelog: <why>`, which CI's `Changelog` check reads
   (D-91).
