@@ -85,7 +85,7 @@ no user, stop and report it, as `AGENTS.md` says for a skill the session does no
 - **Traceability**, after "Why": the decisions, requirements and failure modes that the change
   serves (`D-xx`, `REQ-xx`, `FM-xx`, `P-x`), or "None".
 
-This repository has no `review section` check: "Review" is filled all the same.
+This repository has no `review section` check (#1162). Fill in "Review" all the same.
 
 ## Before a fix
 
