@@ -52,8 +52,9 @@ built to be read, reviewed and eventually opened by people who were not in the r
 - A skill named here is invoked with the Skill tool, not recalled. One the session does not know
   means its plugin did not load (`.claude/settings.json` enables it) or Claude Code holds an older
   version (`/reload-plugins` or a restart takes the pinned one): tell the user, and in a run with no
-  user, stop and report it, rather than doing its work from memory. A skill that another skill names
-  as optional is done without, as that skill says.
+  user, stop and report it, rather than doing its work from memory. When another skill names a skill
+  as optional, do that skill's work without it, as the other skill says, and say so in the pull
+  request.
 - Merge your own pull request once its checks pass; wait for Cluster only when the change touches
   what it installs or runs. A commit that changes no code (a plan's status, a release's version and
   changelog, the next `-dev`) goes to `main` directly. `CONTRIBUTING.md`, "Commits and pull

@@ -55,7 +55,8 @@ records. Steps finished before 6 October 2026 keep their rows in their plans and
    (this repository's part is `.claude/review.md`, "The pull request"). Its first line is `Closes #N`
    on the pull request that finishes an issue, `Part of #N` on earlier ones, or `No issue: <why>` for
    a change that needs none — a typo, a dependency bump. A check (`.github/workflows/pr-links-issue.yml`)
-   fails a pull request whose first line says none of them; it does not decide which one is right.
+   fails a pull request whose first line says none of them (it also accepts GitHub's other closing
+   words, such as `Fixes #N`); it does not decide which one is right.
 6. **Before it is opened**, the author reviews it and `mix precommit` passes ([Commits and pull
    requests](#commits-and-pull-requests)). The review's findings go on the issue too.
 7. **When it is merged**, the plan's row gets ☑ and the pull requests, and the "Current" and "Next" lines

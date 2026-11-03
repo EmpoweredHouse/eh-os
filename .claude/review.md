@@ -14,9 +14,11 @@ A Claude Code hook (`.claude/settings.json`) runs `mix ehos.review gate` before 
 mentions `gh pr create`, and refuses it while the working tree it runs in has an unmarked `HEAD`.
 Run the command as `cd <worktree> && gh pr create …`, so the gate knows which tree it is; it fires
 for a command in another repository's checkout too, and checks that checkout's `HEAD`. It does not
-see a push to an open pull request. It refuses a second `cd` or `pushd` and `-C`, but not yet
-`--head`, `--repo`, `GH_REPO` or a commit in the same command, which the `ehos-dev:pull-request`
-skill says a gate refuses: do not use them.
+see a push to an open pull request. The gate checks `HEAD` before the command runs, and refuses
+only a command that changes directory other than by one leading `cd`. The `ehos-dev:pull-request`
+skill says that a gate also refuses `--head`, `--repo`, `GH_REPO` and a commit, checkout or rebase
+in the same command: eh-os's gate refuses none of these, and does not see `gh pr new`. Do not use
+them.
 
 ## Documentation alone
 
