@@ -370,7 +370,7 @@ Kubernetes: `>=1.33.0-0`
 | image.pullPolicy | string | `"IfNotPresent"` | Pull policy. A digest never changes, so the image is pulled once per node. |
 | image.repository | string | `"ghcr.io/empoweredhouse/ehos"` | Registry and repository of the EHOS image. It must be under one of `environments.allowedImagePrefixes`, since a binding's grants Job runs it in an environment. |
 | imagePullSecrets | list | `[]` | Secrets for pulling the image, as `[{name: …}]`. The GHCR package is private until the project is opened. |
-| installation.name | string | `""` | The installation's name, as `ehosctl server` knows it (`trial`). |
+| installation.name | string | `""` | The installation's name, as `ehosctl server` knows it (`trial`). The console shows it on every page, the sign-in page included, so anyone who can open the console reads it: put nothing private in it. |
 | installation.provider | string | `""` | Where its cluster runs: `oci`, `aws`, `gcp`, or `k3d` for a contributor's local cluster. |
 | installation.region | string | `""` | The provider's region, in its own words (`eu-frankfurt-1`). |
 | installation.size | string | `""` | The server's size, in the provider's own words (`t4g.large`, `4 OCPUs, 24 GB`). |
