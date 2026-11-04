@@ -75,112 +75,155 @@ How every application's address is certified:
 
 Chosen: **cert-manager by DNS-01 through acme-dns in the installation**, because DNS-01 makes no
 pod and no Ingress, so the console's `Certificate` stays in `ehos-system` where the governance plane
-mounts it today (driver 3), and acme-dns takes one `CNAME` from the company instead of its DNS
-credentials (driver 4). It keeps cert-manager as the only ACME client (driver 7). Chosen: **one
-certificate per address**, because it keeps the addresses' form; the wildcard is revisited when an
+mounts it today (driver 3), and acme-dns takes a `CNAME` and an `NS` record from the company
+instead of its DNS credentials (driver 4). It keeps cert-manager as the only ACME client
+(driver 7). Chosen: **one certificate per address**, because it keeps the addresses' form; the wildcard is revisited when an
 installation reaches Let's Encrypt's limits, and acme-dns makes it cheap then.
 
 **When.** An installation has public certificates when the installation administrator says so, with
 a host of the company's own: `ehosctl install --host ehos.client.example --public-certificates`. An
-installation on sslip.io keeps its own CA: it is a trial.
+installation on sslip.io keeps its own CA: it is a trial. The ACME issuers below exist only on an
+installation with public certificates, so the admission rules that name them admit nothing on any
+other.
 
-**The company's DNS records**, created once, before the certificates are asked for. The installer
-prints them with this installation's values:
+**Two Let's Encrypt accounts, held by cert-manager.** The DNS-01 `ClusterIssuer` for the console
+has an account of its own; D-155's HTTP-01 `ClusterIssuer` for the addresses has another. The
+installer makes each account key as a Secret in cert-manager's namespace before either issuer, so
+neither issuer makes one. Two `CAA` records bind each account to its names and its method:
+
+- the console's host: only the console's account, and only by `dns-01`, so neither the addresses'
+  account nor port 80 can get the console's certificate;
+- `*.<host>`, which covers every name under the host the company has no record of its own for: only
+  the addresses' account, and only by `http-01`.
+
+Let's Encrypt checks them for every order (RFC 8657), so no other account, Traefik's included,
+gets a certificate for the console or an address. A mapped domain points by `CNAME` at
+`edge.<host>`, a name the wildcard covers and no address can have (an address has two labels under
+the host), and so is held to the addresses' account.
+
+**acme-dns.** The installer runs acme-dns in a namespace of its own, `ehos-acme-dns`, under Pod
+Security `restricted`, with its database (SQLite) on a volume there. It is authoritative for
+`_acme-dns.<host>` alone, a label no environment can have, since an environment's name has no
+underscore, and does no recursion. Two Services expose it: port 53 over UDP and TCP through the
+cluster's load balancer, which the server modules open on a server with public certificates
+(D-77, UDP added beside the TCP rules); and its HTTP API on a cluster address, which a network rule
+admits from cert-manager's controller and, while the installer registers, the installer's tunnel.
+The installer registers one account, records its `<id>`, and then runs acme-dns with registration
+turned off and the account's `allowfrom` set to the cluster's pod addresses; `use_header` stays off,
+so a header cannot claim another address. The API is plain HTTP inside the cluster; its credential
+reaches one TXT record. The database holds that account's password hash and the TXT values. Its
+volume and the account keys are kept on uninstall (`helm.sh/resource-policy: keep`) and in the
+installation's backups, and an `ehosctl install` run again reuses them, since the company's
+records name them.
+
+**Inside the cluster.** CoreDNS's rewrite (D-62) still sends every name under the console's host to
+Traefik, except `_acme-challenge.<host>` and names under `_acme-dns.<host>`, so cert-manager's own
+check of the TXT record sees what Let's Encrypt sees.
+
+**The company's DNS records.** The `<id>` exists once acme-dns has registered, and each account's
+URI once cert-manager has registered it, so a first install or a move runs in two passes. The first
+pass makes acme-dns and the accounts, and prints the records with this installation's values:
 
 ```text
 ehos.client.example                  A      203.0.113.10
 *.ehos.client.example                A      203.0.113.10
-acme.ehos.client.example             NS     ehos.client.example.
-_acme-challenge.ehos.client.example  CNAME  <id>.acme.ehos.client.example.
-ehos.client.example                  CAA    0 issue "letsencrypt.org; accounturi=<account>"
+_acme-dns.ehos.client.example        NS     ehos.client.example.
+_acme-challenge.ehos.client.example  CNAME  <id>._acme-dns.ehos.client.example.
+ehos.client.example                  CAA    0 issue "letsencrypt.org; accounturi=<console account>; validationmethods=dns-01"
+*.ehos.client.example                CAA    0 issue "letsencrypt.org; accounturi=<addresses account>; validationmethods=http-01"
 ```
 
-The installer checks them at the domain's authoritative name servers, not a caching resolver. It
-refuses `--public-certificates` until each is there, and while the host or a name under it has an
-`AAAA` record that is not the server's, or another `CAA` record. It refuses a host that is a
-registered domain itself: the cluster's DNS rule (D-62) would then capture every name of the
-company. It warns that a record of its own under the host, which the wildcard does not override,
-sends that name elsewhere.
-
-**acme-dns.** The installer runs acme-dns, in a namespace of its own, `ehos-acme-dns`, with its
-database (SQLite) on a volume there. It answers DNS for `acme.<host>` alone, authoritatively, and
-nothing recursive. Its port 53 is the server's, for UDP and TCP, which the server modules open
-(D-77). Its HTTP API, which updates a TXT record, has no public route: a network rule admits only
-cert-manager's controller. The installer registers one account with it; the account's key is a
-Secret in cert-manager's namespace, which the issuer names.
-
-**One ACME account, held by cert-manager.** Both `ClusterIssuer`s, the DNS-01 one for the console
-and D-155's HTTP-01 one for the addresses, use the same Let's Encrypt account, whose key is a Secret
-in cert-manager's namespace. The `CAA` record on the console's host names that account, and Let's
-Encrypt checks it for every name under the host, so no other account, Traefik's included, gets a
-certificate for the console or an address. A mapped domain whose `CNAME` points at the console's host
-is checked against the same record.
+The second pass checks them at the domain's authoritative name servers, not a caching resolver, and
+goes on only when each is there. It refuses while the host or a name under it has an `AAAA` record
+that is not the server's, or another `CAA` record; and it refuses a host that is a registered domain
+itself, since the cluster's DNS rule would then capture every name of the company. It warns that a
+record of the company's own under the host, which the wildcard does not override, sends that name
+elsewhere, and lists the certificates the public Certificate Transparency logs already hold for the
+host or a wildcard above it. The governance plane checks the same records each day and shows, in the
+console and in `ehosctl installation`, one that changed.
 
 **The console's certificate.** The chart's `Certificate` for the console's host, in `ehos-system`,
 names the DNS-01 `ClusterIssuer` instead of the installation's CA. cert-manager writes the Secret
 the governance plane mounts, as today, and the governance plane reads the new one without a restart
 (`EhosWeb.TLSCertificate`). D-62's policy on `ehos-system` admits that issuer for the console's host
-alone, a `CertificateRequest` for it from cert-manager alone, and no `CertificateSigningRequest` for
-its signer.
+and, while the installer moves the installation, for the host it moves to; a `CertificateRequest`
+for it from cert-manager alone; and no `CertificateSigningRequest` for its signer.
 
 **Every address's certificate.** The canonical addresses get the annotations of
 `environments.ingress` with D-155's HTTP-01 `ClusterIssuer` in place of the installation's CA.
 D-155's rules for that issuer's `Certificate`s and solver Ingresses admit, beside the mapped
 domains, names of exactly the form `<label>.<label>.<the console's host>`, never the console's host
-itself and never a wildcard. The solver, its policies, its network rules and the port-80 route are D-155's, built
-once for both.
+itself and never a wildcard. The solver, its policies, its network rules and the port-80 route are
+D-155's, built once for both.
 
 **What a workload trusts.** The installer gives the chart Let's Encrypt's root certificates (ISRG
 Root X1 and X2, pinned in the installer) as `environments.caCertificate`, in place of the
-installation's CA, so a workload is still given `EHOS_CA_FILE` and trusts no other public CA for
-EHOS. A certificate for a name under a wildcard the company holds from Let's Encrypt for its own
-domain (`*.client.example`) would still verify; the installer says so, and that such a wildcard's
-key reaches the console's host. The installation's CA is no longer made for the console's host; the
-data authority, OpenBao's and CloudNativePG's are unchanged (D-59).
-
-**Inside the cluster.** CoreDNS's rewrite (D-62) still sends every name under the console's host to
-Traefik, which passes the console's through unopened.
+installation's CA, so trust-manager's bundle gives every workload `EHOS_CA_FILE` with those roots,
+and a workload trusts no other public CA for EHOS. When Let's Encrypt announces a root its chains
+will end at, an EHOS release adds it to the pin before that chain is served, and an upgrade gives
+it to every workload. A certificate for a name under a wildcard the company holds from Let's Encrypt
+for its own domain (`*.client.example`) would still verify; the installer says so. The
+installation's CA is no longer made for the console's host; the data authority, OpenBao's and
+CloudNativePG's are unchanged (D-59). EHOS's own processes do not read that bundle.
 
 **Moving an installation from sslip.io**, with `ehosctl install --host ehos.client.example
---public-certificates` on the installation that runs. The installer does it in an order in which a
-failure leaves the installation as it was:
+--public-certificates` on the installation that runs. The installer refuses while a domain is mapped
+(D-155) and while the installation's addresses do not fit in Let's Encrypt's weekly limit per
+registered domain, and otherwise moves it in an order in which nothing the company's people use
+changes until the last step can succeed:
 
-1. it checks the records above, and runs and registers acme-dns;
-2. it asks for the console's certificate for the new host into a Secret of its own, while the old
-   host keeps serving, and waits until it is issued;
+1. the first pass makes acme-dns and the accounts and prints the records; the old host keeps serving;
+2. the second pass checks the records, admits the new host in D-62's policy, and asks for the
+   console's certificate for the new host into the Secret the chart will use, by a `Certificate` of
+   its own that it deletes once it is issued, so that the chart's `Certificate` of the same name
+   finds the Secret current and issues nothing again;
 3. only then does it change the host: the chart gets the new host, the new certificate and Let's
    Encrypt's roots. The issuer every credential names changes with it, so EHOS refuses the
    credentials it issued before and each person signs in again. The operator gives every workload
    the new `EHOS_ISSUER`, `EHOS_SIGN_IN_APPLICATIONS` and `EHOS_CA_FILE`, so each rolls out once,
-   without a change to its code;
-4. it removes the installation's CA for the old host, and its key.
+   without a change to its code, and every address asks for its certificate;
+4. it removes the installation's CA for the old host, and its key, and the old host from D-62's
+   policy.
 
-If step 1 or 2 fails, nothing has changed and the installer says why. Every old address stops
-answering: the guide says to give pipelines the new `EHOSCTL_URL` and Let's Encrypt's roots as
+If the second pass stops before step 3, the installation still serves at its old host; what the
+first pass made stays, for the next run to reuse. Every old address stops answering after step 3:
+the guide says to give pipelines the new `EHOSCTL_URL` and Let's Encrypt's roots as
 `EHOSCTL_CA_FILE` in one edit, to remove the old CA from people's trust, and to tell people of the
-new addresses, as it does for D-124's move. A move back to sslip.io is refused while a domain is
-mapped (D-155); otherwise it is the same move, with the installation's CA made again.
+new addresses, as it does for D-124's move. A move back to sslip.io, or to another host, is refused
+while a domain is mapped; otherwise it is the same move.
 
-**The console's session cookie** becomes host-only with the `__Host-` prefix, since the console's
-host now shares a parent with the company's other sites, which could set a cookie of its name.
+**The console's cookies** carry the `__Host-` prefix when the console's address is HTTPS, the
+session's and the one that remembers a person, since the console's host now shares a parent with
+the company's other sites, which could set a cookie of the same name. Those sites are also the same
+site as the console for a browser, so `SameSite` no longer keeps them out; the console's CSRF tokens
+do.
 
 ### Consequences
 
 - Good, because a company's people use EHOS and its applications at the company's domain, sign-in
   included, with no warning and no CA to install.
 - Good, because every environment, ephemeral or not, is under the company's domain from records made
-  once, and D-155's mappings point at the console's host by `CNAME`.
-- Good, because no other ACME account gets a certificate under the console's host, and workloads
-  trust no other public CA for EHOS, so a compromised Traefik still cannot answer as the console.
+  once, and D-155's mappings point at `edge.<host>` by `CNAME`.
+- Good, because no account but the two cert-manager holds gets a certificate under the console's
+  host, and workloads trust no other public CA for EHOS, so a compromised Traefik alone still cannot
+  answer as the console.
+- Bad, because whoever reads the console's account key, and whoever can write acme-dns's TXT record
+  for it, can get the console's certificate; with Traefik, they could then answer as the console to
+  workloads. cert-manager's namespace is read by cert-manager, trust-manager, cainjector and
+  CloudNativePG's operator, which D-117 already counts as the platform. Whoever reads either key can
+  also revoke what it issued, which stops the console or the addresses until they are issued again.
 - Good, because nothing new runs in `ehos-system`, and the governance plane gets no ACME code.
 - Bad, because the installation now runs a DNS server that the internet reaches on port 53. It
-  answers one zone, a few TXT records, authoritatively; it is still a new process facing the world,
-  which a DNS reflection can abuse in a small way. Mitigation: no recursion, responses only for its
-  zone, and acme-dns pinned by digest like the other prerequisites.
-- Bad, because the company creates five records, two of them unusual (`NS` and `CAA`), and keeps
-  them. A `CAA` record removed later lets any CA issue under the host again; a `CNAME` removed stops
-  the console's renewal, which the console and `ehosctl installation` show while the certificate
-  still has a third of its lifetime.
+  answers one zone, a few TXT records, authoritatively and without recursion; it is still a new
+  process facing the world, and it has no rate limit of its own, so a DNS reflection can abuse it in
+  a small way: its answers are about as small as the questions. What it answers for a name outside
+  its zone is the plan's first check. acme-dns is pinned by digest like the other prerequisites.
+- Bad, because the company creates six records, three of them unusual (`NS` and two `CAA`), in two
+  passes, and keeps them. A `CAA` record removed later lets any CA issue under the host again; a
+  `CNAME` removed stops the console's renewal. The governance plane's daily check shows either, and
+  the certificate still has a third of its lifetime then.
+- Bad, because the company's records name acme-dns's account and the two ACME accounts: a volume or
+  a key lost means new values the company must put in its records again before the next renewal.
 - Bad, because every address of every environment is a certificate of its own, within Let's
   Encrypt's limits: 300 new orders per account in 3 hours; 50 certificates per registered domain in
   a week, shared with the company's other certificates, so EHOS's ephemeral environments can use up
@@ -194,7 +237,10 @@ host now shares a parent with the company's other sites, which could set a cooki
   every old link. It is meant once, before the company's people use the installation.
 - Bad, because a wildcard certificate the company holds from Let's Encrypt for its parent domain
   reaches the console's host for a workload that trusts Let's Encrypt's roots.
-- Neutral: the server modules open port 53 as well as 80 and 443 (D-77).
+- Neutral: the server modules open port 53, over UDP and TCP, on a server with public certificates
+  (D-77).
+- Neutral: Pebble, the ACME server the tests use, does not check `CAA`, so no test shows that
+  another account is refused; the plan checks it once against Let's Encrypt's staging server.
 
 ### Confirmation
 
@@ -202,17 +248,19 @@ What must be written, since no test holds it yet:
 
 - the installer's tests refuse `--public-certificates` with a host under sslip.io or one that is a
   registered domain, and until each record is at the authoritative name servers, an `AAAA` record
-  is not the server's, or another `CAA` record is there;
+  is not the server's, or another `CAA` record is there; a run again reuses acme-dns's account and
+  both ACME keys; and a move is refused while a domain is mapped;
 - a cluster test, against a Pebble ACME server and acme-dns in the cluster, installs with public
   certificates and sees the console and an application's address served under Pebble's chain, a
   workload verify EHOS with Pebble's roots as `EHOS_CA_FILE`, and the console's certificate renewed
-  without a restart;
+  without a restart, with the production CoreDNS rule in place;
 - the same test moves an installation from its own CA to public certificates and another host, sees
   each workload roll out with the new `EHOS_ISSUER`, a credential issued before refused, and a person
-  sign in again; and a move whose certificate is never issued changes nothing;
+  sign in again; and a move whose certificate is never issued leaves the old host serving;
 - the admission tests refuse a `Certificate` naming either ACME issuer for the console's host
   outside `ehos-system`, for a name under the console's host of another form, and for a wildcard;
-- acme-dns's network rule admits its API to cert-manager's controller alone, and no pod runs in
+- acme-dns's API is on no public address, its network rule admits cert-manager's controller, and it
+  refuses a registration once the installer's is done; no pod runs in
   `ehos-system` but those that run there today; the ingress controller's access test still finds no
   right in `ehos-system` (`test/cluster/controller_access_test.exs`).
 

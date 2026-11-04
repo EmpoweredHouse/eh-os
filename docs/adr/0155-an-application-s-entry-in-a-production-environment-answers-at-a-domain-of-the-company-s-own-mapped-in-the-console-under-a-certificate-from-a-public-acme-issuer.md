@@ -41,7 +41,7 @@ entry `web`, or of its first public entry (D-56, `Ehos.Operator.Workload`).
 
 A mapped domain is not enough alone. EHOS's sign-in is on the console's host (`/authorize`), so a
 person who opens the mapped domain is sent to a page under the installation's own CA, and the
-browser warns there. The console's host needs a public certificate first, which D-157 decides,
+browser warns there. The console's host needs a public certificate first, which D-157 decides
 with the installation at a domain of the company's own. Replacing sslip.io for test installations
 is a separate decision.
 
@@ -123,14 +123,16 @@ their calls to the canonical address stop. It refuses neither the mapping nor th
 deployment right must not veto a mapping, nor a mapping a rollback.
 
 **Only with public certificates.** The console refuses a mapping, and says why, until the
-installation has public certificates (D-157).
+installation has public certificates (D-157). While a domain is mapped, the installer refuses to
+move the installation to another host, or back to its own CA.
 
 **Who maps one.** A person with the new capability `ehos.domain.manage` on the platform, in the
 console, through EHOS's API, and with `ehosctl`. Each mapping and removal is recorded in the audit.
 The console lists the mappings: domain, what it is mapped to, state, who added it, when.
 
-**The DNS record.** The console shows the record to create: a `CNAME` to the console's host (D-157)
-when the domain is not a zone's apex, otherwise an `A` record to the server's address, which the
+**The DNS record.** The console shows the record to create: a `CNAME` to `edge.<the console's host>`,
+which D-157's wildcard `CAA` record holds to the addresses' ACME account, when the domain is not a
+zone's apex, otherwise an `A` record to the server's address, which the
 installer sets as `environments.domains.target`. That address should be one that
 outlives the server ([D-124](0124-a-server-s-public-address-outlives-the-server-on-oracle-a-reserved-address-released-only-by-down.md)).
 
