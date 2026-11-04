@@ -404,16 +404,21 @@ gh run download <run> -R EmpoweredHouse/<application> -n ehos-deployment -D ~/.e
 Once the repository names the installation and EHOS trusts it, each run of CI also registers its
 **build** with EHOS: the image, the bundle, and the commit GitHub's token names
 ([D-146](adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)).
-A pull request's run then deploys its own build as a preview. The generated `DEVELOPMENT.md`,
-"Previews of pull requests", says how to set it up, once per repository and per developer: the
-trust, with `refs/heads/main` beside the pull requests' ref once a ruleset protects `main`; the
-repository's `EHOSCTL_URL` and `EHOSCTL_CA_PEM`; and each developer's GitHub account, claimed
-from their first refused run and confirmed by another person who holds `ehos.people.manage`. If
-you are the only one who holds it, as on an installation of one person, you confirm your own claim
-on **GitHub accounts** or with `ehosctl people github confirm`, and EHOS records it as a
-self-confirmation
-([D-152](adr/0152-a-people-manager-confirms-their-own-github-account-only-when-nobody-else-may-and-it-is-recorded-as-a-self-confirmation.md)). The application's page lists its builds
-under **Builds**, and `ehosctl builds list <application>` does too.
+CI deploys none of them. You deploy the build that you want to try from the application's
+**Builds**, or with `ehosctl deploy <application> --env <environment> --build <id>`. From `ehos_app`
+0.30.0, a repository that sets the variable `EHOS_PREVIEWS` to `true` also gets a preview of each of
+its own pull requests
+([D-156](adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md)).
+The generated `DEVELOPMENT.md`, "Registering builds with EHOS", says how to set up registration,
+once per repository and per developer: the trust, with `refs/heads/main` beside the pull requests'
+ref once a ruleset protects `main`; the repository's `EHOSCTL_URL` and `EHOSCTL_CA_PEM`; and each
+developer's GitHub account, claimed from their first refused run and confirmed by another person who
+holds `ehos.people.manage`. If you are the only one who holds it, as on an installation of one
+person, you confirm your own claim on **GitHub accounts** or with `ehosctl people github confirm`,
+and EHOS records it as a self-confirmation
+([D-152](adr/0152-a-people-manager-confirms-their-own-github-account-only-when-nobody-else-may-and-it-is-recorded-as-a-self-confirmation.md)).
+The application's page lists its builds under **Builds**, and `ehosctl builds list <application>`
+does too.
 
 **Who approves.** A promotion is approved by the application's process owner: someone bound
 `ehos.process_owner` on it, in **Role bindings**.
