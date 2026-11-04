@@ -21,7 +21,7 @@ its own when it starts.
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · The decisions | ☑ | D-155 and D-158, proposed in [#1165](https://github.com/EmpoweredHouse/eh-os/pull/1165) and [#1176](https://github.com/EmpoweredHouse/eh-os/pull/1176), accepted on 4 November 2026 in [#1182](https://github.com/EmpoweredHouse/eh-os/pull/1182) |
-| 1 · What acme-dns and Let's Encrypt really do | ☐ | |
+| 1 · What acme-dns and Let's Encrypt really do | ◐ | [#1191](https://github.com/EmpoweredHouse/eh-os/issues/1191) |
 | 2 · The chart issues the console's and the addresses' certificates from ACME issuers | ☐ | |
 | 3 · The installer installs with public certificates | ☐ | |
 | 4 · The governance plane checks the company's records each day | ☐ | |
@@ -31,9 +31,10 @@ its own when it starts.
 | 8 · `ehosctl` | ☐ | |
 | 9 · On a server: an installation moved to the company's domain, an application mapped | ☐ | |
 
-**Current:** the decisions are accepted; nothing is built.
+**Current:** step 1, checking what acme-dns and Let's Encrypt really do
+([#1191](https://github.com/EmpoweredHouse/eh-os/issues/1191)); nothing is built.
 
-**Next:** step 1, what acme-dns and Let's Encrypt really do.
+**Next:** step 2, the chart issues the console's and the addresses' certificates from ACME issuers.
 
 ## Context
 
