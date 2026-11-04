@@ -137,8 +137,10 @@ installer sets as `environments.domains.target`. That address should be one that
 outlives the server ([D-124](0124-a-server-s-public-address-outlives-the-server-on-oracle-a-reserved-address-released-only-by-down.md)).
 
 **The DNS check.** The governance plane asks the domain's authoritative name servers, not a caching
-resolver, with a timeout, one check per mapping at a time. A check *agrees* when the `A` records
-are the target and there is no `AAAA` record, which Let's Encrypt would try first; it *disagrees* on
+resolver, with a timeout, one check per mapping at a time. A check *agrees* when the domain is
+the record the console showed: a `CNAME` to `edge.<the console's host>` for a name below a zone's
+apex, followed to that name's `A` records, or, at an apex, `A` records that are the target; and when
+no name on the way has an `AAAA` record, which Let's Encrypt would try first; it *disagrees* on
 any other answer, a missing name included; a timeout or a server failure is *unknown*. It detects a
 record that the company changed or left behind. It is no defence against the owner of the domain's
 DNS, who can answer the governance plane and the rest of the world differently: the allowed domains
@@ -406,6 +408,6 @@ How a mapping reaches the cluster was also weighed as a cluster-scoped `EhosDoma
 read by the admission policy as a parameter. The allowed domains in the chart hold what the API
 server can hold without one, and which application a domain belongs to could not be held either way.
 
-With D-158, the `CNAME` target is the console's host, and a test environment's addresses are under
-the company's domain without any mapping. Revisit when a company needs its own CA (an uploaded
+With D-158, the `CNAME` target is `edge.<the console's host>`, and a test environment's addresses
+are under the company's domain without any mapping. Revisit when a company needs its own CA (an uploaded
 certificate) or a wildcard (DNS-01).
