@@ -41,7 +41,7 @@ entry `web`, or of its first public entry (D-56, `Ehos.Operator.Workload`).
 
 A mapped domain is not enough alone. EHOS's sign-in is on the console's host (`/authorize`), so a
 person who opens the mapped domain is sent to a page under the installation's own CA, and the
-browser warns there. The console's host needs a public certificate first, which [D-157](0157-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md) decides,
+browser warns there. The console's host needs a public certificate first, which D-157 decides,
 with the installation at a domain of the company's own. Replacing sslip.io for test installations
 is a separate decision.
 
@@ -104,14 +104,14 @@ behind would point at an address the installation no longer serves.
 **The allowed domains.** The chart gains `environments.domains.allowed`, a list of DNS names the
 installation administrator sets at install (`client.example`), empty by default. The chart fails on
 a value that is not a lowercase A-label of at least two labels, that is on the Public Suffix List,
-or that is the console's host or above it. A domain may be mapped only when it is one of them or
+or that is the console's host or under it. A domain may be mapped only when it is one of them or
 under one, on a label boundary. With the list empty, nothing can be mapped.
 
 **What a mapping is.** A record of the governance plane: a domain, the application, the
 environment and the entry it serves, who made it and when, and its state. The governance plane
 keeps a domain in one form, lowercase and as its IDNA A-label, with no trailing dot, at most 200
-characters. It refuses a domain that is not under an allowed one, the console's host, a name under
-or above the console's host, or one already mapped. An entry has at most one mapped domain. A
+characters. It refuses a domain that is not under an allowed one, the console's host or a name
+under it, or one already mapped. An entry has at most one mapped domain. A
 mapping comes only from this record: a deployment that names a domain is refused.
 
 **Applications that name it.** Another application's workload is given this application's
@@ -130,7 +130,8 @@ console, through EHOS's API, and with `ehosctl`. Each mapping and removal is rec
 The console lists the mappings: domain, what it is mapped to, state, who added it, when.
 
 **The DNS record.** The console shows the record to create: a `CNAME` to the console's host (D-157)
-when the domain is not a zone's apex, otherwise an `A` record to the server's address, which the installer sets as `environments.domains.target`. That address should be one that
+when the domain is not a zone's apex, otherwise an `A` record to the server's address, which the
+installer sets as `environments.domains.target`. That address should be one that
 outlives the server ([D-124](0124-a-server-s-public-address-outlives-the-server-on-oracle-a-reserved-address-released-only-by-down.md)).
 
 **The DNS check.** The governance plane asks the domain's authoritative name servers, not a caching
@@ -220,11 +221,13 @@ annotations, and the ACME `ClusterIssuer` in place of the installation's.
 - in `ehos-addresses`, cert-manager's controller, by its username, may also write ACME `orders` and
   `challenges` and the solver's Pod, Service and Ingress. The Pod runs the pinned solver image under
   Pod Security `restricted`, with no volume. The Service is `ClusterIP`. The Ingress has one host,
-  not a wildcard, under an allowed domain and not the console's or under it, one path under
+  not a wildcard, under an allowed domain and not the console's or under it, or, by D-157, of the
+  form `<label>.<label>.<the console's host>`, one path under
   `/.well-known/acme-challenge/`, a backend Service carrying the solver's label, no `tls`, and the
   solver's annotations alone;
 - a `Certificate` naming the ACME `ClusterIssuer` is admitted only in `ehos-addresses`, with
-  `dnsNames` under an allowed domain and not the console's or under it, and no other name, address
+  `dnsNames` under an allowed domain and not the console's or under it, or, by D-157, of the form
+  `<label>.<label>.<the console's host>`, and no other name, address
   or URI; a `CertificateRequest` naming it only there, from cert-manager; and a Kubernetes
   `CertificateSigningRequest` for its signer is refused, as for the data CA.
 
@@ -304,23 +307,24 @@ What must be written, since no test holds it yet:
   `CertificateSigningRequest` for its signer; and any of these from an account that is not
   cert-manager's. A second Ingress for a mapped domain is refused by Kubernetes, by its name;
 - the chart's tests fail a value of `environments.domains.allowed` that is not a lowercase A-label,
-  is a public suffix, or is the console's host or above it;
-- a cluster test against a Pebble ACME server in the cluster maps a domain, sees it reach *Active*,
+  is a public suffix, or is the console's host or under it;
+- a cluster test against a Pebble ACME server in the cluster, on an installation with public
+  certificates (D-157), maps a domain, sees it reach *Active*,
   signs in and out at the domain, sees plain HTTP to it and to an allowed domain's apex redirected
   to HTTPS with HSTS, sees the canonical host withdrawn, and removes the mapping, signing in at the
   canonical host again, with sign-in working through both rollouts; after removal a return address
   at the domain is refused;
-- the governance plane's tests refuse a domain outside the allowed ones, mapped twice, under or
-  above the console's host, longer than 200 characters, or into an ephemeral environment, a
-  deployment that names a domain, and a person without `ehos.domain.manage`
+- the governance plane's tests refuse a domain outside the allowed ones, mapped twice, the console's
+  host or under it, longer than 200 characters, or into an ephemeral environment, a deployment that
+  names a domain, and a person without `ehos.domain.manage`
   ([FM-21](../TESTING.md#authority)); the mapped return address before *Switching*, and after two
   checks in a row disagree or six do not agree; one timeout of the name servers changes no state; a
   mapping goes back to *Waiting for DNS* when the check at *Switching* disagrees, and back to
   *Active* when a lost one's DNS agrees again and its certificate is ready and unexpired, never
   before; a deployment written while a mapping is switched carries the mark; removal keeps both
   addresses until the rollout back is complete; and removal from *Waiting for DNS*, *Issuing*,
-  *Failed* or *Lost* refuses the mapped addresses throughout. The operator's tests roll a workload out
-  with the domain only once the mapping is marked switched;
+  *Failed* or *Lost* refuses the mapped addresses throughout. The operator's tests roll a workload
+  out with the domain only once the mapping is marked switched;
 - `docs/ehosctl.md` has the mapping's routes, held to the router by its test.
 
 ## Pros and cons of the options
@@ -400,6 +404,6 @@ How a mapping reaches the cluster was also weighed as a cluster-scoped `EhosDoma
 read by the admission policy as a parameter. The allowed domains in the chart hold what the API
 server can hold without one, and which application a domain belongs to could not be held either way.
 
-With D-157, the `CNAME` target is the installation's name, and a test environment's addresses are
-under the company's domain without any mapping. Revisit too when a company needs its own CA (an uploaded certificate) or a
-wildcard (DNS-01).
+With D-157, the `CNAME` target is the console's host, and a test environment's addresses are under
+the company's domain without any mapping. Revisit when a company needs its own CA (an uploaded
+certificate) or a wildcard (DNS-01).
