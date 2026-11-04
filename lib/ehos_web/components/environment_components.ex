@@ -12,7 +12,7 @@ defmodule EhosWeb.EnvironmentComponents do
     router: EhosWeb.Router,
     statics: EhosWeb.static_paths()
 
-  import EhosWeb.CoreComponents, only: [badge: 1, section: 1, table: 1]
+  import EhosWeb.CoreComponents, only: [badge: 1, button: 1, input: 1, section: 1, table: 1]
   import EhosWeb.SourceComponents, only: [build: 1]
 
   @typedoc """
@@ -117,6 +117,38 @@ defmodule EhosWeb.EnvironmentComponents do
         them.
       </p>
     </.section>
+    """
+  end
+
+  @doc """
+  The form that removes the environment `name` once its name is typed (D-100), as the
+  environment's page asks it: it sends `remove_environment` with `name` and `confirm`.
+  """
+  attr :id, :string, required: true
+  attr :name, :string, required: true
+
+  def remove_form(assigns) do
+    ~H"""
+    <.form
+      for={to_form(%{"confirm" => ""})}
+      id={@id}
+      phx-submit="remove_environment"
+      phx-value-name={@name}
+      class="flex flex-wrap items-end gap-2"
+    >
+      <.input
+        name="confirm"
+        id={"#{@id}-confirm"}
+        value=""
+        type="text"
+        label={"Type #{@name} to remove it"}
+        autocomplete="off"
+        spellcheck="false"
+      />
+      <.button variant="danger" id={"#{@id}-button"} phx-disable-with="Removing...">
+        Remove environment
+      </.button>
+    </.form>
     """
   end
 

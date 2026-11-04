@@ -1,0 +1,336 @@
+defmodule EhosWeb.ChooseWhatRunsLiveTest do
+  # D-156: a person deploys a chosen build to a new or existing ephemeral environment, sees at the
+  # count what holds it and frees one, from the deploy page and the Environments list.
+  #
+  # Not async: the caps are the installation's settings, which these tests change, and the
+  # installation's default environment template is unique (see Ehos.Environments.TemplatesTest).
+  use EhosWeb.ConnCase, async: false
+
+  import Ecto.Query
+  import Phoenix.LiveViewTest
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.GraphDocumentFixtures
+  import Ehos.ResourcesFixtures
+  import Mox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Applications.Application
+  alias Ehos.Audit.Event
+  alias Ehos.Builds.Build
+  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Environments
+  alias Ehos.Environments.{Ephemeral, Templates}
+  alias Ehos.Landscape
+  alias Ehos.Promotions.Promotion
+  alias Ehos.Repo
+
+  @moduletag evidence: "D-156"
+
+  @v2 "test/support/fixtures/manifests/ledger.v2.json"
+  @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("b", 64)
+  @commit String.duplicate("c", 40)
+
+  setup :verify_on_exit!
+
+  setup %{conn: conn} do
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _deployment -> :ok end)
+
+    stub(Environments.ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
+    stub(Environments.ClusterMock, :environment_statuses, fn -> {:ok, %{}} end)
+    stub(Environments.ClusterMock, :apply_environment, fn _environment -> :ok end)
+    stub(Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
+
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    admin = Scope.for_person(administrator)
+
+    {:ok, version, :created} = Applications.submit_manifest(admin, File.read!(@v2))
+    application = Repo.get!(Application, version.application_id)
+
+    # What ledger needs in an ephemeral environment, given by the template it is made from.
+    {:ok, template} = Templates.create(admin, %{"name" => "standard", "default" => true})
+    {:ok, _} = Templates.bind(admin, template, resource_fixture(serves: :non_production))
+
+    deployer = person_fixture()
+    bind_role(deployer, "ehos.application_administrator", {:application, application.id})
+
+    previous = Elixir.Application.get_env(:ehos, Ephemeral)
+    on_exit(fn -> restore(previous) end)
+
+    %{
+      conn: conn,
+      admin: admin,
+      administrator: administrator,
+      application: application,
+      version: version,
+      deployer: deployer
+    }
+  end
+
+  defp restore(nil), do: Elixir.Application.delete_env(:ehos, Ephemeral)
+  defp restore(previous), do: Elixir.Application.put_env(:ehos, Ephemeral, previous)
+
+  defp caps(settings),
+    do: Elixir.Application.put_env(:ehos, Ephemeral, settings: Map.new(settings))
+
+  test "deploys a build to a new ephemeral environment made on the deploy page, two decisions",
+       c do
+    build = build!(c, %{"pull_request" => %{"number" => 12, "title" => "Rooms by floor"}})
+
+    {:ok, deploy, _html} =
+      live(
+        log_in_person(c.conn, c.deployer),
+        ~p"/deploy?#{[application: "ledger", build: build.id]}"
+      )
+
+    # The pull request's own name is offered, and the page says what a pull request's pipeline
+    # may do to it before the person makes it.
+    assert has_element?(deploy, "#deploy-form option[value=':new'][selected]")
+    assert has_element?(deploy, "#deployment_new_name[value='ledger-pr-12']")
+    assert has_element?(deploy, "#deployment_template option[value='standard'][selected]")
+    assert has_element?(deploy, "#deploy-pull-request-environment", "can remove ledger-pr-12")
+
+    deploy
+    |> form("#deploy-form", %{
+      "deployment" => %{
+        "environment" => ":new",
+        "new_name" => "ledger-try",
+        "template" => "standard"
+      }
+    })
+    |> render_submit()
+
+    environment = Environments.get_environment_by_name("ledger-try")
+    assert environment.application_id == c.application.id
+    assert has_element?(deploy, "#flash-info", "You created the ephemeral environment ledger-try")
+    assert has_element?(deploy, "#deploy-preview")
+    refute has_element?(deploy, "#deploy-pull-request-environment")
+    refute Repo.exists?(Deployment)
+
+    deploy |> element("#confirm-deploy") |> render_click()
+    assert_redirect(deploy, ~p"/applications/ledger?#{[environment: "ledger-try"]}")
+
+    assert %Deployment{build_id: build_id} =
+             Repo.one!(from d in Deployment, where: d.environment_id == ^environment.id)
+
+    assert build_id == build.id
+
+    assert ["environment.create", "deployment.deploy"] =
+             Repo.all(
+               from e in Event,
+                 where:
+                   e.outcome == :allowed and
+                     e.action in ["environment.create", "deployment.deploy"],
+                 order_by: e.occurred_at,
+                 select: e.action
+             )
+  end
+
+  test "at the count, lists what holds it, removes one, and then deploys", c do
+    caps(per_application: 1, per_installation: 6)
+    {:ok, held} = ephemeral(c.deployer, "ledger-old")
+    deployment!(c, held, build!(c, %{"title" => "An older change"}))
+    build = build!(c, %{})
+
+    {:ok, deploy, _html} =
+      live(
+        log_in_person(c.conn, c.deployer),
+        ~p"/deploy?#{[application: "ledger", build: build.id]}"
+      )
+
+    submit_new(deploy, "ledger-new")
+
+    assert has_element?(deploy, "#deploy-refused", "maximum number of ephemeral environments: 1")
+    assert has_element?(deploy, "#at-count-row-#{held.id}", "An older change")
+    assert has_element?(deploy, "#remove-ledger-old")
+    assert Environments.get_environment_by_name("ledger-new") == nil
+
+    # Removed only by its name, typed.
+    deploy |> form("#remove-ledger-old", %{"confirm" => "ledger-ol"}) |> render_submit()
+    assert has_element?(deploy, "#flash-error", "Type the environment's name to remove it.")
+    assert Environments.get_environment_by_name("ledger-old")
+
+    deploy |> form("#remove-ledger-old", %{"confirm" => "ledger-old"}) |> render_submit()
+    assert has_element?(deploy, "#flash-info", "You removed the environment ledger-old.")
+    refute has_element?(deploy, "#at-count-row-#{held.id}")
+    assert Environments.get_environment_by_name("ledger-old") == nil
+
+    submit_new(deploy, "ledger-new")
+    deploy |> element("#confirm-deploy") |> render_click()
+    assert_redirect(deploy, ~p"/applications/ledger?#{[environment: "ledger-new"]}")
+  end
+
+  test "at the installation's count, offers no Remove for another application's environment", c do
+    caps(per_application: 6, per_installation: 2)
+    {:ok, _} = ephemeral(c.deployer, "ledger-old")
+    other = Repo.insert!(%Application{name: "other"})
+
+    {:ok, theirs} =
+      Environments.create_ephemeral(c.admin, %{"name" => "other-1", "application" => other.name})
+
+    build = build!(c, %{})
+
+    {:ok, deploy, _html} =
+      live(
+        log_in_person(c.conn, c.deployer),
+        ~p"/deploy?#{[application: "ledger", build: build.id]}"
+      )
+
+    submit_new(deploy, "ledger-new")
+
+    assert has_element?(
+             deploy,
+             "#deploy-refused",
+             "ehos.platform_operator can remove any of them"
+           )
+
+    assert has_element?(deploy, "#at-count-row-#{theirs.id}")
+    refute has_element?(deploy, "#remove-other-1")
+    assert has_element?(deploy, "#remove-ledger-old")
+
+    # A crafted removal of it is refused by the decision all the same.
+    render_hook(deploy, "remove_environment", %{"name" => "other-1", "confirm" => "other-1"})
+    assert has_element?(deploy, "#flash-error", "You cannot make this change to the environment.")
+    assert Environments.get_environment_by_name("other-1")
+  end
+
+  test "says before a deployment that it withdraws a promotion waiting for the candidate there",
+       c do
+    {:ok, environment} = ephemeral(c.deployer, "ledger-pr-3")
+    candidate = deployment!(c, environment, build!(c, %{}))
+    production = environment_fixture(%{type: "production"})
+    promotion!(c, candidate, production)
+    build = build!(c, %{})
+
+    {:ok, deploy, _html} =
+      live(
+        log_in_person(c.conn, c.deployer),
+        ~p"/deploy?#{[application: "ledger", build: build.id]}"
+      )
+
+    deploy
+    |> form("#deploy-form", %{"deployment" => %{"environment" => "ledger-pr-3"}})
+    |> render_submit()
+
+    assert has_element?(deploy, "#deploy-withdraws-promotion", "EHOS withdraws that promotion")
+    # The name is a pull request's: its pipeline may deploy over it, or remove it.
+    assert has_element?(deploy, "#deploy-preview-pull-request", "can remove ledger-pr-3")
+  end
+
+  test "removes an ephemeral environment from the Environments list, by its name", c do
+    {:ok, environment} = ephemeral(c.deployer, "ledger-old")
+    production = environment_fixture(%{type: "production"})
+
+    {:ok, view, _html} = live(log_in_person(c.conn, c.deployer), ~p"/environments")
+
+    assert has_element?(view, "#environments-#{environment.id}-remove")
+    # A production environment, which the deployer may not remove, has none.
+    refute has_element?(view, "#environments-#{production.id}-remove")
+
+    view
+    |> form("#environments-#{environment.id}-remove", %{"confirm" => "ledger-old"})
+    |> render_submit()
+
+    assert has_element?(view, "#flash-info", "You removed the environment ledger-old.")
+    refute has_element?(view, "#environments-#{environment.id}")
+    assert Environments.get_environment_by_name("ledger-old") == nil
+  end
+
+  test "the Builds tab shows in which ephemeral environments each build runs", c do
+    {:ok, one} = ephemeral(c.deployer, "ledger-a")
+    {:ok, two} = ephemeral(c.deployer, "ledger-b")
+    running = build!(c, %{})
+    idle = build!(c, %{})
+    deployment!(c, one, running)
+    deployment!(c, two, running)
+
+    {:ok, view, _html} =
+      live(log_in_person(c.conn, c.deployer), ~p"/applications/ledger?#{[tab: "builds"]}")
+
+    assert has_element?(view, "#build-running-#{running.id} a", "ledger-a")
+    assert has_element?(view, "#build-running-#{running.id} a", "ledger-b")
+    refute has_element?(view, "#build-running-#{idle.id} a")
+  end
+
+  # Chooses a new environment, which shows its fields, then previews.
+  defp submit_new(view, name) do
+    view
+    |> form("#deploy-form", %{"deployment" => %{"environment" => ":new"}})
+    |> render_change()
+
+    view
+    |> form("#deploy-form", %{
+      "deployment" => %{"environment" => ":new", "new_name" => name, "template" => "standard"}
+    })
+    |> render_submit()
+  end
+
+  defp ephemeral(person, name),
+    do:
+      Environments.create_ephemeral(Scope.for_person(person), %{
+        "name" => name,
+        "application" => "ledger"
+      })
+
+  defp build!(c, stated) do
+    build =
+      Repo.insert!(%Build{
+        application_id: c.application.id,
+        image: @image,
+        image_digest: "sha256:" <> String.duplicate("b", 64),
+        manifest: File.read!(@v2),
+        manifest_digest: "sha256:" <> String.duplicate("d", 64),
+        bundle_digest: String.duplicate("e", 64),
+        repository_id: 7,
+        repository: "EmpoweredHouse/ledger",
+        ref: "refs/heads/main",
+        commit: @commit,
+        event: "push",
+        run_id: System.unique_integer([:positive]),
+        run_attempt: 1,
+        stated: stated,
+        registered_by_id: c.administrator.id,
+        registered_at: DateTime.utc_now()
+      })
+
+    {:ok, set} = Landscape.read("ledger", [ledger_graph()])
+    :ok = Landscape.keep_for_build(build.id, build.application_id, set)
+    build
+  end
+
+  defp deployment!(c, environment, build) do
+    Repo.insert!(%Deployment{
+      application_id: c.application.id,
+      environment_id: environment.id,
+      manifest_version_id: c.version.id,
+      build_id: build.id,
+      image: @image,
+      image_digest: "sha256:" <> String.duplicate("b", 64),
+      manifest_digest: c.version.digest,
+      authority_digest: c.version.authority_digest,
+      names: [],
+      object: "ledger-#{environment.name}",
+      state: :active,
+      deployed_by_id: c.administrator.id
+    })
+  end
+
+  defp promotion!(c, candidate, production) do
+    Repo.insert!(%Promotion{
+      application_id: candidate.application_id,
+      candidate_id: candidate.id,
+      environment_id: production.id,
+      manifest_version_id: candidate.manifest_version_id,
+      image: candidate.image,
+      image_digest: candidate.image_digest,
+      manifest_digest: candidate.manifest_digest,
+      authority_digest: candidate.authority_digest,
+      state: :requested,
+      requested_by_id: c.administrator.id
+    })
+  end
+end
