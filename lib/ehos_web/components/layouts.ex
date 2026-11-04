@@ -135,8 +135,9 @@ defmodule EhosWeb.Layouts do
 
   attr :link, :boolean, default: true
 
-  # The console's name as text, and under it the installation's, so that a person with several
-  # installations open can tell their consoles apart.
+  # The console's name as text, since whether the marks may be in this repository is open (D-42),
+  # and under it the installation's, so that a person with several installations open can tell
+  # their consoles apart.
   defp lockup(assigns) do
     assigns = assign(assigns, :installation, Ehos.Installation.display_name())
 
@@ -162,10 +163,10 @@ defmodule EhosWeb.Layouts do
     </span>
     <span
       id="installation-name"
-      title={"Installation #{@installation}"}
       class="flex min-w-0 items-center gap-1.5 font-mono text-[11px] text-fg-secondary"
     >
       <.icon name="hero-server-stack" class="size-3.5 shrink-0 text-fg-tertiary" />
+      <span class="sr-only">Installation</span>
       <span class="truncate">{@installation}</span>
     </span>
     """

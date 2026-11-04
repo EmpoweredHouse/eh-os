@@ -11,9 +11,9 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
-- The console shows the name of the installation under its own name, on every page and on the
-  page where a person signs in, and before the title of each page in the browser tab. The name is
-  the chart's `installation.name`, or the host of the console when the chart gives none.
+- The console shows the name of the installation under "EHOS Console" on each page, and before the
+  title of each page in the browser tab. The name is the chart's `installation.name`, or the host of
+  the console when the chart gives none. A person who is not signed in sees it too.
 - `GET /api/v1/role-bindings/roles` lists the platform roles as the Role bindings page describes
   them: what each role is for, the roles that it includes, where it can be bound, and the
   capabilities that it grants. Each person and agent with a credential can read it.

@@ -20,6 +20,12 @@ defmodule EhosWeb.InstallationNameTest do
 
     Application.put_env(:ehos, Installation, [])
     assert Installation.display_name() == "ehos.test"
+
+    # An address with no host, which no release has, is shown as it is rather than as nothing.
+    credentials = Application.fetch_env!(:ehos, Ehos.Credentials)
+    on_exit(fn -> Application.put_env(:ehos, Ehos.Credentials, credentials) end)
+    Application.put_env(:ehos, Ehos.Credentials, Keyword.put(credentials, :issuer, "ehos"))
+    assert Installation.display_name() == "ehos"
   end
 
   test "the log-in page names the installation in its corner and in its title", %{conn: conn} do
@@ -39,6 +45,6 @@ defmodule EhosWeb.InstallationNameTest do
     {:ok, view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/me")
 
     assert has_element?(view, "#sidebar #installation-name", "ehos.test")
-    assert page_title(view) =~ ~r/^ehos\.test · /
+    assert page_title(view) == "ehos.test · My roles · EHOS"
   end
 end
