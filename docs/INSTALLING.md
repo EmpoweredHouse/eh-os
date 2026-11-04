@@ -776,6 +776,57 @@ longer knows the token and answers 403, which is expected:
 bao -X POST -H @openbao-token.header https://ehos-openbao.ehos-system.svc:8200/v1/auth/token/revoke-self; rm -f openbao-token.header
 ```
 
+### Give OpenBao what database sessions need
+
+A database session gives a person a login of their own on the database of one application, for a
+limited time. OpenBao makes that login on the data instance, and removes it when the session ends.
+OpenBao sets itself up one time, when it first starts. An installation made before EHOS 0.25.0
+needs these steps one time, before people can open a database session. The applications do not
+need them, and continue to run while you do them.
+
+The steps do three things:
+
+- They add the two stores that sessions use to OpenBao.
+- They give each EHOS account its new rights in OpenBao.
+- They copy the password of `ehos_sessions`, the role that OpenBao uses on each data instance, from
+  its Secret into OpenBao.
+
+Until you do them, each deployment with a database says `SessionsReady False` with the reason
+`PasswordNotKept` or `SessionsUnavailable` (`kubectl -n ehos-system get ehosdeployment -o yaml`).
+
+Open the port forward and log in as the admin account, as
+[Backing up and restoring OpenBao](#backing-up-and-restoring-openbao) shows. Then:
+
+1. Add the store of the database logins, and the store of the operator:
+
+   ```bash
+   bao -H @openbao-token.header -d '{"type":"database"}' https://ehos-openbao.ehos-system.svc:8200/v1/sys/mounts/database
+   ```
+
+   ```bash
+   bao -H @openbao-token.header -d '{"type":"kv","options":{"version":"2"}}' https://ehos-openbao.ehos-system.svc:8200/v1/sys/mounts/ehos-operator
+   ```
+
+2. Write the policy of each account. The chart keeps each policy in the ConfigMap
+   `ehos-openbao-policies`, as the body of the request:
+
+   ```bash
+   for account in governance operator admin; do kubectl -n ehos-system get configmap ehos-openbao-policies -o "jsonpath={.data.$account\.json}" | bao -H @openbao-token.header -X PUT -d @- "https://ehos-openbao.ehos-system.svc:8200/v1/sys/policies/acl/ehos-$account" || break; done
+   ```
+
+3. Copy the password of `ehos_sessions` for each data instance that has a Secret
+   `ehos-sessions-<instance>`. The password goes through a pipe, never on a command line. OpenBao
+   refuses the copy if it already holds one for that instance:
+
+   ```bash
+   for instance in $(kubectl -n ehos-data get secret -o name | sed -n 's|^secret/ehos-sessions-||p'); do (set -o pipefail; kubectl -n ehos-data get secret "ehos-sessions-$instance" -o jsonpath='{.data.password}' | base64 -d | sed 's/.*/{"options":{"cas":0},"data":{"password":"&"}}/' | bao -H @openbao-token.header -d @- "https://ehos-openbao.ehos-system.svc:8200/v1/ehos-operator/data/instances/$instance/sessions") || break; done
+   ```
+
+4. End the session of the admin account, as the backup steps do.
+
+In 1 minute or less, the operator connects OpenBao to each instance, and each deployment with a
+database says `SessionsReady True`.
+
 ## The server check in CI
 
 Steps 0 to 6, a restart, EHOS down, G-23 and an upgrade, without a person, as the installation

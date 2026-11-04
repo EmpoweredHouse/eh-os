@@ -1,6 +1,7 @@
 suite: OpenBao keeps the values of the secrets people supply (D-99)
 templates:
   - templates/openbao.yaml
+  - templates/openbao-policies.yaml
   - templates/governance.yaml
   - templates/operator.yaml
 release:
@@ -458,6 +459,21 @@ tests:
       - notMatchRegex:
           path: data["config.hcl"]
           pattern: 'acl/ehos-governance"\s+data = \{\s+policy = <<-EOT[^E]*ehos-operator/'
+
+  # Self-initialisation runs once: an installation made before a policy changed is given it as
+  # the body of the request that writes it (docs/INSTALLING.md).
+  - it: holds each account's policy as the request that writes it, the same as self-initialisation's
+    template: templates/openbao-policies.yaml
+    asserts:
+      - matchRegex:
+          path: data["operator.json"]
+          pattern: '^\{"policy":"path \\"ehos/data/\*\\" \{\\n  capabilities = \[\\"read\\"\]\\n\}[\s\S]*ehos-operator/data/instances/\*[\s\S]*"\}$'
+      - matchRegex:
+          path: data["governance.json"]
+          pattern: 'database/creds/\*'
+      - matchRegex:
+          path: data["admin.json"]
+          pattern: 'auth/token/revoke-self'
 
   - it: mounts the data CA's certificate where its connections read it, and starts without it
     template: templates/openbao.yaml

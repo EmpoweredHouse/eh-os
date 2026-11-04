@@ -41,6 +41,18 @@ GitHub (`docs/releases.md`).
 - The Environments page has **Remove environment** for each ephemeral environment that you can
   remove. You type its name to remove it, as on its own page.
 - The Builds tab of an application shows the ephemeral environments where each build runs.
+- OpenBao can make a login of its own on the database of each application with a database, for
+  a person's database session, and remove it when the session ends. Each login can read the
+  tables of the application, or also write rows, and lasts 1 hour, or at most the chart's new
+  `dataAccess.maxSessionTtl` (8h unless you set less). No person can ask for a session yet. The
+  operator connects OpenBao to each data instance as the role `ehos_sessions`, and keeps the
+  password of that role in OpenBao before it makes the role. Each deployment with a database says
+  if OpenBao is ready for its sessions, as the condition `SessionsReady`. When a deployment is
+  removed, the operator first ends each session on its database. If OpenBao does not answer, the
+  removal waits.
+- An installation made before this version needs its installation administrator to do the steps of
+  "Give OpenBao what database sessions need" in `docs/INSTALLING.md` one time, before people can
+  open database sessions. The applications do not need them.
 
 ### Changed
 
