@@ -175,8 +175,9 @@ mapping of another entry goes from *Issuing* to *Active* once the certificate is
   certificate still has a third of its lifetime.
 
 Removing a mapping, from any state, runs these steps in order: the canonical Ingress comes back and
-its certificate is issued; the client accepts the canonical addresses beside the mapped ones, except
-for a *Lost* mapping, whose mapped addresses stay refused throughout; the governance plane clears the
+its certificate is issued; the client accepts the canonical addresses again, and keeps the mapped
+ones beside them only for a *Switching* or *Active* mapping, which it already accepts them for; it
+never starts to accept the mapped addresses during removal; the governance plane clears the
 switched mark, and the operator rolls the workload out with the canonical `PHX_HOST`; once that
 rollout is complete, the client accepts the canonical addresses alone; and only then is the mapped
 Ingress removed, its `Certificate` and Secret with it, by the owner reference cert-manager sets
@@ -312,8 +313,8 @@ What must be written, since no test holds it yet:
   mapping goes back to *Waiting for DNS* when the check at *Switching* disagrees, and back to
   *Active* when a lost one's DNS agrees again and its certificate is ready and unexpired, never
   before; a deployment written while a mapping is switched carries the mark; removal keeps both
-  addresses until the rollout back is complete; and removal of a lost mapping refuses its mapped
-  addresses throughout. The operator's tests roll a workload out
+  addresses until the rollout back is complete; and removal from *Waiting for DNS*, *Issuing*,
+  *Failed* or *Lost* refuses the mapped addresses throughout. The operator's tests roll a workload out
   with the domain only once the mapping is marked switched;
 - `docs/ehosctl.md` has the mapping's routes, held to the router by its test.
 
