@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-13.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-72](../../adr/0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md), [D-86](../../adr/0086-the-design-system-s-source-holds-component-stylesheets-and-ehos-design-ships-the-components-built-on-them.md), [D-91](../../adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md), [D-92](../../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)
+**Records:** [D-72](../../adr/0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md), [D-86](../../adr/0086-the-design-system-s-source-holds-component-stylesheets-and-ehos-design-ships-the-components-built-on-them.md), [D-91](../../adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md), [D-92](../../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md), [D-157](../../adr/0157-the-empoweredhouse-icon-is-in-ehos-design-and-the-console-and-generated-applications-show-it-as-their-browser-icon.md)
 
 **Known gaps:** [G-8](../../ADR.md#g-8)
 
@@ -24,7 +24,7 @@ that is the whole of what joins them.
 | `ehosctl` | ehos-tools | The command line: one binary for the developer and the **installation administrator** | Developers and installation administrators |
 | `ehos_platform` | ehos-tools | The code that makes a server and installs or upgrades EHOS on a cluster | `ehosctl`; eh-os's own local cluster and tests |
 | `ehos_app` | ehos-tools | The **application template** a new application is made from and kept current with | Developers, through `ehosctl init` |
-| `ehos_design` | ehos-tools | The design system: colours, type, components | The console and every application |
+| `ehos_design` | ehos-tools | The design system: colours, type, components, the icon | The console and every application |
 | `eh_os_contract` and its packages | eh-os-contract | The contract engine, the credential verifier, the application's routes, and `eh_os_contract_graph`, which draws contracts' graphs | Inside every application's workload; the console, for `eh_os_contract_graph` |
 
 EHOS depends on three of the others, `ehos_platform`, `ehos_design` and `eh_os_contract_graph`, by a

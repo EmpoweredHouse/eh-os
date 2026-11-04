@@ -2,12 +2,14 @@
 status: accepted
 date: 2026-11-04
 decision-makers: [Emil]
+consulted: [D-23, D-42, D-72, "#1169"]
 ---
 
 # D-157 · The EmpoweredHouse icon is in `ehos_design`, and the console and generated applications show it as their browser icon
 
-Answers, for the icon alone, what [D-42](0042-console-design-system-vendored-copy.md) and
-[D-72](0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md) left open: whether a
+Amends [D-72](0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md) where it says "The marks of EmpoweredHouse, Shugyo and EHOS are still not
+copied": the EmpoweredHouse icon now is. D-72 is accepted and is not rewritten. This answers, for the
+icon alone, what [D-42](0042-console-design-system-vendored-copy.md) and D-72 left open: whether a
 mark of the product family may be committed.
 
 ## Context and problem statement
@@ -19,10 +21,10 @@ like the product family that [REQ-14](../REQUIREMENTS.md#req-14) and
 [D-72](0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md) make it part of.
 
 The family's website, `empowered.house`, has an icon: a square inside a square, with a lime dot, as
-an SVG, an ICO of 16 and 32 pixels and a PNG of 180 pixels for a phone's home screen. It is a mark
-of EmpoweredHouse. D-42 kept every mark out of the repositories until the founders decided, and
-D-72 kept that rule for `ehos_design`, which ehos-tools publishes under Apache-2.0. A founder decided
-on 4 November 2026 that this icon may be committed to eh-os and ehos-tools.
+an SVG, an ICO of 16, 32 and 48 pixels and a PNG of 180 pixels for a phone's home screen. It is a
+mark of EmpoweredHouse. D-42 kept every mark out of the repositories until the founders decided, and
+D-72 kept that rule for `ehos_design`, which ehos-tools publishes under Apache-2.0. A founder
+decided on 4 November 2026 that this icon may be committed to eh-os and ehos-tools.
 
 ## Decision drivers
 
@@ -49,15 +51,17 @@ through the path that already serves the design system's files, and it loads not
 origin.
 
 Only the icon is committed: the three files that `empowered.house` serves, unchanged. The wordmark,
-and the marks of Shugyo and EHOS, stay out, as D-42 left them. The package's README says that the
-icon is a mark of EmpoweredHouse and that the package's licence does not cover it.
+and the marks of Shugyo and EHOS, stay out, as D-42 left them. The package's licence does not cover
+the icon. EmpoweredHouse lets the console, and an application generated with `ehosctl init`, show it
+as their browser icon; the package's README says so. Each consumer removes the icon Phoenix put in
+its `priv/static/`, so that no address still serves that one.
 
 ### Consequences
 
 - Good, because the console and each application show the family's icon in a tab, a bookmark and on
   a phone's home screen.
 - Good, because a new icon is a release of `ehos_design`, which the console takes by its pin and an
-  application by `mix deps.update ehos_design`.
+  application through the upgrade of `ehos_app`, which moves its pin.
 - Bad, because a client's application shows EmpoweredHouse's icon until its team gives it one of its
   own. Mitigation: the root layout names the icon in three lines that the team can point at its own
   files, and the README of `ehos_design` says how.
@@ -73,6 +77,9 @@ icon is a mark of EmpoweredHouse and that the package's licence does not cover i
 - `ehos_app`'s tests check that a generated root layout links the three icons, once, also after an
   upgrade.
 - eh-os's tests check that the console's root layout links them and that each answers.
+
+The first holds once `ehos_design` has the icon. The second and third come with the pull requests
+that link it, after the release of `ehos_design` that carries it (#1169).
 
 ## Pros and cons of the options
 
@@ -100,7 +107,7 @@ icon is a mark of EmpoweredHouse and that the package's licence does not cover i
 
 ## More information
 
-Decided under #1169, the issue that added the installation's name to the console and to
+Decided under #1169, the issue that adds the installation's name to the console and to
 `ehosctl`, at the request of a founder, who accepted it on 4 November 2026.
 
 Revisit when the founders decide about the other marks, or when the licence of ehos-tools changes.

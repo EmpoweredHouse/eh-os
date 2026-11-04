@@ -34,7 +34,7 @@ concepts:
     area: platform
     title: Components and interfaces
     badge: built
-    records: [D-72, D-86, D-91, D-92]
+    records: [D-72, D-86, D-91, D-92, D-157]
     stages: [7, 13]
     gaps: [G-8]
   releases-and-compatibility:
