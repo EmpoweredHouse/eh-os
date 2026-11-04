@@ -56,6 +56,22 @@ initialize "secrets" {
       options = { version = "2" }
     }
   }
+  # D-116: people's database sessions' credentials, which OpenBao makes and drops on each instance.
+  request "database" {
+    operation = "update"
+    path      = "sys/mounts/database"
+    data      = { type = "database" }
+  }
+  # D-159: each instance's managing role's password, which the operator keeps here before it makes
+  # the role, apart from what the governance plane writes.
+  request "operator" {
+    operation = "update"
+    path      = "sys/mounts/ehos-operator"
+    data = {
+      type    = "kv"
+      options = { version = "2" }
+    }
+  }
 }
 
 initialize "policies" {
@@ -70,6 +86,17 @@ initialize "policies" {
         path "ehos/metadata/*" {
           capabilities = ["delete"]
         }
+        # D-116: a person's session's credential, issued, lengthened and ended. A lease's path in
+        # the request is not its ID, which the body names, so the two lease paths are not narrowed.
+        path "database/creds/*" {
+          capabilities = ["read"]
+        }
+        path "sys/leases/renew" {
+          capabilities = ["update"]
+        }
+        path "sys/leases/revoke" {
+          capabilities = ["update"]
+        }
       EOT
     }
   }
@@ -80,6 +107,21 @@ initialize "policies" {
       policy = <<-EOT
         path "ehos/data/*" {
           capabilities = ["read"]
+        }
+        # D-116: each instance's connection and each binding's two roles, and every credential
+        # issued on a role revoked when its binding goes.
+        path "database/config/*" {
+          capabilities = ["create", "read", "update", "delete", "list"]
+        }
+        path "database/roles/*" {
+          capabilities = ["create", "read", "update", "delete", "list"]
+        }
+        path "sys/leases/revoke-prefix/database/creds/*" {
+          capabilities = ["update", "sudo"]
+        }
+        # D-159: each managing role's password, kept once and read back; never replaced.
+        path "ehos-operator/data/instances/*" {
+          capabilities = ["create", "read"]
         }
       EOT
     }
@@ -106,6 +148,11 @@ initialize "policies" {
         }
         path "auth/kubernetes/*" {
           capabilities = ["create", "read", "update", "delete", "list"]
+        }
+        # D-159: a managing role's password copied from its Secret, for an instance made before
+        # it was kept here; never read.
+        path "ehos-operator/data/instances/*" {
+          capabilities = ["create", "update"]
         }
         # Ending its own session; its tokens carry no `default` policy, which would allow it.
         path "auth/token/revoke-self" {

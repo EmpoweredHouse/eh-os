@@ -291,10 +291,10 @@ tests:
     asserts:
       - matchRegex:
           path: data["config.hcl"]
-          pattern: 'path\s+= "sys/policies/acl/ehos-governance"\s+data = \{\s+policy = <<-EOT\s+path "ehos/data/\*" \{\s+capabilities = \["create", "update"\]\s+\}\s+path "ehos/metadata/\*" \{\s+capabilities = \["delete"\]\s+\}\s+EOT'
+          pattern: 'path\s+= "sys/policies/acl/ehos-governance"\s+data = \{\s+policy = <<-EOT\s+path "ehos/data/\*" \{\s+capabilities = \["create", "update"\]\s+\}\s+path "ehos/metadata/\*" \{\s+capabilities = \["delete"\]\s+\}\s+#'
       - matchRegex:
           path: data["config.hcl"]
-          pattern: 'path\s+= "sys/policies/acl/ehos-operator"\s+data = \{\s+policy = <<-EOT\s+path "ehos/data/\*" \{\s+capabilities = \["read"\]\s+\}\s+EOT'
+          pattern: 'path\s+= "sys/policies/acl/ehos-operator"\s+data = \{\s+policy = <<-EOT\s+path "ehos/data/\*" \{\s+capabilities = \["read"\]\s+\}\s+#'
       - notMatchRegex:
           path: data["config.hcl"]
           pattern: 'sys/policies/acl/ehos-admin"[\s\S]*path "ehos/'
@@ -418,6 +418,69 @@ tests:
               ports:
                 - port: 6443
                   protocol: TCP
+            # D-116: each data instance's PostgreSQL, as the managing role.
+            - to:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: ehos-data
+                  podSelector:
+                    matchLabels:
+                      cnpg.io/podRole: instance
+              ports:
+                - port: 5432
+                  protocol: TCP
+
+  # D-116, D-159: people's database sessions. The governance plane issues, lengthens and ends a
+  # credential; the operator writes the connections and roles, revokes a role's credentials, and
+  # keeps each managing role's password, which only it reads.
+  - it: mounts the database engine and the operator's own store, with each part's rights there
+    template: templates/openbao.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["config.hcl"]
+          pattern: 'path\s+= "sys/mounts/database"\s+data\s+= \{ type = "database" \}'
+      - matchRegex:
+          path: data["config.hcl"]
+          pattern: 'path\s+= "sys/mounts/ehos-operator"\s+data = \{\s+type\s+= "kv"\s+options = \{ version = "2" \}'
+      - matchRegex:
+          path: data["config.hcl"]
+          pattern: 'acl/ehos-governance"\s+data = \{\s+policy = <<-EOT[^E]*path "database/creds/\*" \{\s+capabilities = \["read"\]\s+\}\s+path "sys/leases/renew" \{\s+capabilities = \["update"\]\s+\}\s+path "sys/leases/revoke" \{\s+capabilities = \["update"\]\s+\}\s+EOT'
+      - matchRegex:
+          path: data["config.hcl"]
+          pattern: 'acl/ehos-operator"\s+data = \{\s+policy = <<-EOT[^E]*path "database/config/\*" \{\s+capabilities = \["create", "read", "update", "delete", "list"\]\s+\}\s+path "database/roles/\*" \{\s+capabilities = \["create", "read", "update", "delete", "list"\]\s+\}\s+path "sys/leases/revoke-prefix/database/creds/\*" \{\s+capabilities = \["update", "sudo"\]\s+\}[^E]*path "ehos-operator/data/instances/\*" \{\s+capabilities = \["create", "read"\]\s+\}\s+EOT'
+      - matchRegex:
+          path: data["config.hcl"]
+          pattern: 'acl/ehos-admin"\s+data = \{\s+policy = <<-EOT[^E]*path "ehos-operator/data/instances/\*" \{\s+capabilities = \["create", "update"\]\s+\}'
+      # Only the operator and the administrator reach the kept passwords.
+      - notMatchRegex:
+          path: data["config.hcl"]
+          pattern: 'acl/ehos-governance"\s+data = \{\s+policy = <<-EOT[^E]*ehos-operator/'
+
+  - it: mounts the data CA's certificate where its connections read it, and starts without it
+    template: templates/openbao.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: data-ca
+            mountPath: /openbao/data-ca
+            readOnly: true
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data-ca
+            configMap:
+              name: ehos-data-ca-openbao
+              optional: true
+              items:
+                - key: ca.crt
+                  path: ca.crt
 
   - it: certifies OpenBao's names from a CA of its own
     template: templates/openbao.yaml

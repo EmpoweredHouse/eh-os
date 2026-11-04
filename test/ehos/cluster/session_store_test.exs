@@ -16,6 +16,8 @@ defmodule Ehos.Cluster.SessionStoreTest do
     Req.Test.stub(SecretStore, fn conn ->
       {:ok, body, conn} = Plug.Conn.read_body(conn)
       send(test, {:openbao, conn.method, conn.request_path, body})
+      # Read once: what an answer needs of the body is here.
+      conn = Plug.Conn.assign(conn, :raw_body, body)
 
       case Process.get(:answer) do
         nil -> Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
@@ -42,30 +44,58 @@ defmodule Ehos.Cluster.SessionStoreTest do
     assert SessionStore.enabled?()
   end
 
-  test "keeps a password only where none is kept, and returns the one kept", %{session: session} do
+  test "keeps a password where none is kept, and returns what OpenBao kept", %{session: session} do
+    {:ok, kept} = Agent.start_link(fn -> nil end)
+
     answer(fn conn ->
-      case conn.method do
-        "POST" -> json(200, %{"data" => %{"version" => 1}}).(conn)
-        "GET" -> json(200, %{"data" => %{"data" => %{"password" => "kept"}}}).(conn)
+      case {conn.method, Agent.get(kept, & &1)} do
+        {"GET", nil} ->
+          json(404, %{"errors" => []}).(conn)
+
+        {"GET", password} ->
+          json(200, %{"data" => %{"data" => %{"password" => password}}}).(conn)
+
+        {"POST", nil} ->
+          password = Jason.decode!(conn.assigns.raw_body)["data"]["password"]
+          Agent.update(kept, fn _ -> password end)
+          json(200, %{"data" => %{"version" => 1}}).(conn)
       end
     end)
 
-    assert SessionStore.keep_password(session, "shared", "new") == {:ok, "kept"}
+    assert SessionStore.keep_password(session, "shared", "new") == {:ok, "new"}
 
-    assert_received {:openbao, "POST", "/v1/ehos-operator/data/instances/shared/sessions", body}
+    path = "/v1/ehos-operator/data/instances/shared/sessions"
+    assert_received {:openbao, "GET", ^path, ""}
+    assert_received {:openbao, "POST", ^path, body}
     assert Jason.decode!(body) == %{"options" => %{"cas" => 0}, "data" => %{"password" => "new"}}
-    assert_received {:openbao, "GET", "/v1/ehos-operator/data/instances/shared/sessions", ""}
+    assert_received {:openbao, "GET", ^path, ""}
   end
 
-  test "a password kept already is returned when the check-and-set refuses", %{session: session} do
+  test "a password kept already is returned, and nothing is written", %{session: session} do
+    answer(json(200, %{"data" => %{"data" => %{"password" => "earlier"}}}))
+
+    assert SessionStore.keep_password(session, "shared", "new") == {:ok, "earlier"}
+    refute_received {:openbao, "POST", _path, _body}
+  end
+
+  test "a write another pass made first is read back, though this one was refused", %{
+    session: session
+  } do
+    {:ok, reads} = Agent.start_link(fn -> 0 end)
+
     answer(fn conn ->
       case conn.method do
-        "POST" -> json(400, %{"errors" => ["check-and-set parameter did not match"]}).(conn)
-        "GET" -> json(200, %{"data" => %{"data" => %{"password" => "earlier"}}}).(conn)
+        "POST" ->
+          json(403, %{"errors" => ["permission denied"]}).(conn)
+
+        "GET" ->
+          if Agent.get_and_update(reads, &{&1, &1 + 1}) == 0,
+            do: json(404, %{"errors" => []}).(conn),
+            else: json(200, %{"data" => %{"data" => %{"password" => "theirs"}}}).(conn)
       end
     end)
 
-    assert SessionStore.keep_password(session, "shared", "new") == {:ok, "earlier"}
+    assert SessionStore.keep_password(session, "shared", "mine") == {:ok, "theirs"}
   end
 
   test "a password not kept is not_found", %{session: session} do
@@ -124,7 +154,7 @@ defmodule Ehos.Cluster.SessionStoreTest do
         assert SessionStore.revoke(session, "ehos_x_read") == {:error, :unavailable}
       end)
 
-    assert log =~ "OpenBao: keeping a password failed: answered 500"
+    assert log =~ "OpenBao: reading a kept password failed: answered 500"
     assert log =~ "OpenBao: writing a connection failed: answered 500"
     assert log =~ "OpenBao: revoking a role's credentials failed: answered 500"
     refute log =~ "the-password"

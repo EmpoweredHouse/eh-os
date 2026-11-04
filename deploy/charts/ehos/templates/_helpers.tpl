@@ -268,6 +268,18 @@ before they existed, they are D-66's 12 hours and 1 hour.
 {{- end -}}
 
 {{/*
+D-116: the longest a person's database session lasts, in seconds: a whole number of hours, from 1h
+to 8h. A chart before it has no dataAccess, so it is 8h.
+*/}}
+{{- define "ehos.dataSessionMaxTtl" -}}
+{{- $value := toString ((.Values.dataAccess | default dict).maxSessionTtl | default "8h") -}}
+{{- if not (regexMatch "^[1-8]h$" $value) -}}
+{{- fail (printf "dataAccess.maxSessionTtl must be a whole number of hours from 1h to 8h, not %q (D-116)" $value) -}}
+{{- end -}}
+{{- mul (int64 (trimSuffix "h" $value)) 3600 -}}
+{{- end -}}
+
+{{/*
 What the operator makes for every environment (D-55), as the JSON it reads at start. These values
 arrived in 0.3.0, so `helm upgrade --reuse-values` from an earlier release lacks them: the chart
 refuses rather than start an operator with no quota or network rules to apply.
@@ -291,6 +303,7 @@ refuses rather than start an operator with no quota or network rules to apply.
       "ehosCa" (not (empty $environments.caCertificate))
       "signIn" (include "ehos.signInLimits" . | fromJson)
       "tmpSizeLimit" (include "ehos.tmpSizeLimit" .)
+      "dataSessionMaxTtl" (include "ehos.dataSessionMaxTtl" . | int64)
       "priorityClasses" (dict "production" (include "ehos.priorityClass" (dict "context" . "for" "production")) "ephemeral" (include "ehos.priorityClass" (dict "context" . "for" "ephemeral")))
       "telemetry" (ternary ($collector | fromJson) nil (ne $collector ""))) -}}
 {{- end -}}

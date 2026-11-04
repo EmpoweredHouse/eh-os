@@ -30,6 +30,7 @@ from a CA of its own.
 {{- fail "secrets.seal.previousKeyId must differ from secrets.seal.currentKeyId: each id names one key (D-99)" -}}
 {{- end -}}
 {{- $admin := printf "%s-admin" $name -}}
+{{- $instances := include "ehos.dataInstances" . | fromJsonArray -}}
 {{- $tokenReview := printf "%s-%s-token-review" $namespace $name -}}
 {{- /*
 The seal key read back. A new key over data sealed with another makes it unreadable for good, so
@@ -317,6 +318,13 @@ spec:
             # A snapshot is restored through a temporary file; the root filesystem is read-only.
             - name: tmp
               mountPath: /tmp
+            {{- if $instances }}
+            # D-116: what its connection to each data instance verifies the instance against, a
+            # path its PostgreSQL plugin reads (Ehos.Operator.Binding.sessions_ca_file/0).
+            - name: data-ca
+              mountPath: /openbao/data-ca
+              readOnly: true
+            {{- end }}
       volumes:
         - name: config
           configMap:
@@ -350,6 +358,17 @@ spec:
                       fieldRef:
                         fieldPath: metadata.namespace
         {{- include "ehos.tmpVolume" (dict "resources" $secrets.resources "default" $scratch) | nindent 8 }}
+        {{- if $instances }}
+        # trust-manager writes it, the certificate alone (data-ca.yaml); OpenBao starts without it,
+        # and its connections to the instances fail until it is there.
+        - name: data-ca
+          configMap:
+            name: ehos-data-ca-openbao
+            optional: true
+            items:
+              - key: ca.crt
+                path: ca.crt
+        {{- end }}
 ---
 apiVersion: v1
 kind: Service
@@ -369,7 +388,8 @@ spec:
 ---
 {{- $dns := required "environments.dns is required" (.Values.environments | default dict).dns }}
 # D-99: the governance plane's server writes and the operator reads; no other pod reaches OpenBao.
-# It reaches DNS and the API server, which reviews the tokens it is shown, and nothing else.
+# It reaches DNS and the API server, which reviews the tokens it is shown, and, for people's
+# database sessions (D-116), each data instance's PostgreSQL; nothing else.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -405,4 +425,16 @@ spec:
       ports:
         {{- toYaml $dns.ports | nindent 8 }}
     {{- include "ehos.apiServerEgress" . | nindent 4 }}
+    {{- if (include "ehos.dataInstances" . | fromJsonArray) }}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ include "ehos.dataNamespace" . }}
+          podSelector:
+            matchLabels:
+              cnpg.io/podRole: instance
+      ports:
+        - port: 5432
+          protocol: TCP
+    {{- end }}
 {{- end }}

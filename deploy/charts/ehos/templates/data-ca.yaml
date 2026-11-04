@@ -120,6 +120,29 @@ spec:
       key: ca.crt
     namespaceSelector:
       {{- toYaml $environments | nindent 6 }}
+{{- if include "ehos.secretsEnabled" . }}
+---
+# D-116: the same certificate for OpenBao, which verifies each instance it connects to as the
+# managing role. A Bundle of its own, since the one above selects the environments' namespaces.
+apiVersion: trust.cert-manager.io/v1alpha1
+kind: Bundle
+metadata:
+  name: ehos-data-ca-openbao
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: data
+spec:
+  sources:
+    - secret:
+        name: ehos-data-ca
+        key: ca.crt
+  target:
+    configMap:
+      key: ca.crt
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ include "ehos.namespace" . }}
+{{- end }}
 ---
 # D-59: only ehos-data's Certificates may be issued from the data CA. cert-manager reads a group
 # that is missing or empty as its own. It signs a

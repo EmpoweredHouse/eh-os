@@ -28,20 +28,27 @@ defmodule Ehos.Cluster.SessionStore do
 
   @doc """
   Keeps `password` as `instance`'s managing role's, unless a password is kept already, and returns
-  the one kept: OpenBao writes it only when nothing is at the path (check-and-set 0), so of the
-  passes that try, the first one's is kept, and every pass gets it back (D-159).
+  the one kept (D-159). OpenBao writes it only when nothing is at the path (check-and-set 0), and
+  the operator may only create there, so of the passes that try, the first one's is kept, and each
+  reads back what was: a refused write is another pass's that came first.
   """
   @spec keep_password(SecretStore.session(), String.t(), String.t()) ::
           {:ok, String.t()} | error()
   def keep_password(%Req.Request{} = session, instance, password)
       when is_binary(instance) and is_binary(password) do
-    body = %{options: %{cas: 0}, data: %{password: password}}
+    case kept_password(session, instance) do
+      {:error, :not_found} -> written_once(session, instance, password)
+      kept -> kept
+    end
+  end
 
-    case Req.post(session, url: "/#{@kept}/data/#{kept_path(instance)}", json: body) do
-      {:ok, %Req.Response{status: 200}} -> kept_password(session, instance)
-      # The check-and-set refused: a password is kept already.
-      {:ok, %Req.Response{status: 400}} -> kept_password(session, instance)
-      other -> failed("keeping a password", other)
+  defp written_once(session, instance, password) do
+    body = %{options: %{cas: 0}, data: %{password: password}}
+    result = Req.post(session, url: "/#{@kept}/data/#{kept_path(instance)}", json: body)
+
+    case kept_password(session, instance) do
+      {:error, :not_found} -> failed("keeping a password", result)
+      kept -> kept
     end
   end
 

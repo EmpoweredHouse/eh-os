@@ -63,8 +63,8 @@ tests:
 
   - it: copies the CA's certificate alone into the environments' namespaces
     documentSelector:
-      path: kind
-      value: Bundle
+      path: spec.target.namespaceSelector.matchLabels["app.kubernetes.io/managed-by"]
+      value: ehos-operator
     asserts:
       - equal:
           path: spec.sources
@@ -121,3 +121,23 @@ tests:
     asserts:
       - hasDocuments:
           count: 0
+
+  # D-116: OpenBao verifies each instance against the same CA, given the certificate alone.
+  - it: gives OpenBao's namespace the data CA's certificate alone
+    documentSelector:
+      path: metadata.name
+      value: ehos-data-ca-openbao
+    asserts:
+      - equal:
+          path: spec
+          value:
+            sources:
+              - secret:
+                  name: ehos-data-ca
+                  key: ca.crt
+            target:
+              configMap:
+                key: ca.crt
+              namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: ehos-system
