@@ -56,14 +56,14 @@ words, starting with "None:".
 | GET | /api/v1/applications/:name/versions/:digest/review | `ehosctl apps review` |
 | POST | /api/v1/applications/manifests | `ehosctl apps register` |
 | GET | /api/v1/audit | `ehosctl audit` |
-| POST | /api/v1/deployments | `ehosctl deploy`; with the application's graph documents, its domains', contracts' and process modules' (D-134), EmpoweredHouse/ehos-tools#361; `ehosctl deploy --build` names a build and `--bundle` sends a bundle's files (D-146), EmpoweredHouse/ehos-tools#498, on ehosctl's `main` and in no release yet; making the ephemeral environment it deploys a build to, as the deploy page does (D-156), EmpoweredHouse/ehos-tools#780 |
+| POST | /api/v1/deployments | `ehosctl deploy`; with the application's graph documents, its domains', contracts' and process modules' (D-134), EmpoweredHouse/ehos-tools#361; `ehosctl deploy --build` names a build and `--bundle` sends a bundle's files (D-146), EmpoweredHouse/ehos-tools#498; `ehosctl deploy --build --create-env` first makes the ephemeral environment it deploys to when there is none, as the deploy page does (D-156, ehosctl 0.36.0, EmpoweredHouse/ehos-tools#780) |
 | POST | /api/v1/deployments/preview | `ehosctl deploy --preview` |
 | POST | /api/v1/ehos-yaml/check | `ehosctl verify` |
 | GET | /api/v1/environments | `ehosctl env list` |
-| POST | /api/v1/environments | `ehosctl env create`; an ephemeral one with `--app`, `--template` and `--ttl` (D-98); at the count, the environments that hold it (D-156), EmpoweredHouse/ehos-tools#780 |
+| POST | /api/v1/environments | `ehosctl env create`; an ephemeral one with `--app`, `--template` and `--ttl` (D-98); `ehosctl deploy --build --create-env`; at the count, both list the environments that hold it, and `--json` gives them with the refusal's code (D-156, ehosctl 0.36.0, EmpoweredHouse/ehos-tools#780) |
 | DELETE | /api/v1/environments/:name | `ehosctl env remove`, which sends as `confirm` the name typed when asked on a terminal, or given as `--confirm` (D-100) |
 | POST | /api/v1/environments/:name/extend | `ehosctl env extend` |
-| GET | /api/v1/environments/:name | `ehosctl env show`, `ehosctl env quota show` (D-143) |
+| GET | /api/v1/environments/:name | `ehosctl env show`, `ehosctl env quota show` (D-143); `ehosctl deploy --build --create-env`, to find whether the environment exists (ehosctl 0.36.0) |
 | PATCH | /api/v1/environments/:name | `ehosctl env quota set` and `clear`: an environment's own quota and limits (D-143) |
 | GET | /api/v1/environments/:name/landscape | EmpoweredHouse/ehos-tools#361, for `ehosctl landscape` |
 | GET | /api/v1/landscape/environments | EmpoweredHouse/ehos-tools#546, for `ehosctl landscape` without `--env`: the environments whose landscape the caller may read, as the console's landscape page offers them |
