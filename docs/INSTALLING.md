@@ -404,10 +404,10 @@ gh run download <run> -R EmpoweredHouse/<application> -n ehos-deployment -D ~/.e
 Once the repository names the installation and EHOS trusts it, each run of CI also registers its
 **build** with EHOS: the image, the bundle, and the commit GitHub's token names
 ([D-146](adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)).
-CI deploys none of them. You deploy the build that you want to try from the application's
-**Builds**, or with `ehosctl deploy <application> --env <environment> --build <id>`. From `ehos_app`
-0.30.0, a repository that sets the variable `EHOS_PREVIEWS` to `true` also gets a preview of each of
-its own pull requests
+By default, CI deploys none of them. You deploy the build that you want to try from the
+application's **Builds**, or with `ehosctl deploy <application> --env <environment> --build <id>`.
+From `ehos_app` 0.30.0, a repository that sets the variable `EHOS_PREVIEWS` to `true` also gets a
+preview of each of its own pull requests
 ([D-156](adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md)).
 The generated `DEVELOPMENT.md`, "Registering builds with EHOS", says how to set up registration,
 once per repository and per developer: the trust, with `refs/heads/main` beside the pull requests'
