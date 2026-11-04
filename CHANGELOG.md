@@ -24,7 +24,8 @@ GitHub (`docs/releases.md`).
   its application, when it expires and the build that runs there. The Environments page shows the
   list under the form, and the answer of `POST /api/v1/environments` has it as `environments`,
   with the maximum as `cap`. The list has at most 20 environments. A build shows only to a person
-  who can read the builds of its application, and a pipeline gets no list.
+  who can read the builds of its application. A pipeline gets no list, except that the run of a
+  pull request gets its own environment, without its build, if that environment counts.
 
 ### Changed
 
