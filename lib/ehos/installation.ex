@@ -188,6 +188,22 @@ defmodule Ehos.Installation do
   end
 
   @doc """
+  The name a person knows the installation by: the name the installer gave it, or its console's
+  host when it was given none. The console, its tab and EHOS's messages show it, so a person with
+  several installations can tell them apart.
+  """
+  @spec display_name() :: String.t()
+  def display_name do
+    case description() do
+      %{name: name} when is_binary(name) -> name
+      %{console: console} -> host(URI.parse(console), console)
+    end
+  end
+
+  defp host(%URI{host: host}, _console) when is_binary(host), do: host
+  defp host(_uri, console), do: console
+
+  @doc """
   The configuration `config/runtime.exs` gives this module from the environment `env`
   (`System.get_env/0`'s map): `description:` from `EHOS_INSTALLATION`, or nothing when it is
   unset. Raises `ArgumentError` on a description `settings/1` refuses.

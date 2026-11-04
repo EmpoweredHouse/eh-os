@@ -135,26 +135,51 @@ defmodule EhosWeb.Layouts do
 
   attr :link, :boolean, default: true
 
-  # The console's name as text: whether the marks may be in this repository is open (D-42).
+  # The console's name as text, since whether the marks may be in this repository is open (D-42),
+  # and under it the installation's, so that a person with several installations open can tell
+  # their consoles apart.
   defp lockup(assigns) do
+    assigns = assign(assigns, :installation, Ehos.Installation.display_name())
+
     ~H"""
-    <.link :if={@link} id="lockup" navigate={~p"/"} class="flex items-baseline gap-2.5 px-2.5">
-      <.lockup_text />
+    <.link :if={@link} id="lockup" navigate={~p"/"} class="flex min-w-0 flex-col gap-1 px-2.5">
+      <.lockup_text installation={@installation} />
     </.link>
-    <span :if={!@link} id="lockup" class="flex items-baseline gap-2.5 px-2.5">
-      <.lockup_text />
+    <span :if={!@link} id="lockup" class="flex min-w-0 flex-col gap-1 px-2.5">
+      <.lockup_text installation={@installation} />
     </span>
     """
   end
 
+  attr :installation, :string, required: true
+
   defp lockup_text(assigns) do
     ~H"""
-    <span class="text-[17px] font-medium tracking-[-0.012em] text-fg">EHOS</span>
-    <span class="font-mono text-[9.5px] uppercase tracking-[0.08em] text-fg-tertiary">
-      Console
+    <span class="flex items-baseline gap-2.5">
+      <span class="text-[17px] font-medium tracking-[-0.012em] text-fg">EHOS</span>
+      <span class="font-mono text-[9.5px] uppercase tracking-[0.08em] text-fg-tertiary">
+        Console
+      </span>
+    </span>
+    <%!-- The whole name wraps rather than being cut: two names alike at the start must differ
+    here, on a phone too, where nothing hovers. --%>
+    <span
+      id="installation-name"
+      class="flex min-w-0 items-start gap-1.5 font-mono text-[11px] text-fg-secondary"
+    >
+      <.icon name="hero-server-stack" class="mt-px size-3.5 shrink-0 text-fg-tertiary" />
+      <span class="sr-only">Installation</span>
+      <span class="min-w-0 break-all">{@installation}</span>
     </span>
     """
   end
+
+  @doc """
+  The browser tab's title: the installation's name before the page's, so that the tabs of several
+  installations' consoles differ where a narrow tab still shows its title.
+  """
+  @spec title_prefix() :: String.t()
+  def title_prefix, do: "#{Ehos.Installation.display_name()} · "
 
   attr :person, :map, required: true
 

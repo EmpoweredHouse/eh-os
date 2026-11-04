@@ -88,6 +88,9 @@ machine; on several it would cross the network
 - **A server's addresses warn.** An installation on a server uses its own authority and a name
   derived from the server's address, so a browser warns until a person trusts that authority.
   Certificates from a public authority are left to a record of their own ([D-79](../../adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md)).
+  For a domain of the company's own mapped to an application's entry, planned in the proposed
+  [D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md),
+  a public ACME authority would sign it.
 - **No channel binding** until the database driver EHOS and its applications use supports it
   ([D-61](../../adr/0061-no-channel-binding-until-postgrex-has-it.md)).
 
