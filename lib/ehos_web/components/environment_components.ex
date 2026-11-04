@@ -121,8 +121,11 @@ defmodule EhosWeb.EnvironmentComponents do
   end
 
   @doc """
-  The form that removes the environment `name` once its name is typed (D-100), as the
-  environment's page asks it: it sends `remove_environment` with `name` and `confirm`.
+  The form that removes the ephemeral environment `name`, of one application, once its name is
+  typed (D-100), as the environment's page asks it: it sends `remove_environment` with `name` and
+  `confirm`. The field is left alone by a re-render, so a list read again keeps what was typed.
+  An environment of no application is removed on its own page, which says whose deployments go
+  with it (D-133).
   """
   attr :id, :string, required: true
   attr :name, :string, required: true
@@ -136,18 +139,23 @@ defmodule EhosWeb.EnvironmentComponents do
       phx-value-name={@name}
       class="flex flex-wrap items-end gap-2"
     >
-      <.input
-        name="confirm"
-        id={"#{@id}-confirm"}
-        value=""
-        type="text"
-        label={"Type #{@name} to remove it"}
-        autocomplete="off"
-        spellcheck="false"
-      />
+      <div id={"#{@id}-field"} phx-update="ignore">
+        <.input
+          name="confirm"
+          id={"#{@id}-confirm"}
+          value=""
+          type="text"
+          label={"Type #{@name} to remove it"}
+          autocomplete="off"
+          spellcheck="false"
+        />
+      </div>
       <.button variant="danger" id={"#{@id}-button"} phx-disable-with="Removing...">
         Remove environment
       </.button>
+      <p id={"#{@id}-help"} class="w-full text-[13px] text-fg-secondary">
+        EHOS takes the environment down with its deployments and its data. You cannot undo this.
+      </p>
     </.form>
     """
   end

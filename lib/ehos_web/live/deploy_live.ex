@@ -101,7 +101,7 @@ defmodule EhosWeb.DeployLive do
           label="Environment"
           options={environment_options(@environments, @new)}
         />
-        <%= if @form.params["environment"] == new_choice() do %>
+        <%= if @new.offered? and @form.params["environment"] == new_choice() do %>
           <.input
             field={@form[:new_name]}
             type="text"
@@ -451,7 +451,11 @@ defmodule EhosWeb.DeployLive do
             &(&1.type == :ephemeral and &1.application_id == build.application_id)
           )
 
-        new = new_environment(socket.assigns.current_scope, build)
+        new =
+          new_environment(
+            socket.assigns.current_scope,
+            Applications.get_application_by_name(name)
+          )
 
         # The environment the address named, if it is one of these, or a new one where there is
         # none to choose.
@@ -512,7 +516,7 @@ defmodule EhosWeb.DeployLive do
      |> assign(:refused, [])
      |> assign(:pending, nil)
      |> assign(:build, nil)
-     |> assign(:new, %{offered?: false})
+     |> assign(:new, %{offered?: false, templates: [], default: nil, hours: nil})
      |> assign(:at_count, nil)
      |> assign(:removable, MapSet.new())
      |> allow_upload(:manifest,
@@ -529,11 +533,12 @@ defmodule EhosWeb.DeployLive do
 
   # D-156: a new ephemeral environment is offered to whoever may make one of the build's
   # application, from the installation's environment templates, the default chosen first.
-  defp new_environment(scope, build) do
-    makes? =
-      Enum.any?(Environments.ephemeral_applications(scope), &(&1.id == build.application_id))
+  defp new_environment(scope, application) do
+    templates =
+      if Environments.makes_ephemeral?(scope, application),
+        do: Templates.list_templates(),
+        else: []
 
-    templates = if makes?, do: Templates.list_templates(), else: []
     default = Enum.find(templates, List.first(templates), & &1.default)
 
     %{
@@ -551,14 +556,23 @@ defmodule EhosWeb.DeployLive do
 
   # The name a new environment is offered: the pull request's own, as the template's pipeline
   # names a preview, or the commit's, or the application's.
-  defp suggested_name(application, %{stated: %{"pull_request" => %{"number" => number}}})
+  defp suggested_name(application, build), do: application |> named(build) |> fitting()
+
+  defp named(application, %{stated: %{"pull_request" => %{"number" => number}}})
        when is_integer(number),
        do: "#{application}-pr-#{number}"
 
-  defp suggested_name(application, %{commit: commit}) when is_binary(commit),
+  defp named(application, %{commit: commit}) when is_binary(commit),
     do: "#{application}-#{String.slice(commit, 0, 7)}"
 
-  defp suggested_name(application, _build), do: "#{application}-try"
+  defp named(application, _build), do: "#{application}-try"
+
+  # Cut to what an environment's name and the schemas in it allow (D-63), so the name offered is
+  # not one EHOS refuses for its length.
+  defp fitting(name) do
+    longest = min(Environment.max_name_length(), Resources.longest_environment_name())
+    name |> String.slice(0, longest) |> String.trim_trailing("-")
+  end
 
   # The environment the form names: the new one's name, or the one chosen.
   defp target(form) do
@@ -585,14 +599,14 @@ defmodule EhosWeb.DeployLive do
   # A preview is of what the form held: once it changes, there is nothing to confirm until the
   # next one.
   def handle_event("validate", params, socket) do
-    fields = fields(params)
+    fields = fields(params, socket.assigns.form.params)
 
     socket =
       if fields == socket.assigns.form.params,
         do: socket,
         else: assign(socket, :pending, nil)
 
-    {:noreply, assign(socket, :form, deploy_form(fields))}
+    {:noreply, socket |> assign(:form, deploy_form(fields)) |> unless_new(fields)}
   end
 
   # Another file chosen is not the one previewed.
@@ -604,7 +618,7 @@ defmodule EhosWeb.DeployLive do
   end
 
   def handle_event("preview", params, socket) do
-    fields = fields(params)
+    fields = fields(params, socket.assigns.form.params)
     socket = assign(socket, :form, deploy_form(fields))
 
     case socket.assigns.build do
@@ -671,7 +685,9 @@ defmodule EhosWeb.DeployLive do
         {:noreply,
          socket
          |> update(:environments, &Enum.reject(&1, fn e -> e.id == removed.id end))
-         |> update(:at_count, &without(&1, removed))
+         # A place is free: what held the count no longer does.
+         |> assign(:at_count, nil)
+         |> update(:form, &unchosen(&1, removed))
          |> assign(:refused, [])
          |> assign(:pending, nil)
          |> put_flash(
@@ -707,8 +723,9 @@ defmodule EhosWeb.DeployLive do
     |> deployed(socket, preview)
   end
 
-  # A form's fields as strings, whatever an event sent.
-  defp fields(params) do
+  # A form's fields as strings, whatever an event sent. The new environment's name and template are
+  # shown only while it is chosen, so a change that sends neither keeps what the form held.
+  defp fields(params, held) do
     given =
       case params do
         %{"deployment" => %{} = given} -> given
@@ -718,10 +735,15 @@ defmodule EhosWeb.DeployLive do
     for key <- ~w(environment image manifest new_name template), into: %{} do
       case given[key] do
         value when is_binary(value) -> {key, value}
+        nil when key in ~w(new_name template) -> {key, held[key] || ""}
         _other -> {key, ""}
       end
     end
   end
+
+  # What held a count, and why it refused, are shown for a new environment, not for one that exists.
+  defp unless_new(socket, %{"environment" => @new}), do: socket
+  defp unless_new(socket, _fields), do: socket |> assign(:at_count, nil) |> assign(:refused, [])
 
   defp make_then_preview(socket, fields) do
     {name, build} = socket.assigns.build
@@ -773,20 +795,16 @@ defmodule EhosWeb.DeployLive do
 
   defp who_frees(:too_many_for_application), do: []
 
-  defp removable(scope, at_count) do
-    for %{environment: environment} <- at_count.environments,
-        Environments.remove?(scope, environment),
-        into: MapSet.new(),
-        do: environment.id
+  defp removable(scope, at_count),
+    do: EnvironmentsLive.removable(scope, Enum.map(at_count.environments, & &1.environment))
+
+  # The form no longer names an environment just removed; a new one is chosen in its place.
+  defp unchosen(form, %Environment{name: name}) do
+    case form.params do
+      %{"environment" => ^name} = params -> deploy_form(%{params | "environment" => @new})
+      _other -> form
+    end
   end
-
-  defp without(nil, _removed), do: nil
-
-  defp without(at_count, removed),
-    do: %{
-      at_count
-      | environments: Enum.reject(at_count.environments, &(&1.environment.id == removed.id))
-    }
 
   defp not_made(changeset) do
     said =
