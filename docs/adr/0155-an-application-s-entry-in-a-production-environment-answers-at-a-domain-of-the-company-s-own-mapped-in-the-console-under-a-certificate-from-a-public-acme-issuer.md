@@ -11,6 +11,7 @@ Amends [D-55](0055-operator-realises-environments-and-deployments.md),
 [D-62](0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md),
 [D-68](0068-a-workload-that-serves-pages-is-given-a-jwk-and-the-other-applications-addresses-and-signs-out-to-its-root.md)
 and [D-117](0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md).
+Depends on [D-157](0157-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md).
 
 ## Context and problem statement
 
@@ -38,9 +39,11 @@ than a route. A workload builds both its sign-in's return address and its sign-o
 Phoenix checks a socket's origin against the same host. `PHX_HOST` is the host of the workload's
 entry `web`, or of its first public entry (D-56, `Ehos.Operator.Workload`).
 
-Moving the whole installation to a domain of the client's
-([#248](https://github.com/EmpoweredHouse/eh-os/issues/248)) and replacing sslip.io for test
-installations are separate decisions, and neither is needed for this one.
+A mapped domain is not enough alone. EHOS's sign-in is on the console's host (`/authorize`), so a
+person who opens the mapped domain is sent to a page under the installation's own CA, and the
+browser warns there. The console's host needs a public certificate first, which [D-157](0157-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md) decides,
+with the installation at a domain of the company's own. Replacing sslip.io for test installations
+is a separate decision.
 
 ## Decision drivers
 
@@ -119,13 +122,15 @@ applications whose deployments in that environment name it in `sign_in.applicati
 their calls to the canonical address stop. It refuses neither the mapping nor their deployments: a
 deployment right must not veto a mapping, nor a mapping a rollback.
 
+**Only with public certificates.** The console refuses a mapping, and says why, until the
+installation has public certificates (D-157).
+
 **Who maps one.** A person with the new capability `ehos.domain.manage` on the platform, in the
 console, through EHOS's API, and with `ehosctl`. Each mapping and removal is recorded in the audit.
 The console lists the mappings: domain, what it is mapped to, state, who added it, when.
 
-**The DNS record.** The console shows the record to create: a `CNAME` to the installation's own name
-when it has one (#248) and the domain is not a zone's apex, otherwise an `A` record to the server's
-address, which the installer sets as `environments.domains.target`. That address should be one that
+**The DNS record.** The console shows the record to create: a `CNAME` to the console's host (D-157)
+when the domain is not a zone's apex, otherwise an `A` record to the server's address, which the installer sets as `environments.domains.target`. That address should be one that
 outlives the server ([D-124](0124-a-server-s-public-address-outlives-the-server-on-oracle-a-reserved-address-released-only-by-down.md)).
 
 **The DNS check.** The governance plane asks the domain's authoritative name servers, not a caching
@@ -285,7 +290,7 @@ no network path of its own; Traefik still reads its two namespaces alone, and D-
 - Bad, because `Ehos.SignIn.Client` changes shape, which the conformance build compiles against.
 - Neutral: every mapped domain is in the public Certificate Transparency logs, as every public
   certificate is. A mapped domain shares its cookie scope with the company's other sites under the
-  same parent, and with the console when the console's host is under it (#248).
+  same parent, and with the console when the console's host is under it (D-157).
 
 ### Confirmation
 
@@ -395,7 +400,6 @@ How a mapping reaches the cluster was also weighed as a cluster-scoped `EhosDoma
 read by the admission policy as a parameter. The allowed domains in the chart hold what the API
 server can hold without one, and which application a domain belongs to could not be held either way.
 
-Revisit when the installation itself gets a domain of the client's (#248): the `CNAME` target
-becomes the installation's name, and a test environment's addresses are under the client's domain
-without any mapping. Revisit too when a company needs its own CA (an uploaded certificate) or a
+With D-157, the `CNAME` target is the installation's name, and a test environment's addresses are
+under the company's domain without any mapping. Revisit too when a company needs its own CA (an uploaded certificate) or a
 wildcard (DNS-01).
