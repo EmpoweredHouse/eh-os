@@ -204,7 +204,7 @@ defmodule EhosWeb.EnvironmentsLive do
       creating? -> {:noreply, fresh_form(socket)}
       # #688: the form's address, for someone offered no type, is the list's.
       Map.has_key?(params, "new") -> {:noreply, to_list_as_offered(socket)}
-      true -> {:noreply, load(socket)}
+      true -> {:noreply, socket |> assign(:removable, nil) |> load()}
     end
   end
 
@@ -353,7 +353,8 @@ defmodule EhosWeb.EnvironmentsLive do
   def handle_event("remove_environment", params, socket) do
     case remove_named(socket.assigns.current_scope, params) do
       {:ok, removed} ->
-        {:noreply, socket |> put_flash(:info, removed(removed)) |> load()}
+        {:noreply,
+         socket |> put_flash(:info, removed(removed)) |> assign(:removable, nil) |> load()}
 
       {:error, said} ->
         {:noreply, put_flash(socket, :error, said)}
@@ -368,7 +369,8 @@ defmodule EhosWeb.EnvironmentsLive do
   @spec remove_named(Ehos.Accounts.Scope.t(), map()) ::
           {:ok, Environment.t()} | {:error, String.t()}
   def remove_named(scope, %{"name" => name} = params) when is_binary(name) do
-    with %Environment{} = environment <- Environments.visible_named(scope, name),
+    with :ok <- Environments.may_read(scope, "environment.remove"),
+         %Environment{} = environment <- Environments.visible_named(scope, name),
          {:ok, removed} <- Environments.remove(scope, environment, params["confirm"]) do
       {:ok, removed}
     else
@@ -378,6 +380,20 @@ defmodule EhosWeb.EnvironmentsLive do
   end
 
   def remove_named(_scope, _params), do: {:error, refusal(:not_found)}
+
+  @doc """
+  The ids of `environments` that this page offers to remove: the ephemeral ones of an application
+  that `scope` may remove (D-100). One of no application is removed on its own page, which says
+  whose deployments go with it (D-133).
+  """
+  @spec removable(Ehos.Accounts.Scope.t(), [Environment.t()]) :: MapSet.t(Ecto.UUID.t())
+  def removable(scope, environments) do
+    for %Environment{type: :ephemeral, application_id: application} = environment <- environments,
+        application != nil,
+        Environments.remove?(scope, environment),
+        into: MapSet.new(),
+        do: environment.id
+  end
 
   @doc "What a page says once it removed `environment`."
   @spec removed(Environment.t()) :: String.t()
@@ -456,7 +472,7 @@ defmodule EhosWeb.EnvironmentsLive do
   defp load(socket) do
     environments = Ehos.Repo.preload(Environments.list_environments(), :application)
     statuses = socket.assigns.statuses
-    scope = socket.assigns.current_scope
+    {socket, removable} = removable_cached(socket, environments)
 
     rows =
       for environment <- environments do
@@ -464,13 +480,28 @@ defmodule EhosWeb.EnvironmentsLive do
           id: environment.id,
           environment: environment,
           state: state(statuses, environment.name),
-          removable?: environment.type == :ephemeral and Environments.remove?(scope, environment)
+          removable?: MapSet.member?(removable, environment.id)
         }
       end
 
     socket
     |> assign(:unknown?, match?({:error, _}, statuses))
     |> stream(:environments, rows, reset: true)
+  end
+
+  # Who may remove what is asked again only when the environments listed change, not on each
+  # refresh of their states; the decision asks again in any case.
+  defp removable_cached(socket, environments) do
+    ids = MapSet.new(environments, & &1.id)
+
+    case socket.assigns[:removable] do
+      {^ids, removable} ->
+        {socket, removable}
+
+      _other ->
+        removable = removable(socket.assigns.current_scope, environments)
+        {assign(socket, :removable, {ids, removable}), removable}
+    end
   end
 
   @doc false

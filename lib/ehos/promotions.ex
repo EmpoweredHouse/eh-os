@@ -1408,8 +1408,8 @@ defmodule Ehos.Promotions do
       from p in Promotion,
         join: d in assoc(p, :candidate),
         where:
-          p.state == :requested and d.application_id == ^application_id and
-            d.environment_id == ^environment_id
+          p.state == :requested and p.application_id == ^application_id and
+            d.application_id == ^application_id and d.environment_id == ^environment_id
     )
   end
 

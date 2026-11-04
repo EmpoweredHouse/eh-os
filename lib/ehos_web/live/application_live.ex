@@ -1365,8 +1365,9 @@ defmodule EhosWeb.ApplicationLive do
           )
       end)
 
-    makes? = Enum.any?(Environments.ephemeral_applications(scope), &(&1.id == application.id))
-    if targets == [] and not makes?, do: :none, else: targets
+    if targets == [] and not Environments.makes_ephemeral?(scope, application),
+      do: :none,
+      else: targets
   end
 
   # D-156: the application's own ephemeral environments the page shows, by the build of the newest
