@@ -34,6 +34,8 @@ defmodule EhosWeb.InstallationNameTest do
     {:ok, view, html} = live(conn, ~p"/people/log-in")
 
     assert has_element?(view, "#lockup #installation-name", "office")
+    assert has_element?(view, "#sign-in-title", "Sign in to")
+    assert has_element?(view, "#sign-in-title span", "office")
     assert page_title(view) == "office · Console · EHOS"
 
     assert html |> LazyHTML.from_document() |> LazyHTML.query("title") |> LazyHTML.text() =~

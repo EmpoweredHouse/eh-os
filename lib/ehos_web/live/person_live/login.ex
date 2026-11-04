@@ -21,7 +21,11 @@ defmodule EhosWeb.PersonLive.Login do
       <div class="mx-auto max-w-sm space-y-4">
         <div class="text-center">
           <.header>
-            <p>Sign in</p>
+            <%!-- The installation is named where a person reads before they type a password: with
+            several installations, the corner alone left them unsure where they signed in. --%>
+            <p id="sign-in-title">
+              Sign in to <span class="font-mono">{Ehos.Installation.display_name()}</span>
+            </p>
             <:subtitle>
               <%!-- D-35: people join by invitation, so there is no sign-up link. --%>
               <%= cond do %>
