@@ -73,9 +73,10 @@ again.
   reads the copy, and creates the Secret from what it read. A pass stopped anywhere leaves the copy,
   the Secret, or both, holding the same value, since only the first write of the copy succeeds. A
   Secret that exists is kept, as today.
-- **The connection.** Once the role is made (D-150's mark), each pass on the instance reads the
-  connection's settings, which hold no password. If the connection is missing, the operator reads
-  the copy and writes it, verified against the instance. D-116's settings stand: `verify-full`
+- **The connection.** Once the role is made (D-150's mark), the operator writes the connection from
+  the copy, verified against the instance, whenever what it is written from changes; otherwise it
+  reads the connection's settings, which hold no password, every ten minutes, and writes it again
+  from the copy if it is missing. A pass that failed is tried again after a minute. D-116's settings stand: `verify-full`
   against the data CA, two connections at most, one kept idle, passwords sent as SCRAM verifiers.
 - **When OpenBao loses the connection**, the next pass writes it again from the copy. A restore from
   an older snapshot brings back a copy and a connection that hold the same password, since neither
@@ -88,13 +89,16 @@ again.
   OpenBao holds no password for `ehos_sessions` on that instance. Sessions there are refused; the
   application's own work goes on. The installation's administrator copies the Secret's value into
   the copy's path through `ehos-admin`, as a step of the upgrade written in `docs/INSTALLING.md`,
-  beside D-116's policy step; the next pass writes the connection.
+  beside D-116's policy step; the next pass writes the connection. The administrator's copy
+  replaces one kept already: the Secret holds the password the role was made with, so where the two
+  differ the Secret's is the right one. They differ when a pass kept a password after an earlier
+  pass, refused by OpenBao, had made the Secret; OpenBao then refuses the connection, and the
+  binding's condition says to copy again.
 - **An installation without OpenBao** (`secrets.enabled: false`) makes the role as today, with the
   Secret alone, and offers no session. Turning OpenBao on later is the case of a missing copy.
-- **Ending a binding's sessions.** A deployment's removal ends the sessions on its binding (D-116)
-  only when its status says OpenBao was given the binding's roles; a binding never given them has
-  no session to end, and its removal asks OpenBao nothing, so an installation upgraded before its
-  administrator's step removes its deployments as before.
+- **Ending a binding's sessions.** A deployment's removal ends the sessions on its binding (D-116).
+  An OpenBao that refuses the operator holds no role the operator wrote, so an installation
+  upgraded before its administrator's step removes its deployments as before.
 - **No `rotate-root`, and no other change of the password.** The password stays the one the role was
   made with. Changing it is a decision of its own (below, "Revisit").
 
@@ -126,7 +130,7 @@ again.
   that resolves a secret's value already does (D-99). Bindings on an instance whose role is made do
   not wait. Mitigation: the binding's condition says it waits for OpenBao.
 - Neutral: `ehos-admin` gains `create` and `update` on `ehos-operator/data/instances/*` for that step,
-  and still reads nothing there.
+  and still reads nothing there. It could already change any policy, so it gains no reach.
 
 ### Confirmation
 
@@ -134,7 +138,8 @@ again.
   before the Secret is created, and a pass that finds it reuses it; a pass stopped between the copy
   and the Secret, or between the Secret and the connection, ends with the three holding one value;
   a missing connection is written again from the copy; a missing copy writes no connection and
-  sets the binding's condition.
+  sets the binding's condition; an OpenBao that refuses leaves the Secret alone holding it, and
+  lets deployments go; a failed pass is tried again after a minute.
 - The chart's tests: the `ehos-operator` mount and the operator's and `ehos-admin`'s policies, and no
   path there in the governance plane's.
 - The cluster test (`test/cluster/`): after the connection is deleted from OpenBao, the next pass

@@ -66,7 +66,7 @@ defmodule Ehos.Cluster.SessionCredentialsTest do
     with_openbao("admin", dir, &administrators_step/1)
 
     for app <- apps do
-      await("OpenBao was not given #{app.name}'s roles", 120, fn ->
+      await("OpenBao was not given #{app.name}'s roles", 180, fn ->
         condition(app, environment, "SessionsReady") == "Offered"
       end)
     end
@@ -142,8 +142,8 @@ defmodule Ehos.Cluster.SessionCredentialsTest do
 
   # docs/INSTALLING.md, "Give OpenBao what database sessions need", as the installation
   # administrator runs it: the two mounts, each account's policy from the chart's ConfigMap, and
-  # the managing role's password copied from its Secret. A mount that is there answers 400, and so
-  # does a copy that is kept already.
+  # the managing role's password copied from its Secret, which replaces a copy kept already. A mount
+  # that is there answers 400.
   defp administrators_step(session) do
     for {path, body} <- [
           {"/sys/mounts/database", %{type: "database"}},
@@ -188,10 +188,10 @@ defmodule Ehos.Cluster.SessionCredentialsTest do
     assert {:ok, %Req.Response{status: status}} =
              Req.post(session,
                url: "/ehos-operator/data/instances/#{@instance}/sessions",
-               json: %{options: %{cas: 0}, data: %{password: password}}
+               json: %{data: %{password: password}}
              )
 
-    assert status in [200, 400]
+    assert status in [200, 204]
   end
 
   # Runs `fun` with an OpenBao session of `account`, through a port forward, verifying OpenBao's

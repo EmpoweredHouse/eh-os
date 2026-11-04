@@ -242,8 +242,16 @@ defmodule Ehos.Operator.BindingTest do
 
       assert role["renew_statements"] == [~s|ALTER ROLE "{{name}}" VALID UNTIL '{{expiration}}'|]
 
-      for statement <- role["revocation_statements"],
-          do: refute(statement =~ "ehos_ledger_production")
+      # One block that does nothing for a role already gone, and names no schema.
+      assert [revocation] = role["revocation_statements"]
+
+      assert revocation =~
+               ~s|IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '{{name}}')|
+
+      assert revocation =~
+               ~r/ALTER ROLE "{{name}}" NOLOGIN;.*pg_terminate_backend.*DROP OWNED BY "{{name}}";.*DROP ROLE "{{name}}";/s
+
+      refute revocation =~ "ehos_ledger_production"
     end
 
     test "a write role also writes rows and uses the sequences, and makes nothing" do

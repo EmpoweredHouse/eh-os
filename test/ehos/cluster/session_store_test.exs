@@ -143,6 +143,18 @@ defmodule Ehos.Cluster.SessionStoreTest do
     assert Jason.decode!(body) == %{"sync" => true}
   end
 
+  test "a connection OpenBao cannot make is not_connected, and a 403 anywhere is refused", %{
+    session: session
+  } do
+    answer(json(400, %{"errors" => ["error verifying connection"]}))
+    assert SessionStore.connect(session, "shared", %{}) == {:error, :not_connected}
+
+    answer(json(403, %{"errors" => ["permission denied"]}))
+    assert SessionStore.connect(session, "shared", %{}) == {:error, :refused}
+    assert SessionStore.delete_role(session, "ehos_x_read") == {:error, :refused}
+    assert SessionStore.connected?(session, "shared") == {:error, :refused}
+  end
+
   test "removing a role that is not there succeeds", %{session: session} do
     answer(json(404, %{"errors" => []}))
     assert SessionStore.delete_role(session, "ehos_x_read") == :ok

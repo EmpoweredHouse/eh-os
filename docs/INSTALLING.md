@@ -792,7 +792,9 @@ The steps do three things:
   its Secret into OpenBao.
 
 Until you do them, each deployment with a database says `SessionsReady False` with the reason
-`PasswordNotKept` or `SessionsUnavailable` (`kubectl -n ehos-system get ehosdeployment -o yaml`).
+`SessionsRefused` or `PasswordNotKept` (`kubectl -n ehos-system get ehosdeployment -o yaml`). Do
+step 3 again for an instance whose deployments say `NotConnected`: OpenBao holds another password
+for it than its Secret.
 
 Open the port forward and log in as the admin account, as
 [Backing up and restoring OpenBao](#backing-up-and-restoring-openbao) shows. Then:
@@ -813,20 +815,21 @@ Open the port forward and log in as the admin account, as
    `ehos-openbao-policies`, as the body of the request:
 
    ```bash
-   for account in governance operator admin; do kubectl -n ehos-system get configmap ehos-openbao-policies -o "jsonpath={.data.$account\.json}" | bao -H @openbao-token.header -X PUT -d @- "https://ehos-openbao.ehos-system.svc:8200/v1/sys/policies/acl/ehos-$account" || break; done
+   for account in governance operator admin; do (set -o pipefail; kubectl -n ehos-system get configmap ehos-openbao-policies -o "jsonpath={.data.$account\.json}" | bao -H @openbao-token.header -X PUT -d @- "https://ehos-openbao.ehos-system.svc:8200/v1/sys/policies/acl/ehos-$account") || break; done
    ```
 
 3. Copy the password of `ehos_sessions` for each data instance that has a Secret
-   `ehos-sessions-<instance>`. The password goes through a pipe, never on a command line. OpenBao
-   refuses the copy if it already holds one for that instance:
+   `ehos-sessions-<instance>`. The Secret holds the password that the role has, so the copy
+   replaces a different one that OpenBao holds. The password goes through a pipe, never on a
+   command line:
 
    ```bash
-   for instance in $(kubectl -n ehos-data get secret -o name | sed -n 's|^secret/ehos-sessions-||p'); do (set -o pipefail; kubectl -n ehos-data get secret "ehos-sessions-$instance" -o jsonpath='{.data.password}' | base64 -d | sed 's/.*/{"options":{"cas":0},"data":{"password":"&"}}/' | bao -H @openbao-token.header -d @- "https://ehos-openbao.ehos-system.svc:8200/v1/ehos-operator/data/instances/$instance/sessions") || break; done
+   for instance in $(kubectl -n ehos-data get secret -o name | sed -n 's|^secret/ehos-sessions-||p'); do (set -o pipefail; kubectl -n ehos-data get secret "ehos-sessions-$instance" -o jsonpath='{.data.password}' | base64 -d | sed 's/.*/{"data":{"password":"&"}}/' | bao -H @openbao-token.header -d @- "https://ehos-openbao.ehos-system.svc:8200/v1/ehos-operator/data/instances/$instance/sessions") || break; done
    ```
 
 4. End the session of the admin account, as the backup steps do.
 
-In 1 minute or less, the operator connects OpenBao to each instance, and each deployment with a
+In 2 minutes or less, the operator connects OpenBao to each instance, and each deployment with a
 database says `SessionsReady True`.
 
 ## The server check in CI

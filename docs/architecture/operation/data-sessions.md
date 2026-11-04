@@ -93,7 +93,7 @@ What is built is the instances' side and OpenBao's:
   goes (`test/cluster/session_credentials_test.exs`). The governance plane's account may ask OpenBao
   for a credential; nothing in EHOS does yet, and no client can reach an instance with one.
 - How OpenBao is given `ehos_sessions`'s password, and given it again when it loses the
-  connection, is planned in [D-159](../../adr/0159-the-operator-keeps-each-instance-s-managing-role-password-in-openbao-before-it-makes-the-role-and-writes-openbao-s-connection-again-from-it-never-changing-it.md), proposed: the operator keeps the password in OpenBao
+  connection, is built as [D-159](../../adr/0159-the-operator-keeps-each-instance-s-managing-role-password-in-openbao-before-it-makes-the-role-and-writes-openbao-s-connection-again-from-it-never-changing-it.md), still proposed, says: the operator keeps the password in OpenBao
   before it makes the role, and the role's password never changes. Until an installation upgraded
   from an earlier version has its administrator's step, OpenBao holds no connection there.
 

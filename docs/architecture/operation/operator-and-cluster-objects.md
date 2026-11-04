@@ -146,8 +146,8 @@ environment a pod belongs to.
   ([D-150](../../adr/0150-the-operator-makes-each-instance-s-managing-role-through-cloudnativepg-once-then-lets-go-of-its-object-so-the-roles-it-makes-stay-its-own.md)).
   It writes the statements OpenBao runs as each instance's managing role, so it can have OpenBao
   run any statement within that role's reach when a credential is next issued or ended
-  ([D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md)). [D-159](../../adr/0159-the-operator-keeps-each-instance-s-managing-role-password-in-openbao-before-it-makes-the-role-and-writes-openbao-s-connection-again-from-it-never-changing-it.md), proposed, would also let it read each managing role's
-  password from OpenBao.
+  ([D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md)). It also reads each managing role's password, which it keeps in OpenBao
+  ([D-159](../../adr/0159-the-operator-keeps-each-instance-s-managing-role-password-in-openbao-before-it-makes-the-role-and-writes-openbao-s-connection-again-from-it-never-changing-it.md), proposed), though no network rule lets it reach an instance itself.
 
 ## Where what runs falls short
 
