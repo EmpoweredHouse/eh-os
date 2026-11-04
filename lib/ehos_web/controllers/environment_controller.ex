@@ -14,7 +14,7 @@ defmodule EhosWeb.EnvironmentController do
 
   use EhosWeb, :controller
 
-  import EhosWeb.APIRefusal, only: [refuse: 4, refuse_changeset: 3]
+  import EhosWeb.APIRefusal, only: [refuse: 4, refuse: 5, refuse_changeset: 3]
 
   alias Ehos.Environments
   alias Ehos.Environments.Environment
@@ -256,8 +256,38 @@ defmodule EhosWeb.EnvironmentController do
     refuse(conn, :unprocessable_entity, :schema_too_long, message)
   end
 
+  # D-156: at a count, the environments that hold it, as the console lists them.
+  defp environment_refused(conn, {code, %{cap: cap, environments: held}} = reason, _name)
+       when code in [:too_many_for_application, :too_many_ephemeral] do
+    refuse(conn, :conflict, code, EnvironmentsLive.refusal(reason), %{
+      cap: cap,
+      environments: Enum.map(held, &held/1)
+    })
+  end
+
   defp environment_refused(conn, reason, _name),
     do: refuse(conn, status(reason), reason, EnvironmentsLive.refusal(reason))
+
+  defp held(%{environment: env, build: build}) do
+    %{
+      name: env.name,
+      application: env.application && env.application.name,
+      expires_at: env.expires_at,
+      build: build && held_build(build)
+    }
+  end
+
+  # D-146: what GitHub's token named, or what the person who registered it stated.
+  defp held_build(build) do
+    pull_request = build.stated["pull_request"]
+
+    %{
+      id: build.id,
+      ref: build.ref || build.stated["ref"],
+      commit: build.commit || build.stated["commit"],
+      pull_request: pull_request && Map.take(pull_request, ["number", "title"])
+    }
+  end
 
   defp resource_refused(conn, {:error, :no_environment}), do: no_environment(conn)
 

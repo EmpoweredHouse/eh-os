@@ -14,7 +14,7 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications.Application
   alias Ehos.Environments
-  alias Ehos.Environments.{ClusterMock, Templates}
+  alias Ehos.Environments.{ClusterMock, Ephemeral, Templates}
   alias Ehos.Repo
 
   @moduletag evidence: "D-98"
@@ -42,6 +42,18 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
     bind_role(deployer, "ehos.application_administrator", {:application, ledger.id})
 
     %{admin: administrator, deployer: deployer, ledger: ledger}
+  end
+
+  # The installation's caps, for this test alone.
+  defp caps(settings) do
+    previous = Elixir.Application.get_env(:ehos, Ephemeral)
+    Elixir.Application.put_env(:ehos, Ephemeral, settings: Map.new(settings))
+
+    on_exit(fn ->
+      if previous,
+        do: Elixir.Application.put_env(:ehos, Ephemeral, previous),
+        else: Elixir.Application.delete_env(:ehos, Ephemeral)
+    end)
   end
 
   defp as(conn, person) do
@@ -130,6 +142,70 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
                  application: "other"
                })
                |> json_response(403)
+    end
+  end
+
+  describe "at the count" do
+    @describetag evidence: "D-156"
+
+    test "the API names the environments that hold it, as the console says it", c do
+      caps(per_application: 1, per_installation: 6)
+
+      {:ok, held} =
+        Environments.create_ephemeral(Scope.for_person(c.deployer), %{
+          "name" => "ledger-pr-1",
+          "application" => "ledger"
+        })
+
+      body =
+        c.conn
+        |> as(c.deployer)
+        |> post(~p"/api/v1/environments", %{
+          name: "ledger-pr-2",
+          type: "ephemeral",
+          application: "ledger"
+        })
+        |> json_response(409)
+
+      assert body == %{
+               "error" => "too_many_for_application",
+               "message" =>
+                 "This application has the maximum number of ephemeral environments: 1. " <>
+                   "Remove one, then try again.",
+               "cap" => 1,
+               "environments" => [
+                 %{
+                   "name" => "ledger-pr-1",
+                   "application" => "ledger",
+                   "expires_at" => DateTime.to_iso8601(held.expires_at),
+                   "build" => nil
+                 }
+               ]
+             }
+    end
+
+    test "the Environments page lists the environments that hold it, each linked", c do
+      caps(per_application: 1, per_installation: 6)
+
+      {:ok, _held} =
+        Environments.create_ephemeral(Scope.for_person(c.deployer), %{
+          "name" => "ledger-pr-1",
+          "application" => "ledger"
+        })
+
+      {:ok, view, _html} = live(log_in_person(c.conn, c.deployer), ~p"/environments?new")
+      refute has_element?(view, "#at-count")
+
+      view
+      |> form("#environment-form",
+        environment: %{name: "ledger-pr-2", type: "ephemeral", application: "ledger", hours: "2"}
+      )
+      |> render_submit()
+
+      assert has_element?(view, "#flash-error", "maximum number of ephemeral environments: 1")
+      assert has_element?(view, "#at-count-ledger-pr-1 a[href='/environments/ledger-pr-1']")
+      assert has_element?(view, "#at-count-ledger-pr-1", "No build")
+      assert Environments.get_environment_by_name("ledger-pr-2") == nil
     end
   end
 

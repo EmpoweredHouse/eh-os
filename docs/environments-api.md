@@ -156,7 +156,7 @@ default is refused as 409 `default_taken`; trying again takes the place from it.
 | 403 | `forbidden` | The capability the table above names is not held |
 | 404 | `not_found`, `no_application`, `no_template` | No environment, resource, application, template or binding of that name or id; `no_template` also when none is named and the installation has no default |
 | 409 | `in_use` | Removing a production environment something still names: deployments, role bindings, versions, resource bindings; an ephemeral one is taken down whole instead |
-| 409 | `too_many_for_application`, `too_many_ephemeral` | The application, or the installation, has as many ephemeral environments as the installation allows |
+| 409 | `too_many_for_application`, `too_many_ephemeral` | The application, or the installation, has as many ephemeral environments as the installation allows. The body names them: [At the count](#at-the-count) |
 | 409 | `template_above_ceiling` | The template's quota or limits are more than the installation's ceiling now allows (the chart lowered it after the template was set); the decision's record names the template and why. Change the template first |
 | 409 | `being_removed` | The cluster still removes an environment of that name. Try again later |
 | 409 | `not_its_environment` | Binding an application's resource in an ephemeral environment of another application, which holds nothing of this one (D-98, #654) |
@@ -169,3 +169,43 @@ default is refused as 409 `default_taken`; trying again takes the place from it.
 | 422 | `expiry_too_long`, `invalid_expiry`, `not_ephemeral` | `expires_in` past the installation's maximum, or not a whole number of seconds from 60; extending a production environment |
 | 422 | `across_the_line`, `schema_too_long`, `schema_too_long_elsewhere`, `schema_reserved` | D-57's line, or a schema's name PostgreSQL would cut or reserves ([D-63](adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md)) |
 | 502 | `cluster_refused` | The cluster refused the environment's object or could not be reached; nothing changed |
+
+### At the count
+
+A refusal at a count of ephemeral environments names the environments that count, so that the
+caller can choose one to remove. Beside `error` and `message`, the body has `cap`, the maximum, and
+`environments`, in the order of their names:
+
+```json
+{
+  "error": "too_many_for_application",
+  "message": "This application has the maximum number of ephemeral environments: 3. Remove one, then try again.",
+  "cap": 3,
+  "environments": [
+    {
+      "name": "office-pr-12",
+      "application": "office",
+      "expires_at": "2026-11-05T09:00:00Z",
+      "build": {
+        "id": "7c1e…",
+        "ref": "refs/pull/12/merge",
+        "commit": "4f2a…",
+        "pull_request": {"number": 12, "title": "Rooms by floor"}
+      }
+    }
+  ]
+}
+```
+
+- At `too_many_for_application`, the list holds every ephemeral environment of the application.
+- At `too_many_ephemeral`, the list holds the ephemeral environments of the installation that the
+  caller may read. A pipeline reads only the ones of its application, and the run of a pull request
+  only its own ([D-121](adr/0121-a-pipeline-credential-exchanged-for-a-pull-request-reaches-only-that-pull-request-s-ephemeral-environment.md)).
+- `application` is null for an environment of no application.
+- `build` is the build of the newest deployment there that is in force or about to be. It is null
+  when that deployment names no build, when there is no deployment, and when the caller may not
+  read the builds of that application. `ref` and `commit` are what GitHub's token named, or what
+  the person who registered the build stated. `pull_request` is what the run stated, or null.
+
+The decision is
+[D-156](adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md).
