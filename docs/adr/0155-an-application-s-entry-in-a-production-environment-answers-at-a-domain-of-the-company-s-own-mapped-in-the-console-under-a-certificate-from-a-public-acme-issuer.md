@@ -112,10 +112,12 @@ or above the console's host, or one already mapped. An entry has at most one map
 mapping comes only from this record: a deployment that names a domain is refused.
 
 **Applications that name it.** Another application's workload is given this application's
-canonical address in `EHOS_SIGN_IN_APPLICATIONS` (D-68), and would find no route there once the
-mapping is active. So the governance plane refuses to map the entry `web` of an application while a
-deployment in force in the same environment names that application in `sign_in.applications`, and
-refuses such a deployment while the entry is mapped. Each refusal names the other application.
+canonical address in `EHOS_SIGN_IN_APPLICATIONS` (D-68). The address stays its name as `resource`,
+so its credentials keep working; a call it makes to that address finds no route once the entry
+`web` is mapped. The console shows, before a person maps the entry `web` and while it is mapped, the
+applications whose deployments in that environment name it in `sign_in.applications`, and says that
+their calls to the canonical address stop. It refuses neither the mapping nor their deployments: a
+deployment right must not veto a mapping, nor a mapping a rollback.
 
 **Who maps one.** A person with the new capability `ehos.domain.manage` on the platform, in the
 console, through EHOS's API, and with `ehosctl`. Each mapping and removal is recorded in the audit.
@@ -126,44 +128,56 @@ when it has one (#248) and the domain is not a zone's apex, otherwise an `A` rec
 address, which the installer sets as `environments.domains.target`. That address should be one that
 outlives the server ([D-124](0124-a-server-s-public-address-outlives-the-server-on-oracle-a-reserved-address-released-only-by-down.md)).
 
-**The states.**
+**The DNS check.** The governance plane asks the domain's authoritative name servers, not a caching
+resolver, with a timeout, one check per mapping at a time. A check *agrees* when the `A` records
+are the target and there is no `AAAA` record, which Let's Encrypt would try first; it *disagrees* on
+any other answer, a missing name included; a timeout or a server failure is *unknown*. It detects a
+record that the company changed or left behind. It is no defence against the owner of the domain's
+DNS, who can answer the governance plane and the rest of the world differently: the allowed domains
+are that defence. Nor does it see the server's address go to someone else while the target stays
+the same, which a reserved address (D-124) prevents.
 
-- *Waiting for DNS*: the governance plane resolves the domain, with a timeout and backoff, and waits
-  until its `A` records are the target and it has no `AAAA` record, which Let's Encrypt would try
-  first; the console says which of the two it waits for. A missing or stale record so spends none of
-  Let's Encrypt's failed validations. The check is advisory: what the cluster's resolver answers can
-  differ from what Let's Encrypt sees. A domain behind a proxying CDN never matches, and stays here.
+**The states.** Only the entry `PHX_HOST` names (D-56) changes the client and the workload; a
+mapping of another entry goes from *Issuing* to *Active* once the certificate is ready.
+
+- *Waiting for DNS*: the governance plane checks the DNS, with backoff, until it agrees, and the
+  console says what it waits for. A missing or stale record so spends none of Let's Encrypt's failed
+  validations. A domain behind a proxying CDN never agrees, and stays here.
 - *Issuing*: the client still accepts the canonical addresses alone. The governance plane adds the
   mapping, under its entry, to the `EhosDeployment` it writes for the deployment in force, and to
   each one it writes after it; the recorded decision's spec is not changed. The operator writes the
   mapped Ingress and cert-manager asks Let's Encrypt. The mapped Ingress answers, but the
   application is not usable at the domain until *Active*.
-- *Switching*: the operator reports the certificate ready. The governance plane resolves the domain
-  again, as in *Waiting for DNS*; only when it still points at the installation does the client
-  accept the mapped return and sign-out addresses beside the canonical ones. The governance plane
-  then marks the mapping in the `EhosDeployment` as switched, and only that mark makes the operator
-  roll the workload out with `PHX_HOST` set to the domain, when the entry is the one `PHX_HOST`
-  names; for another entry there is nothing to roll out. The operator so never starts a workload
-  whose return address the client does not accept.
+- *Switching*: the operator reports the certificate ready, and the governance plane checks the DNS
+  again. If it disagrees, the mapping goes back to *Waiting for DNS*. If it agrees, the client
+  accepts the mapped return and sign-out addresses beside the canonical ones, and then the
+  governance plane marks the mapping switched, in this and every later `EhosDeployment`. The mark is
+  in the spec, which only the governance plane writes. On the mark, the operator rolls the workload
+  out with `PHX_HOST` set to the domain. An operator that follows the mark so never starts a
+  workload whose return address the client does not accept; a compromised one can, and the client's
+  list still decides where a sign-in returns.
 - *Active*: the rollout is complete. The operator withdraws the canonical Ingress, keeping the
   entry's `ExternalName` Service, which the mapped Ingress names, and the client accepts the mapped
   addresses alone.
 - *Failed*, with cert-manager's reason. The operator withdraws the mapped Ingress, and with it its
   `Certificate`, so cert-manager's own backoff spends no more of Let's Encrypt's limits; a person
   retries it or removes the mapping.
-- *Lost*: the governance plane checks the DNS of a switching or active mapping every hour. When the
-  domain no longer points at the installation, the client stops accepting the mapped addresses,
-  since whoever answers at the domain would receive the sign-ins, and the console says so. A change
-  of the company's DNS so stays unseen for up to an hour, plus the time the record is cached, and
-  while the governance plane is down. A failed renewal while active is shown too; the certificate
-  still has a third of its lifetime.
+- *Lost*: the governance plane checks the DNS of a switching or active mapping every hour. When two
+  checks in a row disagree, the client stops accepting the mapped addresses, since whoever answers at
+  the domain would receive the sign-ins, and the console says so. An unknown check changes nothing.
+  Sign-in then fails closed: the workload still returns to the domain, and nothing returns there. The
+  mapping stays *Lost* until two checks in a row agree, when the client accepts the mapped addresses
+  again and the mapping is *Active*, or until a person removes it. A change of the company's DNS so
+  stays unseen for up to two hours, and while the governance plane is down. A failed renewal while
+  active is shown too; the certificate still has a third of its lifetime.
 
-Removing a mapping runs the same steps backwards: the canonical Ingress comes back and its
-certificate is issued, the client accepts both, the workload rolls out with the canonical
-`PHX_HOST`, then the client accepts the canonical addresses alone, and only then is the mapped
-Ingress removed; its `Certificate` and Secret go with it, by the owner reference cert-manager sets
-(`enableCertificateOwnerRef`, which ehos_platform's installer turns on). The console then says to
-delete the DNS record.
+Removing a mapping, from any state, runs these steps in order: the canonical Ingress comes back and
+its certificate is issued; the client accepts the canonical addresses beside the mapped ones; the
+governance plane clears the switched mark, and the operator rolls the workload out with the
+canonical `PHX_HOST`; once that rollout is complete, the client accepts the canonical addresses
+alone; and only then is the mapped Ingress removed, its `Certificate` and Secret with it, by the
+owner reference cert-manager sets (`enableCertificateOwnerRef`, which ehos_platform's installer
+turns on). The console then says to delete the DNS record.
 
 **What the operator writes**, in `ehos-addresses`: an Ingress whose name is the domain, so
 Kubernetes refuses a second one for it, with that one host, the entry's `ExternalName` Service, TLS
@@ -251,12 +265,14 @@ no network path of its own; Traefik still reads its two namespaces alone, and D-
   volume and no token, and the network rules to Traefik alone.
 - Bad, because the canonical host stops answering once its entry is mapped. A bookmark of it breaks,
   and so does anything outside EHOS that calls the application there.
-- Bad, because an application whose entry `web` another application names in `sign_in.applications`
-  cannot be mapped in that environment, nor can the other be deployed there while it is. Giving the
-  other workload the domain would change D-68's variable, and is left to a record of its own when
-  two such applications need it.
-- Bad, because a mapping of the entry `PHX_HOST` names rolls the workload out twice, when it becomes
-  active and when it is removed, and a person signed in at one host signs in again at the other.
+- Bad, because a workload of another application that calls a mapped application at its canonical
+  address, the one in `EHOS_SIGN_IN_APPLICATIONS`, finds no route there. The console warns before
+  the mapping. Giving that workload the domain would change D-68's variable, and is left to a record
+  of its own when such an application needs it.
+- Bad, because a lost mapping stops sign-in at the domain until its DNS agrees again or a person
+  removes it, and the canonical host has no route meanwhile.
+- Bad, because a mapping of the entry `PHX_HOST` names rolls the workload out twice, when it is
+  switched and when it is removed, and a person signed in at one host signs in again at the other.
 - Bad, because a DNS record the company leaves behind can be taken over: when the server's address
   goes to someone else, they can get a certificate for the domain. The console says to delete the
   record, a lost mapping stops being a return address, and a reserved address (D-124) makes it less
@@ -287,10 +303,12 @@ What must be written, since no test holds it yet:
 - the governance plane's tests refuse a domain outside the allowed ones, mapped twice, under or
   above the console's host, longer than 200 characters, or into an ephemeral environment, a
   deployment that names a domain, and a person without `ehos.domain.manage`
-  ([FM-21](../TESTING.md#authority)); a mapping of an application that another deployment in the
-  environment names in `sign_in.applications`, and that deployment while the mapping stands; the
-  mapped return address before *Switching* and after the domain is lost; and the operator's tests
-  roll a workload out with the domain only once the mapping is marked switched;
+  ([FM-21](../TESTING.md#authority)); the mapped return address before *Switching*, and after two
+  checks in a row disagree; a timeout of the name servers changes no state; a mapping goes back to
+  *Waiting for DNS* when the check at *Switching* disagrees, and back to *Active* when a lost one's
+  DNS agrees again; a deployment written while a mapping is switched carries the mark; and removal
+  keeps both addresses until the rollout back is complete. The operator's tests roll a workload out
+  with the domain only once the mapping is marked switched;
 - `docs/ehosctl.md` has the mapping's routes, held to the router by its test.
 
 ## Pros and cons of the options
