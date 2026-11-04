@@ -77,7 +77,7 @@ defmodule Ehos.Environments.AtCountTest do
     deployment!(c, three, nil, :active)
     deployment!(c, two, older, :withdrawn)
 
-    assert {:error, {:too_many_for_application, %{cap: 3, environments: held}}} =
+    assert {:error, {:too_many_for_application, %{cap: 3, environments: held, more: 0}}} =
              Environments.create_ephemeral(c.deployer, %{
                "name" => "office-pr-13",
                "application" => c.office.name
@@ -94,9 +94,35 @@ defmodule Ehos.Environments.AtCountTest do
 
     assert build.stated["pull_request"] == %{"number" => 12, "title" => "Rooms by floor"}
 
-    # The record keeps the cap, as before.
-    assert %Event{reason: "too_many_for_application", details: %{"cap" => 3}} =
+    # The record keeps the cap and what the caller gave, never what holds the count.
+    assert %Event{reason: "too_many_for_application", details: details} =
              Repo.one!(from e in Event, where: e.outcome == :refused)
+
+    assert details == %{
+             "cap" => 3,
+             "name" => "office-pr-13",
+             "type" => "ephemeral",
+             "application" => "office",
+             # What the caller left out, as the record keeps it.
+             "template" => "nil",
+             "expires_in" => "nil"
+           }
+  end
+
+  test "names at most 20, and says how many more", c do
+    caps(per_application: 21, per_installation: 21)
+
+    for n <- 1..21,
+        do: ephemeral!(c.deployer, c.office, "office-#{String.pad_leading("#{n}", 2, "0")}")
+
+    assert {:error, {:too_many_for_application, %{environments: held, more: 1}}} =
+             Environments.create_ephemeral(c.deployer, %{
+               "name" => "office-22",
+               "application" => c.office.name
+             })
+
+    assert length(held) == 20
+    assert List.last(held).environment.name == "office-20"
   end
 
   test "at the installation's count, names every environment, but only builds the caller reads",
@@ -130,31 +156,48 @@ defmodule Ehos.Environments.AtCountTest do
   end
 
   @tag evidence: "D-121"
-  test "to a deployment identity, names only its application's, and to a pull request's only its own",
-       c do
-    caps(per_application: 3, per_installation: 3)
+  test "to a pipeline, names nothing but the cap and, for a pull request, its own preview", c do
+    caps(per_application: 2, per_installation: 6)
     ephemeral!(c.deployer, c.office, "office-pr-1")
-    ephemeral!(c.deployer, c.office, "office-pr-2")
-    ephemeral!(c.stranger, c.other, "other-pr-1")
+    two = ephemeral!(c.deployer, c.office, "office-pr-2")
+    stated = %{"pull_request" => %{"number" => 2, "title" => "Rooms"}}
+    deployment!(c, two, build!(c, stated), :active)
     identity = identity!(c)
+    pipeline = Scope.deployment_identity(identity, c.deployer.person)
+    pinned = Scope.deployment_identity(%{identity | reaches: "office-pr-2"}, c.deployer.person)
 
-    assert {:error, {:too_many_ephemeral, %{environments: held}}} =
-             Environments.create_ephemeral(Scope.deployment_identity(identity, c.deployer.person), %{
+    assert {:error, {:too_many_for_application, %{cap: 2, environments: [], more: 0}}} =
+             Environments.create_ephemeral(pipeline, %{
                "name" => "office-pr-3",
                "application" => c.office.name
              })
 
-    assert Enum.map(held, & &1.environment.name) == ["office-pr-1", "office-pr-2"]
-
-    pinned = Scope.deployment_identity(%{identity | reaches: "office-pr-2"}, c.deployer.person)
-
-    assert {:error, {:too_many_ephemeral, %{environments: held}}} =
+    # Its own preview, by name and expiry alone: the build stays with the people who read builds.
+    assert {:error, {:too_many_for_application, %{environments: [held], more: 0}}} =
              Environments.create_ephemeral(pinned, %{
                "name" => "office-pr-2",
                "application" => c.office.name
              })
 
-    assert Enum.map(held, & &1.environment.name) == ["office-pr-2"]
+    assert %{environment: %{name: "office-pr-2"}, build: nil} = held
+
+    # At the installation's count the same.
+    caps(per_application: 6, per_installation: 3)
+    ephemeral!(c.stranger, c.other, "other-pr-1")
+
+    assert {:error, {:too_many_ephemeral, %{cap: 3, environments: [], more: 0}}} =
+             Environments.create_ephemeral(pipeline, %{
+               "name" => "office-pr-3",
+               "application" => c.office.name
+             })
+
+    assert {:error, {:too_many_ephemeral, %{environments: [%{environment: own}]}}} =
+             Environments.create_ephemeral(pinned, %{
+               "name" => "office-pr-2",
+               "application" => c.office.name
+             })
+
+    assert own.name == "office-pr-2"
   end
 
   defp ephemeral!(scope, application, name) do

@@ -180,7 +180,8 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
                    "expires_at" => DateTime.to_iso8601(held.expires_at),
                    "build" => nil
                  }
-               ]
+               ],
+               "more" => 0
              }
     end
 

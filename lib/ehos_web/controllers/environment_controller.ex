@@ -257,11 +257,16 @@ defmodule EhosWeb.EnvironmentController do
   end
 
   # D-156: at a count, the environments that hold it, as the console lists them.
-  defp environment_refused(conn, {code, %{cap: cap, environments: held}} = reason, _name)
+  defp environment_refused(
+         conn,
+         {code, %{cap: cap, environments: held, more: more}} = reason,
+         _name
+       )
        when code in [:too_many_for_application, :too_many_ephemeral] do
     refuse(conn, :conflict, code, EnvironmentsLive.refusal(reason), %{
       cap: cap,
-      environments: Enum.map(held, &held/1)
+      environments: Enum.map(held, &held/1),
+      more: more
     })
   end
 
@@ -277,15 +282,15 @@ defmodule EhosWeb.EnvironmentController do
     }
   end
 
-  # D-146: what GitHub's token named, or what the person who registered it stated.
+  # D-146: what GitHub's token named, apart from what the run or the person stated, which EHOS
+  # does not check. The commits stated before it are a promotion's to list.
   defp held_build(build) do
-    pull_request = build.stated["pull_request"]
-
     %{
       id: build.id,
-      ref: build.ref || build.stated["ref"],
-      commit: build.commit || build.stated["commit"],
-      pull_request: pull_request && Map.take(pull_request, ["number", "title"])
+      repository: build.repository,
+      ref: build.ref,
+      commit: build.commit,
+      stated: Map.delete(build.stated || %{}, "commits")
     }
   end
 
