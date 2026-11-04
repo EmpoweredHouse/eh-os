@@ -446,6 +446,20 @@ defmodule Ehos.Builds do
   def readable?(scope, %Application{} = application), do: reads?(scope, application)
 
   @doc """
+  The ids of those of `applications` whose builds `scope` may read, as `readable?/2` asks it of
+  each, with what `scope` holds read once.
+  """
+  @spec readable_ids(Scope.t() | nil, [Application.t()]) :: MapSet.t(Ecto.UUID.t())
+  def readable_ids(scope, applications) do
+    held = held(scope)
+
+    for application <- applications,
+        Enum.any?(held, &within?(&1, application)),
+        into: MapSet.new(),
+        do: application.id
+  end
+
+  @doc """
   The build `id` of the application `name`, with its manifest, for a reader `list/3` admits, as
   a deployment from it is previewed: `:not_found` for none of that application's, and a refusal
   recorded as `build.read` as `list/3` records it.
@@ -899,16 +913,20 @@ defmodule Ehos.Builds do
   end
 
   # As an application's promotions are read (D-105): holding one of these anywhere in it.
-  defp reads?(scope, application) do
-    principal = scope && scope.person
-
-    principal != nil and
-      Enum.any?([@deploy, @register, @approve], fn capability ->
-        principal
-        |> Authority.scopes(capability)
-        |> Enum.any?(&within?(&1, application))
-      end)
+  # Each capability asked in turn, stopping at the first that reads the application's builds.
+  defp reads?(%Scope{person: %{} = principal}, application) do
+    Enum.any?([@deploy, @register, @approve], fn capability ->
+      principal |> Authority.scopes(capability) |> Enum.any?(&within?(&1, application))
+    end)
   end
+
+  defp reads?(_scope, _application), do: false
+
+  # Where `scope`'s person holds a capability that reads builds, for many applications at once.
+  defp held(%Scope{person: %{} = principal}),
+    do: Enum.flat_map([@deploy, @register, @approve], &Authority.scopes(principal, &1))
+
+  defp held(_scope), do: []
 
   defp within?(:platform, _application), do: true
   defp within?({:application, id}, %Application{id: id}), do: true

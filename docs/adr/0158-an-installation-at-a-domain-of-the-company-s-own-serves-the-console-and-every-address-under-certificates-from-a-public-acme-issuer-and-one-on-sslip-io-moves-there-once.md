@@ -4,7 +4,7 @@ date: 2026-11-04
 decision-makers: [Emil]
 ---
 
-# D-157 · An installation at a domain of the company's own serves the console and every address under certificates from a public ACME issuer, and one on sslip.io moves there once
+# D-158 · An installation at a domain of the company's own serves the console and every address under certificates from a public ACME issuer, and one on sslip.io moves there once
 
 Amends [D-45](0045-local-cluster-serves-ehos-over-tls.md),
 [D-62](0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md),

@@ -21,7 +21,11 @@ defmodule EhosWeb.PersonLive.Login do
       <div class="mx-auto max-w-sm space-y-4">
         <div class="text-center">
           <.header>
-            <p>Sign in</p>
+            <%!-- The installation is named where a person reads before they type a password: with
+            several installations, the corner alone left them unsure where they signed in. --%>
+            <span id="sign-in-title">
+              Sign in to <span class="font-mono break-words">{Ehos.Installation.display_name()}</span>
+            </span>
             <:subtitle>
               <%!-- D-35: people join by invitation, so there is no sign-up link. --%>
               <%= cond do %>
@@ -40,16 +44,17 @@ defmodule EhosWeb.PersonLive.Login do
                 <% @application && @current_scope && @why == "again" -> %>
                   <%!-- D-66: a sign-in past its limit, or older than the application asks. --%>
                   <span id="sign-in-again">
-                    Your sign-in is too old to continue to {@application}. Sign in again to continue.
+                    Your sign-in is too old to continue to {@application}. Sign in again, and
+                    then you continue.
                   </span>
                 <% @application && @current_scope -> %>
                   <span id="sign-in-asked">
-                    Sign in again to continue to {@application}.
+                    Sign in again, and then you continue to {@application}.
                   </span>
                 <% @application -> %>
                   <span id="sign-in-to-application">
-                    Sign in to continue to {@application}. You need an invitation to get an EHOS
-                    account.
+                    After you sign in, you continue to {@application}. You need an invitation to
+                    get an EHOS account.
                   </span>
                 <% @reauthenticate -> %>
                   <span id="reauthenticate">

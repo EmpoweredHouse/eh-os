@@ -14,7 +14,7 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications.Application
   alias Ehos.Environments
-  alias Ehos.Environments.{ClusterMock, Templates}
+  alias Ehos.Environments.{ClusterMock, Ephemeral, Templates}
   alias Ehos.Repo
 
   @moduletag evidence: "D-98"
@@ -42,6 +42,18 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
     bind_role(deployer, "ehos.application_administrator", {:application, ledger.id})
 
     %{admin: administrator, deployer: deployer, ledger: ledger}
+  end
+
+  # The installation's caps, for this test alone.
+  defp caps(settings) do
+    previous = Elixir.Application.get_env(:ehos, Ephemeral)
+    Elixir.Application.put_env(:ehos, Ephemeral, settings: Map.new(settings))
+
+    on_exit(fn ->
+      if previous,
+        do: Elixir.Application.put_env(:ehos, Ephemeral, previous),
+        else: Elixir.Application.delete_env(:ehos, Ephemeral)
+    end)
   end
 
   defp as(conn, person) do
@@ -130,6 +142,154 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
                  application: "other"
                })
                |> json_response(403)
+    end
+  end
+
+  describe "at the count" do
+    @describetag evidence: "D-156"
+
+    test "the API names the environments that hold it, as the console says it", c do
+      caps(per_application: 1, per_installation: 6)
+
+      {:ok, held} =
+        Environments.create_ephemeral(Scope.for_person(c.deployer), %{
+          "name" => "ledger-pr-1",
+          "application" => "ledger"
+        })
+
+      body =
+        c.conn
+        |> as(c.deployer)
+        |> post(~p"/api/v1/environments", %{
+          name: "ledger-pr-2",
+          type: "ephemeral",
+          application: "ledger"
+        })
+        |> json_response(409)
+
+      assert body == %{
+               "error" => "too_many_for_application",
+               "message" =>
+                 "This application has the maximum number of ephemeral environments: 1. " <>
+                   "Remove one, then try again.",
+               "cap" => 1,
+               "environments" => [
+                 %{
+                   "name" => "ledger-pr-1",
+                   "application" => "ledger",
+                   "expires_at" => DateTime.to_iso8601(held.expires_at),
+                   "build" => nil
+                 }
+               ],
+               "more" => 0
+             }
+    end
+
+    test "the Environments page lists the environments that hold it, each linked", c do
+      caps(per_application: 1, per_installation: 6)
+
+      {:ok, held} =
+        Environments.create_ephemeral(Scope.for_person(c.deployer), %{
+          "name" => "ledger-pr-1",
+          "application" => "ledger"
+        })
+
+      {:ok, view, _html} = live(log_in_person(c.conn, c.deployer), ~p"/environments?new")
+      refute has_element?(view, "#at-count")
+
+      view
+      |> form("#environment-form",
+        environment: %{name: "ledger-pr-2", type: "ephemeral", application: "ledger", hours: "2"}
+      )
+      |> render_submit()
+
+      assert has_element?(view, "#flash-error", "maximum number of ephemeral environments: 1")
+      row = "#at-count-row-#{held.id}"
+      assert has_element?(view, "#{row} a[href='/environments/ledger-pr-1']")
+      assert has_element?(view, row, "No build")
+      assert Environments.get_environment_by_name("ledger-pr-2") == nil
+
+      # What held the count is shown for that request alone, not for the form once it changes.
+      view
+      |> form("#environment-form", environment: %{name: "ledger-pr-3", type: "ephemeral"})
+      |> render_change()
+
+      refute has_element?(view, "#at-count")
+    end
+
+    test "the API gives the build running there as the builds API does, without stated commits",
+         c do
+      caps(per_application: 1, per_installation: 6)
+      version = submit_manifest!(c.admin)
+      office = Repo.get!(Application, version.application_id)
+      bind_role(c.deployer, "ehos.application_administrator", {:application, office.id})
+
+      {:ok, held} =
+        Environments.create_ephemeral(Scope.for_person(c.deployer), %{
+          "name" => "office-pr-1",
+          "application" => office.name
+        })
+
+      digest = "sha256:" <> String.duplicate("a", 64)
+
+      build =
+        Repo.insert!(%Ehos.Builds.Build{
+          application_id: office.id,
+          image: "ghcr.io/empoweredhouse/office@" <> digest,
+          image_digest: digest,
+          manifest: "{}",
+          manifest_digest: version.digest,
+          bundle_digest: String.duplicate("e", 64),
+          repository: "EmpoweredHouse/office",
+          repository_id: 1,
+          ref: "refs/pull/1/merge",
+          commit: String.duplicate("c", 40),
+          event: "pull_request",
+          run_id: 41,
+          run_attempt: 1,
+          stated: %{
+            "pull_request" => %{"number" => 1, "title" => "Rooms by floor"},
+            "commits" => [%{"commit" => String.duplicate("d", 40), "title" => "Earlier"}]
+          },
+          registered_by_id: c.deployer.id,
+          registered_at: DateTime.utc_now()
+        })
+
+      Repo.insert!(%Ehos.Deployments.Deployment{
+        application_id: office.id,
+        environment_id: held.id,
+        manifest_version_id: version.id,
+        build_id: build.id,
+        image: build.image,
+        image_digest: digest,
+        manifest_digest: version.digest,
+        authority_digest: digest,
+        names: [],
+        object: "office-office-pr-1",
+        state: :active,
+        deployed_by_id: c.deployer.id
+      })
+
+      assert %{"environments" => [%{"build" => shown}]} =
+               c.conn
+               |> as(c.deployer)
+               |> post(~p"/api/v1/environments", %{
+                 name: "office-pr-2",
+                 type: "ephemeral",
+                 application: office.name
+               })
+               |> json_response(409)
+
+      # As the builds API gives it, without the commits stated before it.
+      assert %{"builds" => [listed]} =
+               c.conn
+               |> as(c.deployer)
+               |> get(~p"/api/v1/applications/#{office.name}/builds")
+               |> json_response(200)
+
+      assert shown == Map.update!(listed, "stated", &Map.delete(&1, "commits"))
+      assert shown["source"]["run_id"] == 41
+      refute Map.has_key?(shown["stated"], "commits")
     end
   end
 

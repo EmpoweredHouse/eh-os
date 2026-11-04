@@ -156,7 +156,7 @@ default is refused as 409 `default_taken`; trying again takes the place from it.
 | 403 | `forbidden` | The capability the table above names is not held |
 | 404 | `not_found`, `no_application`, `no_template` | No environment, resource, application, template or binding of that name or id; `no_template` also when none is named and the installation has no default |
 | 409 | `in_use` | Removing a production environment something still names: deployments, role bindings, versions, resource bindings; an ephemeral one is taken down whole instead |
-| 409 | `too_many_for_application`, `too_many_ephemeral` | The application, or the installation, has as many ephemeral environments as the installation allows |
+| 409 | `too_many_for_application`, `too_many_ephemeral` | The application, or the installation, has as many ephemeral environments as the installation allows. The body names them: [At the count](#at-the-count) |
 | 409 | `template_above_ceiling` | The template's quota or limits are more than the installation's ceiling now allows (the chart lowered it after the template was set); the decision's record names the template and why. Change the template first |
 | 409 | `being_removed` | The cluster still removes an environment of that name. Try again later |
 | 409 | `not_its_environment` | Binding an application's resource in an ephemeral environment of another application, which holds nothing of this one (D-98, #654) |
@@ -169,3 +169,58 @@ default is refused as 409 `default_taken`; trying again takes the place from it.
 | 422 | `expiry_too_long`, `invalid_expiry`, `not_ephemeral` | `expires_in` past the installation's maximum, or not a whole number of seconds from 60; extending a production environment |
 | 422 | `across_the_line`, `schema_too_long`, `schema_too_long_elsewhere`, `schema_reserved` | D-57's line, or a schema's name PostgreSQL would cut or reserves ([D-63](adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md)) |
 | 502 | `cluster_refused` | The cluster refused the environment's object or could not be reached; nothing changed |
+
+### At the count
+
+A refusal at a count of ephemeral environments names the environments that count, so that the
+caller can choose one to remove. Beside `error` and `message`, the body has `cap`, the maximum;
+`environments`, at most 20, in the order of their names; and `more`, how many others the caller
+may read:
+
+```json
+{
+  "error": "too_many_for_application",
+  "message": "This application has the maximum number of ephemeral environments: 3. Remove one, then try again.",
+  "cap": 3,
+  "environments": [
+    {
+      "name": "office-pr-12",
+      "application": "office",
+      "expires_at": "2026-11-05T09:00:00Z",
+      "build": {
+        "id": "7c1e…",
+        "image": "registry.example.com/office@sha256:…",
+        "image_digest": "sha256:…",
+        "manifest_digest": "sha256:…",
+        "bundle_digest": "…",
+        "ref": "refs/pull/12/merge",
+        "source": {"kind": "github_run", "repository": "acme/office", "commit": "4f2a…", "run_id": 41, "…": "…"},
+        "stated": {"pull_request": {"number": 12, "head": "9b3d…", "title": "Rooms by floor"}},
+        "registered_at": "2026-11-04T09:00:00Z",
+        "registered_by": null
+      }
+    }
+  ],
+  "more": 0
+}
+```
+
+- A person or an agent with one of the platform capabilities gets every ephemeral environment
+  that counts.
+- A pipeline gets none. The run of a pull request gets only its own environment, if it counts
+  ([D-121](adr/0121-a-pipeline-credential-exchanged-for-a-pull-request-reaches-only-that-pull-request-s-ephemeral-environment.md)).
+- `application` is null for an environment of no application.
+- `build` is the build of the newest deployment there that is in force or about to be. It is null
+  if that deployment names no build or there is no deployment. It is also null if the caller cannot
+  read the builds of the application of that deployment: `ehos.application.deploy`,
+  `ehos.application.register` or `ehos.release.approve` in it. A pipeline gets no build.
+- `build` has the shape that `GET /api/v1/applications/:name/builds` gives
+  ([builds-api.md](builds-api.md)), without the commits stated before the build. `source` is what the
+  token of GitHub named, and is null for a build that a person registered. `stated` is what the run
+  or the person stated, which EHOS does not check.
+
+The record of the refusal keeps the maximum, the ids of the environments in the list, how many more
+there are, and what the caller sent. It keeps no name, ref or title.
+
+The decision is
+[D-156](adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md).

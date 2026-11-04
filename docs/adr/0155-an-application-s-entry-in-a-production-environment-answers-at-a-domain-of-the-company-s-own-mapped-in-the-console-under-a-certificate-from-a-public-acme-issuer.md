@@ -11,7 +11,7 @@ Amends [D-55](0055-operator-realises-environments-and-deployments.md),
 [D-62](0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md),
 [D-68](0068-a-workload-that-serves-pages-is-given-a-jwk-and-the-other-applications-addresses-and-signs-out-to-its-root.md)
 and [D-117](0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md).
-Depends on [D-157](0157-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md).
+Depends on [D-158](0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md).
 
 ## Context and problem statement
 
@@ -41,7 +41,7 @@ entry `web`, or of its first public entry (D-56, `Ehos.Operator.Workload`).
 
 A mapped domain is not enough alone. EHOS's sign-in is on the console's host (`/authorize`), so a
 person who opens the mapped domain is sent to a page under the installation's own CA, and the
-browser warns there. The console's host needs a public certificate first, which D-157 decides
+browser warns there. The console's host needs a public certificate first, which D-158 decides
 with the installation at a domain of the company's own. Replacing sslip.io for test installations
 is a separate decision.
 
@@ -123,7 +123,7 @@ their calls to the canonical address stop. It refuses neither the mapping nor th
 deployment right must not veto a mapping, nor a mapping a rollback.
 
 **Only with public certificates.** The console refuses a mapping, and says why, until the
-installation has public certificates (D-157). While a domain is mapped, the installer refuses to
+installation has public certificates (D-158). While a domain is mapped, the installer refuses to
 move the installation to another host, or back to its own CA.
 
 **Who maps one.** A person with the new capability `ehos.domain.manage` on the platform, in the
@@ -131,7 +131,7 @@ console, through EHOS's API, and with `ehosctl`. Each mapping and removal is rec
 The console lists the mappings: domain, what it is mapped to, state, who added it, when.
 
 **The DNS record.** The console shows the record to create: a `CNAME` to `edge.<the console's host>`,
-which D-157's wildcard `CAA` record holds to the addresses' ACME account, when the domain is not a
+which D-158's wildcard `CAA` record holds to the addresses' ACME account, when the domain is not a
 zone's apex, otherwise an `A` record to the server's address, which the
 installer sets as `environments.domains.target`. That address should be one that
 outlives the server ([D-124](0124-a-server-s-public-address-outlives-the-server-on-oracle-a-reserved-address-released-only-by-down.md)).
@@ -223,12 +223,12 @@ annotations, and the ACME `ClusterIssuer` in place of the installation's.
 - in `ehos-addresses`, cert-manager's controller, by its username, may also write ACME `orders` and
   `challenges` and the solver's Pod, Service and Ingress. The Pod runs the pinned solver image under
   Pod Security `restricted`, with no volume. The Service is `ClusterIP`. The Ingress has one host,
-  not a wildcard, under an allowed domain and not the console's or under it, or, by D-157, of the
+  not a wildcard, under an allowed domain and not the console's or under it, or, by D-158, of the
   form `<label>.<label>.<the console's host>`, one path under
   `/.well-known/acme-challenge/`, a backend Service carrying the solver's label, no `tls`, and the
   solver's annotations alone;
 - a `Certificate` naming the ACME `ClusterIssuer` is admitted only in `ehos-addresses`, with
-  `dnsNames` under an allowed domain and not the console's or under it, or, by D-157, of the form
+  `dnsNames` under an allowed domain and not the console's or under it, or, by D-158, of the form
   `<label>.<label>.<the console's host>`, and no other name, address
   or URI; a `CertificateRequest` naming it only there, from cert-manager; and a Kubernetes
   `CertificateSigningRequest` for its signer is refused, as for the data CA.
@@ -295,7 +295,7 @@ no network path of its own; Traefik still reads its two namespaces alone, and D-
 - Bad, because `Ehos.SignIn.Client` changes shape, which the conformance build compiles against.
 - Neutral: every mapped domain is in the public Certificate Transparency logs, as every public
   certificate is. A mapped domain shares its cookie scope with the company's other sites under the
-  same parent, and with the console when the console's host is under it (D-157).
+  same parent, and with the console when the console's host is under it (D-158).
 
 ### Confirmation
 
@@ -311,7 +311,7 @@ What must be written, since no test holds it yet:
 - the chart's tests fail a value of `environments.domains.allowed` that is not a lowercase A-label,
   is a public suffix, or is the console's host or under it;
 - a cluster test against a Pebble ACME server in the cluster, on an installation with public
-  certificates (D-157), maps a domain, sees it reach *Active*,
+  certificates (D-158), maps a domain, sees it reach *Active*,
   signs in and out at the domain, sees plain HTTP to it and to an allowed domain's apex redirected
   to HTTPS with HSTS, sees the canonical host withdrawn, and removes the mapping, signing in at the
   canonical host again, with sign-in working through both rollouts; after removal a return address
@@ -406,6 +406,6 @@ How a mapping reaches the cluster was also weighed as a cluster-scoped `EhosDoma
 read by the admission policy as a parameter. The allowed domains in the chart hold what the API
 server can hold without one, and which application a domain belongs to could not be held either way.
 
-With D-157, the `CNAME` target is the console's host, and a test environment's addresses are under
+With D-158, the `CNAME` target is the console's host, and a test environment's addresses are under
 the company's domain without any mapping. Revisit when a company needs its own CA (an uploaded
 certificate) or a wildcard (DNS-01).

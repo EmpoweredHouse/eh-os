@@ -11,6 +11,10 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- When the chart gives the installation a name, `/.well-known/openid-configuration` has it as
+  `ehos_installation_name`. An `ehosctl` that reads it can keep an installation that it does not
+  know yet under that name.
+- The sign-in page says which installation a person signs in to: "Sign in to office".
 - The console shows the name of the installation under "EHOS Console" on each page, and before the
   title of each page in the browser tab. The name is the chart's `installation.name`, or the host of
   the console when the chart gives none. A person who is not signed in sees it too.
@@ -19,6 +23,13 @@ GitHub (`docs/releases.md`).
   capabilities that it grants. Each person and agent with a credential can read it.
 - Each role binding that `GET /api/v1/role-bindings` lists has `included_by`: the other role
   binding of the same principal that makes it add nothing, or null.
+- If EHOS refuses a new ephemeral environment because the application or the installation has
+  the maximum number, the refusal lists the ephemeral environments that count. Each has its name,
+  its application, when it expires and the build that runs there. The Environments page shows the
+  list under the form, and the answer of `POST /api/v1/environments` has it as `environments`,
+  with the maximum as `cap`. The list has at most 20 environments. A build shows only to a person
+  who can read the builds of its application. A pipeline gets no list, except that the run of a
+  pull request gets its own environment, without its build, if that environment counts.
 
 ### Changed
 

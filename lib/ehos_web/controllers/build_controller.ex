@@ -31,8 +31,9 @@ defmodule EhosWeb.BuildController do
 
   use EhosWeb, :controller
 
+  alias EhosWeb.APIBuild
+
   alias Ehos.Builds
-  alias Ehos.Builds.Build
 
   import EhosWeb.APIRefusal, only: [refuse: 4, refuse: 5]
 
@@ -72,9 +73,14 @@ defmodule EhosWeb.BuildController do
     }
 
     case Builds.register(scope, application, parts, credential_jti: conn.assigns[:credential_jti]) do
-      {:ok, build, :created} -> conn |> put_status(:created) |> json(%{build: shown(build)})
-      {:ok, build, :existing} -> json(conn, %{build: shown(build)})
-      {:error, refusal} -> refused(conn, refusal)
+      {:ok, build, :created} ->
+        conn |> put_status(:created) |> json(%{build: APIBuild.shown(build)})
+
+      {:ok, build, :existing} ->
+        json(conn, %{build: APIBuild.shown(build)})
+
+      {:error, refusal} ->
+        refused(conn, refusal)
     end
   end
 
@@ -83,7 +89,7 @@ defmodule EhosWeb.BuildController do
     with {:ok, limit} <- limit(params["limit"]),
          {:ok, ref} <- ref(params["ref"]),
          {:ok, builds} <- Builds.list(conn.assigns.current_scope, name, limit: limit, ref: ref) do
-      json(conn, %{builds: Enum.map(builds, &shown/1)})
+      json(conn, %{builds: Enum.map(builds, &APIBuild.shown/1)})
     else
       {:error, :invalid, detail} -> refuse(conn, :unprocessable_entity, :invalid, detail)
       {:error, refusal} -> refused(conn, refusal)
@@ -127,43 +133,6 @@ defmodule EhosWeb.BuildController do
         )
         |> halt()
   end
-
-  # What the API gives of a build: GitHub's token's fields under `source`, as a deployment's
-  # (D-129), apart from what was stated.
-  defp shown(%Build{} = build) do
-    %{
-      id: build.id,
-      image: build.image,
-      image_digest: build.image_digest,
-      manifest_digest: build.manifest_digest,
-      bundle_digest: build.bundle_digest,
-      # GitHub's token's alone; what a person stated stays under `stated`.
-      ref: build.ref,
-      source: source(build),
-      stated: build.stated,
-      registered_at: build.registered_at,
-      registered_by: registered_by(build)
-    }
-  end
-
-  defp source(%Build{run_id: nil}), do: nil
-
-  defp source(build) do
-    %{
-      kind: "github_run",
-      repository_id: build.repository_id,
-      repository: build.repository,
-      ref: build.ref,
-      commit: build.commit,
-      event: build.event,
-      workflow: build.workflow,
-      run_id: build.run_id,
-      run_attempt: build.run_attempt
-    }
-  end
-
-  defp registered_by(%Build{registered_by_person: %{email: email}}), do: email
-  defp registered_by(_build), do: nil
 
   defp refused(conn, :not_found),
     do: refuse(conn, :not_found, :not_found, "No such application.")
