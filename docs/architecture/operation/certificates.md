@@ -4,14 +4,18 @@
 
 **Maturity:** [Built](../../evidence/stage-10.md), interim ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-30](../../adr/0030-distribution-chart-waits-and-encrypts.md), [D-45](../../adr/0045-local-cluster-serves-ehos-over-tls.md), [D-59](../../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md), [D-61](../../adr/0061-no-channel-binding-until-postgrex-has-it.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md), [D-79](../../adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md), [D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md)
+**Records:** [D-30](../../adr/0030-distribution-chart-waits-and-encrypts.md), [D-45](../../adr/0045-local-cluster-serves-ehos-over-tls.md), [D-59](../../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md), [D-61](../../adr/0061-no-channel-binding-until-postgrex-has-it.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md), [D-79](../../adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md), [D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), [D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md), [D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md)
 
 **Known gaps:** [G-19](../../ADR.md#g-19)
 
 <!-- /generated -->
 
 Everything inside an installation that is reached over TLS is reached with a certificate the
-installation issued itself, from certificate authorities each kept for one purpose. cert-manager
+installation issued itself, from certificate authorities each kept for one purpose. The exception is
+an installation at a host of the company's own with public certificates. There a public ACME
+authority, Let's Encrypt, signs the console's address, every application's address and each
+[mapped domain](../glossary.md). A browser trusts them with no step of its own
+([D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md), [D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)). cert-manager
 issues the installation's, the data's and OpenBao's; CloudNativePG makes its own. trust-manager
 copies the installation's and the data authority's public certificates into every environment; the
 others are mounted from where they are kept ([D-59](../../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md)).
@@ -20,7 +24,8 @@ others are mounted from where they are kept ([D-59](../../adr/0059-cert-manager-
 
 | Authority | What it signs | Who trusts it |
 | --- | --- | --- |
-| **The installation's own** | The console's address, and each application's address in each environment ([D-45](../../adr/0045-local-cluster-serves-ehos-over-tls.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)) | People's browsers and `ehosctl`, once they trust it; workloads, which are given it |
+| **A public ACME authority**, on an installation with public certificates | The console's address, proven over DNS through a DNS server the installation runs, and each application's address and mapped domain, proven over HTTP; each under its own ACME account, which `CAA` records at the company's DNS bind to those names ([D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md), [D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)) | Every browser and `ehosctl` |
+| **The installation's own** | Where the installation has no public certificates, the console's address, and each application's address in each environment ([D-45](../../adr/0045-local-cluster-serves-ehos-over-tls.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)) | People's browsers and `ehosctl`, once they trust it; workloads, which are given it |
 | **The data authority** | The certificate of each PostgreSQL instance that holds applications' data ([D-59](../../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md)) | Workloads, which verify their database with it |
 | **OpenBao's own** | OpenBao's server certificate | The governance plane and the operator |
 | **CloudNativePG's**, for EHOS's own database when the chart runs it | Its server certificate, and the replication certificate it admits, which reaches all of EHOS's data ([D-30](../../adr/0030-distribution-chart-waits-and-encrypts.md)) | The governance plane; its key is kept in EHOS's namespace |
@@ -60,6 +65,11 @@ the network path can relay an application's login ([D-61](../../adr/0061-no-chan
   constraint but outside the policy that narrows it. Anyone who may ask for a certificate in EHOS's
   namespace can have one signed by OpenBao's, which no policy narrows, and anyone who may in the
   data's namespace by the data authority. Nothing but the cluster's own permissions guards that.
+- On an installation with public certificates, the key of each ACME account is a Kubernetes secret
+  in cert-manager's namespace. The DNS server the installation runs holds the credential that
+  writes the one record proving the console's address. Whoever holds an account's key gets
+  certificates for the names its `CAA` record allows, as long as the company keeps that record
+  ([D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md)).
 - The installation administrator holds all of them, with the cluster's own access.
 
 ## What is not TLS
@@ -85,16 +95,14 @@ machine; on several it would cross the network
 
 ## What stays interim
 
-- **A server's addresses warn.** An installation on a server uses its own authority and a name
-  derived from the server's address, so a browser warns until a person trusts that authority.
-  Certificates from a public authority were left to a record of their own ([D-79](../../adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md)),
-  and two proposed records plan them. A public ACME authority would sign the console's address and
-  every application's address of an installation at a domain of the company's own, cert-manager
-  proving the console's through a DNS server of the installation's own, so nothing new runs beside
-  EHOS's keys
-  ([D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md)),
-  and a domain of the company's own mapped to an application's entry
-  ([D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)).
+- **A server's addresses warn.** No installation has public certificates yet. An installation on
+  a server uses its own authority and a name derived from the server's address. A browser warns
+  until a person trusts that authority
+  ([D-79](../../adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md)).
+  The public ACME authority above, the DNS server it proves the console's address through, and
+  mapped domains are decided, not built ([D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md),
+  [D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)). An installation on that derived name keeps its own
+  authority after they are built: it is a trial.
 - **No channel binding** until the database driver EHOS and its applications use supports it
   ([D-61](../../adr/0061-no-channel-binding-until-postgrex-has-it.md)).
 

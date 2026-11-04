@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-9.md), interim ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md), [D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md), [D-88](../../adr/0088-a-sign-in-s-granted-set-is-the-client-s-own-application-and-every-application-its-side-agreed-to.md), [D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md)
+**Records:** [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md), [D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md), [D-88](../../adr/0088-a-sign-in-s-granted-set-is-the-client-s-own-application-and-every-application-its-side-agreed-to.md), [D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), [D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)
 
 **Known gaps:** [G-2](../../ADR.md#g-2), [G-3](../../ADR.md#g-3), [G-19](../../ADR.md#g-19)
 
@@ -31,6 +31,11 @@ expose it to whoever deploys.
   reachable through it. Where the installation ends TLS there, on Traefik, the address answers on HTTPS alone: plain
   HTTP is only redirected to it, and every answer carries HSTS, whatever the application sends
   ([certificates](../operation/certificates.md#what-is-not-tls)).
+- **At a mapped domain.** In a production environment, a person with `ehos.domain.manage` can map
+  one public entry to a DNS name of the company's own. The installation must have public
+  certificates, and the installation administrator must allow the name. Once the mapping is active,
+  the entry answers at that name alone, and its address under the environment's name has no route
+  ([D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)). This is decided, not built.
 - **Signing in** is offered only when the workload declares it, and only on a public entry for its
   pages ([D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md)).
 

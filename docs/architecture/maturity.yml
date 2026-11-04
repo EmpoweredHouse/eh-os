@@ -132,7 +132,7 @@ concepts:
     title: Reachability and exposure
     badge: built
     interim: true
-    records: [D-55, D-62, D-69, D-88, D-117]
+    records: [D-55, D-62, D-69, D-88, D-117, D-155]
     stages: [5, 9]
     gaps: [G-2, G-3, G-19]
 
@@ -322,7 +322,7 @@ concepts:
     title: Certificates inside an installation
     badge: built
     interim: true
-    records: [D-30, D-45, D-59, D-61, D-62, D-79, D-117]
+    records: [D-30, D-45, D-59, D-61, D-62, D-79, D-117, D-155, D-158]
     stages: [5, 10]
     gaps: [G-19]
 
