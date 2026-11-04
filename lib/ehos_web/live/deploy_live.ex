@@ -111,8 +111,8 @@ defmodule EhosWeb.DeployLive do
           />
           <p id="deploy-new-name-help" class="-mt-1 text-[13px] text-fg-secondary">
             EHOS creates the ephemeral environment when you preview the deployment. It expires
-            in {@new.hours} hours. Format: at most {Environment.max_name_length()} characters,
-            lowercase letters, digits and hyphens.
+            in {@new.hours} hours. Format: at most {@new.longest} characters, lowercase letters,
+            digits and hyphens.
           </p>
           <.input
             field={@form[:template]}
@@ -161,7 +161,7 @@ defmodule EhosWeb.DeployLive do
           id="preview-pasted"
           phx-disable-with="Checking..."
         >
-          {if @form.params["environment"] == new_choice(),
+          {if @new.offered? and @form.params["environment"] == new_choice(),
             do: "Create environment and preview",
             else: "Preview deployment"}
         </.button>
@@ -516,7 +516,7 @@ defmodule EhosWeb.DeployLive do
      |> assign(:refused, [])
      |> assign(:pending, nil)
      |> assign(:build, nil)
-     |> assign(:new, %{offered?: false, templates: [], default: nil, hours: nil})
+     |> assign(:new, %{offered?: false, templates: [], default: nil, hours: nil, longest: nil})
      |> assign(:at_count, nil)
      |> assign(:removable, MapSet.new())
      |> allow_upload(:manifest,
@@ -533,6 +533,10 @@ defmodule EhosWeb.DeployLive do
 
   # D-156: a new ephemeral environment is offered to whoever may make one of the build's
   # application, from the installation's environment templates, the default chosen first.
+  # The application removed since its build was read: nothing is offered.
+  defp new_environment(_scope, nil),
+    do: %{offered?: false, templates: [], default: nil, hours: nil, longest: nil}
+
   defp new_environment(scope, application) do
     templates =
       if Environments.makes_ephemeral?(scope, application),
@@ -545,7 +549,8 @@ defmodule EhosWeb.DeployLive do
       offered?: templates != [],
       templates: Enum.map(templates, &{&1.name, &1.name}),
       default: default && default.name,
-      hours: Ephemeral.settings().default_hours
+      hours: Ephemeral.settings().default_hours,
+      longest: Resources.longest_environment_name()
     }
   end
 
@@ -556,7 +561,17 @@ defmodule EhosWeb.DeployLive do
 
   # The name a new environment is offered: the pull request's own, as the template's pipeline
   # names a preview, or the commit's, or the application's.
-  defp suggested_name(application, build), do: application |> named(build) |> fitting()
+  # The first name that fits what an environment's name and the schemas in it allow (D-63), whole:
+  # a pull request's name cut short would be another pull request's. None when nothing fits.
+  defp suggested_name(application, build) do
+    longest = Resources.longest_environment_name()
+
+    Enum.find(
+      [named(application, build), "#{application}-try"],
+      "",
+      &(String.length(&1) <= longest)
+    )
+  end
 
   defp named(application, %{stated: %{"pull_request" => %{"number" => number}}})
        when is_integer(number),
@@ -566,13 +581,6 @@ defmodule EhosWeb.DeployLive do
     do: "#{application}-#{String.slice(commit, 0, 7)}"
 
   defp named(application, _build), do: "#{application}-try"
-
-  # Cut to what an environment's name and the schemas in it allow (D-63), so the name offered is
-  # not one EHOS refuses for its length.
-  defp fitting(name) do
-    longest = min(Environment.max_name_length(), Resources.longest_environment_name())
-    name |> String.slice(0, longest) |> String.trim_trailing("-")
-  end
 
   # The environment the form names: the new one's name, or the one chosen.
   defp target(form) do
@@ -687,7 +695,7 @@ defmodule EhosWeb.DeployLive do
          |> update(:environments, &Enum.reject(&1, fn e -> e.id == removed.id end))
          # A place is free: what held the count no longer does.
          |> assign(:at_count, nil)
-         |> update(:form, &unchosen(&1, removed))
+         |> update(:form, &unchosen(&1, removed, socket.assigns.new.offered?))
          |> assign(:refused, [])
          |> assign(:pending, nil)
          |> put_flash(
@@ -742,6 +750,7 @@ defmodule EhosWeb.DeployLive do
   end
 
   # What held a count, and why it refused, are shown for a new environment, not for one that exists.
+  defp unless_new(%{assigns: %{at_count: nil}} = socket, _fields), do: socket
   defp unless_new(socket, %{"environment" => @new}), do: socket
   defp unless_new(socket, _fields), do: socket |> assign(:at_count, nil) |> assign(:refused, [])
 
@@ -798,11 +807,15 @@ defmodule EhosWeb.DeployLive do
   defp removable(scope, at_count),
     do: EnvironmentsLive.removable(scope, Enum.map(at_count.environments, & &1.environment))
 
-  # The form no longer names an environment just removed; a new one is chosen in its place.
-  defp unchosen(form, %Environment{name: name}) do
+  # The form no longer names an environment just removed: a new one is chosen in its place where
+  # the page offers one, and none otherwise.
+  defp unchosen(form, %Environment{name: name}, offered?) do
     case form.params do
-      %{"environment" => ^name} = params -> deploy_form(%{params | "environment" => @new})
-      _other -> form
+      %{"environment" => ^name} = params ->
+        deploy_form(%{params | "environment" => if(offered?, do: @new, else: "")})
+
+      _other ->
+        form
     end
   end
 

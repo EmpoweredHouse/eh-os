@@ -124,8 +124,8 @@ defmodule EhosWeb.EnvironmentComponents do
   The form that removes the ephemeral environment `name`, of one application, once its name is
   typed (D-100), as the environment's page asks it: it sends `remove_environment` with `name` and
   `confirm`. The field is left alone by a re-render, so a list read again keeps what was typed.
-  An environment of no application is removed on its own page, which says whose deployments go
-  with it (D-133).
+  A page offers it for no environment of no application, which is removed on its own page, where
+  it says whose deployments go with it (D-133); the decision itself does not ask which page.
   """
   attr :id, :string, required: true
   attr :name, :string, required: true

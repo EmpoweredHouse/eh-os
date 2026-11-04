@@ -264,6 +264,27 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     refute has_element?(deploy, "#deploy-refused")
   end
 
+  test "keeps a refusal of the preview through a change of the form", c do
+    {:ok, _} = ephemeral(c.deployer, "ledger-old")
+    {:ok, deploy, _html} = live(log_in_person(c.conn, c.deployer), ~p"/deploy")
+
+    render_submit(deploy, "preview", %{
+      "deployment" => %{
+        "environment" => "ledger-old",
+        "image" => "not-pinned",
+        "manifest" => "{}"
+      }
+    })
+
+    assert has_element?(deploy, "#deploy-refused", "The image has no valid digest.")
+
+    render_change(deploy, "validate", %{
+      "deployment" => %{"environment" => "ledger-old", "image" => "still", "manifest" => "{}"}
+    })
+
+    assert has_element?(deploy, "#deploy-refused", "The image has no valid digest.")
+  end
+
   test "a crafted choice of a new environment without a build is refused, not a crash", c do
     {:ok, _} = ephemeral(c.deployer, "ledger-old")
     {:ok, deploy, _html} = live(log_in_person(c.conn, c.deployer), ~p"/deploy")
