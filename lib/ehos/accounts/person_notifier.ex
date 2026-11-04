@@ -203,9 +203,8 @@ defmodule Ehos.Accounts.PersonNotifier do
   # What every message has: EHOS's name, the installation beside it, and who sent it; and the
   # console's address.
   defp base do
-    %{name: name, console: console} = Ehos.Installation.description()
-    # The name the installer gave the installation, or its console's host when it was given none.
-    installation = if is_binary(name), do: name, else: URI.parse(console).host
+    %{console: console} = Ehos.Installation.description()
+    installation = Ehos.Installation.display_name()
 
     {%{
        brand: "EHOS",
