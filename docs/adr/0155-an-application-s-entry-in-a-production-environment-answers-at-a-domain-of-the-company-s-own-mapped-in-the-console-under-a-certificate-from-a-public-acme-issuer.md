@@ -36,7 +36,7 @@ an ACME issuer makes there (`deploy/charts/ehos/templates/addresses.yaml`). And 
 than a route. A workload builds both its sign-in's return address and its sign-out's from
 `PHX_HOST` (ehos_app's `runtime_sign_in.exs.eex`), EHOS compares each as an exact string (D-68), and
 Phoenix checks a socket's origin against the same host. `PHX_HOST` is the host of the workload's
-entry `web`, or of its first public entry (`Ehos.Operator.Workload.phx_host/2`, D-56).
+entry `web`, or of its first public entry (D-56, `Ehos.Operator.Workload`).
 
 Moving the whole installation to a domain of the client's
 ([#248](https://github.com/EmpoweredHouse/eh-os/issues/248)) and replacing sslip.io for test
@@ -46,9 +46,9 @@ installations are separate decisions, and neither is needed for this one.
 
 1. Nobody signs people in at a domain the company does not own. A mapping can send every sign-in of
    a production application, with its authorization codes, to the domain's host.
-2. No route claims a host that is not its own: not the console's, not another application's. What
-   the API server can hold, it holds (D-55, D-117), and the record says where the operator's code
-   holds the rest.
+2. No route claims a host that is not its own: not the console's, not another application's, not a
+   domain the company did not list. What the API server can hold, it holds (D-55, D-117), and the
+   record says where the operator's code holds the rest.
 3. Plain HTTP never serves a production application.
 4. P-7: EHOS configures the path and is not on it. A mapping keeps serving while the governance
    plane is down ([FM-11](../TESTING.md#outages)).
@@ -80,29 +80,36 @@ What the canonical host does while its entry is mapped:
 
 ## Decision outcome
 
-Chosen: **the domains the installation administrator lists**, because it is the only option the API
-server can hold, against a compromised governance plane or operator too (drivers 1 and 2); a TXT
-record proves ownership to the governance plane, which is the part a mapping would be abused
-through. Chosen: **cert-manager with an ACME `ClusterIssuer`, HTTP-01**, because it is the issuer
-that already issues every address's certificate and needs only the DNS record (driver 5). Chosen:
-**the canonical route is withdrawn**, because an application has one host its sign-in returns to
-and its sockets accept, and a redirect would need the ingress controller to read Traefik's own
-kinds in `ehos-addresses` (driver 6) for a target the API server cannot check.
+Chosen: **the domains the installation administrator lists**, because it is the only option under
+which the API server holds which domains can be mapped, against a compromised governance plane or
+operator too (driver 2); a TXT record proves ownership to the governance plane alone. Chosen:
+**cert-manager with an ACME `ClusterIssuer`, HTTP-01**, because it is the issuer that already
+issues every address's certificate and needs only the DNS record (driver 5). Chosen: **the canonical
+route is withdrawn**, because an application has one host its sign-in returns to and its sockets
+accept, and a redirect would need the ingress controller to read Traefik's own kinds in
+`ehos-addresses` (driver 6) for a target the API server cannot check.
+
+Driver 1 is held by the governance plane: its client returns a sign-in only to the addresses of a
+mapping it made under an allowed domain, compared as exact strings (D-68). That holds against a
+compromised operator, which can set a workload's `PHX_HOST` but not what EHOS returns to. Against a
+compromised governance plane nothing holds it, as today (D-115).
 
 "A production environment" is an environment whose type is `production`: every environment but an
 ephemeral one (D-98). An ephemeral environment's addresses come and go, and a DNS record left
 behind would point at an address the installation no longer serves.
 
 **The allowed domains.** The chart gains `environments.domains.allowed`, a list of DNS names the
-installation administrator sets at install (`client.example`), empty by default. A domain may be
-mapped only when it is one of them or under one, on a label boundary. With the list empty, nothing
-can be mapped.
+installation administrator sets at install (`client.example`), empty by default. The chart fails on
+a value that is not a lowercase A-label of at least two labels, that is on the Public Suffix List,
+or that is the console's host or above it. A domain may be mapped only when it is one of them or
+under one, on a label boundary. With the list empty, nothing can be mapped.
 
 **What a mapping is.** A record of the governance plane: a domain, the application, the
 environment and the entry it serves, who made it and when, and its state. The governance plane
 keeps a domain in one form, lowercase and as its IDNA A-label, with no trailing dot, at most 200
 characters. It refuses a domain that is not under an allowed one, the console's host, a name under
-or above the console's host, or one already mapped. An entry has at most one mapped domain.
+or above the console's host, or one already mapped. An entry has at most one mapped domain. A
+mapping comes only from this record: a deployment that names a domain is refused.
 
 **Who maps one.** A person with the new capability `ehos.domain.manage` on the platform, in the
 console, through EHOS's API, and with `ehosctl`. Each mapping and removal is recorded in the audit.
@@ -115,72 +122,95 @@ outlives the server ([D-124](0124-a-server-s-public-address-outlives-the-server-
 
 **The states.**
 
-- *Waiting for DNS*: the governance plane resolves the domain's `A` and `AAAA` records, with a
-  timeout and backoff, and waits until every address is the target, so a missing or stale record
-  spends none of Let's Encrypt's failed validations. The check is advisory: what the cluster's
-  resolver answers can differ from what Let's Encrypt sees. A domain behind a proxying CDN never
-  matches, and stays here.
-- *Issuing*: the governance plane writes the mapping into the spec of the deployment in force, under
-  its entry, as `domain`, and keeps it there across deployments. The operator writes the mapped
-  Ingress; cert-manager asks Let's Encrypt.
-- *Switching*: the certificate is ready. When the entry is the one `PHX_HOST` names, EHOS's client
-  for the workload accepts both the canonical and the mapped return and sign-out addresses, and the
-  operator rolls the workload out with `PHX_HOST` set to the domain.
-- *Active*: the rollout is complete. The operator withdraws the canonical Ingress, and the client
-  accepts the mapped addresses alone.
-- *Failed*, with cert-manager's reason. A person retries it or removes the mapping; nothing retries
-  on its own.
+- *Waiting for DNS*: the governance plane resolves the domain, with a timeout and backoff, and waits
+  until its `A` records are the target and it has no `AAAA` record, which Let's Encrypt would try
+  first; the console says which of the two it waits for. A missing or stale record so spends none of
+  Let's Encrypt's failed validations. The check is advisory: what the cluster's resolver answers can
+  differ from what Let's Encrypt sees. A domain behind a proxying CDN never matches, and stays here.
+- *Issuing*: the client accepts the mapped return and sign-out addresses beside the canonical ones.
+  The governance plane adds the mapping, under its entry, to the `EhosDeployment` it writes for the
+  deployment in force, and to each one it writes after it; the recorded decision's spec is not
+  changed. The operator writes the mapped Ingress and cert-manager asks Let's Encrypt. The mapped
+  Ingress answers, but the application is not usable at the domain until *Active*.
+- *Switching*: the certificate is ready. When the entry is the one `PHX_HOST` names, the operator
+  rolls the workload out with `PHX_HOST` set to the domain; for another entry there is nothing to
+  roll out.
+- *Active*: the rollout is complete. The operator withdraws the canonical Ingress, keeping the
+  entry's `ExternalName` Service, which the mapped Ingress names, and the client accepts the mapped
+  addresses alone.
+- *Failed*, with cert-manager's reason. The operator withdraws the mapped Ingress, and with it its
+  `Certificate`, so cert-manager's own backoff spends no more of Let's Encrypt's limits; a person
+  retries it or removes the mapping.
+- *Lost*: the governance plane checks an active mapping's DNS each day. When the domain no longer
+  points at the installation, the client stops accepting the mapped addresses, since whoever answers
+  at the domain would receive the sign-ins, and the console says so. A failed renewal while active
+  is shown too; the certificate still has a third of its lifetime.
 
-Removing a mapping runs the same steps backwards: the canonical Ingress comes back, the client
-accepts both, the workload rolls out with the canonical `PHX_HOST`, and the mapped Ingress, its
-certificate and its Secret are removed. The console then says to delete the DNS record. While a
-mapping is active, the governance plane checks its DNS again each day and shows when it no longer
-points at the installation.
+Removing a mapping runs the same steps backwards: the canonical Ingress comes back and its
+certificate is issued, the client accepts both, the workload rolls out with the canonical
+`PHX_HOST`, then the client accepts the canonical addresses alone, and only then is the mapped
+Ingress removed; its `Certificate` and Secret go with it, by the owner reference cert-manager sets
+(`enableCertificateOwnerRef`, which ehos_platform's installer turns on). The console then says to
+delete the DNS record.
 
 **What the operator writes**, in `ehos-addresses`: an Ingress whose name is the domain, so
-Kubernetes refuses a second one for it, with that one host, the entry's own `ExternalName` Service,
-TLS with the Secret `ehos-tls-<the mapping's id>`, and the annotations of
-`environments.domains.annotations`. The chart makes those from `environments.ingress`'s, with the
-same entrypoint, TLS and HSTS annotations, and the ACME `ClusterIssuer` in place of the
-installation's.
+Kubernetes refuses a second one for it, with that one host, the entry's `ExternalName` Service, TLS
+with the Secret `ehos-tls-<its name>`, and the annotations of `environments.domains.annotations`.
+The chart makes those from `environments.ingress`'s, with the same entrypoint, TLS and HSTS
+annotations, and the ACME `ClusterIssuer` in place of the installation's.
 
-**What the chart adds:**
+**What the chart and the installer add:**
 
-- the ACME `ClusterIssuer`, its HTTP-01 solver with the Traefik class annotation and
-  `serviceType: ClusterIP`;
-- a route on port 80 at the lowest priority that redirects every name under an allowed domain to
-  HTTPS, beside the one `application-https.yaml` makes for names under the console's host, so
+- the ACME `ClusterIssuer`, with its directory (`environments.domains.acme.server`, Let's Encrypt's
+  by default) and the CA to trust it by (`caBundle`, for a test server), and its HTTP-01 solver with
+  the Traefik class annotation and `serviceType: ClusterIP`;
+- a route on port 80 at the lowest priority that redirects to HTTPS every allowed domain and every
+  name under one, as one `HostRegexp`, `^(.+\.)?(<d1>|<d2>)$`, from the values the chart checked,
+  beside the one `application-https.yaml` makes for names under the console's host, so
   cert-manager's solver route wins for its one path;
 - default-deny network rules in `ehos-addresses`, which admit the solver's pods from Traefik on
   8089 only and let them reach nothing, and a rule that lets Traefik reach those pods on 8089;
-- a `ResourceQuota` on pods in `ehos-addresses`.
+- the namespace's `default` service account with `automountServiceAccountToken: false`, and a
+  `ResourceQuota` on its pods;
+- in ehos_platform's installer (ehos-tools), cert-manager's solver image pinned by digest from the
+  same release it installs.
 
 **What the admission policies hold:**
 
 - an Ingress labelled as a mapping has a name that is its one host and its TLS host, under an
-  allowed domain and not the console's or under it, its own application's `ExternalName` Service, the
-  Secret its labels name, and exactly `environments.domains.annotations`;
+  allowed domain and not the console's or under it, a backend Service and a Secret named after its
+  labels, and exactly `environments.domains.annotations`; the rules that hold a canonical Ingress
+  today get a branch for it;
 - in `ehos-addresses`, cert-manager's controller, by its username, may also write ACME `orders` and
-  `challenges` and the solver's Pod, Service and Ingress; the Pod runs cert-manager's solver image
-  by digest under Pod Security `restricted`, with no volume and no service account token; the
-  Service is `ClusterIP`; the Ingress has one host under an allowed domain and one path under
-  `/.well-known/acme-challenge/`;
-- a `Certificate` or `CertificateRequest` naming the ACME `ClusterIssuer` is admitted only in
-  `ehos-addresses`, and only for a host under an allowed domain.
+  `challenges` and the solver's Pod, Service and Ingress. The Pod runs the pinned solver image under
+  Pod Security `restricted`, with no volume. The Service is `ClusterIP`. The Ingress has one host,
+  not a wildcard, under an allowed domain and not the console's or under it, one path under
+  `/.well-known/acme-challenge/`, a backend Service carrying the solver's label, no `tls`, and the
+  solver's annotations alone;
+- a `Certificate` naming the ACME `ClusterIssuer` is admitted only in `ehos-addresses`, with
+  `dnsNames` under an allowed domain and not the console's or under it, and no other name, address
+  or URI; a `CertificateRequest` naming it only there, from cert-manager; and a Kubernetes
+  `CertificateSigningRequest` for its signer is refused, as for the data CA.
 
 The ACME account key stays a Secret in cert-manager's namespace: an `Issuer` of `ehos-addresses`
 would put it where Traefik reads Secrets, and whoever holds it can revoke every mapped certificate.
 
-**What the API server does not hold.** It holds that a mapped host is under an allowed domain and
-never the console's, and that there is one route for it at a time. Which application and entry a
-domain belongs to is held by the governance plane and the operator's code: a compromised operator
+**What the API server does not hold.** It holds which domains can be mapped, never the console's,
+and one route for a domain at a time. It does not hold which application and entry a domain belongs
+to: CEL cannot tie an Ingress's backend to an application, only to a name, so a compromised operator
 can withdraw one application's mapped Ingress and make the same name for another, within the
-allowed domains. Naming the Secret after the mapping keeps the first application's certificate from
-going with it.
+allowed domains. That is held by the governance plane and the operator's code.
 
-**Sign-in.** The canonical address stays the application's name as `resource` (D-68), and other
-applications are still given it in `EHOS_SIGN_IN_APPLICATIONS`. A workload names no `resource` for
-its own application (eh_os_contract_auth's `EhOsContract.Auth.SignIn.Renewal`), so nothing more changes there.
+**Sign-in.** EHOS's client of a workload holds a list of return addresses and a list of sign-out
+addresses instead of one of each (`Ehos.SignIn.Client`), both checks compare against the list, and
+`Ehos.SignIn.Clients.Deployments` derives them from the entry `PHX_HOST` names and its mapping's
+state. The canonical address stays the application's name as `resource` (D-68), and other
+applications are still given it in `EHOS_SIGN_IN_APPLICATIONS`; a workload names no `resource` for
+its own application (eh_os_contract_auth's `EhOsContract.Auth.SignIn.Renewal`).
+
+**D-117, revisited** as its condition asks: cert-manager's controller still takes no connection from
+outside. What the internet reaches is the solver's pod, through Traefik, with no volume, no token and
+no network path of its own; Traefik still reads its two namespaces alone, and D-117's choice stands.
 
 ### Consequences
 
@@ -195,47 +225,56 @@ its own application (eh_os_contract_auth's `EhOsContract.Auth.SignIn.Renewal`), 
 - Bad, because a person with `ehos.domain.manage` can still move a production application to
   another name under an allowed domain, and with it every sign-in. That person holds a platform
   capability, and the move is recorded.
-- Bad, because the installation depends on Let's Encrypt for every mapped domain, for its first
-  certificate and each renewal, within its limits: 300 new orders per account in 3 hours, 5 failed
-  validations per host in an hour, and 5 certificates for the same domain in a week, which mapping
-  and removing a domain again and again reaches. cert-manager renews 30 days ahead, and a failed
-  renewal is a state the console shows.
+- Bad, because the installation depends on Let's Encrypt for every mapped domain, within its
+  limits: 300 new orders per account in 3 hours, 5 failed validations per host in an hour, 5
+  certificates for the same names in a week, which mapping and removing a domain again and again
+  reaches, and 50 certificates per registered domain in a week, shared with the company's other
+  certificates under it. Renewals are exempt from most of them. cert-manager renews at two thirds of
+  a certificate's lifetime, and a failed renewal is shown in the console.
 - Bad, because HTTP-01 needs port 80 open to the internet, which the server modules open already
   (`deploy/tofu/*/main.tf`), and the cluster able to reach its own public address for
   cert-manager's self-check; a network that does not loop back fails, and the state says so.
 - Bad, because pods now run in `ehos-addresses`, which holds every address's certificate, and are
-  reached from the internet through Traefik. This meets D-117's condition for revisiting it.
-  Admission holds them to the solver's image, with no volume and no token, and the network rules to
-  Traefik alone.
+  reached from the internet through Traefik. Admission holds them to the solver's image, with no
+  volume and no token, and the network rules to Traefik alone.
 - Bad, because the canonical host stops answering once its entry is mapped. A bookmark of it breaks,
-  and so does anything that calls it: another workload that reaches the application by its canonical
-  address must use the domain.
+  and so does anything that calls the application there: another workload that reaches the
+  application at the address in `EHOS_SIGN_IN_APPLICATIONS` gets no answer, since EHOS still gives
+  it the canonical address. Giving it the domain too would change D-68's variable, and is left to a
+  record of its own when an application needs it.
 - Bad, because a mapping of the entry `PHX_HOST` names rolls the workload out twice, when it becomes
-  active and when it is removed.
+  active and when it is removed, and a person signed in at one host signs in again at the other.
 - Bad, because a DNS record the company leaves behind can be taken over: when the server's address
   goes to someone else, they can get a certificate for the domain. The console says to delete the
-  record and shows when one no longer points at the installation; a reserved address (D-124) makes
-  it less likely.
+  record, a lost mapping stops being a return address, and a reserved address (D-124) makes it less
+  likely.
+- Bad, because `Ehos.SignIn.Client` changes shape, which the conformance build compiles against.
 - Neutral: every mapped domain is in the public Certificate Transparency logs, as every public
   certificate is. A mapped domain shares its cookie scope with the company's other sites under the
-  same parent.
+  same parent, and with the console when the console's host is under it (#248).
 
 ### Confirmation
 
 What must be written, since no test holds it yet:
 
 - the Cluster job's admission tests refuse a mapped Ingress outside the allowed domains, for the
-  console's host or a name under it, with a name other than its host, with other annotations, and
-  with another Secret; a solver Pod with a volume or another image; a solver Service that is not
-  `ClusterIP`; a solver Ingress for a host outside the allowed domains; a `Certificate` naming the
-  ACME issuer outside `ehos-addresses`; and any of these from an account that is not cert-manager's;
+  console's host or a name under it, with a name other than its host, and with other annotations; a
+  solver Pod with a volume or another image; a solver Service that is not `ClusterIP`; a solver
+  Ingress for a host outside the allowed domains, for the console's host, with a wildcard or with
+  `tls`; a `Certificate` naming the ACME issuer outside `ehos-addresses` or for another name; a
+  `CertificateSigningRequest` for its signer; and any of these from an account that is not
+  cert-manager's. A second Ingress for a mapped domain is refused by Kubernetes, by its name;
+- the chart's tests fail a value of `environments.domains.allowed` that is not a lowercase A-label,
+  is a public suffix, or is the console's host or above it;
 - a cluster test against a Pebble ACME server in the cluster maps a domain, sees it reach *Active*,
-  signs in and out at the domain, sees plain HTTP to it redirected to HTTPS with HSTS, sees the
-  canonical host withdrawn, and removes the mapping, signing in at the canonical host again, with
-  sign-in working through both rollouts;
+  signs in and out at the domain, sees plain HTTP to it and to an allowed domain's apex redirected
+  to HTTPS with HSTS, sees the canonical host withdrawn, and removes the mapping, signing in at the
+  canonical host again, with sign-in working through both rollouts; after removal a return address
+  at the domain is refused;
 - the governance plane's tests refuse a domain outside the allowed ones, mapped twice, under or
-  above the console's host, longer than 200 characters, or into an ephemeral environment, and a
-  person without `ehos.domain.manage` ([FM-21](../TESTING.md#authority));
+  above the console's host, longer than 200 characters, or into an ephemeral environment, a
+  deployment that names a domain, and a person without `ehos.domain.manage`
+  ([FM-21](../TESTING.md#authority)); and a lost mapping's addresses are refused as return addresses;
 - `docs/ehosctl.md` has the mapping's routes, held to the router by its test.
 
 ## Pros and cons of the options
