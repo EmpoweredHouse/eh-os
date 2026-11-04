@@ -325,7 +325,7 @@ defmodule Ehos.Environments.EphemeralTest do
       ephemeral!(c.deployer, "ledger-1")
       ephemeral!(c.deployer, "ledger-2")
 
-      assert {:error, :too_many_for_application} =
+      assert {:error, {:too_many_for_application, %{cap: 2}}} =
                Environments.create_ephemeral(c.deployer, %{
                  "name" => "ledger-3",
                  "application" => "ledger"
@@ -333,7 +333,7 @@ defmodule Ehos.Environments.EphemeralTest do
 
       ephemeral!(c.admin, "other-1", %{"application" => "other"})
 
-      assert {:error, :too_many_ephemeral} =
+      assert {:error, {:too_many_ephemeral, %{cap: 3}}} =
                Environments.create_ephemeral(c.admin, %{
                  "name" => "other-2",
                  "application" => "other"
@@ -346,7 +346,7 @@ defmodule Ehos.Environments.EphemeralTest do
       caps(per_application: 2, per_installation: 4)
       {:ok, _} = Environments.create(Scope.release(), %{name: "older", type: "ephemeral"})
 
-      assert {:error, :too_many_ephemeral} =
+      assert {:error, {:too_many_ephemeral, %{cap: 4}}} =
                Environments.create_ephemeral(c.admin, %{
                  "name" => "other-2",
                  "application" => "other"

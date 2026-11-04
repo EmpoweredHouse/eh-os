@@ -40,6 +40,8 @@ defmodule Ehos.Environments do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Authority.RoleBinding
+  alias Ehos.Builds
+  alias Ehos.Builds.Build
   alias Ehos.Deployments.Deployment
   alias Ehos.Environments.{Cluster, Environment, Ephemeral, Templates}
   alias Ehos.Repo
@@ -76,13 +78,27 @@ defmodule Ehos.Environments do
           | :name_not_its_own
           | :expiry_too_long
           | :invalid_expiry
-          | :too_many_for_application
+          | {:too_many_for_application, at_count()}
           | :template_above_ceiling
           | :ephemeral
-          | :too_many_ephemeral
+          | {:too_many_ephemeral, at_count()}
           | :confirmation_required
           | :extended
           | Ecto.Changeset.t()
+
+  @typedoc """
+  What holds a count of ephemeral environments that refused a new one (D-156): the `cap`, and each
+  environment that counts and that the caller may read, in the order of its name.
+  """
+  @type at_count :: %{cap: pos_integer(), environments: [held()]}
+
+  @typedoc """
+  An ephemeral environment that counts, its application loaded, and the build of its newest
+  deployment that may be in force, its `registered_by_person` loaded. The build is nil when that
+  deployment names no build, when there is no such deployment, and when the caller may not read the
+  builds of its application.
+  """
+  @type held :: %{environment: Environment.t(), build: Build.t() | nil}
 
   @doc "The environments that are not removed, as a query to build on."
   @spec current() :: Ecto.Query.t()
@@ -155,6 +171,13 @@ defmodule Ehos.Environments do
   Refused, and recorded, for an application or a template that is not there, an expiry past the
   installation's maximum, past either cap on how many there are (`Ehos.Environments.Ephemeral`),
   and as `create/2` refuses.
+
+  A refusal at a cap names what holds it (D-156): `{:too_many_for_application, at_count}` lists
+  the application's ephemeral environments, and `{:too_many_ephemeral, at_count}` those of the
+  installation that `scope` may read. A deployment identity reads only its application's, and a
+  pull request's credential only its own preview (D-110, D-121). Each names the build it runs only
+  to whoever may read that application's builds (`Ehos.Builds.readable?/2`), or to the deployment
+  identity of that application.
   """
   @spec create_ephemeral(Scope.t() | nil, map()) :: {:ok, Environment.t()} | {:error, refusal()}
   def create_ephemeral(scope, attrs) do
@@ -175,7 +198,8 @@ defmodule Ehos.Environments do
         })
     ]
 
-    Audit.decide(scope, "environment.create", entry, fn ->
+    scope
+    |> Audit.decide("environment.create", entry, fn ->
       now = DateTime.utc_now(:second)
 
       with {:ok, application} <- application_given(scope, attrs["application"], application),
@@ -212,6 +236,84 @@ defmodule Ehos.Environments do
            })}
       end
     end)
+    |> named_at_count(scope, application)
+  end
+
+  # D-156: a refusal at a cap names what holds it. Read once the decision's transaction has ended,
+  # so it is what holds the cap now, as the caller may read it.
+  defp named_at_count({:error, :too_many_for_application}, scope, application) do
+    query = where(ephemeral(), [e], e.application_id == ^application.id)
+
+    {:error,
+     {:too_many_for_application,
+      holding(scope, query, Ephemeral.settings().per_application)}}
+  end
+
+  defp named_at_count({:error, :too_many_ephemeral}, scope, _application),
+    do:
+      {:error,
+       {:too_many_ephemeral, holding(scope, ephemeral(), Ephemeral.settings().per_installation)}}
+
+  defp named_at_count(result, _scope, _application), do: result
+
+  defp ephemeral, do: from(e in current(), where: e.type == :ephemeral)
+
+  defp holding(scope, query, cap) do
+    readable? = environment_reader(scope)
+    builds_readable? = build_reader(scope)
+
+    environments =
+      Repo.all(from e in query, order_by: e.name, preload: :application)
+      |> Enum.filter(readable?)
+
+    builds = running(Enum.map(environments, & &1.id))
+
+    %{
+      cap: cap,
+      environments:
+        for environment <- environments do
+          build = Map.get(builds, environment.id)
+
+          %{
+            environment: environment,
+            build: if(build && builds_readable?.(environment.application), do: build)
+          }
+        end
+    }
+  end
+
+  # #654: as visible_named/2 lets a deployment identity name an environment; a person or an agent
+  # reads them all once they hold a platform capability (D-82), as the Environments page lists them.
+  defp environment_reader(%Scope{deployment_identity: %{application_id: app} = identity}),
+    do: fn environment ->
+      environment.application_id == app and identity.reaches in [nil, environment.name]
+    end
+
+  defp environment_reader(scope) do
+    reads? = reads_environments?(scope, Authority.platform_capabilities())
+    fn _environment -> reads? end
+  end
+
+  # D-146: a build is read by whoever may read its application's builds; a deployment identity
+  # registers its own application's.
+  defp build_reader(%Scope{deployment_identity: %{application_id: app}}),
+    do: fn application -> application != nil and application.id == app end
+
+  defp build_reader(scope),
+    do: fn application -> application != nil and Builds.readable?(scope, application) end
+
+  # The build of the newest deployment that may be in force in each environment, by its id.
+  defp running([]), do: %{}
+
+  defp running(environment_ids) do
+    Repo.all(
+      from d in Deployment,
+        where: d.environment_id in ^environment_ids and d.state in ^Deployment.in_force(),
+        distinct: d.environment_id,
+        order_by: [desc: d.inserted_at, desc: d.id],
+        preload: [build: :registered_by_person]
+    )
+    |> Map.new(&{&1.environment_id, &1.build})
   end
 
   # D-98: the quota and limits the environment gets from its template, copied as its bindings are.
@@ -303,7 +405,7 @@ defmodule Ehos.Environments do
   # D-98: counted under the lock, so two creations at once never both pass a cap.
   defp under_caps(application) do
     caps = Ephemeral.settings()
-    ephemeral = from e in current(), where: e.type == :ephemeral
+    ephemeral = ephemeral()
 
     cond do
       Repo.aggregate(where(ephemeral, [e], e.application_id == ^application.id), :count) >=
