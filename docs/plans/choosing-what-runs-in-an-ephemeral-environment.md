@@ -15,17 +15,17 @@ accepted that day in [#1172](https://github.com/EmpoweredHouse/eh-os/pull/1172),
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · The decision | ☑ | D-156, accepted on 4 November 2026, in [#1172](https://github.com/EmpoweredHouse/eh-os/pull/1172) |
-| 1 · The count names what holds it | ◐ | [#1166](https://github.com/EmpoweredHouse/eh-os/issues/1166) |
+| 1 · The count names what holds it | ☑ | [#1166](https://github.com/EmpoweredHouse/eh-os/issues/1166); [#1174](https://github.com/EmpoweredHouse/eh-os/pull/1174) |
 | 2 · A person deploys a chosen build, and frees an environment, in the console | ◐ | [#1167](https://github.com/EmpoweredHouse/eh-os/issues/1167) |
-| 3 · The application template previews a pull request only when its repository turns previews on | ◐ | [#1168](https://github.com/EmpoweredHouse/eh-os/issues/1168) |
+| 3 · The application template previews a pull request only when its repository turns previews on | ◐ | [#1168](https://github.com/EmpoweredHouse/eh-os/issues/1168), [ehos-tools#779](https://github.com/EmpoweredHouse/ehos-tools/issues/779); [ehos-tools#785](https://github.com/EmpoweredHouse/ehos-tools/pull/785); follow-up [ehos-tools#781](https://github.com/EmpoweredHouse/ehos-tools/issues/781) |
 | 4 · `ehosctl` | ☐ | [ehos-tools#780](https://github.com/EmpoweredHouse/ehos-tools/issues/780) |
 | 5 · On a server: a pull request built, chosen, tried and freed | ☐ | |
 
-**Current:** D-156 is on `main`. Steps 1 and 2 are built and reviewed in eh-os, and their pull
-requests open one after the other. Step 3 is built and under review in ehos-tools
-([ehos-tools#779](https://github.com/EmpoweredHouse/ehos-tools/issues/779)).
+**Current:** step 1 is on `main`: a refusal at the count names the environments that hold it.
+Step 2 opens its pull request in eh-os. Step 3 is in review in
+[ehos-tools#785](https://github.com/EmpoweredHouse/ehos-tools/pull/785).
 
-**Next:** step 4, once step 1's refusal is on `main`.
+**Next:** step 4, `ehosctl`, which step 1 unblocks.
 
 ## Context
 
