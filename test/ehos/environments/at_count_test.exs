@@ -94,12 +94,14 @@ defmodule Ehos.Environments.AtCountTest do
 
     assert build.stated["pull_request"] == %{"number" => 12, "title" => "Rooms by floor"}
 
-    # The record keeps the cap and what the caller gave, never what holds the count.
+    # The record keeps the cap, the ids listed and what the caller gave, never a name, ref or title.
     assert %Event{reason: "too_many_for_application", details: details} =
              Repo.one!(from e in Event, where: e.outcome == :refused)
 
     assert details == %{
              "cap" => 3,
+             "listed" => [three.id, one.id, two.id],
+             "more" => 0,
              "name" => "office-pr-13",
              "type" => "ephemeral",
              "application" => "office",
@@ -131,7 +133,9 @@ defmodule Ehos.Environments.AtCountTest do
     office = ephemeral!(c.deployer, c.office, "office-pr-1")
     deployment!(c, office, build!(c, %{}), :active)
     ephemeral!(c.stranger, c.other, "other-pr-1")
-    {:ok, _} = Environments.create(Scope.release(), %{name: "uat", type: "ephemeral"})
+    # D-133: an environment of no application holds office's build, read as office's.
+    {:ok, uat} = Environments.create(Scope.release(), %{name: "uat", type: "ephemeral"})
+    deployment!(c, uat, build!(c, %{"title" => "Rooms by floor"}), :active)
 
     # The stranger deploys only other, so reads every environment (D-82) but not office's builds.
     assert {:error, {:too_many_ephemeral, %{cap: 3, environments: held}}} =
@@ -152,7 +156,8 @@ defmodule Ehos.Environments.AtCountTest do
                "application" => c.office.name
              })
 
-    assert [%Build{}, nil, nil] = Enum.map(held, & &1.build)
+    assert [%Build{}, nil, %Build{stated: %{"title" => "Rooms by floor"}}] =
+             Enum.map(held, & &1.build)
   end
 
   @tag evidence: "D-121"

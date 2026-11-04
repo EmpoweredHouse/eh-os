@@ -207,14 +207,15 @@ may read:
 - `application` is null for an environment of no application.
 - `build` is the build of the newest deployment there that is in force or about to be. It is null
   if that deployment names no build or there is no deployment. It is also null if the caller cannot
-  read the builds of that application: `ehos.application.deploy`, `ehos.application.register` or
-  `ehos.release.approve` in it. A pipeline gets no build.
+  read the builds of the application of that deployment: `ehos.application.deploy`,
+  `ehos.application.register` or `ehos.release.approve` in it. A pipeline gets no build.
 - `repository`, `ref` and `commit` are what the token of GitHub named. They are null for a build
   that a person registered.
 - `stated` is what the run or the person stated: a title, an author, a pull request. EHOS does not
   check it.
 
-The record of the refusal keeps the maximum and what the caller sent. It does not keep the list.
+The record of the refusal keeps the maximum, the ids of the environments in the list, how many more
+there are, and what the caller sent. It keeps no name, ref or title.
 
 The decision is
 [D-156](adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md).
