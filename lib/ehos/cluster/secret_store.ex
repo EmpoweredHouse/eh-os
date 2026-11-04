@@ -29,8 +29,8 @@ defmodule Ehos.Cluster.SecretStore do
   @typedoc "Why OpenBao could not be used: not configured, unreachable, or refusing."
   @type error :: {:error, :unavailable}
 
-  @typedoc "A login, for several requests in a row."
-  @opaque session :: Req.Request.t()
+  @typedoc "A login, for several requests in a row; `Ehos.Cluster.SessionStore` makes its own with it."
+  @type session :: Req.Request.t()
 
   @doc "An environment's value of `name` for `application` (D-99)."
   @spec environment_path(String.t(), String.t(), String.t()) :: path()

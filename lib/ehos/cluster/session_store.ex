@@ -139,7 +139,6 @@ defmodule Ehos.Cluster.SessionStore do
         {:ok, %Req.Response{status: status}} -> "answered #{status}"
         {:error, %Req.TransportError{reason: reason}} -> inspect(reason)
         {:error, %{__exception__: true, __struct__: module}} -> inspect(module)
-        {:error, reason} when is_atom(reason) -> inspect(reason)
         {:error, _reason} -> "failed"
       end
 
