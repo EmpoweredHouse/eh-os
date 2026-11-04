@@ -14,10 +14,9 @@ Everything inside an installation that is reached over TLS is reached with a cer
 installation issued itself, from certificate authorities each kept for one purpose. The exception is
 the addresses people reach on an installation at a host of the company's own with public
 certificates. There a public ACME authority, Let's Encrypt, signs the console's address, every
-application's address and each [mapped domain](../glossary.md). The installation's own
-authority is then not made; the data authority, OpenBao's and CloudNativePG's stay as they are. A browser trusts them with no step of its own
-([D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md), [D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)). cert-manager
-issues the installation's, the data's and OpenBao's; CloudNativePG makes its own. trust-manager
+application's address and each [mapped domain](../glossary.md), and a browser trusts them with no
+step of its own ([D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md), [D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)). cert-manager issues the data's and OpenBao's, and the installation's own
+where the installation has no public certificates; CloudNativePG makes its own. trust-manager
 copies the data authority's public certificate into every environment, with the installation's or,
 on an installation with public certificates, Let's Encrypt's root certificates; the
 others are mounted from where they are kept ([D-59](../../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md)).
