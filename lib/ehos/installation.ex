@@ -196,9 +196,12 @@ defmodule Ehos.Installation do
   def display_name do
     case description() do
       %{name: name} when is_binary(name) -> name
-      %{console: console} -> URI.parse(console).host || console
+      %{console: console} -> host(URI.parse(console), console)
     end
   end
+
+  defp host(%URI{host: host}, _console) when is_binary(host), do: host
+  defp host(_uri, console), do: console
 
   @doc """
   The configuration `config/runtime.exs` gives this module from the environment `env`
