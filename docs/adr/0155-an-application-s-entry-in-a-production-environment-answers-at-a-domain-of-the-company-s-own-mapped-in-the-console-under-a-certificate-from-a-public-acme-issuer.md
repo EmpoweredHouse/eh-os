@@ -164,20 +164,24 @@ mapping of another entry goes from *Issuing* to *Active* once the certificate is
   retries it or removes the mapping.
 - *Lost*: the governance plane checks the DNS of a switching or active mapping every hour. When two
   checks in a row disagree, the client stops accepting the mapped addresses, since whoever answers at
-  the domain would receive the sign-ins, and the console says so. An unknown check changes nothing.
-  Sign-in then fails closed: the workload still returns to the domain, and nothing returns there. The
-  mapping stays *Lost* until two checks in a row agree, when the client accepts the mapped addresses
-  again and the mapping is *Active*, or until a person removes it. A change of the company's DNS so
-  stays unseen for up to two hours, and while the governance plane is down. A failed renewal while
-  active is shown too; the certificate still has a third of its lifetime.
+  the domain would receive the sign-ins, and the console says so. One unknown check changes nothing,
+  so a short failure of the name servers does not stop sign-in; six checks in a row that do not
+  agree, unknown or not, make the mapping *Lost* too. Sign-in then fails closed: the workload still
+  returns to the domain, and nothing returns there. The mapping stays *Lost* until two checks in a
+  row agree and the operator reports its certificate ready and unexpired, when the client accepts the
+  mapped addresses again and the mapping is *Active*, or until a person removes it. A change of the
+  company's DNS so stays unseen for up to two hours, or six while its name servers do not answer,
+  and while the governance plane is down. A failed renewal while active is shown too; the
+  certificate still has a third of its lifetime.
 
 Removing a mapping, from any state, runs these steps in order: the canonical Ingress comes back and
-its certificate is issued; the client accepts the canonical addresses beside the mapped ones; the
-governance plane clears the switched mark, and the operator rolls the workload out with the
-canonical `PHX_HOST`; once that rollout is complete, the client accepts the canonical addresses
-alone; and only then is the mapped Ingress removed, its `Certificate` and Secret with it, by the
-owner reference cert-manager sets (`enableCertificateOwnerRef`, which ehos_platform's installer
-turns on). The console then says to delete the DNS record.
+its certificate is issued; the client accepts the canonical addresses beside the mapped ones, except
+for a *Lost* mapping, whose mapped addresses stay refused throughout; the governance plane clears the
+switched mark, and the operator rolls the workload out with the canonical `PHX_HOST`; once that
+rollout is complete, the client accepts the canonical addresses alone; and only then is the mapped
+Ingress removed, its `Certificate` and Secret with it, by the owner reference cert-manager sets
+(`enableCertificateOwnerRef`, which ehos_platform's installer turns on). The console then says to
+delete the DNS record.
 
 **What the operator writes**, in `ehos-addresses`: an Ingress whose name is the domain, so
 Kubernetes refuses a second one for it, with that one host, the entry's `ExternalName` Service, TLS
@@ -304,10 +308,12 @@ What must be written, since no test holds it yet:
   above the console's host, longer than 200 characters, or into an ephemeral environment, a
   deployment that names a domain, and a person without `ehos.domain.manage`
   ([FM-21](../TESTING.md#authority)); the mapped return address before *Switching*, and after two
-  checks in a row disagree; a timeout of the name servers changes no state; a mapping goes back to
-  *Waiting for DNS* when the check at *Switching* disagrees, and back to *Active* when a lost one's
-  DNS agrees again; a deployment written while a mapping is switched carries the mark; and removal
-  keeps both addresses until the rollout back is complete. The operator's tests roll a workload out
+  checks in a row disagree or six do not agree; one timeout of the name servers changes no state; a
+  mapping goes back to *Waiting for DNS* when the check at *Switching* disagrees, and back to
+  *Active* when a lost one's DNS agrees again and its certificate is ready and unexpired, never
+  before; a deployment written while a mapping is switched carries the mark; removal keeps both
+  addresses until the rollout back is complete; and removal of a lost mapping refuses its mapped
+  addresses throughout. The operator's tests roll a workload out
   with the domain only once the mapping is marked switched;
 - `docs/ehosctl.md` has the mapping's routes, held to the router by its test.
 
