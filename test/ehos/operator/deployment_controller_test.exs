@@ -9,6 +9,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
   import Mox
 
+  alias Ehos.Cluster.V1Alpha1.EhosDeployment
   alias Ehos.Operator.{Binding, DeploymentController, Environment, KubeMock, Rollout, Workload}
 
   @moduletag evidence: "D-54"
