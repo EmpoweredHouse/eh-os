@@ -173,8 +173,9 @@ default is refused as 409 `default_taken`; trying again takes the place from it.
 ### At the count
 
 A refusal at a count of ephemeral environments names the environments that count, so that the
-caller can choose one to remove. Beside `error` and `message`, the body has `cap`, the maximum, and
-`environments`, in the order of their names:
+caller can choose one to remove. Beside `error` and `message`, the body has `cap`, the maximum;
+`environments`, at most 20, in the order of their names; and `more`, how many others the caller
+may read:
 
 ```json
 {
@@ -188,24 +189,32 @@ caller can choose one to remove. Beside `error` and `message`, the body has `cap
       "expires_at": "2026-11-05T09:00:00Z",
       "build": {
         "id": "7c1e…",
+        "repository": "acme/office",
         "ref": "refs/pull/12/merge",
         "commit": "4f2a…",
-        "pull_request": {"number": 12, "title": "Rooms by floor"}
+        "stated": {"pull_request": {"number": 12, "head": "9b3d…", "title": "Rooms by floor"}}
       }
     }
-  ]
+  ],
+  "more": 0
 }
 ```
 
-- At `too_many_for_application`, the list holds every ephemeral environment of the application.
-- At `too_many_ephemeral`, the list holds the ephemeral environments of the installation that the
-  caller may read. A pipeline reads only the ones of its application, and the run of a pull request
-  only its own ([D-121](adr/0121-a-pipeline-credential-exchanged-for-a-pull-request-reaches-only-that-pull-request-s-ephemeral-environment.md)).
+- A person or an agent with one of the platform capabilities gets every ephemeral environment
+  that counts.
+- A pipeline gets none. The run of a pull request gets only its own environment, if it counts
+  ([D-121](adr/0121-a-pipeline-credential-exchanged-for-a-pull-request-reaches-only-that-pull-request-s-ephemeral-environment.md)).
 - `application` is null for an environment of no application.
 - `build` is the build of the newest deployment there that is in force or about to be. It is null
-  when that deployment names no build, when there is no deployment, and when the caller may not
-  read the builds of that application. `ref` and `commit` are what GitHub's token named, or what
-  the person who registered the build stated. `pull_request` is what the run stated, or null.
+  if that deployment names no build or there is no deployment. It is also null if the caller cannot
+  read the builds of that application: `ehos.application.deploy`, `ehos.application.register` or
+  `ehos.release.approve` in it. A pipeline gets no build.
+- `repository`, `ref` and `commit` are what the token of GitHub named. They are null for a build
+  that a person registered.
+- `stated` is what the run or the person stated: a title, an author, a pull request. EHOS does not
+  check it.
+
+The record of the refusal keeps the maximum and what the caller sent. It does not keep the list.
 
 The decision is
 [D-156](adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md).

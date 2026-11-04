@@ -63,6 +63,9 @@ defmodule Ehos.Environments do
   # ephemeral environments are counted and a new one inserted, so two creations never both pass.
   @ephemeral_lock 0x45484550
 
+  # D-156: at most this many environments are named at a count, which the chart does not bound.
+  @listed_at_count 20
+
   @typedoc "Why creating or removing an environment was refused."
   @type refusal ::
           :forbidden
@@ -87,16 +90,17 @@ defmodule Ehos.Environments do
           | Ecto.Changeset.t()
 
   @typedoc """
-  What holds a count of ephemeral environments that refused a new one (D-156): the `cap`, and each
-  environment that counts and that the caller may read, in the order of its name.
+  What holds a count of ephemeral environments that refused a new one (D-156): the `cap`; the
+  first 20 environments that count and that the caller may read, in the order of their names; and
+  how many more of those there are.
   """
-  @type at_count :: %{cap: pos_integer(), environments: [held()]}
+  @type at_count :: %{cap: pos_integer(), environments: [held()], more: non_neg_integer()}
 
   @typedoc """
   An ephemeral environment that counts, its application loaded, and the build of its newest
   deployment that may be in force, its `registered_by_person` loaded. The build is nil when that
   deployment names no build, when there is no such deployment, and when the caller may not read the
-  builds of its application.
+  builds of its application, which a deployment identity never does here.
   """
   @type held :: %{environment: Environment.t(), build: Build.t() | nil}
 
@@ -172,12 +176,13 @@ defmodule Ehos.Environments do
   installation's maximum, past either cap on how many there are (`Ehos.Environments.Ephemeral`),
   and as `create/2` refuses.
 
-  A refusal at a cap names what holds it (D-156): `{:too_many_for_application, at_count}` lists
-  the application's ephemeral environments, and `{:too_many_ephemeral, at_count}` those of the
-  installation that `scope` may read. A deployment identity reads only its application's, and a
-  pull request's credential only its own preview (D-110, D-121). Each names the build it runs only
-  to whoever may read that application's builds (`Ehos.Builds.readable?/2`), or to the deployment
-  identity of that application.
+  A refusal at a cap names what holds it (D-156), read once the decision has ended and never kept
+  in the record, which keeps the cap: `{:too_many_for_application, at_count}` lists the
+  application's ephemeral environments, and `{:too_many_ephemeral, at_count}` those of the
+  installation, each as `scope` may read them. A person or an agent holding a platform capability
+  reads them all (D-82); a pull request's credential only its own preview, and any other
+  deployment identity none (D-121). Each names the build it runs only to whoever may read the
+  builds of that environment's application (`Ehos.Builds.readable?/2`).
   """
   @spec create_ephemeral(Scope.t() | nil, map()) :: {:ok, Environment.t()} | {:error, refusal()}
   def create_ephemeral(scope, attrs) do
@@ -245,8 +250,7 @@ defmodule Ehos.Environments do
     query = where(ephemeral(), [e], e.application_id == ^application.id)
 
     {:error,
-     {:too_many_for_application,
-      holding(scope, query, Ephemeral.settings().per_application)}}
+     {:too_many_for_application, holding(scope, query, Ephemeral.settings().per_application)}}
   end
 
   defp named_at_count({:error, :too_many_ephemeral}, scope, _application),
@@ -259,12 +263,13 @@ defmodule Ehos.Environments do
   defp ephemeral, do: from(e in current(), where: e.type == :ephemeral)
 
   defp holding(scope, query, cap) do
-    readable? = environment_reader(scope)
+    query = readable(scope, query)
     builds_readable? = build_reader(scope)
 
     environments =
-      Repo.all(from e in query, order_by: e.name, preload: :application)
-      |> Enum.filter(readable?)
+      Repo.all(
+        from e in query, order_by: e.name, limit: @listed_at_count, preload: :application
+      )
 
     builds = running(Enum.map(environments, & &1.id))
 
@@ -278,26 +283,30 @@ defmodule Ehos.Environments do
             environment: environment,
             build: if(build && builds_readable?.(environment.application), do: build)
           }
-        end
+        end,
+      more: Repo.aggregate(query, :count) - length(environments)
     }
   end
 
-  # #654: as visible_named/2 lets a deployment identity name an environment; a person or an agent
-  # reads them all once they hold a platform capability (D-82), as the Environments page lists them.
-  defp environment_reader(%Scope{deployment_identity: %{application_id: app} = identity}),
-    do: fn environment ->
-      environment.application_id == app and identity.reaches in [nil, environment.name]
-    end
+  # D-121: a pull request's credential reads only its own preview, and any other deployment
+  # identity none, at either count, so a pipeline learns no other run's names. A person or an
+  # agent reads them all once they hold a platform capability (D-82), as the Environments page
+  # lists them.
+  defp readable(%Scope{deployment_identity: %{application_id: app, reaches: pinned}}, query)
+       when is_binary(pinned) and pinned != "",
+       do: where(query, [e], e.application_id == ^app and e.name == ^pinned)
 
-  defp environment_reader(scope) do
-    reads? = reads_environments?(scope, Authority.platform_capabilities())
-    fn _environment -> reads? end
+  defp readable(%Scope{deployment_identity: %{}}, query), do: where(query, false)
+
+  defp readable(scope, query) do
+    if reads_environments?(scope, Authority.platform_capabilities()),
+      do: query,
+      else: where(query, false)
   end
 
-  # D-146: a build is read by whoever may read its application's builds; a deployment identity
-  # registers its own application's.
-  defp build_reader(%Scope{deployment_identity: %{application_id: app}}),
-    do: fn application -> application != nil and application.id == app end
+  # D-146: a build, with its ref, commit and what its run stated, is read only by whoever may read
+  # the builds of that environment's application; a deployment identity reads none here.
+  defp build_reader(%Scope{deployment_identity: %{}}), do: fn _application -> false end
 
   defp build_reader(scope),
     do: fn application -> application != nil and Builds.readable?(scope, application) end

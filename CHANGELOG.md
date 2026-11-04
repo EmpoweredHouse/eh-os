@@ -23,8 +23,8 @@ GitHub (`docs/releases.md`).
   the maximum number, the refusal lists the ephemeral environments that count. Each has its name,
   its application, when it expires and the build that runs there. The Environments page shows the
   list under the form, and the answer of `POST /api/v1/environments` has it as `environments`,
-  with the maximum as `cap`. At the maximum of the installation, the list has only the
-  environments that the caller can read.
+  with the maximum as `cap`. The list has at most 20 environments. A build shows only to a person
+  who can read the builds of its application, and a pipeline gets no list.
 
 ### Changed
 

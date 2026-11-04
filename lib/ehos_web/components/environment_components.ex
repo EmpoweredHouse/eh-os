@@ -105,11 +105,14 @@ defmodule EhosWeb.EnvironmentComponents do
         <:action :let={held} :if={@action != []}>{render_slot(@action, held)}</:action>
         <:empty>
           <span id={"#{@id}-none"}>
-            You cannot open any of the ephemeral environments that count. They belong to other
-            applications.
+            You cannot open any of the ephemeral environments that count.
           </span>
         </:empty>
       </.table>
+      <p :if={@at_count.more > 0} id={"#{@id}-more"} class="text-sm text-fg-secondary">
+        {@at_count.more} more ephemeral environments that you can open count too. The Environments
+        page lists all of them.
+      </p>
     </.section>
     """
   end
