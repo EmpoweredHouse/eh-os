@@ -12,6 +12,18 @@ Amends [D-45](0045-local-cluster-serves-ehos-over-tls.md),
 [D-117](0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md)
 and [D-155](0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md).
 
+*Amended on 4 November 2026 ([#1191](https://github.com/EmpoweredHouse/eh-os/issues/1191)):* the
+three facts this record left to its plan were checked, and two things change. acme-dns's project
+publishes its image for `amd64` alone, and the servers EHOS makes are `arm64`, so ehos-tools builds
+acme-dns from its pinned tag for both and publishes the image EHOS pins by digest. acme-dns answers
+a name outside its zone with a non-authoritative `NXDOMAIN` as long as the question, and an answer
+inside its zone is up to about three times the question. It serves `_acme-dns.<host>`, and Let's
+Encrypt refused an order from an account that a `CAA` record's `accounturi` did not name, and
+issued to the account it named. The project's `amd64` image run under emulation on an `arm64`
+server would have kept the project's own build, but adds a slower emulated process that faces the
+internet; an `arm64` release from the project has no date. The choice of ehos-tools was the
+user's.
+
 ## Context and problem statement
 
 An installation outside the local cluster answers at `ehos.<a-b-c-d>.sslip.io`, and every
@@ -229,8 +241,11 @@ do.
 - Bad, because the installation now runs a DNS server that the internet reaches on port 53. It
   answers one zone, a few TXT records, authoritatively and without recursion; it is still a new
   process facing the world, and it has no rate limit of its own, so a DNS reflection can abuse it in
-  a small way: its answers are about as small as the questions. What it answers for a name outside
-  its zone is the plan's first check. acme-dns is pinned by digest like the other prerequisites.
+  a small way. A name outside its zone gets a non-authoritative `NXDOMAIN` exactly as long as the
+  question, and an answer inside it is up to about three times the question (its `SOA`).
+  acme-dns's project publishes an image for `amd64` alone, so ehos-tools builds acme-dns from its
+  pinned tag for `amd64` and `arm64` and publishes the image, which the installer pins by digest
+  like the other prerequisites; EHOS then follows acme-dns's releases itself.
 - Bad, because the company creates six records, three of them unusual (`NS` and two `CAA`), in two
   passes, and keeps them. A `CAA` record removed later lets any CA issue under the host again; a
   `CNAME` removed stops the console's renewal. The governance plane's daily check shows either, and
@@ -253,7 +268,10 @@ do.
 - Neutral: the server modules open port 53, over UDP and TCP, on a server with public certificates
   (D-77).
 - Neutral: Pebble, the ACME server the tests use, does not check `CAA`, so no test shows that
-  another account is refused; the plan checks it once against Let's Encrypt's staging server.
+  another account is refused. It was checked once against Let's Encrypt's staging server
+  ([#1191](https://github.com/EmpoweredHouse/eh-os/issues/1191)): the account the `CAA` record did
+  not name was refused with a `caa` error after it had answered its DNS-01 challenge, and the
+  account it named got its certificate.
 
 ### Confirmation
 
