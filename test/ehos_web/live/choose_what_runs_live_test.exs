@@ -156,7 +156,8 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
 
     deploy |> form("#remove-ledger-old", %{"confirm" => "ledger-old"}) |> render_submit()
     assert has_element?(deploy, "#flash-info", "You removed the environment ledger-old.")
-    refute has_element?(deploy, "#at-count-row-#{held.id}")
+    # A place is free, so nothing is said to hold the count any more.
+    refute has_element?(deploy, "#at-count")
     assert Environments.get_environment_by_name("ledger-old") == nil
 
     submit_new(deploy, "ledger-new")
@@ -221,9 +222,89 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     assert has_element?(deploy, "#deploy-preview-pull-request", "can remove ledger-pr-3")
   end
 
+  test "keeps the offered name and template when a person turns to a new environment", c do
+    {:ok, _} = ephemeral(c.deployer, "ledger-old")
+    build = build!(c, %{"pull_request" => %{"number" => 7, "title" => "Lend for longer"}})
+
+    {:ok, deploy, _html} =
+      live(
+        log_in_person(c.conn, c.deployer),
+        ~p"/deploy?#{[application: "ledger", build: build.id]}"
+      )
+
+    refute has_element?(deploy, "#deployment_new_name")
+
+    deploy
+    |> form("#deploy-form", %{"deployment" => %{"environment" => ":new"}})
+    |> render_change()
+
+    assert has_element?(deploy, "#deployment_new_name[value='ledger-pr-7']")
+    assert has_element?(deploy, "#deployment_template option[value='standard'][selected]")
+  end
+
+  test "drops what held the count once a person chooses an environment that exists", c do
+    caps(per_application: 1, per_installation: 6)
+    {:ok, _} = ephemeral(c.deployer, "ledger-old")
+    build = build!(c, %{})
+
+    {:ok, deploy, _html} =
+      live(
+        log_in_person(c.conn, c.deployer),
+        ~p"/deploy?#{[application: "ledger", build: build.id]}"
+      )
+
+    submit_new(deploy, "ledger-new")
+    assert has_element?(deploy, "#at-count")
+
+    deploy
+    |> form("#deploy-form", %{"deployment" => %{"environment" => "ledger-old"}})
+    |> render_change()
+
+    refute has_element?(deploy, "#at-count")
+    refute has_element?(deploy, "#deploy-refused")
+  end
+
+  test "a crafted choice of a new environment without a build is refused, not a crash", c do
+    {:ok, _} = ephemeral(c.deployer, "ledger-old")
+    {:ok, deploy, _html} = live(log_in_person(c.conn, c.deployer), ~p"/deploy")
+
+    render_change(deploy, "validate", %{"deployment" => %{"environment" => ":new"}})
+    refute has_element?(deploy, "#deployment_new_name")
+
+    render_submit(deploy, "preview", %{
+      "deployment" => %{"environment" => ":new", "image" => @image, "manifest" => "{}"}
+    })
+
+    assert has_element?(
+             deploy,
+             "#deploy-refused",
+             "Choose an environment that you can deploy to."
+           )
+
+    assert Environments.get_environment_by_name("ledger-new") == nil
+  end
+
+  test "the Builds tab offers no deployment where no environment template exists", c do
+    build = build!(c, %{})
+    {:ok, _} = Templates.remove(c.admin, Templates.get_template_by_name("standard"))
+
+    {:ok, view, _html} =
+      live(log_in_person(c.conn, c.deployer), ~p"/applications/ledger?#{[tab: "builds"]}")
+
+    assert has_element?(view, "#build-#{build.id}")
+    refute has_element?(view, "#deploy-build-#{build.id}")
+  end
+
   test "removes an ephemeral environment from the Environments list, by its name", c do
     {:ok, environment} = ephemeral(c.deployer, "ledger-old")
     production = environment_fixture(%{type: "production"})
+
+    # D-133: one of no application is removed on its own page, which says whose deployments go.
+    {:ok, uat} = Environments.create(Scope.release(), %{name: "uat", type: "ephemeral"})
+
+    {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/environments")
+    refute has_element?(view, "#environments-#{uat.id}-remove")
+    assert has_element?(view, "#environments-#{environment.id}-remove-help", "cannot undo")
 
     {:ok, view, _html} = live(log_in_person(c.conn, c.deployer), ~p"/environments")
 
