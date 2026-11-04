@@ -278,19 +278,7 @@ defmodule EhosWeb.EnvironmentController do
       name: env.name,
       application: env.application && env.application.name,
       expires_at: env.expires_at,
-      build: build && held_build(build)
-    }
-  end
-
-  # D-146: what GitHub's token named, apart from what the run or the person stated, which EHOS
-  # does not check. The commits stated before it are a promotion's to list.
-  defp held_build(build) do
-    %{
-      id: build.id,
-      repository: build.repository,
-      ref: build.ref,
-      commit: build.commit,
-      stated: Map.delete(build.stated || %{}, "commits")
+      build: build && EhosWeb.BuildJSON.shown(build)
     }
   end
 
