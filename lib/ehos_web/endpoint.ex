@@ -44,7 +44,9 @@ defmodule EhosWeb.Endpoint do
   # stylesheet names them, so the page loads nothing from another origin, and (D-157) its icon at
   # /ehos_design/icons/. Their paths carry no version, so they are cached for a day and then
   # revalidated by their ETag. The icon's SVG is served from the console's origin, so a browser
-  # that opens it as a page must neither guess another type nor run anything in it.
+  # that opens it as a page must run nothing in it: every file of the package gets the policy,
+  # which a font or an image loaded by a page ignores. EhosWeb.Endpoint.Nosniff gives each answer
+  # nosniff.
   plug Plug.Static,
     at: "/",
     from: {:ehos_design, "priv/static"},
@@ -52,7 +54,6 @@ defmodule EhosWeb.Endpoint do
     only: ~w(ehos_design),
     cache_control_for_etags: "public, max-age=86400",
     headers: %{
-      "x-content-type-options" => "nosniff",
       "content-security-policy" => "default-src 'none'; style-src 'unsafe-inline'; sandbox"
     }
 
