@@ -20,6 +20,15 @@ defmodule EhosWeb.DeployLive do
   ephemeral ones; the preview is of the build's manifest, and confirming deploys the build by its
   id (`Ehos.Deployments.deploy_build/5`), with the same `in_force:`.
 
+  For a build, a person who may make an ephemeral environment of its application can choose a new
+  one (D-156): its name and environment template, with the template's defaults. Previewing then
+  makes it (`Ehos.Environments.create_ephemeral/2`), and confirming deploys to it: two decisions,
+  each recorded, and the environment stays if the deployment is refused. At the count, the page
+  lists the environments that hold it, each with its Remove where the person may remove it. The
+  page says before a deployment confirms that it withdraws a promotion waiting for a candidate
+  there, and that a pull request's pipeline may deploy over, or remove, an environment named
+  `<application>-pr-<n>`.
+
   As on `EhosWeb.EhosYamlLive`, pasting and uploading are two forms, so that choosing a file does
   not send the pasted text with it: a message over the websocket is at most 256 KiB, and a larger
   manifest is uploaded.
@@ -29,12 +38,21 @@ defmodule EhosWeb.DeployLive do
   use EhosWeb.Authorize, capability: "ehos.application.deploy", scope: :anywhere
 
   import EhosWeb.CapabilityComponents
+  import EhosWeb.EnvironmentComponents, only: [at_count: 1, remove_form: 1]
   import EhosWeb.SourceComponents
 
   alias Ehos.Applications
   alias Ehos.Applications.EhosYaml.{Compute, Mail}
   alias Ehos.Builds
   alias Ehos.Deployments
+  alias Ehos.Environments
+  alias Ehos.Environments.{Environment, Ephemeral, Templates}
+  alias Ehos.Promotions
+  alias Ehos.Resources
+  alias EhosWeb.EnvironmentsLive
+
+  # The choice of a new ephemeral environment: no environment's name holds a colon.
+  @new ":new"
 
   @impl true
   def render(assigns) do
@@ -57,19 +75,20 @@ defmodule EhosWeb.DeployLive do
         its application, and try it there. Then promote it on the page of the application.
       </p>
 
-      <p :if={@environments == []} id="no-environments" class="text-sm">
+      <p :if={@environments == [] and not @new.offered?} id="no-environments" class="text-sm">
         {if @build,
           do:
-            "#{elem(@build, 0)} has no ephemeral environment that you can deploy to. Make one with " <>
-              "New environment on the Environments page. Or ask a person who manages role bindings for a " <>
-              "role that grants ehos.application.deploy in one.",
+            "#{elem(@build, 0)} has no ephemeral environment that you can deploy to, and you " <>
+              "cannot make one here. Ask a person who manages role bindings for a role that " <>
+              "grants ehos.application.deploy on #{elem(@build, 0)}. If the installation has no " <>
+              "environment template, ask a person who manages environments to add one.",
           else:
             "There is no environment that you can deploy to. Ask a person who manages role " <>
               "bindings for a role that grants ehos.application.deploy."}
       </p>
 
       <.form
-        :if={@environments != []}
+        :if={@environments != [] or @new.offered?}
         for={@form}
         id="deploy-form"
         phx-change="validate"
@@ -80,8 +99,34 @@ defmodule EhosWeb.DeployLive do
           field={@form[:environment]}
           type="select"
           label="Environment"
-          options={Enum.map(@environments, &{"#{&1.name} (#{&1.type})", &1.name})}
+          options={environment_options(@environments, @new)}
         />
+        <%= if @form.params["environment"] == new_choice() do %>
+          <.input
+            field={@form[:new_name]}
+            type="text"
+            label="Name of the new environment"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <p id="deploy-new-name-help" class="-mt-1 text-[13px] text-fg-secondary">
+            EHOS creates the ephemeral environment when you preview the deployment. It expires
+            in {@new.hours} hours. Format: at most {Environment.max_name_length()} characters,
+            lowercase letters, digits and hyphens.
+          </p>
+          <.input
+            field={@form[:template]}
+            type="select"
+            label="Environment template"
+            options={@new.templates}
+          />
+        <% end %>
+        <.notice
+          :if={@build && pull_request_environment?(elem(@build, 0), target(@form))}
+          id="deploy-pull-request-environment"
+        >
+          {pull_request_said(target(@form))}
+        </.notice>
         <.build :if={@build} id="deploy-build" build={elem(@build, 1)} />
         <.input
           :if={is_nil(@build)}
@@ -116,7 +161,9 @@ defmodule EhosWeb.DeployLive do
           id="preview-pasted"
           phx-disable-with="Checking..."
         >
-          Preview deployment
+          {if @form.params["environment"] == new_choice(),
+            do: "Create environment and preview",
+            else: "Preview deployment"}
         </.button>
       </.form>
 
@@ -144,6 +191,16 @@ defmodule EhosWeb.DeployLive do
         </.notice>
       </section>
 
+      <.at_count :if={@at_count} id="at-count" at_count={@at_count}>
+        <:action :let={held}>
+          <.remove_form
+            :if={MapSet.member?(@removable, held.environment.id)}
+            id={"remove-#{held.environment.name}"}
+            name={held.environment.name}
+          />
+        </:action>
+      </.at_count>
+
       <.preview :if={@pending} pending={@pending} />
     </Layouts.app>
     """
@@ -157,6 +214,20 @@ defmodule EhosWeb.DeployLive do
       <h2 class="text-base font-medium tracking-[-0.012em] text-fg">
         Deploy {@pending.preview.application} to {@pending.preview.environment.name}
       </h2>
+
+      <.notice :if={@pending.withdraws?} id="deploy-withdraws-promotion">
+        A promotion waits for the candidate in {@pending.preview.environment.name}. When this
+        deployment is active, EHOS withdraws that promotion.
+      </.notice>
+
+      <.notice
+        :if={
+          pull_request_environment?(@pending.preview.application, @pending.preview.environment.name)
+        }
+        id="deploy-preview-pull-request"
+      >
+        {pull_request_said(@pending.preview.environment.name)}
+      </.notice>
 
       <.notice :if={not @pending.preview.known} id="deploy-new-application">
         EHOS does not know {@pending.preview.application} yet. This deployment registers it, with
@@ -380,9 +451,15 @@ defmodule EhosWeb.DeployLive do
             &(&1.type == :ephemeral and &1.application_id == build.application_id)
           )
 
-        # The environment the address named, if it is one of these.
+        new = new_environment(socket.assigns.current_scope, build)
+
+        # The environment the address named, if it is one of these, or a new one where there is
+        # none to choose.
         chosen = socket.assigns.form.params["environment"]
         chosen = Enum.find_value(environments, &(&1.name == chosen && chosen))
+
+        chosen =
+          if(is_nil(chosen) and environments == [] and new.offered?, do: @new, else: chosen)
 
         # What it stated of the commits before it is a promotion's to show, not this page's.
         build = %{build | stated: Map.delete(build.stated, "commits")}
@@ -390,9 +467,16 @@ defmodule EhosWeb.DeployLive do
         {:ok,
          socket
          |> assign(:environments, environments)
+         |> assign(:new, new)
          |> assign(
            :form,
-           deploy_form(%{"environment" => chosen, "image" => "", "manifest" => ""})
+           deploy_form(%{
+             "environment" => chosen,
+             "image" => "",
+             "manifest" => "",
+             "new_name" => suggested_name(name, build),
+             "template" => new.default
+           })
          )
          |> assign(:build, {name, build})}
 
@@ -428,6 +512,9 @@ defmodule EhosWeb.DeployLive do
      |> assign(:refused, [])
      |> assign(:pending, nil)
      |> assign(:build, nil)
+     |> assign(:new, %{offered?: false})
+     |> assign(:at_count, nil)
+     |> assign(:removable, MapSet.new())
      |> allow_upload(:manifest,
        accept: ~w(.json),
        max_entries: 1,
@@ -436,6 +523,63 @@ defmodule EhosWeb.DeployLive do
   end
 
   defp deploy_form(params), do: to_form(params, as: :deployment)
+
+  # For the template, where `@new` is the assign.
+  defp new_choice, do: @new
+
+  # D-156: a new ephemeral environment is offered to whoever may make one of the build's
+  # application, from the installation's environment templates, the default chosen first.
+  defp new_environment(scope, build) do
+    makes? =
+      Enum.any?(Environments.ephemeral_applications(scope), &(&1.id == build.application_id))
+
+    templates = if makes?, do: Templates.list_templates(), else: []
+    default = Enum.find(templates, List.first(templates), & &1.default)
+
+    %{
+      offered?: templates != [],
+      templates: Enum.map(templates, &{&1.name, &1.name}),
+      default: default && default.name,
+      hours: Ephemeral.settings().default_hours
+    }
+  end
+
+  defp environment_options(environments, new) do
+    existing = Enum.map(environments, &{"#{&1.name} (#{&1.type})", &1.name})
+    if new.offered?, do: existing ++ [{"A new ephemeral environment", @new}], else: existing
+  end
+
+  # The name a new environment is offered: the pull request's own, as the template's pipeline
+  # names a preview, or the commit's, or the application's.
+  defp suggested_name(application, %{stated: %{"pull_request" => %{"number" => number}}})
+       when is_integer(number),
+       do: "#{application}-pr-#{number}"
+
+  defp suggested_name(application, %{commit: commit}) when is_binary(commit),
+    do: "#{application}-#{String.slice(commit, 0, 7)}"
+
+  defp suggested_name(application, _build), do: "#{application}-try"
+
+  # The environment the form names: the new one's name, or the one chosen.
+  defp target(form) do
+    case form.params["environment"] do
+      @new -> String.trim(form.params["new_name"] || "")
+      name -> name
+    end
+  end
+
+  # D-110: `<application>-pr-<n>` is the name the template's pipeline gives a pull request's
+  # preview. EHOS does not know whether a repository turned previews on, so it says so for each.
+  defp pull_request_environment?(application, name) when is_binary(name),
+    do: Regex.match?(~r/\A#{Regex.escape(application)}-pr-[0-9]+\z/, name)
+
+  defp pull_request_environment?(_application, _name), do: false
+
+  defp pull_request_said(name),
+    do:
+      "If the repository previews pull requests, the pipeline of a pull request deploys to " <>
+        "#{name}. Its deployment replaces yours there and withdraws a promotion that waits for " <>
+        "a candidate there. When the pull request closes, its pipeline can remove #{name}."
 
   @impl true
   # A preview is of what the form held: once it changes, there is nothing to confirm until the
@@ -464,6 +608,10 @@ defmodule EhosWeb.DeployLive do
     socket = assign(socket, :form, deploy_form(fields))
 
     case socket.assigns.build do
+      # D-156: the new environment first, as a decision of its own, then the preview there.
+      {_name, _build} when :erlang.map_get("environment", fields) == @new ->
+        {:noreply, make_then_preview(socket, fields)}
+
       # D-146: a build's own image and manifest.
       {_name, build} ->
         {:noreply, preview(socket, fields["environment"], build.image, build.manifest)}
@@ -516,6 +664,26 @@ defmodule EhosWeb.DeployLive do
 
   def handle_event("cancel", _params, socket), do: {:noreply, assign(socket, :pending, nil)}
 
+  # D-156: an environment that holds the count, freed by its name, as on its own page.
+  def handle_event("remove_environment", params, socket) do
+    case EnvironmentsLive.remove_named(socket.assigns.current_scope, params) do
+      {:ok, removed} ->
+        {:noreply,
+         socket
+         |> update(:environments, &Enum.reject(&1, fn e -> e.id == removed.id end))
+         |> update(:at_count, &without(&1, removed))
+         |> assign(:refused, [])
+         |> assign(:pending, nil)
+         |> put_flash(
+           :info,
+           EnvironmentsLive.removed(removed) <> " Preview the deployment again."
+         )}
+
+      {:error, said} ->
+        {:noreply, put_flash(socket, :error, said)}
+    end
+  end
+
   def handle_event("deploy", _params, %{assigns: %{pending: nil}} = socket),
     do:
       {:noreply, refused(socket, ["There is nothing to confirm. Preview the deployment first."])}
@@ -547,12 +715,86 @@ defmodule EhosWeb.DeployLive do
         _other -> %{}
       end
 
-    for key <- ~w(environment image manifest), into: %{} do
+    for key <- ~w(environment image manifest new_name template), into: %{} do
       case given[key] do
         value when is_binary(value) -> {key, value}
         _other -> {key, ""}
       end
     end
+  end
+
+  defp make_then_preview(socket, fields) do
+    {name, build} = socket.assigns.build
+
+    attrs = %{
+      "name" => String.trim(fields["new_name"]),
+      "application" => name,
+      "template" => fields["template"]
+    }
+
+    case Environments.create_ephemeral(socket.assigns.current_scope, attrs) do
+      {:ok, environment} ->
+        socket
+        |> update(:environments, &Enum.sort_by(&1 ++ [environment], fn e -> e.name end))
+        |> assign(:at_count, nil)
+        |> assign(:form, deploy_form(%{fields | "environment" => environment.name}))
+        |> put_flash(
+          :info,
+          "You created the ephemeral environment #{environment.name}. It stays if you do not " <>
+            "deploy to it, until it expires."
+        )
+        |> preview(environment.name, build.image, build.manifest)
+
+      {:error, {code, at_count} = reason}
+      when code in [:too_many_for_application, :too_many_ephemeral] ->
+        socket
+        |> refused([EnvironmentsLive.refusal(reason) | who_frees(code)])
+        |> assign(:at_count, at_count)
+        |> assign(:removable, removable(socket.assigns.current_scope, at_count))
+
+      {:error, :schema_too_long} ->
+        refused(socket, [
+          EnvironmentsLive.refusal({:schema_too_long, Resources.too_long_in(attrs["name"])})
+        ])
+
+      {:error, %Ecto.Changeset{} = changeset} ->
+        refused(socket, [not_made(changeset)])
+
+      {:error, reason} ->
+        refused(socket, [EnvironmentsLive.refusal(reason)])
+    end
+  end
+
+  defp who_frees(:too_many_ephemeral),
+    do: [
+      "Other applications can hold ephemeral environments that you cannot remove. A person " <>
+        "with the role ehos.platform_operator can remove any of them."
+    ]
+
+  defp who_frees(:too_many_for_application), do: []
+
+  defp removable(scope, at_count) do
+    for %{environment: environment} <- at_count.environments,
+        Environments.remove?(scope, environment),
+        into: MapSet.new(),
+        do: environment.id
+  end
+
+  defp without(nil, _removed), do: nil
+
+  defp without(at_count, removed),
+    do: %{
+      at_count
+      | environments: Enum.reject(at_count.environments, &(&1.environment.id == removed.id))
+    }
+
+  defp not_made(changeset) do
+    said =
+      Enum.map_join(changeset.errors, "; ", fn {field, error} ->
+        "#{field} #{EhosWeb.CoreComponents.translate_error(error)}"
+      end)
+
+    "EHOS did not create the environment: #{said}."
   end
 
   # The environment and the image the form names now.
@@ -570,7 +812,12 @@ defmodule EhosWeb.DeployLive do
          {:ok, preview} <- Deployments.preview(scope, environment, document) do
       socket
       |> assign(:refused, [])
-      |> assign(:pending, %{preview: preview, image: image, document: document})
+      |> assign(:pending, %{
+        preview: preview,
+        image: image,
+        document: document,
+        withdraws?: withdraws?(preview)
+      })
     else
       {:environment, nil} -> refused(socket, ["Choose an environment that you can deploy to."])
       {:image, false} -> refused(socket, [refusal(:invalid_image, name)])
@@ -580,6 +827,14 @@ defmodule EhosWeb.DeployLive do
   end
 
   defp refused(socket, reasons), do: socket |> assign(:refused, reasons) |> assign(:pending, nil)
+
+  # D-105: a candidate superseded there no longer is one, and its waiting promotion is withdrawn.
+  defp withdraws?(preview) do
+    case Applications.get_application_by_name(preview.application) do
+      nil -> false
+      application -> Promotions.waiting_from?(application.id, preview.environment.id)
+    end
+  end
 
   # Whatever the decision did, what was previewed is confirmed no more: a second event decides
   # nothing.

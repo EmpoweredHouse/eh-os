@@ -48,6 +48,7 @@ defmodule EhosWeb.ApplicationLive do
   alias Ehos.Builds
   alias Ehos.DeploymentIdentities
   alias Ehos.Deployments
+  alias Ehos.Environments
   alias Ehos.Environments.Templates
   alias Ehos.Landscape
   alias Ehos.Mail.Agreements, as: MailAgreements
@@ -254,6 +255,7 @@ defmodule EhosWeb.ApplicationLive do
         refs={@build_refs}
         ref={@build_ref}
         targets={@build_targets}
+        running={@builds_running}
       />
 
       <div
@@ -845,7 +847,8 @@ defmodule EhosWeb.ApplicationLive do
   attr :builds, :list, required: true
   attr :refs, :list, required: true
   attr :ref, :string, default: nil
-  attr :targets, :list, required: true
+  attr :targets, :any, required: true, doc: "where a build may be deployed, or `:none`"
+  attr :running, :map, required: true, doc: "the ephemeral environments each build runs in"
 
   # D-146: the builds its CI registered, the newest first, and the one ref they are filtered by.
   defp builds(assigns) do
@@ -878,6 +881,18 @@ defmodule EhosWeb.ApplicationLive do
           <.build id={"build-source-#{build.id}"} build={build} />
           <span class="block font-mono text-xs text-fg-tertiary">{short_image(build.image)}</span>
         </:col>
+        <%!-- D-156: where it runs, so a person sees what holds each ephemeral environment. --%>
+        <:col :let={build} label="Runs in">
+          <span id={"build-running-#{build.id}"} class="block">
+            <.link
+              :for={name <- Map.get(@running, build.id, [])}
+              navigate={~p"/applications/#{@application.name}?#{[environment: name]}"}
+              class="block font-mono underline"
+            >
+              {name}
+            </.link>
+          </span>
+        </:col>
         <:col :let={build} label="Registered">
           <span class="eh-record whitespace-nowrap">{at(build.registered_at)}</span>
           <span :if={build.registered_by_person} class="block text-xs text-fg-secondary">
@@ -885,7 +900,7 @@ defmodule EhosWeb.ApplicationLive do
           </span>
         </:col>
         <%!-- The decision is made on the deploy page, which asks where and previews it first. --%>
-        <:action :let={build} :if={@targets != []}>
+        <:action :let={build} :if={@targets != :none}>
           <.link
             id={"deploy-build-#{build.id}"}
             navigate={~p"/deploy?#{[application: @application.name, build: build.id]}"}
@@ -1151,7 +1166,8 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(:logs?, false)
      |> assign(:trusts?, DeploymentIdentities.listable?(scope, application))
      |> assign(:builds?, Builds.readable?(scope, application))
-     |> assign(builds: [], build_refs: [], build_ref: nil, build_targets: [])
+     |> assign(builds: [], build_refs: [], build_ref: nil, build_targets: :none)
+     |> assign(:builds_running, %{})
      |> stream_configure(:past, dom_id: &past_id/1)
      |> stream(:past, [])
      |> load()}
@@ -1236,7 +1252,8 @@ defmodule EhosWeb.ApplicationLive do
        # The commits each build stated before it are its promotion's to show, not the list's.
        |> assign(builds: Enum.map(builds, &%{&1 | stated: Map.delete(&1.stated, "commits")}))
        |> assign(build_refs: refs, build_ref: ref)
-       |> assign(:build_targets, build_targets(socket))}
+       |> assign(:build_targets, build_targets(socket))
+       |> assign(:builds_running, builds_running(socket))}
     else
       {:error, _not_theirs} ->
         {:noreply,
@@ -1334,17 +1351,35 @@ defmodule EhosWeb.ApplicationLive do
 
   defp unoffered(socket, _offered_or_redirected), do: socket
 
-  # The application's own ephemeral environments where the person may deploy it: whether to offer
-  # deploying a build, which the deploy page decides; production is reached by promotion (D-105).
+  # Whether to offer deploying a build, which the deploy page decides: to one of the application's
+  # own ephemeral environments where the person may deploy it, or to a new one they may make
+  # (D-156); production is reached by promotion (D-105). `:none` offers nothing.
   defp build_targets(%{assigns: %{current_scope: scope, application: application, tabs: tabs}}) do
-    Enum.filter(tabs, fn environment ->
-      environment.type == :ephemeral and environment.application_id == application.id and
-        Authority.allowed?(
-          scope.person,
-          "ehos.application.deploy",
-          {:application, application.id, environment.id}
-        )
-    end)
+    targets =
+      Enum.filter(tabs, fn environment ->
+        environment.type == :ephemeral and environment.application_id == application.id and
+          Authority.allowed?(
+            scope.person,
+            "ehos.application.deploy",
+            {:application, application.id, environment.id}
+          )
+      end)
+
+    makes? = Enum.any?(Environments.ephemeral_applications(scope), &(&1.id == application.id))
+    if targets == [] and not makes?, do: :none, else: targets
+  end
+
+  # D-156: the application's own ephemeral environments the page shows, by the build of the newest
+  # deployment there that may be in force.
+  defp builds_running(%{assigns: %{application: application, tabs: tabs}}) do
+    in_force = Deployments.in_force_by_environment(application.id)
+
+    for environment <- tabs,
+        environment.type == :ephemeral and environment.application_id == application.id,
+        %{build_id: build_id} when is_binary(build_id) <- [in_force[environment.id]],
+        reduce: %{} do
+      running -> Map.update(running, build_id, [environment.name], &(&1 ++ [environment.name]))
+    end
   end
 
   defp open_tab(socket, environment) do

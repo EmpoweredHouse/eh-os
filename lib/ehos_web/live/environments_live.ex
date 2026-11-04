@@ -89,6 +89,10 @@ defmodule EhosWeb.EnvironmentsLive do
         <:col :let={{id, row}} label="State">
           <.status_badge id={"#{id}-state"} state={row.state} />
         </:col>
+        <%!-- D-156: an ephemeral environment is freed here, by its name, as on its own page. --%>
+        <:action :let={{id, row}}>
+          <.remove_form :if={row.removable?} id={"#{id}-remove"} name={row.environment.name} />
+        </:action>
         <:empty>
           <span id="no-environments">
             No environments. An environment shows here when a person or a pipeline creates it.
@@ -346,6 +350,40 @@ defmodule EhosWeb.EnvironmentsLive do
     end
   end
 
+  def handle_event("remove_environment", params, socket) do
+    case remove_named(socket.assigns.current_scope, params) do
+      {:ok, removed} ->
+        {:noreply, socket |> put_flash(:info, removed(removed)) |> load()}
+
+      {:error, said} ->
+        {:noreply, put_flash(socket, :error, said)}
+    end
+  end
+
+  @doc """
+  Removes the environment `params` names as `name`, once `confirm` is its name (D-100), for a
+  page that lists environments with their Remove: the removed environment, or the sentence for
+  its refusal. The decision asks who may.
+  """
+  @spec remove_named(Ehos.Accounts.Scope.t(), map()) ::
+          {:ok, Environment.t()} | {:error, String.t()}
+  def remove_named(scope, %{"name" => name} = params) when is_binary(name) do
+    with %Environment{} = environment <- Environments.visible_named(scope, name),
+         {:ok, removed} <- Environments.remove(scope, environment, params["confirm"]) do
+      {:ok, removed}
+    else
+      nil -> {:error, refusal(:not_found)}
+      {:error, reason} -> {:error, refusal(reason)}
+    end
+  end
+
+  def remove_named(_scope, _params), do: {:error, refusal(:not_found)}
+
+  @doc "What a page says once it removed `environment`."
+  @spec removed(Environment.t()) :: String.t()
+  def removed(%Environment{name: name}),
+    do: "You removed the environment #{name}. The operator now deletes its namespace."
+
   # D-98: an ephemeral environment from its application, template and hours; any other as before.
   defp create(scope, %{"type" => "ephemeral"} = params) do
     Environments.create_ephemeral(scope, %{
@@ -418,10 +456,16 @@ defmodule EhosWeb.EnvironmentsLive do
   defp load(socket) do
     environments = Ehos.Repo.preload(Environments.list_environments(), :application)
     statuses = socket.assigns.statuses
+    scope = socket.assigns.current_scope
 
     rows =
       for environment <- environments do
-        %{id: environment.id, environment: environment, state: state(statuses, environment.name)}
+        %{
+          id: environment.id,
+          environment: environment,
+          state: state(statuses, environment.name),
+          removable?: environment.type == :ephemeral and Environments.remove?(scope, environment)
+        }
       end
 
     socket

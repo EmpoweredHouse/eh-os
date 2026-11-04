@@ -265,7 +265,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     refute has_element?(deploy, "#deploy-preview")
   end
 
-  test "says when the application has no ephemeral environment the person may deploy to", c do
+  test "offers a new environment where there is none, and says so to who may make none", c do
     build = build!(c, run(41))
 
     Repo.update_all(from(e in Environment, where: e.id == ^c.try.id),
@@ -274,11 +274,34 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
 
     {:ok, deploy, _html} = live(c.conn, ~p"/deploy?#{[application: "ledger", build: build.id]}")
 
+    # D-156: whoever may make one of ledger's is offered a new one, chosen first.
+    assert has_element?(deploy, "#deploy-form option[value=':new'][selected]")
+    assert has_element?(deploy, "#preview-pasted", "Create environment and preview")
+    refute has_element?(deploy, "#no-environments")
+
+    # Someone who deploys ledger only in production may make none.
+    production = environment_fixture(%{type: "production"})
+    deployer = person_fixture()
+
+    bind_role(
+      deployer,
+      "ehos.application_administrator",
+      {:application, c.application.id, production.id}
+    )
+
+    {:ok, deploy, _html} =
+      live(
+        log_in_person(build_conn(), deployer),
+        ~p"/deploy?#{[application: "ledger", build: build.id]}"
+      )
+
     assert has_element?(
              deploy,
              "#no-environments",
              "ledger has no ephemeral environment that you can deploy to"
            )
+
+    refute has_element?(deploy, "#deploy-form")
   end
 
   test "refuses the deploy page a build of another application, or one the person may not read",
