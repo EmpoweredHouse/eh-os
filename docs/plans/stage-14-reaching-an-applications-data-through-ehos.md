@@ -187,8 +187,9 @@ milestone. Ends with it on `main`.
   upgrade step through `ehos-admin` for an existing one, written in `docs/INSTALLING.md`.
 - OpenBao's egress to `ehos-data` on 5432, one rule of the chart's admitting it to every instance,
   and the data CA mounted in OpenBao's pod.
-- A binding's removal (#652), and an expiring ephemeral environment (D-133), hold until its leases
-  are revoked and its two OpenBao roles removed, as they hold for its grants Job.
+- A binding's removal (#652), and an expiring ephemeral environment (D-133), hold until its two
+  OpenBao roles are removed and OpenBao has taken the revocation of its leases, which OpenBao then
+  finishes and retries by itself.
 - Tests: the chart's (mounts, policies, network); the operator's (the order of the writes, the
   recovery, the removal); on the cluster, a credential works, works no more after its lease is
   revoked with its open connection gone, also after it made a large object; a torn-down binding's
