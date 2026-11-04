@@ -30,6 +30,17 @@ GitHub (`docs/releases.md`).
   with the maximum as `cap`. The list has at most 20 environments. A build shows only to a person
   who can read the builds of its application. A pipeline gets no list, except that the run of a
   pull request gets its own environment, without its build, if that environment counts.
+- The deploy page for a build can create a new ephemeral environment for it. Choose
+  **A new ephemeral environment**, give its name and environment template, and select
+  **Create environment and preview**. EHOS creates the environment first. If EHOS then refuses the
+  deployment, the environment stays until it expires. If the application or the installation has
+  the maximum number of ephemeral environments, the page lists them, each with **Remove
+  environment** where you can remove it.
+- The deploy page says when a deployment withdraws a promotion that waits for the candidate
+  there, and when a pull request's pipeline can deploy over or remove the environment.
+- The Environments page has **Remove environment** for each ephemeral environment that you can
+  remove. You type its name to remove it, as on its own page.
+- The Builds tab of an application shows the ephemeral environments where each build runs.
 
 ### Changed
 
@@ -66,6 +77,12 @@ GitHub (`docs/releases.md`).
   404. A deployment puts a version in force. In production, ask for a promotion of a candidate
   ([D-154](docs/adr/0154-the-authority-in-force-in-an-environment-changes-only-with-a-deployment-and-nobody-puts-a-registered-version-in-force-by-hand.md),
   [#1142](https://github.com/EmpoweredHouse/eh-os/issues/1142)).
+
+### Security
+
+- Ecto 3.14.3, from 3.14.2, for EEF-CVE-2026-118391: a query that interpolates a JSON path or a
+  splice list made a new entry in Ecto's query cache for each value, so the cache could grow
+  without a bound. EHOS's queries use neither.
 
 ## [0.24.0] - 2026-11-01
 

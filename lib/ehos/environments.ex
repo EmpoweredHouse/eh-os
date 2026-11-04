@@ -905,6 +905,15 @@ defmodule Ehos.Environments do
   def ephemeral_applications(_scope), do: []
 
   @doc """
+  Whether `scope` may make an ephemeral environment of `application` now (D-98, D-156): it may
+  deploy the application, as `create_ephemeral/2` asks, and the installation has an environment
+  template to make it from. The console offers making one only then.
+  """
+  @spec makes_ephemeral?(Scope.t() | nil, Ehos.Applications.Application.t()) :: boolean()
+  def makes_ephemeral?(scope, %Ehos.Applications.Application{} = application),
+    do: deploys(scope, application) == :ok and Repo.exists?(Templates.current())
+
+  @doc """
   Whether `scope` may extend `environment`: an ephemeral one, by a deployer of its application, or
   by whoever holds `ehos.environment.manage` for one of no application (D-133).
   """

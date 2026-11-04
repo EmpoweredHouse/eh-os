@@ -56,7 +56,7 @@ words, starting with "None:".
 | GET | /api/v1/applications/:name/versions/:digest/review | `ehosctl apps review` |
 | POST | /api/v1/applications/manifests | `ehosctl apps register` |
 | GET | /api/v1/audit | `ehosctl audit` |
-| POST | /api/v1/deployments | `ehosctl deploy`; with the application's graph documents, its domains', contracts' and process modules' (D-134), EmpoweredHouse/ehos-tools#361; `ehosctl deploy --build` names a build and `--bundle` sends a bundle's files (D-146), EmpoweredHouse/ehos-tools#498, on ehosctl's `main` and in no release yet |
+| POST | /api/v1/deployments | `ehosctl deploy`; with the application's graph documents, its domains', contracts' and process modules' (D-134), EmpoweredHouse/ehos-tools#361; `ehosctl deploy --build` names a build and `--bundle` sends a bundle's files (D-146), EmpoweredHouse/ehos-tools#498, on ehosctl's `main` and in no release yet; making the ephemeral environment it deploys a build to, as the deploy page does (D-156), EmpoweredHouse/ehos-tools#780 |
 | POST | /api/v1/deployments/preview | `ehosctl deploy --preview` |
 | POST | /api/v1/ehos-yaml/check | `ehosctl verify` |
 | GET | /api/v1/environments | `ehosctl env list` |

@@ -16,16 +16,19 @@ accepted that day in [#1172](https://github.com/EmpoweredHouse/eh-os/pull/1172),
 | --- | --- | --- |
 | 0 · The decision | ☑ | D-156, accepted on 4 November 2026, in [#1172](https://github.com/EmpoweredHouse/eh-os/pull/1172) |
 | 1 · The count names what holds it | ☑ | [#1166](https://github.com/EmpoweredHouse/eh-os/issues/1166); [#1174](https://github.com/EmpoweredHouse/eh-os/pull/1174) |
-| 2 · A person deploys a chosen build, and frees an environment, in the console | ◐ | [#1167](https://github.com/EmpoweredHouse/eh-os/issues/1167) |
-| 3 · The application template previews a pull request only when its repository turns previews on | ◐ | [#1168](https://github.com/EmpoweredHouse/eh-os/issues/1168), [ehos-tools#779](https://github.com/EmpoweredHouse/ehos-tools/issues/779); [ehos-tools#785](https://github.com/EmpoweredHouse/ehos-tools/pull/785); follow-up [ehos-tools#781](https://github.com/EmpoweredHouse/ehos-tools/issues/781) |
+| 2 · A person deploys a chosen build, and frees an environment, in the console | ☑ | [#1167](https://github.com/EmpoweredHouse/eh-os/issues/1167); [#1179](https://github.com/EmpoweredHouse/eh-os/pull/1179); also [#1177](https://github.com/EmpoweredHouse/eh-os/pull/1177), follow-up [#1178](https://github.com/EmpoweredHouse/eh-os/issues/1178) |
+| 3 · The application template previews a pull request only when its repository turns previews on | ◐ | [#1168](https://github.com/EmpoweredHouse/eh-os/issues/1168), [ehos-tools#779](https://github.com/EmpoweredHouse/ehos-tools/issues/779); [ehos-tools#785](https://github.com/EmpoweredHouse/ehos-tools/pull/785), release [ehos-tools#788](https://github.com/EmpoweredHouse/ehos-tools/pull/788), [#1180](https://github.com/EmpoweredHouse/eh-os/pull/1180); follow-up [ehos-tools#781](https://github.com/EmpoweredHouse/ehos-tools/issues/781) |
 | 4 · `ehosctl` | ☐ | [ehos-tools#780](https://github.com/EmpoweredHouse/ehos-tools/issues/780) |
 | 5 · On a server: a pull request built, chosen, tried and freed | ☐ | |
 
-**Current:** step 1 is on `main`: a refusal at the count names the environments that hold it.
-Step 2 opens its pull request in eh-os. Step 3 is in review in
-[ehos-tools#785](https://github.com/EmpoweredHouse/ehos-tools/pull/785).
+**Current:** steps 1 and 2 are on `main`: a refusal at the count names the environments that
+hold it, and the console deploys a chosen build to a new or existing ephemeral environment and
+frees one. Step 3 is released in `ehos_app` 0.30.0; its line in `docs/INSTALLING.md` is in
+[#1180](https://github.com/EmpoweredHouse/eh-os/pull/1180).
 
-**Next:** step 4, `ehosctl`, which step 1 unblocks.
+**Next:** step 4, `ehosctl`
+([ehos-tools#780](https://github.com/EmpoweredHouse/ehos-tools/issues/780)), then step 5 on a
+server.
 
 ## Context
 
