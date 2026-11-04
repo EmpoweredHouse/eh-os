@@ -80,9 +80,9 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
-- On the pages of a promotion and a deployment, the capabilities that are added or removed show
-  their label, kind and name in columns again. Before, the console showed each word on its own
-  line.
+- On the pages of a promotion and a deployment, the capabilities that are added or removed, and
+  the capabilities of the roles that are added or change, show their label, kind and name in
+  columns again. Before, the console showed each word on its own line.
 
 ### Security
 

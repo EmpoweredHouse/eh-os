@@ -66,6 +66,9 @@ defmodule EhosWeb.CapabilityComponents do
   Capabilities one to a line, their labels, kinds and names each in a column, so a list reads
   down as well as across. Where the list is narrow, such as in a table's column, each name goes
   under its label instead of in a third column, so it is not broken after every letter (#1129).
+
+  The grid is a size container, so its content gives it no width: put it where its parent gives it
+  one, such as a block or a flex item that grows, never in a parent as wide as its content.
   """
   attr :class, :any, default: nil
   slot :inner_block, required: true
