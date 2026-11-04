@@ -15,7 +15,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 1 · The record: who is given what, by whom, and how it ends | ☑ merged on 17 October 2026; [D-116](../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md) accepted by the user | [#609](https://github.com/EmpoweredHouse/eh-os/issues/609); PR #611, PR #617 (the acceptance) |
 | 1b · Where the tunnel runs: a data gateway of its own | ☑ merged on 28 October 2026 (`a6d686fa`); [D-149](../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md) accepted by the user; D-144, accepted on 23 October 2026, replaced unmerged | [#962](https://github.com/EmpoweredHouse/eh-os/issues/962); PR #1068, PR #964 (closed) |
 | 2 · A managing role on every instance | ☑ merged on 29 October 2026 (`690a357f`); [D-150](../adr/0150-the-operator-makes-each-instance-s-managing-role-through-cloudnativepg-once-then-lets-go-of-its-object-so-the-roles-it-makes-stay-its-own.md) accepted by the user | [#1073](https://github.com/EmpoweredHouse/eh-os/issues/1073); PR #1077 |
-| 3 · OpenBao issues a person's database credential | ☐ | |
+| 3 · OpenBao issues a person's database credential | ◐ started on 4 November 2026; [D-159](../adr/0159-the-operator-keeps-each-instance-s-managing-role-password-in-openbao-before-it-makes-the-role-and-writes-openbao-s-connection-again-from-it-never-changing-it.md) proposed; #1075 waits for the user | [#1181](https://github.com/EmpoweredHouse/eh-os/issues/1181) |
 | 4 · A session: decided, recorded, ended | ☐ | |
 | 5 · The data gateway | ☐ | |
 | 6 · `ehosctl db connect` and `db tunnel` (ehos-tools) | ☐ | |
@@ -33,10 +33,9 @@ the reading found for the other steps is written into them below. Step 2, the ma
 
 **Next:**
 
-1. Step 3 (OpenBao issues a person's database credential): open its issue under the milestone and
-   tighten the step there first. Two questions shape it, both written into the step below: how
-   `ehos_sessions`'s password is replaced when OpenBao loses its connection, and what a write
-   session may execute (#1075, the user's decision).
+1. Step 3 (#1181): build it. D-159 waits for the user's acceptance before its pull request merges,
+   and #1075 (what a write session may execute) for the user's decision before `<schema>_write`'s
+   statements are final.
 
 ## Context
 
@@ -176,28 +175,25 @@ milestone. Ends with it on `main`.
 
 ### 3 · OpenBao issues a person's database credential
 
-- OpenBao's `database` mount: one connection per managed instance, written by the operator with
-  `ehos_sessions`'s password, and two roles per binding, `<schema>_read` and `<schema>_write`, with
-  D-116's statements; default lifetime one hour, eight at most, the installation's ceiling in
-  `dataAccess.maxSessionTtl`.
-- How `ehos_sessions`'s password is replaced when OpenBao loses its connection, decided before
-  OpenBao is given it: D-150 ends D-116's recovery, since making the role's object again would have
-  CloudNativePG take the open sessions' roles from it, and the Secret `ehos-sessions-<instance>` is
-  create-only by admission.
-- What `<schema>_write` may execute: a write session cannot insert where a default or constraint
-  calls the schema's own routine (#1075); either D-116 records it as a limitation, or the grants
-  give `EXECUTE` on routines that are not `SECURITY DEFINER`.
-- The policies D-116 lists, in `initialize` for a new installation and as an upgrade step through
-  `ehos-admin` for an existing one, written in `docs/INSTALLING.md`.
-- OpenBao's egress to `ehos-data` on 5432, the instances admitting it, and the data CA mounted.
-  One rule of the chart's selects every instance, as `ehos-data-from-environments` does; #523's
-  rules per instance are for an instance's own pods.
-- A binding's removal (#652) holds until its leases are revoked and its two OpenBao roles removed,
-  as it holds for its grants Job; an expiring ephemeral environment (D-133) goes the same way.
-- Tests: the chart's (the policies, the network rules); on the cluster, a credential works, works no
-  more after its lease is revoked, and its open connection is gone; a torn-down binding's leases are
-  revoked and its OpenBao roles removed.
-- Depends on step 2. Ends with the Cluster job passing.
+- How OpenBao gets `ehos_sessions`'s password, which D-150 left open: D-159 (proposed) has the
+  operator write it first to a KV path of its own in OpenBao, create the Secret from it, and write
+  OpenBao's connection from it whenever the connection is missing; the password never changes. An
+  instance made by 0.23.0 or 0.24.0 has no copy until the installation's administrator makes one.
+- OpenBao's `database` mount: one connection per managed instance, written by the operator, and two
+  roles per binding, `<schema>_read` and `<schema>_write`, with D-116's statements; default lifetime
+  one hour, eight at most, the installation's ceiling in `dataAccess.maxSessionTtl`.
+- What `<schema>_write` may execute (#1075) is the user's decision; its statements follow it.
+- The mounts and policies (D-116's and D-159's), in `initialize` for a new installation and as an
+  upgrade step through `ehos-admin` for an existing one, written in `docs/INSTALLING.md`.
+- OpenBao's egress to `ehos-data` on 5432, one rule of the chart's admitting it to every instance,
+  and the data CA mounted in OpenBao's pod.
+- A binding's removal (#652), and an expiring ephemeral environment (D-133), hold until its leases
+  are revoked and its two OpenBao roles removed, as they hold for its grants Job.
+- Tests: the chart's (mounts, policies, network); the operator's (the order of the writes, the
+  recovery, the removal); on the cluster, a credential works, works no more after its lease is
+  revoked with its open connection gone, also after it made a large object; a torn-down binding's
+  leases are revoked and its OpenBao roles removed.
+- Depends on step 2. Ends with D-159 accepted and the Cluster job passing.
 
 ### 4 · A session: decided, recorded, ended
 
