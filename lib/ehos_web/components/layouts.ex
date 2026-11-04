@@ -161,14 +161,15 @@ defmodule EhosWeb.Layouts do
         Console
       </span>
     </span>
+    <%!-- The whole name wraps rather than being cut: two names alike at the start must differ
+    here, on a phone too, where nothing hovers. --%>
     <span
       id="installation-name"
-      title={@installation}
-      class="flex min-w-0 items-center gap-1.5 font-mono text-[11px] text-fg-secondary"
+      class="flex min-w-0 items-start gap-1.5 font-mono text-[11px] text-fg-secondary"
     >
-      <.icon name="hero-server-stack" class="size-3.5 shrink-0 text-fg-tertiary" />
+      <.icon name="hero-server-stack" class="mt-px size-3.5 shrink-0 text-fg-tertiary" />
       <span class="sr-only">Installation</span>
-      <span class="truncate">{@installation}</span>
+      <span class="min-w-0 break-all">{@installation}</span>
     </span>
     """
   end
