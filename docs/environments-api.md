@@ -190,6 +190,9 @@ may read:
       "build": {
         "id": "7c1e…",
         "image": "registry.example.com/office@sha256:…",
+        "image_digest": "sha256:…",
+        "manifest_digest": "sha256:…",
+        "bundle_digest": "…",
         "ref": "refs/pull/12/merge",
         "source": {"kind": "github_run", "repository": "acme/office", "commit": "4f2a…", "run_id": 41, "…": "…"},
         "stated": {"pull_request": {"number": 12, "head": "9b3d…", "title": "Rooms by floor"}},

@@ -280,13 +280,15 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
                })
                |> json_response(409)
 
-      build =
-        Repo.preload(
-          %{build | stated: Map.delete(build.stated, "commits")},
-          :registered_by_person
-        )
+      # As the builds API gives it, without the commits stated before it.
+      assert %{"builds" => [listed]} =
+               c.conn
+               |> as(c.deployer)
+               |> get(~p"/api/v1/applications/#{office.name}/builds")
+               |> json_response(200)
 
-      assert shown == build |> EhosWeb.BuildJSON.shown() |> Jason.encode!() |> Jason.decode!()
+      assert shown == Map.update!(listed, "stated", &Map.delete(&1, "commits"))
+      assert shown["source"]["run_id"] == 41
       refute Map.has_key?(shown["stated"], "commits")
     end
   end

@@ -278,7 +278,7 @@ defmodule EhosWeb.EnvironmentController do
       name: env.name,
       application: env.application && env.application.name,
       expires_at: env.expires_at,
-      build: build && EhosWeb.BuildJSON.shown(build)
+      build: build && EhosWeb.APIBuild.shown(build)
     }
   end
 

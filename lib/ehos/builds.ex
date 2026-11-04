@@ -913,9 +913,16 @@ defmodule Ehos.Builds do
   end
 
   # As an application's promotions are read (D-105): holding one of these anywhere in it.
-  defp reads?(scope, application), do: Enum.any?(held(scope), &within?(&1, application))
+  # Each capability asked in turn, stopping at the first that reads the application's builds.
+  defp reads?(%Scope{person: %{} = principal}, application) do
+    Enum.any?([@deploy, @register, @approve], fn capability ->
+      principal |> Authority.scopes(capability) |> Enum.any?(&within?(&1, application))
+    end)
+  end
 
-  # Where `scope`'s person holds a capability that reads builds.
+  defp reads?(_scope, _application), do: false
+
+  # Where `scope`'s person holds a capability that reads builds, for many applications at once.
   defp held(%Scope{person: %{} = principal}),
     do: Enum.flat_map([@deploy, @register, @approve], &Authority.scopes(principal, &1))
 

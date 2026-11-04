@@ -83,6 +83,7 @@ defmodule EhosWeb.EnvironmentComponents do
         <% end %>
       </:description>
       <.table
+        :if={@at_count.environments != []}
         id={"#{@id}-list"}
         rows={@at_count.environments}
         row_id={&"#{@id}-row-#{&1.environment.id}"}
@@ -108,9 +109,6 @@ defmodule EhosWeb.EnvironmentComponents do
           </span>
         </:col>
         <:action :let={held} :if={@action != []}>{render_slot(@action, held)}</:action>
-        <:empty>
-          <span id={"#{@id}-none"}>No ephemeral environment that you can open counts.</span>
-        </:empty>
       </.table>
       <p :if={@at_count.more > 0} id={"#{@id}-more"} class="text-sm text-fg-secondary">
         {more(@at_count.more)} that you can open also {if @at_count.more == 1,
