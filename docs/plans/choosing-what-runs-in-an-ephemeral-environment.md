@@ -10,19 +10,20 @@ this plan opens goes under the
 [Choosing what runs in an ephemeral environment milestone](https://github.com/EmpoweredHouse/eh-os/milestone/22).
 The plan runs beside the stages, as the user decided on 4 November 2026. It builds
 [D-156](../adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md),
-accepted that day in the pull request that brings this plan.
+accepted that day in [#1172](https://github.com/EmpoweredHouse/eh-os/pull/1172), which brings this plan.
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · The decision | ☑ | D-156, accepted on 4 November 2026, in the pull request that brings this plan |
+| 0 · The decision | ☑ | D-156, accepted on 4 November 2026, in [#1172](https://github.com/EmpoweredHouse/eh-os/pull/1172) |
 | 1 · The count names what holds it | ◐ | [#1166](https://github.com/EmpoweredHouse/eh-os/issues/1166) |
-| 2 · A person deploys a chosen build, and frees an environment, in the console | ☐ | [#1167](https://github.com/EmpoweredHouse/eh-os/issues/1167) |
+| 2 · A person deploys a chosen build, and frees an environment, in the console | ◐ | [#1167](https://github.com/EmpoweredHouse/eh-os/issues/1167) |
 | 3 · The application template previews a pull request only when its repository turns previews on | ◐ | [#1168](https://github.com/EmpoweredHouse/eh-os/issues/1168) |
 | 4 · `ehosctl` | ☐ | [ehos-tools#780](https://github.com/EmpoweredHouse/ehos-tools/issues/780) |
 | 5 · On a server: a pull request built, chosen, tried and freed | ☐ | |
 
-**Current:** steps 1 and 3 start in parallel, step 1 in eh-os and step 3 in ehos-tools. Step 2
-follows step 1 in the same session.
+**Current:** D-156 is on `main`. Steps 1 and 2 are built and reviewed in eh-os, and their pull
+requests open one after the other. Step 3 is built and under review in ehos-tools
+([ehos-tools#779](https://github.com/EmpoweredHouse/ehos-tools/issues/779)).
 
 **Next:** step 4, once step 1's refusal is on `main`.
 
