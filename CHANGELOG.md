@@ -80,6 +80,12 @@ GitHub (`docs/releases.md`).
   ([D-154](docs/adr/0154-the-authority-in-force-in-an-environment-changes-only-with-a-deployment-and-nobody-puts-a-registered-version-in-force-by-hand.md),
   [#1142](https://github.com/EmpoweredHouse/eh-os/issues/1142)).
 
+### Fixed
+
+- On the pages of a promotion and a deployment, the capabilities that are added or removed, and
+  the capabilities of the roles that are added or change, show their label, kind and name in
+  columns again. Before, the console showed each word on its own line.
+
 ### Security
 
 - Ecto 3.14.3, from 3.14.2, for EEF-CVE-2026-118391: a query that interpolates a JSON path or a
