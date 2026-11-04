@@ -67,6 +67,12 @@ GitHub (`docs/releases.md`).
   ([D-154](docs/adr/0154-the-authority-in-force-in-an-environment-changes-only-with-a-deployment-and-nobody-puts-a-registered-version-in-force-by-hand.md),
   [#1142](https://github.com/EmpoweredHouse/eh-os/issues/1142)).
 
+### Security
+
+- Ecto 3.14.3, from 3.14.2, for EEF-CVE-2026-118391: a query that interpolates a JSON path or a
+  splice list made a new entry in Ecto's query cache for each value, so the cache could grow
+  without a bound. EHOS's queries use neither.
+
 ## [0.24.0] - 2026-11-01
 
 ### Added
