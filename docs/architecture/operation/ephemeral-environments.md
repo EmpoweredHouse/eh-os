@@ -97,14 +97,10 @@ the environment template's defaults among them ([secrets](secrets.md)).
 
 ## Where what runs falls short
 
-- **The pipeline still previews every pull request, and the console makes no environment as it
-  deploys.** A refusal at the count already names what holds it, as far as the caller may read it,
-  in the API and on the Environments page
-  ([#1166](https://github.com/EmpoweredHouse/eh-os/issues/1166)). The deploy page makes an
-  environment and offers Remove there only with
-  [#1167](https://github.com/EmpoweredHouse/eh-os/issues/1167), and the application template turns
-  previews off only with [#1168](https://github.com/EmpoweredHouse/eh-os/issues/1168); until then a
-  full count fails a pull request's preview.
+- **The pipeline still previews every pull request.** The console deploys a build to a new
+  environment and frees one at the count, but the application template turns previews off only
+  with [#1168](https://github.com/EmpoweredHouse/eh-os/issues/1168); until then a full count fails a
+  pull request's preview.
 - **A real application cannot send a seed yet.** eh-os-contract's generator does not write the
   version of the application manifest that carries one
   ([EmpoweredHouse/eh-os-contract#306](https://github.com/EmpoweredHouse/eh-os-contract/issues/306)).

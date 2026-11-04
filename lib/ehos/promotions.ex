@@ -1398,6 +1398,22 @@ defmodule Ehos.Promotions do
   end
 
   @doc """
+  Whether a promotion waits for a candidate of the application `application_id` in the
+  environment `environment_id`: one that a later deployment there withdraws once it is active
+  (D-105), which the deploy page says before a person confirms it.
+  """
+  @spec waiting_from?(Ecto.UUID.t(), Ecto.UUID.t()) :: boolean()
+  def waiting_from?(application_id, environment_id) do
+    Repo.exists?(
+      from p in Promotion,
+        join: d in assoc(p, :candidate),
+        where:
+          p.state == :requested and p.application_id == ^application_id and
+            d.application_id == ^application_id and d.environment_id == ^environment_id
+    )
+  end
+
+  @doc """
   The promotions waiting for an approval `scope` may give: requested, to a production environment
   where it holds `ehos.release.approve` for the application, oldest first. With four eyes, not
   those it asked for or whose candidate it deployed. One that puts another authority in force
