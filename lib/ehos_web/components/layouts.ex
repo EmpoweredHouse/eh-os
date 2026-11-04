@@ -163,6 +163,7 @@ defmodule EhosWeb.Layouts do
     </span>
     <span
       id="installation-name"
+      title={@installation}
       class="flex min-w-0 items-center gap-1.5 font-mono text-[11px] text-fg-secondary"
     >
       <.icon name="hero-server-stack" class="size-3.5 shrink-0 text-fg-tertiary" />
