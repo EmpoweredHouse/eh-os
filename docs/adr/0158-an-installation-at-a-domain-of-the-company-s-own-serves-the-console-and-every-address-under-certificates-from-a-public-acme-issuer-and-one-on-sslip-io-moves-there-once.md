@@ -136,9 +136,10 @@ ehos.client.example                  CAA    0 issue "letsencrypt.org; accounturi
 The second pass checks them at the domain's authoritative name servers, not a caching resolver, and
 goes on only when each is there. It refuses while the host or a name under it has an `AAAA` record
 that is not the server's, or another `CAA` record; and it refuses a host that is a registered domain
-itself, since the cluster's DNS rule would then capture every name of the company. It warns that a
-record of the company's own under the host, which the wildcard does not override, sends that name
-elsewhere, and lists the certificates the public Certificate Transparency logs already hold for the
+itself, since the cluster's DNS rule would then capture every name of the company. It refuses while
+`edge.<host>` has a record of its own: the wildcard must answer there, since a mapped domain's `CAA`
+is found through it (D-155). It warns that any other record of the company's own under the host,
+which the wildcard does not override, sends that name elsewhere, and lists the certificates the public Certificate Transparency logs already hold for the
 host or a wildcard above it. The governance plane checks the same records each day and shows, in the
 console and in `ehosctl installation`, one that changed.
 
@@ -186,7 +187,12 @@ changes until the last step can succeed:
    policy.
 
 If the second pass stops before step 3, the installation still serves at its old host; what the
-first pass made stays, for the next run to reuse. Every old address stops answering after step 3:
+first pass made stays, for the next run to reuse. The addresses' certificates are outside that
+promise: each address asks for its certificate under the new host only in step 3, since its Secret
+holds the old host's until then. The installer waits after step 3 until every address has its
+certificate, within the weekly limit it checked before the move, and lists any that did not get
+one; cert-manager keeps asking for those, and the console shows each until it is issued. Every old
+address stops answering after step 3:
 the guide says to give pipelines the new `EHOSCTL_URL` and Let's Encrypt's roots as
 `EHOSCTL_CA_FILE` in one edit, to remove the old CA from people's trust, and to tell people of the
 new addresses, as it does for D-124's move. A move back to sslip.io, or to another host, is refused
