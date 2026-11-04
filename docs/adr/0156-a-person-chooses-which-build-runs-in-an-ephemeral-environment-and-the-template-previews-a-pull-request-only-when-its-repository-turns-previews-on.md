@@ -185,8 +185,11 @@ lists them, and `ehosctl` prints them and offers making the environment with the
 
 ## More information
 
-No issue yet: the user decided it in conversation on 4 November 2026, and the plan that builds it
-opens one. The template's part is ehos-tools', built there under this record; it changes no
+Decided in conversation with the user on 4 November 2026; the plan that builds it is
+[choosing-what-runs-in-an-ephemeral-environment.md](../plans/choosing-what-runs-in-an-ephemeral-environment.md),
+and its steps are [#1166](https://github.com/EmpoweredHouse/eh-os/issues/1166),
+[#1167](https://github.com/EmpoweredHouse/eh-os/issues/1167) and
+[#1168](https://github.com/EmpoweredHouse/eh-os/issues/1168). The template's part is ehos-tools', built there under this record; it changes no
 decision of ehos-tools' own ([T-18](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0018-in-a-github-actions-job-ehosctl-talks-to-the-installation-ehosctl-url-names-and-exchanges-the-job-s-token-for-each-credential-keeping-nothing.md)
 still says how `ehosctl` acts in a job).
 
