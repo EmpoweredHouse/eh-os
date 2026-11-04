@@ -1252,7 +1252,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       result = run(:reconcile, deployment())
 
       declared =
-        Ehos.Cluster.V1Alpha1.EhosDeployment.manifest().schema.openAPIV3Schema.properties.status
+        EhosDeployment.manifest().schema.openAPIV3Schema.properties.status
 
       for {key, value} <- status(result) do
         assert schema = declared.properties[String.to_existing_atom(key)], "status.#{key}"
