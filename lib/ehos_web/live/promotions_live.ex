@@ -170,7 +170,7 @@ defmodule EhosWeb.PromotionsLive do
                 href={address}
                 target="_blank"
                 rel="noopener noreferrer"
-                class="block w-fit max-w-full underline [overflow-wrap:anywhere]"
+                class="block underline [overflow-wrap:anywhere]"
               >
                 {String.replace_prefix(address, "https://", "")}
               </.link>
@@ -501,7 +501,7 @@ defmodule EhosWeb.PromotionsLive do
             href={address}
             target="_blank"
             rel="noopener noreferrer"
-            class="block underline [overflow-wrap:anywhere]"
+            class="block w-fit underline [overflow-wrap:anywhere]"
           >
             {String.replace_prefix(address, "https://", "")}
           </a>

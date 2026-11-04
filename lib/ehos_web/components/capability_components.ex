@@ -68,7 +68,8 @@ defmodule EhosWeb.CapabilityComponents do
   under its label instead of in a third column, so it is not broken after every letter (#1129).
 
   The grid is a size container, so its content gives it no width: put it where its parent gives it
-  one, such as a block or a flex item that grows, never in a parent as wide as its content.
+  one, such as a block, a flex item that grows, or a column of a table as wide as the page, never
+  in a parent as wide as its content.
   """
   attr :class, :any, default: nil
   slot :inner_block, required: true
