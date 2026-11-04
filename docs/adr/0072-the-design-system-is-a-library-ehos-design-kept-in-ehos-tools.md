@@ -9,6 +9,8 @@ consulted: []
 
 *Amended by [D-86](0086-the-design-system-s-source-holds-component-stylesheets-and-ehos-design-ships-the-components-built-on-them.md) (accepted, 8 October 2026):* the design system's source also holds the look of its application components as stylesheets, which the package copies as it copies the tokens, and the package ships the components built on them, so it is code as well as files.
 
+*Amended by [D-157](0157-the-empoweredhouse-icon-is-in-ehos-design-and-the-console-and-generated-applications-show-it-as-their-browser-icon.md) (accepted, 4 November 2026):* the EmpoweredHouse icon is committed to the package, which the console and generated applications show as their browser icon. The other marks are still not copied.
+
 ## Context and problem statement
 
 [D-42](0042-console-design-system-vendored-copy.md) styled the console from a copy of the

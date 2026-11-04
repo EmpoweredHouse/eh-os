@@ -52,7 +52,7 @@ origin.
 
 Only the icon is committed: the three files that `empowered.house` serves, unchanged. The wordmark,
 and the marks of Shugyo and EHOS, stay out, as D-42 left them. The package's licence does not cover
-the icon. EmpoweredHouse lets the console, and an application generated with `ehosctl init`, show it
+the icon. EmpoweredHouse lets the EHOS console, and an application generated with `ehosctl init`, show it
 as their browser icon; the package's README says so. Each consumer removes the icon Phoenix put in
 its `priv/static/`, so that no address still serves that one.
 
