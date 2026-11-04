@@ -189,7 +189,9 @@ defmodule Ehos.Audit do
   `decide` returns `{:ok, value, entry}`, whose entry is merged into `entry` for the allowed row,
   or `{:error, reason}`, or `{:error, reason, entry}` when the refusal learned something worth
   recording, such as the scope of the binding it refused to remove. The result is `{:ok, value}`
-  or `{:error, reason}`.
+  or `{:error, reason}`. A reason `{code, value}`, whose `code` is an atom, carries back to the
+  caller what the refusal found, such as what holds a count; the row keeps `code` alone, and what
+  `entry` says of the value.
   """
   @spec decide(
           Scope.t() | nil,
@@ -311,6 +313,7 @@ defmodule Ehos.Audit do
     do: raise(ArgumentError, "#{inspect(action)} is not an action of the audit record")
 
   defp reason(reason) when is_atom(reason), do: {Atom.to_string(reason), %{}}
+  defp reason({code, _found}) when is_atom(code), do: {Atom.to_string(code), %{}}
 
   defp reason(%Ecto.Changeset{} = changeset),
     do: {"invalid", %{"invalid" => changeset.errors |> Keyword.keys() |> Enum.map(&to_string/1)}}

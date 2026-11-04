@@ -98,8 +98,13 @@ the environment template's defaults among them ([secrets](secrets.md)).
 ## Where what runs falls short
 
 - **The pipeline still previews every pull request, and the console makes no environment as it
-  deploys.** The application template turns previews off, and the console lists what holds the
-  count, only once [D-156](../../adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md) is built; until then a full count fails a pull request's preview.
+  deploys.** A refusal at the count already names what holds it, as far as the caller may read it,
+  in the API and on the Environments page
+  ([#1166](https://github.com/EmpoweredHouse/eh-os/issues/1166)). The deploy page makes an
+  environment and offers Remove there only with
+  [#1167](https://github.com/EmpoweredHouse/eh-os/issues/1167), and the application template turns
+  previews off only with [#1168](https://github.com/EmpoweredHouse/eh-os/issues/1168); until then a
+  full count fails a pull request's preview.
 - **A real application cannot send a seed yet.** eh-os-contract's generator does not write the
   version of the application manifest that carries one
   ([EmpoweredHouse/eh-os-contract#306](https://github.com/EmpoweredHouse/eh-os-contract/issues/306)).

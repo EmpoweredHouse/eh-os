@@ -23,6 +23,13 @@ GitHub (`docs/releases.md`).
   capabilities that it grants. Each person and agent with a credential can read it.
 - Each role binding that `GET /api/v1/role-bindings` lists has `included_by`: the other role
   binding of the same principal that makes it add nothing, or null.
+- If EHOS refuses a new ephemeral environment because the application or the installation has
+  the maximum number, the refusal lists the ephemeral environments that count. Each has its name,
+  its application, when it expires and the build that runs there. The Environments page shows the
+  list under the form, and the answer of `POST /api/v1/environments` has it as `environments`,
+  with the maximum as `cap`. The list has at most 20 environments. A build shows only to a person
+  who can read the builds of its application. A pipeline gets no list, except that the run of a
+  pull request gets its own environment, without its build, if that environment counts.
 
 ### Changed
 

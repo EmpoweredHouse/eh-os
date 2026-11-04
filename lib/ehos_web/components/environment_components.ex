@@ -1,12 +1,19 @@
 defmodule EhosWeb.EnvironmentComponents do
   @moduledoc """
   How the console shows what the operator reported about an environment (D-55): `Ready` as the
-  one state that matters, anything else with its reason.
+  one state that matters, anything else with its reason; and the ephemeral environments that hold
+  a count, when one refused a new environment (D-156).
   """
 
   use Phoenix.Component
 
-  import EhosWeb.CoreComponents, only: [badge: 1]
+  use Phoenix.VerifiedRoutes,
+    endpoint: EhosWeb.Endpoint,
+    router: EhosWeb.Router,
+    statics: EhosWeb.static_paths()
+
+  import EhosWeb.CoreComponents, only: [badge: 1, section: 1, table: 1]
+  import EhosWeb.SourceComponents, only: [build: 1]
 
   @typedoc """
   What is known of an environment's object: its status, `:absent` when the cluster has none,
@@ -53,4 +60,66 @@ defmodule EhosWeb.EnvironmentComponents do
     <% end %>
     """
   end
+
+  @doc """
+  The ephemeral environments that hold a count, from a refusal of
+  `Ehos.Environments.create_ephemeral/2` (D-156): each name, linked to its page, its application,
+  the build it runs and when it expires. `:action` sits beside each one.
+  """
+  attr :id, :string, required: true
+  attr :at_count, :map, required: true, doc: "an `Ehos.Environments.at_count/0`"
+  slot :action, doc: "a control beside each environment, given its `held/0`"
+
+  def at_count(assigns) do
+    ~H"""
+    <.section id={@id} title="Ephemeral environments that count">
+      <:description>
+        <%= if @at_count.environments == [] do %>
+          The maximum is {@at_count.cap}. You cannot open any of the ephemeral environments that
+          count.
+        <% else %>
+          Each ephemeral environment below counts toward the maximum of {@at_count.cap}.
+          If you remove one, you can create a new one.
+        <% end %>
+      </:description>
+      <.table
+        :if={@at_count.environments != []}
+        id={"#{@id}-list"}
+        rows={@at_count.environments}
+        row_id={&"#{@id}-row-#{&1.environment.id}"}
+      >
+        <:col :let={held} label="Name">
+          <.link navigate={~p"/environments/#{held.environment.name}"} class="font-mono underline">
+            {held.environment.name}
+          </.link>
+        </:col>
+        <:col :let={held} label="Belongs to">
+          {held.environment.application && held.environment.application.name}
+        </:col>
+        <:col :let={held} label="Build">
+          <%= if held.build do %>
+            <.build id={"#{@id}-build-#{held.environment.id}"} build={held.build} />
+          <% else %>
+            <span class="text-fg-tertiary">No build</span>
+          <% end %>
+        </:col>
+        <:col :let={held} label="Expires">
+          <span :if={held.environment.expires_at} class="eh-record whitespace-nowrap">
+            {Calendar.strftime(held.environment.expires_at, "%Y-%m-%d %H:%M UTC")}
+          </span>
+        </:col>
+        <:action :let={held} :if={@action != []}>{render_slot(@action, held)}</:action>
+      </.table>
+      <p :if={@at_count.more > 0} id={"#{@id}-more"} class="text-sm text-fg-secondary">
+        {more(@at_count.more)} that you can open also {if @at_count.more == 1,
+          do: "counts",
+          else: "count"}. The Environments page lists all of
+        them.
+      </p>
+    </.section>
+    """
+  end
+
+  defp more(1), do: "1 more ephemeral environment"
+  defp more(count), do: "#{count} more ephemeral environments"
 end

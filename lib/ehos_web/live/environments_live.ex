@@ -163,6 +163,8 @@ defmodule EhosWeb.EnvironmentsLive do
             Create environment
           </.button>
         </.form>
+
+        <.at_count :if={@at_count} id="at-count" at_count={@at_count} />
       </section>
     </Layouts.app>
     """
@@ -181,6 +183,7 @@ defmodule EhosWeb.EnvironmentsLive do
      |> assign(:statuses, :pending)
      |> assign(:creating?, false)
      |> assign(:unknown?, false)
+     |> assign(:at_count, nil)
      |> ask()}
   end
 
@@ -240,6 +243,7 @@ defmodule EhosWeb.EnvironmentsLive do
     socket
     |> assign(:templates, templates)
     |> assign(:initial, initial)
+    |> assign(:at_count, nil)
     |> assign(:form, to_form(Environments.change_environment(%{type: Atom.to_string(first)})))
     |> assign(:resource, "")
     |> assign(:type, first)
@@ -296,10 +300,14 @@ defmodule EhosWeb.EnvironmentsLive do
      |> assign(:resource, chosen(params))
      |> assign(:type, type)
      |> assign(:chosen, chosen_ephemeral(socket, params))
+     # What held a count is shown for the request it refused, not for a changed form.
+     |> assign(:at_count, nil)
      |> choosing(type)}
   end
 
   def handle_event("create", %{"environment" => params}, socket) do
+    socket = assign(socket, :at_count, nil)
+
     case create(socket.assigns.current_scope, params) do
       {:ok, environment} ->
         {:noreply,
@@ -327,6 +335,11 @@ defmodule EhosWeb.EnvironmentsLive do
          socket
          |> put_flash(:error, refusal(:forbidden))
          |> push_patch(to: ~p"/environments?new")}
+
+      # D-156: what holds the count, listed under the form.
+      {:error, {code, at_count} = reason}
+      when code in [:too_many_for_application, :too_many_ephemeral] ->
+        {:noreply, socket |> put_flash(:error, refusal(reason)) |> assign(:at_count, at_count)}
 
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, refusal(reason))}
@@ -417,7 +430,11 @@ defmodule EhosWeb.EnvironmentsLive do
   end
 
   @doc false
-  @spec refusal(atom() | {:schema_too_long, [String.t()]}) :: String.t()
+  @spec refusal(
+          atom()
+          | {:schema_too_long, [String.t()]}
+          | {:too_many_for_application | :too_many_ephemeral, Environments.at_count()}
+        ) :: String.t()
   def refusal(:forbidden),
     do:
       "You cannot make this change to the environment. A production environment needs " <>
@@ -461,15 +478,15 @@ defmodule EhosWeb.EnvironmentsLive do
       "The expiry is not a whole number in range. In the console, give hours from 1. " <>
         "In the API, give expires_in in seconds from 60."
 
-  def refusal(:too_many_for_application),
+  def refusal({:too_many_for_application, %{cap: cap}}),
     do:
-      "This application has the maximum number of ephemeral environments: " <>
-        "#{Ephemeral.settings().per_application}. Remove one, then try again."
+      "This application has the maximum number of ephemeral environments: #{cap}. " <>
+        "Remove one, then try again."
 
-  def refusal(:too_many_ephemeral),
+  def refusal({:too_many_ephemeral, %{cap: cap}}),
     do:
-      "The installation has the maximum number of ephemeral environments: " <>
-        "#{Ephemeral.settings().per_installation}. Remove one, then try again."
+      "The installation has the maximum number of ephemeral environments: #{cap}. " <>
+        "Remove one, then try again."
 
   def refusal(:template_above_ceiling),
     do:
