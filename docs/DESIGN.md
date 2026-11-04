@@ -104,7 +104,9 @@ Use the component before writing markup: it already follows the rules.
 ## Patterns from Shugyo
 
 - **The shell.** A sidebar on the left, 228px, with the console's name at the top and the signed-in
-  person at the foot. The links come in an unlabelled group, then groups under mono uppercase
+  person at the foot. Under the console's name, a line in mono gives the name of the installation,
+  which also starts the title of each browser tab: a person with several installations open tells
+  their consoles apart by it. The links come in an unlabelled group, then groups under mono uppercase
   labels. The page being viewed is raised onto `surface-2` with a hairline and carries a lime dot.
   Only the pages the person may open are shown (`EhosWeb.Navigation`).
 - **The account menu** opens upward from the person's card, with the account's settings, the
