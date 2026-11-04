@@ -77,8 +77,9 @@ Chosen: **cert-manager by DNS-01 through acme-dns in the installation**, because
 pod and no Ingress, so the console's `Certificate` stays in `ehos-system` where the governance plane
 mounts it today (driver 3), and acme-dns takes a `CNAME` and an `NS` record from the company
 instead of its DNS credentials (driver 4). It keeps cert-manager as the only ACME client
-(driver 7). Chosen: **one certificate per address**, because it keeps the addresses' form; the wildcard is revisited when an
-installation reaches Let's Encrypt's limits, and acme-dns makes it cheap then.
+(driver 7). Chosen: **one certificate per address**, because it keeps the addresses' form; the
+wildcard is revisited when an installation reaches Let's Encrypt's limits, and acme-dns makes it
+cheap then.
 
 **When.** An installation has public certificates when the installation administrator says so, with
 a host of the company's own: `ehosctl install --host ehos.client.example --public-certificates`. An
@@ -139,7 +140,8 @@ that is not the server's, or another `CAA` record; and it refuses a host that is
 itself, since the cluster's DNS rule would then capture every name of the company. It refuses while
 `edge.<host>` has a record of its own: the wildcard must answer there, since a mapped domain's `CAA`
 is found through it (D-155). It warns that any other record of the company's own under the host,
-which the wildcard does not override, sends that name elsewhere, and lists the certificates the public Certificate Transparency logs already hold for the
+which the wildcard does not override, sends that name elsewhere, and lists the certificates the
+public Certificate Transparency logs already hold for the
 host or a wildcard above it. The governance plane checks the same records each day, and that
 `edge.<host>` still has no record of its own, and shows, in the console and in `ehosctl
 installation`, one that changed. A record that appears at `edge.<host>` also stops new mappings
@@ -192,7 +194,8 @@ changes until the last step can succeed:
 If the second pass stops before step 3, the installation still serves at its old host; what the
 first pass made stays, for the next run to reuse. The addresses' certificates are outside that
 promise: each address asks for its certificate under the new host only in step 3, since its Secret
-holds the old host's until then. The installer waits after step 3 for the addresses' certificates, for
+holds the old host's until then. The installer waits after step 3 for the addresses'
+certificates, for
 at most 15 minutes, then ends: it reports the move done and lists every address still without a
 certificate. cert-manager keeps asking for those on its own, and the console and `ehosctl
 installation` show each until it is issued. Every old

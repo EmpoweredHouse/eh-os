@@ -141,7 +141,8 @@ server's address, which `edge` resolves to, should be one that outlives the serv
 **The DNS check.** The governance plane asks the domain's authoritative name servers, not a caching
 resolver, with a timeout, one check per mapping at a time. A check *agrees* when the domain is
 the record the console showed, a `CNAME` to `edge.<the console's host>`, followed to that name's
-`A` records, which are the server's address; and when no name on the way has an `AAAA` record, which Let's Encrypt would try first; it *disagrees* on
+`A` records, which are the server's address; and when no name on the way has an `AAAA` record,
+which Let's Encrypt would try first; it *disagrees* on
 any other answer, a missing name included; a timeout or a server failure is *unknown*. It detects a
 record that the company changed or left behind. It is no defence against the owner of the domain's
 DNS, who can answer the governance plane and the rest of the world differently: the allowed domains
@@ -320,8 +321,8 @@ What must be written, since no test holds it yet:
   canonical host again, with sign-in working through both rollouts; after removal a return address
   at the domain is refused;
 - the governance plane's tests refuse a domain outside the allowed ones, mapped twice, the console's
-  host or under it, a zone's apex, longer than 200 characters, or into an ephemeral environment, a deployment that
-  names a domain, and a person without `ehos.domain.manage`
+  host or under it, a zone's apex, longer than 200 characters, or into an ephemeral environment, a
+  deployment that names a domain, and a person without `ehos.domain.manage`
   ([FM-21](../TESTING.md#authority)); the mapped return address before *Switching*, and after two
   checks in a row disagree or six do not agree; one timeout of the name servers changes no state; a
   mapping goes back to *Waiting for DNS* when the check at *Switching* disagrees, and back to
@@ -410,5 +411,5 @@ read by the admission policy as a parameter. The allowed domains in the chart ho
 server can hold without one, and which application a domain belongs to could not be held either way.
 
 With D-158, the `CNAME` target is `edge.<the console's host>`, and a test environment's addresses
-are under the company's domain without any mapping. Revisit when a company needs its own CA (an uploaded
-certificate) or a wildcard (DNS-01).
+are under the company's domain without any mapping. Revisit when a company needs its own CA (an
+uploaded certificate) or a wildcard (DNS-01).
