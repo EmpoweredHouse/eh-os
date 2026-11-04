@@ -24,7 +24,7 @@ its own when it starts.
 | 1 · What acme-dns and Let's Encrypt really do | ◐ | [#1191](https://github.com/EmpoweredHouse/eh-os/issues/1191) |
 | 2 · The chart issues the console's and the addresses' certificates from ACME issuers | ☐ | |
 | 3 · The installer installs with public certificates | ☐ | |
-| 4 · The governance plane checks the company's records each day | ☐ | |
+| 4 · The governance plane checks the company's records, and the console shows them on a page of their own | ☐ | |
 | 5 · An installation moves from sslip.io once | ☐ | |
 | 6 · The chart and the operator serve a mapped domain | ☐ | |
 | 7 · A person maps a domain in the console and through the API | ☐ | |
@@ -103,17 +103,27 @@ another `CAA` record is there, `edge.<host>` has a record of its own, or the hos
 domain; and it warns of other records under the host and lists the certificates the Certificate
 Transparency logs hold for it. A run again reuses acme-dns's account and both keys. The server
 modules under `deploy/tofu/` open port 53 over UDP and TCP on a server with public certificates.
-`ehosctl`'s help and `docs/INSTALLING.md` say how. Depends on step 2. Ends with the installer's
+Before the console can answer at the new host, the installer is the only place that shows the
+records: it prints each with its value and one line on what it is for, and points to the guide.
+`docs/INSTALLING.md` gets the guide to the records: what each is for, then a section for each DNS
+provider (Route 53, Cloud DNS, Cloudflare, and any other), since the values are the same everywhere
+and only the way a provider takes them differs: a full or a relative name, a trailing dot, `CAA` as
+one string or as three fields, Cloudflare's proxy turned off for the `A` records, and a provider that
+takes no `CAA` record or no `NS` record under the zone. Depends on step 2. Ends with the installer's
 tests D-158 lists, and an install against Pebble in CI's Cluster job.
 
-### 4 · The governance plane checks the company's records each day
+### 4 · The governance plane checks the company's records, and the console shows them on a page of their own
 
 The governance plane checks the six records each day at the authoritative name servers, and that
-`edge.<host>` still has no record of its own, and shows a record that changed in the console's
-Installation page, in EHOS's API and in `ehosctl installation`, with each address still without a
-certificate. A record at `edge.<host>` stops new mappings once step 7 exists. Depends on step 3.
-Ends with the governance plane's tests for each record that changes, and the console's LiveView
-test.
+`edge.<host>` still has no record of its own, and on a person's request at once. The console gets a
+page for the installation's domain, as the user asked on 4 November 2026: each record with its value
+and a button that copies it, one sentence on what it is for, and a tab for each DNS provider of
+step 3's guide, saying where in that provider the record goes; beside each record its state from the
+last check (there, missing, or another value) and, for one that is not right, what to change and
+where; each address still without a certificate; and a button that checks now. EHOS's API gives the
+same states. A record at `edge.<host>` stops new mappings once step 7 exists. Depends on step 3.
+Ends with the governance plane's tests for each record that changes, and the LiveView tests for the
+page: each state, the copy buttons, the provider tabs and the check on request.
 
 ### 5 · An installation moves from sslip.io once
 
@@ -140,16 +150,20 @@ with the admission tests and the operator's tests D-155 lists.
 ### 7 · A person maps a domain in the console and through the API
 
 The mapping as a record of the governance plane, its states from *Waiting for DNS* to *Active*,
-*Failed* and *Lost*, the DNS check, the client's accepted return and sign-out addresses, the
-capability `ehos.domain.manage`, the audit, the console's list of mappings and the record to create,
-and EHOS's API. The console refuses a mapping until the installation has public certificates, and
+*Failed* and *Lost*, the DNS check, the client's accepted return and sign-out addresses, the capability `ehos.domain.manage`, the audit, the console's list of mappings, and EHOS's API. A
+mapping's page in the console is step 4's page for one record: the `CNAME` to create, with a copy
+button, the provider tabs, the mapping's state and, while it waits or is lost, what is wrong and what
+to change. The console refuses a mapping until the installation has public certificates, and
 the installer refuses a move while one is mapped. Depends on steps 4 and 6. Ends with the governance
 plane's tests D-155 lists and the cluster test against Pebble that maps a domain, signs in and out
 there, sees the canonical host withdrawn, and removes the mapping.
 
 ### 8 · `ehosctl`
 
-`ehosctl` lists, makes and removes a mapping, and shows the installation's records; each route's
+`ehosctl` lists, makes and removes a mapping, and checks the installation's domain: each record
+and each mapping with its state, what is wrong and what to change, `--json` for a pipeline, and an
+exit status that fails while one is not right. It gives no guide to a provider: its messages point
+to the console's page and to step 3's guide, as the user decided on 4 November 2026. Each route's
 row in `docs/ehosctl.md`. Depends on steps 4 and 7. Its issue is in ehos-tools, linked from the row.
 
 ### 9 · On a server: an installation moved to the company's domain, an application mapped
@@ -164,5 +178,8 @@ and removed. The architecture pages then cite the work as built.
 - **Which domain step 9 runs under.** It needs a domain whose DNS the user can change, not
   `empowered.house`'s production zone. The user has not decided whether to get one for test
   installations instead of sslip.io.
+- **Whether the two `CAA` records stay required.** Without them everything works, and any other
+  authority or Let's Encrypt account can issue for the installation's names. D-158 requires them;
+  making them recommended would amend D-158, and is the user's decision.
 - **The wildcard.** D-158 leaves it until an installation reaches Let's Encrypt's limits or a
   company does not want its environments' names in the public logs.
