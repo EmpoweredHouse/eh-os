@@ -1,10 +1,15 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-04
 decision-makers: [Emil]
 ---
 
 # D-155 · An application's entry in a production environment answers at a domain of the company's own, mapped in the console, under a certificate from a public ACME issuer
+
+*Amended by [D-158](0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md)
+(accepted, 4 November 2026, not built yet):* a mapped domain's `CNAME` points at
+`edge.<the console's host>`, which a `CAA` record holds to the addresses' ACME account, and
+admission also admits that account's names of two labels under the console's host.
 
 Amends [D-55](0055-operator-realises-environments-and-deployments.md),
 [D-56](0056-what-a-workload-is-given-at-start.md),

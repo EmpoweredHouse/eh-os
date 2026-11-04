@@ -7,6 +7,10 @@ consulted: [test/apps/ledger/deploy/ledger.yaml; ehos-tools docs/spike.md]
 
 # D-56 · A workload is given, at start, its environment variables, a mounted CA and the database role for its purpose, and nothing that needs the governance plane afterwards
 
+*Amended by [D-155](0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)
+(accepted, 4 November 2026, not built yet):* once a mapping of the entry `PHX_HOST` names is
+switched, `PHX_HOST` is the mapped domain.
+
 *Amended by [D-135](0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md) (accepted, 22 October 2026, not built yet):* the serving container of an application that names a host outside the installation is also given `EHOS_EGRESS_PROXY`, `HTTPS_PROXY` and `NO_PROXY`, naming its proxy and what does not go through it.
 
 *Amended by [D-118](0118-a-workload-s-migration-and-seed-get-no-secret-of-its-own-a-stand-in-for-the-session-key-and-a-tmp-apart.md) (accepted, 19 October

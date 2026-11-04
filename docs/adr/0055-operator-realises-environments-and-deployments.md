@@ -7,6 +7,11 @@ consulted: [ehos-knowledge architecture/api-gateway.md]
 
 # D-55 · The operator realises an environment as a namespace it creates and labels, and a deployment as a workload pinned to its digest behind a route EHOS assigns; it reads Secrets only in those namespaces, and admission policies confine every write it makes
 
+*Amended by [D-155](0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)
+(accepted, 4 November 2026, not built yet):* in a production environment, a public entry can be
+mapped to a domain of the company's own; once its mapping is active, the entry answers there alone
+and its route under the environment's name is withdrawn.
+
 *Amended by [D-150](0150-the-operator-makes-each-instance-s-managing-role-through-cloudnativepg-once-then-lets-go-of-its-object-so-the-roles-it-makes-stay-its-own.md) (accepted, 29 October 2026):* the admission policy lets the operator delete one more object in `ehos-data` per instance, the managing role's `DatabaseRole` with `retain`, so the role stays; it still never lets it delete the role's Secret. One write it admits is not confined: the operator may make that object again, and CloudNativePG then takes from the role its hold on every open session's role. No admission rule can refuse it, since the mark that says the role was made is on another object.
 
 *Amended by [D-149](0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md) (accepted, 28 October 2026):* the admission policy also admits a `DatabaseRole`'s membership of `pg_use_reserved_connections`, so each instance's reserved connections are kept for its applications and `ehos_sessions`.

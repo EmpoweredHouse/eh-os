@@ -7,6 +7,17 @@ consulted: ["#579 and its comment", "the local cluster's RBAC, asked as every se
 
 # D-117 · The ingress controller reads only namespaces of its own and passes the console's address through; cert-manager and CloudNativePG's operator are counted as the platform
 
+*Amended by [D-158](0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md)
+(accepted, 4 November 2026, not built yet):* admission admits the console's DNS-01
+issuer in `ehos-system` for the console's host and the host a move goes to alone, and the
+addresses' HTTP-01 issuer for names of two labels under the host, never the host itself or a
+wildcard.
+
+*Amended by [D-155](0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)
+(accepted, 4 November 2026, not built yet):* admission admits the addresses' HTTP-01
+issuer for names under a domain the installation administrator allows too, and cert-manager's
+solver in `ehos-addresses`; the chart adds a route on port 80 that redirects those names to HTTPS.
+
 *Amended by [D-148](0148-ehos-runs-on-kubernetes-1-37-a-new-server-gets-it-from-the-modules-and-the-servers-made-before-are-moved-by-hand-once.md) (accepted, 28 October 2026):* k3s 1.37's `gateway-api-crd` chart is
 disabled beside its Traefik, and Kubernetes 1.37's `storage-version-migrator-controller` is counted
 among Kubernetes' own controllers.
