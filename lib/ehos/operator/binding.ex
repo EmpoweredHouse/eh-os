@@ -327,7 +327,7 @@ defmodule Ehos.Operator.Binding do
             "password={{password}}",
             "sslmode=verify-full",
             "sslrootcert=#{sessions_ca_file()}",
-            "connect_timeout=5"
+            "connect_timeout=3"
           ],
           " "
         ),

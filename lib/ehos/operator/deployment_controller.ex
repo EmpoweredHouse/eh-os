@@ -1430,9 +1430,10 @@ defmodule Ehos.Operator.DeploymentController do
   defp connected({:error, :not_connected}, instance),
     do:
       {:error, "NotConnected",
-       "OpenBao cannot connect to #{instance} as ehos_sessions with the password it keeps. " <>
-         "If the Secret #{Binding.sessions_secret_name(instance)} holds another, the " <>
-         "installation's administrator copies it again, as docs/INSTALLING.md says (D-159)."}
+       "OpenBao refuses its connection to #{instance} as ehos_sessions: OpenBao's log says " <>
+         "why. If the Secret #{Binding.sessions_secret_name(instance)} holds another password " <>
+         "than OpenBao keeps, the installation's administrator copies it again, as " <>
+         "docs/INSTALLING.md says (D-159)."}
 
   defp connected(result, instance),
     do: openbao_result(result, "Writing OpenBao's connection to #{instance}")
@@ -1828,10 +1829,11 @@ defmodule Ehos.Operator.DeploymentController do
 
   # D-116, #652: a binding's removal ends every session on it before anything else goes, and holds
   # while OpenBao does not answer. Each OpenBao role is removed first, so no credential is issued
-  # on it any more, then every credential issued on it revoked, with sync: OpenBao has then ended
-  # their connections and dropped their roles, with the statements each lease carries. A schema
-  # another deployment still names keeps its sessions. An OpenBao that refuses the operator, whose
-  # administrator has not given it the operator's policy yet, holds no role the operator wrote.
+  # on it any more, then every credential issued on it revoked: OpenBao ends their connections and
+  # drops their roles, with the statements each lease carries, and tries again by itself when one
+  # fails, as when it has lost its connection to the instance. A schema another deployment still
+  # names keeps its sessions. An OpenBao that refuses the operator both, whose administrator has
+  # not given it the operator's policy yet, holds no role the operator wrote.
   defp sessions_ended(conn, resource) do
     with %Binding{} = binding <- valid_binding(resource),
          true <- SessionStore.enabled?(),
@@ -1840,25 +1842,42 @@ defmodule Ehos.Operator.DeploymentController do
       each([:read, :write], &sessions_revoked(session, Binding.session_role_name(binding, &1)))
     else
       {:error, "SchemaShared", _message} -> :ok
-      {:error, _reason, message} -> {:error, "SessionsNotEnded", message}
+      {:error, "SessionsUnavailable", message} -> {:error, "SessionsNotEnded", message}
+      {:error, _reason, _message} = error -> error
       _no_sessions -> :ok
     end
   end
 
   defp sessions_revoked(session, name) do
-    case SessionStore.delete_role(session, name) do
-      :ok -> session |> SessionStore.revoke(name) |> sessions_revoked_result(name)
-      {:error, :refused} -> :ok
-      error -> sessions_revoked_result(error, name)
-    end
+    deleted = SessionStore.delete_role(session, name)
+    revoked = SessionStore.revoke(session, name)
+    sessions_revoked_result(deleted, revoked, name)
   end
 
-  defp sessions_revoked_result(:ok, _name), do: :ok
+  defp sessions_revoked_result(:ok, :ok, _name), do: :ok
+  defp sessions_revoked_result({:error, :refused}, {:error, :refused}, _name), do: :ok
 
-  defp sessions_revoked_result(_error, name),
+  # Its credentials are revoked; the role stays, which a narrowed policy keeps the operator from
+  # removing, and which the installation's administrator removes.
+  defp sessions_revoked_result({:error, :refused}, :ok, name) do
+    Logger.warning(
+      "OpenBao refuses the operator to remove the role #{name}: its credentials are revoked, " <>
+        "and the role stays until the installation's administrator removes it (D-159)."
+    )
+
+    :ok
+  end
+
+  defp sessions_revoked_result(_deleted, {:error, :refused}, name),
     do:
       {:error, "SessionsNotEnded",
-       "OpenBao did not end the sessions on #{name}: the removal waits for it."}
+       "OpenBao refuses the operator to revoke the credentials on #{name}. The installation's " <>
+         "administrator gives OpenBao its policies, as docs/INSTALLING.md says (D-159)."}
+
+  defp sessions_revoked_result(_deleted, _revoked, name),
+    do:
+      {:error, "SessionsNotEnded",
+       "OpenBao did not take the removal of #{name} or its credentials: the removal waits for it."}
 
   # #652: a grants Job still running holds CPU the reclaim Job needs, on a node that may have none
   # to spare, and only grants on a schema about to go: it is stopped first, its pod with it. Every

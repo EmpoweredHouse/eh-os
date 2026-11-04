@@ -147,7 +147,9 @@ environment a pod belongs to.
   It writes the statements OpenBao runs as each instance's managing role, so it can have OpenBao
   run any statement within that role's reach when a credential is next issued or ended
   ([D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md)). It also reads each managing role's password, which it keeps in OpenBao
-  ([D-159](../../adr/0159-the-operator-keeps-each-instance-s-managing-role-password-in-openbao-before-it-makes-the-role-and-writes-openbao-s-connection-again-from-it-never-changing-it.md), proposed), though no network rule lets it reach an instance itself.
+  ([D-159](../../adr/0159-the-operator-keeps-each-instance-s-managing-role-password-in-openbao-before-it-makes-the-role-and-writes-openbao-s-connection-again-from-it-never-changing-it.md), proposed), and can use it from a pod it makes in an environment, whose rules admit
+  that environment's instance. It can remove OpenBao's connection to an instance, so that no
+  session's credential there is ended before its lease is.
 
 ## Where what runs falls short
 

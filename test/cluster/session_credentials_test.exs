@@ -363,6 +363,8 @@ defmodule Ehos.Cluster.SessionCredentialsTest do
 
   # D-159: the operator writes the connection again from the password it kept, when it looks next;
   # the status says it looked long ago, so the next pass looks. A role made before is still dropped.
+  # The status keeps when it looked: the cluster's definition holds the field, or it would be
+  # pruned and every pass would write the connection.
   test "a connection OpenBao lost is written again, and a role made before it still ends", %{
     keep: keep,
     environment: environment,
@@ -374,6 +376,16 @@ defmodule Ehos.Cluster.SessionCredentialsTest do
       assert {:ok, %Req.Response{status: 204}} =
                Req.delete(session, url: "/database/config/#{@instance}")
     end)
+
+    assert kubectl_stdout!([
+             "-n",
+             namespace(),
+             "get",
+             "ehosdeployment",
+             deployment(keep, environment),
+             "-o",
+             "jsonpath={.status.sessions.checked}"
+           ]) =~ ~r/\A\d{4}-\d{2}-\d{2}T/
 
     kubectl!([
       "-n",
@@ -424,7 +436,11 @@ defmodule Ehos.Cluster.SessionCredentialsTest do
       "--timeout=180s"
     ])
 
-    refute role_exists?(ended.name)
+    # OpenBao took the revocation, and ends it on its own.
+    await("the removed deployment's credential was not revoked", 60, fn ->
+      not role_exists?(ended.name)
+    end)
+
     assert {_output, 0} = sql(kept.login, "SELECT 1")
 
     with_openbao("operator", dir, fn session ->

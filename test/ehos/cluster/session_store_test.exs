@@ -140,7 +140,7 @@ defmodule Ehos.Cluster.SessionStoreTest do
     assert_received {:openbao, "POST", "/v1/sys/leases/revoke-prefix/database/creds/ehos_x_read/",
                      body}
 
-    assert Jason.decode!(body) == %{"sync" => true}
+    assert Jason.decode!(body) == %{"sync" => false}
   end
 
   test "a connection OpenBao cannot make is not_connected, and a 403 anywhere is refused", %{

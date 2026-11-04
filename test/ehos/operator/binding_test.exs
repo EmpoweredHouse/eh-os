@@ -209,7 +209,7 @@ defmodule Ehos.Operator.BindingTest do
                "connection_url" =>
                  "host=shared-rw.ehos-data.svc port=5432 dbname=apps user={{username}} " <>
                    "password={{password}} sslmode=verify-full " <>
-                   "sslrootcert=/openbao/data-ca/ca.crt connect_timeout=5",
+                   "sslrootcert=/openbao/data-ca/ca.crt connect_timeout=3",
                "username" => "ehos_sessions",
                "password" => "pw",
                "verify_connection" => true,
@@ -243,15 +243,21 @@ defmodule Ehos.Operator.BindingTest do
       assert role["renew_statements"] == [~s|ALTER ROLE "{{name}}" VALID UNTIL '{{expiration}}'|]
 
       # One block that does nothing for a role already gone, and names no schema.
-      assert [revocation] = role["revocation_statements"]
-
-      assert revocation =~
-               ~s|IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '{{name}}')|
-
-      assert revocation =~
-               ~r/ALTER ROLE "{{name}}" NOLOGIN;.*pg_terminate_backend.*DROP OWNED BY "{{name}}";.*DROP ROLE "{{name}}";/s
-
-      refute revocation =~ "ehos_ledger_production"
+      assert role["revocation_statements"] == [
+               """
+               DO $$
+               BEGIN
+                 IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '{{name}}') THEN
+                   ALTER ROLE "{{name}}" NOLOGIN;
+                   PERFORM pg_catalog.pg_terminate_backend(pid, 10000)
+                     FROM pg_catalog.pg_stat_activity WHERE usename = '{{name}}';
+                   DROP OWNED BY "{{name}}";
+                   DROP ROLE "{{name}}";
+                 END IF;
+               END
+               $$\
+               """
+             ]
     end
 
     test "a write role also writes rows and uses the sequences, and makes nothing" do

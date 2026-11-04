@@ -550,6 +550,9 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
   itself, and the instance's applications lose their connections for the seconds it takes. The
   chart refuses an instance whose connections do not fit within its `max_connections`, and one
   older than PostgreSQL 16.
+- **OpenBao down**: the applications keep running. A deployment with a database cannot be removed
+  until OpenBao answers again, since its removal ends the database sessions on it first, and the
+  first deployment on a new data instance waits for OpenBao too.
 - **EHOS down**: if the console is unreachable, applications keep serving the people already signed
   in, for what their credential grants until it expires; nobody can sign in again, and nothing can
   be deployed until it is back.

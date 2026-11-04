@@ -170,7 +170,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
   end
 
   defp openbao_answer(conn, openbao, "POST", "/v1/sys/leases/revoke-prefix/" <> prefix, body) do
-    true = body["sync"]
+    false = body["sync"]
     Agent.update(openbao, &%{&1 | revoked: &1.revoked ++ [prefix]})
     Plug.Conn.send_resp(conn, 204, "")
   end
@@ -954,6 +954,69 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert message =~ "OpenBao refuses the operator"
     end
 
+    # A policy that lets the operator revoke but no longer remove a role still ends the sessions.
+    test "a deleted deployment whose role OpenBao will not remove still has its credentials revoked",
+         %{cluster: cluster, openbao: openbao} do
+      result = granted(cluster)
+      test = self()
+
+      Req.Test.stub(Ehos.Cluster.SecretStore, fn conn ->
+        {:ok, raw, conn} = Plug.Conn.read_body(conn)
+        body = if raw == "", do: %{}, else: Jason.decode!(raw)
+        send(test, {:sessions, conn.method, conn.request_path})
+
+        case {conn.method, conn.request_path} do
+          {"DELETE", "/v1/database/roles/" <> _name} ->
+            Plug.Conn.send_resp(conn, 403, ~s({"errors":["permission denied"]}))
+
+          {method, path} ->
+            openbao_answer(conn, openbao, method, path, body)
+        end
+      end)
+
+      run(:modify, deployment(deleting: true) |> with_status(result))
+
+      assert_received {:finalizers, []}
+
+      assert Agent.get(openbao, & &1.revoked) == [
+               "database/creds/ehos_ledger_production_read/",
+               "database/creds/ehos_ledger_production_write/"
+             ]
+    end
+
+    test "a deleted deployment whose credentials OpenBao refuses to revoke waits, and says why",
+         %{
+           cluster: cluster,
+           openbao: openbao
+         } do
+      granted(cluster)
+      test = self()
+
+      Req.Test.stub(Ehos.Cluster.SecretStore, fn conn ->
+        {:ok, raw, conn} = Plug.Conn.read_body(conn)
+        body = if raw == "", do: %{}, else: Jason.decode!(raw)
+        send(test, {:sessions, conn.method, conn.request_path})
+
+        case conn.request_path do
+          "/v1/sys/leases/revoke-prefix/" <> _prefix ->
+            Plug.Conn.send_resp(conn, 403, ~s({"errors":["permission denied"]}))
+
+          path ->
+            openbao_answer(conn, openbao, conn.method, path, body)
+        end
+      end)
+
+      run(:modify, deployment(deleting: true))
+
+      refute_received {:finalizers, []}
+      assert_received {:status_applied, "ledger-production", status}
+
+      assert %{"reason" => "SessionsNotEnded", "message" => message} =
+               Enum.find(status["conditions"], &(&1["type"] == "Removed"))
+
+      assert message =~ "OpenBao refuses the operator to revoke"
+    end
+
     # The same installation removes its deployments as before: the operator wrote no role there.
     test "a deleted deployment whose OpenBao refuses the operator is let go", %{cluster: cluster} do
       granted(cluster)
@@ -1176,6 +1239,37 @@ defmodule Ehos.Operator.DeploymentControllerTest do
           openbao_answer(conn, openbao, method, path, body)
       end
     end)
+  end
+
+  # #1181's review: the API server prunes what an object's definition does not declare, and the
+  # fake cluster here does not, so a status key missing from it would pass every test above.
+  describe "the status the operator writes" do
+    test "is declared by EhosDeployment's definition, so the API server keeps it", %{
+      cluster: cluster
+    } do
+      granted(cluster)
+      result = run(:reconcile, deployment())
+
+      declared =
+        Ehos.Cluster.V1Alpha1.EhosDeployment.manifest().schema.openAPIV3Schema.properties.status
+
+      for {key, value} <- status(result) do
+        assert schema = declared.properties[String.to_existing_atom(key)], "status.#{key}"
+
+        if is_map(value) and key == "sessions",
+          do:
+            for(
+              nested <- Map.keys(value),
+              do:
+                assert(
+                  schema.properties[String.to_existing_atom(nested)],
+                  "status.#{key}.#{nested}"
+                )
+            )
+      end
+
+      assert Map.has_key?(status(result), "sessions")
+    end
   end
 
   defp sessions_ready(result),

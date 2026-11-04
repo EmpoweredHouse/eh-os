@@ -96,9 +96,14 @@ again.
   binding's condition says to copy again.
 - **An installation without OpenBao** (`secrets.enabled: false`) makes the role as today, with the
   Secret alone, and offers no session. Turning OpenBao on later is the case of a missing copy.
-- **Ending a binding's sessions.** A deployment's removal ends the sessions on its binding (D-116).
-  An OpenBao that refuses the operator holds no role the operator wrote, so an installation
-  upgraded before its administrator's step removes its deployments as before.
+- **Ending a binding's sessions.** A deployment's removal ends the sessions on its binding (D-116):
+  it removes the binding's two roles from OpenBao and has OpenBao revoke every credential issued on
+  them, and it waits while OpenBao does not answer, whether the binding was ever given roles or
+  not. It waits for OpenBao to take the revocations, not to finish them: OpenBao ends the
+  connections and drops the roles, and tries again by itself when one fails, as when it has lost
+  its connection to the instance. An OpenBao that refuses the operator both, as on an installation
+  upgraded before its administrator's step, holds no role the operator wrote, and the removal
+  goes on.
 - **No `rotate-root`, and no other change of the password.** The password stays the one the role was
   made with. Changing it is a decision of its own (below, "Revisit").
 

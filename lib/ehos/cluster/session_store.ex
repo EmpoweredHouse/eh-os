@@ -19,10 +19,6 @@ defmodule Ehos.Cluster.SessionStore do
   alias Ehos.Cluster.SecretStore
 
   @kept "ehos-operator"
-  # OpenBao connects to the instance before it answers a connection's write (its own timeout is
-  # 5 s), and a revocation with sync waits for each credential's connections to end, up to 10 s
-  # each: longer than SecretStore's 5 s, sized for a write made while a transaction holds a row.
-  @instance_timeout 60_000
 
   @typedoc "Why OpenBao could not be used: not configured, unreachable, or refusing."
   @type error :: {:error, :unavailable}
@@ -94,16 +90,12 @@ defmodule Ehos.Cluster.SessionStore do
           :ok | {:error, :not_connected | :refused} | error()
   def connect(%Req.Request{} = session, instance, settings)
       when is_binary(instance) and is_map(settings) do
-    case Req.post(session,
-           url: "/database/config/#{instance}",
-           json: settings,
-           receive_timeout: @instance_timeout
-         ) do
+    case Req.post(session, url: "/database/config/#{instance}", json: settings) do
       {:ok, %Req.Response{status: status}} when status in [200, 204] ->
         :ok
 
       {:ok, %Req.Response{status: 400}} = result ->
-        SecretStore.unavailable("writing a connection", result)
+        _unavailable = SecretStore.unavailable("writing a connection", result)
         {:error, :not_connected}
 
       other ->
@@ -121,15 +113,16 @@ defmodule Ehos.Cluster.SessionStore do
   end
 
   @doc """
-  Revokes every credential issued on the role `name`, and returns once OpenBao has: their
-  connections ended and their roles dropped on the instance.
+  Has OpenBao revoke every credential issued on the role `name`: it ends their connections and
+  drops their roles on the instance, with the statements each lease carries, and tries again by
+  itself when one fails. It returns once OpenBao has taken them, not once each is done: an
+  operator's pass cannot wait for connections to end (bonny gives a periodic pass 5 seconds).
   """
   @spec revoke(SecretStore.session(), String.t()) :: :ok | {:error, :refused} | error()
   def revoke(%Req.Request{} = session, name) when is_binary(name) do
     case Req.post(session,
            url: "/sys/leases/revoke-prefix/database/creds/#{name}/",
-           json: %{sync: true},
-           receive_timeout: @instance_timeout
+           json: %{sync: false}
          ) do
       {:ok, %Req.Response{status: status}} when status in [200, 204] -> :ok
       other -> refused_or_unavailable("revoking a role's credentials", other)
@@ -148,7 +141,7 @@ defmodule Ehos.Cluster.SessionStore do
   defp kept_path(instance), do: "instances/#{instance}/sessions"
 
   defp refused_or_unavailable(step, {:ok, %Req.Response{status: 403}} = result) do
-    SecretStore.unavailable(step, result)
+    _unavailable = SecretStore.unavailable(step, result)
     {:error, :refused}
   end
 

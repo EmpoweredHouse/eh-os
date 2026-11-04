@@ -61,7 +61,7 @@ path "auth/kubernetes/*" {
   capabilities = ["create", "read", "update", "delete", "list"]
 }
 # D-159: a managing role's password copied from its Secret, for an instance made before
-# it was kept here; never read.
+# it was kept here, or where the two differ; never read.
 path "ehos-operator/data/instances/*" {
   capabilities = ["create", "update"]
 }
