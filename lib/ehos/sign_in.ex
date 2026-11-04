@@ -116,8 +116,9 @@ defmodule Ehos.SignIn do
 
   `ehos_installation_name`, a field of EHOS's own (RFC 8414 §2 lets a server add one), is the name
   the chart gives the installation, when it gives one: `ehosctl login` reads it before the
-  person signs in, and proposes it as the name it keeps the installation under. The console shows
-  the same name to anyone who opens its sign-in page.
+  person signs in, and keeps a new installation under it. The console shows the same name to
+  anyone who opens its sign-in page; with no name from the chart, the console shows its host and
+  this field is left out.
   """
   @spec discovery() :: map()
   def discovery do
@@ -125,7 +126,6 @@ defmodule Ehos.SignIn do
     {methods, algs} = Token.authentication()
 
     Credentials.published()
-    |> installation_name(Ehos.Installation.description())
     |> Map.merge(%{
       "authorization_endpoint" => issuer <> "/oauth/authorize",
       "token_endpoint" => issuer <> Token.path(),
@@ -155,6 +155,7 @@ defmodule Ehos.SignIn do
       "request_uri_parameter_supported" => false,
       "claims_parameter_supported" => false
     })
+    |> installation_name(Ehos.Installation.description())
   end
 
   defp installation_name(metadata, %{name: name}) when is_binary(name),
