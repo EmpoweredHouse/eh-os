@@ -81,6 +81,8 @@ defmodule Ehos.Operator.DeploymentController do
   # roles there, when what it would write has not changed.
   @sessions_recheck_seconds 600
   @sessions_retry_seconds 60
+  # Where the installation's administrator reads the steps an upgraded installation needs.
+  @sessions_guide ~s|the installation guide's "Give OpenBao what database sessions need"|
   @pending "ehos.empowered.house/pending"
   # What the operator makes for a deployment in the environment's namespace, removed with it: the
   # workload first, so nothing runs while the rest goes.
@@ -1420,7 +1422,7 @@ defmodule Ehos.Operator.DeploymentController do
         {:error, "PasswordNotKept",
          "OpenBao keeps no password for ehos_sessions on #{instance}: the installation's " <>
            "administrator copies it from the Secret #{Binding.sessions_secret_name(instance)} " <>
-           "in ehos-data, as docs/INSTALLING.md says (D-159)."}
+           "in ehos-data, as #{@sessions_guide} says (D-159)."}
 
       error ->
         openbao_result(error, "Reading the kept password of ehos_sessions on #{instance}")
@@ -1433,7 +1435,7 @@ defmodule Ehos.Operator.DeploymentController do
        "OpenBao refuses its connection to #{instance} as ehos_sessions: OpenBao's log says " <>
          "why. If the Secret #{Binding.sessions_secret_name(instance)} holds another password " <>
          "than OpenBao keeps, the installation's administrator copies it again, as " <>
-         "docs/INSTALLING.md says (D-159)."}
+         "#{@sessions_guide} says (D-159)."}
 
   defp connected(result, instance),
     do: openbao_result(result, "Writing OpenBao's connection to #{instance}")
@@ -1452,7 +1454,7 @@ defmodule Ehos.Operator.DeploymentController do
     do:
       {:error, "SessionsRefused",
        "#{step} failed: OpenBao refuses the operator. The installation's administrator gives " <>
-         "OpenBao its policies, as docs/INSTALLING.md says (D-159)."}
+         "OpenBao its policies, as #{@sessions_guide} says (D-159)."}
 
   defp openbao_result({:error, :unavailable}, step),
     do: {:error, "SessionsUnavailable", "#{step} failed: OpenBao did not answer as expected."}
@@ -1872,7 +1874,7 @@ defmodule Ehos.Operator.DeploymentController do
     do:
       {:error, "SessionsNotEnded",
        "OpenBao refuses the operator to revoke the credentials on #{name}. The installation's " <>
-         "administrator gives OpenBao its policies, as docs/INSTALLING.md says (D-159)."}
+         "administrator gives OpenBao its policies, as #{@sessions_guide} says (D-159)."}
 
   defp sessions_revoked_result(_deleted, _revoked, name),
     do:

@@ -8,7 +8,7 @@ defmodule Ehos.Cluster.SessionCredentialsTest do
   #
   # CI installs the newest release before this build (D-92), whose OpenBao set itself up without
   # the database engine: the setup does the installation administrator's step of
-  # docs/INSTALLING.md, "Give OpenBao what database sessions need", through ehos-openbao-admin. On
+  # INSTALLING.md, "Give OpenBao what database sessions need", through ehos-openbao-admin. On
   # an installation made by this build each of its requests finds what it writes there already.
   #
   # Credentials are asked for as the governance plane will ask for them, with its account; the
@@ -140,7 +140,7 @@ defmodule Ehos.Cluster.SessionCredentialsTest do
     |> Base.decode64!()
   end
 
-  # docs/INSTALLING.md, "Give OpenBao what database sessions need", as the installation
+  # INSTALLING.md, "Give OpenBao what database sessions need", as the installation
   # administrator runs it: the two mounts, each account's policy from the chart's ConfigMap, and
   # the managing role's password copied from its Secret, which replaces a copy kept already. A mount
   # that is there answers 400.
