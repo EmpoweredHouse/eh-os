@@ -24,11 +24,13 @@ accepted that day in [#1172](https://github.com/EmpoweredHouse/eh-os/pull/1172),
 **Current:** steps 1 to 3 are done. A refusal at the count names the environments that hold it,
 the console deploys a chosen build to a new or existing ephemeral environment and frees one, and
 `ehos_app` 0.30.0 registers builds and previews a pull request only when its repository turns
-previews on. A new project gets 0.30.0 once an `ehosctl` release moves its pin.
+previews on. `ehosctl` 0.35.0
+([ehos-tools#791](https://github.com/EmpoweredHouse/ehos-tools/pull/791)) makes a new project from
+`ehos_app` 0.30.0.
 
 **Next:** step 4, `ehosctl`
-([ehos-tools#780](https://github.com/EmpoweredHouse/ehos-tools/issues/780)), whose release also
-moves the pin; then step 5 on a server.
+([ehos-tools#780](https://github.com/EmpoweredHouse/ehos-tools/issues/780)), when the user starts
+it; then step 5 on a server.
 
 ## Context
 
