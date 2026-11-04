@@ -33,8 +33,8 @@ expose it to whoever deploys.
   ([certificates](../operation/certificates.md#what-is-not-tls)).
 - **At a mapped domain.** In a production environment, a person with `ehos.domain.manage` can map
   one public entry to a DNS name of the company's own. The installation must have public
-  certificates. The installation administrator allows whole domains, and any name under one of them
-  can then be mapped. Once the mapping is active, the entry answers at that name alone, and its
+  certificates. The installation administrator allows whole DNS domains, and a name under one of them
+  can then be mapped, except a zone's apex and the console's host or a name under it. Once the mapping is active, the entry answers at that name alone, and its
   address under the environment's name has no route. Only the governance plane's list of where a
   sign-in may return holds sign-in to the mapped name, and nothing holds it against a compromised
   governance plane. The governance plane checks the company's DNS again from time to time, but

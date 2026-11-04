@@ -14,8 +14,8 @@ Everything inside an installation that is reached over TLS is reached with a cer
 installation issued itself, from certificate authorities each kept for one purpose. The exception is
 the addresses people reach on an installation at a host of the company's own with public
 certificates. There a public ACME authority, Let's Encrypt, signs the console's address, every
-application's address and each [mapped domain](../glossary.md); the other authorities below stay
-as they are, and the installation's own no longer signs the console's address. A browser trusts them with no step of its own
+application's address and each [mapped domain](../glossary.md). The installation's own
+authority is then not made; the data authority, OpenBao's and CloudNativePG's stay as they are. A browser trusts them with no step of its own
 ([D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md), [D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)). cert-manager
 issues the installation's, the data's and OpenBao's; CloudNativePG makes its own. trust-manager
 copies the data authority's public certificate into every environment, with the installation's or,
@@ -51,8 +51,9 @@ On an installation with public certificates, no name constraint holds Let's Encr
 `CAA` records at the company's DNS keep every other account and every other public authority from
 the installation's host, but only while the company keeps them. Admission narrows what the
 installation itself asks for, in place of the name constraint above: the console's certificate
-only in EHOS's own namespace, an address only as a name of two labels under the host, or a mapped domain, in
-the namespace that holds every environment's addresses, and never a wildcard ([D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md)).
+only in EHOS's own namespace, for its host or the host a move goes to; an address only as a name of
+two labels under the host, or a name under a domain the installation administrator allows, in the
+namespace that holds every environment's addresses; and never a wildcard ([D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md)).
 
 A workload verifies EHOS against Let's Encrypt's root certificates, not against an authority of the
 installation's own. It accepts any certificate Let's Encrypt signed for the console's host, a
@@ -85,16 +86,18 @@ the network path can relay an application's login ([D-61](../../adr/0061-no-chan
 - On an installation with public certificates, the key of each ACME account is a Kubernetes secret
   in cert-manager's namespace, beside the credential cert-manager uses to write, through the DNS
   server the installation runs, the record that proves the console's address. Whoever reads that
-  namespace holds both halves of the console's certificate: an account key and the means to pass
-  its challenge. The addresses' account passes its challenge over HTTP, through the ingress
+  namespace holds the console's account key and the credential for its challenge; with a pod the
+  DNS server's network rule admits, that is enough for the console's certificate. The addresses' account passes its challenge over HTTP, through the ingress
   controller.
-- Whoever can run a command in the DNS server's pod, or write its volume, in its own namespace, can
-  write that record without the credential. Its API is plain HTTP inside the cluster, admitted from
+- Whoever can write in the DNS server's namespace, its pod, its volume, its configuration or its
+  network rule, can write that record without the credential. Its API is plain HTTP inside the cluster, admitted from
   cert-manager's controller, and from the installer's tunnel while the installer registers.
-- Whoever reads either account key can also revoke what that account issued, which stops the
-  console, or every address and mapped domain, until they are issued again.
-- The account keys and the DNS server's volume are kept when EHOS is uninstalled, and are in the
-  installation's backups ([D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md)).
+- Whoever reads either account key can revoke what that account issued, and whoever reads a
+  certificate's own key, the ingress controller for every address, can revoke that certificate. A
+  client that checks revocation then refuses it until it is issued again.
+- The account keys and the DNS server's volume are kept when EHOS is uninstalled. The keys are in
+  the cluster's store, and so in any backup of it; nothing backs up the volume
+  ([#249](https://github.com/EmpoweredHouse/eh-os/issues/249), [D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md)).
 - The installation administrator holds all of them, with the cluster's own access.
 
 ## What is not TLS

@@ -8,8 +8,10 @@ consulted: [eh-os#134, eh-os#135, eh-os-contract#78, oidcc 3.9.0, attesto 2.1.0,
 # D-68 · A workload that serves pages is given its client key as a JWK with a thumbprint `kid`, and the other applications' addresses as one variable, and it signs out to its root
 
 *Amended by [D-155](0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)
-(accepted, 4 November 2026, not built yet):* the client accepts a mapped domain's return and
-sign-out addresses once its mapping is switched, and the mapped ones alone once it is active.
+(accepted, 4 November 2026, not built yet):* for the mapping of the entry `PHX_HOST`
+names, the client accepts the mapped domain's return and sign-out addresses beside the canonical
+ones once the mapping is switched, the mapped ones alone once it is active, and none of them while
+it is lost.
 
 *Amended by [D-69](0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md) (accepted, 2 October 2026):* "a workload that serves pages" is one whose `ehos.yaml/v2` declares `sign_in`, and the
 operator keys its client key on `spec.signIn`, not on a public entry `web`.
