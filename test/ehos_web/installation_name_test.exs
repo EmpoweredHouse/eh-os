@@ -34,6 +34,8 @@ defmodule EhosWeb.InstallationNameTest do
     {:ok, view, html} = live(conn, ~p"/people/log-in")
 
     assert has_element?(view, "#lockup #installation-name", "office")
+    assert has_element?(view, "#sign-in-title", "Sign in to")
+    assert has_element?(view, "#sign-in-title span", "office")
     assert page_title(view) == "office · Console · EHOS"
 
     assert html |> LazyHTML.from_document() |> LazyHTML.query("title") |> LazyHTML.text() =~
@@ -46,5 +48,18 @@ defmodule EhosWeb.InstallationNameTest do
 
     assert has_element?(view, "#sidebar #installation-name", "ehos.test")
     assert page_title(view) == "ehos.test · My roles · EHOS"
+  end
+
+  test "the sign-in discovery names the installation for ehosctl, only when the chart does",
+       %{conn: conn} do
+    Application.put_env(:ehos, Installation, description: %{name: "office"})
+
+    discovery = conn |> get("/.well-known/openid-configuration") |> json_response(200)
+    assert discovery["ehos_installation_name"] == "office"
+
+    Application.put_env(:ehos, Installation, [])
+
+    discovery = build_conn() |> get("/.well-known/openid-configuration") |> json_response(200)
+    refute Map.has_key?(discovery, "ehos_installation_name")
   end
 end
