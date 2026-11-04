@@ -18,6 +18,8 @@ defmodule Ehos.Cluster.SecretStore do
   status OpenBao answered.
   """
 
+  require Logger
+
   @mount "ehos"
   @connect_timeout 2_000
   # Short: a write is made while the decision's transaction holds its row.
@@ -190,8 +192,19 @@ defmodule Ehos.Cluster.SecretStore do
     )
   end
 
-  # Only the step and OpenBao's status, or the transport's reason: a body may echo what was sent,
-  # and another exception's message may hold it, as an encoding error holds the text it refused.
+  @doc "Whether the installation runs OpenBao: the chart gives its address, or there is none."
+  @spec enabled?() :: boolean()
+  def enabled?, do: is_binary(config()[:url])
+
+  @doc """
+  Logs that `step` failed with `result`, a request's, and returns `{:error, :unavailable}`. Only
+  the step and OpenBao's status, or the transport's reason: a body may echo what was sent, and
+  another exception's message may hold it, as an encoding error holds the text it refused.
+  `Ehos.Cluster.SessionStore` reports through it too.
+  """
+  @spec unavailable(String.t(), term()) :: error()
+  def unavailable(step, result), do: failed(step, result)
+
   defp failed(step, result) do
     why =
       case result do
@@ -202,7 +215,6 @@ defmodule Ehos.Cluster.SecretStore do
         {:error, _reason} -> "failed"
       end
 
-    require Logger
     Logger.warning("OpenBao: #{step} failed: #{why}")
     {:error, :unavailable}
   end

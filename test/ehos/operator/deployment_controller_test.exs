@@ -102,6 +102,11 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     {:ok, openbao} =
       Agent.start_link(fn -> %{kept: %{}, connections: %{}, roles: %{}, revoked: []} end)
 
+    stub_openbao(openbao)
+    openbao
+  end
+
+  defp stub_openbao(openbao) do
     test = self()
 
     Req.Test.stub(Ehos.Cluster.SecretStore, fn conn ->
@@ -110,8 +115,6 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       send(test, {:sessions, conn.method, conn.request_path})
       openbao_answer(conn, openbao, conn.method, conn.request_path, body)
     end)
-
-    openbao
   end
 
   defp openbao_answer(conn, _openbao, "POST", "/v1/auth/kubernetes/login", _body),
@@ -934,18 +937,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       cluster: cluster,
       openbao: openbao
     } do
-      Req.Test.stub(Ehos.Cluster.SecretStore, fn conn ->
-        case conn.request_path do
-          "/v1/auth/kubernetes/login" ->
-            Req.Test.json(conn, %{"auth" => %{"client_token" => "operator-token"}})
-
-          "/v1/ehos-operator/" <> _path ->
-            Plug.Conn.send_resp(conn, 403, ~s({"errors":["permission denied"]}))
-
-          _other ->
-            Plug.Conn.send_resp(conn, 404, ~s({"errors":[]}))
-        end
-      end)
+      openbao_refusing()
 
       run(:add, deployment())
       secret = fetch(cluster, "Secret", "ehos-data", "ehos-sessions-shared")
@@ -956,19 +948,78 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       run(:reconcile, deployment())
       job_succeeded(cluster)
 
-      assert %{"status" => "False", "reason" => "PasswordNotKept"} =
+      assert %{"status" => "False", "reason" => "SessionsRefused", "message" => message} =
                sessions_ready(run(:reconcile, deployment()))
+
+      assert message =~ "OpenBao refuses the operator"
     end
 
-    test "a deleted deployment OpenBao was never given roles for asks OpenBao nothing", %{
-      cluster: cluster
-    } do
+    # The same installation removes its deployments as before: the operator wrote no role there.
+    test "a deleted deployment whose OpenBao refuses the operator is let go", %{cluster: cluster} do
       granted(cluster)
-      Req.Test.stub(Ehos.Cluster.SecretStore, fn _conn -> flunk("OpenBao was asked") end)
+      openbao_refusing()
 
       run(:modify, deployment(deleting: true))
 
       assert_received {:finalizers, []}
+    end
+
+    # #1181's review: a failed pass is not tried again at each pass, every 30 seconds, but after a
+    # minute, so a step the administrator has not taken costs OpenBao little.
+    test "a pass that failed is tried again after a minute, not at the next pass", %{
+      cluster: cluster,
+      openbao: openbao
+    } do
+      granted(cluster)
+      Req.Test.stub(Ehos.Cluster.SecretStore, &Req.Test.transport_error(&1, :econnrefused))
+      failed = run(:reconcile, deployment())
+
+      assert %{"status" => "False", "reason" => "SessionsUnavailable"} = sessions_ready(failed)
+      assert is_binary(status(failed)["sessions"]["failed"])
+
+      Req.Test.stub(Ehos.Cluster.SecretStore, fn _conn -> flunk("OpenBao was asked") end)
+      run(:reconcile, with_status(deployment(), failed))
+
+      stub_openbao(openbao)
+      a_minute_ago = put_in(status(failed), ["sessions", "failed"], "2026-01-01T00:00:00Z")
+      again = run(:reconcile, put_in(deployment(), ["status"], a_minute_ago))
+
+      assert %{"status" => "True"} = sessions_ready(again)
+      refute Map.has_key?(status(again)["sessions"], "failed")
+    end
+
+    # #1181's review: a change to what the connection is written from reaches an installation
+    # whose OpenBao holds one already.
+    test "a changed digest writes the connection again, though OpenBao holds one", %{
+      cluster: cluster,
+      openbao: openbao
+    } do
+      result = granted(cluster)
+      Agent.update(openbao, &put_in(&1.connections["shared"]["max_open_connections"], 9))
+      flush_sessions()
+
+      changed = put_in(status(result), ["sessions", "roles"], "an-earlier-digest")
+      run(:reconcile, put_in(deployment(), ["status"], changed))
+
+      assert_received {:sessions, "POST", "/v1/database/config/shared"}
+      assert Agent.get(openbao, & &1.connections["shared"]["max_open_connections"]) == 2
+    end
+
+    test "a connection OpenBao refuses to make with the kept password says to copy the Secret's",
+         %{
+           cluster: cluster,
+           openbao: openbao
+         } do
+      result = granted(cluster)
+      Agent.update(openbao, &%{&1 | connections: %{}})
+      stub_connection_refused(openbao)
+
+      result = run(:reconcile, deployment() |> with_status(result) |> checked_long_ago())
+
+      assert %{"status" => "False", "reason" => "NotConnected", "message" => message} =
+               sessions_ready(result)
+
+      assert message =~ "ehos-sessions-shared"
     end
 
     test "the managing role waits while OpenBao does not answer, and its Secret is not made", %{
@@ -1091,6 +1142,40 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       assert fetch(cluster, "Deployment", "ehos-env-production", "ledger")
     end
+  end
+
+  # OpenBao as an installation upgraded before its administrator's step meets the operator: it
+  # lets it log in, and refuses it every path of database sessions.
+  defp openbao_refusing do
+    Req.Test.stub(Ehos.Cluster.SecretStore, fn conn ->
+      case conn.request_path do
+        "/v1/auth/kubernetes/login" ->
+          Req.Test.json(conn, %{"auth" => %{"client_token" => "operator-token"}})
+
+        _other ->
+          Plug.Conn.send_resp(conn, 403, ~s({"errors":["permission denied"]}))
+      end
+    end)
+  end
+
+  # The fake OpenBao of `openbao_sessions/0`, but a connection's write is refused as OpenBao refuses
+  # one it cannot connect with.
+  defp stub_connection_refused(openbao) do
+    test = self()
+
+    Req.Test.stub(Ehos.Cluster.SecretStore, fn conn ->
+      {:ok, raw, conn} = Plug.Conn.read_body(conn)
+      body = if raw == "", do: %{}, else: Jason.decode!(raw)
+      send(test, {:sessions, conn.method, conn.request_path})
+
+      case {conn.method, conn.request_path} do
+        {"POST", "/v1/database/config/" <> _instance} ->
+          Plug.Conn.send_resp(conn, 400, ~s({"errors":["error verifying connection"]}))
+
+        {method, path} ->
+          openbao_answer(conn, openbao, method, path, body)
+      end
+    end)
   end
 
   defp sessions_ready(result),

@@ -262,11 +262,11 @@ defmodule Ehos.Operator.BindingTest do
     test "lasts an hour unless the ceiling is lower, and its digest follows the ceiling" do
       assert Binding.session_role(@binding, :read, 1_800)["default_ttl"] == 1_800
 
-      refute Binding.session_roles_digest(@binding, 28_800) ==
-               Binding.session_roles_digest(@binding, 7_200)
+      refute Binding.sessions_digest(@binding, 28_800) ==
+               Binding.sessions_digest(@binding, 7_200)
 
-      assert Binding.session_roles_digest(@binding, 28_800) ==
-               Binding.session_roles_digest(@binding, 28_800)
+      assert Binding.sessions_digest(@binding, 28_800) ==
+               Binding.sessions_digest(@binding, 28_800)
     end
   end
 

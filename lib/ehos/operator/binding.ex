@@ -356,14 +356,17 @@ defmodule Ehos.Operator.Binding do
 
     * make the role: it logs in until the lease ends (`VALID UNTIL`), with a connection limit of 3;
       the managing role is made a member that inherits and cannot set it, so it can drop what the
-      role owns later; the schema is its search path; a statement is cut at 5 minutes, a lock wait
-      at 5 seconds and an idle transaction at 1 minute; it reads the schema's tables and sequences,
-      and at `:write` also inserts, updates and deletes rows and uses the sequences;
+      role owns later; the schema is its search path; its defaults, which a session may change,
+      cut a statement at 5 minutes, a lock wait at 5 seconds and an idle transaction at 1 minute;
+      it reads the schema's tables and sequences, and at `:write` also inserts, updates and deletes
+      rows and uses the sequences;
     * renew it: its `VALID UNTIL` moves to the lease's new end;
-    * end it: no more logins, each of its connections ended and waited for, what it owns dropped
-      (a large object) with every privilege it was granted, and then the role. None of these
-      names the schema, so they still work after a teardown has dropped it, and none can fail on
-      what a session made, since OpenBao runs them in one transaction.
+    * end it, if the role is still there: no more logins, each of its connections ended and waited
+      for, what it owns dropped (a large object) with every privilege it was granted, and then the
+      role. One block, which names no schema, so it still works after a teardown has dropped it,
+      and does nothing for a role already gone, as after a restore of the instance: OpenBao runs a
+      role's revocation in one transaction, and a statement that fails would keep the lease, and a
+      removal waiting for it, for good.
 
   Its lifetime is an hour unless asked otherwise, `max_ttl` seconds at most. The schema's name is
   `[a-z0-9_]` (D-63), quoted.
@@ -389,10 +392,19 @@ defmodule Ehos.Operator.Binding do
         ] ++ writes(schema, level),
       "renew_statements" => [~s|ALTER ROLE "{{name}}" VALID UNTIL '{{expiration}}'|],
       "revocation_statements" => [
-        ~s|ALTER ROLE "{{name}}" NOLOGIN|,
-        ~s|SELECT pg_terminate_backend(pid, 10000) FROM pg_stat_activity WHERE usename = '{{name}}'|,
-        ~s|DROP OWNED BY "{{name}}"|,
-        ~s|DROP ROLE "{{name}}"|
+        """
+        DO $$
+        BEGIN
+          IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '{{name}}') THEN
+            ALTER ROLE "{{name}}" NOLOGIN;
+            PERFORM pg_catalog.pg_terminate_backend(pid, 10000)
+              FROM pg_catalog.pg_stat_activity WHERE usename = '{{name}}';
+            DROP OWNED BY "{{name}}";
+            DROP ROLE "{{name}}";
+          END IF;
+        END
+        $$\
+        """
       ]
     }
   end
@@ -407,15 +419,19 @@ defmodule Ehos.Operator.Binding do
     ]
 
   @doc """
-  What the binding's two OpenBao roles are written from, as a digest the deployment's status keeps,
-  so a pass writes them again only when it changes.
+  What OpenBao's connection to the binding's instance and the binding's two roles are written
+  from, the password left out, as a digest the deployment's status keeps: a pass writes them again
+  only when it changes.
   """
-  @spec session_roles_digest(t(), pos_integer()) :: String.t()
-  def session_roles_digest(binding, max_ttl) do
-    roles = for level <- [:read, :write], do: session_role(binding, level, max_ttl)
+  @spec sessions_digest(t(), pos_integer()) :: String.t()
+  def sessions_digest(binding, max_ttl) do
+    written = [
+      Map.delete(sessions_connection(binding.resource, ""), "password")
+      | for(level <- [:read, :write], do: session_role(binding, level, max_ttl))
+    ]
 
     :sha256
-    |> :crypto.hash(:erlang.term_to_binary(roles))
+    |> :crypto.hash(:erlang.term_to_binary(written, [:deterministic]))
     |> Base.encode16(case: :lower)
     |> binary_part(0, 16)
   end
