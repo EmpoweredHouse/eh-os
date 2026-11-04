@@ -189,10 +189,12 @@ may read:
       "expires_at": "2026-11-05T09:00:00Z",
       "build": {
         "id": "7c1e…",
-        "repository": "acme/office",
+        "image": "registry.example.com/office@sha256:…",
         "ref": "refs/pull/12/merge",
-        "commit": "4f2a…",
-        "stated": {"pull_request": {"number": 12, "head": "9b3d…", "title": "Rooms by floor"}}
+        "source": {"kind": "github_run", "repository": "acme/office", "commit": "4f2a…", "run_id": 41, "…": "…"},
+        "stated": {"pull_request": {"number": 12, "head": "9b3d…", "title": "Rooms by floor"}},
+        "registered_at": "2026-11-04T09:00:00Z",
+        "registered_by": null
       }
     }
   ],
@@ -209,10 +211,10 @@ may read:
   if that deployment names no build or there is no deployment. It is also null if the caller cannot
   read the builds of the application of that deployment: `ehos.application.deploy`,
   `ehos.application.register` or `ehos.release.approve` in it. A pipeline gets no build.
-- `repository`, `ref` and `commit` are what the token of GitHub named. They are null for a build
-  that a person registered.
-- `stated` is what the run or the person stated: a title, an author, a pull request. EHOS does not
-  check it.
+- `build` has the shape that `GET /api/v1/applications/:name/builds` gives
+  ([builds-api.md](builds-api.md)), without the commits stated before the build. `source` is what the
+  token of GitHub named, and is null for a build that a person registered. `stated` is what the run
+  or the person stated, which EHOS does not check.
 
 The record of the refusal keeps the maximum, the ids of the environments in the list, how many more
 there are, and what the caller sent. It keeps no name, ref or title.

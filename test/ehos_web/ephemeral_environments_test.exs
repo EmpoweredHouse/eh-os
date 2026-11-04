@@ -188,7 +188,7 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
     test "the Environments page lists the environments that hold it, each linked", c do
       caps(per_application: 1, per_installation: 6)
 
-      {:ok, _held} =
+      {:ok, held} =
         Environments.create_ephemeral(Scope.for_person(c.deployer), %{
           "name" => "ledger-pr-1",
           "application" => "ledger"
@@ -204,9 +204,90 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
       |> render_submit()
 
       assert has_element?(view, "#flash-error", "maximum number of ephemeral environments: 1")
-      assert has_element?(view, "#at-count-ledger-pr-1 a[href='/environments/ledger-pr-1']")
-      assert has_element?(view, "#at-count-ledger-pr-1", "No build")
+      row = "#at-count-row-#{held.id}"
+      assert has_element?(view, "#{row} a[href='/environments/ledger-pr-1']")
+      assert has_element?(view, row, "No build")
       assert Environments.get_environment_by_name("ledger-pr-2") == nil
+
+      # What held the count is shown for that request alone, not for the form once it changes.
+      view
+      |> form("#environment-form", environment: %{name: "ledger-pr-3", type: "ephemeral"})
+      |> render_change()
+
+      refute has_element?(view, "#at-count")
+    end
+
+    test "the API gives the build running there as the builds API does, without stated commits",
+         c do
+      caps(per_application: 1, per_installation: 6)
+      version = submit_manifest!(c.admin)
+      office = Repo.get!(Application, version.application_id)
+      bind_role(c.deployer, "ehos.application_administrator", {:application, office.id})
+
+      {:ok, held} =
+        Environments.create_ephemeral(Scope.for_person(c.deployer), %{
+          "name" => "office-pr-1",
+          "application" => office.name
+        })
+
+      digest = "sha256:" <> String.duplicate("a", 64)
+
+      build =
+        Repo.insert!(%Ehos.Builds.Build{
+          application_id: office.id,
+          image: "ghcr.io/empoweredhouse/office@" <> digest,
+          image_digest: digest,
+          manifest: "{}",
+          manifest_digest: version.digest,
+          bundle_digest: String.duplicate("e", 64),
+          repository: "EmpoweredHouse/office",
+          repository_id: 1,
+          ref: "refs/pull/1/merge",
+          commit: String.duplicate("c", 40),
+          event: "pull_request",
+          run_id: 41,
+          run_attempt: 1,
+          stated: %{
+            "pull_request" => %{"number" => 1, "title" => "Rooms by floor"},
+            "commits" => [%{"commit" => String.duplicate("d", 40), "title" => "Earlier"}]
+          },
+          registered_by_id: c.deployer.id,
+          registered_at: DateTime.utc_now()
+        })
+
+      Repo.insert!(%Ehos.Deployments.Deployment{
+        application_id: office.id,
+        environment_id: held.id,
+        manifest_version_id: version.id,
+        build_id: build.id,
+        image: build.image,
+        image_digest: digest,
+        manifest_digest: version.digest,
+        authority_digest: digest,
+        names: [],
+        object: "office-office-pr-1",
+        state: :active,
+        deployed_by_id: c.deployer.id
+      })
+
+      assert %{"environments" => [%{"build" => shown}]} =
+               c.conn
+               |> as(c.deployer)
+               |> post(~p"/api/v1/environments", %{
+                 name: "office-pr-2",
+                 type: "ephemeral",
+                 application: office.name
+               })
+               |> json_response(409)
+
+      build =
+        Repo.preload(
+          %{build | stated: Map.delete(build.stated, "commits")},
+          :registered_by_person
+        )
+
+      assert shown == build |> EhosWeb.BuildJSON.shown() |> Jason.encode!() |> Jason.decode!()
+      refute Map.has_key?(shown["stated"], "commits")
     end
   end
 

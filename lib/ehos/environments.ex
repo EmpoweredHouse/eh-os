@@ -288,20 +288,21 @@ defmodule Ehos.Environments do
   defp running(%Scope{deployment_identity: %{}}, _environment_ids), do: %{}
 
   defp running(scope, environment_ids) do
+    # Without the commits a run stated before it, which a promotion lists and this does not.
+    {builds, preloads} = Builds.shown()
+
     deployments =
       Repo.all(
         from d in Deployment,
           where: d.environment_id in ^environment_ids and d.state in ^Deployment.in_force(),
           distinct: d.environment_id,
           order_by: [desc: d.inserted_at, desc: d.id],
-          preload: [:application, build: :registered_by_person]
+          preload: [:application]
       )
+      |> Repo.preload(build: {builds, preloads})
 
     readable =
-      for application <- Enum.uniq_by(Enum.map(deployments, & &1.application), & &1.id),
-          Builds.readable?(scope, application),
-          into: MapSet.new(),
-          do: application.id
+      Builds.readable_ids(scope, Enum.uniq_by(Enum.map(deployments, & &1.application), & &1.id))
 
     for %{build: %Build{}} = deployment <- deployments,
         deployment.application_id in readable,
@@ -396,7 +397,8 @@ defmodule Ehos.Environments do
   end
 
   # D-98: counted under the lock, so two creations at once never both pass a cap. D-156: a refusal
-  # names what holds the cap, read under the same lock, so the record names what was counted.
+  # names what holds the cap, read under the same lock, so the record names what the caller was
+  # shown of it.
   defp under_caps(scope, application) do
     caps = Ephemeral.settings()
     own = where(ephemeral(), [e], e.application_id == ^application.id)
@@ -413,7 +415,8 @@ defmodule Ehos.Environments do
     end
   end
 
-  # The record keeps the cap, the ids it listed and how many more, never a name, ref or title.
+  # The record keeps the cap, the ids the caller was shown and how many more they may read, never a
+  # name, ref or title: what a caller is shown depends on what they may read.
   defp at_count(code, at_count) do
     {:error, {code, at_count},
      details: %{

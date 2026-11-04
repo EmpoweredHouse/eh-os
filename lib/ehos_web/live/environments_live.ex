@@ -300,10 +300,14 @@ defmodule EhosWeb.EnvironmentsLive do
      |> assign(:resource, chosen(params))
      |> assign(:type, type)
      |> assign(:chosen, chosen_ephemeral(socket, params))
+     # What held a count is shown for the request it refused, not for a changed form.
+     |> assign(:at_count, nil)
      |> choosing(type)}
   end
 
   def handle_event("create", %{"environment" => params}, socket) do
+    socket = assign(socket, :at_count, nil)
+
     case create(socket.assigns.current_scope, params) do
       {:ok, environment} ->
         {:noreply,

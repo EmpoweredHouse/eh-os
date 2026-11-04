@@ -74,13 +74,18 @@ defmodule EhosWeb.EnvironmentComponents do
     ~H"""
     <.section id={@id} title="Ephemeral environments that count">
       <:description>
-        Each ephemeral environment below counts toward the maximum of {@at_count.cap}.
-        If you remove one, you can create a new one.
+        <%= if @at_count.environments == [] do %>
+          The maximum is {@at_count.cap}. You cannot open any of the ephemeral environments that
+          count.
+        <% else %>
+          Each ephemeral environment below counts toward the maximum of {@at_count.cap}.
+          If you remove one, you can create a new one.
+        <% end %>
       </:description>
       <.table
         id={"#{@id}-list"}
         rows={@at_count.environments}
-        row_id={&"#{@id}-#{&1.environment.name}"}
+        row_id={&"#{@id}-row-#{&1.environment.id}"}
       >
         <:col :let={held} label="Name">
           <.link navigate={~p"/environments/#{held.environment.name}"} class="font-mono underline">
@@ -92,7 +97,7 @@ defmodule EhosWeb.EnvironmentComponents do
         </:col>
         <:col :let={held} label="Build">
           <%= if held.build do %>
-            <.build id={"#{@id}-#{held.environment.name}-build"} build={held.build} />
+            <.build id={"#{@id}-build-#{held.environment.id}"} build={held.build} />
           <% else %>
             <span class="text-fg-tertiary">No build</span>
           <% end %>
@@ -104,16 +109,19 @@ defmodule EhosWeb.EnvironmentComponents do
         </:col>
         <:action :let={held} :if={@action != []}>{render_slot(@action, held)}</:action>
         <:empty>
-          <span id={"#{@id}-none"}>
-            You cannot open any of the ephemeral environments that count.
-          </span>
+          <span id={"#{@id}-none"}>No ephemeral environment that you can open counts.</span>
         </:empty>
       </.table>
       <p :if={@at_count.more > 0} id={"#{@id}-more"} class="text-sm text-fg-secondary">
-        {@at_count.more} more ephemeral environments that you can open count too. The Environments
-        page lists all of them.
+        {more(@at_count.more)} that you can open also {if @at_count.more == 1,
+          do: "counts",
+          else: "count"}. The Environments page lists all of
+        them.
       </p>
     </.section>
     """
   end
+
+  defp more(1), do: "1 more ephemeral environment"
+  defp more(count), do: "#{count} more ephemeral environments"
 end
