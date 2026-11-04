@@ -241,7 +241,7 @@ concepts:
     area: operation
     title: Ephemeral environments and environment templates
     badge: built
-    records: [D-98, D-100, D-103, D-108, D-114, D-133]
+    records: [D-98, D-100, D-103, D-108, D-114, D-133, D-156]
     stages: [8]
     pulls: [472, 477, 484, 488, 497, 500]
   resources-and-schemas:
@@ -273,14 +273,14 @@ concepts:
     area: operation
     title: A deployment's own identity
     badge: built
-    records: [D-110, D-114, D-121, D-152]
+    records: [D-110, D-114, D-121, D-152, D-156]
     stages: [8]
     pulls: [533, 539, 541, 546, 548, 556]
   builds:
     area: operation
     title: Builds, registered before they are deployed
     badge: built
-    records: [D-146]
+    records: [D-146, D-156]
     pulls: [1017, 1020, 1034, 1035, 1043, 1047, 1049]
     releases: [0.22.0, 0.23.0]
   deployment-lifecycle:

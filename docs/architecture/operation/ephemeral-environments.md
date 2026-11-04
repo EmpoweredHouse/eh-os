@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-8.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-98](../../adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md), [D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md), [D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md), [D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md), [D-133](../../adr/0133-an-ephemeral-environment-of-no-application-is-taken-down-whole-by-whoever-holds-ehos-environment-manage-and-expires-like-any-other.md)
+**Records:** [D-98](../../adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md), [D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md), [D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md), [D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md), [D-133](../../adr/0133-an-ephemeral-environment-of-no-application-is-taken-down-whole-by-whoever-holds-ehos-environment-manage-and-expires-like-any-other.md), [D-156](../../adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md)
 
 <!-- /generated -->
 
@@ -33,6 +33,28 @@ is what a [promotion](promotion.md) takes to production.
 - **A pipeline names the ones it makes after its application** ([D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md)), so a name being taken tells
   it only of names that begin with its application's; another application's can begin the same way
   ([#563](https://github.com/EmpoweredHouse/eh-os/issues/563)).
+
+## What runs there, and who chooses it
+
+A person chooses which build runs in an ephemeral environment ([D-156](../../adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md)). The
+application's pipeline registers a build only when its gates pass, and deploys none by itself:
+
+- **A person deploys a build there**, from the console or with `ehosctl`, to one of the
+  application's ephemeral environments or to a new one made first. Making the environment and
+  deploying are two decisions, each checked and recorded.
+- **Another build deployed later replaces it.** The environment keeps its role bindings and its
+  people, sign-in and mail agreements, and a waiting promotion of the replaced candidate is
+  withdrawn, also when a pull request's run deploys over a person's build in its own
+  environment ([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)).
+- **At the count, EHOS names what holds it, as far as the caller may read it.** A person sees each
+  environment they may read, as the Environments list shows it, its build only where they may read
+  the builds of that deployment's application, and Remove only where they may remove it. A pull
+  request's credential learns at most of its own environment, any other pipeline's credential only
+  the limit, and the audit record keeps no name, ref or title.
+- **A repository may turn pull request previews on.** The application template's pipeline then
+  deploys each pull request's build to a [pull request preview](../glossary.md) of its own, as [a deployment's own
+  identity](deployment-identity.md) says, and a full count does not fail the pull request's checks.
+  Turning previews off changes only the pipeline's jobs, not what a pull request's run may reach.
 
 ## Its environment template
 
@@ -75,6 +97,9 @@ the environment template's defaults among them ([secrets](secrets.md)).
 
 ## Where what runs falls short
 
+- **The pipeline still previews every pull request, and the console makes no environment as it
+  deploys.** The application template turns previews off, and the console lists what holds the
+  count, only once [D-156](../../adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md) is built; until then a full count fails a pull request's preview.
 - **A real application cannot send a seed yet.** eh-os-contract's generator does not write the
   version of the application manifest that carries one
   ([EmpoweredHouse/eh-os-contract#306](https://github.com/EmpoweredHouse/eh-os-contract/issues/306)).

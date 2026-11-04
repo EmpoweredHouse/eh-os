@@ -4,11 +4,15 @@
 
 **Maturity:** [Built](../../evidence/stage-8.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-110](../../adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md), [D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md), [D-121](../../adr/0121-a-pipeline-credential-exchanged-for-a-pull-request-reaches-only-that-pull-request-s-ephemeral-environment.md), [D-152](../../adr/0152-a-people-manager-confirms-their-own-github-account-only-when-nobody-else-may-and-it-is-recorded-as-a-self-confirmation.md)
+**Records:** [D-110](../../adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md), [D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md), [D-121](../../adr/0121-a-pipeline-credential-exchanged-for-a-pull-request-reaches-only-that-pull-request-s-ephemeral-environment.md), [D-152](../../adr/0152-a-people-manager-confirms-their-own-github-account-only-when-nobody-else-may-and-it-is-recorded-as-a-self-confirmation.md), [D-156](../../adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md)
 
 <!-- /generated -->
 
-An application's pipeline deploys its candidates with no secret stored anywhere. A run in a GitHub
+An application's pipeline deploys its candidates with no secret stored anywhere. The target is
+that the application template's pipeline makes a [pull request preview](../glossary.md) only when
+its repository turns previews on, and otherwise registers the build for a person to deploy ([D-156](../../adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md)). The switch changes only the pipeline's jobs: a
+pull request's run still gets the credential the trust gives it, and the count holds either way.
+A run in a GitHub
 repository the application trusts exchanges the token GitHub Actions gives it for a short credential
 of EHOS's, which acts for the person who started the run and reaches only the application's
 ephemeral environments ([D-110](../../adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md)). That principal is the application's **deployment identity**
@@ -90,6 +94,11 @@ Counts are kept by each node, and lost if it stops first.
   ([credentials and keys](../authority/credentials-and-keys.md)).
 - **Deploying to an ephemeral environment gives its secrets** to the image deployed, and so to the
   pipeline's code ([secrets](secrets.md)).
+
+## Where what runs falls short
+
+- **The application template still makes a pull request preview for every pull request.** It has
+  no switch to turn them off until [D-156](../../adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md) is built.
 
 ## Where the detail is
 
