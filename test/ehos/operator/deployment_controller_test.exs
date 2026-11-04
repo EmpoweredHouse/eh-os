@@ -928,6 +928,49 @@ defmodule Ehos.Operator.DeploymentControllerTest do
                Base.encode64(@stopped)
     end
 
+    # An installation upgraded before its administrator gave OpenBao the operator's store: the
+    # Secret alone holds the password, as before, and the administrator copies it from there.
+    test "a password OpenBao refuses to keep is the Secret's alone, and sessions say so", %{
+      cluster: cluster,
+      openbao: openbao
+    } do
+      Req.Test.stub(Ehos.Cluster.SecretStore, fn conn ->
+        case conn.request_path do
+          "/v1/auth/kubernetes/login" ->
+            Req.Test.json(conn, %{"auth" => %{"client_token" => "operator-token"}})
+
+          "/v1/ehos-operator/" <> _path ->
+            Plug.Conn.send_resp(conn, 403, ~s({"errors":["permission denied"]}))
+
+          _other ->
+            Plug.Conn.send_resp(conn, 404, ~s({"errors":[]}))
+        end
+      end)
+
+      run(:add, deployment())
+      secret = fetch(cluster, "Secret", "ehos-data", "ehos-sessions-shared")
+      assert byte_size(Base.decode64!(secret["data"]["password"])) == 43
+      assert Agent.get(openbao, & &1.kept) == %{}
+
+      applied_by_cloudnativepg(cluster)
+      run(:reconcile, deployment())
+      job_succeeded(cluster)
+
+      assert %{"status" => "False", "reason" => "PasswordNotKept"} =
+               sessions_ready(run(:reconcile, deployment()))
+    end
+
+    test "a deleted deployment OpenBao was never given roles for asks OpenBao nothing", %{
+      cluster: cluster
+    } do
+      granted(cluster)
+      Req.Test.stub(Ehos.Cluster.SecretStore, fn _conn -> flunk("OpenBao was asked") end)
+
+      run(:modify, deployment(deleting: true))
+
+      assert_received {:finalizers, []}
+    end
+
     test "the managing role waits while OpenBao does not answer, and its Secret is not made", %{
       cluster: cluster
     } do
@@ -1006,10 +1049,10 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
     test "a deleted deployment's sessions end before anything else goes: roles first, then leases",
          %{cluster: cluster, openbao: openbao} do
-      granted(cluster)
+      result = granted(cluster)
       flush_sessions()
 
-      run(:modify, deployment(deleting: true))
+      run(:modify, deployment(deleting: true) |> with_status(result))
 
       assert_received {:finalizers, []}
       assert Agent.get(openbao, & &1.roles) == %{}
@@ -1035,10 +1078,10 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     test "a deleted deployment waits while OpenBao does not end its sessions, and says so", %{
       cluster: cluster
     } do
-      granted(cluster)
+      result = granted(cluster)
       Req.Test.stub(Ehos.Cluster.SecretStore, &Req.Test.transport_error(&1, :econnrefused))
 
-      run(:modify, deployment(deleting: true))
+      run(:modify, deployment(deleting: true) |> with_status(result))
 
       refute_received {:finalizers, []}
       assert_received {:status_applied, "ledger-production", status}

@@ -807,6 +807,8 @@ Open the port forward and log in as the admin account, as
    bao -H @openbao-token.header -d '{"type":"kv","options":{"version":"2"}}' https://ehos-openbao.ehos-system.svc:8200/v1/sys/mounts/ehos-operator
    ```
 
+   If OpenBao answers that the path is already in use, the store is there: go to the next step.
+
 2. Write the policy of each account. The chart keeps each policy in the ConfigMap
    `ehos-openbao-policies`, as the body of the request:
 

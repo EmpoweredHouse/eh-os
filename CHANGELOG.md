@@ -49,7 +49,8 @@ GitHub (`docs/releases.md`).
   password of that role in OpenBao before it makes the role. Each deployment with a database says
   if OpenBao is ready for its sessions, as the condition `SessionsReady`. When a deployment is
   removed, the operator first ends each session on its database. If OpenBao does not answer, the
-  removal waits.
+  removal waits. The first deployment with a database on a new data instance also waits for
+  OpenBao, which keeps the password of `ehos_sessions` before the operator makes the role.
 - An installation made before this version needs its installation administrator to do the steps of
   "Give OpenBao what database sessions need" in `docs/INSTALLING.md` one time, before people can
   open database sessions. The applications do not need them.

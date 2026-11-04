@@ -98,6 +98,15 @@ defmodule Ehos.Cluster.SessionStoreTest do
     assert SessionStore.keep_password(session, "shared", "mine") == {:ok, "theirs"}
   end
 
+  test "a store OpenBao does not let the operator read is refused, and nothing is written", %{
+    session: session
+  } do
+    answer(json(403, %{"errors" => ["permission denied"]}))
+
+    assert SessionStore.keep_password(session, "shared", "new") == {:error, :refused}
+    refute_received {:openbao, "POST", _path, _body}
+  end
+
   test "a password not kept is not_found", %{session: session} do
     answer(json(404, %{"errors" => []}))
     assert SessionStore.kept_password(session, "shared") == {:error, :not_found}

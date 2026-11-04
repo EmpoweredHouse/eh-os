@@ -80,6 +80,9 @@ again.
 - **When OpenBao loses the connection**, the next pass writes it again from the copy. A restore from
   an older snapshot brings back a copy and a connection that hold the same password, since neither
   ever changes.
+- **When OpenBao refuses the copy**, on an installation upgraded before its administrator gave
+  OpenBao the `ehos-operator` mount and the operator's new policy, the operator makes the role with
+  the Secret alone, as before this record, and the copy is missing until the step below.
 - **When the copy is missing** (an installation from 0.23.0 or 0.24.0, or an OpenBao rebuilt
   without a snapshot), the operator writes no connection, and the binding's condition says that
   OpenBao holds no password for `ehos_sessions` on that instance. Sessions there are refused; the
@@ -88,6 +91,10 @@ again.
   beside D-116's policy step; the next pass writes the connection.
 - **An installation without OpenBao** (`secrets.enabled: false`) makes the role as today, with the
   Secret alone, and offers no session. Turning OpenBao on later is the case of a missing copy.
+- **Ending a binding's sessions.** A deployment's removal ends the sessions on its binding (D-116)
+  only when its status says OpenBao was given the binding's roles; a binding never given them has
+  no session to end, and its removal asks OpenBao nothing, so an installation upgraded before its
+  administrator's step removes its deployments as before.
 - **No `rotate-root`, and no other change of the password.** The password stays the one the role was
   made with. Changing it is a decision of its own (below, "Revisit").
 

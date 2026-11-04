@@ -1265,7 +1265,8 @@ defmodule Ehos.Operator.DeploymentController do
   # D-159: kept in OpenBao before the Secret is created, and read back, so whichever pass kept it
   # first, every pass writes the Secret with it, and OpenBao's connection is written from it later:
   # a pass stopped between the two loses nothing. Without OpenBao, no session is offered, and the
-  # Secret alone holds it.
+  # Secret alone holds it. An OpenBao that refuses, whose administrator has not given it the store
+  # yet, leaves it to the Secret alone too, which the administrator copies it from.
   defp sessions_password(binding) do
     password = Binding.new_password()
 
@@ -1275,6 +1276,14 @@ defmodule Ehos.Operator.DeploymentController do
       {:ok, kept}
     else
       false ->
+        {:ok, password}
+
+      {:error, :refused} ->
+        Logger.warning(
+          "OpenBao refuses to keep the password of ehos_sessions on #{binding.resource}: " <>
+            "the Secret alone holds it, until the installation's administrator copies it (D-159)."
+        )
+
         {:ok, password}
 
       {:error, :unavailable} ->
@@ -1373,7 +1382,7 @@ defmodule Ehos.Operator.DeploymentController do
         |> SessionStore.connect(instance, Binding.sessions_connection(instance, password))
         |> openbao_result("Writing OpenBao's connection to #{instance}")
 
-      {:error, :not_found} ->
+      {:error, reason} when reason in [:not_found, :refused] ->
         {:error, "PasswordNotKept",
          "OpenBao keeps no password for ehos_sessions on #{instance}: the installation's " <>
            "administrator copies it from the Secret #{Binding.sessions_secret_name(instance)} " <>
@@ -1771,10 +1780,12 @@ defmodule Ehos.Operator.DeploymentController do
   # while OpenBao does not answer. Each OpenBao role is removed first, so no credential is issued
   # on it any more, then every credential issued on it revoked, with sync: OpenBao has then ended
   # their connections and dropped their roles, with the statements each lease carries. A schema
-  # another deployment still names keeps its sessions.
+  # another deployment still names keeps its sessions, and a binding OpenBao was never given roles
+  # for, as its status says, has none.
   defp sessions_ended(conn, resource) do
     with %Binding{} = binding <- valid_binding(resource),
          true <- SessionStore.enabled?(),
+         %{"roles" => _digest} <- get_in(resource, ["status", "sessions"]),
          :ok <- schema_not_shared(conn, binding, resource),
          {:ok, session} <- openbao_session() do
       each([:read, :write], &sessions_revoked(session, Binding.session_role_name(binding, &1)))

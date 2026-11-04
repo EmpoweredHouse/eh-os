@@ -33,7 +33,7 @@ defmodule Ehos.Cluster.SessionStore do
   reads back what was: a refused write is another pass's that came first.
   """
   @spec keep_password(SecretStore.session(), String.t(), String.t()) ::
-          {:ok, String.t()} | error()
+          {:ok, String.t()} | {:error, :refused} | error()
   def keep_password(%Req.Request{} = session, instance, password)
       when is_binary(instance) and is_binary(password) do
     case kept_password(session, instance) do
@@ -52,9 +52,13 @@ defmodule Ehos.Cluster.SessionStore do
     end
   end
 
-  @doc "The managing role's password kept for `instance`, or `:not_found` when none is (D-159)."
+  @doc """
+  The managing role's password kept for `instance`, `:not_found` when none is, or `:refused` when
+  OpenBao does not let the operator read there: an installation whose administrator has not given
+  OpenBao the store and the operator's policy yet (D-159).
+  """
   @spec kept_password(SecretStore.session(), String.t()) ::
-          {:ok, String.t()} | {:error, :not_found} | error()
+          {:ok, String.t()} | {:error, :not_found | :refused} | error()
   def kept_password(%Req.Request{} = session, instance) when is_binary(instance) do
     case Req.get(session, url: "/#{@kept}/data/#{kept_path(instance)}") do
       {:ok, %Req.Response{status: 200, body: %{"data" => %{"data" => %{"password" => password}}}}}
@@ -63,6 +67,9 @@ defmodule Ehos.Cluster.SessionStore do
 
       {:ok, %Req.Response{status: 404}} ->
         {:error, :not_found}
+
+      {:ok, %Req.Response{status: 403}} ->
+        {:error, :refused}
 
       other ->
         failed("reading a kept password", other)
