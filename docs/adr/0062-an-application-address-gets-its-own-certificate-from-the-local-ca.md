@@ -7,6 +7,15 @@ consulted: [cert-manager v1.21 ingress-shim and ClusterIssuer, CoreDNS 1.14.6 re
 
 # D-62 · On the local cluster, each application's address gets a certificate of its own from the cluster's CA, through a `ClusterIssuer` an admission policy confines to EHOS's namespaces and their names, and CoreDNS gives pods every name under `ehos.localhost`
 
+*Amended by [D-158](0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md)
+(accepted, 4 November 2026, not built yet):* on an installation with public certificates, each
+address's certificate comes from Let's Encrypt by HTTP-01, and workloads are given Let's Encrypt's
+root certificates in place of the installation's CA.
+
+*Amended by [D-155](0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)
+(accepted, 4 November 2026, not built yet):* a mapped domain's certificate comes from the same ACME
+issuer, beside the addresses'.
+
 *Amended by [D-117](0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md) (accepted, 19 October
 2026, not built yet):* an address's certificate is issued in `ehos-addresses`, and the authority's policy ties its name
 to its environment by label rather than by namespace.

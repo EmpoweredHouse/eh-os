@@ -33,8 +33,12 @@ expose it to whoever deploys.
   ([certificates](../operation/certificates.md#what-is-not-tls)).
 - **At a mapped domain.** In a production environment, a person with `ehos.domain.manage` can map
   one public entry to a DNS name of the company's own. The installation must have public
-  certificates, and the installation administrator must allow the name. Once the mapping is active,
-  the entry answers at that name alone, and its address under the environment's name has no route
+  certificates. The installation administrator allows whole domains, and any name under one of them
+  can then be mapped. Once the mapping is active, the entry answers at that name alone, and its
+  address under the environment's name has no route. Only the governance plane's list of where a
+  sign-in may return holds sign-in to the mapped name, and nothing holds it against a compromised
+  governance plane. The governance plane checks the company's DNS again from time to time, but
+  whoever runs that DNS can answer the governance plane and the world differently
   ([D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)). This is decided, not built.
 - **Signing in** is offered only when the workload declares it, and only on a public entry for its
   pages ([D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md)).

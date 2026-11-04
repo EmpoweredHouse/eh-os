@@ -7,6 +7,10 @@ consulted: []
 
 # D-77 · The server under an installation is described in OpenTofu, k3s is installed on it by cloud-init, and Mix runs both
 
+*Amended by [D-158](0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md)
+(accepted, 4 November 2026, not built yet):* a server with public certificates opens port 53 over
+UDP and TCP, for the installation's DNS server.
+
 *Amended by [D-148](0148-ehos-runs-on-kubernetes-1-37-a-new-server-gets-it-from-the-modules-and-the-servers-made-before-are-moved-by-hand-once.md) (accepted, 28 October 2026):* k3s is
 Kubernetes 1.37, and the servers made before it are moved to it by hand once.
 
