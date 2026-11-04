@@ -21,7 +21,7 @@ defmodule EhosWeb do
     deps: [Ehos, Ehos.Cluster],
     exports: [Endpoint, Health, Telemetry, TLSCertificate, TLSTransport]
 
-  def static_paths, do: ~w(assets images js favicon.ico robots.txt)
+  def static_paths, do: ~w(assets images js robots.txt)
 
   def router do
     quote do
