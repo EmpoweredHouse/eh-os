@@ -95,7 +95,8 @@ environment a pod belongs to.
   every address the installation serves publicly.
 - **A moment unconfined.** A new pod's rules are in place a moment after it starts ([G-23](../../ADR.md#g-23)).
 - **The operator connects directly only to what it uses**: DNS, the cluster's API, which it
-  watches and writes, and OpenBao, which it reads; nothing reaches it, as it opens no port
+  watches and writes, and OpenBao, which it reads, and where it writes how people's database
+  credentials are made; nothing reaches it, as it opens no port
   ([`operator-network.yaml`](../../../deploy/charts/ehos/templates/operator-network.yaml),
   `test/cluster/operator_network_test.exs`). Nor from a pod it makes in an environment: admission holds
   every network rule it writes there to the peers EHOS names, never an address, keeps the
@@ -143,6 +144,10 @@ environment a pod belongs to.
   role its hold on the roles of every open database session, so OpenBao can neither renew nor drop
   them and they stay until someone does
   ([D-150](../../adr/0150-the-operator-makes-each-instance-s-managing-role-through-cloudnativepg-once-then-lets-go-of-its-object-so-the-roles-it-makes-stay-its-own.md)).
+  It writes the statements OpenBao runs as each instance's managing role, so it can have OpenBao
+  run any statement within that role's reach when a credential is next issued or ended
+  ([D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md)). [D-159](../../adr/0159-the-operator-keeps-each-instance-s-managing-role-password-in-openbao-before-it-makes-the-role-and-writes-openbao-s-connection-again-from-it-never-changing-it.md), proposed, would also let it read each managing role's
+  password from OpenBao.
 
 ## Where what runs falls short
 

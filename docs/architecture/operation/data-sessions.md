@@ -77,17 +77,29 @@ decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/10
 
 ## What runs today
 
-No person reaches an application's database through EHOS yet. What is built is the instances'
-side: each instance with a binding has the managing role `ehos_sessions`, which CloudNativePG makes
-once and then holds no more, so it keeps the roles it will make (D-150), and whose
-password no part of EHOS is given yet; the grants give it what the runtime role has, to grant on, and take the
-schema's routines from every role but the runtime role; and each instance keeps connections for
-its applications and `ehos_sessions`, times a sign-in out after five seconds, logs each sign-in
-with its role and prepares no transaction (D-149). The owner's and the runtime role's passwords are
-written only into the application's own namespace
-([resources and schemas](resources-and-schemas.md)), and each instance admits only EHOS's
-environment namespaces and CloudNativePG's operator. The way that exists is the cluster's own
-access, outside the product, and nothing EHOS keeps records it
+No person reaches an application's database through EHOS yet: nothing asks for a session.
+
+What is built is the instances' side and OpenBao's:
+
+- Each instance with a binding has the managing role `ehos_sessions`, which CloudNativePG makes
+  once and then holds no more, so it keeps the roles it will make (D-150). The grants give it what
+  the runtime role has, to grant on, and take the schema's routines from every role but the runtime
+  role. Each instance keeps connections for its applications and `ehos_sessions`, times a sign-in
+  out after five seconds, logs each sign-in with its role and prepares no transaction (D-149).
+- OpenBao connects to each instance as `ehos_sessions`, verifying it against the data CA, and holds
+  each binding's two roles, one that reads the schema and one that also writes its rows. A
+  credential issued on one works until its lease ends; revoking the lease ends its connections and
+  drops its role. A deployment's removal ends the credentials on its binding before anything else
+  goes (`test/cluster/session_credentials_test.exs`). The governance plane's account may ask OpenBao
+  for a credential; nothing in EHOS does yet, and no client can reach an instance with one.
+- How OpenBao is given `ehos_sessions`'s password, and given it again when it loses the
+  connection, is planned in [D-159](../../adr/0159-the-operator-keeps-each-instance-s-managing-role-password-in-openbao-before-it-makes-the-role-and-writes-openbao-s-connection-again-from-it-never-changing-it.md), proposed: the operator keeps the password in OpenBao
+  before it makes the role, and the role's password never changes. Until an installation upgraded
+  from an earlier version has its administrator's step, OpenBao holds no connection there.
+
+The owner's and the runtime role's passwords are written only into the application's own namespace
+([resources and schemas](resources-and-schemas.md)). The way a person reaches the data today is the
+cluster's own access, outside the product, and nothing EHOS keeps records it
 ([`ehosctl` and its two planes](../platform/ehosctl-planes.md)).
 
 ## Where the detail is
