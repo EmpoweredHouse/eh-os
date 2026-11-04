@@ -113,13 +113,20 @@ defmodule Ehos.SignIn do
   The OpenID Provider Metadata, for `GET /.well-known/openid-configuration` (D-64): what EHOS
   serves, and nothing it does not. `issuer` and `jwks_uri` come from the function
   `/.well-known/ehos-issuer` takes them from, so the two documents cannot disagree.
+
+  `ehos_installation_name`, a field of EHOS's own (RFC 8414 §2 lets a server add one), is the name
+  the chart gives the installation, when it gives one: `ehosctl login` reads it before the
+  person signs in, and proposes it as the name it keeps the installation under. The console shows
+  the same name to anyone who opens its sign-in page.
   """
   @spec discovery() :: map()
   def discovery do
     issuer = Credentials.issuer()
     {methods, algs} = Token.authentication()
 
-    Map.merge(Credentials.published(), %{
+    Credentials.published()
+    |> installation_name(Ehos.Installation.description())
+    |> Map.merge(%{
       "authorization_endpoint" => issuer <> "/oauth/authorize",
       "token_endpoint" => issuer <> Token.path(),
       "userinfo_endpoint" => issuer <> "/oauth/userinfo",
@@ -149,6 +156,11 @@ defmodule Ehos.SignIn do
       "claims_parameter_supported" => false
     })
   end
+
+  defp installation_name(metadata, %{name: name}) when is_binary(name),
+    do: Map.put(metadata, "ehos_installation_name", name)
+
+  defp installation_name(metadata, _description), do: metadata
 
   ## The token endpoint
 
