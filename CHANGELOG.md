@@ -9,6 +9,8 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-11-04
+
 ### Added
 
 - When the chart gives the installation a name, `/.well-known/openid-configuration` has it as
