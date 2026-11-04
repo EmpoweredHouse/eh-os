@@ -41,14 +41,20 @@ defmodule EhosWeb.Endpoint do
     only: EhosWeb.static_paths()
 
   # D-72: the design system's fonts, from the ehos_design package, at /ehos_design/fonts/ where its
-  # stylesheet names them, so the page loads nothing from another origin. Their paths carry no
-  # version, so they are cached for a day and then revalidated by their ETag.
+  # stylesheet names them, so the page loads nothing from another origin, and (D-157) its icon at
+  # /ehos_design/icons/. Their paths carry no version, so they are cached for a day and then
+  # revalidated by their ETag. The icon's SVG is served from the console's origin, so a browser
+  # that opens it as a page must neither guess another type nor run anything in it.
   plug Plug.Static,
     at: "/",
     from: {:ehos_design, "priv/static"},
     gzip: false,
     only: ~w(ehos_design),
-    cache_control_for_etags: "public, max-age=86400"
+    cache_control_for_etags: "public, max-age=86400",
+    headers: %{
+      "x-content-type-options" => "nosniff",
+      "content-security-policy" => "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+    }
 
   # Code reloading can be explicitly enabled under the
   # :code_reloader configuration of your endpoint.

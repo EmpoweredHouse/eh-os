@@ -64,6 +64,46 @@ defmodule EhosWeb.DesignSystemTest do
     end
   end
 
+  describe "the EmpoweredHouse icon (D-157)" do
+    @describetag evidence: "D-157"
+
+    @icons %{
+      {"icon", "/ehos_design/icons/favicon.ico"} => "image/vnd.microsoft.icon",
+      {"icon", "/ehos_design/icons/favicon.svg"} => "image/svg+xml",
+      {"apple-touch-icon", "/ehos_design/icons/apple-touch-icon.png"} => "image/png"
+    }
+
+    test "the root layout links the three icons, once each, and no other", %{conn: conn} do
+      document = conn |> get(~p"/") |> html_response(200) |> LazyHTML.from_document()
+
+      links =
+        for link <- LazyHTML.query(document, "link[rel=icon], link[rel=apple-touch-icon]") do
+          {link |> LazyHTML.attribute("rel") |> hd(), link |> LazyHTML.attribute("href") |> hd()}
+        end
+
+      assert Enum.sort(links) == @icons |> Map.keys() |> Enum.sort()
+    end
+
+    test "each icon is served from the console's origin, and no page can run in it", %{conn: conn} do
+      for {{_rel, url}, type} <- @icons do
+        response = get(conn, url)
+
+        assert response.status == 200, "#{url} is not served"
+        assert [^type <> _] = get_resp_header(response, "content-type")
+        assert get_resp_header(response, "x-content-type-options") == ["nosniff"]
+
+        assert get_resp_header(response, "content-security-policy") ==
+                 ["default-src 'none'; style-src 'unsafe-inline'; sandbox"]
+      end
+    end
+
+    test "the console no longer serves Phoenix's icon at /favicon.ico", %{conn: conn} do
+      refute File.exists?(Path.join(@root, "priv/static/favicon.ico"))
+      refute "favicon.ico" in EhosWeb.static_paths()
+      assert get(conn, "/favicon.ico").status == 404
+    end
+  end
+
   test "the page loads its styles from its own origin and offers the three themes", %{conn: conn} do
     document = conn |> get(~p"/") |> html_response(200) |> LazyHTML.from_document()
 

@@ -15,6 +15,8 @@ GitHub (`docs/releases.md`).
   `ehos_installation_name`. An `ehosctl` that reads it can keep an installation that it does not
   know yet under that name.
 - The sign-in page says which installation a person signs in to: "Sign in to office".
+- The browser tab of the console shows the EmpoweredHouse icon, from `ehos_design` 0.6.0. The
+  console no longer serves the icon of Phoenix at `/favicon.ico`.
 - The console shows the name of the installation under "EHOS Console" on each page, and before the
   title of each page in the browser tab. The name is the chart's `installation.name`, or the host of
   the console when the chart gives none. A person who is not signed in sees it too.
