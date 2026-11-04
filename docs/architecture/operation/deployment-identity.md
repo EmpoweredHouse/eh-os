@@ -8,9 +8,11 @@
 
 <!-- /generated -->
 
-An application's pipeline deploys its candidates with no secret stored anywhere. The application
-template's pipeline makes a [pull request preview](../glossary.md) only when its repository turns them on, and
-otherwise registers the build for a person to deploy ([D-156](../../adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md)). A run in a GitHub
+An application's pipeline deploys its candidates with no secret stored anywhere. The target is
+that the application template's pipeline makes a [pull request preview](../glossary.md) only when
+its repository turns previews on, and otherwise registers the build for a person to deploy ([D-156](../../adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md)). The switch changes only the pipeline's jobs: a
+pull request's run still gets the credential the trust gives it, and the count holds either way.
+A run in a GitHub
 repository the application trusts exchanges the token GitHub Actions gives it for a short credential
 of EHOS's, which acts for the person who started the run and reaches only the application's
 ephemeral environments ([D-110](../../adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md)). That principal is the application's **deployment identity**

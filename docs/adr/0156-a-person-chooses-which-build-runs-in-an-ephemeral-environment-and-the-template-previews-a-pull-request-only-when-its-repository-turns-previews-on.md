@@ -61,7 +61,7 @@ environment is found only on its own page.
    Its code stays in one place, tested, and reaches projects with the application template, not by copying.
 5. **The count says what holds it, to whoever may know.** A person stopped by the application's
    limit sees which of its environments count and can free one in the same place. Nobody learns
-   through a refusal what they could not read otherwise.
+   through a refusal what they could not read otherwise, a count included.
 
 ## Considered options
 
@@ -110,20 +110,26 @@ chose, and the per-pull-request flow stays tested code a team turns on with one 
   everywhere a build is listed.
 - **Deploys it to an ephemeral environment of the application, or to a new one.** The deploy page
   for a build offers the application's ephemeral environments the person may deploy to, as it does,
-  and making a new one from an environment template there, with that environment template's defaults, in the
-  same step. Making the environment and deploying stay two decisions, each with its own checks and
+  and making a new one first from an environment template there, with that environment template's
+  defaults. Making the environment and deploying stay two decisions, each with its own checks and
   audit record, through the API's two existing calls; when the deployment is refused, the new
   environment stays and the page says so. Deploying another build to an environment that runs one
   replaces it, as any deployment does: the environment, its role bindings and its people, sign-in
   and mail agreements stay, and a waiting promotion of the replaced candidate is withdrawn
   ([D-105](0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)); the page says so before the person confirms.
-- **With previews on, `<application>-pr-<n>` is the pipeline's.** A person may deploy there, and
-  the page says that the pull request's next push deploys over it and its close removes it.
+- **An environment named `<application>-pr-<n>` may be a pull request's.** EHOS does not know
+  whether a repository turned previews on, and D-121's credential reaches that name either way. So
+  for every environment of that name, and before a person makes one, the deploy page says that the
+  pull request's run may deploy over it, withdrawing a waiting promotion there, and that its close
+  may remove it.
 - **At the count, sees what holds it, as far as they may read it.** The page says the limit, and
-  lists the environments that count, at most 20 and how many more:
-  - each environment's name and expiry, where the person may read the environment;
-  - the build it runs, with its pull request or ref, only where the person may read that
-    environment's application's builds;
+  lists the environments that count that the person may read, at most 20 and how many more of
+  those; an environment the person may not read is in neither:
+  - each environment's name and expiry. A person may read an environment as the Environments list
+    lets them today, by holding one of the platform's capabilities anywhere
+    ([D-82](0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)), so another application's names and expiries show as they show there;
+  - the build it runs, with its pull request or ref, only where the person may read the builds of
+    that deployment's application, which for an environment of no application is the build's own;
   - Remove only where the person may remove it.
 
   At the installation's count most environments are another application's, or of no application
@@ -132,11 +138,15 @@ chose, and the per-pull-request flow stays tested code a team turns on with one 
 - **Removes one** there and from the Environments list, by typing its name, as the environment's
   page does today. Who may remove is unchanged (D-98, D-100).
 
-A pipeline's credential learns nothing new: its refusal carries the limit, and of the environments
-that count at most the one it reaches (D-121). The audit record of a refusal keeps the limit and the
-environments' ids, never a name, a ref or a title ([D-39](0039-audit-record-of-platform-decisions.md)). EHOS lists the
+A pipeline's credential learns nothing new. A credential exchanged for a pull request (D-121) gets
+the limit and, if it counts, the one environment it reaches. Any other pipeline's credential, from a
+push or a dispatched run (D-110), gets the limit alone. The audit record of a refusal keeps the
+limit, the ids of the at most 20 environments listed and how many more, never a name, a ref or a
+title ([D-39](0039-audit-record-of-platform-decisions.md)). EHOS lists the
 environments after it decides the refusal, outside the lock that orders every ephemeral
-environment's creation, so the list may differ a little from what was counted.
+environment's creation, so the list may differ a little from what was counted. It decides once for
+each application whether the person may read its builds, and reads the listed environments' builds
+in one query.
 
 The API gives the same: the refusal's `details` carry the environments that count, filtered as the
 console lists them, and `ehosctl` prints them and offers making the environment with the deployment
@@ -152,17 +162,19 @@ console lists them, and `ehosctl` prints them and offers making the environment 
 - Good, because the preview jobs stay in the application template, under its tests, and every project that runs
   the installer again gets their fixes, previews on or off.
 - Bad, because trying a pull request now takes a person's step in the console. Mitigation: the
-  deploy page makes the environment in the same step, and a team that wants every pull request
+  deploy page makes the environment first, on the same page, and a team that wants every pull request
   previewed sets one variable.
 - Bad, because a project that runs the installer again loses its previews until it sets
   `EHOS_PREVIEWS`. Mitigation: the `ehos_app` changelog says so, and the generated `DEVELOPMENT.md`
   says how to turn them on.
-- Bad, because a generated `ci.yml` keeps about 270 lines, 210 without comments, that most
+- Bad, because a generated `ci.yml` keeps about 240 lines, 210 without comments, that most
   projects do not run.
-- Bad, because a build deployed over a candidate withdraws that candidate's waiting promotion.
-  Mitigation: the deploy page says so before the person confirms.
+- Bad, because a build deployed over a candidate withdraws that candidate's waiting promotion, and
+  a pull request's run may do so in `<application>-pr-<n>`. Mitigation: the deploy page says so
+  before the person confirms, and for every environment of that name.
 - Bad, because a pull request from a fork or a bot registers no build, so nobody can choose it.
-  Mitigation: a person registers its build by hand (`ehosctl builds register`), as they may today.
+  The pipeline pushes no image for it either. Mitigation: none here; a person who builds and pushes
+  its image and bundle may register the build by hand (`ehosctl builds register`), as today.
 - Bad, because at the installation's count a person may see a number and nothing they can free.
   Mitigation: the page says who can.
 - Neutral: with previews on, a merged pull request's preview still waits for its expiry (#672).
@@ -174,11 +186,13 @@ console lists them, and `ehosctl` prints them and offers making the environment 
 - **In eh-os**, tests of `Ehos.Environments` hold that a refusal at the count names, to a person,
   the environments they may read, with builds only where they may read the application's builds;
   that a person who deploys only application B sees no build or title of application A's at the
-  installation's count; that a pipeline's credential refused at the application's count gets the
-  limit and at most its own environment; and that the refusal's audit record holds no name, ref or
-  title. Tests of `EhosWeb.DeployLive` hold that a build is deployed to a new environment made in
-  the same step, that the page warns before it replaces a candidate with a waiting promotion, and
-  that at the count it lists the environments with Remove only where it applies. P-4's tests keep the
+  installation's count; that a pull request's credential refused at the count gets the limit and at
+  most its own environment, and a push's credential the limit alone; that the list holds at most 20
+  and how many more; and that the refusal's audit record holds no name, ref or title. Tests of
+  `EhosWeb.DeployLive` hold that a build is deployed to a new environment made first on the page,
+  that the page warns before it replaces a candidate with a waiting promotion and for an
+  environment named `<application>-pr-<n>`, and that at the count it lists the environments with
+  Remove only where it applies and, at the installation's count, says who can free one. P-4's tests keep the
   console's refusal and the API's the same.
 - **`docs/ehosctl.md`** names the `ehosctl` command for each route, which its test holds to the
   router.

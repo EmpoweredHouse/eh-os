@@ -44,11 +44,13 @@ application's pipeline registers a build only when its gates pass, and deploys n
   deploying are two decisions, each checked and recorded.
 - **Another build deployed later replaces it.** The environment keeps its role bindings and its
   people, sign-in and mail agreements, and a waiting promotion of the replaced candidate is
-  withdrawn ([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)).
+  withdrawn, also when a pull request's run deploys over a person's build in its own
+  environment ([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)).
 - **At the count, EHOS names what holds it, as far as the caller may read it.** A person sees each
-  environment they may read, its build only where they may read that application's builds, and
-  Remove only where they may remove it. A pipeline's credential learns nothing beyond the
-  environment it reaches, and the audit record keeps no name, ref or title.
+  environment they may read, as the Environments list shows it, its build only where they may read
+  the builds of that deployment's application, and Remove only where they may remove it. A pull
+  request's credential learns at most of its own environment, any other pipeline's credential only
+  the limit, and the audit record keeps no name, ref or title.
 - **A repository may turn pull request previews on.** The application template's pipeline then
   deploys each pull request's build to a [pull request preview](../glossary.md) of its own, as [a deployment's own
   identity](deployment-identity.md) says, and a full count does not fail the pull request's checks.
