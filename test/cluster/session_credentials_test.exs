@@ -16,6 +16,7 @@ defmodule Ehos.Cluster.SessionCredentialsTest do
   use Ehos.ClusterCase, async: false
 
   alias Ehos.Cluster.SecretStore
+  alias Ehos.Dev.Cluster
 
   @moduletag :tmp_dir
   @moduletag evidence: "D-116"
@@ -281,7 +282,7 @@ defmodule Ehos.Cluster.SessionCredentialsTest do
 
     local =
       ~s|printf '%s\\n%s\\n' "$PASSWORD" "$QUERY" \| | <>
-        "kubectl --context #{Ehos.Dev.Cluster.context(cluster())} -n #{@data} " <>
+        "kubectl --context #{Cluster.context(cluster())} -n #{@data} " <>
         "exec -i #{@instance}-1 -c postgres -- sh -c '#{remote}'"
 
     System.cmd("sh", ["-c", local],
