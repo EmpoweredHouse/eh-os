@@ -5,12 +5,15 @@ decision-makers: [Emil]
 consulted: [D-98, D-100, D-105, D-110, D-114, D-121, D-146, "#672", "#1048"]
 ---
 
-# D-156 · A person chooses which build runs in an ephemeral environment, and the template previews a pull request only when its repository turns previews on
+# D-156 · A person chooses which build runs in an ephemeral environment, and the application template previews a pull request only when its repository turns previews on
+
+Amends [D-110](0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md) where it says "Step 6's template deploys a candidate on `pull_request`":
+that now holds only where the repository turns previews on. D-110 is accepted and is not rewritten.
 
 ## Context and problem statement
 
-The application template's pipeline registers a build on every pull request of the repository and
-on every push to `main`, but only after its gates pass: `check`, then `image`, then `publish`
+The application template's pipeline registers a build on every pull request a person opens in the
+repository itself, not a fork's or a bot's, and on every push to `main`, but only after its gates pass: `check`, then `image`, then `publish`
 ([D-146](0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)).
 It then deploys each pull request's build to an ephemeral environment of its own,
 `<application>-pr-<n>`, made on the first push and extended by eight hours on each later one
@@ -38,7 +41,8 @@ what the two together do in use:
   pays that again for every pull request.
 
 The console already has most of what a person needs to do it by hand. The application's Builds tab
-lists the registered builds by ref and leads to the deploy page for one (`EhosWeb.DeployLive`). The
+lists the registered builds by ref, names each pull request's build by the number and title its
+run stated, and leads to the deploy page for one (`EhosWeb.DeployLive`). The
 environment's own page removes and extends an ephemeral environment. A promotion takes a candidate
 to production ([D-105](0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)).
 What it lacks is the step between them: the deploy page offers only an ephemeral environment that
@@ -54,9 +58,10 @@ environment is found only on its own page.
 3. **The path stays build → ephemeral environment → promotion to production** (D-105, D-146), and
    every surface offers it: the console, the API and `ehosctl`.
 4. **What D-110 and D-121 built keeps working**, for a team that wants a preview per pull request.
-   Its code stays in one place, tested, and reaches projects with the template, not by copying.
-5. **The count says what holds it.** A person stopped by the limit sees which environments count
-   and can free one in the same place.
+   Its code stays in one place, tested, and reaches projects with the application template, not by copying.
+5. **The count says what holds it, to whoever may know.** A person stopped by the application's
+   limit sees which of its environments count and can free one in the same place. Nobody learns
+   through a refusal what they could not read otherwise.
 
 ## Considered options
 
@@ -65,54 +70,76 @@ environment is found only on its own page.
    count, and installations raise `perApplication`.
 3. **EHOS frees a slot by itself**: at the count, the oldest pull request's preview is removed to
    make room for the new one.
-4. **A person deploys; previews leave the template**: CI registers builds only, and a guide holds the
+4. **A person deploys; previews leave the application template**: CI registers builds only, and a guide holds the
    two jobs for a team that wants them back.
-5. **A person deploys; previews stay in the template, off unless the repository turns them on**: CI
+5. **A person deploys; previews stay in the application template, off unless the repository turns them on**: CI
    registers builds; the `preview` and `preview-remove` jobs run only when the repository variable
    `EHOS_PREVIEWS` is `true`.
 
 ## Decision outcome
 
-Chosen option: **5, a person deploys, and previews stay in the template, off unless the repository
+Chosen option: **5, a person deploys, and previews stay in the application template, off unless the repository
 turns them on**. It is the only option that meets drivers 1 and 4 together: slots hold what someone
 chose, and the per-pull-request flow stays tested code a team turns on with one variable.
 
 ### What the pipeline does
 
-- **On every pull request and every push to `main`**, `check`, `image` and `publish` run as they do,
+- **On every pull request a person opens in the repository itself, and every push to `main`**, `check`, `image` and `publish` run as they do,
   and `publish` registers the build. A build exists in EHOS only when its gates passed.
 - **`preview` and `preview-remove` run only when `vars.EHOS_PREVIEWS == 'true'`**, beside their
   conditions today. They are otherwise unchanged, and so are D-110's trust and D-121's credential.
+  The variable turns off the application template's jobs, not what EHOS's trust lets a pull
+  request's run reach: a run that changes its workflow still gets D-121's credential, and the count
+  holds either way.
 - **A preview at the count does not fail.** With previews on, a refusal of `too_many_for_application`
   or `too_many_ephemeral` writes a warning and a comment on the pull request that says so and points
-  to the console; the job passes.
+  to the console; the job passes. Neither repeats what the refusal carries: they are a fixed
+  sentence.
 - **Saying how to name an installation moves to `publish`**, which today is skipped without
   `EHOSCTL_URL` while `preview` explains why. With previews off, `publish` must say it.
 - **The generated `DEVELOPMENT.md`** says that a build is deployed from the console or with
   `ehosctl deploy --build`, and, in "Previews of pull requests", how to turn previews on and what
   they cost: a slot per open pull request, a merged one's held until it expires (#672), and the
-  roles and agreement given again in each (#1048).
+  role bindings and people agreement given again in each (#1048).
 
 ### What a person does in the console
 
-- **Chooses a build.** The Builds tab names a pull request's build by its number and title, which
-  the run stated (D-146), and shows in which of the application's ephemeral environments each build
-  is running.
+- **Chooses a build.** The Builds tab, which names a pull request's build by the number and title
+  its run stated (D-146), also shows in which of the application's ephemeral environments each
+  build is running. The title shows as the run stated it, apart from what GitHub's token named, as
+  everywhere a build is listed.
 - **Deploys it to an ephemeral environment of the application, or to a new one.** The deploy page
   for a build offers the application's ephemeral environments the person may deploy to, as it does,
-  and making a new one from an environment template there, with the template's defaults, in the
-  same step. Deploying another build to an environment that runs one replaces it, as any deployment
-  does: the environment, its role bindings and its agreement stay.
-- **At the count, sees what holds it.** The page says the limit, and lists the application's
-  ephemeral environments that count: each name, the build it runs with its pull request or ref,
-  and when it expires, each with its Remove. For the installation's count it says the number, and
-  names only the environments the person may read
-  ([#654](https://github.com/EmpoweredHouse/eh-os/issues/654) keeps another application's apart).
+  and making a new one from an environment template there, with that environment template's defaults, in the
+  same step. Making the environment and deploying stay two decisions, each with its own checks and
+  audit record, through the API's two existing calls; when the deployment is refused, the new
+  environment stays and the page says so. Deploying another build to an environment that runs one
+  replaces it, as any deployment does: the environment, its role bindings and its people, sign-in
+  and mail agreements stay, and a waiting promotion of the replaced candidate is withdrawn
+  ([D-105](0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)); the page says so before the person confirms.
+- **With previews on, `<application>-pr-<n>` is the pipeline's.** A person may deploy there, and
+  the page says that the pull request's next push deploys over it and its close removes it.
+- **At the count, sees what holds it, as far as they may read it.** The page says the limit, and
+  lists the environments that count, at most 20 and how many more:
+  - each environment's name and expiry, where the person may read the environment;
+  - the build it runs, with its pull request or ref, only where the person may read that
+    environment's application's builds;
+  - Remove only where the person may remove it.
+
+  At the installation's count most environments are another application's, or of no application
+  ([D-133](0133-an-ephemeral-environment-of-no-application-is-taken-down-whole-by-whoever-holds-ehos-environment-manage-and-expires-like-any-other.md)), so the page also says who can free one: a person
+  who may remove them, such as one holding the platform operator role.
 - **Removes one** there and from the Environments list, by typing its name, as the environment's
   page does today. Who may remove is unchanged (D-98, D-100).
 
-The API gives the same: the refusal's `details` carry the environments that count, as the console
-lists them, and `ehosctl` prints them and offers making the environment with the deployment
+A pipeline's credential learns nothing new: its refusal carries the limit, and of the environments
+that count at most the one it reaches (D-121). The audit record of a refusal keeps the limit and the
+environments' ids, never a name, a ref or a title ([D-39](0039-audit-record-of-platform-decisions.md)). EHOS lists the
+environments after it decides the refusal, outside the lock that orders every ephemeral
+environment's creation, so the list may differ a little from what was counted.
+
+The API gives the same: the refusal's `details` carry the environments that count, filtered as the
+console lists them, and `ehosctl` prints them and offers making the environment with the deployment
 (`AGENTS.md`: what the console gives a person, `ehosctl` gives too).
 
 ### Consequences
@@ -121,8 +148,8 @@ lists them, and `ehosctl` prints them and offers making the environment with the
   tries a few changes at a time.
 - Good, because a pull request's checks no longer fail for want of room, with previews on or off.
 - Good, because a team that reuses one environment for several builds keeps its role bindings and
-  agreement, which softens #1048 without solving it.
-- Good, because the preview jobs stay in the template, under its tests, and every project that runs
+  people agreement, which softens #1048 without solving it.
+- Good, because the preview jobs stay in the application template, under its tests, and every project that runs
   the installer again gets their fixes, previews on or off.
 - Bad, because trying a pull request now takes a person's step in the console. Mitigation: the
   deploy page makes the environment in the same step, and a team that wants every pull request
@@ -130,17 +157,28 @@ lists them, and `ehosctl` prints them and offers making the environment with the
 - Bad, because a project that runs the installer again loses its previews until it sets
   `EHOS_PREVIEWS`. Mitigation: the `ehos_app` changelog says so, and the generated `DEVELOPMENT.md`
   says how to turn them on.
-- Bad, because a generated `ci.yml` keeps about 150 lines most projects do not run.
+- Bad, because a generated `ci.yml` keeps about 270 lines, 210 without comments, that most
+  projects do not run.
+- Bad, because a build deployed over a candidate withdraws that candidate's waiting promotion.
+  Mitigation: the deploy page says so before the person confirms.
+- Bad, because a pull request from a fork or a bot registers no build, so nobody can choose it.
+  Mitigation: a person registers its build by hand (`ehosctl builds register`), as they may today.
+- Bad, because at the installation's count a person may see a number and nothing they can free.
+  Mitigation: the page says who can.
 - Neutral: with previews on, a merged pull request's preview still waits for its expiry (#672).
 
 ### Confirmation
 
-- **In ehos-tools**, the template's tests fail when `preview` or `preview-remove` runs without
+- **In ehos-tools**, the application template's tests fail when `preview` or `preview-remove` runs without
   `vars.EHOS_PREVIEWS == 'true'`, and when the `preview` job can fail on a refusal at the count.
-- **In eh-os**, a test of `Ehos.Environments` holds that a refusal at the application's count names
-  the environments that count, and at the installation's only those the caller may read; a test of
-  `EhosWeb.DeployLive` holds that a build is deployed to a new environment made in the same step,
-  and that at the count the page lists the environments with their Remove. P-4's tests keep the
+- **In eh-os**, tests of `Ehos.Environments` hold that a refusal at the count names, to a person,
+  the environments they may read, with builds only where they may read the application's builds;
+  that a person who deploys only application B sees no build or title of application A's at the
+  installation's count; that a pipeline's credential refused at the application's count gets the
+  limit and at most its own environment; and that the refusal's audit record holds no name, ref or
+  title. Tests of `EhosWeb.DeployLive` hold that a build is deployed to a new environment made in
+  the same step, that the page warns before it replaces a candidate with a waiting promotion, and
+  that at the count it lists the environments with Remove only where it applies. P-4's tests keep the
   console's refusal and the API's the same.
 - **`docs/ehosctl.md`** names the `ehosctl` command for each route, which its test holds to the
   router.
@@ -169,18 +207,18 @@ lists them, and `ehosctl` prints them and offers making the environment with the
   agreement (D-100), without asking them.
 - Bad, because "oldest" is a guess at what nobody needs, and a wrong guess costs #1048's setup again.
 
-### 4. A person deploys; previews leave the template
+### 4. A person deploys; previews leave the application template
 
-- Good, because the template is shorter, and has no code most projects do not run.
+- Good, because the application template is shorter, and has no code most projects do not run.
 - Bad, because the jobs then live as a long YAML fragment in a guide that no test runs. It drifts
   from the pinned `ehosctl`, the actions' commits and D-121's credential, and breaks the first time a
   team pastes it.
 
-### 5. A person deploys; previews stay in the template, off unless turned on
+### 5. A person deploys; previews stay in the application template, off unless turned on
 
 - Good, because slots hold what a person chose, and CI never fails at the count.
-- Good, because the per-pull-request flow stays tested and ships with the template.
-- Bad, because the template carries jobs most projects do not run, and a person's step is needed to
+- Good, because the per-pull-request flow stays tested and ships with the application template.
+- Bad, because the application template carries jobs most projects do not run, and a person's step is needed to
   try a pull request.
 
 ## More information
@@ -189,7 +227,7 @@ Decided in conversation with the user on 4 November 2026; the plan that builds i
 [choosing-what-runs-in-an-ephemeral-environment.md](../plans/choosing-what-runs-in-an-ephemeral-environment.md),
 and its steps are [#1166](https://github.com/EmpoweredHouse/eh-os/issues/1166),
 [#1167](https://github.com/EmpoweredHouse/eh-os/issues/1167) and
-[#1168](https://github.com/EmpoweredHouse/eh-os/issues/1168). The template's part is ehos-tools', built there under this record; it changes no
+[#1168](https://github.com/EmpoweredHouse/eh-os/issues/1168). The application template's part is ehos-tools', built there under this record; it changes no
 decision of ehos-tools' own ([T-18](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0018-in-a-github-actions-job-ehosctl-talks-to-the-installation-ehosctl-url-names-and-exchanges-the-job-s-token-for-each-credential-keeping-nothing.md)
 still says how `ehosctl` acts in a job).
 

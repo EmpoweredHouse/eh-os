@@ -15,7 +15,7 @@ names the environments it makes `<application>-…`.
 `POST /api/v1/applications/:name/builds` as well, to register a build, which deploys nothing.
 
 *Amended by [D-156](0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md) (4 November 2026):* step 6's template previews a pull request only
-when its repository sets `EHOS_PREVIEWS`; otherwise a person deploys a build from the console or
+when its repository sets the variable `EHOS_PREVIEWS` to `true`; otherwise a person deploys a build from the console or
 with `ehosctl`.
 
 Amends [D-39](0039-audit-record-of-platform-decisions.md) for one kind of refusal: exchanges

@@ -8,7 +8,9 @@
 
 <!-- /generated -->
 
-An application's pipeline deploys its candidates with no secret stored anywhere. A run in a GitHub
+An application's pipeline deploys its candidates with no secret stored anywhere. The application
+template's pipeline makes a [pull request preview](../glossary.md) only when its repository turns them on, and
+otherwise registers the build for a person to deploy ([D-156](../../adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md)). A run in a GitHub
 repository the application trusts exchanges the token GitHub Actions gives it for a short credential
 of EHOS's, which acts for the person who started the run and reaches only the application's
 ephemeral environments ([D-110](../../adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md)). That principal is the application's **deployment identity**
@@ -19,9 +21,7 @@ What runs today: everything on EHOS's side, from the trust to the API admitting 
 ([EmpoweredHouse/ehos-tools#253](https://github.com/EmpoweredHouse/ehos-tools/pull/253)), and the
 application template's pipeline previews each pull request this way. A generated application's CI
 has deployed its pull requests to a real installation so, with no key stored in the repository
-([Stage 8's evidence](../../evidence/stage-8.md)). The target is that the pipeline previews a pull
-request only when its repository turns previews on, and otherwise registers its build for a person
-to deploy ([D-156](../../adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md)); the template does not have that switch yet.
+([Stage 8's evidence](../../evidence/stage-8.md)).
 
 ## A trust
 
@@ -92,6 +92,11 @@ Counts are kept by each node, and lost if it stops first.
   ([credentials and keys](../authority/credentials-and-keys.md)).
 - **Deploying to an ephemeral environment gives its secrets** to the image deployed, and so to the
   pipeline's code ([secrets](secrets.md)).
+
+## Where what runs falls short
+
+- **The application template still makes a pull request preview for every pull request.** It has
+  no switch to turn them off until [D-156](../../adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md) is built.
 
 ## Where the detail is
 

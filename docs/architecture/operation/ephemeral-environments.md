@@ -40,14 +40,19 @@ A person chooses which build runs in an ephemeral environment ([D-156](../../adr
 application's pipeline registers a build only when its gates pass, and deploys none by itself:
 
 - **A person deploys a build there**, from the console or with `ehosctl`, to one of the
-  application's ephemeral environments or to a new one made in the same step. Another build
-  deployed later replaces it, and the environment keeps its role bindings and its agreements.
-- **At the count, EHOS names what holds it.** A refusal lists the application's ephemeral
-  environments, each with the build it runs and when it expires, so the person removes one there.
-  At the installation's count it names only the environments the person may read.
-- **A repository may turn previews on.** The application template's pipeline then deploys each
-  pull request's build to an environment of its own, as [a deployment's own
+  application's ephemeral environments or to a new one made first. Making the environment and
+  deploying are two decisions, each checked and recorded.
+- **Another build deployed later replaces it.** The environment keeps its role bindings and its
+  people, sign-in and mail agreements, and a waiting promotion of the replaced candidate is
+  withdrawn ([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)).
+- **At the count, EHOS names what holds it, as far as the caller may read it.** A person sees each
+  environment they may read, its build only where they may read that application's builds, and
+  Remove only where they may remove it. A pipeline's credential learns nothing beyond the
+  environment it reaches, and the audit record keeps no name, ref or title.
+- **A repository may turn pull request previews on.** The application template's pipeline then
+  deploys each pull request's build to a [pull request preview](../glossary.md) of its own, as [a deployment's own
   identity](deployment-identity.md) says, and a full count does not fail the pull request's checks.
+  Turning previews off changes only the pipeline's jobs, not what a pull request's run may reach.
 
 ## Its environment template
 
@@ -91,8 +96,8 @@ the environment template's defaults among them ([secrets](secrets.md)).
 ## Where what runs falls short
 
 - **The pipeline still previews every pull request, and the console makes no environment as it
-  deploys.** The application template turns previews off and the console lists what holds the count
-  only once [D-156](../../adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md) is built; until then a full count fails a pull request's preview.
+  deploys.** The application template turns previews off, and the console lists what holds the
+  count, only once [D-156](../../adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md) is built; until then a full count fails a pull request's preview.
 - **A real application cannot send a seed yet.** eh-os-contract's generator does not write the
   version of the application manifest that carries one
   ([EmpoweredHouse/eh-os-contract#306](https://github.com/EmpoweredHouse/eh-os-contract/issues/306)).

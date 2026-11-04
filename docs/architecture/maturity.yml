@@ -280,7 +280,7 @@ concepts:
     area: operation
     title: Builds, registered before they are deployed
     badge: built
-    records: [D-146]
+    records: [D-146, D-156]
     pulls: [1017, 1020, 1034, 1035, 1043, 1047, 1049]
     releases: [0.22.0, 0.23.0]
   deployment-lifecycle:

@@ -14,11 +14,11 @@ accepted that day in the pull request that brings this plan.
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · The decision | ◐ | D-156, accepted on 4 November 2026 |
+| 0 · The decision | ☑ | D-156, accepted on 4 November 2026, in the pull request that brings this plan |
 | 1 · The count names what holds it | ◐ | [#1166](https://github.com/EmpoweredHouse/eh-os/issues/1166) |
-| 2 · A person deploys a chosen build, and frees an environment, in the console | ◐ | [#1167](https://github.com/EmpoweredHouse/eh-os/issues/1167) |
+| 2 · A person deploys a chosen build, and frees an environment, in the console | ☐ | [#1167](https://github.com/EmpoweredHouse/eh-os/issues/1167) |
 | 3 · The template previews a pull request only when its repository turns previews on | ◐ | [#1168](https://github.com/EmpoweredHouse/eh-os/issues/1168) |
-| 4 · `ehosctl` | ☐ | |
+| 4 · `ehosctl` | ☐ | [ehos-tools#780](https://github.com/EmpoweredHouse/ehos-tools/issues/780) |
 | 5 · On a server: a pull request built, chosen, tried and freed | ☐ | |
 
 **Current:** steps 1 and 3 start in parallel, step 1 in eh-os and step 3 in ehos-tools. Step 2
@@ -46,17 +46,21 @@ What is there to build on:
 
 ### 1 · The count names what holds it
 
-A refusal at the count lists the environments that count: each name, its expiry and the build its
-active deployment runs, with the pull request or ref. At the installation's count it lists only the
-environments the caller may read. The context, the API and the console's Environments page give the
-same list, and the reference pages say so. Ends with the tests in
+A refusal at the count lists the environments that count, at most 20: each name and expiry where
+the caller may read the environment, and the build its active deployment runs, with the pull
+request or ref, only where the caller may read that application's builds. A pipeline's credential
+gets the limit and at most the environment it reaches. The audit record keeps the limit and the
+environments' ids alone, and the list is read outside the lock that orders creations. The
+context, the API and the console's Environments page give the same list, and the reference pages
+say so. Ends with the tests in
 [#1166](https://github.com/EmpoweredHouse/eh-os/issues/1166).
 
 ### 2 · A person deploys a chosen build, and frees an environment, in the console
 
-The Builds tab names a pull request's build by its number and title and shows where each build
-runs. The deploy page for a build makes a new ephemeral environment in the same step, and at the
-count shows step 1's list with Remove. The Environments list has Remove too. Depends on step 1.
+The Builds tab shows where each build runs. The deploy page for a build makes a new ephemeral
+environment first, through the API's existing create and deploy calls as two decisions, warns
+before it replaces a candidate with a waiting promotion, and at the count shows step 1's list with
+Remove where it applies. The Environments list has Remove too. Depends on step 1.
 Ends with the LiveView tests in [#1167](https://github.com/EmpoweredHouse/eh-os/issues/1167).
 
 ### 3 · The template previews a pull request only when its repository turns previews on
@@ -71,7 +75,7 @@ with `ehos_app` released and the line in `docs/INSTALLING.md` changed
 
 `ehosctl env create` and `ehosctl deploy` print step 1's list at the count, and `ehosctl deploy
 --build` can make the ephemeral environment it deploys to. Each route's row in `docs/ehosctl.md`.
-Depends on step 1. Its issue opens when step 1 merges.
+Depends on step 1. Its issue is in ehos-tools, linked from the row.
 
 ### 5 · On a server: a pull request built, chosen, tried and freed
 
