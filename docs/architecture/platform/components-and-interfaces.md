@@ -24,7 +24,7 @@ that is the whole of what joins them.
 | `ehosctl` | ehos-tools | The command line: one binary for the developer and the **installation administrator** | Developers and installation administrators |
 | `ehos_platform` | ehos-tools | The code that makes a server and installs or upgrades EHOS on a cluster | `ehosctl`; eh-os's own local cluster and tests |
 | `ehos_app` | ehos-tools | The **application template** a new application is made from and kept current with | Developers, through `ehosctl init` |
-| `ehos_design` | ehos-tools | The design system: colours, type, components, the icon | The console and every application |
+| `ehos_design` | ehos-tools | The design system: colours, type, components, the icon (in no release yet) | The console and every application |
 | `eh_os_contract` and its packages | eh-os-contract | The contract engine, the credential verifier, the application's routes, and `eh_os_contract_graph`, which draws contracts' graphs | Inside every application's workload; the console, for `eh_os_contract_graph` |
 
 EHOS depends on three of the others, `ehos_platform`, `ehos_design` and `eh_os_contract_graph`, by a
