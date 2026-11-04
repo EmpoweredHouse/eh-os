@@ -116,7 +116,7 @@ defmodule Ehos.SignIn do
 
   `ehos_installation_name`, a field of EHOS's own (RFC 8414 §2 lets a server add one), is the name
   the chart gives the installation, when it gives one: `ehosctl login` reads it before the
-  person signs in, and keeps a new installation under it. The console shows the same name to
+  person signs in, and can keep a new installation under it (its `login.md` says when). The console shows the same name to
   anyone who opens its sign-in page; with no name from the chart, the console shows its host and
   this field is left out.
   """

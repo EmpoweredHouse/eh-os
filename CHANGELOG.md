@@ -12,10 +12,9 @@ GitHub (`docs/releases.md`).
 ### Added
 
 - When the chart gives the installation a name, `/.well-known/openid-configuration` has it as
-  `ehos_installation_name`. `ehosctl login` keeps an installation that it does not know yet
-  under that name.
-- The sign-in page says which installation a person signs in to: "Sign in to office". When the
-  sign-in is for an application, the page says that the person continues to it after they sign in.
+  `ehos_installation_name`. An `ehosctl` that reads it can keep an installation that it does not
+  know yet under that name.
+- The sign-in page says which installation a person signs in to: "Sign in to office".
 - The console shows the name of the installation under "EHOS Console" on each page, and before the
   title of each page in the browser tab. The name is the chart's `installation.name`, or the host of
   the console when the chart gives none. A person who is not signed in sees it too.
