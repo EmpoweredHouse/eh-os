@@ -1,0 +1,167 @@
+# An installation at the company's domain
+
+## Status / handoff
+
+Updated at the end of every session. A new session starts here, then reads the step it is on.
+
+A step's row holds its state (☐ / ◐ / ☑), its issue and its pull requests. The reasons, decisions
+and evidence go on the step's issue (`CONTRIBUTING.md`, "Where the work is recorded"). Everything
+this plan opens goes under the
+[An installation at the company's domain milestone](https://github.com/EmpoweredHouse/eh-os/milestone/23).
+The plan runs beside the stages, as the user decided on 4 November 2026. It builds
+[D-158](../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md),
+an installation at a host of the company's own under certificates from Let's Encrypt, and then
+[D-155](../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md),
+a domain of the company's own mapped to an application's entry. Both were accepted that day in
+[#1182](https://github.com/EmpoweredHouse/eh-os/pull/1182). D-158's work runs through
+[#248](https://github.com/EmpoweredHouse/eh-os/issues/248), D-155's through
+[#1164](https://github.com/EmpoweredHouse/eh-os/issues/1164); each step below opens an issue of
+its own when it starts.
+
+| Step | State | Issue and pull requests |
+| --- | --- | --- |
+| 0 · The decisions | ☑ | D-155 and D-158, proposed in [#1165](https://github.com/EmpoweredHouse/eh-os/pull/1165) and [#1176](https://github.com/EmpoweredHouse/eh-os/pull/1176), accepted on 4 November 2026 in [#1182](https://github.com/EmpoweredHouse/eh-os/pull/1182) |
+| 1 · What acme-dns and Let's Encrypt really do | ☐ | |
+| 2 · The chart issues the console's and the addresses' certificates from ACME issuers | ☐ | |
+| 3 · The installer installs with public certificates | ☐ | |
+| 4 · The governance plane checks the company's records each day | ☐ | |
+| 5 · An installation moves from sslip.io once | ☐ | |
+| 6 · The chart and the operator serve a mapped domain | ☐ | |
+| 7 · A person maps a domain in the console and through the API | ☐ | |
+| 8 · `ehosctl` | ☐ | |
+| 9 · On a server: an installation moved to the company's domain, an application mapped | ☐ | |
+
+**Current:** the decisions are accepted; nothing is built.
+
+**Next:** step 1, what acme-dns and Let's Encrypt really do.
+
+## Context
+
+An installation outside the local cluster answers at `ehos.<a-b-c-d>.sslip.io`, under a certificate
+authority of its own. A browser warns until a person trusts that authority, and an application's
+address is under sslip.io too. A company that puts its people on an application needs the console
+and each application at a host of its own, and a browser that trusts them with no step of its own.
+D-158 says how an installation gets there, and D-155 how one application's entry answers at a
+domain the company already has. D-155 depends on D-158: a mapped domain goes through `edge.<host>`,
+whose `CAA` record D-158 makes, and EHOS's sign-in is at the console's host.
+
+What there is to build on:
+
+- cert-manager, its `ClusterIssuer` for the installation's own authority, and the admission
+  policies that hold where it issues (D-59, D-62, D-117; `local-ca.yaml` in ehos-tools'
+  `ehos_platform`).
+- CoreDNS's rewrite of every name under the console's host to the ingress controller
+  (`coredns-custom.yaml` in `ehos_platform`).
+- `ehosctl install --host`, which already moves an installation to another host (D-124's move), and
+  the server modules under `deploy/tofu/` (D-77).
+- The governance plane's TLS listener, which reads a renewed certificate without a restart
+  (`EhosWeb.TLSCertificate`), and the canonical addresses the operator writes in `ehos-addresses`
+  (`Ehos.Operator.Workload`, `addresses.yaml`).
+
+The order: D-158's pieces first, since every later step needs an installation with public
+certificates to run on; the HTTP-01 issuer, its solver and its route on port 80 are built once in
+step 2 for both records; D-155's steps follow.
+
+## Steps
+
+### 1 · What acme-dns and Let's Encrypt really do
+
+D-158 leaves three facts to check before code depends on them:
+
+- what acme-dns v2.0.2 answers for a name outside its zone: no answer, `REFUSED` or `NXDOMAIN`;
+- whether acme-dns serves a zone `_acme-dns.<host>`, whose first label starts with an underscore;
+- whether Let's Encrypt's staging server refuses an order from an account a `CAA` record's
+  `accounturi` does not name, since Pebble does not check `CAA`.
+
+Each is checked on a throwaway server or in the local cluster, and the result goes on the issue. A
+fact that contradicts the record changes the record first (`ehos-dev:write-adr`). Ends with a
+comment on the issue for each fact, and the records amended where one was wrong.
+
+### 2 · The chart issues the console's and the addresses' certificates from ACME issuers
+
+The chart, when the installer turns public certificates on: the DNS-01 `ClusterIssuer` for the
+console with the `acmeDNS` solver, and the HTTP-01 `ClusterIssuer` for the addresses with its
+solver, each naming an account key the installer made; the console's `Certificate` in `ehos-system`
+naming the DNS-01 issuer; the canonical addresses' annotations naming the HTTP-01 issuer; Let's
+Encrypt's roots as `environments.caCertificate`; the admission policies of D-158 and D-155 for both
+issuers, the solver's Pod, Service and Ingress, and the route on port 80; CoreDNS's rewrite leaving
+out `_acme-challenge.<host>` and `_acme-dns.<host>`; and the console's cookies with the `__Host-`
+prefix over HTTPS. Without public certificates the chart renders as today. Depends on step 1. Ends
+with the admission tests D-158 and D-155 list for the issuers, and a cluster test against Pebble and
+acme-dns in the cluster that serves the console and an address under Pebble's chain, has a workload
+verify EHOS with Pebble's roots, and renews the console's certificate without a restart.
+
+### 3 · The installer installs with public certificates
+
+In ehos-tools' `ehos_platform`, `ehosctl install --host <host> --public-certificates`: acme-dns in
+`ehos-acme-dns` under Pod Security `restricted`, its account registered once and registration then
+turned off, the two account keys made before either issuer, both kept on uninstall; the first pass
+prints the company's six records with this installation's values; the second checks them at the
+authoritative name servers and refuses while one is missing, an `AAAA` record is not the server's,
+another `CAA` record is there, `edge.<host>` has a record of its own, or the host is a registered
+domain; and it warns of other records under the host and lists the certificates the Certificate
+Transparency logs hold for it. A run again reuses acme-dns's account and both keys. The server
+modules under `deploy/tofu/` open port 53 over UDP and TCP on a server with public certificates.
+`ehosctl`'s help and `docs/INSTALLING.md` say how. Depends on step 2. Ends with the installer's
+tests D-158 lists, and an install against Pebble in CI's Cluster job.
+
+### 4 · The governance plane checks the company's records each day
+
+The governance plane checks the six records each day at the authoritative name servers, and that
+`edge.<host>` still has no record of its own, and shows a record that changed in the console's
+Installation page, in EHOS's API and in `ehosctl installation`, with each address still without a
+certificate. A record at `edge.<host>` stops new mappings once step 7 exists. Depends on step 3.
+Ends with the governance plane's tests for each record that changes, and the console's LiveView
+test.
+
+### 5 · An installation moves from sslip.io once
+
+`ehosctl install --host <host> --public-certificates` on an installation that runs, in D-158's four
+steps: acme-dns and the accounts first; the records checked and the console's certificate for the
+new host issued while the old host serves; the host changed, every workload rolled out with the new
+`EHOS_ISSUER`, `EHOS_SIGN_IN_APPLICATIONS` and `EHOS_CA_FILE`; the old authority and its policy
+removed. The installer refuses while a domain is mapped and while the addresses do not fit in Let's
+Encrypt's weekly limit, waits at most 15 minutes for the addresses' certificates, and lists those
+still without one. `docs/INSTALLING.md` says what pipelines and people change. Depends on steps 3
+and 4. Ends with the cluster test that moves an installation from its own authority to Pebble's and
+another host, sees a credential issued before refused and a person sign in again, and sees a move
+whose certificate is never issued leave the old host serving.
+
+### 6 · The chart and the operator serve a mapped domain
+
+The chart's `environments.domains.allowed`, checked as D-155 says, the route on port 80 for the
+allowed domains, and the admission rules for a mapped Ingress; the operator writes the mapped
+Ingress beside the canonical one from the `EhosDeployment`, rolls the workload out with `PHX_HOST`
+set to the domain only once the governance plane marks the mapping switched, withdraws the canonical
+Ingress once the mapping is active, and reports the certificate's state. Depends on step 2. Ends
+with the admission tests and the operator's tests D-155 lists.
+
+### 7 · A person maps a domain in the console and through the API
+
+The mapping as a record of the governance plane, its states from *Waiting for DNS* to *Active*,
+*Failed* and *Lost*, the DNS check, the client's accepted return and sign-out addresses, the
+capability `ehos.domain.manage`, the audit, the console's list of mappings and the record to create,
+and EHOS's API. The console refuses a mapping until the installation has public certificates, and
+the installer refuses a move while one is mapped. Depends on steps 4 and 6. Ends with the governance
+plane's tests D-155 lists and the cluster test against Pebble that maps a domain, signs in and out
+there, sees the canonical host withdrawn, and removes the mapping.
+
+### 8 · `ehosctl`
+
+`ehosctl` lists, makes and removes a mapping, and shows the installation's records; each route's
+row in `docs/ehosctl.md`. Depends on steps 4 and 7. Its issue is in ehos-tools, linked from the row.
+
+### 9 · On a server: an installation moved to the company's domain, an application mapped
+
+On a trial installation with the releases of steps 2 to 8: a move from sslip.io to a host of a
+domain the user names, with the records made at its DNS; the console and an application's address
+reached from a browser with no warning; a domain mapped to a production application, signed in to
+and removed. The architecture pages then cite the work as built.
+
+## Open questions
+
+- **Which domain step 9 runs under.** It needs a domain whose DNS the user can change, not
+  `empowered.house`'s production zone. The user has not decided whether to get one for test
+  installations instead of sslip.io.
+- **The wildcard.** D-158 leaves it until an installation reaches Let's Encrypt's limits or a
+  company does not want its environments' names in the public logs.
