@@ -104,14 +104,17 @@ behind would point at an address the installation no longer serves.
 **The allowed domains.** The chart gains `environments.domains.allowed`, a list of DNS names the
 installation administrator sets at install (`client.example`), empty by default. The chart fails on
 a value that is not a lowercase A-label of at least two labels, that is on the Public Suffix List,
-or that is the console's host or under it. A domain may be mapped only when it is one of them or
-under one, on a label boundary. With the list empty, nothing can be mapped.
+or that is the console's host or under it. Here and below, a name is *under* an allowed domain when
+it is that domain or ends with `.` and that domain, on a label boundary. With the list empty,
+nothing can be mapped.
 
 **What a mapping is.** A record of the governance plane: a domain, the application, the
 environment and the entry it serves, who made it and when, and its state. The governance plane
 keeps a domain in one form, lowercase and as its IDNA A-label, with no trailing dot, at most 200
 characters. It refuses a domain that is not under an allowed one, the console's host or a name
-under it, or one already mapped. An entry has at most one mapped domain. A
+under it, one already mapped, and a zone's apex, which has an `SOA` record: an apex cannot be a
+`CNAME`, and its own `CAA` record is the company's, so no record of D-158's holds which account may
+issue for it. An entry has at most one mapped domain. A
 mapping comes only from this record: a deployment that names a domain is refused.
 
 **Applications that name it.** Another application's workload is given this application's
@@ -131,16 +134,14 @@ console, through EHOS's API, and with `ehosctl`. Each mapping and removal is rec
 The console lists the mappings: domain, what it is mapped to, state, who added it, when.
 
 **The DNS record.** The console shows the record to create: a `CNAME` to `edge.<the console's host>`,
-which D-158's wildcard `CAA` record holds to the addresses' ACME account, when the domain is not a
-zone's apex, otherwise an `A` record to the server's address, which the
-installer sets as `environments.domains.target`. That address should be one that
-outlives the server ([D-124](0124-a-server-s-public-address-outlives-the-server-on-oracle-a-reserved-address-released-only-by-down.md)).
+which D-158's wildcard `CAA` record holds to the addresses' ACME account and to `http-01`. The
+server's address, which `edge` resolves to, should be one that outlives the server
+([D-124](0124-a-server-s-public-address-outlives-the-server-on-oracle-a-reserved-address-released-only-by-down.md)).
 
 **The DNS check.** The governance plane asks the domain's authoritative name servers, not a caching
 resolver, with a timeout, one check per mapping at a time. A check *agrees* when the domain is
-the record the console showed: a `CNAME` to `edge.<the console's host>` for a name below a zone's
-apex, followed to that name's `A` records, or, at an apex, `A` records that are the target; and when
-no name on the way has an `AAAA` record, which Let's Encrypt would try first; it *disagrees* on
+the record the console showed, a `CNAME` to `edge.<the console's host>`, followed to that name's
+`A` records, which are the server's address; and when no name on the way has an `AAAA` record, which Let's Encrypt would try first; it *disagrees* on
 any other answer, a missing name included; a timeout or a server failure is *unknown*. It detects a
 record that the company changed or left behind. It is no defence against the owner of the domain's
 DNS, who can answer the governance plane and the rest of the world differently: the allowed domains
@@ -314,12 +315,12 @@ What must be written, since no test holds it yet:
   is a public suffix, or is the console's host or under it;
 - a cluster test against a Pebble ACME server in the cluster, on an installation with public
   certificates (D-158), maps a domain, sees it reach *Active*,
-  signs in and out at the domain, sees plain HTTP to it and to an allowed domain's apex redirected
+  signs in and out at the domain, sees plain HTTP to it redirected
   to HTTPS with HSTS, sees the canonical host withdrawn, and removes the mapping, signing in at the
   canonical host again, with sign-in working through both rollouts; after removal a return address
   at the domain is refused;
 - the governance plane's tests refuse a domain outside the allowed ones, mapped twice, the console's
-  host or under it, longer than 200 characters, or into an ephemeral environment, a deployment that
+  host or under it, a zone's apex, longer than 200 characters, or into an ephemeral environment, a deployment that
   names a domain, and a person without `ehos.domain.manage`
   ([FM-21](../TESTING.md#authority)); the mapped return address before *Switching*, and after two
   checks in a row disagree or six do not agree; one timeout of the name servers changes no state; a
