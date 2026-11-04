@@ -1,4 +1,4 @@
-defmodule EhosWeb.BuildJSON do
+defmodule EhosWeb.APIBuild do
   @moduledoc """
   What EHOS's API gives of a build (D-146): GitHub's token's fields under `source`, as a
   deployment's (D-129), apart from what the run or the person stated, which EHOS does not check.

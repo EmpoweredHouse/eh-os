@@ -282,8 +282,8 @@ defmodule Ehos.Environments do
 
   # The build of the newest deployment that may be in force in each environment, by its id, where
   # `scope` may read the builds of that deployment's application (D-146), which in an environment
-  # of no application may be any (D-133): asked once for each application. A deployment identity
-  # reads none here.
+  # of no application may be any (D-133): its grants read once for all of them. A deployment
+  # identity reads none here.
   defp running(_scope, []), do: %{}
   defp running(%Scope{deployment_identity: %{}}, _environment_ids), do: %{}
 

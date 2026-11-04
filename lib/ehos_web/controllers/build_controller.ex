@@ -31,7 +31,7 @@ defmodule EhosWeb.BuildController do
 
   use EhosWeb, :controller
 
-  alias EhosWeb.BuildJSON
+  alias EhosWeb.APIBuild
 
   alias Ehos.Builds
 
@@ -74,10 +74,10 @@ defmodule EhosWeb.BuildController do
 
     case Builds.register(scope, application, parts, credential_jti: conn.assigns[:credential_jti]) do
       {:ok, build, :created} ->
-        conn |> put_status(:created) |> json(%{build: BuildJSON.shown(build)})
+        conn |> put_status(:created) |> json(%{build: APIBuild.shown(build)})
 
       {:ok, build, :existing} ->
-        json(conn, %{build: BuildJSON.shown(build)})
+        json(conn, %{build: APIBuild.shown(build)})
 
       {:error, refusal} ->
         refused(conn, refusal)
@@ -89,7 +89,7 @@ defmodule EhosWeb.BuildController do
     with {:ok, limit} <- limit(params["limit"]),
          {:ok, ref} <- ref(params["ref"]),
          {:ok, builds} <- Builds.list(conn.assigns.current_scope, name, limit: limit, ref: ref) do
-      json(conn, %{builds: Enum.map(builds, &BuildJSON.shown/1)})
+      json(conn, %{builds: Enum.map(builds, &APIBuild.shown/1)})
     else
       {:error, :invalid, detail} -> refuse(conn, :unprocessable_entity, :invalid, detail)
       {:error, refusal} -> refused(conn, refusal)
