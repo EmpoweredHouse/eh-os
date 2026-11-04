@@ -552,7 +552,9 @@ defmodule EhosWeb.CoreComponents do
         <dt class="shrink-0 font-mono text-[11px] tracking-[0.04em] text-fg-tertiary sm:w-40 sm:pt-0.5">
           {item.title}
         </dt>
-        <dd class="min-w-0 text-[13.5px] text-fg">{render_slot(item)}</dd>
+        <%!-- It takes the rest of the row, not the width of what it holds: a size container in it,
+        such as `capability_grid/1`'s, gives its content no width, and would fall to nothing. --%>
+        <dd class="min-w-0 text-[13.5px] text-fg sm:flex-1">{render_slot(item)}</dd>
       </div>
     </dl>
     """
