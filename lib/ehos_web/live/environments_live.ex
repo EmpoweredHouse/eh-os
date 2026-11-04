@@ -356,8 +356,9 @@ defmodule EhosWeb.EnvironmentsLive do
         {:noreply,
          socket |> put_flash(:info, removed(removed)) |> assign(:removable, nil) |> load()}
 
+      # Refused: who may remove is asked again, for a right lost since the list was read.
       {:error, said} ->
-        {:noreply, put_flash(socket, :error, said)}
+        {:noreply, socket |> put_flash(:error, said) |> assign(:removable, nil) |> load()}
     end
   end
 
