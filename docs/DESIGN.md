@@ -216,5 +216,7 @@ its tag `ehos_design-vX.Y.Z` points to, and the version requirement with it, the
 removed or renamed tokens, and look at the console in both themes and at a message in the
 development mailbox, `/dev/mailbox`.
 
-One thing is open: whether the family's marks may be committed is for the founders, so the console
+The EmpoweredHouse icon is the console's browser icon. It comes from `ehos_design`, as the fonts do
+([D-157](adr/0157-the-empoweredhouse-icon-is-in-ehos-design-and-the-console-and-generated-applications-show-it-as-their-browser-icon.md)).
+The other marks are still open: whether they may be committed is for the founders, so the console
 shows its name as text.
