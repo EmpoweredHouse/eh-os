@@ -1,7 +1,8 @@
 defmodule Ehos.Cluster.SecretStore do
   @moduledoc """
   OpenBao, where the values of the secrets people supply are kept (D-99), as the governance plane
-  writes them and the operator reads them. Nothing else in EHOS names its address or its paths.
+  writes them and the operator reads them. Nothing else in EHOS names its address or these paths;
+  the database sessions' are `Ehos.Cluster.SessionStore`'s, which logs in through `session/0`.
 
   Each caller logs in with the projected service-account token the chart mounts, for OpenBao's
   audience, as its own Kubernetes auth role: `ehos-governance` may write and delete and never read,

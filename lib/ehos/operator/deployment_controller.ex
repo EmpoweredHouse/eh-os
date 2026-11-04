@@ -19,6 +19,11 @@ defmodule Ehos.Operator.DeploymentController do
 
   It reports the condition `DataReady`: `True` once the grants Job has succeeded, or for a
   deployment that needs no database; `False` with the step it stopped at otherwise.
+  The instance's managing role's password is kept in OpenBao before its Secret is made, and the
+  Secret made from what OpenBao kept (D-159). Once the data is in place, OpenBao's connection to the
+  instance, written from that password when OpenBao has none, and the binding's two OpenBao roles a
+  person's session's credential is issued on (D-116), reported as `SessionsReady`, which holds
+  nothing else back; written again when they change, and looked at every ten minutes.
 
   Once the data is in place, so a migration never runs before the grants, it applies what
   `Ehos.Operator.Workload` lists: `SECRET_KEY_BASE`'s Secret, made once; for a workload that
@@ -48,7 +53,9 @@ defmodule Ehos.Operator.DeploymentController do
   operator can remove, since it cannot read the passwords in `ehos-data`: the next pass writes new
   ones in both places and runs it again.
 
-  A deployment carries the operator's finalizer. When it is deleted, the operator removes what it
+  A deployment carries the operator's finalizer. When it is deleted, the operator first ends the
+  sessions on its binding, removing its two OpenBao roles and revoking every credential issued on
+  them, and waits while OpenBao does not answer; then it removes what it
   made in the environment's namespace, the workload, its Services, routes and keys, the network
   rules, the grants Jobs and the passwords' copies that carry the application's labels, whatever
   their names, and those it names, whatever their labels.
@@ -64,12 +71,15 @@ defmodule Ehos.Operator.DeploymentController do
   require Logger
 
   alias Bonny.Axn
-  alias Ehos.Cluster.SecretStore
+  alias Ehos.Cluster.{SecretStore, SessionStore}
   alias Ehos.Operator.{Binding, Condition, EgressProxy, Environment, Kube, Rollout, Workload}
 
   @finalizer "ehos.empowered.house/deployment"
   @data Binding.data_namespace()
   # On a password's copy until the Secret in ehos-data is known to hold the same password.
+  # D-159: how often a pass looks again at OpenBao's connection to an instance and a binding's
+  # roles there, when what it would write has not changed.
+  @sessions_recheck_seconds 600
   @pending "ehos.empowered.house/pending"
   # What the operator makes for a deployment in the environment's namespace, removed with it: the
   # workload first, so nothing runs while the rest goes.
@@ -196,7 +206,8 @@ defmodule Ehos.Operator.DeploymentController do
            "True",
            "Provisioned",
            "The schema, its two roles and their grants are in place."
-         )}
+         )
+         |> sessions_offered(binding, settings)}
 
       {:error, reason, message} ->
         {:error, condition(axn, "DataReady", "False", reason, message), reason, message}
@@ -1238,16 +1249,153 @@ defmodule Ehos.Operator.DeploymentController do
   end
 
   defp sessions_written(conn, binding) do
-    password = Binding.sessions_password(binding.resource, Binding.new_password())
+    with {:ok, password} <- sessions_password(binding) do
+      secret = Binding.sessions_password(binding.resource, password)
 
-    case Kube.impl().create(conn, password) do
-      result when result in [:ok, {:error, :already_exists}] ->
-        applied(conn, Binding.sessions_role(binding.resource), "RoleNotApplied")
+      case Kube.impl().create(conn, secret) do
+        result when result in [:ok, {:error, :already_exists}] ->
+          applied(conn, Binding.sessions_role(binding.resource), "RoleNotApplied")
 
-      {:error, reason} ->
-        {:error, "PasswordNotWritten", "#{password["metadata"]["name"]}: #{describe(reason)}"}
+        {:error, reason} ->
+          {:error, "PasswordNotWritten", "#{secret["metadata"]["name"]}: #{describe(reason)}"}
+      end
     end
   end
+
+  # D-159: kept in OpenBao before the Secret is created, and read back, so whichever pass kept it
+  # first, every pass writes the Secret with it, and OpenBao's connection is written from it later:
+  # a pass stopped between the two loses nothing. Without OpenBao, no session is offered, and the
+  # Secret alone holds it.
+  defp sessions_password(binding) do
+    password = Binding.new_password()
+
+    with true <- SessionStore.enabled?(),
+         {:ok, session} <- SecretStore.session(),
+         {:ok, kept} <- SessionStore.keep_password(session, binding.resource, password) do
+      {:ok, kept}
+    else
+      false ->
+        {:ok, password}
+
+      {:error, :unavailable} ->
+        {:error, "SessionsUnavailable",
+         "OpenBao does not answer: the role ehos_sessions on #{binding.resource} is made once " <>
+           "OpenBao keeps its password (D-159)."}
+    end
+  end
+
+  # D-116, D-159: once the binding's data is in place, OpenBao's connection to its instance and the
+  # binding's two roles there, reported as SessionsReady, which holds nothing else back: the
+  # application runs whether people can open sessions on its data or not. A pass writes them when
+  # they changed, and otherwise looks again every ten minutes, when it writes the connection again
+  # from the kept password if OpenBao has lost it.
+  defp sessions_offered(axn, binding, settings) do
+    digest = Binding.session_roles_digest(binding, settings.data_session_max_ttl)
+
+    cond do
+      not SessionStore.enabled?() ->
+        condition(
+          axn,
+          "SessionsReady",
+          "False",
+          "NoOpenBao",
+          "The installation runs no OpenBao, so no database session is offered."
+        )
+
+      sessions_current?(axn.resource, digest) ->
+        axn
+
+      true ->
+        binding |> sessions_engine(settings) |> sessions_reported(axn, digest)
+    end
+  end
+
+  defp sessions_current?(
+         %{"status" => %{"sessions" => %{"roles" => digest, "checked" => at}}},
+         digest
+       )
+       when is_binary(at) do
+    case DateTime.from_iso8601(at) do
+      {:ok, checked, _offset} ->
+        DateTime.diff(DateTime.utc_now(), checked) < @sessions_recheck_seconds
+
+      _not_a_time ->
+        false
+    end
+  end
+
+  defp sessions_current?(_resource, _digest), do: false
+
+  defp sessions_reported(:ok, axn, digest) do
+    now = DateTime.utc_now() |> DateTime.truncate(:second) |> DateTime.to_iso8601()
+
+    axn
+    |> Axn.update_status(&Map.put(&1, "sessions", %{"roles" => digest, "checked" => now}))
+    |> condition(
+      "SessionsReady",
+      "True",
+      "Offered",
+      "OpenBao is connected to the instance and holds this binding's two roles."
+    )
+  end
+
+  defp sessions_reported({:error, reason, message}, axn, _digest) do
+    Logger.info("Deployment #{axn.resource["metadata"]["name"]}: #{reason}: #{message}")
+    condition(axn, "SessionsReady", "False", reason, message)
+  end
+
+  defp sessions_engine(binding, settings) do
+    with {:ok, session} <- openbao_session(),
+         :ok <- sessions_connected(session, binding.resource) do
+      each([:read, :write], fn level ->
+        name = Binding.session_role_name(binding, level)
+        role = Binding.session_role(binding, level, settings.data_session_max_ttl)
+
+        session
+        |> SessionStore.put_role(name, role)
+        |> openbao_result("Writing the OpenBao role #{name}")
+      end)
+    end
+  end
+
+  defp sessions_connected(session, instance) do
+    case SessionStore.connected?(session, instance) do
+      {:ok, true} -> :ok
+      {:ok, false} -> connection_written(session, instance)
+      error -> openbao_result(error, "Reading OpenBao's connection to #{instance}")
+    end
+  end
+
+  defp connection_written(session, instance) do
+    case SessionStore.kept_password(session, instance) do
+      {:ok, password} ->
+        session
+        |> SessionStore.connect(instance, Binding.sessions_connection(instance, password))
+        |> openbao_result("Writing OpenBao's connection to #{instance}")
+
+      {:error, :not_found} ->
+        {:error, "PasswordNotKept",
+         "OpenBao keeps no password for ehos_sessions on #{instance}: the installation's " <>
+           "administrator copies it from the Secret #{Binding.sessions_secret_name(instance)} " <>
+           "in ehos-data, as docs/INSTALLING.md says (D-159)."}
+
+      error ->
+        openbao_result(error, "Reading the kept password of ehos_sessions on #{instance}")
+    end
+  end
+
+  defp openbao_session do
+    case SecretStore.session() do
+      {:ok, session} -> {:ok, session}
+      error -> openbao_result(error, "Logging in to OpenBao")
+    end
+  end
+
+  # What OpenBao answered is in the operator's log (`SessionStore`), never in a message.
+  defp openbao_result(:ok, _step), do: :ok
+
+  defp openbao_result({:error, :unavailable}, step),
+    do: {:error, "SessionsUnavailable", "#{step} failed: OpenBao refused or did not answer."}
 
   defp sessions_made?(database, instance),
     do: get_in(database, ["metadata", "annotations", Binding.sessions_mark()]) == instance
@@ -1554,7 +1702,8 @@ defmodule Ehos.Operator.DeploymentController do
   # ones the operator writes had nothing made for it.
   defp remove(%Axn{resource: resource, conn: conn} = axn) do
     result =
-      with :ok <- reclaimed(conn, resource) do
+      with :ok <- sessions_ended(conn, resource),
+           :ok <- reclaimed(conn, resource) do
         case removal(resource) do
           {:ok, workload, named} -> removed(conn, workload, named)
           :none -> :ok
@@ -1615,6 +1764,36 @@ defmodule Ehos.Operator.DeploymentController do
     else
       {:error, _reason, _message} = error -> error
       _nothing_to_drop -> :ok
+    end
+  end
+
+  # D-116, #652: a binding's removal ends every session on it before anything else goes, and holds
+  # while OpenBao does not answer. Each OpenBao role is removed first, so no credential is issued
+  # on it any more, then every credential issued on it revoked, with sync: OpenBao has then ended
+  # their connections and dropped their roles, with the statements each lease carries. A schema
+  # another deployment still names keeps its sessions.
+  defp sessions_ended(conn, resource) do
+    with %Binding{} = binding <- valid_binding(resource),
+         true <- SessionStore.enabled?(),
+         :ok <- schema_not_shared(conn, binding, resource),
+         {:ok, session} <- openbao_session() do
+      each([:read, :write], &sessions_revoked(session, Binding.session_role_name(binding, &1)))
+    else
+      {:error, "SchemaShared", _message} -> :ok
+      {:error, "SessionsUnavailable", message} -> {:error, "SessionsNotEnded", message}
+      {:error, _reason, _message} = error -> error
+      _no_sessions -> :ok
+    end
+  end
+
+  defp sessions_revoked(session, name) do
+    with :ok <- SessionStore.delete_role(session, name),
+         :ok <- SessionStore.revoke(session, name) do
+      :ok
+    else
+      {:error, :unavailable} ->
+        {:error, "SessionsNotEnded",
+         "OpenBao did not end the sessions on #{name}: the removal waits for it."}
     end
   end
 

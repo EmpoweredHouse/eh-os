@@ -92,7 +92,84 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     end)
 
     put(cluster, put_in(Environment.namespace("production"), ["metadata", "uid"], @namespace_uid))
-    %{cluster: cluster}
+    %{cluster: cluster, openbao: openbao_sessions()}
+  end
+
+  # D-116, D-159: OpenBao's database engine and the operator's kept passwords, as the operator meets
+  # them, in memory: each request reaches the test as {:sessions, method, path}, and the agent holds
+  # what was kept, connected and written, and which roles' credentials were revoked.
+  defp openbao_sessions do
+    {:ok, openbao} =
+      Agent.start_link(fn -> %{kept: %{}, connections: %{}, roles: %{}, revoked: []} end)
+
+    test = self()
+
+    Req.Test.stub(Ehos.Cluster.SecretStore, fn conn ->
+      {:ok, raw, conn} = Plug.Conn.read_body(conn)
+      body = if raw == "", do: %{}, else: Jason.decode!(raw)
+      send(test, {:sessions, conn.method, conn.request_path})
+      openbao_answer(conn, openbao, conn.method, conn.request_path, body)
+    end)
+
+    openbao
+  end
+
+  defp openbao_answer(conn, _openbao, "POST", "/v1/auth/kubernetes/login", _body),
+    do: Req.Test.json(conn, %{"auth" => %{"client_token" => "operator-token"}})
+
+  defp openbao_answer(conn, openbao, "POST", "/v1/ehos-operator/data/instances/" <> path, body) do
+    instance = String.trim_trailing(path, "/sessions")
+    password = body["data"]["password"]
+
+    kept? =
+      Agent.get_and_update(openbao, fn state ->
+        if Map.has_key?(state.kept, instance),
+          do: {false, state},
+          else: {true, put_in(state.kept[instance], password)}
+      end)
+
+    if kept?,
+      do: Req.Test.json(conn, %{"data" => %{"version" => 1}}),
+      else:
+        Plug.Conn.send_resp(conn, 400, ~s({"errors":["check-and-set parameter did not match"]}))
+  end
+
+  defp openbao_answer(conn, openbao, "GET", "/v1/ehos-operator/data/instances/" <> path, _body) do
+    case Agent.get(openbao, & &1.kept[String.trim_trailing(path, "/sessions")]) do
+      nil -> Plug.Conn.send_resp(conn, 404, ~s({"errors":[]}))
+      password -> Req.Test.json(conn, %{"data" => %{"data" => %{"password" => password}}})
+    end
+  end
+
+  defp openbao_answer(conn, openbao, "GET", "/v1/database/config/" <> instance, _body) do
+    case Agent.get(openbao, & &1.connections[instance]) do
+      nil ->
+        Plug.Conn.send_resp(conn, 404, ~s({"errors":[]}))
+
+      _settings ->
+        Req.Test.json(conn, %{"data" => %{"plugin_name" => "postgresql-database-plugin"}})
+    end
+  end
+
+  defp openbao_answer(conn, openbao, "POST", "/v1/database/config/" <> instance, body) do
+    Agent.update(openbao, &put_in(&1.connections[instance], body))
+    Plug.Conn.send_resp(conn, 204, "")
+  end
+
+  defp openbao_answer(conn, openbao, "POST", "/v1/database/roles/" <> name, body) do
+    Agent.update(openbao, &put_in(&1.roles[name], body))
+    Plug.Conn.send_resp(conn, 204, "")
+  end
+
+  defp openbao_answer(conn, openbao, "DELETE", "/v1/database/roles/" <> name, _body) do
+    Agent.update(openbao, &%{&1 | roles: Map.delete(&1.roles, name)})
+    Plug.Conn.send_resp(conn, 204, "")
+  end
+
+  defp openbao_answer(conn, openbao, "POST", "/v1/sys/leases/revoke-prefix/" <> prefix, body) do
+    true = body["sync"]
+    Agent.update(openbao, &%{&1 | revoked: &1.revoked ++ [prefix]})
+    Plug.Conn.send_resp(conn, 204, "")
   end
 
   defp address(host_label), do: Workload.address_name(@namespace_uid, host_label)
@@ -818,6 +895,178 @@ defmodule Ehos.Operator.DeploymentControllerTest do
              data_ready(run(:add, deployment(data: false)))
 
     refute fetch(cluster, "Secret", "ehos-data", "ehos-role-ehos-ledger-production-owner")
+  end
+
+  describe "people's database sessions (D-116, D-159)" do
+    @describetag evidence: "D-159"
+
+    test "keep the managing role's password in OpenBao first, and its Secret holds the one kept",
+         %{
+           cluster: cluster,
+           openbao: openbao
+         } do
+      run(:add, deployment())
+
+      kept = Agent.get(openbao, & &1.kept["shared"])
+      assert is_binary(kept) and byte_size(kept) == 43
+
+      assert fetch(cluster, "Secret", "ehos-data", "ehos-sessions-shared")["data"]["password"] ==
+               Base.encode64(kept)
+    end
+
+    test "a pass stopped after OpenBao kept the password makes the Secret with that password", %{
+      cluster: cluster,
+      openbao: openbao
+    } do
+      Agent.update(openbao, &put_in(&1.kept["shared"], @stopped))
+
+      run(:add, deployment())
+
+      assert Agent.get(openbao, & &1.kept["shared"]) == @stopped
+
+      assert fetch(cluster, "Secret", "ehos-data", "ehos-sessions-shared")["data"]["password"] ==
+               Base.encode64(@stopped)
+    end
+
+    test "the managing role waits while OpenBao does not answer, and its Secret is not made", %{
+      cluster: cluster
+    } do
+      Req.Test.stub(Ehos.Cluster.SecretStore, &Req.Test.transport_error(&1, :econnrefused))
+
+      assert %{"status" => "False", "reason" => "SessionsUnavailable"} =
+               data_ready(run(:add, deployment()))
+
+      refute fetch(cluster, "Secret", "ehos-data", "ehos-sessions-shared")
+      refute fetch(cluster, "DatabaseRole", "ehos-data", "shared-ehos-sessions")
+    end
+
+    test "once the data is in place, OpenBao connects with the kept password and holds both roles",
+         %{cluster: cluster, openbao: openbao} do
+      result = granted(cluster)
+
+      assert %{"status" => "True", "reason" => "Offered"} = sessions_ready(result)
+      state = Agent.get(openbao, & &1)
+
+      assert state.connections["shared"] ==
+               "shared" |> Binding.sessions_connection(state.kept["shared"]) |> json()
+
+      for level <- [:read, :write] do
+        name = Binding.session_role_name(@binding, level)
+
+        assert state.roles[name] ==
+                 json(Binding.session_role(@binding, level, settings().data_session_max_ttl))
+      end
+    end
+
+    test "a later pass asks OpenBao nothing for ten minutes, unless the roles changed", %{
+      cluster: cluster
+    } do
+      result = granted(cluster)
+      flush_sessions()
+
+      run(:reconcile, with_status(deployment(), result))
+      refute_received {:sessions, _method, _path}
+
+      changed = put_in(status(result), ["sessions", "roles"], "an-earlier-digest")
+      run(:reconcile, put_in(deployment(), ["status"], changed))
+      assert_received {:sessions, "POST", "/v1/database/roles/ehos_ledger_production_read"}
+    end
+
+    test "a connection OpenBao lost is written again from the kept password", %{
+      cluster: cluster,
+      openbao: openbao
+    } do
+      result = granted(cluster)
+      kept = Agent.get(openbao, & &1.kept["shared"])
+      Agent.update(openbao, &%{&1 | connections: %{}})
+
+      result = run(:reconcile, deployment() |> with_status(result) |> checked_long_ago())
+
+      assert %{"status" => "True"} = sessions_ready(result)
+      assert Agent.get(openbao, & &1.connections["shared"]["password"]) == kept
+    end
+
+    test "without a kept password, sessions are not offered, and the application runs as before",
+         %{
+           cluster: cluster,
+           openbao: openbao
+         } do
+      result = granted(cluster)
+      Agent.update(openbao, &%{&1 | kept: %{}, connections: %{}})
+
+      result = run(:reconcile, deployment() |> with_status(result) |> checked_long_ago())
+
+      assert %{"status" => "False", "reason" => "PasswordNotKept", "message" => message} =
+               sessions_ready(result)
+
+      assert message =~ "ehos-sessions-shared"
+      assert %{"status" => "True"} = data_ready(result)
+      assert %{"status" => "True"} = ready(result)
+    end
+
+    test "a deleted deployment's sessions end before anything else goes: roles first, then leases",
+         %{cluster: cluster, openbao: openbao} do
+      granted(cluster)
+      flush_sessions()
+
+      run(:modify, deployment(deleting: true))
+
+      assert_received {:finalizers, []}
+      assert Agent.get(openbao, & &1.roles) == %{}
+
+      assert Agent.get(openbao, & &1.revoked) == [
+               "database/creds/ehos_ledger_production_read/",
+               "database/creds/ehos_ledger_production_write/"
+             ]
+
+      assert {:messages, messages} = Process.info(self(), :messages)
+
+      assert Enum.filter(messages, &match?({:sessions, _method, "/v1/" <> _path}, &1)) == [
+               {:sessions, "POST", "/v1/auth/kubernetes/login"},
+               {:sessions, "DELETE", "/v1/database/roles/ehos_ledger_production_read"},
+               {:sessions, "POST",
+                "/v1/sys/leases/revoke-prefix/database/creds/ehos_ledger_production_read/"},
+               {:sessions, "DELETE", "/v1/database/roles/ehos_ledger_production_write"},
+               {:sessions, "POST",
+                "/v1/sys/leases/revoke-prefix/database/creds/ehos_ledger_production_write/"}
+             ]
+    end
+
+    test "a deleted deployment waits while OpenBao does not end its sessions, and says so", %{
+      cluster: cluster
+    } do
+      granted(cluster)
+      Req.Test.stub(Ehos.Cluster.SecretStore, &Req.Test.transport_error(&1, :econnrefused))
+
+      run(:modify, deployment(deleting: true))
+
+      refute_received {:finalizers, []}
+      assert_received {:status_applied, "ledger-production", status}
+
+      assert %{"reason" => "SessionsNotEnded"} =
+               Enum.find(status["conditions"], &(&1["type"] == "Removed"))
+
+      assert fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+    end
+  end
+
+  defp sessions_ready(result),
+    do: Enum.find(status(result)["conditions"], &(&1["type"] == "SessionsReady"))
+
+  defp with_status(resource, result), do: put_in(resource, ["status"], status(result))
+
+  defp checked_long_ago(resource),
+    do: put_in(resource, ["status", "sessions", "checked"], "2026-01-01T00:00:00Z")
+
+  # As OpenBao received it: what the operator sent, through JSON.
+  defp json(map), do: map |> Jason.encode!() |> Jason.decode!()
+
+  defp flush_sessions do
+    receive do
+      {:sessions, _method, _path} -> flush_sessions()
+    after
+      0 -> :ok
+    end
   end
 
   defp ready(result), do: Enum.find(status(result)["conditions"], &(&1["type"] == "Ready"))
@@ -2669,7 +2918,12 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     end
 
     test "a deletion whose objects cannot be listed keeps the finalizer, and says so" do
-      stub(KubeMock, :list, fn _conn, _api, _kind, _ns, _labels -> {:error, :timeout} end)
+      # The deployments naming its schema are listed (its sessions end first, #1181); what it made
+      # in the environment is not.
+      stub(KubeMock, :list, fn
+        _conn, _api, "EhosDeployment", _ns, _labels -> {:ok, []}
+        _conn, _api, _kind, _ns, _labels -> {:error, :timeout}
+      end)
 
       log =
         ExUnit.CaptureLog.capture_log(fn -> run(:modify, deployment(deleting: true)) end)
