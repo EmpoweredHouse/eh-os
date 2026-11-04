@@ -14,6 +14,10 @@ names the environments it makes `<application>-…`.
 *Amended by [D-146](0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md) (26 October 2026):* the plug admits a pipeline's credential on
 `POST /api/v1/applications/:name/builds` as well, to register a build, which deploys nothing.
 
+*Amended by [D-156](0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md) (4 November 2026):* step 6's template previews a pull request only
+when its repository sets `EHOS_PREVIEWS`; otherwise a person deploys a build from the console or
+with `ehosctl`.
+
 Amends [D-39](0039-audit-record-of-platform-decisions.md) for one kind of refusal: exchanges
 anyone can send that match no trust are counted into one row a minute (see *What is recorded*).
 
