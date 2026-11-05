@@ -419,7 +419,8 @@ While Universal SSL is on for the zone, Cloudflare answers a `CAA` question with
 own, in place of yours
 ([CVE-2026-14440](https://nvd.nist.gov/vuln/detail/CVE-2026-14440)). `install` then says that a
 name has another `CAA` record. Give the host a zone of its own at another provider, with an `NS`
-record for `ehos.client.example` in your Cloudflare zone. Turn off Universal SSL only if no proxied
+record for `ehos.client.example` in your Cloudflare zone, and make the seven records in that zone,
+with `@` for the host and `*` for its wildcard. Turn off Universal SSL only if no proxied
 site in the zone needs its certificates: Cloudflare then removes them, and those sites stop
 taking new HTTPS connections.
 
@@ -434,7 +435,7 @@ taking new HTTPS connections.
   three fields, type `0`, the tag (`issue` or `issuewild`), and the text between the quotes.
 - **No `CAA` record.** `install` cannot continue without the three `CAA` records. Give the host a
   zone of its own at a provider that takes them. An `NS` record for `ehos.client.example` in your
-  zone sends the host there. Or move the DNS of the domain.
+  zone sends the host there; make the seven records in the new zone. Or move the DNS of the domain.
 - **No `NS` record under the zone.** acme-dns cannot answer for the console without it. Move the
   DNS of the domain to a provider that takes it, such as the three above.
 
