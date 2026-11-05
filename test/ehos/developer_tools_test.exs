@@ -6,6 +6,7 @@ defmodule Ehos.DeveloperToolsTest do
   use ExUnit.Case, async: true
 
   @tools [[:Ehos, :Dev], [:EhosPlatform], [:EhosDiagrams]]
+  @applications [:ehos_dev, :ehos_platform, :ehos_diagrams]
   @lib Path.expand("../../lib", __DIR__)
 
   # The compiled modules see every call made at run time, from a template too; the sources see
@@ -24,7 +25,7 @@ defmodule Ehos.DeveloperToolsTest do
     assert calls == []
   end
 
-  test "no source under lib/ names the developer tools, ehos_platform or ehos_diagrams" do
+  test "no source under lib/ names the developer tools, ehos_platform or ehos_diagrams, or their applications" do
     files = Path.wildcard(Path.join(@lib, "**/*.{ex,exs}"))
     assert files != []
 
@@ -68,7 +69,9 @@ defmodule Ehos.DeveloperToolsTest do
   defp elixir_module?(module), do: String.starts_with?(Atom.to_string(module), "Elixir.")
 
   # Every module name the source writes, read from its syntax: an alias, a struct, a `@behaviour`
-  # or a call alike, and `alias Ehos.{Dev}` as `Ehos.Dev`. Text in a string or a doc is not a name.
+  # or a call alike, `alias Ehos.{Dev}` as `Ehos.Dev`, a module written as an atom
+  # (`:"Elixir.Ehos.Dev"`), and the tools' applications by name, as in
+  # `Application.ensure_all_started(:ehos_platform)`. Text in a string or a doc is not a name.
   defp module_names(file) do
     {_ast, names} =
       file
@@ -81,6 +84,12 @@ defmodule Ehos.DeveloperToolsTest do
         {:__aliases__, _, parts} = node, names ->
           {node, [parts | names]}
 
+        atom, names when atom in @applications ->
+          {atom, [[atom] | names]}
+
+        atom, names when is_atom(atom) ->
+          {atom, atom_name(atom) ++ names}
+
         node, names ->
           {node, names}
       end)
@@ -88,5 +97,13 @@ defmodule Ehos.DeveloperToolsTest do
     names
   end
 
+  defp atom_name(atom) do
+    case Atom.to_string(atom) do
+      "Elixir." <> module -> [module |> String.split(".") |> Enum.map(&String.to_atom/1)]
+      _other -> []
+    end
+  end
+
+  defp tool?([application]) when application in @applications, do: true
   defp tool?(name), do: Enum.any?(@tools, &List.starts_with?(name, &1))
 end
