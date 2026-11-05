@@ -9,8 +9,20 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Added
+
+- The chart can issue the console's certificate and every application address's certificate from
+  a public ACME server, Let's Encrypt by default, with `publicCertificates.enabled`. The console's
+  certificate comes by DNS-01 through acme-dns, and each address's by HTTP-01 through Traefik, from
+  two ACME accounts. Admission policies refuse a certificate from either account for any other name
+  or namespace, and hold cert-manager's HTTP-01 solver to its pinned image. Without the value the
+  chart makes none of this. The installer does not turn it on yet.
+
 ### Changed
 
+- **Breaking:** over HTTPS, the console's session cookie is `__Host-ehos_key` and the cookie that
+  remembers a person is `__Host-ehos_web_person_remember_me`. Another site under the same parent
+  domain cannot set a cookie with that prefix. After the upgrade, each person signs in again once.
 - The page of an application opens on its Builds tab. The tabs are Builds, Roles and Ephemeral
   secrets, then the environments. Production is the first environment, apart from the ephemeral
   environments. Each ephemeral environment shows when it expires. The Roles tab has its own

@@ -41,14 +41,31 @@ defmodule EhosWeb.EndpointTest do
       assert Endpoint.session_options() == Endpoint.session_options(false)
     end
 
-    test "keeps the cookie's name, signing and SameSite" do
-      options = Endpoint.session_options(true)
+    # D-158 (#1195): another site under the console's parent domain cannot set a cookie that
+    # starts with __Host-, which a browser accepts only Secure, without a Domain, at the path /.
+    @tag evidence: "D-158"
+    test "names the session cookie with the __Host- prefix over HTTPS" do
+      assert Endpoint.session_options(true) == [
+               key: "__Host-ehos_key",
+               secure: true,
+               store: :cookie,
+               signing_salt: "G9jF6oV4",
+               same_site: "Lax"
+             ]
+    end
 
-      assert options[:key] == "_ehos_key"
-      assert options[:store] == :cookie
-      assert options[:same_site] == "Lax"
+    test "names it without the prefix over plain HTTP, where a browser refuses it" do
+      assert Endpoint.session_options(false) == [
+               key: "_ehos_key",
+               secure: false,
+               store: :cookie,
+               signing_salt: "G9jF6oV4",
+               same_site: "Lax"
+             ]
     end
   end
+
+  doctest EhosWeb.Endpoint, only: [cookie_name: 2]
 
   describe "the endpoint" do
     test "redirects plain HTTP before anything else once the governance plane ends TLS" do

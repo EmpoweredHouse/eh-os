@@ -12,7 +12,6 @@ defmodule EhosWeb.Endpoint do
   # Set :encryption_salt if you would also like to encrypt it.
   @session_options [
     store: :cookie,
-    key: "_ehos_key",
     signing_salt: "G9jF6oV4",
     same_site: "Lax"
   ]
@@ -134,9 +133,32 @@ defmodule EhosWeb.Endpoint do
   @spec session_options() :: keyword()
   def session_options, do: session_options(https?())
 
-  @doc "The session cookie's options, `Secure` when `https?` is true."
+  @doc """
+  The session cookie's options when `https?` is true: `Secure`, and named with the `__Host-`
+  prefix (`cookie_name/2`).
+  """
   @spec session_options(boolean()) :: keyword()
-  def session_options(https?), do: Keyword.put(@session_options, :secure, https?)
+  def session_options(https?) do
+    @session_options
+    |> Keyword.put(:secure, https?)
+    |> Keyword.put(:key, cookie_name("ehos_key", https?))
+  end
+
+  @doc """
+  The name of one of the console's cookies. Over HTTPS it starts with `__Host-`, so a browser
+  accepts it only `Secure`, for the console's host alone and its whole path: another site under the
+  same parent domain, such as the company's own, cannot set a cookie of that name (D-158). Over
+  plain HTTP, where a browser refuses that prefix, it starts with `_`.
+
+      iex> EhosWeb.Endpoint.cookie_name("ehos_key", true)
+      "__Host-ehos_key"
+
+      iex> EhosWeb.Endpoint.cookie_name("ehos_key", false)
+      "_ehos_key"
+  """
+  @spec cookie_name(String.t(), boolean()) :: String.t()
+  def cookie_name(name, true), do: "__Host-" <> name
+  def cookie_name(name, false), do: "_" <> name
 
   # The options are fixed once the endpoint runs, so they are initialised on the first request only.
   defp session(conn, _opts) do

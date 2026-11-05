@@ -868,6 +868,37 @@ tests:
             kind: Issuer
             name: ehos-issuer
 
+  # D-158 (#1195): with public certificates the console's certificate is the DNS-01 account's.
+  - it: asks the console's ACME issuer for its certificate with public certificates
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      environments.ingress.tls: true
+      environments.caCertificate: "-----BEGIN CERTIFICATE-----"
+      publicCertificates.enabled: true
+      publicCertificates.console.acmeDNS.host: http://acme-dns.ehos-acme-dns.svc.cluster.local
+    documentSelector:
+      path: kind
+      value: Certificate
+    asserts:
+      - equal:
+          path: spec.issuerRef
+          value:
+            group: cert-manager.io
+            kind: ClusterIssuer
+            name: ehos-acme-console
+
+  - it: refuses another issuer for the console with public certificates
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      environments.ingress.tls: true
+      environments.caCertificate: "-----BEGIN CERTIFICATE-----"
+      publicCertificates.enabled: true
+      publicCertificates.console.acmeDNS.host: http://acme-dns.ehos-acme-dns.svc.cluster.local
+      governance.ingress.tls.clusterIssuer: ehos-local-ca
+    asserts:
+      - failedTemplate:
+          errorPattern: governance.ingress names the issuer "ehos-local-ca" for the console
+
   - it: makes no Certificate when no issuer is named, for a Secret filled otherwise
     set:
       governance.ingress.tls.secretName: ehos-governance-tls

@@ -2,7 +2,11 @@ defmodule Ehos.Cluster.PriorityTest do
   # D-143 (#1039) on the local cluster: every pod EHOS's chart runs as `ehos-platform`, above every
   # workload, so the scheduler places it first when the node runs short, and every database it
   # keeps names it. A workload's own class is held in test/cluster/rollout_test.exs.
-  use Ehos.ClusterCase, async: true
+  #
+  # Not async: Ehos.ClusterCase.probe/6 starts pods of its own in ehos-system for the async network
+  # tests, with no class, and this test lists every pod there. ExUnit runs every async module
+  # before the first that is not.
+  use Ehos.ClusterCase, async: false
 
   @moduletag evidence: "D-143"
 
