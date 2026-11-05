@@ -700,12 +700,13 @@ defmodule EhosWeb.DeployLive do
         if environment.name == name and MapSet.member?(removable, environment.id), do: name
       end)
 
-    {:noreply, assign(socket, :removing, removing)}
+    # A refusal of a name typed before is not said under a new field.
+    {:noreply, assign(socket, removing: removing, removal_refused: nil)}
   end
 
   # A crafted event, with no name or one that is not text, opens nothing.
   def handle_event(action, _params, socket) when action in ["choose_removal", "cancel_removal"],
-    do: {:noreply, assign(socket, :removing, nil)}
+    do: {:noreply, assign(socket, removing: nil, removal_refused: nil)}
 
   # D-156: an environment that holds the count, freed by its name, as on its own page.
   def handle_event("remove_environment", params, socket) do

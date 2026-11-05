@@ -1368,7 +1368,7 @@ defmodule EhosWeb.ApplicationLive do
       |> assign(:build_targets, build_targets(socket))
       |> assign(:builds_running, builds_running(socket))
       |> assign(:build_removable, build_removable(socket))
-      |> assign(:removing, nil)
+      |> assign(removing: nil, removal_refused: nil)
       # #688: a form's address is not the Builds tab's.
       |> unoffered(is_binary(params["set"]))
     else
@@ -1486,7 +1486,10 @@ defmodule EhosWeb.ApplicationLive do
       |> assign(:build_removable, build_removable(socket))
 
     removing = socket.assigns.removing
-    assign(socket, :removing, if(removing in socket.assigns.build_removable, do: removing))
+    # The refusal under its field stays while the same removal stays open.
+    if removing in socket.assigns.build_removable,
+      do: socket,
+      else: assign(socket, removing: nil, removal_refused: nil)
   end
 
   # #1221: the names of the application's ephemeral environments the reader may remove, as the
@@ -1891,12 +1894,13 @@ defmodule EhosWeb.ApplicationLive do
   # the reader may remove; the removal itself is decided again, as on the Environments page.
   def handle_event("choose_removal", %{"name" => name}, socket) when is_binary(name) do
     removing = if MapSet.member?(socket.assigns.build_removable, name), do: name
-    {:noreply, assign(socket, :removing, removing)}
+    # A refusal of a name typed before is not said under a new field.
+    {:noreply, assign(socket, removing: removing, removal_refused: nil)}
   end
 
   # A crafted event, with no name or one that is not text, opens nothing.
   def handle_event(action, _params, socket) when action in ["choose_removal", "cancel_removal"],
-    do: {:noreply, assign(socket, :removing, nil)}
+    do: {:noreply, assign(socket, removing: nil, removal_refused: nil)}
 
   # Only one this tab offers; its tab goes with it, so the page opens again on the builds.
   def handle_event("remove_environment", params, socket) do

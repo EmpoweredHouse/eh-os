@@ -420,7 +420,13 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
       render_click(view, "choose_removal", %{"name" => %{"x" => 1}})
       refute has_element?(view, "#removing")
 
+      # A wrong name is said under the field; opened again after Cancel, the field says nothing.
+      view |> element("#{row}-remove") |> render_click()
+      view |> form("#remove-ledger-pr-5", remove: %{confirm: "ledger"}) |> render_submit()
+      assert has_element?(view, "#remove-ledger-pr-5-confirm-errors")
+      view |> element("#removing-cancel") |> render_click()
       view |> element("#{row}-remove-narrow") |> render_click()
+      refute has_element?(view, "#remove-ledger-pr-5-confirm-errors")
       assert has_element?(view, "#removing-ledger-pr-5[phx-mounted] #remove-ledger-pr-5")
       # The field and its button stand level, as a form in a row with its action does.
       assert has_element?(view, "#remove-ledger-pr-5.form-row")

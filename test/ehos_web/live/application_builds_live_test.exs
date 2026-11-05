@@ -278,6 +278,11 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
              "Type the environment's name to remove it."
            )
 
+    # Opened again after Cancel, the field says nothing of the name typed before.
+    view |> element("#removing-cancel") |> render_click()
+    view |> element(remove) |> render_click()
+    refute has_element?(view, "#remove-#{c.try.name}-confirm-errors")
+
     view |> form("#remove-#{c.try.name}", remove: %{confirm: c.try.name}) |> render_submit()
 
     {path, flash} = assert_redirect(view)

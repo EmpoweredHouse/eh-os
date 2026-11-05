@@ -69,7 +69,12 @@ defmodule EhosWeb.EnvironmentsLive do
         5 seconds.
       </p>
 
-      <.table :if={not @creating?} id="environments" rows={@streams.environments}>
+      <.table
+        :if={not @creating?}
+        id="environments"
+        rows={@streams.environments}
+        align="middle"
+      >
         <:col :let={{id, row}} label="Name">
           <.link navigate={~p"/environments/#{row.environment.name}"} class="whitespace-nowrap">
             {row.environment.name}
@@ -384,12 +389,13 @@ defmodule EhosWeb.EnvironmentsLive do
            MapSet.member?(removable(socket.assigns.current_scope, [environment]), environment.id),
          do: name
 
-    {:noreply, assign(socket, :removing, removing)}
+    # A refusal of a name typed before is not said under a new field.
+    {:noreply, assign(socket, removing: removing, removal_refused: nil)}
   end
 
   # A crafted event, with no name or one that is not text, opens nothing.
   def handle_event(action, _params, socket) when action in ["choose_removal", "cancel_removal"],
-    do: {:noreply, assign(socket, :removing, nil)}
+    do: {:noreply, assign(socket, removing: nil, removal_refused: nil)}
 
   def handle_event("remove_environment", params, socket) do
     case remove_named(socket.assigns.current_scope, params) do

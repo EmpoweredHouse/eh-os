@@ -99,6 +99,7 @@ defmodule EhosWeb.EnvironmentComponents do
         id={"#{@id}-list"}
         rows={@at_count.environments}
         row_id={&"#{@id}-row-#{&1.environment.id}"}
+        align="middle"
       >
         <:col :let={held} label="Name">
           <.link
