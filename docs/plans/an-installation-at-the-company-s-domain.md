@@ -26,7 +26,7 @@ its own when it starts.
 | 3 · The installer installs with public certificates | ◐ | [#1236](https://github.com/EmpoweredHouse/eh-os/issues/1236) |
 | 4 · The governance plane checks the company's records, and the console shows them on a page of their own | ☐ | |
 | 5 · An installation moves from sslip.io once | ☐ | |
-| 6 · The chart and the operator serve a mapped domain | ☐ | |
+| 6 · The chart and the operator serve a mapped domain | ◐ | [#1250](https://github.com/EmpoweredHouse/eh-os/issues/1250) |
 | 7 · A person maps a domain in the console and through the API | ☐ | |
 | 8 · `ehosctl` | ☐ | |
 | 9 · On a server: an installation moved to the company's domain, an application mapped | ☐ | |
@@ -155,12 +155,16 @@ whose certificate is never issued leave the old host serving.
 
 ### 6 · The chart and the operator serve a mapped domain
 
-The chart's `environments.domains.allowed`, checked as D-155 says, the route on port 80 for the
-allowed domains, and the admission rules for a mapped Ingress; the operator writes the mapped
-Ingress beside the canonical one from the `EhosDeployment`, rolls the workload out with `PHX_HOST`
-set to the domain only once the governance plane marks the mapping switched, withdraws the canonical
-Ingress once the mapping is active, and reports the certificate's state. Depends on step 2. Ends
-with the admission tests and the operator's tests D-155 lists.
+The chart's `environments.domains.allowed`, checked as D-155 says against a copy of the Public
+Suffix List in the chart, and only with public certificates; the route on port 80 for the allowed
+domains; and the admission rules for a mapped Ingress, and for the ACME account's certificates and
+solvers at an allowed domain. The operator reads each mapping from the `EhosDeployment`'s
+`spec.domains`, which the governance plane writes in step 7: it writes the mapped Ingress beside
+the canonical one, rolls the workload out with `PHX_HOST` set to the domain only once the mapping
+is marked switched, withdraws the canonical Ingress once that rollout is complete, brings it back
+when the mapping is being removed, and reports the certificate's state in `status.domains`.
+Depends on step 2. Ends with the admission tests D-155 lists, in a cluster test module of their
+own in the Cluster job's public-certificates step, and the operator's tests.
 
 ### 7 · A person maps a domain in the console and through the API
 
