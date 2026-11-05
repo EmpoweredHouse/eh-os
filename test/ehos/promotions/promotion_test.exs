@@ -8,7 +8,7 @@ defmodule Ehos.Promotions.PromotionTest do
       changeset = Promotion.reason_changeset(:reason, "  not this build  ")
 
       assert changeset.valid?
-      assert Ecto.Changeset.get_change(changeset, :reason) == "  not this build  "
+      assert Ecto.Changeset.get_field(changeset, :reason) == "  not this build  "
       assert Promotion.reason_changeset(:break_reason, String.duplicate("é", 1024)).valid?
     end
 

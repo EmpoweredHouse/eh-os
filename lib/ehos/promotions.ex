@@ -1884,7 +1884,7 @@ defmodule Ehos.Promotions do
   # D-105: an approver refuses with their reason, so the requester learns why.
   defp reason(reason) do
     case Promotion.reason_changeset(:reason, reason) do
-      %{valid?: true} = changeset -> {:ok, Ecto.Changeset.get_change(changeset, :reason)}
+      %{valid?: true} = changeset -> {:ok, Ecto.Changeset.get_field(changeset, :reason)}
       _invalid -> {:error, :invalid_reason}
     end
   end
