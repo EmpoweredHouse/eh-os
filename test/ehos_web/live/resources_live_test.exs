@@ -300,6 +300,11 @@ defmodule EhosWeb.ResourcesLiveTest do
       refute has_element?(view, "#flash-error")
       assert Repo.get!(Resource, resource.id).serves == nil
 
+      # Another reason is said in the flash, and the class's reason is gone.
+      render_submit(view, "classify", %{"resource" => %{"id" => Ecto.UUID.generate()}})
+      assert has_element?(view, "#flash-error", "not registered")
+      refute has_element?(view, "#classify-serves-errors")
+
       # Another resource's form opens with nothing said of this one.
       other = resource_fixture(serves: nil)
       render_patch(view, ~p"/resources?#{[classify: other.name]}")

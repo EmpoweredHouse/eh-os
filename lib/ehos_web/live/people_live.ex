@@ -480,8 +480,16 @@ defmodule EhosWeb.PeopleLive do
 
   # The decision's changeset, or a reason about the address given, said under the address with
   # what was typed kept; any other reason in the flash.
-  defp invite_refused(socket, %Ecto.Changeset{} = changeset, _given),
-    do: assign(socket, :invite_form, refused_invite_form(changeset))
+  defp invite_refused(
+         %{assigns: %{inviting?: true}} = socket,
+         %Ecto.Changeset{} = changeset,
+         _given
+       ),
+       do: assign(socket, :invite_form, refused_invite_form(changeset))
+
+  defp invite_refused(socket, %Ecto.Changeset{errors: [{_field, error} | _]}, _given),
+    do:
+      put_flash(socket, :error, "EHOS did not invite them: the address #{Forms.message(error)}.")
 
   defp invite_refused(
          %{assigns: %{inviting?: true}} = socket,

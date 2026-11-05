@@ -608,8 +608,8 @@ defmodule EhosWeb.TemplatesLive do
          %Template{} = template <- Templates.get_template_by_name(name) do
       fun.(template)
     else
-      nil -> {:noreply, socket |> put_flash(:error, refusal(:not_found)) |> load()}
-      {:error, reason} -> {:noreply, socket |> put_flash(:error, refusal(reason)) |> load()}
+      nil -> said({:error, :not_found}, socket, & &1)
+      {:error, reason} -> said({:error, reason}, socket, & &1)
     end
   end
 
@@ -659,11 +659,9 @@ defmodule EhosWeb.TemplatesLive do
   # The fields of the form that the page shows: limits the fields cannot show have no field to say
   # their refusal under, so it is said in the flash.
   defp fields_refused(socket, form, %Ecto.Changeset{errors: errors}) do
-    refused =
-      for {field, error} <- errors, field in all_fields(form), do: {field, said_of(field, error)}
-
-    if Enum.all?(refused, fn {field, _said} -> field in shown_fields(socket, form) end),
-      do: refused,
+    # Under the fields only when the page shows each one refused; otherwise all in the flash.
+    if Enum.all?(errors, fn {field, _error} -> field in shown_fields(socket, form) end),
+      do: for({field, error} <- errors, do: {field, said_of(field, error)}),
       else: []
   end
 

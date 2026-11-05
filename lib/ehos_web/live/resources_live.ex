@@ -153,7 +153,10 @@ defmodule EhosWeb.ResourcesLive do
   def handle_event("classify", params, socket) do
     case Resources.get_resource(given(params, "id")) do
       nil ->
-        {:noreply, put_flash(socket, :error, "That resource is not registered.")}
+        {:noreply,
+         socket
+         |> assign(:classify_form, classify_form(params["resource"]))
+         |> put_flash(:error, "That resource is not registered.")}
 
       resource ->
         case Resources.classify(socket.assigns.current_scope, resource, given(params, "serves")) do
@@ -182,6 +185,7 @@ defmodule EhosWeb.ResourcesLive do
           {:error, reason} ->
             {:noreply,
              socket
+             |> assign(:classify_form, classify_form(params["resource"]))
              |> put_flash(:error, refusal(reason))
              |> then(&if(&1.assigns.classifying, do: &1, else: load(&1)))}
         end

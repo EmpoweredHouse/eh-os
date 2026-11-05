@@ -564,6 +564,17 @@ defmodule EhosWeb.DeployLive do
        do: offered? and form.params["environment"] == @new
 
   defp field_shown?(_assigns, :environment), do: true
+  defp field_shown?(_assigns, _field), do: false
+
+  defp unrefused_at(%{assigns: %{form: form}} = socket, field) do
+    kept =
+      for other <- Map.keys(@deploy_fields),
+          other != field,
+          said <- Forms.errors(form, other),
+          do: {other, said}
+
+    assign(socket, :form, deploy_form(form.params, kept))
+  end
 
   # For the template, where `@new` is the assign.
   defp new_choice, do: @new
@@ -700,9 +711,6 @@ defmodule EhosWeb.DeployLive do
   # Sobelow's traversal warning does not apply.
   # sobelow_skip ["Traversal.FileModule"]
   def handle_event("preview-upload", _params, socket) do
-    # A file, not the field: what was said under the field is no longer about what is previewed.
-    socket = assign(socket, :form, deploy_form(socket.assigns.form.params))
-
     case uploaded_entries(socket, :manifest) do
       {[], []} ->
         {:noreply, refused(socket, ["Choose a manifest to upload first."])}
@@ -722,13 +730,15 @@ defmodule EhosWeb.DeployLive do
         socket = Enum.reduce(refused, socket, &cancel_upload(&2, :manifest, &1.ref))
         {:noreply, refused(socket, [message])}
 
+      # A file in the field's place: what was said under the field is no longer about what is
+      # previewed; what was said of the other fields stays.
       {[_ | _], []} ->
         [document] =
           consume_uploaded_entries(socket, :manifest, fn %{path: path}, _entry ->
             {:ok, File.read!(path)}
           end)
 
-        {:noreply, preview_form(socket, document)}
+        {:noreply, socket |> unrefused_at(:manifest) |> preview_form(document)}
     end
   end
 
@@ -893,14 +903,14 @@ defmodule EhosWeb.DeployLive do
 
         if others == [],
           do: socket,
-          else: assign(socket, :refused, [not_made(%{changeset | errors: others})])
+          else: update(socket, :refused, &(&1 ++ [not_made(%{changeset | errors: others})]))
     end
   end
 
   defp not_made(changeset) do
     said =
       Enum.map_join(changeset.errors, "; ", fn {field, error} ->
-        "#{field} #{EhosWeb.CoreComponents.translate_error(error)}"
+        "#{field} #{Forms.message(error)}"
       end)
 
     "EHOS did not create the environment: #{said}."

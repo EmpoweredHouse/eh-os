@@ -31,13 +31,14 @@ defmodule EhosWeb.EhosYamlLive do
         </:subtitle>
       </.header>
 
-      <.form for={@form} id="check-form" phx-submit="check">
+      <.form for={@form} id="check-form" phx-change="typed" phx-submit="check">
         <.input
           field={@form[:document]}
           type="textarea"
           label="File"
           rows="14"
           spellcheck="false"
+          phx-debounce="blur"
           class="w-full textarea font-mono text-xs"
         />
         <.button variant="primary" id="check-pasted" phx-disable-with="Checking...">
@@ -241,15 +242,19 @@ defmodule EhosWeb.EhosYamlLive do
          |> show_result(Applications.check_document(pasted))}
   end
 
+  # What is typed is kept, so that nothing a re-render of the form sends back is older; what was
+  # said under the field is about what was checked, and goes with it.
+  def handle_event("typed", %{"check" => %{"document" => typed}}, socket) when is_binary(typed),
+    do: {:noreply, assign(socket, :form, check_form(typed))}
+
+  def handle_event("typed", _params, socket), do: {:noreply, socket}
+
   def handle_event("validate-upload", _params, socket), do: {:noreply, socket}
 
   # `path` is the temporary file LiveView wrote the upload to, never a path from the client, so
   # Sobelow's traversal warning does not apply.
   # sobelow_skip ["Traversal.FileModule"]
   def handle_event("check-upload", _params, socket) do
-    # A file, not the field: what was said under the field is no longer about what is checked.
-    socket = assign(socket, :form, check_form(socket.assigns.form[:document].value || ""))
-
     case uploaded_entries(socket, :document) do
       {[], []} ->
         {:noreply, show_result(socket, {:empty, "Choose a file to upload first."})}

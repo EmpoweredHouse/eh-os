@@ -297,9 +297,12 @@ defmodule EhosWeb.EhosYamlLiveTest do
     assert has_element?(view, "#check-valid")
   end
 
-  test "an uploaded file clears what was said of nothing pasted", %{conn: conn} do
+  test "an uploaded file keeps what is typed, and what typing clears stays cleared", %{conn: conn} do
     view = conn |> open() |> paste("  \n")
     assert has_element?(view, "#check_document-errors")
+
+    view |> form("#check-form", check: %{document: "name: half typed"}) |> render_change()
+    refute has_element?(view, "#check_document-errors")
 
     file =
       file_input(view, "#check-upload", :document, [
@@ -311,6 +314,7 @@ defmodule EhosWeb.EhosYamlLiveTest do
 
     assert has_element?(view, "#check-valid")
     refute has_element?(view, "#check_document-errors")
+    assert has_element?(view, "#check_document", "name: half typed")
   end
 
   test "checking the upload with no file chosen says so", %{conn: conn} do
