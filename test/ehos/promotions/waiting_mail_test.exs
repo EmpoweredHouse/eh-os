@@ -1,8 +1,7 @@
 defmodule Ehos.Promotions.WaitingMailTest do
   # D-151: a request that makes a promotion mails the people it waits for, the nearest first, never
-  # its requester; asking again for the same sends nothing. Not async: two tests turn four eyes
-  # off, the application's configuration, which every test reads.
-  use Ehos.DataCase, async: false
+  # its requester; asking again for the same sends nothing.
+  use Ehos.DataCase, async: true, group: :ledger_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -80,12 +79,6 @@ defmodule Ehos.Promotions.WaitingMailTest do
     promotion
   end
 
-  defp without_four_eyes do
-    four_eyes = Application.get_env(:ehos, Promotions)
-    Application.put_env(:ehos, Promotions, four_eyes: false)
-    on_exit(fn -> Application.put_env(:ehos, Promotions, four_eyes) end)
-  end
-
   defp disable(person),
     do:
       Repo.update_all(from(p in Person, where: p.id == ^person.id),
@@ -121,7 +114,7 @@ defmodule Ehos.Promotions.WaitingMailTest do
 
   # Without four eyes the requester may approve it, so it does not wait for nobody near.
   test "a requester who may approve it on the application keeps the administrators unmailed", c do
-    without_four_eyes()
+    mock_four_eyes(false)
     bind_role(c.developer, "ehos.process_owner", {:application, c.candidate.application_id})
     disable(c.owner)
     promotion = request(c, c.developer)
@@ -165,4 +158,6 @@ defmodule Ehos.Promotions.WaitingMailTest do
     assert %{route: "/applications/:name/promotions/:id"} =
              Phoenix.Router.route_info(EhosWeb.Router, "GET", path, "localhost")
   end
+
+  defp mock_four_eyes(on?), do: stub(Ehos.Promotions.SettingsMock, :four_eyes?, fn -> on? end)
 end

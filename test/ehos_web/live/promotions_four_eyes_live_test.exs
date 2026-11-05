@@ -1,8 +1,7 @@
 defmodule EhosWeb.PromotionsFourEyesLiveTest do
   # D-128 (#765): an installation without four eyes says so on a promotion's own page, read from
-  # its review, as the list says it from its overview. Not async: four eyes is the application's
-  # configuration, which every test reads.
-  use EhosWeb.ConnCase, async: false
+  # its review, as the list says it from its overview.
+  use EhosWeb.ConnCase, async: true, group: :ledger_application
 
   import Ecto.Query
   import Hammox
@@ -28,14 +27,7 @@ defmodule EhosWeb.PromotionsFourEyesLiveTest do
   setup :verify_on_exit!
 
   setup do
-    previous = Application.get_env(:ehos, Promotions)
-    Application.put_env(:ehos, Promotions, four_eyes: false)
-
-    on_exit(fn ->
-      if previous,
-        do: Application.put_env(:ehos, Promotions, previous),
-        else: Application.delete_env(:ehos, Promotions)
-    end)
+    mock_four_eyes(false)
 
     stub(ClusterMock, :apply_application, fn _name -> :ok end)
     stub(ClusterMock, :apply_deployment, fn _spec -> :ok end)
@@ -84,4 +76,6 @@ defmodule EhosWeb.PromotionsFourEyesLiveTest do
 
     assert has_element?(view, "#four-eyes-off")
   end
+
+  defp mock_four_eyes(on?), do: stub(Ehos.Promotions.SettingsMock, :four_eyes?, fn -> on? end)
 end

@@ -1,8 +1,7 @@
 defmodule Ehos.PromotionsFourEyesTest do
   # D-105: an installation whose chart turns four eyes off lets the requester approve their own
-  # promotion, and the approval says it was a self-approval. Not async: four eyes is the
-  # application's configuration, which every test reads.
-  use Ehos.DataCase, async: false
+  # promotion, and the approval says it was a self-approval.
+  use Ehos.DataCase, async: true, group: :ledger_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -28,18 +27,16 @@ defmodule Ehos.PromotionsFourEyesTest do
     assert Promotions.from_env!(%{"EHOS_PROMOTION_FOUR_EYES" => "true"}) == [four_eyes: true]
 
     assert_raise ArgumentError,
-                 ~s(EHOS_PROMOTION_FOUR_EYES must be true or false, not "no"),
+                 "EHOS_PROMOTION_FOUR_EYES must be true or false",
                  fn ->
                    Promotions.from_env!(%{"EHOS_PROMOTION_FOUR_EYES" => "no"})
                  end
   end
 
-  # D-128: a server given no setting runs without four eyes. The setup below restores it.
+  # D-128: a server given no setting runs without four eyes.
   @tag evidence: "D-128"
   test "four eyes is off when nothing turns it on" do
-    Application.delete_env(:ehos, Promotions)
-
-    refute Promotions.four_eyes?()
+    assert Promotions.from_env!(%{}) == [four_eyes: false]
   end
 
   # #749: a server records the four eyes it enforces as it starts, when it differs from the last
@@ -56,7 +53,7 @@ defmodule Ehos.PromotionsFourEyesTest do
     # The first one says what it was then, not since when.
     assert Promotions.setting() == %{on: false, since: nil}
 
-    Application.put_env(:ehos, Promotions, four_eyes: true)
+    mock_four_eyes(true)
     assert Promotions.setting() == %{on: true, since: nil}
     assert Promotions.record_setting() == {:changed, true, false}
     assert Promotions.record_setting() == {:unchanged, true}
@@ -92,14 +89,7 @@ defmodule Ehos.PromotionsFourEyesTest do
   setup :verify_on_exit!
 
   setup do
-    previous = Application.get_env(:ehos, Promotions)
-    Application.put_env(:ehos, Promotions, four_eyes: false)
-
-    on_exit(fn ->
-      if previous,
-        do: Application.put_env(:ehos, Promotions, previous),
-        else: Application.delete_env(:ehos, Promotions)
-    end)
+    mock_four_eyes(false)
 
     stub(ClusterMock, :apply_application, fn _name -> :ok end)
     stub(ClusterMock, :apply_deployment, fn _spec -> :ok end)
@@ -146,4 +136,6 @@ defmodule Ehos.PromotionsFourEyesTest do
                  where: e.action == "promotion.approve" and e.outcome == :allowed
              )
   end
+
+  defp mock_four_eyes(on?), do: stub(Ehos.Promotions.SettingsMock, :four_eyes?, fn -> on? end)
 end
