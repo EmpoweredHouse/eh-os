@@ -40,7 +40,7 @@ defmodule Ehos.EnvironmentsTest do
   end
 
   test "loads an environment's application and template, one or a list" do
-    environment = environment_fixture(%{type: "production"})
+    %Environment{} = environment = environment_fixture(%{type: "production"})
     loaded = %Environment{environment | application: nil, template: nil}
 
     assert Environments.with_application_and_template(environment) == loaded
