@@ -43,7 +43,8 @@ application's pipeline registers a build only when its gates pass, and deploys n
   application's ephemeral environments or to a new one made first. Making the environment and
   deploying are two decisions, each checked and recorded.
 - **Another build deployed later replaces it.** The environment keeps its role bindings and its
-  people, sign-in and mail agreements, and a waiting promotion of the replaced candidate is
+  people, sign-in and mail agreements, though a people agreement from the environment template lets
+  no read through while a pipeline's build is in force, and a waiting promotion of the replaced candidate is
   withdrawn, also when a pull request's run deploys over a person's build in its own
   environment ([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)).
 - **At the count, EHOS names what holds it, as far as the caller may read it.** A person sees each
@@ -71,12 +72,11 @@ default. An environment template says:
 - **each application's defaults for its secrets** there, which a person who manages that
   application's secrets sets ([D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md)).
 
-An environment template also holds, for each application, the role bindings and the people
-agreement that an ephemeral environment of that application starts with, and they keep it from
-removal as secret defaults do ([D-161](../../adr/0161-an-ephemeral-environment-starts-with-the-role-bindings-and-the-people-agreement-its-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)). What runs does not hold them yet ([#1048](https://github.com/EmpoweredHouse/eh-os/issues/1048)).
-
-An environment template whose applications have secret defaults cannot be removed, and a removed
-one keeps its row.
+An environment template also holds, for each application, role entries and a people agreement
+given in advance, which an ephemeral environment of that application gets when a version is first
+in force there ([D-161](../../adr/0161-an-ephemeral-environment-starts-with-the-role-bindings-and-the-people-agreement-its-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)). An environment template whose applications have
+secret defaults, role entries or a people agreement cannot be removed, and a removed one keeps its
+row.
 
 ## Its data
 
@@ -97,10 +97,14 @@ When the environment is taken down, its data is dropped with it
 Two paths stay open, as the records accept: it reaches every address the installation serves
 publicly, production's included, through the ingress controller, as anyone on the network does
 ([D-98](../../adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)); and anyone who may deploy there is given its secrets by deploying an image that reads them,
-the environment template's defaults among them ([secrets](secrets.md)).
+the environment template's defaults among them ([secrets](secrets.md)). A third: a build nobody
+reviewed receives the sign-in of each person its environment template binds, and what they type
+there can leave the installation through a host the build names ([D-161](../../adr/0161-an-ephemeral-environment-starts-with-the-role-bindings-and-the-people-agreement-its-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)).
 
 ## Where what runs falls short
 
+- **An environment template holds no role entries or people agreement yet.** Each new ephemeral
+  environment still needs its role bindings and people agreement given by hand ([#1048](https://github.com/EmpoweredHouse/eh-os/issues/1048)).
 - **The pipeline still previews every pull request.** The console deploys a build to a new
   environment and frees one at the count, but the application template turns previews off only
   with [#1168](https://github.com/EmpoweredHouse/eh-os/issues/1168); until then a full count fails a

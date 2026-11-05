@@ -68,10 +68,12 @@ not built yet ([the plan that builds it](../../plans/stage-14-reaching-an-applic
 declares grants nothing; its role binding stays, is shown as such, and grants again if a later
 version declares the role again.
 
-An ephemeral environment starts with the role bindings that its environment template holds for its
-application, each set by a person who manages role bindings of that application, and made when a
-version is first in force there. Such a role binding gives no rule to grant roles through the
-application ([D-161](../../adr/0161-an-ephemeral-environment-starts-with-the-role-bindings-and-the-people-agreement-its-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)). What runs does not make them yet ([#1048](https://github.com/EmpoweredHouse/eh-os/issues/1048)).
+An environment template can hold **role entries** for an application: a person and a role. When a
+version is first in force in an ephemeral environment made from it, EHOS makes them into role
+bindings there, unless the person who made the environment opted out. It checks again, under the
+same lock as any binding, that whoever set each entry still manages role bindings of the
+application, and skips an entry otherwise. Such a role binding gives no rule to grant roles through
+the application ([D-161](../../adr/0161-an-ephemeral-environment-starts-with-the-role-bindings-and-the-people-agreement-its-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)). What runs does not do this yet ([#1048](https://github.com/EmpoweredHouse/eh-os/issues/1048)).
 
 What a principal holds in one application and environment is the **union** of every capability of
 every role bound to it there, worked out when a credential is issued, never chosen per call
@@ -101,8 +103,8 @@ Removing a role binding needs only `ehos.role_binding.manage` over its scope. Th
 that cannot be removed is the last one that makes a person administrator of the whole platform.
 
 A person may also bind a role without managing role bindings, through their application, when a
-rule in its contract lets a role they hold there grant it
-([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)): an accountant gives a client's
+rule in its contract lets a role they hold there grant it, through a role binding not made from an
+environment template ([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)): an accountant gives a client's
 representative the client role from the application's page. The rule is approved with the manifest
 it is in, as any change of authority is. EHOS checks each grant on the person's own credential,
 presented by the application's workload ([credentials](credentials-and-keys.md)), so the person
