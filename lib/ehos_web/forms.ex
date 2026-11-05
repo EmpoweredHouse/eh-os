@@ -9,6 +9,9 @@ defmodule EhosWeb.Forms do
 
   alias Ecto.Changeset
 
+  # The longest text a field keeps: a promotion's reason, the longest the console takes, is 16 KB.
+  @max_bytes 16_384
+
   @typedoc "Each field of a form and its Ecto type."
   @type types :: %{atom() => Ecto.Type.t()}
 
@@ -61,7 +64,10 @@ defmodule EhosWeb.Forms do
 
   defp stringified(_params, _types), do: %{}
 
-  defp given(:string, value) when not is_binary(value), do: ""
+  # Text past what any field of the console takes is not kept, so a crafted event cannot make a
+  # socket hold and send back what it sent.
+  defp given(:string, value) when is_binary(value) and byte_size(value) <= @max_bytes, do: value
+  defp given(:string, _value), do: ""
   defp given(_type, value), do: value
 
   defp dropped(params, fields),
@@ -75,7 +81,9 @@ defmodule EhosWeb.Forms do
   defp with_errors(changeset, errors) do
     errors
     |> Enum.reduce(changeset, fn {field, message}, changeset ->
-      Changeset.add_error(changeset, field, message)
+      # The sentence is a binding, never the message Gettext reads: a refusal may carry text a
+      # person sent, such as a quota's key, and `%{...}` in it is shown as it is.
+      Changeset.add_error(changeset, field, "%{sentence}", sentence: message)
     end)
     |> Map.put(:action, :validate)
   end

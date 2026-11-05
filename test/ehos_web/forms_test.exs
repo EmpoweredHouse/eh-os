@@ -1,6 +1,8 @@
 defmodule EhosWeb.FormsTest do
   use ExUnit.Case, async: true
 
+  import ExUnit.CaptureLog
+
   alias EhosWeb.Forms
 
   @fields %{name: :string, value: :string}
@@ -30,7 +32,7 @@ defmodule EhosWeb.FormsTest do
         errors: [value: "The value is not valid."]
       )
 
-    assert form[:value].value in [nil, ""]
+    assert form[:value].value == ""
     assert form[:name].value == "smtp"
     assert Forms.errors(form, :value) == ["The value is not valid."]
     assert Phoenix.Component.used_input?(form[:value])
@@ -39,9 +41,26 @@ defmodule EhosWeb.FormsTest do
   test "a crafted event's other fields are left out, and a text field given no text is empty" do
     form = Forms.form(@fields, %{"name" => %{"x" => 1}, "admin" => "true"}, as: :secret)
 
-    assert form[:name].value in [nil, ""]
+    assert form[:name].value == ""
     assert form.errors == []
     refute Map.has_key?(form.params, "admin")
     assert Forms.form(@fields, "not a map", as: :secret).params == %{}
+  end
+
+  # A quota's refusal names the key a person sent, which Gettext would read as a binding it lacks,
+  # and log as an error, with the text the person chose.
+  test "a sentence is shown as it is, though it holds what looks like a binding" do
+    form = Forms.form(@fields, %{}, as: :secret, errors: [name: "%{count} is not a key."])
+
+    log = capture_log(fn -> assert Forms.errors(form, :name) == ["%{count} is not a key."] end)
+    assert log == ""
+  end
+
+  test "text longer than any field takes is not kept" do
+    form = Forms.form(@fields, %{"name" => String.duplicate("a", 16_385)}, as: :secret)
+
+    assert form[:name].value == ""
+    assert Forms.form(@fields, %{"name" => String.duplicate("a", 16_384)}, as: :secret)[:name].value ==
+             String.duplicate("a", 16_384)
   end
 end
