@@ -178,14 +178,14 @@ concepts:
     area: authority
     title: Who can act
     badge: built
-    records: [D-07, D-35, D-37, D-47, D-81, D-109, D-110, D-112, D-114, D-152]
+    records: [D-07, D-35, D-37, D-47, D-81, D-109, D-110, D-112, D-114, D-152, D-161]
     stages: [4, 11]
     gaps: [G-3, G-13]
   roles-and-capabilities:
     area: authority
     title: Roles, capabilities and role bindings
     badge: built
-    records: [D-10, D-15, D-31, D-73, D-82, D-102, D-103, D-105, D-112, D-119, D-131]
+    records: [D-10, D-15, D-31, D-73, D-82, D-102, D-103, D-105, D-112, D-119, D-131, D-161]
     stages: [4]
   credentials-and-keys:
     area: authority
@@ -203,7 +203,7 @@ concepts:
     area: authority
     title: The people directory
     badge: built
-    records: [D-36, D-80, D-81, D-82, D-122]
+    records: [D-36, D-80, D-81, D-82, D-122, D-161]
     stages: [11]
   application-mail:
     area: authority
@@ -241,7 +241,7 @@ concepts:
     area: operation
     title: Ephemeral environments and environment templates
     badge: built
-    records: [D-98, D-100, D-103, D-108, D-114, D-133, D-156]
+    records: [D-98, D-100, D-103, D-108, D-114, D-133, D-156, D-161]
     stages: [8]
     pulls: [472, 477, 484, 488, 497, 500]
   resources-and-schemas:
