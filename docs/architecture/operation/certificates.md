@@ -25,7 +25,7 @@ others are mounted from where they are kept ([D-59](../../adr/0059-cert-manager-
 
 | Authority | What it signs | Who trusts it |
 | --- | --- | --- |
-| **A public ACME authority**, on an installation with public certificates | The console's address, proven over DNS through a DNS server the installation runs, and each application's address and mapped domain, proven over HTTP. Two ACME accounts: one for the console's address, and one that every address and mapped domain share. Two `CAA` records at the company's DNS bind each account to its names ([D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md), [D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)) | Every browser and `ehosctl`; workloads, which are given Let's Encrypt's root certificates in place of the installation's own, as [below](#the-public-authority-and-what-a-workload-trusts) says |
+| **A public ACME authority**, on an installation with public certificates | The console's address, proven over DNS through a DNS server the installation runs, and each application's address and mapped domain, proven over HTTP. Two ACME accounts: one for the console's address, and one that every address and mapped domain share. Three `CAA` records at the company's DNS bind each account to its names and refuse a wildcard to both ([D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md), [D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)) | Every browser and `ehosctl`; workloads, which are given Let's Encrypt's root certificates in place of the installation's own, as [below](#the-public-authority-and-what-a-workload-trusts) says |
 | **The installation's own** | Where the installation has no public certificates, the console's address, and each application's address in each environment ([D-45](../../adr/0045-local-cluster-serves-ehos-over-tls.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)) | People's browsers and `ehosctl`, once they trust it; workloads, which are given it |
 | **The data authority** | The certificate of each PostgreSQL instance that holds applications' data ([D-59](../../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md)) | Workloads, which verify their database with it |
 | **OpenBao's own** | OpenBao's server certificate | The governance plane and the operator |
@@ -89,14 +89,21 @@ the network path can relay an application's login ([D-61](../../adr/0061-no-chan
   DNS server's network rule admits, that is enough for the console's certificate. The addresses' account passes its challenge over HTTP, through the ingress
   controller.
 - Whoever can write in the DNS server's namespace, its pod, its volume, its configuration or its
-  network rule, can write that record without the credential. Its API is plain HTTP inside the cluster, admitted from
-  cert-manager's controller, and from the installer's tunnel while the installer registers.
+  network rule, can write that record without the credential. Its API is plain HTTP inside the
+  cluster, admitted from cert-manager's controller and, as every pod is, from its own node; the
+  installer registers the one account
+  from inside the DNS server's pod, then closes registration
+  ([`acme-dns.yaml`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehos_platform/priv/manifests/acme-dns.yaml),
+  [`EhosPlatform.PublicCertificates`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehos_platform/lib/ehos_platform/public_certificates.ex)).
 - Whoever reads either account key can revoke what that account issued, and whoever reads a
   certificate's own key, the ingress controller for every address, can revoke that certificate. A
   client that checks revocation then refuses it until it is issued again.
 - The account keys and the DNS server's volume are kept when EHOS is uninstalled. The keys are in
   the cluster's store, and so in any backup of it; nothing backs up the volume
   ([#249](https://github.com/EmpoweredHouse/eh-os/issues/249), [D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md)).
+- The DNS server's namespace holds a copy of the installation's credential for GHCR, since its
+  image is in a private package; whoever reads Secrets there reads that token, as in EHOS's own
+  namespace.
 - The installation administrator holds all of them, with the cluster's own access.
 
 ## What is not TLS
@@ -130,10 +137,13 @@ machine; on several it would cross the network
   certificates, from two accounts, and its admission holds each account to its names, as a test
   against Let's Encrypt's test server shows
   ([`public-certificates.yaml`](../../../deploy/charts/ehos/templates/public-certificates.yaml),
-  [#1195](https://github.com/EmpoweredHouse/eh-os/issues/1195)). The installer that turns that on,
-  the DNS server it proves the console's address through, a move from the derived name, the
-  host a move goes to and the record of a mapped domain are not built; admission already holds the
-  addresses' account to the allowed domains beside the addresses' names
+  [#1195](https://github.com/EmpoweredHouse/eh-os/issues/1195)). The installer turns that on for
+  a new installation, with the DNS server it proves the console's address through, once the
+  company's records are at its name servers
+  ([EmpoweredHouse/ehos-tools#828](https://github.com/EmpoweredHouse/ehos-tools/pull/828),
+  [#1236](https://github.com/EmpoweredHouse/eh-os/issues/1236)); no server has run it yet. A move
+  from the derived name, the host a move goes to and the record of a mapped domain are not built;
+  admission already holds the addresses' account to the allowed domains beside the addresses' names
   ([plan](../../plans/an-installation-at-the-company-s-domain.md)). That DNS server answers the internet on port 53, with no
   rate limit of its own, and every address the public authority signs, an ephemeral environment's
   included, is published in the Certificate Transparency logs ([D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md),

@@ -8,6 +8,7 @@ defmodule Ehos.Environments.TeardownTest do
   # Ehos.Environments.TemplatesTest).
   use Ehos.DataCase, async: false
 
+  import Ehos.OpenBao
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
@@ -410,27 +411,9 @@ defmodule Ehos.Environments.TeardownTest do
   describe "an environment's secrets" do
     @describetag evidence: "D-103"
 
-    defp openbao(deleted) do
-      test = self()
-
-      Req.Test.stub(Ehos.Cluster.SecretStore, fn conn ->
-        case {conn.method, conn.request_path} do
-          {"POST", "/v1/auth/kubernetes/login"} ->
-            Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
-
-          {"POST", "/v1/ehos/data/" <> _path} ->
-            Req.Test.json(conn, %{"data" => %{"version" => 1}})
-
-          {"DELETE", "/v1/ehos/metadata/" <> path} ->
-            send(test, {:openbao_deleted, path})
-            Plug.Conn.send_resp(conn, deleted, "")
-        end
-      end)
-    end
-
     test "go with an ephemeral one, in OpenBao and in EHOS, so a new one of its name starts with none",
          c do
-      openbao(204)
+      stub_openbao()
       {environment, object} = populated!(c, "pr-3")
       listing(environment, object)
       stub(ClusterMock, :delete_environment, fn "pr-3" -> :ok end)
@@ -442,12 +425,13 @@ defmodule Ehos.Environments.TeardownTest do
       assert {:ok, _removed} = Environments.remove(c.deployer, environment, "pr-3")
 
       path = "environments/pr-3/#{c.application.name}/key"
-      assert_received {:openbao_deleted, ^path}
+      assert_received {:openbao, :delete, ^path}
       assert Repo.all(Ehos.Secrets.Secret) == []
     end
 
     test "go with an ephemeral one though OpenBao does not answer, queued until it does", c do
-      openbao(503)
+      stub_openbao()
+      mock_delete_unanswered()
       {environment, object} = populated!(c, "pr-4")
       listing(environment, object)
       stub(ClusterMock, :delete_environment, fn "pr-4" -> :ok end)
@@ -462,13 +446,13 @@ defmodule Ehos.Environments.TeardownTest do
       assert [%Ehos.Secrets.Deletion{path: ^path}] = Repo.all(Ehos.Secrets.Deletion)
 
       # The poller's next pass, once OpenBao answers.
-      openbao(204)
+      stub_openbao()
       assert Ehos.Secrets.purge_pending() == [path]
       assert Repo.all(Ehos.Secrets.Deletion) == []
     end
 
     test "go with an ephemeral one without its request purging other environments' queue", c do
-      openbao(204)
+      stub_openbao()
       {environment, object} = populated!(c, "pr-6")
       listing(environment, object)
       stub(ClusterMock, :delete_environment, fn "pr-6" -> :ok end)
@@ -482,13 +466,13 @@ defmodule Ehos.Environments.TeardownTest do
       assert {:ok, _removed} = Environments.remove(c.deployer, environment, "pr-6")
 
       path = "environments/pr-6/#{c.application.name}/key"
-      assert_received {:openbao_deleted, ^path}
-      refute_received {:openbao_deleted, _other}
+      assert_received {:openbao, :delete, ^path}
+      refute_received {:openbao, :delete, _other}
       assert [%{path: "environments/pr-60/" <> _}] = Repo.all(Ehos.Secrets.Deletion)
     end
 
     test "refuse a production one's removal until they are deleted", c do
-      openbao(204)
+      stub_openbao()
       production = environment_fixture(%{type: "production", name: "eu"})
       {:ok, _} = Ehos.Secrets.set(c.admin, c.application.name, {:environment, "eu"}, "key", "v")
 
@@ -721,4 +705,9 @@ defmodule Ehos.Environments.TeardownTest do
       refute Map.has_key?(DeploymentsCluster.spec(production, id)["data"], "reclaim")
     end
   end
+
+  # OpenBao takes the value written, and does not answer a deletion.
+  defp mock_delete_unanswered,
+    do:
+      stub(Ehos.Cluster.SecretStoreMock, :delete, fn _session, _path -> {:error, :unavailable} end)
 end

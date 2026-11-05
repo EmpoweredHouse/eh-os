@@ -30,7 +30,8 @@ defmodule EhosWeb.SignInFlow do
   among them signs it with another key.
   """
   def assertion(context, overrides) do
-    now = System.os_time(:second)
+    # At the time the test says it is, as EHOS reads it.
+    now = Ehos.Clock.unix_now()
 
     claims =
       Map.merge(

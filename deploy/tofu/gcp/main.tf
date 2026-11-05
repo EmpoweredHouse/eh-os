@@ -41,7 +41,8 @@ resource "google_compute_subnetwork" "this" {
 }
 
 # D-77: the server's only firewall that matters. SSH from the operator's addresses, HTTP and HTTPS
-# from anywhere, and the ICMP that path MTU discovery needs. The API server's 6443 is reached
+# from anywhere, DNS from anywhere on a server with public certificates (D-158), and the ICMP that
+# path MTU discovery needs. The API server's 6443 is reached
 # through SSH and is never listed here. Egress is open by GCP's implied rule.
 resource "google_compute_firewall" "ssh" {
   name          = "ehos-${var.name}-ssh"
@@ -71,6 +72,27 @@ resource "google_compute_firewall" "web" {
   # admitted; none of them reaches anything but the kernel.
   allow {
     protocol = "icmp"
+  }
+}
+
+# D-158: acme-dns, on a server with public certificates, answers the console's DNS-01 record over
+# UDP and TCP.
+resource "google_compute_firewall" "dns" {
+  count = var.public_certificates ? 1 : 0
+
+  name          = "ehos-${var.name}-dns"
+  network       = google_compute_network.this.id
+  source_ranges = ["0.0.0.0/0"]
+  target_tags   = ["ehos-${var.name}"]
+
+  allow {
+    protocol = "udp"
+    ports    = ["53"]
+  }
+
+  allow {
+    protocol = "tcp"
+    ports    = ["53"]
   }
 }
 

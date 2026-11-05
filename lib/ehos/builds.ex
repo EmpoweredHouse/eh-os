@@ -167,7 +167,7 @@ defmodule Ehos.Builds do
   @spec register(Scope.t(), Application.t(), parts(), keyword()) ::
           {:ok, Build.t(), :created | :existing} | {:error, refusal()}
   def register(scope, %Application{} = application, %{} = parts, opts \\ []) do
-    now = DateTime.utc_now()
+    now = Ehos.Clock.current().utc_now()
     by = if match?(%Scope{deployment_identity: %{}}, scope), do: :pipeline, else: :person
 
     with {:ok, image, stated} <- build_part(parts.build, by, now),
@@ -698,7 +698,7 @@ defmodule Ehos.Builds do
   ref's unused builds.
   """
   @spec expire_due(DateTime.t(), keyword()) :: [{Ecto.UUID.t(), term()}]
-  def expire_due(now \\ DateTime.utc_now(), opts \\ []) do
+  def expire_due(now \\ Ehos.Clock.current().utc_now(), opts \\ []) do
     limit = Keyword.get(opts, :limit, @expire_per_page)
     until = System.monotonic_time(:millisecond) + Keyword.get(opts, :budget_ms, @expire_budget_ms)
     expire = Keyword.get(opts, :expire, &expire/2)
@@ -823,7 +823,7 @@ defmodule Ehos.Builds do
   """
   @spec expire(Ecto.UUID.t(), DateTime.t()) ::
           {:ok, non_neg_integer()} | {:error, :taken | :not_found | :not_due}
-  def expire(id, now \\ DateTime.utc_now()) do
+  def expire(id, now \\ Ehos.Clock.current().utc_now()) do
     Repo.transact(fn ->
       # A deployment keeping the application's documents is waited for a few seconds at most, so
       # an expiry neither holds up the deployments queued behind it nor overruns its pass.

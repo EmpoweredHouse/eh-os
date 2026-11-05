@@ -8,6 +8,7 @@ defmodule EhosWeb.LogTailTest do
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.LogStore
 
   alias Ehos.Accounts.Scope
   alias Ehos.Authority.RoleBinding
@@ -33,6 +34,10 @@ defmodule EhosWeb.LogTailTest do
         {:application, application.id, staging.id}
       )
 
+    # The implementation itself, at the address put below: a tail that stays open is a real
+    # server's (Ehos.TailingStore).
+    stub_log_store_over_http()
+
     telemetry = Application.get_env(:ehos, Telemetry)
     follower = Application.get_env(:ehos, Telemetry.Follower)
     controller = Application.get_env(:ehos, EhosWeb.LogController)
@@ -50,7 +55,7 @@ defmodule EhosWeb.LogTailTest do
         %{"_time" => "2026-10-13T10:00:00.5Z", "_msg" => "a new line", "k8s.pod.name" => "p-1"}
       ])
 
-    Application.put_env(:ehos, Telemetry, Keyword.merge(telemetry, url: url, req_options: []))
+    Application.put_env(:ehos, Telemetry, Keyword.merge(telemetry, url: url))
 
     on_exit(fn ->
       Application.put_env(:ehos, Telemetry, telemetry)

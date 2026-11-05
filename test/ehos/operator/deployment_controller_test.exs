@@ -7,6 +7,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
   use ExUnit.Case, async: true
   use Bonny.Axn.Test
 
+  import Ehos.OpenBao
   import Hammox
 
   alias Ehos.Operator.{Binding, DeploymentController, Environment, KubeMock, Rollout, Workload}
@@ -1637,22 +1638,14 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       do: %{"name" => "smtp_password", "path" => @smtp, "version" => version, "pinned" => false}
 
     # OpenBao as the operator meets it: each version's value is "value-<version>", and every
-    # request reaches the test.
-    defp openbao_values do
+    # read reaches the test.
+    defp mock_read_values do
       test = self()
+      Hammox.stub(Ehos.Cluster.SecretStoreMock, :session, fn -> {:ok, Req.new()} end)
 
-      Req.Test.stub(Ehos.Cluster.SecretStore, fn conn ->
-        conn = Plug.Conn.fetch_query_params(conn)
-        send(test, {:openbao, conn.method, conn.request_path, conn.query_params})
-
-        case {conn.method, conn.request_path} do
-          {"POST", "/v1/auth/kubernetes/login"} ->
-            Req.Test.json(conn, %{"auth" => %{"client_token" => "operator-token"}})
-
-          {"GET", "/v1/ehos/data/" <> _path} ->
-            value = "value-" <> conn.query_params["version"]
-            Req.Test.json(conn, %{"data" => %{"data" => %{"value" => value}}})
-        end
+      Hammox.stub(Ehos.Cluster.SecretStoreMock, :read, fn _session, path, version ->
+        send(test, {:openbao, :read, path, version})
+        {:ok, "value-#{version}"}
       end)
     end
 
@@ -1665,11 +1658,11 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
     test "are read from OpenBao, the version resolved, into one immutable Secret the workload is given",
          %{cluster: cluster} do
-      openbao_values()
+      mock_read_values()
       result = run(:add, with_secrets(deployment(data: false), [smtp(2)]))
 
       assert %{"status" => "True", "reason" => "Applied"} = ready(result)
-      assert_received {:openbao, "GET", "/v1/ehos/data/" <> @smtp, %{"version" => "2"}}
+      assert_received {:openbao, :read, @smtp, 2}
 
       assert [secret] = secrets_secrets(cluster)
       assert secret["immutable"] == true
@@ -1687,14 +1680,14 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       # A later pass finds it, and asks OpenBao nothing.
       flush_openbao()
-      Req.Test.stub(Ehos.Cluster.SecretStore, fn _conn -> flunk("OpenBao was asked") end)
+      stub_openbao_unasked()
 
       assert %{"status" => "True"} =
                ready(run(:reconcile, with_secrets(deployment(data: false), [smtp(2)])))
     end
 
     test "wait while OpenBao does not answer, the workload as it was (FM-29)", %{cluster: cluster} do
-      Req.Test.stub(Ehos.Cluster.SecretStore, &Req.Test.transport_error(&1, :econnrefused))
+      stub_openbao_unavailable()
       result = run(:add, with_secrets(deployment(data: false), [smtp(1)]))
 
       assert %{"status" => "False", "reason" => "SecretsUnavailable"} = ready(result)
@@ -1703,12 +1696,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     end
 
     test "are not made of a version OpenBao does not hold", %{cluster: cluster} do
-      Req.Test.stub(Ehos.Cluster.SecretStore, fn conn ->
-        case conn.method do
-          "POST" -> Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
-          "GET" -> Plug.Conn.send_resp(conn, 404, "")
-        end
-      end)
+      stub_openbao()
 
       result = run(:add, with_secrets(deployment(data: false), [smtp(9)]))
 
@@ -1722,7 +1710,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     test "are only the application's own values, in its environment or a template", %{
       cluster: cluster
     } do
-      openbao_values()
+      mock_read_values()
 
       for path <- [
             "environments/staging/ledger/smtp_password",
@@ -1741,13 +1729,13 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert %{"status" => "True"} =
                ready(run(:add, with_secrets(deployment(data: false), [template])))
 
-      refute_received {:openbao, "GET", "/v1/ehos/data/environments/" <> _path, _query}
+      refute_received {:openbao, :read, "environments/" <> _path, _version}
       assert [_secret] = secrets_secrets(cluster)
     end
 
     test "of an earlier version are kept until the spec is the one last available, then removed",
          %{cluster: cluster} do
-      openbao_values()
+      mock_read_values()
       first = with_secrets(deployment(data: false), [smtp(1)])
       run(:add, first)
       [old] = Enum.map(secrets_secrets(cluster), & &1["metadata"]["name"])
@@ -1778,7 +1766,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     end
 
     test "go with the deployment", %{cluster: cluster} do
-      openbao_values()
+      mock_read_values()
       run(:add, with_secrets(deployment(data: false), [smtp(1)]))
       assert [_secret] = secrets_secrets(cluster)
 
@@ -1789,7 +1777,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
   defp flush_openbao do
     receive do
-      {:openbao, _method, _path, _query} -> flush_openbao()
+      {:openbao, :read, _path, _version} -> flush_openbao()
     after
       0 -> :ok
     end

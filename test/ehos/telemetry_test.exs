@@ -1,17 +1,18 @@
 defmodule Ehos.TelemetryTest do
   # Reading the logs EHOS keeps (D-93, D-94, #464): who may read whose, what the store is asked,
-  # and what the audit record keeps (FM-16, FM-20, FM-21).
+  # and what the audit record keeps (FM-16, FM-20, FM-21). How the store is asked over HTTP, and
+  # its bounds, are Ehos.Telemetry.StoreTest's.
   use Ehos.DataCase, async: true, group: :office_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.LogStore
 
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
   alias Ehos.Authority.RoleBinding
   alias Ehos.Deployments.Deployment
   alias Ehos.Telemetry
-  alias Ehos.Telemetry.Store
 
   @moduletag evidence: "D-94"
 
@@ -44,35 +45,10 @@ defmodule Ehos.TelemetryTest do
     }
   end
 
-  # The store answers `lines`, each one JSON object, and sends each request it gets to the test.
-  defp store_answers(lines) do
-    test = self()
+  defp line(time, message), do: %{"_time" => time, "_msg" => message}
 
-    Req.Test.stub(Store, fn conn ->
-      {:ok, body, conn} = Plug.Conn.read_body(conn)
-      send(test, {:store, conn.req_headers, URI.decode_query(body)})
-      # In chunks of 64 KiB, as a reply comes over the network.
-      body = Enum.map_join(lines, "\n", &Jason.encode!/1)
-      Enum.reduce_while(chunks(body), Plug.Conn.send_chunked(conn, 200), &send_chunk/2)
-    end)
-  end
-
-  # The reader stops taking chunks at its bound.
-  defp send_chunk(chunk, conn) do
-    case Plug.Conn.chunk(conn, chunk) do
-      {:ok, conn} -> {:cont, conn}
-      {:error, _closed} -> {:halt, conn}
-    end
-  end
-
-  defp chunks(<<chunk::binary-size(65_536), rest::binary>>), do: [chunk | chunks(rest)]
-  defp chunks(rest), do: [rest]
-
-  defp store_untouched do
-    Req.Test.stub(Store, fn _conn -> flunk("the store was asked") end)
-  end
-
-  defp line(time, message), do: %{"_time" => time, "_msg" => message, "_stream_id" => "x"}
+  defp stream(c, environment),
+    do: %{"ehos.application" => c.application.name, "ehos.environment" => environment.name}
 
   # A query with its earliest time taken out, and how long before now that time is, in seconds:
   # every reading has one, an hour back when none is asked for.
@@ -95,7 +71,7 @@ defmodule Ehos.TelemetryTest do
   describe "an application's logs in an environment" do
     test "are read by whoever holds ehos.telemetry.read there, from its tenant and its stream alone",
          c do
-      store_answers([
+      stub_log_store([
         line("2026-10-13T10:00:01.5Z", "started"),
         line("2026-10-13T10:00:00Z", "up")
       ])
@@ -104,19 +80,12 @@ defmodule Ehos.TelemetryTest do
                Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{})
 
       assert [%{"_msg" => "started"}, %{"_msg" => "up"}] = lines
-      # The store's own stream fields are not the reader's.
-      refute Map.has_key?(hd(lines), "_stream_id")
 
-      assert_received {:store, headers, form}
-      assert {"accountid", "1"} in headers
-      assert {"projectid", "0"} in headers
-      assert {"authorization", "Basic " <> Base.encode64("ehos:test-password")} in headers
-
-      assert form["extra_stream_filters"] ==
-               ~s({ehos.application="#{c.application.name}",ehos.environment="#{c.staging.name}"})
+      assert_received {:log_store, :query, :applications, stream, logsql}
+      assert stream == stream(c, c.staging)
 
       # Without since, the last hour, never the whole retention.
-      assert {back, "| sort by (_time desc) | limit 101"} = without_since(form["query"])
+      assert {back, "| sort by (_time desc) | limit 101"} = without_since(logsql)
       assert back in 3_600..3_610
 
       # FM-21: an accepted reading is recorded with its scope and filters, and no line.
@@ -138,27 +107,24 @@ defmodule Ehos.TelemetryTest do
             ~s[x" | ehos.application:in(ehos.application:billing | fields ehos.application)],
             "\\\" or *"
           ] do
-        store_answers([])
+        stub_log_store([])
 
         assert {:ok, _page} =
                  Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{"grep" => text})
 
-        assert_received {:store, headers, form}
-        assert {"accountid", "1"} in headers
-
-        assert form["extra_stream_filters"] ==
-                 ~s({ehos.application="#{c.application.name}",ehos.environment="#{c.staging.name}"})
+        assert_received {:log_store, :query, :applications, stream, logsql}
+        assert stream == stream(c, c.staging)
 
         # The text is one quoted substring: its quotes and backslashes are escaped.
         quoted = text |> String.replace("\\", "\\\\") |> String.replace("\"", "\\\"")
 
-        {_back, query} = without_since(form["query"])
+        {_back, query} = without_since(logsql)
         assert query == ~s[*"#{quoted}"* | sort by (_time desc) | limit 101]
       end
     end
 
     test "are refused in another environment, and the refusal is recorded (FM-16, FM-21)", c do
-      store_untouched()
+      stub_log_store_unasked()
 
       assert Telemetry.read(c.reader, {c.application.name, c.production.name}, %{}) ==
                {:error, :forbidden}
@@ -170,18 +136,18 @@ defmodule Ehos.TelemetryTest do
     end
 
     test "are refused the next time once the binding is removed (FM-20)", c do
-      store_answers([])
+      stub_log_store([])
       assert {:ok, _page} = Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{})
 
       Repo.delete!(%RoleBinding{id: c.binding.id})
-      store_untouched()
+      stub_log_store_unasked()
 
       assert Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{}) ==
                {:error, :forbidden}
     end
 
     test "of an application that is none are refused to whoever could read none of it", c do
-      store_untouched()
+      stub_log_store_unasked()
       outsider = Scope.for_person(person_fixture())
 
       assert Telemetry.read(outsider, {"nothing-here", c.staging.name}, %{}) ==
@@ -200,7 +166,7 @@ defmodule Ehos.TelemetryTest do
 
     test "of one deployment are its image's", c do
       deployment = deployment!(c, c.staging)
-      store_answers([])
+      stub_log_store([])
 
       assert {:ok, _page} =
                Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{
@@ -208,9 +174,9 @@ defmodule Ehos.TelemetryTest do
                  "since" => "2h"
                })
 
-      assert_received {:store, _headers, form}
+      assert_received {:log_store, :query, :applications, _stream, logsql}
 
-      [image, rest] = String.split(form["query"], " ", parts: 2)
+      [image, rest] = String.split(logsql, " ", parts: 2)
       assert image == ~s[ehos.image:="#{String.duplicate("ab", 16)}"]
       assert {back, "| sort by (_time desc) | limit 101"} = without_since(rest)
       assert back in 7_200..7_210
@@ -220,7 +186,7 @@ defmodule Ehos.TelemetryTest do
 
     test "of a deployment of another environment are refused as invalid", c do
       deployment = deployment!(c, c.production)
-      store_untouched()
+      stub_log_store_unasked()
 
       assert {:error, {:invalid, [message]}} =
                Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{
@@ -236,7 +202,7 @@ defmodule Ehos.TelemetryTest do
     end
 
     test "come a page at a time, with the cursor of the next", c do
-      store_answers([
+      stub_log_store([
         line("2026-10-13T10:00:03Z", "c"),
         line("2026-10-13T10:00:02Z", "b"),
         line("2026-10-13T10:00:01Z", "a")
@@ -245,10 +211,10 @@ defmodule Ehos.TelemetryTest do
       assert {:ok, %{lines: [%{"_msg" => "c"}, %{"_msg" => "b"}], next: next, since: since}} =
                Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{"limit" => "2"})
 
-      assert_received {:store, _headers, first}
-      assert {_back, "| sort by (_time desc) | limit 3"} = without_since(first["query"])
+      assert_received {:log_store, :query, :applications, _stream, first}
+      assert {_back, "| sort by (_time desc) | limit 3"} = without_since(first)
 
-      store_answers([])
+      stub_log_store([])
 
       assert {:ok, _page} =
                Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{
@@ -258,16 +224,16 @@ defmodule Ehos.TelemetryTest do
                })
 
       # The same range, from where the first page ended.
-      assert_received {:store, _headers, second}
+      assert_received {:log_store, :query, :applications, _stream, second}
 
-      assert second["query"] ==
+      assert second ==
                "_time:>=#{DateTime.to_iso8601(since)} _time:<2026-10-13T10:00:02.000000000Z" <>
                  " | sort by (_time desc) | limit 3"
     end
 
     # Lines of one time come in no order: those at the page's edge go to the next page whole.
     test "leave lines of the last time to the next page, rather than skip some", c do
-      store_answers([
+      stub_log_store([
         line("2026-10-13T10:00:03Z", "c"),
         line("2026-10-13T10:00:02Z", "b1"),
         line("2026-10-13T10:00:02Z", "b2")
@@ -276,7 +242,7 @@ defmodule Ehos.TelemetryTest do
       assert {:ok, %{lines: [%{"_msg" => "c"}], next: next}} =
                Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{"limit" => "2"})
 
-      store_answers([line("2026-10-13T10:00:02Z", "b1"), line("2026-10-13T10:00:02Z", "b2")])
+      stub_log_store([line("2026-10-13T10:00:02Z", "b1"), line("2026-10-13T10:00:02Z", "b2")])
 
       assert {:ok, %{lines: [%{"_msg" => "b1"}, %{"_msg" => "b2"}], next: nil}} =
                Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{
@@ -284,44 +250,41 @@ defmodule Ehos.TelemetryTest do
                  "after" => next
                })
 
-      assert_received {:store, _headers, _first}
-      assert_received {:store, _headers, %{"query" => query}}
+      assert_received {:log_store, :query, _tenant, _stream, _first}
+      assert_received {:log_store, :query, _tenant, _stream, query}
       # Up to and including that time, to the nanosecond: a second written whole would be read
       # by the store to its end.
       assert query =~ " _time:<=2026-10-13T10:00:02.000000000Z |"
     end
 
     test "read before a time that fills a whole page", c do
-      store_answers(for message <- ~w(a b c), do: line("2026-10-13T10:00:02.5Z", message))
+      stub_log_store(for message <- ~w(a b c), do: line("2026-10-13T10:00:02.5Z", message))
 
       assert {:ok, %{lines: [_, _], next: next}} =
                Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{"limit" => "2"})
 
-      store_answers([])
+      stub_log_store([])
 
       assert {:ok, _page} =
                Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{"after" => next})
 
-      assert_received {:store, _headers, _first}
-      assert_received {:store, _headers, %{"query" => query}}
+      assert_received {:log_store, :query, _tenant, _stream, _first}
+      assert_received {:log_store, :query, _tenant, _stream, query}
       assert query =~ " _time:<2026-10-13T10:00:02.500000000Z |"
     end
 
     test "go on after a reply cut at its bound", c do
-      # Some 4.5 MiB of lines, newest first, each with a field of 15 KiB, which the bound cuts.
+      # Fewer lines than the page, newest first, but the store stopped reading at its bound.
       lines =
-        for minute <- 59..55//-1, second <- 59..0//-1 do
-          time = "2026-10-13T10:#{pad(minute)}:#{pad(second)}Z"
-          time |> line("x") |> Map.put("payload", String.duplicate("y", 15_000))
-        end
+        for second <- 59..30//-1, do: line("2026-10-13T10:00:#{pad(second)}Z", "x")
 
-      store_answers(lines)
+      stub_log_store(lines, :cut)
 
       assert {:ok, %{lines: shown, next: next}} =
                Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{"limit" => "1000"})
 
-      assert length(shown) < 300
-      store_answers([])
+      assert length(shown) < length(lines)
+      stub_log_store([])
 
       assert {:ok, _page} =
                Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{"after" => next})
@@ -329,17 +292,14 @@ defmodule Ehos.TelemetryTest do
       # Lines may follow the last whole one at its time: it goes to the next page, which reads up
       # to and including that time.
       %{"_time" => held_back} = Enum.at(lines, length(shown))
-      assert_received {:store, _headers, _first}
-      assert_received {:store, _headers, %{"query" => query}}
+      assert_received {:log_store, :query, _tenant, _stream, _first}
+      assert_received {:log_store, :query, _tenant, _stream, query}
       assert query =~ " _time:<=#{String.trim_trailing(held_back, "Z")}.000000000Z |"
     end
 
     test "are refused when the newest line is past the bound, not answered with none", c do
-      store_answers([
-        "2026-10-13T10:00:00Z"
-        |> line("x")
-        |> Map.put("payload", String.duplicate("y", 5_000_000))
-      ])
+      # The store's bound came before its first line ended.
+      stub_log_store([], :cut)
 
       assert Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{}) ==
                {:error, :too_large}
@@ -348,7 +308,7 @@ defmodule Ehos.TelemetryTest do
     end
 
     test "are refused with what is wrong with the filters, and it is recorded", c do
-      store_untouched()
+      stub_log_store_unasked()
 
       assert {:error, {:invalid, refusals}} =
                Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{
@@ -364,7 +324,7 @@ defmodule Ehos.TelemetryTest do
     end
 
     test "read an empty filter as none", c do
-      store_answers([])
+      stub_log_store([])
 
       assert {:ok, _page} =
                Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{
@@ -375,9 +335,10 @@ defmodule Ehos.TelemetryTest do
                })
     end
 
-    @tag :capture_log
     test "are refused as invalid when the store does not take the query", c do
-      Req.Test.stub(Store, &Plug.Conn.send_resp(&1, 400, "cannot parse"))
+      Hammox.stub(Ehos.Telemetry.StoreMock, :query, fn _tenant, _stream, _logsql ->
+        {:error, {:invalid, ["the log store does not take this query"]}}
+      end)
 
       assert {:error, {:invalid, _reasons}} =
                Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{})
@@ -385,53 +346,36 @@ defmodule Ehos.TelemetryTest do
       assert %{outcome: :refused, reason: "invalid"} = latest("telemetry.read")
     end
 
-    @tag :capture_log
     test "are unavailable, and recorded so, when the store does not answer", c do
-      Req.Test.stub(Store, &Req.Test.transport_error(&1, :econnrefused))
+      stub_log_store_unavailable()
 
       assert Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{}) ==
                {:error, :unavailable}
 
       assert %{outcome: :refused, reason: "unavailable"} = latest("telemetry.read")
-
-      Req.Test.stub(Store, &Plug.Conn.send_resp(&1, 503, "busy"))
-
-      assert Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{}) ==
-               {:error, :unavailable}
-    end
-
-    test "cut a long message, and stop reading past the bound", c do
-      long = String.duplicate("é", 10_000)
-      store_answers([line("2026-10-13T10:00:00Z", long)])
-
-      assert {:ok, %{lines: [%{"_msg" => message}]}} =
-               Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{})
-
-      assert byte_size(message) <= 16 * 1024
-      assert String.valid?(message)
-      assert String.starts_with?(long, message)
     end
   end
 
   describe "EHOS's own logs" do
     test "are read at the whole platform, from its own tenant", c do
-      store_answers([line("2026-10-13T10:00:00Z", "operator up")])
+      stub_log_store([line("2026-10-13T10:00:00Z", "operator up")])
       assert {:ok, %{lines: [_line]}} = Telemetry.read(c.admin, :platform, %{})
 
-      assert_received {:store, headers, form}
-      assert {"accountid", "2"} in headers
-      assert form["extra_stream_filters"] == ~s({ehos.application="ehos"})
+      assert_received {:log_store, :query, :platform, %{"ehos.application" => "ehos"} = stream,
+                       _logsql}
+
+      assert map_size(stream) == 1
       assert latest("telemetry.read").application_id == nil
     end
 
     test "are refused to someone bound on an application only", c do
-      store_untouched()
+      stub_log_store_unasked()
       assert Telemetry.read(c.reader, :platform, %{}) == {:error, :forbidden}
       assert %{outcome: :refused, application_id: nil} = latest("telemetry.read")
     end
 
     test "take no deployment", c do
-      store_untouched()
+      stub_log_store_unasked()
       assert {:error, {:invalid, _}} = Telemetry.read(c.admin, :platform, %{"deployment" => "x"})
     end
   end
@@ -444,12 +388,12 @@ defmodule Ehos.TelemetryTest do
       bind_role(operator, "ehos.platform_operator")
       operator = Scope.for_person(operator)
 
-      store_answers([line("2026-10-13T10:00:00Z", "operator up")])
+      stub_log_store([line("2026-10-13T10:00:00Z", "operator up")])
       assert {:ok, %{lines: [_line]}} = Telemetry.read(operator, :platform, %{})
       assert latest("telemetry.read").capability == "ehos.platform_telemetry.read"
       assert Telemetry.platform_readable?(operator)
 
-      store_untouched()
+      stub_log_store_unasked()
 
       assert Telemetry.read(operator, {c.application.name, c.staging.name}, %{}) ==
                {:error, :forbidden}
@@ -465,12 +409,12 @@ defmodule Ehos.TelemetryTest do
       bind_role(reader, "ehos.log_reader")
       reader = Scope.for_person(reader)
 
-      store_answers([line("2026-10-13T10:00:00Z", "up")])
+      stub_log_store([line("2026-10-13T10:00:00Z", "up")])
 
       assert {:ok, %{lines: [_line]}} =
                Telemetry.read(reader, {c.application.name, c.production.name}, %{})
 
-      store_untouched()
+      stub_log_store_unasked()
       assert Telemetry.read(reader, :platform, %{}) == {:error, :forbidden}
 
       assert %{outcome: :refused, capability: "ehos.platform_telemetry.read"} =
@@ -483,7 +427,7 @@ defmodule Ehos.TelemetryTest do
          c do
       operator = person_fixture()
       bind_role(operator, "ehos.platform_operator")
-      store_untouched()
+      stub_log_store_unasked()
 
       assert Telemetry.read(Scope.for_person(operator), {"nothing-here", c.staging.name}, %{}) ==
                {:error, :forbidden}
@@ -496,10 +440,10 @@ defmodule Ehos.TelemetryTest do
       bind_role(reader, "ehos.log_reader", {:application, c.application.id, c.staging.id})
       reader = Scope.for_person(reader)
 
-      store_answers([line("2026-10-13T10:00:00Z", "up")])
+      stub_log_store([line("2026-10-13T10:00:00Z", "up")])
       assert {:ok, _} = Telemetry.read(reader, {c.application.name, c.staging.name}, %{})
 
-      store_untouched()
+      stub_log_store_unasked()
 
       assert Telemetry.read(reader, {c.application.name, c.production.name}, %{}) ==
                {:error, :forbidden}

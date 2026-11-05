@@ -56,6 +56,7 @@ defmodule Ehos.SignIn.Token do
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Audit
   alias Ehos.Authority
+  alias Ehos.Clock
   alias Ehos.Credentials
   alias Ehos.DeploymentIdentities.Exchange
   alias Ehos.Deployments
@@ -220,7 +221,8 @@ defmodule Ehos.SignIn.Token do
          {:ok, claims} <-
            ClientAssertion.verify(assertion, client_id, audiences(), client.jwks,
              max_lifetime: @assertion_max_lifetime_seconds,
-             accepted_algs: @assertion_algs
+             accepted_algs: @assertion_algs,
+             now: Clock.unix_now()
            ),
          :ok <- use_once(client_id, claims) do
       {:ok, client}
@@ -275,7 +277,7 @@ defmodule Ehos.SignIn.Token do
   """
   @spec prune_client_assertions() :: :ok
   def prune_client_assertions do
-    kept = System.os_time(:second) - @assertion_kept_after_expiry_seconds
+    kept = Clock.unix_now() - @assertion_kept_after_expiry_seconds
 
     _deleted =
       SignIn.Prune.delete_before(SignIn.ClientAssertion, :expires_at, kept)
@@ -375,7 +377,8 @@ defmodule Ehos.SignIn.Token do
 
   defp exchange(client, %{"code" => code} = params) when is_binary(code) do
     # Outside any transaction: the code is spent whatever follows (Ehos.SignIn.CodeStore).
-    redeemed = AuthorizationCode.redeem(CodeStore, code, redemption(client, params))
+    redeemed =
+      AuthorizationCode.redeem(CodeStore, code, redemption(client, params), now: Clock.unix_now())
 
     with {:ok, grant} <- redeemed,
          {:ok, person} <- person(grant.subject),
@@ -495,7 +498,8 @@ defmodule Ehos.SignIn.Token do
           auth_time: auth_time,
           claims: Map.take(grant.claims, ["granted", "sid"])
         },
-        ttl: refresh_ttl(client, auth_time)
+        ttl: refresh_ttl(client, auth_time),
+        now: Clock.unix_now()
       )
 
     response(issued, refresh.token, id_token, scopes)
@@ -661,7 +665,8 @@ defmodule Ehos.SignIn.Token do
     RefreshToken.rotate(RefreshStore, presented,
       client_id: client.client_id,
       ttl: ttl,
-      rotation_grace_seconds: 0
+      rotation_grace_seconds: 0,
+      now: Clock.unix_now()
     )
   end
 
@@ -685,7 +690,7 @@ defmodule Ehos.SignIn.Token do
   defp refused(_resource, description), do: invalid_grant(description)
 
   defp unexpired(%{expires_at: expires_at}) do
-    if expires_at > System.os_time(:second), do: :ok, else: {:error, :expired}
+    if expires_at > Clock.unix_now(), do: :ok, else: {:error, :expired}
   end
 
   ## Shared
@@ -820,7 +825,7 @@ defmodule Ehos.SignIn.Token do
 
   # D-66, D-89: the client's absolute limit, from the person's sign-in at EHOS.
   defp within_limit(client, auth_time) when is_integer(auth_time) do
-    if System.os_time(:second) - auth_time < Client.limits(client).absolute,
+    if Clock.unix_now() - auth_time < Client.limits(client).absolute,
       do: :ok,
       else: {:error, :sign_in_expired}
   end
@@ -830,7 +835,7 @@ defmodule Ehos.SignIn.Token do
   # A refresh token lives the client's idle limit unused, and never past its absolute limit.
   defp refresh_ttl(client, auth_time) do
     %{absolute: absolute, idle: idle} = Client.limits(client)
-    left = auth_time + absolute - System.os_time(:second)
+    left = auth_time + absolute - Clock.unix_now()
     max(1, min(idle, left))
   end
 
@@ -850,7 +855,7 @@ defmodule Ehos.SignIn.Token do
       SignIn.attesto_config(),
       person.id,
       client.client_id,
-      [lifetime: Credentials.lifetime_seconds()] ++ opts
+      [lifetime: Credentials.lifetime_seconds(), now: Clock.unix_now()] ++ opts
     )
   end
 

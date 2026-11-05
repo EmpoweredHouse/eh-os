@@ -22,6 +22,7 @@ defmodule Ehos.SignIn.CodeStore do
 
   import Ecto.Query
 
+  alias Ehos.Clock
   alias Ehos.Repo
   alias Ehos.SignIn.{Code, Prune}
 
@@ -40,7 +41,7 @@ defmodule Ehos.SignIn.CodeStore do
   def prune do
     # Rows another pass or a redemption holds are left for the next prune, so the two never wait
     # on each other.
-    kept = System.os_time(:second) - @kept_after_expiry_seconds
+    kept = Clock.unix_now() - @kept_after_expiry_seconds
     _deleted = Prune.delete_before(Code, :expires_at, kept)
     :ok
   end

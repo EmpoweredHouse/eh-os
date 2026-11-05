@@ -63,10 +63,11 @@ description.
 
 ## Where what runs falls short
 
-- **No mapped domain and no public certificates yet.** A workload is given its address under its
-  environment's name and, where there is one, the installation's own authority. The operator gives
-  it the mapped domain once a deployment marks the mapping switched, but nothing writes the mark
-  yet, and no installer gives Let's Encrypt's root certificates
+- **No mapped domain yet, and public certificates on no server yet.** A workload is given its
+  address under its environment's name and the installation's own authority, or, on an
+  installation the installer gave public certificates, Let's Encrypt's root certificates. No
+  server has run such an installation yet. The operator gives a workload the mapped domain once a
+  deployment marks the mapping switched, but nothing writes the mark yet
   ([plan](../../plans/an-installation-at-the-company-s-domain.md)) ([D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md), [D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md)).
 - **Applications from the application template cannot ask for secrets or a seed yet.** EHOS gives
   them, but eh-os-contract's generator does not yet write the version of the application manifest that asks

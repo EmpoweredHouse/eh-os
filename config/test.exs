@@ -64,8 +64,10 @@ config :ehos, Ehos.Promotions, four_eyes: true
 # (Ehos.SignIn.Clients).
 config :ehos, Ehos.SignIn.Clients, impl: Ehos.SignIn.ClientsMock
 
-# D-160: DNS is a mock, so no test resolves a name; the rate limiter is a mock that each test's
-# case stubs with the real counter (Ehos.DataCase), so a test of a refusal expects it.
+# D-160: DNS is a mock, so no test resolves a name; the clock and the rate limiter are mocks that
+# each test's case stubs with the real ones (Ehos.DataCase), so a test says what time it is, or
+# that a call is refused.
+config :ehos, Ehos.Clock, impl: Ehos.ClockMock
 config :ehos, Ehos.DNS, impl: Ehos.DNSMock
 config :ehos, Ehos.RateLimit, impl: Ehos.RateLimitMock
 
@@ -89,27 +91,29 @@ config :phoenix, :plug_init_mode, :runtime
 config :phoenix_live_view,
   enable_expensive_runtime_checks: true
 
-# D-99: OpenBao is Req.Test's, logged in to with a token of the tests' own.
+# D-99: OpenBao is a mock; its implementation's own test logs in with a token of the tests' own.
 config :ehos, Ehos.Cluster.SecretStore,
+  impl: Ehos.Cluster.SecretStoreMock,
   url: "https://openbao.test:8200",
   role: "ehos-governance",
-  token_file: Path.expand("../test/support/secrets-token", __DIR__),
-  req_options: [plug: {Req.Test, Ehos.Cluster.SecretStore}]
+  token_file: Path.expand("../test/support/secrets-token", __DIR__)
 
-# D-110: GitHub's OIDC keys are Req.Test's; the trusted repositories are asked of the database,
-# whose rows are each test's own, and refused exchanges are written only when a test flushes them.
-config :ehos, Ehos.DeploymentIdentities.GitHubKeys,
-  req_options: [plug: {Req.Test, Ehos.DeploymentIdentities.GitHubKeys}]
+# D-110: GitHub's OIDC keys are a mock's, which test/test_helper.exs serves for the run; the trusted
+# repositories are asked of the database, whose rows are each test's own, and refused exchanges are
+# written only when a test flushes them.
+config :ehos, Ehos.DeploymentIdentities.GitHubJWKS, impl: Ehos.DeploymentIdentities.GitHubJWKSMock
 
 config :ehos, Ehos.DeploymentIdentities.Trusted, enabled: false
 config :ehos, Ehos.DeploymentIdentities.Refusals, interval_ms: nil
 config :ehos, Ehos.Audit.Unrecorded, interval_ms: nil
 
-# #464: the log store is Req.Test's, with a password of the tests' own.
+# #464: the log store is a mock; its implementation's own test reaches Req.Test's, with a password
+# of the tests' own.
+config :ehos, Ehos.Telemetry.Store, impl: Ehos.Telemetry.StoreMock
+
 config :ehos, Ehos.Telemetry,
   url: "http://store.test:9428",
-  password_file: Path.expand("../test/support/telemetry-store-password", __DIR__),
-  req_options: [plug: {Req.Test, Ehos.Telemetry.Store}]
+  password_file: Path.expand("../test/support/telemetry-store-password", __DIR__)
 
 # D-117: how long the console's TLS listener waits for a handshake, short enough for a test to see
 # it end, and how many connections one client may hold, few enough for a test to reach.

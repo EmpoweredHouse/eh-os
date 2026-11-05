@@ -108,7 +108,7 @@ a user that is not root and on a port above 1024 behind the Service's port 53, i
 registered once and registration then turned off, the two account keys made before either issuer, as
 RSA keys, which cert-manager requires, both kept on uninstall; the chart's `publicCertificates`
 values set from the installer's own pins, the solver's image among them, so the chart's policy and
-cert-manager name the same digest; the first pass prints the company's six records with this
+cert-manager name the same digest; the first pass prints the company's seven records with this
 installation's values; the second, which the guide says to run once every record is made, since a
 resolver keeps a missing answer for a while, checks them at the authoritative name servers and
 refuses while one is missing, an `AAAA` record is not the server's, another `CAA` record is there,
@@ -129,7 +129,7 @@ Pebble in CI's Cluster job.
 
 ### 4 · The governance plane checks the company's records, and the console shows them on a page of their own
 
-The governance plane checks the six records each day at the authoritative name servers, and that
+The governance plane checks the seven records each day at the authoritative name servers, and that
 `edge.<host>` still has no record of its own, and on a person's request at once. The console gets a
 page for the installation's domain, as the user asked on 4 November 2026: each record with its value
 and a button that copies it, one sentence on what it is for, and a tab for each DNS provider of
@@ -201,8 +201,10 @@ and removed. The architecture pages then cite the work as built.
 - **Which domain step 9 runs under.** It needs a domain whose DNS the user can change, not
   `empowered.house`'s production zone. The user has not decided whether to get one for test
   installations instead of sslip.io.
-- **Whether the two `CAA` records stay required.** Without them everything works, and any other
-  authority or Let's Encrypt account can issue for the installation's names. D-158 requires them;
-  making them recommended would amend D-158, and is the user's decision.
+- **Whether the `CAA` records stay required.** Without them everything works, and any other
+  authority or Let's Encrypt account can issue for the installation's names. D-158 requires
+  three since its amendment of 5 November 2026
+  ([#1236](https://github.com/EmpoweredHouse/eh-os/issues/1236)); making them recommended would
+  amend D-158, and is the user's decision.
 - **The wildcard.** D-158 leaves it until an installation reaches Let's Encrypt's limits or a
   company does not want its environments' names in the public logs.

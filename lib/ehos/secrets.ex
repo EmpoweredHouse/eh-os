@@ -220,7 +220,7 @@ defmodule Ehos.Secrets do
       not Repo.exists?(from d in Deletion, where: d.path == ^path) ->
         :ok
 
-      SecretStore.delete(session, path) == :ok ->
+      SecretStore.current().delete(session, path) == :ok ->
         Repo.delete_all(from d in Deletion, where: d.path == ^path)
         :ok
 
@@ -248,7 +248,7 @@ defmodule Ehos.Secrets do
   end
 
   defp session do
-    case SecretStore.session() do
+    case SecretStore.current().session() do
       {:ok, session} -> {:ok, session}
       {:error, :unavailable} -> {:error, :secrets_unavailable}
     end
@@ -334,7 +334,7 @@ defmodule Ehos.Secrets do
   def purge([]), do: []
 
   def purge(paths) do
-    case SecretStore.session() do
+    case SecretStore.current().session() do
       {:ok, session} -> paths |> Enum.reduce_while([], &purged(session, &1, &2)) |> Enum.reverse()
       {:error, :unavailable} -> []
     end
@@ -379,7 +379,7 @@ defmodule Ehos.Secrets do
             Repo.delete_all(from d in Deletion, where: d.path == ^path)
             {:ok, :kept}
 
-          SecretStore.delete(session, path) == :ok ->
+          SecretStore.current().delete(session, path) == :ok ->
             Repo.delete_all(from d in Deletion, where: d.path == ^path)
             {:ok, :deleted}
 
@@ -513,7 +513,7 @@ defmodule Ehos.Secrets do
 
   @doc "Whether OpenBao answers: a deployment that declares a secret waits for it (FM-29)."
   @spec available?() :: boolean()
-  def available?, do: match?({:ok, _session}, SecretStore.session())
+  def available?, do: match?({:ok, _session}, SecretStore.current().session())
 
   @doc "Whether `scope` may set and delete `application`'s secrets in `environment`."
   @spec manageable?(Scope.t() | nil, Application.t(), Environment.t() | :application) :: boolean()
@@ -720,7 +720,7 @@ defmodule Ehos.Secrets do
     do: SecretStore.template_path(template, app.name, name)
 
   defp written(session, path, value) do
-    case SecretStore.write(session, path, value) do
+    case SecretStore.current().write(session, path, value) do
       {:ok, version} -> {:ok, version}
       {:error, :unavailable} -> {:error, :secrets_unavailable}
     end

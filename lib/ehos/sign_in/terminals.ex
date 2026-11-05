@@ -16,6 +16,7 @@ defmodule Ehos.SignIn.Terminals do
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Audit
   alias Ehos.Authority
+  alias Ehos.Clock
   alias Ehos.Repo
   alias Ehos.SignIn
   alias Ehos.SignIn.{Client, RefreshStore, RefreshToken}
@@ -150,7 +151,7 @@ defmodule Ehos.SignIn.Terminals do
   end
 
   defp terminals(person_id) do
-    now = System.os_time(:second)
+    now = Clock.unix_now()
 
     from t in RefreshToken,
       where:

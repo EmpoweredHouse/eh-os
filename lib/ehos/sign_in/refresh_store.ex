@@ -26,6 +26,7 @@ defmodule Ehos.SignIn.RefreshStore do
 
   import Ecto.Query
 
+  alias Ehos.Clock
   alias Ehos.Repo
   alias Ehos.SignIn.{Client, Prune, RefreshToken, RevokedFamily}
 
@@ -201,7 +202,7 @@ defmodule Ehos.SignIn.RefreshStore do
         data: entry.data,
         expires_at: entry.expires_at,
         consumed: false,
-        issued_at: DateTime.utc_now(:second)
+        issued_at: DateTime.truncate(Clock.current().utc_now(), :second)
       })
 
     :ok
@@ -239,7 +240,7 @@ defmodule Ehos.SignIn.RefreshStore do
     :ok
   end
 
-  defp now, do: System.os_time(:second)
+  defp now, do: Clock.unix_now()
 
   defp transact(fun) do
     {:ok, result} = Repo.transact(fn -> {:ok, fun.()} end)

@@ -1,14 +1,17 @@
 defmodule Ehos.GitHubTokenFixtures do
   @moduledoc """
   GitHub Actions' OIDC tokens as the tests sign them (D-110): one RSA key for the whole run, served
-  as GitHub's keys through Req.Test, and claims as a job in `EmpoweredHouse/ledger` sends them.
+  as GitHub's keys through `Ehos.DeploymentIdentities.GitHubJWKSMock`, and claims as a job in
+  `EmpoweredHouse/ledger` sends them.
 
   The node's key cache (`Ehos.DeploymentIdentities.GitHubKeys`) is one process for every test,
-  served by `test/test_helper.exs` for the whole run, with the same key a test's own cache gets.
+  served by `test/test_helper.exs` for the whole run, with the same key a test's own cache gets,
+  through an allowance of the helper's process. A test in Mox's global mode has its own process
+  own every mock, so one that exchanges a GitHub token there calls `serve_keys/0` first.
   """
 
   alias Ehos.Credentials
-  alias Ehos.DeploymentIdentities.GitHubKeys
+  alias Ehos.DeploymentIdentities.{GitHubJWKSMock, GitHubKeys}
 
   @kid "ehos-test-github-key"
 
@@ -43,12 +46,22 @@ defmodule Ehos.GitHubTokenFixtures do
   end
 
   @doc """
-  Serves `jwks/0` to a key cache a test started, `server`. The node's own is served by
-  `test/test_helper.exs`, for the whole run.
+  What a fetch of `jwks(keys)` gives: the keys by kid, kept for an hour, as GitHub answers.
   """
-  def serve_keys(server) when is_pid(server) do
-    Req.Test.stub(GitHubKeys, &serve_jwks/1)
-    Req.Test.allow(GitHubKeys, self(), server)
+  @spec keys_fetched([JOSE.JWK.t()]) :: {:ok, %{String.t() => JOSE.JWK.t()}, pos_integer()}
+  def keys_fetched(keys \\ [key()]) do
+    {:ok, Map.new(keys, &{@kid, JOSE.JWK.to_public(&1)}), :timer.hours(1)}
+  end
+
+  @doc """
+  Serves the tests' key to `server`, a key cache this process started, or to the node's own when
+  none is given: `test/test_helper.exs` serves that one for the whole run.
+  """
+  @spec serve_keys(pid()) :: :ok
+  def serve_keys(server \\ Process.whereis(GitHubKeys)) when is_pid(server) do
+    Hammox.stub(GitHubJWKSMock, :fetch, fn _opts -> keys_fetched() end)
+    _mock = Hammox.allow(GitHubJWKSMock, self(), server)
+    :ok
   end
 
   @doc "Answers as GitHub does, its keys cacheable for an hour (Plug's own default is `max-age=0`)."

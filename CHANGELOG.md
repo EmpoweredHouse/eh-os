@@ -11,6 +11,9 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- The server modules open port 53, over UDP and TCP, on a server with public certificates
+  (`public_certificates`), so that Let's Encrypt can read the console's DNS-01 record from acme-dns.
+  `ehosctl server up --public-certificates` sets it.
 - The chart takes `environments.domains.allowed`: the company's own domains, such as
   `client.example`, at which an application can answer in a production environment. The chart
   refuses a value that is not a lowercase domain of two or more labels, or that is the console's
@@ -33,6 +36,12 @@ GitHub (`docs/releases.md`).
 - If you may remove an ephemeral environment of no application, the list at the count and the
   Environments list show **Remove** for it. **Remove** opens the page of the environment, which
   says whose deployments go with it.
+
+### Fixed
+
+- If an ephemeral environment that the deploy page shows at the count is removed meanwhile, and
+  you then remove one, the page says that a place is free and asks you to preview the deployment
+  again. Before, it still showed the count and offered that environment.
 
 ## [0.26.0] - 2026-11-05
 

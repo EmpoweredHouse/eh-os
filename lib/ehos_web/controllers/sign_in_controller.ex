@@ -55,7 +55,7 @@ defmodule EhosWeb.SignInController do
           |> put_session(:sign_in, %{
             "client_id" => returning_client(return_to),
             "why" => Atom.to_string(why),
-            "at" => System.os_time(:second)
+            "at" => Ehos.Clock.unix_now()
           })
           |> redirect(to: ~p"/people/log-in")
         end
@@ -176,17 +176,14 @@ defmodule EhosWeb.SignInController do
   then (`EhosWeb.PersonAuth.log_out_person_for_sign_in/2`). A path written by anything else names
   no sign-in in progress.
   """
-  @spec pending_sign_in(term(), term(), integer()) ::
-          %{client_id: String.t(), why: String.t()} | nil
-  def pending_sign_in(return_to, sign_in, now \\ System.os_time(:second))
-
-  def pending_sign_in(return_to, %{"client_id" => client_id, "why" => why, "at" => at}, now)
+  @spec pending_sign_in(term(), term()) :: %{client_id: String.t(), why: String.t()} | nil
+  def pending_sign_in(return_to, %{"client_id" => client_id, "why" => why, "at" => at})
       when is_binary(client_id) and is_binary(why) and is_integer(at) do
-    if now - at <= @pending_seconds and returning_client(return_to) == client_id,
+    if Ehos.Clock.unix_now() - at <= @pending_seconds and returning_client(return_to) == client_id,
       do: %{client_id: client_id, why: why}
   end
 
-  def pending_sign_in(_return_to, _sign_in, _now), do: nil
+  def pending_sign_in(_return_to, _sign_in), do: nil
 
   defp person(conn), do: conn.assigns.current_scope && conn.assigns.current_scope.person
 

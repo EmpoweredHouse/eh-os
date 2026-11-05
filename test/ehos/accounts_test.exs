@@ -104,6 +104,14 @@ defmodule Ehos.AccountsTest do
       # not authenticated
       refute Accounts.sudo_mode?(%Person{})
     end
+
+    # #1248: measured on Ehos.Clock, the clock a sign-in's time is taken from.
+    test "measures the time since sign-in on EHOS's clock" do
+      now = DateTime.add(DateTime.utc_now(), -30, :minute)
+      mock_now(now)
+
+      assert Accounts.sudo_mode?(%Person{authenticated_at: DateTime.add(now, -5, :minute)})
+    end
   end
 
   describe "change_person_email/3" do
@@ -280,6 +288,16 @@ defmodule Ehos.AccountsTest do
       assert person_token = Repo.get_by(PersonToken, token: token)
       assert person_token.authenticated_at == person.authenticated_at
       assert DateTime.compare(person_token.inserted_at, person.authenticated_at) == :gt
+    end
+
+    # #1248: a session's time and its age are both EHOS's clock's.
+    test "takes the sign-in's time and the token's from EHOS's clock", %{person: person} do
+      now = DateTime.add(DateTime.utc_now(:second), 60)
+      mock_now(now)
+
+      token = Accounts.generate_person_session_token(person)
+      person_token = Repo.get_by(PersonToken, token: token)
+      assert {person_token.authenticated_at, person_token.inserted_at} == {now, now}
     end
   end
 
@@ -697,4 +715,6 @@ defmodule Ehos.AccountsTest do
     {:ok, token} = Base.url_decode64(token, padding: false)
     token
   end
+
+  defp mock_now(now), do: Hammox.stub(Ehos.ClockMock, :utc_now, fn -> now end)
 end

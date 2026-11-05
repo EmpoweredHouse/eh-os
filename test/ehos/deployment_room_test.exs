@@ -9,6 +9,7 @@ defmodule Ehos.DeploymentRoomTest do
   # environment.
   use Ehos.DataCase, async: false
 
+  import Ehos.OpenBao
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
@@ -162,9 +163,7 @@ defmodule Ehos.DeploymentRoomTest do
   # #1006's review: refused for room before OpenBao is asked for the secrets.
   test "one that cannot fit is refused for room before its secrets are resolved", c do
     # OpenBao answers, and the secret has no value: once it was refused as unresolved.
-    Req.Test.stub(Ehos.Cluster.SecretStore, fn conn ->
-      Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
-    end)
+    stub_openbao()
 
     document =
       %{"memory" => "1Gi"}

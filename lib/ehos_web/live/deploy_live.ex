@@ -778,12 +778,7 @@ defmodule EhosWeb.DeployLive do
       {:removed, removed} ->
         {:noreply,
          socket
-         |> update(:environments, &Enum.reject(&1, fn e -> e.id == removed.id end))
-         # A place is free: what held the count no longer does.
-         |> assign(at_count: nil, removing: nil, removal_refused: nil)
-         |> update(:form, &unchosen(&1, removed, socket.assigns.new.offered?))
-         |> assign(:refused, [])
-         |> assign(:pending, nil)
+         |> freed([removed | gone(socket)])
          |> put_flash(
            :info,
            EnvironmentsLive.removed(removed) <> " Preview the deployment again."
@@ -795,14 +790,8 @@ defmodule EhosWeb.DeployLive do
 
       # In the flash for an environment the page offers no Remove for, as only a crafted event
       # names, and for any other refusal.
-      # Who may remove which is asked again, for a right lost since the count was shown, and the
-      # confirmation closes.
       {:refused, said} ->
-        {:noreply,
-         socket
-         |> EnvironmentRemoval.cancel()
-         |> removable_again()
-         |> put_flash(:error, said)}
+        {:noreply, refused_removal(socket, gone(socket), listed_id(socket, params), said)}
     end
   end
 
@@ -909,6 +898,59 @@ defmodule EhosWeb.DeployLive do
 
   defp removable(scope, at_count),
     do: EnvironmentsLive.removable(scope, Enum.map(at_count.environments, & &1.environment))
+
+  # A place is free: what held the count no longer does, and the environments removed are offered
+  # no more.
+  defp freed(socket, removed) do
+    ids = MapSet.new(removed, & &1.id)
+    offered? = socket.assigns.new.offered?
+
+    socket
+    |> update(:environments, &Enum.reject(&1, fn e -> e.id in ids end))
+    |> update(:form, &Enum.reduce(removed, &1, fn e, form -> unchosen(form, e, offered?) end))
+    |> assign(at_count: nil, removing: nil, removal_refused: nil, refused: [], pending: nil)
+  end
+
+  # #1244: of what held the count, those another person removed since it was shown.
+  defp gone(%{assigns: %{at_count: nil}}), do: []
+
+  defp gone(%{assigns: %{at_count: at_count}}) do
+    existing = Environments.current_ids(Enum.map(at_count.environments, & &1.environment.id))
+    for %{environment: e} <- at_count.environments, e.id not in existing, do: e
+  end
+
+  # The id of the listed environment a removal named, by the count as it was shown: one of that
+  # name made since is not it.
+  defp listed_id(%{assigns: %{at_count: %{environments: held}}}, %{"name" => name})
+       when is_binary(name),
+       do: Enum.find_value(held, &(&1.environment.name == name && &1.environment.id))
+
+  defp listed_id(_socket, _params), do: nil
+
+  # Nothing freed: who may remove which is asked again, for a right lost since the count was
+  # shown, and the confirmation closes. One removed meanwhile, by another person, another tab or
+  # its expiry, freed a place; the refusal is said beside it unless it was of that one.
+  defp refused_removal(socket, [], _tried, said) do
+    socket
+    |> EnvironmentRemoval.cancel()
+    |> removable_again()
+    |> put_flash(:error, said)
+  end
+
+  defp refused_removal(socket, gone, tried, said) do
+    socket =
+      socket
+      |> freed(gone)
+      |> put_flash(
+        :info,
+        "#{names(gone)} no longer #{if match?([_], gone), do: "exists", else: "exist"}, " <>
+          "so a place is free. Preview the deployment again."
+      )
+
+    if Enum.any?(gone, &(&1.id == tried)), do: socket, else: put_flash(socket, :error, said)
+  end
+
+  defp names(environments), do: Enum.map_join(environments, ", ", & &1.name)
 
   # Who may remove which of what holds the count, inline or on its own page (D-133).
   defp removable_again(%{assigns: %{at_count: nil}} = socket), do: socket

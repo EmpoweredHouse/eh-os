@@ -37,7 +37,7 @@ defmodule Ehos.Builds.Expirer do
   """
   @spec pass() :: [{Ecto.UUID.t(), term()}]
   def pass do
-    Builds.expire_due(DateTime.utc_now(), expire: &expire/2)
+    Builds.expire_due(Ehos.Clock.current().utc_now(), expire: &expire/2)
   end
 
   # Another node removing it, or one removed already, is no failure, and is not logged.

@@ -12,6 +12,8 @@ defmodule Ehos.Cluster.SecretsTest do
   # given is.
   use Ehos.ClusterCase, async: false
 
+  import Ehos.OpenBao
+
   alias Ehos.Cluster.SecretStore
 
   @moduletag :tmp_dir
@@ -171,10 +173,10 @@ defmodule Ehos.Cluster.SecretsTest do
       url: "https://127.0.0.1:#{port}",
       role: "ehos-governance",
       ca_file: ca!(dir),
-      token_file: token,
-      req_options: [connect_options: [hostname: "#{@openbao}.#{namespace()}.svc"]]
+      token_file: token
     )
 
+    stub_openbao_at("#{@openbao}.#{namespace()}.svc")
     fun.()
   end
 

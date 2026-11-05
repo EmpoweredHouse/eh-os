@@ -5,6 +5,8 @@ defmodule Ehos.SecretsLockTest do
   # Ehos.Unboxed.
   use Ehos.DataCase, async: false
 
+  import Ehos.OpenBao
+  import Hammox
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
 
@@ -19,7 +21,6 @@ defmodule Ehos.SecretsLockTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
-  alias Ehos.Cluster.SecretStore
   alias Ehos.Environments
   alias Ehos.Secrets
 
@@ -28,7 +29,7 @@ defmodule Ehos.SecretsLockTest do
   @v2 "test/support/fixtures/manifests/ledger.v2.json"
 
   setup {Ehos.Unboxed, :global_bindings_lock}
-  setup {Req.Test, :set_req_test_to_shared}
+  setup :set_mox_global
 
   setup do
     # Unique beyond this run: other worktrees' tests can share the database, and the cleanup
@@ -37,18 +38,7 @@ defmodule Ehos.SecretsLockTest do
     name = "secret#{suffix}"
     environment_name = "secret-#{suffix}"
 
-    Req.Test.stub(SecretStore, fn conn ->
-      case conn.method do
-        "POST" ->
-          Req.Test.json(conn, %{
-            "auth" => %{"client_token" => "t"},
-            "data" => %{"version" => 1}
-          })
-
-        "DELETE" ->
-          Plug.Conn.send_resp(conn, 204, "")
-      end
-    end)
+    stub_openbao()
 
     people =
       remove_on_exit(fn _people ->

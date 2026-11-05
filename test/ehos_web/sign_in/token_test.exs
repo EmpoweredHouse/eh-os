@@ -130,13 +130,6 @@ defmodule EhosWeb.SignIn.TokenTest do
 
   defp row(refresh_token), do: Repo.get(RefreshToken, Secret.hash(refresh_token))
 
-  defp wait_until_second(second) do
-    if System.os_time(:second) < second do
-      Process.sleep(50)
-      wait_until_second(second)
-    end
-  end
-
   ## The code exchange
 
   describe "the code exchange" do
@@ -498,13 +491,14 @@ defmodule EhosWeb.SignIn.TokenTest do
     # #162: one replayed after its row is gone is refused by its expiry, compared with the clock.
     test "a used assertion is refused once it expired, though its row is gone", context do
       jti = Ecto.UUID.generate()
-      # Room for the first exchange on a slow runner: the assertion is accepted only before `exp`.
-      exp = System.os_time(:second) + 5
+      now = DateTime.utc_now()
+      exp = DateTime.to_unix(now) + 5
       once = client_auth(context, %{"jti" => jti, "exp" => exp})
+      mock_now(now)
 
       assert json_response(exchange(context, code(context), once), 200)
 
-      wait_until_second(exp)
+      mock_now(DateTime.from_unix!(exp))
       assert {1, nil} = Repo.delete_all(from a in ClientAssertion, where: a.jti == ^jti)
 
       assert %{"error" => "invalid_client"} =
@@ -1032,13 +1026,11 @@ defmodule EhosWeb.SignIn.TokenTest do
 
     test "an expired refresh token is refused as expired, before anything about the person",
          context do
+      now = DateTime.utc_now()
+      mock_now(now)
       body = signed_in(context)
       Repo.delete_all(from b in RoleBinding, where: b.principal_id == ^context.grace.id)
-
-      Repo.update_all(
-        from(t in RefreshToken, where: t.token_hash == ^Secret.hash(body["refresh_token"])),
-        set: [expires_at: System.os_time(:second) - 1]
-      )
+      mock_now(DateTime.add(now, 3600))
 
       assert %{"error" => "invalid_grant", "error_description" => "expired"} =
                context |> refresh(body["refresh_token"]) |> json_response(400)
@@ -1047,13 +1039,12 @@ defmodule EhosWeb.SignIn.TokenTest do
     end
 
     test "a refresh token idle past an hour is refused", context do
+      now = DateTime.utc_now()
+      mock_now(now)
       body = signed_in(context)
-      assert (row(body["refresh_token"]).expires_at - System.os_time(:second)) in 3590..3600
+      assert row(body["refresh_token"]).expires_at == DateTime.to_unix(now) + 3600
 
-      Repo.update_all(
-        from(t in RefreshToken, where: t.token_hash == ^Secret.hash(body["refresh_token"])),
-        set: [expires_at: System.os_time(:second) - 1]
-      )
+      mock_now(DateTime.add(now, 3600))
 
       assert %{"error" => "invalid_grant"} =
                context |> refresh(body["refresh_token"]) |> json_response(400)
@@ -1475,4 +1466,6 @@ defmodule EhosWeb.SignIn.TokenTest do
 
   # The clients of sign-in are exactly `clients`, by client_id.
   defp mock_fetch(clients), do: stub(ClientsMock, :fetch, &Map.fetch(clients, &1))
+
+  defp mock_now(now), do: stub(Ehos.ClockMock, :utc_now, fn -> now end)
 end

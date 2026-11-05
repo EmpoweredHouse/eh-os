@@ -20,10 +20,9 @@ defmodule Ehos.DeploymentIdentities.GitHubKeys do
 
   require Logger
 
-  @url "https://token.actions.githubusercontent.com/.well-known/jwks"
-  @max_body_bytes 65_536
+  alias Ehos.DeploymentIdentities.GitHubJWKS
+
   @timeout_ms 5_000
-  @refresh_ms :timer.hours(1)
   @min_refresh_ms :timer.minutes(1)
   @stale_ms :timer.hours(6)
 
@@ -111,8 +110,12 @@ defmodule Ehos.DeploymentIdentities.GitHubKeys do
     Process.flag(:trap_exit, true)
     clock = Keyword.get(opts, :clock, fn -> System.monotonic_time(:millisecond) end)
 
+    # Only the proxy's connection options (D-125): nothing from configuration replaces the
+    # network a fetch reaches.
     req_options =
-      Keyword.get_lazy(opts, :req_options, fn -> Keyword.get(config(), :req_options, []) end)
+      opts
+      |> Keyword.get_lazy(:req_options, fn -> Keyword.get(config(), :req_options, []) end)
+      |> Keyword.take([:connect_options])
 
     {:ok, %{set: nil, now: clock, req_options: req_options}}
   end
@@ -162,91 +165,12 @@ defmodule Ehos.DeploymentIdentities.GitHubKeys do
 
   # The fetch, five seconds at most in all, whatever the connection does.
   defp bounded_fetch(req_options) do
-    task = Task.async(fn -> fetch(req_options) end)
+    task = Task.async(fn -> GitHubJWKS.current().fetch(req_options) end)
 
     case Task.yield(task, @timeout_ms) || Task.shutdown(task, :brutal_kill) do
       {:ok, result} -> result
       {:exit, reason} -> {:error, reason}
       nil -> {:error, :timeout}
-    end
-  end
-
-  # The configuration's request options, its `connect_options` merged into the bound's rather than
-  # beside them, where the proxy's would replace the connection's timeout.
-  defp fetch(req_options) do
-    {connect, given} = Keyword.pop(req_options, :connect_options, [])
-
-    options =
-      [
-        url: @url,
-        redirect: false,
-        retry: false,
-        receive_timeout: @timeout_ms,
-        connect_options: Keyword.merge([timeout: @timeout_ms], connect),
-        decode_body: false,
-        into: &bounded/2
-      ] ++ given
-
-    case Req.get(options) do
-      {:ok, %Req.Response{status: 200, body: body} = response} when is_binary(body) ->
-        case Jason.decode(body) do
-          {:ok, %{"keys" => keys}} when is_list(keys) ->
-            {:ok, signing_keys(keys), max_age(response)}
-
-          _not_a_set ->
-            {:error, :not_a_key_set}
-        end
-
-      {:ok, %Req.Response{status: status}} ->
-        {:error, {:status, status}}
-
-      {:error, exception} ->
-        {:error, exception}
-    end
-  end
-
-  # The body, kept only while it fits; a larger one ends the request.
-  defp bounded({:data, data}, {request, response}) do
-    body = if is_binary(response.body), do: response.body, else: ""
-
-    if byte_size(body) + byte_size(data) > @max_body_bytes,
-      do: {:halt, {request, %{response | status: 413, body: ""}}},
-      else: {:cont, {request, %{response | body: body <> data}}}
-  end
-
-  defp signing_keys(keys) do
-    for %{"kty" => "RSA", "kid" => kid} = key <- keys,
-        is_binary(kid),
-        Map.get(key, "use", "sig") == "sig",
-        Map.get(key, "alg", "RS256") == "RS256",
-        {:ok, jwk} <- [jwk(key)],
-        into: %{} do
-      {kid, jwk}
-    end
-  end
-
-  # A key that does not read as one is left out, not the set.
-  defp jwk(key) do
-    {:ok, JOSE.JWK.from_map(Map.take(key, ["kty", "n", "e", "kid"]))}
-  rescue
-    _exception -> :error
-  end
-
-  # `Cache-Control: max-age`, clamped between a minute and an hour; an hour without one.
-  defp max_age(response) do
-    seconds =
-      response
-      |> Req.Response.get_header("cache-control")
-      |> Enum.find_value(fn value ->
-        case Regex.run(~r/max-age=(\d{1,9})/, value) do
-          [_, seconds] -> String.to_integer(seconds)
-          nil -> nil
-        end
-      end)
-
-    case seconds do
-      nil -> @refresh_ms
-      seconds -> seconds |> :timer.seconds() |> max(@min_refresh_ms) |> min(@refresh_ms)
     end
   end
 
