@@ -69,9 +69,6 @@ defmodule Ehos.Promotions do
   @register "ehos.application.register"
   @approve "ehos.release.approve"
 
-  # What a row keeps of a refusal's or a withdrawal's reason, in code points.
-  @max_reason_length 1024
-
   @type refusal ::
           :forbidden
           | :not_found
@@ -337,9 +334,9 @@ defmodule Ehos.Promotions do
   defp break_reason(nil), do: :ok
 
   defp break_reason(reason) do
-    case reason(reason) do
-      {:ok, _reason} -> :ok
-      {:error, :invalid_reason} -> {:error, :invalid_break_reason}
+    case Promotion.reason_changeset(:break_reason, reason) do
+      %{valid?: true} -> :ok
+      _invalid -> {:error, :invalid_break_reason}
     end
   end
 
@@ -1885,15 +1882,12 @@ defmodule Ehos.Promotions do
   defp secrets_available(_scope, _promotion, _parsed), do: :ok
 
   # D-105: an approver refuses with their reason, so the requester learns why.
-  defp reason(reason) when is_binary(reason) do
-    if String.valid?(reason) and String.trim(reason) != "" and
-         length(String.codepoints(reason)) <= @max_reason_length and
-         not String.contains?(reason, <<0>>),
-       do: {:ok, reason},
-       else: {:error, :invalid_reason}
+  defp reason(reason) do
+    case Promotion.reason_changeset(:reason, reason) do
+      %{valid?: true} = changeset -> {:ok, Ecto.Changeset.get_field(changeset, :reason)}
+      _invalid -> {:error, :invalid_reason}
+    end
   end
-
-  defp reason(_other), do: {:error, :invalid_reason}
 
   # D-47: taken first in each decision, before any role binding is read, so a binding being removed
   # is waited for and then seen; the approver's, the requester's and those an approval's deployment

@@ -25,6 +25,8 @@ defmodule Ehos.Promotions.Promotion do
 
   use Ecto.Schema
 
+  import Ecto.Changeset
+
   alias Ehos.Accounts.Principal
   alias Ehos.Applications.{Application, ManifestVersion}
   alias Ehos.Deployments.Deployment
@@ -33,6 +35,9 @@ defmodule Ehos.Promotions.Promotion do
   @type t :: %__MODULE__{}
 
   @states [:requested, :approved, :refused, :withdrawn]
+
+  # What a row keeps of a person's reason, in code points.
+  @max_reason_length 1024
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
@@ -60,6 +65,22 @@ defmodule Ehos.Promotions.Promotion do
     belongs_to :deployment, Deployment
 
     timestamps(type: :utc_datetime_usec)
+  end
+
+  @doc """
+  A reason a person gives, as the `field` it is kept in: `:reason`, why an approver refused, or
+  `:break_reason`, why a request breaks its readers on purpose (D-132). It is text of 1 to 1024
+  code points, not only spaces, with no NUL byte, which PostgreSQL cannot keep.
+  """
+  @spec reason_changeset(:reason | :break_reason, term()) :: Ecto.Changeset.t()
+  def reason_changeset(field, reason) when field in [:reason, :break_reason] do
+    %__MODULE__{}
+    |> cast(%{field => reason}, [field])
+    |> validate_required([field])
+    |> validate_length(field, min: 1, max: @max_reason_length, count: :codepoints)
+    |> validate_change(field, fn ^field, text ->
+      if Ehos.Text.storable?(text), do: [], else: [{field, "is not text"}]
+    end)
   end
 
   @doc "The states a promotion moves through (D-105)."

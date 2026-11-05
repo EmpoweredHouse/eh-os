@@ -217,6 +217,43 @@ change under `docs/architecture/` is reviewed like code ([.claude/review.md](.cl
 - These rules, and the mock rules under [Tests](#tests), apply to new code. Code written before
   them is not a finding in a review, even in a change that touches it, until
   [the plan](docs/plans/elixir-code-standards.md) moves its area.
+- A form of the console is built from a changeset: its schema's where the context returns that
+  changeset's errors (a person's settings, an environment, an environment template, an agent, a
+  deployment trust), and a schemaless one from `EhosWeb.Forms.form/3` where the context decides
+  with refusal codes, even when a schema holds the field. A refusal of one field is said under
+  that field, and a form in a row with its button says it in a line under the row
+  ([DESIGN.md](docs/DESIGN.md)). A refusal of the whole decision, or of a form the page does not
+  show, is said in the flash. The context decides and keeps its refusal codes; the page maps a code
+  to its field (#1215). These forms have no field a refusal is about, and stay as they are: a
+  picker or a filter whose value only changes the address (the landscape's environment, the builds'
+  ref), a file upload (`upload_errors` are said beside it), phx.gen.auth's log-in and confirmation
+  forms, and a form of hidden fields only (the sign-out confirmation). The log filters are built
+  from a changeset, and their refusal stays a notice: it comes from the parser the API shares, and
+  names its field in its words.
+- A schema written from a person's or an API's input has a changeset that casts and validates it,
+  and a unique index that the write can hit is mapped with `unique_constraint/3` to a refusal, or
+  written with `on_conflict` where the conflict is the answer. These stay without one, for the
+  reason given:
+  - a record EHOS writes for itself, from values it made: tokens, sign-in codes, refresh tokens,
+    audit events, principals, workloads, versions in force, deployments, builds, graph documents;
+  - a changeset of `change/2` whose every field comes from the code, after the context checked
+    the input: `Ehos.Secrets.Secret`, `Ehos.Resources.Binding`, `Ehos.Environments.TemplateBinding`;
+  - an `insert_all` or `update_all` with `on_conflict`, or a `where` that makes a decision
+    idempotent or safe from a race: a build registered once per run (`Ehos.Builds`), a promotion
+    decided once (`Ehos.Promotions`), a mail idempotency key, a client assertion used once;
+  - input that `Ehos.JsonSchema` or a parser already refuses: a manifest, a build's bundle, the
+    resources that the chart's settings name (`from_env!` at boot);
+  - an `insert!` under a lock that decides, where a collision is a defect that a refusal would
+    hide: the one requested promotion of an environment, a resource's name, a refresh token's
+    generation.
+- A decision of several writes runs in one `Repo.transact/2`, each step a function named for what
+  it does, and a decision through `Ehos.Audit.decide/4` runs with its audit row. `Ecto.Multi` waits:
+  under OTP 28, dialyzer refuses each call into one, since its struct holds a `MapSet` that
+  dialyzer reads as opaque. It is the warning first reported as
+  [ecto#2693](https://github.com/elixir-ecto/ecto/issues/2693), which OTP 28's stricter check
+  brings back, and silencing it for a whole context would hide the next real one (#1215).
+- A query lives in the context that owns its schema. Step 6 of
+  [the plan](docs/plans/elixir-code-standards.md) moves the ones that do not.
 - Dialyzer runs in CI and its warnings fail the build.
 - Use the standard, community-proven library or tool for a job instead of writing one. Look for it
   first (hex.pm, the Elixir forum, the tool's own documentation) and check its current version and

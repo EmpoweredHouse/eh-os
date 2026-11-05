@@ -193,8 +193,9 @@ defmodule Ehos.Mail.Agreements do
           optional(:reply_domains) => term()
         }) :: {:ok, Agreement.t()} | {:error, refusal()}
   def agree(scope, application_id, environment_id, agreed) do
-    level = level(Map.get(agreed, :level))
-    domains = domains(Map.get(agreed, :reply_domains, []))
+    changeset = Agreement.changeset(agreed)
+    level = valid(changeset, :level)
+    domains = valid(changeset, :reply_domains)
 
     # What a refusal records, so each domain is cut as any text a caller gives is (D-46); an allowed
     # decision records the agreement's own, which are checked, whole (`decide/6`).
@@ -205,10 +206,10 @@ defmodule Ehos.Mail.Agreements do
 
     decide(scope, "mail.agree", application_id, environment_id, details, fn application,
                                                                             environment ->
-      with true <- (level != nil and domains != nil) || {:error, :invalid},
+      with true <- changeset.valid? || {:error, :invalid},
            %{} = asks <- asked(application, environment) || {:error, :not_requested},
            :ok <- within(level, domains, asks) do
-        {:ok, upsert(scope, application, environment, level, domains)}
+        {:ok, upsert(scope, application, environment, changeset)}
       end
     end)
   end
@@ -302,18 +303,12 @@ defmodule Ehos.Mail.Agreements do
       else: {:error, :forbidden}
   end
 
-  defp level(level) when level in [:internal, :external], do: level
-  defp level("internal"), do: :internal
-  defp level("external"), do: :external
-  defp level(_other), do: nil
-
-  # At most the 8 domains a file may name, each a string: what is not one is no list of domains.
-  defp domains(domains) when is_list(domains) and length(domains) <= 8 do
-    if Enum.all?(domains, &(is_binary(&1) and byte_size(&1) <= 253)),
-      do: domains |> Enum.uniq() |> Enum.sort()
+  # A field the changeset holds valid, or nil: a refusal records what of the request was valid.
+  defp valid(changeset, field) do
+    if Keyword.has_key?(changeset.errors, field),
+      do: nil,
+      else: Ecto.Changeset.get_field(changeset, field)
   end
-
-  defp domains(_other), do: nil
 
   @doc """
   What the deployments of `application` in force in `environment` ask of mail, the widest of
@@ -340,25 +335,15 @@ defmodule Ehos.Mail.Agreements do
     if Enum.all?(domains, &(&1 in asked)), do: :ok, else: {:error, :domain_not_asked}
   end
 
-  defp upsert(scope, application, environment, level, domains) do
-    now = DateTime.utc_now()
-
-    Repo.insert!(
-      %Agreement{
-        application_id: application.id,
-        environment_id: environment.id,
-        level: level,
-        reply_domains: domains,
-        agreed_by_id: scope.person.id
-      },
-      on_conflict: [
-        set: [
-          level: level,
-          reply_domains: domains,
-          agreed_by_id: scope.person.id,
-          updated_at: now
-        ]
-      ],
+  defp upsert(scope, application, environment, changeset) do
+    changeset
+    |> Ecto.Changeset.change(
+      application_id: application.id,
+      environment_id: environment.id,
+      agreed_by_id: scope.person.id
+    )
+    |> Repo.insert!(
+      on_conflict: {:replace, [:level, :reply_domains, :agreed_by_id, :updated_at]},
       conflict_target: [:application_id, :environment_id]
     )
 
@@ -415,6 +400,10 @@ defmodule Ehos.Mail.Agreements do
   # A deployment's spec carries mail as EHOS wrote it (`Ehos.Deployments.Cluster.spec/2`).
   defp reach(%{"mail" => %{"level" => level} = mail}),
     do: %{level: level(level), reply_domains: Map.get(mail, "replyDomains", [])}
+
+  defp level("internal"), do: :internal
+  defp level("external"), do: :external
+  defp level(_other), do: nil
 
   defp widest(a, b) do
     level = if :external in [a.level, b.level], do: :external, else: :internal
