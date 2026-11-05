@@ -641,6 +641,12 @@ defmodule EhosWeb.PromotionsLiveTest do
     candidate = "#candidate-source-#{c.candidate.id}[data-kind=github_run]"
     assert has_element?(view, candidate, "From GitHub's token")
     assert has_element?(view, candidate, "pull request #42")
+
+    assert has_element?(
+             view,
+             candidate <> " a[href='https://github.com/EmpoweredHouse/ledger/pull/42']"
+           )
+
     assert has_element?(view, candidate, "test-merge commit")
 
     assert has_element?(

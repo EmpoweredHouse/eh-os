@@ -22,6 +22,8 @@ GitHub (`docs/releases.md`).
   the Builds tab of its application. **Remove** opens the typed confirmation under the table.
 - On the Environments page, the name and the expiry of an environment stay on one line. **Remove**
   opens the typed confirmation under the list, not in the row of the environment.
+- Where the console shows what GitHub's token named of a build or a deployment, a pull request
+  links to the pull request on GitHub, as the commit and the run do.
 - On the Trusted repositories page, **Stop trusting** stays on one line at the end of its row.
 - The Applications page says that its first application manifest registers a new application,
   before a person trusts its repository, and that a person deploys a build from the Builds tab.

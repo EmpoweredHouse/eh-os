@@ -4,8 +4,8 @@ defmodule EhosWeb.SourceComponents do
   exchanged for, or what its deployer stated; and a build, what GitHub's token named of the run
   that registered it and what that run or its registrant stated (D-146). Who vouches for it is a label this module writes, from
   the kind EHOS set, never from the text that follows it; a statement's label names its stater as
-  EHOS kept them; only a run's commit and run are linked, and
-  only from the repository and the numeric run id its token named.
+  EHOS kept them; only a run's commit, pull request and run are linked, and
+  only from the repository, the merge ref and the numeric run id its token named.
   """
 
   use Phoenix.Component
@@ -30,7 +30,7 @@ defmodule EhosWeb.SourceComponents do
       </span>
       <span class="block">
         <span class="font-mono">{visible(@source["repository"])}</span>
-        <span :if={ref(@source["ref"])}>· {visible(ref(@source["ref"]))}</span>
+        <.ref_part repository={@source["repository"]} ref={@source["ref"]} />
       </span>
       <span :if={@source["commit"]} class="block">
         {if pull_request?(@source["ref"]), do: "test-merge commit", else: "commit"}
@@ -128,7 +128,7 @@ defmodule EhosWeb.SourceComponents do
         </span>
         <span class="block">
           <span class="font-mono">{visible(@build.repository)}</span>
-          <span :if={ref(@build.ref)}>· {visible(ref(@build.ref))}</span>
+          <.ref_part repository={@build.repository} ref={@build.ref} />
         </span>
         <span :if={@build.commit} class="block">
           {if pull_request?(@build.ref), do: "test-merge commit", else: "commit"}
@@ -323,6 +323,41 @@ defmodule EhosWeb.SourceComponents do
   def visible(other), do: other
 
   # Built from what GitHub's token named and Exchange checked, each part encoded; nothing stated.
+  attr :repository, :any, required: true
+  attr :ref, :any, required: true
+
+  # The ref GitHub's token named, after its repository: a pull request's linked to it on GitHub,
+  # from the repository and the number the token named, as a commit is; any other as text.
+  defp ref_part(assigns) do
+    assigns = assign(assigns, :url, pull_request_url(assigns.repository, assigns.ref))
+
+    ~H"""
+    <span :if={ref(@ref)}>
+      ·
+      <%= if @url do %>
+        <a href={@url} class="underline" target="_blank" rel="noopener noreferrer">
+          {visible(ref(@ref))}
+        </a>
+      <% else %>
+        {visible(ref(@ref))}
+      <% end %>
+    </span>
+    """
+  end
+
+  # A pull request's merge ref, by its number alone, as GitHub's token named it.
+  defp pull_request_url(repository, "refs/pull/" <> rest) when is_binary(repository) do
+    with [number, "merge"] <- String.split(rest, "/"),
+         true <- number =~ ~r/\A[1-9][0-9]{0,9}\z/,
+         {:ok, path} <- repository_path(repository) do
+      "#{@github}/#{path}/pull/#{number}"
+    else
+      _not_one -> nil
+    end
+  end
+
+  defp pull_request_url(_repository, _ref), do: nil
+
   defp commit_url(%{"repository" => repository, "commit" => commit})
        when is_binary(repository) and is_binary(commit) do
     with {:ok, path} <- repository_path(repository),

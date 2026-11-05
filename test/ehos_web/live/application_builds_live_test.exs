@@ -147,7 +147,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
 
   test "shows a person's build as stated by them, with no token's link", c do
     build =
-      build!(c, %{}, %{"title" => "Try a fix", "commit" => @commit, "ref" => "refs/heads/main"})
+      build!(c, %{}, %{"title" => "Try a fix", "commit" => @commit, "ref" => "refs/pull/3/merge"})
 
     {:ok, view, _html} = live(c.conn, ~p"/applications/ledger?#{[tab: "builds"]}")
 
@@ -172,6 +172,13 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     assert has_element?(view, "#build-#{pull.id}")
     refute has_element?(view, "#build-#{main.id}")
     assert has_element?(view, "#build-source-#{pull.id}", "pull request #7")
+
+    # The pull request GitHub's token named links to it on GitHub; a branch does not.
+    assert has_element?(
+             view,
+             "#build-source-#{pull.id} a[href='https://github.com/EmpoweredHouse/ledger/pull/7']",
+             "pull request #7"
+           )
 
     # A ref no build has: the filter is there, so the empty state points to it.
     {:ok, view, _html} =
