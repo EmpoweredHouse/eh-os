@@ -476,7 +476,8 @@ workload trusts what `environments.caCertificate` holds, the ACME server's roots
 {{- if not (regexMatch `^https://[^\s"'\\]+$` ($public.server | default "" | toString)) -}}
 {{- fail "publicCertificates.server must be the https:// URL of the ACME server's directory" -}}
 {{- end -}}
-{{- if not (regexMatch `^https?://[a-z0-9]([-a-z0-9.]*[a-z0-9])?(:[0-9]+)?$` (($public.console | default dict).acmeDNS | default dict).host | default "" | toString) -}}
+{{- $acmeDNS := ($public.console | default dict).acmeDNS | default dict -}}
+{{- if not (regexMatch `^https?://[a-z0-9]([-a-z0-9.]*[a-z0-9])?(:[0-9]+)?$` ($acmeDNS.host | default "" | toString)) -}}
 {{- fail "publicCertificates.console.acmeDNS.host must be the address of acme-dns's API, a scheme and a host with an optional port" -}}
 {{- end -}}
 {{- range $value := list (($public.console | default dict).accountKeySecret) ((($public.console | default dict).acmeDNS | default dict).accountSecret) (($public.addresses | default dict).accountKeySecret) -}}
@@ -484,11 +485,14 @@ workload trusts what `environments.caCertificate` holds, the ACME server's roots
 {{- fail (printf "publicCertificates: %q is not a Secret's name" ($value | default "")) -}}
 {{- end -}}
 {{- end -}}
+{{- if not (regexMatch `^[-._a-zA-Z0-9]{1,253}$` ($acmeDNS.accountSecretKey | default "" | toString)) -}}
+{{- fail "publicCertificates.console.acmeDNS.accountSecretKey must be a key of a Secret" -}}
+{{- end -}}
 {{- if not (regexMatch `^[a-z0-9]([a-z0-9._-]*[a-z0-9])?(:[0-9]+)?(/[a-z0-9._-]+)+@sha256:[a-f0-9]{64}$` (($public.addresses | default dict).solverImage | default "" | toString)) -}}
 {{- fail "publicCertificates.addresses.solverImage must be an image by digest" -}}
 {{- end -}}
-{{- if not (and ($.Values.governance.ingress.tls | default dict).secretName (eq ((($.Values.environments | default dict).ingress | default dict).tls | toString) "true")) -}}
-{{- fail "publicCertificates.enabled needs governance.ingress.tls.secretName and environments.ingress.tls: the console and the addresses end their own TLS" -}}
+{{- if not (and $.Values.governance.ingress.enabled ($.Values.governance.ingress.tls | default dict).secretName (eq ((($.Values.environments | default dict).ingress | default dict).tls | toString) "true")) -}}
+{{- fail "publicCertificates.enabled needs governance.ingress.enabled, governance.ingress.tls.secretName and environments.ingress.tls: the chart makes the console's certificate, and the console and the addresses end their own TLS" -}}
 {{- end -}}
 {{- if not ($.Values.environments | default dict).caCertificate -}}
 {{- fail "publicCertificates.enabled needs environments.caCertificate: the ACME server's roots, which every workload verifies EHOS with" -}}
@@ -529,8 +533,10 @@ Traefik's: the TLS entrypoint alone, and HSTS ahead of any middlewares the insta
 {{- if not (has $given (list "" $issuer)) -}}
 {{- fail (printf "environments.ingress.annotations names the ClusterIssuer %q: with publicCertificates.enabled every address's certificate is %s's, so name it or none" $given $issuer) -}}
 {{- end -}}
-{{- if hasKey $annotations "cert-manager.io/issuer" -}}
-{{- fail "environments.ingress.annotations names a cert-manager.io/issuer: with publicCertificates.enabled every address's certificate is the ACME ClusterIssuer's" -}}
+{{- range $key := list "cert-manager.io/issuer" "cert-manager.io/issuer-kind" "cert-manager.io/issuer-group" -}}
+{{- if hasKey $annotations $key -}}
+{{- fail (printf "environments.ingress.annotations names %s: with publicCertificates.enabled every address's certificate is the ACME ClusterIssuer's, which cert-manager would no longer read" $key) -}}
+{{- end -}}
 {{- end -}}
 {{- $_ := set $annotations "cert-manager.io/cluster-issuer" $issuer -}}
 {{- end -}}

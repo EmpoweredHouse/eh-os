@@ -149,15 +149,28 @@ tests:
       - equal:
           path: spec.matchConditions[0].expression
           value: request.userInfo.username == 'system:serviceaccount:cert-manager:cert-manager'
-      - matchRegex:
+      - equal:
           path: spec.validations[0].expression
+          value: request.operation != 'DELETE' || variables.solver
+      - matchRegex:
+          path: spec.validations[1].expression
           pattern: "image == 'quay.io/jetstack/cert-manager-acmesolver@sha256:699b40d622211ab7accad8a21b04c5fbaa1841ef7a12621e8de492dbe27b2503'"
       - matchRegex:
-          path: spec.validations[0].expression
+          path: spec.validations[1].expression
           pattern: "volumes.orValue\\(\\[\\]\\).size\\(\\) == 0"
       - matchRegex:
           path: spec.validations[2].expression
+          pattern: "!has\\(object.spec.externalIPs\\)"
+      - matchRegex:
+          path: spec.validations[3].expression
           pattern: "startsWith\\('/.well-known/acme-challenge/'\\)"
+      - contains:
+          path: spec.matchConstraints.resourceRules
+          content:
+            apiGroups: [""]
+            apiVersions: ["v1"]
+            resources: ["pods", "services"]
+            operations: ["CREATE", "UPDATE", "DELETE"]
 
   - it: limits how many solvers run at once
     documentSelector:
@@ -187,7 +200,7 @@ tests:
       governance.ingress.tls.secretName: ""
     asserts:
       - failedTemplate:
-          errorPattern: publicCertificates.enabled needs governance.ingress.tls.secretName
+          errorPattern: publicCertificates.enabled needs governance.ingress.enabled, governance.ingress.tls.secretName
 
   - it: refuses public certificates without the roots every workload verifies EHOS with
     set:
@@ -203,12 +216,42 @@ tests:
       - failedTemplate:
           errorPattern: publicCertificates.console.acmeDNS.host must be
 
+  - it: refuses public certificates when the chart makes no Certificate for the console
+    set:
+      governance.ingress.enabled: false
+    asserts:
+      - failedTemplate:
+          errorPattern: publicCertificates.enabled needs governance.ingress.enabled
+
+  # Under --reuse-values from a release before the value, none of its defaults are there.
+  - it: says what is missing when acme-dns's address is not there at all
+    set:
+      publicCertificates.console.acmeDNS: null
+    asserts:
+      - failedTemplate:
+          errorPattern: publicCertificates.console.acmeDNS.host must be
+
+  - it: refuses a Secret key that is not one
+    set:
+      publicCertificates.console.acmeDNS.accountSecretKey: "a: b"
+    asserts:
+      - failedTemplate:
+          errorPattern: accountSecretKey must be a key of a Secret
+
   - it: refuses a solver image by tag
     set:
       publicCertificates.addresses.solverImage: quay.io/jetstack/cert-manager-acmesolver:v1.21.2
     asserts:
       - failedTemplate:
           errorPattern: solverImage must be an image by digest
+
+  - it: refuses an issuer kind left in the addresses' annotations
+    set:
+      environments.ingress.annotations:
+        cert-manager.io/issuer-kind: Issuer
+    asserts:
+      - failedTemplate:
+          errorPattern: environments.ingress.annotations names cert-manager.io/issuer-kind
 
   - it: refuses an ACME server that is not HTTPS
     set:

@@ -352,13 +352,11 @@ dataResources:
       - port: 6443
         protocol: TCP
 
-# What the operator makes for every environment (D-55). Stage 5 has one set of settings for all of
-# them; environment templates (Stage 8) will vary them.
 # Certificates from a public ACME authority, Let's Encrypt by default, in place of the
 # installation's own CA. A browser then trusts the console and every application's address with no
-# step of its own. `ehosctl install --public-certificates` sets these values; it also makes the two
-# account keys, acme-dns and its account, and gives Let's Encrypt's roots as
-# `environments.caCertificate`.
+# step of its own. The chart makes neither ACME account's key, nor acme-dns or its account: whoever
+# turns this on makes them first, the account keys as RSA keys, which cert-manager requires, and
+# gives the ACME server's roots as `environments.caCertificate`.
 publicCertificates:
   # -- Issue the console's certificate and every address's from the ACME server. The chart then
   # makes two ClusterIssuers, `ehos-acme-console` and `ehos-acme-addresses`, and admission
@@ -397,6 +395,8 @@ publicCertificates:
     # in progress. A challenge past it waits until cert-manager tries again.
     maxSolvers: 30
 
+# What the operator makes for every environment (D-55). Stage 5 has one set of settings for all of
+# them; environment templates (Stage 8) will vary them.
 environments:
   # -- Where a pod in an environment may pull its image from, each prefix ending in a slash. Every
   # image must also be pinned by digest. An admission policy refuses any other pod there, whoever

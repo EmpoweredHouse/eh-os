@@ -53,7 +53,7 @@ spec:
             host: {{ $public.console.acmeDNS.host | quote }}
             accountSecretRef:
               name: {{ $public.console.acmeDNS.accountSecret }}
-              key: {{ $public.console.acmeDNS.accountSecretKey }}
+              key: {{ $public.console.acmeDNS.accountSecretKey | quote }}
 ---
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
@@ -82,7 +82,9 @@ spec:
 # as its own, so the group is checked as the local CA's policy checks it. A CertificateRequest's
 # CSR, which CEL cannot read, is admitted only from cert-manager's controller, which makes it from a
 # Certificate these rules checked; so are an ACME Order and Challenge, which carry a CSR and an
-# authorization of their own, and which cert-manager acts on whoever makes them. A Kubernetes CertificateSigningRequest for either signer is
+# authorization of their own, and which cert-manager acts on whoever makes them. Their specs change
+# only by cert-manager's hand; anyone else's update, the garbage collector's among them, leaves the
+# spec as it was. A Kubernetes CertificateSigningRequest for either signer is
 # refused, as D-59 refuses one for the data CA.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
@@ -132,11 +134,11 @@ spec:
       reason: Forbidden
     - expression: >-
         variables.issuer == '' || request.resource.resource == 'certificates' ||
-        request.operation != 'CREATE' ||
-        request.userInfo.username == 'system:serviceaccount:cert-manager:cert-manager'
+        request.userInfo.username == 'system:serviceaccount:cert-manager:cert-manager' ||
+        (request.operation == 'UPDATE' && object.spec == oldObject.spec)
       message: >-
-        Only cert-manager's controller makes a request, an order or a challenge for an ACME
-        issuer, from a Certificate.
+        Only cert-manager's controller makes or changes a request, an order or a challenge for an
+        ACME issuer, from a Certificate.
       reason: Forbidden
     - expression: >-
         variables.issuer == '' || request.resource.resource != 'certificates' ||
@@ -201,26 +203,33 @@ spec:
       - apiGroups: [""]
         apiVersions: ["v1"]
         resources: ["pods", "services"]
-        operations: ["CREATE", "UPDATE"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
       - apiGroups: ["networking.k8s.io"]
         apiVersions: ["v1"]
         resources: ["ingresses"]
-        operations: ["CREATE", "UPDATE"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
   matchConditions:
     - name: from-cert-manager
       expression: request.userInfo.username == 'system:serviceaccount:cert-manager:cert-manager'
   variables:
+    # What a deletion removes is the old object, which must be a solver: cert-manager may delete
+    # its solvers here, never an address's route or internal address.
     - name: solver
       expression: >-
-        object.metadata.?labels[?{{ $cluster.solver | squote }}].orValue('') == 'true'
+        (request.operation == 'DELETE' ? oldObject : object).metadata.?labels[?{{ $cluster.solver | squote }}].orValue('') == 'true'
     - name: annotations
-      expression: object.metadata.?annotations.orValue({})
+      expression: >-
+        request.operation == 'DELETE' ? {} : object.metadata.?annotations.orValue({})
   validations:
+    - expression: request.operation != 'DELETE' || variables.solver
+      message: cert-manager deletes nothing in {{ $addresses }} but its HTTP-01 solvers.
+      reason: Forbidden
     - expression: >-
-        request.resource.resource != 'pods' ||
+        request.operation == 'DELETE' || request.resource.resource != 'pods' ||
         (variables.solver &&
          object.spec.containers.size() == 1 &&
          object.spec.containers[0].image == {{ $public.addresses.solverImage | squote }} &&
+         !has(object.spec.containers[0].command) && !has(object.spec.nodeName) &&
          !has(object.spec.initContainers) && !has(object.spec.ephemeralContainers) &&
          object.spec.?volumes.orValue([]).size() == 0 &&
          object.spec.containers[0].?volumeMounts.orValue([]).size() == 0 &&
@@ -231,16 +240,18 @@ spec:
         no volume and no token.
       reason: Forbidden
     - expression: >-
-        request.resource.resource != 'services' ||
+        request.operation == 'DELETE' || request.resource.resource != 'services' ||
         (variables.solver && object.metadata.name.startsWith('cm-acme-http-solver-') &&
          object.spec.?type.orValue('ClusterIP') == 'ClusterIP' &&
+         !has(object.spec.externalIPs) && !has(object.spec.externalName) &&
+         object.spec.?ports.orValue([]).all(port, port.port == 8089) &&
          object.spec.?selector[?{{ $cluster.solver | squote }}].orValue('') == 'true')
       message: >-
         A Service cert-manager makes in {{ $addresses }} is the HTTP-01 solver's, of type
-        ClusterIP.
+        ClusterIP, on the solver's port alone, with no external address.
       reason: Forbidden
     - expression: >-
-        request.resource.resource != 'ingresses' ||
+        request.operation == 'DELETE' || request.resource.resource != 'ingresses' ||
         (variables.solver &&
          !has(object.spec.tls) && !has(object.spec.defaultBackend) &&
          variables.annotations.all(key, key in

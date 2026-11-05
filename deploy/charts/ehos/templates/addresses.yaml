@@ -26,7 +26,7 @@ metadata:
   labels:
     {{- include "ehos.labels" . | nindent 4 }}
     app.kubernetes.io/component: addresses
-    # Nothing runs here.
+    # Nothing runs here but cert-manager's HTTP-01 solvers, with public certificates (#1195).
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/audit: restricted
     pod-security.kubernetes.io/warn: restricted
