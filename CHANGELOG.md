@@ -9,6 +9,8 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-11-05
+
 ### Added
 
 - The chart can issue the console's certificate and every application address's certificate from
