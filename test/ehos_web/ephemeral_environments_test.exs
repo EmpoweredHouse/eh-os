@@ -333,7 +333,11 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
              ) == :gt
 
       page |> form("#extend-environment", extend: %{hours: "1000"}) |> render_submit()
-      assert has_element?(page, "#flash-error", "lives at most 168 hours")
+      assert has_element?(page, "#extend_hours-errors", "lives at most 168 hours")
+      assert has_element?(page, "#extend_hours[value='1000']")
+      # In a line under the row, so the button stays level with the field, which is marked.
+      assert has_element?(page, "#extend-environment > #extend_hours-errors")
+      assert has_element?(page, "#extend_hours.input-error")
     end
 
     # #688: the form reads the templates each time it opens, not once with the page.
@@ -390,17 +394,22 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
           "application" => "ledger"
         })
 
-      {:ok, page, _html} = live(log_in_person(c.conn, c.deployer), ~p"/environments/ledger-pr-4")
-
-      for {event, params} <- [
-            {"remove", %{"remove" => "ledger-pr-4"}},
-            {"remove", %{"remove" => %{"confirm" => %{"x" => 1}}}},
-            {"extend", %{"extend" => "1"}},
-            {"extend", %{"extend" => %{"hours" => %{"x" => 1}}}},
-            {"extend", %{"extend" => %{"hours" => "0"}}}
+      # A refusal is said under the field the form has for it. Hours that are not text are none,
+      # which extends by the installation's default (D-98). Each event on a page of its own, so
+      # what one said is not taken for the next one's.
+      for {event, params, said} <- [
+            {"remove", %{"remove" => "ledger-pr-4"}, "#remove_confirm-errors"},
+            {"remove", %{"remove" => %{"confirm" => %{"x" => 1}}}, "#remove_confirm-errors"},
+            {"extend", %{"extend" => "1"}, "#flash-info"},
+            {"extend", %{"extend" => %{"hours" => %{"x" => 1}}}, "#flash-info"},
+            {"extend", %{"extend" => %{"hours" => "0"}}, "#extend_hours-errors"}
           ] do
+        {:ok, page, _html} =
+          live(log_in_person(c.conn, c.deployer), ~p"/environments/ledger-pr-4")
+
         render_submit(page, event, params)
-        assert has_element?(page, "#flash-error")
+        assert has_element?(page, said)
+        refute has_element?(page, "#{said} p + p")
       end
 
       assert Environments.get_environment_by_name("ledger-pr-4")

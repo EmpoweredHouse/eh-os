@@ -232,7 +232,7 @@ defmodule EhosWeb.CoreComponents do
           />{@label}
         </span>
       </label>
-      <.error :for={msg <- @errors}>{msg}</.error>
+      <.field_errors id={@id && "#{@id}-errors"} errors={@errors} />
     </div>
     """
   end
@@ -253,7 +253,7 @@ defmodule EhosWeb.CoreComponents do
           {Form.options_for_select(@options, @value)}
         </select>
       </label>
-      <.error :for={msg <- @errors}>{msg}</.error>
+      <.field_errors id={@id && "#{@id}-errors"} errors={@errors} />
     </div>
     """
   end
@@ -273,7 +273,7 @@ defmodule EhosWeb.CoreComponents do
           {@rest}
         >{Form.normalize_value("textarea", @value)}</textarea>
       </label>
-      <.error :for={msg <- @errors}>{msg}</.error>
+      <.field_errors id={@id && "#{@id}-errors"} errors={@errors} />
     </div>
     """
   end
@@ -296,18 +296,27 @@ defmodule EhosWeb.CoreComponents do
           {@rest}
         />
       </label>
-      <.error :for={msg <- @errors}>{msg}</.error>
+      <.field_errors id={@id && "#{@id}-errors"} errors={@errors} />
     </div>
     """
   end
 
-  # Helper used by inputs to generate form errors
-  defp error(assigns) do
+  @doc """
+  The errors of a field, or of a group of fields, under it. An input names them `<its id>-errors`,
+  so a test finds the error of one field (#1215).
+  """
+  attr :id, :string, default: nil
+  attr :errors, :list, required: true
+  attr :class, :string, default: nil
+
+  def field_errors(assigns) do
     ~H"""
-    <p class="mt-1.5 flex gap-2 items-center text-[13px] text-error-ink">
-      <.icon name="hero-exclamation-circle" class="size-4" />
-      {render_slot(@inner_block)}
-    </p>
+    <div :if={@errors != []} id={@id} class={@class}>
+      <p :for={msg <- @errors} class="mt-1.5 flex gap-2 items-center text-[13px] text-error-ink">
+        <.icon name="hero-exclamation-circle" class="size-4" />
+        {msg}
+      </p>
+    </div>
     """
   end
 

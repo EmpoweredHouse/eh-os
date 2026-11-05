@@ -52,6 +52,23 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       refute has_element?(view, "#cluster-unknown")
     end
 
+    # D-133: the list offers no Remove for an environment of no application.
+    test "a wrong name sent for an environment the list offers no Remove for is in the flash", %{
+      conn: conn
+    } do
+      environment_fixture(%{name: "review-5"})
+      statuses({:ok, %{}})
+      {:ok, view, _html} = live(conn, ~p"/environments")
+
+      render_submit(view, "remove_environment", %{
+        "name" => "review-5",
+        "remove" => %{"confirm" => "review"}
+      })
+
+      assert has_element?(view, "#flash-error", "Type the environment's name to remove it.")
+      assert Environments.get_environment_by_name("review-5")
+    end
+
     test "renders without waiting for the cluster, which it asks once connected", %{conn: conn} do
       environment = environment_fixture()
 
@@ -391,7 +408,14 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       # D-100: not without its name.
       view |> form("#remove-environment", remove: %{confirm: "review-7"}) |> render_submit()
-      assert has_element?(view, "#flash-error", "Type the environment's name to remove it.")
+
+      assert has_element?(
+               view,
+               "#remove_confirm-errors",
+               "Type the environment's name to remove it."
+             )
+
+      assert has_element?(view, "#remove_confirm[value='review-7']")
 
       view |> form("#remove-environment", remove: %{confirm: "review-6"}) |> render_submit()
 

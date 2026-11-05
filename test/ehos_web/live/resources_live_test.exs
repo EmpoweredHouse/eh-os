@@ -120,6 +120,21 @@ defmodule EhosWeb.ResourcesLiveTest do
     end
 
     @tag evidence: "D-57"
+    test "says under the resource why its form's choice is refused, and keeps the form", %{
+      conn: conn
+    } do
+      environment_fixture(%{name: "production", type: "production"})
+      other = resource_fixture(name: "test-db", serves: :non_production)
+
+      {:ok, view, _html} = live(conn, ~p"/environments/production?#{[set: "default"]}")
+
+      render_submit(view, "bind_default", %{"default" => %{"resource" => other.id}})
+
+      assert has_element?(view, "#default_resource-errors", "can use only a resource that serves")
+      assert has_element?(view, "#default-resource-form")
+      refute has_element?(view, "#flash-error")
+    end
+
     test "refuses, and records, a resource across the line the page did not offer", %{conn: conn} do
       environment_fixture(%{name: "production", type: "production"})
       resource_fixture(name: "prod-db")
@@ -580,13 +595,13 @@ defmodule EhosWeb.ResourcesLiveTest do
       )
       |> render_submit()
 
-      assert has_element?(view, "#flash-error", "longer than 57 characters")
+      assert has_element?(view, "#override_resource-errors", "longer than 57 characters")
 
       render_submit(view, "bind_application", %{
         "override" => %{"application" => Ecto.UUID.generate(), "resource" => resource.id}
       })
 
-      assert has_element?(view, "#flash-error", "no longer exists")
+      assert has_element?(view, "#override_application-errors", "no longer exists")
 
       render_click(view, "unbind", %{"id" => other.id})
       assert has_element?(view, "#flash-error", "That resource binding no longer exists.")
@@ -608,7 +623,11 @@ defmodule EhosWeb.ResourcesLiveTest do
       )
       |> render_submit()
 
-      assert has_element?(view, "#flash-error", "longer than 57 characters in #{long.name}.")
+      assert has_element?(
+               view,
+               "#override_resource-errors",
+               "longer than 57 characters in #{long.name}."
+             )
     end
   end
 end
