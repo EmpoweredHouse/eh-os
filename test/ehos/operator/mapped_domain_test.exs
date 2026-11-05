@@ -131,8 +131,20 @@ defmodule Ehos.Operator.MappedDomainTest do
           "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("b", 64)
         )
 
+      # A route left there, as by a pass that stopped before it withdrew it.
+      put(cluster, %{
+        "kind" => "Ingress",
+        "metadata" => %{
+          "name" => address(),
+          "namespace" => "ehos-addresses",
+          "labels" =>
+            Map.delete(mapped_ingress()["metadata"]["labels"], "ehos.empowered.house/mapped")
+        }
+      })
+
       result = run(:modify, later)
 
+      assert %{"status" => "True", "reason" => "Applied"} = ready(result)
       refute fetch(cluster, "Ingress", "ehos-addresses", address())
       assert [%{"canonical" => "Withdrawn"}] = status(result)["domains"]
       assert phx_host(cluster) == @domain
@@ -211,7 +223,13 @@ defmodule Ehos.Operator.MappedDomainTest do
     test "is removed, its route with it, once the spec no longer names it", %{cluster: cluster} do
       put(cluster, mapped_ingress())
 
-      result = run(:modify, deployment([]))
+      result =
+        run(
+          :modify,
+          put_in(deployment([]), ["status", "domains"], [
+            %{"entry" => "web", "name" => @domain, "canonical" => "Served"}
+          ])
+        )
 
       refute fetch(cluster, "Ingress", "ehos-addresses", @domain)
       assert fetch(cluster, "Ingress", "ehos-addresses", address())
@@ -461,8 +479,11 @@ defmodule Ehos.Operator.MappedDomainTest do
     end
 
     test "are lowercase A-labels" do
-      assert {:error, "InvalidSpec", "Each of the deployment's domains names an entry" <> _rest} =
-               Workload.from_deployment(deployment([mapping(name: "Ledger.client.example")]))
+      for name <- ["Ledger.client.example", "ledger.client.example\n", "ledger.client.example."] do
+        assert {:error, "InvalidSpec", "Each of the deployment's domains names an entry" <> _rest} =
+                 Workload.from_deployment(deployment([mapping(name: name)])),
+               inspect(name)
+      end
     end
   end
 

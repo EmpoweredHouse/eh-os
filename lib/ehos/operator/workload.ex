@@ -60,7 +60,12 @@ defmodule Ehos.Operator.Workload do
   @mapped "ehos.empowered.house/mapped"
   # A mapped domain as the governance plane keeps it: lowercase, its labels A-labels, no trailing
   # dot, at most 200 characters, at least two labels.
-  @mapped_domain ~r/\A([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.)+[a-z]([-a-z0-9]{0,61}[a-z0-9])?\z/
+  # The definition's pattern, anchored at the text's very end: PCRE's `$` also matches before a
+  # final newline, which the API server's RE2 does not.
+  @mapped_domain Ehos.Cluster.V1Alpha1.EhosDeployment.mapped_domain_pattern()
+                 |> String.replace_prefix("^", "\\A")
+                 |> String.replace_suffix("$", "\\z")
+                 |> Regex.compile!()
   @namespace_uid "ehos.empowered.house/namespace-uid"
   # D-135 (#918): each application's egress proxy, one for each environment, apart from every
   # environment, so its own rule admits only its application's pods.

@@ -78,7 +78,8 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
   @path ~S"^/[!-~]*$"
   @port %{type: :integer, minimum: 1024, maximum: 65_535}
 
-  # D-155: a mapped domain as the governance plane keeps it, as Ehos.Operator.Workload reads it.
+  # D-155: a mapped domain as the governance plane keeps it, which Ehos.Operator.Workload reads
+  # from here.
   @mapped_domain ~S"^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.)+[a-z]([-a-z0-9]{0,61}[a-z0-9])?$"
 
   # ehos.yaml/v5's host (priv/schemas/ehos.yaml/v5.json) and the names it refuses beside the
@@ -95,6 +96,11 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
   # D-143: the operator holds an EhosDeployment's compute to the same forms, as a second check.
   @spec compute_patterns() :: %{cpu: String.t(), memory: String.t()}
   def compute_patterns, do: %{cpu: @cpu, memory: @memory}
+
+  @doc false
+  # D-155: the operator holds a mapped domain to the same form, as a second check.
+  @spec mapped_domain_pattern() :: String.t()
+  def mapped_domain_pattern, do: @mapped_domain
 
   @doc """
   The least memory a workload may ask for, in bytes: 16Mi (D-143). A container given less cannot
