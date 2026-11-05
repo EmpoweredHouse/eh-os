@@ -16,21 +16,22 @@ both accepted by the user on 5 November 2026 in [#1201](https://github.com/Empow
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · The decisions | ◐ | [#1201](https://github.com/EmpoweredHouse/eh-os/issues/1201); [#1205](https://github.com/EmpoweredHouse/eh-os/pull/1205) |
-| 1 · A session works with the skills that eh-os pins, and they cover eh-os's code | ☐ | |
-| 2 · The developer tools are an application of their own | ☐ | |
-| 3 · Behaviours take their implementation beside them, mocked with Hammox | ☐ | |
+| 0 · The decisions | ☑ | [#1201](https://github.com/EmpoweredHouse/eh-os/issues/1201); [#1205](https://github.com/EmpoweredHouse/eh-os/pull/1205) |
+| 1 · A session works with the skills that eh-os pins, and they cover eh-os's code | ◐ | [#1214](https://github.com/EmpoweredHouse/eh-os/issues/1214); [ehos-tools#816](https://github.com/EmpoweredHouse/ehos-tools/pull/816) |
+| 2 · The developer tools are an application of their own | ◐ | [#1213](https://github.com/EmpoweredHouse/eh-os/issues/1213) |
+| 3 · Behaviours take their implementation beside them, mocked with Hammox | ◐ | [#1216](https://github.com/EmpoweredHouse/eh-os/issues/1216); follow-up [#1217](https://github.com/EmpoweredHouse/eh-os/issues/1217) |
 | 4 · Every way out is a behaviour, and no test hook stays in production code | ☐ | |
 | 5 · A setting a test varies is read through a behaviour | ☐ | |
 | 6 · Each context is a boundary, and the web layer calls only contexts | ☐ | |
-| 7 · Changesets where input meets a schema, and queries inside their context | ☐ | |
+| 7 · Changesets where input meets a schema, and queries inside their context | ◐ | [#1215](https://github.com/EmpoweredHouse/eh-os/issues/1215) |
 | 8 · Flat control flow | ☐ | |
 | 9 · Documentation in the code | ☐ | |
 | 10 · Tests that read as scenarios, and properties where examples miss cases | ☐ | |
 | 11 · A test holds the rules | ☐ | |
 
-**Current:** D-159 and D-160 are accepted, and `CONTRIBUTING.md`, `AGENTS.md` and
-`.claude/review.md` state their rules. Steps 1, 2, 3 and 7 run in sessions of their own.
+**Current:** step 0 is done: D-159 and D-160 are accepted, and `CONTRIBUTING.md`, `AGENTS.md` and
+`.claude/review.md` state their rules. Steps 1, 2, 3 and 7 run in sessions of their own. The
+follow-up [#1207](https://github.com/EmpoweredHouse/eh-os/issues/1207) waits for step 2.
 
 **Next:** steps 4, 5 and 6 once step 3 is merged.
 
