@@ -15,6 +15,9 @@ GitHub (`docs/releases.md`).
   `governance.ingress.tls.secretName` is set, and EHOS does not start with `PHX_URL_SCHEME=http`
   while `EHOS_TLS_DIR` is set. The console then answers over HTTPS, and its cookies there would not
   be `Secure`. Set the scheme to `https`.
+- If you may remove an ephemeral environment of no application, the list at the count and the
+  Environments list show **Remove** for it. **Remove** opens the page of the environment, which
+  says whose deployments go with it.
 
 ## [0.26.0] - 2026-11-05
 

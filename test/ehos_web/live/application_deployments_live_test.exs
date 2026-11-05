@@ -71,7 +71,7 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     assert has_element?(view, "#builds-list")
     # The environments are in the order of their names, each saying when it expires.
     [first, second] = Enum.sort_by([c.target, c.staging], & &1.name)
-    assert has_element?(view, "#tab-#{first.name} + #tab-#{second.name}")
+    assert has_element?(view, "#environment-tab-#{first.name} + #environment-tab-#{second.name}")
     assert has_element?(view, "#environment-kind-#{first.name}", "ephemeral")
 
     render_patch(view, ~p"/applications/ledger?environment=#{c.target.name}")
@@ -180,8 +180,9 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     expires_at = ~U[2026-12-01 10:30:00Z]
     {:ok, staging} = Repo.update(Ecto.Changeset.change(c.staging, expires_at: expires_at))
 
-    # An environment named as another's label is not given that label's id.
+    # An environment named as another's label, or as a fixed tab, is not given that one's id.
     kind = environment_fixture(%{name: "#{staging.name}-kind"})
+    builds = environment_fixture(%{name: "builds"})
 
     {:ok, view, _html} = live(operator(c.conn), ~p"/applications/ledger")
 
@@ -193,13 +194,15 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
       |> LazyHTML.attribute("id")
 
     assert ids -- Enum.uniq(ids) == []
-    assert has_element?(view, "#tab-#{kind.name}")
+    assert has_element?(view, "#environment-tab-#{kind.name}")
+    assert has_element?(view, "#environment-tab-#{builds.name}")
+    assert has_element?(view, "#tab-builds")
 
     # Production first, after its own divider; the ephemeral environments after theirs.
     assert has_element?(view, "#environment-tabs-production + [data-kind='production']")
-    assert has_element?(view, "#tab-#{production.name}[data-kind='production']")
-    assert has_element?(view, "#tab-#{production.name} ~ #environment-tabs-ephemeral")
-    assert has_element?(view, "#environment-tabs-ephemeral ~ #tab-#{staging.name}")
+    assert has_element?(view, "#environment-tab-#{production.name}[data-kind='production']")
+    assert has_element?(view, "#environment-tab-#{production.name} ~ #environment-tabs-ephemeral")
+    assert has_element?(view, "#environment-tabs-ephemeral ~ #environment-tab-#{staging.name}")
     refute has_element?(view, "#environment-tabs-ephemeral ~ [data-kind='production']")
 
     assert has_element?(view, "#environment-kind-#{production.name}", "production")
@@ -215,7 +218,7 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     assert has_element?(view, "#versions-tab")
     refute has_element?(view, "#deployments")
 
-    view |> element("#tab-#{c.target.name}") |> render_click()
+    view |> element("#environment-tab-#{c.target.name}") |> render_click()
     assert_patch(view, ~p"/applications/ledger?environment=#{c.target.name}")
     assert has_element?(view, "#in-force-image", @image)
     refute has_element?(view, "#versions-tab")
@@ -237,8 +240,8 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
       )
 
     assert has_element?(view, "#tab-versions")
-    assert has_element?(view, "#tab-#{c.target.name}")
-    refute has_element?(view, "#tab-#{c.staging.name}")
+    assert has_element?(view, "#environment-tab-#{c.target.name}")
+    refute has_element?(view, "#environment-tab-#{c.staging.name}")
     assert has_element?(view, "#deploy")
   end
 

@@ -415,8 +415,10 @@ defmodule Ehos.Builds do
   @doc """
   The application `name`'s builds, newest first, for someone who holds `ehos.application.deploy`,
   `ehos.application.register` or `ehos.release.approve` anywhere in it: with `ref:`, the builds
-  whose ref GitHub's token named so, never one a person stated; at most `limit:` of them, 50 unless asked, 200 at most. A refusal is recorded as
-  `build.read`; an allowed read is not.
+  whose ref GitHub's token named so, never one a person stated; at most `limit:` of them, 50
+  unless asked, 200 at most. With `commits: false`, without the commits each build's run stated
+  before it, as `shown/0` leaves them out. A refusal is recorded as `build.read`; an allowed read
+  is not.
   """
   @spec list(Scope.t() | nil, String.t(), keyword()) ::
           {:ok, [Build.t()]} | {:error, :not_found | :forbidden}
@@ -434,9 +436,12 @@ defmodule Ehos.Builds do
   """
   @spec shown() :: {Ecto.Query.t(), [atom()]}
   def shown do
-    {from(b in Build, select_merge: %{stated: fragment("? - 'commits'", b.stated)}),
-     [:registered_by_person]}
+    {without_commits(Build), [:registered_by_person]}
   end
+
+  # The commits a run stated before its build are a promotion's review's to list, not a list's.
+  defp without_commits(query),
+    do: from(b in query, select_merge: %{stated: fragment("? - 'commits'", b.stated)})
 
   @doc """
   Whether `scope` may read `application`'s builds, as `list/3` asks: to show where they are
@@ -534,6 +539,8 @@ defmodule Ehos.Builds do
         order_by: [desc: b.registered_at, desc: b.id],
         limit: ^limit,
         preload: :registered_by_person
+
+    query = if Keyword.get(opts, :commits, true), do: query, else: without_commits(query)
 
     case Keyword.get(opts, :ref) do
       nil ->

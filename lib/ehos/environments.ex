@@ -938,6 +938,8 @@ defmodule Ehos.Environments do
       else: {:error, :forbidden}
   end
 
+  # Asked of the scope alone: EhosWeb.EnvironmentsLive.removable_on_own_page/2 asks it once for
+  # every environment of no application.
   defp may_remove(scope, %Environment{type: :ephemeral, application_id: nil}),
     do: permitted(scope)
 

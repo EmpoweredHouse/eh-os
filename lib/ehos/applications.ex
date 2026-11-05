@@ -346,6 +346,21 @@ defmodule Ehos.Applications do
   end
 
   @doc """
+  Whether `scope` may read `application`'s overview, as `overview/2` asks: to know whether a page
+  offers it, without reading it.
+  """
+  @spec overview?(Scope.t() | nil, Application.t()) :: boolean()
+  def overview?(scope, %Application{id: application_id}),
+    do: scope |> overview_held() |> overview_of?(application_id)
+
+  # What overview/2 and overview?/2 ask alike.
+  defp overview_held(nil), do: Authority.scopes(nil, @register)
+  defp overview_held(scope), do: Authority.scopes(scope.person, @register)
+
+  defp overview_of?(held, application_id),
+    do: Enum.any?(held, &within_application?(&1, application_id))
+
+  @doc """
   What the application's page shows, for someone who holds `ehos.application.register` for it or
   in any of its environments: the environments where they hold it that may hold the application
   (an ephemeral environment of another application never does, D-98), and its versions, newest
@@ -391,9 +406,9 @@ defmodule Ehos.Applications do
            }}
           | {:error, :forbidden}
   def overview(scope, %Application{id: application_id} = application) do
-    held = Authority.scopes(scope && scope.person, @register)
+    held = overview_held(scope)
 
-    if Enum.any?(held, &within_application?(&1, application_id)) do
+    if overview_of?(held, application_id) do
       environments = overview_environments(held, application_id)
 
       listed =

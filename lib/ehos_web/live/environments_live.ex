@@ -22,6 +22,7 @@ defmodule EhosWeb.EnvironmentsLive do
   alias Ehos.Environments
   alias Ehos.Environments.{Environment, Ephemeral, Templates}
   alias Ehos.Resources
+  alias EhosWeb.EnvironmentRemoval
   alias EhosWeb.ResourcesLive
 
   # How often the operator's reports are read again while the page is open.
@@ -85,6 +86,12 @@ defmodule EhosWeb.EnvironmentsLive do
             name={row.environment.name}
             class="mt-2 flex w-fit sm:hidden"
           />
+          <.remove_on_own_page
+            :if={row.on_own_page?}
+            id={"#{id}-remove-narrow"}
+            name={row.environment.name}
+            class="mt-2 flex w-fit sm:hidden"
+          />
         </:col>
         <:col :let={{_id, row}} label="Type">{row.environment.type}</:col>
         <:col :let={{id, row}} label="Belongs to">
@@ -109,6 +116,12 @@ defmodule EhosWeb.EnvironmentsLive do
         <:action :let={{id, row}}>
           <.remove_button
             :if={row.removable?}
+            id={"#{id}-remove"}
+            name={row.environment.name}
+            class="hidden sm:inline-flex"
+          />
+          <.remove_on_own_page
+            :if={row.on_own_page?}
             id={"#{id}-remove"}
             name={row.environment.name}
             class="hidden sm:inline-flex"
@@ -383,45 +396,37 @@ defmodule EhosWeb.EnvironmentsLive do
   # #1210: the typed confirmation, for an environment the person may remove, under the list.
   def handle_event("choose_removal", %{"name" => name}, socket) when is_binary(name) do
     environment = Environments.get_environment_by_name(name)
-
-    removing =
-      if environment &&
-           MapSet.member?(removable(socket.assigns.current_scope, [environment]), environment.id),
-         do: name
-
-    # A refusal of a name typed before is not said under a new field.
-    {:noreply, assign(socket, removing: removing, removal_refused: nil)}
+    offered? = environment != nil and offered?(socket.assigns.current_scope, environment)
+    {:noreply, EnvironmentRemoval.choose(socket, name, offered?)}
   end
 
   # A crafted event, with no name or one that is not text, opens nothing.
   def handle_event(action, _params, socket) when action in ["choose_removal", "cancel_removal"],
-    do: {:noreply, assign(socket, removing: nil, removal_refused: nil)}
+    do: {:noreply, EnvironmentRemoval.cancel(socket)}
 
   def handle_event("remove_environment", params, socket) do
-    case remove_named(socket.assigns.current_scope, params) do
-      {:ok, removed} ->
+    scope = socket.assigns.current_scope
+
+    # Who may remove what is asked again in each case, for a right lost since the list was read.
+    case EnvironmentRemoval.remove(scope, params, &offered?(scope, &1)) do
+      {:removed, removed} ->
         {:noreply,
          socket
          |> put_flash(:info, removed(removed))
          |> assign(removable: nil, removing: nil, removal_refused: nil)
          |> load()}
 
-      # The name typed is said wrong under its field, in the list read again; in the flash for
-      # an environment the list offers no Remove for, as only a crafted event names.
-      {:error, {:confirm, environment, said}} ->
-        socket = socket |> assign(:removable, nil) |> load()
+      # The name typed is said wrong under its field, in the list read again.
+      {:confirm, name, said} ->
+        {:noreply, socket |> assign(removable: nil, removal_refused: {name, said}) |> load()}
 
-        if removable_here?(socket, environment),
-          do: {:noreply, socket |> assign(:removal_refused, {environment.name, said}) |> load()},
-          else: {:noreply, put_flash(socket, :error, said)}
-
-      # Refused: who may remove is asked again, for a right lost since the list was read.
-      {:error, said} ->
+      # In the flash for an environment the list offers no Remove for, as only a crafted event
+      # names, and for any other refusal.
+      {:refused, said} ->
         {:noreply,
          socket
          |> put_flash(:error, said)
-         |> assign(:removal_refused, nil)
-         |> assign(:removable, nil)
+         |> assign(removable: nil, removal_refused: nil)
          |> load()}
     end
   end
@@ -485,6 +490,23 @@ defmodule EhosWeb.EnvironmentsLive do
         into: MapSet.new(),
         do: environment.id
   end
+
+  @doc """
+  The ids of `environments` that `scope` may remove on their own page alone: the ephemeral ones of
+  no application, whose page says whose deployments go with them (D-133). A list links to that
+  page where `removable/2` offers no Remove (D-156).
+  """
+  @spec removable_on_own_page(Ehos.Accounts.Scope.t(), [Environment.t()]) ::
+          MapSet.t(Ecto.UUID.t())
+  def removable_on_own_page(scope, environments) do
+    case for %Environment{type: :ephemeral, application_id: nil} = e <- environments, do: e do
+      [] -> MapSet.new()
+      # Who may remove one of no application may remove each (D-133): asked once.
+      [first | _] = own -> if Environments.remove?(scope, first), do: ids(own), else: MapSet.new()
+    end
+  end
+
+  defp ids(environments), do: MapSet.new(environments, & &1.id)
 
   @doc "What a page says once it removed `environment`."
   @spec removed(Environment.t()) :: String.t()
@@ -560,13 +582,13 @@ defmodule EhosWeb.EnvironmentsLive do
     end
   end
 
-  defp removable_here?(%{assigns: %{removable: {_ids, removable}}}, environment),
-    do: MapSet.member?(removable, environment.id)
+  defp offered?(scope, environment),
+    do: MapSet.member?(removable(scope, [environment]), environment.id)
 
   defp load(socket) do
     environments = Ehos.Repo.preload(Environments.list_environments(), :application)
     statuses = socket.assigns.statuses
-    {socket, removable} = removable_cached(socket, environments)
+    {socket, removable, on_own_page} = removable_cached(socket, environments)
 
     rows =
       for environment <- environments do
@@ -574,7 +596,8 @@ defmodule EhosWeb.EnvironmentsLive do
           id: environment.id,
           environment: environment,
           state: state(statuses, environment.name),
-          removable?: MapSet.member?(removable, environment.id)
+          removable?: MapSet.member?(removable, environment.id),
+          on_own_page?: MapSet.member?(on_own_page, environment.id)
         }
       end
 
@@ -596,12 +619,14 @@ defmodule EhosWeb.EnvironmentsLive do
     ids = MapSet.new(environments, & &1.id)
 
     case socket.assigns[:removable] do
-      {^ids, removable} ->
-        {socket, removable}
+      {^ids, removable, on_own_page} ->
+        {socket, removable, on_own_page}
 
       _other ->
-        removable = removable(socket.assigns.current_scope, environments)
-        {assign(socket, :removable, {ids, removable}), removable}
+        scope = socket.assigns.current_scope
+        removable = removable(scope, environments)
+        on_own_page = removable_on_own_page(scope, environments)
+        {assign(socket, :removable, {ids, removable, on_own_page}), removable, on_own_page}
     end
   end
 

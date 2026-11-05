@@ -70,8 +70,9 @@ defmodule EhosWeb.EnvironmentComponents do
   `Ehos.Environments.create_ephemeral/2` (D-156): each name, linked to its page, its application,
   the build it runs, short and linked to its application's builds, and when it expires. Each one in
   `removable` has **Remove**, which sends `choose_removal` with its name: at the end of its row, or
-  under its name on a narrow screen, so it is never out of sight (#1210). The inner block goes
-  under the table, where the typed confirmation opens.
+  under its name on a narrow screen, so it is never out of sight (#1210). Each one in
+  `on_own_page` has **Remove** in the same places, leading to its own page (D-133). The inner block
+  goes under the table, where the typed confirmation opens.
   """
   attr :id, :string, required: true
   attr :at_count, :map, required: true, doc: "an `Ehos.Environments.at_count/0`"
@@ -79,6 +80,10 @@ defmodule EhosWeb.EnvironmentComponents do
   attr :removable, :any,
     default: MapSet.new(),
     doc: "the ids of the environments the reader may remove, a `MapSet`"
+
+  attr :on_own_page, :any,
+    default: MapSet.new(),
+    doc: "the ids of those the reader may remove on their own page alone, a `MapSet`"
 
   slot :inner_block, doc: "under the table, such as the form that Remove opens"
 
@@ -114,6 +119,12 @@ defmodule EhosWeb.EnvironmentComponents do
             name={held.environment.name}
             class="mt-2 flex w-fit sm:hidden"
           />
+          <.remove_on_own_page
+            :if={MapSet.member?(@on_own_page, held.environment.id)}
+            id={"#{@id}-remove-#{held.environment.id}-narrow"}
+            name={held.environment.name}
+            class="mt-2 flex w-fit sm:hidden"
+          />
         </:col>
         <:col :let={held} label="Belongs to">
           {held.environment.application && held.environment.application.name}
@@ -134,9 +145,18 @@ defmodule EhosWeb.EnvironmentComponents do
             {Calendar.strftime(held.environment.expires_at, "%Y-%m-%d %H:%M UTC")}
           </span>
         </:col>
-        <:action :let={held} :if={MapSet.size(@removable) > 0}>
+        <:action
+          :let={held}
+          :if={MapSet.size(@removable) > 0 or MapSet.size(@on_own_page) > 0}
+        >
           <.remove_button
             :if={MapSet.member?(@removable, held.environment.id)}
+            id={"#{@id}-remove-#{held.environment.id}"}
+            name={held.environment.name}
+            class="hidden sm:inline-flex"
+          />
+          <.remove_on_own_page
+            :if={MapSet.member?(@on_own_page, held.environment.id)}
             id={"#{@id}-remove-#{held.environment.id}"}
             name={held.environment.name}
             class="hidden sm:inline-flex"
@@ -227,6 +247,27 @@ defmodule EhosWeb.EnvironmentComponents do
       phx-value-name={@name}
     >
       {@label}
+    </.button>
+    """
+  end
+
+  @doc """
+  **Remove** for an ephemeral environment of no application in a list (D-133): it leads to the
+  environment's own page, which says whose deployments go with it and asks for the typed name.
+  """
+  attr :id, :string, required: true
+  attr :name, :string, required: true
+  attr :class, :string, default: nil
+
+  def remove_on_own_page(assigns) do
+    ~H"""
+    <.button
+      variant="danger"
+      id={@id}
+      class={@class}
+      navigate={~p"/environments/#{@name}" <> "#environment-removal"}
+    >
+      Remove
     </.button>
     """
   end

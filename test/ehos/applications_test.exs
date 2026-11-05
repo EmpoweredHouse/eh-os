@@ -216,6 +216,10 @@ defmodule Ehos.ApplicationsTest do
       stranger = Scope.for_person(person_fixture())
 
       assert {:error, :forbidden} = Applications.overview(stranger, application)
+      # Asked without reading it, the same answer.
+      refute Applications.overview?(stranger, application)
+      refute Applications.overview?(nil, application)
+      assert Applications.overview?(scope, application)
 
       assert {:error, :forbidden} =
                Applications.review_named(

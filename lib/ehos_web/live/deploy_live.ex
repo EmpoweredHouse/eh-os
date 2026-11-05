@@ -49,6 +49,7 @@ defmodule EhosWeb.DeployLive do
   alias Ehos.Environments.{Environment, Ephemeral, Templates}
   alias Ehos.Promotions
   alias Ehos.Resources
+  alias EhosWeb.EnvironmentRemoval
   alias EhosWeb.EnvironmentsLive
   alias EhosWeb.Forms
 
@@ -193,7 +194,13 @@ defmodule EhosWeb.DeployLive do
       </section>
 
       <%!-- #1210: a row offers Remove; the typed confirmation opens under the table, not in the row. --%>
-      <.at_count :if={@at_count} id="at-count" at_count={@at_count} removable={@removable}>
+      <.at_count
+        :if={@at_count}
+        id="at-count"
+        at_count={@at_count}
+        removable={@removable}
+        on_own_page={@on_own_page}
+      >
         <.removal
           :if={@removing}
           id="at-count-removing"
@@ -520,7 +527,7 @@ defmodule EhosWeb.DeployLive do
      |> assign(:new, %{offered?: false, templates: [], default: nil, hours: nil, longest: nil})
      |> assign(:at_count, nil)
      |> assign(:removal_refused, nil)
-     |> assign(:removable, MapSet.new())
+     |> assign(removable: MapSet.new(), on_own_page: MapSet.new())
      |> assign(:removing, nil)
      |> allow_upload(:manifest,
        accept: ~w(.json),
@@ -748,26 +755,27 @@ defmodule EhosWeb.DeployLive do
   # one the person may remove.
   def handle_event("choose_removal", %{"name" => name}, socket) when is_binary(name) do
     %{at_count: at_count, removable: removable} = socket.assigns
-
     held = if at_count, do: at_count.environments, else: []
 
-    removing =
-      Enum.find_value(held, fn %{environment: environment} ->
-        if environment.name == name and MapSet.member?(removable, environment.id), do: name
+    offered? =
+      Enum.any?(held, fn %{environment: environment} ->
+        environment.name == name and MapSet.member?(removable, environment.id)
       end)
 
-    # A refusal of a name typed before is not said under a new field.
-    {:noreply, assign(socket, removing: removing, removal_refused: nil)}
+    {:noreply, EnvironmentRemoval.choose(socket, name, offered?)}
   end
 
   # A crafted event, with no name or one that is not text, opens nothing.
   def handle_event(action, _params, socket) when action in ["choose_removal", "cancel_removal"],
-    do: {:noreply, assign(socket, removing: nil, removal_refused: nil)}
+    do: {:noreply, EnvironmentRemoval.cancel(socket)}
 
   # D-156: an environment that holds the count, freed by its name, as on its own page.
   def handle_event("remove_environment", params, socket) do
-    case EnvironmentsLive.remove_named(socket.assigns.current_scope, params) do
-      {:ok, removed} ->
+    %{current_scope: scope, at_count: at_count, removable: removable} = socket.assigns
+    offered? = &(at_count != nil and MapSet.member?(removable, &1.id))
+
+    case EnvironmentRemoval.remove(scope, params, offered?) do
+      {:removed, removed} ->
         {:noreply,
          socket
          |> update(:environments, &Enum.reject(&1, fn e -> e.id == removed.id end))
@@ -781,15 +789,20 @@ defmodule EhosWeb.DeployLive do
            EnvironmentsLive.removed(removed) <> " Preview the deployment again."
          )}
 
-      # The name typed is said wrong under its field; in the flash for an environment the page
-      # offers no Remove for, as only a crafted event names.
-      {:error, {:confirm, environment, said}} ->
-        if socket.assigns.at_count && MapSet.member?(socket.assigns.removable, environment.id),
-          do: {:noreply, assign(socket, :removal_refused, {environment.name, said})},
-          else: {:noreply, put_flash(socket, :error, said)}
+      # The name typed is said wrong under its field.
+      {:confirm, name, said} ->
+        {:noreply, assign(socket, :removal_refused, {name, said})}
 
-      {:error, said} ->
-        {:noreply, socket |> assign(:removal_refused, nil) |> put_flash(:error, said)}
+      # In the flash for an environment the page offers no Remove for, as only a crafted event
+      # names, and for any other refusal.
+      # Who may remove which is asked again, for a right lost since the count was shown, and the
+      # confirmation closes.
+      {:refused, said} ->
+        {:noreply,
+         socket
+         |> EnvironmentRemoval.cancel()
+         |> removable_again()
+         |> put_flash(:error, said)}
     end
   end
 
@@ -869,7 +882,7 @@ defmodule EhosWeb.DeployLive do
         socket
         |> refused([EnvironmentsLive.refusal(reason) | who_frees(code)])
         |> assign(at_count: at_count, removing: nil, removal_refused: nil)
-        |> assign(:removable, removable(socket.assigns.current_scope, at_count))
+        |> removable_again()
 
       {:error, :schema_too_long} ->
         refused_at(
@@ -896,6 +909,23 @@ defmodule EhosWeb.DeployLive do
 
   defp removable(scope, at_count),
     do: EnvironmentsLive.removable(scope, Enum.map(at_count.environments, & &1.environment))
+
+  # Who may remove which of what holds the count, inline or on its own page (D-133).
+  defp removable_again(%{assigns: %{at_count: nil}} = socket), do: socket
+
+  defp removable_again(%{assigns: %{current_scope: scope, at_count: at_count}} = socket) do
+    assign(socket,
+      removable: removable(scope, at_count),
+      on_own_page: on_own_page(scope, at_count)
+    )
+  end
+
+  defp on_own_page(scope, at_count) do
+    EnvironmentsLive.removable_on_own_page(
+      scope,
+      Enum.map(at_count.environments, & &1.environment)
+    )
+  end
 
   # The form no longer names an environment just removed: a new one is chosen in its place where
   # the page offers one, and none otherwise.

@@ -81,6 +81,18 @@ defmodule Ehos.Builds.ReadingTest do
     assert hd(refs) == "refs/pull/51/merge"
   end
 
+  test "lists builds without the commits their runs stated, where asked", c do
+    stated = %{"title" => "Rooms", "commits" => [%{"sha" => String.duplicate("d", 40)}]}
+    build!(c, "refs/pull/7/merge", at(1), %{stated: stated})
+
+    assert {:ok, [%Build{stated: ^stated}]} = Builds.list(c.scope, c.name)
+
+    assert {:ok, [%Build{stated: %{"title" => "Rooms"} = shown}]} =
+             Builds.list(c.scope, c.name, commits: false)
+
+    assert shown == %{"title" => "Rooms"}
+  end
+
   test "gives a build with its manifest, of its own application alone", c do
     build = build!(c, "refs/heads/main", at(1))
 
