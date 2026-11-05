@@ -74,7 +74,7 @@ The `mix ehos.*` tasks that only a developer or CI runs, such as `mix ehos.clust
 ([D-159](adr/0159-eh-os-s-developer-tools-are-a-mix-application-of-their-own-that-a-production-build-does-not-contain.md)).
 eh-os takes that project in `:dev` and `:test` only. You run each task from the root of the
 checkout, and a release does not contain the tasks. `mix check` also runs the gate of the tools:
-their compile, tests, credo and dialyzer. To run their tests alone, run `mix test` in
+their compile, tests, credo, sobelow and dialyzer. To run their tests alone, run `mix test` in
 `tools/ehos_dev`.
 
 The operator can run the same way, against the local cluster below:

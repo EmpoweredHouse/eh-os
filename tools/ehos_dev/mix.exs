@@ -58,13 +58,18 @@ defmodule EhosDev.MixProject do
   # Kubernetes 1.37 (D-148, ehos-tools#528), and whose controllers beside EHOS run as
   # `system-cluster-critical`, with requests of their own (ehos-tools#500, ehos-tools#576).
   # `EHOS_PLATFORM_PATH=<an ehos-tools checkout>` takes it from there instead, for what runs on this
-  # machine: the tests and `mix ehos.cluster`.
+  # machine: the tests and `mix ehos.cluster`. A relative path is read from eh-os's root, since Mix
+  # evaluates this file from tools/ehos_dev.
   # The release image no longer has it (D-159); CI tests the package as pinned, and mix.lock and
   # the pin agree (tools/ehos_dev/test/ehos/dev/pins_test.exs).
   defp ehos_platform do
     case System.get_env("EHOS_PLATFORM_PATH") do
       path when is_binary(path) and path != "" ->
-        {:ehos_platform, path: path |> Path.expand() |> Path.join("packages/ehos_platform")}
+        {:ehos_platform,
+         path:
+           path
+           |> Path.expand(Path.expand("../..", __DIR__))
+           |> Path.join("packages/ehos_platform")}
 
       _pinned ->
         {:ehos_platform, "~> 0.12.1",

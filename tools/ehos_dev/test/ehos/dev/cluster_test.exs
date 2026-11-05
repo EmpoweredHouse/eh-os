@@ -208,7 +208,7 @@ defmodule Ehos.Dev.ClusterTest do
              ] = calls.()
 
       # D-92: the checkout's own chart, packaged; #220: CloudNativePG by digest.
-      assert chart == Ehos.Dev.path("deploy/charts/ehos")
+      assert chart == Path.join(Ehos.Dev.root(), "deploy/charts/ehos")
       assert ["--namespace", "cnpg-system", "--create-namespace" | _] = cnpg
 
       assert "--wait" in cnpg
