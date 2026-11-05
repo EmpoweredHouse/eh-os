@@ -3,8 +3,9 @@ defmodule Ehos.SharedMocksTest do
   # test's process until the process's exit reaches their ownership server, and the next test's
   # stubs can be refused (#1104). `Ehos.DataCase` and `EhosWeb.ConnCase` give both back to private
   # as each test ends; a module that shares them in `setup_all` loses the mode after its first
-  # test. This holds every test module to both. It sees a call in `setup_all`, and in a function
-  # of the same file that `setup_all` names; not one inside a helper of test/support.
+  # test. This holds every test module to both. It sees a call written in `setup_all`, and one
+  # written in the body of a def or defp that `setup_all` names by its atom; not one a level
+  # further down, nor in a helper of test/support.
   use ExUnit.Case, async: true
 
   @sharing [
