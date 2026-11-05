@@ -17,6 +17,8 @@ defmodule Ehos.SignIn.ClientConfigTest do
     assert Client.limits(:terminal) == terminal
   end
 
+  # config/runtime.exs reads the shell's environment in tests too: these hold with neither
+  # EHOS_SIGN_IN_ABSOLUTE nor EHOS_SIGN_IN_IDLE set, as in CI.
   describe "the settings' implementation" do
     use Hammox.Protect, module: Ehos.SignIn.SettingsImpl, behaviour: Ehos.SignIn.Settings
 

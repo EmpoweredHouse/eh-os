@@ -58,7 +58,8 @@ defmodule Ehos.SignIn.ClientTest do
           ] do
         assert {:error, reason} = Client.workload_limits(absolute, idle)
         assert reason =~ message
-        refute reason =~ "12h"
+        refute reason =~ inspect(absolute)
+        refute reason =~ inspect(idle)
       end
     end
   end
