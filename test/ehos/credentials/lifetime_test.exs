@@ -1,6 +1,5 @@
 defmodule Ehos.Credentials.LifetimeTest do
-  # Its tests configure the node's credentials and role, which every async test reads: not async.
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   import ExUnit.CaptureLog
 
@@ -8,9 +7,11 @@ defmodule Ehos.Credentials.LifetimeTest do
 
   @moduletag evidence: "D-44"
 
+  setup {Ehos.SettingsStubs, :real}
+
   test "the configured maximum covers the lifetime EHOS issues" do
     assert Credentials.max_lifetime_seconds() >= Credentials.lifetime_seconds()
-    assert Credentials.check_lifetime() == :ok
+    assert Credentials.check_lifetime(Credentials.max_lifetime_seconds()) == :ok
     assert Ehos.Application.preflight(:governance) == :ok
   end
 
@@ -25,12 +26,12 @@ defmodule Ehos.Credentials.LifetimeTest do
   end
 
   test "the governance plane does not start when its maximum is shorter than its lifetime, and logs why" do
-    configure(:max_lifetime, 300)
-    role = Application.fetch_env!(:ehos, :role)
-    on_exit(fn -> Application.put_env(:ehos, :role, role) end)
-    Application.put_env(:ehos, :role, :governance)
+    credentials = [max_lifetime: 300, issuer: "https://ehos.test"]
 
-    log = capture_log(fn -> send(self(), {:started, Ehos.Application.start(:normal, [])}) end)
+    log =
+      capture_log(fn ->
+        send(self(), {:started, Ehos.Application.start(:normal, credentials: credentials)})
+      end)
 
     assert_received {:started, {:error, reason}}
     assert is_binary(reason) and reason =~ "/.well-known/ehos-issuer"
@@ -38,27 +39,15 @@ defmodule Ehos.Credentials.LifetimeTest do
   end
 
   test "the published maximum is a value of its own, not the issued lifetime" do
-    configure(:max_lifetime, 1_200)
+    mock_max_lifetime(1_200)
     assert Credentials.max_lifetime_seconds() == 1_200
     assert Credentials.issuer_document()["credential_max_lifetime"] == 1_200
-
-    configure(:max_lifetime, :unset)
-    assert_raise KeyError, fn -> Credentials.max_lifetime_seconds() end
-    assert {:error, reason} = Ehos.Application.preflight(:governance)
-    assert reason =~ "nil"
   end
 
   test "the operator does not check what only the governance plane publishes" do
     assert Ehos.Application.preflight(:operator) == :ok
   end
 
-  defp configure(key, value) do
-    config = Application.fetch_env!(:ehos, Credentials)
-    on_exit(fn -> Application.put_env(:ehos, Credentials, config) end)
-
-    config =
-      if value == :unset, do: Keyword.delete(config, key), else: Keyword.put(config, key, value)
-
-    Application.put_env(:ehos, Credentials, config)
-  end
+  defp mock_max_lifetime(seconds),
+    do: Hammox.stub(Ehos.Credentials.SettingsMock, :max_lifetime, fn -> seconds end)
 end

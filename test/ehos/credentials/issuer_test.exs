@@ -7,6 +7,8 @@ defmodule Ehos.Credentials.IssuerTest do
 
   @moduletag evidence: "D-44"
 
+  setup {Ehos.SettingsStubs, :real}
+
   test "an HTTPS issuer, or plain HTTP on a loopback host, is served" do
     for issuer <- [
           "https://ehos.example.com",
@@ -24,7 +26,7 @@ defmodule Ehos.Credentials.IssuerTest do
     end
 
     # This build's own, test.exs's.
-    assert Credentials.check_issuer() == :ok
+    assert Credentials.check_issuer(Credentials.issuer()) == :ok
   end
 
   test "any other issuer is refused, and says why" do

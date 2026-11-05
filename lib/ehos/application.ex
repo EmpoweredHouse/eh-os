@@ -13,11 +13,14 @@ defmodule Ehos.Application do
   alias Ehos.Environments.Expirer
   alias Ehos.SignIn.Pruner
 
+  # `args` may name `credentials:`, the credentials' configuration the boot check reads, by default
+  # what the node was configured with. The check runs before any process a test could reach.
   @impl true
-  def start(_type, _args) do
+  def start(_type, args) do
     role = Application.fetch_env!(:ehos, :role)
+    credentials = Keyword.get_lazy(args, :credentials, &configured_credentials/0)
 
-    case preflight(role) do
+    case preflight(role, credentials) do
       :ok ->
         role
         |> children()
@@ -35,15 +38,22 @@ defmodule Ehos.Application do
   credential it publishes covers the lifetime it issues (D-44), and that its issuer is HTTPS, or
   plain HTTP on a loopback host alone (#118); and, when it ends the console's TLS itself, that its
   certificate reads (D-117).
+
+  `credentials` is the credentials' configuration, `config :ehos, Ehos.Credentials`, read as the
+  node starts: a maximum or an issuer left out is refused with its reason.
   """
-  @spec preflight(Ehos.Role.t()) :: :ok | {:error, String.t()}
-  def preflight(:governance) do
-    with :ok <- Ehos.Credentials.check_lifetime(),
-         :ok <- Ehos.Credentials.check_issuer(),
+  @spec preflight(Ehos.Role.t(), keyword()) :: :ok | {:error, String.t()}
+  def preflight(role, credentials \\ configured_credentials())
+
+  def preflight(:governance, credentials) do
+    with :ok <- Ehos.Credentials.check_lifetime(credentials[:max_lifetime]),
+         :ok <- Ehos.Credentials.check_issuer(credentials[:issuer]),
          do: check_tls()
   end
 
-  def preflight(:operator), do: :ok
+  def preflight(:operator, _credentials), do: :ok
+
+  defp configured_credentials, do: Application.get_env(:ehos, Ehos.Credentials, [])
 
   @doc """
   The processes a node starts in `role`.

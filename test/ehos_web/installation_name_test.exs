@@ -1,9 +1,7 @@
 defmodule EhosWeb.InstallationNameTest do
   # A person with several installations open tells their consoles apart by the installation's
-  # name, in the console's corner and in the browser tab's title. Not async: one test swaps the
-  # console's address, which every other test reads, until #1260 reads the credentials' settings
-  # through a behaviour.
-  use EhosWeb.ConnCase, async: false
+  # name, in the console's corner and in the browser tab's title.
+  use EhosWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
@@ -18,9 +16,7 @@ defmodule EhosWeb.InstallationNameTest do
     assert Installation.display_name() == "ehos.test"
 
     # An address with no host, which no release has, is shown as it is rather than as nothing.
-    credentials = Application.fetch_env!(:ehos, Ehos.Credentials)
-    on_exit(fn -> Application.put_env(:ehos, Ehos.Credentials, credentials) end)
-    Application.put_env(:ehos, Ehos.Credentials, Keyword.put(credentials, :issuer, "ehos"))
+    mock_issuer("ehos")
     assert Installation.display_name() == "ehos"
   end
 
@@ -65,4 +61,7 @@ defmodule EhosWeb.InstallationNameTest do
       Hammox.stub(Ehos.Installation.SettingsMock, :description, fn ->
         %{name: name, provider: nil, region: nil, size: nil}
       end)
+
+  defp mock_issuer(issuer),
+    do: Hammox.stub(Ehos.Credentials.SettingsMock, :issuer, fn -> issuer end)
 end
