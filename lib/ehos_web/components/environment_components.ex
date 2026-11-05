@@ -12,8 +12,12 @@ defmodule EhosWeb.EnvironmentComponents do
     router: EhosWeb.Router,
     statics: EhosWeb.static_paths()
 
-  import EhosWeb.CoreComponents, only: [badge: 1, button: 1, input: 1, section: 1, table: 1]
+  import EhosWeb.CoreComponents,
+    only: [badge: 1, button: 1, field_errors: 1, input: 1, section: 1, table: 1]
+
   import EhosWeb.SourceComponents, only: [build: 1]
+
+  alias EhosWeb.Forms
 
   @typedoc """
   What is known of an environment's object: its status, `:absent` when the cluster has none,
@@ -123,17 +127,24 @@ defmodule EhosWeb.EnvironmentComponents do
   @doc """
   The form that removes the ephemeral environment `name`, of one application, once its name is
   typed (D-100), as the environment's page asks it: it sends `remove_environment` with `name` and
-  `confirm`. The field is left alone by a re-render, so a list read again keeps what was typed.
+  `remove[confirm]`. The field is left alone by a re-render, so a list read again keeps what was
+  typed; `refused` says under it why the name typed did not remove the environment.
   A page offers it for no environment of no application, which is removed on its own page, where
   it says whose deployments go with it (D-133); the decision itself does not ask which page.
   """
   attr :id, :string, required: true
   attr :name, :string, required: true
+  attr :refused, :string, default: nil, doc: "why the name typed was refused, under the field"
 
   def remove_form(assigns) do
+    errors = if assigns.refused, do: [confirm: assigns.refused], else: []
+
+    assigns =
+      assign(assigns, :form, Forms.form(%{confirm: :string}, %{}, as: :remove, errors: errors))
+
     ~H"""
     <.form
-      for={to_form(%{"confirm" => ""})}
+      for={@form}
       id={@id}
       phx-submit="remove_environment"
       phx-value-name={@name}
@@ -141,7 +152,7 @@ defmodule EhosWeb.EnvironmentComponents do
     >
       <div id={"#{@id}-field"} phx-update="ignore">
         <.input
-          name="confirm"
+          name={@form[:confirm].name}
           id={"#{@id}-confirm"}
           value=""
           type="text"
@@ -153,6 +164,12 @@ defmodule EhosWeb.EnvironmentComponents do
       <.button variant="danger" id={"#{@id}-button"} phx-disable-with="Removing...">
         Remove environment
       </.button>
+      <%!-- Under the row, outside the field that a re-render leaves alone. --%>
+      <.field_errors
+        id={"#{@id}-confirm-errors"}
+        errors={Forms.errors(@form, :confirm)}
+        class="w-full -mt-1"
+      />
       <p id={"#{@id}-help"} class="w-full text-[13px] text-fg-secondary">
         EHOS takes the environment down with its deployments and its data. You cannot undo this.
       </p>

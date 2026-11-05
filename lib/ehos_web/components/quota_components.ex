@@ -8,7 +8,7 @@ defmodule EhosWeb.QuotaComponents do
 
   use Phoenix.Component
 
-  import EhosWeb.CoreComponents, only: [input: 1, table: 1]
+  import EhosWeb.CoreComponents, only: [field_errors: 1, input: 1, table: 1]
 
   alias EhosWeb.TemplateResources
 
@@ -21,6 +21,7 @@ defmodule EhosWeb.QuotaComponents do
   attr :quota, :map, required: true
   attr :manage?, :boolean, required: true
   attr :own_label, :string, default: "This template"
+  attr :errors, :list, default: [], doc: "why the quota was refused, said under the table"
 
   def quota_table(assigns) do
     ~H"""
@@ -50,6 +51,7 @@ defmodule EhosWeb.QuotaComponents do
         </:col>
         <:col :let={key} label="Ceiling">{@ceiling[key]}</:col>
       </.table>
+      <.field_errors id={"#{@id}-errors"} errors={@errors} />
     </div>
     """
   end
@@ -62,6 +64,7 @@ defmodule EhosWeb.QuotaComponents do
   attr :manage?, :boolean, required: true
 
   attr :owner, :string, default: "template"
+  attr :errors, :list, default: [], doc: "why the limits were refused, said under the table"
 
   def limits_table(assigns) do
     ~H"""
@@ -112,6 +115,7 @@ defmodule EhosWeb.QuotaComponents do
           </span>
         </:col>
       </.table>
+      <.field_errors id={"#{@id}-errors"} errors={@errors} />
     </div>
     """
   end

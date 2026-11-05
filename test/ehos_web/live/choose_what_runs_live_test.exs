@@ -150,11 +150,23 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     assert Environments.get_environment_by_name("ledger-new") == nil
 
     # Removed only by its name, typed.
-    deploy |> form("#remove-ledger-old", %{"confirm" => "ledger-ol"}) |> render_submit()
-    assert has_element?(deploy, "#flash-error", "Type the environment's name to remove it.")
+    deploy |> form("#remove-ledger-old", remove: %{confirm: "ledger-ol"}) |> render_submit()
+
+    assert has_element?(
+             deploy,
+             "#remove-ledger-old-confirm-errors",
+             "Type the environment's name to remove it."
+           )
+
+    refute has_element?(deploy, "#flash-error")
     assert Environments.get_environment_by_name("ledger-old")
 
-    deploy |> form("#remove-ledger-old", %{"confirm" => "ledger-old"}) |> render_submit()
+    # A new preview that lists it again shows its field without the old refusal.
+    submit_new(deploy, "ledger-new")
+    assert has_element?(deploy, "#remove-ledger-old")
+    refute has_element?(deploy, "#remove-ledger-old-confirm-errors")
+
+    deploy |> form("#remove-ledger-old", remove: %{confirm: "ledger-old"}) |> render_submit()
     assert has_element?(deploy, "#flash-info", "You removed the environment ledger-old.")
     # A place is free, so nothing is said to hold the count any more.
     refute has_element?(deploy, "#at-count")
@@ -163,6 +175,25 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     submit_new(deploy, "ledger-new")
     deploy |> element("#confirm-deploy") |> render_click()
     assert_redirect(deploy, ~p"/applications/ledger?#{[environment: "ledger-new"]}")
+  end
+
+  test "a wrong name sent for an environment the page offers no Remove for is in the flash", c do
+    {:ok, _} = ephemeral(c.deployer, "ledger-old")
+    build = build!(c, %{})
+
+    {:ok, deploy, _html} =
+      live(
+        log_in_person(c.conn, c.deployer),
+        ~p"/deploy?#{[application: "ledger", build: build.id]}"
+      )
+
+    render_hook(deploy, "remove_environment", %{
+      "name" => "ledger-old",
+      "remove" => %{"confirm" => "ledger"}
+    })
+
+    assert has_element?(deploy, "#flash-error", "Type the environment's name to remove it.")
+    assert Environments.get_environment_by_name("ledger-old")
   end
 
   test "at the installation's count, offers no Remove for another application's environment", c do
@@ -194,7 +225,11 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     assert has_element?(deploy, "#remove-ledger-old")
 
     # A crafted removal of it is refused by the decision all the same.
-    render_hook(deploy, "remove_environment", %{"name" => "other-1", "confirm" => "other-1"})
+    render_hook(deploy, "remove_environment", %{
+      "name" => "other-1",
+      "remove" => %{"confirm" => "other-1"}
+    })
+
     assert has_element?(deploy, "#flash-error", "You cannot make this change to the environment.")
     assert Environments.get_environment_by_name("other-1")
   end
@@ -334,7 +369,19 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     refute has_element?(view, "#environments-#{production.id}-remove")
 
     view
-    |> form("#environments-#{environment.id}-remove", %{"confirm" => "ledger-old"})
+    |> form("#environments-#{environment.id}-remove", remove: %{confirm: "ledger"})
+    |> render_submit()
+
+    assert has_element?(
+             view,
+             "#environments-#{environment.id}-remove-confirm-errors",
+             "Type the environment's name to remove it."
+           )
+
+    assert Environments.get_environment_by_name("ledger-old")
+
+    view
+    |> form("#environments-#{environment.id}-remove", remove: %{confirm: "ledger-old"})
     |> render_submit()
 
     assert has_element?(view, "#flash-info", "You removed the environment ledger-old.")
