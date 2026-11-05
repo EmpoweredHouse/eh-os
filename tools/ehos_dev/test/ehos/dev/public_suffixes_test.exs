@@ -43,17 +43,18 @@ defmodule Ehos.Dev.PublicSuffixesTest do
     end
 
     test "says the list could not be reached", %{tmp_dir: tmp_dir} do
-      Req.Test.stub(__MODULE__, &Req.Test.transport_error(&1, :econnrefused))
+      # A reason Req does not retry, so the test does not wait out its backoff.
+      Req.Test.stub(__MODULE__, &Req.Test.transport_error(&1, :nxdomain))
 
       assert update(tmp_dir) ==
-               {:error, "#{PublicSuffixes.url()} could not be reached: connection refused"}
+               {:error, "#{PublicSuffixes.url()} could not be reached: non-existing domain"}
     end
 
     defp update(root) do
       PublicSuffixes.update(
         root: root,
         today: ~D[2026-11-05],
-        req_options: [plug: {Req.Test, __MODULE__}, retry: false]
+        req_options: [plug: {Req.Test, __MODULE__}]
       )
     end
   end

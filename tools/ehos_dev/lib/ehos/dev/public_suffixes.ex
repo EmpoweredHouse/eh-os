@@ -30,7 +30,7 @@ defmodule Ehos.Dev.PublicSuffixes do
     * `:from` — a file holding the list, read in place of the published one.
     * `:root` — the directory the file's path is under. Defaults to eh-os's root.
     * `:today` — the date the header names. Defaults to today's, in UTC.
-    * `:req_options` — options added to the request, such as `Req.Test`'s `plug:`.
+    * `:req_options` — `Req.Test`'s `plug:`, the one option taken from it.
   """
   @spec update(keyword()) :: {:ok, Path.t()} | {:error, String.t()}
   def update(opts \\ []) do
@@ -61,7 +61,10 @@ defmodule Ehos.Dev.PublicSuffixes do
     {:ok, _apps} = Application.ensure_all_started(:req)
     request = [url: @url, retry: :transient, receive_timeout: 60_000]
 
-    case Req.get(request ++ Keyword.get(opts, :req_options, [])) do
+    # A test's plug alone: no caller lifts the request's bounds.
+    plug = opts |> Keyword.get(:req_options, []) |> Keyword.take([:plug])
+
+    case Req.get(request ++ plug) do
       {:ok, %Req.Response{status: 200, body: text}} when is_binary(text) ->
         {:ok, text}
 

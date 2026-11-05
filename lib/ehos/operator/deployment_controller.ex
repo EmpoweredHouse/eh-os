@@ -448,18 +448,18 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
-  # A mapped domain's Ingress of this deployment that its spec no longer names, or whose labels are
-  # not the ones it would be written with, which an address keeps: one an environment of the same
-  # name made before this one left, or one mapped to another entry before. Its certificate and
-  # Secret go with it, by their owner references, and the spec's is made again.
+  # A mapped domain's Ingress of this deployment that its spec no longer names, or whose labels
+  # differ from those it would be written with, which an address keeps: one an environment of the
+  # same name made before this one left, or one mapped to another entry before. Only the labels the
+  # operator writes count: one a webhook or a person adds would otherwise have it made again, and
+  # its certificate asked for again, on every pass. Its certificate and Secret go with it, by their
+  # owner references, and the spec's is made again.
   defp stale_mapped(conn, found, mapped) do
     wanted =
       Map.new(mapped, fn {mapping, ingress} -> {mapping.name, ingress["metadata"]["labels"]} end)
 
     found
-    |> Enum.reject(fn %{"metadata" => metadata} ->
-      Map.fetch(wanted, metadata["name"]) == {:ok, metadata["labels"]}
-    end)
+    |> Enum.reject(fn %{"metadata" => metadata} -> kept?(wanted, metadata) end)
     |> each(
       &deleted(
         conn,
@@ -470,6 +470,13 @@ defmodule Ehos.Operator.DeploymentController do
         "DomainNotRemoved"
       )
     )
+  end
+
+  defp kept?(wanted, %{"name" => name} = metadata) do
+    case Map.fetch(wanted, name) do
+      {:ok, labels} -> Map.take(metadata["labels"] || %{}, Map.keys(labels)) == labels
+      :error -> false
+    end
   end
 
   defp this_deployment?(object, workload) do
@@ -558,13 +565,10 @@ defmodule Ehos.Operator.DeploymentController do
     |> maybe_put("lastFailureTime", status["lastFailureTime"])
   end
 
-  # As the status's schema bounds a text, in characters: one past it, and the API server refuses
-  # the whole status, conditions included.
-  defp bounded(text, most) when is_binary(text) do
-    if String.length(text) <= most,
-      do: text,
-      else: text |> String.codepoints() |> Enum.take(most) |> Enum.join()
-  end
+  # As the status's schema bounds a text, in code points, as the API server counts them: one past
+  # it, and the API server refuses the whole status, conditions included.
+  defp bounded(text, most) when is_binary(text),
+    do: text |> String.codepoints() |> Enum.take(most) |> Enum.join()
 
   defp bounded(_text, _most), do: nil
 

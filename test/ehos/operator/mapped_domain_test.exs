@@ -182,6 +182,24 @@ defmodule Ehos.Operator.MappedDomainTest do
       refute_received {:deleted, "Ingress", "ehos-addresses", _name}
     end
 
+    # A mutating webhook or a person may add a label of their own: the route stays, and its
+    # certificate is not asked for again.
+    test "is kept with a label the operator does not write", %{cluster: cluster} do
+      labelled = put_in(mapped_ingress(), ["metadata", "labels", "cost-centre"], "sales")
+      put(cluster, labelled)
+
+      test = self()
+
+      stub(KubeMock, :delete, fn _conn, _api, kind, namespace, name ->
+        send(test, {:deleted, kind, namespace, name})
+        :ok
+      end)
+
+      run(:modify, deployment([mapping()]))
+
+      refute_received {:deleted, "Ingress", "ehos-addresses", @domain}
+    end
+
     test "keeps the canonical route of a switched mapping until its rollout is complete", %{
       cluster: cluster
     } do
@@ -296,7 +314,8 @@ defmodule Ehos.Operator.MappedDomainTest do
               "type" => "Ready",
               "status" => "False",
               "reason" => String.duplicate("r", 300),
-              "message" => String.duplicate("é", 40_000)
+              # Decomposed: a letter and a combining accent, two characters to the API server.
+              "message" => String.duplicate("e\u0301", 20_000)
             }
           ]
         }
@@ -306,7 +325,7 @@ defmodule Ehos.Operator.MappedDomainTest do
                status(run(:add, deployment([mapping()])))["domains"]
 
       assert certificate["reason"] == String.duplicate("r", 256)
-      assert certificate["message"] == String.duplicate("é", 32_768)
+      assert certificate["message"] == String.duplicate("e\u0301", 16_384)
     end
 
     test "stays mapped while a stalled rollout puts back a spec from before the mapping", %{
