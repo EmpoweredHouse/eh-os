@@ -19,7 +19,7 @@ accepted that day in [#1172](https://github.com/EmpoweredHouse/eh-os/pull/1172),
 | 2 · A person deploys a chosen build, and frees an environment, in the console | ☑ | [#1167](https://github.com/EmpoweredHouse/eh-os/issues/1167); [#1179](https://github.com/EmpoweredHouse/eh-os/pull/1179); also [#1177](https://github.com/EmpoweredHouse/eh-os/pull/1177), follow-up [#1178](https://github.com/EmpoweredHouse/eh-os/issues/1178) |
 | 3 · The application template previews a pull request only when its repository turns previews on | ☑ | [#1168](https://github.com/EmpoweredHouse/eh-os/issues/1168), [ehos-tools#779](https://github.com/EmpoweredHouse/ehos-tools/issues/779); [ehos-tools#785](https://github.com/EmpoweredHouse/ehos-tools/pull/785), release [ehos-tools#788](https://github.com/EmpoweredHouse/ehos-tools/pull/788) and [ehos-tools#789](https://github.com/EmpoweredHouse/ehos-tools/pull/789), [#1180](https://github.com/EmpoweredHouse/eh-os/pull/1180); follow-up [ehos-tools#781](https://github.com/EmpoweredHouse/ehos-tools/issues/781) |
 | 4 · `ehosctl` | ☑ | [ehos-tools#780](https://github.com/EmpoweredHouse/ehos-tools/issues/780), with [ehos-tools#781](https://github.com/EmpoweredHouse/ehos-tools/issues/781); [ehos-tools#799](https://github.com/EmpoweredHouse/ehos-tools/pull/799), [ehos-tools#801](https://github.com/EmpoweredHouse/ehos-tools/pull/801), [#1192](https://github.com/EmpoweredHouse/eh-os/pull/1192), release [ehos-tools#803](https://github.com/EmpoweredHouse/ehos-tools/pull/803) (`ehosctl` 0.36.0); [ehos-tools#804](https://github.com/EmpoweredHouse/ehos-tools/pull/804), release [ehos-tools#806](https://github.com/EmpoweredHouse/ehos-tools/pull/806) (`ehos_app` 0.32.0); follow-up [ehos-tools#807](https://github.com/EmpoweredHouse/ehos-tools/issues/807) |
-| 5 · On a server: a pull request built, chosen, tried and freed | ☐ | |
+| 5 · On a server: a pull request built, chosen, tried and freed | ◐ | [#1202](https://github.com/EmpoweredHouse/eh-os/issues/1202) |
 
 **Current:** steps 1 to 4 are done. A refusal at the count names the environments that hold it,
 the console deploys a chosen build to a new or existing ephemeral environment and frees one, and
@@ -29,7 +29,8 @@ makes the environment with a deployment. `ehos_app` 0.32.0 recognises a refusal 
 code. A new project from `ehosctl` 0.36.0 gets `ehos_app` 0.31.0. It gets 0.32.0 once an `ehosctl`
 release moves the pin.
 
-**Next:** step 5 on a server. The user chooses the trial installation and who runs it.
+**Next:** step 5 on a server ([#1202](https://github.com/EmpoweredHouse/eh-os/issues/1202)), with a
+client application the user chose, started on 5 November 2026.
 
 ## Context
 
