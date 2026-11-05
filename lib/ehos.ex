@@ -27,6 +27,7 @@ defmodule Ehos do
       Builds.Build,
       Builds.Expirer,
       Bundle,
+      Clock,
       Credentials,
       Credentials.Keys,
       DeploymentIdentities,

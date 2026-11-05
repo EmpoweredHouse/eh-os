@@ -737,7 +737,7 @@ defmodule Ehos.Environments do
   Returns each one's result, by name. While no governance node runs, nothing expires.
   """
   @spec expire_due(DateTime.t()) :: [{String.t(), {:ok, Environment.t()} | {:error, refusal()}}]
-  def expire_due(now \\ DateTime.utc_now(:second)) do
+  def expire_due(now \\ DateTime.truncate(Ehos.Clock.current().utc_now(), :second)) do
     due =
       Repo.all(
         from e in current(),
@@ -755,7 +755,10 @@ defmodule Ehos.Environments do
   meanwhile, has been extended past `now`, or when the cluster refuses; the next pass tries again.
   """
   @spec expire(Environment.t(), DateTime.t()) :: {:ok, Environment.t()} | {:error, refusal()}
-  def expire(%Environment{} = environment, now \\ DateTime.utc_now(:second)) do
+  def expire(
+        %Environment{} = environment,
+        now \\ DateTime.truncate(Ehos.Clock.current().utc_now(), :second)
+      ) do
     entry = [
       scope:
         if(environment.application_id,

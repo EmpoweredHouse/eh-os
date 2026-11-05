@@ -49,6 +49,7 @@ config :ehos, Ehos.Installation.Cluster, impl: Ehos.Installation.ClusterImpl
 config :ehos, Ehos.Environments.Cluster, impl: Ehos.Environments.ClusterImpl
 config :ehos, Ehos.Deployments.Cluster, impl: Ehos.Deployments.ClusterImpl
 config :ehos, Ehos.Operator.Kube, impl: Ehos.Operator.KubeImpl
+config :ehos, Ehos.Clock, impl: Ehos.ClockImpl
 config :ehos, Ehos.DNS, impl: Ehos.DNSImpl
 config :ehos, Ehos.RateLimit, impl: Ehos.RateLimitImpl
 

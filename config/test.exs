@@ -64,8 +64,10 @@ config :ehos, Ehos.Promotions, four_eyes: true
 # (Ehos.SignIn.Clients).
 config :ehos, Ehos.SignIn.Clients, impl: Ehos.SignIn.ClientsMock
 
-# D-160: DNS is a mock, so no test resolves a name; the rate limiter is a mock that each test's
-# case stubs with the real counter (Ehos.DataCase), so a test of a refusal expects it.
+# D-160: DNS is a mock, so no test resolves a name; the clock and the rate limiter are mocks that
+# each test's case stubs with the real ones (Ehos.DataCase), so a test says what time it is, or
+# that a call is refused.
+config :ehos, Ehos.Clock, impl: Ehos.ClockMock
 config :ehos, Ehos.DNS, impl: Ehos.DNSMock
 config :ehos, Ehos.RateLimit, impl: Ehos.RateLimitMock
 

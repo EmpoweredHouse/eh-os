@@ -648,10 +648,11 @@ defmodule EhosWeb.SignIn.TerminalTest do
 
   describe "the terminal's limits" do
     test "a refresh token lives three days unused", %{grace: grace} do
+      now = DateTime.utc_now()
+      mock_now(now)
       %{"refresh_token" => refresh_token} = signed_in(grace)
-      left = row(refresh_token).expires_at - System.os_time(:second)
 
-      assert_in_delta left, 3 * 24 * 60 * 60, 5
+      assert row(refresh_token).expires_at == DateTime.to_unix(now) + 3 * 24 * 60 * 60
     end
 
     test "a sign-in two days old still renews, past a page's twelve hours", %{grace: grace} do
@@ -823,4 +824,6 @@ defmodule EhosWeb.SignIn.TerminalTest do
   defp mock_fetch(clients), do: stub(ClientsMock, :fetch, &Map.fetch(clients, &1))
 
   defp mock_no_fetch, do: expect(ClientsMock, :fetch, 0, fn _client_id -> :error end)
+
+  defp mock_now(now), do: stub(Ehos.ClockMock, :utc_now, fn -> now end)
 end

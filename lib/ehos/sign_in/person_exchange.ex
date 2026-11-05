@@ -39,6 +39,7 @@ defmodule Ehos.SignIn.PersonExchange do
   alias Ehos.Applications
   alias Ehos.Audit
   alias Ehos.Authority
+  alias Ehos.Clock
   alias Ehos.Credentials
   alias Ehos.Repo
   alias Ehos.RoleBindings
@@ -206,7 +207,7 @@ defmodule Ehos.SignIn.PersonExchange do
           not grants?(person, application.id, environment.id) ->
             {:error, :no_grant_rule}
 
-          claims["exp"] - System.os_time(:second) < @least_remaining_seconds ->
+          claims["exp"] - Clock.unix_now() < @least_remaining_seconds ->
             {:error, :expired}
 
           true ->

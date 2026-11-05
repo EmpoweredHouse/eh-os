@@ -43,6 +43,7 @@ defmodule Ehos.SignIn do
   alias Ehos.Applications
   alias Ehos.Audit
   alias Ehos.Authority
+  alias Ehos.Clock
   alias Ehos.Credentials
   alias Ehos.DeploymentIdentities.Exchange
   alias Ehos.Grants
@@ -333,7 +334,7 @@ defmodule Ehos.SignIn do
 
         _ =
           Repo.update_all(from(p in Person, where: p.id == ^person_id),
-            set: [terminals_signed_out_at: DateTime.utc_now()]
+            set: [terminals_signed_out_at: Clock.current().utc_now()]
           )
 
         # Its codes first, so one issued just before cannot start a sign-in after.
@@ -356,7 +357,7 @@ defmodule Ehos.SignIn do
     {:ok, :ok} =
       Repo.transact(fn ->
         Enum.each(sids, &lock_session(&1, :exclusive))
-        now = System.os_time(:second)
+        now = Clock.unix_now()
         ended = for sid <- sids, do: %{sid: sid, ended_at: now}
         _ = Repo.insert_all(EndedSession, ended, on_conflict: :nothing)
         :ok = CodeStore.spend_sessions(sids)
@@ -373,7 +374,7 @@ defmodule Ehos.SignIn do
   """
   @spec prune_ended_sessions() :: :ok
   def prune_ended_sessions do
-    cutoff = System.os_time(:second) - absolute_limit_seconds()
+    cutoff = Clock.unix_now() - absolute_limit_seconds()
     _deleted = Prune.delete_before(EndedSession, :ended_at, cutoff)
     :ok
   end
@@ -683,7 +684,7 @@ defmodule Ehos.SignIn do
   end
 
   defp decide(scope, client, request, {granted, requested}, {sid, _signed_in_for}) do
-    now = System.os_time(:second)
+    now = Clock.unix_now()
     person = signed_in(scope)
     none? = "none" in request.prompt
 
@@ -707,7 +708,7 @@ defmodule Ehos.SignIn do
 
   defp signed_in_for?(%Client{client_id: client_id}, %{"client_id" => client_id, "at" => at})
        when is_integer(at),
-       do: System.os_time(:second) - at <= @terminal_fresh_seconds
+       do: Clock.unix_now() - at <= @terminal_fresh_seconds
 
   defp signed_in_for?(_client, _signed_in_for), do: false
 
@@ -781,7 +782,8 @@ defmodule Ehos.SignIn do
            AuthorizationCode.issue(
              CodeStore,
              code_context(person, client, request, grant, requested),
-             ttl: @code_ttl_seconds
+             ttl: @code_ttl_seconds,
+             now: Clock.unix_now()
            ) do
       {:ok, code, []}
     end
@@ -837,7 +839,7 @@ defmodule Ehos.SignIn do
         "sid" => if(Client.terminal?(client), do: nil, else: sid),
         # D-89: when the code was issued, to the microsecond, against which a signing-out of the
         # person's terminals is compared.
-        "issued_us" => System.os_time(:microsecond)
+        "issued_us" => DateTime.to_unix(Clock.current().utc_now(), :microsecond)
       }
     }
   end

@@ -33,6 +33,7 @@ defmodule Ehos.Credentials do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Authority.RoleBinding
+  alias Ehos.Clock
   alias Ehos.Credentials.Keys
   alias Ehos.DeploymentIdentities.{DeploymentIdentity, Exchange}
   alias Ehos.Deployments
@@ -430,7 +431,7 @@ defmodule Ehos.Credentials do
   @spec issue_for_grant(Person.t(), Workload.t(), String.t(), integer()) :: grant_issued()
   def issue_for_grant(%Person{} = person, %Workload{} = workload, client_id, not_after)
       when is_binary(client_id) and is_integer(not_after) do
-    lifetime = min(@grant_lifetime_seconds, not_after - System.os_time(:second))
+    lifetime = min(@grant_lifetime_seconds, not_after - Clock.unix_now())
 
     person
     |> sign(@ehos, [], %{"client_id" => client_id, "act" => %{"sub" => workload.id}}, lifetime)
@@ -585,7 +586,7 @@ defmodule Ehos.Credentials do
   # own API, a workload (D-81).
   defp sign(%{id: _} = principal, audience, capabilities, extra, lifetime \\ @lifetime_seconds) do
     %{current: %{signer: signer}} = Keys.get()
-    issued_at = System.os_time(:second)
+    issued_at = Clock.unix_now()
     jti = Ecto.UUID.generate()
 
     claims = %{
@@ -761,7 +762,7 @@ defmodule Ehos.Credentials do
   end
 
   defp validate(claims, audience) do
-    now = System.os_time(:second)
+    now = Clock.unix_now()
 
     cond do
       claims["iss"] != issuer() -> {:error, :wrong_issuer}

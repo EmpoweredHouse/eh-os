@@ -87,7 +87,7 @@ defmodule EhosWeb.PersonAuth do
       put_session(conn, :signed_in_for, %{
         "client_id" => client_id,
         "request" => request_digest(query),
-        "at" => System.os_time(:second)
+        "at" => Ehos.Clock.unix_now()
       })
 
   defp signed_in_for(conn, _pending, _return_to), do: delete_session(conn, :signed_in_for)
@@ -147,7 +147,7 @@ defmodule EhosWeb.PersonAuth do
          conn
          |> sign_out_person()
          |> put_session(:person_return_to, return_to)
-         |> put_session(:sign_in, Map.put(sign_in, "at", System.os_time(:second)))
+         |> put_session(:sign_in, Map.put(sign_in, "at", Ehos.Clock.unix_now()))
          |> redirect(to: ~p"/people/log-in")}
 
       _none ->
@@ -228,7 +228,7 @@ defmodule EhosWeb.PersonAuth do
 
   # Reissue the session token if it is older than the configured reissue age.
   defp maybe_reissue_person_session_token(conn, person, token_inserted_at) do
-    token_age = DateTime.diff(DateTime.utc_now(:second), token_inserted_at, :day)
+    token_age = DateTime.diff(Ehos.Clock.current().utc_now(), token_inserted_at, :day)
 
     if token_age >= @session_reissue_age_in_days do
       create_or_extend_session(conn, person, %{})
