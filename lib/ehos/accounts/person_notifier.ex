@@ -17,6 +17,7 @@ defmodule Ehos.Accounts.PersonNotifier do
 
   alias Ehos.Accounts.{Person, PersonToken}
   alias Ehos.Mailer
+  alias Ehos.Mailer.Delivery
   alias Ehos.Mailer.Message
 
   # The console's page that sends a new sign-in link; a test holds it to the router.
@@ -25,17 +26,23 @@ defmodule Ehos.Accounts.PersonNotifier do
   defp deliver(recipient, message) do
     email = Message.email(recipient, Mailer.from(), message)
 
-    case Mailer.deliver(email) do
+    case Delivery.current().deliver(email) do
       {:ok, _metadata} ->
         {:ok, email}
 
       # D-36: the pages that send this discard the result, as generated, so a relay that refuses
-      # or cannot be reached would otherwise leave no trace. The recipient is not logged.
+      # or cannot be reached would otherwise leave no trace. The relay's answer is logged by its kind
+      # alone, since its text may name the recipient.
       {:error, reason} = error ->
-        Logger.error("could not send #{inspect(message.subject)}: #{inspect(reason, limit: 5)}")
+        Logger.error("could not send #{inspect(message.subject)}: #{kind(reason)}")
         error
     end
   end
+
+  # Swoosh's SMTP adapter answers `{kind, detail}`, the detail holding the relay's reply.
+  defp kind({kind, _detail}) when is_atom(kind), do: Atom.to_string(kind)
+  defp kind(reason) when is_atom(reason), do: Atom.to_string(reason)
+  defp kind(_reason), do: "refused"
 
   @doc """
   Mails `person` an invitation whose link, `url`, signs them in for the first time. It names

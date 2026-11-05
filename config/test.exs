@@ -33,6 +33,11 @@ config :ehos, EhosWeb.Endpoint,
 # In test we don't send emails
 config :ehos, Ehos.Mailer, adapter: Swoosh.Adapters.Test
 
+# D-160: the mail settings and the delivery are mocks, which Ehos.DataCase stubs with the real ones;
+# a test of mail turned off or refused expects that of them.
+config :ehos, Ehos.Mailer.Settings, impl: Ehos.Mailer.SettingsMock
+config :ehos, Ehos.Mailer.Delivery, impl: Ehos.Mailer.DeliveryMock
+
 # Disable swoosh api client as it is only required for production adapters
 config :swoosh, :api_client, false
 

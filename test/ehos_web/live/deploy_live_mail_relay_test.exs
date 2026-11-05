@@ -1,7 +1,7 @@
 defmodule EhosWeb.DeployLiveMailRelayTest do
   # D-141: the deployment's review marks a host outside the installation that is its mail relay,
-  # and refuses nothing for it. Not async: it configures the relay, which every preview reads.
-  use EhosWeb.ConnCase, async: false
+  # and refuses nothing for it.
+  use EhosWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
@@ -14,9 +14,7 @@ defmodule EhosWeb.DeployLiveMailRelayTest do
   @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
 
   setup %{conn: conn} do
-    mailer = Application.get_env(:ehos, Ehos.Mailer)
-    Application.put_env(:ehos, Ehos.Mailer, Keyword.put(mailer, :relay, "smtp-relay.example.com"))
-    on_exit(fn -> Application.put_env(:ehos, Ehos.Mailer, mailer) end)
+    mock_relay("smtp-relay.example.com")
     mock_answers()
 
     administrator = person_fixture()
@@ -77,4 +75,6 @@ defmodule EhosWeb.DeployLiveMailRelayTest do
         []
     end)
   end
+
+  defp mock_relay(host), do: Hammox.stub(Ehos.Mailer.SettingsMock, :relay, fn -> host end)
 end

@@ -12,6 +12,8 @@ defmodule Ehos.Mail.Relay do
   itself, and no longer admits the server by its address closes that.
   """
 
+  alias Ehos.Mailer.Settings
+
   # Each name's lookups run at once, and none takes longer than this in all, its retries included:
   # the names are the application author's, and a name whose servers drop queries must not hold
   # the review. A name not answered in time counts as resolving to nothing.
@@ -52,7 +54,7 @@ defmodule Ehos.Mail.Relay do
   end
 
   # The relay `Ehos.Mailer` sends through, where it sends over SMTP.
-  defp relay, do: Application.get_env(:ehos, Ehos.Mailer, [])[:relay]
+  defp relay, do: Settings.current().relay()
 
   defp normal(name), do: name |> String.downcase() |> String.trim_trailing(".")
 

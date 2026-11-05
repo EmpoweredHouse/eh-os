@@ -1,9 +1,8 @@
 defmodule EhosWeb.WorkloadMailAPITest do
   # D-140's Confirmation, through the endpoint: an application's workload takes a credential of its
   # own with the client credentials grant and sends mail with it while its mail agreement holds;
-  # a person's credential is refused there, and every refusal says why. Not alongside other tests:
-  # one turns mail off in the application's environment.
-  use EhosWeb.ConnCase, async: false
+  # a person's credential is refused there, and every refusal says why.
+  use EhosWeb.ConnCase, async: true, group: :ledger_application
 
   import Ecto.Query
   import Ehos.AccountsFixtures
@@ -298,9 +297,7 @@ defmodule EhosWeb.WorkloadMailAPITest do
 
   test "answers mail_disabled while the installation sends no mail", c do
     {:ok, _} = Agreements.agree(c.admin, c.ledger.id, c.target.id, %{level: :internal})
-    mail = Elixir.Application.fetch_env!(:ehos, :mail)
-    Elixir.Application.put_env(:ehos, :mail, Keyword.put(mail, :enabled, false))
-    on_exit(fn -> Elixir.Application.put_env(:ehos, :mail, mail) end)
+    mock_mail_disabled()
 
     assert %{"error" => "mail_disabled"} =
              c |> credential() |> send_mail(body(c)) |> json_response(503)
@@ -309,4 +306,6 @@ defmodule EhosWeb.WorkloadMailAPITest do
   # The clients of sign-in are those the deployments make, as in a release.
   defp mock_fetch_from_deployments,
     do: stub(ClientsMock, :fetch, &ClientsImpl.fetch/1)
+
+  defp mock_mail_disabled, do: Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
 end

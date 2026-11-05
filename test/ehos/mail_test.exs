@@ -2,9 +2,8 @@ defmodule Ehos.MailTest do
   # D-140: an application's workload sends mail through EHOS as far as its mail agreement allows:
   # to people only at internal, to any address at external; one message to each recipient, from
   # MAIL_FROM under the application's name, its own HTML as written; nothing sent when anything is
-  # refused; every call recorded without its content. Not async: one test turns mail off in the
-  # application's environment.
-  use Ehos.DataCase, async: false
+  # refused; every call recorded without its content.
+  use Ehos.DataCase, async: true, group: :ledger_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -21,6 +20,7 @@ defmodule Ehos.MailTest do
   alias Ehos.Mail
   alias Ehos.Mail.Agreements
   alias Ehos.Mail.{IdempotencyKey, IdempotencyKeys}
+  alias Ehos.Mailer.{DeliveryMock, SettingsImpl, SettingsMock}
   alias Ehos.SignIn.Prune
   alias Ehos.Workloads
 
@@ -639,20 +639,16 @@ defmodule Ehos.MailTest do
       assert microseconds < 2_000_000
     end
 
-    test "are at most 10 MB together, or what the installation sets", c do
+    test "are at most 10 MB together", c do
       agree(c, :internal)
-      limit = Elixir.Application.get_env(:ehos, :mail_attachment_bytes)
-      Elixir.Application.put_env(:ehos, :mail_attachment_bytes, 8)
+      half = 5 * 1024 * 1024
 
-      on_exit(fn ->
-        if limit,
-          do: Elixir.Application.put_env(:ehos, :mail_attachment_bytes, limit),
-          else: Elixir.Application.delete_env(:ehos, :mail_attachment_bytes)
-      end)
+      files = [
+        file("a.txt", "text/plain", :binary.copy("a", half)),
+        file("b.txt", "text/plain", :binary.copy("b", half + 1))
+      ]
 
-      files = [file("a.txt", "text/plain", "12345"), file("b.txt", "text/plain", "6789")]
-
-      assert {:error, :invalid, ["attachments: must be at most 0 MB together"]} =
+      assert {:error, :invalid, ["attachments: must be at most 10 MB together"]} =
                Mail.send_mail(
                  c.scope,
                  message([%{"person" => c.reader.id}], %{"attachments" => files})
@@ -678,24 +674,9 @@ defmodule Ehos.MailTest do
              Mail.send_mail(c.scope, message([%{"address" => "a\x01b@example.org"}]))
   end
 
-  defmodule RefusingRelay do
-    @moduledoc false
-    use Swoosh.Adapter
-
-    @impl true
-    def deliver(%{to: [{_, "thrown@example.org"}]}, _config), do: throw(:relay)
-
-    def deliver(%{to: [{_, "refused@example.org"}]}, _config),
-      do: {:error, {:permanent_failure, "550 <refused@example.org>"}}
-
-    def deliver(_email, _config), do: {:ok, "250 2.0.0 OK queued as ABC123\r\n"}
-  end
-
   test "says per recipient what the relay did, and logs no address", c do
     agree(c, :external)
-    config = Elixir.Application.fetch_env!(:ehos, Ehos.Mailer)
-    Elixir.Application.put_env(:ehos, Ehos.Mailer, adapter: RefusingRelay)
-    on_exit(fn -> Elixir.Application.put_env(:ehos, Ehos.Mailer, config) end)
+    mock_deliver_per_recipient()
 
     log =
       ExUnit.CaptureLog.capture_log(fn ->
@@ -751,9 +732,7 @@ defmodule Ehos.MailTest do
     sent_before(c, 1000)
     assert {:error, :too_many_messages, _} = Mail.send_mail(c.scope, message(to))
 
-    mail = Elixir.Application.fetch_env!(:ehos, :mail)
-    Elixir.Application.put_env(:ehos, :mail, Keyword.put(mail, :enabled, false))
-    on_exit(fn -> Elixir.Application.put_env(:ehos, :mail, mail) end)
+    mock_mail_disabled()
 
     assert {:error, :mail_disabled, _} = Mail.send_mail(c.scope, message(to))
   end
@@ -903,18 +882,14 @@ defmodule Ehos.MailTest do
     end
 
     test "a call that raises before it sends gives its key back", c do
-      mail = Elixir.Application.fetch_env!(:ehos, :mail)
-      Elixir.Application.put_env(:ehos, :mail, Keyword.put(mail, :from, nil))
-      on_exit(fn -> Elixir.Application.put_env(:ehos, :mail, mail) end)
+      mock_from_raises()
 
-      assert_raise FunctionClauseError, fn ->
+      assert_raise RuntimeError, "the settings cannot be read", fn ->
         Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-1")
       end
 
       refute key_row(c, "k-1")
       assert_no_email_sent()
-
-      Elixir.Application.put_env(:ehos, :mail, mail)
 
       assert {:ok, [%{sent: true}, _]} =
                Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-1")
@@ -986,5 +961,27 @@ defmodule Ehos.MailTest do
   defp sent_before(c, messages) do
     {:allow, ^messages} =
       Ehos.RateLimitImpl.hit("mail_messages:#{c.workload.id}", 86_400_000, 1000, messages)
+  end
+
+  defp mock_mail_disabled, do: expect(SettingsMock, :enabled?, fn -> false end)
+
+  # The settings cannot be read once, and read as configured after.
+  defp mock_from_raises do
+    expect(SettingsMock, :from, fn -> raise "the settings cannot be read" end)
+    stub(SettingsMock, :from, &SettingsImpl.from/0)
+  end
+
+  # A relay that takes one message, refuses one and makes its client throw on the third.
+  defp mock_deliver_per_recipient do
+    expect(DeliveryMock, :deliver, 3, fn
+      %{to: [{_, "thrown@example.org"}]} ->
+        throw(:relay)
+
+      %{to: [{_, "refused@example.org"}]} ->
+        {:error, {:permanent_failure, "550 <refused@example.org>"}}
+
+      _email ->
+        {:ok, "250 2.0.0 OK queued as ABC123\r\n"}
+    end)
   end
 end

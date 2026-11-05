@@ -1,6 +1,5 @@
 defmodule EhosWeb.PersonLive.WithoutMailTest do
-  # Turns mail off for the whole node, which every other test reads.
-  use EhosWeb.ConnCase, async: false
+  use EhosWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
   import Swoosh.TestAssertions
@@ -9,9 +8,8 @@ defmodule EhosWeb.PersonLive.WithoutMailTest do
   @moduletag evidence: "D-36"
 
   setup do
-    mail = Application.fetch_env!(:ehos, :mail)
-    Application.put_env(:ehos, :mail, Keyword.put(mail, :enabled, false))
-    on_exit(fn -> Application.put_env(:ehos, :mail, mail) end)
+    mock_mail_disabled()
+    :ok
   end
 
   # Fixtures mail as they create people; only what the page sends afterwards is under test.
@@ -78,4 +76,6 @@ defmodule EhosWeb.PersonLive.WithoutMailTest do
     assert lv |> element("#link-refused") |> render() =~
              "Ask the installation administrator for a new one."
   end
+
+  defp mock_mail_disabled, do: Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
 end

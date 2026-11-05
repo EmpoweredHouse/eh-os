@@ -1,7 +1,7 @@
 defmodule EhosWeb.GrantAPITest do
   # D-112's Confirmation: a person grants, through their application, the role their rule names,
-  # and revokes it; everything beyond the rule is refused and recorded. Not async: one test turns
-  # the installation's mail off.
+  # and revokes it; everything beyond the rule is refused and recorded. Not async: its mocks are
+  # global (`set_mox_global`).
   use EhosWeb.ConnCase, async: false
 
   import Ecto.Query
@@ -18,6 +18,7 @@ defmodule EhosWeb.GrantAPITest do
   alias Ehos.Audit.Event
   alias Ehos.Authority.RoleBinding
   alias Ehos.Credentials
+  alias Ehos.Mailer.{DeliveryImpl, DeliveryMock}
   alias Ehos.Repo
   alias Ehos.SignIn.{Client, ClientsMock}
   alias Ehos.Workloads
@@ -353,9 +354,7 @@ defmodule EhosWeb.GrantAPITest do
 
     test "without mail, the grant is refused as mail_required", context do
       credential = exchanged(context, context.grace)
-      mail = Elixir.Application.fetch_env!(:ehos, :mail)
-      Elixir.Application.put_env(:ehos, :mail, Keyword.put(mail, :enabled, false))
-      on_exit(fn -> Elixir.Application.put_env(:ehos, :mail, mail) end)
+      mock_mail_disabled()
 
       email = "late-#{System.unique_integer([:positive])}@client.example"
 
@@ -448,18 +447,10 @@ defmodule EhosWeb.GrantAPITest do
       credential = exchanged(context, context.grace)
       email = "relay-#{System.unique_integer([:positive])}@client.example"
       body = %{"email" => email, "role" => "office.client"}
-      mailer = Elixir.Application.fetch_env!(:ehos, Ehos.Mailer)
-
-      Elixir.Application.put_env(
-        :ehos,
-        Ehos.Mailer,
-        Keyword.put(mailer, :adapter, Ehos.RefusingMailAdapter)
-      )
+      mock_deliver_refused_once()
 
       {conn, _log} =
         ExUnit.CaptureLog.with_log(fn -> grant(credential, body) end)
-
-      Elixir.Application.put_env(:ehos, Ehos.Mailer, mailer)
 
       assert %{"error" => "not_mailed"} = json_response(conn, 502)
       person = Accounts.get_person_by_email(email)
@@ -634,4 +625,15 @@ defmodule EhosWeb.GrantAPITest do
 
   # The clients of sign-in are exactly `clients`, by client_id.
   defp mock_fetch(clients), do: stub(ClientsMock, :fetch, &Map.fetch(clients, &1))
+
+  defp mock_mail_disabled, do: Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
+
+  # The relay refuses the first message, and takes the next.
+  defp mock_deliver_refused_once do
+    Hammox.expect(DeliveryMock, :deliver, fn _email ->
+      {:error, {:permanent_failure, "550 relay refused"}}
+    end)
+
+    Hammox.stub(DeliveryMock, :deliver, &DeliveryImpl.deliver/1)
+  end
 end

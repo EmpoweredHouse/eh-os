@@ -1,5 +1,6 @@
 defmodule Ehos.Accounts.PersonNotifierTest do
-  # Swaps the node's mail adapter and the installation's description, which every other test reads.
+  # Swaps the installation's description, which every other test reads, until step 5 of the Elixir
+  # code standards reads the installation's settings through a behaviour (#1260).
   use Ehos.DataCase, async: false
 
   import ExUnit.CaptureLog
@@ -169,18 +170,11 @@ defmodule Ehos.Accounts.PersonNotifierTest do
 
   describe "a relay that refuses" do
     setup do
-      mailer = Application.fetch_env!(:ehos, Ehos.Mailer)
-
-      Application.put_env(
-        :ehos,
-        Ehos.Mailer,
-        Keyword.put(mailer, :adapter, Ehos.RefusingMailAdapter)
-      )
-
-      on_exit(fn -> Application.put_env(:ehos, Ehos.Mailer, mailer) end)
+      mock_deliver_refused()
+      :ok
     end
 
-    test "a message the relay refuses is logged with the reason, not with the recipient" do
+    test "a message the relay refuses is logged by the kind of refusal, not with the recipient" do
       person = %Person{email: unique_person_email()}
 
       log =
@@ -190,8 +184,18 @@ defmodule Ehos.Accounts.PersonNotifierTest do
         end)
 
       assert log =~ "could not send"
-      assert log =~ "550 relay refused"
+      assert log =~ "no_more_hosts"
       refute log =~ person.email
     end
   end
+
+  # A relay that refuses every message, naming its recipient, as Swoosh's SMTP adapter answers.
+  defp mock_deliver_refused,
+    do:
+      Hammox.stub(Ehos.Mailer.DeliveryMock, :deliver, fn %{to: [{_name, address}]} ->
+        {:error,
+         {:no_more_hosts,
+          {:permanent_failure, "smtp.example.com",
+           "550 5.1.1 <#{address}>: Recipient address rejected"}}}
+      end)
 end

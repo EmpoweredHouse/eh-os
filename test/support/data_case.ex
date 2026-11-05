@@ -49,6 +49,7 @@ defmodule Ehos.DataCase do
     deployments_cluster_stub()
     rate_limit_stub()
     clock_stub()
+    mail_stub()
   end
 
   # #1104: a module that sets the mocks global, or Req.Test shared, holds that mode for its test's
@@ -70,6 +71,13 @@ defmodule Ehos.DataCase do
       Process.sleep(20)
       promotion_mail_sent(attempts - 1)
     end
+  end
+
+  # D-160: the installation's mail settings and a relay that takes each message, unless a test
+  # expects mail off or refused.
+  defp mail_stub do
+    Hammox.stub_with(Ehos.Mailer.SettingsMock, Ehos.Mailer.SettingsImpl)
+    Hammox.stub_with(Ehos.Mailer.DeliveryMock, Ehos.Mailer.DeliveryImpl)
   end
 
   # D-160: the real time, unless a test says what time it is; it stubs the clock again then.

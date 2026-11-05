@@ -243,15 +243,7 @@ if config_env() == :prod and role == :governance do
 
   # D-36: mail goes over SMTP, verified TLS unless SMTP_TLS=disable. Without SMTP_HOST nothing is
   # sent, and the console says so where it would have mailed.
-  case Ehos.Mailer.SMTP.from_env(env) do
-    {:ok, mailer, from} ->
-      config :ehos, Ehos.Mailer, mailer
-      config :ehos, :mail, enabled: true, from: from
-
-    :disabled ->
-      config :ehos, :mail, enabled: false, from: "ehos@#{host}"
-
-    {:error, reason} ->
-      raise reason
-  end
+  {mailer, mail} = Ehos.Mailer.Settings.from_env!(env, host)
+  if mailer, do: config(:ehos, Ehos.Mailer, mailer)
+  config :ehos, :mail, mail
 end
