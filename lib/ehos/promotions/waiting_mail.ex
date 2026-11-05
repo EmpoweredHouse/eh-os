@@ -29,8 +29,16 @@ defmodule Ehos.Promotions.WaitingMail do
   """
   @spec mail(Promotion.t()) :: :ok
   def mail(%Promotion{} = promotion) do
-    if Mailer.enabled?(),
-      do: started(Task.Supervisor.start_child(__MODULE__, fn -> mailed(promotion) end), promotion)
+    if Mailer.enabled?() do
+      # Four eyes is read here, on the caller's process: the installation's setting, fixed at boot,
+      # which a test's stub reaches only from the processes the test started.
+      four_eyes? = Promotions.four_eyes?()
+
+      started(
+        Task.Supervisor.start_child(__MODULE__, fn -> mailed(promotion, four_eyes?) end),
+        promotion
+      )
+    end
 
     :ok
   end
@@ -41,13 +49,13 @@ defmodule Ehos.Promotions.WaitingMail do
   defp started({:error, reason}, promotion),
     do: Logger.warning("did not mail promotion #{promotion.id}: #{inspect(reason)}")
 
-  defp mailed(promotion) do
+  defp mailed(promotion, four_eyes?) do
     # Swoosh's test adapter hands each message to every process in `$callers`, and the database's
     # sandbox finds its owner there: the outermost alone, not a page that asked, which follows
     # messages of its own. Nothing else reads it.
     Process.put(:"$callers", Enum.take(Process.get(:"$callers", []), -1))
 
-    case recipients(promotion) do
+    case recipients(promotion, four_eyes?) do
       [] -> :ok
       people -> deliver(people, promotion)
     end
@@ -81,8 +89,8 @@ defmodule Ehos.Promotions.WaitingMail do
   environment; the holders at the whole platform only when none of them, nor the requester, holds
   it nearer and may approve it. Ordered by address.
   """
-  @spec recipients(Promotion.t()) :: [Person.t()]
-  def recipients(%Promotion{} = promotion) do
+  @spec recipients(Promotion.t(), boolean()) :: [Person.t()]
+  def recipients(%Promotion{} = promotion, four_eyes? \\ Promotions.four_eyes?()) do
     at = {:application, promotion.application_id, promotion.environment_id}
 
     # Who may approve it and can be told, the requester among them unless four eyes leaves them
@@ -90,7 +98,7 @@ defmodule Ehos.Promotions.WaitingMail do
     approvers =
       for {person, [nearest | _]} <- Authority.people_holding(@approve, at),
           person.confirmed_at,
-          waits_for?(person, promotion),
+          waits_for?(person, promotion, four_eyes?),
           do: {person, nearest != :platform}
 
     near? = Enum.any?(approvers, fn {_person, near} -> near end)
@@ -100,9 +108,12 @@ defmodule Ehos.Promotions.WaitingMail do
         do: person
   end
 
-  defp waits_for?(person, promotion),
+  defp waits_for?(person, promotion, four_eyes?),
     do:
-      person |> Scope.for_person() |> Promotions.waiting() |> Enum.any?(&(&1.id == promotion.id))
+      person
+      |> Scope.for_person()
+      |> Promotions.waiting(four_eyes?)
+      |> Enum.any?(&(&1.id == promotion.id))
 
   @doc """
   The review of the promotion `id` of the application `name`, in the console; a test holds it to

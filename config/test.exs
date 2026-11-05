@@ -68,9 +68,10 @@ config :ehos, Ehos.Credentials, issuer: "https://ehos.test"
 # a test outside the sandbox sets it back (Ehos.Unboxed.global_bindings_lock/1).
 config :ehos, Ehos.Authority, bindings_lock: :per_connection
 
-# D-128: four eyes is off unless an installation turns it on; the tests of promotion prove it on,
-# and those of an installation of one person turn it off themselves.
-config :ehos, Ehos.Promotions, four_eyes: true
+# D-128: four eyes is off unless an installation turns it on. It is a mock, which Ehos.DataCase
+# stubs on, since the tests of promotion prove it on; those of an installation of one person stub
+# it off themselves.
+config :ehos, Ehos.Promotions.Settings, impl: Ehos.Promotions.SettingsMock
 
 # Sign-in's clients come from a mock; a release derives them from deployments
 # (Ehos.SignIn.Clients).

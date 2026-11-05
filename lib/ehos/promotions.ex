@@ -80,7 +80,7 @@ defmodule Ehos.Promotions do
   alias Ehos.Environments.Environment
   alias Ehos.Landscape.Readers, as: ReaderCheck
   alias Ehos.Mail.Relay, as: MailRelay
-  alias Ehos.Promotions.{Promotion, Readers, WaitingMail}
+  alias Ehos.Promotions.{Promotion, Readers, Settings, WaitingMail}
   alias Ehos.Repo
   alias Ehos.Secrets
 
@@ -146,19 +146,21 @@ defmodule Ehos.Promotions do
   @doc """
   The configuration `config/runtime.exs` gives this module from the environment `env`
   (`System.get_env/0`'s map): `four_eyes:` from `EHOS_PROMOTION_FOUR_EYES`, `"true"` or
-  `"false"`, or nothing when it is unset, so four eyes is off (D-128). Raises `ArgumentError` on
-  anything else, so a mistyped value is never taken for either.
+  `"false"`, and off when it is unset (D-128). Raises `ArgumentError` on anything else, so a
+  mistyped value is never taken for either.
 
+      iex> Ehos.Promotions.from_env!(%{"EHOS_PROMOTION_FOUR_EYES" => "true"})
+      [four_eyes: true]
       iex> Ehos.Promotions.from_env!(%{"EHOS_PROMOTION_FOUR_EYES" => "false"})
       [four_eyes: false]
       iex> Ehos.Promotions.from_env!(%{})
-      []
+      [four_eyes: false]
   """
   @spec from_env!(%{String.t() => String.t()}) :: keyword()
   def from_env!(env) do
     case env["EHOS_PROMOTION_FOUR_EYES"] do
       nil ->
-        []
+        [four_eyes: false]
 
       "true" ->
         [four_eyes: true]
@@ -166,9 +168,8 @@ defmodule Ehos.Promotions do
       "false" ->
         [four_eyes: false]
 
-      other ->
-        raise ArgumentError,
-              "EHOS_PROMOTION_FOUR_EYES must be true or false, not #{inspect(other)}"
+      _other ->
+        raise ArgumentError, "EHOS_PROMOTION_FOUR_EYES must be true or false"
     end
   end
 
@@ -177,8 +178,7 @@ defmodule Ehos.Promotions do
   (`governance.promotion.fourEyes`, D-105, D-128). Nothing in the console or the API changes it.
   """
   @spec four_eyes?() :: boolean()
-  def four_eyes?,
-    do: Keyword.get(Elixir.Application.get_env(:ehos, __MODULE__, []), :four_eyes, false)
+  def four_eyes?, do: Settings.current().four_eyes?()
 
   @doc """
   Records the installation's four eyes, `four_eyes?/0`, as `installation.four_eyes`, the
@@ -1437,7 +1437,14 @@ defmodule Ehos.Promotions do
   (D-52, D-119): it waits for someone who may give both.
   """
   @spec waiting(Scope.t() | nil) :: [Promotion.t()]
-  def waiting(%Scope{person: %Person{} = person}) do
+  def waiting(scope), do: waiting(scope, four_eyes?())
+
+  # `waiting/1` under the four eyes `four_eyes?/0` answered on another process: a promotion's mail
+  # (`Ehos.Promotions.WaitingMail`) works out whom to tell off the caller's process, where a test's
+  # settings do not reach. Nothing a person calls passes it.
+  @doc false
+  @spec waiting(Scope.t() | nil, boolean()) :: [Promotion.t()]
+  def waiting(%Scope{person: %Person{} = person}, four_eyes?) do
     case Authority.scopes(person, @approve) do
       [] ->
         []
@@ -1452,7 +1459,7 @@ defmodule Ehos.Promotions do
             order_by: [asc: p.inserted_at],
             preload: [:application, :environment, candidate: :environment]
 
-        promotions = query |> without_own(person, four_eyes?()) |> Repo.all()
+        promotions = query |> without_own(person, four_eyes?) |> Repo.all()
         in_force = in_force_of(promotions)
         registers = Authority.scopes(person, @register)
 
@@ -1463,7 +1470,7 @@ defmodule Ehos.Promotions do
     end
   end
 
-  def waiting(_scope), do: []
+  def waiting(_scope, _four_eyes?), do: []
 
   # D-52, D-119: approving a promotion that changes the authority in force there is also
   # registering it, as `approvable/1` decides for the review. What is in force, and where the
