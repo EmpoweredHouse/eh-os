@@ -648,7 +648,8 @@ defmodule EhosWeb.SignIn.TerminalTest do
 
   describe "the terminal's limits" do
     test "a refresh token lives three days unused", %{grace: grace} do
-      now = DateTime.utc_now()
+      # A minute ahead, so a read of the system clock would not match.
+      now = DateTime.add(DateTime.utc_now(), 60)
       mock_now(now)
       %{"refresh_token" => refresh_token} = signed_in(grace)
 

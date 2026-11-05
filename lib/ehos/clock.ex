@@ -1,9 +1,13 @@
 defmodule Ehos.Clock do
   @moduledoc """
-  The time, as a way out, where a test must say what time it is: when a credential, a sign-in, a
-  code or a refresh token expires, when the expirers and the pruner find something due, and when
-  a live tail of the logs ends (D-160). Code that no test asks the time of reads the clock
-  directly.
+  The time, as a way out, where a test must say what time it is: when a person signed in, when a
+  credential, a sign-in, a code or a refresh token expires and when the pruner forgets them, when
+  the expirers find a build or an environment due, and when a live tail of the logs ends (D-160).
+  Code that no test asks the time of reads the clock directly, as the mail's idempotency keys do.
+
+  attesto's check of an end-session request's `id_token_hint` reads the system clock: its
+  `EndSession.parse/2` takes no `now:`, so a test that stubs a time far from the real one does not
+  end a session with a hint.
 
   A test stubs `Ehos.ClockMock` with the time it means; `Ehos.DataCase` stubs it with the real
   clock for the rest. The implementation is `Ehos.ClockImpl`, chosen at compile time with

@@ -83,7 +83,8 @@ defmodule EhosWeb.SignIn.TokenLimitsTest do
   end
 
   test "a refresh token lives the installation's idle limit unused", context do
-    now = DateTime.utc_now()
+    # A minute ahead, so a read of the system clock would not match.
+    now = DateTime.add(DateTime.utc_now(), 60)
     mock_now(now)
     body = signed_in(context)
     assert row(body["refresh_token"]).expires_at == DateTime.to_unix(now) + @day

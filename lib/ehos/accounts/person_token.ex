@@ -57,7 +57,7 @@ defmodule Ehos.Accounts.PersonToken do
   """
   def build_session_token(person, sign_in_sid \\ nil) do
     token = :crypto.strong_rand_bytes(@rand_size)
-    dt = person.authenticated_at || DateTime.utc_now(:second)
+    dt = person.authenticated_at || DateTime.truncate(Ehos.Clock.current().utc_now(), :second)
 
     {token,
      %PersonToken{

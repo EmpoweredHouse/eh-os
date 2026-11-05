@@ -107,7 +107,10 @@ defmodule EhosWeb.PersonSessionController do
         |> put_session(:person_return_to, ~p"/people/settings")
         |> put_flash(:info, "You changed your password.")
         |> PersonAuth.log_in_person(
-          %{person | authenticated_at: DateTime.utc_now(:second)},
+          %{
+            person
+            | authenticated_at: DateTime.truncate(Ehos.Clock.current().utc_now(), :second)
+          },
           person_params
         )
 
