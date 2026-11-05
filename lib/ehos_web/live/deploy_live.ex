@@ -193,7 +193,13 @@ defmodule EhosWeb.DeployLive do
       </section>
 
       <%!-- #1210: a row offers Remove; the typed confirmation opens under the table, not in the row. --%>
-      <.at_count :if={@at_count} id="at-count" at_count={@at_count} removable={@removable}>
+      <.at_count
+        :if={@at_count}
+        id="at-count"
+        at_count={@at_count}
+        removable={@removable}
+        on_own_page={@on_own_page}
+      >
         <.removal
           :if={@removing}
           id="at-count-removing"
@@ -520,7 +526,7 @@ defmodule EhosWeb.DeployLive do
      |> assign(:new, %{offered?: false, templates: [], default: nil, hours: nil, longest: nil})
      |> assign(:at_count, nil)
      |> assign(:removal_refused, nil)
-     |> assign(:removable, MapSet.new())
+     |> assign(removable: MapSet.new(), on_own_page: MapSet.new())
      |> assign(:removing, nil)
      |> allow_upload(:manifest,
        accept: ~w(.json),
@@ -870,6 +876,7 @@ defmodule EhosWeb.DeployLive do
         |> refused([EnvironmentsLive.refusal(reason) | who_frees(code)])
         |> assign(at_count: at_count, removing: nil, removal_refused: nil)
         |> assign(:removable, removable(socket.assigns.current_scope, at_count))
+        |> assign(:on_own_page, on_own_page(socket.assigns.current_scope, at_count))
 
       {:error, :schema_too_long} ->
         refused_at(
@@ -896,6 +903,13 @@ defmodule EhosWeb.DeployLive do
 
   defp removable(scope, at_count),
     do: EnvironmentsLive.removable(scope, Enum.map(at_count.environments, & &1.environment))
+
+  defp on_own_page(scope, at_count) do
+    EnvironmentsLive.removable_on_own_page(
+      scope,
+      Enum.map(at_count.environments, & &1.environment)
+    )
+  end
 
   # The form no longer names an environment just removed: a new one is chosen in its place where
   # the page offers one, and none otherwise.

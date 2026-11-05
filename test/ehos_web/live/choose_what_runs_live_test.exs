@@ -397,15 +397,61 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     refute has_element?(view, "#deploy-build-#{build.id}")
   end
 
+  test "at the installation's count, leads to the own page of an environment of no application",
+       c do
+    caps(per_application: 6, per_installation: 2)
+    {:ok, _} = ephemeral(c.deployer, "ledger-old")
+    {:ok, uat} = Environments.create(Scope.release(), %{name: "uat", type: "ephemeral"})
+    build = build!(c, %{})
+
+    {:ok, deploy, _html} =
+      live(
+        log_in_person(c.conn, c.administrator),
+        ~p"/deploy?#{[application: "ledger", build: build.id]}"
+      )
+
+    submit_new(deploy, "ledger-new")
+
+    # Removing it takes every application's deployments there, which its own page says (D-133).
+    assert has_element?(
+             deploy,
+             ~s(#at-count-remove-#{uat.id}[href="/environments/uat#environment-removal"])
+           )
+
+    assert has_element?(deploy, "button#at-count-remove-#{held_id("ledger-old")}")
+
+    render_click(deploy, "choose_removal", %{"name" => "uat"})
+    refute has_element?(deploy, "#remove-uat")
+
+    # The deployer, who may not remove it, gets none.
+    {:ok, deploy, _html} =
+      live(
+        log_in_person(c.conn, c.deployer),
+        ~p"/deploy?#{[application: "ledger", build: build.id]}"
+      )
+
+    submit_new(deploy, "ledger-new")
+    assert has_element?(deploy, "#at-count-row-#{uat.id}")
+    refute has_element?(deploy, "#at-count-remove-#{uat.id}")
+  end
+
   test "removes an ephemeral environment from the Environments list, by its name", c do
     {:ok, environment} = ephemeral(c.deployer, "ledger-old")
     production = environment_fixture(%{type: "production"})
 
-    # D-133: one of no application is removed on its own page, which says whose deployments go.
+    # D-133: one of no application is removed on its own page, which says whose deployments go;
+    # the list leads there.
     {:ok, uat} = Environments.create(Scope.release(), %{name: "uat", type: "ephemeral"})
 
     {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/environments")
-    refute has_element?(view, "#environments-#{uat.id}-remove")
+
+    assert has_element?(
+             view,
+             ~s(#environments-#{uat.id}-remove[href="/environments/uat#environment-removal"])
+           )
+
+    render_click(view, "choose_removal", %{"name" => "uat"})
+    refute has_element?(view, "#remove-uat")
     view |> element("#environments-#{environment.id}-remove") |> render_click()
     assert has_element?(view, "#removing #remove-ledger-old-help", "cannot undo")
 

@@ -85,6 +85,12 @@ defmodule EhosWeb.EnvironmentsLive do
             name={row.environment.name}
             class="mt-2 flex w-fit sm:hidden"
           />
+          <.remove_on_own_page
+            :if={row.on_own_page?}
+            id={"#{id}-remove-narrow"}
+            name={row.environment.name}
+            class="mt-2 flex w-fit sm:hidden"
+          />
         </:col>
         <:col :let={{_id, row}} label="Type">{row.environment.type}</:col>
         <:col :let={{id, row}} label="Belongs to">
@@ -109,6 +115,12 @@ defmodule EhosWeb.EnvironmentsLive do
         <:action :let={{id, row}}>
           <.remove_button
             :if={row.removable?}
+            id={"#{id}-remove"}
+            name={row.environment.name}
+            class="hidden sm:inline-flex"
+          />
+          <.remove_on_own_page
+            :if={row.on_own_page?}
             id={"#{id}-remove"}
             name={row.environment.name}
             class="hidden sm:inline-flex"
@@ -486,6 +498,20 @@ defmodule EhosWeb.EnvironmentsLive do
         do: environment.id
   end
 
+  @doc """
+  The ids of `environments` that `scope` may remove on their own page alone: the ephemeral ones of
+  no application, whose page says whose deployments go with them (D-133). A list links to that
+  page where `removable/2` offers no Remove (D-156).
+  """
+  @spec removable_on_own_page(Ehos.Accounts.Scope.t(), [Environment.t()]) ::
+          MapSet.t(Ecto.UUID.t())
+  def removable_on_own_page(scope, environments) do
+    for %Environment{type: :ephemeral, application_id: nil} = environment <- environments,
+        Environments.remove?(scope, environment),
+        into: MapSet.new(),
+        do: environment.id
+  end
+
   @doc "What a page says once it removed `environment`."
   @spec removed(Environment.t()) :: String.t()
   def removed(%Environment{name: name}),
@@ -560,13 +586,13 @@ defmodule EhosWeb.EnvironmentsLive do
     end
   end
 
-  defp removable_here?(%{assigns: %{removable: {_ids, removable}}}, environment),
+  defp removable_here?(%{assigns: %{removable: {_ids, removable, _on_own_page}}}, environment),
     do: MapSet.member?(removable, environment.id)
 
   defp load(socket) do
     environments = Ehos.Repo.preload(Environments.list_environments(), :application)
     statuses = socket.assigns.statuses
-    {socket, removable} = removable_cached(socket, environments)
+    {socket, removable, on_own_page} = removable_cached(socket, environments)
 
     rows =
       for environment <- environments do
@@ -574,7 +600,8 @@ defmodule EhosWeb.EnvironmentsLive do
           id: environment.id,
           environment: environment,
           state: state(statuses, environment.name),
-          removable?: MapSet.member?(removable, environment.id)
+          removable?: MapSet.member?(removable, environment.id),
+          on_own_page?: MapSet.member?(on_own_page, environment.id)
         }
       end
 
@@ -596,12 +623,14 @@ defmodule EhosWeb.EnvironmentsLive do
     ids = MapSet.new(environments, & &1.id)
 
     case socket.assigns[:removable] do
-      {^ids, removable} ->
-        {socket, removable}
+      {^ids, removable, on_own_page} ->
+        {socket, removable, on_own_page}
 
       _other ->
-        removable = removable(socket.assigns.current_scope, environments)
-        {assign(socket, :removable, {ids, removable}), removable}
+        scope = socket.assigns.current_scope
+        removable = removable(scope, environments)
+        on_own_page = removable_on_own_page(scope, environments)
+        {assign(socket, :removable, {ids, removable, on_own_page}), removable, on_own_page}
     end
   end
 
