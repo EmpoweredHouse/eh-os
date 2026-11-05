@@ -2,7 +2,7 @@
 status: proposed
 date: 2026-11-05
 decision-makers: []
-consulted: [D-31, D-32, D-39, D-47, D-57, D-70, D-81, D-87, D-98, D-100, D-103, D-110, D-112, D-114, D-135, D-140, D-156, "#1048"]
+consulted: [D-31, D-32, D-39, D-47, D-57, D-58, D-70, D-81, D-87, D-98, D-100, D-103, D-110, D-112, D-114, D-121, D-135, D-140, D-156, "#1048"]
 ---
 
 # D-159 · An ephemeral environment starts with the role bindings and the people agreement its template holds for its application, each set by whoever could give it
@@ -90,14 +90,15 @@ less than in production. It is not all synthetic, though:
 ## Decision outcome
 
 Chosen option: **"The template holds, per application, role entries and a people agreement"**,
-because it answers drivers 1 to 7 with the mechanism a template already has for resources and
+because it answers the drivers with the mechanism a template already has for resources and
 secret defaults, and the people who test are named for testing rather than taken from production.
 
 1. **What a template holds.** A template gets *role entries*: an application, a person and a role
    in that application's namespace (`<application>.…`). A platform role (`ehos.…`) is refused, and
    so is an agent. A template also gets a *standing people agreement*: an application whose
-   ephemeral environments made from it by a person may read the people directory. A template holds
-   a bounded number of role entries per application, the installation's.
+   ephemeral environments made from it may read the people directory while a person's deployment
+   runs there (rule 6). A template holds at most 200 role entries per application; one past it is
+   refused `too_many_entries`.
 2. **Who sets them.** A role entry for an application is set or removed only by a person who holds
    `ehos.role_binding.manage` over that application or the whole platform: the scope that holds
    every environment of it. Holding `ehos.environment.manage`, which manages the rest of a
@@ -111,7 +112,10 @@ secret defaults, and the people who test are named for testing rather than taken
    role bindings there, as the template stands at that moment. It does so in a transaction of its
    own, which takes D-47's lock before it reads anything its decision rests on, and calls nothing
    outside the database. A role the version in force does not declare is skipped and the skip
-   recorded; the binding rule of D-32 is unchanged. Rows are written in one statement.
+   recorded; the binding rule of D-32 is unchanged. The checks of rule 4 read each setter's
+   authority and the people's state once for all entries, and the rows are written in one
+   statement. Only the first version in force does this: a role skipped then, or a person who joins
+   later, is bound there by hand.
 4. **Checked again at that moment.** An entry is skipped, and the skip recorded, when the person who
    set it no longer holds the authority that set it, when the person it binds is disabled
    ([D-114](0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md)),
@@ -119,23 +123,30 @@ secret defaults, and the people who test are named for testing rather than taken
    none, so D-47's rule on links is untouched. Nobody gains through the template what they could not
    give at that moment.
 5. **No rule to grant by** (amends D-112). A grant through the application rests on a role binding
-   of the granting person. One made from a template does not count for it: the grant is refused
-   `beyond_rule` as if the role binding were not there. A person who must grant in an ephemeral
-   environment is bound there by hand, by someone who decides for that environment.
-6. **The people agreement** (amends D-81). The standing agreement holds only in an ephemeral
-   environment that a person made, never in one a pipeline made as its application's deployment
-   identity. There, when a deployment in force first asks to read people, EHOS gives the agreement
-   for that environment as if the people manager had agreed to the request, recorded with their
-   name and the template's. It is checked again at that moment: if the person who set it no longer
-   holds `ehos.people.manage`, it is not given. Reads stay gated as D-81 says: only while the
-   deployment in force asks.
-7. **Ordinary afterwards.** What the template gave is a role binding or an agreement of the
-   environment like any other: listed, withdrawn one by one, and removed with the environment
+   of the granting person. A role binding made from a template carries the template as its origin,
+   on its row, and does not count for a grant: the grant is refused `beyond_rule` as if the role
+   binding were not there. A person who must grant in an ephemeral environment is bound there by
+   hand, by someone who decides for that environment; binding by hand a role that a template's role
+   binding already holds there clears its origin, and that is recorded.
+6. **The people agreement** (amends D-81). When a version that declares `needs.people` is put in
+   force in an ephemeral environment of the application by a person, not through its deployment
+   identity, EHOS gives the agreement for that environment as if the people manager had agreed to
+   the request, recorded with their name and the template's. It does so under D-47's lock, and
+   checks again that the person who set it still holds `ehos.people.manage`; if not, it is not
+   given. An agreement given this way carries the template as its origin, and lets a read through
+   only while the deployment in force was deployed by a person: one a pipeline deployed there
+   ([D-121](0121-a-pipeline-credential-exchanged-for-a-pull-request-reaches-only-that-pull-request-s-ephemeral-environment.md))
+   is refused, whoever made the environment. Otherwise reads stay gated as D-81 says: only while
+   the deployment in force asks. The test is the deployment's, since the person who made an
+   environment says nothing about the build that runs in it.
+7. **Ordinary afterwards.** Apart from rules 5 and 6, what the template gave is a role binding or an
+   agreement of the environment like any other: listed, withdrawn one by one, and removed with the environment
    (D-100). The audit record names the template and the person who set each entry. A later change
    to the template moves nothing in an environment that already has them.
 8. **Not taken.** A person who makes an environment can make it without the template's role entries
-   and agreement: a field of the create request in the API, a checkbox in the console, and
-   `ehosctl env create --no-role-bindings`. Taking them is the default.
+   and agreement, wherever an environment is made: a field of the create request in the API, a
+   checkbox in the console where it makes one, and `--no-role-bindings` on each `ehosctl` command
+   that makes one (`env create`, and `deploy` with `--create-env`). Taking them is the default.
 9. **A template that holds them is not removed.** Like secret defaults, role entries and a standing
    agreement keep a template from removal until whoever may remove them does.
 
@@ -155,11 +166,15 @@ secret defaults, and the people who test are named for testing rather than taken
   credential is for `<application>/<environment>` and production refuses it (D-98, *Isolation*), and
   rule 5 keeps it from granting; but what the person sees and types there reaches that build, and
   the build may send it to a host it names (D-135).
-- Bad, because a pipeline's preview never gets the people agreement, so its pages show no names
-  until a people manager agrees for that preview. Accepted: that build is the one nobody reviewed,
-  and the directory is real.
+- Bad, because a build a pipeline deployed never reads people through the template's agreement, so
+  a preview's pages show no names until a people manager agrees for that preview. Accepted: that
+  build is the one nobody reviewed, and the directory is real.
+- Bad, because a person who deploys a build by hand, the one a pull request built among them
+  (D-156), lets it read the directory under the template's agreement. The person chose that build,
+  and the deployment names them.
 - Bad, because a grant through the application in an ephemeral environment needs a role binding
-  made by hand there.
+  made by hand there, and a role a later version adds, or a person who joins later, is bound by hand
+  too.
 - Neutral: a template keeps rows per application although it belongs to none, as it already does
   for secret defaults (D-103).
 - Neutral: an environment made again also loses its pages' agreements between applications
@@ -185,10 +200,15 @@ Tests to write under P-6 in [TESTING.md](../TESTING.md#a1-the-nine-properties):
   the making of the role bindings is either seen by it or waits for it, never neither.
 - A grant through the application that rests on a role binding made from a template is refused
   `beyond_rule`.
-- An environment a pipeline made gets no agreement from the template; one a person made gets the
-  agreement row when its deployment in force first asks, not before, and not when the setter lost
-  `ehos.people.manage`.
-- A template with role entries or a standing agreement is refused removal.
+- A version put in force by a person gets the agreement from the template, not before and not when
+  the setter lost `ehos.people.manage`; a read is refused while the deployment in force was deployed
+  through the deployment identity, also in an environment a person made, and passes again once a
+  person's deployment is in force.
+- A template with role entries or a standing agreement is refused removal, and a template past 200
+  role entries for an application is refused `too_many_entries`.
+- A standing agreement is refused to a person without `ehos.people.manage` at the whole platform.
+- A later change to the template moves no role binding or agreement already given.
+- `--no-role-bindings` on `ehosctl deploy --create-env` makes the environment without them.
 
 ## Pros and cons of the options
 
@@ -198,7 +218,7 @@ Tests to write under P-6 in [TESTING.md](../TESTING.md#a1-the-nine-properties):
   application through secret defaults set by the application's own administrators (D-103).
 - Good, because the authority behind each entry is checked when it is set and again, under D-47's
   lock, when it holds.
-- Bad, because, like option 3, one standing decision reaches every preview; it differs from option 3
+- Bad, because, like option 3, one standing decision reaches many previews; it differs from option 3
   in that what it reaches is rows of each environment, checked when made.
 
 ### A new ephemeral environment copies its application's production role bindings and agreement
@@ -233,7 +253,8 @@ Tests to write under P-6 in [TESTING.md](../TESTING.md#a1-the-nine-properties):
 Decided under [#1048](https://github.com/EmpoweredHouse/eh-os/issues/1048), from a discussion with
 the user on 5 November 2026, who chose the template over copying production and limited it to the
 roles of the application's contract. The two reviews of this record asked for rules 4 to 6: a
-template's role binding is no rule to grant by, and a pipeline's preview gets no people agreement.
+template's role binding is no rule to grant by, and a build a pipeline deployed reads no people
+under a template's agreement.
 
 Revisit if an application needs groups of people rather than named people on a template, if a
 pipeline's preview needs names on its pages, or if a production environment's role bindings turn

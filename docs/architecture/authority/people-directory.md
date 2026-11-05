@@ -60,8 +60,9 @@ credential ([D-81](../../adr/0081-an-application-reads-the-people-directory-as-i
    deployment must ask for it.
 
 Planned, not built: a person who manages people for the whole platform gives a people agreement in
-advance on an environment template. An ephemeral environment that a person made from it then gets
-the agreement when its deployment in force first asks; one that a pipeline made does not ([D-159](../../adr/0159-an-ephemeral-environment-starts-with-the-role-bindings-and-the-people-agreement-its-template-holds-for-its-application-each-set-by-whoever-could-give-it.md), which is proposed).
+advance on an environment template. An ephemeral environment made from it gets the agreement when a
+person deploys there a version that asks, and it lets reads through only while the deployment in
+force is a person's, not a pipeline's ([D-159](../../adr/0159-an-ephemeral-environment-starts-with-the-role-bindings-and-the-people-agreement-its-template-holds-for-its-application-each-set-by-whoever-could-give-it.md), which is proposed).
 
 A withdrawn people agreement refuses the next read. Of EHOS's API, the workload principal reaches
 only the directory's reads and the description the API gives of itself.
