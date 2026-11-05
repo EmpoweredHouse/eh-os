@@ -320,7 +320,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     deploy |> form("#remove-ledger-two", remove: %{confirm: "ledger-two"}) |> render_submit()
 
     assert has_element?(deploy, "#flash-info", "ledger-one no longer exists, so a place is free.")
-    assert has_element?(deploy, "#flash-error")
+    assert has_element?(deploy, "#flash-error", "EHOS changed nothing. The cluster refused")
     assert Environments.get_environment_by_name("ledger-two")
   end
 

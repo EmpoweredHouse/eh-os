@@ -791,7 +791,7 @@ defmodule EhosWeb.DeployLive do
       # In the flash for an environment the page offers no Remove for, as only a crafted event
       # names, and for any other refusal.
       {:refused, said} ->
-        {:noreply, refused_removal(socket, gone(socket), params["name"], said)}
+        {:noreply, refused_removal(socket, gone(socket), listed_id(socket, params), said)}
     end
   end
 
@@ -919,17 +919,25 @@ defmodule EhosWeb.DeployLive do
     for %{environment: e} <- at_count.environments, e.id not in existing, do: e
   end
 
+  # The id of the listed environment a removal named, by the count as it was shown: one of that
+  # name made since is not it.
+  defp listed_id(%{assigns: %{at_count: %{environments: held}}}, %{"name" => name})
+       when is_binary(name),
+       do: Enum.find_value(held, &(&1.environment.name == name && &1.environment.id))
+
+  defp listed_id(_socket, _params), do: nil
+
   # Nothing freed: who may remove which is asked again, for a right lost since the count was
   # shown, and the confirmation closes. One removed meanwhile, by another person, another tab or
-  # its expiry, freed a place; the refusal is said beside it only when it was of another one.
-  defp refused_removal(socket, [], _name, said) do
+  # its expiry, freed a place; the refusal is said beside it unless it was of that one.
+  defp refused_removal(socket, [], _tried, said) do
     socket
     |> EnvironmentRemoval.cancel()
     |> removable_again()
     |> put_flash(:error, said)
   end
 
-  defp refused_removal(socket, gone, name, said) do
+  defp refused_removal(socket, gone, tried, said) do
     socket =
       socket
       |> freed(gone)
@@ -939,7 +947,7 @@ defmodule EhosWeb.DeployLive do
           "so a place is free. Preview the deployment again."
       )
 
-    if Enum.any?(gone, &(&1.name == name)), do: socket, else: put_flash(socket, :error, said)
+    if Enum.any?(gone, &(&1.id == tried)), do: socket, else: put_flash(socket, :error, said)
   end
 
   defp names(environments), do: Enum.map_join(environments, ", ", & &1.name)
