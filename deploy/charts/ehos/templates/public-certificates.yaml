@@ -84,7 +84,8 @@ spec:
 # Certificate these rules checked; so are an ACME Order and Challenge, which carry a CSR and an
 # authorization of their own, and which cert-manager acts on whoever makes them. Their specs change
 # only by cert-manager's hand; anyone else's update, the garbage collector's among them, leaves the
-# spec as it was. A Kubernetes CertificateSigningRequest for either signer is
+# spec as it was. Their status is a subresource this policy does not match: cert-manager checks an
+# issued certificate against its Certificate's key, and the ACME server an order's authorizations. A Kubernetes CertificateSigningRequest for either signer is
 # refused, as D-59 refuses one for the data CA.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
@@ -110,11 +111,14 @@ spec:
         resources: ["certificatesigningrequests"]
         operations: ["CREATE", "UPDATE"]
   variables:
+    # cert-manager reads an Order's and a Challenge's issuer by its kind and name alone
+    # (pkg/issuer/helper.go, GetGenericIssuer), so their group is not read here either.
     - name: issuer
       expression: >-
         request.resource.group in ['cert-manager.io', 'acme.cert-manager.io'] &&
         object.spec.issuerRef.?kind.orValue('') == 'ClusterIssuer' &&
-        object.spec.issuerRef.?group.orValue('') in ['', 'cert-manager.io'] &&
+        (request.resource.group == 'acme.cert-manager.io' ||
+         object.spec.issuerRef.?group.orValue('') in ['', 'cert-manager.io']) &&
         object.spec.issuerRef.name in [{{ $console | squote }}, {{ $issuer | squote }}]
           ? object.spec.issuerRef.name : ''
     - name: names

@@ -266,6 +266,12 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
     test "refuses an ACME order for either account from anyone but cert-manager, or elsewhere",
          %{dir: dir} do
       assert refused?(@addresses, order(@addresses_issuer, dir), dir)
+
+      # cert-manager would use the account whatever group the Order names. Its webhook may refuse
+      # such an Order first; either way it is not made.
+      foreign = put_in(order(@console_issuer, dir), ["spec", "issuerRef", "group"], "x.example")
+      assert {_output, status} = dry_run(nil, "default", foreign, dir)
+      assert status != 0
       assert refused?(namespace(), order(@console_issuer, dir), dir)
       assert refused_as?(@cert_manager, "default", order(@addresses_issuer, dir), dir)
       assert refused_as?(@cert_manager, @addresses, order(@console_issuer, dir), dir)

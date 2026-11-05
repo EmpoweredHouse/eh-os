@@ -130,6 +130,10 @@ tests:
       - matchRegex:
           path: spec.validations[1].expression
           pattern: "request.resource.resource == 'certificates' \\|\\|"
+      # cert-manager reads an Order's issuer by kind and name, whatever its group.
+      - matchRegex:
+          path: spec.variables[0].expression
+          pattern: "request.resource.group == 'acme.cert-manager.io' \\|\\|"
 
   - it: binds both policies, denying
     documentSelector:
