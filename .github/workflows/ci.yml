@@ -1092,8 +1092,9 @@ jobs:
         run: mix test --only cluster
 
       # D-158, D-155 (#1195): the installation with public certificates, against Pebble and
-      # acme-dns in the cluster. It switches the installation's certificates for as long as it
-      # runs, so it runs after every other cluster test, and rolls the release back when it ends.
+      # acme-dns in the cluster, and the admission of a domain mapped to an application (D-155,
+      # #1250). Each module switches the installation's certificates for as long as it runs, so they
+      # run after every other cluster test, and each rolls the release back when it ends.
       - name: Cluster tests with public certificates
         timeout-minutes: 30
         run: mix test --only public_certificates
