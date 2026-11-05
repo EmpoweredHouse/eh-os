@@ -146,7 +146,8 @@ secret defaults, and the people who test are named for testing rather than taken
 8. **Not taken.** A person who makes an environment can make it without the template's role entries
    and agreement, wherever an environment is made: a field of the create request in the API, a
    checkbox in the console where it makes one, and `--no-role-bindings` on each `ehosctl` command
-   that makes one (`env create`, and `deploy` with `--create-env`). Taking them is the default.
+   that makes one (`env create`, and `deploy` with `--create-env`). The one choice leaves out both:
+   the role bindings and the people agreement, despite the flag's name. Taking them is the default.
 9. **A template that holds them is not removed.** Like secret defaults, role entries and a standing
    agreement keep a template from removal until whoever may remove them does.
 
@@ -208,7 +209,9 @@ Tests to write under P-6 in [TESTING.md](../TESTING.md#a1-the-nine-properties):
   role entries for an application is refused `too_many_entries`.
 - A standing agreement is refused to a person without `ehos.people.manage` at the whole platform.
 - A later change to the template moves no role binding or agreement already given.
-- `--no-role-bindings` on `ehosctl deploy --create-env` makes the environment without them.
+- `--no-role-bindings` on `ehosctl deploy --create-env` makes the environment without role bindings
+  from the template, and a version that asks to read people there then gets no people agreement
+  from it either.
 
 ## Pros and cons of the options
 
