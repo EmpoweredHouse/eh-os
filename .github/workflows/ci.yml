@@ -1073,12 +1073,21 @@ jobs:
           EHOS_CLUSTER_FROM_RELEASE: "1"
         run: mix test --only cluster
 
+      # D-158, D-155 (#1195): the installation with public certificates, against Pebble and
+      # acme-dns in the cluster. It switches the installation's certificates for as long as it
+      # runs, so it runs after every other cluster test, and rolls the release back when it ends.
+      - name: Cluster tests with public certificates
+        run: mix test --only public_certificates
+
       # Also when the job's bound cancels it, the hang the bound is for.
       - name: Show the cluster's state
         if: failure() || cancelled()
         run: |
           kubectl --context k3d-ehos get all,cluster.postgresql.cnpg.io -A || true
           kubectl --context k3d-ehos get certificates,certificaterequests -A || true
+          kubectl --context k3d-ehos get orders.acme.cert-manager.io,challenges.acme.cert-manager.io -A -o wide || true
+          kubectl --context k3d-ehos -n ehos-acme-test logs deployment/pebble --tail=200 || true
+          kubectl --context k3d-ehos -n cert-manager logs deployment/cert-manager --tail=300 || true
           kubectl --context k3d-ehos -n ehos-system describe pods || true
           kubectl --context k3d-ehos -n ehos-system logs deploy/ehos-governance --all-containers || true
           kubectl --context k3d-ehos -n ehos-system logs deploy/ehos-operator || true

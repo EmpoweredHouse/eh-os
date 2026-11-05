@@ -57,10 +57,13 @@ Application.put_env(
 )
 
 # :cluster tests need a running local cluster and run with `mix test --only cluster`.
+# :public_certificates tests (#1195) need one too, and switch its installation to public
+# certificates for as long as they run, so they run after the others, with
+# `mix test --only public_certificates`.
 # :known_defect tests assert correct behaviour the code does not have yet; they stay visible and
 # run with `mix test --include known_defect`. Tests proving a property or failure mode from
 # docs/TESTING.md carry `@tag evidence: "FM-16"` so the evidence record can list them.
-ExUnit.configure(exclude: [:cluster, :known_defect])
+ExUnit.configure(exclude: [:cluster, :public_certificates, :known_defect])
 
 # Stage 7's and Stage 16's closing tests download ehosctl's release with the token in
 # EHOSCTL_RELEASE_TOKEN when it is not in _build/ehosctl yet (CI fetches it before, and gives the
