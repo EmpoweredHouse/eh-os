@@ -51,7 +51,8 @@ Application.put_env(
 # :cluster tests need a running local cluster and run with `mix test --only cluster`.
 # :public_certificates tests (#1195) need one too, and switch its installation to public
 # certificates for as long as they run, so they run after the others, with
-# `mix test --only public_certificates`.
+# `mix test --only public_certificates`. They pull acme-dns's private image with the cluster's
+# `ehos-system/ehos-pull-credential` (#1236), which must read ghcr.io/empoweredhouse/acme-dns.
 # :known_defect tests assert correct behaviour the code does not have yet; they stay visible and
 # run with `mix test --include known_defect`. Tests proving a property or failure mode from
 # docs/TESTING.md carry `@tag evidence: "FM-16"` so the evidence record can list them.

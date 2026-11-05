@@ -90,7 +90,8 @@ the network path can relay an application's login ([D-61](../../adr/0061-no-chan
   controller.
 - Whoever can write in the DNS server's namespace, its pod, its volume, its configuration or its
   network rule, can write that record without the credential. Its API is plain HTTP inside the
-  cluster, admitted from cert-manager's controller alone; the installer registers the one account
+  cluster, admitted from cert-manager's controller and, as every pod is, from its own node; the
+  installer registers the one account
   from inside the DNS server's pod, then closes registration
   ([`acme-dns.yaml`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehos_platform/priv/manifests/acme-dns.yaml),
   [`EhosPlatform.PublicCertificates`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehos_platform/lib/ehos_platform/public_certificates.ex)).
@@ -100,6 +101,9 @@ the network path can relay an application's login ([D-61](../../adr/0061-no-chan
 - The account keys and the DNS server's volume are kept when EHOS is uninstalled. The keys are in
   the cluster's store, and so in any backup of it; nothing backs up the volume
   ([#249](https://github.com/EmpoweredHouse/eh-os/issues/249), [D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md)).
+- The DNS server's namespace holds a copy of the installation's credential for GHCR, since its
+  image is in a private package; whoever reads Secrets there reads that token, as in EHOS's own
+  namespace.
 - The installation administrator holds all of them, with the cluster's own access.
 
 ## What is not TLS

@@ -62,10 +62,12 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
 
     on_exit(fn -> restore(revision, dir) end)
 
-    # A run soon after another finds its namespace still going.
-    case kubectl(["wait", "--for=delete", "namespace/#{@namespace}", "--timeout=3m"]) do
-      {_output, 0} -> :ok
-      {output, _status} -> flunk("#{@namespace} from an earlier run is still going:\n#{output}")
+    # A run soon after another finds its namespaces still going.
+    for namespace <- [@namespace, @acme_dns_namespace] do
+      case kubectl(["wait", "--for=delete", "namespace/#{namespace}", "--timeout=3m"]) do
+        {_output, 0} -> :ok
+        {output, _status} -> flunk("#{namespace} from an earlier run is still going:\n#{output}")
+      end
     end
 
     kubectl!(["create", "namespace", @namespace])

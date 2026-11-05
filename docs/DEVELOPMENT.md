@@ -283,7 +283,8 @@ person is still there
 The job's own token, with `contents: read` and `packages: read`, reads the release
 (`EHOS_RELEASE_TOKEN`) and pulls it (`GHCR_USERNAME` and `GHCR_TOKEN`), and is written into the
 cluster as `ehos-pull-credential` before the release is installed. That token may pull
-`ehos-ledger`'s image too, because the package grants this repository's workflows read access
+`ehos-ledger`'s image and acme-dns's, ehos-tools' build of it, too, because each package grants
+this repository's workflows read access
 ("Manage Actions access" in the package's settings on GitHub). GitHub Packages takes that token or
 a classic personal one, not an installation token of the App.
 

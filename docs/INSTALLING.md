@@ -317,14 +317,15 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
 
 ### Install with public certificates
 
-An installation with public certificates (`ehosctl` 0.37 and later) gets the certificate of the
-console and of each application's address from Let's Encrypt, which every browser trusts. People see no warning and
-trust no CA of the installation. It needs a host of your company's own, such as
-`ehos.client.example`, and seven DNS records that your company makes in its DNS
+An installation with public certificates gets the certificate of the console and of each
+application's address from Let's Encrypt, which every browser trusts. People see no warning and
+trust no CA of the installation. It needs `ehosctl` 0.37 and EHOS 0.27 or later. It also needs
+a host of your company's own, such as `ehos.client.example`, and seven DNS records in its DNS
 ([D-158](adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md)).
 
 1. Make the server with port 53 open. Let's Encrypt asks acme-dns, a small DNS server on the
-   server, for the record that proves the console's host is yours.
+   server, for the record that proves the console's host is yours. The server modules of EHOS
+   0.27.0 and later open the port; earlier ones ignore the flag.
 
    ```bash
    ehosctl server up --provider oci --public-certificates
@@ -334,7 +335,8 @@ trust no CA of the installation. It needs a host of your company's own, such as
    accounts, and stops. It prints the seven records with their values.
 
    ```bash
-   GHCR_TOKEN="…" ehosctl install --host ehos.client.example --public-certificates
+   GHCR_TOKEN="$(security find-generic-password -s ehos-ghcr-token -w)" \
+     ehosctl install --host ehos.client.example --public-certificates
    ```
 
 3. Make the seven records at your DNS provider, as the next section says.
@@ -410,13 +412,14 @@ With `gcloud dns record-sets create`, give the full name with its trailing dot, 
    `_acme-challenge.ehos`.
 3. Set **Proxy status** of the two `A` records to **DNS only**. The proxy of Cloudflare ends TLS
    with a certificate of its own, and the server never gets the requests that Let's Encrypt sends.
-4. A `CAA` record has three fields. Set **Flags** to `0` and **Tag** to *Only allow specific
-   hostnames* (`issue`). In the value, type the text between the quotes, without the quotes:
-   `letsencrypt.org; accounturi=…; validationmethods=dns-01`. For the `issuewild` record, set
-   **Tag** to *Only allow wildcards* (`issuewild`) and the value to `;`.
+4. Give a `CAA` record its three fields: the flags `0`, the tag (`issue` or `issuewild`), and the
+   text between the quotes, without the quotes.
 
-`install` can say that a name has another `CAA` record that you did not make. Then look in the
-**SSL/TLS** settings of the zone. Cloudflare can add `CAA` records for its own certificates.
+While Universal SSL is on for the zone, Cloudflare answers a `CAA` question with records of its
+own, in place of yours
+([CVE-2026-14440](https://nvd.nist.gov/vuln/detail/CVE-2026-14440)). `install` then says that a
+name has another `CAA` record. Turn off Universal SSL for the zone, or give the host a zone of
+its own at another provider.
 
 #### Another DNS provider
 
@@ -428,7 +431,7 @@ With `gcloud dns record-sets create`, give the full name with its trailing dot, 
 - **The `CAA` value.** If the provider takes one line, type it as `install` printed it. If it takes
   three fields, type `0`, the tag (`issue` or `issuewild`), and the text between the quotes.
 - **No `CAA` record.** `install` cannot continue without the three `CAA` records. Give the host a
-  zone of its own at a provider that takes them: an `NS` record for `ehos.client.example` in your
+  zone of its own at a provider that takes them. An `NS` record for `ehos.client.example` in your
   zone sends the host there. Or move the DNS of the domain.
 - **No `NS` record under the zone.** acme-dns cannot answer for the console without it. Move the
   DNS of the domain to a provider that takes it, such as the three above.
