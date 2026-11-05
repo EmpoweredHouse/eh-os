@@ -10,8 +10,7 @@ defmodule EhosWeb.Plugs.Parsers do
   router. With a credential that does not verify, or none, a body past the default limit is
   answered as `APIAuth` answers that credential, 401 with its challenge, rather than 413 (#980): a
   workload whose credential EHOS no longer accepts, as after its keys rotate, learns to take a new
-  one, rather than that a message the larger limit takes is too large. The larger limit is asked of `Ehos.Mail` at each such request,
-  so an installation's setting holds whenever the endpoint was built.
+  one, rather than that a message the larger limit takes is too large.
   """
 
   @behaviour Plug
@@ -24,18 +23,20 @@ defmodule EhosWeb.Plugs.Parsers do
   @mail ["api", "v1", "mail"]
 
   @impl true
-  def init(opts), do: %{opts: opts, default: Plug.Parsers.init(opts)}
+  def init(opts) do
+    mail =
+      opts
+      |> Keyword.put(:parsers, [:json])
+      |> Keyword.put(:length, Ehos.Mail.max_body_bytes())
+      |> Plug.Parsers.init()
+
+    %{mail: mail, default: Plug.Parsers.init(opts)}
+  end
 
   @impl true
-  def call(%Plug.Conn{method: "POST", path_info: @mail} = conn, %{opts: opts, default: default}) do
+  def call(%Plug.Conn{method: "POST", path_info: @mail} = conn, %{mail: mail, default: default}) do
     case caller(conn) do
       :workload ->
-        mail =
-          opts
-          |> Keyword.put(:parsers, [:json])
-          |> Keyword.put(:length, Ehos.Mail.max_body_bytes())
-          |> Plug.Parsers.init()
-
         Plug.Parsers.call(conn, mail)
 
       :other ->
