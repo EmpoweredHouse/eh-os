@@ -132,6 +132,8 @@ defmodule Ehos.Promotions do
 
       iex> Ehos.Promotions.from_env!(%{"EHOS_PROMOTION_FOUR_EYES" => "true"})
       [four_eyes: true]
+      iex> Ehos.Promotions.from_env!(%{"EHOS_PROMOTION_FOUR_EYES" => "false"})
+      [four_eyes: false]
       iex> Ehos.Promotions.from_env!(%{})
       [four_eyes: false]
   """
@@ -1414,9 +1416,14 @@ defmodule Ehos.Promotions do
   those it asked for or whose candidate it deployed. One that puts another authority in force
   there, an application's first among them, only where it holds `ehos.application.register` too
   (D-52, D-119): it waits for someone who may give both.
+
+  `four_eyes?` is whether four eyes holds, `four_eyes?/0` unless a caller off its process read it
+  already.
   """
-  @spec waiting(Scope.t() | nil) :: [Promotion.t()]
-  def waiting(%Scope{person: %Person{} = person}) do
+  @spec waiting(Scope.t() | nil, boolean()) :: [Promotion.t()]
+  def waiting(scope, four_eyes? \\ four_eyes?())
+
+  def waiting(%Scope{person: %Person{} = person}, four_eyes?) do
     case Authority.scopes(person, @approve) do
       [] ->
         []
@@ -1431,7 +1438,7 @@ defmodule Ehos.Promotions do
             order_by: [asc: p.inserted_at],
             preload: [:application, :environment, candidate: :environment]
 
-        promotions = query |> without_own(person, four_eyes?()) |> Repo.all()
+        promotions = query |> without_own(person, four_eyes?) |> Repo.all()
         in_force = in_force_of(promotions)
         registers = Authority.scopes(person, @register)
 
@@ -1442,7 +1449,7 @@ defmodule Ehos.Promotions do
     end
   end
 
-  def waiting(_scope), do: []
+  def waiting(_scope, _four_eyes?), do: []
 
   # D-52, D-119: approving a promotion that changes the authority in force there is also
   # registering it, as `approvable/1` decides for the review. What is in force, and where the
