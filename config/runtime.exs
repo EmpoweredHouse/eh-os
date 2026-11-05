@@ -74,7 +74,7 @@ end
 # The governance plane's settings from the chart, each read by the module it is for, which says
 # what it takes and raises on a value it cannot read, so the governance role, its migrations
 # included, does not start on one. The chart gives them to that role alone
-# (`ehos.governanceEnv`); unset, each is nothing.
+# (`ehos.governanceEnv`); unset, each is its module's default.
 
 # D-54: the data resources the chart installs, which bin/migrate registers.
 config :ehos, Ehos.Resources, Ehos.Resources.from_env!(env)

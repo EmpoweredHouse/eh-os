@@ -17,7 +17,7 @@ defmodule Ehos.Landscape.ReadingTest do
   alias Ehos.Audit.Event
   alias Ehos.Deployments
   alias Ehos.Deployments.{ClusterMock, Deployment}
-  alias Ehos.Environments.{Environment, Templates}
+  alias Ehos.Environments.{Environment, SettingsImpl, SettingsMock, Templates}
   alias Ehos.Landscape
   alias Ehos.Landscape.Document
 
@@ -38,13 +38,8 @@ defmodule Ehos.Landscape.ReadingTest do
       "pods" => "256"
     }
 
-    before = Application.get_env(:ehos, Ehos.Environments.Ephemeral)
-
-    Application.put_env(:ehos, Ehos.Environments.Ephemeral,
-      settings: %{quota: room, ceiling: room}
-    )
-
-    on_exit(fn -> Application.put_env(:ehos, Ehos.Environments.Ephemeral, before || []) end)
+    mock_ephemeral(quota: room, ceiling: room)
+    :ok
   end
 
   setup do
@@ -335,4 +330,11 @@ defmodule Ehos.Landscape.ReadingTest do
     # 7 ms on a laptop (#791); the bound leaves a busy CI runner room, as the documents' timing does.
     assert microseconds < 1_000_000, "took #{microseconds} µs, over 1,000 ms"
   end
+
+  # The installation's ephemeral settings, with `over` in place of what it names.
+  defp mock_ephemeral(over),
+    do:
+      Hammox.stub(SettingsMock, :ephemeral, fn ->
+        Map.merge(SettingsImpl.ephemeral(), Map.new(over))
+      end)
 end

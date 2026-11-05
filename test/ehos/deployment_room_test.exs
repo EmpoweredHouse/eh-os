@@ -4,10 +4,7 @@ defmodule Ehos.DeploymentRoomTest do
   # refused before any EhosDeployment is written, and recorded; one that fits is written. The
   # environments of these tests are ephemeral ones of no application, with the chart's ephemeral
   # quota: 1Gi of memory requested, 2Gi of limits, a container at most 1Gi.
-  #
-  # Not async: one test narrows production's quota, which every test reads from the application's
-  # environment.
-  use Ehos.DataCase, async: false
+  use Ehos.DataCase, async: true, group: :ledger_application
 
   import Ehos.OpenBao
   import Ehos.AccountsFixtures
@@ -21,7 +18,7 @@ defmodule Ehos.DeploymentRoomTest do
   alias Ehos.Audit.Event
   alias Ehos.Deployments
   alias Ehos.Deployments.{ClusterMock, Deployment}
-  alias Ehos.Environments.Quotas
+  alias Ehos.Environments.{Quotas, SettingsImpl, SettingsMock}
 
   @moduletag evidence: "D-143"
 
@@ -187,11 +184,7 @@ defmodule Ehos.DeploymentRoomTest do
 
   test "production's quota is the chart's, and a promotion's check is refused as a deployment is",
        c do
-    before = Application.get_env(:ehos, Quotas)
-
-    Application.put_env(:ehos, Quotas, settings: %{quota: %{"requests.memory" => "768Mi"}})
-
-    on_exit(fn -> Application.put_env(:ehos, Quotas, before || []) end)
+    mock_quotas(quota: %{"requests.memory" => "768Mi"})
 
     production = environment_fixture(%{type: "production"})
     {:ok, parsed} = Manifest.parse(manifest(%{"memory" => "512Mi"}))
@@ -214,20 +207,13 @@ defmodule Ehos.DeploymentRoomTest do
   # not a ceiling the chart lowered under it is refused, and the reason names the ceiling.
   test "a ceiling lowered under an environment's own quota narrows what its next deployment may use",
        c do
-    before = Application.get_env(:ehos, Quotas)
-    on_exit(fn -> Application.put_env(:ehos, Quotas, before || []) end)
-
     production =
       %{type: "production"}
       |> environment_fixture()
       |> Ecto.Changeset.change(quota: %{"requests.memory" => "2Gi"})
       |> Repo.update!()
 
-    Application.put_env(:ehos, Quotas,
-      settings: %{
-        ceiling: Map.put(Quotas.settings().quota, "requests.memory", "768Mi")
-      }
-    )
+    mock_quotas(ceiling: Map.put(Quotas.settings().quota, "requests.memory", "768Mi"))
 
     {:ok, parsed} = Manifest.parse(manifest(%{"memory" => "512Mi"}))
 
@@ -244,4 +230,11 @@ defmodule Ehos.DeploymentRoomTest do
              parsed
            )
   end
+
+  # Production's quota settings, with `over` in place of what it names.
+  defp mock_quotas(over),
+    do:
+      Hammox.stub(SettingsMock, :quotas, fn ->
+        Map.merge(SettingsImpl.quotas(), Map.new(over))
+      end)
 end

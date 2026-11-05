@@ -2,8 +2,8 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
   # D-156: a person deploys a chosen build to a new or existing ephemeral environment, sees at the
   # count what holds it and frees one, from the deploy page and the Environments list.
   #
-  # Not async: the caps are the installation's settings, which these tests change, and the
-  # installation's default environment template is unique (see Ehos.Environments.TemplatesTest).
+  # Not async: the installation's default environment template is unique (see
+  # Ehos.Environments.TemplatesTest).
   use EhosWeb.ConnCase, async: false
 
   import Ecto.Query
@@ -21,7 +21,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
   alias Ehos.Builds.Build
   alias Ehos.Deployments.{ClusterMock, Deployment}
   alias Ehos.Environments
-  alias Ehos.Environments.{Ephemeral, Templates}
+  alias Ehos.Environments.{SettingsImpl, SettingsMock, Templates}
   alias Ehos.Landscape
   alias Ehos.Promotions.Promotion
   alias Ehos.Repo
@@ -58,9 +58,6 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     deployer = person_fixture()
     bind_role(deployer, "ehos.application_administrator", {:application, application.id})
 
-    previous = Elixir.Application.get_env(:ehos, Ephemeral)
-    on_exit(fn -> restore(previous) end)
-
     %{
       conn: conn,
       admin: admin,
@@ -70,12 +67,6 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
       deployer: deployer
     }
   end
-
-  defp restore(nil), do: Elixir.Application.delete_env(:ehos, Ephemeral)
-  defp restore(previous), do: Elixir.Application.put_env(:ehos, Ephemeral, previous)
-
-  defp caps(settings),
-    do: Elixir.Application.put_env(:ehos, Ephemeral, settings: Map.new(settings))
 
   test "deploys a build to a new ephemeral environment made on the deploy page, two decisions",
        c do
@@ -131,7 +122,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
   end
 
   test "at the count, lists what holds it, removes one, and then deploys", c do
-    caps(per_application: 1, per_installation: 6)
+    mock_ephemeral(per_application: 1, per_installation: 6)
     {:ok, held} = ephemeral(c.deployer, "ledger-old")
     deployment!(c, held, build!(c, %{"title" => "An older change"}))
     build = build!(c, %{})
@@ -204,7 +195,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
   end
 
   test "at the count, asks again who may remove which once a removal is refused", c do
-    caps(per_application: 1, per_installation: 6)
+    mock_ephemeral(per_application: 1, per_installation: 6)
     {:ok, held} = ephemeral(c.deployer, "ledger-old")
     build = build!(c, %{})
     # The deployer's right, given on top of the setup's, is the one lost while the page is open.
@@ -239,7 +230,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
 
   test "at the count, frees the place of an environment another person removed",
        c do
-    caps(per_application: 1, per_installation: 6)
+    mock_ephemeral(per_application: 1, per_installation: 6)
     {:ok, held} = ephemeral(c.deployer, "ledger-old")
     build = build!(c, %{})
 
@@ -274,7 +265,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
   end
 
   test "at the count, a removal also drops another environment removed meanwhile", c do
-    caps(per_application: 2, per_installation: 6)
+    mock_ephemeral(per_application: 2, per_installation: 6)
     {:ok, one} = ephemeral(c.deployer, "ledger-one")
     {:ok, two} = ephemeral(c.deployer, "ledger-two")
     build = build!(c, %{})
@@ -297,7 +288,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
   end
 
   test "at the count, says why a removal was refused beside a place freed by another one", c do
-    caps(per_application: 2, per_installation: 6)
+    mock_ephemeral(per_application: 2, per_installation: 6)
     {:ok, one} = ephemeral(c.deployer, "ledger-one")
     {:ok, two} = ephemeral(c.deployer, "ledger-two")
     build = build!(c, %{})
@@ -326,7 +317,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
 
   test "at the count, keeps what still holds it when the removal is refused for another reason",
        c do
-    caps(per_application: 2, per_installation: 6)
+    mock_ephemeral(per_application: 2, per_installation: 6)
     {:ok, one} = ephemeral(c.deployer, "ledger-one")
     {:ok, two} = ephemeral(c.deployer, "ledger-two")
     build = build!(c, %{})
@@ -367,7 +358,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
   end
 
   test "at the installation's count, offers no Remove for another application's environment", c do
-    caps(per_application: 6, per_installation: 2)
+    mock_ephemeral(per_application: 6, per_installation: 2)
     {:ok, _} = ephemeral(c.deployer, "ledger-old")
     other = Repo.insert!(%Application{name: "other"})
 
@@ -452,7 +443,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
   end
 
   test "drops what held the count once a person chooses an environment that exists", c do
-    caps(per_application: 1, per_installation: 6)
+    mock_ephemeral(per_application: 1, per_installation: 6)
     {:ok, _} = ephemeral(c.deployer, "ledger-old")
     build = build!(c, %{})
 
@@ -543,7 +534,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
 
   test "at the installation's count, leads to the own page of an environment of no application",
        c do
-    caps(per_application: 6, per_installation: 2)
+    mock_ephemeral(per_application: 6, per_installation: 2)
     {:ok, _} = ephemeral(c.deployer, "ledger-old")
     {:ok, uat} = Environments.create(Scope.release(), %{name: "uat", type: "ephemeral"})
     build = build!(c, %{})
@@ -732,4 +723,11 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
       requested_by_id: c.administrator.id
     })
   end
+
+  # The installation's ephemeral settings, with `over` in place of what it names.
+  defp mock_ephemeral(over),
+    do:
+      Hammox.stub(SettingsMock, :ephemeral, fn ->
+        Map.merge(SettingsImpl.ephemeral(), Map.new(over))
+      end)
 end

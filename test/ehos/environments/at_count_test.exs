@@ -2,8 +2,7 @@ defmodule Ehos.Environments.AtCountTest do
   # D-156: a refusal at a count of ephemeral environments names what holds it, as the caller may
   # read it: each environment, its expiry, and the build its newest deployment in force runs.
   #
-  # Not async: the caps are the installation's settings, which these tests change, and templates
-  # share a unique default (see Ehos.Environments.TemplatesTest).
+  # Not async: templates share a unique default (see Ehos.Environments.TemplatesTest).
   use Ehos.DataCase, async: false
 
   import Ehos.AccountsFixtures
@@ -18,7 +17,7 @@ defmodule Ehos.Environments.AtCountTest do
   alias Ehos.DeploymentIdentities.DeploymentIdentity
   alias Ehos.Deployments.Deployment
   alias Ehos.Environments
-  alias Ehos.Environments.{ClusterMock, Environment, Ephemeral, Templates}
+  alias Ehos.Environments.{ClusterMock, Environment, SettingsImpl, SettingsMock, Templates}
 
   @moduletag evidence: "D-156"
 
@@ -44,9 +43,6 @@ defmodule Ehos.Environments.AtCountTest do
     stranger = person_fixture()
     bind_role(stranger, "ehos.application_administrator", {:application, other.id})
 
-    previous = Elixir.Application.get_env(:ehos, Ephemeral)
-    on_exit(fn -> restore(previous) end)
-
     %{
       admin: admin,
       deployer: Scope.for_person(deployer),
@@ -57,14 +53,8 @@ defmodule Ehos.Environments.AtCountTest do
     }
   end
 
-  defp restore(nil), do: Elixir.Application.delete_env(:ehos, Ephemeral)
-  defp restore(previous), do: Elixir.Application.put_env(:ehos, Ephemeral, previous)
-
-  defp caps(settings),
-    do: Elixir.Application.put_env(:ehos, Ephemeral, settings: Map.new(settings))
-
   test "at the application's count, names its environments with their builds and expiries", c do
-    caps(per_application: 3, per_installation: 6)
+    mock_ephemeral(per_application: 3, per_installation: 6)
     one = ephemeral!(c.deployer, c.office, "office-pr-1")
     two = ephemeral!(c.deployer, c.office, "office-pr-2")
     three = ephemeral!(c.deployer, c.office, "office-main")
@@ -112,7 +102,7 @@ defmodule Ehos.Environments.AtCountTest do
   end
 
   test "names at most 20, and says how many more", c do
-    caps(per_application: 21, per_installation: 21)
+    mock_ephemeral(per_application: 21, per_installation: 21)
 
     for n <- 1..21,
         do: ephemeral!(c.deployer, c.office, "office-#{String.pad_leading("#{n}", 2, "0")}")
@@ -129,7 +119,7 @@ defmodule Ehos.Environments.AtCountTest do
 
   test "at the installation's count, names every environment, but only builds the caller reads",
        c do
-    caps(per_application: 3, per_installation: 3)
+    mock_ephemeral(per_application: 3, per_installation: 3)
     office = ephemeral!(c.deployer, c.office, "office-pr-1")
     deployment!(c, office, build!(c, %{}), :active)
     ephemeral!(c.stranger, c.other, "other-pr-1")
@@ -162,7 +152,7 @@ defmodule Ehos.Environments.AtCountTest do
 
   @tag evidence: "D-121"
   test "to a pipeline, names nothing but the cap and, for a pull request, its own preview", c do
-    caps(per_application: 2, per_installation: 6)
+    mock_ephemeral(per_application: 2, per_installation: 6)
     ephemeral!(c.deployer, c.office, "office-pr-1")
     two = ephemeral!(c.deployer, c.office, "office-pr-2")
     stated = %{"pull_request" => %{"number" => 2, "title" => "Rooms"}}
@@ -187,7 +177,7 @@ defmodule Ehos.Environments.AtCountTest do
     assert %{environment: %{name: "office-pr-2"}, build: nil} = held
 
     # At the installation's count the same.
-    caps(per_application: 6, per_installation: 3)
+    mock_ephemeral(per_application: 6, per_installation: 3)
     ephemeral!(c.stranger, c.other, "other-pr-1")
 
     assert {:error, {:too_many_ephemeral, %{cap: 3, environments: [], more: 0}}} =
@@ -207,7 +197,7 @@ defmodule Ehos.Environments.AtCountTest do
 
   @tag evidence: "D-121"
   test "a pipeline's refusal is recorded with the ids it was shown, never a name EHOS read", c do
-    caps(per_application: 2, per_installation: 6)
+    mock_ephemeral(per_application: 2, per_installation: 6)
     ephemeral!(c.deployer, c.office, "office-pr-1")
     two = ephemeral!(c.deployer, c.office, "office-pr-2")
 
@@ -329,4 +319,11 @@ defmodule Ehos.Environments.AtCountTest do
       deployed_by_id: c.admin.person.id
     })
   end
+
+  # The installation's ephemeral settings, with `over` in place of what it names.
+  defp mock_ephemeral(over),
+    do:
+      Hammox.stub(SettingsMock, :ephemeral, fn ->
+        Map.merge(SettingsImpl.ephemeral(), Map.new(over))
+      end)
 end

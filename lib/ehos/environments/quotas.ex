@@ -20,11 +20,11 @@ defmodule Ehos.Environments.Quotas do
   """
 
   alias Ehos.Cluster.Quota
-  alias Ehos.Environments.{Environment, Ephemeral, Template}
+  alias Ehos.Environments.{Environment, Ephemeral, Settings, Template}
   alias Ehos.Repo
 
-  # The chart's defaults (deploy/charts/ehos/values.yaml), which a test's settings and an older
-  # chart's lack: an empty ceiling is the quota.
+  # The chart's defaults (deploy/charts/ehos/values.yaml), for a chart that gives none: an empty
+  # ceiling is the quota.
   @quota %{
     "requests.cpu" => "2",
     "requests.memory" => "4Gi",
@@ -59,23 +59,20 @@ defmodule Ehos.Environments.Quotas do
   """
   @type t :: %{quota: Quota.quota(), limits: Quota.limits(), whose: String.t()}
 
-  @doc "Production's quota, limits and ceiling: what the chart gave, or its defaults."
+  @doc "Production's quota, limits and ceiling, as `Ehos.Environments.Settings` reads them."
   @spec settings() :: settings()
-  def settings do
-    given = :ehos |> Application.get_env(__MODULE__, []) |> Keyword.get(:settings, %{})
-    Map.merge(@defaults, given)
-  end
+  def settings, do: Settings.current().quotas()
 
   @doc """
   The configuration `config/runtime.exs` gives this module from the environment `env`:
-  `settings:` from `EHOS_ENVIRONMENT_QUOTA`, or nothing when it is unset. Raises `ArgumentError`
-  on settings `settings/1` refuses.
+  `settings:` from `EHOS_ENVIRONMENT_QUOTA`, or the chart's defaults when it is unset. Raises
+  `ArgumentError` on settings `settings/1` refuses.
   """
-  @spec from_env!(%{String.t() => String.t()}) :: keyword()
+  @spec from_env!(%{String.t() => String.t()}) :: [settings: settings()]
   def from_env!(env) do
     case env["EHOS_ENVIRONMENT_QUOTA"] do
       nil ->
-        []
+        [settings: @defaults]
 
       json ->
         case settings(json) do

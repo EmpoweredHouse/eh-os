@@ -50,6 +50,7 @@ defmodule Ehos.DataCase do
     rate_limit_stub()
     clock_stub()
     mail_stub()
+    environments_stub()
   end
 
   # #1104: a module that sets the mocks global, or Req.Test shared, holds that mode for its test's
@@ -79,6 +80,10 @@ defmodule Ehos.DataCase do
     Hammox.stub_with(Ehos.Mailer.SettingsMock, Ehos.Mailer.SettingsImpl)
     Hammox.stub_with(Ehos.Mailer.DeliveryMock, Ehos.Mailer.DeliveryImpl)
   end
+
+  # D-160: the installation's caps and quotas, unless a test stubs others.
+  defp environments_stub,
+    do: Hammox.stub_with(Ehos.Environments.SettingsMock, Ehos.Environments.SettingsImpl)
 
   # D-160: the real time, unless a test says what time it is; it stubs the clock again then.
   defp clock_stub, do: Hammox.stub(Ehos.ClockMock, :utc_now, &Ehos.ClockImpl.utc_now/0)

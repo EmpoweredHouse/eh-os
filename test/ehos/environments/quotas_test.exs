@@ -2,12 +2,10 @@ defmodule Ehos.Environments.QuotasTest do
   # D-143: the quota and limits the governance plane counts a deployment against: production's from
   # EHOS_ENVIRONMENT_QUOTA, as the operator holds them, and an ephemeral environment's own, filled
   # with the chart's ephemeral ceiling and limits.
-  # Not async: one test lowers the ephemeral ceiling every test reads from the application's
-  # environment.
-  use Ehos.DataCase, async: false
+  use Ehos.DataCase, async: true
 
   alias Ehos.Cluster.Quota
-  alias Ehos.Environments.{Environment, Quotas}
+  alias Ehos.Environments.{Environment, Quotas, SettingsImpl, SettingsMock}
 
   @moduletag evidence: "D-143"
 
@@ -30,7 +28,6 @@ defmodule Ehos.Environments.QuotasTest do
              Quotas.settings(json)
 
     assert Quotas.from_env!(%{"EHOS_ENVIRONMENT_QUOTA" => json})[:settings].quota["pods"] == "30"
-    assert Quotas.from_env!(%{}) == []
 
     for {json, why} <- [
           {"[]", "not a JSON object of quota and limits"},
@@ -84,22 +81,16 @@ defmodule Ehos.Environments.QuotasTest do
     %{"environments" => environments} =
       YamlElixir.read_from_file!("deploy/charts/ehos/values.yaml")
 
-    assert Quotas.settings().quota == Quota.normalized(environments["quota"])
-
-    assert Quotas.settings().limits ==
-             Quota.normalized_limits(environments["limits"])
+    assert [settings: defaults] = Quotas.from_env!(%{})
+    assert defaults.quota == Quota.normalized(environments["quota"])
+    assert defaults.ceiling == defaults.quota
+    assert defaults.limits == Quota.normalized_limits(environments["limits"])
   end
 
   # #1006's review: the operator clamps a quota above a lowered ceiling (#1013), and the governance
   # plane counts what the namespace then holds.
   test "a quota above a lowered ceiling is counted at the ceiling's, as the operator clamps it" do
-    before = Application.get_env(:ehos, Ehos.Environments.Ephemeral)
-
-    Application.put_env(:ehos, Ehos.Environments.Ephemeral,
-      settings: %{ceiling: %{"requests.memory" => "2Gi", "pods" => "20"}}
-    )
-
-    on_exit(fn -> Application.put_env(:ehos, Ehos.Environments.Ephemeral, before || []) end)
+    mock_ephemeral(ceiling: %{"requests.memory" => "2Gi", "pods" => "20"})
 
     environment = %Environment{
       type: :ephemeral,
@@ -113,11 +104,6 @@ defmodule Ehos.Environments.QuotasTest do
   end
 
   describe "an environment's own quota (#1013)" do
-    setup do
-      before = Application.get_env(:ehos, Quotas)
-      on_exit(fn -> Application.put_env(:ehos, Quotas, before || []) end)
-    end
-
     test "is merged over the chart's, its limits over the chart's for what they name" do
       production = %Environment{
         type: :production,
@@ -136,9 +122,7 @@ defmodule Ehos.Environments.QuotasTest do
     end
 
     test "above the ceiling is counted at the ceiling's" do
-      Application.put_env(:ehos, Quotas,
-        settings: %{ceiling: Map.put(Quotas.settings().quota, "requests.memory", "6Gi")}
-      )
+      mock_quotas(ceiling: Map.put(Quotas.settings().quota, "requests.memory", "6Gi"))
 
       production = %Environment{
         type: :production,
@@ -178,4 +162,18 @@ defmodule Ehos.Environments.QuotasTest do
             "the environments' limits: give no default for requests.ephemeral-storage" <> _} =
              Quotas.settings(json.(%{"requests.ephemeral-storage" => "2Gi"}))
   end
+
+  # The installation's ephemeral settings, with `over` in place of what it names.
+  defp mock_ephemeral(over),
+    do:
+      Hammox.stub(SettingsMock, :ephemeral, fn ->
+        Map.merge(SettingsImpl.ephemeral(), Map.new(over))
+      end)
+
+  # Production's quota settings, with `over` in place of what it names.
+  defp mock_quotas(over),
+    do:
+      Hammox.stub(SettingsMock, :quotas, fn ->
+        Map.merge(SettingsImpl.quotas(), Map.new(over))
+      end)
 end
