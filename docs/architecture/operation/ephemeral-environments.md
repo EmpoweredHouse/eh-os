@@ -73,8 +73,9 @@ default. An environment template says:
   application's secrets sets ([D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md)).
 
 An environment template also holds, for each application, role entries and a people agreement
-given in advance, which an ephemeral environment of that application gets when a version is first
-in force there ([D-161](../../adr/0161-an-ephemeral-environment-starts-with-the-role-bindings-and-the-people-agreement-its-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)). An environment template whose applications have
+given in advance. An ephemeral environment of that application gets role bindings from the role
+entries when a version is first in force there, and the people agreement when a person deploys there
+a version that asks to read people ([D-161](../../adr/0161-an-ephemeral-environment-starts-with-the-role-bindings-and-the-people-agreement-its-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)). An environment template whose applications have
 secret defaults, role entries or a people agreement cannot be removed, and a removed one keeps its
 row.
 
