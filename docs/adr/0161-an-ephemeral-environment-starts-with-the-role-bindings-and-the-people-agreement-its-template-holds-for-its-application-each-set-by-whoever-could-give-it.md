@@ -138,9 +138,9 @@ secret defaults, and the people who test are named for testing rather than taken
    that from D-81's record of withdrawals, under the same lock, so a withdrawal holds for every
    later deployment. An agreement given this way carries
    the template as its origin, and permits a read only while the deployment in force was made by a
-   person, not by a pipeline: a deployment made by a pipeline there
+   person, not by a pipeline: reads through it are refused while a deployment made by a pipeline
    ([D-121](0121-a-pipeline-credential-exchanged-for-a-pull-request-reaches-only-that-pull-request-s-ephemeral-environment.md))
-   is refused, whoever made the environment. Otherwise reads stay gated as D-81 says: only while
+   is in force there, whoever made the environment. Otherwise reads stay gated as D-81 says: only while
    the deployment in force asks. The test is the deployment's, since the person who made an
    environment says nothing about the build that runs in it.
 7. **Ordinary afterwards.** Apart from rules 5 and 6, what the template gave is a role binding or an

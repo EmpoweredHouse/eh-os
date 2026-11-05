@@ -64,8 +64,8 @@ an environment template. An ephemeral environment made from it gets that people 
 person deploys there a version that asks. It does not get it when the person who made the
 environment opted out, when the person who gave it in advance no longer manages people for the
 whole platform, or after a people manager withdrew a people agreement there. A people agreement given this way
-permits a read only while the deployment in force was made by a person, not by a pipeline; one a
-people manager gives by hand for that environment does not have this limit ([D-161](../../adr/0161-an-ephemeral-environment-starts-with-the-role-bindings-and-the-people-agreement-its-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)). What runs
+permits a read only while the deployment in force was made by a person, not by a pipeline; a people
+agreement that a people manager gives by hand for that environment does not have this limit ([D-161](../../adr/0161-an-ephemeral-environment-starts-with-the-role-bindings-and-the-people-agreement-its-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)). What runs
 does neither yet: no people agreement comes from a template, and a read does not check who deployed
 ([#1048](https://github.com/EmpoweredHouse/eh-os/issues/1048)).
 
