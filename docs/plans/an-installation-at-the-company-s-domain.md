@@ -22,7 +22,7 @@ its own when it starts.
 | --- | --- | --- |
 | 0 · The decisions | ☑ | D-155 and D-158, proposed in [#1165](https://github.com/EmpoweredHouse/eh-os/pull/1165) and [#1176](https://github.com/EmpoweredHouse/eh-os/pull/1176), accepted on 4 November 2026 in [#1182](https://github.com/EmpoweredHouse/eh-os/pull/1182) |
 | 1 · What acme-dns and Let's Encrypt really do | ☑ | [#1191](https://github.com/EmpoweredHouse/eh-os/issues/1191), D-158 amended in [#1194](https://github.com/EmpoweredHouse/eh-os/pull/1194) |
-| 2 · The chart issues the console's and the addresses' certificates from ACME issuers | ◐ | [#1195](https://github.com/EmpoweredHouse/eh-os/issues/1195) |
+| 2 · The chart issues the console's and the addresses' certificates from ACME issuers | ☑ | [#1195](https://github.com/EmpoweredHouse/eh-os/issues/1195), [#1203](https://github.com/EmpoweredHouse/eh-os/pull/1203); ehos-tools [#809](https://github.com/EmpoweredHouse/ehos-tools/pull/809), [#811](https://github.com/EmpoweredHouse/ehos-tools/pull/811) (`ehos_platform` 0.13.0), [#812](https://github.com/EmpoweredHouse/ehos-tools/pull/812) |
 | 3 · The installer installs with public certificates | ☐ | |
 | 4 · The governance plane checks the company's records, and the console shows them on a page of their own | ☐ | |
 | 5 · An installation moves from sslip.io once | ☐ | |
@@ -31,9 +31,10 @@ its own when it starts.
 | 8 · `ehosctl` | ☐ | |
 | 9 · On a server: an installation moved to the company's domain, an application mapped | ☐ | |
 
-**Current:** step 2 has started
-([#1195](https://github.com/EmpoweredHouse/eh-os/issues/1195)): the chart's ACME issuers and
-their admission policies, with a pull request in ehos-tools for CoreDNS's rule and cert-manager.
+**Current:** step 2 is done
+([#1195](https://github.com/EmpoweredHouse/eh-os/issues/1195)): the chart can issue the console's
+and the addresses' certificates from two ACME accounts, held by admission policies, and CI's
+Cluster job tests it against Pebble.
 
 **Next:** step 3, the installer installs with public certificates.
 
