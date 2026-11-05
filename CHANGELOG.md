@@ -16,8 +16,9 @@ GitHub (`docs/releases.md`).
   refuses a value that is not a lowercase domain of two or more labels, or that is the console's
   host or under it. The list needs `publicCertificates.enabled` and
   `environments.ingress.httpsOnly`. Plain HTTP to each allowed domain is redirected to HTTPS.
-  Admission policies refuse a route, a certificate or an HTTP-01 challenge for any other name.
-  Nothing maps a domain yet: the console and EHOS's API will.
+  Admission policies refuse a route, a certificate or an HTTP-01 challenge for a domain of the
+  company's own that is not on the list. A person cannot map a domain yet: the console and EHOS's
+  API will make mappings.
 - The operator serves a domain that the `EhosDeployment` maps to a public entry: a route of its own
   beside the entry's address, `PHX_HOST` set to the domain once the mapping is switched, and the
   address withdrawn once that rollout is complete. It reports the certificate of each domain in the
