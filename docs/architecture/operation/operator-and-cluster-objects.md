@@ -69,7 +69,11 @@ internal address, both from labels it never changes; no database role it makes c
 In the addresses' namespace and the ingress controller's, no other service account writes but
 cert-manager the addresses' certificates, the ingress controller its routes' status, and
 Kubernetes' own controllers ([`addresses.yaml`](../../../deploy/charts/ehos/templates/addresses.yaml),
-`test/cluster/addresses_access_test.exs`); in the egress proxies', none but the operator and
+`test/cluster/addresses_access_test.exs`). On an installation with public certificates
+cert-manager also writes there each challenge's solver, a pod of one pinned image with no volume
+and no token, its internal address and its route on port 80, which admission and the network rules
+hold to that ([`public-certificates.yaml`](../../../deploy/charts/ehos/templates/public-certificates.yaml),
+`test/cluster/public_certificates_test.exs`, [D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)); in the egress proxies', none but the operator and
 kube-system's accounts, Kubernetes' own controllers among them (#921) ([`egress-proxies.yaml`](../../../deploy/charts/ehos/templates/egress-proxies.yaml),
 `test/cluster/egress_proxies_test.exs`). Inside an environment's namespace,
 admission checks its addresses and its own permission there, not the other objects it writes. For everyone, not only the operator: a pod in
