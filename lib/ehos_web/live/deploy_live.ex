@@ -795,12 +795,13 @@ defmodule EhosWeb.DeployLive do
 
       # In the flash for an environment the page offers no Remove for, as only a crafted event
       # names, and for any other refusal.
-      # Who may remove which is asked again, for a right lost since the count was shown, and the
-      # confirmation closes.
+      # Who may remove which is asked again, for a right lost since the count was shown, of what
+      # still exists (#1244), and the confirmation closes.
       {:refused, said} ->
         {:noreply,
          socket
          |> EnvironmentRemoval.cancel()
+         |> without_removed()
          |> removable_again()
          |> put_flash(:error, said)}
     end
@@ -911,6 +912,24 @@ defmodule EhosWeb.DeployLive do
     do: EnvironmentsLive.removable(scope, Enum.map(at_count.environments, & &1.environment))
 
   # Who may remove which of what holds the count, inline or on its own page (D-133).
+  # An environment another person removed since the count was shown goes from the count and from
+  # the environments offered; the form no longer names it.
+  defp without_removed(%{assigns: %{at_count: nil}} = socket), do: socket
+
+  defp without_removed(%{assigns: %{at_count: at_count}} = socket) do
+    existing = Environments.current_ids(Enum.map(at_count.environments, & &1.environment.id))
+    {kept, gone} = Enum.split_with(at_count.environments, &(&1.environment.id in existing))
+
+    socket = assign(socket, :at_count, %{at_count | environments: kept})
+    Enum.reduce(gone, socket, &without(&2, &1.environment))
+  end
+
+  defp without(socket, removed) do
+    socket
+    |> update(:environments, &Enum.reject(&1, fn e -> e.id == removed.id end))
+    |> update(:form, &unchosen(&1, removed, socket.assigns.new.offered?))
+  end
+
   defp removable_again(%{assigns: %{at_count: nil}} = socket), do: socket
 
   defp removable_again(%{assigns: %{current_scope: scope, at_count: at_count}} = socket) do

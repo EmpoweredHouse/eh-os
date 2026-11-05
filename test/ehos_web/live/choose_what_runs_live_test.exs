@@ -237,6 +237,33 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     refute has_element?(deploy, "#remove-ledger-old")
   end
 
+  test "at the count, drops an environment another person removed once a removal is refused",
+       c do
+    caps(per_application: 1, per_installation: 6)
+    {:ok, held} = ephemeral(c.deployer, "ledger-old")
+    build = build!(c, %{})
+
+    {:ok, deploy, _html} =
+      live(
+        log_in_person(c.conn, c.deployer),
+        ~p"/deploy?#{[application: "ledger", build: build.id]}"
+      )
+
+    submit_new(deploy, "ledger-new")
+    assert has_element?(deploy, "#at-count-row-#{held.id}")
+    assert has_element?(deploy, "option[value='ledger-old']")
+
+    # Someone else removes it while the page shows the count.
+    {:ok, _} = Environments.remove(c.admin, held, "ledger-old")
+
+    deploy |> element("#at-count-remove-#{held.id}") |> render_click()
+    deploy |> form("#remove-ledger-old", remove: %{confirm: "ledger-old"}) |> render_submit()
+
+    assert has_element?(deploy, "#flash-error", "That environment no longer exists.")
+    refute has_element?(deploy, "#at-count-row-#{held.id}")
+    refute has_element?(deploy, "option[value='ledger-old']")
+  end
+
   test "a wrong name sent for an environment the page offers no Remove for is in the flash", c do
     {:ok, _} = ephemeral(c.deployer, "ledger-old")
     build = build!(c, %{})

@@ -19,6 +19,11 @@ GitHub (`docs/releases.md`).
   Environments list show **Remove** for it. **Remove** opens the page of the environment, which
   says whose deployments go with it.
 
+### Fixed
+
+- If another person removes an ephemeral environment while the deploy page shows the count, the
+  page no longer lists it after a removal of it is refused, and no longer offers it to deploy to.
+
 ## [0.26.0] - 2026-11-05
 
 ### Added
