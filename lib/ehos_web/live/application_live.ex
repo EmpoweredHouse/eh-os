@@ -1238,7 +1238,7 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(builds: [], build_refs: [], build_ref: nil, build_targets: :none)
      |> assign(:builds_running, %{})
      |> assign(build_removable: MapSet.new(), build_removable_of: nil)
-     |> assign(removing: nil, removal_refused: nil)
+     |> assign(removing: nil, removing_id: nil, removal_refused: nil)
      |> stream_configure(:past, dom_id: &past_id/1)
      |> stream(:past, [])
      # The roles overview is read when its tab opens; here only whether it is the reader's.
@@ -1507,6 +1507,16 @@ defmodule EhosWeb.ApplicationLive do
       do: socket,
       else: assign(socket, build_removable: removable_names(socket), build_removable_of: ids)
   end
+
+  # The id of the tab of that name the Builds tab offers Remove for, or nil.
+  defp offered_id(socket, %{"name" => name}) when is_binary(name), do: offered_id(socket, name)
+
+  defp offered_id(%{assigns: %{tabs: tabs, build_removable: offered}}, name)
+       when is_binary(name) do
+    if name in offered, do: Enum.find_value(tabs, &(&1.name == name && &1.id))
+  end
+
+  defp offered_id(_socket, _params), do: nil
 
   defp removable_names(%{assigns: %{current_scope: scope, application: application, tabs: tabs}}) do
     ephemeral = Enum.filter(tabs, &(&1.application_id == application.id))
@@ -1907,8 +1917,7 @@ defmodule EhosWeb.ApplicationLive do
   # #1221: the typed removal of an environment a build runs in, opened under the builds, for one
   # the reader may remove; the removal itself is decided again, as on the Environments page.
   def handle_event("choose_removal", %{"name" => name}, socket) when is_binary(name),
-    do:
-      {:noreply, EnvironmentRemoval.choose(socket, name, name in socket.assigns.build_removable)}
+    do: {:noreply, EnvironmentRemoval.choose(socket, name, offered_id(socket, name))}
 
   # A crafted event, with no name or one that is not text, opens nothing.
   def handle_event(action, _params, socket) when action in ["choose_removal", "cancel_removal"],
@@ -1918,10 +1927,12 @@ defmodule EhosWeb.ApplicationLive do
   def handle_event("remove_environment", params, socket) do
     %{current_scope: scope, application: application, build_removable: offered} = socket.assigns
 
+    # The environment of that name in the tabs as they were shown, never one made since (#1255).
     removed =
-      if params["name"] in offered,
-        do: EnvironmentRemoval.remove(scope, params, &(&1.name in offered)),
-        else: {:refused, EhosWeb.EnvironmentsLive.refusal(:not_found)}
+      case offered_id(socket, params) do
+        nil -> {:refused, EhosWeb.EnvironmentsLive.refusal(:not_found)}
+        shown -> EnvironmentRemoval.remove(scope, params, &(&1.name in offered), shown)
+      end
 
     case removed do
       {:removed, removed} ->

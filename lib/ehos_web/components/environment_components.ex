@@ -233,6 +233,11 @@ defmodule EhosWeb.EnvironmentComponents do
   """
   attr :id, :string, required: true
   attr :name, :string, required: true
+
+  attr :environment_id, :string,
+    default: nil,
+    doc: "the id of the environment shown, sent beside its name where the page keeps no list"
+
   attr :class, :string, default: nil
   attr :label, :string, default: "Remove"
 
@@ -245,6 +250,7 @@ defmodule EhosWeb.EnvironmentComponents do
       class={@class}
       phx-click="choose_removal"
       phx-value-name={@name}
+      phx-value-id={@environment_id}
     >
       {@label}
     </.button>

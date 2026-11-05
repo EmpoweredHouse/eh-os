@@ -753,16 +753,10 @@ defmodule EhosWeb.DeployLive do
 
   # #1210: the typed confirmation that removes one of the environments that hold the count, for
   # one the person may remove.
-  def handle_event("choose_removal", %{"name" => name}, socket) when is_binary(name) do
-    %{at_count: at_count, removable: removable} = socket.assigns
-    held = if at_count, do: at_count.environments, else: []
-
-    offered? =
-      Enum.any?(held, fn %{environment: environment} ->
-        environment.name == name and MapSet.member?(removable, environment.id)
-      end)
-
-    {:noreply, EnvironmentRemoval.choose(socket, name, offered?)}
+  def handle_event("choose_removal", %{"name" => name} = params, socket) when is_binary(name) do
+    shown = listed_id(socket, params)
+    offered = if shown in socket.assigns.removable, do: shown
+    {:noreply, EnvironmentRemoval.choose(socket, name, offered)}
   end
 
   # A crafted event, with no name or one that is not text, opens nothing.
@@ -774,7 +768,10 @@ defmodule EhosWeb.DeployLive do
     %{current_scope: scope, at_count: at_count, removable: removable} = socket.assigns
     offered? = &(at_count != nil and MapSet.member?(removable, &1.id))
 
-    case EnvironmentRemoval.remove(scope, params, offered?) do
+    # The environment of that name in the count as it was shown, never one made since (#1255).
+    shown = listed_id(socket, params)
+
+    case EnvironmentRemoval.remove(scope, params, offered?, shown) do
       {:removed, removed} ->
         {:noreply,
          socket
@@ -791,7 +788,7 @@ defmodule EhosWeb.DeployLive do
       # In the flash for an environment the page offers no Remove for, as only a crafted event
       # names, and for any other refusal.
       {:refused, said} ->
-        {:noreply, refused_removal(socket, gone(socket), listed_id(socket, params), said)}
+        {:noreply, refused_removal(socket, gone(socket), shown, said)}
     end
   end
 

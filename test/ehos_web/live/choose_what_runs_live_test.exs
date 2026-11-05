@@ -587,6 +587,45 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     refute has_element?(deploy, "#at-count-remove-#{uat.id}")
   end
 
+  # #1255: a name is free again once its environment is removed; a list removes the one it showed.
+  test "removes no environment made since under the name of the one a list showed", c do
+    {:ok, shown} = ephemeral(c.deployer, "ledger-old")
+    {:ok, view, _html} = live(log_in_person(c.conn, c.deployer), ~p"/environments")
+    view |> element("#environments-#{shown.id}-remove") |> render_click()
+
+    {:ok, _} = Environments.remove(c.admin, shown, "ledger-old")
+    {:ok, again} = ephemeral(c.deployer, "ledger-old")
+
+    view |> form("#remove-ledger-old", remove: %{confirm: "ledger-old"}) |> render_submit()
+
+    assert has_element?(view, "#flash-error", "That environment no longer exists.")
+    assert Environments.get_environment_by_name("ledger-old").id == again.id
+
+    # Nor does a Remove of the row shown open a confirmation for the new one.
+    render_click(view, "choose_removal", %{"name" => "ledger-old", "id" => shown.id})
+    refute has_element?(view, "#remove-ledger-old")
+
+    # At the count, the same.
+    caps(per_application: 1, per_installation: 6)
+    build = build!(c, %{})
+
+    {:ok, deploy, _html} =
+      live(
+        log_in_person(c.conn, c.deployer),
+        ~p"/deploy?#{[application: "ledger", build: build.id]}"
+      )
+
+    submit_new(deploy, "ledger-new")
+    deploy |> element("#at-count-remove-#{again.id}") |> render_click()
+
+    {:ok, _} = Environments.remove(c.admin, again, "ledger-old")
+    {:ok, third} = ephemeral(c.deployer, "ledger-old")
+
+    deploy |> form("#remove-ledger-old", remove: %{confirm: "ledger-old"}) |> render_submit()
+
+    assert Environments.get_environment_by_name("ledger-old").id == third.id
+  end
+
   test "removes an ephemeral environment from the Environments list, by its name", c do
     {:ok, environment} = ephemeral(c.deployer, "ledger-old")
     production = environment_fixture(%{type: "production"})

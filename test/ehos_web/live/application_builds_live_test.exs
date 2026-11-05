@@ -228,6 +228,31 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     assert build_id == build.id
   end
 
+  # #1255: a name is free again once its environment is removed; the tab removes the one it showed.
+  test "removes no environment made since under the name of the one it showed", c do
+    stub(Ehos.Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
+    build = build!(c, run(43))
+    {:ok, deploy, _html} = live(c.conn, ~p"/deploy?#{[application: "ledger", build: build.id]}")
+
+    deploy
+    |> form("#deploy-form", %{"deployment" => %{"environment" => c.try.name}})
+    |> render_submit()
+
+    deploy |> element("#confirm-deploy") |> render_click()
+
+    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger?#{[tab: "builds"]}")
+    view |> element("#remove-build-#{build.id}-#{c.try.name}") |> render_click()
+
+    # Meanwhile it is removed, and another of its name made.
+    {:ok, _} = Ehos.Environments.remove(Scope.for_person(c.administrator), c.try, c.try.name)
+    again = ephemeral!(c.administrator, c.application, c.try.name)
+
+    view |> form("#remove-#{c.try.name}", remove: %{confirm: c.try.name}) |> render_submit()
+
+    assert has_element?(view, "#flash-error", "That environment no longer exists.")
+    assert Ehos.Environments.get_environment_by_name(c.try.name).id == again.id
+  end
+
   # #1221: a build that runs in an ephemeral environment offers to remove it, not to deploy again.
   test "offers to remove the ephemeral environment a build runs in, in place of deploying it",
        c do
