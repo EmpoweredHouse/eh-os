@@ -20,23 +20,24 @@ both accepted by the user on 5 November 2026 in [#1201](https://github.com/Empow
 | 1 · A session works with the skills that eh-os pins, and they cover eh-os's code | ☑ | [#1214](https://github.com/EmpoweredHouse/eh-os/issues/1214); [ehos-tools#816](https://github.com/EmpoweredHouse/ehos-tools/pull/816), [#1234](https://github.com/EmpoweredHouse/eh-os/pull/1234); follow-up [#1239](https://github.com/EmpoweredHouse/eh-os/issues/1239) |
 | 2 · The developer tools are an application of their own | ☑ | [#1213](https://github.com/EmpoweredHouse/eh-os/issues/1213); [#1223](https://github.com/EmpoweredHouse/eh-os/pull/1223); follow-up [#1224](https://github.com/EmpoweredHouse/eh-os/issues/1224) |
 | 3 · Behaviours take their implementation beside them, mocked with Hammox | ☑ | [#1216](https://github.com/EmpoweredHouse/eh-os/issues/1216); [#1219](https://github.com/EmpoweredHouse/eh-os/pull/1219), [#1228](https://github.com/EmpoweredHouse/eh-os/pull/1228), [#1233](https://github.com/EmpoweredHouse/eh-os/pull/1233); follow-ups [#1217](https://github.com/EmpoweredHouse/eh-os/issues/1217), [#1218](https://github.com/EmpoweredHouse/eh-os/issues/1218), [#1225](https://github.com/EmpoweredHouse/eh-os/issues/1225), [#1229](https://github.com/EmpoweredHouse/eh-os/issues/1229), [#1232](https://github.com/EmpoweredHouse/eh-os/issues/1232) |
-| 4 · Every way out is a behaviour, and no test hook stays in production code | ☐ | |
-| 5 · A setting a test varies is read through a behaviour | ☐ | |
-| 6 · Each context is a boundary, and the web layer calls only contexts | ☐ | |
+| 4 · Every way out is a behaviour, and no test hook stays in production code | ☑ | [#1243](https://github.com/EmpoweredHouse/eh-os/issues/1243); [#1246](https://github.com/EmpoweredHouse/eh-os/pull/1246), [#1247](https://github.com/EmpoweredHouse/eh-os/pull/1247), [#1251](https://github.com/EmpoweredHouse/eh-os/pull/1251); follow-up [#1248](https://github.com/EmpoweredHouse/eh-os/issues/1248) (fixed) |
+| 5 · A setting a test varies is read through a behaviour | ◐ | |
+| 6 · Each context is a boundary, and the web layer calls only contexts | ◐ | [#1249](https://github.com/EmpoweredHouse/eh-os/issues/1249) |
 | 7 · Changesets where input meets a schema, and queries inside their context | ☑ | [#1215](https://github.com/EmpoweredHouse/eh-os/issues/1215); [#1220](https://github.com/EmpoweredHouse/eh-os/pull/1220), [#1230](https://github.com/EmpoweredHouse/eh-os/pull/1230), [#1242](https://github.com/EmpoweredHouse/eh-os/pull/1242); follow-ups [#1226](https://github.com/EmpoweredHouse/eh-os/issues/1226), [#1227](https://github.com/EmpoweredHouse/eh-os/issues/1227), [#1231](https://github.com/EmpoweredHouse/eh-os/issues/1231) |
 | 8 · Flat control flow | ☐ | |
 | 9 · Documentation in the code | ☐ | |
 | 10 · Tests that read as scenarios, and properties where examples miss cases | ☐ | |
 | 11 · A test holds the rules | ☐ | |
 
-**Current:** steps 0 to 3 are done. eh-os pins `ehos-dev` 0.12.0, whose `ehos-dev:elixir` has
+**Current:** steps 0 to 4 and 7 are done. Every way out is a behaviour with a Hammox mock, and no
+test hook of step 4 is read from configuration. eh-os pins `ehos-dev` 0.12.0, whose `ehos-dev:elixir` has
 references for data and structure; the production image has neither the developer tools nor
 `ehos_platform`; every mock is Hammox's, and the six behaviours have their `XImpl` beside them.
 Step 7 is done: each console form is built from a changeset, and `CONTRIBUTING.md` ("Code") says
 how input meets a schema and what stays. `Ecto.Multi` waits, and the queries that read another
 context's schema move with step 6 (#1215).
 
-**Next:** steps 4, 5 and 6; step 6 starts in a session of its own.
+**Next:** steps 5 and 6 run in sessions of their own; then steps 8, 9, 10 and 11.
 
 ## Context
 
