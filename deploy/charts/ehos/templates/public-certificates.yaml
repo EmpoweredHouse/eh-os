@@ -78,14 +78,15 @@ spec:
             class: {{ $ingress.className | default "traefik" }}
             serviceType: ClusterIP
 ---
-# D-158 (#1195): where each ACME account may issue. cert-manager reads a group it does not serve
-# as its own, so the group is checked as the local CA's policy checks it. A CertificateRequest's
-# CSR, which CEL cannot read, is admitted only from cert-manager's controller, which makes it from a
+# D-158 (#1195): where each ACME account may issue. cert-manager reads a group it does not serve as
+# its own, so the group is checked as the local CA's policy checks it. A CertificateRequest's CSR,
+# which CEL cannot read, is admitted only from cert-manager's controller, which makes it from a
 # Certificate these rules checked; so are an ACME Order and Challenge, which carry a CSR and an
 # authorization of their own, and which cert-manager acts on whoever makes them. Their specs change
-# only by cert-manager's hand; anyone else's update leaves the spec as it was, and its finalizers and
-# owners too, but the garbage collector's. Their status is a subresource this policy does not match: cert-manager checks an
-# issued certificate against its Certificate's key, and the ACME server an order's authorizations. A Kubernetes CertificateSigningRequest for either signer is
+# only by cert-manager's hand; anyone else's update leaves the spec as it was, and its finalizers
+# and owners too, but Kubernetes' garbage collector's. Their status is a subresource this policy
+# does not match: cert-manager checks an issued certificate against its Certificate's key, and the
+# ACME server an order's authorizations. A Kubernetes CertificateSigningRequest for either signer is
 # refused, as D-59 refuses one for the data CA.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
@@ -140,7 +141,9 @@ spec:
         variables.issuer == '' || request.resource.resource == 'certificates' ||
         request.userInfo.username == 'system:serviceaccount:cert-manager:cert-manager' ||
         (request.operation == 'UPDATE' && object.spec == oldObject.spec &&
-         (request.userInfo.username == 'system:serviceaccount:kube-system:generic-garbage-collector' ||
+         (request.userInfo.username in [
+            'system:serviceaccount:kube-system:generic-garbage-collector',
+            'system:kube-controller-manager'] ||
           (object.metadata.?finalizers.orValue([]) == oldObject.metadata.?finalizers.orValue([]) &&
            object.metadata.?ownerReferences.orValue([]) == oldObject.metadata.?ownerReferences.orValue([]))))
       message: >-
@@ -209,7 +212,8 @@ spec:
     resourceRules:
       - apiGroups: [""]
         apiVersions: ["v1"]
-        resources: ["pods", "services"]
+        # A debug container is added through its own subresource, which reads as the pod.
+        resources: ["pods", "pods/ephemeralcontainers", "services"]
         operations: ["CREATE", "UPDATE", "DELETE"]
       - apiGroups: ["networking.k8s.io"]
         apiVersions: ["v1"]

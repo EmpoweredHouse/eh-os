@@ -272,15 +272,49 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
          %{dir: dir} do
       assert refused?(@addresses, order(@addresses_issuer, dir), dir)
 
-      # cert-manager would use the account whatever group the Order names. Its webhook may refuse
-      # such an Order first; either way it is not made.
+      # cert-manager would use the account whatever group the Order names. Admission policies run
+      # before cert-manager's webhook, so the refusal is the policy's.
       foreign = put_in(order(@console_issuer, dir), ["spec", "issuerRef", "group"], "x.example")
-      assert {_output, status} = dry_run(nil, "default", foreign, dir)
-      assert status != 0
+      assert refused?("default", foreign, dir)
       assert refused?(namespace(), order(@console_issuer, dir), dir)
       assert refused_as?(@cert_manager, "default", order(@addresses_issuer, dir), dir)
       assert refused_as?(@cert_manager, @addresses, order(@console_issuer, dir), dir)
       assert admitted?(@cert_manager, @addresses, order(@addresses_issuer, dir), dir)
+    end
+
+    # The console's request, which cert-manager made when it issued it: only cert-manager adds or
+    # removes its finalizers or owners, and anyone may leave them as they are.
+    test "refuses an administrator a finalizer on a request to the console's account" do
+      request =
+        kubectl!([
+          "-n",
+          namespace(),
+          "get",
+          "certificaterequests",
+          "-o",
+          ~S'jsonpath={.items[?(@.spec.issuerRef.name=="ehos-acme-console")].metadata.name}'
+        ])
+        |> String.split()
+        |> List.first() || flunk("cert-manager made no request to #{@console_issuer}")
+
+      patch = fn changes ->
+        kubectl([
+          "-n",
+          namespace(),
+          "patch",
+          "certificaterequest",
+          request,
+          "--type=merge",
+          "-p",
+          Jason.encode!(%{"metadata" => changes}),
+          "--dry-run=server"
+        ])
+      end
+
+      assert {output, status} = patch.(%{"finalizers" => ["example.com/held"]})
+      assert status != 0 and output =~ @policies, output
+
+      assert {_output, 0} = patch.(%{"annotations" => %{"example.com/note" => "x"}})
     end
 
     test "admits cert-manager's solver in ehos-addresses", %{dir: dir} do
@@ -410,7 +444,9 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
           "--wait",
           "--timeout",
           "10m"
-        ], stderr_to_stdout: true)
+        ],
+        stderr_to_stdout: true
+      )
 
     steps = [
       {"helm rollback to revision #{revision}", {rollback, rolled_back}},

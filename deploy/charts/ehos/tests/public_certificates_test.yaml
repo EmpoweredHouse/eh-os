@@ -173,7 +173,7 @@ tests:
           content:
             apiGroups: [""]
             apiVersions: ["v1"]
-            resources: ["pods", "services"]
+            resources: ["pods", "pods/ephemeralcontainers", "services"]
             operations: ["CREATE", "UPDATE", "DELETE"]
 
   - it: limits how many solvers run at once
@@ -242,7 +242,14 @@ tests:
       - failedTemplate:
           errorPattern: accountSecretKey must be a key of a Secret
 
-  - it: refuses the Secret key "..", which Kubernetes refuses
+  - it: refuses the Secret keys "." and "..", which Kubernetes refuses
+    set:
+      publicCertificates.console.acmeDNS.accountSecretKey: "."
+    asserts:
+      - failedTemplate:
+          errorPattern: accountSecretKey must be a key of a Secret
+
+  - it: refuses the Secret key ".."
     set:
       publicCertificates.console.acmeDNS.accountSecretKey: ".."
     asserts:
