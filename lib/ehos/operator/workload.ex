@@ -247,7 +247,7 @@ defmodule Ehos.Operator.Workload do
   @proxy_variables ~w(HTTPS_PROXY HTTP_PROXY NO_PROXY ALL_PROXY)
 
   # D-155 (#1250): each of a public entry, each entry and each domain once. That the domain is one
-  # the installation allows, and the environment a production one, is `mapping_refused/2`'s, which
+  # the installation allows, and the environment a production one, is `servable/2`'s, which
   # needs the settings and the environment's type.
   defp domains(nil, _serves), do: {:ok, []}
 
@@ -1447,28 +1447,33 @@ defmodule Ehos.Operator.Workload do
   def mapped_label, do: @mapped
 
   @doc """
-  Whether the workload's mapped domains may be served (D-155): `:ok`, or `{:error, reason,
-  message}` for a mapping in an environment that is not a production one, or of a domain that is
-  not under one the installation allows, or is its own host or under it. The operator's admission
-  policy refuses such a route too; this says why before the API server does.
+  The workload with the mapped domains it may serve (D-155), and `:ok`, or the refusal of those it
+  left out as `{:error, reason, message}`: every mapping in an environment that is not a
+  production one, and a mapping of a domain that is not under one the installation allows, or is
+  its own host or under it. One left out is served as if it were not mapped, its entry at its
+  canonical address, so a domain taken out of the allowed list stops nothing else the deployment
+  asks for. The operator's admission policy refuses such a route too; this says why first.
   """
-  @spec mapping_refused(t(), settings()) :: :ok | {:error, String.t(), String.t()}
-  def mapping_refused(%__MODULE__{domains: []}, _settings), do: :ok
+  @spec servable(t(), settings()) :: {t(), :ok | {:error, String.t(), String.t()}}
+  def servable(%__MODULE__{domains: []} = workload, _settings), do: {workload, :ok}
 
-  def mapping_refused(%__MODULE__{environment_type: type}, _settings) when type != :production,
-    do:
-      {:error, "DomainNotProduction",
-       "A domain is mapped only to an entry in a production environment."}
+  def servable(%__MODULE__{environment_type: type} = workload, _settings)
+      when type != :production,
+      do:
+        {%{workload | domains: []},
+         {:error, "DomainNotProduction",
+          "A domain is mapped only to an entry in a production environment."}}
 
-  def mapping_refused(%__MODULE__{domains: domains}, settings) do
-    case Enum.find(domains, &(not allowed?(&1.name, settings))) do
-      nil ->
-        :ok
+  def servable(%__MODULE__{domains: domains} = workload, settings) do
+    case Enum.split_with(domains, &allowed?(&1.name, settings)) do
+      {_allowed, []} ->
+        {workload, :ok}
 
-      mapping ->
-        {:error, "DomainNotAllowed",
-         "#{mapping.name} is not under a domain the installation allows " <>
-           "(environments.domains.allowed), or is #{settings.domain} or under it."}
+      {allowed, [refused | _rest]} ->
+        {%{workload | domains: allowed},
+         {:error, "DomainNotAllowed",
+          "#{refused.name} is not under a domain the installation allows " <>
+            "(environments.domains.allowed), or is #{settings.domain} or under it."}}
     end
   end
 

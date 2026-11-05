@@ -113,7 +113,7 @@ defmodule Ehos.Operator.DeploymentController do
            {:ok, workload} <- Workload.from_deployment(axn.resource),
            {:ok, namespace_uid} <- environment(axn.conn, workload.environment, settings),
            {:ok, workload} <- typed(axn.conn, workload),
-           :ok <- Workload.mapping_refused(workload, settings),
+           {workload, refusal} = Workload.servable(workload, settings),
            {:ok, axn} <- data(axn, workload.binding, settings),
            {:ok, axn, source} <- rollout(axn, workload),
            {:ok, applied, source} <- source_workload(axn, workload, source),
@@ -126,9 +126,11 @@ defmodule Ehos.Operator.DeploymentController do
           |> domains_reported(applied, settings, namespace_uid)
 
         # D-117, #828: after the rollout is observed, so a move that waits holds nothing back.
-        case move.() do
-          :ok -> {:ok, axn}
-          {:error, reason, message} -> {:error, axn, reason, message}
+        # D-155: a mapping left out is said once the rest is applied.
+        case {move.(), refusal} do
+          {:ok, :ok} -> {:ok, axn}
+          {:ok, {:error, reason, message}} -> {:error, axn, reason, message}
+          {{:error, reason, message}, _refusal} -> {:error, axn, reason, message}
         end
       else
         # Before the data was looked at: neither is ready, for the same reason.

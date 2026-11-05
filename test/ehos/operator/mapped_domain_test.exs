@@ -353,6 +353,28 @@ defmodule Ehos.Operator.MappedDomainTest do
       refute fetch(cluster, "Ingress", "ehos-addresses", "ledger.other.example")
     end
 
+    # An administrator took the domain out of environments.domains.allowed while it was active: the
+    # rest of the deployment still rolls out, and the entry serves at its canonical host again.
+    test "is left out, the rest of the deployment applied, once its domain is no longer allowed",
+         %{
+           cluster: cluster
+         } do
+      resource =
+        deployment([mapping(switched: true, name: "ledger.other.example")])
+        |> available()
+        |> put_in(["status", "domains"], [
+          %{"entry" => "web", "name" => "ledger.other.example", "canonical" => "Withdrawn"}
+        ])
+
+      result = run(:modify, resource)
+
+      assert %{"status" => "False", "reason" => "DomainNotAllowed"} = ready(result)
+      assert fetch(cluster, "Ingress", "ehos-addresses", address())
+      assert phx_host(cluster) == @canonical
+      refute fetch(cluster, "Ingress", "ehos-addresses", "ledger.other.example")
+      refute Map.has_key?(status(result), "domains")
+    end
+
     test "is in an ephemeral environment", %{cluster: cluster} do
       put(cluster, put_in(environment("production"), ["spec", "type"], "ephemeral"))
 
