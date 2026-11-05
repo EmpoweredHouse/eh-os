@@ -4,7 +4,15 @@ defmodule Ehos.Accounts do
   """
 
   use Boundary,
-    deps: [Ehos.Audit, Ehos.Authority, Ehos.Mailer, Ehos.Repo, Ehos.Text, Ehos.Workloads],
+    deps: [
+      Ehos.Clock,
+      Ehos.Audit,
+      Ehos.Authority,
+      Ehos.Mailer,
+      Ehos.Repo,
+      Ehos.Text,
+      Ehos.Workloads
+    ],
     exports: [Person, PersonNotifier, PersonToken, Principal, Scope],
     dirty_xrefs: [
       Ehos.Agents.Agent,

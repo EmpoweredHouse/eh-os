@@ -32,7 +32,7 @@ defmodule Ehos.Environments do
   """
 
   use Boundary,
-    deps: [Ehos.Accounts, Ehos.Audit, Ehos.Authority, Ehos.Repo],
+    deps: [Ehos.Clock, Ehos.Accounts, Ehos.Audit, Ehos.Authority, Ehos.Repo],
     exports: [
       Cluster,
       Environment,

@@ -14,6 +14,8 @@ defmodule Ehos.Clock do
   `config :ehos, Ehos.Clock, impl: …`.
   """
 
+  use Boundary
+
   @doc "Now, in UTC, to the microsecond."
   @callback utc_now() :: DateTime.t()
 
