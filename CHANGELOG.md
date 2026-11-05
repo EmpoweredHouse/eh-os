@@ -21,9 +21,9 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
-- If another person removes an ephemeral environment while the deploy page shows the count, and
-  you then try to remove it, the page says that a place is free and asks you to preview the
-  deployment again. Before, it still showed the count and offered that environment.
+- If an ephemeral environment that the deploy page shows at the count is removed meanwhile, and
+  you then remove one, the page says that a place is free and asks you to preview the deployment
+  again. Before, it still showed the count and offered that environment.
 
 ## [0.26.0] - 2026-11-05
 

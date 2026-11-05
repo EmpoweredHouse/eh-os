@@ -259,18 +259,41 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     deploy |> element("#at-count-remove-#{held.id}") |> render_click()
     deploy |> form("#remove-ledger-old", remove: %{confirm: "ledger-old"}) |> render_submit()
 
-    assert has_element?(deploy, "#flash-error", "That environment no longer exists.")
-
     # A place is free, as when the person removes one: the count and its refusal go.
     assert has_element?(
              deploy,
              "#flash-info",
-             "Another person removed ledger-old. Preview the deployment again."
+             "ledger-old no longer exists, so a place is free. Preview the deployment again."
            )
+
+    refute has_element?(deploy, "#flash-error")
 
     refute has_element?(deploy, "#at-count")
     refute has_element?(deploy, "#deploy-refused")
     refute has_element?(deploy, "option[value='ledger-old']")
+  end
+
+  test "at the count, a removal also drops another environment removed meanwhile", c do
+    caps(per_application: 2, per_installation: 6)
+    {:ok, one} = ephemeral(c.deployer, "ledger-one")
+    {:ok, two} = ephemeral(c.deployer, "ledger-two")
+    build = build!(c, %{})
+
+    {:ok, deploy, _html} =
+      live(
+        log_in_person(c.conn, c.deployer),
+        ~p"/deploy?#{[application: "ledger", build: build.id]}"
+      )
+
+    submit_new(deploy, "ledger-new")
+    {:ok, _} = Environments.remove(c.admin, one, "ledger-one")
+
+    deploy |> element("#at-count-remove-#{two.id}") |> render_click()
+    deploy |> form("#remove-ledger-two", remove: %{confirm: "ledger-two"}) |> render_submit()
+
+    assert has_element?(deploy, "#flash-info", "You removed the environment ledger-two.")
+    refute has_element?(deploy, "option[value='ledger-one']")
+    refute has_element?(deploy, "option[value='ledger-two']")
   end
 
   test "at the count, keeps what still holds it when the removal is refused for another reason",
