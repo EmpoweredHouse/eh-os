@@ -800,8 +800,12 @@ defmodule EhosWeb.PromotionsLive do
       Forms.form(%{reason: :string}, %{"reason" => written(break)}, as: :breaking, errors: errors)
 
   # A break asked for from its form, or again as it replaces a waiting request (`phx-value-break`).
-  defp break_reason(%{"breaking" => %{"reason" => reason}}), do: reason
-  defp break_reason(params), do: params["break"]
+  # D-39: only text; anything else a crafted event sends is a reason left empty, which is refused.
+  defp break_reason(%{"breaking" => %{"reason" => reason}}) when is_binary(reason), do: reason
+  defp break_reason(%{"breaking" => _malformed}), do: ""
+  defp break_reason(%{"break" => reason}) when is_binary(reason) or is_nil(reason), do: reason
+  defp break_reason(%{"break" => _malformed}), do: ""
+  defp break_reason(_params), do: nil
 
   # EhosWeb.Authorize let in someone who may read the application's promotions; one whose binding
   # went while the page was open is sent away.

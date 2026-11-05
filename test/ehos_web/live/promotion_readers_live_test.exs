@@ -53,6 +53,20 @@ defmodule EhosWeb.PromotionReadersLiveTest do
     refute Repo.get_by(Promotion, candidate_id: c.v2.id)
   end
 
+  test "a break whose reason is not text is refused as one without a reason", c do
+    view = promotions(c, c.developer)
+    view |> element("#promote-#{c.v2.id}-#{c.production.name}") |> render_click()
+
+    render_submit(view, "request", %{
+      "candidate" => c.v2.id,
+      "environment" => c.production.name,
+      "breaking" => %{"reason" => %{"x" => 1}}
+    })
+
+    assert has_element?(view, "#breaking_reason-errors", "1 to 1024 characters")
+    refute Repo.get_by(Promotion, candidate_id: c.v2.id)
+  end
+
   test "a refused request offers a break on purpose, which waits with its reason", c do
     view = promotions(c, c.developer)
 

@@ -150,23 +150,26 @@ defmodule EhosWeb.EnvironmentComponents do
       phx-value-name={@name}
       class="flex flex-wrap items-end gap-2"
     >
-      <div class="w-full">
-        <div id={"#{@id}-field"} phx-update="ignore">
-          <.input
-            name={@form[:confirm].name}
-            id={"#{@id}-confirm"}
-            value=""
-            type="text"
-            label={"Type #{@name} to remove it"}
-            autocomplete="off"
-            spellcheck="false"
-          />
-        </div>
-        <.field_errors id={"#{@id}-confirm-errors"} errors={Forms.errors(@form, :confirm)} />
+      <div id={"#{@id}-field"} phx-update="ignore">
+        <.input
+          name={@form[:confirm].name}
+          id={"#{@id}-confirm"}
+          value=""
+          type="text"
+          label={"Type #{@name} to remove it"}
+          autocomplete="off"
+          spellcheck="false"
+        />
       </div>
       <.button variant="danger" id={"#{@id}-button"} phx-disable-with="Removing...">
         Remove environment
       </.button>
+      <%!-- Under the row, outside the field that a re-render leaves alone. --%>
+      <.field_errors
+        id={"#{@id}-confirm-errors"}
+        errors={Forms.errors(@form, :confirm)}
+        class="w-full -mt-1"
+      />
       <p id={"#{@id}-help"} class="w-full text-[13px] text-fg-secondary">
         EHOS takes the environment down with its deployments and its data. You cannot undo this.
       </p>

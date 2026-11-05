@@ -307,10 +307,11 @@ defmodule EhosWeb.CoreComponents do
   """
   attr :id, :string, default: nil
   attr :errors, :list, required: true
+  attr :class, :string, default: nil
 
   def field_errors(assigns) do
     ~H"""
-    <div :if={@errors != []} id={@id}>
+    <div :if={@errors != []} id={@id} class={@class}>
       <p :for={msg <- @errors} class="mt-1.5 flex gap-2 items-center text-[13px] text-error-ink">
         <.icon name="hero-exclamation-circle" class="size-4" />
         {msg}

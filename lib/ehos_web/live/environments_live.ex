@@ -366,13 +366,18 @@ defmodule EhosWeb.EnvironmentsLive do
          |> assign(:removable, nil)
          |> load()}
 
-      # The name typed is said wrong under its field, in the list read again.
-      {:error, {:confirm, said}} ->
-        {:noreply,
-         socket
-         |> assign(:removal_refused, {params["name"], said})
-         |> assign(:removable, nil)
-         |> load()}
+      # The name typed is said wrong under its field, in the list read again; in the flash for
+      # an environment the list offers no Remove for, as only a crafted event names.
+      {:error, {:confirm, environment, said}} ->
+        socket =
+          socket
+          |> assign(:removal_refused, {environment.name, said})
+          |> assign(:removable, nil)
+          |> load()
+
+        if removable_here?(socket, environment),
+          do: {:noreply, socket},
+          else: {:noreply, put_flash(socket, :error, said)}
 
       # Refused: who may remove is asked again, for a right lost since the list was read.
       {:error, said} ->
@@ -396,24 +401,36 @@ defmodule EhosWeb.EnvironmentsLive do
   @doc """
   Removes the environment `params` names as `name`, once `remove[confirm]` is its name (D-100),
   for a page that lists environments with their Remove: the removed environment, or the sentence
-  for its refusal, as `{:confirm, sentence}` when it is the name typed that was wrong. The
-  decision asks who may.
+  for its refusal, as `{:confirm, environment, sentence}` when it is the name typed that was
+  wrong. The decision asks who may.
   """
   @spec remove_named(Ehos.Accounts.Scope.t(), map()) ::
-          {:ok, Environment.t()} | {:error, String.t() | {:confirm, String.t()}}
+          {:ok, Environment.t()}
+          | {:error, String.t() | {:confirm, Environment.t(), String.t()}}
   def remove_named(scope, %{"name" => name} = params) when is_binary(name) do
     with :ok <- Environments.may_read(scope, "environment.remove"),
-         %Environment{} = environment <- Environments.visible_named(scope, name),
-         {:ok, removed} <- Environments.remove(scope, environment, confirmed(params)) do
-      {:ok, removed}
+         %Environment{} = environment <- Environments.visible_named(scope, name) do
+      removed_named(scope, environment, params)
     else
       nil -> {:error, refusal(:not_found)}
-      {:error, :confirmation_required} -> {:error, {:confirm, refusal(:confirmation_required)}}
       {:error, reason} -> {:error, refusal(reason)}
     end
   end
 
   def remove_named(_scope, _params), do: {:error, refusal(:not_found)}
+
+  defp removed_named(scope, environment, params) do
+    case Environments.remove(scope, environment, confirmed(params)) do
+      {:ok, removed} ->
+        {:ok, removed}
+
+      {:error, :confirmation_required} ->
+        {:error, {:confirm, environment, refusal(:confirmation_required)}}
+
+      {:error, reason} ->
+        {:error, refusal(reason)}
+    end
+  end
 
   # D-100: only text is the name typed; anything else a crafted request sends is refused as none.
   defp confirmed(%{"remove" => %{"confirm" => confirm}}) when is_binary(confirm), do: confirm
@@ -506,6 +523,9 @@ defmodule EhosWeb.EnvironmentsLive do
         end
     end
   end
+
+  defp removable_here?(%{assigns: %{removable: {_ids, removable}}}, environment),
+    do: MapSet.member?(removable, environment.id)
 
   defp load(socket) do
     environments = Ehos.Repo.preload(Environments.list_environments(), :application)
