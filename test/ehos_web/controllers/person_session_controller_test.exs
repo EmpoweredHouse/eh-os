@@ -200,10 +200,7 @@ defmodule EhosWeb.PersonSessionControllerTest do
         resources: %{}
       }
 
-      Hammox.stub(Ehos.SignIn.ClientsMock, :fetch, fn
-        "ledger/production" -> {:ok, client}
-        _other -> :error
-      end)
+      mock_fetch(%{"ledger/production" => client})
     end
 
     test "logs the person out", %{conn: conn, person: person} do
@@ -289,4 +286,8 @@ defmodule EhosWeb.PersonSessionControllerTest do
       assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "You are signed out."
     end
   end
+
+  # The clients of sign-in are exactly `clients`, by client_id.
+  defp mock_fetch(clients),
+    do: Hammox.stub(Ehos.SignIn.ClientsMock, :fetch, &Map.fetch(clients, &1))
 end

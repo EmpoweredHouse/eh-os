@@ -35,7 +35,7 @@ defmodule Ehos.InstallationTest do
       production = environment_named("production")
       staging = environment_named("staging")
 
-      stub!(%{
+      mock_list(%{
         nodes: [node_object()],
         node_metrics: [node_metrics()],
         quotas: [
@@ -101,7 +101,7 @@ defmodule Ehos.InstallationTest do
       production = environment_named("production")
       elsewhere = &put_in(&1, ["metadata", "namespace"], "default")
 
-      stub!(%{
+      mock_list(%{
         nodes: [node_object()],
         node_metrics: [node_metrics()],
         quotas: [
@@ -128,7 +128,7 @@ defmodule Ehos.InstallationTest do
       hard = %{"cpu" => "1", "memory" => "2Gi", "pods" => "20"}
       quota = put_in(quota(production.name), ["spec", "hard"], hard)
 
-      stub!(%{nodes: [node_object()], node_metrics: [node_metrics()], quotas: [quota]})
+      mock_list(%{nodes: [node_object()], node_metrics: [node_metrics()], quotas: [quota]})
 
       assert {:ok, reading} = Installation.read(c.scope)
 
@@ -140,7 +140,7 @@ defmodule Ehos.InstallationTest do
     test "says which list failed, and shows the others", c do
       production = environment_named("production")
 
-      stub!(%{
+      mock_list(%{
         nodes: {:error, :timeout},
         node_metrics: [node_metrics()],
         quotas: [quota(production.name)],
@@ -162,12 +162,14 @@ defmodule Ehos.InstallationTest do
       quota =
         put_in(quota(production.name), ["spec", "hard"], %{"cpu" => "1", "requests.cpu" => "4"})
 
-      stub(Ehos.Installation.ClusterMock, :list, fn
-        :nodes -> {:ok, [node_object(), shapeless, "a node", %{"status" => []}]}
-        :node_metrics -> throw(:nothing)
-        :quotas -> {:ok, [quota, shapeless]}
-        :pod_metrics -> {:ok, [shapeless, pod_metrics(production.name, "ledger", "1m", "1Mi")]}
-      end)
+      mock_list_throwing(
+        %{
+          nodes: [node_object(), shapeless, "a node", %{"status" => []}],
+          quotas: [quota, shapeless],
+          pod_metrics: [shapeless, pod_metrics(production.name, "ledger", "1m", "1Mi")]
+        },
+        :node_metrics
+      )
 
       assert {:ok, reading} = Installation.read(c.scope)
       assert [%{name: "k3d-ehos-server-0", used: nil}] = reading.nodes
@@ -179,7 +181,7 @@ defmodule Ehos.InstallationTest do
 
     test "shows an environment whose namespace is not made yet without a quota", c do
       new = environment_named("new")
-      stub!(%{nodes: [node_object()], node_metrics: [node_metrics()]})
+      mock_list(%{nodes: [node_object()], node_metrics: [node_metrics()]})
 
       assert {:ok, reading} = Installation.read(c.scope)
 
@@ -190,7 +192,7 @@ defmodule Ehos.InstallationTest do
     test "says the usage is unavailable without the metrics API, and shows the rest", c do
       production = environment_named("production")
 
-      stub!(%{
+      mock_list(%{
         nodes: [node_object()],
         node_metrics: {:error, :not_found},
         quotas: [quota(production.name, %{"requests.cpu" => "100m"})],
@@ -207,7 +209,7 @@ defmodule Ehos.InstallationTest do
     end
 
     test "shows no node's use beside environments' none when only one metric is listed", c do
-      stub!(%{
+      mock_list(%{
         nodes: [node_object()],
         node_metrics: [node_metrics()],
         pod_metrics: {:error, :timeout}
@@ -219,7 +221,7 @@ defmodule Ehos.InstallationTest do
     test "says what it could not list, and shows the description", c do
       environment = environment_named("production")
 
-      stub!(%{
+      mock_list(%{
         nodes: {:error, :timeout},
         node_metrics: {:error, :timeout},
         quotas: {:error, {:forbidden, "denied"}},
@@ -264,7 +266,7 @@ defmodule Ehos.InstallationTest do
     end
 
     test "opens to a platform capability held for one application only" do
-      stub!(%{})
+      mock_list(%{})
 
       assert {:ok, %{quotas: :available}} =
                Installation.read(Scope.for_person(platform_viewer_fixture()))
@@ -330,5 +332,14 @@ defmodule Ehos.InstallationTest do
                  Installation.settings(~s({"region":#{value}}))
       end
     end
+  end
+
+  # `throwing`'s list throws, as a client that fails past its own errors would; the others are
+  # served from `lists`, as `mock_list/1` serves them.
+  defp mock_list_throwing(lists, throwing) do
+    stub(Ehos.Installation.ClusterMock, :list, fn
+      ^throwing -> throw(:nothing)
+      kind -> {:ok, Map.get(lists, kind, [])}
+    end)
   end
 end

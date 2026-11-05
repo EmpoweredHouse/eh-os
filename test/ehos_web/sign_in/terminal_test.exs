@@ -27,7 +27,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
   @redirect "http://127.0.0.1:53682/callback"
 
   setup do
-    stub(ClientsMock, :fetch, fn _id -> :error end)
+    mock_fetch(%{})
 
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
@@ -509,7 +509,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
         resources: %{}
       }
 
-      stub(ClientsMock, :fetch, fn "ledger/production" -> {:ok, workload} end)
+      mock_fetch(%{"ledger/production" => workload})
 
       for params <- [
             %{"grant_type" => "authorization_code", "code" => "c", "code_verifier" => @verifier},
@@ -826,4 +826,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
       assert %{"access_token" => _} = refresh(refresh_token) |> json_response(200)
     end
   end
+
+  # The clients of sign-in are exactly `clients`, by client_id.
+  defp mock_fetch(clients), do: stub(Ehos.SignIn.ClientsMock, :fetch, &Map.fetch(clients, &1))
 end

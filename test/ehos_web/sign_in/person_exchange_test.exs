@@ -68,10 +68,7 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
       resources: %{own_address => own}
     }
 
-    stub(ClientsMock, :fetch, fn
-      id when id == own -> {:ok, client}
-      _other -> :error
-    end)
+    mock_fetch(%{own => client})
 
     scope = {:application, application.id, production.id}
     grace = person_fixture()
@@ -291,7 +288,7 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
           workload: {context.application.id, context.production.id}
       }
 
-      stub(ClientsMock, :fetch, fn id when id == context.own -> {:ok, client} end)
+      mock_fetch(%{context.own => client})
 
       assert context
              |> client_auth()
@@ -475,4 +472,7 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
       assert person.id == context.grace.id
     end
   end
+
+  # The clients of sign-in are exactly `clients`, by client_id.
+  defp mock_fetch(clients), do: stub(Ehos.SignIn.ClientsMock, :fetch, &Map.fetch(clients, &1))
 end

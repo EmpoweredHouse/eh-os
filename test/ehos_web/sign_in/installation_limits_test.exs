@@ -49,10 +49,7 @@ defmodule EhosWeb.SignIn.InstallationLimitsTest do
       resources: %{address => own}
     }
 
-    stub(ClientsMock, :fetch, fn
-      id when id == own -> {:ok, client}
-      _other -> :error
-    end)
+    mock_fetch(%{own => client})
 
     grace = person_fixture()
 
@@ -100,4 +97,7 @@ defmodule EhosWeb.SignIn.InstallationLimitsTest do
   test "a sign-in past the installation's absolute limit signs the person in again", context do
     assert %{"error" => "login_required"} = authorize(context, ago(30 * 86_400 + 60))
   end
+
+  # The clients of sign-in are exactly `clients`, by client_id.
+  defp mock_fetch(clients), do: stub(Ehos.SignIn.ClientsMock, :fetch, &Map.fetch(clients, &1))
 end
