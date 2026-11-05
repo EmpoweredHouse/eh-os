@@ -1342,6 +1342,11 @@ defmodule Ehos.Environments do
     Repo.all(from e in current(), order_by: e.name)
   end
 
+  @doc "`list_environments/0`, each with the application that owns it when it is ephemeral (D-98)."
+  @spec list_environments_with_applications() :: [Environment.t()]
+  def list_environments_with_applications,
+    do: Repo.all(from e in current(), order_by: e.name, preload: :application)
+
   @doc """
   `environments`, one or a list, with the application that owns each ephemeral one (D-98) and the
   template each was made from, as a page or the API shows them.
