@@ -110,8 +110,9 @@ defmodule Ehos.DeploymentIdentities.GitHubKeysTest do
       keys_fetched()
     end)
 
-    keys = start(c, req_options: options)
+    keys = start(c, req_options: options ++ [plug: {Req.Test, GitHubKeys}])
     assert {:ok, _} = GitHubKeys.key(kid(), keys)
+    # Only the proxy: no option it is given replaces the network a fetch reaches.
     assert_received {:fetched_with, ^options}
   end
 

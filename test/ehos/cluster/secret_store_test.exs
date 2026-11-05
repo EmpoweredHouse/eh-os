@@ -46,6 +46,49 @@ defmodule Ehos.Cluster.SecretStoreTest do
     assert_received {:openbao, "GET", "/v1/ehos/data/environments/prod/ledger/key", "version=3"}
   end
 
+  test "logs in as its role with the mounted token, trimmed" do
+    test = self()
+
+    Req.Test.stub(SecretStore, fn conn ->
+      {:ok, body, conn} = Plug.Conn.read_body(conn)
+      send(test, {:login, conn.method, conn.request_path, Jason.decode!(body)})
+      Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
+    end)
+
+    assert {:ok, _session} = logged_in()
+
+    assert_received {:login, "POST", "/v1/auth/kubernetes/login",
+                     %{"role" => "ehos-governance", "jwt" => "test-jwt"}}
+  end
+
+  test "writes a value as a new version of KV v2's data, and answers its number" do
+    test = self()
+
+    openbao(fn conn ->
+      {:ok, body, conn} = Plug.Conn.read_body(conn)
+      send(test, {:written, Jason.decode!(body)})
+      Req.Test.json(conn, %{"data" => %{"version" => 4}})
+    end)
+
+    assert one_write("environments/prod/ledger/key", "v") == {:ok, 4}
+    assert_received {:openbao, "POST", "/v1/ehos/data/environments/prod/ledger/key", ""}
+    assert_received {:written, %{"data" => %{"value" => "v"}}}
+  end
+
+  # D-99: the metadata, so every version goes; one already gone is deleted too.
+  test "deletes every version of a path, and what is not there" do
+    for status <- [204, 404] do
+      openbao(&Plug.Conn.send_resp(&1, status, ""))
+      assert one_delete("environments/prod/ledger/key") == :ok
+      assert_received {:openbao, "DELETE", "/v1/ehos/metadata/environments/prod/ledger/key", ""}
+    end
+  end
+
+  test "takes no option that lifts a bound" do
+    assert_raise ArgumentError, fn -> SecretStoreImpl.session(receive_timeout: 60_000) end
+    assert_raise ArgumentError, fn -> SecretStoreImpl.session(connect_options: [timeout: 1]) end
+  end
+
   test "a version that is not there is not_found" do
     openbao(&Plug.Conn.send_resp(&1, 404, ~s({"errors":[]})))
     assert one_read("environments/prod/ledger/key", 1) == {:error, :not_found}
@@ -89,6 +132,8 @@ defmodule Ehos.Cluster.SecretStoreTest do
 
     log = capture_log(fn -> assert one_delete("x") == {:error, :unavailable} end)
     assert log =~ "OpenBao: login failed: answered 403"
+    assert_received :asked
+    refute_received :asked
   end
 
   test "a store that cannot be reached is unavailable" do

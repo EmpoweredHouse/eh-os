@@ -110,8 +110,12 @@ defmodule Ehos.DeploymentIdentities.GitHubKeys do
     Process.flag(:trap_exit, true)
     clock = Keyword.get(opts, :clock, fn -> System.monotonic_time(:millisecond) end)
 
+    # Only the proxy's connection options (D-125): nothing from configuration replaces the
+    # network a fetch reaches.
     req_options =
-      Keyword.get_lazy(opts, :req_options, fn -> Keyword.get(config(), :req_options, []) end)
+      opts
+      |> Keyword.get_lazy(:req_options, fn -> Keyword.get(config(), :req_options, []) end)
+      |> Keyword.take([:connect_options])
 
     {:ok, %{set: nil, now: clock, req_options: req_options}}
   end
