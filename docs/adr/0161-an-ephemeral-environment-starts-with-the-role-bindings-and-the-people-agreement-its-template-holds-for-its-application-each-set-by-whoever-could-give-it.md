@@ -209,9 +209,9 @@ Tests to write under P-6 in [TESTING.md](../TESTING.md#a1-the-nine-properties):
   role entries for an application is refused `too_many_entries`.
 - A standing agreement is refused to a person without `ehos.people.manage` at the whole platform.
 - A later change to the template moves no role binding or agreement already given.
-- `--no-role-bindings` on `ehosctl deploy --create-env` makes the environment without role bindings
-  from the template, and a version that asks to read people there then gets no people agreement
-  from it either.
+- A person who runs `ehosctl deploy --create-env --no-role-bindings` with a version that asks to read
+  people gets an environment with no role binding and no people agreement from the template; the
+  same person and version without the flag get both.
 
 ## Pros and cons of the options
 
