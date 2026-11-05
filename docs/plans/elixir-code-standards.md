@@ -176,8 +176,12 @@ operator. Each pull request turns the area's tests to `async: true`, and says ho
 `async: false` and why. The defaults of a setting are in one place, the function that
 `config/runtime.exs` calls (`from_env!` or one it calls); the settings `XImpl` fetches each key with
 no default of its own, and that function's test holds each default, four eyes first. The timings
-that `Ehos.Telemetry.Follower` (`:lasts`, `:check_every`, `:answer_within`) and
-`EhosWeb.LogController` (`:heartbeat`) read for a test become start options or settings here.
+that `Ehos.Telemetry.Follower` (`:lasts`, `:check_every`, `:answer_within`) reads for a test
+become its start options; `EhosWeb.LogController`'s `:heartbeat`, read in a request, becomes a
+callback of the telemetry settings behaviour. The operator's environment keeps its boot check:
+`config/runtime.exs` records a refused value as `environment_error`, and the operator raises with
+it when it starts, so the operator's role stops at boot while the governance role, which reads the
+same file, does not.
 
 The 11 GenServers take their settings, their collaborators and their name as start options, each
 defaulting to its production value, so a test starts its own instance with `start_supervised/1`.
@@ -255,8 +259,9 @@ A conventions test, as T-20 asks of ehos-tools: it fails when a file under `test
 runs a program, calls HTTP, resolves DNS, reads the process environment or sends mail through the
 mailer; and when a module of the web layer calls `Ehos.Repo`. The clock and randomness stay a
 reviewer's question, since only a reader can tell where a test must say what they return. Step 2
-already holds that nothing under `lib/` calls `Ehos.Dev`. Files written before a rule are listed
-until their area moves, and the list is empty at the end. The
-scripts in `test/support/cluster/`, which run in a release rather than in the test's VM, are a
-lasting exception named with its reason. Depends on steps 2 to 6. Ends with the test in `mix check`
+already holds that nothing under `lib/` calls `Ehos.Dev`. The test has two lists of its own. The
+first excludes the path `test/support/cluster/` for good, with its reason: those scripts run in a
+release rather than in the test's VM. The second names each file written before a rule, with the
+rule it breaks; a file leaves it when its area moves, a file not on it fails, and the list is empty
+at the end. Depends on steps 2 to 6. Ends with the test in `mix check`
 and the plan's evidence on its issue.
