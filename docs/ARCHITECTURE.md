@@ -119,8 +119,9 @@ requester. Rolling back is promoting a candidate built from the earlier version.
 the trial: nothing yet checks that the image serves what its manifest declares. A pipeline may
 deploy candidates as its application's **deployment identity**, with no stored secret
 ([D-110](adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md)).
-The application template's pipeline uses it to register builds, and to preview a pull request
-when its repository turns previews on.
+The application template's pipeline uses it to register builds where its trust accepts the run
+([D-146](adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)),
+and to preview a pull request when its repository turns previews on.
 [Operation](architecture/operation.md) holds the rest: environments, resources, secrets, the
 operator, logs and certificates.
 

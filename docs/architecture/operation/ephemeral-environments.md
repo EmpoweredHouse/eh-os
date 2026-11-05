@@ -51,14 +51,15 @@ unless its repository turns previews on:
   environment they may read, as the Environments list shows it, its build only where they may read
   the builds of that deployment's application, and Remove only where they may remove it. A pull
   request's credential learns at most of its own environment, any other pipeline's credential only
-  the limit. The audit record of the refusal keeps the ids of the listed environments, never their
-  names, refs or titles.
+  the limit. The audit record of the refusal keeps what the caller gave and the ids of the listed
+  environments, never a name, ref or title that EHOS read for the list.
 - **A repository may turn pull request previews on.** The application template's pipeline then
   deploys each pull request's build to a [pull request preview](../glossary.md) of its own, as [a deployment's own
   identity](deployment-identity.md) says, and a full count does not fail the pull request's checks.
   Turning previews off changes only the pipeline's jobs, not what a pull request's run may reach.
   The pipeline does not remove the preview of a merged pull request: the preview stays, and counts,
-  until it expires ([#672](https://github.com/EmpoweredHouse/eh-os/issues/672)).
+  until it expires ([#672](https://github.com/EmpoweredHouse/eh-os/issues/672)). With previews off,
+  the pipeline removes no preview at all, so a preview made before stays until it expires.
 
 ## Its environment template
 

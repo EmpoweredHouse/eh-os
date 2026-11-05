@@ -21,9 +21,10 @@ ephemeral environments ([D-110](../../adr/0110-a-pipeline-deploys-as-its-applica
 What runs today: everything on EHOS's side, from the trust to the API admitting the credential.
 `ehosctl` sets trusts, links GitHub accounts and runs the exchange in a job
 ([EmpoweredHouse/ehos-tools#253](https://github.com/EmpoweredHouse/ehos-tools/pull/253)). The
-application template's pipeline registers each build this way, and previews a pull request this way
-only when its repository turns previews on
-([EmpoweredHouse/ehos-tools#785](https://github.com/EmpoweredHouse/ehos-tools/pull/785)). A generated application's CI
+application template's pipeline registers a build this way where the trust accepts the run's ref
+([builds](builds.md)). It previews a pull request this way only when its repository turns previews
+on ([EmpoweredHouse/ehos-tools#785](https://github.com/EmpoweredHouse/ehos-tools/pull/785)). A
+pull request from a fork or a bot gets neither. A generated application's CI
 has deployed its pull requests to a real installation so, with no key stored in the repository
 ([Stage 8's evidence](../../evidence/stage-8.md)).
 
@@ -99,9 +100,10 @@ Counts are kept by each node, and lost if it stops first.
 
 ## Where what runs falls short
 
-- **A project made from an application template older than the switch still previews every pull
-  request**, and a full count fails that pull request's checks. The project gets the switch when
-  its developer runs the installer again and takes the new workflow
+- **A project made from an application template older than the switch still previews each pull
+  request it previewed before**, and a full count fails that pull request's checks. The project
+  gets the switch when its developer runs the installer again and takes the new workflow. From
+  then on, it previews no pull request until its repository turns previews on
   ([D-156](../../adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md)).
 
 ## Where the detail is
