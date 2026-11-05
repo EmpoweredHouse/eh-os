@@ -391,10 +391,9 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
           "application" => "ledger"
         })
 
-      {:ok, page, _html} = live(log_in_person(c.conn, c.deployer), ~p"/environments/ledger-pr-4")
-
       # A refusal is said under the field the form has for it. Hours that are not text are none,
-      # which extends by the installation's default (D-98).
+      # which extends by the installation's default (D-98). Each event on a page of its own, so
+      # what one said is not taken for the next one's.
       for {event, params, said} <- [
             {"remove", %{"remove" => "ledger-pr-4"}, "#remove_confirm-errors"},
             {"remove", %{"remove" => %{"confirm" => %{"x" => 1}}}, "#remove_confirm-errors"},
@@ -402,6 +401,9 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
             {"extend", %{"extend" => %{"hours" => %{"x" => 1}}}, "#flash-info"},
             {"extend", %{"extend" => %{"hours" => "0"}}, "#extend_hours-errors"}
           ] do
+        {:ok, page, _html} =
+          live(log_in_person(c.conn, c.deployer), ~p"/environments/ledger-pr-4")
+
         render_submit(page, event, params)
         assert has_element?(page, said)
         refute has_element?(page, "#{said} p + p")

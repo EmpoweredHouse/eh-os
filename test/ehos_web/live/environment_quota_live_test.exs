@@ -5,6 +5,7 @@ defmodule EhosWeb.EnvironmentQuotaLiveTest do
 
   import Ecto.Query
   import Phoenix.LiveViewTest
+  import ExUnit.CaptureLog
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Mox
@@ -93,6 +94,30 @@ defmodule EhosWeb.EnvironmentQuotaLiveTest do
 
     refute has_element?(view, "#flash-error")
     assert Repo.reload!(production).quota == nil
+  end
+
+  test "says a refused key as it was sent, and says nothing of it once a save is accepted", %{
+    conn: conn,
+    production: production
+  } do
+    {:ok, view, _html} = live(conn, ~p"/environments/#{production.name}")
+
+    log =
+      capture_log(fn ->
+        render_submit(view, "quota", %{"resources" => %{"quota" => %{"%{x}" => "1"}}})
+      end)
+
+    assert has_element?(view, "#environment-quota-table-errors", "%{x} is not a key")
+    refute log =~ "%{x}"
+
+    view
+    |> form("#environment-quota-form", %{
+      "resources" => %{"quota" => %{"requests.memory" => "2Gi"}}
+    })
+    |> render_submit()
+
+    assert has_element?(view, "#flash-info", "You saved the quota and limits")
+    refute has_element?(view, "#environment-quota-table-errors")
   end
 
   test "shows what the operator held to the ceiling", %{conn: conn, production: production} do

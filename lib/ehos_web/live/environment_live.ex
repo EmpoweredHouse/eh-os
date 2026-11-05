@@ -556,13 +556,13 @@ defmodule EhosWeb.EnvironmentLive do
     end
   end
 
-  # A form's field, or nil for a crafted request that sends something else where the form's is.
   defp extend_form(params, errors \\ []),
     do: Forms.form(%{hours: :string}, params, as: :extend, errors: errors)
 
   defp removal_form(params, errors \\ []),
     do: Forms.form(%{confirm: :string}, params, as: :remove, errors: errors)
 
+  # A form's field, or nil for a crafted request that sends something else where the form's is.
   defp field(params, form, name) do
     case params do
       %{^form => %{^name => value}} when is_binary(value) -> value
@@ -687,7 +687,8 @@ defmodule EhosWeb.EnvironmentLive do
          |> put_flash(:info, saved(updated, names))
          |> assign(:environment, preloaded(updated))
          |> assign(:limits_fields, TemplateResources.fields(updated.limits))
-         |> assign(:no_longer_fit, names)}
+         |> assign(:no_longer_fit, names)
+         |> assign(:quota_form, quota_form())}
 
       {:error, :not_found} ->
         {:noreply,
@@ -942,14 +943,26 @@ defmodule EhosWeb.EnvironmentLive do
   # The quota's or the limits' refusal under its table; a changeset that refuses neither is the
   # environment changed by someone else meanwhile.
   defp quota_refused(socket, %Ecto.Changeset{errors: errors}) do
-    case for {field, {why, _opts}} <- errors, field in [:quota, :limits], do: {field, why} do
+    case for {field, why} <- errors, field in [:quota, :limits], do: {field, why} do
       [] ->
         put_flash(socket, :error, "The environment changed while you edited it. Try again.")
 
       refused ->
-        errors = for {field, why} <- refused, do: {field, "Check the #{field}: #{why}."}
+        errors =
+          for {field, why} <- refused,
+              do: {field, "Check the #{field}: #{interpolated(why)}."}
+
         assign(socket, :quota_form, quota_form(errors))
     end
+  end
+
+  # A changeset's message with its own bindings put in, and nothing else read as one: the message
+  # may name a key the person sent.
+  defp interpolated({message, opts}) do
+    for {key, value} <- opts,
+        is_binary(value) or is_number(value) or is_atom(value),
+        reduce: message,
+        do: (message -> String.replace(message, "%{#{key}}", to_string(value)))
   end
 
   # Asks the cluster in a task once the page is connected; the first render shows `:pending`.

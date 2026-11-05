@@ -60,6 +60,7 @@ defmodule EhosWeb.FormsTest do
     form = Forms.form(@fields, %{"name" => String.duplicate("a", 16_385)}, as: :secret)
 
     assert form[:name].value == ""
+
     assert Forms.form(@fields, %{"name" => String.duplicate("a", 16_384)}, as: :secret)[:name].value ==
              String.duplicate("a", 16_384)
   end

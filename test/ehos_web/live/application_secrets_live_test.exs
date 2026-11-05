@@ -291,7 +291,9 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
         ~p"/applications/office?#{[environment: "staging"]}"
       )
 
-    render_submit(view, "set_secret", %{"secret" => %{"name" => "DATABASE_URL", "value" => @value}})
+    render_submit(view, "set_secret", %{
+      "secret" => %{"name" => "DATABASE_URL", "value" => @value}
+    })
 
     assert has_element?(view, "#flash-error", "The name of the secret is not valid.")
     refute render(view) =~ @value
