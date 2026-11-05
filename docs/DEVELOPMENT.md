@@ -30,7 +30,7 @@ The code that installs EHOS, into the local cluster or onto a server, comes from
 ([D-92](adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)),
 which `ehosctl` shares. To try a change to it before it is released, point eh-os at a checkout of
 ehos-tools: `EHOS_PLATFORM_PATH=~/src/ehos-tools mix deps.get`, and the same variable for every
-`mix` command after it. Never commit `mix.lock` written so.
+`mix` command after it. A relative path is read from the root of the eh-os checkout. Never commit `mix.lock` written so.
 
 The canvas that draws contracts' graphs, `eh_os_contract_graph`, comes from the private
 [eh-os-contract](https://github.com/EmpoweredHouse/eh-os-contract)
@@ -68,6 +68,14 @@ In the Claude desktop app, the preview starts the same server from `.claude/laun
 ports: a free one in `PORT` when 4000 is taken, and `HEALTH_PORT=0` so the probes' listener does
 not collide on 4001. Every checkout shares the compose database, so a branch's migrations apply
 to it for all of them; the page Phoenix shows for pending migrations runs them.
+
+The `mix ehos.*` tasks that only a developer or CI runs, such as `mix ehos.cluster` and
+`mix ehos.gen.diagrams`, are a Mix project of their own in `tools/ehos_dev`
+([D-159](adr/0159-eh-os-s-developer-tools-are-a-mix-application-of-their-own-that-a-production-build-does-not-contain.md)).
+eh-os takes that project in `:dev` and `:test` only. You run each task from the root of the
+checkout, and a release does not contain the tasks. `mix check` also runs the gate of the tools:
+their compile, tests, credo, sobelow and dialyzer. To run their tests alone, run `mix test` in
+`tools/ehos_dev`.
 
 The operator can run the same way, against the local cluster below:
 
@@ -321,7 +329,7 @@ What this means for a change:
   EHOS. Before that, the Cluster job installs it on k3d, over the newest release.
 - **A change to `ehos_platform`** is made in ehos-tools. `EHOS_PLATFORM_PATH=<an ehos-tools
   checkout>` points this repository at it for `mix ehos.cluster` and the tests, and the pin in
-  `mix.exs` moves once the package is released. To try it on a server, build `ehosctl` from that
+  `tools/ehos_dev/mix.exs` moves once the package is released. To try it on a server, build `ehosctl` from that
   checkout ([its README](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehosctl#building-the-binary), "Building the binary").
 - **The server check** (`mix ehos.server.check`, [INSTALLING.md](INSTALLING.md#the-server-check-in-ci))
   runs the `ehosctl` release this repository pins (`Ehos.Dev.Ehosctl`) against a released EHOS

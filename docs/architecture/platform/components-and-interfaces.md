@@ -22,7 +22,7 @@ that is the whole of what joins them.
 | --- | --- | --- | --- |
 | `ehos` | eh-os | One image in two roles, the **governance plane** and the **operator**, with a third, the **egress proxy**, and the chart that installs them | People in the console; `ehosctl`; each application's workload |
 | `ehosctl` | ehos-tools | The command line: one binary for the developer and the **installation administrator** | Developers and installation administrators |
-| `ehos_platform` | ehos-tools | The code that makes a server and installs or upgrades EHOS on a cluster | `ehosctl`; eh-os's own local cluster and tests |
+| `ehos_platform` | ehos-tools | The code that makes a server and installs or upgrades EHOS on a cluster | `ehosctl`; eh-os's developer tools, for the local cluster and the server check |
 | `ehos_app` | ehos-tools | The **application template** a new application is made from and kept current with | Developers, through `ehosctl init` |
 | `ehos_design` | ehos-tools | The design system: colours, type, components, the icon | The console and every application |
 | `eh_os_contract` and its packages | eh-os-contract | The contract engine, the credential verifier, the application's routes, and `eh_os_contract_graph`, which draws contracts' graphs | Inside every application's workload; the console, for `eh_os_contract_graph` |
@@ -34,9 +34,6 @@ on EHOS
 The developer tools are a Mix application of their own that a production build does not contain,
 so EHOS's image has neither the tools nor `ehos_platform`
 ([D-159](../../adr/0159-eh-os-s-developer-tools-are-a-mix-application-of-their-own-that-a-production-build-does-not-contain.md)).
-What runs today differs: the tools are still in eh-os's `lib/`, and the image contains them and
-`ehos_platform` until step 2 of
-[elixir-code-standards.md](../../plans/elixir-code-standards.md) moves them.
 The console and the applications share one look because both take it from `ehos_design`
 ([D-72](../../adr/0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md)).
 The look of a shared component is defined in the design system's source, beside the colours and

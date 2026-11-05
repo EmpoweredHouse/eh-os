@@ -46,8 +46,7 @@ defmodule Ehos.MixProject do
   defp dialyzer do
     [
       plt_local_path: "priv/plts",
-      # ehos_diagrams is a dependency with `runtime: false`, which the PLT leaves out unless named.
-      plt_add_apps: [:mix, :ex_unit, :ehos_diagrams],
+      plt_add_apps: [:mix, :ex_unit],
       flags: [:error_handling, :extra_return, :missing_return, :unmatched_returns]
     ]
   end
@@ -84,32 +83,6 @@ defmodule Ehos.MixProject do
   # Specifies your project dependencies.
   #
   # Type `mix help deps` for examples and options.
-  # D-92: the installation code, shared with `ehosctl`, from ehos-tools as `ehos_design` is, pinned
-  # by the commit of its tag, `ehos_platform-v0.13.0`, whose CoreDNS rule leaves names with an
-  # underscore to the server's resolver and whose cert-manager checks DNS-01 through the cluster's
-  # resolver alone, with its HTTP-01 solver pinned by digest (#1195), whose Traefik reads only
-  # `ehos-ingress` and `ehos-addresses` and serves an EHOS from 0.17.0 on (#846), whose `down`
-  # lifts GCP's deletion protection (ehos-tools#430), which runs `kubectl` 1.37.1 and warns on a
-  # cluster older than Kubernetes 1.37 (D-148, ehos-tools#528), and whose controllers beside EHOS
-  # run as `system-cluster-critical`, with requests of their own (ehos-tools#500, ehos-tools#576).
-  # `EHOS_PLATFORM_PATH=<an ehos-tools checkout>` takes it from there instead, for what runs on this
-  # machine: the tests and `mix ehos.cluster`.
-  # The image is built with the pin, so a change to the package that eh-os's code must follow is
-  # released and pinned before the image builds with it, and CI tests the package as pinned;
-  # mix.lock and the pin agree (test/ehos/dev/pins_test.exs).
-  defp ehos_platform do
-    case System.get_env("EHOS_PLATFORM_PATH") do
-      path when is_binary(path) and path != "" ->
-        {:ehos_platform, path: path |> Path.expand() |> Path.join("packages/ehos_platform")}
-
-      _pinned ->
-        {:ehos_platform, "~> 0.13.0",
-         github: "EmpoweredHouse/ehos-tools",
-         sparse: "packages/ehos_platform",
-         ref: "4d9e88bc945d742cf92df8be25f6d7d1afa9e4a3"}
-    end
-  end
-
   defp deps do
     [
       {:bcrypt_elixir, "~> 3.0"},
@@ -146,16 +119,10 @@ defmodule Ehos.MixProject do
        github: "EmpoweredHouse/ehos-tools",
        sparse: "packages/ehos_design",
        ref: "517ac921fd7f12c0bff5f55ddfd80d6fe7fea5dc"},
-      # D-107, amended by D-153: the generator of the architecture's diagrams, shared from
-      # ehos-tools (T-21), which reads this project's ehos_design and the vocabulary
-      # Ehos.Dev.Diagrams gives it. Not on Hex: pinned to the commit tagged `ehos_diagrams-v0.2.0`.
-      # Only `mix ehos.gen.diagrams` runs it, so the release never has it.
-      {:ehos_diagrams, "~> 0.2.0",
-       github: "EmpoweredHouse/ehos-tools",
-       sparse: "packages/ehos_diagrams",
-       ref: "2198050364cee447b66b010ac31dfd6df9c9262e",
-       only: [:dev, :test],
-       runtime: false},
+      # D-159: eh-os's developer tools, the `mix ehos.*` tasks that only a developer or CI runs, with
+      # the installation code (D-92) and the diagrams' generator (D-153) they use. A path dependency
+      # in :dev and :test only, so its tasks run from this root and the release never has them.
+      {:ehos_dev, path: "tools/ehos_dev", only: [:dev, :test]},
       # D-123: the component that draws graph.v1 documents and joins domains into a landscape, the
       # same one an application's dashboard draws with. Not on Hex: from eh-os-contract, which is
       # private, pinned to the commit tagged `v0.13.0`, which releases it as 0.9.0. It carries the
@@ -164,7 +131,6 @@ defmodule Ehos.MixProject do
        github: "EmpoweredHouse/eh-os-contract",
        sparse: "packages/eh_os_contract_graph",
        ref: "8baaf8a88db6d25a175be2ad8d01d76d8621e1c8"},
-      ehos_platform(),
       {:swoosh, "~> 1.16"},
       # The SMTP adapter's transport (D-36).
       {:gen_smtp, "~> 1.3"},
@@ -188,7 +154,7 @@ defmodule Ehos.MixProject do
       {:logger_json, "~> 7.0"},
       {:bonny, "~> 1.5"},
       {:k8s, "~> 2.8"},
-      # Reads deploy/k3d/ehos.yaml in `mix ehos.cluster`; already a dependency of k8s.
+      # The tests read the chart's values and CI's workflows with it; already a dependency of k8s.
       {:yaml_elixir, "~> 2.12"},
       # D-51: `ehos.yaml` is read with yaml_elixir's parser directly, whose tokens show the anchors,
       # aliases and tags that are refused, and whose detailed tree keeps duplicate keys.
@@ -242,6 +208,8 @@ defmodule Ehos.MixProject do
         # Hex's own tasks are not loaded inside an alias, so this one runs as a separate command.
         "cmd mix hex.audit",
         "dialyzer",
+        # D-159: the developer tools' own gate, in their project (tools/ehos_dev/mix.exs).
+        "cmd --cd tools/ehos_dev mix check",
         "test --cover --warnings-as-errors"
       ],
       # What a developer runs before pushing: format, then everything CI checks.

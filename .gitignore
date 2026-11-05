@@ -1,5 +1,9 @@
-# The directory Mix will write compiled artifacts to.
+# The directory Mix will write compiled artifacts to, the developer tools' own included (D-159).
 /_build/
+/tools/ehos_dev/_build/
+/tools/ehos_dev/cover/
+/tools/ehos_dev/tmp/
+/tools/ehos_dev/priv/plts/
 
 # If you run "mix test --cover", coverage assets end up here.
 /cover/

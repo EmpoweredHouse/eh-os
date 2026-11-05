@@ -1,0 +1,17 @@
+# Sobelow configuration of the developer tools (D-159), read by `mix sobelow --config` in the
+# tools' `mix check`, with the same rules as eh-os's own .sobelow-conf.
+[
+  verbose: false,
+  private: false,
+  # Fail on findings of every confidence level.
+  exit: "low",
+  format: "txt",
+  out: "",
+  threshold: "low",
+  # Honour `# sobelow_skip` comments; each one explains why it is safe.
+  skip: true,
+  router: "",
+  ignore: [],
+  ignore_files: [],
+  version: false
+]

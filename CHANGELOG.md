@@ -29,6 +29,8 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- The image of EHOS does not contain the developer tools of eh-os or the `ehos_platform` package.
+  Only a developer or CI runs them, from a checkout of eh-os.
 - **Breaking:** over HTTPS, the console's session cookie is `__Host-ehos_key` and the cookie that
   remembers a person is `__Host-ehos_web_person_remember_me`. Another site under the same parent
   domain cannot set a cookie with that prefix. After the upgrade, each person signs in again once.

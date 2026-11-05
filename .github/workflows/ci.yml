@@ -134,10 +134,17 @@ jobs:
           path: deps
           key: deps-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}
 
+      # D-159: the developer tools' PLT too, which their own project builds. The mix.exs files name
+      # the applications each PLT adds, so a change to one makes the PLTs again.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: priv/plts
-          key: plts-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}
+          path: |
+            priv/plts
+            tools/ehos_dev/priv/plts
+          key: plts-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock', 'mix.exs', 'tools/ehos_dev/mix.exs') }}
+          # A change of a mix.exs, such as a version bump, starts from the last PLTs, which dialyxir
+          # brings up to date in place of making them anew.
+          restore-keys: plts-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-
 
       # D-72: the console's design system, ehos_design, is fetched from ehos-tools, which is private,
       # and D-123's graph canvas, eh_os_contract_graph, from eh-os-contract, which is too. The
@@ -179,7 +186,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: _build/ehosctl
-          key: ehosctl-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lib/ehos/dev/ehosctl.ex') }}
+          key: ehosctl-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ehos_dev/lib/ehos/dev/ehosctl.ex') }}
           lookup-only: true
 
       - id: ehosctl-release
@@ -827,7 +834,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: _build/ehosctl
-          key: ehosctl-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lib/ehos/dev/ehosctl.ex') }}
+          key: ehosctl-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ehos_dev/lib/ehos/dev/ehosctl.ex') }}
 
       - id: ehosctl-release
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0

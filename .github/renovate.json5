@@ -8,14 +8,15 @@
     // Actions stay pinned by commit, with the version in a comment.
     "helpers:pinGitHubActionDigests",
   ],
-  // Mix, GitHub Actions, Docker and asdf's .tool-versions are detected by default.
+  // Mix, GitHub Actions, Docker and asdf's .tool-versions are detected by default; Mix in eh-os's
+  // mix.exs and in its developer tools', tools/ehos_dev/mix.exs (D-159).
   // npm: the markdownlint-cli2 in tools/markdownlint, the one version CI and `mix check` lint with.
   enabledManagers: ["mix", "github-actions", "dockerfile", "docker-compose", "asdf", "custom.regex", "npm"],
   customManagers: [
     {
       // helm-unittest is a Helm plugin, which asdf cannot pin; Ehos.Dev.Chart pins it.
       customType: "regex",
-      managerFilePatterns: ["/^lib/ehos/dev/chart\\.ex$/"],
+      managerFilePatterns: ["/^tools/ehos_dev/lib/ehos/dev/chart\\.ex$/"],
       matchStrings: ['@unittest_version "(?<currentValue>[^"]+)"'],
       depNameTemplate: "helm-unittest/helm-unittest",
       datasourceTemplate: "github-releases",
@@ -35,6 +36,13 @@
       matchDepTypes: ["dev"],
       matchUpdateTypes: ["patch"],
       groupName: "development tools (patch)",
+    },
+    {
+      // D-159: eh-os's mix.exs and the tools' pin ehos_design at one ref, which one mix.lock holds
+      // (tools/ehos_dev/test/ehos/dev/pins_test.exs), so one pull request moves both.
+      matchManagers: ["mix"],
+      matchPackageNames: ["ehos_design"],
+      groupName: "ehos_design",
     },
   ],
 }

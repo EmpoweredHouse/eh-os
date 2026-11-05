@@ -1,6 +1,3 @@
-Mox.defmock(Ehos.Dev.CommandRunnerMock, for: EhosPlatform.CommandRunner)
-Mox.defmock(Ehos.Dev.ClockMock, for: EhosPlatform.Clock)
-
 # What the operator makes for every environment, from the chart's defaults, as the chart hands them
 # to the operator's pod (EHOS_ENVIRONMENT_SETTINGS).
 environments =

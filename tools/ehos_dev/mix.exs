@@ -1,0 +1,129 @@
+defmodule EhosDev.MixProject do
+  use Mix.Project
+
+  # D-159: eh-os's developer tools, the `mix ehos.*` tasks that only a developer or CI runs, as a
+  # Mix project of their own. eh-os takes it as a path dependency in :dev and :test only, so its
+  # tasks run from eh-os's root as before and a production build contains none of it.
+  def project do
+    [
+      app: :ehos_dev,
+      version: "0.1.0",
+      elixir: "~> 1.20",
+      elixirc_paths: elixirc_paths(Mix.env()),
+      # One mix.lock and one deps/ with eh-os, so the tools and the product resolve each shared
+      # dependency at one version; the build stays apart, since the tools compile without eh-os's
+      # configuration.
+      lockfile: "../../mix.lock",
+      deps_path: "../../deps",
+      deps: deps(),
+      compilers: [:boundary] ++ Mix.compilers(),
+      aliases: aliases(),
+      dialyzer: dialyzer(),
+      test_coverage: test_coverage()
+    ]
+  end
+
+  def application, do: [extra_applications: [:logger]]
+
+  def cli, do: [preferred_envs: [check: :test]]
+
+  defp elixirc_paths(:test), do: ["lib", "test/support"]
+  defp elixirc_paths(_), do: ["lib"]
+
+  defp dialyzer do
+    [
+      plt_local_path: "priv/plts",
+      # A lockfile outside the project makes dialyxir take it for an umbrella's child and use the
+      # parent's PLT; the tools build their own.
+      no_umbrella: true,
+      # ehos_diagrams is a dependency with `runtime: false`, which the PLT leaves out unless named.
+      plt_add_apps: [:mix, :ex_unit, :ehos_diagrams],
+      flags: [:error_handling, :extra_return, :missing_return, :unmatched_returns]
+    ]
+  end
+
+  # The threshold is a floor that must not fall (CONTRIBUTING.md), raised as code gets tests. The
+  # mocks are the tests' own. The tools stood at 90% when they moved here (D-159).
+  defp test_coverage do
+    [
+      summary: [threshold: 90],
+      ignore_modules: [Ehos.Dev.ClockMock, Ehos.Dev.CommandRunnerMock]
+    ]
+  end
+
+  # D-92: the installation code, shared with `ehosctl`, from ehos-tools as `ehos_design` is, pinned
+  # by the commit of its tag, `ehos_platform-v0.13.0`, whose CoreDNS rule leaves names with an
+  # underscore to the server's resolver and whose cert-manager checks DNS-01 through the cluster's
+  # resolver alone, with its HTTP-01 solver pinned by digest (#1195), whose Traefik reads only
+  # `ehos-ingress` and `ehos-addresses` and serves an EHOS from 0.17.0 on (#846), whose `down`
+  # lifts GCP's deletion protection (ehos-tools#430), which runs `kubectl` 1.37.1 and warns on a
+  # cluster older than Kubernetes 1.37 (D-148, ehos-tools#528), and whose controllers beside EHOS
+  # run as `system-cluster-critical`, with requests of their own (ehos-tools#500, ehos-tools#576).
+  # `EHOS_PLATFORM_PATH=<an ehos-tools checkout>` takes it from there instead, for what runs on this
+  # machine: the tests and `mix ehos.cluster`. A relative path is read from eh-os's root, since Mix
+  # evaluates this file from tools/ehos_dev.
+  # The release image no longer has it (D-159); CI tests the package as pinned, and mix.lock and
+  # the pin agree (tools/ehos_dev/test/ehos/dev/pins_test.exs).
+  defp ehos_platform do
+    case System.get_env("EHOS_PLATFORM_PATH") do
+      path when is_binary(path) and path != "" ->
+        {:ehos_platform,
+         path:
+           path
+           |> Path.expand(Path.expand("../..", __DIR__))
+           |> Path.join("packages/ehos_platform")}
+
+      _pinned ->
+        {:ehos_platform, "~> 0.13.0",
+         github: "EmpoweredHouse/ehos-tools",
+         sparse: "packages/ehos_platform",
+         ref: "4d9e88bc945d742cf92df8be25f6d7d1afa9e4a3"}
+    end
+  end
+
+  # D-159: none of these says `only:`. Mix leaves a dependency's :dev and :test dependencies out of
+  # the project that takes it, and eh-os takes the whole of ehos_dev in :dev and :test only.
+  defp deps do
+    [
+      ehos_platform(),
+      # D-107, amended by D-153: the generator of the architecture's diagrams, shared from
+      # ehos-tools (T-21), which reads the host's ehos_design and the vocabulary Ehos.Dev.Diagrams
+      # gives it. Not on Hex: pinned to the commit tagged `ehos_diagrams-v0.2.0`.
+      {:ehos_diagrams, "~> 0.2.0",
+       github: "EmpoweredHouse/ehos-tools",
+       sparse: "packages/ehos_diagrams",
+       ref: "2198050364cee447b66b010ac31dfd6df9c9262e",
+       runtime: false},
+      # D-72: what ehos_diagrams skins a diagram with. eh-os's mix.exs pins it for the console at
+      # the same ref (tools/ehos_dev/test/ehos/dev/pins_test.exs), and Renovate moves the two
+      # together.
+      {:ehos_design, "~> 0.6.0",
+       github: "EmpoweredHouse/ehos-tools",
+       sparse: "packages/ehos_design",
+       ref: "517ac921fd7f12c0bff5f55ddfd80d6fe7fea5dc"},
+      {:boundary, "~> 0.11", runtime: false},
+      {:jason, "~> 1.2"},
+      {:req, "~> 0.5"},
+      # Reads deploy/k3d/ehos.yaml in `mix ehos.cluster`, and maturity.yml.
+      {:yaml_elixir, "~> 2.12"},
+      {:hammox, "~> 1.0", only: :test},
+      {:credo, "~> 1.7", only: :test, runtime: false},
+      {:dialyxir, "~> 1.4", only: :test, runtime: false},
+      {:sobelow, "~> 0.14", only: :test, runtime: false}
+    ]
+  end
+
+  # What eh-os's `mix check` runs here (D-27): the tools' own gate, with eh-os's credo rules and
+  # sobelow's as .sobelow-conf beside this file gives them.
+  defp aliases do
+    [
+      check: [
+        "compile --force --warnings-as-errors",
+        "credo --strict --config-file ../../.credo.exs",
+        "sobelow --config",
+        "dialyzer",
+        "test --cover --warnings-as-errors"
+      ]
+    ]
+  end
+end
