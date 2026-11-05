@@ -110,14 +110,22 @@ defmodule EhosWeb.EnvironmentLive do
           phx-submit="extend"
           class="form-row gap-2"
         >
+          <%!-- A form in a row says a refusal under the row, not under its field (DESIGN.md). --%>
           <.input
-            field={@extend_form[:hours]}
+            name={@extend_form[:hours].name}
+            id={@extend_form[:hours].id}
+            value={@extend_form[:hours].value}
             type="number"
             min="1"
             max={@max_hours}
             label="Hours from now"
           />
           <.button id="extend-button" class="btn btn-secondary">Extend environment</.button>
+          <.field_errors
+            id="extend_hours-errors"
+            errors={Forms.errors(@extend_form, :hours)}
+            class="basis-full -mt-1"
+          />
           <p id="extend-help" class="basis-full text-[13px] text-fg-tertiary">
             EHOS sets the expiry to this many hours from now. If empty, the default of the
             installation applies. Format: whole hours, from 1 to {@max_hours}.
