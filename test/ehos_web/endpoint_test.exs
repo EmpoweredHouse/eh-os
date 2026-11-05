@@ -65,6 +65,20 @@ defmodule EhosWeb.EndpointTest do
     end
   end
 
+  describe "check_tls_scheme/2" do
+    # #1206: the console names and marks its cookies from its address, also on its HTTPS listener.
+    test "refuses an address that is not HTTPS while the console ends its own TLS" do
+      assert {:error, "PHX_URL_SCHEME must be https while EHOS_TLS_DIR is set." <> _why} =
+               Endpoint.check_tls_scheme("/etc/ehos/tls", "http")
+    end
+
+    test "accepts an HTTPS address with TLS, and any address when TLS ends in front" do
+      assert Endpoint.check_tls_scheme("/etc/ehos/tls", "https") == :ok
+      assert Endpoint.check_tls_scheme(nil, "http") == :ok
+      assert Endpoint.check_tls_scheme(nil, "https") == :ok
+    end
+  end
+
   doctest EhosWeb.Endpoint, only: [cookie_name: 2]
 
   describe "the endpoint" do
