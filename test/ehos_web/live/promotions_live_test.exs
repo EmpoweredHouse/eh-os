@@ -806,6 +806,8 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     long = String.duplicate("a", 1025)
     view |> form("#refuse-form", refusal: %{reason: long}) |> render_submit()
+    assert has_element?(view, "#refusal_reason-errors", "1 to 1024 characters")
+    refute has_element?(view, "#flash-error")
     Repo.delete_all(from b in Ehos.Resources.Binding, where: b.environment_id == ^c.production.id)
 
     render_click(view, "approve", %{"id" => promotion.id})
@@ -936,10 +938,10 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     view |> element("#refuse-promotion") |> render_click()
 
-    # A reason refused keeps the form, with what was written, and why beside it.
+    # A reason refused keeps the form, with what was written, and why under it.
     view |> form("#refuse-form", refusal: %{reason: ""}) |> render_submit()
     assert Repo.reload!(promotion).state == :requested
-    assert has_element?(view, "#flash-error")
+    assert has_element?(view, "#refusal_reason-errors", "1 to 1024 characters")
     assert has_element?(view, "#refuse-form")
 
     long = String.duplicate("a", 1025)

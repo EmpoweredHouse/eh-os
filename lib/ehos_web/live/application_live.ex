@@ -62,6 +62,7 @@ defmodule EhosWeb.ApplicationLive do
   alias Ehos.Secrets
   alias Ehos.SignIn.Agreements
   alias Ehos.Telemetry
+  alias EhosWeb.Forms
 
   @form_failed "The form failed after you sent it, so the page can show an old list. " <>
                  "Check the list before you set the value again."
@@ -280,6 +281,7 @@ defmodule EhosWeb.ApplicationLive do
         running={@builds_running}
         removable={@build_removable}
         removing={@removing}
+        removal_refused={@removal_refused}
       />
 
       <div
@@ -893,6 +895,7 @@ defmodule EhosWeb.ApplicationLive do
   attr :running, :map, required: true, doc: "the ephemeral environments each build runs in"
   attr :removable, :any, required: true, doc: "the names of those the reader may remove"
   attr :removing, :string, default: nil, doc: "the one whose typed removal is open"
+  attr :removal_refused, :any, default: nil, doc: "why the name typed for it was refused"
 
   # D-146: the builds its CI registered, the newest first, and the one ref they are filtered by.
   defp builds(assigns) do
@@ -980,7 +983,12 @@ defmodule EhosWeb.ApplicationLive do
           </span>
         </:empty>
       </.table>
-      <.removal :if={@removing} id="removing" name={@removing} />
+      <.removal
+        :if={@removing}
+        id="removing"
+        name={@removing}
+        refused={EhosWeb.EnvironmentsLive.refused_name(@removal_refused, @removing)}
+      />
     </.section>
     """
   end
@@ -1228,7 +1236,7 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(:builds?, Builds.readable?(scope, application))
      |> assign(builds: [], build_refs: [], build_ref: nil, build_targets: :none)
      |> assign(:builds_running, %{})
-     |> assign(build_removable: MapSet.new(), removing: nil)
+     |> assign(build_removable: MapSet.new(), removing: nil, removal_refused: nil)
      |> stream_configure(:past, dom_id: &past_id/1)
      |> stream(:past, [])
      |> load()}
@@ -1588,15 +1596,18 @@ defmodule EhosWeb.ApplicationLive do
          |> open_tab(environment)
          |> back_to_tab(environment)}
 
-      # The form stays, with the reason beside it, while the person may still set there.
+      # The form stays, with the reason under its field or in the flash, while the person may
+      # still set there.
       {:error, reason} ->
+        place = {:environment, environment.name}
+        refusal = secret_refusal(reason, name, application.name, place)
+
+        # The refusal first, so that a tab no longer open says so in its place.
+        shown? = socket.assigns.setting == :secret and socket.assigns.secrets_manage?
+
         socket =
           socket
-          |> assign(:secret_form, empty_secret_form())
-          |> put_flash(
-            :error,
-            secret_refusal(reason, name, application.name, {:environment, environment.name})
-          )
+          |> refused_secret_form(:secret_form, {reason, refusal}, given, shown?)
           |> open_tab(environment)
           |> marked_if_redirected()
 
@@ -1620,21 +1631,18 @@ defmodule EhosWeb.ApplicationLive do
          |> assign_defaults()
          |> back_to_defaults()}
 
-      # The form stays, with the reason beside it, while there are defaults the person may set.
+      # The form stays, with the reason under its field or in the flash, while there are defaults
+      # the person may set.
       {:error, reason} ->
-        socket =
-          socket
-          |> assign(:default_form, empty_default_form())
-          |> put_flash(
-            :error,
-            secret_refusal(reason, name, application.name, {:template, template})
-          )
-          |> assign_defaults()
+        refusal = secret_refusal(reason, name, application.name, {:template, template})
 
-        case socket.assigns.defaults do
-          [_ | _] -> {:noreply, socket}
-          _none -> {:noreply, back_to_defaults(socket)}
-        end
+        socket = assign_defaults(socket)
+        shown? = socket.assigns.setting == :default and match?([_ | _], socket.assigns.defaults)
+        socket = refused_secret_form(socket, :default_form, {reason, refusal}, given, shown?)
+
+        if shown?,
+          do: {:noreply, socket},
+          else: {:noreply, back_to_defaults(socket)}
     end
   end
 
@@ -1660,10 +1668,36 @@ defmodule EhosWeb.ApplicationLive do
 
   defp set_when(_secret), do: ""
 
-  defp empty_secret_form, do: to_form(%{"name" => "", "value" => ""}, as: :secret)
+  @secret_fields %{name: :string, value: :string}
+  @default_fields %{template: :string, name: :string, value: :string}
 
-  defp empty_default_form,
-    do: to_form(%{"template" => "", "name" => "", "value" => ""}, as: :default)
+  defp empty_secret_form, do: Forms.form(@secret_fields, %{}, as: :secret)
+
+  defp empty_default_form, do: Forms.form(@default_fields, %{}, as: :default)
+
+  # D-99: the value is kept in no assign, so the form loses it either way, and so does a refused
+  # name, which may be a value pasted in the wrong field. A refused name or value is said under its
+  # field while the form is shown; any other refusal, or one with no form to show it, empties the
+  # form and is said in the flash.
+  defp refused_secret_form(socket, form, {{:invalid, field, _rule}, refusal}, given, true)
+       when field in ["name", "value"] do
+    {fields, as} = secret_form_fields(form)
+    drop = if field == "name", do: [:name, :value], else: [:value]
+    errors = [{String.to_existing_atom(field), refusal}]
+
+    assign(socket, form, Forms.form(fields, given, as: as, drop: drop, errors: errors))
+  end
+
+  defp refused_secret_form(socket, form, {_reason, refusal}, _given, _shown?) do
+    {fields, as} = secret_form_fields(form)
+
+    socket
+    |> assign(form, Forms.form(fields, %{}, as: as))
+    |> put_flash(:error, refusal)
+  end
+
+  defp secret_form_fields(:secret_form), do: {@secret_fields, :secret}
+  defp secret_form_fields(:default_form), do: {@default_fields, :default}
 
   # From the default's form back to its tab, its defaults read again here, inside the event's guard
   # (#506), and the patch told not to read them again. A crafted event from elsewhere changes
@@ -1879,6 +1913,10 @@ defmodule EhosWeb.ApplicationLive do
          socket
          |> put_flash(:info, EhosWeb.EnvironmentsLive.removed(removed))
          |> push_navigate(to: ~p"/applications/#{application.name}?#{[tab: "builds"]}")}
+
+      # The name typed is said wrong under its field.
+      {:error, {:confirm, environment, said}} ->
+        {:noreply, assign(socket, :removal_refused, {environment.name, said})}
 
       # Who may remove what is asked again, for a right lost or an environment gone meanwhile.
       {:error, said} ->

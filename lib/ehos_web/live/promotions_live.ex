@@ -42,6 +42,7 @@ defmodule EhosWeb.PromotionsLive do
   alias Ehos.Authority
   alias Ehos.Deployments
   alias Ehos.Promotions
+  alias EhosWeb.Forms
 
   @no_such "EHOS cannot show this promotion. " <>
              "It does not belong to this application, or you cannot read it."
@@ -339,7 +340,7 @@ defmodule EhosWeb.PromotionsLive do
         <input type="hidden" name="candidate" value={@breaking.candidate} />
         <input type="hidden" name="environment" value={@breaking.environment} />
         <.input
-          field={@breaking.form[:break]}
+          field={@breaking.form[:reason]}
           type="textarea"
           label="Reason to break them"
           maxlength="1024"
@@ -790,7 +791,19 @@ defmodule EhosWeb.PromotionsLive do
      |> assign(overview: nil, promotable: [], four_eyes: true)}
   end
 
-  defp reason_form, do: to_form(%{"reason" => ""}, as: :refusal)
+  defp reason_form(reason \\ "", errors \\ []),
+    do: Forms.form(%{reason: :string}, %{"reason" => reason}, as: :refusal, errors: errors)
+
+  defp break_form(break, errors \\ []),
+    do: Forms.form(%{reason: :string}, %{"reason" => break}, as: :breaking, errors: errors)
+
+  # A break asked for from its form, or again as it replaces a waiting request (`phx-value-break`).
+  # D-39: only text; anything else a crafted event sends is a reason left empty, which is refused.
+  defp break_reason(%{"breaking" => %{"reason" => reason}}) when is_binary(reason), do: reason
+  defp break_reason(%{"breaking" => _malformed}), do: ""
+  defp break_reason(%{"break" => reason}) when is_binary(reason) or is_nil(reason), do: reason
+  defp break_reason(%{"break" => _malformed}), do: ""
+  defp break_reason(_params), do: nil
 
   # EhosWeb.Authorize let in someone who may read the application's promotions; one whose binding
   # went while the page was open is sent away.
@@ -928,7 +941,7 @@ defmodule EhosWeb.PromotionsLive do
       when is_binary(candidate) and is_binary(environment) do
     %{current_scope: scope, application: application} = socket.assigns
     replace = params["replace"]
-    break = params["break"]
+    break = break_reason(params)
 
     case Promotions.request(scope, application.name, candidate, environment,
            replace: replace,
@@ -975,10 +988,19 @@ defmodule EhosWeb.PromotionsLive do
                candidate: candidate,
                environment: environment,
                refusals: refusals,
-               form: to_form(%{"break" => break || ""})
+               form: break_form(break)
              })
              |> load()},
           else: refused_request(socket, refused)
+
+      # The break's form stays, with what was written and why under it.
+      {:error, :invalid_break_reason} when socket.assigns.breaking != nil ->
+        {:noreply,
+         update(
+           socket,
+           :breaking,
+           &%{&1 | form: break_form(break, reason: said(:invalid_break_reason))}
+         )}
 
       {:error, reason} ->
         refused_request(socket, {:error, reason})
@@ -1013,9 +1035,7 @@ defmodule EhosWeb.PromotionsLive do
       # The form stays, with what was written, to be shortened or filled, and why beside it.
       {:error, :invalid_reason} ->
         {:noreply,
-         socket
-         |> put_flash(:error, said(:invalid_reason))
-         |> assign(:reason_form, to_form(%{"reason" => written(reason)}, as: :refusal))}
+         assign(socket, :reason_form, reason_form(reason, reason: said(:invalid_reason)))}
 
       {:ok, _refused} ->
         {:noreply,
@@ -1084,11 +1104,6 @@ defmodule EhosWeb.PromotionsLive do
 
   def handle_info({module, _what, _it}, socket) when module in [Deployments, Promotions],
     do: {:noreply, socket}
-
-  # What was written, kept to be shortened: text only, and not past a few times what a reason may
-  # be, which only a crafted request sends.
-  defp written(reason) when is_binary(reason) and byte_size(reason) <= 16_384, do: reason
-  defp written(_other), do: ""
 
   # Back to the review, which its address reads again (#710).
   defp back_to_review(socket, id),

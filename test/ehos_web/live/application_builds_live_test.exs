@@ -260,7 +260,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
 
     render_submit(view, "remove_environment", %{
       "name" => elsewhere.name,
-      "confirm" => elsewhere.name
+      "remove" => %{"confirm" => elsewhere.name}
     })
 
     assert has_element?(view, "#flash-error", "That environment no longer exists.")
@@ -269,7 +269,16 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     view |> element(remove) |> render_click()
     assert has_element?(view, "#removing #remove-#{c.try.name}")
 
-    view |> form("#remove-#{c.try.name}", %{"confirm" => c.try.name}) |> render_submit()
+    # A wrong name is said under the field, and the confirmation stays open.
+    view |> form("#remove-#{c.try.name}", remove: %{confirm: "try"}) |> render_submit()
+
+    assert has_element?(
+             view,
+             "#removing #remove-#{c.try.name}-confirm-errors",
+             "Type the environment's name to remove it."
+           )
+
+    view |> form("#remove-#{c.try.name}", remove: %{confirm: c.try.name}) |> render_submit()
 
     {path, flash} = assert_redirect(view)
     assert path == ~p"/applications/ledger?#{[tab: "builds"]}"
@@ -296,7 +305,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     {:ok, _removed} =
       Ehos.Environments.remove(Scope.for_person(c.administrator), c.try, c.try.name)
 
-    view |> form("#remove-#{c.try.name}", %{"confirm" => c.try.name}) |> render_submit()
+    view |> form("#remove-#{c.try.name}", remove: %{confirm: c.try.name}) |> render_submit()
 
     assert has_element?(view, "#flash-error")
     refute has_element?(view, "#removing")

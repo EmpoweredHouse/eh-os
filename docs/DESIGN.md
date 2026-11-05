@@ -152,8 +152,10 @@ Use the component before writing markup: it already follows the rules.
   how many capabilities it grants, and opens (`<details>`) to list them.
 - **A form in a row with its action**, such as a filter and its button, levels the button with its
   `<.input>` fields: the form is `class="form-row"` (`assets/css/app.css`). It tells a refusal in a
-  flash or a notice, not under a field, since an error under a field would lift the button with
-  it; a form that needs errors at its fields stacks its fields and puts the action below them.
+  flash, a notice, or a line under the whole row (`<.field_errors>` with `basis-full`), not under
+  a field, since an error under a field would lift the button with it. The field that the refusal
+  is about gets its error border. A form that needs errors at each of several fields stacks its
+  fields and puts the action below them.
 - **A button that removes something for good** (an environment, a template, a secret, a trust) is
   `variant="danger"`: a secondary button in the error colour, as signing out is in the account
   menu. One that only undoes a binding, which can be bound again, stays secondary.

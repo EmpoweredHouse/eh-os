@@ -140,21 +140,27 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
              live(log_in_person(c.conn, deployer), ~p"/applications/office?#{[set: "secret"]}")
   end
 
-  test "an invalid name is said, and nothing is set", c do
+  test "an invalid name is said under the name, and the form keeps neither field", c do
     {:ok, view, _html} =
       live(
         log_in_person(c.conn, c.administrator),
         ~p"/applications/office?#{[environment: "staging", set: "secret"]}"
       )
 
-    html =
-      view
-      |> form("#secret-form", secret: %{name: "DATABASE_URL", value: @value})
-      |> render_submit()
+    view
+    |> form("#secret-form", secret: %{name: "DATABASE_URL", value: @value})
+    |> render_submit()
 
-    # The form stays, emptied, with the reason beside it.
-    assert html =~ "The name of the secret is not valid. It must be a lowercase word"
-    assert has_element?(view, "#secret-form")
+    # The form stays, with the reason under the name; the value is gone (D-99), and the name too,
+    # as it may be a value pasted in the wrong field.
+    assert has_element?(
+             view,
+             "#secret_name-errors",
+             "The name of the secret is not valid. It must be a lowercase word"
+           )
+
+    refute render(view) =~ "DATABASE_URL"
+    refute has_element?(view, "#flash-error")
     refute render(view) =~ @value
 
     view |> element("#back-to-secrets") |> render_click()
@@ -278,6 +284,40 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     assert has_element?(view, "#no-defaults-sandbox")
   end
 
+  test "an invalid name sent with no form shown is said in the flash", c do
+    {:ok, view, _html} =
+      live(
+        log_in_person(c.conn, c.administrator),
+        ~p"/applications/office?#{[environment: "staging"]}"
+      )
+
+    render_submit(view, "set_secret", %{
+      "secret" => %{"name" => "DATABASE_URL", "value" => @value}
+    })
+
+    assert has_element?(view, "#flash-error", "The name of the secret is not valid.")
+    refute render(view) =~ @value
+  end
+
+  test "an empty value of a default is said under the value, with the name kept", c do
+    {:ok, _template} =
+      Templates.create(Scope.for_person(c.administrator), %{"name" => "sandbox"})
+
+    {:ok, view, _html} =
+      live(
+        log_in_person(c.conn, c.administrator),
+        ~p"/applications/office?#{[tab: "template-defaults", set: "default"]}"
+      )
+
+    view
+    |> form("#default-form", default: %{template: "sandbox", name: "smtp_password", value: ""})
+    |> render_submit()
+
+    assert has_element?(view, "#default_value-errors", "The value of the secret is not valid.")
+    assert has_element?(view, "#default_name[value='smtp_password']")
+    refute has_element?(view, "#flash-error")
+  end
+
   # The defaults are read again when their form is left, as they may have changed meanwhile.
   test "lists the defaults again when the default's form is left", c do
     {:ok, _template} =
@@ -372,7 +412,26 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     |> render_submit()
 
     assert has_element?(view, "#flash-error", "needs ehos.secret.manage")
+    # The form's address is left, not kept with no form on it.
+    assert_patch(view, ~p"/applications/office")
     refute has_element?(view, "#default-form")
+    refute render(view) =~ @value
+  end
+
+  test "a secret refused to someone who can no longer see the environment says so", c do
+    {:ok, view, _html} =
+      live(
+        log_in_person(c.conn, c.administrator),
+        ~p"/applications/office?#{[environment: "staging", set: "secret"]}"
+      )
+
+    Ehos.Repo.delete_all(Ehos.Authority.RoleBinding)
+
+    view
+    |> form("#secret-form", secret: %{name: "DATABASE_URL", value: @value})
+    |> render_submit()
+
+    assert has_element?(view, "#flash-error", "can no longer see")
     refute render(view) =~ @value
   end
 

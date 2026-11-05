@@ -51,8 +51,8 @@
 }
 
 /* A form in a row with its action (docs/DESIGN.md): the action sits level with the fields. Such a
-   form tells a refusal in a flash or a notice, never under a field, whose error would lift the
-   button with it. A utility, so one beside it on the form (gap-2) still applies; its fieldset rule
+   form tells a refusal in a flash, a notice or a line under the whole row, never under a field,
+   whose error would lift the button with it. A utility, so one beside it on the form (gap-2) still applies; its fieldset rule
    is more specific than the design system's .fieldset and a field's own margin. */
 @utility form-row {
   display: flex;

@@ -31,6 +31,10 @@ GitHub (`docs/releases.md`).
 - The Applications page says that its first application manifest registers a new application,
   before a person trusts its repository, and that a person deploys a build from the Builds tab.
   Its button is **Register an application**, not **Upload a manifest**.
+- If EHOS refuses a value in a form of the console, the console shows the reason under the field
+  of that value. This applies to the forms that set a secret, refuse a promotion, break the readers
+  of a promotion, extend or remove an environment, set a quota and limits, choose a resource and
+  issue a credential. After a refusal, the form of a secret keeps neither the name nor the value.
 
 ## [0.25.0] - 2026-11-04
 
