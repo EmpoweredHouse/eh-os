@@ -296,6 +296,34 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     refute has_element?(deploy, "option[value='ledger-two']")
   end
 
+  test "at the count, says why a removal was refused beside a place freed by another one", c do
+    caps(per_application: 2, per_installation: 6)
+    {:ok, one} = ephemeral(c.deployer, "ledger-one")
+    {:ok, two} = ephemeral(c.deployer, "ledger-two")
+    build = build!(c, %{})
+
+    {:ok, deploy, _html} =
+      live(
+        log_in_person(c.conn, c.deployer),
+        ~p"/deploy?#{[application: "ledger", build: build.id]}"
+      )
+
+    submit_new(deploy, "ledger-new")
+    {:ok, _} = Environments.remove(c.admin, one, "ledger-one")
+
+    # Refused by the cluster, which still holds ledger-two.
+    expect(Environments.ClusterMock, :delete_environment, fn "ledger-two" ->
+      {:error, :refused}
+    end)
+
+    deploy |> element("#at-count-remove-#{two.id}") |> render_click()
+    deploy |> form("#remove-ledger-two", remove: %{confirm: "ledger-two"}) |> render_submit()
+
+    assert has_element?(deploy, "#flash-info", "ledger-one no longer exists, so a place is free.")
+    assert has_element?(deploy, "#flash-error")
+    assert Environments.get_environment_by_name("ledger-two")
+  end
+
   test "at the count, keeps what still holds it when the removal is refused for another reason",
        c do
     caps(per_application: 2, per_installation: 6)

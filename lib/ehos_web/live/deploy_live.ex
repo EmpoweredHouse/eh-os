@@ -791,7 +791,7 @@ defmodule EhosWeb.DeployLive do
       # In the flash for an environment the page offers no Remove for, as only a crafted event
       # names, and for any other refusal.
       {:refused, said} ->
-        {:noreply, refused_removal(socket, gone(socket), said)}
+        {:noreply, refused_removal(socket, gone(socket), params["name"], said)}
     end
   end
 
@@ -921,22 +921,25 @@ defmodule EhosWeb.DeployLive do
 
   # Nothing freed: who may remove which is asked again, for a right lost since the count was
   # shown, and the confirmation closes. One removed meanwhile, by another person, another tab or
-  # its expiry, freed a place, which is all the person needs to know.
-  defp refused_removal(socket, [], said) do
+  # its expiry, freed a place; the refusal is said beside it only when it was of another one.
+  defp refused_removal(socket, [], _name, said) do
     socket
     |> EnvironmentRemoval.cancel()
     |> removable_again()
     |> put_flash(:error, said)
   end
 
-  defp refused_removal(socket, gone, _said) do
-    socket
-    |> freed(gone)
-    |> put_flash(
-      :info,
-      "#{names(gone)} no longer #{if match?([_], gone), do: "exists", else: "exist"}, " <>
-        "so a place is free. Preview the deployment again."
-    )
+  defp refused_removal(socket, gone, name, said) do
+    socket =
+      socket
+      |> freed(gone)
+      |> put_flash(
+        :info,
+        "#{names(gone)} no longer #{if match?([_], gone), do: "exists", else: "exist"}, " <>
+          "so a place is free. Preview the deployment again."
+      )
+
+    if Enum.any?(gone, &(&1.name == name)), do: socket, else: put_flash(socket, :error, said)
   end
 
   defp names(environments), do: Enum.map_join(environments, ", ", & &1.name)
