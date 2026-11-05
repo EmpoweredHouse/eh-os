@@ -1,14 +1,14 @@
 defmodule EhosWeb.SignIn.PersonExchangeTest do
   # D-112: an application's workload exchanges a person's credential, which its sign-in got, for
   # one to grant a role through it. Clients come from Ehos.SignIn.ClientsMock, stubbed in this
-  # test's process, which the endpoint runs in. Not async: the token endpoint's limit is set in the
-  # application's environment.
-  use EhosWeb.ConnCase, async: false
+  # test's process, which the endpoint runs in.
+  use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import EhosWeb.SignInFlow
+  import Ehos.RateLimits
   import Hammox
 
   alias Ehos.Accounts
@@ -246,40 +246,33 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
   end
 
   describe "the token endpoint's limit" do
-    # #777: the endpoint's allowance, set small here; the environment is the application's, so this
-    # module runs alone.
-    @limit 2
-
-    setup do
-      limits = Elixir.Application.get_env(:ehos, :rate_limits, %{})
-
-      Elixir.Application.put_env(
-        :ehos,
-        :rate_limits,
-        Map.put(Map.new(limits), :token, %{limit: @limit, window_ms: 60_000})
-      )
-
-      on_exit(fn -> Elixir.Application.put_env(:ehos, :rate_limits, limits) end)
-    end
-
+    # #777: an exchange naming a person is counted against that person through the client, at 60 a
+    # minute, then against all of the client's persons together, at ten times that; any other
+    # request against the client's own 60.
     test "one person's exchanges spend their own allowance, not their client's", context do
+      own = context.own
       clara = subject_token(context, context.clara)
-
-      # Clara's roles carry no grant rule: every exchange of hers is refused, and counted.
-      for _request <- 1..@limit do
-        assert %{"error" => "invalid_grant"} =
-                 context |> exchange_params(clara) |> token() |> json_response(400)
-      end
+      grace = subject_token(context, context.grace)
+      claras = "token:exchange:#{own}:#{context.clara.id}"
+      graces = "token:exchange:#{own}:#{context.grace.id}"
+      ceiling = "token:exchange:#{own}"
+      stub_hits(%{claras => {:deny, 30_000}})
 
       assert %{"error" => "slow_down"} =
                context |> exchange_params(clara) |> token() |> json_response(429)
 
-      # Refused by the limit before anything is checked: no row.
-      assert length(rows(:refused)) == @limit
+      # Refused by the limit before anything is checked: no row, and past her own allowance,
+      # nothing counted against the ceiling.
+      assert rows(:refused) == []
+      assert_received {:hit, ^claras, 60_000, 60, 1}
+      refute_received {:hit, ^ceiling, _window_ms, _limit, _increment}
 
-      # Another person through the same client still exchanges.
-      grace = subject_token(context, context.grace)
+      # Another person through the same client still exchanges, counted as theirs and against the
+      # ceiling, never against the client's own allowance.
       assert context |> exchange_params(grace) |> token() |> json_response(200)
+      assert_received {:hit, ^graces, 60_000, 60, 1}
+      assert_received {:hit, ^ceiling, 60_000, 600, 1}
+      refute_received {:hit, "token:" <> ^own, _window_ms, _limit, _increment}
 
       # And the client still takes its own credential to read the people.
       client = %{
@@ -288,79 +281,59 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
           workload: {context.application.id, context.production.id}
       }
 
-      mock_fetch(%{context.own => client})
+      mock_fetch(%{own => client})
 
       assert context
              |> client_auth()
              |> Map.put("grant_type", "client_credentials")
              |> token()
              |> json_response(200)
+
+      assert_received {:hit, "token:" <> ^own, 60_000, 60, 1}
     end
 
     test "a subject token that does not verify as this client's is counted against the client",
          context do
+      own = context.own
       # The person's credential for this application, as another client's sign-in got it (D-70).
       {:ok, another_clients} =
-        Credentials.issue_for_client(context.grace, context.own, "pages/elsewhere", ["openid"])
+        Credentials.issue_for_client(context.grace, own, "pages/elsewhere", ["openid"])
+
+      stub_hits()
 
       for token <- [another_clients.token, "not-a-credential"] do
         assert %{"error" => "invalid_grant"} =
                  context |> exchange_params(token) |> token() |> json_response(400)
+
+        assert_received {:hit, "token:" <> ^own, 60_000, 60, 1}
       end
 
-      assert %{"error" => "slow_down"} =
-               context |> exchange_params(another_clients.token) |> token() |> json_response(429)
+      stub_hits(%{"token:#{own}" => {:deny, 30_000}})
+
+      for token <- [another_clients.token, "not-a-credential"] do
+        assert %{"error" => "slow_down"} =
+                 context |> exchange_params(token) |> token() |> json_response(429)
+
+        assert_received {:hit, "token:" <> ^own, 60_000, 60, 1}
+      end
 
       # A person's exchange is not counted there.
+      stub_hits()
       grace = subject_token(context, context.grace)
       assert context |> exchange_params(grace) |> token() |> json_response(200)
+      refute_received {:hit, "token:" <> ^own, _window_ms, _limit, _increment}
     end
 
     test "all of one client's persons together are taken ten times one person's", context do
-      ceiling = 10 * @limit
-
-      # Each person spends their own allowance whole; Clara's last is past hers and not counted
-      # against the ceiling.
-      clara = subject_token(context, context.clara)
-
-      for _request <- 1..@limit do
-        assert %{"error" => "invalid_grant"} =
-                 context |> exchange_params(clara) |> token() |> json_response(400)
-      end
-
-      assert %{"error" => "slow_down"} =
-               context |> exchange_params(clara) |> token() |> json_response(429)
-
-      people =
-        for _person <- 1..(div(ceiling, @limit) - 1) do
-          person = person_fixture()
-
-          bind_role(
-            person,
-            "office.client",
-            {:application, context.application.id, context.production.id}
-          )
-
-          subject_token(context, person)
-        end
-
-      for subject <- people, _request <- 1..@limit do
-        assert %{"error" => "invalid_grant"} =
-                 context |> exchange_params(subject) |> token() |> json_response(400)
-      end
-
-      # Grace has spent nothing of her own, but the client's persons have spent the ceiling.
       grace = subject_token(context, context.grace)
+      stub_hits(%{"token:exchange:#{context.own}" => {:deny, 30_000}})
 
       assert %{"error" => "slow_down"} =
                context |> exchange_params(grace) |> token() |> json_response(429)
 
-      # Refused before anything is checked: no row, and the client's own allowance is untouched.
-      assert length(rows(:refused)) == ceiling
+      # Refused before anything is checked: no row.
+      assert rows(:refused) == []
       assert rows(:allowed) == []
-
-      assert %{"error" => "invalid_grant"} =
-               context |> exchange_params("not-a-credential") |> token() |> json_response(400)
     end
   end
 

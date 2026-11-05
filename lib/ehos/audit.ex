@@ -166,6 +166,10 @@ defmodule Ehos.Audit do
   @detail_digest_length 64
   @detail_kept_length @max_detail_length - @detail_digest_length - 1
 
+  # D-145: how many refusals of one key in a window are rows; past them the rest are counted.
+  @recorded_refusals 60
+  @recorded_refusals_window_ms 60_000
+
   @type action :: String.t()
 
   @typedoc """
@@ -273,23 +277,12 @@ defmodule Ehos.Audit do
   credential or a principal, on each node (`Ehos.RateLimit`). Past them the caller is refused all
   the same, unrecorded, so one looping on what it may not do cannot fill the record. The refusal is
   counted against the keys in turn, up to the first past its bound, so ask once for each refusal.
-  The window opens at the first refusal a key counts; `:ehos, :rate_limits, :refusals` may set
-  another limit or window (D-145, amending D-39). A refusal past the bound is counted, by the key
-  it was past, in EHOS's own logs (`Ehos.Audit.Unrecorded`, #1000).
+  The window opens at the first refusal a key counts (D-145, amending D-39). A refusal past the
+  bound is counted, by the key it was past, in EHOS's own logs (`Ehos.Audit.Unrecorded`, #1000).
   """
   @spec recordable?([String.t()]) :: boolean()
   def recordable?(keys) do
-    %{limit: limit, window_ms: window_ms} =
-      Map.merge(
-        %{limit: 60, window_ms: 60_000},
-        :ehos
-        |> Elixir.Application.get_env(:rate_limits, %{})
-        |> Map.new()
-        |> Map.get(:refusals, %{})
-        |> Map.new()
-      )
-
-    case Enum.find(keys, &match?({:deny, _ms}, Ehos.RateLimit.hit(&1, window_ms, limit))) do
+    case Enum.find(keys, &past_bound?/1) do
       nil ->
         true
 
@@ -297,6 +290,13 @@ defmodule Ehos.Audit do
         :ok = Unrecorded.count(past)
         false
     end
+  end
+
+  defp past_bound?(key) do
+    match?(
+      {:deny, _retry_after_ms},
+      Ehos.RateLimit.current().hit(key, @recorded_refusals_window_ms, @recorded_refusals, 1)
+    )
   end
 
   # What the decision learned is added to what the caller knew; their details are merged.

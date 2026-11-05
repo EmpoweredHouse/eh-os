@@ -8,6 +8,7 @@ defmodule EhosWeb.GrantAPITest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import EhosWeb.SignInFlow
+  import Ehos.RateLimits
   import Hammox
   import Phoenix.LiveViewTest
 
@@ -472,43 +473,45 @@ defmodule EhosWeb.GrantAPITest do
   end
 
   describe "the API's limit" do
-    test "counts a presented credential's calls by the workload and the person, apart from others",
+    # The route answers not_found to a call the limit lets through: the limit is the plug's.
+    test "counts a presented credential's calls by the workload and the person, then by the workload at four times that",
          context do
-      limits = Elixir.Application.get_env(:ehos, :rate_limits, %{})
-
-      Elixir.Application.put_env(
-        :ehos,
-        :rate_limits,
-        Map.put(Map.new(limits), :grants_api, %{limit: 2, window_ms: 60_000})
-      )
-
-      on_exit(fn -> Elixir.Application.put_env(:ehos, :rate_limits, limits) end)
-
-      colleague = person_fixture()
-      bind_role(colleague, "office.accountant", context.scope)
       graces = exchanged(context, context.grace)
-      colleagues = exchanged(context, colleague)
+      workload = workload(context).id
+      by_person = "grants_api:presented:#{workload}:#{context.grace.id}"
       nobody = Ecto.UUID.generate()
 
-      # Each call reaches the route, which answers not_found: the limit is the plug's.
-      for _call <- 1..2,
-          do: assert(graces |> revoke(nobody, "office.client") |> json_response(404))
+      by_workload = "grants_api:presented:#{workload}"
 
+      stub_hits(%{by_person => {:deny, 30_000}})
       limited = revoke(graces, nobody, "office.client")
       assert %{"error" => "too_many_calls"} = json_response(limited, 429)
-      assert [seconds] = get_resp_header(limited, "retry-after")
-      assert String.to_integer(seconds) in 1..60
+      assert get_resp_header(limited, "retry-after") == ["31"]
+      assert_received {:hit, ^by_person, 60_000, 120, 1}
+      refute_received {:hit, ^by_workload, _window_ms, _limit, _increment}
 
-      # Another person through the same workload has an allowance of their own.
-      assert colleagues |> revoke(nobody, "office.client") |> json_response(404)
+      stub_hits(%{by_workload => {:deny, 30_000}})
+      assert graces |> revoke(nobody, "office.client") |> json_response(429)
+      assert_received {:hit, ^by_person, 60_000, 120, 1}
+      assert_received {:hit, ^by_workload, 60_000, 480, 1}
 
-      # The person's own credential on the same route is not counted with what the workload carried
-      # for them: it is refused by the grant, not by the limit.
+      stub_hits()
+      assert graces |> revoke(nobody, "office.client") |> json_response(404)
+    end
+
+    test "counts a person's own credential apart from what a workload carried for them",
+         context do
       Ehos.Authority.bind_member(context.grace)
       {:ok, own} = Credentials.issue(Scope.api(context.grace), :ehos)
+      stub_hits()
 
+      # Refused by the grant, not by the limit.
       assert %{"error" => "forbidden"} =
-               own.token |> revoke(nobody, "office.client") |> json_response(403)
+               own.token |> revoke(Ecto.UUID.generate(), "office.client") |> json_response(403)
+
+      grace = context.grace.id
+      assert_received {:hit, "grants_api:" <> ^grace, 60_000, 120, 1}
+      refute_received {:hit, "grants_api:presented:" <> _key, _window_ms, _limit, _increment}
     end
   end
 
@@ -537,25 +540,14 @@ defmodule EhosWeb.GrantAPITest do
     # credential it presented, so its own cannot hide that one.
     test "a workload's own refusals past the bound do not hide a presented credential's",
          context do
-      limits = Elixir.Application.get_env(:ehos, :rate_limits, %{})
-
-      Elixir.Application.put_env(
-        :ehos,
-        :rate_limits,
-        Map.put(Map.new(limits), :refusals, %{limit: 2, window_ms: 60_000})
-      )
-
-      on_exit(fn -> Elixir.Application.put_env(:ehos, :rate_limits, limits) end)
-
       workload = workload(context)
       {:ok, workloads} = Credentials.issue_for_workload(workload, context.client.client_id)
+      stub_hits(%{"api_refused:workload:#{workload.id}" => {:deny, 30_000}})
 
-      for _call <- 1..3 do
-        assert %{"error" => "workload"} =
-                 workloads.token
-                 |> grant(%{"email" => "x@client.example", "role" => "office.client"})
-                 |> json_response(403)
-      end
+      assert %{"error" => "workload"} =
+               workloads.token
+               |> grant(%{"email" => "x@client.example", "role" => "office.client"})
+               |> json_response(403)
 
       refused = fn ->
         Repo.all(
@@ -565,7 +557,7 @@ defmodule EhosWeb.GrantAPITest do
         )
       end
 
-      assert [_, _] = refused.()
+      assert refused.() == []
 
       assert %{"error" => "presented"} =
                context

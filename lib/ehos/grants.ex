@@ -375,7 +375,7 @@ defmodule Ehos.Grants do
   end
 
   defp within(key, window_ms, limit) do
-    case Ehos.RateLimit.hit(key, window_ms, limit) do
+    case Ehos.RateLimit.current().hit(key, window_ms, limit, 1) do
       {:allow, _count} -> :ok
       {:deny, _retry_after_ms} -> {:error, :too_many_invitations}
     end

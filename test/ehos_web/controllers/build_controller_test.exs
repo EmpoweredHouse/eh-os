@@ -146,7 +146,8 @@ defmodule EhosWeb.BuildControllerTest do
   end
 
   defp fill(bucket, most \\ 60),
-    do: for(_n <- 1..most, do: Ehos.RateLimit.hit("build.register:#{bucket}", 60_000, most))
+    do:
+      for(_n <- 1..most, do: Ehos.RateLimitImpl.hit("build.register:#{bucket}", 60_000, most, 1))
 
   defp register(credential, parts, name \\ "ledger") do
     build_conn()
@@ -315,7 +316,13 @@ defmodule EhosWeb.BuildControllerTest do
       stranger = person_fixture()
 
       for _n <- 1..60,
-          do: Ehos.RateLimit.hit("build.register_refused:principal:#{stranger.id}", 60_000, 60)
+          do:
+            Ehos.RateLimitImpl.hit(
+              "build.register_refused:principal:#{stranger.id}",
+              60_000,
+              60,
+              1
+            )
 
       conn = register(person_credential(stranger), parts())
       assert %{"error" => "forbidden"} = json_response(conn, 403)

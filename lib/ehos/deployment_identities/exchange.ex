@@ -193,34 +193,21 @@ defmodule Ehos.DeploymentIdentities.Exchange do
   # From step 3, every request of a trusted repository counts, refused or not; past the limit, at
   # most one refusal a minute is a row, and the rest are counted, so a loop writes no row each.
   defp within_rate([{identity, application} | _] = _trusts, claims) do
-    %{limit: limit, window_ms: window_ms} = limits()
+    rate_limit = Ehos.RateLimit.current()
 
-    case Ehos.RateLimit.hit("exchange:#{claims.repository_id}", window_ms, limit) do
+    case rate_limit.hit("exchange:#{claims.repository_id}", @window_ms, @limit, 1) do
       {:allow, _count} ->
         :ok
 
       {:deny, _retry_after_ms} ->
         _ =
-          case Ehos.RateLimit.hit("exchange_limited:#{claims.repository_id}", window_ms, 1) do
+          case rate_limit.hit("exchange_limited:#{claims.repository_id}", @window_ms, 1, 1) do
             {:allow, _count} -> refuse(identity, application, claims, :rate_limited, nil)
             {:deny, _retry_after_ms} -> Refusals.count(:rate_limited, nil, claims.repository_id)
           end
 
         {:error, 429, "slow_down", "too many token exchanges for this repository"}
     end
-  end
-
-  # At most 60 a minute per repository; the application's environment, `:ehos, :rate_limits,
-  # :exchange`, may set another, as for the token endpoint's other grants.
-  defp limits do
-    Map.merge(
-      %{limit: @limit, window_ms: @window_ms},
-      :ehos
-      |> Elixir.Application.get_env(:rate_limits, %{})
-      |> Map.new()
-      |> Map.get(:exchange, %{})
-      |> Map.new()
-    )
   end
 
   defp decided(identity, application, claims) do
@@ -243,7 +230,7 @@ defmodule Ehos.DeploymentIdentities.Exchange do
   defp unlinked(identity, application, claims) do
     key = "exchange_unlinked:#{claims.repository_id}:#{claims.actor_id}"
 
-    case Ehos.RateLimit.hit(key, @unlinked_window_ms, 1) do
+    case Ehos.RateLimit.current().hit(key, @unlinked_window_ms, 1, 1) do
       {:allow, _count} ->
         refuse(identity, application, claims, :actor_unknown, nil)
 

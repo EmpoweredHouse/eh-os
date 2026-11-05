@@ -64,6 +64,11 @@ config :ehos, Ehos.Promotions, four_eyes: true
 # (Ehos.SignIn.Clients).
 config :ehos, Ehos.SignIn.Clients, impl: Ehos.SignIn.ClientsMock
 
+# D-160: DNS is a mock, so no test resolves a name; the rate limiter is a mock that each test's
+# case stubs with the real counter (Ehos.DataCase), so a test of a refusal expects it.
+config :ehos, Ehos.DNS, impl: Ehos.DNSMock
+config :ehos, Ehos.RateLimit, impl: Ehos.RateLimitMock
+
 # Tests make the poller's passes themselves (Ehos.Deployments.Poller.pass/1).
 config :ehos, Ehos.Deployments.Poller, enabled: false
 

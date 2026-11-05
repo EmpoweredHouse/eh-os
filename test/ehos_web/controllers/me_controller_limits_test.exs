@@ -1,27 +1,29 @@
 defmodule EhosWeb.MeControllerLimitsTest do
-  # #328: the rate limit changes the application's environment, so not alongside other tests.
-  use EhosWeb.ConnCase, async: false
+  # #328: what a person's terminal reads of itself is limited to 600 calls a minute per principal.
+  use EhosWeb.ConnCase, async: true
 
   import Ehos.AccountsFixtures
+  import Hammox
+
+  setup :verify_on_exit!
 
   test "a principal over the limit is answered 429 in refusals.md's words, and reaches nothing",
        %{conn: conn} do
-    limits = Application.get_env(:ehos, :rate_limits, %{})
-    Application.put_env(:ehos, :rate_limits, %{me_api: %{limit: 2, window_ms: 60_000}})
-    on_exit(fn -> Application.put_env(:ehos, :rate_limits, limits) end)
+    person = person_fixture()
+    {:ok, %{token: token}} = ehos_credential(person)
+    mock_hit("me_api:#{person.id}", {:deny, 30_000})
 
-    {:ok, %{token: token}} = ehos_credential(person_fixture())
-    conn = put_req_header(conn, "authorization", "Bearer #{token}")
+    refused =
+      conn |> put_req_header("authorization", "Bearer #{token}") |> get(~p"/api/v1/me/roles")
 
-    assert conn |> get(~p"/api/v1/me/roles") |> json_response(200)
-    assert conn |> get(~p"/api/v1/me/applications") |> json_response(200)
-
-    refused = get(conn, ~p"/api/v1/me/roles")
-    assert [retry_after] = get_resp_header(refused, "retry-after")
+    assert get_resp_header(refused, "retry-after") == ["31"]
 
     assert json_response(refused, 429) == %{
              "error" => "too_many_calls",
-             "message" => "Too many calls. Try again in #{retry_after} seconds."
+             "message" => "Too many calls. Try again in 31 seconds."
            }
   end
+
+  defp mock_hit(key, answer),
+    do: expect(Ehos.RateLimitMock, :hit, fn ^key, 60_000, 600, 1 -> answer end)
 end

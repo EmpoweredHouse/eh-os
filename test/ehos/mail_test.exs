@@ -2,13 +2,14 @@ defmodule Ehos.MailTest do
   # D-140: an application's workload sends mail through EHOS as far as its mail agreement allows:
   # to people only at internal, to any address at external; one message to each recipient, from
   # MAIL_FROM under the application's name, its own HTML as written; nothing sent when anything is
-  # refused; every call recorded without its content. Not async: one test turns mail off, and one
-  # sets the day's limit, in the application's environment.
+  # refused; every call recorded without its content. Not async: one test turns mail off in the
+  # application's environment.
   use Ehos.DataCase, async: false
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
+  import Ehos.RateLimits
   import Hammox
   import Swoosh.TestAssertions
 
@@ -126,16 +127,6 @@ defmodule Ehos.MailTest do
   # D-145, #1000: a workload looping on a message it may not send is refused each time, a row up to
   # the bound and counted past it; a person's refusals are each a row.
   test "is refused each time, but a row only up to the bound, and counted past it", c do
-    limits = Elixir.Application.get_env(:ehos, :rate_limits, %{})
-
-    Elixir.Application.put_env(
-      :ehos,
-      :rate_limits,
-      Map.put(Map.new(limits), :refusals, %{limit: 2, window_ms: 60_000})
-    )
-
-    on_exit(fn -> Elixir.Application.put_env(:ehos, :rate_limits, limits) end)
-
     test = self()
     handler = "mail-unrecorded-#{c.scope.workload.id}"
 
@@ -149,22 +140,22 @@ defmodule Ehos.MailTest do
 
     on_exit(fn -> :telemetry.detach(handler) end)
 
-    for _ <- 1..3 do
-      assert {:error, :not_agreed, _} =
-               Mail.send_mail(c.scope, message([%{"person" => c.reader.id}]))
-    end
-
-    assert [_, _] = events(:refused)
     key = "mail_refused:not_agreed:workload:#{c.scope.workload.id}"
+    stub_hits(%{key => {:deny, 30_000}})
+
+    assert {:error, :not_agreed, _} =
+             Mail.send_mail(c.scope, message([%{"person" => c.reader.id}]))
+
+    assert events(:refused) == []
     assert_received {:unrecorded, ^key}
 
     # Counted for each reason: those past the bound do not hide a refusal of another kind.
     agree(c, :internal)
     assert {:error, :invalid, _} = Mail.send_mail(c.scope, %{})
-    assert [_, _, %{reason: "invalid"}] = events(:refused)
+    assert [%{reason: "invalid"}] = events(:refused)
 
     for _ <- 1..3, do: assert({:error, :forbidden, _} = Mail.send_mail(c.admin, message([])))
-    assert length(events(:refused)) == 6
+    assert length(events(:refused)) == 4
   end
 
   test "is refused to a person, even one who holds every capability", c do
@@ -728,38 +719,36 @@ defmodule Ehos.MailTest do
     assert [%{details: %{"sent" => 1, "recipients" => 3}}] = events(:allowed)
   end
 
+  test "counts each message against the day's 1000", c do
+    agree(c, :internal)
+    two = [%{"person" => c.reader.id}, %{"person" => c.administrator.id}]
+    sent_before(c, 998)
+    stub_hits()
+    key = "mail_messages:#{c.workload.id}"
+
+    assert {:ok, [%{sent: true}, %{sent: true}]} = Mail.send_mail(c.scope, message(two))
+    assert_received {:hit, ^key, 86_400_000, 1000, 2}
+    assert sent_today(c) == 1000
+  end
+
   test "a call past the day's limit is refused without using up what is left", c do
     agree(c, :internal)
-    limits = Elixir.Application.get_env(:ehos, :rate_limits, %{})
-
-    Elixir.Application.put_env(
-      :ehos,
-      :rate_limits,
-      Map.put(Map.new(limits), :mail_messages, %{limit: 3})
-    )
-
-    on_exit(fn -> Elixir.Application.put_env(:ehos, :rate_limits, limits) end)
-
     two = [%{"person" => c.reader.id}, %{"person" => c.administrator.id}]
-    assert {:ok, _} = Mail.send_mail(c.scope, message(two))
-    assert {:error, :too_many_messages, _} = Mail.send_mail(c.scope, message(two))
-    assert {:ok, _} = Mail.send_mail(c.scope, message([%{"person" => c.reader.id}]))
+    sent_before(c, 999)
+
+    assert {:error, :too_many_messages,
+            ["this workload may send 1000 messages a day, and this call would pass it"]} =
+             Mail.send_mail(c.scope, message(two))
+
+    assert sent_today(c) == 999
+    assert {:ok, [%{sent: true}]} = Mail.send_mail(c.scope, message([%{"person" => c.reader.id}]))
+    assert sent_today(c) == 1000
   end
 
   test "refuses past the day's limit, and while the installation sends no mail", c do
     agree(c, :internal)
-    limits = Elixir.Application.get_env(:ehos, :rate_limits, %{})
-
-    Elixir.Application.put_env(
-      :ehos,
-      :rate_limits,
-      Map.put(Map.new(limits), :mail_messages, %{limit: 2})
-    )
-
-    on_exit(fn -> Elixir.Application.put_env(:ehos, :rate_limits, limits) end)
-
     to = [%{"person" => c.reader.id}, %{"person" => c.administrator.id}]
-    assert {:ok, _} = Mail.send_mail(c.scope, message(to))
+    sent_before(c, 1000)
     assert {:error, :too_many_messages, _} = Mail.send_mail(c.scope, message(to))
 
     mail = Elixir.Application.fetch_env!(:ehos, :mail)
@@ -799,7 +788,7 @@ defmodule Ehos.MailTest do
       end
     end
 
-    defp sent_today(c), do: Ehos.RateLimit.get("mail_messages:#{c.workload.id}", 86_400_000)
+    defp sent_today(c), do: Ehos.RateLimitImpl.get("mail_messages:#{c.workload.id}", 86_400_000)
 
     test "a repeat sends nothing, answers what the first sent, and counts once", c do
       assert {:ok, first} = Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-1")
@@ -902,15 +891,7 @@ defmodule Ehos.MailTest do
       refute key_row(c, "k-1")
 
       agree(c, :internal)
-      limits = Elixir.Application.get_env(:ehos, :rate_limits, %{})
-
-      Elixir.Application.put_env(
-        :ehos,
-        :rate_limits,
-        Map.put(Map.new(limits), :mail_messages, %{limit: 1})
-      )
-
-      on_exit(fn -> Elixir.Application.put_env(:ehos, :rate_limits, limits) end)
+      sent_before(c, 999)
 
       assert {:error, :too_many_messages, _} =
                Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-1")
@@ -999,5 +980,11 @@ defmodule Ehos.MailTest do
                  idempotency_key: "\"" <> String.duplicate("k", 253) <> "\""
                )
     end
+  end
+
+  # `messages` already counted today, by the real counter the limiter stands for.
+  defp sent_before(c, messages) do
+    {:allow, ^messages} =
+      Ehos.RateLimitImpl.hit("mail_messages:#{c.workload.id}", 86_400_000, 1000, messages)
   end
 end
