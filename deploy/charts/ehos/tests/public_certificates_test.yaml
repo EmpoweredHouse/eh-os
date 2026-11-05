@@ -242,6 +242,13 @@ tests:
       - failedTemplate:
           errorPattern: accountSecretKey must be a key of a Secret
 
+  - it: refuses the Secret key "..", which Kubernetes refuses
+    set:
+      publicCertificates.console.acmeDNS.accountSecretKey: ".."
+    asserts:
+      - failedTemplate:
+          errorPattern: accountSecretKey must be a key of a Secret
+
   - it: refuses a solver image by tag
     set:
       publicCertificates.addresses.solverImage: quay.io/jetstack/cert-manager-acmesolver:v1.21.2

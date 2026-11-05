@@ -485,7 +485,7 @@ workload trusts what `environments.caCertificate` holds, the ACME server's roots
 {{- fail (printf "publicCertificates: %q is not a Secret's name" ($value | default "")) -}}
 {{- end -}}
 {{- end -}}
-{{- if not (regexMatch `^[-._a-zA-Z0-9]{1,253}$` ($acmeDNS.accountSecretKey | default "" | toString)) -}}
+{{- if or (not (regexMatch `^[-._a-zA-Z0-9]{1,253}$` ($acmeDNS.accountSecretKey | default "" | toString))) (has ($acmeDNS.accountSecretKey | toString) (list "." "..")) -}}
 {{- fail "publicCertificates.console.acmeDNS.accountSecretKey must be a key of a Secret" -}}
 {{- end -}}
 {{- if not (regexMatch `^[a-z0-9]([a-z0-9._-]*[a-z0-9])?(:[0-9]+)?(/[a-z0-9._-]+)+@sha256:[a-f0-9]{64}$` (($public.addresses | default dict).solverImage | default "" | toString)) -}}

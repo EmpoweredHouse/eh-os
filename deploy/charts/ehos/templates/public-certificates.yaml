@@ -83,8 +83,8 @@ spec:
 # CSR, which CEL cannot read, is admitted only from cert-manager's controller, which makes it from a
 # Certificate these rules checked; so are an ACME Order and Challenge, which carry a CSR and an
 # authorization of their own, and which cert-manager acts on whoever makes them. Their specs change
-# only by cert-manager's hand; anyone else's update, the garbage collector's among them, leaves the
-# spec as it was. Their status is a subresource this policy does not match: cert-manager checks an
+# only by cert-manager's hand; anyone else's update leaves the spec as it was, and its finalizers and
+# owners too, but the garbage collector's. Their status is a subresource this policy does not match: cert-manager checks an
 # issued certificate against its Certificate's key, and the ACME server an order's authorizations. A Kubernetes CertificateSigningRequest for either signer is
 # refused, as D-59 refuses one for the data CA.
 apiVersion: admissionregistration.k8s.io/v1
@@ -139,7 +139,10 @@ spec:
     - expression: >-
         variables.issuer == '' || request.resource.resource == 'certificates' ||
         request.userInfo.username == 'system:serviceaccount:cert-manager:cert-manager' ||
-        (request.operation == 'UPDATE' && object.spec == oldObject.spec)
+        (request.operation == 'UPDATE' && object.spec == oldObject.spec &&
+         (request.userInfo.username == 'system:serviceaccount:kube-system:generic-garbage-collector' ||
+          (object.metadata.?finalizers.orValue([]) == oldObject.metadata.?finalizers.orValue([]) &&
+           object.metadata.?ownerReferences.orValue([]) == oldObject.metadata.?ownerReferences.orValue([]))))
       message: >-
         Only cert-manager's controller makes or changes a request, an order or a challenge for an
         ACME issuer, from a Certificate.
@@ -233,7 +236,8 @@ spec:
         (variables.solver &&
          object.spec.containers.size() == 1 &&
          object.spec.containers[0].image == {{ $public.addresses.solverImage | squote }} &&
-         !has(object.spec.containers[0].command) && !has(object.spec.nodeName) &&
+         !has(object.spec.containers[0].command) &&
+         (request.operation != 'CREATE' || !has(object.spec.nodeName)) &&
          !has(object.spec.initContainers) && !has(object.spec.ephemeralContainers) &&
          object.spec.?volumes.orValue([]).size() == 0 &&
          object.spec.containers[0].?volumeMounts.orValue([]).size() == 0 &&
