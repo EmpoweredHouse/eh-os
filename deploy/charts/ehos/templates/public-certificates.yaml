@@ -81,7 +81,8 @@ spec:
 # D-158 (#1195): where each ACME account may issue. cert-manager reads a group it does not serve
 # as its own, so the group is checked as the local CA's policy checks it. A CertificateRequest's
 # CSR, which CEL cannot read, is admitted only from cert-manager's controller, which makes it from a
-# Certificate these rules checked. A Kubernetes CertificateSigningRequest for either signer is
+# Certificate these rules checked; so are an ACME Order and Challenge, which carry a CSR and an
+# authorization of their own, and which cert-manager acts on whoever makes them. A Kubernetes CertificateSigningRequest for either signer is
 # refused, as D-59 refuses one for the data CA.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
@@ -98,6 +99,10 @@ spec:
         apiVersions: ["*"]
         resources: ["certificates", "certificaterequests"]
         operations: ["CREATE", "UPDATE"]
+      - apiGroups: ["acme.cert-manager.io"]
+        apiVersions: ["*"]
+        resources: ["orders", "challenges"]
+        operations: ["CREATE", "UPDATE"]
       - apiGroups: ["certificates.k8s.io"]
         apiVersions: ["*"]
         resources: ["certificatesigningrequests"]
@@ -105,7 +110,7 @@ spec:
   variables:
     - name: issuer
       expression: >-
-        request.resource.group == 'cert-manager.io' &&
+        request.resource.group in ['cert-manager.io', 'acme.cert-manager.io'] &&
         object.spec.issuerRef.?kind.orValue('') == 'ClusterIssuer' &&
         object.spec.issuerRef.?group.orValue('') in ['', 'cert-manager.io'] &&
         object.spec.issuerRef.name in [{{ $console | squote }}, {{ $issuer | squote }}]
@@ -126,10 +131,12 @@ spec:
         {{ $addresses }} from {{ $issuer }}.
       reason: Forbidden
     - expression: >-
-        variables.issuer == '' || request.resource.resource != 'certificaterequests' ||
+        variables.issuer == '' || request.resource.resource == 'certificates' ||
         request.operation != 'CREATE' ||
         request.userInfo.username == 'system:serviceaccount:cert-manager:cert-manager'
-      message: Only cert-manager's controller makes a request to an ACME issuer, from a Certificate.
+      message: >-
+        Only cert-manager's controller makes a request, an order or a challenge for an ACME
+        issuer, from a Certificate.
       reason: Forbidden
     - expression: >-
         variables.issuer == '' || request.resource.resource != 'certificates' ||

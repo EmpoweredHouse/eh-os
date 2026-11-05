@@ -17,11 +17,15 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
   #
   # acme-dns's project publishes its image for amd64 alone, as the Cluster job's runner is; on an
   # arm64 machine the cluster needs emulation for it.
-  use Ehos.ClusterCase, async: false
+  #
+  # Not `use Ehos.ClusterCase`, which tags the module `:cluster`: `--only cluster` runs a test whose
+  # tag has any value, `cluster: false` included. Its helpers are imported alone.
+  use ExUnit.Case, async: false
+
+  import Ehos.ClusterCase
 
   alias Ehos.Dev.Cluster
 
-  @moduletag cluster: false
   @moduletag :public_certificates
   @moduletag evidence: "D-158"
   @moduletag timeout: :timer.minutes(25)
@@ -254,6 +258,16 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
       end
     end
 
+    # cert-manager acts on an Order whoever makes it, and would order from the account.
+    test "refuses an ACME order for either account from anyone but cert-manager, or elsewhere",
+         %{dir: dir} do
+      assert refused?(@addresses, order(@addresses_issuer, dir), dir)
+      assert refused?(namespace(), order(@console_issuer, dir), dir)
+      assert refused_as?(@cert_manager, "default", order(@addresses_issuer, dir), dir)
+      assert refused_as?(@cert_manager, @addresses, order(@console_issuer, dir), dir)
+      assert admitted?(@cert_manager, @addresses, order(@addresses_issuer, dir), dir)
+    end
+
     test "admits cert-manager's solver in ehos-addresses", %{dir: dir} do
       for object <- [solver_pod(), solver_service(), solver_ingress("ledger.production.#{@host}")] do
         assert admitted?(@cert_manager, @addresses, object, dir), object["kind"]
@@ -305,7 +319,7 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
     } do
       operator = service_account("operator")
       assert refused_as?(operator, @addresses, solver_pod(), dir)
-      assert refused_as?(operator, @addresses, order(), dir)
+      assert refused_as?(operator, @addresses, order(@addresses_issuer, dir), dir)
     end
   end
 
@@ -1135,15 +1149,15 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
     }
   end
 
-  defp order do
+  defp order(issuer, dir) do
     %{
       "apiVersion" => "acme.cert-manager.io/v1",
       "kind" => "Order",
       "metadata" => %{"name" => "acme-test-#{System.unique_integer([:positive])}"},
       "spec" => %{
-        "request" => Base.encode64("not read"),
+        "request" => Base.encode64(csr!(dir)),
         "issuerRef" => %{
-          "name" => @addresses_issuer,
+          "name" => issuer,
           "kind" => "ClusterIssuer",
           "group" => "cert-manager.io"
         },
