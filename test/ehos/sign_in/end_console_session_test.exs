@@ -1,0 +1,33 @@
+defmodule Ehos.SignIn.EndConsoleSessionTest do
+  # D-64: a console session is its sign-in id, so ending it ends what it signed in to through EHOS
+  # and every token it was reissued as, and no other session's.
+  use Ehos.DataCase, async: true
+
+  import Ehos.AccountsFixtures
+
+  alias Ehos.Accounts
+  alias Ehos.SignIn
+  alias Ehos.SignIn.EndedSession
+
+  @moduletag evidence: "D-64"
+
+  test "ends the session's sign-ins and deletes every token it was reissued as" do
+    person = person_fixture()
+    token = Accounts.generate_person_session_token(person)
+    sid = Accounts.session_sign_in_sid(token)
+    reissued = Accounts.generate_person_session_token(person, sid)
+    other = Accounts.generate_person_session_token(person)
+
+    assert SignIn.end_console_session(reissued) == :ok
+
+    assert Accounts.get_person_by_session_token(token) == nil
+    assert Accounts.get_person_by_session_token(reissued) == nil
+    assert {%{id: id}, _inserted_at} = Accounts.get_person_by_session_token(other)
+    assert id == person.id
+    assert Repo.get(EndedSession, sid)
+  end
+
+  test "does nothing for a token of no session" do
+    assert SignIn.end_console_session(:crypto.strong_rand_bytes(32)) == :ok
+  end
+end
