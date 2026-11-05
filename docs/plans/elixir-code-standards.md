@@ -132,22 +132,23 @@ built from the branch that contains neither `Ehos.Dev` nor `ehos_platform`, and 
 
 ### 3 · Behaviours take their implementation beside them, mocked with Hammox
 
-D-160: Hammox in place of Mox; every mock of eh-os in `test/support/mocks.ex`, including the one
-in `test/support/sign_in_clients_mock.ex`. Step 2 moves the two `EhosPlatform` mocks to the tools;
-whichever of the two steps merges second takes the other's change to `test/test_helper.exs`. The
-six behaviours (`Ehos.Health`, `Ehos.SignIn.Clients`, `Ehos.Environments.Cluster`,
+D-160: Hammox in place of Mox; every mock of eh-os in `test/support/mocks.ex`, including the one in
+`test/support/sign_in_clients_mock.ex`. Step 2 moves the two `EhosPlatform` mocks to the tools;
+whichever of the two steps merges second takes the other's change to `test/test_helper.exs`. The six
+behaviours (`Ehos.Health`, `Ehos.SignIn.Clients`, `Ehos.Environments.Cluster`,
 `Ehos.Installation.Cluster`, `Ehos.Deployments.Cluster`, `Ehos.Operator.Kube`) take their
-implementation as `XImpl` in the same file, name it in `config/config.exs` under an `:impl` key
-that `config/runtime.exs` never writes, and read it with `current/0`. `Ehos.Deployments.Cluster`
-reads at each call while the cluster test in `test/support/cluster/deployments.exs` swaps in a
-writer that dies before it writes; the step gives that test another way, or records why the
-runtime read stays. Each implementation's own test goes through `Hammox.Protect` where it reaches
-no real resource. The tests that call a mock move their `expect`s into `mock_<function>` helpers.
-The step also lists the modules whose callers' tests should not run them, such as the cluster's
-side of a context, and gives each a behaviour. A test that Hammox finds calling a mock with the
-wrong types is fixed in this step. Takes up
-[#1128](https://github.com/EmpoweredHouse/eh-os/issues/1128) if it is still open. Depends on step
-0.
+implementation as `XImpl` in the same file, name it in `config/config.exs` under an `:impl` key that
+`config/runtime.exs` never writes, and read it with `current/0`. `Ehos.Deployments.Cluster` reads at
+each call while the cluster test in `test/support/cluster/deployments.exs` swaps in a writer that
+dies before it writes; the step gives that test another way, or records why the runtime read stays.
+Each implementation's own test goes through `Hammox.Protect` where it reaches no real resource. The
+tests of the health check, the sign-in clients and the installation move their `expect`s into
+`mock_<function>` helpers; those of the environments', deployments' and operator's mocks (about 420
+calls in 64 files) move in step 10, once steps 4 and 5 have rewritten the same tests. The step also
+lists the modules whose callers' tests should not run them, such as the cluster's side of a context,
+and gives each a behaviour. A test that Hammox finds calling a mock with the wrong types is fixed in
+this step. Takes up [#1128](https://github.com/EmpoweredHouse/eh-os/issues/1128) if it is still
+open. Depends on step 0.
 
 ### 4 · Every way out is a behaviour, and no test hook stays in production code
 
@@ -246,11 +247,12 @@ its final shape.
 
 The tests of each area take the shape of `ehos-dev:elixir`'s rule 7: named for what the code does,
 comparing whole results with `==` where the rest can be known, success first, `mock_<function>`
-helpers at the bottom. `stream_data` becomes a test dependency, with properties for the code whose
-inputs are open: the parser of `ehos.yaml`, the quota arithmetic, the names EHOS derives
-(environments, schemas, hosts) and their limits, and the bounding of audit details. If the user
-decides that no property is worth it, the rule goes from `CONTRIBUTING.md` in place of this part.
-Depends on step 5, so a test is rewritten once its settings no longer need `put_env`.
+helpers at the bottom, including those step 3 left for the environments', deployments' and
+operator's mocks. `stream_data` becomes a test dependency, with properties for the code whose inputs
+are open: the parser of `ehos.yaml`, the quota arithmetic, the names EHOS derives (environments,
+schemas, hosts) and their limits, and the bounding of audit details. If the user decides that no
+property is worth it, the rule goes from `CONTRIBUTING.md` in place of this part. Depends on step 5,
+so a test is rewritten once its settings no longer need `put_env`.
 
 ### 11 · A test holds the rules
 
