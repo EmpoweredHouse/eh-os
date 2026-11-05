@@ -105,17 +105,19 @@ defmodule EhosWeb.DeploymentTrustsLive do
           <:col :let={{_id, trust}} label="Set">
             {at(trust.inserted_at)}{if by = @labels[trust.created_by_id], do: " by #{by}"}
           </:col>
-          <:col :let={{_id, trust}} :if={@manage?} label="">
+          <%!-- #1211: a row's action, which keeps its label on one line at the end of the row. --%>
+          <:action :let={{_id, trust}} :if={@manage?}>
             <.button
               id={"untrust-#{trust.id}"}
               variant="danger"
+              class="whitespace-nowrap"
               phx-click="untrust"
               phx-value-id={trust.id}
               data-confirm={"Stop trusting #{trust.repository}? EHOS refuses its runs and their credentials at once. To undo this, trust the repository again."}
             >
               Stop trusting
             </.button>
-          </:col>
+          </:action>
         </.table>
       </.section>
 

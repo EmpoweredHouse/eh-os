@@ -84,6 +84,8 @@ Use the component before writing markup: it already follows the rules.
 - `<.table>` for anything tabular; `<.list>` for one item's properties. A table says what it lacks
   in its `:empty` slot rather than in a paragraph under it, shows placeholder rows with `loading`
   while what fills it is still being read, and takes `align="middle"` when a row holds a control.
+  What is too long for a cell, such as the roles of a version, goes in its `:detail` slot: a row
+  under the row, the width of the table, which `<.detail_toggle>` in the row opens and closes.
 - `<.disclosure>` for what a reader looks up rather than reads every time, such as what the roles
   grant: a panel that opens on its title, with a chevron, never the browser's own marker.
 - `<.badge>` for a short state; `kind={:accent}` only for the one that matters, `:error` for one that
