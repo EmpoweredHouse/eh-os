@@ -115,7 +115,7 @@ takes what a change needs from [When you change something](#when-you-change-some
 | Each concept's badge, its records, gaps and what makes it true, written once; the order of an area's table | `docs/architecture/maturity.yml`, whose header says what each badge must name | the same check (`Ehos.Dev.Maturity`), which also fails an accepted record or an open gap no concept cites |
 | Which records are not architecture | `Not architecture` in a record's Area column in [docs/adr/README.md](docs/adr/README.md) | the same check, which fails a concept citing one |
 | The words, each with one meaning, and those never shown alone | `docs/architecture/glossary.md` | the same check, for every diagram's labels |
-| A diagram's source, laid out by hand, with its header (`title`, `desc`, `words`, `technical`, `verbs`, `parts`) | `docs/architecture/diagrams/<id>.svg` | the same check, which also refuses an output that is not the source's ([D-107](docs/adr/0107-architecture-diagrams-are-svg-files-generated-by-mix-from-hand-laid-sources-and-skinned-by-ehos-design.md)). The rules a source is held to are those of ehos-tools' `ehos_diagrams` package, at the commit `mix.exs` pins; `Ehos.Dev.Diagrams` gives it the glossary's words and the badges ([D-153](docs/adr/0153-the-diagram-generator-is-ehos-tools-ehos-diagrams-package-and-eh-os-gives-it-its-vocabulary-and-keeps-maturity.md)) |
+| A diagram's source, laid out by hand, with its header (`title`, `desc`, `words`, `technical`, `verbs`, `parts`) | `docs/architecture/diagrams/<id>.svg` | the same check, which also refuses an output that is not the source's ([D-107](docs/adr/0107-architecture-diagrams-are-svg-files-generated-by-mix-from-hand-laid-sources-and-skinned-by-ehos-design.md)). The rules a source is held to are those of ehos-tools' `ehos_diagrams` package, at the commit `tools/ehos_dev/mix.exs` pins; `Ehos.Dev.Diagrams` gives it the glossary's words and the badges ([D-153](docs/adr/0153-the-diagram-generator-is-ehos-tools-ehos-diagrams-package-and-eh-os-gives-it-its-vocabulary-and-keeps-maturity.md)) |
 | A diagram's output, never edited | `docs/architecture/img/<id>.svg`, written by `mix ehos.gen.diagrams` | the same check |
 
 The rules a page follows:
@@ -327,7 +327,7 @@ checks the workflows (`actionlint`, `zizmor`).
   2026, while EHOS has one developer and no one using it). `mix ehos.docs.check` passes first.
 - The author merges their own pull request once its checks pass, with no one else's approval:
   Check, Conformance, Docs, Workflows, Image, Changelog and the issue link. It waits for Cluster
-  only when the change touches what Cluster installs or runs: `deploy/`, `lib/ehos/dev/`,
+  only when the change touches what Cluster installs or runs: `deploy/`, `tools/ehos_dev/`,
   `lib/ehos/operator/`, `priv/repo/migrations/`, the image (`Dockerfile`) or `test/cluster/`.
   When a step ends, Cluster runs once on `main` (`gh workflow run CI --ref main`), and a failure
   there is fixed before the next step starts (the user, 12 October 2026).

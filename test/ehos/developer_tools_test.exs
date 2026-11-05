@@ -38,9 +38,11 @@ defmodule Ehos.DeveloperToolsTest do
     end)
   end
 
-  # Every function of another module the compiled module calls, as its BEAM file records it.
+  # Every function of another module the compiled module calls, as its BEAM file records it. The
+  # file in ebin/, since `mix test --cover` loads the modules cover-compiled, from no file.
   defp remote_calls(module) do
-    {:ok, {^module, [imports: imports]}} = :beam_lib.chunks(:code.which(module), [:imports])
+    beam = :ehos |> :code.lib_dir() |> Path.join("ebin/#{module}.beam") |> String.to_charlist()
+    {:ok, {^module, [imports: imports]}} = :beam_lib.chunks(beam, [:imports])
     imports
   end
 

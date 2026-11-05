@@ -69,6 +69,14 @@ ports: a free one in `PORT` when 4000 is taken, and `HEALTH_PORT=0` so the probe
 not collide on 4001. Every checkout shares the compose database, so a branch's migrations apply
 to it for all of them; the page Phoenix shows for pending migrations runs them.
 
+The `mix ehos.*` tasks that only a developer or CI runs, such as `mix ehos.cluster` and
+`mix ehos.gen.diagrams`, are a Mix project of their own in `tools/ehos_dev`
+([D-159](adr/0159-eh-os-s-developer-tools-are-a-mix-application-of-their-own-that-a-production-build-does-not-contain.md)).
+eh-os takes that project in `:dev` and `:test` only. You run each task from the root of the
+checkout, and a release does not contain the tasks. `mix check` also runs the gate of the tools:
+their compile, tests, credo and dialyzer. To run their tests alone, run `mix test` in
+`tools/ehos_dev`.
+
 The operator can run the same way, against the local cluster below:
 
 ```bash
@@ -321,7 +329,7 @@ What this means for a change:
   EHOS. Before that, the Cluster job installs it on k3d, over the newest release.
 - **A change to `ehos_platform`** is made in ehos-tools. `EHOS_PLATFORM_PATH=<an ehos-tools
   checkout>` points this repository at it for `mix ehos.cluster` and the tests, and the pin in
-  `mix.exs` moves once the package is released. To try it on a server, build `ehosctl` from that
+  `tools/ehos_dev/mix.exs` moves once the package is released. To try it on a server, build `ehosctl` from that
   checkout ([its README](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehosctl#building-the-binary), "Building the binary").
 - **The server check** (`mix ehos.server.check`, [INSTALLING.md](INSTALLING.md#the-server-check-in-ci))
   runs the `ehosctl` release this repository pins (`Ehos.Dev.Ehosctl`) against a released EHOS

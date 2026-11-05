@@ -9,6 +9,11 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Changed
+
+- The image of EHOS does not contain the developer tools of eh-os or the `ehos_platform` package.
+  Only a developer or CI runs them, from a checkout of eh-os.
+
 ## [0.25.0] - 2026-11-04
 
 ### Added
