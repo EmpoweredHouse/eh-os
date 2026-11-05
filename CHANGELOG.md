@@ -9,6 +9,8 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-11-05
+
 ### Changed
 
 - The page of an application opens on its Builds tab. The tabs are Builds, Roles and Ephemeral
