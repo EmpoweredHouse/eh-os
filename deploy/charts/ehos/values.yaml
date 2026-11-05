@@ -354,6 +354,49 @@ dataResources:
 
 # What the operator makes for every environment (D-55). Stage 5 has one set of settings for all of
 # them; environment templates (Stage 8) will vary them.
+# Certificates from a public ACME authority, Let's Encrypt by default, in place of the
+# installation's own CA. A browser then trusts the console and every application's address with no
+# step of its own. `ehosctl install --public-certificates` sets these values; it also makes the two
+# account keys, acme-dns and its account, and gives Let's Encrypt's roots as
+# `environments.caCertificate`.
+publicCertificates:
+  # -- Issue the console's certificate and every address's from the ACME server. The chart then
+  # makes two ClusterIssuers, `ehos-acme-console` and `ehos-acme-addresses`, and admission
+  # policies that limit each one to its names. The console's Certificate names the first, and every
+  # address's Ingress names the second. Off: the chart makes none of them, and the installer's CA
+  # issues every certificate.
+  enabled: false
+  # -- The directory URL of the ACME server.
+  server: https://acme-v02.api.letsencrypt.org/directory
+  # -- The certificate, in PEM, of the CA that certifies the ACME server's own address, for a test
+  # server such as Pebble. Empty: the CAs that cert-manager's image trusts.
+  caBundle: ""
+  console:
+    # -- The Secret in cert-manager's namespace with the key of the ACME account for the console's
+    # certificate. The installer makes it, and the ClusterIssuer makes no key of its own.
+    accountKeySecret: ehos-acme-console
+    acmeDNS:
+      # -- The address of acme-dns's HTTP API in the cluster, which cert-manager writes the DNS-01
+      # record to. Required when `enabled` is true.
+      host: ""
+      # -- The Secret in cert-manager's namespace with acme-dns's account for the console's host,
+      # as cert-manager's `acmeDNS` solver reads it.
+      accountSecret: ehos-acme-dns
+      # -- The key of the account in that Secret.
+      accountSecretKey: acmedns.json
+  addresses:
+    # -- The Secret in cert-manager's namespace with the key of the ACME account for the
+    # addresses' certificates. The installer makes it, and the ClusterIssuer makes no key of its
+    # own.
+    accountKeySecret: ehos-acme-addresses
+    # -- The image of cert-manager's HTTP-01 solver, by digest, as cert-manager runs it
+    # (`--acme-http01-solver-image`). The admission policy refuses a solver pod with another image.
+    # The default is cert-manager v1.21.2's, which the installer installs.
+    solverImage: quay.io/jetstack/cert-manager-acmesolver@sha256:699b40d622211ab7accad8a21b04c5fbaa1841ef7a12621e8de492dbe27b2503
+    # -- How many solver pods may run at once in the addresses' namespace, one for each challenge
+    # in progress. A challenge past it waits until cert-manager tries again.
+    maxSolvers: 30
+
 environments:
   # -- Where a pod in an environment may pull its image from, each prefix ending in a slash. Every
   # image must also be pinned by digest. An admission policy refuses any other pod there, whoever

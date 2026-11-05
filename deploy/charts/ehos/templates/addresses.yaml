@@ -16,6 +16,7 @@ deployments.
 {{- /* Never environments.ingressController.namespace, which may still be kube-system, which this
 policy must not match. */ -}}
 {{- $controller := include "ehos.ingressNamespace" . -}}
+{{- $public := include "ehos.publicCertificates" . -}}
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -75,9 +76,11 @@ subjects:
 # controller their certificates and the certificates' Secrets; the ingress controller its Ingresses'
 # status; Kubernetes' own controllers, which run in kube-system, what they keep; and anyone its
 # events. People, the installation's administrator among them, through the installer and Helm, are
-# not bound here. An ACME issuer, whose orders, challenges and solvers cert-manager would make here,
-# is not supported: the installation issues from its own authority (D-117). The namespaces themselves are matched too, so none of those accounts relabels or
-# deletes one.
+# not bound here. With public certificates (D-158, #1195), cert-manager's controller also writes the
+# addresses' ACME orders and challenges here, and each challenge's HTTP-01 solver, a Pod, a Service
+# and an Ingress, which public-certificates.yaml holds to the solver; without them it writes none,
+# and the installation issues from its own authority (D-117). The namespaces themselves are matched
+# too, so none of those accounts relabels or deletes one.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -133,14 +136,22 @@ spec:
          variables.user == 'system:serviceaccount:cert-manager:cert-manager' &&
          ((request.resource.group == 'cert-manager.io' &&
            request.resource.resource in ['certificates', 'certificaterequests']) ||
-          (request.resource.group == '' && request.resource.resource == 'secrets'))) ||
+          (request.resource.group == '' && request.resource.resource == 'secrets')
+          {{- if $public }} ||
+          (request.resource.group == 'acme.cert-manager.io' &&
+           request.resource.resource in ['orders', 'challenges']) ||
+          (request.?subResource.orValue('') == '' &&
+           ((request.resource.group == '' && request.resource.resource in ['pods', 'services']) ||
+            (request.resource.group == 'networking.k8s.io' &&
+             request.resource.resource == 'ingresses')))
+          {{- end }})) ||
         (variables.user == {{ printf "system:serviceaccount:%s:traefik" $controller | squote }} &&
          request.resource.group == 'networking.k8s.io' && request.resource.resource == 'ingresses' &&
          request.?subResource.orValue('') == 'status')
       message: >-
         In {{ $addresses }} and {{ $controller }}, a service account writes only as listed: EHOS's
         operator the addresses' Services and Ingresses, cert-manager their certificates and the
-        certificates' Secrets, the ingress controller its Ingresses' status, and Kubernetes' own
+        certificates' Secrets{{ if $public }}, and their ACME orders, challenges and solvers{{ end }}, the ingress controller its Ingresses' status, and Kubernetes' own
         controllers what they keep.
       reason: Forbidden
 ---

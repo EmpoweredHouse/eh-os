@@ -123,3 +123,32 @@ tests:
       - equal:
           path: spec.validationActions
           value: ["Deny"]
+
+  # D-158, D-155 (#1195): cert-manager also writes the HTTP-01 solver here with public
+  # certificates, and nothing of it without them.
+  - it: lets cert-manager write ACME orders, challenges and solvers with public certificates
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      environments.ingress.tls: true
+      environments.caCertificate: "-----BEGIN CERTIFICATE-----"
+      publicCertificates.enabled: true
+      publicCertificates.console.acmeDNS.host: http://acme-dns.ehos-acme-dns.svc.cluster.local
+    documentSelector:
+      path: kind
+      value: ValidatingAdmissionPolicy
+    asserts:
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "request.resource.group == 'acme.cert-manager.io'"
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "resource in \\['pods', 'services'\\]"
+
+  - it: lets cert-manager write no ACME object or pod without public certificates
+    documentSelector:
+      path: kind
+      value: ValidatingAdmissionPolicy
+    asserts:
+      - notMatchRegex:
+          path: spec.validations[0].expression
+          pattern: "acme.cert-manager.io|pods"
