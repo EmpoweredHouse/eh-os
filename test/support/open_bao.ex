@@ -57,6 +57,8 @@ defmodule Ehos.OpenBao do
     :ok
   end
 
+  # Its stubs fail the test by design, which is what dialyzer's no_return would report.
+  @dialyzer {:no_return, stub_openbao_unasked: 0}
   @doc "A store the test must not reach: any call fails the test."
   @spec stub_openbao_unasked() :: :ok
   def stub_openbao_unasked do

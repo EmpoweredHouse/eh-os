@@ -95,7 +95,7 @@ defmodule Ehos.Telemetry.Follower do
   def handle_continue(:tail, %{spec: spec} = state) do
     # Nothing else is handled while the store is asked, so a store that never answers ends it.
     {:ok, deadline} = :timer.kill_after(answer_within())
-    tail = Store.tail(spec.tenant, spec.stream, spec.logsql, spec.start_offset)
+    tail = Store.current().tail(spec.tenant, spec.stream, spec.logsql, spec.start_offset)
     {:ok, :cancel} = :timer.cancel(deadline)
 
     case tail do

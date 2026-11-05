@@ -54,6 +54,7 @@ config :ehos, Ehos.Cluster.SecretStore, impl: Ehos.Cluster.SecretStoreImpl
 config :ehos, Ehos.DeploymentIdentities.GitHubJWKS, impl: Ehos.DeploymentIdentities.GitHubJWKSImpl
 config :ehos, Ehos.DNS, impl: Ehos.DNSImpl
 config :ehos, Ehos.RateLimit, impl: Ehos.RateLimitImpl
+config :ehos, Ehos.Telemetry.Store, impl: Ehos.Telemetry.StoreImpl
 
 # Configures the endpoint
 config :ehos, EhosWeb.Endpoint,

@@ -316,7 +316,7 @@ defmodule Ehos.Telemetry do
   defp run(scope, %{at: at, given: given, tenant: tenant, stream: stream, query: query}) do
     details = Map.merge(given, filters(query))
 
-    case Store.query(tenant, stream, Query.logsql(query)) do
+    case Store.current().query(tenant, stream, Query.logsql(query)) do
       # One line past the bound: nothing to show, nor to go on from. Saying there are no lines
       # would hide every older one.
       {:ok, [], :cut} ->

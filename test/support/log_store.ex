@@ -1,0 +1,85 @@
+defmodule Ehos.LogStore do
+  @moduledoc """
+  The log store as the tests of what reads and follows the logs meet it (D-94, D-160): stubs of
+  `Ehos.Telemetry.StoreMock`. HTTP, the tenant's headers, the form and the bounds are
+  `Ehos.Telemetry.StoreImpl`'s own test's.
+  """
+
+  # Test support may reach into anything it sets up for a test.
+  use Boundary, top_level?: true, check: [out: false]
+
+  import ExUnit.Assertions, only: [flunk: 1]
+
+  alias Ehos.Telemetry.{StoreImpl, StoreMock}
+
+  @doc """
+  A store that answers every reading with `lines`, newest first, read whole or `:cut` at its bound,
+  and every tail with `lines` before it ends its reply. The test's process receives
+  `{:log_store, :query, tenant, stream, logsql}` and
+  `{:log_store, :tail, tenant, stream, logsql, start_offset}` for each call, whatever process made
+  it.
+  """
+  @spec stub_log_store([map()], :whole | :cut) :: :ok
+  def stub_log_store(lines, read \\ :whole) do
+    test = self()
+
+    Hammox.stub(StoreMock, :query, fn tenant, stream, logsql ->
+      send(test, {:log_store, :query, tenant, stream, logsql})
+      {:ok, lines, read}
+    end)
+
+    # The tail is the implementation's own, given a reply that ends at once: what the follower
+    # reads of it is a real response's messages.
+    body = Enum.map_join(lines, "\n", &Jason.encode!/1)
+
+    Hammox.stub(StoreMock, :tail, fn tenant, stream, logsql, start_offset ->
+      send(test, {:log_store, :tail, tenant, stream, logsql, start_offset})
+
+      StoreImpl.tail(tenant, stream, logsql, start_offset,
+        plug: &Plug.Conn.send_resp(&1, 200, body)
+      )
+    end)
+
+    :ok
+  end
+
+  @doc "A store that does not answer, a reading or a tail."
+  @spec stub_log_store_unavailable() :: :ok
+  def stub_log_store_unavailable do
+    Hammox.stub(StoreMock, :query, fn _tenant, _stream, _logsql -> {:error, :unavailable} end)
+
+    Hammox.stub(StoreMock, :tail, fn _tenant, _stream, _logsql, _start_offset ->
+      {:error, :unavailable}
+    end)
+
+    :ok
+  end
+
+  # Its stubs fail the test by design, which is what dialyzer's no_return would report.
+  @dialyzer {:no_return, stub_log_store_unasked: 0}
+  @doc "A store the test must not reach: any call fails the test."
+  @spec stub_log_store_unasked() :: :ok
+  def stub_log_store_unasked do
+    Hammox.stub(StoreMock, :query, fn _tenant, _stream, _logsql ->
+      flunk("the log store was asked")
+    end)
+
+    Hammox.stub(StoreMock, :tail, fn _tenant, _stream, _logsql, _start_offset ->
+      flunk("the log store was asked")
+    end)
+
+    :ok
+  end
+
+  @doc """
+  The store at the address the test put in `config :ehos, Ehos.Telemetry`, over HTTP:
+  `Ehos.Telemetry.StoreImpl` itself, for a store of the test's own that holds a tail open
+  (`Ehos.TailingStore`), or one that is not there.
+  """
+  @spec stub_log_store_over_http() :: :ok
+  def stub_log_store_over_http do
+    Hammox.stub(StoreMock, :query, &StoreImpl.query/3)
+    Hammox.stub(StoreMock, :tail, &StoreImpl.tail/4)
+    :ok
+  end
+end
