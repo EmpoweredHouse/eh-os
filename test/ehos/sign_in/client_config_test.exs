@@ -20,9 +20,8 @@ defmodule Ehos.SignIn.ClientConfigTest do
   describe "the settings' implementation" do
     use Hammox.Protect, module: Ehos.SignIn.SettingsImpl, behaviour: Ehos.SignIn.Settings
 
-    test "answers what config/runtime.exs set, as the behaviour types it" do
-      assert workload_limits() ==
-               Application.fetch_env!(:ehos, Client)[:workload_limits]
+    test "answers D-66's limits where the chart sets none, as the behaviour types it" do
+      assert workload_limits() == %{absolute: 43_200, idle: 3_600}
     end
   end
 
