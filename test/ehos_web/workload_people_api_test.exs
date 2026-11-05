@@ -2,9 +2,8 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
   # D-81's Confirmation, through the endpoints: an application's workload takes a credential of its
   # own with the client credentials grant, proving the key the operator reported, and reads the
   # people with it while a people manager's agreement holds; each refusal is recorded, and the
-  # credential reaches nothing else of EHOS's API. Not alongside other tests: one sets the token
-  # endpoint's rate limit in the application's environment.
-  use EhosWeb.ConnCase, async: false
+  # credential reaches nothing else of EHOS's API.
+  use EhosWeb.ConnCase, async: true, group: :ledger_application
 
   import Ecto.Query
   import Ehos.AccountsFixtures
@@ -266,24 +265,19 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
     end
 
     test "does not count the sign-in grants against a client's limit", c do
-      limits = Application.get_env(:ehos, :rate_limits, %{})
-      Application.put_env(:ehos, :rate_limits, %{token: %{limit: 1, window_ms: 60_000}})
-      on_exit(fn -> Application.put_env(:ehos, :rate_limits, limits) end)
+      stub_past_bound(["token:#{c.client_id}"])
 
       for _ <- 1..3 do
         assert %{"error" => "unauthorized_client"} =
                  c |> token_request(%{"grant_type" => "refresh_token"}) |> json_response(400)
       end
 
-      assert c |> token_request() |> json_response(200)
+      assert %{"error" => "slow_down"} = c |> token_request() |> json_response(429)
     end
 
-    test "is limited per client", c do
-      limits = Application.get_env(:ehos, :rate_limits, %{})
-      Application.put_env(:ehos, :rate_limits, %{token: %{limit: 1, window_ms: 60_000}})
-      on_exit(fn -> Application.put_env(:ehos, :rate_limits, limits) end)
+    test "is limited per client, to 60 requests a minute", c do
+      mock_hit("token:#{c.client_id}", {:deny, 30_000})
 
-      assert c |> token_request() |> json_response(200)
       assert %{"error" => "slow_down"} = c |> token_request() |> json_response(429)
     end
   end
@@ -343,37 +337,36 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
     end
 
     # #974: a workload looping on a read it may not make is refused each time, and recorded up to
-    # the bound, which opens again once the window has passed; its refused calls elsewhere are
-    # counted apart, and a person's own refused reads are each recorded.
-    test "is refused each time, but recorded only up to the bound in a window", c do
-      limits = Application.get_env(:ehos, :rate_limits, %{})
-      Application.put_env(:ehos, :rate_limits, %{refusals: %{limit: 2, window_ms: 2_000}})
-      on_exit(fn -> Application.put_env(:ehos, :rate_limits, limits) end)
-
+    # the bound; its refused calls elsewhere are counted apart, and a person's own refused reads are
+    # each recorded.
+    test "is refused each time, but recorded only up to the bound", c do
       token = credential(c)
       person = c.admin.person
+      workload = Workloads.get(c.ledger.id, c.target.id)
 
-      for path <- [~p"/api/v1/people", ~p"/api/v1/people/#{person.id}", ~p"/api/v1/people"] do
+      assert c |> api(token, :get, ~p"/api/v1/people") |> json_response(403)
+      assert [_] = events("person.read", :refused)
+
+      stub_past_bound([
+        "person_read_refused:workload:#{workload.id}",
+        "api_refused:workload:#{workload.id}"
+      ])
+
+      for path <- [~p"/api/v1/people", ~p"/api/v1/people/#{person.id}"] do
         assert c |> api(token, :get, path) |> json_response(403)
       end
 
-      assert [_, _] = events("person.read", :refused)
+      assert [_] = events("person.read", :refused)
 
-      # Its calls elsewhere, with one credential and then another, are bounded by the workload.
-      other = credential(c)
-
-      for token <- [token, other, other],
+      # Its calls elsewhere, with any of its credentials, are bounded by the workload.
+      for token <- [token, credential(c)],
           do: assert(c |> api(token, :get, ~p"/api/v1/me/roles") |> json_response(403))
 
-      assert [_, _] = events("api.call", :refused)
+      assert events("api.call", :refused) == []
 
       reader = Scope.for_person(person_fixture())
       for _ <- 1..3, do: assert({:error, :forbidden} = Accounts.read_person(reader, person.id))
-      assert length(events("person.read", :refused)) == 5
-
-      Process.sleep(2_100)
-      assert c |> api(token, :get, ~p"/api/v1/people") |> json_response(403)
-      assert length(events("person.read", :refused)) == 6
+      assert length(events("person.read", :refused)) == 4
     end
 
     test "reads them at the old paths too, through 0.5, and is refused elsewhere there", c do
@@ -457,4 +450,16 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
   # The clients of sign-in are those the deployments make, as in a release.
   defp mock_fetch_from_deployments,
     do: stub(ClientsMock, :fetch, &ClientsImpl.fetch/1)
+
+  defp mock_hit(key, answer),
+    do: expect(Ehos.RateLimitMock, :hit, fn ^key, 60_000, 60, 1 -> answer end)
+
+  # Each of `keys` is past its bound; every other key is counted as ever.
+  defp stub_past_bound(keys) do
+    stub(Ehos.RateLimitMock, :hit, fn key, window_ms, limit, increment ->
+      if key in keys,
+        do: {:deny, 30_000},
+        else: Ehos.RateLimitImpl.hit(key, window_ms, limit, increment)
+    end)
+  end
 end

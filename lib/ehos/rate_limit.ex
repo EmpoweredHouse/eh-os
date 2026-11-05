@@ -1,12 +1,50 @@
 defmodule Ehos.RateLimit do
   @moduledoc """
   Counts calls in fixed windows, in ETS on each governance node (Hammer). A limit is checked where
-  it applies, with `hit/3`; a node that restarts forgets its counts, and two nodes count apart, so
-  a limit bounds the work one caller makes a node do, not an exact rate.
+  it applies, with `hit/4`, and is a constant of the code that applies it; a node that restarts
+  forgets its counts, and two nodes count apart, so a limit bounds the work one caller makes a
+  node do, not an exact rate.
 
   Each key's window starts at its first call, not on the clock's minute (#418): calls made close
   together count together, and callers' windows do not all open again at the same instant.
+
+  A behaviour, so a test of a limited call says the limiter refuses it rather than calling past
+  the limit (`Ehos.RateLimitMock`, D-160). The implementation is `Ehos.RateLimitImpl`, chosen at
+  compile time with `config :ehos, Ehos.RateLimit, impl: …`.
   """
 
-  use Hammer, backend: :ets, algorithm: :fix_window_per_key
+  @doc """
+  Counts `increment` calls under `key` in its window of `window_ms`, and answers whether they are
+  within `limit`: `{:allow, count}` with the count so far, or `{:deny, retry_after_ms}` with how
+  long until the window ends. A refused hit is counted too.
+  """
+  @callback hit(
+              key :: String.t(),
+              window_ms :: pos_integer(),
+              limit :: pos_integer(),
+              increment :: pos_integer()
+            ) :: {:allow, non_neg_integer()} | {:deny, non_neg_integer()}
+
+  @doc "How many calls `key` has counted in its window of `window_ms`, without counting one."
+  @callback get(key :: String.t(), window_ms :: pos_integer()) :: non_neg_integer()
+
+  @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
+
+  @doc "The implementation this build was compiled with."
+  @spec current() :: module()
+  def current, do: @impl_module
+end
+
+defmodule Ehos.RateLimitImpl do
+  @moduledoc "Counts in `Ehos.RateLimit.Counter`, Hammer's per-key fixed window in ETS."
+
+  @behaviour Ehos.RateLimit
+
+  alias Ehos.RateLimit.Counter
+
+  @impl true
+  def hit(key, window_ms, limit, increment), do: Counter.hit(key, window_ms, limit, increment)
+
+  @impl true
+  def get(key, window_ms), do: Counter.get(key, window_ms)
 end

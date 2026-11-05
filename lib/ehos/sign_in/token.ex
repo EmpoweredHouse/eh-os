@@ -118,8 +118,7 @@ defmodule Ehos.SignIn.Token do
 
   # D-81: at most this many client credentials requests a minute from one client, counted once it
   # has proved its key, so nobody else can spend a client's allowance by naming it. The sign-in
-  # grants, which every person signed in renews, are not counted. The application's environment,
-  # `:ehos, :rate_limits, :token`, may set another, as for the people API.
+  # grants, which every person signed in renews, are not counted.
   @token_limit 60
   @token_window_ms 60_000
   # #777: a person's exchanges, all of them through one client together, at most this many times
@@ -141,17 +140,7 @@ defmodule Ehos.SignIn.Token do
   defp exchange_within_rate(client, :client), do: within_rate(client)
 
   defp within_rate(bucket, factor) do
-    %{limit: limit, window_ms: window_ms} =
-      Map.merge(
-        %{limit: @token_limit, window_ms: @token_window_ms},
-        :ehos
-        |> Elixir.Application.get_env(:rate_limits, %{})
-        |> Map.new()
-        |> Map.get(:token, %{})
-        |> Map.new()
-      )
-
-    case Ehos.RateLimit.hit(bucket, window_ms, limit * factor) do
+    case Ehos.RateLimit.current().hit(bucket, @token_window_ms, @token_limit * factor, 1) do
       {:allow, _count} -> :ok
       {:deny, _retry_after_ms} -> {:error, 429, "slow_down", "too many token requests"}
     end
@@ -166,10 +155,11 @@ defmodule Ehos.SignIn.Token do
        when is_binary(presented) do
     case RefreshStore.get(Secret.hash(presented)) do
       {:ok, %{family_id: family}} ->
-        case Ehos.RateLimit.hit(
+        case Ehos.RateLimit.current().hit(
                "token:ehosctl:#{family}",
                @token_window_ms,
-               @terminal_renewal_limit
+               @terminal_renewal_limit,
+               1
              ) do
           {:allow, _count} -> :ok
           {:deny, _retry_after_ms} -> {:error, 429, "slow_down", "too many token requests"}

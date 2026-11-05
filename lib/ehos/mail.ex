@@ -77,7 +77,7 @@ defmodule Ehos.Mail do
                        application/x-apple-diskimage application/x-iso9660-image application/hta)
 
   # D-140: how many messages a workload may send in a day, counted on each node as every limit is
-  # (`Ehos.RateLimit`); `:ehos, :rate_limits, :mail_messages` may set another.
+  # (`Ehos.RateLimit`).
   @messages_per_day 1000
   @day_ms 86_400_000
 
@@ -910,22 +910,18 @@ defmodule Ehos.Mail do
   end
 
   defp counted(%Workload{id: id}, messages) do
-    %{limit: limit} =
-      :ehos
-      |> Elixir.Application.get_env(:rate_limits, %{})
-      |> Map.new()
-      |> Map.get(:mail_messages, %{limit: @messages_per_day})
-      |> Map.new()
+    limit = @messages_per_day
+    rate_limit = Ehos.RateLimit.current()
 
     # Hammer counts a refused hit too, so a call past the limit is refused before it is counted,
     # and the messages left in the day stay for a smaller call.
     key = "mail_messages:#{id}"
 
-    if Ehos.RateLimit.get(key, @day_ms) + messages > limit do
+    if rate_limit.get(key, @day_ms) + messages > limit do
       {:error, :too_many_messages,
        ["this workload may send #{limit} messages a day, and this call would pass it"]}
     else
-      {_allowed_or_raced, _count} = Ehos.RateLimit.hit(key, @day_ms, limit, messages)
+      {_allowed_or_raced, _count} = rate_limit.hit(key, @day_ms, limit, messages)
       :ok
     end
   end

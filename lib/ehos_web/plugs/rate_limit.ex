@@ -4,8 +4,7 @@ defmodule EhosWeb.Plugs.RateLimit do
   `EhosWeb.Plugs.APIAuth` has named them: `limit` calls in each window of `window_ms`, counted
   under `name`. One more is answered 429 with `Retry-After`, in seconds, and reaches nothing.
 
-  The limit comes from the application's environment, `:ehos, :rate_limits`, by `name`, so a test
-  can set a small one; without one, `limit` and `window_ms` given here apply.
+  The limit and the window are the router's, given where the plug is named.
   """
 
   @behaviour Plug
@@ -16,17 +15,10 @@ defmodule EhosWeb.Plugs.RateLimit do
   def init(opts), do: Map.new(opts)
 
   @impl true
-  def call(%{assigns: %{current_scope: scope}} = conn, %{name: name} = opts) do
-    %{limit: limit, window_ms: window_ms} =
-      Map.merge(
-        opts,
-        :ehos
-        |> Application.get_env(:rate_limits, %{})
-        |> Map.new()
-        |> Map.get(name, %{})
-        |> Map.new()
-      )
-
+  def call(
+        %{assigns: %{current_scope: scope}} = conn,
+        %{name: name, limit: limit, window_ms: window_ms}
+      ) do
     case hits(name, counted(conn, scope), window_ms, limit) do
       :allow ->
         conn
@@ -49,7 +41,7 @@ defmodule EhosWeb.Plugs.RateLimit do
   # Each count the call is under, and its limit: the first refused decides.
   defp hits(name, counts, window_ms, limit) do
     Enum.reduce_while(counts, :allow, fn {key, times}, :allow ->
-      case Ehos.RateLimit.hit("#{name}:#{key}", window_ms, limit * times) do
+      case Ehos.RateLimit.current().hit("#{name}:#{key}", window_ms, limit * times, 1) do
         {:allow, _count} -> {:cont, :allow}
         {:deny, retry_after_ms} -> {:halt, {:deny, retry_after_ms}}
       end

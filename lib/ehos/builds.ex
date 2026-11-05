@@ -135,7 +135,7 @@ defmodule Ehos.Builds do
   end
 
   defp denied({key, most}) do
-    case Ehos.RateLimit.hit(key, @window_ms, most) do
+    case Ehos.RateLimit.current().hit(key, @window_ms, most, 1) do
       {:allow, _count} ->
         nil
 

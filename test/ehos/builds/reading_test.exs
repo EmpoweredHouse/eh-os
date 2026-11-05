@@ -126,7 +126,7 @@ defmodule Ehos.Builds.ReadingTest do
     stranger = person_fixture()
 
     for _n <- 1..60,
-        do: Ehos.RateLimit.hit("build.read_refused:principal:#{stranger.id}", 60_000, 60)
+        do: Ehos.RateLimitImpl.hit("build.read_refused:principal:#{stranger.id}", 60_000, 60, 1)
 
     assert Builds.list(Scope.for_person(stranger), c.name) == {:error, :forbidden}
     refute Repo.exists?(from e in Event, where: e.action == "build.read")

@@ -8,8 +8,8 @@ defmodule Ehos.RateLimitTest do
     key = "test:#{System.unique_integer([:positive])}"
     hour = :timer.hours(1)
 
-    assert {:allow, 1} = Ehos.RateLimit.hit(key, hour, 1)
-    assert {:deny, retry_after_ms} = Ehos.RateLimit.hit(key, hour, 1)
+    assert {:allow, 1} = Ehos.RateLimitImpl.hit(key, hour, 1, 1)
+    assert {:deny, retry_after_ms} = Ehos.RateLimitImpl.hit(key, hour, 1, 1)
     assert retry_after_ms > hour - :timer.seconds(1)
   end
 end

@@ -3,22 +3,17 @@ defmodule Ehos.Mail.RelayTest do
   # or by an address it resolves to; nothing is refused.
   use ExUnit.Case, async: true
 
+  import Hammox
+
   alias Ehos.Mail.Relay
+
+  setup :verify_on_exit!
 
   @relay "smtp-relay.example.com"
 
-  # The relay at 192.0.2.10; `alias.example.org` a name of the application's own pointing there.
-  defp lookup(~c"smtp-relay.example.com", :a), do: [{192, 0, 2, 10}]
-  defp lookup(~c"alias.example.org", :a), do: [{192, 0, 2, 10}]
-  defp lookup(~c"registry.example.org", :a), do: [{198, 51, 100, 7}]
-  # An alias whose chain names the relay, answered from another address of the relay's pool.
-  defp lookup(~c"chain.example.org", :a), do: [~c"smtp-relay.example.com.", {192, 0, 2, 99}]
-  defp lookup(_name, _type), do: []
-
-  defp mark(hosts, opts \\ []),
-    do: Relay.mark(hosts, Keyword.merge([relay: @relay, lookup: &lookup/2], opts))
-
   test "marks the relay by its name, whatever its case or a final dot, on any port" do
+    stub_answers()
+
     assert [%{mail_relay: true}, %{mail_relay: true}] =
              mark([
                %{host: "smtp-relay.example.com", port: 465},
@@ -27,26 +22,29 @@ defmodule Ehos.Mail.RelayTest do
   end
 
   test "marks a name that resolves to one of the relay's addresses" do
+    stub_answers()
+
     assert [%{host: "alias.example.org", mail_relay: true}] =
              mark([%{host: "alias.example.org", port: 465}])
   end
 
   test "marks a name whose aliases lead to the relay, whatever address it is answered from" do
+    stub_answers()
+
     assert [%{mail_relay: true}] = mark([%{host: "chain.example.org", port: 465}])
   end
 
   # The relay may itself be an alias of a provider's pool, which the application names directly.
   test "marks a host that is a name the relay's aliases lead through" do
-    lookup = fn
-      ~c"smtp.company.example", :a -> [~c"pool.provider.example.", {203, 0, 113, 1}]
-      ~c"pool.provider.example", :a -> [{203, 0, 113, 2}]
-      _name, _type -> []
-    end
+    stub(Ehos.DNSMock, :answers, fn
+      "smtp.company.example", :a, _timeout_ms -> ["pool.provider.example.", {203, 0, 113, 1}]
+      "pool.provider.example", :a, _timeout_ms -> [{203, 0, 113, 2}]
+      _name, _type, _timeout_ms -> []
+    end)
 
     assert [%{mail_relay: true}] =
              Relay.mark([%{host: "pool.provider.example", port: 465}],
-               relay: "smtp.company.example",
-               lookup: lookup
+               relay: "smtp.company.example"
              )
   end
 
@@ -54,22 +52,26 @@ defmodule Ehos.Mail.RelayTest do
   test "looks every name up at once" do
     hosts = for n <- 1..40, do: %{host: "slow#{n}.example.org", port: 443}
 
-    slow = fn _name, _type ->
+    stub(Ehos.DNSMock, :answers, fn _name, _type, _timeout_ms ->
       Process.sleep(300)
       []
-    end
+    end)
 
-    {micros, marked} = :timer.tc(fn -> Relay.mark(hosts, relay: @relay, lookup: slow) end)
+    {micros, marked} = :timer.tc(fn -> Relay.mark(hosts, relay: @relay) end)
     assert Enum.all?(marked, &(&1.mail_relay == false))
     assert micros < 1_500_000
   end
 
   test "takes a relay given as an address as that address" do
+    stub_answers()
+
     assert [%{host: "alias.example.org", mail_relay: true}] =
              mark([%{host: "alias.example.org", port: 465}], relay: "192.0.2.10")
   end
 
   test "leaves another host unmarked, and a name that resolves to nothing" do
+    stub_answers()
+
     assert [%{mail_relay: false}, %{mail_relay: false}] =
              mark([
                %{host: "registry.example.org", port: 443},
@@ -78,15 +80,31 @@ defmodule Ehos.Mail.RelayTest do
   end
 
   test "marks nothing where EHOS sends no mail, and resolves nothing then" do
+    expect(Ehos.DNSMock, :answers, 0, fn _name, _type, _timeout_ms -> [] end)
+
     assert [%{mail_relay: false}] =
-             Relay.mark([%{host: @relay, port: 465}],
-               relay: nil,
-               lookup: fn _name, _type -> flunk("nothing is resolved without a relay") end
-             )
+             Relay.mark([%{host: @relay, port: 465}], relay: nil)
   end
 
   test "keeps what each host has" do
+    stub_answers()
+
     assert [%{host: "registry.example.org", port: 8443, mail_relay: false}] =
              mark([%{host: "registry.example.org", port: 8443}])
+  end
+
+  defp mark(hosts, opts \\ []), do: Relay.mark(hosts, Keyword.merge([relay: @relay], opts))
+
+  # The relay at 192.0.2.10; `alias.example.org` a name of the application's own pointing there;
+  # `chain.example.org` an alias whose chain names the relay, answered from another address of the
+  # relay's pool. Each name is resolved within the relay's bound of a second and a half.
+  defp stub_answers do
+    stub(Ehos.DNSMock, :answers, fn
+      "smtp-relay.example.com", :a, 1_500 -> [{192, 0, 2, 10}]
+      "alias.example.org", :a, 1_500 -> [{192, 0, 2, 10}]
+      "registry.example.org", :a, 1_500 -> [{198, 51, 100, 7}]
+      "chain.example.org", :a, 1_500 -> ["smtp-relay.example.com.", {192, 0, 2, 99}]
+      _name, _type, 1_500 -> []
+    end)
   end
 end

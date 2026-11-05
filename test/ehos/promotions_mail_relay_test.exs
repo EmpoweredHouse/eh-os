@@ -28,12 +28,8 @@ defmodule Ehos.PromotionsMailRelayTest do
   setup do
     mailer = Application.get_env(:ehos, Ehos.Mailer)
     Application.put_env(:ehos, Ehos.Mailer, Keyword.put(mailer, :relay, "smtp-relay.example.com"))
-    Application.put_env(:ehos, Ehos.Mail.Relay, lookup: fn _name, _type -> [] end)
-
-    on_exit(fn ->
-      Application.put_env(:ehos, Ehos.Mailer, mailer)
-      Application.delete_env(:ehos, Ehos.Mail.Relay)
-    end)
+    stub(Ehos.DNSMock, :answers, fn _name, _type, _timeout_ms -> [] end)
+    on_exit(fn -> Application.put_env(:ehos, Ehos.Mailer, mailer) end)
 
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")

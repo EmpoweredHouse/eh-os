@@ -47,6 +47,7 @@ defmodule Ehos.DataCase do
     Ehos.ApplicationGroups.watch(tags)
     on_exit(&mocks_private/0)
     deployments_cluster_stub()
+    rate_limit_stub()
   end
 
   # #1104: a module that sets the mocks global, or Req.Test shared, holds that mode for its test's
@@ -68,6 +69,13 @@ defmodule Ehos.DataCase do
       Process.sleep(20)
       promotion_mail_sent(attempts - 1)
     end
+  end
+
+  # D-160: calls are counted by the real counter, in ETS; a test of a refusal expects the limiter
+  # to refuse, and the expectation is answered before this.
+  defp rate_limit_stub do
+    Hammox.stub(Ehos.RateLimitMock, :hit, &Ehos.RateLimitImpl.hit/4)
+    Hammox.stub(Ehos.RateLimitMock, :get, &Ehos.RateLimitImpl.get/2)
   end
 
   # D-100: creating an environment asks whether a deployment object still names its name, and a
