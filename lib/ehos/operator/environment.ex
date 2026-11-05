@@ -364,7 +364,8 @@ defmodule Ehos.Operator.Environment do
     end
   end
 
-  # D-155 (#1250): absent from a chart before it, which allows none. The chart checked each.
+  # D-155 (#1250): absent from a chart before it, which allows none. The chart checked the form of
+  # each, and that none is the console's host or under it.
   defp allowed_domains(map) do
     case Map.fetch(map, "domains") do
       :error ->

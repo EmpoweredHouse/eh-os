@@ -440,9 +440,9 @@ environments:
   domains:
     # -- The company's own domains under which a person may map an application's entry in a
     # production environment (D-155): each a lowercase A-label of at least two labels and at most
-    # 200 characters, such as `client.example`, and never `governance.host` or a name under it. A
-    # public suffix, such as `co.uk`, the installer and the governance plane refuse. A mapping may be
-    # the domain itself or any name under it. The admission policies refuse a route or a
+    # 200 characters, such as `client.example`, and never `governance.host` or a name under it. The
+    # chart does not check whether a domain is a public suffix, such as `co.uk` or `github.io`: list
+    # only domains the company owns. A mapping may be the domain itself or any name under it. The admission policies refuse a route or a
     # certificate for any other name, whoever asks. Needs `publicCertificates.enabled` and
     # `environments.ingress.httpsOnly`. Empty: nothing can be mapped.
     allowed: []

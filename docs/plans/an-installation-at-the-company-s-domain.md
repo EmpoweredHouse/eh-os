@@ -170,7 +170,8 @@ own in the Cluster job's public-certificates step, and the operator's tests.
 
 The mapping as a record of the governance plane, its states from *Waiting for DNS* to *Active*,
 *Failed* and *Lost*, a mapping refused under an allowed domain that is a public suffix (from a
-library the dependency updates keep current, as D-155 says), the DNS check, the client's accepted return and sign-out addresses, the capability `ehos.domain.manage`, the audit, the console's list of mappings, and EHOS's API. A
+library the dependency updates keep current, with the list's private section, wildcards and
+exceptions, as D-155 says), the DNS check, the client's accepted return and sign-out addresses, the capability `ehos.domain.manage`, the audit, the console's list of mappings, and EHOS's API. A
 mapping's page in the console is step 4's page for one record: the `CNAME` to create, with a copy
 button, the provider tabs, the mapping's state and, while it waits or is lost, what is wrong and what
 to change. The console refuses a mapping until the installation has public certificates, and
@@ -180,7 +181,9 @@ there, sees the canonical host withdrawn, and removes the mapping.
 
 ### 8 · `ehosctl`
 
-`ehosctl` lists, makes and removes a mapping, and checks the installation's domain: each record
+`ehosctl install` takes the allowed domains (`environments.domains.allowed`) and refuses one on the
+Public Suffix List, with its private section, wildcards and exceptions, as D-155 says. `ehosctl`
+lists, makes and removes a mapping, and checks the installation's domain: each record
 and each mapping with its state, what is wrong and what to change, `--json` for a pipeline, and an
 exit status that fails while one is not right. It gives no guide to a provider: its messages point
 to the console's page and to step 3's guide, as the user decided on 4 November 2026. Each route's

@@ -518,7 +518,7 @@ D-155 (#1250): the company's domains a person may map an application's entry to,
 `environments.domains.allowed`, as a JSON list, each checked: a lowercase A-label of at least two
 labels and at most 200 characters, whose last label starts with a letter, so never an address; and
 never the console's host or a name under it. Whether one is a public suffix, which Helm has no list
-to tell, the installer and the governance plane check. A list that is not empty needs public certificates, since only the ACME
+to tell, D-155 leaves to the installer and the governance plane, neither built yet. A list that is not empty needs public certificates, since only the ACME
 account certifies a domain of the company's own, and needs addresses on HTTPS alone, since a
 mapping's route carries an address's annotations.
 */}}

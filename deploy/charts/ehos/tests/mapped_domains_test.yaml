@@ -123,7 +123,7 @@ tests:
           path: spec.validations[2].expression
           pattern: "ehos\\\\\\\\.client\\\\\\\\.example\\$'\\) \\|\\|\n *false\\)"
 
-  - it: admits a domain registered under a public suffix
+  - it: admits a domain of three labels
     template: templates/application-https.yaml
     documentSelector:
       path: kind
