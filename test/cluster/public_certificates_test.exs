@@ -15,11 +15,11 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
   # stub zone sends to acme-dns. CoreDNS sends the two names its own rule leaves out to Unbound,
   # as a server's resolver would send them to the internet. Pebble does not check CAA records.
   #
-  # acme-dns, its account and the two account keys are made by the installer's own code
-  # (`EhosPlatform.PublicCertificates`, #1236), in `ehos-acme-dns`, with the image it pins, and so
-  # are the two ACME ClusterIssuers, from the chart rendered with the values the upgrade gives it.
-  # The company's records are Unbound's zone here, so the installer's check of them at the
-  # authoritative name servers is its own unit tests'.
+  # acme-dns, its pull credential, its account and the two account keys are made by the
+  # installer's own code (`EhosPlatform.PublicCertificates`, #1236), in `ehos-acme-dns`, with the
+  # image it pins, and so are the two ACME ClusterIssuers, from the chart rendered with the values
+  # the upgrade gives it. The company's records are Unbound's zone here, so the installer's check
+  # of them at the authoritative name servers is its own unit tests'.
   #
   # Not `use Ehos.ClusterCase`, which tags the module `:cluster`: `--only cluster` runs a test whose
   # tag has any value, `cluster: false` included. Its helpers are imported alone.
@@ -71,6 +71,8 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
     kubectl!(["create", "namespace", @namespace])
     pebble_ca = pebble_listener_certificate!(dir)
     target = installer()
+    # acme-dns's image is a private package, pulled with the credential ehos-system holds.
+    :ok = PublicCertificates.pull_credential(target, nil)
     {:ok, challenge} = PublicCertificates.acme_dns(target)
     :ok = PublicCertificates.account_keys(target)
     ips = services!(dir)
