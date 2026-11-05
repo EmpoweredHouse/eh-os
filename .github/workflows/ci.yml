@@ -868,17 +868,20 @@ jobs:
       # written to a Git configuration nor seen by a later step, and mix.lock keeps the plain URL.
       # The test's own `deps.get` (Ehos.Dev.Ledger) then finds every dependency at its locked
       # commit and fetches nothing, and the image is built from these without reaching GitHub.
-      # Its lock is audited here, the one place its dependencies are fetched: `mix check` audits
-      # only eh-os's own, and an advisory fixed there reached the ledger's image (Ecto 3.14.2).
-      - name: Fetch and audit the ledger application's dependencies
+      - name: Fetch the ledger application's dependencies
         working-directory: test/apps/ledger
         env:
           GIT_CONFIG_COUNT: "1"
           GIT_CONFIG_KEY_0: url.https://x-access-token:${{ steps.eh-os-contract.outputs.token }}@github.com/EmpoweredHouse/eh-os-contract.insteadOf
           GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/eh-os-contract
-        run: |
-          mix deps.get --only prod
-          mix hex.audit
+        run: mix deps.get --only prod
+
+      # Its lock is audited where CI fetches its dependencies: `mix check` audits only eh-os's
+      # own, and an advisory fixed there reached the ledger's image (Ecto 3.14.2). Without the
+      # token above, which the audit does not need.
+      - name: Audit the ledger application's dependencies
+        working-directory: test/apps/ledger
+        run: mix hex.audit
 
       # Stage 7's closing test (test/cluster/ehosctl_test.exs) runs `ehosctl verify` on ehos-ledger,
       # a real application: test/apps/ledger has no ehos.yaml, tests or .tool-versions to verify.
