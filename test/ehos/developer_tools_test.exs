@@ -2,17 +2,37 @@ defmodule Ehos.DeveloperToolsTest do
   # D-159: the developer tools are tools/ehos_dev, which eh-os takes in :dev and :test only. In
   # those environments their modules are loaded, and boundary does not check a call into another
   # application, so without this test only the image's :prod build would catch a module of the
-  # product that names them.
+  # product that uses them.
   use ExUnit.Case, async: true
 
   @tools [[:Ehos, :Dev], [:EhosPlatform], [:EhosDiagrams]]
+  @lib Path.expand("../../lib", __DIR__)
 
-  test "no module under lib/ names the developer tools, ehos_platform or ehos_diagrams" do
+  # The compiled modules see every call made at run time, from a template too; the sources see
+  # what leaves no call behind: a module attribute computed at compile time, a struct, a
+  # `@behaviour`. Each misses what the other finds.
+  test "no module under lib/ calls the developer tools, ehos_platform or ehos_diagrams" do
+    modules = product_modules()
+    assert modules != []
+
+    calls =
+      for module <- modules,
+          {callee, function, arity} <- remote_calls(module),
+          callee |> Module.split() |> Enum.map(&String.to_atom/1) |> tool?(),
+          do: "#{inspect(module)} calls #{inspect(callee)}.#{function}/#{arity}"
+
+    assert calls == []
+  end
+
+  test "no source under lib/ names the developer tools, ehos_platform or ehos_diagrams" do
+    files = Path.wildcard(Path.join(@lib, "**/*.{ex,exs}"))
+    assert files != []
+
     uses =
-      for file <- Path.wildcard("lib/**/*.{ex,exs}"),
+      for file <- files,
           name <- module_names(file),
           tool?(name),
-          do: "#{file} names #{Enum.join(name, ".")}"
+          do: "#{Path.relative_to(file, @lib)} names #{Enum.join(name, ".")}"
 
     assert uses == []
   end
@@ -25,9 +45,30 @@ defmodule Ehos.DeveloperToolsTest do
     refute Map.has_key?(deps, :ehos_diagrams)
   end
 
-  # Every module name the source writes, read from its syntax rather than its compiled code: a
-  # call, an alias, a struct, a `@behaviour` or a module attribute computed at compile time alike,
-  # and `alias Ehos.{Dev}` as `Ehos.Dev`. Text in a string or a doc is not a name.
+  # The application's modules compiled from lib/; the test build also compiles test/support/ and
+  # conformance/lib/, whose modules may call the tools.
+  defp product_modules do
+    {:ok, modules} = :application.get_key(:ehos, :modules)
+
+    Enum.filter(modules, fn module ->
+      module.module_info(:compile)[:source]
+      |> to_string()
+      |> String.starts_with?(@lib <> "/")
+    end)
+  end
+
+  # Every function of another module the compiled module calls, as its BEAM file records it. The
+  # file in ebin/, since `mix test --cover` loads the modules cover-compiled, from no file.
+  defp remote_calls(module) do
+    beam = :ehos |> :code.lib_dir() |> Path.join("ebin/#{module}.beam") |> String.to_charlist()
+    {:ok, {^module, [imports: imports]}} = :beam_lib.chunks(beam, [:imports])
+    Enum.filter(imports, fn {callee, _function, _arity} -> elixir_module?(callee) end)
+  end
+
+  defp elixir_module?(module), do: String.starts_with?(Atom.to_string(module), "Elixir.")
+
+  # Every module name the source writes, read from its syntax: an alias, a struct, a `@behaviour`
+  # or a call alike, and `alias Ehos.{Dev}` as `Ehos.Dev`. Text in a string or a doc is not a name.
   defp module_names(file) do
     {_ast, names} =
       file

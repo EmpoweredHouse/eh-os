@@ -142,6 +142,9 @@ jobs:
             priv/plts
             tools/ehos_dev/priv/plts
           key: plts-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock', 'mix.exs', 'tools/ehos_dev/mix.exs') }}
+          # A change of a mix.exs, such as a version bump, starts from the last PLTs, which dialyxir
+          # brings up to date in place of making them anew.
+          restore-keys: plts-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-
 
       # D-72: the console's design system, ehos_design, is fetched from ehos-tools, which is private,
       # and D-123's graph canvas, eh_os_contract_graph, from eh-os-contract, which is too. The

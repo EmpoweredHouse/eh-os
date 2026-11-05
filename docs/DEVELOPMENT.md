@@ -30,7 +30,7 @@ The code that installs EHOS, into the local cluster or onto a server, comes from
 ([D-92](adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)),
 which `ehosctl` shares. To try a change to it before it is released, point eh-os at a checkout of
 ehos-tools: `EHOS_PLATFORM_PATH=~/src/ehos-tools mix deps.get`, and the same variable for every
-`mix` command after it. Never commit `mix.lock` written so.
+`mix` command after it. A relative path is read from the root of the eh-os checkout. Never commit `mix.lock` written so.
 
 The canvas that draws contracts' graphs, `eh_os_contract_graph`, comes from the private
 [eh-os-contract](https://github.com/EmpoweredHouse/eh-os-contract)
