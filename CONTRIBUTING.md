@@ -210,9 +210,9 @@ change under `docs/architecture/` is reviewed like code ([.claude/review.md](.cl
 - The developer tools belong in `tools/ehos_dev`, a Mix project taken `only: [:dev, :test]`, so a
   production build contains neither them nor `ehos_platform`
   ([D-159](docs/adr/0159-eh-os-s-developer-tools-are-a-mix-application-of-their-own-that-a-production-build-does-not-contain.md)).
-  Nothing in the product calls them. Until [the plan](docs/plans/elixir-code-standards.md) moves
-  them, they are `Ehos.Dev` in `lib/`, a boundary with `deps: []`, and a new task for developers is
-  `classify_to: Ehos.Dev`.
+  Nothing in the product calls them, which `test/ehos/developer_tools_test.exs` holds. They are
+  `Ehos.Dev`, a boundary with `deps: []`, and a new task for developers goes there as
+  `classify_to: Ehos.Dev`, with its tests in `tools/ehos_dev/test/`.
 - These rules, and the mock rules under [Tests](#tests), apply to new code. Code written before
   them is not a finding in a review, even in a change that touches it, until
   [the plan](docs/plans/elixir-code-standards.md) moves its area.
