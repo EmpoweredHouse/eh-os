@@ -972,6 +972,7 @@ jobs:
       # them with the tokens above, as the step for test/apps/ledger does, and runs ehos-ledger's
       # `mix.exs` and those it locks with them: the same people may change them. `verify`'s own
       # `deps.get --check-locked` then finds everything at its locked commit and fetches nothing.
+      # --check-locked here too: a lock this step rewrote would be the one `verify` checks.
       - name: Fetch ehos-ledger's dependencies
         working-directory: ${{ runner.temp }}/ehos-ledger
         env:
@@ -980,7 +981,7 @@ jobs:
           GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/eh-os-contract
           GIT_CONFIG_KEY_1: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/ehos-tools.insteadOf
           GIT_CONFIG_VALUE_1: https://github.com/EmpoweredHouse/ehos-tools
-        run: mise exec -- mix deps.get --only test
+        run: mise exec -- mix deps.get --only test --check-locked
 
       # ehos-ledger's tests use PostgreSQL as its config/test.exs names it, postgres:postgres on
       # localhost:5432; eh-os's own (below) is on 5434, as ehos:ehos. postgres:18-alpine, the tag
