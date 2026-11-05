@@ -117,9 +117,11 @@ defmodule EhosWeb.PeopleLiveMailTest do
     test "no link is shown for someone who has already joined", %{view: view} do
       joined = person_fixture()
 
-      html = view |> form("#invite-form", invitation: %{email: joined.email}) |> render_submit()
+      view |> form("#invite-form", invitation: %{email: joined.email}) |> render_submit()
 
-      assert html =~ "has joined already"
+      assert has_element?(view, "#invitation_email-errors", "has joined already")
+      assert has_element?(view, "#invitation_email[value='#{joined.email}']")
+      refute has_element?(view, "#flash-error")
       refute has_element?(view, "#invitation-link")
     end
   end

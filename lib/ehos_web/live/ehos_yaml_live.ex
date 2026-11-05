@@ -241,14 +241,6 @@ defmodule EhosWeb.EhosYamlLive do
          |> show_result(Applications.check_document(pasted))}
   end
 
-  defp check_form(pasted, errors \\ []),
-    do:
-      Forms.form(%{document: :string}, %{"document" => pasted},
-        as: :check,
-        errors: errors,
-        max_bytes: Applications.max_manifest_bytes()
-      )
-
   def handle_event("validate-upload", _params, socket), do: {:noreply, socket}
 
   # `path` is the temporary file LiveView wrote the upload to, never a path from the client, so
@@ -283,6 +275,14 @@ defmodule EhosWeb.EhosYamlLive do
         {:noreply, show_result(socket, Applications.check_document(document))}
     end
   end
+
+  defp check_form(pasted, errors \\ []),
+    do:
+      Forms.form(%{document: :string}, %{"document" => pasted},
+        as: :check,
+        errors: errors,
+        max_bytes: Applications.max_manifest_bytes()
+      )
 
   defp show_result(socket, result) do
     {outcome, assigns} =

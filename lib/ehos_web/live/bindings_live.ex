@@ -658,7 +658,7 @@ defmodule EhosWeb.BindingsLive do
         errors: errors
       )
 
-  defp kept(socket, params, chosen, errors \\ []) do
+  defp kept(socket, params, chosen, errors) do
     socket
     |> assign(:bind_form, bind_form(params, errors))
     |> assign(:chosen, chosen)

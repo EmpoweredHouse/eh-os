@@ -25,6 +25,7 @@ defmodule EhosWeb.PeopleLive do
   alias Ehos.DeploymentIdentities.GitHubAccounts
   alias Ehos.People.Agreements
   alias Ehos.SignIn.Terminals
+  alias EhosWeb.Forms
   alias EhosWeb.PersonAuth
 
   @impl true
@@ -242,7 +243,7 @@ defmodule EhosWeb.PeopleLive do
     {:ok,
      socket
      |> assign(:editing, nil)
-     |> assign(:name_form, to_form(%{"name" => ""}, as: :person))
+     |> assign(:name_form, name_form(%Person{}))
      |> assign(:invite_form, invite_form())
      |> assign(:invitation_link, nil)
      |> assign(:inviting?, false)
@@ -368,7 +369,16 @@ defmodule EhosWeb.PeopleLive do
          |> assign(:invitation_link, %{email: person.email, url: url})}
 
       {:error, %Ecto.Changeset{} = changeset} ->
-        {:noreply, assign(socket, :invite_form, invite_form(changeset))}
+        {:noreply, assign(socket, :invite_form, refused_invite_form(changeset))}
+
+      # About the address given: said under it, with what was typed kept.
+      {:error, reason} when reason in [:joined, :disabled, :beyond_inviter] ->
+        {:noreply,
+         assign(
+           socket,
+           :invite_form,
+           invite_form(%{"email" => email, "name" => name}, email: refusal(reason, email))
+         )}
 
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, refusal(reason, email))}
@@ -478,11 +488,13 @@ defmodule EhosWeb.PeopleLive do
 
   defp show_person(socket, _person), do: socket
 
-  defp name_form(person), do: to_form(%{"name" => person.name || ""}, as: :person)
+  defp name_form(person), do: Forms.form(%{name: :string}, %{"name" => person.name}, as: :person)
 
-  defp invite_form, do: to_form(%{"email" => "", "name" => ""}, as: :invitation)
+  defp invite_form(params \\ %{}, errors \\ []),
+    do: Forms.form(%{email: :string, name: :string}, params, as: :invitation, errors: errors)
 
-  defp invite_form(changeset),
+  # The decision's own changeset, with the address it refused and why.
+  defp refused_invite_form(changeset),
     do: to_form(%{changeset | action: :insert}, as: :invitation)
 
   defp state(person) do
