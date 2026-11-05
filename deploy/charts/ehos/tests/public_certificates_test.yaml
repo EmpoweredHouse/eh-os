@@ -1,0 +1,324 @@
+suite: certificates from a public ACME server (D-158, D-155, #1195)
+templates:
+  - templates/public-certificates.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.client.example
+  governance.ingress.tls.secretName: ehos-governance-tls
+  environments.ingress.tls: true
+  environments.caCertificate: "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+  publicCertificates.enabled: true
+  publicCertificates.console.acmeDNS.host: http://acme-dns.ehos-acme-dns.svc.cluster.local
+tests:
+  - it: makes nothing without public certificates
+    set:
+      publicCertificates.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: makes nothing under --reuse-values from before the value existed
+    set:
+      publicCertificates: null
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: issues the console's certificate by DNS-01 through acme-dns, with the key the installer made
+    documentSelector:
+      path: metadata.name
+      value: ehos-acme-console
+    asserts:
+      - isKind:
+          of: ClusterIssuer
+      - equal:
+          path: spec
+          value:
+            acme:
+              server: https://acme-v02.api.letsencrypt.org/directory
+              disableAccountKeyGeneration: true
+              privateKeySecretRef:
+                name: ehos-acme-console
+              solvers:
+                - selector:
+                    dnsNames: [ehos.client.example]
+                  dns01:
+                    acmeDNS:
+                      host: http://acme-dns.ehos-acme-dns.svc.cluster.local
+                      accountSecretRef:
+                        name: ehos-acme-dns
+                        key: acmedns.json
+
+  - it: issues the addresses' certificates by HTTP-01 through Traefik, with another account
+    documentSelector:
+      path: metadata.name
+      value: ehos-acme-addresses
+    asserts:
+      - isKind:
+          of: ClusterIssuer
+      - equal:
+          path: spec
+          value:
+            acme:
+              server: https://acme-v02.api.letsencrypt.org/directory
+              disableAccountKeyGeneration: true
+              privateKeySecretRef:
+                name: ehos-acme-addresses
+              solvers:
+                - http01:
+                    ingress:
+                      class: traefik
+                      serviceType: ClusterIP
+
+  - it: trusts a test server by the CA it is given
+    set:
+      publicCertificates.server: https://pebble.ehos-pebble.svc.cluster.local:14000/dir
+      publicCertificates.caBundle: "-----BEGIN CERTIFICATE-----\nMIIC\n-----END CERTIFICATE-----\n"
+    documentSelector:
+      path: kind
+      value: ClusterIssuer
+      matchMany: true
+    asserts:
+      - equal:
+          path: spec.acme.server
+          value: https://pebble.ehos-pebble.svc.cluster.local:14000/dir
+      - equal:
+          path: spec.acme.caBundle
+          value: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUMKLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+
+  - it: holds the console's account to the console's host in ehos-system, the addresses' to theirs
+    documentSelector:
+      path: spec.variables[0].name
+      value: issuer
+    asserts:
+      - equal:
+          path: metadata.name
+          value: ehos-acme-issuers
+      - equal:
+          path: spec.failurePolicy
+          value: Fail
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "'ehos-system' : 'ehos-addresses'"
+      - matchRegex:
+          path: spec.validations[2].expression
+          pattern: "name == 'ehos.client.example'"
+      - matchRegex:
+          path: spec.validations[2].expression
+          pattern: "\\\\.ehos\\\\\\\\.client\\\\\\\\.example\\$'"
+      - matchRegex:
+          path: spec.validations[3].expression
+          pattern: "clusterissuers.cert-manager.io/ehos-acme-addresses"
+
+  # An Order or a Challenge carries a CSR and an authorization of its own, which cert-manager acts
+  # on whoever makes it.
+  - it: holds ACME orders and challenges for either account to cert-manager, in its namespace
+    documentSelector:
+      path: spec.variables[0].name
+      value: issuer
+    asserts:
+      - contains:
+          path: spec.matchConstraints.resourceRules
+          content:
+            apiGroups: ["acme.cert-manager.io"]
+            apiVersions: ["*"]
+            resources: ["orders", "challenges"]
+            operations: ["CREATE", "UPDATE"]
+      - matchRegex:
+          path: spec.validations[1].expression
+          pattern: "request.resource.resource == 'certificates' \\|\\|"
+      # cert-manager reads an Order's issuer by kind and name, whatever its group.
+      - matchRegex:
+          path: spec.variables[0].expression
+          pattern: "request.resource.group == 'acme.cert-manager.io' \\|\\|"
+
+  - it: binds both policies, denying
+    documentSelector:
+      path: kind
+      value: ValidatingAdmissionPolicyBinding
+      matchMany: true
+    asserts:
+      - equal:
+          path: spec.validationActions
+          value: [Deny]
+
+  - it: holds the solver's pod to the pinned image with no volume and no token
+    documentSelector:
+      path: spec.variables[0].name
+      value: solver
+    asserts:
+      - equal:
+          path: spec.matchConditions[0].expression
+          value: request.userInfo.username == 'system:serviceaccount:cert-manager:cert-manager'
+      - equal:
+          path: spec.validations[0].expression
+          value: request.operation != 'DELETE' || variables.solver
+      - matchRegex:
+          path: spec.validations[1].expression
+          pattern: "image == 'quay.io/jetstack/cert-manager-acmesolver@sha256:699b40d622211ab7accad8a21b04c5fbaa1841ef7a12621e8de492dbe27b2503'"
+      - matchRegex:
+          path: spec.validations[1].expression
+          pattern: "volumes.orValue\\(\\[\\]\\).size\\(\\) == 0"
+      - matchRegex:
+          path: spec.validations[2].expression
+          pattern: "!has\\(object.spec.externalIPs\\)"
+      - matchRegex:
+          path: spec.validations[3].expression
+          pattern: "startsWith\\('/.well-known/acme-challenge/'\\)"
+      - contains:
+          path: spec.matchConstraints.resourceRules
+          content:
+            apiGroups: [""]
+            apiVersions: ["v1"]
+            resources: ["pods", "pods/ephemeralcontainers", "services"]
+            operations: ["CREATE", "UPDATE", "DELETE"]
+
+  - it: limits how many solvers run at once
+    documentSelector:
+      path: kind
+      value: ResourceQuota
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-addresses
+      - equal:
+          path: spec.hard
+          value:
+            pods: "30"
+
+  - it: denies every pod in ehos-addresses by default, both ways
+    documentSelector:
+      path: metadata.name
+      value: ehos-addresses-deny
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-addresses
+      - equal:
+          path: spec
+          value:
+            podSelector: {}
+            policyTypes: ["Ingress", "Egress"]
+
+  - it: admits a solver pod from Traefik on the solver's port alone
+    documentSelector:
+      path: spec.policyTypes
+      value: ["Ingress"]
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-addresses
+      - equal:
+          path: spec
+          value:
+            podSelector:
+              matchLabels:
+                acme.cert-manager.io/http01-solver: "true"
+            policyTypes: ["Ingress"]
+            ingress:
+              - from:
+                  - namespaceSelector:
+                      matchLabels:
+                        kubernetes.io/metadata.name: ehos-ingress
+                    podSelector:
+                      matchLabels:
+                        app.kubernetes.io/name: traefik
+                ports:
+                  - port: 8089
+                    protocol: TCP
+
+  - it: refuses a solver count of 0, which would start no solver
+    set:
+      publicCertificates.addresses.maxSolvers: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: maxSolvers. "0" must be a whole number from 1 to 1000
+
+  - it: refuses a solver count that is not a whole number from 1
+    set:
+      publicCertificates.addresses.maxSolvers: abc
+    asserts:
+      - failedTemplate:
+          errorPattern: maxSolvers. "abc" must be a whole number from 1 to 1000
+
+  - it: refuses public certificates where the console does not end its own TLS
+    set:
+      governance.ingress.tls.secretName: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: publicCertificates.enabled needs governance.ingress.enabled, governance.ingress.tls.secretName
+
+  - it: refuses public certificates without the roots every workload verifies EHOS with
+    set:
+      environments.caCertificate: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: publicCertificates.enabled needs environments.caCertificate
+
+  - it: refuses public certificates without acme-dns's address
+    set:
+      publicCertificates.console.acmeDNS.host: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: publicCertificates.console.acmeDNS.host must be
+
+  - it: refuses public certificates when the chart makes no Certificate for the console
+    set:
+      governance.ingress.enabled: false
+    asserts:
+      - failedTemplate:
+          errorPattern: publicCertificates.enabled needs governance.ingress.enabled
+
+  # Under --reuse-values from a release before the value, none of its defaults are there.
+  - it: says what is missing when acme-dns's address is not there at all
+    set:
+      publicCertificates.console.acmeDNS: null
+    asserts:
+      - failedTemplate:
+          errorPattern: publicCertificates.console.acmeDNS.host must be
+
+  - it: refuses a Secret key that is not one
+    set:
+      publicCertificates.console.acmeDNS.accountSecretKey: "a: b"
+    asserts:
+      - failedTemplate:
+          errorPattern: accountSecretKey must be a key of a Secret
+
+  - it: refuses the Secret keys "." and "..", which Kubernetes refuses
+    set:
+      publicCertificates.console.acmeDNS.accountSecretKey: "."
+    asserts:
+      - failedTemplate:
+          errorPattern: accountSecretKey must be a key of a Secret
+
+  - it: refuses the Secret key ".."
+    set:
+      publicCertificates.console.acmeDNS.accountSecretKey: ".."
+    asserts:
+      - failedTemplate:
+          errorPattern: accountSecretKey must be a key of a Secret
+
+  - it: refuses a solver image by tag
+    set:
+      publicCertificates.addresses.solverImage: quay.io/jetstack/cert-manager-acmesolver:v1.21.2
+    asserts:
+      - failedTemplate:
+          errorPattern: solverImage must be an image by digest
+
+  - it: refuses an issuer kind left in the addresses' annotations
+    set:
+      environments.ingress.annotations:
+        cert-manager.io/issuer-kind: Issuer
+    asserts:
+      - failedTemplate:
+          errorPattern: environments.ingress.annotations names cert-manager.io/issuer-kind
+
+  - it: refuses an ACME server that is not HTTPS
+    set:
+      publicCertificates.server: http://pebble:14000/dir
+    asserts:
+      - failedTemplate:
+          errorPattern: publicCertificates.server must be

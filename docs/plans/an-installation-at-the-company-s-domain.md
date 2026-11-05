@@ -22,7 +22,7 @@ its own when it starts.
 | --- | --- | --- |
 | 0 · The decisions | ☑ | D-155 and D-158, proposed in [#1165](https://github.com/EmpoweredHouse/eh-os/pull/1165) and [#1176](https://github.com/EmpoweredHouse/eh-os/pull/1176), accepted on 4 November 2026 in [#1182](https://github.com/EmpoweredHouse/eh-os/pull/1182) |
 | 1 · What acme-dns and Let's Encrypt really do | ☑ | [#1191](https://github.com/EmpoweredHouse/eh-os/issues/1191), D-158 amended in [#1194](https://github.com/EmpoweredHouse/eh-os/pull/1194) |
-| 2 · The chart issues the console's and the addresses' certificates from ACME issuers | ◐ | [#1195](https://github.com/EmpoweredHouse/eh-os/issues/1195) |
+| 2 · The chart issues the console's and the addresses' certificates from ACME issuers | ☑ | [#1195](https://github.com/EmpoweredHouse/eh-os/issues/1195), [#1203](https://github.com/EmpoweredHouse/eh-os/pull/1203); ehos-tools [#809](https://github.com/EmpoweredHouse/ehos-tools/pull/809), [#811](https://github.com/EmpoweredHouse/ehos-tools/pull/811) (`ehos_platform` 0.13.0), [#812](https://github.com/EmpoweredHouse/ehos-tools/pull/812) |
 | 3 · The installer installs with public certificates | ☐ | |
 | 4 · The governance plane checks the company's records, and the console shows them on a page of their own | ☐ | |
 | 5 · An installation moves from sslip.io once | ☐ | |
@@ -31,9 +31,10 @@ its own when it starts.
 | 8 · `ehosctl` | ☐ | |
 | 9 · On a server: an installation moved to the company's domain, an application mapped | ☐ | |
 
-**Current:** step 2 has started
-([#1195](https://github.com/EmpoweredHouse/eh-os/issues/1195)): the chart's ACME issuers and
-their admission policies, with a pull request in ehos-tools for CoreDNS's rule and cert-manager.
+**Current:** step 2 is done
+([#1195](https://github.com/EmpoweredHouse/eh-os/issues/1195)): the chart can issue the console's
+and the addresses' certificates from two ACME accounts, held by admission policies, and CI's
+Cluster job tests it against Pebble.
 
 **Next:** step 3, the installer installs with public certificates.
 
@@ -101,23 +102,27 @@ verify EHOS with Pebble's roots, and renews the console's certificate without a 
 
 In ehos-tools' `ehos_platform`, `ehosctl install --host <host> --public-certificates`: acme-dns's
 image, built by ehos-tools from its pinned tag for `amd64` and `arm64` and pinned by digest, since
-the project publishes `amd64` alone; acme-dns in `ehos-acme-dns` under Pod Security `restricted`,
-as a user that is not root and on a port above 1024 behind the Service's port 53, its account registered once and registration then
-turned off, the two account keys made before either issuer, both kept on uninstall; the first pass
-prints the company's six records with this installation's values; the second checks them at the
-authoritative name servers and refuses while one is missing, an `AAAA` record is not the server's,
-another `CAA` record is there, `edge.<host>` has a record of its own, or the host is a registered
-domain; and it warns of other records under the host and lists the certificates the Certificate
-Transparency logs hold for it. A run again reuses acme-dns's account and both keys. The server
-modules under `deploy/tofu/` open port 53 over UDP and TCP on a server with public certificates.
-Before the console can answer at the new host, the installer is the only place that shows the
-records: it prints each with its value and one line on what it is for, and points to the guide.
-`docs/INSTALLING.md` gets the guide to the records: what each is for, then a section for each DNS
-provider (Route 53, Cloud DNS, Cloudflare, and any other), since the values are the same everywhere
-and only the way a provider takes them differs: a full or a relative name, a trailing dot, `CAA` as
-one string or as three fields, Cloudflare's proxy turned off for the `A` records, and a provider that
-takes no `CAA` record or no `NS` record under the zone. Depends on step 2. Ends with the installer's
-tests D-158 lists, and an install against Pebble in CI's Cluster job.
+the project publishes `amd64` alone; acme-dns in `ehos-acme-dns` under Pod Security `restricted`, as
+a user that is not root and on a port above 1024 behind the Service's port 53, its account
+registered once and registration then turned off, the two account keys made before either issuer, as
+RSA keys, which cert-manager requires, both kept on uninstall; the chart's `publicCertificates`
+values set from the installer's own pins, the solver's image among them, so the chart's policy and
+cert-manager name the same digest; the first pass prints the company's six records with this
+installation's values; the second, which the guide says to run once every record is made, since a
+resolver keeps a missing answer for a while, checks them at the authoritative name servers and
+refuses while one is missing, an `AAAA` record is not the server's, another `CAA` record is there,
+`edge.<host>` has a record of its own, or the host is a registered domain; and it warns of other
+records under the host and lists the certificates the Certificate Transparency logs hold for it. A
+run again reuses acme-dns's account and both keys. The server modules under `deploy/tofu/` open port
+53 over UDP and TCP on a server with public certificates. Before the console can answer at the new
+host, the installer is the only place that shows the records: it prints each with its value and one
+line on what it is for, and points to the guide. `docs/INSTALLING.md` gets the guide to the records:
+what each is for, then a section for each DNS provider (Route 53, Cloud DNS, Cloudflare, and any
+other), since the values are the same everywhere and only the way a provider takes them differs: a
+full or a relative name, a trailing dot, `CAA` as one string or as three fields, Cloudflare's proxy
+turned off for the `A` records, and a provider that takes no `CAA` record or no `NS` record under
+the zone. Depends on step 2. Ends with the installer's tests D-158 lists, and an install against
+Pebble in CI's Cluster job.
 
 ### 4 · The governance plane checks the company's records, and the console shows them on a page of their own
 

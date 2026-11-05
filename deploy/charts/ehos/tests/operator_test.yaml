@@ -212,6 +212,52 @@ tests:
           path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
           pattern: '"ehosCa":true'
 
+  # D-158 (#1195): with public certificates, every address names the addresses' ACME issuer.
+  - it: gives every address the ACME issuer of the addresses with public certificates
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      environments.ingress.tls: true
+      environments.caCertificate: "-----BEGIN CERTIFICATE-----"
+      publicCertificates.enabled: true
+      publicCertificates.console.acmeDNS.host: http://acme-dns.ehos-acme-dns.svc.cluster.local
+      environments.ingress.annotations:
+        cert-manager.io/cluster-issuer: ehos-acme-addresses
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
+          pattern: '"ingress":\{"annotations":\{"cert-manager.io/cluster-issuer":"ehos-acme-addresses",'
+
+  - it: names the ACME issuer of the addresses when the installer names none
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      environments.ingress.tls: true
+      environments.caCertificate: "-----BEGIN CERTIFICATE-----"
+      publicCertificates.enabled: true
+      publicCertificates.console.acmeDNS.host: http://acme-dns.ehos-acme-dns.svc.cluster.local
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
+          pattern: '"cert-manager.io/cluster-issuer":"ehos-acme-addresses"'
+
+  - it: refuses the local CA for the addresses with public certificates
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      environments.ingress.tls: true
+      environments.caCertificate: "-----BEGIN CERTIFICATE-----"
+      publicCertificates.enabled: true
+      publicCertificates.console.acmeDNS.host: http://acme-dns.ehos-acme-dns.svc.cluster.local
+      environments.ingress.annotations:
+        cert-manager.io/cluster-issuer: ehos-local-ca
+    asserts:
+      - failedTemplate:
+          errorPattern: environments.ingress.annotations names the ClusterIssuer "ehos-local-ca"
+
   # D-113: how long a sign-in to an application lasts, in seconds, which the operator gives every
   # workload.
   - it: gives the settings the installation's sign-in limits, in seconds

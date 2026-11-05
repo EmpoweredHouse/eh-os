@@ -1,0 +1,348 @@
+{{- /*
+D-158, D-155 (#1195): an installation with public certificates. Two ClusterIssuers, one ACME
+account each, which cert-manager holds in its namespace: the console's, by DNS-01 through
+acme-dns, so no solver runs beside the console in ehos-system; and the addresses', by HTTP-01
+through Traefik, whose solver runs in ehos-addresses. The installer makes both account keys
+before the issuers, and the company's CAA records hold each account to its names and its method
+(RFC 8657).
+
+A ClusterIssuer serves any namespace that names it, so the policies below say where each may
+issue, and for which names, whoever asks: the console's account for the console's host in
+ehos-system alone, the addresses' account for names of the form <label>.<label>.<host> in
+ehos-addresses alone, neither a wildcard, an address or a URI. What cert-manager may write in
+ehos-addresses for the HTTP-01 solver, and what it may write there, is the second policy; who
+else may write there is addresses.yaml's.
+*/ -}}
+{{- if include "ehos.publicCertificates" . }}
+{{- $public := .Values.publicCertificates }}
+{{- $namespace := include "ehos.namespace" . -}}
+{{- $addresses := include "ehos.addressesNamespace" . -}}
+{{- $controller := include "ehos.ingressNamespace" . -}}
+{{- $host := include "ehos.host" . -}}
+{{- $console := include "ehos.acmeConsoleIssuer" . -}}
+{{- $issuer := include "ehos.acmeAddressesIssuer" . -}}
+{{- $ingress := include "ehos.applicationIngress" . | fromJson -}}
+{{- $ingressController := .Values.environments.ingressController -}}
+{{- $label := "[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?" -}}
+{{- /* In a CEL string, so each backslash of the pattern is written twice. */ -}}
+{{- $addressPattern := printf "^%s\\.%s\\.%s$" $label $label (regexQuoteMeta $host) | replace "\\" "\\\\" -}}
+{{- $cluster := dict "solver" "acme.cert-manager.io/http01-solver" }}
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: {{ $console }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: public-certificates
+spec:
+  acme:
+    server: {{ $public.server | quote }}
+    {{- with $public.caBundle }}
+    caBundle: {{ . | b64enc }}
+    {{- end }}
+    # The installer made the key; the issuer never makes one of its own (D-158).
+    disableAccountKeyGeneration: true
+    privateKeySecretRef:
+      name: {{ $public.console.accountKeySecret }}
+    solvers:
+      - selector:
+          dnsNames:
+            - {{ $host | quote }}
+        dns01:
+          acmeDNS:
+            host: {{ $public.console.acmeDNS.host | quote }}
+            accountSecretRef:
+              name: {{ $public.console.acmeDNS.accountSecret }}
+              key: {{ $public.console.acmeDNS.accountSecretKey | quote }}
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: {{ $issuer }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: public-certificates
+spec:
+  acme:
+    server: {{ $public.server | quote }}
+    {{- with $public.caBundle }}
+    caBundle: {{ . | b64enc }}
+    {{- end }}
+    disableAccountKeyGeneration: true
+    privateKeySecretRef:
+      name: {{ $public.addresses.accountKeySecret }}
+    solvers:
+      - http01:
+          ingress:
+            # Traefik's class annotation, as every address's Ingress carries it (D-117).
+            class: {{ $ingress.className | default "traefik" }}
+            serviceType: ClusterIP
+---
+# D-158 (#1195): where each ACME account may issue. cert-manager reads a group it does not serve as
+# its own, so the group is checked as the local CA's policy checks it. A CertificateRequest's CSR,
+# which CEL cannot read, is admitted only from cert-manager's controller, which makes it from a
+# Certificate these rules checked; so are an ACME Order and Challenge, which carry a CSR and an
+# authorization of their own, and which cert-manager acts on whoever makes them. Their specs change
+# only by cert-manager's hand; anyone else's update leaves the spec as it was, and its finalizers
+# and owners too, but Kubernetes' garbage collector's. Their status is a subresource this policy
+# does not match: cert-manager checks an issued certificate against its Certificate's key, and the
+# ACME server an order's authorizations. A Kubernetes CertificateSigningRequest for either signer is
+# refused, as D-59 refuses one for the data CA.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ include "ehos.name" (dict "context" . "component" "acme-issuers") }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: public-certificates
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["cert-manager.io"]
+        apiVersions: ["*"]
+        resources: ["certificates", "certificaterequests"]
+        operations: ["CREATE", "UPDATE"]
+      - apiGroups: ["acme.cert-manager.io"]
+        apiVersions: ["*"]
+        resources: ["orders", "challenges"]
+        operations: ["CREATE", "UPDATE"]
+      - apiGroups: ["certificates.k8s.io"]
+        apiVersions: ["*"]
+        resources: ["certificatesigningrequests"]
+        operations: ["CREATE", "UPDATE"]
+  variables:
+    # cert-manager reads an Order's and a Challenge's issuer by its kind and name alone
+    # (pkg/issuer/helper.go, GetGenericIssuer), so their group is not read here either.
+    - name: issuer
+      expression: >-
+        request.resource.group in ['cert-manager.io', 'acme.cert-manager.io'] &&
+        object.spec.issuerRef.?kind.orValue('') == 'ClusterIssuer' &&
+        (request.resource.group == 'acme.cert-manager.io' ||
+         object.spec.issuerRef.?group.orValue('') in ['', 'cert-manager.io']) &&
+        object.spec.issuerRef.name in [{{ $console | squote }}, {{ $issuer | squote }}]
+          ? object.spec.issuerRef.name : ''
+    - name: names
+      expression: >-
+        request.resource.resource == 'certificates'
+          ? object.spec.?dnsNames.orValue([]) +
+            (has(object.spec.commonName) ? [object.spec.commonName] : [])
+          : []
+  validations:
+    - expression: >-
+        variables.issuer == '' ||
+        request.namespace == (variables.issuer == {{ $console | squote }}
+          ? {{ $namespace | squote }} : {{ $addresses | squote }})
+      message: >-
+        Only {{ $namespace }} may be issued a certificate from {{ $console }}, and only
+        {{ $addresses }} from {{ $issuer }}.
+      reason: Forbidden
+    - expression: >-
+        variables.issuer == '' || request.resource.resource == 'certificates' ||
+        request.userInfo.username == 'system:serviceaccount:cert-manager:cert-manager' ||
+        (request.operation == 'UPDATE' && object.spec == oldObject.spec &&
+         (request.userInfo.username in [
+            'system:serviceaccount:kube-system:generic-garbage-collector',
+            'system:kube-controller-manager'] ||
+          (object.metadata.?finalizers.orValue([]) == oldObject.metadata.?finalizers.orValue([]) &&
+           object.metadata.?ownerReferences.orValue([]) == oldObject.metadata.?ownerReferences.orValue([]))))
+      message: >-
+        Only cert-manager's controller makes or changes a request, an order or a challenge for an
+        ACME issuer, from a Certificate.
+      reason: Forbidden
+    - expression: >-
+        variables.issuer == '' || request.resource.resource != 'certificates' ||
+        (!object.spec.?isCA.orValue(false) &&
+         !has(object.spec.literalSubject) && !has(object.spec.subject) &&
+         object.spec.?usages.orValue([]).all(usage,
+           usage in ['digital signature', 'key encipherment', 'server auth']) &&
+         !has(object.spec.ipAddresses) && !has(object.spec.uris) &&
+         !has(object.spec.emailAddresses) && !has(object.spec.otherNames) &&
+         variables.names.size() > 0 &&
+         (variables.issuer == {{ $console | squote }}
+           ? variables.names.all(name, name == {{ $host | squote }})
+           : variables.names.all(name, name.matches({{ $addressPattern | squote }}))))
+      message: >-
+        A certificate from {{ $console }} names {{ $host }} alone, and one from {{ $issuer }}
+        names <label>.<label>.{{ $host }} alone; each serves TLS only, and is no CA.
+      reason: Forbidden
+    - expression: >-
+        request.resource.group != 'certificates.k8s.io' ||
+        !(object.spec.signerName in [
+          {{ printf "clusterissuers.cert-manager.io/%s" $console | squote }},
+          {{ printf "clusterissuers.cert-manager.io/%s" $issuer | squote }}])
+      message: Nobody is issued a certificate from an ACME issuer by a signing request.
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ include "ehos.name" (dict "context" . "component" "acme-issuers") }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: public-certificates
+spec:
+  policyName: {{ include "ehos.name" (dict "context" . "component" "acme-issuers") }}
+  validationActions: ["Deny"]
+---
+# D-155, D-158 (#1195): what cert-manager's controller makes in ehos-addresses for an HTTP-01
+# challenge, which Traefik routes from the internet. addresses.yaml admits the kinds; this holds
+# each to the solver: a Pod of the pinned image with no volume and no token, which cert-manager
+# v1.21 turns off on the pod itself, a ClusterIP Service, and an Ingress for one address's host and
+# one path under /.well-known/acme-challenge/, to a solver's Service, without TLS, with the class
+# annotation and the allow-list annotation for every address that cert-manager adds for ingress-nginx
+# alone. cert-manager names the
+# solver's Service `cm-acme-http-solver-<suffix>`; CEL cannot read the Service an Ingress names,
+# so the name, and the solver's label on the Service itself, are what hold it.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ include "ehos.name" (dict "context" . "component" "acme-solver") }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: public-certificates
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values: [{{ $addresses | quote }}]
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        # A debug container is added through its own subresource, which reads as the pod.
+        resources: ["pods", "pods/ephemeralcontainers", "services"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+      - apiGroups: ["networking.k8s.io"]
+        apiVersions: ["v1"]
+        resources: ["ingresses"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+  matchConditions:
+    - name: from-cert-manager
+      expression: request.userInfo.username == 'system:serviceaccount:cert-manager:cert-manager'
+  variables:
+    # What a deletion removes is the old object, which must be a solver: cert-manager may delete
+    # its solvers here, never an address's route or internal address.
+    - name: solver
+      expression: >-
+        (request.operation == 'DELETE' ? oldObject : object).metadata.?labels[?{{ $cluster.solver | squote }}].orValue('') == 'true'
+    - name: annotations
+      expression: >-
+        request.operation == 'DELETE' ? {} : object.metadata.?annotations.orValue({})
+  validations:
+    - expression: request.operation != 'DELETE' || variables.solver
+      message: cert-manager deletes nothing in {{ $addresses }} but its HTTP-01 solvers.
+      reason: Forbidden
+    - expression: >-
+        request.operation == 'DELETE' || request.resource.resource != 'pods' ||
+        (variables.solver &&
+         object.spec.containers.size() == 1 &&
+         object.spec.containers[0].image == {{ $public.addresses.solverImage | squote }} &&
+         !has(object.spec.containers[0].command) &&
+         (request.operation != 'CREATE' || !has(object.spec.nodeName)) &&
+         !has(object.spec.initContainers) && !has(object.spec.ephemeralContainers) &&
+         object.spec.?volumes.orValue([]).size() == 0 &&
+         object.spec.containers[0].?volumeMounts.orValue([]).size() == 0 &&
+         object.spec.?automountServiceAccountToken.orValue(true) == false &&
+         !object.spec.?hostNetwork.orValue(false))
+      message: >-
+        A pod cert-manager makes in {{ $addresses }} is the HTTP-01 solver: its pinned image, with
+        no volume and no token.
+      reason: Forbidden
+    - expression: >-
+        request.operation == 'DELETE' || request.resource.resource != 'services' ||
+        (variables.solver && object.metadata.name.startsWith('cm-acme-http-solver-') &&
+         object.spec.?type.orValue('ClusterIP') == 'ClusterIP' &&
+         !has(object.spec.externalIPs) && !has(object.spec.externalName) &&
+         object.spec.?ports.orValue([]).size() == 1 && object.spec.ports[0].port == 8089 &&
+         object.spec.?selector[?{{ $cluster.solver | squote }}].orValue('') == 'true')
+      message: >-
+        A Service cert-manager makes in {{ $addresses }} is the HTTP-01 solver's, of type
+        ClusterIP, on the solver's port alone, with no external address.
+      reason: Forbidden
+    - expression: >-
+        request.operation == 'DELETE' || request.resource.resource != 'ingresses' ||
+        (variables.solver &&
+         !has(object.spec.tls) && !has(object.spec.defaultBackend) &&
+         variables.annotations.all(key, key in
+           ['kubernetes.io/ingress.class', 'nginx.ingress.kubernetes.io/whitelist-source-range']) &&
+         variables.annotations[?'kubernetes.io/ingress.class'].orValue('') ==
+           {{ $ingress.className | default "traefik" | squote }} &&
+         variables.annotations[?'nginx.ingress.kubernetes.io/whitelist-source-range'].orValue(
+           '0.0.0.0/0,::/0') == '0.0.0.0/0,::/0' &&
+         object.spec.?rules.orValue([]).size() == 1 &&
+         object.spec.rules[0].?host.orValue('').matches({{ $addressPattern | squote }}) &&
+         object.spec.rules[0].?http.paths.orValue([]).size() == 1 &&
+         object.spec.rules[0].http.paths[0].?path.orValue('').startsWith('/.well-known/acme-challenge/') &&
+         object.spec.rules[0].http.paths[0].?backend.service.name.orValue('').startsWith('cm-acme-http-solver-'))
+      message: >-
+        An Ingress cert-manager makes in {{ $addresses }} is the HTTP-01 solver's: one host of the
+        form <label>.<label>.{{ $host }}, one path under /.well-known/acme-challenge/ to the
+        solver's Service, no TLS, and cert-manager's own annotations alone.
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ include "ehos.name" (dict "context" . "component" "acme-solver") }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: public-certificates
+spec:
+  policyName: {{ include "ehos.name" (dict "context" . "component" "acme-solver") }}
+  validationActions: ["Deny"]
+---
+# D-155: at most so many solvers at once, one for each challenge in progress.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: {{ include "ehos.name" (dict "context" . "component" "acme-solver") }}
+  namespace: {{ $addresses }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: public-certificates
+spec:
+  hard:
+    pods: {{ $public.addresses.maxSolvers | default 30 | int | quote }}
+---
+# D-155: a pod in ehos-addresses, which only the solver may be, reaches nothing and is reached by
+# nothing, but Traefik on the solver's port.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "ehos.name" (dict "context" . "component" "addresses-deny") }}
+  namespace: {{ $addresses }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: public-certificates
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "ehos.name" (dict "context" . "component" "acme-solver") }}
+  namespace: {{ $addresses }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: public-certificates
+spec:
+  podSelector:
+    matchLabels:
+      {{ $cluster.solver }}: "true"
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $controller }}
+          podSelector:
+            matchLabels:
+              {{- toYaml $ingressController.podLabels | nindent 14 }}
+      ports:
+        - port: 8089
+          protocol: TCP
+{{- end }}

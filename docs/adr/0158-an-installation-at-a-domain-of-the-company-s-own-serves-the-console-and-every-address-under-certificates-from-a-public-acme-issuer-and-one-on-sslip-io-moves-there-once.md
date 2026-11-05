@@ -24,6 +24,16 @@ server would have kept the project's own build, but adds a slower emulated proce
 internet; an `arm64` release from the project has no date. The choice of ehos-tools was the
 user's.
 
+*Amended on 5 November 2026 ([#1195](https://github.com/EmpoweredHouse/eh-os/issues/1195)):*
+building the chart's issuers showed two things the record did not say. cert-manager checks a
+DNS-01 record before it asks for validation, and by default asks the zone's name servers directly,
+by name; the `NS` record of `_acme-dns.<host>` names `<host>`, which inside the cluster is
+Traefik, so the check would never pass. cert-manager therefore checks through the cluster's
+resolver alone (`--dns01-recursive-nameservers-only`), which the rule below lets reach what Let's
+Encrypt reads. And CoreDNS's patterns cannot leave out two names alone, so the rule leaves out
+every name under the host with an underscore in a label: `_acme-challenge.<host>` and the names
+under `_acme-dns.<host>` among them, and no address, since no address has one.
+
 ## Context and problem statement
 
 An installation outside the local cluster answers at `ehos.<a-b-c-d>.sslip.io`, and every
