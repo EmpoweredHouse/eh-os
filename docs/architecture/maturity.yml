@@ -282,8 +282,8 @@ concepts:
     title: Builds, registered before they are deployed
     badge: built
     records: [D-146, D-156]
-    pulls: [1017, 1020, 1034, 1035, 1043, 1047, 1049, 1179]
-    releases: [0.22.0, 0.23.0, 0.25.0]
+    pulls: [1017, 1020, 1034, 1035, 1043, 1047, 1049, 1179, 1221]
+    releases: [0.22.0, 0.23.0, 0.25.0, 0.26.0]
   deployment-lifecycle:
     area: operation
     title: A deployment and its lifecycle
