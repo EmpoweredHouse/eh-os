@@ -153,6 +153,23 @@ defmodule Ehos.Operator.MappedDomainTest do
       assert fetch(cluster, "Ingress", "ehos-addresses", address())
     end
 
+    test "deletes a withdrawn canonical route once, not on every pass", %{cluster: cluster} do
+      resource = available(deployment([mapping(switched: true)]))
+      run(:reconcile, resource)
+      refute fetch(cluster, "Ingress", "ehos-addresses", address())
+
+      test = self()
+
+      stub(KubeMock, :delete, fn _conn, _api, kind, namespace, name ->
+        send(test, {:deleted, kind, namespace, name})
+        {:error, :not_found}
+      end)
+
+      run(:reconcile, resource)
+
+      refute_received {:deleted, "Ingress", "ehos-addresses", _name}
+    end
+
     test "keeps the canonical route of a switched mapping until its rollout is complete", %{
       cluster: cluster
     } do

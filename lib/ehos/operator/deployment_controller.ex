@@ -340,7 +340,7 @@ defmodule Ehos.Operator.DeploymentController do
     # this pass failing.
     with {:ok, found_services} <- managed(conn, workload, "v1", "Service"),
          {:ok, found_ingresses} <- managed(conn, workload, "networking.k8s.io/v1", "Ingress"),
-         {:ok, found_addresses} <- addressed(conn, workload),
+         {:ok, found_addresses, routed} <- addressed(conn, workload),
          {:ok, found_mapped} <- mapped_found(conn, workload),
          :ok <- each(mapped, &domain_free(conn, workload, &1)),
          :ok <-
@@ -364,7 +364,7 @@ defmodule Ehos.Operator.DeploymentController do
          :ok <- each(addresses, &address_applied(conn, &1, withdrawn)),
          :ok <-
            each(mapped, fn {_mapping, ingress} -> applied(conn, ingress, "DomainNotApplied") end),
-         :ok <- each(withdrawn, &canonical_withdrawn(conn, addresses, &1)),
+         :ok <- each(withdrawn, &canonical_withdrawn(conn, addresses, routed, &1)),
          :ok <- ingress_rule(conn, workload, settings),
          :ok <- egress_proxy(conn, workload, settings),
          :ok <-
@@ -388,12 +388,17 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
-  # D-155: the canonical route of an entry whose mapping is active; its certificate and Secret go
-  # with it, by their owner references.
-  defp canonical_withdrawn(conn, addresses, host_label) do
+  # D-155: the canonical route of an entry whose mapping is active, when this pass found it; its
+  # certificate and Secret go with it, by their owner references.
+  defp canonical_withdrawn(conn, addresses, routed, host_label) do
     {_host_label, _service, %{"metadata" => %{"name" => name}}} =
       List.keyfind(addresses, host_label, 0)
 
+    # Deleted once: a pass that found it gone writes nothing.
+    if name in routed, do: canonical_deleted(conn, name), else: :ok
+  end
+
+  defp canonical_deleted(conn, name) do
     deleted(
       conn,
       "networking.k8s.io/v1",
@@ -735,7 +740,7 @@ defmodule Ehos.Operator.DeploymentController do
       # A mapped domain's Ingress is not an address: stale_mapped/4 keeps those (D-155).
       canonical = Enum.reject(ingresses, &mapped?/1)
       by_name = Map.new(services ++ canonical, &{&1["metadata"]["name"], &1})
-      {:ok, Map.values(by_name)}
+      {:ok, Map.values(by_name), object_names(canonical)}
     end
   end
 
