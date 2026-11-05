@@ -13,6 +13,10 @@ GitHub (`docs/releases.md`).
 
 - The image of EHOS does not contain the developer tools of eh-os or the `ehos_platform` package.
   Only a developer or CI runs them, from a checkout of eh-os.
+- If EHOS refuses a value in a form of the console, the console shows the reason under the field
+  of that value. This applies to the forms that set a secret, refuse a promotion, break the readers
+  of a promotion, extend or remove an environment, set a quota and limits, choose a resource and
+  issue a credential. After a refusal, the form of a secret keeps neither the name nor the value.
 
 ## [0.25.0] - 2026-11-04
 
