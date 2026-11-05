@@ -73,6 +73,104 @@ defmodule Ehos.Cluster.TlsTest do
     assert Req.Response.get_header(response, "strict-transport-security") != []
   end
 
+  # #1200: a browser accepts the __Host- prefix only on a Secure cookie without a Domain at the path
+  # /, and deletes one only by a cookie with the same attributes. Without them "Remember me" would
+  # stop working in every browser. Nothing here prints the link or a cookie: a failure message can
+  # reach CI's log.
+  @tag evidence: "D-158"
+  test "the cookie that remembers a person is Secure and __Host-, and signing out deletes it" do
+    email =
+      "remembered-#{System.unique_integer([:positive])}-#{System.os_time(:millisecond)}@tls.test"
+
+    %{"sign_in" => "/people/log-in/" <> token = link} =
+      governance_eval!("test/support/cluster/remember_me.exs", "REMEMBER_ME", email: email)
+
+    page = page!(link, [])
+    csrf = csrf_token!(page)
+
+    signed_in =
+      sent!("/people/log-in?_action=confirmed", [cookie!(page, "__Host-ehos_key")], %{
+        "_csrf_token" => csrf,
+        "person[token]" => token,
+        "person[remember_me]" => "true"
+      })
+
+    remembered = set_cookie!(signed_in, remembered_name())
+    assert remembered =~ ~r/;\s*secure/i
+    assert remembered =~ ~r/;\s*path=\/(;|\z)/i
+    refute remembered =~ ~r/;\s*domain=/i
+    refute remembered =~ ~r/;\s*max-age=0(;|\z)/i
+
+    cookies = [cookie!(signed_in, "__Host-ehos_key"), cookie!(signed_in, remembered_name())]
+    settings = page!("/people/settings", cookies)
+
+    signed_out =
+      sent!("/people/log-out", cookies, %{
+        "_method" => "delete",
+        "_csrf_token" => csrf_token!(settings)
+      })
+
+    forgotten = set_cookie!(signed_out, remembered_name())
+    assert forgotten =~ ~r/;\s*max-age=0(;|\z)/i
+    assert forgotten =~ ~r/;\s*secure/i
+    assert forgotten =~ ~r/;\s*path=\/(;|\z)/i
+    refute forgotten =~ ~r/;\s*domain=/i
+  end
+
+  defp remembered_name, do: "__Host-ehos_web_person_remember_me"
+
+  # A page's answer, 200, with `cookies`. Never the path in a failure: a sign-in link's is a
+  # credential.
+  defp page!(path, cookies) do
+    headers = if cookies == [], do: [], else: [{"cookie", Enum.join(cookies, "; ")}]
+
+    case request(path, headers: headers, redirect: false) do
+      {:ok, %Req.Response{status: 200} = page} -> page
+      other -> flunk("a page answered #{inspect(status(other))}")
+    end
+  end
+
+  # A form posted to `path` with `cookies`, as a browser submits one, answered with a redirect.
+  defp sent!(path, cookies, fields) do
+    case request(path,
+           method: :post,
+           headers: [
+             {"cookie", Enum.join(cookies, "; ")},
+             {"content-type", "application/x-www-form-urlencoded"}
+           ],
+           body: URI.encode_query(fields),
+           redirect: false
+         ) do
+      {:ok, %Req.Response{status: 302} = answer} -> answer
+      other -> flunk("#{path} answered #{inspect(status(other))}, not a redirect")
+    end
+  end
+
+  defp csrf_token!(page) do
+    case Regex.run(~r/<meta name="csrf-token" content="([^"]+)"/, page.body,
+           capture: :all_but_first
+         ) do
+      [csrf] -> csrf
+      nil -> flunk("the page holds no CSRF token")
+    end
+  end
+
+  # The whole Set-Cookie header that sets `name`.
+  defp set_cookie!(response, name) do
+    case for(
+           header <- Req.Response.get_header(response, "set-cookie"),
+           String.starts_with?(header, name <> "="),
+           do: header
+         ) do
+      [header] -> header
+      _other -> flunk("the response did not set #{name} once")
+    end
+  end
+
+  # The cookie `name` the response set, as a browser sends it back: its name and value alone.
+  defp cookie!(response, name),
+    do: response |> set_cookie!(name) |> String.split(";") |> hd()
+
   test "plain HTTP inside the cluster is only redirected to HTTPS" do
     namespace = "ehos-http-check-#{System.unique_integer([:positive])}"
     kubectl!(["create", "namespace", namespace])

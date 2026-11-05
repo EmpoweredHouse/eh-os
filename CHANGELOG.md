@@ -25,6 +25,8 @@ GitHub (`docs/releases.md`).
 - **Breaking:** over HTTPS, the console's session cookie is `__Host-ehos_key` and the cookie that
   remembers a person is `__Host-ehos_web_person_remember_me`. Another site under the same parent
   domain cannot set a cookie with that prefix. After the upgrade, each person signs in again once.
+- The chart refuses `governance.url.scheme: http` while `governance.ingress.tls.secretName` is set.
+  The console then answers over HTTPS, and its cookies there would not be `Secure`.
 - The page of an application opens on its Builds tab. The tabs are Builds, Roles and Ephemeral
   secrets, then the environments. Production is the first environment, apart from the ephemeral
   environments. Each ephemeral environment shows when it expires. The Roles tab has its own

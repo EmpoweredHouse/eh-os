@@ -423,6 +423,8 @@ collected.
 {{/*
 The scheme of the console's public address: https, or http on a loopback host alone, which EHOS
 refuses to start without (#118, Ehos.Credentials.check_issuer/1), so the chart refuses it first.
+Never http beside the console's own TLS listener (#1206): EHOS names and marks its cookies from
+the address, so the HTTPS listener would set them without Secure and the __Host- prefix (D-158).
 */}}
 {{- define "ehos.urlScheme" -}}
 {{- $scheme := (.Values.governance.url | default dict).scheme | default "https" -}}
@@ -431,6 +433,9 @@ refuses to start without (#118, Ehos.Credentials.check_issuer/1), so the chart r
 {{- end -}}
 {{- if and (eq $scheme "http") (not (has (include "ehos.host" .) (list "localhost" "127.0.0.1"))) -}}
 {{- fail (printf "governance.url.scheme: http serves the credentials' keys over plain HTTP; it is refused but on localhost or 127.0.0.1, not on %q" (include "ehos.host" .)) -}}
+{{- end -}}
+{{- if and (eq $scheme "http") (.Values.governance.ingress.tls | default dict).secretName -}}
+{{- fail "governance.url.scheme: http is refused while governance.ingress.tls.secretName is set. The console then answers over HTTPS, and its cookies there are not Secure. Set the scheme to https, or set no secretName." -}}
 {{- end -}}
 {{- $scheme -}}
 {{- end -}}

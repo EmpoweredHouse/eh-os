@@ -122,6 +122,22 @@ defmodule EhosWeb.PersonAuthTest do
       assert max_age == @remember_me_cookie_max_age
     end
 
+    # #1200: over plain HTTP, as in tests, a browser refuses the __Host- prefix and a Secure cookie,
+    # so the cookie has neither; test/cluster/tls_test.exs shows both over HTTPS.
+    test "writes the cookie without the __Host- prefix and not Secure over plain HTTP", %{
+      conn: conn,
+      person: person
+    } do
+      conn =
+        conn |> fetch_cookies() |> PersonAuth.log_in_person(person, %{"remember_me" => "true"})
+
+      assert [@remember_me_cookie] =
+               conn.resp_cookies |> Map.keys() |> Enum.filter(&(&1 =~ "remember_me"))
+
+      assert conn.resp_cookies[@remember_me_cookie][:secure] == false
+      refute Map.has_key?(conn.resp_cookies[@remember_me_cookie], :domain)
+    end
+
     test "redirects to settings when person is already logged in", %{conn: conn, person: person} do
       conn =
         conn
