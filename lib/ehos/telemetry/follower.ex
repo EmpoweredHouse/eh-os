@@ -224,13 +224,13 @@ defmodule Ehos.Telemetry.Follower do
     do: if(expired?(ends_at), do: :credential_expired, else: :unavailable)
 
   defp expired?(nil), do: false
-  defp expired?(ends_at), do: System.os_time(:second) >= ends_at
+  defp expired?(ends_at), do: Ehos.Clock.unix_now() >= ends_at
 
   # An hour, or less when what opened the tail ends sooner, and why it ends then.
   defp lasts(nil), do: {lasts(), :expired}
 
   defp lasts(ends_at) do
-    left = max((ends_at - System.os_time(:second)) * 1_000, 0)
+    left = max((ends_at - Ehos.Clock.unix_now()) * 1_000, 0)
     if left < lasts(), do: {left, :credential_expired}, else: {lasts(), :expired}
   end
 

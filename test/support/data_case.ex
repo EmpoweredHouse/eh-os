@@ -48,6 +48,7 @@ defmodule Ehos.DataCase do
     on_exit(&mocks_private/0)
     deployments_cluster_stub()
     rate_limit_stub()
+    clock_stub()
   end
 
   # #1104: a module that sets the mocks global, or Req.Test shared, holds that mode for its test's
@@ -70,6 +71,9 @@ defmodule Ehos.DataCase do
       promotion_mail_sent(attempts - 1)
     end
   end
+
+  # D-160: the real time, unless a test says what time it is; it stubs the clock again then.
+  defp clock_stub, do: Hammox.stub(Ehos.ClockMock, :utc_now, &Ehos.ClockImpl.utc_now/0)
 
   # D-160: calls are counted by the real counter, in ETS; a test of a refusal expects the limiter
   # to refuse, and the expectation is answered before this.

@@ -394,8 +394,6 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
     end
 
     test "at most 60 refusals a minute of one credential are rows", context do
-      # The limit's windows are the clock's minutes: 61 calls across a boundary would fill two.
-      if rem(System.os_time(:second), 60) > 50, do: Process.sleep(11_000)
       credential = exchanged(context)
 
       for _call <- 1..61 do
