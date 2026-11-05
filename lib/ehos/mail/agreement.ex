@@ -10,6 +10,8 @@ defmodule Ehos.Mail.Agreement do
 
   use Ecto.Schema
 
+  import Ecto.Changeset
+
   alias Ehos.Accounts.Principal
   alias Ehos.Applications.Application
   alias Ehos.Environments.Environment
@@ -27,4 +29,30 @@ defmodule Ehos.Mail.Agreement do
 
     timestamps(type: :utc_datetime_usec)
   end
+
+  @doc """
+  The level and the reply domains a person agrees to, from `agreed` (`:level`, `:reply_domains`):
+  a level of `:internal` or `:external`, and at most the 8 domains an `ehos.yaml` may name, each
+  text of at most 253 bytes, kept once each and sorted. Whether a deployment asks for them is the
+  decision's to check (`Ehos.Mail.Agreements.agree/4`).
+  """
+  @spec changeset(map()) :: Ecto.Changeset.t()
+  def changeset(agreed) when is_map(agreed) do
+    # Both read from the keys the decision documents, so no other key holds one of them.
+    %__MODULE__{}
+    |> cast(%{level: Map.get(agreed, :level)}, [:level])
+    |> validate_required([:level])
+    |> domains(Map.get(agreed, :reply_domains, []))
+  end
+
+  # At most the 8 domains a file may name, each text of at most 253 bytes: bounded before any of
+  # them is read, as a request decoded from JSON may hold any number of anything.
+  defp domains(changeset, domains) when is_list(domains) and length(domains) <= 8 do
+    if Enum.all?(domains, &(is_binary(&1) and byte_size(&1) <= 253)),
+      do: put_change(changeset, :reply_domains, domains |> Enum.uniq() |> Enum.sort()),
+      else: add_error(changeset, :reply_domains, "is not a list of domains")
+  end
+
+  defp domains(changeset, _domains),
+    do: add_error(changeset, :reply_domains, "is not a list of at most 8 domains")
 end
