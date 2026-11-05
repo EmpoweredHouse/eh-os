@@ -91,7 +91,12 @@ defmodule EhosWeb.EnvironmentsLive do
         </:col>
         <%!-- D-156: an ephemeral environment is freed here, by its name, as on its own page. --%>
         <:action :let={{id, row}}>
-          <.remove_form :if={row.removable?} id={"#{id}-remove"} name={row.environment.name} />
+          <.remove_form
+            :if={row.removable?}
+            id={"#{id}-remove"}
+            name={row.environment.name}
+            refused={refused_name(@removal_refused, row.environment.name)}
+          />
         </:action>
         <:empty>
           <span id="no-environments">
@@ -188,6 +193,7 @@ defmodule EhosWeb.EnvironmentsLive do
      |> assign(:creating?, false)
      |> assign(:unknown?, false)
      |> assign(:at_count, nil)
+     |> assign(:removal_refused, nil)
      |> ask()}
   end
 
@@ -354,26 +360,53 @@ defmodule EhosWeb.EnvironmentsLive do
     case remove_named(socket.assigns.current_scope, params) do
       {:ok, removed} ->
         {:noreply,
-         socket |> put_flash(:info, removed(removed)) |> assign(:removable, nil) |> load()}
+         socket
+         |> put_flash(:info, removed(removed))
+         |> assign(:removal_refused, nil)
+         |> assign(:removable, nil)
+         |> load()}
+
+      # The name typed is said wrong under its field, in the list read again; in the flash for
+      # an environment the list offers no Remove for, as only a crafted event names.
+      {:error, {:confirm, environment, said}} ->
+        socket = socket |> assign(:removable, nil) |> load()
+
+        if removable_here?(socket, environment),
+          do: {:noreply, socket |> assign(:removal_refused, {environment.name, said}) |> load()},
+          else: {:noreply, put_flash(socket, :error, said)}
 
       # Refused: who may remove is asked again, for a right lost since the list was read.
       {:error, said} ->
-        {:noreply, socket |> put_flash(:error, said) |> assign(:removable, nil) |> load()}
+        {:noreply,
+         socket
+         |> put_flash(:error, said)
+         |> assign(:removal_refused, nil)
+         |> assign(:removable, nil)
+         |> load()}
     end
   end
 
   @doc """
-  Removes the environment `params` names as `name`, once `confirm` is its name (D-100), for a
-  page that lists environments with their Remove: the removed environment, or the sentence for
-  its refusal. The decision asks who may.
+  Why the name typed to remove the environment `name` was refused, from a page's
+  `removal_refused`, or nil when it was not.
+  """
+  @spec refused_name({String.t(), String.t()} | nil, String.t()) :: String.t() | nil
+  def refused_name({name, said}, name), do: said
+  def refused_name(_refused, _name), do: nil
+
+  @doc """
+  Removes the environment `params` names as `name`, once `remove[confirm]` is its name (D-100),
+  for a page that lists environments with their Remove: the removed environment, or the sentence
+  for its refusal, as `{:confirm, environment, sentence}` when it is the name typed that was
+  wrong. The decision asks who may.
   """
   @spec remove_named(Ehos.Accounts.Scope.t(), map()) ::
-          {:ok, Environment.t()} | {:error, String.t()}
+          {:ok, Environment.t()}
+          | {:error, String.t() | {:confirm, Environment.t(), String.t()}}
   def remove_named(scope, %{"name" => name} = params) when is_binary(name) do
     with :ok <- Environments.may_read(scope, "environment.remove"),
-         %Environment{} = environment <- Environments.visible_named(scope, name),
-         {:ok, removed} <- Environments.remove(scope, environment, params["confirm"]) do
-      {:ok, removed}
+         %Environment{} = environment <- Environments.visible_named(scope, name) do
+      removed_named(scope, environment, params)
     else
       nil -> {:error, refusal(:not_found)}
       {:error, reason} -> {:error, refusal(reason)}
@@ -381,6 +414,23 @@ defmodule EhosWeb.EnvironmentsLive do
   end
 
   def remove_named(_scope, _params), do: {:error, refusal(:not_found)}
+
+  defp removed_named(scope, environment, params) do
+    case Environments.remove(scope, environment, confirmed(params)) do
+      {:ok, removed} ->
+        {:ok, removed}
+
+      {:error, :confirmation_required} ->
+        {:error, {:confirm, environment, refusal(:confirmation_required)}}
+
+      {:error, reason} ->
+        {:error, refusal(reason)}
+    end
+  end
+
+  # D-100: only text is the name typed; anything else a crafted request sends is refused as none.
+  defp confirmed(%{"remove" => %{"confirm" => confirm}}) when is_binary(confirm), do: confirm
+  defp confirmed(_params), do: nil
 
   @doc """
   The ids of `environments` that this page offers to remove: the ephemeral ones of an application
@@ -469,6 +519,9 @@ defmodule EhosWeb.EnvironmentsLive do
         end
     end
   end
+
+  defp removable_here?(%{assigns: %{removable: {_ids, removable}}}, environment),
+    do: MapSet.member?(removable, environment.id)
 
   defp load(socket) do
     environments = Ehos.Repo.preload(Environments.list_environments(), :application)

@@ -23,6 +23,10 @@ GitHub (`docs/releases.md`).
 - **Breaking:** over HTTPS, the console's session cookie is `__Host-ehos_key` and the cookie that
   remembers a person is `__Host-ehos_web_person_remember_me`. Another site under the same parent
   domain cannot set a cookie with that prefix. After the upgrade, each person signs in again once.
+- If EHOS refuses a value in a form of the console, the console shows the reason under the field
+  of that value. This applies to the forms that set a secret, refuse a promotion, break the readers
+  of a promotion, extend or remove an environment, set a quota and limits, choose a resource and
+  issue a credential. After a refusal, the form of a secret keeps neither the name nor the value.
 
 ## [0.25.0] - 2026-11-04
 
