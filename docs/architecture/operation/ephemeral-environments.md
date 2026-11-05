@@ -71,6 +71,10 @@ default. An environment template says:
 - **each application's defaults for its secrets** there, which a person who manages that
   application's secrets sets ([D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md)).
 
+Planned, not built: an environment template also holds, for each application, the role bindings and the
+people agreement that an ephemeral environment of that application starts with
+([D-159](../../adr/0159-an-ephemeral-environment-starts-with-the-role-bindings-and-the-people-agreement-its-template-holds-for-its-application-each-set-by-whoever-could-give-it.md), which is proposed).
+
 An environment template whose applications have secret defaults cannot be removed, and a removed
 one keeps its row.
 
