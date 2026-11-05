@@ -40,8 +40,9 @@ config :ehos, EhosWeb.Endpoint,
   secret_key_base: Base.encode64(:crypto.strong_rand_bytes(48)),
   server: true
 
+config :ehos, Ehos.SignIn.Clients, impl: Ehos.Conformance.Clients
+
 config :ehos, Ehos.SignIn,
-  clients: Ehos.Conformance.Clients,
   conformance: true,
   pkce_optional: ["office/conformance", "office/conformance-second"]
 

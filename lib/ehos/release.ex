@@ -16,7 +16,7 @@ defmodule Ehos.Release do
   alias Ehos.Authority
   alias Ehos.Environments
   alias Ehos.Environments.Environment
-  alias Ehos.Health.Database
+  alias Ehos.HealthImpl
 
   @app :ehos
 
@@ -50,7 +50,7 @@ defmodule Ehos.Release do
     # with no database took about four seconds per attempt, not one.
     :ok =
       await(
-        fn -> Database.check("SELECT 1", @wait_check, repo) end,
+        fn -> HealthImpl.check("SELECT 1", @wait_check, repo) end,
         @wait_attempts,
         @wait_interval
       )

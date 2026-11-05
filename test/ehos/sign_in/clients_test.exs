@@ -1,8 +1,9 @@
-defmodule Ehos.SignIn.ClientsDeploymentsTest do
+defmodule Ehos.SignIn.ClientsTest do
   # D-64, D-68, D-69: a release's clients of sign-in are its deployments that sign people in. The
   # poller keeps the key the operator reports in the deployment's row, and a client exists while
   # the application's active deployment there has signIn and a key, and no longer.
   use Ehos.DataCase, async: true, group: :ledger_application
+  use Hammox.Protect, module: Ehos.SignIn.ClientsImpl, behaviour: Ehos.SignIn.Clients
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -17,7 +18,6 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
   alias Ehos.Operator.Workload
   alias Ehos.SignIn
   alias Ehos.SignIn.{Agreements, Client, ClientsMock, Token}
-  alias Ehos.SignIn.Clients.Deployments, as: FromDeployments
 
   @moduletag evidence: "D-64"
 
@@ -112,7 +112,7 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
       domain = URI.parse(Credentials.issuer()).host
       address = "https://ledger.#{c.target.name}.#{domain}"
 
-      assert FromDeployments.fetch(client_id(c)) ==
+      assert fetch(client_id(c)) ==
                {:ok,
                 %Client{
                   client_id: client_id(c),
@@ -129,27 +129,27 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
       {_private, public} = key()
       deployment = deploy(c, manifest())
 
-      assert FromDeployments.fetch(client_id(c)) == :error
+      assert fetch(client_id(c)) == :error
 
       # Active, with no key reported: the operator has not made it yet.
       reconcile(reported(deployment, nil))
       assert Repo.reload!(deployment).state == :active
-      assert FromDeployments.fetch(client_id(c)) == :error
+      assert fetch(client_id(c)) == :error
 
       reconcile(reported(deployment, public))
-      assert {:ok, %Client{}} = FromDeployments.fetch(client_id(c))
+      assert {:ok, %Client{}} = fetch(client_id(c))
     end
 
     test "stops being a client once a later deployment does not sign people in", c do
       {_private, public} = key()
       first = deploy(c, manifest())
       reconcile(reported(first, public))
-      assert {:ok, %Client{}} = FromDeployments.fetch(client_id(c))
+      assert {:ok, %Client{}} = fetch(client_id(c))
 
       later = deploy(c, manifest(nil), @later)
       reconcile(reported(later, nil))
       assert Repo.reload!(first).state == :superseded
-      assert FromDeployments.fetch(client_id(c)) == :error
+      assert fetch(client_id(c)) == :error
     end
 
     test "stops being a client once its key is no longer reported", c do
@@ -159,7 +159,7 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
 
       reconcile(reported(deployment, nil))
       assert Repo.reload!(deployment).client_key == nil
-      assert FromDeployments.fetch(client_id(c)) == :error
+      assert fetch(client_id(c)) == :error
     end
 
     test "stops being a client once its environment is removed", c do
@@ -171,7 +171,7 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
         set: [removed_at: DateTime.utc_now()]
       )
 
-      assert FromDeployments.fetch(client_id(c)) == :error
+      assert fetch(client_id(c)) == :error
     end
 
     # The key is the workload's: a stalled rollout's status names the stalled deployment while
@@ -204,11 +204,11 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
       {_private, again} = key()
       reconcile(put_in(stall, [stalled.object, "status", "clientKey"], again))
 
-      assert {:ok, %Client{jwks: %{"keys" => [^again]}}} = FromDeployments.fetch(client_id(c))
+      assert {:ok, %Client{jwks: %{"keys" => [^again]}}} = fetch(client_id(c))
 
       # And once the operator reports none, it is no client.
       reconcile(update_in(stall, [stalled.object, "status"], &Map.delete(&1, "clientKey")))
-      assert FromDeployments.fetch(client_id(c)) == :error
+      assert fetch(client_id(c)) == :error
     end
 
     test "keeps only D-68's public key of what a status reports", c do
@@ -264,7 +264,7 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
     end
 
     defp resources(c) do
-      {:ok, %Client{resources: resources}} = FromDeployments.fetch(client_id(c))
+      {:ok, %Client{resources: resources}} = fetch(client_id(c))
       resources
     end
 
@@ -311,8 +311,8 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
       deployment = deploy(c, manifest(%{"applications" => ["tax"]}))
       reconcile(reported(deployment, public))
       {:ok, _} = Agreements.agree(c.tax_side, "ledger", c.tax, c.target)
-      stub(ClientsMock, :fetch, &FromDeployments.fetch/1)
-      {:ok, client} = FromDeployments.fetch(client_id(c))
+      mock_fetch_from_deployments()
+      {:ok, client} = fetch(client_id(c))
 
       request = fn resource ->
         SignIn.authorize(
@@ -366,7 +366,7 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
     deployment = deploy(c, manifest(nil))
     reconcile(reported(deployment, public))
 
-    assert FromDeployments.fetch(client_id(c)) == :error
+    assert fetch(client_id(c)) == :error
   end
 
   # D-81: its key identifies it to EHOS once step 7's grant takes it, never as a client of sign-in.
@@ -384,12 +384,12 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
       |> Jason.encode!()
 
     deployment = deploy(c, people)
-    assert FromDeployments.fetch(client_id(c)) == :error
+    assert fetch(client_id(c)) == :error
 
     reconcile(reported(deployment, public))
     assert Repo.reload!(deployment).client_key
 
-    assert {:ok, %Client{} = client} = FromDeployments.fetch(client_id(c))
+    assert {:ok, %Client{} = client} = fetch(client_id(c))
     assert client.grant_types == ["client_credentials"]
     assert client.workload == {deployment.application_id, deployment.environment_id}
 
@@ -415,7 +415,7 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
     deployment = deploy(c, both)
     reconcile(reported(deployment, public))
 
-    assert {:ok, %Client{} = client} = FromDeployments.fetch(client_id(c))
+    assert {:ok, %Client{} = client} = fetch(client_id(c))
     assert client.grant_types == ["authorization_code", "refresh_token", "client_credentials"]
     assert client.workload == {deployment.application_id, deployment.environment_id}
     assert client.redirect_uri =~ "/auth/ehos/callback"
@@ -436,11 +436,11 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
       |> Jason.encode!()
 
     deployment = deploy(c, mail)
-    assert FromDeployments.fetch(client_id(c)) == :error
+    assert fetch(client_id(c)) == :error
 
     reconcile(reported(deployment, public))
 
-    assert {:ok, %Client{} = client} = FromDeployments.fetch(client_id(c))
+    assert {:ok, %Client{} = client} = fetch(client_id(c))
     assert client.grant_types == ["client_credentials"]
     assert client.workload == {deployment.application_id, deployment.environment_id}
     refute Client.signs_in?(client)
@@ -449,7 +449,7 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
 
   test "a client_id that names no application in an environment is none" do
     for id <- ["ledger", "ledger/production/x", "", "/", "nobody/production"] do
-      assert FromDeployments.fetch(id) == :error, inspect(id)
+      assert fetch(id) == :error, inspect(id)
     end
   end
 
@@ -459,7 +459,7 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
     {private, public} = key()
     deployment = deploy(c, manifest())
     reconcile(reported(deployment, public))
-    stub(ClientsMock, :fetch, &FromDeployments.fetch/1)
+    mock_fetch_from_deployments()
 
     jwk = JOSE.JWK.from_map(private)
 
@@ -490,4 +490,8 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
     assert {:error, 400, "invalid_grant", _} = Token.token(assertion.(private["kid"]))
     assert {:error, 401, "invalid_client", _} = Token.token(assertion.("another"))
   end
+
+  # The clients of sign-in are those the deployments make, as in a release.
+  defp mock_fetch_from_deployments,
+    do: stub(Ehos.SignIn.ClientsMock, :fetch, &Ehos.SignIn.ClientsImpl.fetch/1)
 end

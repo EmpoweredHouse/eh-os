@@ -40,6 +40,13 @@ config :bonny, operator_name: "ehos-operator", namespace: "ehos-system"
 # does.
 config :ehos, EhosWeb.Health, port: 4001
 
+# D-160: the implementation of each behaviour, read at compile time. config/test.exs names the
+# mocks; config/runtime.exs never writes an `impl:`, so a release's boot check never sees one
+# change.
+config :ehos, Ehos.Health, impl: Ehos.HealthImpl
+config :ehos, Ehos.SignIn.Clients, impl: Ehos.SignIn.ClientsImpl
+config :ehos, Ehos.Installation.Cluster, impl: Ehos.Installation.ClusterImpl
+
 # Configures the endpoint
 config :ehos, EhosWeb.Endpoint,
   url: [host: "localhost"],

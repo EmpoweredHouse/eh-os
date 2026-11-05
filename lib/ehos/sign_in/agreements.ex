@@ -5,7 +5,7 @@ defmodule Ehos.SignIn.Agreements do
 
   A workload asks by naming B in its `ehos.yaml/v2`'s `sign_in.applications` (D-69), which its
   deployment's spec carries as `signIn`. Declaring is asking, never granting: B joins the client's
-  `resources` (`Ehos.SignIn.Clients.Deployments`) only while an agreement is recorded and the
+  `resources` (`Ehos.SignIn.ClientsImpl`) only while an agreement is recorded and the
   client's active deployment names B. The deployment that asks is not held for it (D-70).
 
   - `requests/3` lists, for B's tab of an environment, each application whose deployment in force

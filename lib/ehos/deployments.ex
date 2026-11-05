@@ -1804,7 +1804,7 @@ defmodule Ehos.Deployments do
   It also keeps the client key the operator reports (`clientKey`, D-68), or none once it reports
   none, in the row of every deployment in force of the application there, for a status about one
   of its deployments: the key is the workload's, and sign-in derives its clients from these rows
-  (`Ehos.SignIn.Clients.Deployments`). That is no move, and is not broadcast.
+  (`Ehos.SignIn.ClientsImpl`). That is no move, and is not broadcast.
 
   A move goes into the deployment's row, with when it was made, and not into the audit record: it
   is an observation, not a decision (D-55). A deployment in a removed environment, or decided
@@ -2601,7 +2601,7 @@ defmodule Ehos.Deployments do
 
   @doc """
   Of the application × environment pairs given, by ids, those whose active deployment signs people
-  in (D-69) and is a client of sign-in, its key reported, as `Ehos.SignIn.Clients.Deployments`
+  in (D-69) and is a client of sign-in, its key reported, as `Ehos.SignIn.ClientsImpl`
   has it; each with the address of its pages (D-68), for a person to open (D-82). One query.
   """
   @spec pages([{Ecto.UUID.t(), Ecto.UUID.t()}]) :: %{{Ecto.UUID.t(), Ecto.UUID.t()} => String.t()}

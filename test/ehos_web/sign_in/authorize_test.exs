@@ -54,10 +54,7 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
       resources: %{own_address => own, other_address => other}
     }
 
-    stub(ClientsMock, :fetch, fn
-      id when id == own -> {:ok, client}
-      _other -> :error
-    end)
+    mock_fetch(%{own => client})
 
     grace = person_fixture()
 
@@ -321,7 +318,7 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
 
       gone = "gone#{System.unique_integer([:positive])}/#{context.production.name}"
       client = %{context.client | client_id: gone, own: gone}
-      stub(ClientsMock, :fetch, fn id when id == gone -> {:ok, client} end)
+      mock_fetch(%{gone => client})
       context = %{context | client: client}
       conn = log_in_person(build_conn(), other)
 
@@ -723,13 +720,12 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
     test "a release derives its clients from deployments: its configuration names no other source" do
       for env <- [:prod, :dev] do
         config = Config.Reader.read!("config/config.exs", env: env, target: :host)
-        assert get_in(config, [:ehos, Ehos.SignIn, :clients]) == nil
+        assert get_in(config, [:ehos, Ehos.SignIn.Clients, :impl]) == Ehos.SignIn.ClientsImpl
       end
 
-      # So it compiles with Clients.Deployments; config/runtime.exs cannot change it, since a
-      # value read with compile_env that differs at boot stops the release.
-      assert Clients.implementation() == ClientsMock
-      assert Clients.default() == Clients.Deployments
+      # Read with compile_env!, so config/runtime.exs cannot change it: a value that differs at
+      # boot stops the release.
+      assert Clients.current() == ClientsMock
     end
 
     for {name, uri} <- [
@@ -843,4 +839,7 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
       assert post(build_conn(), "/oauth/authorize").status == 404
     end
   end
+
+  # The clients of sign-in are exactly `clients`, by client_id.
+  defp mock_fetch(clients), do: stub(Ehos.SignIn.ClientsMock, :fetch, &Map.fetch(clients, &1))
 end
