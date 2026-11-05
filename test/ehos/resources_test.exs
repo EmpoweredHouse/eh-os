@@ -568,7 +568,9 @@ defmodule Ehos.ResourcesTest do
 
   describe "naming a resource as a template's default, by its name" do
     setup c do
-      {:ok, template} = Templates.create(c.operator, %{"name" => "sandbox"})
+      {:ok, template} =
+        Templates.create(c.operator, %{"name" => "t-#{System.unique_integer([:positive])}"})
+
       %{template: template, resource: resource_fixture(serves: :non_production)}
     end
 
@@ -610,7 +612,10 @@ defmodule Ehos.ResourcesTest do
     test "are refused, and recorded", c do
       production = environment_fixture(%{type: "production", name: "production-eu"})
       application()
-      {:ok, template} = Templates.create(c.operator, %{"name" => "sandbox"})
+
+      {:ok, template} =
+        Templates.create(c.operator, %{"name" => "t-#{System.unique_integer([:positive])}"})
+
       resource = resource_fixture(serves: :non_production)
       own = resource_fixture()
 

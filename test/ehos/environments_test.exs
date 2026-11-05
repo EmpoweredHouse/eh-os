@@ -18,40 +18,33 @@ defmodule Ehos.EnvironmentsTest do
   end
 
   test "lists the environments with the application that owns each ephemeral one" do
-    application =
-      Ehos.Repo.insert!(%Ehos.Applications.Application{
-        name: "list-#{System.unique_integer([:positive])}"
-      })
+    unique = System.unique_integer([:positive])
+    application = Repo.insert!(%Ehos.Applications.Application{name: "list-#{unique}"})
+    template = Repo.insert!(%Ehos.Environments.Template{name: "list-#{unique}"})
+    production = environment_fixture(%{name: "a-#{unique}", type: "production"})
+    review = environment_fixture(%{name: "b-#{unique}"})
 
-    {:ok, _production} =
-      Environments.create_environment(%{name: "production", type: "production"})
-
-    {:ok, review} =
-      Environments.create_environment(%{name: "review-42", type: "ephemeral"})
-
-    Ehos.Repo.update_all(Ecto.Query.where(Environment, id: ^review.id),
+    Repo.update_all(Ecto.Query.where(Environment, id: ^review.id),
       set: [
         application_id: application.id,
-        template_id: Ehos.Repo.insert!(%Ehos.Environments.Template{name: "sandbox"}).id,
+        template_id: template.id,
         expires_at: DateTime.add(DateTime.utc_now(:second), 3600)
       ]
     )
 
-    assert [%Environment{name: "production", application: nil}, %Environment{} = listed] =
-             Environments.list_environments_with_applications()
+    listed =
+      for environment <- Environments.list_environments_with_applications(),
+          do: {environment.id, environment.application && environment.application.id}
 
-    assert listed.application.id == application.id
+    assert listed == [{production.id, nil}, {review.id, application.id}]
   end
 
   test "loads an environment's application and template, one or a list" do
-    {:ok, production} = Environments.create_environment(%{name: "production", type: "production"})
+    environment = environment_fixture(%{type: "production"})
+    loaded = %Environment{environment | application: nil, template: nil}
 
-    assert %Environment{application: nil, template: nil} =
-             Environments.with_application_and_template(production)
-
-    assert [%Environment{application: nil, template: nil}] =
-             Environments.with_application_and_template([production])
-
+    assert Environments.with_application_and_template(environment) == loaded
+    assert Environments.with_application_and_template([environment]) == [loaded]
     assert Environments.with_application_and_template([]) == []
   end
 

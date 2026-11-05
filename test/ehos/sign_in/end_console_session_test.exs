@@ -38,10 +38,12 @@ defmodule Ehos.SignIn.EndConsoleSessionTest do
     assert Accounts.session_sign_in_sid(token) == nil
     assert {%{id: id}, _inserted_at} = Accounts.get_person_by_session_token(token)
     assert id == person.id
+    other = Accounts.generate_person_session_token(person)
 
     assert SignIn.end_console_session(token) == :ok
 
     assert Accounts.get_person_by_session_token(token) == nil
+    assert {%{id: ^id}, _inserted_at} = Accounts.get_person_by_session_token(other)
   end
 
   test "does nothing for a token of no session" do
