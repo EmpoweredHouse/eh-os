@@ -7,7 +7,7 @@ consulted: [TaxVision pilot (ehos_taxvision, milestone M1)]
 
 # D-112 · A role may grant the roles of its own application its contract names, and EHOS checks each grant on the credential of the person who makes it
 
-*Amended by [D-161](0161-an-ephemeral-environment-starts-with-the-role-bindings-and-the-people-agreement-its-template-holds-for-its-application-each-set-by-whoever-could-give-it.md) (accepted, 5 November 2026):* a role binding made from an environment template is no rule to grant by; a grant that rests on it is refused `beyond_rule`.
+*Amended by [D-161](0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md) (accepted, 5 November 2026):* a role binding made from an environment template is no rule to grant by; a grant that rests on it is refused `beyond_rule`.
 
 Extends [D-31](0031-roles-and-the-union-credential.md) (who may bind a role) and
 [D-81](0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md),
