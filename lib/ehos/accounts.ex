@@ -655,7 +655,7 @@ defmodule Ehos.Accounts do
   def sudo_mode?(person, minutes \\ -20)
 
   def sudo_mode?(%Person{authenticated_at: ts}, minutes) when is_struct(ts, DateTime) do
-    DateTime.after?(ts, DateTime.utc_now() |> DateTime.add(minutes, :minute))
+    DateTime.after?(ts, Ehos.Clock.current().utc_now() |> DateTime.add(minutes, :minute))
   end
 
   def sudo_mode?(_person, _minutes), do: false

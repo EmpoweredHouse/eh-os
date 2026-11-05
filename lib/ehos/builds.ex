@@ -167,7 +167,7 @@ defmodule Ehos.Builds do
   @spec register(Scope.t(), Application.t(), parts(), keyword()) ::
           {:ok, Build.t(), :created | :existing} | {:error, refusal()}
   def register(scope, %Application{} = application, %{} = parts, opts \\ []) do
-    now = DateTime.utc_now()
+    now = Ehos.Clock.current().utc_now()
     by = if match?(%Scope{deployment_identity: %{}}, scope), do: :pipeline, else: :person
 
     with {:ok, image, stated} <- build_part(parts.build, by, now),

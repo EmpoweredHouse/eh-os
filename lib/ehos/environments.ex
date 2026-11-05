@@ -205,7 +205,7 @@ defmodule Ehos.Environments do
 
     scope
     |> Audit.decide("environment.create", entry, fn ->
-      now = DateTime.utc_now(:second)
+      now = DateTime.truncate(Ehos.Clock.current().utc_now(), :second)
 
       with {:ok, application} <- application_given(scope, attrs["application"], application),
            :ok <- deploys(scope, application),
@@ -463,7 +463,11 @@ defmodule Ehos.Environments do
     Audit.decide(scope, "environment.extend", entry, fn ->
       with %Environment{} = locked <- lock_current(environment.id, :update),
            :ok <- may_extend(scope, locked),
-           {:ok, expires_at} <- Ephemeral.expires_at(DateTime.utc_now(:second), expires_in) do
+           {:ok, expires_at} <-
+             Ephemeral.expires_at(
+               DateTime.truncate(Ehos.Clock.current().utc_now(), :second),
+               expires_in
+             ) do
         extended = locked |> Ecto.Changeset.change(expires_at: expires_at) |> Repo.update!()
 
         {:ok, extended,
@@ -1003,7 +1007,11 @@ defmodule Ehos.Environments do
   defp expiring(changeset, expires_in) do
     case {Ecto.Changeset.get_field(changeset, :type), expires_in} do
       {:ephemeral, _} ->
-        with {:ok, expires_at} <- Ephemeral.expires_at(DateTime.utc_now(:second), expires_in),
+        with {:ok, expires_at} <-
+               Ephemeral.expires_at(
+                 DateTime.truncate(Ehos.Clock.current().utc_now(), :second),
+                 expires_in
+               ),
              do: {:ok, Ecto.Changeset.put_change(changeset, :expires_at, expires_at)}
 
       {_type, nil} ->

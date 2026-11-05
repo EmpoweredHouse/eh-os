@@ -57,7 +57,9 @@ defmodule Ehos.Accounts.PersonToken do
   """
   def build_session_token(person, sign_in_sid \\ nil) do
     token = :crypto.strong_rand_bytes(@rand_size)
-    dt = person.authenticated_at || DateTime.truncate(Ehos.Clock.current().utc_now(), :second)
+    # On the clock EhosWeb.PersonAuth measures a session's age with (D-160).
+    now = DateTime.truncate(Ehos.Clock.current().utc_now(), :second)
+    dt = person.authenticated_at || now
 
     {token,
      %PersonToken{
@@ -65,6 +67,7 @@ defmodule Ehos.Accounts.PersonToken do
        context: "session",
        person_id: person.id,
        authenticated_at: dt,
+       inserted_at: now,
        sign_in_sid: sign_in_sid || new_sign_in_sid()
      }}
   end
