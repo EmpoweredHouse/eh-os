@@ -252,9 +252,11 @@ Depends on step 5, so a test is rewritten once its settings no longer need `put_
 
 A conventions test, as T-20 asks of ehos-tools: it fails when a file under `test/` calls
 `Application.put_env/3` or `System.put_env/2`; when a module under `lib/` that is not an `XImpl`
-runs a program, calls HTTP, resolves DNS or reads the process environment; and when a module of the
-web layer calls `Ehos.Repo`. Step 2 already holds that nothing under `lib/` calls `Ehos.Dev`. Files
-written before a rule are listed until their area moves, and the list is empty at the end. The
+runs a program, calls HTTP, resolves DNS, reads the process environment or sends mail through the
+mailer; and when a module of the web layer calls `Ehos.Repo`. The clock and randomness stay a
+reviewer's question, since only a reader can tell where a test must say what they return. Step 2
+already holds that nothing under `lib/` calls `Ehos.Dev`. Files written before a rule are listed
+until their area moves, and the list is empty at the end. The
 scripts in `test/support/cluster/`, which run in a release rather than in the test's VM, are a
 lasting exception named with its reason. Depends on steps 2 to 6. Ends with the test in `mix check`
 and the plan's evidence on its issue.

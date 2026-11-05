@@ -157,8 +157,10 @@ drifts.
   names it for a reviewer.
 - To write in the plan's last step: a test that fails when a file under `test/` calls
   `Application.put_env/3` or `System.put_env/2`, and when a module under `lib/` that is not an
-  `XImpl` runs a program, calls HTTP, reads the process environment or resolves DNS. Files written
-  before the rule are listed until they move. The scripts under `test/support/cluster/`, which run
+  `XImpl` runs a program, calls HTTP, reads the process environment, resolves DNS or sends mail
+  through the mailer. Files written before the rule are listed until they move. The clock and
+  randomness need a behaviour only where a test must say what they return, which no search can
+  tell, so they stay a reviewer's question, as T-20 says. The scripts under `test/support/cluster/`, which run
   in a release rather than in the test's VM, are named as a lasting exception with their reason.
 
 ## Pros and cons of the options
