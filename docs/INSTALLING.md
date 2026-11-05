@@ -320,7 +320,7 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
 An installation with public certificates (`ehosctl` 0.37 and later) gets the certificate of the
 console and of each application's address from Let's Encrypt, which every browser trusts. People see no warning and
 trust no CA of the installation. It needs a host of your company's own, such as
-`ehos.client.example`, and six DNS records that your company makes in its DNS
+`ehos.client.example`, and seven DNS records that your company makes in its DNS
 ([D-158](adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md)).
 
 1. Make the server with port 53 open. Let's Encrypt asks acme-dns, a small DNS server on the
@@ -331,14 +331,14 @@ trust no CA of the installation. It needs a host of your company's own, such as
    ```
 
 2. Install. `install` installs the prerequisites and acme-dns, makes the two Let's Encrypt
-   accounts, and stops. It prints the six records with their values.
+   accounts, and stops. It prints the seven records with their values.
 
    ```bash
    GHCR_TOKEN="…" ehosctl install --host ehos.client.example --public-certificates
    ```
 
-3. Make the six records at your DNS provider, as the next section says.
-4. Run the same command again, after you made all six. `install` asks the name servers of your
+3. Make the seven records at your DNS provider, as the next section says.
+4. Run the same command again, after you made all seven. `install` asks the name servers of your
    zone for each record. If one is missing or wrong, it says what to change, and installs nothing.
    If each is correct, it installs EHOS with certificates from Let's Encrypt.
 
@@ -361,7 +361,7 @@ pipeline as `EHOSCTL_CA_FILE`.
 
 ### Make the DNS records for public certificates
 
-`install` prints the six records with the values of your installation. The values are the same at
+`install` prints the seven records with the values of your installation. The values are the same at
 every DNS provider. Only the form that a provider takes them in is different. This example is for
 the host `ehos.client.example` in the zone `client.example`, on a server at `203.0.113.10`:
 
@@ -372,6 +372,7 @@ the host `ehos.client.example` in the zone `client.example`, on a server at `203
 | `_acme-dns.ehos.client.example` | `NS` | `ehos.client.example.` | Lets acme-dns on the server answer for the console's DNS challenge. |
 | `_acme-challenge.ehos.client.example` | `CNAME` | `<id>._acme-dns.ehos.client.example.` | Points Let's Encrypt to the record that acme-dns writes for the console. |
 | `ehos.client.example` | `CAA` | `0 issue "letsencrypt.org; accounturi=<console account>; validationmethods=dns-01"` | Lets only the console's account get a certificate for the console's host. |
+| `ehos.client.example` | `CAA` | `0 issuewild ";"` | Lets no account get a wildcard certificate for the console's host. |
 | `*.ehos.client.example` | `CAA` | `0 issue "letsencrypt.org; accounturi=<addresses account>; validationmethods=http-01"` | Lets only the addresses' account get a certificate for an application's address. |
 
 Copy `<id>` and the two account URIs from what `install` printed. Use a short TTL, such as
@@ -380,7 +381,7 @@ Copy `<id>` and the two account URIs from what `install` printed. Use a short TT
 Do not make other records under the host. A record of its own, such as `edge.ehos.client.example`,
 replaces the wildcard for that name: `install` refuses a record at `edge.<host>`, and warns of the
 others. Do not make an `AAAA` record: the server answers on its IPv4 address only. Do not add
-another `CAA` record at the two names: Let's Encrypt then follows that one.
+another `CAA` record at the two names: Let's Encrypt then follows that one too.
 
 #### Route 53
 
@@ -411,7 +412,8 @@ With `gcloud dns record-sets create`, give the full name with its trailing dot, 
    with a certificate of its own, and the server never gets the requests that Let's Encrypt sends.
 4. A `CAA` record has three fields. Set **Flags** to `0` and **Tag** to *Only allow specific
    hostnames* (`issue`). In the value, type the text between the quotes, without the quotes:
-   `letsencrypt.org; accounturi=…; validationmethods=dns-01`.
+   `letsencrypt.org; accounturi=…; validationmethods=dns-01`. For the `issuewild` record, set
+   **Tag** to *Only allow wildcards* (`issuewild`) and the value to `;`.
 
 `install` can say that a name has another `CAA` record that you did not make. Then look in the
 **SSL/TLS** settings of the zone. Cloudflare can add `CAA` records for its own certificates.
@@ -424,8 +426,8 @@ With `gcloud dns record-sets create`, give the full name with its trailing dot, 
   dot when the provider takes full names. Without the dot, some providers add the zone again, and
   the value becomes `ehos.client.example.client.example`. `install` then says the value is wrong.
 - **The `CAA` value.** If the provider takes one line, type it as `install` printed it. If it takes
-  three fields, type `0`, `issue`, and the text between the quotes.
-- **No `CAA` record.** `install` cannot continue without the two `CAA` records. Give the host a
+  three fields, type `0`, the tag (`issue` or `issuewild`), and the text between the quotes.
+- **No `CAA` record.** `install` cannot continue without the three `CAA` records. Give the host a
   zone of its own at a provider that takes them: an `NS` record for `ehos.client.example` in your
   zone sends the host there. Or move the DNS of the domain.
 - **No `NS` record under the zone.** acme-dns cannot answer for the console without it. Move the

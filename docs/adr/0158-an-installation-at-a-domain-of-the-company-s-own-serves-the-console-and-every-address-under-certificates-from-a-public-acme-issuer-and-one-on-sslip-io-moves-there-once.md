@@ -34,6 +34,18 @@ Encrypt reads. And CoreDNS's patterns cannot leave out two names alone, so the r
 every name under the host with an underscore in a label: `_acme-challenge.<host>` and the names
 under `_acme-dns.<host>` among them, and no address, since no address has one.
 
+*Amended on 5 November 2026 ([#1236](https://github.com/EmpoweredHouse/eh-os/issues/1236)):* the
+company makes seven records, not six: a third `CAA` record at the console's host,
+`0 issuewild ";"`, which forbids a wildcard certificate at the host and under it. Let's Encrypt
+checks a wildcard certificate at the name under its `*`, and there, with no `issuewild`
+property, the `issue` property admits the console's account by `dns-01`: that account could
+otherwise get `*.<host>`, which covers every application's address and `edge.<host>`, past the
+addresses' account and its `http-01`. The admission policy refuses that wildcard inside the
+cluster; the record refuses it to the key used anywhere. The wildcard this record leaves to
+revisit would change it to name an account. The user decided it on 5 November 2026, after the
+installer's review found it, and that acme-dns's image is published as a public package, so no
+pull credential is needed for it.
+
 ## Context and problem statement
 
 An installation outside the local cluster answers at `ehos.<a-b-c-d>.sslip.io`, and every
