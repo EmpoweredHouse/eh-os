@@ -5,9 +5,9 @@ defmodule Ehos.Accounts do
 
   use Boundary,
     deps: [
-      Ehos.Clock,
       Ehos.Audit,
       Ehos.Authority,
+      Ehos.Clock,
       Ehos.Mailer,
       Ehos.Repo,
       Ehos.Text,

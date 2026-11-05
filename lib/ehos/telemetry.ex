@@ -17,10 +17,10 @@ defmodule Ehos.Telemetry do
 
   use Boundary,
     deps: [
-      Ehos.Clock,
       Ehos.Applications,
       Ehos.Audit,
       Ehos.Authority,
+      Ehos.Clock,
       Ehos.Deployments,
       Ehos.Environments,
       Ehos.Repo

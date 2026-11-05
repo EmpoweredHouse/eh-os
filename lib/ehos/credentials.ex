@@ -27,11 +27,11 @@ defmodule Ehos.Credentials do
 
   use Boundary,
     deps: [
-      Ehos.Clock,
       Ehos.Accounts,
       Ehos.Applications,
       Ehos.Audit,
       Ehos.Authority,
+      Ehos.Clock,
       Ehos.Environments,
       Ehos.Repo,
       Ehos.RoleBindings,

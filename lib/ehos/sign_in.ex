@@ -36,11 +36,11 @@ defmodule Ehos.SignIn do
 
   use Boundary,
     deps: [
-      Ehos.Clock,
       Ehos.Accounts,
       Ehos.Applications,
       Ehos.Audit,
       Ehos.Authority,
+      Ehos.Clock,
       Ehos.Credentials,
       Ehos.DeploymentIdentities,
       Ehos.Deployments,

@@ -38,11 +38,11 @@ defmodule Ehos.Builds do
 
   use Boundary,
     deps: [
-      Ehos.Clock,
       Ehos.Accounts,
       Ehos.Applications,
       Ehos.Audit,
       Ehos.Authority,
+      Ehos.Clock,
       Ehos.RateLimit,
       Ehos.Repo,
       Ehos.Text
