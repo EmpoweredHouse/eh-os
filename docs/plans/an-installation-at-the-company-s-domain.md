@@ -103,7 +103,8 @@ In ehos-tools' `ehos_platform`, `ehosctl install --host <host> --public-certific
 image, built by ehos-tools from its pinned tag for `amd64` and `arm64` and pinned by digest, since
 the project publishes `amd64` alone; acme-dns in `ehos-acme-dns` under Pod Security `restricted`,
 as a user that is not root and on a port above 1024 behind the Service's port 53, its account registered once and registration then
-turned off, the two account keys made before either issuer, both kept on uninstall; the chart's
+turned off, the two account keys made before either issuer, as RSA keys, which cert-manager requires, both
+kept on uninstall; the chart's
 `publicCertificates` values set from the installer's own pins, the solver's image among them, so
 the chart's policy and cert-manager name the same digest; the first pass
 prints the company's six records with this installation's values; the second, which the guide says to run once every record is made, since a resolver keeps a
