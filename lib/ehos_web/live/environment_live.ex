@@ -961,15 +961,14 @@ defmodule EhosWeb.EnvironmentLive do
   # may name a key the person sent.
   defp interpolated({message, opts}) do
     Regex.replace(~r/%{(\w+)}/, message, fn whole, key ->
-      case Enum.find(opts, fn {name, _value} -> Atom.to_string(name) == key end) do
-        {_name, value} when is_binary(value) or is_number(value) or is_atom(value) ->
-          to_string(value)
-
-        _none ->
-          whole
-      end
+      opts |> Enum.find(fn {name, _value} -> Atom.to_string(name) == key end) |> bound(whole)
     end)
   end
+
+  defp bound({_name, value}, _whole) when is_binary(value) or is_number(value) or is_atom(value),
+    do: to_string(value)
+
+  defp bound(_none, whole), do: whole
 
   # Asks the cluster in a task once the page is connected; the first render shows `:pending`.
   defp ask(socket) do
