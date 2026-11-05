@@ -102,7 +102,8 @@ defmodule EhosWeb.EhosYamlLiveTest do
   test "nothing pasted is said, not checked", %{conn: conn} do
     view = conn |> open() |> paste("  \n")
 
-    assert text(view, "#check-empty") =~ "Paste a file first."
+    assert text(view, "#check_document-errors") =~ "Paste a file first."
+    refute has_element?(view, "#check-empty")
   end
 
   test "a manifest shows its application and roles", %{conn: conn} do

@@ -16,6 +16,7 @@ defmodule EhosWeb.EhosYamlLive do
   alias Ehos.Applications
   alias Ehos.Applications.EhosYaml
   alias Ehos.Applications.EhosYaml.{Compute, Mail}
+  alias EhosWeb.Forms
 
   @impl true
   def render(assigns) do
@@ -203,7 +204,7 @@ defmodule EhosWeb.EhosYamlLive do
   def mount(_params, _session, socket) do
     {:ok,
      socket
-     |> assign(:form, to_form(%{"document" => ""}, as: :check))
+     |> assign(:form, check_form(""))
      |> assign(:upload_form, to_form(%{}))
      |> assign(:schema_path, "/schemas/#{EhosYaml.latest()}.json")
      |> show_result(nil)
@@ -225,12 +226,28 @@ defmodule EhosWeb.EhosYamlLive do
         _other -> ""
       end
 
-    socket = assign(socket, :form, to_form(%{"document" => pasted}, as: :check))
-
+    # Nothing pasted is said under the field; what the check says of a document is about its
+    # content, and stays listed under the form.
     if String.trim(pasted) == "",
-      do: {:noreply, show_result(socket, {:empty, "Paste a file first."})},
-      else: {:noreply, show_result(socket, Applications.check_document(pasted))}
+      do:
+        {:noreply,
+         socket
+         |> assign(:form, check_form(pasted, document: "Paste a file first."))
+         |> show_result(nil)},
+      else:
+        {:noreply,
+         socket
+         |> assign(:form, check_form(pasted))
+         |> show_result(Applications.check_document(pasted))}
   end
+
+  defp check_form(pasted, errors \\ []),
+    do:
+      Forms.form(%{document: :string}, %{"document" => pasted},
+        as: :check,
+        errors: errors,
+        max_bytes: Applications.max_manifest_bytes()
+      )
 
   def handle_event("validate-upload", _params, socket), do: {:noreply, socket}
 

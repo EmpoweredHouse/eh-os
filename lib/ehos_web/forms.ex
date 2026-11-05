@@ -27,6 +27,8 @@ defmodule EhosWeb.Forms do
     * `:errors` — the sentences to show under their fields; the form then shows them.
     * `:drop` — fields whose value the form must not keep, such as a secret's value (D-99). Each
       is emptied, so an error under it still shows.
+    * `:max_bytes` — the most text a field keeps, for a form whose decision takes more than
+      `max_bytes/0`, such as a whole document. Past it, the field shows empty.
   """
   @spec form(types(), map(), keyword()) :: Phoenix.HTML.Form.t()
   def form(types, params, opts) do
@@ -36,7 +38,7 @@ defmodule EhosWeb.Forms do
     # `<.input>` shows the errors of a field only once the form has sent it.
     params =
       params
-      |> stringified(types)
+      |> stringified(types, Keyword.get(opts, :max_bytes, @max_bytes))
       |> dropped(Keyword.get(opts, :drop, []))
       |> dropped_unless_given(Keyword.keys(errors))
 
@@ -60,20 +62,20 @@ defmodule EhosWeb.Forms do
 
   # Only the form's own fields, by name; anything else a crafted event sends is left out. A text
   # field given something else shows empty, as the decision took it as nothing.
-  defp stringified(params, types) when is_map(params) do
+  defp stringified(params, types, max) when is_map(params) do
     for {field, type} <- types,
         Map.has_key?(params, Atom.to_string(field)),
         into: %{},
-        do: {Atom.to_string(field), given(type, Map.fetch!(params, Atom.to_string(field)))}
+        do: {Atom.to_string(field), given(type, Map.fetch!(params, Atom.to_string(field)), max)}
   end
 
-  defp stringified(_params, _types), do: %{}
+  defp stringified(_params, _types, _max), do: %{}
 
   # Text past what any field of the console takes is not kept, so a crafted event cannot make a
   # socket hold and send back what it sent.
-  defp given(:string, value) when is_binary(value) and byte_size(value) <= @max_bytes, do: value
-  defp given(:string, _value), do: ""
-  defp given(_type, value), do: value
+  defp given(:string, value, max) when is_binary(value) and byte_size(value) <= max, do: value
+  defp given(:string, _value, _max), do: ""
+  defp given(_type, value, _max), do: value
 
   defp dropped(params, fields),
     do: Enum.reduce(fields, params, &Map.put(&2, Atom.to_string(&1), ""))

@@ -84,11 +84,20 @@ defmodule EhosWeb.TemplatesLiveTest do
     # A resource the form does not offer is refused under the choice.
     resource_fixture(name: "prod-db", serves: :production)
 
-    render_submit(page, "bind", %{"binding" => %{"template" => "standard", "resource" => "prod-db"}})
+    render_submit(page, "bind", %{
+      "binding" => %{"template" => "standard", "resource" => "prod-db"}
+    })
+
     assert has_element?(page, "#template-bind-resource-errors", "only a resource that serves")
 
     render_submit(page, "bind", %{"binding" => %{"template" => "standard", "resource" => "none"}})
-    assert has_element?(page, "#template-bind-resource-errors", "That resource is not registered.")
+
+    assert has_element?(
+             page,
+             "#template-bind-resource-errors",
+             "That resource is not registered."
+           )
+
     refute has_element?(page, "#flash-error")
 
     {:ok, view, _html} = live(conn, ~p"/templates")
@@ -349,7 +358,11 @@ defmodule EhosWeb.TemplatesLiveTest do
       "resources" => %{"template" => "standard", "quota" => %{"pods" => [-1]}}
     })
 
-    assert has_element?(page, "#template-quota-errors", "Check the quota: pods is not a quantity.")
+    assert has_element?(
+             page,
+             "#template-quota-errors",
+             "Check the quota: pods is not a quantity."
+           )
 
     render_hook(page, "resources", %{
       "resources" => %{"template" => "standard", "limits" => "lots"}
@@ -369,6 +382,7 @@ defmodule EhosWeb.TemplatesLiveTest do
              "#template-limits-fields-errors",
              "a container's max.memory is not a quantity"
            )
+
     assert %{quota: nil, limits: nil} = Templates.get_template_by_name("standard")
 
     # A crafted creation's quota is not the form's, and is left out.

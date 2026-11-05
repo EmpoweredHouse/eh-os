@@ -64,4 +64,11 @@ defmodule EhosWeb.FormsTest do
     assert Forms.form(@fields, %{"name" => String.duplicate("a", 16_384)}, as: :secret)[:name].value ==
              String.duplicate("a", 16_384)
   end
+
+  test "a form whose decision takes more text keeps up to what it names" do
+    long = String.duplicate("a", 20_000)
+
+    assert Forms.form(@fields, %{"name" => long}, as: :secret, max_bytes: 20_000)[:name].value ==
+             long
+  end
 end
