@@ -6,7 +6,7 @@ defmodule EhosWeb.SignIn.EndSessionTest do
   import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
-  import Mox
+  import Hammox
 
   alias Attesto.Secret
   alias Ehos.Accounts.Scope

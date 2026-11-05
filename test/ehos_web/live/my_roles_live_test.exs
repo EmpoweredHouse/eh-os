@@ -144,8 +144,8 @@ defmodule EhosWeb.MyRolesLiveTest do
     @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
 
     setup do
-      Mox.stub(Ehos.Deployments.ClusterMock, :apply_application, fn _name -> :ok end)
-      Mox.stub(Ehos.Deployments.ClusterMock, :apply_deployment, fn _spec -> :ok end)
+      Hammox.stub(Ehos.Deployments.ClusterMock, :apply_application, fn _name -> :ok end)
+      Hammox.stub(Ehos.Deployments.ClusterMock, :apply_deployment, fn _spec -> :ok end)
       administrator = person_fixture()
       bind_role(administrator, "ehos.administrator")
       %{admin: Scope.for_person(administrator)}

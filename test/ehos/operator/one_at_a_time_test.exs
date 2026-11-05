@@ -5,7 +5,7 @@ defmodule Ehos.Operator.OneAtATimeTest do
   use ExUnit.Case, async: false
   use Bonny.Axn.Test
 
-  import Mox
+  import Hammox
 
   alias Ehos.Operator.{KubeMock, OneAtATime, Taken}
 
@@ -78,7 +78,7 @@ defmodule Ehos.Operator.OneAtATimeTest do
     # Two more passes, from other streams, while the first holds it: neither waits.
     for _other <- 1..2 do
       Task.async(fn ->
-        Mox.allow(KubeMock, parent, self())
+        Hammox.allow(KubeMock, parent, self())
         send(parent, {:other, pass(:reconcile, object("ledger")).halted})
       end)
       |> Task.await()
@@ -120,7 +120,7 @@ defmodule Ehos.Operator.OneAtATimeTest do
   end
 
   test "a deletion takes nothing and reads nothing, and what is not EHOS's is not taken" do
-    # Mox fails the test on any call it was not told to expect.
+    # Hammox fails the test on any call it was not told to expect.
     deleted = pass(:delete, object("ledger"))
     refute deleted.halted
     assert free?(object("ledger"))

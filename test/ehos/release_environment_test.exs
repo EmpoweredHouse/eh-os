@@ -2,7 +2,7 @@ defmodule Ehos.ReleaseEnvironmentTest do
   use Ehos.DataCase, async: true
 
   import ExUnit.CaptureIO
-  import Mox
+  import Hammox
 
   alias Ehos.Environments
   alias Ehos.Release
@@ -177,7 +177,14 @@ defmodule Ehos.ReleaseEnvironmentTest do
           do: {:error, :not_found},
           else:
             {:ok,
-             %{type: "ephemeral", ready: :unknown, reason: nil, message: nil, deleting: false}}
+             %{
+               type: "ephemeral",
+               ready: :unknown,
+               reason: nil,
+               message: nil,
+               clamped: nil,
+               deleting: false
+             }}
       end)
 
       stub(Ehos.Environments.ClusterMock, :apply_environment, fn _environment ->

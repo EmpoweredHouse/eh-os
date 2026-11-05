@@ -4,7 +4,7 @@ defmodule Ehos.Operator.OwnedControllerTest do
   use ExUnit.Case, async: true
   use Bonny.Axn.Test
 
-  import Mox
+  import Hammox
 
   alias Ehos.Operator.{KubeMock, Manager, OwnedController}
 
@@ -49,7 +49,7 @@ defmodule Ehos.Operator.OwnedControllerTest do
   end
 
   test "the periodic list of these objects asks nothing: each owner's own pass covers it" do
-    # Mox fails the test on any call it was not told to expect.
+    # Hammox fails the test on any call it was not told to expect.
     result =
       :reconcile
       |> axn(resource: object(@labels), conn: %K8s.Conn{})

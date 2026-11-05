@@ -6,7 +6,7 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
   import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
-  import Mox
+  import Hammox
 
   alias Attesto.AuthorizationCode
   alias Attesto.Secret

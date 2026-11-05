@@ -8,7 +8,7 @@ defmodule Ehos.Environments.AtCountTest do
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
-  import Mox
+  import Hammox
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications.Application

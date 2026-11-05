@@ -200,7 +200,7 @@ defmodule EhosWeb.PersonSessionControllerTest do
         resources: %{}
       }
 
-      Mox.stub(Ehos.SignIn.ClientsMock, :fetch, fn
+      Hammox.stub(Ehos.SignIn.ClientsMock, :fetch, fn
         "ledger/production" -> {:ok, client}
         _other -> :error
       end)

@@ -8,7 +8,7 @@ defmodule EhosWeb.EnvironmentQuotaLiveTest do
   import ExUnit.CaptureLog
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
-  import Mox
+  import Hammox
 
   alias Ehos.Audit.Event
   alias Ehos.Environments.ClusterMock
@@ -18,7 +18,14 @@ defmodule EhosWeb.EnvironmentQuotaLiveTest do
 
   setup :verify_on_exit!
 
-  @ready %{ready: true, reason: "Realised", message: "In place.", deleting: false}
+  @ready %{
+    type: "production",
+    ready: true,
+    reason: "Realised",
+    message: "In place.",
+    clamped: nil,
+    deleting: false
+  }
 
   setup %{conn: conn} do
     administrator = person_fixture()

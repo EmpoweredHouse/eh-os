@@ -4,7 +4,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
   use ExUnit.Case, async: true
   use Bonny.Axn.Test
 
-  import Mox
+  import Hammox
 
   alias Ehos.Operator.{Environment, EnvironmentController, KubeMock}
 
