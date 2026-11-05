@@ -7,7 +7,7 @@ consulted: []
 
 # D-81 · An application reads the people directory as itself, with a client-credentials credential, when its `ehos.yaml` asks and a people manager agrees
 
-*Amended by [D-161](0161-an-ephemeral-environment-starts-with-the-role-bindings-and-the-people-agreement-its-template-holds-for-its-application-each-set-by-whoever-could-give-it.md) (accepted, 5 November 2026):* a people manager may give the agreement in advance on an environment template, for the requests of an application's ephemeral environments made from it; such an agreement lets a read through only while a person, not the deployment identity, made the deployment in force.
+*Amended by [D-161](0161-an-ephemeral-environment-starts-with-the-role-bindings-and-the-people-agreement-its-template-holds-for-its-application-each-set-by-whoever-could-give-it.md) (accepted, 5 November 2026):* a people manager may give the agreement in advance on an environment template, for the requests of an application's ephemeral environments made from it; such an agreement permits a read only while the deployment in force was made by a person, not by the deployment identity.
 
 ## Context and problem statement
 

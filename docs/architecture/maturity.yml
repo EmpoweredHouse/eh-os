@@ -178,7 +178,7 @@ concepts:
     area: authority
     title: Who can act
     badge: built
-    records: [D-07, D-35, D-37, D-47, D-81, D-109, D-110, D-112, D-114, D-152]
+    records: [D-07, D-35, D-37, D-47, D-81, D-109, D-110, D-112, D-114, D-152, D-161]
     stages: [4, 11]
     gaps: [G-3, G-13]
   roles-and-capabilities:

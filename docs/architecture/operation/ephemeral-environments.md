@@ -72,9 +72,10 @@ default. An environment template says:
   application's secrets sets ([D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md)).
 
 An environment template also holds, for each application, role entries and a people agreement
-given in advance. An ephemeral environment of that application gets role bindings from the role
-entries when a version is first in force there, and the people agreement when a person deploys there
-a version that asks to read people ([D-161](../../adr/0161-an-ephemeral-environment-starts-with-the-role-bindings-and-the-people-agreement-its-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)). An environment template whose applications have
+given in advance. Unless the person who made an ephemeral environment of that application opted
+out, it gets role bindings from the role entries that still pass their checks when a version is
+first in force there, and the people agreement when a person deploys there a version that asks to
+read people ([D-161](../../adr/0161-an-ephemeral-environment-starts-with-the-role-bindings-and-the-people-agreement-its-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)). An environment template whose applications have
 secret defaults, role entries or a people agreement cannot be removed, and a removed one keeps its
 row.
 
@@ -105,8 +106,8 @@ there can leave the installation through a host the build names ([D-161](../../a
 
 - **An environment template holds no role entries or people agreement yet.** Each new ephemeral
   environment still needs its role bindings and people agreement given by hand ([#1048](https://github.com/EmpoweredHouse/eh-os/issues/1048)). Once
-  it does, a people agreement from it lets no read through while a deployment the pipeline made,
-  not a person, is in force.
+  it does, a people agreement from it does not allow reads while a deployment made by a
+  pipeline, not by a person, is in force.
 - **The pipeline still previews every pull request.** The console deploys a build to a new
   environment and frees one at the count, but the application template turns previews off only
   with [#1168](https://github.com/EmpoweredHouse/eh-os/issues/1168); until then a full count fails a

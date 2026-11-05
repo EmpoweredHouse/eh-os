@@ -133,8 +133,10 @@ secret defaults, and the people who test are named for testing rather than taken
    identity, EHOS gives the agreement for that environment as if the people manager had agreed to
    the request, recorded with their name and the template's. It does so under D-47's lock, and
    checks again that the person who set it still holds `ehos.people.manage`; if not, it is not
-   given. An agreement given this way carries the template as its origin, and lets a read through
-   only while the deployment in force was deployed by a person: one a pipeline deployed there
+   given. Nor is it given again in an environment where a people agreement from the template was
+   withdrawn: the withdrawal holds for later deployments too. An agreement given this way carries
+   the template as its origin, and permits a read only while the deployment in force was made by a
+   person, not by a pipeline: a deployment made by a pipeline there
    ([D-121](0121-a-pipeline-credential-exchanged-for-a-pull-request-reaches-only-that-pull-request-s-ephemeral-environment.md))
    is refused, whoever made the environment. Otherwise reads stay gated as D-81 says: only while
    the deployment in force asks. The test is the deployment's, since the person who made an
@@ -170,7 +172,7 @@ secret defaults, and the people who test are named for testing rather than taken
   credential is for `<application>/<environment>` and production refuses it (D-98, *Isolation*), and
   rule 5 keeps it from granting; but what the person sees and types there reaches that build, and
   the build may send it to a host it names (D-135).
-- Bad, because a build a pipeline deployed never reads people through the template's agreement, so
+- Bad, because a deployment made by a pipeline never reads people through the template's agreement, so
   a preview's pages show no names until a people manager agrees for that preview. Accepted: that
   build is the one nobody reviewed, and the directory is real.
 - Bad, because a person who deploys a build by hand, the one a pull request built among them
@@ -202,12 +204,14 @@ Tests to write under P-6 in [TESTING.md](../TESTING.md#a1-the-nine-properties):
 - An entry whose setter lost the authority, or whose person is disabled or has not joined, is
   skipped, and the skip is in the audit record; an unbinding of the setter's authority that races
   the making of the role bindings is either seen by it or waits for it, never neither.
-- A grant through the application that rests on a role binding made from a template is refused
-  `beyond_rule`.
+- A grant through the application is refused `beyond_rule` when the granting person's rule rests on a
+  role binding made from a template.
 - A version put in force by a person gets the agreement from the template, not before and not when
   the setter lost `ehos.people.manage`; a read is refused while the deployment in force was deployed
   through the deployment identity, also in an environment a person made, and passes again once a
   person's deployment is in force.
+- After a people manager withdraws a people agreement given from the template, a later deployment
+  by a person that asks to read people does not give it again.
 - A template with role entries or a standing agreement is refused removal, and a template past 200
   role entries for an application is refused `too_many_entries`.
 - A standing agreement is refused to a person without `ehos.people.manage` at the whole platform.
@@ -261,7 +265,7 @@ Tests to write under P-6 in [TESTING.md](../TESTING.md#a1-the-nine-properties):
 Decided under [#1048](https://github.com/EmpoweredHouse/eh-os/issues/1048), from a discussion with
 the user on 5 November 2026, who chose the template over copying production and limited it to the
 roles of the application's contract. The two reviews of this record asked for rules 4 to 6: a
-template's role binding is no rule to grant by, and a build a pipeline deployed reads no people
+template's role binding is no rule to grant by, and a deployment made by a pipeline reads no people
 under a template's agreement.
 
 Revisit if an application needs groups of people rather than named people on a template, if a
