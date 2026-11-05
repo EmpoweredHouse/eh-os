@@ -735,8 +735,8 @@ jobs:
       MIX_ENV: test
       # The commit of ehos-ledger Stage 7's closing test runs `ehosctl verify` on (below), whose
       # locked packages pass the `mix hex.audit` that verify runs from ehosctl 0.29.0 on
-      # (EmpoweredHouse/ehos-ledger#13, #14, #15).
-      EHOS_LEDGER_COMMIT: 88ef10b439a010129bc881acf70641dedd175674
+      # (EmpoweredHouse/ehos-ledger#13, #14, #15, #16).
+      EHOS_LEDGER_COMMIT: 6087c7f097abf251b60f97209dad1b64b6f43a43
     steps:
       # #862: the cluster's images filled the runner's disk to 93%; the node then stopped OpenBao
       # starting, pods starting again and the telemetry store taking writes. The toolchains the
@@ -874,7 +874,15 @@ jobs:
           GIT_CONFIG_COUNT: "1"
           GIT_CONFIG_KEY_0: url.https://x-access-token:${{ steps.eh-os-contract.outputs.token }}@github.com/EmpoweredHouse/eh-os-contract.insteadOf
           GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/eh-os-contract
-        run: mix deps.get --only prod
+        # --check-locked: the audit below reads the lock as committed, never one this rewrote.
+        run: mix deps.get --only prod --check-locked
+
+      # Its lock is audited where CI fetches its dependencies: `mix check` audits only eh-os's
+      # own, and an advisory fixed there reached the ledger's image (Ecto 3.14.2). Without the
+      # token above, which the audit does not need.
+      - name: Audit the ledger application's dependencies
+        working-directory: test/apps/ledger
+        run: mix hex.audit
 
       # Stage 7's closing test (test/cluster/ehosctl_test.exs) runs `ehosctl verify` on ehos-ledger,
       # a real application: test/apps/ledger has no ehos.yaml, tests or .tool-versions to verify.
@@ -964,6 +972,7 @@ jobs:
       # them with the tokens above, as the step for test/apps/ledger does, and runs ehos-ledger's
       # `mix.exs` and those it locks with them: the same people may change them. `verify`'s own
       # `deps.get --check-locked` then finds everything at its locked commit and fetches nothing.
+      # --check-locked here too: a lock this step rewrote would be the one `verify` checks.
       - name: Fetch ehos-ledger's dependencies
         working-directory: ${{ runner.temp }}/ehos-ledger
         env:
@@ -972,7 +981,7 @@ jobs:
           GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/eh-os-contract
           GIT_CONFIG_KEY_1: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/ehos-tools.insteadOf
           GIT_CONFIG_VALUE_1: https://github.com/EmpoweredHouse/ehos-tools
-        run: mise exec -- mix deps.get --only test
+        run: mise exec -- mix deps.get --only test --check-locked
 
       # ehos-ledger's tests use PostgreSQL as its config/test.exs names it, postgres:postgres on
       # localhost:5432; eh-os's own (below) is on 5434, as ehos:ehos. postgres:18-alpine, the tag
