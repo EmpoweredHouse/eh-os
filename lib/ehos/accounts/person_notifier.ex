@@ -31,12 +31,20 @@ defmodule Ehos.Accounts.PersonNotifier do
         {:ok, email}
 
       # D-36: the pages that send this discard the result, as generated, so a relay that refuses
-      # or cannot be reached would otherwise leave no trace. The recipient is not logged.
+      # or cannot be reached would otherwise leave no trace. The relay's answer is logged by its kind
+      # alone, since its text may name the recipient, as Ehos.Mail logs it.
       {:error, reason} = error ->
-        Logger.error("could not send #{inspect(message.subject)}: #{inspect(reason, limit: 5)}")
+        Logger.error("could not send #{inspect(message.subject)}: #{kind(reason)}")
         error
     end
   end
+
+  # gen_smtp answers `{kind, host, reply}` or `{kind, reply}`; the kind is all that is logged.
+  defp kind(reason) when is_tuple(reason) and is_atom(elem(reason, 0)),
+    do: Atom.to_string(elem(reason, 0))
+
+  defp kind(reason) when is_atom(reason), do: Atom.to_string(reason)
+  defp kind(_reason), do: "refused"
 
   @doc """
   Mails `person` an invitation whose link, `url`, signs them in for the first time. It names

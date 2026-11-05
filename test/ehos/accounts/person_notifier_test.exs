@@ -1,6 +1,6 @@
 defmodule Ehos.Accounts.PersonNotifierTest do
-  # Swaps the installation's description, which every other test reads, until the installation's
-  # settings are read through a behaviour (#1260).
+  # Swaps the installation's description, which every other test reads, until step 5 of the Elixir
+  # code standards reads the installation's settings through a behaviour (#1260).
   use Ehos.DataCase, async: false
 
   import ExUnit.CaptureLog
@@ -184,15 +184,17 @@ defmodule Ehos.Accounts.PersonNotifierTest do
         end)
 
       assert log =~ "could not send"
-      assert log =~ "550 relay refused"
+      assert log =~ "permanent_failure"
       refute log =~ person.email
     end
   end
 
-  # A relay that refuses every message.
+  # A relay that refuses every message, naming its recipient as a real one does.
   defp mock_deliver_refused,
     do:
-      Hammox.stub(Ehos.Mailer.DeliveryMock, :deliver, fn _email ->
-        {:error, {:permanent_failure, "550 relay refused"}}
+      Hammox.stub(Ehos.Mailer.DeliveryMock, :deliver, fn %{to: [{_name, address}]} ->
+        {:error,
+         {:permanent_failure, "smtp.example.com",
+          "550 5.1.1 <#{address}>: Recipient address rejected"}}
       end)
 end
