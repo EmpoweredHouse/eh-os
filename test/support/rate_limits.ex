@@ -8,7 +8,8 @@ defmodule Ehos.RateLimits do
   @doc """
   Stubs `Ehos.RateLimitMock.hit/4`: a key in `answers` gets its answer, any other is counted by
   `Ehos.RateLimitImpl`. The test's process receives `{:hit, key, window_ms, limit, increment}` for
-  each call, whatever process made it.
+  each call made from it or from a process that may use its mocks (`$callers`, `allow/3`); a call
+  from any other process reaches no stub of this test, so a `refute_received` says nothing of it.
   """
   @spec stub_hits(%{String.t() => {:allow | :deny, non_neg_integer()}}) :: :ok
   def stub_hits(answers \\ %{}) do

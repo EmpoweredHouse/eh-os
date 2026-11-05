@@ -299,6 +299,15 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
       {:ok, another_clients} =
         Credentials.issue_for_client(context.grace, own, "pages/elsewhere", ["openid"])
 
+      stub_hits()
+
+      for token <- [another_clients.token, "not-a-credential"] do
+        assert %{"error" => "invalid_grant"} =
+                 context |> exchange_params(token) |> token() |> json_response(400)
+
+        assert_received {:hit, "token:" <> ^own, 60_000, 60, 1}
+      end
+
       stub_hits(%{"token:#{own}" => {:deny, 30_000}})
 
       for token <- [another_clients.token, "not-a-credential"] do

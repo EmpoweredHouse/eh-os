@@ -101,7 +101,7 @@ defmodule Ehos.Mail.RelayTest do
     end)
   end
 
-  # The relay an alias of a provider's pool.
+  # The relay is an alias of a provider's pool.
   defp mock_answers_through_pool do
     stub(Ehos.DNSMock, :answers, fn
       "smtp.company.example", :a, _timeout_ms -> ["pool.provider.example.", {203, 0, 113, 1}]

@@ -723,8 +723,11 @@ defmodule Ehos.MailTest do
     agree(c, :internal)
     two = [%{"person" => c.reader.id}, %{"person" => c.administrator.id}]
     sent_before(c, 998)
+    stub_hits()
+    key = "mail_messages:#{c.workload.id}"
 
     assert {:ok, [%{sent: true}, %{sent: true}]} = Mail.send_mail(c.scope, message(two))
+    assert_received {:hit, ^key, 86_400_000, 1000, 2}
     assert sent_today(c) == 1000
   end
 

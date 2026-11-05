@@ -5,11 +5,7 @@ defmodule Ehos.Audit.RecordableTest do
   use ExUnit.Case, async: true
 
   import Ehos.RateLimits
-  import Hammox
-
   alias Ehos.Audit
-
-  setup :verify_on_exit!
 
   test "is a row while its key is within 60 refusals a minute" do
     key = "api_refused:identity:#{Ecto.UUID.generate()}"

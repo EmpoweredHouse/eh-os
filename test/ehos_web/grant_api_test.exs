@@ -509,8 +509,8 @@ defmodule EhosWeb.GrantAPITest do
       assert %{"error" => "forbidden"} =
                own.token |> revoke(Ecto.UUID.generate(), "office.client") |> json_response(403)
 
-      assert_received {:hit, "grants_api:" <> own_key, 60_000, 120, 1}
-      assert own_key == context.grace.id
+      grace = context.grace.id
+      assert_received {:hit, "grants_api:" <> ^grace, 60_000, 120, 1}
       refute_received {:hit, "grants_api:presented:" <> _key, _window_ms, _limit, _increment}
     end
   end
