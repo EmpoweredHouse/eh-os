@@ -17,7 +17,7 @@ defmodule EhosWeb.DeployLiveMailRelayTest do
     mailer = Application.get_env(:ehos, Ehos.Mailer)
     Application.put_env(:ehos, Ehos.Mailer, Keyword.put(mailer, :relay, "smtp-relay.example.com"))
     on_exit(fn -> Application.put_env(:ehos, Ehos.Mailer, mailer) end)
-    stub_answers()
+    mock_answers()
 
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
@@ -68,7 +68,7 @@ defmodule EhosWeb.DeployLiveMailRelayTest do
   end
 
   # `alias.example.org` is a name of the application's own that points at the relay.
-  defp stub_answers do
+  defp mock_answers do
     Hammox.stub(Ehos.DNSMock, :answers, fn
       name, :a, _timeout_ms when name in ["smtp-relay.example.com", "alias.example.org"] ->
         [{192, 0, 2, 10}]

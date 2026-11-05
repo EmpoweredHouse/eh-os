@@ -8,6 +8,7 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import EhosWeb.SignInFlow
+  import Ehos.RateLimits
   import Hammox
 
   alias Ehos.Accounts
@@ -249,20 +250,29 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
     # minute, then against all of the client's persons together, at ten times that; any other
     # request against the client's own 60.
     test "one person's exchanges spend their own allowance, not their client's", context do
+      own = context.own
       clara = subject_token(context, context.clara)
-      mock_hit("token:exchange:#{context.own}:#{context.clara.id}", 60, {:deny, 30_000})
+      grace = subject_token(context, context.grace)
+      claras = "token:exchange:#{own}:#{context.clara.id}"
+      graces = "token:exchange:#{own}:#{context.grace.id}"
+      ceiling = "token:exchange:#{own}"
+      stub_hits(%{claras => {:deny, 30_000}})
 
       assert %{"error" => "slow_down"} =
                context |> exchange_params(clara) |> token() |> json_response(429)
 
-      # Refused by the limit before anything is checked: no row.
+      # Refused by the limit before anything is checked: no row, and past her own allowance,
+      # nothing counted against the ceiling.
       assert rows(:refused) == []
+      assert_received {:hit, ^claras, 60_000, 60, 1}
+      refute_received {:hit, ^ceiling, _window_ms, _limit, _increment}
 
-      # Another person through the same client still exchanges.
-      grace = subject_token(context, context.grace)
-      mock_hit("token:exchange:#{context.own}:#{context.grace.id}", 60, {:allow, 1})
-      mock_hit("token:exchange:#{context.own}", 600, {:allow, 2})
+      # Another person through the same client still exchanges, counted as theirs and against the
+      # ceiling, never against the client's own allowance.
       assert context |> exchange_params(grace) |> token() |> json_response(200)
+      assert_received {:hit, ^graces, 60_000, 60, 1}
+      assert_received {:hit, ^ceiling, 60_000, 600, 1}
+      refute_received {:hit, "token:" <> ^own, _window_ms, _limit, _increment}
 
       # And the client still takes its own credential to read the people.
       client = %{
@@ -271,39 +281,43 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
           workload: {context.application.id, context.production.id}
       }
 
-      mock_fetch(%{context.own => client})
-      mock_hit("token:#{context.own}", 60, {:allow, 1})
+      mock_fetch(%{own => client})
 
       assert context
              |> client_auth()
              |> Map.put("grant_type", "client_credentials")
              |> token()
              |> json_response(200)
+
+      assert_received {:hit, "token:" <> ^own, 60_000, 60, 1}
     end
 
     test "a subject token that does not verify as this client's is counted against the client",
          context do
+      own = context.own
       # The person's credential for this application, as another client's sign-in got it (D-70).
       {:ok, another_clients} =
-        Credentials.issue_for_client(context.grace, context.own, "pages/elsewhere", ["openid"])
+        Credentials.issue_for_client(context.grace, own, "pages/elsewhere", ["openid"])
+
+      stub_hits(%{"token:#{own}" => {:deny, 30_000}})
 
       for token <- [another_clients.token, "not-a-credential"] do
-        mock_hit("token:#{context.own}", 60, {:allow, 1})
+        assert %{"error" => "slow_down"} =
+                 context |> exchange_params(token) |> token() |> json_response(429)
 
-        assert %{"error" => "invalid_grant"} =
-                 context |> exchange_params(token) |> token() |> json_response(400)
+        assert_received {:hit, "token:" <> ^own, 60_000, 60, 1}
       end
 
-      mock_hit("token:#{context.own}", 60, {:deny, 30_000})
-
-      assert %{"error" => "slow_down"} =
-               context |> exchange_params(another_clients.token) |> token() |> json_response(429)
+      # A person's exchange is not counted there.
+      stub_hits()
+      grace = subject_token(context, context.grace)
+      assert context |> exchange_params(grace) |> token() |> json_response(200)
+      refute_received {:hit, "token:" <> ^own, _window_ms, _limit, _increment}
     end
 
     test "all of one client's persons together are taken ten times one person's", context do
       grace = subject_token(context, context.grace)
-      mock_hit("token:exchange:#{context.own}:#{context.grace.id}", 60, {:allow, 1})
-      mock_hit("token:exchange:#{context.own}", 600, {:deny, 30_000})
+      stub_hits(%{"token:exchange:#{context.own}" => {:deny, 30_000}})
 
       assert %{"error" => "slow_down"} =
                context |> exchange_params(grace) |> token() |> json_response(429)
@@ -425,7 +439,4 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
 
   # The clients of sign-in are exactly `clients`, by client_id.
   defp mock_fetch(clients), do: stub(ClientsMock, :fetch, &Map.fetch(clients, &1))
-
-  defp mock_hit(key, limit, answer),
-    do: expect(Ehos.RateLimitMock, :hit, fn ^key, 60_000, ^limit, 1 -> answer end)
 end

@@ -9,6 +9,7 @@ defmodule Ehos.MailTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
+  import Ehos.RateLimits
   import Hammox
   import Swoosh.TestAssertions
 
@@ -140,7 +141,7 @@ defmodule Ehos.MailTest do
     on_exit(fn -> :telemetry.detach(handler) end)
 
     key = "mail_refused:not_agreed:workload:#{c.scope.workload.id}"
-    stub_past_bound(key)
+    stub_hits(%{key => {:deny, 30_000}})
 
     assert {:error, :not_agreed, _} =
              Mail.send_mail(c.scope, message([%{"person" => c.reader.id}]))
@@ -721,30 +722,30 @@ defmodule Ehos.MailTest do
   test "counts each message against the day's 1000", c do
     agree(c, :internal)
     two = [%{"person" => c.reader.id}, %{"person" => c.administrator.id}]
-    mock_sent_today(c, 998)
-    mock_counted(c, 2)
+    sent_before(c, 998)
 
     assert {:ok, [%{sent: true}, %{sent: true}]} = Mail.send_mail(c.scope, message(two))
+    assert sent_today(c) == 1000
   end
 
   test "a call past the day's limit is refused without using up what is left", c do
     agree(c, :internal)
     two = [%{"person" => c.reader.id}, %{"person" => c.administrator.id}]
-    mock_sent_today(c, 999)
+    sent_before(c, 999)
 
     assert {:error, :too_many_messages,
             ["this workload may send 1000 messages a day, and this call would pass it"]} =
              Mail.send_mail(c.scope, message(two))
 
-    mock_sent_today(c, 999)
-    mock_counted(c, 1)
+    assert sent_today(c) == 999
     assert {:ok, [%{sent: true}]} = Mail.send_mail(c.scope, message([%{"person" => c.reader.id}]))
+    assert sent_today(c) == 1000
   end
 
   test "refuses past the day's limit, and while the installation sends no mail", c do
     agree(c, :internal)
     to = [%{"person" => c.reader.id}, %{"person" => c.administrator.id}]
-    mock_sent_today(c, 1000)
+    sent_before(c, 1000)
     assert {:error, :too_many_messages, _} = Mail.send_mail(c.scope, message(to))
 
     mail = Elixir.Application.fetch_env!(:ehos, :mail)
@@ -887,15 +888,12 @@ defmodule Ehos.MailTest do
       refute key_row(c, "k-1")
 
       agree(c, :internal)
-      mock_sent_today(c, 999)
+      sent_before(c, 999)
 
       assert {:error, :too_many_messages, _} =
                Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-1")
 
       refute key_row(c, "k-1")
-
-      mock_sent_today(c, 999)
-      mock_counted(c, 1)
 
       assert {:ok, [%{sent: true}]} =
                Mail.send_mail(c.scope, message(tl(c.to)), idempotency_key: "k-1")
@@ -981,27 +979,9 @@ defmodule Ehos.MailTest do
     end
   end
 
-  defp mock_sent_today(c, count) do
-    key = "mail_messages:#{c.workload.id}"
-    expect(Ehos.RateLimitMock, :get, fn ^key, 86_400_000 -> count end)
-  end
-
-  defp mock_counted(c, messages) do
-    key = "mail_messages:#{c.workload.id}"
-
-    expect(Ehos.RateLimitMock, :hit, fn ^key, 86_400_000, 1000, ^messages ->
-      {:allow, messages}
-    end)
-  end
-
-  # `key` is past its bound; every other key is counted as ever.
-  defp stub_past_bound(key) do
-    stub(Ehos.RateLimitMock, :hit, fn
-      ^key, _window_ms, _limit, _increment ->
-        {:deny, 30_000}
-
-      other, window_ms, limit, increment ->
-        Ehos.RateLimitImpl.hit(other, window_ms, limit, increment)
-    end)
+  # `messages` already counted today, by the real counter the limiter stands for.
+  defp sent_before(c, messages) do
+    {:allow, ^messages} =
+      Ehos.RateLimitImpl.hit("mail_messages:#{c.workload.id}", 86_400_000, 1000, messages)
   end
 end

@@ -28,7 +28,7 @@ defmodule Ehos.PromotionsMailRelayTest do
   setup do
     mailer = Application.get_env(:ehos, Ehos.Mailer)
     Application.put_env(:ehos, Ehos.Mailer, Keyword.put(mailer, :relay, "smtp-relay.example.com"))
-    stub(Ehos.DNSMock, :answers, fn _name, _type, _timeout_ms -> [] end)
+    mock_answers()
     on_exit(fn -> Application.put_env(:ehos, Ehos.Mailer, mailer) end)
 
     administrator = person_fixture()
@@ -116,4 +116,7 @@ defmodule Ehos.PromotionsMailRelayTest do
     assert {:ok, review} = Promotions.review(c.admin, promotion.id)
     assert review.mail_relay == []
   end
+
+  # Every name resolves to nothing: only the relay's own name is the relay.
+  defp mock_answers, do: stub(Ehos.DNSMock, :answers, fn _name, _type, _timeout_ms -> [] end)
 end

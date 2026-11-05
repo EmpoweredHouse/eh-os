@@ -9,6 +9,7 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
+  import Ehos.RateLimits
   import Hammox
 
   alias Ehos.Accounts
@@ -265,7 +266,7 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
     end
 
     test "does not count the sign-in grants against a client's limit", c do
-      stub_past_bound(["token:#{c.client_id}"])
+      stub_hits(%{"token:#{c.client_id}" => {:deny, 30_000}})
 
       for _ <- 1..3 do
         assert %{"error" => "unauthorized_client"} =
@@ -276,9 +277,11 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
     end
 
     test "is limited per client, to 60 requests a minute", c do
-      mock_hit("token:#{c.client_id}", {:deny, 30_000})
+      key = "token:#{c.client_id}"
+      stub_hits(%{key => {:deny, 30_000}})
 
       assert %{"error" => "slow_down"} = c |> token_request() |> json_response(429)
+      assert_received {:hit, ^key, 60_000, 60, 1}
     end
   end
 
@@ -347,10 +350,10 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
       assert c |> api(token, :get, ~p"/api/v1/people") |> json_response(403)
       assert [_] = events("person.read", :refused)
 
-      stub_past_bound([
-        "person_read_refused:workload:#{workload.id}",
-        "api_refused:workload:#{workload.id}"
-      ])
+      stub_hits(%{
+        "person_read_refused:workload:#{workload.id}" => {:deny, 30_000},
+        "api_refused:workload:#{workload.id}" => {:deny, 30_000}
+      })
 
       for path <- [~p"/api/v1/people", ~p"/api/v1/people/#{person.id}"] do
         assert c |> api(token, :get, path) |> json_response(403)
@@ -450,16 +453,4 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
   # The clients of sign-in are those the deployments make, as in a release.
   defp mock_fetch_from_deployments,
     do: stub(ClientsMock, :fetch, &ClientsImpl.fetch/1)
-
-  defp mock_hit(key, answer),
-    do: expect(Ehos.RateLimitMock, :hit, fn ^key, 60_000, 60, 1 -> answer end)
-
-  # Each of `keys` is past its bound; every other key is counted as ever.
-  defp stub_past_bound(keys) do
-    stub(Ehos.RateLimitMock, :hit, fn key, window_ms, limit, increment ->
-      if key in keys,
-        do: {:deny, 30_000},
-        else: Ehos.RateLimitImpl.hit(key, window_ms, limit, increment)
-    end)
-  end
 end

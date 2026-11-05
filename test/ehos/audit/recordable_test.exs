@@ -4,6 +4,7 @@ defmodule Ehos.Audit.RecordableTest do
   # row while each key is within 60 refusals a minute.
   use ExUnit.Case, async: true
 
+  import Ehos.RateLimits
   import Hammox
 
   alias Ehos.Audit
@@ -12,14 +13,15 @@ defmodule Ehos.Audit.RecordableTest do
 
   test "is a row while its key is within 60 refusals a minute" do
     key = "api_refused:identity:#{Ecto.UUID.generate()}"
-    mock_hit(key, {:allow, 60})
+    stub_hits()
 
     assert Audit.recordable?([key])
+    assert_received {:hit, ^key, 60_000, 60, 1}
   end
 
   test "is no row once its key is past its bound" do
     key = "api_refused:identity:#{Ecto.UUID.generate()}"
-    mock_hit(key, {:deny, 30_000})
+    stub_hits(%{key => {:deny, 30_000}})
 
     refute Audit.recordable?([key])
   end
@@ -27,17 +29,14 @@ defmodule Ehos.Audit.RecordableTest do
   test "is a row only while every key allows it, and counts no key after the first past it" do
     credential = "api_refused:credential:#{Ecto.UUID.generate()}"
     workload = "api_refused:workload:#{Ecto.UUID.generate()}"
-    mock_hit(credential, {:allow, 1})
-    mock_hit(workload, {:allow, 1})
+    stub_hits()
 
     assert Audit.recordable?([credential, workload])
+    assert_received {:hit, ^credential, 60_000, 60, 1}
+    assert_received {:hit, ^workload, 60_000, 60, 1}
 
-    # The workload's key is not counted for the refusal its credential's key was past: a call to
-    # the limiter with it would find no expectation.
-    mock_hit(credential, {:deny, 30_000})
+    stub_hits(%{credential => {:deny, 30_000}})
     refute Audit.recordable?([credential, workload])
+    refute_received {:hit, ^workload, _window_ms, _limit, _increment}
   end
-
-  defp mock_hit(key, answer),
-    do: expect(Ehos.RateLimitMock, :hit, fn ^key, 60_000, 60, 1 -> answer end)
 end

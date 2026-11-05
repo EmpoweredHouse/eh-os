@@ -8,6 +8,7 @@ defmodule EhosWeb.GrantAPITest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import EhosWeb.SignInFlow
+  import Ehos.RateLimits
   import Hammox
   import Phoenix.LiveViewTest
 
@@ -480,17 +481,21 @@ defmodule EhosWeb.GrantAPITest do
       by_person = "grants_api:presented:#{workload}:#{context.grace.id}"
       nobody = Ecto.UUID.generate()
 
-      mock_hit(by_person, 120, {:deny, 30_000})
+      by_workload = "grants_api:presented:#{workload}"
+
+      stub_hits(%{by_person => {:deny, 30_000}})
       limited = revoke(graces, nobody, "office.client")
       assert %{"error" => "too_many_calls"} = json_response(limited, 429)
       assert get_resp_header(limited, "retry-after") == ["31"]
+      assert_received {:hit, ^by_person, 60_000, 120, 1}
+      refute_received {:hit, ^by_workload, _window_ms, _limit, _increment}
 
-      mock_hit(by_person, 120, {:allow, 1})
-      mock_hit("grants_api:presented:#{workload}", 480, {:deny, 30_000})
+      stub_hits(%{by_workload => {:deny, 30_000}})
       assert graces |> revoke(nobody, "office.client") |> json_response(429)
+      assert_received {:hit, ^by_person, 60_000, 120, 1}
+      assert_received {:hit, ^by_workload, 60_000, 480, 1}
 
-      mock_hit(by_person, 120, {:allow, 2})
-      mock_hit("grants_api:presented:#{workload}", 480, {:allow, 2})
+      stub_hits()
       assert graces |> revoke(nobody, "office.client") |> json_response(404)
     end
 
@@ -498,11 +503,15 @@ defmodule EhosWeb.GrantAPITest do
          context do
       Ehos.Authority.bind_member(context.grace)
       {:ok, own} = Credentials.issue(Scope.api(context.grace), :ehos)
-      mock_hit("grants_api:#{context.grace.id}", 120, {:allow, 1})
+      stub_hits()
 
       # Refused by the grant, not by the limit.
       assert %{"error" => "forbidden"} =
                own.token |> revoke(Ecto.UUID.generate(), "office.client") |> json_response(403)
+
+      assert_received {:hit, "grants_api:" <> own_key, 60_000, 120, 1}
+      assert own_key == context.grace.id
+      refute_received {:hit, "grants_api:presented:" <> _key, _window_ms, _limit, _increment}
     end
   end
 
@@ -533,7 +542,7 @@ defmodule EhosWeb.GrantAPITest do
          context do
       workload = workload(context)
       {:ok, workloads} = Credentials.issue_for_workload(workload, context.client.client_id)
-      stub_past_bound("api_refused:workload:#{workload.id}")
+      stub_hits(%{"api_refused:workload:#{workload.id}" => {:deny, 30_000}})
 
       assert %{"error" => "workload"} =
                workloads.token
@@ -625,18 +634,4 @@ defmodule EhosWeb.GrantAPITest do
 
   # The clients of sign-in are exactly `clients`, by client_id.
   defp mock_fetch(clients), do: stub(ClientsMock, :fetch, &Map.fetch(clients, &1))
-
-  defp mock_hit(key, limit, answer),
-    do: expect(Ehos.RateLimitMock, :hit, fn ^key, 60_000, ^limit, 1 -> answer end)
-
-  # `key` is past its bound; every other key is counted as ever.
-  defp stub_past_bound(key) do
-    stub(Ehos.RateLimitMock, :hit, fn
-      ^key, _window_ms, _limit, _increment ->
-        {:deny, 30_000}
-
-      other, window_ms, limit, increment ->
-        Ehos.RateLimitImpl.hit(other, window_ms, limit, increment)
-    end)
-  end
 end
