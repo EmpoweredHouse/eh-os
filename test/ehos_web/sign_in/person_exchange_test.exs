@@ -474,5 +474,5 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
   end
 
   # The clients of sign-in are exactly `clients`, by client_id.
-  defp mock_fetch(clients), do: stub(Ehos.SignIn.ClientsMock, :fetch, &Map.fetch(clients, &1))
+  defp mock_fetch(clients), do: stub(ClientsMock, :fetch, &Map.fetch(clients, &1))
 end

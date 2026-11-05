@@ -4,7 +4,7 @@ defmodule Ehos.Conformance.Clients do
   read from the JSON file `mix ehos.conformance` seeds (`config :ehos, Ehos.Conformance,
   clients_file:`). It lives in `conformance/lib`, which no release compiles. The test build
   compiles it too, so `mix check` sees a change that breaks it, but configures no sign-in to use
-  it: only the conformance build names it as `Ehos.SignIn`'s clients.
+  it: only the conformance build names it, as `config :ehos, Ehos.SignIn.Clients, impl:`.
   """
 
   @behaviour Ehos.SignIn.Clients

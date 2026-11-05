@@ -509,7 +509,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
         resources: %{}
       }
 
-      mock_fetch(%{"ledger/production" => workload})
+      mock_fetch_only("ledger/production", workload)
 
       for params <- [
             %{"grant_type" => "authorization_code", "code" => "c", "code_verifier" => @verifier},
@@ -828,5 +828,9 @@ defmodule EhosWeb.SignIn.TerminalTest do
   end
 
   # The clients of sign-in are exactly `clients`, by client_id.
-  defp mock_fetch(clients), do: stub(Ehos.SignIn.ClientsMock, :fetch, &Map.fetch(clients, &1))
+  defp mock_fetch(clients), do: stub(ClientsMock, :fetch, &Map.fetch(clients, &1))
+
+  # The one client `client_id` names, and a lookup of any other fails the test.
+  defp mock_fetch_only(client_id, client),
+    do: stub(ClientsMock, :fetch, fn ^client_id -> {:ok, client} end)
 end
