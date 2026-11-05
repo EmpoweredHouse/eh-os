@@ -22,25 +22,48 @@ defmodule Ehos.Dev.PublicSuffixes do
   def file_path, do: @file_path
 
   @doc """
-  Downloads the list and writes the chart's copy again: `{:ok, path}` with the path written, or
-  `{:error, message}` when the list cannot be read.
+  Writes the chart's copy again from the list: `{:ok, path}` with the path written, or `{:error,
+  message}` when the list cannot be read.
 
   ## Options
 
+    * `:from` — a file holding the list, read in place of the published one.
     * `:root` — the directory the file's path is under. Defaults to eh-os's root.
     * `:today` — the date the header names. Defaults to today's, in UTC.
     * `:req_options` — options added to the request, such as `Req.Test`'s `plug:`.
   """
   @spec update(keyword()) :: {:ok, Path.t()} | {:error, String.t()}
   def update(opts \\ []) do
+    with {:ok, text} <- list(opts[:from], opts) do
+      root = Keyword.get_lazy(opts, :root, &Ehos.Dev.root/0)
+      {:ok, written(root, file(text, Keyword.get_lazy(opts, :today, &Date.utc_today/0)))}
+    end
+  end
+
+  # The file is written at a fixed path under eh-os's root, or a test's directory, never a path
+  # from input; this runs only in `mix ehos.chart.public_suffixes`.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp written(root, contents) do
+    path = Path.join(root, @file_path)
+    File.write!(path, contents)
+    path
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp list(from, _opts) when is_binary(from) do
+    case File.read(from) do
+      {:ok, text} -> {:ok, text}
+      {:error, reason} -> {:error, "#{from} could not be read: #{:file.format_error(reason)}"}
+    end
+  end
+
+  defp list(nil, opts) do
     {:ok, _apps} = Application.ensure_all_started(:req)
     request = [url: @url, retry: :transient, receive_timeout: 60_000]
 
     case Req.get(request ++ Keyword.get(opts, :req_options, [])) do
       {:ok, %Req.Response{status: 200, body: text}} when is_binary(text) ->
-        path = Path.join(Keyword.get_lazy(opts, :root, &Ehos.Dev.root/0), @file_path)
-        File.write!(path, file(text, Keyword.get_lazy(opts, :today, &Date.utc_today/0)))
-        {:ok, path}
+        {:ok, text}
 
       {:ok, %Req.Response{status: status}} ->
         {:error, "#{@url} answered #{status}"}

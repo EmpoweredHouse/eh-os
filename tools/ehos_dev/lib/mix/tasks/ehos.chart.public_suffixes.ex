@@ -9,6 +9,11 @@ defmodule Mix.Tasks.Ehos.Chart.PublicSuffixes do
       $ mix ehos.chart.public_suffixes
 
   Run it before a release, and commit the file it writes.
+
+  ## Options
+
+    * `--from` — a file holding the list, already downloaded, read in place of the published one.
+    * `--root` — another directory to write under, for tests.
   """
 
   use Mix.Task
@@ -17,8 +22,10 @@ defmodule Mix.Tasks.Ehos.Chart.PublicSuffixes do
   alias Ehos.Dev.PublicSuffixes
 
   @impl Mix.Task
-  def run(_args) do
-    case PublicSuffixes.update() do
+  def run(args) do
+    {opts, _rest} = OptionParser.parse!(args, strict: [from: :string, root: :string])
+
+    case PublicSuffixes.update(opts) do
       {:ok, path} -> Mix.shell().info("Wrote #{Path.relative_to_cwd(path)}")
       {:error, message} -> Mix.raise(message)
     end

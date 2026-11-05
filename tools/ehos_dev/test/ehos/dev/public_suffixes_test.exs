@@ -42,6 +42,13 @@ defmodule Ehos.Dev.PublicSuffixesTest do
       refute File.exists?(Path.join(tmp_dir, PublicSuffixes.file_path()))
     end
 
+    test "says the list could not be reached", %{tmp_dir: tmp_dir} do
+      Req.Test.stub(__MODULE__, &Req.Test.transport_error(&1, :econnrefused))
+
+      assert update(tmp_dir) ==
+               {:error, "#{PublicSuffixes.url()} could not be reached: connection refused"}
+    end
+
     defp update(root) do
       PublicSuffixes.update(
         root: root,
