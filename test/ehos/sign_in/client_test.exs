@@ -17,7 +17,8 @@ defmodule Ehos.SignIn.ClientTest do
     @describetag evidence: "D-113"
 
     test "are read from the environment, both or neither, and refused otherwise" do
-      assert Client.from_env!(%{"OTHER" => "x"}) == Client.from_env!(%{})
+      assert Client.from_env!(%{"OTHER" => "x"}) ==
+               [workload_limits: %{absolute: 43_200, idle: 3_600}]
 
       assert Client.from_env!(%{
                "EHOS_SIGN_IN_ABSOLUTE" => "43200",
@@ -31,7 +32,7 @@ defmodule Ehos.SignIn.ClientTest do
       end
 
       assert_raise ArgumentError,
-                   ~r/EHOS_SIGN_IN_ABSOLUTE, EHOS_SIGN_IN_IDLE: the idle limit \(7200 s\) is longer/,
+                   "EHOS_SIGN_IN_ABSOLUTE, EHOS_SIGN_IN_IDLE: the idle limit is longer than the absolute one",
                    fn ->
                      Client.from_env!(%{
                        "EHOS_SIGN_IN_ABSOLUTE" => "3600",
@@ -46,17 +47,18 @@ defmodule Ehos.SignIn.ClientTest do
     end
 
     test "are refused, saying why, when not whole seconds within a minute and 366 days" do
+      # The message never holds the value refused, which the environment gave.
       for {absolute, idle, message} <- [
-            {"12h", "3600",
-             ~s(the absolute limit must be whole seconds from 60 to 31622400, not "12h")},
-            {"43200", "", ~s(the idle limit must be whole seconds from 60 to 31622400, not "")},
+            {"12h", "3600", "the absolute limit must be whole seconds from 60 to 31622400"},
+            {"43200", "", "the idle limit must be whole seconds from 60 to 31622400"},
             {"59", "59", "the absolute limit must be whole seconds"},
             {"31622401", "3600", "the absolute limit must be whole seconds"},
             {"-1", "3600", "the absolute limit must be whole seconds"},
-            {"3600", "3601", "the idle limit (3601 s) is longer than the absolute one (3600 s)"}
+            {"3600", "3601", "the idle limit is longer than the absolute one"}
           ] do
         assert {:error, reason} = Client.workload_limits(absolute, idle)
         assert reason =~ message
+        refute reason =~ "12h"
       end
     end
   end

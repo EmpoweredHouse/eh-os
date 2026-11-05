@@ -148,7 +148,7 @@ defmodule Ehos.SignIn.Client do
       iex> Ehos.SignIn.Client.workload_limits("2592000", "1209600")
       {:ok, %{absolute: 2_592_000, idle: 1_209_600}}
       iex> Ehos.SignIn.Client.workload_limits("3600", "7200")
-      {:error, "the idle limit (7200 s) is longer than the absolute one (3600 s)"}
+      {:error, "the idle limit is longer than the absolute one"}
   """
   @spec workload_limits(String.t(), String.t()) ::
           {:ok, %{absolute: pos_integer(), idle: pos_integer()}} | {:error, String.t()}
@@ -157,8 +157,7 @@ defmodule Ehos.SignIn.Client do
          {:ok, idle} <- seconds(idle, "idle") do
       if idle <= absolute,
         do: {:ok, %{absolute: absolute, idle: idle}},
-        else:
-          {:error, "the idle limit (#{idle} s) is longer than the absolute one (#{absolute} s)"}
+        else: {:error, "the idle limit is longer than the absolute one"}
     end
   end
 
@@ -171,9 +170,7 @@ defmodule Ehos.SignIn.Client do
         {:ok, seconds}
 
       _other ->
-        {:error,
-         "the #{which} limit must be whole seconds from #{@min_limit} to #{@max_limit}, " <>
-           "not #{inspect(text)}"}
+        {:error, "the #{which} limit must be whole seconds from #{@min_limit} to #{@max_limit}"}
     end
   end
 
