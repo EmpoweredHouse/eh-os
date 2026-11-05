@@ -3,7 +3,8 @@ defmodule EhosWeb.ApplicationsLive do
   The applications EHOS governs, and, at `?new` in the list's place, the upload of an application
   manifest (D-32). An upload
   creates the application when it is new, or adds a version; the same document twice changes
-  nothing.
+  nothing. The page offers it to register a new application (#1212): after that, an application's
+  versions come with its builds (D-146, D-154), which a person deploys from its Builds tab (D-156).
   """
 
   use EhosWeb, :live_view
@@ -18,24 +19,28 @@ defmodule EhosWeb.ApplicationsLive do
       <.header :if={not @uploading?}>
         Applications
         <:subtitle>
-          The applications that EHOS governs. The first application manifest of an application
-          registers it. The manifest names the roles of the application, and what it offers and
-          needs. Each new manifest adds a version. You deploy a version to an environment on the
-          page of the application.
+          The applications that EHOS governs. To register a new application, upload its first
+          application manifest. Do this one time, before you trust the repository of the
+          application. The manifest names the roles of the application, and what it offers and
+          needs. After that, each build of the application brings its manifest. To deploy a build,
+          use the Builds tab on the page of the application.
           <.docs_link path="manifest.md">The application manifest</.docs_link>
         </:subtitle>
         <:actions>
           <.button variant="primary" id="new-manifest" patch={~p"/applications?new"}>
-            Upload a manifest
+            Register an application
           </.button>
         </:actions>
       </.header>
 
       <.header :if={@uploading?}>
-        Upload a manifest
+        Register an application
         <:subtitle>
-          An application manifest registers a new application, or adds a version to an application
-          that EHOS has. <.docs_link path="manifest.md">The application manifest</.docs_link>
+          Upload the first application manifest of a new application. EHOS registers the
+          application. Then trust its repository on its Trusted repositories page, so that its
+          pipeline can register builds. If EHOS has the application, the manifest adds a version of
+          its roles, and EHOS deploys nothing.
+          <.docs_link path="manifest.md">The application manifest</.docs_link>
           <.link id="back-to-applications" patch={~p"/applications"} class="underline">
             Back to the applications
           </.link>
@@ -47,8 +52,8 @@ defmodule EhosWeb.ApplicationsLive do
           <.link navigate={~p"/applications/#{application.name}"}>{application.name}</.link>
         </:col>
         <:empty>
-          No applications. An application shows here when EHOS receives its first application
-          manifest.
+          No applications. An application shows here when a person registers it with its first
+          application manifest.
         </:empty>
       </.table>
 
@@ -105,7 +110,7 @@ defmodule EhosWeb.ApplicationsLive do
   @impl true
   def handle_params(params, _uri, socket) do
     uploading? = Map.has_key?(params, "new")
-    title = if uploading?, do: "Upload a manifest", else: "Applications"
+    title = if uploading?, do: "Register an application", else: "Applications"
     socket = assign(socket, uploading?: uploading?, page_title: title, refusals: [])
 
     if uploading? do

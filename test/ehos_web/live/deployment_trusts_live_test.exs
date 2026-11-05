@@ -61,6 +61,12 @@ defmodule EhosWeb.DeploymentTrustsLiveTest do
     assert has_element?(view, "#trust-#{trust.id}-warning-pull_requests")
     refute has_element?(view, "#warning-pull-requests")
 
+    # #1211: Stop trusting is the row's action, its label on one line.
+    assert has_element?(
+             view,
+             "#trust-#{trust.id} > td:last-child #untrust-#{trust.id}.whitespace-nowrap"
+           )
+
     view |> element("#untrust-#{trust.id}") |> render_click()
     assert Repo.get!(DeploymentIdentity, trust.id).removed_at
     assert has_element?(view, "#no-trusts")
