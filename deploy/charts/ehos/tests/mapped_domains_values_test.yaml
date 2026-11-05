@@ -1,0 +1,115 @@
+suite: the checks of the company's domains a person may map an entry to (D-155, #1250)
+# One template, which always reads the value, so a refusal is the one each test expects.
+templates:
+  - templates/operator.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.client.example
+  governance.ingress.tls.secretName: ehos-governance-tls
+  environments.ingress.tls: true
+  environments.caCertificate: "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+  environments.domains.allowed: [client.example, other.example]
+  publicCertificates.enabled: true
+  publicCertificates.console.acmeDNS.host: http://acme-dns.ehos-acme-dns.svc.cluster.local
+tests:
+  - it: refuses a list that is not a list
+    set:
+      environments.domains.allowed: client.example
+    asserts:
+      - failedTemplate:
+          errorPattern: environments.domains.allowed must be a list of domains
+
+  - it: refuses allowed domains without public certificates
+    set:
+      publicCertificates.enabled: false
+    asserts:
+      - failedTemplate:
+          errorPattern: environments.domains.allowed needs publicCertificates.enabled
+
+  - it: refuses a domain that is not lowercase
+    set:
+      environments.domains.allowed: [Client.example]
+    asserts:
+      - failedTemplate:
+          errorPattern: "Client.example is not a lowercase A-label"
+
+  - it: refuses a domain in Unicode, which is not an A-label
+    set:
+      environments.domains.allowed: [bücher.example]
+    asserts:
+      - failedTemplate:
+          errorPattern: "bücher.example is not a lowercase A-label"
+
+  - it: refuses a domain of one label
+    set:
+      environments.domains.allowed: [example]
+    asserts:
+      - failedTemplate:
+          errorPattern: "example is not a lowercase A-label of at least two labels"
+
+  - it: refuses an address
+    set:
+      environments.domains.allowed: [192.0.2.1]
+    asserts:
+      - failedTemplate:
+          errorPattern: "192.0.2.1 is not a lowercase A-label"
+
+  - it: refuses a wildcard
+    set:
+      environments.domains.allowed: ["*.client.example"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "is not a lowercase A-label"
+
+  - it: refuses a domain longer than 200 characters
+    set:
+      environments.domains.allowed:
+        - aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaa.example
+    asserts:
+      - failedTemplate:
+          errorPattern: "is not a lowercase A-label of at least two labels and at most 200 characters"
+
+  - it: refuses a public suffix of the list's ICANN section
+    set:
+      environments.domains.allowed: [co.uk]
+    asserts:
+      - failedTemplate:
+          errorPattern: "co.uk is a public suffix"
+
+  - it: refuses a public suffix of the list's private section
+    set:
+      environments.domains.allowed: [github.io]
+    asserts:
+      - failedTemplate:
+          errorPattern: "github.io is a public suffix"
+
+  - it: refuses a top-level domain
+    set:
+      environments.domains.allowed: [xn--55qx5d.cn]
+    asserts:
+      - failedTemplate:
+          errorPattern: "xn--55qx5d.cn is a public suffix"
+
+  - it: refuses a name a wildcard rule makes a public suffix
+    set:
+      environments.domains.allowed: [anything.ck]
+    asserts:
+      - failedTemplate:
+          errorPattern: "anything.ck is a public suffix"
+
+  - it: refuses the console's host
+    set:
+      environments.domains.allowed: [ehos.client.example]
+    asserts:
+      - failedTemplate:
+          errorPattern: "ehos.client.example is the console's host or a name under it"
+
+  - it: refuses a name under the console's host
+    set:
+      environments.domains.allowed: [edge.ehos.client.example]
+    asserts:
+      - failedTemplate:
+          errorPattern: "edge.ehos.client.example is the console's host or a name under it"

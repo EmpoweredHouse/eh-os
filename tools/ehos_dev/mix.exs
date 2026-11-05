@@ -104,6 +104,8 @@ defmodule EhosDev.MixProject do
       {:boundary, "~> 0.11", runtime: false},
       {:jason, "~> 1.2"},
       {:req, "~> 0.5"},
+      # The Public Suffix List's Unicode rules as A-labels, for the chart's copy (D-155).
+      {:idna, "~> 7.1"},
       # Reads deploy/k3d/ehos.yaml in `mix ehos.cluster`, and maturity.yml.
       {:yaml_elixir, "~> 2.12"},
       {:hammox, "~> 1.0", only: :test},

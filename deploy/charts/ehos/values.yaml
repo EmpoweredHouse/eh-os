@@ -437,6 +437,14 @@ environments:
     annotations: {}
     tls: false
     httpsOnly: true
+  domains:
+    # -- The company's own domains under which a person may map an application's entry in a
+    # production environment (D-155): each a lowercase A-label of at least two labels and at most
+    # 200 characters, such as `client.example`, never a public suffix and never `governance.host`
+    # or a name under it. A mapping may be the domain itself or any name under it. The admission
+    # policies refuse a route or a certificate for any other name, whoever asks. Needs
+    # `publicCertificates.enabled`. Empty: nothing can be mapped.
+    allowed: []
   # -- Ephemeral environments (D-98): how many hours one lives unless whoever makes or extends it
   # asks otherwise, the most it may be given at once, and how many there may be for one application
   # and in all. Whole numbers from 1, the default at most the maximum, the maximum at most 8784

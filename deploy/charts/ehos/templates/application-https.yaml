@@ -8,7 +8,8 @@ cert-manager HTTP-01 solver's among them. The console's own name is not under it
 console redirects itself (`EhosWeb.Plugs.ForceSSL`). The HSTS middleware is named by every
 application Ingress, from ehos-addresses, which Traefik admits for an Ingress's annotation without
 `allowCrossNamespace` (tested on 3.7.8). Its max-age is the console's, a year. All three are in
-ehos-ingress, which Traefik reads (D-117, #846).
+ehos-ingress, which Traefik reads (D-117, #846). The same route redirects every domain of the
+company's own a person may map an entry to (D-155).
 */ -}}
 {{- if include "ehos.applicationHttpsOnly" . }}
 {{- $namespace := include "ehos.ingressNamespace" . -}}
@@ -77,4 +78,21 @@ spec:
       services:
         - kind: TraefikService
           name: noop@internal
+    {{- /* D-155 (#1250): the company's domains a person may map an entry to, each and every name
+    under one, in one rule from the values the chart checked, so a mapped domain is never served
+    over plain HTTP either; cert-manager's solver route wins for its one path, as above. */}}
+    {{- with include "ehos.allowedDomains" . | fromJsonArray }}
+    {{- $domains := list }}
+    {{- range . }}
+    {{- $domains = append $domains (regexQuoteMeta .) }}
+    {{- end }}
+    - kind: Rule
+      match: {{ printf "HostRegexp(`(?i)^(.+\\.)?(%s)$`)" (join "|" $domains) | quote }}
+      priority: 1
+      middlewares:
+        - name: {{ $redirect }}
+      services:
+        - kind: TraefikService
+          name: noop@internal
+    {{- end }}
 {{- end }}

@@ -101,7 +101,7 @@ tests:
           pattern: "variables.hostLabel \\+ '.ehos-env-' \\+ variables.environment \\+ '.svc.cluster.local'"
       - matchRegex:
           path: spec.validations[6].expression
-          pattern: "\\(request.namespace == 'ehos-addresses' &&"
+          pattern: "\\(!variables.mapped &&\n\\s+request.namespace == 'ehos-addresses' &&"
       - matchRegex:
           path: spec.validations[6].expression
           pattern: "'ehos-tls-' \\+ object.metadata.name"
@@ -336,7 +336,7 @@ tests:
           path: spec.validations[0].expression
           pattern: "request.resource.resource == 'secrets' &&\\s+request.name == 'ehos-pull'"
       - matchRegex:
-          path: spec.variables[6].expression
+          path: spec.variables[?(@.name == "proxyLabelled")].expression
           pattern: "'app.kubernetes.io/component'\\]\\.orValue\\(''\\) == 'egress-proxy'"
 
   - it: holds a proxy's rule in ehos-egress to its own pods, its workload, DNS and public addresses

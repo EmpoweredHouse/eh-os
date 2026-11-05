@@ -1,0 +1,148 @@
+suite: the company's domains a person may map an entry to (D-155, #1250)
+templates:
+  - templates/application-https.yaml
+  - templates/operator.yaml
+  - templates/operator-admission.yaml
+  - templates/public-certificates.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.client.example
+  governance.ingress.tls.secretName: ehos-governance-tls
+  environments.ingress.tls: true
+  environments.caCertificate: "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+  environments.domains.allowed: [client.example, other.example]
+  publicCertificates.enabled: true
+  publicCertificates.console.acmeDNS.host: http://acme-dns.ehos-acme-dns.svc.cluster.local
+tests:
+  - it: gives the operator the allowed domains
+    template: templates/operator.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
+          pattern: '"domains":\{"allowed":\["client.example","other.example"\]\}'
+
+  - it: gives the operator no domain by default
+    template: templates/operator.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      environments.domains: null
+      publicCertificates.enabled: false
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
+          pattern: '"domains":\{"allowed":\[\]\}'
+
+  - it: redirects plain HTTP to every allowed domain and every name under one, at the lowest priority
+    template: templates/application-https.yaml
+    documentSelector:
+      path: kind
+      value: IngressRoute
+    asserts:
+      - equal:
+          path: spec.routes[1]
+          value:
+            kind: Rule
+            match: HostRegexp(`(?i)^(.+\.)?(client\.example|other\.example)$`)
+            priority: 1
+            middlewares:
+              - name: ehos-application-redirect
+            services:
+              - kind: TraefikService
+                name: noop@internal
+
+  - it: redirects no other domain when none is allowed
+    template: templates/application-https.yaml
+    documentSelector:
+      path: kind
+      value: IngressRoute
+    set:
+      environments.domains.allowed: []
+    asserts:
+      - lengthEqual:
+          path: spec.routes
+          count: 1
+
+  - it: admits a mapping's Ingress only under an allowed domain, never the console's host or under it
+    template: templates/operator-admission.yaml
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: spec.validations[?(@.expression =~ /variables.mapped &&/)].expression
+          pattern: "object.metadata.name.matches\\('\\^\\(\\[a-z0-9\\]\\(\\[-a-z0-9\\]\\{0,61\\}\\[a-z0-9\\]\\)\\?\\\\\\\\.\\)\\*\\(client\\\\\\\\.example\\|other\\\\\\\\.example\\)\\$'\\) &&\n object.metadata.name != 'ehos.client.example' &&\n !object.metadata.name.endsWith\\('.ehos.client.example'\\)"
+      - matchRegex:
+          path: spec.validations[?(@.expression =~ /variables.mapped &&/)].expression
+          pattern: "object.spec.tls\\[0\\].\\?secretName.orValue\\(''\\) == 'ehos-tls-' \\+ object.metadata.name"
+
+  - it: admits no mapping's Ingress when no domain is allowed
+    template: templates/operator-admission.yaml
+    documentIndex: 0
+    set:
+      environments.domains.allowed: []
+    asserts:
+      - matchRegex:
+          path: spec.validations[?(@.expression =~ /variables.mapped &&/)].expression
+          pattern: "\\(variables.mapped &&\n false\\)"
+
+  - it: lets the addresses' account certify a name under an allowed domain, never the console's host
+    template: templates/public-certificates.yaml
+    documentSelector:
+      path: spec.variables[0].name
+      value: issuer
+    asserts:
+      - matchRegex:
+          path: spec.validations[2].expression
+          pattern: "\\(name.matches\\('\\^\\(\\[a-z0-9\\]\\(\\[-a-z0-9\\]\\{0,61\\}\\[a-z0-9\\]\\)\\?\\\\\\\\.\\)\\*\\(client\\\\\\\\.example\\|other\\\\\\\\.example\\)\\$'\\) && name != 'ehos.client.example' && !name.endsWith\\('.ehos.client.example'\\)\\)"
+
+  - it: lets the solver answer for a name under an allowed domain, never the console's host
+    template: templates/public-certificates.yaml
+    documentSelector:
+      path: spec.variables[0].name
+      value: solver
+    asserts:
+      - matchRegex:
+          path: spec.validations[3].expression
+          pattern: "\\(name.matches\\('\\^\\(\\[a-z0-9\\]\\(\\[-a-z0-9\\]\\{0,61\\}\\[a-z0-9\\]\\)\\?\\\\\\\\.\\)\\*\\(client\\\\\\\\.example\\|other\\\\\\\\.example\\)\\$'\\) && name != 'ehos.client.example' && !name.endsWith\\('.ehos.client.example'\\)\\)"
+
+  - it: lets the addresses' account certify D-158's names alone when no domain is allowed
+    template: templates/public-certificates.yaml
+    documentSelector:
+      path: spec.variables[0].name
+      value: issuer
+    set:
+      environments.domains.allowed: []
+    asserts:
+      - matchRegex:
+          path: spec.validations[2].expression
+          pattern: "ehos\\\\\\\\.client\\\\\\\\.example\\$'\\) \\|\\|\n *false\\)"
+
+  - it: admits a name an exception takes out of a wildcard rule
+    template: templates/application-https.yaml
+    documentSelector:
+      path: kind
+      value: IngressRoute
+    set:
+      environments.domains.allowed: [www.ck]
+    asserts:
+      - equal:
+          path: spec.routes[1].match
+          value: HostRegexp(`(?i)^(.+\.)?(www\.ck)$`)
+
+  - it: admits a domain registered under a public suffix
+    template: templates/application-https.yaml
+    documentSelector:
+      path: kind
+      value: IngressRoute
+    set:
+      environments.domains.allowed: [client.co.uk]
+    asserts:
+      - equal:
+          path: spec.routes[1].match
+          value: HostRegexp(`(?i)^(.+\.)?(client\.co\.uk)$`)
