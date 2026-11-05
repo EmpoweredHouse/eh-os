@@ -23,7 +23,7 @@ its own when it starts.
 | 0 · The decisions | ☑ | D-155 and D-158, proposed in [#1165](https://github.com/EmpoweredHouse/eh-os/pull/1165) and [#1176](https://github.com/EmpoweredHouse/eh-os/pull/1176), accepted on 4 November 2026 in [#1182](https://github.com/EmpoweredHouse/eh-os/pull/1182) |
 | 1 · What acme-dns and Let's Encrypt really do | ☑ | [#1191](https://github.com/EmpoweredHouse/eh-os/issues/1191), D-158 amended in [#1194](https://github.com/EmpoweredHouse/eh-os/pull/1194) |
 | 2 · The chart issues the console's and the addresses' certificates from ACME issuers | ☑ | [#1195](https://github.com/EmpoweredHouse/eh-os/issues/1195), [#1203](https://github.com/EmpoweredHouse/eh-os/pull/1203); ehos-tools [#809](https://github.com/EmpoweredHouse/ehos-tools/pull/809), [#811](https://github.com/EmpoweredHouse/ehos-tools/pull/811) (`ehos_platform` 0.13.0), [#812](https://github.com/EmpoweredHouse/ehos-tools/pull/812) |
-| 3 · The installer installs with public certificates | ☐ | |
+| 3 · The installer installs with public certificates | ◐ | [#1236](https://github.com/EmpoweredHouse/eh-os/issues/1236) |
 | 4 · The governance plane checks the company's records, and the console shows them on a page of their own | ☐ | |
 | 5 · An installation moves from sslip.io once | ☐ | |
 | 6 · The chart and the operator serve a mapped domain | ☐ | |
@@ -36,7 +36,8 @@ its own when it starts.
 and the addresses' certificates from two ACME accounts, held by admission policies, and CI's
 Cluster job tests it against Pebble.
 
-**Next:** step 3, the installer installs with public certificates.
+**Next:** step 3, the installer installs with public certificates
+([#1236](https://github.com/EmpoweredHouse/eh-os/issues/1236)), in progress.
 
 ## Context
 
@@ -113,8 +114,10 @@ resolver keeps a missing answer for a while, checks them at the authoritative na
 refuses while one is missing, an `AAAA` record is not the server's, another `CAA` record is there,
 `edge.<host>` has a record of its own, or the host is a registered domain; and it warns of other
 records under the host and lists the certificates the Certificate Transparency logs hold for it. A
-run again reuses acme-dns's account and both keys. The server modules under `deploy/tofu/` open port
-53 over UDP and TCP on a server with public certificates. Before the console can answer at the new
+run again reuses acme-dns's account and both keys, and an install or upgrade later keeps public
+certificates; an installation that already runs under its own authority is refused, since moving it
+is step 5. The server modules under `deploy/tofu/` open port 53 over UDP and TCP on a server with
+public certificates, which `ehosctl server up --public-certificates` makes. Before the console can answer at the new
 host, the installer is the only place that shows the records: it prints each with its value and one
 line on what it is for, and points to the guide. `docs/INSTALLING.md` gets the guide to the records:
 what each is for, then a section for each DNS provider (Route 53, Cloud DNS, Cloudflare, and any
