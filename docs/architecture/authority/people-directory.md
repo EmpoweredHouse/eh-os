@@ -62,7 +62,8 @@ credential ([D-81](../../adr/0081-an-application-reads-the-people-directory-as-i
 A person who manages people for the whole platform can also give a people agreement in advance, on
 an environment template. An ephemeral environment made from it gets that people agreement when a
 person deploys there a version that asks. A people agreement given this way lets a read through
-only while a person, not a pipeline, deployed the version in force; one a people manager gives by
+only while a person, not a pipeline, made the deployment
+in force; one a people manager gives by
 hand for that environment does not have this limit ([D-161](../../adr/0161-an-ephemeral-environment-starts-with-the-role-bindings-and-the-people-agreement-its-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)). What runs
 does neither yet: no people agreement comes from a template, and a read does not check who deployed
 ([#1048](https://github.com/EmpoweredHouse/eh-os/issues/1048)).
