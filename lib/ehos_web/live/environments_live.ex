@@ -462,8 +462,8 @@ defmodule EhosWeb.EnvironmentsLive do
   for a page that lists environments with their Remove: the removed environment, or the sentence
   for its refusal, as `{:confirm, environment, sentence}` when it is the name typed that was
   wrong. The decision asks who may.
-  With `shown`, the id of the environment a page showed under that name, it removes that one
-  alone.
+  `shown` is the id of the environment a page showed under that name: it removes that one alone,
+  and none when `shown` is nil.
   """
   @spec remove_named(Ehos.Accounts.Scope.t(), map(), Ecto.UUID.t() | nil) ::
           {:ok, Environment.t()}
@@ -482,9 +482,8 @@ defmodule EhosWeb.EnvironmentsLive do
   def remove_named(_scope, _params, _shown), do: {:error, refusal(:not_found)}
 
   # #1255: a name is free again once its environment is removed, so the environment of that name
-  # now is removed only when it is the one the page showed; another made since no longer exists
-  # as far as the page is concerned.
-  defp the_one_shown(environment, nil), do: environment
+  # now is removed only when it is the one the page showed; another made since, or a removal that
+  # names none, no longer exists as far as the page is concerned.
   defp the_one_shown(%Environment{id: id} = environment, id), do: environment
   defp the_one_shown(_environment, _shown), do: nil
 
@@ -640,7 +639,7 @@ defmodule EhosWeb.EnvironmentsLive do
   defp still_removable(%{assigns: %{removing_id: id}} = socket, rows) do
     if id != nil and Enum.any?(rows, &(&1.removable? and &1.environment.id == id)),
       do: socket,
-      else: assign(socket, removing: nil, removing_id: nil)
+      else: EnvironmentRemoval.cancel(socket)
   end
 
   # Who may remove what is asked again only when the environments listed change, not on each

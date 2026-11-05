@@ -54,9 +54,10 @@ defmodule EhosWeb.EnvironmentRemoval do
   decides it. A wrong name typed for one the page `offered?` is said under its field; any other
   refusal, a wrong name for one the page did not offer included, as only a crafted event sends
   it, is for the flash. An ephemeral environment of no application that `scope` may remove is
-  removed on its own page alone, which says whose deployments go with it (D-133). With `shown`,
-  the id of the environment the page showed under that name, another of that name made since is
-  refused as one that no longer exists.
+  removed on its own page alone, which says whose deployments go with it (D-133). `shown` is the
+  id of the environment the page showed under that name: another of that name made since is
+  refused as one that no longer exists, and so is any removal with none, which no confirmation
+  the page opened sends (#1255).
   """
   @spec remove(
           Ehos.Accounts.Scope.t(),
@@ -70,9 +71,15 @@ defmodule EhosWeb.EnvironmentRemoval do
         {:refused, "Remove #{name} on its own page, which says whose deployments go with it."}
 
       nil ->
-        scope |> EnvironmentsLive.remove_named(params, shown) |> outcome(offered?)
+        removed(scope, params, offered?, shown)
     end
   end
+
+  defp removed(_scope, _params, _offered?, nil),
+    do: {:refused, EnvironmentsLive.refusal(:not_found)}
+
+  defp removed(scope, params, offered?, shown),
+    do: scope |> EnvironmentsLive.remove_named(params, shown) |> outcome(offered?)
 
   # Whoever may remove one of no application holds ehos.environment.manage on the platform (D-133);
   # for anyone else the name is not looked up at all, so neither the answer nor its time says

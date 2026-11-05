@@ -347,7 +347,8 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     assert has_element?(deploy, "#deploy-refused")
   end
 
-  test "a wrong name sent for an environment the page offers no Remove for is in the flash", c do
+  # #1255: a removal names the environment the page showed; one it showed none for is refused.
+  test "a removal sent for an environment the page offers no Remove for is in the flash", c do
     {:ok, _} = ephemeral(c.deployer, "ledger-old")
     build = build!(c, %{})
 
@@ -362,7 +363,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
       "remove" => %{"confirm" => "ledger"}
     })
 
-    assert has_element?(deploy, "#flash-error", "Type the environment's name to remove it.")
+    assert has_element?(deploy, "#flash-error", "That environment no longer exists.")
     assert Environments.get_environment_by_name("ledger-old")
   end
 
@@ -607,6 +608,29 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     # Nor does a Remove of the row shown before open a confirmation for the new one.
     render_click(view, "choose_removal", %{"name" => "ledger-old", "id" => shown.id})
     refute has_element?(view, "#remove-ledger-old")
+  end
+
+  test "the Environments list removes nothing by name once a reload closed the confirmation", c do
+    {:ok, shown} = ephemeral(c.deployer, "ledger-old")
+    {:ok, view, _html} = live(log_in_person(c.conn, c.deployer), ~p"/environments")
+    view |> element("#environments-#{shown.id}-remove") |> render_click()
+
+    {:ok, _} = Environments.remove(c.admin, shown, "ledger-old")
+    {:ok, again} = ephemeral(c.deployer, "ledger-old")
+
+    # The list reads itself again, and closes the confirmation of the one gone, while the
+    # person's removal is on its way.
+    send(view.pid, :refresh)
+    render_async(view)
+    refute has_element?(view, "#remove-ledger-old")
+
+    render_submit(view, "remove_environment", %{
+      "name" => "ledger-old",
+      "remove" => %{"confirm" => "ledger-old"}
+    })
+
+    assert has_element?(view, "#flash-error", "That environment no longer exists.")
+    assert Environments.get_environment_by_name("ledger-old").id == again.id
   end
 
   test "the deploy page removes no environment made since under a name the count showed", c do
