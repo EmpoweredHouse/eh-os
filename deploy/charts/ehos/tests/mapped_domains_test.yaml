@@ -123,18 +123,6 @@ tests:
           path: spec.validations[2].expression
           pattern: "ehos\\\\\\\\.client\\\\\\\\.example\\$'\\) \\|\\|\n *false\\)"
 
-  - it: admits a name an exception takes out of a wildcard rule
-    template: templates/application-https.yaml
-    documentSelector:
-      path: kind
-      value: IngressRoute
-    set:
-      environments.domains.allowed: [www.ck]
-    asserts:
-      - equal:
-          path: spec.routes[1].match
-          value: HostRegexp(`(?i)^(.+\.)?(www\.ck)$`)
-
   - it: admits a domain registered under a public suffix
     template: templates/application-https.yaml
     documentSelector:

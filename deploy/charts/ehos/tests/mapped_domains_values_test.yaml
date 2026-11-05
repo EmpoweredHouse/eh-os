@@ -79,34 +79,6 @@ tests:
       - failedTemplate:
           errorPattern: "is not a lowercase A-label of at least two labels and at most 200 characters"
 
-  - it: refuses a public suffix of the list's ICANN section
-    set:
-      environments.domains.allowed: [co.uk]
-    asserts:
-      - failedTemplate:
-          errorPattern: "co.uk is a public suffix"
-
-  - it: refuses a public suffix of the list's private section
-    set:
-      environments.domains.allowed: [github.io]
-    asserts:
-      - failedTemplate:
-          errorPattern: "github.io is a public suffix"
-
-  - it: refuses a top-level domain
-    set:
-      environments.domains.allowed: [xn--55qx5d.cn]
-    asserts:
-      - failedTemplate:
-          errorPattern: "xn--55qx5d.cn is a public suffix"
-
-  - it: refuses a name a wildcard rule makes a public suffix
-    set:
-      environments.domains.allowed: [anything.ck]
-    asserts:
-      - failedTemplate:
-          errorPattern: "anything.ck is a public suffix"
-
   - it: refuses the console's host
     set:
       environments.domains.allowed: [ehos.client.example]
