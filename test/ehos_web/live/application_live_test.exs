@@ -43,10 +43,10 @@ defmodule EhosWeb.ApplicationLiveTest do
         |> Jason.encode!()
       )
 
-    {:ok, view, _html} = live(conn, ~p"/applications/registry-user")
+    {:ok, view, _html} = live(conn, ~p"/applications/registry-user?tab=roles")
     assert has_element?(view, "#versions-#{ledger.id}", "registry.example.org:443")
 
-    {:ok, view, _html} = live(conn, ~p"/applications/office")
+    {:ok, view, _html} = live(conn, ~p"/applications/office?tab=roles")
     refute has_element?(view, "#versions-#{version.id}", ".example.org")
   end
 
@@ -55,7 +55,7 @@ defmodule EhosWeb.ApplicationLiveTest do
     version: version,
     environment: environment
   } do
-    {:ok, view, _html} = live(conn, ~p"/applications/office")
+    {:ok, view, _html} = live(conn, ~p"/applications/office?tab=roles")
 
     assert has_element?(view, "#environments-#{environment.id}", "none")
     assert has_element?(view, "#versions-#{version.id} [title='#{version.digest}']")
@@ -159,7 +159,7 @@ defmodule EhosWeb.ApplicationLiveTest do
       production: production
     } do
       {:ok, view, _html} =
-        build_conn() |> log_in_person(staging_admin) |> live(~p"/applications/office")
+        build_conn() |> log_in_person(staging_admin) |> live(~p"/applications/office?tab=roles")
 
       assert has_element?(view, "#environments-#{staging.id}")
       refute has_element?(view, "#environments-#{production.id}")

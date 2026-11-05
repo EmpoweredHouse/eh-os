@@ -12,7 +12,10 @@ defmodule EhosWeb.ApplicationLive do
   marked, until its next deployment puts that deployment's version in force.
 
   The page opens to anyone who holds `ehos.application.register` or `ehos.application.deploy` within
-  the application. The Roles tab is for holders of the first, where they hold it. The tab of its
+  the application, on its Builds tab for whoever may read its builds (#1208); the tabs are Builds,
+  Roles and Ephemeral secrets, then the environments: production first, apart from the ephemeral
+  ones, each of which says when it expires. The Roles tab, `?tab=roles`, is for holders of the
+  first, where they hold it; a version's roles open in a row of their own under it (#1209). The tab of its
   secrets for ephemeral environments, `?tab=template-defaults` (the address keeps the API's name for
   them, secret defaults; #1134), is for whoever may manage the application's secrets. An
   environment's tab, `?environment=<name>`, is for holders of either there: the deployment in force,
@@ -97,11 +100,22 @@ defmodule EhosWeb.ApplicationLive do
         </.link>
       </div>
 
-      <nav id="application-tabs" class="flex flex-wrap gap-1 border-b border-line-faint">
+      <%!-- #1208: Builds first, where trying a change starts; then production, apart from the
+           ephemeral environments, each of which says when it expires. --%>
+      <nav id="application-tabs" class="flex flex-wrap items-end gap-1 border-b border-line-faint">
+        <%!-- D-146: what its CI registered, for whoever may read its builds. --%>
+        <.tab
+          :if={@builds?}
+          id="tab-builds"
+          patch={~p"/applications/#{@application.name}?#{[tab: "builds"]}"}
+          active={@tab == :builds}
+        >
+          Builds
+        </.tab>
         <.tab
           :if={@register?}
           id="tab-versions"
-          patch={~p"/applications/#{@application.name}"}
+          patch={~p"/applications/#{@application.name}?#{[tab: "roles"]}"}
           active={@tab == :versions}
         >
           Roles
@@ -115,23 +129,28 @@ defmodule EhosWeb.ApplicationLive do
         >
           Ephemeral secrets
         </.tab>
-        <%!-- D-146: what its CI registered, for whoever may read its builds. --%>
-        <.tab
-          :if={@builds?}
-          id="tab-builds"
-          patch={~p"/applications/#{@application.name}?#{[tab: "builds"]}"}
-          active={@tab == :builds}
-        >
-          Builds
-        </.tab>
-        <.tab
-          :for={environment <- @tabs}
-          id={"tab-#{environment.name}"}
-          patch={~p"/applications/#{@application.name}?#{[environment: environment.name]}"}
-          active={@tab == environment.id}
-        >
-          {environment.name}
-        </.tab>
+        <%= for {kind, environments} <- environment_groups(@tabs) do %>
+          <span
+            id={"environment-tabs-#{kind}"}
+            aria-hidden="true"
+            class="mx-2 mb-2 h-8 w-px self-end bg-line-soft"
+          />
+          <.tab
+            :for={environment <- environments}
+            id={"tab-#{environment.name}"}
+            patch={~p"/applications/#{@application.name}?#{[environment: environment.name]}"}
+            active={@tab == environment.id}
+            kind={environment.type}
+          >
+            <span class="block">{environment.name}</span>
+            <span
+              id={"tab-#{environment.name}-kind"}
+              class="block font-mono text-[10px] uppercase tracking-[0.07em] text-fg-tertiary"
+            >
+              {tab_kind(environment)}
+            </span>
+          </.tab>
+        <% end %>
       </nav>
 
       <div :if={is_binary(@tab)} class="flex flex-wrap items-center gap-4">
@@ -325,18 +344,17 @@ defmodule EhosWeb.ApplicationLive do
             <:col :let={{_id, row}} label="Changes">
               <.version_changes changes={row.changes} />
             </:col>
-            <:col :let={{_id, row}} label="Roles">
-              <details class="all-roles" phx-mounted={JS.ignore_attributes("open")}>
-                <summary class="cursor-pointer whitespace-nowrap rounded-sm text-fg focus-ring">
-                  {roles_count(row.roles)}
-                </summary>
-                <div class="mt-2 min-w-64 space-y-1.5">
-                  <.role :for={role <- row.roles} role={role} folded />
-                  <p class="pt-1.5 text-xs text-fg-tertiary">Hosts outside the installation:</p>
-                  <.host_list hosts={row.egress} />
-                </div>
-              </details>
+            <%!-- #1209: the roles open in a row of their own under the version, the table's width. --%>
+            <:col :let={{id, row}} label="Roles">
+              <.detail_toggle for={id}>{roles_count(row.roles)}</.detail_toggle>
             </:col>
+            <:detail :let={{_id, row}}>
+              <div class="all-roles space-y-1.5">
+                <.role :for={role <- row.roles} role={role} folded />
+                <p class="pt-1.5 text-xs text-fg-tertiary">Hosts outside the installation:</p>
+                <.host_list hosts={row.egress} />
+              </div>
+            </:detail>
             <:empty>
               No versions. A version shows here when {@application.name} is deployed, or when a
               person submits its manifest with <code>ehosctl apps register</code>.
@@ -351,6 +369,7 @@ defmodule EhosWeb.ApplicationLive do
   attr :id, :string, required: true
   attr :patch, :string, required: true
   attr :active, :boolean, required: true
+  attr :kind, :atom, default: nil, doc: "an environment's type, for an environment's tab"
   slot :inner_block, required: true
 
   defp tab(assigns) do
@@ -359,6 +378,7 @@ defmodule EhosWeb.ApplicationLive do
       id={@id}
       patch={@patch}
       aria-current={@active && "page"}
+      data-kind={@kind}
       class={[
         "-mb-px border-b-2 px-3 py-2 text-[13.5px] transition-colors duration-200 ease-eh",
         if(@active,
@@ -371,6 +391,23 @@ defmodule EhosWeb.ApplicationLive do
     </.link>
     """
   end
+
+  # The environments' tabs, production first and the ephemeral environments after it, each group
+  # parted from what comes before it.
+  defp environment_groups(tabs) do
+    for type <- [:production, :ephemeral],
+        environments = Enum.filter(tabs, &(&1.type == type)),
+        environments != [],
+        do: {type, environments}
+  end
+
+  # What an environment's tab says under its name: production, or when an ephemeral one expires.
+  defp tab_kind(%{type: :production}), do: "production"
+
+  defp tab_kind(%{expires_at: %DateTime{} = at}),
+    do: "expires " <> Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")
+
+  defp tab_kind(_ephemeral), do: "ephemeral"
 
   # #1129: the version in force in an environment, since when, and how it came there: with a
   # deployment, which a promotion may have decided, or activated by hand before D-154.
@@ -1135,7 +1172,11 @@ defmodule EhosWeb.ApplicationLive do
   def mount(_params, _session, socket) do
     %{current_scope: scope, application: application} = socket.assigns
 
-    tabs = Deployments.visible_environments(scope, application)
+    # #1208: production first, apart from the ephemeral environments; each group by name.
+    tabs =
+      scope
+      |> Deployments.visible_environments(application)
+      |> Enum.sort_by(&{&1.type != :production, &1.name})
 
     # D-65, and D-70: the sign-in section lists other applications' deployments there. Every move
     # in an environment, this application's included, is sent on its topic, once.
@@ -1237,39 +1278,31 @@ defmodule EhosWeb.ApplicationLive do
     end
   end
 
-  # D-146: the builds, read again each time they are shown, for whoever may read them; anyone else
-  # goes to the page's own address.
-  def handle_params(%{"tab" => "builds"} = params, _uri, socket) do
-    %{current_scope: scope, application: application} = socket.assigns
-    ref = if params["ref"] in [nil, ""], do: nil, else: params["ref"]
+  def handle_params(%{"tab" => "builds"} = params, _uri, socket),
+    do: {:noreply, builds_tab(socket, params)}
 
-    # The listing first: a reader it refuses is recorded, as the API records them.
-    with {:ok, builds} <- Builds.list(scope, application.name, ref: ref),
-         {:ok, refs} <- Builds.refs(scope, application.name) do
-      {:noreply,
-       socket
-       |> assign(tab: :builds, environment: nil, logs?: false, setting: nil)
-       # The commits each build stated before it are its promotion's to show, not the list's.
-       |> assign(builds: Enum.map(builds, &%{&1 | stated: Map.delete(&1.stated, "commits")}))
-       |> assign(build_refs: refs, build_ref: ref)
-       |> assign(:build_targets, build_targets(socket))
-       |> assign(:builds_running, builds_running(socket))}
-    else
-      {:error, _not_theirs} ->
-        {:noreply,
-         socket
-         |> assign(:builds?, false)
-         |> push_patch(to: ~p"/applications/#{application.name}")}
+  # #1208: the roles have an address of their own, since the page's own shows the builds; for a
+  # holder of ehos.application.register, and anyone else goes to the page's own address.
+  def handle_params(%{"tab" => "roles"} = params, _uri, socket) do
+    case socket.assigns do
+      %{register?: true} ->
+        {:noreply, roles_tab(socket, params)}
+
+      _not_theirs ->
+        {:noreply, push_patch(socket, to: ~p"/applications/#{socket.assigns.application.name}")}
     end
   end
 
-  # Without an environment, a holder of ehos.application.register sees the roles, someone else
-  # their first environment, and someone with neither the template defaults they manage.
+  # Without a tab or an environment, whoever may read the builds sees them (#1208); otherwise a
+  # holder of ehos.application.register sees the roles, someone else their first environment, and
+  # someone with neither the template defaults they manage.
+  def handle_params(params, _uri, %{assigns: %{builds?: true}} = socket),
+    do: {:noreply, builds_tab(socket, params)}
+
   def handle_params(params, _uri, socket) do
     case socket.assigns do
       %{register?: true} ->
-        socket = socket |> versions() |> assign(tab: :versions, environment: nil, logs?: false)
-        {:noreply, setting(socket, params)}
+        {:noreply, roles_tab(socket, params)}
 
       %{tabs: [environment | _]} ->
         {:noreply, socket |> gather_tab(environment) |> setting(params)}
@@ -1286,6 +1319,39 @@ defmodule EhosWeb.ApplicationLive do
          |> assign(tab: nil, environment: nil, logs?: false, gathered: nil)
          |> setting(params)}
     end
+  end
+
+  # D-146: the builds, read again each time they are shown, for whoever may read them; anyone else
+  # goes to the page's own address.
+  defp builds_tab(socket, params) do
+    %{current_scope: scope, application: application} = socket.assigns
+    ref = if params["ref"] in [nil, ""], do: nil, else: params["ref"]
+
+    # The listing first: a reader it refuses is recorded, as the API records them.
+    with {:ok, builds} <- Builds.list(scope, application.name, ref: ref),
+         {:ok, refs} <- Builds.refs(scope, application.name) do
+      socket
+      |> assign(tab: :builds, environment: nil, logs?: false, setting: nil)
+      # The commits each build stated before it are its promotion's to show, not the list's.
+      |> assign(builds: Enum.map(builds, &%{&1 | stated: Map.delete(&1.stated, "commits")}))
+      |> assign(build_refs: refs, build_ref: ref)
+      |> assign(:build_targets, build_targets(socket))
+      |> assign(:builds_running, builds_running(socket))
+      # #688: a form's address is not the Builds tab's.
+      |> unoffered(is_binary(params["set"]))
+    else
+      {:error, _not_theirs} ->
+        socket
+        |> assign(:builds?, false)
+        |> push_patch(to: ~p"/applications/#{application.name}")
+    end
+  end
+
+  defp roles_tab(socket, params) do
+    socket
+    |> versions()
+    |> assign(tab: :versions, environment: nil, logs?: false)
+    |> setting(params)
   end
 
   # #506: once a value is set, the tab is gathered again inside the event's guard, and the patch the
@@ -1344,7 +1410,10 @@ defmodule EhosWeb.ApplicationLive do
           to: ~p"/applications/#{application.name}?#{[tab: "template-defaults"]}"
         )
 
-      _versions_or_none ->
+      %{tab: :versions} ->
+        push_patch(socket, to: ~p"/applications/#{application.name}?#{[tab: "roles"]}")
+
+      _none ->
         push_patch(socket, to: ~p"/applications/#{application.name}")
     end
   end

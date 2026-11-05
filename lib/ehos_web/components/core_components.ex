@@ -401,6 +401,11 @@ defmodule EhosWeb.CoreComponents do
   jump when it arrives. `align="middle"` centres the cells of a row on each other, for rows that
   hold a control taller than a line of text.
 
+  `:detail` is what a row opens in a row of its own under it, the table's whole width, for what is
+  too long for a cell (#1209). Each row and its detail are then a `<tbody>` of their own, with the
+  row's id, and the detail row, `<row id>-detail`, starts hidden: `<.detail_toggle>` in a cell of
+  the row opens and closes it.
+
   ## Examples
 
       <.table id="users" rows={@users}>
@@ -430,6 +435,7 @@ defmodule EhosWeb.CoreComponents do
 
   slot :action, doc: "the slot for showing user actions in the last table column"
   slot :empty, doc: "what the table says when it has no rows"
+  slot :detail, doc: "what a row opens in a row of its own under it, given the row's item"
 
   def table(assigns) do
     assigns =
@@ -448,8 +454,12 @@ defmodule EhosWeb.CoreComponents do
       )
 
     ~H"""
+    <.detail_table :if={@detail != []} {assigns} />
     <%!-- relative: the actions column's sr-only label is absolute, and would otherwise widen the page. --%>
-    <div class="relative overflow-x-auto rounded-lg border border-line-faint bg-surface-1">
+    <div
+      :if={@detail == []}
+      class="relative overflow-x-auto rounded-lg border border-line-faint bg-surface-1"
+    >
       <table class="w-full border-collapse text-[13px]">
         <thead>
           <tr>
@@ -509,6 +519,104 @@ defmodule EhosWeb.CoreComponents do
         </tbody>
       </table>
     </div>
+    """
+  end
+
+  # The table with a row of its own under each row (#1209). A stream's container is then the
+  # table, since each item is a `<tbody>`; LiveView keeps what is not an item, its head and the
+  # empty and loading bodies, after the items once connected, so nothing here relies on the order:
+  # the head is drawn on top wherever it is, and the empty body asks whether a row is there.
+  defp detail_table(assigns) do
+    ~H"""
+    <div class="relative overflow-x-auto rounded-lg border border-line-faint bg-surface-1">
+      <table
+        id={@id}
+        phx-update={is_struct(@rows, Phoenix.LiveView.LiveStream) && "stream"}
+        class="w-full border-collapse text-[13px]"
+      >
+        <thead id={"#{@id}-head"}>
+          <tr>
+            <th :for={col <- @col} class={@th_class}>{col[:label]}</th>
+            <th :if={@action != []} class={@th_class}>
+              <span class="sr-only">{gettext("Actions")}</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody
+          :if={@empty != [] and not @loading}
+          id={"#{@id}_empty"}
+          class="hidden [table:not(:has(>tbody.detail-row))_&]:table-row-group"
+        >
+          <tr>
+            <td colspan={@span} class="px-4 py-5 text-center text-[13px] text-fg-tertiary">
+              {render_slot(@empty)}
+            </td>
+          </tr>
+        </tbody>
+        <tbody
+          :for={row <- @rows}
+          id={@row_id && @row_id.(row)}
+          class={["detail-row", @loading && "hidden"]}
+        >
+          <tr class="transition-colors duration-200 hover:bg-surface-2">
+            <td :for={col <- @col} class={@td_class}>{render_slot(col, @row_item.(row))}</td>
+            <td :if={@action != []} class={[@td_class, "w-0 text-right"]}>
+              <div class="flex justify-end gap-4 whitespace-nowrap font-medium text-fg">
+                <%= for action <- @action do %>
+                  {render_slot(action, @row_item.(row))}
+                <% end %>
+              </div>
+            </td>
+          </tr>
+          <tr id={@row_id && "#{@row_id.(row)}-detail"} hidden>
+            <td colspan={@span} class="px-4 pb-4">
+              {render_slot(@detail, @row_item.(row))}
+            </td>
+          </tr>
+        </tbody>
+        <tbody :if={@loading} id={"#{@id}_loading"} aria-busy="true">
+          <tr :for={width <- ~w(w-3/4 w-1/2)}>
+            <td :for={_col <- @col} class={@td_class}>
+              <span class={[
+                "block h-3.5 rounded-sm bg-surface-3 motion-safe:animate-pulse",
+                width
+              ]} />
+            </td>
+            <td :if={@action != []} class={@td_class} />
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    """
+  end
+
+  @doc """
+  The control in a row of `<.table>` that opens and closes the row's `:detail` (#1209), for the
+  row whose id is `for`: a button with a chevron and its label, which says what opens.
+  """
+  attr :for, :string, required: true, doc: "the id of the row"
+  slot :inner_block, required: true
+
+  def detail_toggle(assigns) do
+    ~H"""
+    <button
+      type="button"
+      id={"#{@for}-toggle"}
+      aria-expanded="false"
+      aria-controls={"#{@for}-detail"}
+      phx-click={
+        {"hidden", "hidden"}
+        |> JS.toggle_attribute(to: "##{@for}-detail")
+        |> JS.toggle_attribute({"aria-expanded", "true", "false"}, to: "##{@for}-toggle")
+      }
+      class="group inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-sm text-fg focus-ring"
+    >
+      <.icon
+        name="hero-chevron-right"
+        class="size-4 text-fg-tertiary transition-transform duration-200 ease-eh group-aria-expanded:rotate-90"
+      />
+      {render_slot(@inner_block)}
+    </button>
     """
   end
 

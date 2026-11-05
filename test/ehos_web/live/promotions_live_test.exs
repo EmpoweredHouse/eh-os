@@ -163,7 +163,7 @@ defmodule EhosWeb.PromotionsLiveTest do
       {:ok, _approved} = Promotions.approve(Scope.for_person(c.owner), promotion.id)
 
       {:ok, view, _html} =
-        build_conn() |> log_in_person(c.administrator) |> live(~p"/applications/ledger")
+        build_conn() |> log_in_person(c.administrator) |> live(~p"/applications/ledger?tab=roles")
 
       row = ~s(#environments-#{c.production.id} .put-in-force[data-how="deployment"])
       assert has_element?(view, row, "from a promotion by #{c.owner.email}")

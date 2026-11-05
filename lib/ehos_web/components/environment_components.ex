@@ -13,7 +13,7 @@ defmodule EhosWeb.EnvironmentComponents do
     statics: EhosWeb.static_paths()
 
   import EhosWeb.CoreComponents, only: [badge: 1, button: 1, input: 1, section: 1, table: 1]
-  import EhosWeb.SourceComponents, only: [build: 1]
+  import EhosWeb.SourceComponents, only: [build_link: 1]
 
   @typedoc """
   What is known of an environment's object: its status, `:absent` when the cluster has none,
@@ -64,11 +64,19 @@ defmodule EhosWeb.EnvironmentComponents do
   @doc """
   The ephemeral environments that hold a count, from a refusal of
   `Ehos.Environments.create_ephemeral/2` (D-156): each name, linked to its page, its application,
-  the build it runs and when it expires. `:action` sits beside each one.
+  the build it runs, short and linked to its application's builds, and when it expires. Each one in
+  `removable` has **Remove**, which sends `choose_removal` with its name: at the end of its row, or
+  under its name on a narrow screen, so it is never out of sight (#1210). The inner block goes
+  under the table, where the typed confirmation opens.
   """
   attr :id, :string, required: true
   attr :at_count, :map, required: true, doc: "an `Ehos.Environments.at_count/0`"
-  slot :action, doc: "a control beside each environment, given its `held/0`"
+
+  attr :removable, :any,
+    default: MapSet.new(),
+    doc: "the ids of the environments the reader may remove, a `MapSet`"
+
+  slot :inner_block, doc: "under the table, such as the form that Remove opens"
 
   def at_count(assigns) do
     ~H"""
@@ -89,18 +97,31 @@ defmodule EhosWeb.EnvironmentComponents do
         row_id={&"#{@id}-row-#{&1.environment.id}"}
       >
         <:col :let={held} label="Name">
-          <.link navigate={~p"/environments/#{held.environment.name}"} class="font-mono underline">
+          <.link
+            navigate={~p"/environments/#{held.environment.name}"}
+            class="whitespace-nowrap font-mono underline"
+          >
             {held.environment.name}
           </.link>
+          <.remove_button
+            :if={MapSet.member?(@removable, held.environment.id)}
+            id={"#{@id}-remove-#{held.environment.id}-narrow"}
+            name={held.environment.name}
+            class="mt-2 flex w-fit sm:hidden"
+          />
         </:col>
         <:col :let={held} label="Belongs to">
           {held.environment.application && held.environment.application.name}
         </:col>
         <:col :let={held} label="Build">
           <%= if held.build do %>
-            <.build id={"#{@id}-build-#{held.environment.id}"} build={held.build} />
+            <.build_link
+              id={"#{@id}-build-#{held.environment.id}"}
+              build={held.build}
+              application={held.environment.application && held.environment.application.name}
+            />
           <% else %>
-            <span class="text-fg-tertiary">No build</span>
+            <span class="whitespace-nowrap text-fg-tertiary">No build</span>
           <% end %>
         </:col>
         <:col :let={held} label="Expires">
@@ -108,8 +129,16 @@ defmodule EhosWeb.EnvironmentComponents do
             {Calendar.strftime(held.environment.expires_at, "%Y-%m-%d %H:%M UTC")}
           </span>
         </:col>
-        <:action :let={held} :if={@action != []}>{render_slot(@action, held)}</:action>
+        <:action :let={held} :if={MapSet.size(@removable) > 0}>
+          <.remove_button
+            :if={MapSet.member?(@removable, held.environment.id)}
+            id={"#{@id}-remove-#{held.environment.id}"}
+            name={held.environment.name}
+            class="hidden sm:inline-flex"
+          />
+        </:action>
       </.table>
+      {render_slot(@inner_block)}
       <p :if={@at_count.more > 0} id={"#{@id}-more"} class="text-sm text-fg-secondary">
         {more(@at_count.more)} that you can open also {if @at_count.more == 1,
           do: "counts",
@@ -157,6 +186,25 @@ defmodule EhosWeb.EnvironmentComponents do
         EHOS takes the environment down with its deployments and its data. You cannot undo this.
       </p>
     </.form>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :name, :string, required: true
+  attr :class, :string, required: true
+
+  defp remove_button(assigns) do
+    ~H"""
+    <.button
+      type="button"
+      variant="danger"
+      id={@id}
+      class={@class}
+      phx-click="choose_removal"
+      phx-value-name={@name}
+    >
+      Remove
+    </.button>
     """
   end
 

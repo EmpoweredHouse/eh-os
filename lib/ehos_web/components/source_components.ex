@@ -10,6 +10,11 @@ defmodule EhosWeb.SourceComponents do
 
   use Phoenix.Component
 
+  use Phoenix.VerifiedRoutes,
+    endpoint: EhosWeb.Endpoint,
+    router: EhosWeb.Router,
+    statics: EhosWeb.static_paths()
+
   @github "https://github.com"
 
   attr :id, :string, required: true
@@ -161,6 +166,76 @@ defmodule EhosWeb.SourceComponents do
       <.stated id={"#{@id}-stated"} build={@build} />
     </span>
     """
+  end
+
+  attr :id, :string, required: true
+  attr :build, :map, required: true, doc: "an `Ehos.Builds.Build`"
+  attr :application, :string, default: nil, doc: "the name of the build's application, or nil"
+
+  @doc """
+  A build in one line, where a table has no room for all that `build/1` shows (#1210): the pull
+  request, branch or tag GitHub's token named and its commit, short; or, for a build no run
+  registered, what was stated of them. It links to the build in its application's Builds tab, when
+  the application is given, and its title holds the title its run or registrant stated.
+  """
+  def build_link(assigns) do
+    assigns =
+      assign(assigns,
+        text: build_line(assigns.build),
+        title: get_in(assigns.build.stated || %{}, ["title"])
+      )
+
+    ~H"""
+    <%= if @application do %>
+      <.link
+        id={@id}
+        navigate={builds_path(@application, @build)}
+        title={@title}
+        class="whitespace-nowrap font-mono text-xs underline"
+        data-kind="build"
+      >
+        {@text}
+      </.link>
+    <% else %>
+      <span id={@id} title={@title} class="whitespace-nowrap font-mono text-xs" data-kind="build">
+        {@text}
+      </span>
+    <% end %>
+    """
+  end
+
+  # The build's row in its application's Builds tab, filtered by the ref GitHub's token named.
+  defp builds_path(application, %{ref: ref, id: id}) when is_binary(ref),
+    do: ~p"/applications/#{application}?#{[tab: "builds", ref: ref]}" <> "#build-#{id}"
+
+  defp builds_path(application, %{id: id}),
+    do: ~p"/applications/#{application}?#{[tab: "builds"]}" <> "#build-#{id}"
+
+  # What the token named first; what was stated only for a build no run registered.
+  defp build_line(%{run_id: run_id} = build) when is_integer(run_id),
+    do:
+      line(
+        [build.ref && visible(ref(build.ref)), build.commit && visible(short(build.commit))],
+        build
+      )
+
+  defp build_line(%{stated: stated} = build) do
+    stated = stated || %{}
+
+    line(
+      [
+        if(stated["pull_request"], do: pull_request(stated["pull_request"]), else: stated["ref"]),
+        is_binary(stated["commit"]) && short(stated["commit"])
+      ],
+      build
+    )
+  end
+
+  defp line(parts, build) do
+    case Enum.filter(parts, &is_binary/1) do
+      [] -> "build #{String.slice(build.id, 0, 8)}"
+      parts -> Enum.join(parts, " · ")
+    end
   end
 
   attr :id, :string, required: true
