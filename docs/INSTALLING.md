@@ -418,8 +418,10 @@ With `gcloud dns record-sets create`, give the full name with its trailing dot, 
 While Universal SSL is on for the zone, Cloudflare answers a `CAA` question with records of its
 own, in place of yours
 ([CVE-2026-14440](https://nvd.nist.gov/vuln/detail/CVE-2026-14440)). `install` then says that a
-name has another `CAA` record. Turn off Universal SSL for the zone, or give the host a zone of
-its own at another provider.
+name has another `CAA` record. Give the host a zone of its own at another provider, with an `NS`
+record for `ehos.client.example` in your Cloudflare zone. Turn off Universal SSL only if no proxied
+site in the zone needs its certificates: Cloudflare then removes them, and those sites stop
+taking new HTTPS connections.
 
 #### Another DNS provider
 
