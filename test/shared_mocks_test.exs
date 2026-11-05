@@ -3,7 +3,8 @@ defmodule Ehos.SharedMocksTest do
   # test's process until the process's exit reaches their ownership server, and the next test's
   # stubs can be refused (#1104). `Ehos.DataCase` and `EhosWeb.ConnCase` give both back to private
   # as each test ends; a module that shares them in `setup_all` loses the mode after its first
-  # test. This holds every test module to both.
+  # test. This holds every test module to both. It sees a call in `setup_all`, and in a function
+  # of the same file that `setup_all` names; not one inside a helper of test/support.
   use ExUnit.Case, async: true
 
   @sharing [
@@ -14,23 +15,20 @@ defmodule Ehos.SharedMocksTest do
   ]
   @giving_back [[:Ehos, :DataCase], [:EhosWeb, :ConnCase]]
 
-  test "a test module that shares the mocks or Req.Test gives them back as each test ends" do
-    assert sharing_modules() != []
-
-    assert for(
-             {file, ast} <- sharing_modules(),
-             not uses_a_case_that_gives_back?(ast),
-             do: file
-           ) == []
+  setup_all do
+    %{sharing: sharing_modules()}
   end
 
-  test "no test module shares the mocks or Req.Test for all its tests at once" do
-    assert for(
-             {file, ast} <- sharing_modules(),
-             {_name, true} <- shares(ast, false),
-             uniq: true,
-             do: file
-           ) == []
+  test "a test module that shares the mocks or Req.Test gives them back as each test ends",
+       %{sharing: sharing} do
+    assert sharing != []
+
+    assert for({file, ast} <- sharing, not uses_a_case_that_gives_back?(ast), do: file) == []
+  end
+
+  test "no test module shares the mocks or Req.Test for all its tests at once",
+       %{sharing: sharing} do
+    assert for({file, ast} <- sharing, shares_in_setup_all?(ast), do: file) == []
   end
 
   defp sharing_modules do
@@ -40,6 +38,11 @@ defmodule Ehos.SharedMocksTest do
         ast = file |> File.read!() |> Code.string_to_quoted!(),
         shares(ast, false) != [],
         do: {file, ast}
+  end
+
+  defp shares_in_setup_all?(ast) do
+    Enum.any?(shares(ast, false), fn {_name, in_setup_all} -> in_setup_all end) or
+      Enum.any?(named_by_setup_all(ast), &(shares(local_function(ast, &1), true) != []))
   end
 
   # Each call or name of a function that shares a mode, and whether it is inside `setup_all`.
@@ -59,6 +62,35 @@ defmodule Ehos.SharedMocksTest do
 
   defp shares(name, in_setup_all) when name in @sharing, do: [{name, in_setup_all}]
   defp shares(_other, _in_setup_all), do: []
+
+  # The names of local functions `setup_all` is given: `setup_all :name` or `[:a, :b]`.
+  defp named_by_setup_all(ast) do
+    {_ast, names} =
+      Macro.prewalk(ast, [], fn
+        {:setup_all, _meta, [names]} = node, acc -> {node, List.wrap(names) ++ acc}
+        node, acc -> {node, acc}
+      end)
+
+    Enum.filter(names, &is_atom/1)
+  end
+
+  # The bodies of every clause of the local function `name`.
+  defp local_function(ast, name) do
+    {_ast, bodies} =
+      Macro.prewalk(ast, [], fn
+        {kind, _meta, [{:when, _, [{^name, _, _args} | _guards]} | body]} = node, acc
+        when kind in [:def, :defp] ->
+          {node, [body | acc]}
+
+        {kind, _meta, [{^name, _, _args} | body]} = node, acc when kind in [:def, :defp] ->
+          {node, [body | acc]}
+
+        node, acc ->
+          {node, acc}
+      end)
+
+    bodies
+  end
 
   defp uses_a_case_that_gives_back?(ast) do
     {_ast, used} =
