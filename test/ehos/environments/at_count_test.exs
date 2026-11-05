@@ -205,6 +205,73 @@ defmodule Ehos.Environments.AtCountTest do
     assert own.name == "office-pr-2"
   end
 
+  @tag evidence: "D-121"
+  test "a pipeline's refusal is recorded with the ids it was shown, never a name EHOS read", c do
+    caps(per_application: 2, per_installation: 6)
+    ephemeral!(c.deployer, c.office, "office-pr-1")
+    two = ephemeral!(c.deployer, c.office, "office-pr-2")
+
+    deployment!(
+      c,
+      two,
+      build!(c, %{"pull_request" => %{"number" => 2, "title" => "Rooms"}}),
+      :active
+    )
+
+    identity = identity!(c)
+    pipeline = Scope.deployment_identity(identity, c.deployer.person)
+    pinned = Scope.deployment_identity(%{identity | reaches: "office-pr-2"}, c.deployer.person)
+
+    {:error, {:too_many_for_application, _}} =
+      Environments.create_ephemeral(pipeline, %{
+        "name" => "office-pr-3",
+        "application" => c.office.name
+      })
+
+    {:error, {:too_many_for_application, _}} =
+      Environments.create_ephemeral(pinned, %{
+        "name" => "office-pr-2",
+        "application" => c.office.name
+      })
+
+    recorded =
+      Repo.all(
+        from e in Event,
+          where: e.outcome == :refused,
+          order_by: [asc: e.occurred_at],
+          select: {e.reason, e.details}
+      )
+
+    # The name in each is the one the run asked for, and the person it acts for; the list is ids,
+    # as far as the run reaches.
+    assert recorded == [
+             {"too_many_for_application",
+              %{
+                "cap" => 2,
+                "listed" => [],
+                "more" => 0,
+                "name" => "office-pr-3",
+                "on_behalf_of" => c.deployer.person.id,
+                "type" => "ephemeral",
+                "application" => "office",
+                "template" => "nil",
+                "expires_in" => "nil"
+              }},
+             {"too_many_for_application",
+              %{
+                "cap" => 2,
+                "listed" => [two.id],
+                "more" => 0,
+                "name" => "office-pr-2",
+                "on_behalf_of" => c.deployer.person.id,
+                "type" => "ephemeral",
+                "application" => "office",
+                "template" => "nil",
+                "expires_in" => "nil"
+              }}
+           ]
+  end
+
   defp ephemeral!(scope, application, name) do
     {:ok, environment} =
       Environments.create_ephemeral(scope, %{"name" => name, "application" => application.name})
