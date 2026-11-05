@@ -26,8 +26,8 @@ programs. Two things show the cost already:
 - `EhosPlatform` is used only by `Ehos.Dev` and `mix ehos.server.check`. The image carries
   `ehos_platform`
   ([D-92](0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md))
-  and its manifests for the developer tools alone, and a production `deps.get` evaluates its
-  `mix.exs` with the token that fetches it.
+  and its manifests for the developer tools alone, and a production `deps.get` fetches and
+  evaluates it.
 
 A review of eh-os's structure on 5 November 2026 recommended putting such code in an OTP
 application of its own ([#1201](https://github.com/EmpoweredHouse/eh-os/issues/1201)). The
@@ -66,13 +66,18 @@ and the tools stay beside the chart, the modules and the documents they check.
   makes the tasks of a dependency available in the project, so every workflow runs from the root as
   before.
 - `ehos_platform` becomes a dependency of `ehos_dev` alone, so the image no longer has it.
-  `ehos_diagrams`, already `only: [:dev, :test]`, moves with it, and so does `ehos_design` for
-  `ehos_diagrams`, which reads the host's design system. eh-os keeps `ehos_design` for the console.
-  `@compile {:no_warn_undefined, …}` goes, and `plt_add_apps` names `ehos_diagrams` in the tools'
-  project, not in eh-os's.
-- `tools/ehos_dev/mix.exs` sets `lockfile: "../../mix.lock"`, `deps_path: "../../deps"` and
-  `build_path: "../../_build"`, so the tools and the product share one `mix.lock` and one set of
-  pins, and `test/ehos/dev/pins_test.exs` reads the tools' `mix.exs` for `ehos_platform`.
+  `ehos_diagrams` moves there too, and the tools also name `ehos_design`, which `ehos_diagrams`
+  reads from its host, and `boundary`. The tools' `mix.exs` names them with no `only:` of their
+  own: Mix leaves out a dependency's `only: [:dev, :test]` dependencies, and eh-os's
+  `only: [:dev, :test]` already keeps the whole of `ehos_dev` out of `:prod`. Hammox, credo and
+  dialyxir are test-only dependencies of the tools' own gate. `@compile {:no_warn_undefined, …}`
+  goes, and `plt_add_apps` names `ehos_diagrams` in the tools' project, not in eh-os's.
+- `tools/ehos_dev/mix.exs` sets `lockfile: "../../mix.lock"` and `deps_path: "../../deps"`, so the
+  tools and the product share one `mix.lock`, and keeps a `build_path` of its own, since it
+  compiles without eh-os's configuration. `test/ehos/dev/pins_test.exs` reads the tools' `mix.exs`
+  for `ehos_platform`. eh-os keeps `ehos_design` for the console, so two `mix.exs` files pin it: a
+  test requires one ref in both, and Renovate updates them together. eh-os's root runs
+  `deps.unlock --check-unused`.
 - The tools read the checkout from its root, not from the current directory: `Ehos.Dev.source/0`
   and the paths to `deploy/`, `docs/` and `priv/schemas/` are resolved from a root the code finds
   (the directory of eh-os's `mix.exs`), so the tools' tests give the same answers when they run in
@@ -92,9 +97,10 @@ and the tools stay beside the chart, the modules and the documents they check.
 ### Consequences
 
 - Good, because a production build contains no developer tools and no `ehos_platform`: less code
-  and fewer dependencies to scan, and a production `deps.get` that no longer evaluates
-  `ehos_platform`'s `mix.exs`. It removes no capability: a person who can run `bin/ehos eval` in a
-  pod can run any code there.
+  and fewer dependencies to scan, and less code evaluated by a production `deps.get`. It removes no
+  capability: a person who can run `bin/ehos eval` in a pod can run any code there. The token that
+  a production `deps.get` holds does not change, since it still fetches `ehos_design` from
+  ehos-tools.
 - Good, because the tools compile only in the environments where they run, with warnings as
   errors, so a wrong call to `ehos_diagrams` fails `mix check` in place of being hidden by
   `no_warn_undefined`.

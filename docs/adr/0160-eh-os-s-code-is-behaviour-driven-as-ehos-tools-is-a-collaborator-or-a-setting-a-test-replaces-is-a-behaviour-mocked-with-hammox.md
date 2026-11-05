@@ -29,15 +29,21 @@ are named in an `impl/0` that reads the application environment with a default i
 
 - **Settings that `config/runtime.exs` sets** from the environment, read at each call: `:mail`,
   `Ehos.Mailer`, `Quotas`, `Ephemeral`, `SignIn.Client`, `Promotions` (`four_eyes`),
-  `Installation`, `Credentials`.
-- **Test hooks**, values that no configuration file sets and only a test changes: `:rate_limits`,
-  read with a default in code by the rate-limit plug, `Ehos.Mail`, `Ehos.Audit`,
+  `Installation`, `Credentials`, and the egress proxy of GitHub's keys (`req_options` from
+  `EHOS_EGRESS_PROXY`, D-125).
+- **Test hooks**, values that no production configuration sets and only a test changes:
+  `:rate_limits`, read with a default in code by the rate-limit plug, `Ehos.Mail`, `Ehos.Audit`,
   `Ehos.SignIn.Token` and `Ehos.DeploymentIdentities.Exchange`; `Ehos.Mail.Relay`'s `:lookup`, a
   function in place of DNS; the timings of `Ehos.Telemetry.Follower` and `EhosWeb.LogController`;
-  `Ehos.Authority`'s `:bindings_lock`; and `req_options: [plug: {Req.Test, …}]` in place of
-  OpenBao, GitHub's keys and the log store.
+  and the `plug: {Req.Test, …}` entries in `config/test.exs` in place of OpenBao, GitHub's keys and
+  the log store.
 - **Switches of supervised processes**: `enabled: false` and `interval_ms: nil` for the poller,
-  the expirers, the pruner and the audit's checks, so that a test runs them by hand.
+  the expirers, the pruner and the audit's checks. A test sets them so that it runs a process by
+  hand; `config/dev.exs` and `config/conformance.exs` set some of them on purpose, so that EHOS run
+  from source does not poll or expire what the cluster's governance plane owns (D-65, D-98).
+
+`Ehos.Authority`'s `:bindings_lock` is none of these: `config/test.exs` sets it for every test, and
+it is compiled in so that a release cannot turn the global lock off.
 
 A cluster test also swaps an implementation at run time: `test/support/cluster/deployments.exs`
 runs in the governance pod through `bin/ehos eval` and sets `:deployments_cluster` to a writer
@@ -83,21 +89,26 @@ drifts.
   environment, mail, the clock or randomness where a test must say what they return), and every
   module whose callers' tests should not run it. Not a pure module, not a path, not an Oban worker,
   not a GenServer's own state. An HTTP client is a behaviour; `Req.Test` stays in its `XImpl`'s own
-  test, passed to the function as an option of that test, never read from configuration.
+  test, passed to the function as a `plug:` option, never read from configuration. The option is
+  validated and merged before the client's fixed bounds (redirects, size, timeout), so no caller
+  lifts them.
 - **A setting a test varies.** A setting that `config/runtime.exs` sets and a test needs at a
   different value is read through a behaviour of the context that owns it, for example
-  `Ehos.Promotions.Settings` with `four_eyes?/0`. Its `XImpl` reads the application environment and
-  hands the keyword to a pure function that applies the defaults, and that function's own test
-  holds each default. `runtime.exs` keeps validating each value at boot (`from_env!`), so a wrong
-  value stops the node and is never defaulted later. A setting that every test reads at the same
+  `Ehos.Promotions.Settings` with `four_eyes?/0`. Its defaults are in one place: the function that
+  `config/runtime.exs` calls to validate the value at boot (`from_env!`, or one it calls), whose own
+  test holds each default. The `XImpl` reads the application environment and fetches each key with
+  no default of its own. A wrong value stops the node at boot and is never defaulted later. A setting that every test reads at the same
   value stays in `config/test.exs`.
 - **A test hook** goes. A value that only a test changes, such as `:rate_limits`, is a constant of
   the code or a behaviour; nothing in production reads it from configuration.
 - **A supervised process.** A Hammox expectation reaches the test's own process, the processes it
   starts and those `$callers` or `allow/3` name, so it does not reach a process the application
-  starts. Such a process (the poller, the expirers, the pruner, the follower) takes its settings and
-  its collaborators as start options; the application starts it with the real ones, and a test
-  starts its own instance with `start_supervised/1`. A test that needs the application's own
+  starts. Such a process (the poller, the expirers, the pruner, the follower) takes its settings,
+  its collaborators and its name as start options, each defaulting to its production value, and a
+  test starts its own instance with `start_supervised/1`. Whether the application starts the
+  process stays a validated setting, read by the pure `Ehos.Application.children/1`, which
+  `config/dev.exs`, `config/conformance.exs` and `config/test.exs` set; a test of `children/1` with
+  production settings holds that each such process starts. A test that needs the application's own
   instance stays `async: false` and says why.
 - **The shape.** `X` declares the `@callback`s, each with a `@doc`, and `current/0`; `XImpl` is in
   the same file. Callers name `X`, never `XImpl`. `config/config.exs` names `XImpl` and
@@ -108,7 +119,9 @@ drifts.
   after compilation, when it reads at each call and says why. `Ehos.Deployments.Cluster` is that
   case until the cluster test above can give its dying writer another way; step 3 of the plan
   decides which.
-- **Mocks.** Hammox, test-only, every mock declared in `test/support/mocks.ex`. `Hammox.Protect`
+- **Mocks.** Hammox, test-only, every mock declared in `test/support/mocks.ex` of its project:
+  eh-os's, or `tools/ehos_dev`'s ([D-159](0159-eh-os-s-developer-tools-are-a-mix-application-of-their-own-that-a-production-build-does-not-contain.md)),
+  which follows this record too. `Hammox.Protect`
   holds an `XImpl` to its behaviour where its test reaches no real resource. A test's expectations
   are `mock_<function>` helpers at the bottom of the file.
 - **No error prints a value.** An `{:error, message}` or an exception names what failed, never
