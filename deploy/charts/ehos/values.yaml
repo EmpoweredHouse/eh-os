@@ -49,7 +49,9 @@ governance:
     # `localhost`, `127.0.0.1` or `::1`. EHOS refuses `http` on any host but those three, and this
     # chart, whose host is a DNS name, on any but `localhost` or `127.0.0.1`. With
     # `https` the session cookie is `Secure`, and with `ingress.tls.secretName` plain HTTP is
-    # redirected and HSTS sent. A missing value means `https`.
+    # redirected and HSTS sent. The chart refuses `http` while `ingress.tls.secretName` is set: the
+    # console then answers over HTTPS, and its cookies there would not be `Secure`. A missing value
+    # means `https`.
     scheme: https
     # -- The port of the console's public address, part of the credentials' issuer and the
     # socket's origin as the scheme is. A missing value means 443, whatever the scheme: with

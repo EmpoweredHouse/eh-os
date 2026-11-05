@@ -9,6 +9,13 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** the chart refuses `governance.url.scheme: http` while
+  `governance.ingress.tls.secretName` is set, and EHOS does not start with `PHX_URL_SCHEME=http`
+  while `EHOS_TLS_DIR` is set. The console then answers over HTTPS, and its cookies there would not
+  be `Secure`. Set the scheme to `https`.
+
 ## [0.26.0] - 2026-11-05
 
 ### Added
