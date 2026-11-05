@@ -520,7 +520,8 @@ labels and at most 200 characters, whose last label starts with a letter, so nev
 a public suffix, by the chart's copy of the Public Suffix List (`files/public-suffixes.txt`, written
 by `mix ehos.chart.public_suffixes`), with its wildcards and exceptions; and never the console's
 host or a name under it. A list that is not empty needs public certificates, since only the ACME
-account certifies a domain of the company's own.
+account certifies a domain of the company's own, and needs addresses on HTTPS alone, since a
+mapping's route carries an address's annotations.
 */}}
 {{- define "ehos.allowedDomains" -}}
 {{- $allowed := ((.Values.environments | default dict).domains | default dict).allowed | default list -}}
@@ -530,6 +531,11 @@ account certifies a domain of the company's own.
 {{- if $allowed -}}
 {{- if not (include "ehos.publicCertificates" .) -}}
 {{- fail "environments.domains.allowed needs publicCertificates.enabled: a mapped domain's certificate is the ACME account's (D-155)" -}}
+{{- end -}}
+{{- /* D-155's third driver: plain HTTP never serves a production application. Without httpsOnly an
+address's Ingress, and so a mapping's, which carries the same annotations, is served on port 80 too. */ -}}
+{{- if not (include "ehos.applicationHttpsOnly" .) -}}
+{{- fail "environments.domains.allowed needs environments.ingress.httpsOnly: a mapped domain answers on HTTPS alone (D-155)" -}}
 {{- end -}}
 {{- $host := include "ehos.host" . -}}
 {{- /* Its header's lines start with "#", which no domain does. */ -}}

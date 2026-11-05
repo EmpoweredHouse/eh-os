@@ -29,6 +29,13 @@ tests:
       - failedTemplate:
           errorPattern: environments.domains.allowed needs publicCertificates.enabled
 
+  - it: refuses allowed domains where addresses also answer over plain HTTP
+    set:
+      environments.ingress.httpsOnly: false
+    asserts:
+      - failedTemplate:
+          errorPattern: environments.domains.allowed needs environments.ingress.httpsOnly
+
   - it: refuses a domain that is not lowercase
     set:
       environments.domains.allowed: [Client.example]
