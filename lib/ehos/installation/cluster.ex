@@ -20,8 +20,11 @@ defmodule Ehos.Installation.Cluster do
   """
   @type kind :: :nodes | :node_metrics | :quotas | :pod_metrics
 
-  @doc "The items of one list, as the API server returned them."
-  @callback list(kind()) :: {:ok, [map()]} | {:error, Ehos.Cluster.error()}
+  @doc """
+  The items of one list, as the API server returned them: each is checked by its reader, which
+  reads past one that is not an object (`Ehos.Installation.read/1`).
+  """
+  @callback list(kind()) :: {:ok, [term()]} | {:error, Ehos.Cluster.error()}
 
   @doc "The implementation configured for this node."
   @spec impl() :: module()

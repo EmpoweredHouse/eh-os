@@ -31,7 +31,8 @@ defmodule Ehos.ReleaseEnvironmentObjectsTest do
     Ehos.AuthorityFixtures.environment_fixture(%{name: "leaving"})
 
     stub(ClusterMock, :environment_status, fn "leaving" ->
-      {:ok, %{type: "ephemeral", ready: true, reason: nil, message: nil, deleting: true}}
+      {:ok,
+       %{type: "ephemeral", ready: true, reason: nil, message: nil, clamped: nil, deleting: true}}
     end)
 
     stub(ClusterMock, :apply_environment, fn environment -> flunk("wrote #{environment.name}") end)

@@ -48,7 +48,7 @@ defmodule Ehos.SignIn.Client do
           post_logout_redirect_uri: String.t() | nil,
           jwks: map(),
           own: String.t() | nil,
-          resources: %{String.t() => String.t()},
+          resources: %{optional(String.t()) => String.t()},
           grant_types: [String.t()],
           workload: {Ecto.UUID.t(), Ecto.UUID.t()} | nil,
           kind: :workload | :terminal

@@ -177,7 +177,14 @@ defmodule Ehos.ReleaseEnvironmentTest do
           do: {:error, :not_found},
           else:
             {:ok,
-             %{type: "ephemeral", ready: :unknown, reason: nil, message: nil, deleting: false}}
+             %{
+               type: "ephemeral",
+               ready: :unknown,
+               reason: nil,
+               message: nil,
+               clamped: nil,
+               deleting: false
+             }}
       end)
 
       stub(Ehos.Environments.ClusterMock, :apply_environment, fn _environment ->
