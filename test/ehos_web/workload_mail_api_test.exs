@@ -9,7 +9,7 @@ defmodule EhosWeb.WorkloadMailAPITest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
-  import Mox
+  import Hammox
   import Swoosh.TestAssertions
 
   alias Ehos.Accounts.Scope

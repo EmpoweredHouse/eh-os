@@ -8,7 +8,7 @@ defmodule Ehos.InstallationCluster do
   # Test support may reach into anything it sets up for a test.
   use Boundary, top_level?: true, check: [out: false]
 
-  import Mox
+  import Hammox
 
   @doc "A node of 14 CPUs and 8024876Ki of memory, the local cluster's."
   @spec node_object(String.t()) :: map()

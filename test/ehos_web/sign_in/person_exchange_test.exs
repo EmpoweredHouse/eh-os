@@ -9,7 +9,7 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import EhosWeb.SignInFlow
-  import Mox
+  import Hammox
 
   alias Ehos.Accounts
   alias Ehos.Accounts.Scope

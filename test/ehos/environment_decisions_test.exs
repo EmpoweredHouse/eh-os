@@ -6,7 +6,7 @@ defmodule Ehos.EnvironmentDecisionsTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
-  import Mox
+  import Hammox
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
@@ -118,7 +118,15 @@ defmodule Ehos.EnvironmentDecisionsTest do
 
     test "is refused while an object of that name is still being removed", %{operator: operator} do
       expect(ClusterMock, :environment_status, fn "staging" ->
-        {:ok, %{ready: true, reason: "Realised", message: nil, deleting: true}}
+        {:ok,
+         %{
+           type: "production",
+           ready: true,
+           reason: "Realised",
+           message: nil,
+           clamped: nil,
+           deleting: true
+         }}
       end)
 
       assert {:error, :being_removed} =
@@ -130,7 +138,15 @@ defmodule Ehos.EnvironmentDecisionsTest do
 
     test "writes over an object left by a creation that did not commit", %{operator: operator} do
       expect(ClusterMock, :environment_status, fn "staging" ->
-        {:ok, %{ready: true, reason: "Realised", message: nil, deleting: false}}
+        {:ok,
+         %{
+           type: "production",
+           ready: true,
+           reason: "Realised",
+           message: nil,
+           clamped: nil,
+           deleting: false
+         }}
       end)
 
       written(self())
@@ -176,7 +192,14 @@ defmodule Ehos.EnvironmentDecisionsTest do
           do: {:error, :not_found},
           else:
             {:ok,
-             %{type: "production", ready: :unknown, reason: nil, message: nil, deleting: false}}
+             %{
+               type: "production",
+               ready: :unknown,
+               reason: nil,
+               message: nil,
+               clamped: nil,
+               deleting: false
+             }}
       end)
 
       expect(ClusterMock, :apply_environment, fn _environment -> {:error, :timeout} end)
@@ -199,7 +222,15 @@ defmodule Ehos.EnvironmentDecisionsTest do
         if :counters.get(answers, 1) == 1,
           do: {:error, :not_found},
           else:
-            {:ok, %{type: "ephemeral", ready: true, reason: nil, message: nil, deleting: false}}
+            {:ok,
+             %{
+               type: "ephemeral",
+               ready: true,
+               reason: nil,
+               message: nil,
+               clamped: nil,
+               deleting: false
+             }}
       end)
 
       expect(ClusterMock, :apply_environment, fn _environment -> {:error, :timeout} end)
@@ -365,10 +396,26 @@ defmodule Ehos.EnvironmentDecisionsTest do
 
       stub(ClusterMock, :environment_status, fn
         name when name == going.name ->
-          {:ok, %{ready: true, reason: "Realised", message: nil, deleting: true}}
+          {:ok,
+           %{
+             type: "production",
+             ready: true,
+             reason: "Realised",
+             message: nil,
+             clamped: nil,
+             deleting: true
+           }}
 
         _staying ->
-          {:ok, %{ready: true, reason: "Realised", message: nil, deleting: false}}
+          {:ok,
+           %{
+             type: "production",
+             ready: true,
+             reason: "Realised",
+             message: nil,
+             clamped: nil,
+             deleting: false
+           }}
       end)
 
       assert {:ok, _removed} = Environments.remove(operator, going, going.name)

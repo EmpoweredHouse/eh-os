@@ -15,7 +15,7 @@ defmodule Ehos.DeploymentLockTest do
       remove_on_exit: 1
     ]
 
-  import Mox
+  import Hammox
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications

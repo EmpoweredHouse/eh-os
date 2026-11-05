@@ -256,12 +256,10 @@ written.
   that needs the other's application too names it uniquely, with `rename_manifest/2` or
   `rename_manifest_v2/2`.
 - Mocks exist only at boundaries we own a behaviour for. We do not mock what we do not own; we wrap
-  it in a behaviour first. Mocks are Hammox's, declared in `test/support/mocks.ex`, once step 3 of
-  [the plan](docs/plans/elixir-code-standards.md) adds Hammox; until then a new mock is a
-  `Mox.defmock` beside the others in `test/test_helper.exs`, or in `test/support/` when `lib/` calls
-  it statically at compile time, as `Ehos.SignIn.ClientsMock` is. `Hammox.Protect` holds an `XImpl`
-  to its behaviour where its test reaches no real resource, and a test's expectations are
-  `mock_<function>` helpers at the bottom of its file.
+  it in a behaviour first. Mocks are Hammox's, every one declared in `test/support/mocks.ex`, which
+  is compiled before the tests, so a behaviour read at compile time finds its mock.
+  `Hammox.Protect` holds an `XImpl` to its behaviour where its test reaches no real resource, and a
+  test's expectations are `mock_<function>` helpers at the bottom of its file.
 - A test never swaps an implementation or a setting with `Application.put_env/3` or
   `System.put_env/2`; it expects the setting's behaviour, or starts its own instance of a process
   with `start_supervised/1`. The scripts in `test/support/cluster/`, which run in a release, are
@@ -269,7 +267,8 @@ written.
 - A module that sets Mox global (Hammox's mocks are Mox's) or `Req.Test` shared does it in `setup`,
   never `setup_all`, and uses `Ehos.DataCase` or `EhosWeb.ConnCase`, which give both back to private
   as each test ends: otherwise the next test, of any module, can find them still held by this one's
-  exiting process, and its stubs refused (#1104).
+  exiting process, and its stubs refused (#1104). `Ehos.SharedMocksTest` holds every test module
+  to it (#1128).
 - LiveView screens are tested with `Phoenix.LiveViewTest`.
 - Invariants are tested with properties (`StreamData`) where examples would miss cases.
 - Coverage is measured on every run and must not fall. It is a floor, not a goal: a line executed

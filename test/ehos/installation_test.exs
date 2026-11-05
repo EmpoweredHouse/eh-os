@@ -7,7 +7,7 @@ defmodule Ehos.InstallationTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.InstallationCluster
-  import Mox
+  import Hammox
 
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event

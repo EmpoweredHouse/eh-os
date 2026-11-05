@@ -5,7 +5,7 @@ defmodule EhosWeb.BuildVersionsLiveTest do
   use EhosWeb.ConnCase, async: true, group: :ledger_application
 
   import Ecto.Query
-  import Mox
+  import Hammox
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures

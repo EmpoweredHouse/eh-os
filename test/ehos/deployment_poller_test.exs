@@ -7,7 +7,7 @@ defmodule Ehos.DeploymentPollerTest do
   use Ehos.DataCase, async: false
 
   import ExUnit.CaptureLog
-  import Mox
+  import Hammox
 
   alias Ehos.Deployments.{ClusterMock, Poller}
 

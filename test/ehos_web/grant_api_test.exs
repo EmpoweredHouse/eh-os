@@ -8,7 +8,7 @@ defmodule EhosWeb.GrantAPITest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import EhosWeb.SignInFlow
-  import Mox
+  import Hammox
   import Phoenix.LiveViewTest
 
   alias Ehos.Accounts
