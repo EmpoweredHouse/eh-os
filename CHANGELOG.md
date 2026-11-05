@@ -9,6 +9,12 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Added
+
+- The server modules open port 53, over UDP and TCP, on a server with public certificates
+  (`public_certificates`), so that Let's Encrypt can read the console's DNS-01 record from acme-dns.
+  `ehosctl server up --public-certificates` sets it.
+
 ### Changed
 
 - **Breaking:** the chart refuses `governance.url.scheme: http` while

@@ -57,7 +57,8 @@ resource "oci_core_route_table" "this" {
 }
 
 # D-77: the server's only firewall that matters. SSH from the operator's addresses, HTTP and HTTPS
-# from anywhere, and the ICMP that path MTU discovery needs. The API server's 6443 is reached
+# from anywhere, DNS from anywhere on a server with public certificates (D-158), and the ICMP that
+# path MTU discovery needs. The API server's 6443 is reached
 # through SSH and is never listed here.
 resource "oci_core_security_list" "this" {
   compartment_id = var.tenancy_ocid
@@ -92,6 +93,33 @@ resource "oci_core_security_list" "this" {
       tcp_options {
         min = ingress_security_rules.value
         max = ingress_security_rules.value
+      }
+    }
+  }
+
+  # D-158: acme-dns, on a server with public certificates, answers the console's DNS-01 record
+  # over UDP and TCP.
+  dynamic "ingress_security_rules" {
+    for_each = var.public_certificates ? toset(["6", "17"]) : toset([])
+
+    content {
+      source   = "0.0.0.0/0"
+      protocol = ingress_security_rules.value
+
+      dynamic "tcp_options" {
+        for_each = ingress_security_rules.value == "6" ? [53] : []
+        content {
+          min = tcp_options.value
+          max = tcp_options.value
+        }
+      }
+
+      dynamic "udp_options" {
+        for_each = ingress_security_rules.value == "17" ? [53] : []
+        content {
+          min = udp_options.value
+          max = udp_options.value
+        }
       }
     }
   }
