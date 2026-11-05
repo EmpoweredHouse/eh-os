@@ -493,5 +493,5 @@ defmodule Ehos.SignIn.ClientsTest do
 
   # The clients of sign-in are those the deployments make, as in a release.
   defp mock_fetch_from_deployments,
-    do: stub(Ehos.SignIn.ClientsMock, :fetch, &Ehos.SignIn.ClientsImpl.fetch/1)
+    do: stub(ClientsMock, :fetch, &fetch/1)
 end

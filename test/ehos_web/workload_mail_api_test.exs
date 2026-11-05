@@ -21,8 +21,7 @@ defmodule EhosWeb.WorkloadMailAPITest do
   alias Ehos.Mail.Agreements
   alias Ehos.Operator.Workload, as: OperatorWorkload
   alias Ehos.Repo
-  alias Ehos.SignIn.ClientsImpl
-  alias Ehos.SignIn.{ClientsMock, Token}
+  alias Ehos.SignIn.{ClientsImpl, ClientsMock, Token}
 
   @moduletag evidence: "D-140"
 
@@ -309,5 +308,5 @@ defmodule EhosWeb.WorkloadMailAPITest do
 
   # The clients of sign-in are those the deployments make, as in a release.
   defp mock_fetch_from_deployments,
-    do: stub(Ehos.SignIn.ClientsMock, :fetch, &Ehos.SignIn.ClientsImpl.fetch/1)
+    do: stub(ClientsMock, :fetch, &ClientsImpl.fetch/1)
 end
