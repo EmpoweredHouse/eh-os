@@ -176,4 +176,16 @@ defmodule Ehos.Environments.QuotasTest do
       Hammox.stub(SettingsMock, :quotas, fn ->
         Map.merge(SettingsImpl.quotas(), Map.new(over))
       end)
+
+  describe "the settings' implementation" do
+    use Hammox.Protect,
+      module: Ehos.Environments.SettingsImpl,
+      behaviour: Ehos.Environments.Settings
+
+    test "answers what config/runtime.exs set, as the behaviour types it" do
+      assert {ephemeral(), quotas()} ==
+               {Application.fetch_env!(:ehos, Ehos.Environments.Ephemeral)[:settings],
+                Application.fetch_env!(:ehos, Quotas)[:settings]}
+    end
+  end
 end
