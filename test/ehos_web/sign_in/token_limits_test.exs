@@ -1,8 +1,7 @@
 defmodule EhosWeb.SignIn.TokenLimitsTest do
   # D-113: the token endpoint under the installation's limits, a month absolute and a day idle,
-  # instead of D-66's. Not async: the limits are the application's environment, which every
-  # sign-in test reads.
-  use EhosWeb.ConnCase, async: false
+  # instead of D-66's.
+  use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Ecto.Query
   import Ehos.AccountsFixtures
@@ -15,7 +14,7 @@ defmodule EhosWeb.SignIn.TokenLimitsTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications.Application
   alias Ehos.Repo
-  alias Ehos.SignIn.{Client, ClientsMock, RefreshToken}
+  alias Ehos.SignIn.{Client, ClientsMock, RefreshToken, SettingsMock}
 
   @moduletag evidence: "D-113"
 
@@ -23,14 +22,7 @@ defmodule EhosWeb.SignIn.TokenLimitsTest do
   @day 86_400
 
   setup do
-    previous = Elixir.Application.get_env(:ehos, Client)
-    Elixir.Application.put_env(:ehos, Client, workload_limits: %{absolute: @month, idle: @day})
-
-    on_exit(fn ->
-      if previous,
-        do: Elixir.Application.put_env(:ehos, Client, previous),
-        else: Elixir.Application.delete_env(:ehos, Client)
-    end)
+    mock_workload_limits(%{absolute: @month, idle: @day})
 
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
@@ -120,4 +112,7 @@ defmodule EhosWeb.SignIn.TokenLimitsTest do
   defp mock_fetch(clients), do: stub(ClientsMock, :fetch, &Map.fetch(clients, &1))
 
   defp mock_now(now), do: stub(Ehos.ClockMock, :utc_now, fn -> now end)
+
+  defp mock_workload_limits(limits),
+    do: Hammox.stub(SettingsMock, :workload_limits, fn -> limits end)
 end

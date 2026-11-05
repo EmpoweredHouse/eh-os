@@ -9,14 +9,15 @@ defmodule Ehos.SignIn.ClientTest do
 
   test "the terminal's sign-in lives seven days, three unused; a page's twelve hours, one unused" do
     assert Client.limits(Client.terminal()) == %{absolute: 7 * 86_400, idle: 3 * 86_400}
-    assert Client.limits(:workload) == %{absolute: 12 * 3600, idle: 3600}
+
+    assert Client.from_env!(%{}) == [workload_limits: %{absolute: 12 * 3600, idle: 3600}]
   end
 
   describe "a workload's limits as the chart gives them (D-113)" do
     @describetag evidence: "D-113"
 
     test "are read from the environment, both or neither, and refused otherwise" do
-      assert Client.from_env!(%{"OTHER" => "x"}) == []
+      assert Client.from_env!(%{"OTHER" => "x"}) == Client.from_env!(%{})
 
       assert Client.from_env!(%{
                "EHOS_SIGN_IN_ABSOLUTE" => "43200",

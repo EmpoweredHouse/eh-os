@@ -51,6 +51,7 @@ defmodule Ehos.DataCase do
     clock_stub()
     mail_stub()
     environments_stub()
+    sign_in_stub()
   end
 
   # #1104: a module that sets the mocks global, or Req.Test shared, holds that mode for its test's
@@ -84,6 +85,9 @@ defmodule Ehos.DataCase do
   # D-160: the installation's caps and quotas, unless a test stubs others.
   defp environments_stub,
     do: Hammox.stub_with(Ehos.Environments.SettingsMock, Ehos.Environments.SettingsImpl)
+
+  # D-160: the installation's sign-in limits, unless a test stubs others.
+  defp sign_in_stub, do: Hammox.stub_with(Ehos.SignIn.SettingsMock, Ehos.SignIn.SettingsImpl)
 
   # D-160: the real time, unless a test says what time it is; it stubs the clock again then.
   defp clock_stub, do: Hammox.stub(Ehos.ClockMock, :utc_now, &Ehos.ClockImpl.utc_now/0)

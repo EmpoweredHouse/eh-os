@@ -1,8 +1,7 @@
 defmodule EhosWeb.SignIn.InstallationLimitsTest do
   # D-113: the authorization endpoint holds a sign-in to the installation's absolute limit, not
-  # D-66's twelve hours. Not async: the limits are the application's environment, which every
-  # sign-in test reads.
-  use EhosWeb.ConnCase, async: false
+  # D-66's twelve hours.
+  use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -11,7 +10,7 @@ defmodule EhosWeb.SignIn.InstallationLimitsTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications.Application
   alias Ehos.Repo
-  alias Ehos.SignIn.{Client, ClientsMock}
+  alias Ehos.SignIn.{Client, ClientsMock, SettingsMock}
 
   @moduletag evidence: "D-113"
 
@@ -20,14 +19,7 @@ defmodule EhosWeb.SignIn.InstallationLimitsTest do
   @month %{absolute: 30 * 86_400, idle: 14 * 86_400}
 
   setup do
-    previous = Elixir.Application.get_env(:ehos, Client)
-    Elixir.Application.put_env(:ehos, Client, workload_limits: @month)
-
-    on_exit(fn ->
-      if previous,
-        do: Elixir.Application.put_env(:ehos, Client, previous),
-        else: Elixir.Application.delete_env(:ehos, Client)
-    end)
+    mock_workload_limits(@month)
 
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
@@ -100,4 +92,7 @@ defmodule EhosWeb.SignIn.InstallationLimitsTest do
 
   # The clients of sign-in are exactly `clients`, by client_id.
   defp mock_fetch(clients), do: stub(ClientsMock, :fetch, &Map.fetch(clients, &1))
+
+  defp mock_workload_limits(limits),
+    do: Hammox.stub(SettingsMock, :workload_limits, fn -> limits end)
 end
