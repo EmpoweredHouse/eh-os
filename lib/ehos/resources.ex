@@ -527,6 +527,27 @@ defmodule Ehos.Resources do
   end
 
   @doc """
+  Binds the resource the form that created `environment` chose, by its id, as the environment's
+  default (D-54): a decision of its own once the environment exists, as `bind_default/3` makes it.
+  `:none` when there is nothing to bind: an ephemeral environment, whose defaults came from its
+  template (D-98), or an id that names no resource.
+  """
+  @spec bind_chosen_default(Scope.t() | nil, Environment.t(), term()) ::
+          {:ok, Binding.t(), Resource.t()} | :none | {:error, refusal() | Ecto.Changeset.t()}
+  def bind_chosen_default(scope, %Environment{type: :production} = environment, id) do
+    case get_resource(id) do
+      nil ->
+        :none
+
+      resource ->
+        with {:ok, binding} <- bind_default(scope, environment, resource),
+             do: {:ok, binding, resource}
+    end
+  end
+
+  def bind_chosen_default(_scope, %Environment{}, _id), do: :none
+
+  @doc """
   Binds `resource` as `application`'s own in `environment`, as a decision of `scope`: its schema
   there, `ehos_<application>_<environment>`, goes on that resource rather than on the default's.
   Refused across D-57's line, to a resource whose class is not set, when the application's binding

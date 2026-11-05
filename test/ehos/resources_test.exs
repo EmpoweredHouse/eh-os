@@ -133,6 +133,36 @@ defmodule Ehos.ResourcesTest do
   end
 
   describe "an environment's default" do
+    test "chosen with a production environment, is bound once it exists", c do
+      production = environment_fixture(%{type: "production"})
+      resource = resource_fixture()
+
+      assert {:ok, %Binding{application_id: nil}, ^resource} =
+               Resources.bind_chosen_default(c.operator, production, resource.id)
+    end
+
+    test "chosen by an id that names no resource, binds nothing", c do
+      production = environment_fixture(%{type: "production"})
+
+      assert Resources.bind_chosen_default(c.operator, production, Ecto.UUID.generate()) == :none
+      assert Resources.bind_chosen_default(c.operator, production, "not-an-id") == :none
+      assert events("resource.bind") == []
+    end
+
+    test "chosen with an ephemeral environment, binds nothing", c do
+      ephemeral = %Ehos.Environments.Environment{type: :ephemeral}
+
+      assert Resources.bind_chosen_default(c.operator, ephemeral, resource_fixture().id) == :none
+    end
+
+    test "chosen, is refused as bind_default/3 refuses it", c do
+      production = environment_fixture(%{type: "production"})
+      resource = resource_fixture(serves: :non_production)
+
+      assert Resources.bind_chosen_default(c.operator, production, resource.id) ==
+               {:error, :across_the_line}
+    end
+
     test "is bound, recorded, and replaced by another of the same class", c do
       production = environment_fixture(%{type: "production"})
       first = resource_fixture()

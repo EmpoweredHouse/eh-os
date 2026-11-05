@@ -566,19 +566,15 @@ defmodule EhosWeb.EnvironmentsLive do
     made =
       "You created the environment #{environment.name}. The operator now makes its namespace."
 
-    # An ephemeral environment's defaults came from its template (D-98).
-    case environment.type == :production && Resources.get_resource(id) do
-      falsy when falsy in [nil, false] ->
+    case Resources.bind_chosen_default(socket.assigns.current_scope, environment, id) do
+      :none ->
         made
 
-      resource ->
-        case Resources.bind_default(socket.assigns.current_scope, environment, resource) do
-          {:ok, _binding} ->
-            made <> " Its default resource is #{resource.name}."
+      {:ok, _binding, resource} ->
+        made <> " Its default resource is #{resource.name}."
 
-          {:error, reason} ->
-            made <> " EHOS did not set its default resource. " <> ResourcesLive.refusal(reason)
-        end
+      {:error, reason} ->
+        made <> " EHOS did not set its default resource. " <> ResourcesLive.refusal(reason)
     end
   end
 
