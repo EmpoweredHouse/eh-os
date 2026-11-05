@@ -121,7 +121,7 @@ defmodule Ehos.SignIn.Client do
       iex> Ehos.SignIn.Client.from_env!(%{"EHOS_SIGN_IN_ABSOLUTE" => "2592000", "EHOS_SIGN_IN_IDLE" => "86400"})
       [workload_limits: %{absolute: 2_592_000, idle: 86_400}]
   """
-  @spec from_env!(%{String.t() => String.t()}) :: keyword()
+  @spec from_env!(%{optional(String.t()) => String.t()}) :: keyword()
   def from_env!(env) do
     case {env["EHOS_SIGN_IN_ABSOLUTE"], env["EHOS_SIGN_IN_IDLE"]} do
       {nil, nil} ->
