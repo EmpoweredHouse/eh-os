@@ -46,7 +46,7 @@ defmodule EhosDev.MixProject do
   # mocks are the tests' own. The tools stood at 90% when they moved here (D-159).
   defp test_coverage do
     [
-      summary: [threshold: 89],
+      summary: [threshold: 90],
       ignore_modules: [Ehos.Dev.ClockMock, Ehos.Dev.CommandRunnerMock]
     ]
   end
