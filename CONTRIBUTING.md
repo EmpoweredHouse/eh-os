@@ -179,6 +179,28 @@ change under `docs/architecture/` is reviewed like code ([.claude/review.md](.cl
 - Module boundaries are declared with the `boundary` library and checked at compile time.
 - Every public module has a `@moduledoc`; every public function has a `@doc` and a `@spec`.
   Internal modules say `@moduledoc false` deliberately.
+- A collaborator or a setting a test replaces is a behaviour `X`, each `@callback` with a `@doc`,
+  and its implementation `XImpl` in the same file; callers name `X`
+  ([D-160](docs/adr/0160-eh-os-s-code-is-behaviour-driven-as-ehos-tools-is-a-collaborator-or-a-setting-a-test-replaces-is-a-behaviour-mocked-with-hammox.md)).
+  That is every way out (a program, the network, DNS, the process environment, mail, and the clock
+  or randomness where a test must say what they return) and every module whose callers' tests should
+  not run it; a pure module gets none. `config/config.exs` names `XImpl` under an `:impl` key that
+  `config/runtime.exs` never writes, `config/test.exs` the mock, and `X.current/0` reads
+  `Application.compile_env!/2` unless the implementation must change after compilation, which the
+  code says.
+- A setting a test varies is read through a behaviour of the context that owns it, with its
+  defaults in one place, the function `config/runtime.exs` calls to validate it at boot. A process
+  the application starts takes its settings, collaborators and name as start options, each
+  defaulting to its production value; whether the application starts it is a setting
+  `Ehos.Application.children/1` reads.
+- No test hook in production code: nothing reads a function, a process to notify, a timing or a
+  flag from configuration for a test's sake. No error prints a value: an `{:error, message}` or an
+  exception names what failed, never a credential, a secret or the environment.
+- The developer tools belong in `tools/ehos_dev`, a Mix project taken `only: [:dev, :test]`, so a
+  production build contains neither them nor `ehos_platform`
+  ([D-159](docs/adr/0159-eh-os-s-developer-tools-are-a-mix-application-of-their-own-that-a-production-build-does-not-contain.md)).
+  Nothing under `lib/` calls them. Until [the plan](docs/plans/elixir-code-standards.md) moves them, they are `Ehos.Dev` in
+  `lib/`, a boundary with `deps: []`.
 - Dialyzer runs in CI and its warnings fail the build.
 - Use the standard, community-proven library or tool for a job instead of writing one. Look for it
   first (hex.pm, the Elixir forum, the tool's own documentation) and check its current version and
@@ -218,12 +240,18 @@ written.
   test that inserts either outside it, from its own process or one it started. A module of one group
   that needs the other's application too names it uniquely, with `rename_manifest/2` or
   `rename_manifest_v2/2`.
-- Mocks exist only at boundaries we own a behaviour for, using `Mox`. We do not mock what we do not
-  own; we wrap it in a behaviour first.
-- A module that sets Mox global or `Req.Test` shared does it in `setup`, never `setup_all`, and uses
-  `Ehos.DataCase` or `EhosWeb.ConnCase`, which give both back to private as each test ends:
-  otherwise the next test, of any module, can find them still held by this one's exiting process,
-  and its stubs refused (#1104).
+- Mocks exist only at boundaries we own a behaviour for, using Hammox, declared in
+  `test/support/mocks.ex`. We do not mock what we do not own; we wrap it in a behaviour first.
+  `Hammox.Protect` holds an `XImpl` to its behaviour where its test reaches no real resource, and a
+  test's expectations are `mock_<function>` helpers at the bottom of its file.
+- A test never swaps an implementation or a setting with `Application.put_env/3` or
+  `System.put_env/2`; it expects the setting's behaviour, or starts its own instance of a process
+  with `start_supervised/1`. The scripts in `test/support/cluster/`, which run in a release, are
+  the exception.
+- A module that sets Mox global (Hammox's mocks are Mox's) or `Req.Test` shared does it in `setup`,
+  never `setup_all`, and uses `Ehos.DataCase` or `EhosWeb.ConnCase`, which give both back to private
+  as each test ends: otherwise the next test, of any module, can find them still held by this one's
+  exiting process, and its stubs refused (#1104).
 - LiveView screens are tested with `Phoenix.LiveViewTest`.
 - Invariants are tested with properties (`StreamData`) where examples would miss cases.
 - Coverage is measured on every run and must not fall. It is a floor, not a goal: a line executed

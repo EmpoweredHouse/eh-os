@@ -118,9 +118,13 @@ Look for these on purpose; each one has already happened here.
 
 **Elixir and OTP**
 
-- Behaviours have a real `@callback`, `@impl true` on implementations, and Mox mocks built `for:`
-  the behaviour. Choose the implementation one way per concern (an option or app env) and keep
-  it consistent.
+- Behaviours have a real `@callback` with a `@doc`, their `XImpl` in the same file with
+  `@impl true`, and Hammox mocks built `for:` the behaviour in `test/support/mocks.ex` (D-160).
+  The implementation is chosen in configuration under an `:impl` key `config/runtime.exs` never
+  writes, or in `opts` for a library, one way per concern.
+- A new `Application.put_env/3` in a test, or a value production reads from configuration only
+  for a test (a function, a timing, a flag, a `plug:`), is a finding (D-160). Code written before
+  the rule is not, until its step of `docs/plans/elixir-code-standards.md` moves it.
 - No I/O hidden in `init/1` where tests cannot reach it. Extract a pure function (like
   `Ehos.Application.children/1` or `Ehos.Operator.children/1`) and test it, error paths included.
 - Anything that binds a port follows the endpoint's switch (`Phoenix.Endpoint.server?/2`), so
