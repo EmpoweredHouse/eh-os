@@ -1195,10 +1195,7 @@ defmodule EhosWeb.ApplicationLive do
     %{current_scope: scope, application: application} = socket.assigns
 
     # #1208: production first, apart from the ephemeral environments; each group by name.
-    tabs =
-      scope
-      |> Deployments.visible_environments(application)
-      |> Enum.sort_by(&{&1.type != :production, &1.name})
+    tabs = scope |> Deployments.visible_environments(application) |> by_kind()
 
     # D-65, and D-70: the sign-in section lists other applications' deployments there. Every move
     # in an environment, this application's included, is sent on its topic, once.
@@ -1236,6 +1233,8 @@ defmodule EhosWeb.ApplicationLive do
      |> stream(:past, [])
      |> load()}
   end
+
+  defp by_kind(environments), do: Enum.sort_by(environments, &{&1.type != :production, &1.name})
 
   defp subscribe(topics), do: Enum.each(topics, &(:ok = Deployments.subscribe(&1)))
 
@@ -1467,6 +1466,12 @@ defmodule EhosWeb.ApplicationLive do
   # What the Builds tab offers for each build, read again; a typed removal open for an environment
   # no longer offered closes.
   defp builds_again(socket) do
+    %{current_scope: scope, application: application} = socket.assigns
+
+    # The environments are read again too: one removed meanwhile is offered no more.
+    socket =
+      assign(socket, :tabs, scope |> Deployments.visible_environments(application) |> by_kind())
+
     socket =
       socket
       |> assign(:builds_running, builds_running(socket))

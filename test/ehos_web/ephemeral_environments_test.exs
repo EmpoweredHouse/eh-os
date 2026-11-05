@@ -417,7 +417,7 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
       refute has_element?(view, "#removing")
 
       view |> element("#{row}-remove-narrow") |> render_click()
-      assert has_element?(view, "#removing[phx-mounted]")
+      assert has_element?(view, "#removing-ledger-pr-5[phx-mounted] #remove-ledger-pr-5")
       view |> form("#remove-ledger-pr-5", %{"confirm" => "ledger-pr-5"}) |> render_submit()
       assert has_element?(view, "#flash-info", "You removed the environment ledger-pr-5.")
       refute has_element?(view, "#removing")

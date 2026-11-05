@@ -222,13 +222,12 @@ defmodule EhosWeb.EnvironmentComponents do
 
   def removal(assigns) do
     ~H"""
-    <%!-- Its field takes the focus, so the browser brings it into view under a long list. --%>
-    <div
-      id={@id}
-      phx-mounted={Phoenix.LiveView.JS.focus_first()}
-      class="space-y-3 rounded-lg border border-line-faint bg-surface-1 px-4 py-4"
-    >
-      <.remove_form id={"remove-#{@name}"} name={@name} />
+    <div id={@id} class="space-y-3 rounded-lg border border-line-faint bg-surface-1 px-4 py-4">
+      <%!-- Its field takes the focus, so the browser brings it into view under a long list; the
+           wrapper is new for each environment chosen, so the focus follows the choice. --%>
+      <div id={"#{@id}-#{@name}"} phx-mounted={Phoenix.LiveView.JS.focus_first()}>
+        <.remove_form id={"remove-#{@name}"} name={@name} />
+      </div>
       <.button type="button" id={"#{@id}-cancel"} phx-click="cancel_removal">Cancel</.button>
     </div>
     """

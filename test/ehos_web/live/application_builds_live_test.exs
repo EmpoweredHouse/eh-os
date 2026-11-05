@@ -277,8 +277,9 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     assert Ehos.Environments.get_environment_by_name(c.try.name) == nil
   end
 
-  # Which build offers Deploy and which Remove follows the deployments while the tab is open.
-  test "reads again what a build offers when a deployment moves", c do
+  # An environment removed elsewhere while the tab is open is offered no more once a removal is
+  # refused, and its build offers Deploy again.
+  test "offers Deploy again for a build whose environment was removed elsewhere", c do
     stub(Ehos.Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
     build = build!(c, run(41))
     {:ok, deploy, _html} = live(c.conn, ~p"/deploy?#{[application: "ledger", build: build.id]}")
@@ -290,17 +291,16 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     deploy |> element("#confirm-deploy") |> render_click()
 
     {:ok, view, _html} = live(c.conn, ~p"/applications/ledger?#{[tab: "builds"]}")
-    assert has_element?(view, "#remove-build-#{build.id}-#{c.try.name}")
+    view |> element("#remove-build-#{build.id}-#{c.try.name}") |> render_click()
 
-    # Removed elsewhere while the tab is open: a deployment's move reads the offer again.
     {:ok, _removed} =
       Ehos.Environments.remove(Scope.for_person(c.administrator), c.try, c.try.name)
 
-    send(
-      view.pid,
-      {Ehos.Deployments, :moved, %{environment_id: c.try.id, application_id: c.application.id}}
-    )
+    view |> form("#remove-#{c.try.name}", %{"confirm" => c.try.name}) |> render_submit()
 
+    assert has_element?(view, "#flash-error")
+    refute has_element?(view, "#removing")
+    refute has_element?(view, "#tab-#{c.try.name}")
     refute has_element?(view, "#remove-build-#{build.id}-#{c.try.name}")
     assert has_element?(view, "#deploy-build-#{build.id}")
   end
