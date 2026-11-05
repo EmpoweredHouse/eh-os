@@ -1476,13 +1476,11 @@ defmodule EhosWeb.ApplicationLive do
         place = {:environment, environment.name}
         refusal = secret_refusal(reason, name, application.name, place)
 
-        socket =
-          socket
-          |> refused_secret_form(:secret_form, reason, refusal, given)
-          |> open_tab(environment)
-          |> marked_if_redirected()
+        socket = socket |> open_tab(environment) |> marked_if_redirected()
+        shown? = socket.assigns.setting == :secret and socket.assigns.secrets_manage?
+        socket = refused_secret_form(socket, :secret_form, {reason, refusal}, given, shown?)
 
-        if socket.assigns.setting == :secret and socket.assigns.secrets_manage?,
+        if shown?,
           do: {:noreply, socket},
           else: {:noreply, left_secret_form(socket, environment)}
     end
@@ -1507,15 +1505,13 @@ defmodule EhosWeb.ApplicationLive do
       {:error, reason} ->
         refusal = secret_refusal(reason, name, application.name, {:template, template})
 
-        socket =
-          socket
-          |> refused_secret_form(:default_form, reason, refusal, given)
-          |> assign_defaults()
+        socket = assign_defaults(socket)
+        shown? = socket.assigns.setting == :default and socket.assigns.defaults != []
+        socket = refused_secret_form(socket, :default_form, {reason, refusal}, given, shown?)
 
-        case socket.assigns.defaults do
-          [_ | _] -> {:noreply, socket}
-          _none -> {:noreply, back_to_defaults(socket)}
-        end
+        if shown?,
+          do: {:noreply, socket},
+          else: {:noreply, back_to_defaults(socket)}
     end
   end
 
@@ -1548,28 +1544,26 @@ defmodule EhosWeb.ApplicationLive do
 
   defp empty_default_form, do: Forms.form(@default_fields, %{}, as: :default)
 
-  # D-99: the value is kept in no assign, so the form loses it either way. A refused name or value
-  # is said under its field, with the name kept to correct; any other refusal empties the form.
-  defp refused_secret_form(socket, form, {:invalid, field, _rule}, refusal, given)
+  # D-99: the value is kept in no assign, so the form loses it either way, and so does a refused
+  # name, which may be a value pasted in the wrong field. A refused name or value is said under its
+  # field while the form is shown; any other refusal, or one with no form to show it, empties the
+  # form and is said in the flash.
+  defp refused_secret_form(socket, form, {{:invalid, field, _rule}, refusal}, given, true)
        when field in ["name", "value"] do
     {fields, as} = secret_form_fields(form)
+    drop = if field == "name", do: [:name, :value], else: [:value]
+    errors = [{String.to_existing_atom(field), refusal}]
 
-    assign(
-      socket,
-      form,
-      Forms.form(fields, given,
-        as: as,
-        drop: [:value],
-        errors: [{String.to_existing_atom(field), refusal}]
-      )
-    )
+    assign(socket, form, Forms.form(fields, given, as: as, drop: drop, errors: errors))
   end
 
-  defp refused_secret_form(socket, :secret_form, _reason, refusal, _given),
-    do: socket |> assign(:secret_form, empty_secret_form()) |> put_flash(:error, refusal)
+  defp refused_secret_form(socket, form, {_reason, refusal}, _given, _shown?) do
+    {fields, as} = secret_form_fields(form)
 
-  defp refused_secret_form(socket, :default_form, _reason, refusal, _given),
-    do: socket |> assign(:default_form, empty_default_form()) |> put_flash(:error, refusal)
+    socket
+    |> assign(form, Forms.form(fields, %{}, as: as))
+    |> put_flash(:error, refusal)
+  end
 
   defp secret_form_fields(:secret_form), do: {@secret_fields, :secret}
   defp secret_form_fields(:default_form), do: {@default_fields, :default}
