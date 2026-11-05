@@ -14,6 +14,10 @@ defmodule Ehos.Installation do
   unavailable and capacity and quotas are shown; when nothing can be listed, the description is.
   """
 
+  use Boundary,
+    deps: [Ehos.Credentials, Ehos.Environments, Ehos.Repo, Ehos.Version],
+    dirty_xrefs: [Ehos.Promotions]
+
   import Ecto.Query
 
   require Logger

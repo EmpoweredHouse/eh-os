@@ -10,6 +10,32 @@ defmodule Ehos.Applications do
   compared with the one in force (`review_named/4`), which changes nothing.
   """
 
+  use Boundary,
+    deps: [
+      Ehos.Accounts,
+      Ehos.Audit,
+      Ehos.Authority,
+      Ehos.Environments,
+      Ehos.JsonSchema,
+      Ehos.Repo,
+      Ehos.Text
+    ],
+    exports: [
+      Application,
+      EhosYaml,
+      EhosYaml.Compute,
+      EhosYaml.Database,
+      EhosYaml.Mail,
+      EhosYaml.Schema,
+      EhosYaml.Secret,
+      EhosYaml.SignIn,
+      Manifest,
+      Manifest.NewerVersion,
+      ManifestVersion,
+      VersionInForce
+    ],
+    dirty_xrefs: [Ehos.Deployments]
+
   import Ecto.Query, warn: false
 
   alias Ehos.Accounts.{Person, Scope}

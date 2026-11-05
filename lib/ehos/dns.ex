@@ -5,6 +5,8 @@ defmodule Ehos.DNS do
   with `config :ehos, Ehos.DNS, impl: …`.
   """
 
+  use Boundary
+
   @typedoc "What an answer holds: an address, or the name an alias on the way leads to."
   @type answer :: :inet.ip_address() | String.t()
 

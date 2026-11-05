@@ -16,6 +16,18 @@ defmodule Ehos.Secrets do
   what is recorded is the secret's name, where, and the version OpenBao gave.
   """
 
+  use Boundary,
+    deps: [
+      Ehos.Accounts,
+      Ehos.Agents,
+      Ehos.Applications,
+      Ehos.Audit,
+      Ehos.Authority,
+      Ehos.Environments,
+      Ehos.Repo
+    ],
+    dirty_xrefs: [Ehos.Deployments, Ehos.Deployments.Deployment]
+
   import Ecto.Query
 
   require Logger

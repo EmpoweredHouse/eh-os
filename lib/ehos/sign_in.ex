@@ -34,6 +34,26 @@ defmodule Ehos.SignIn do
   does, and refuses every code issued before it.
   """
 
+  use Boundary,
+    deps: [
+      Ehos.Accounts,
+      Ehos.Applications,
+      Ehos.Audit,
+      Ehos.Authority,
+      Ehos.Credentials,
+      Ehos.DeploymentIdentities,
+      Ehos.Deployments,
+      Ehos.Environments,
+      Ehos.Grants,
+      Ehos.Installation,
+      Ehos.Mail,
+      Ehos.RateLimit,
+      Ehos.Repo,
+      Ehos.RoleBindings,
+      Ehos.Workloads
+    ],
+    exports: [Agreement, Agreements, Client, Clients, Pruner, Terminals]
+
   alias Attesto.AuthorizationCode
   alias Attesto.AuthorizationRequest
   alias Attesto.EndSession

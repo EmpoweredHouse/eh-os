@@ -11,6 +11,8 @@ defmodule Ehos.Health do
   `config :ehos, Ehos.Health, impl: …` (D-160).
   """
 
+  use Boundary
+
   @doc "Returns `:ok` when the node is ready to serve, or the reason it is not."
   @callback ready() :: :ok | {:error, String.t()}
 

@@ -13,6 +13,9 @@ defmodule Ehos.RateLimit do
   compile time with `config :ehos, Ehos.RateLimit, impl: …`.
   """
 
+  use Boundary,
+    exports: [Counter]
+
   @doc """
   Counts `increment` calls under `key` in its window of `window_ms`, and answers whether they are
   within `limit`: `{:allow, count}` with the count so far, or `{:deny, retry_after_ms}` with how

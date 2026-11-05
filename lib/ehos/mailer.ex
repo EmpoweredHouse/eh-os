@@ -4,6 +4,9 @@ defmodule Ehos.Mailer do
   `config/runtime.exs` from `Ehos.Mailer.SMTP` (D-36).
   """
 
+  use Boundary,
+    exports: [Message]
+
   use Swoosh.Mailer, otp_app: :ehos
 
   @doc """

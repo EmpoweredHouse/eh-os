@@ -31,6 +31,35 @@ defmodule Ehos.Environments do
   once its object is gone from the cluster (D-58).
   """
 
+  use Boundary,
+    deps: [Ehos.Accounts, Ehos.Audit, Ehos.Authority, Ehos.Repo],
+    exports: [
+      Cluster,
+      Environment,
+      Ephemeral,
+      Expirer,
+      Quotas,
+      Template,
+      TemplateBinding,
+      Templates
+    ],
+    dirty_xrefs: [
+      Ehos.Applications,
+      Ehos.Applications.Application,
+      Ehos.Builds,
+      Ehos.Builds.Build,
+      Ehos.Deployments,
+      Ehos.Deployments.Cluster,
+      Ehos.Deployments.Deployment,
+      Ehos.Promotions,
+      Ehos.Promotions.Promotion,
+      Ehos.Resources,
+      Ehos.Resources.Binding,
+      Ehos.Resources.Resource,
+      Ehos.Secrets,
+      Ehos.Secrets.Secret
+    ]
+
   import Ecto.Query, warn: false
 
   require Logger

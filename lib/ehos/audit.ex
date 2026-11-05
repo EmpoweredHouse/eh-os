@@ -33,6 +33,11 @@ defmodule Ehos.Audit do
   nest.
   """
 
+  use Boundary,
+    deps: [Ehos.Authority, Ehos.RateLimit, Ehos.Repo, Ehos.Text],
+    exports: [Event, Unrecorded],
+    dirty_xrefs: [Ehos.Accounts, Ehos.Accounts.Person, Ehos.Accounts.Scope, Ehos.Agents.Agent]
+
   import Ecto.Query, warn: false
 
   alias Ehos.Accounts

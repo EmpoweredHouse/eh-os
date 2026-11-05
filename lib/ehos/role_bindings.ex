@@ -22,6 +22,17 @@ defmodule Ehos.RoleBindings do
   Every decision, a refusal as well as a binding, is in the audit record (D-39).
   """
 
+  use Boundary,
+    deps: [
+      Ehos.Accounts,
+      Ehos.Agents,
+      Ehos.Applications,
+      Ehos.Audit,
+      Ehos.Authority,
+      Ehos.Environments,
+      Ehos.Repo
+    ]
+
   import Ecto.Query, warn: false
 
   alias Ehos.Accounts

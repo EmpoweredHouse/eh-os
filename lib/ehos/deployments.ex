@@ -14,6 +14,30 @@ defmodule Ehos.Deployments do
   `activating`, or `failed` with the cluster's answer.
   """
 
+  use Boundary,
+    deps: [
+      Ehos.Accounts,
+      Ehos.Applications,
+      Ehos.Audit,
+      Ehos.Authority,
+      Ehos.Builds,
+      Ehos.Credentials,
+      Ehos.Environments,
+      Ehos.Repo,
+      Ehos.Resources,
+      Ehos.Secrets,
+      Ehos.Workloads
+    ],
+    exports: [Deployment, Poller, Source],
+    dirty_xrefs: [
+      Ehos.Landscape,
+      Ehos.Mail.Agreements,
+      Ehos.Mail.Relay,
+      Ehos.Promotions,
+      Ehos.Promotions.Promotion,
+      Ehos.SignIn.Agreements
+    ]
+
   alias Ehos.Accounts
   alias Ehos.Accounts.Scope
   alias Ehos.Applications

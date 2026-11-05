@@ -10,6 +10,8 @@ defmodule Ehos.Role do
   The role comes from the `EHOS_ROLE` environment variable, read in `config/runtime.exs`.
   """
 
+  use Boundary
+
   @typedoc "What a node runs as."
   @type t :: :governance | :operator
 

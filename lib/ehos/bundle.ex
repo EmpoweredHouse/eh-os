@@ -13,6 +13,9 @@ defmodule Ehos.Bundle do
   digest.
   """
 
+  use Boundary,
+    deps: [Ehos.Applications, Ehos.Landscape, Ehos.Text]
+
   alias Ehos.Applications.EhosYaml.Schema
   alias Ehos.Landscape
 

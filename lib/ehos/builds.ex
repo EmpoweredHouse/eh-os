@@ -36,6 +36,19 @@ defmodule Ehos.Builds do
   by `expire_due/2` after `max_age_days/0`, or past its ref's newest `max_unused_per_ref/0`.
   """
 
+  use Boundary,
+    deps: [
+      Ehos.Accounts,
+      Ehos.Applications,
+      Ehos.Audit,
+      Ehos.Authority,
+      Ehos.RateLimit,
+      Ehos.Repo,
+      Ehos.Text
+    ],
+    exports: [Build, Expirer],
+    dirty_xrefs: [Ehos.Bundle, Ehos.Deployments.Source, Ehos.Landscape]
+
   import Ecto.Query
 
   alias Ehos.Accounts.Scope
