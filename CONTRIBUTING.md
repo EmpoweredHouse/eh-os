@@ -299,7 +299,7 @@ checks the workflows (`actionlint`, `zizmor`).
   has none ([From a step to `main`](#from-a-step-to-main)); the description follows the template
   every EHOS repository shares, from the problem in plain words to the review, with this
   repository's Changelog and Traceability sections. The `ehos-dev:pull-request` skill writes it;
-  [its rules](https://github.com/EmpoweredHouse/ehos-tools/blob/ehos-dev-v0.11.0/plugins/ehos-dev/skills/pull-request/references/description.md)
+  [its rules](https://github.com/EmpoweredHouse/ehos-tools/blob/ehos-dev-v0.12.0/plugins/ehos-dev/skills/pull-request/references/description.md)
   say how each section is written.
 - The author reviews the change before opening the pull request: two reviews of
   `origin/main..HEAD` run in parallel, `/code-review` for correctness and
