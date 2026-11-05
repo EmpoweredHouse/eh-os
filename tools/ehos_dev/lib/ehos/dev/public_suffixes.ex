@@ -22,6 +22,35 @@ defmodule Ehos.Dev.PublicSuffixes do
   def file_path, do: @file_path
 
   @doc """
+  Downloads the list and writes the chart's copy again: `{:ok, path}` with the path written, or
+  `{:error, message}` when the list cannot be read.
+
+  ## Options
+
+    * `:root` — the directory the file's path is under. Defaults to eh-os's root.
+    * `:today` — the date the header names. Defaults to today's, in UTC.
+    * `:req_options` — options added to the request, such as `Req.Test`'s `plug:`.
+  """
+  @spec update(keyword()) :: {:ok, Path.t()} | {:error, String.t()}
+  def update(opts \\ []) do
+    {:ok, _apps} = Application.ensure_all_started(:req)
+    request = [url: @url, retry: :transient, receive_timeout: 60_000]
+
+    case Req.get(request ++ Keyword.get(opts, :req_options, [])) do
+      {:ok, %Req.Response{status: 200, body: text}} when is_binary(text) ->
+        path = Path.join(Keyword.get_lazy(opts, :root, &Ehos.Dev.root/0), @file_path)
+        File.write!(path, file(text, Keyword.get_lazy(opts, :today, &Date.utc_today/0)))
+        {:ok, path}
+
+      {:ok, %Req.Response{status: status}} ->
+        {:error, "#{@url} answered #{status}"}
+
+      {:error, exception} ->
+        {:error, "#{@url} could not be reached: #{Exception.message(exception)}"}
+    end
+  end
+
+  @doc """
   The chart's file from the list's text, as published on `date`: a header, then each rule, its
   labels in their A-label form, in the list's order. A wildcard's `*` and an exception's `!` stay.
 

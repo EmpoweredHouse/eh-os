@@ -17,6 +17,40 @@ defmodule Ehos.Dev.PublicSuffixesTest do
     end
   end
 
+  describe "update/1" do
+    @describetag :tmp_dir
+
+    setup %{tmp_dir: tmp_dir} do
+      File.mkdir_p!(Path.join(tmp_dir, Path.dirname(PublicSuffixes.file_path())))
+      :ok
+    end
+
+    test "writes the chart's copy from the published list", %{tmp_dir: tmp_dir} do
+      Req.Test.stub(__MODULE__, &Req.Test.text(&1, "// ICANN\nco.uk\n*.ck\n"))
+
+      assert {:ok, path} = update(tmp_dir)
+      assert path == Path.join(tmp_dir, PublicSuffixes.file_path())
+
+      assert File.read!(path) ==
+               PublicSuffixes.file("co.uk\n*.ck\n", ~D[2026-11-05])
+    end
+
+    test "writes nothing when the list does not answer", %{tmp_dir: tmp_dir} do
+      Req.Test.stub(__MODULE__, &Plug.Conn.send_resp(&1, 404, "gone"))
+
+      assert update(tmp_dir) == {:error, "#{PublicSuffixes.url()} answered 404"}
+      refute File.exists?(Path.join(tmp_dir, PublicSuffixes.file_path()))
+    end
+
+    defp update(root) do
+      PublicSuffixes.update(
+        root: root,
+        today: ~D[2026-11-05],
+        req_options: [plug: {Req.Test, __MODULE__}, retry: false]
+      )
+    end
+  end
+
   # The chart reads it line by line: a header of comments, then rules a domain can be compared
   # with as they are.
   test "the chart's copy holds rules in the form the chart compares a domain with" do

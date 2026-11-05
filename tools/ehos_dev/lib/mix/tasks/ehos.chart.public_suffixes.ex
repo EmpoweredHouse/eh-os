@@ -18,20 +18,9 @@ defmodule Mix.Tasks.Ehos.Chart.PublicSuffixes do
 
   @impl Mix.Task
   def run(_args) do
-    Mix.Task.run("app.config")
-    {:ok, _started} = Application.ensure_all_started(:req)
-
-    case Req.get(PublicSuffixes.url(), retry: :transient) do
-      {:ok, %Req.Response{status: 200, body: text}} when is_binary(text) ->
-        path = Ehos.Dev.path(PublicSuffixes.file_path())
-        File.write!(path, PublicSuffixes.file(text, Date.utc_today()))
-        Mix.shell().info("Wrote #{PublicSuffixes.file_path()}")
-
-      {:ok, %Req.Response{status: status}} ->
-        Mix.raise("#{PublicSuffixes.url()} answered #{status}")
-
-      {:error, exception} ->
-        Mix.raise("#{PublicSuffixes.url()}: #{Exception.message(exception)}")
+    case PublicSuffixes.update() do
+      {:ok, path} -> Mix.shell().info("Wrote #{Path.relative_to_cwd(path)}")
+      {:error, message} -> Mix.raise(message)
     end
   end
 end
