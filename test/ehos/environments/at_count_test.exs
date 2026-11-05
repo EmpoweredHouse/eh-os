@@ -238,7 +238,8 @@ defmodule Ehos.Environments.AtCountTest do
       Repo.all(
         from e in Event,
           where: e.outcome == :refused,
-          order_by: [asc: e.occurred_at, asc: e.id],
+          # By the name asked for, not by time, which two records may share.
+          order_by: [desc: fragment("?->>'name'", e.details)],
           select: {e.reason, e.details}
       )
 

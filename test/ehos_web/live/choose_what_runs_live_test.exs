@@ -220,7 +220,8 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
       )
 
     submit_new(deploy, "ledger-new")
-    assert has_element?(deploy, "#at-count-remove-#{held.id}")
+    deploy |> element("#at-count-remove-#{held.id}") |> render_click()
+    assert has_element?(deploy, "#at-count-removing #remove-ledger-old")
 
     Repo.delete!(binding)
 
@@ -232,6 +233,8 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     assert has_element?(deploy, "#flash-error")
     assert Environments.get_environment_by_name("ledger-old")
     refute has_element?(deploy, "#at-count-remove-#{held.id}")
+    # Its confirmation closes with it.
+    refute has_element?(deploy, "#remove-ledger-old")
   end
 
   test "a wrong name sent for an environment the page offers no Remove for is in the flash", c do

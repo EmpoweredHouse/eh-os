@@ -52,18 +52,21 @@ defmodule EhosWeb.EnvironmentRemoval do
     end
   end
 
-  # Asked only of one `scope` may remove, so a name typed says nothing of one it may not.
+  # Whoever may remove one of no application holds ehos.environment.manage on the platform (D-133);
+  # for anyone else the name is not looked up at all, so neither the answer nor its time says
+  # whether such an environment exists.
   defp own_page_only(scope, %{"name" => name}) when is_binary(name) do
-    case Environments.get_environment_by_name(name) do
-      %Environment{type: :ephemeral, application_id: nil} = environment ->
-        if Environments.remove?(scope, environment), do: environment
-
-      _other ->
-        nil
-    end
+    if Environments.manage?(scope), do: of_no_application(name)
   end
 
   defp own_page_only(_scope, _params), do: nil
+
+  defp of_no_application(name) do
+    case Environments.get_environment_by_name(name) do
+      %Environment{type: :ephemeral, application_id: nil} = environment -> environment
+      _other -> nil
+    end
+  end
 
   defp outcome({:ok, removed}, _offered?), do: {:removed, removed}
 
