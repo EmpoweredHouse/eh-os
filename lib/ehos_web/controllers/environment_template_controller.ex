@@ -88,7 +88,7 @@ defmodule EhosWeb.EnvironmentTemplateController do
 
     with :ok <- Templates.may_manage(scope, "environment_template.bind", given),
          {:ok, found} <- template_named(name),
-         {:ok, binding} <- bind(scope, found, params) do
+         {:ok, binding} <- bind_named(scope, found, params) do
       conn |> put_status(:created) |> json(%{binding: listed_binding(binding)})
     else
       {:error, reason} -> refused(conn, reason)
@@ -118,14 +118,14 @@ defmodule EhosWeb.EnvironmentTemplateController do
   end
 
   # As the API has always named it: a name no resource has is `no_resource`.
-  defp bind(scope, template, %{"resource" => name}) when is_binary(name) do
+  defp bind_named(scope, template, %{"resource" => name}) when is_binary(name) do
     case Resources.bind_template_named(scope, template, name) do
       {:error, :not_registered} -> {:error, :no_resource}
       result -> result
     end
   end
 
-  defp bind(_scope, _template, _params), do: {:error, :resource_required}
+  defp bind_named(_scope, _template, _params), do: {:error, :resource_required}
 
   defp template(conn, %Template{} = found),
     do: template(found, Secrets.on_template(conn.assigns.current_scope, found))

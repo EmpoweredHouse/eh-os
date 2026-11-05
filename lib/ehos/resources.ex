@@ -413,8 +413,8 @@ defmodule Ehos.Resources do
 
   @doc """
   Names the resource called `name` as `template`'s default for its kind of need, as
-  `Ehos.Environments.Templates.bind/3` decides it, for the console's template forms. With a
-  `kind`, a resource of another kind is refused as `:other_kind`; a name no resource has is
+  `Ehos.Environments.Templates.bind/3` decides it, for the console's template forms and the API.
+  With a `kind`, a resource of another kind is refused as `:other_kind`; a name no resource has is
   `:not_registered`. Neither of these is a decision, so neither is recorded: a caller checks first
   that `scope` may manage templates (`Ehos.Environments.Templates.may_manage/3`), so someone who
   may not learns nothing of the resources there are.
