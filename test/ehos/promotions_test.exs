@@ -9,7 +9,7 @@ defmodule Ehos.PromotionsTest do
   import Ehos.AuthorityFixtures
   import Ehos.GraphDocumentFixtures
   import Ehos.ResourcesFixtures
-  import Mox
+  import Hammox
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications

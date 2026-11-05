@@ -22,7 +22,7 @@ defmodule EhosWeb.SignIn.BindingRaceTest do
       remove_sign_ins: 2
     ]
 
-  import Mox
+  import Hammox
 
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event

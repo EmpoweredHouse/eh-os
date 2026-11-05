@@ -5,7 +5,7 @@ defmodule EhosWeb.PromotionReadersAPITest do
   use EhosWeb.ConnCase, async: true
 
   import Ehos.PromotionReadersFixtures
-  import Mox
+  import Hammox
 
   alias Ehos.Credentials
 

@@ -7,7 +7,7 @@ defmodule EhosWeb.ResourcesLiveTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
-  import Mox
+  import Hammox
   import Ecto.Query
 
   alias Ehos.Accounts.Scope

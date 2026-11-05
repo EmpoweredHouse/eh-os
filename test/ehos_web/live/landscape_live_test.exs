@@ -11,7 +11,7 @@ defmodule EhosWeb.LandscapeLiveTest do
   import Ehos.AuthorityFixtures
   import Ehos.GraphDocumentFixtures
   import Ehos.ResourcesFixtures
-  import Mox
+  import Hammox
   import Phoenix.LiveViewTest
 
   alias Ehos.Accounts.Scope

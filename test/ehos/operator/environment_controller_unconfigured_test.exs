@@ -5,7 +5,7 @@ defmodule Ehos.Operator.EnvironmentControllerUnconfiguredTest do
   use ExUnit.Case, async: false
   use Bonny.Axn.Test
 
-  import Mox
+  import Hammox
 
   alias Ehos.Operator.EnvironmentController
 

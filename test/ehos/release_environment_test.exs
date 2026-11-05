@@ -2,7 +2,7 @@ defmodule Ehos.ReleaseEnvironmentTest do
   use Ehos.DataCase, async: true
 
   import ExUnit.CaptureIO
-  import Mox
+  import Hammox
 
   alias Ehos.Environments
   alias Ehos.Release

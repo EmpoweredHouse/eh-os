@@ -1,7 +1,7 @@
 defmodule EhosWeb.HealthTest do
   use ExUnit.Case, async: true
 
-  import Mox
+  import Hammox
   import Plug.Test
 
   setup :verify_on_exit!

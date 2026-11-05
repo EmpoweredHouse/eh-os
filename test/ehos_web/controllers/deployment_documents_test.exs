@@ -9,7 +9,7 @@ defmodule EhosWeb.DeploymentDocumentsTest do
   import Ehos.AuthorityFixtures
   import Ehos.GraphDocumentFixtures
   import Ehos.ResourcesFixtures
-  import Mox
+  import Hammox
 
   alias Ehos.Audit.Event
   alias Ehos.Deployments.{ClusterMock, Deployment}

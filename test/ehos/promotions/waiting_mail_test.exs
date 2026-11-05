@@ -7,7 +7,7 @@ defmodule Ehos.Promotions.WaitingMailTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
-  import Mox
+  import Hammox
 
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Applications

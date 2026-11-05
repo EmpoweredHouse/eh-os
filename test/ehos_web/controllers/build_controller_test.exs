@@ -9,7 +9,7 @@ defmodule EhosWeb.BuildControllerTest do
   import Ehos.AuthorityFixtures
   import Ehos.GitHubTokenFixtures
   import Ehos.GraphDocumentFixtures
-  import Mox
+  import Hammox
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications

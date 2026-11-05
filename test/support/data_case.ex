@@ -49,12 +49,12 @@ defmodule Ehos.DataCase do
     deployments_cluster_stub()
   end
 
-  # #1104: a module that sets Mox global, or Req.Test shared, holds that mode for its test's
+  # #1104: a module that sets the mocks global, or Req.Test shared, holds that mode for its test's
   # process until the process's exit reaches their ownership server. ExUnit starts the next test
   # once this one's on_exit callbacks have run, not once its process has exited, so the next test's
   # stubs, these below included, could be refused. Each test gives the modes back as it ends.
   defp mocks_private do
-    Mox.set_mox_private()
+    Hammox.set_mox_private()
     Req.Test.set_req_test_to_private()
   end
 
@@ -74,8 +74,8 @@ defmodule Ehos.DataCase do
   # teardown deletes deployments' objects. A test that cares expects them itself; this answers the
   # rest as an empty cluster would.
   defp deployments_cluster_stub do
-    Mox.stub(Ehos.Deployments.ClusterMock, :deployment_objects, fn -> {:ok, %{}} end)
-    Mox.stub(Ehos.Deployments.ClusterMock, :delete_deployment, fn _name -> :ok end)
+    Hammox.stub(Ehos.Deployments.ClusterMock, :deployment_objects, fn -> {:ok, %{}} end)
+    Hammox.stub(Ehos.Deployments.ClusterMock, :delete_deployment, fn _name -> :ok end)
   end
 
   @doc """

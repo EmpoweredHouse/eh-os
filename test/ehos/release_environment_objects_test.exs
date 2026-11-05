@@ -6,7 +6,7 @@ defmodule Ehos.ReleaseEnvironmentObjectsTest do
   use Ehos.DataCase, async: false
 
   import ExUnit.CaptureIO
-  import Mox
+  import Hammox
 
   alias Ehos.Environments.ClusterMock
   alias Ehos.Release

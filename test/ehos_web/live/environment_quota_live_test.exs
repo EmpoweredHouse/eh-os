@@ -7,7 +7,7 @@ defmodule EhosWeb.EnvironmentQuotaLiveTest do
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
-  import Mox
+  import Hammox
 
   alias Ehos.Audit.Event
   alias Ehos.Environments.ClusterMock

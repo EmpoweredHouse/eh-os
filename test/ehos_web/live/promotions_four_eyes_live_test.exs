@@ -5,7 +5,7 @@ defmodule EhosWeb.PromotionsFourEyesLiveTest do
   use EhosWeb.ConnCase, async: false
 
   import Ecto.Query
-  import Mox
+  import Hammox
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
