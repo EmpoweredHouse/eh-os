@@ -299,6 +299,11 @@ defmodule EhosWeb.ResourcesLiveTest do
       assert has_element?(view, "#classify-serves-errors", "production environments or")
       refute has_element?(view, "#flash-error")
       assert Repo.get!(Resource, resource.id).serves == nil
+
+      # Another resource's form opens with nothing said of this one.
+      other = resource_fixture(serves: nil)
+      render_patch(view, ~p"/resources?#{[classify: other.name]}")
+      refute has_element?(view, "#classify-serves-errors")
     end
 
     test "leaves the class form when the class was set meanwhile", %{

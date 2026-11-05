@@ -247,6 +247,9 @@ defmodule EhosWeb.EhosYamlLive do
   # Sobelow's traversal warning does not apply.
   # sobelow_skip ["Traversal.FileModule"]
   def handle_event("check-upload", _params, socket) do
+    # A file, not the field: what was said under the field is no longer about what is checked.
+    socket = assign(socket, :form, check_form(socket.assigns.form[:document].value || ""))
+
     case uploaded_entries(socket, :document) do
       {[], []} ->
         {:noreply, show_result(socket, {:empty, "Choose a file to upload first."})}

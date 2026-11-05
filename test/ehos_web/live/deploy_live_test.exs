@@ -389,6 +389,16 @@ defmodule EhosWeb.DeployLiveTest do
     preview(view, c.target, %{image: @image, manifest: "  "})
     assert has_element?(view, "#deployment_manifest-errors", "Paste the manifest")
 
+    # A file uploaded in its place clears what was said under the field.
+    manifest =
+      file_input(view, "#deploy-upload", :manifest, [
+        %{name: "manifest.json", content: v2(), type: "application/json"}
+      ])
+
+    render_upload(manifest, "manifest.json")
+    view |> form("#deploy-upload") |> render_submit()
+    refute has_element?(view, "#deployment_manifest-errors")
+
     preview(view, c.target, %{image: @image, manifest: "{}"})
     assert has_element?(view, "#deploy-refused")
     refute has_element?(view, "#deploy-preview")

@@ -114,6 +114,16 @@ defmodule EhosWeb.PeopleLiveMailTest do
       assert html =~ "earlier sign-in link no longer works"
     end
 
+    test "a crafted invitation with no form shown is refused in the flash", %{conn: conn} do
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      {:ok, view, _html} = conn |> log_in_person(administrator) |> live(~p"/people")
+
+      render_submit(view, "invite", %{"invitation" => %{"email" => person_fixture().email}})
+
+      assert has_element?(view, "#flash-error", "has joined already")
+    end
+
     test "no link is shown for someone who has already joined", %{view: view} do
       joined = person_fixture()
 

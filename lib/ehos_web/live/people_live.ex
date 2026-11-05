@@ -483,7 +483,11 @@ defmodule EhosWeb.PeopleLive do
   defp invite_refused(socket, %Ecto.Changeset{} = changeset, _given),
     do: assign(socket, :invite_form, refused_invite_form(changeset))
 
-  defp invite_refused(socket, reason, %{"email" => email} = given)
+  defp invite_refused(
+         %{assigns: %{inviting?: true}} = socket,
+         reason,
+         %{"email" => email} = given
+       )
        when reason in [:joined, :disabled, :beyond_inviter],
        do: assign(socket, :invite_form, invite_form(given, email: refusal(reason, email)))
 

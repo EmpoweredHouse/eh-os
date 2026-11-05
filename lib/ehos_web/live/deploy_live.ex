@@ -548,13 +548,22 @@ defmodule EhosWeb.DeployLive do
   # A refusal of one field is said under it while the form is shown; there is no preview to
   # confirm, and nothing else is said.
   defp refused_at(%{assigns: %{form: form}} = socket, field, sentence) do
-    if socket.assigns.environments != [] or socket.assigns.new.offered?,
+    if field_shown?(socket.assigns, field),
       do:
         socket
         |> assign(:form, deploy_form(form.params, [{field, sentence}]))
         |> refused([]),
       else: refused(socket, [sentence])
   end
+
+  defp field_shown?(%{environments: [], new: %{offered?: false}}, _field), do: false
+  defp field_shown?(%{build: build}, field) when field in [:image, :manifest], do: is_nil(build)
+
+  defp field_shown?(%{new: %{offered?: offered?}, form: form}, field)
+       when field in [:new_name, :template],
+       do: offered? and form.params["environment"] == @new
+
+  defp field_shown?(_assigns, :environment), do: true
 
   # For the template, where `@new` is the assign.
   defp new_choice, do: @new
@@ -691,6 +700,9 @@ defmodule EhosWeb.DeployLive do
   # Sobelow's traversal warning does not apply.
   # sobelow_skip ["Traversal.FileModule"]
   def handle_event("preview-upload", _params, socket) do
+    # A file, not the field: what was said under the field is no longer about what is previewed.
+    socket = assign(socket, :form, deploy_form(socket.assigns.form.params))
+
     case uploaded_entries(socket, :manifest) do
       {[], []} ->
         {:noreply, refused(socket, ["Choose a manifest to upload first."])}
@@ -837,16 +849,8 @@ defmodule EhosWeb.DeployLive do
           EnvironmentsLive.refusal({:schema_too_long, Resources.too_long_in(attrs["name"])})
         )
 
-      # A name refused is said under it; anything else of the environment above the form.
-      {:error, %Ecto.Changeset{errors: [{:name, error} | _]}} ->
-        refused_at(
-          socket,
-          :new_name,
-          "The name #{EhosWeb.CoreComponents.translate_error(error)}."
-        )
-
       {:error, %Ecto.Changeset{} = changeset} ->
-        refused(socket, [not_made(changeset)])
+        not_made_said(socket, changeset)
 
       {:error, reason} ->
         refused(socket, [EnvironmentsLive.refusal(reason)])
@@ -873,6 +877,23 @@ defmodule EhosWeb.DeployLive do
 
       _other ->
         form
+    end
+  end
+
+  # A name refused is said under it; anything else of the environment above the form.
+  defp not_made_said(socket, %Ecto.Changeset{errors: errors} = changeset) do
+    case Keyword.get_values(errors, :name) do
+      [] ->
+        refused(socket, [not_made(changeset)])
+
+      names ->
+        said = Enum.map_join(names, " ", &"The name #{Forms.message(&1)}.")
+        others = Keyword.delete(errors, :name)
+        socket = refused_at(socket, :new_name, said)
+
+        if others == [],
+          do: socket,
+          else: assign(socket, :refused, [not_made(%{changeset | errors: others})])
     end
   end
 

@@ -700,19 +700,19 @@ defmodule EhosWeb.BindingsLive do
           |> Enum.uniq()
           |> Enum.split_with(fn {field, _said} -> field == :flash end)
 
-        socket =
-          case flashed do
-            [] -> socket
-            _said -> put_flash(socket, :error, Enum.map_join(flashed, " ", &elem(&1, 1)))
-          end
-
         {:noreply,
          socket
+         |> flash_refused(flashed)
          |> offer_form(socket.assigns.principal)
          |> chosen_held(params["principal_id"])
          |> kept(params, Enum.map(refused, &elem(&1, 0)) ++ not_asked, errors)}
     end
   end
+
+  defp flash_refused(socket, []), do: socket
+
+  defp flash_refused(socket, flashed),
+    do: put_flash(socket, :error, Enum.map_join(flashed, " ", &elem(&1, 1)))
 
   # Where a refusal is said: a principal chosen in the form, the place, or the roles; anything
   # about who may bind at all, or about a principal the page names, in the flash.

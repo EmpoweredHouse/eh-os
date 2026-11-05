@@ -315,7 +315,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     refute has_element?(deploy, "#deploy-refused")
   end
 
-  test "keeps a refusal of the preview through a change of the form", c do
+  test "keeps a refused image under its field through a change of the form", c do
     {:ok, _} = ephemeral(c.deployer, "ledger-old")
     {:ok, deploy, _html} = live(log_in_person(c.conn, c.deployer), ~p"/deploy")
 

@@ -115,7 +115,6 @@ defmodule EhosWeb.ResourcesLive do
     {:ok,
      socket
      |> assign(:manage?, Resources.manage?(socket.assigns.current_scope))
-     |> assign(:classify_form, classify_form(%{"serves" => "non_production"}))
      |> assign(:classifying, nil)
      |> stream(:resources, [])}
   end
@@ -134,7 +133,11 @@ defmodule EhosWeb.ResourcesLive do
         _not_offered -> nil
       end
 
-    socket = assign(socket, :classifying, classifying)
+    # Opened afresh, with nothing said of an earlier resource.
+    socket =
+      socket
+      |> assign(:classifying, classifying)
+      |> assign(:classify_form, classify_form(%{"serves" => "non_production"}))
 
     cond do
       classifying -> {:noreply, socket}
@@ -173,8 +176,14 @@ defmodule EhosWeb.ResourcesLive do
              |> push_patch(to: ~p"/resources")}
 
           # A class that is neither is said under the choice while the form is shown.
+          {:error, :invalid} ->
+            {:noreply, refused_class(socket, refusal(:invalid), params["resource"])}
+
           {:error, reason} ->
-            {:noreply, refused_class(socket, refusal(reason), params["resource"])}
+            {:noreply,
+             socket
+             |> put_flash(:error, refusal(reason))
+             |> then(&if(&1.assigns.classifying, do: &1, else: load(&1)))}
         end
     end
   end

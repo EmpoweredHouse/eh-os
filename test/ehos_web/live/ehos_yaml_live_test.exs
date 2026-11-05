@@ -297,6 +297,22 @@ defmodule EhosWeb.EhosYamlLiveTest do
     assert has_element?(view, "#check-valid")
   end
 
+  test "an uploaded file clears what was said of nothing pasted", %{conn: conn} do
+    view = conn |> open() |> paste("  \n")
+    assert has_element?(view, "#check_document-errors")
+
+    file =
+      file_input(view, "#check-upload", :document, [
+        %{name: "ehos.yaml", content: @example, type: "application/yaml"}
+      ])
+
+    render_upload(file, "ehos.yaml")
+    view |> form("#check-upload") |> render_submit()
+
+    assert has_element?(view, "#check-valid")
+    refute has_element?(view, "#check_document-errors")
+  end
+
   test "checking the upload with no file chosen says so", %{conn: conn} do
     view = open(conn)
     view |> form("#check-upload") |> render_submit()
