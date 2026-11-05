@@ -8,9 +8,9 @@
 
 <!-- /generated -->
 
-An application's pipeline deploys its candidates with no secret stored anywhere. The target is
-that the application template's pipeline makes a [pull request preview](../glossary.md) only when
-its repository turns previews on, and otherwise registers the build for a person to deploy ([D-156](../../adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md)). The switch changes only the pipeline's jobs: a
+An application's pipeline deploys its candidates with no secret stored anywhere. The application
+template's pipeline makes a [pull request preview](../glossary.md) only when its repository turns
+previews on, and otherwise registers the build for a person to deploy ([D-156](../../adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md)). The switch changes only the pipeline's jobs: a
 pull request's run still gets the credential the trust gives it, and the count holds either way.
 A run in a GitHub
 repository the application trusts exchanges the token GitHub Actions gives it for a short credential
@@ -20,8 +20,11 @@ ephemeral environments ([D-110](../../adr/0110-a-pipeline-deploys-as-its-applica
 
 What runs today: everything on EHOS's side, from the trust to the API admitting the credential.
 `ehosctl` sets trusts, links GitHub accounts and runs the exchange in a job
-([EmpoweredHouse/ehos-tools#253](https://github.com/EmpoweredHouse/ehos-tools/pull/253)), and the
-application template's pipeline previews each pull request this way. A generated application's CI
+([EmpoweredHouse/ehos-tools#253](https://github.com/EmpoweredHouse/ehos-tools/pull/253)). The
+application template's pipeline registers a build this way where the trust accepts the run's ref
+([builds](builds.md)). It previews a pull request this way only when its repository turns previews
+on ([EmpoweredHouse/ehos-tools#785](https://github.com/EmpoweredHouse/ehos-tools/pull/785)). A
+pull request from a fork or a bot gets neither. A generated application's CI
 has deployed its pull requests to a real installation so, with no key stored in the repository
 ([Stage 8's evidence](../../evidence/stage-8.md)).
 
@@ -97,8 +100,11 @@ Counts are kept by each node, and lost if it stops first.
 
 ## Where what runs falls short
 
-- **The application template still makes a pull request preview for every pull request.** It has
-  no switch to turn them off until [D-156](../../adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md) is built.
+- **A project made from an application template older than the switch still previews each pull
+  request it previewed before**, and a full count fails that pull request's checks. The project
+  gets the switch when its developer runs the installer again and takes the new workflow. From
+  then on, it previews no pull request until its repository turns previews on
+  ([D-156](../../adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md)).
 
 ## Where the detail is
 

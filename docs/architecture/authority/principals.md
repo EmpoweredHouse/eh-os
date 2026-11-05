@@ -100,8 +100,8 @@ never holds what they do not
 ([D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md)). How it deploys is
 [a deployment's own identity](../operation/deployment-identity.md).
 
-What runs today departs from this outside EHOS only: the application template's pipeline does not
-use one yet.
+What runs today: the application template's pipeline acts as one where its repository's trust
+accepts the run, as [a deployment's own identity](../operation/deployment-identity.md) says.
 
 ## What holds
 

@@ -37,7 +37,8 @@ is what a [promotion](promotion.md) takes to production.
 ## What runs there, and who chooses it
 
 A person chooses which build runs in an ephemeral environment ([D-156](../../adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md)). The
-application's pipeline registers a build only when its gates pass, and deploys none by itself:
+application's pipeline registers a build only when its gates pass, and deploys none by itself
+unless its repository turns previews on:
 
 - **A person deploys a build there**, from the console or with `ehosctl`, to one of the
   application's ephemeral environments or to a new one made first. Making the environment and
@@ -50,11 +51,15 @@ application's pipeline registers a build only when its gates pass, and deploys n
   environment they may read, as the Environments list shows it, its build only where they may read
   the builds of that deployment's application, and Remove only where they may remove it. A pull
   request's credential learns at most of its own environment, any other pipeline's credential only
-  the limit, and the audit record keeps no name, ref or title.
+  the limit. The audit record of the refusal keeps what the caller gave and the ids of the listed
+  environments, never a name, ref or title that EHOS read for the list.
 - **A repository may turn pull request previews on.** The application template's pipeline then
   deploys each pull request's build to a [pull request preview](../glossary.md) of its own, as [a deployment's own
   identity](deployment-identity.md) says, and a full count does not fail the pull request's checks.
   Turning previews off changes only the pipeline's jobs, not what a pull request's run may reach.
+  The pipeline does not remove the preview of a merged pull request: the preview stays, and counts,
+  until it expires ([#672](https://github.com/EmpoweredHouse/eh-os/issues/672)). With previews off,
+  the pipeline removes no preview at all, so a preview made before stays until it expires.
 
 ## Its environment template
 
@@ -116,10 +121,6 @@ there can leave the installation through a host the build names ([D-161](../../a
   environment still needs its role bindings and people agreement given by hand ([#1048](https://github.com/EmpoweredHouse/eh-os/issues/1048)). Once
   it does, a people agreement from it does not allow reads while a deployment made by a
   pipeline, not by a person, is in force.
-- **The pipeline still previews every pull request.** The console deploys a build to a new
-  environment and frees one at the count, but the application template turns previews off only
-  with [#1168](https://github.com/EmpoweredHouse/eh-os/issues/1168); until then a full count fails a
-  pull request's preview.
 - **A real application cannot send a seed yet.** eh-os-contract's generator does not write the
   version of the application manifest that carries one
   ([EmpoweredHouse/eh-os-contract#306](https://github.com/EmpoweredHouse/eh-os-contract/issues/306)).

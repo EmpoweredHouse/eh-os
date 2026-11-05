@@ -2,7 +2,7 @@
 
 <!-- generated: concept builds -->
 
-**Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/pull/1049) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/pull/1221) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-146](../../adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md), [D-156](../../adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md)
 
@@ -59,8 +59,6 @@ and a manifest someone paired
 
 ## Where what runs falls short
 
-- **The Builds tab does not show where a build runs, and the deploy page makes no environment.**
-  [D-156](../../adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md) says what they will do.
 - **Deploying from files stays**, for an application built outside CI and for every client
   made before builds; such a deployment keeps D-129's name or none. A project the template made
   before its pipeline registered builds registers none until it is upgraded and its repository
