@@ -216,8 +216,10 @@ change under `docs/architecture/` is reviewed like code ([.claude/review.md](.cl
 - These rules, and the mock rules under [Tests](#tests), apply to new code. Code written before
   them is not a finding in a review, even in a change that touches it, until
   [the plan](docs/plans/elixir-code-standards.md) moves its area.
-- A form of the console is built from a changeset: its schema's, or a schemaless one from
-  `EhosWeb.Forms.form/3` where no schema holds its fields. A refusal of one field is said under
+- A form of the console is built from a changeset: its schema's where the context returns that
+  changeset's errors (a person's settings, an environment, an environment template, an agent, a
+  deployment trust), and a schemaless one from `EhosWeb.Forms.form/3` where the context decides
+  with refusal codes, even when a schema holds the field. A refusal of one field is said under
   that field, and a form in a row with its button says it in a line under the row
   ([DESIGN.md](docs/DESIGN.md)). A refusal of the whole decision, or of a form the page does not
   show, is said in the flash. The context decides and keeps its refusal codes; the page maps a code
@@ -246,8 +248,9 @@ change under `docs/architecture/` is reviewed like code ([.claude/review.md](.cl
 - A decision of several writes runs in one `Repo.transact/2`, each step a function named for what
   it does, and a decision through `Ehos.Audit.decide/4` runs with its audit row. `Ecto.Multi` waits:
   under OTP 28, dialyzer refuses each call into one, since its struct holds a `MapSet` that
-  dialyzer reads as opaque ([ecto#2693](https://github.com/elixir-ecto/ecto/issues/2693)), and
-  silencing that check for a whole context would hide the next real one (#1215).
+  dialyzer reads as opaque. It is the warning first reported as
+  [ecto#2693](https://github.com/elixir-ecto/ecto/issues/2693), which OTP 28's stricter check
+  brings back, and silencing it for a whole context would hide the next real one (#1215).
 - A query lives in the context that owns its schema. Step 6 of
   [the plan](docs/plans/elixir-code-standards.md) moves the ones that do not.
 - Dialyzer runs in CI and its warnings fail the build.

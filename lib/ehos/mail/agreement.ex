@@ -32,8 +32,8 @@ defmodule Ehos.Mail.Agreement do
 
   @doc """
   The level and the reply domains a person agrees to, from `agreed` (`:level`, `:reply_domains`):
-  a level of `:internal` or `:external`, and at most the 8 domains an `ehos.yaml` may name, each
-  text of at most 253 bytes, kept once each and sorted. Whether a deployment asks for them is the
+  a level of `:internal` or `:external`, and at most 8 reply domains, each text of at most 253
+  bytes, kept once each and sorted. Whether a deployment asks for them is the
   decision's to check (`Ehos.Mail.Agreements.agree/4`).
   """
   @spec changeset(map()) :: Ecto.Changeset.t()
@@ -45,8 +45,8 @@ defmodule Ehos.Mail.Agreement do
     |> domains(Map.get(agreed, :reply_domains, []))
   end
 
-  # At most the 8 domains a file may name, each text of at most 253 bytes: bounded before any of
-  # them is read, as a request decoded from JSON may hold any number of anything.
+  # At most 8 domains, each text of at most 253 bytes: bounded before any of them is read, as a
+  # request decoded from JSON may hold any number of anything.
   defp domains(changeset, domains) when is_list(domains) and length(domains) <= 8 do
     if Enum.all?(domains, &(is_binary(&1) and byte_size(&1) <= 253)),
       do: put_change(changeset, :reply_domains, domains |> Enum.uniq() |> Enum.sort()),
