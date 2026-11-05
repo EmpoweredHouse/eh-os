@@ -11,10 +11,10 @@ defmodule EhosWeb.InstallationNameTest do
   alias Ehos.Installation
 
   test "an installation is named by its installer's name, else by its console's host" do
-    mock_named("office")
+    mock_description("office")
     assert Installation.display_name() == "office"
 
-    mock_named(nil)
+    mock_description(nil)
     assert Installation.display_name() == "ehos.test"
 
     # An address with no host, which no release has, is shown as it is rather than as nothing.
@@ -25,7 +25,7 @@ defmodule EhosWeb.InstallationNameTest do
   end
 
   test "the log-in page names the installation in its corner and in its title", %{conn: conn} do
-    mock_named("office")
+    mock_description("office")
 
     {:ok, view, html} = live(conn, ~p"/people/log-in")
 
@@ -48,19 +48,19 @@ defmodule EhosWeb.InstallationNameTest do
 
   test "the sign-in discovery names the installation for ehosctl, only when the chart does",
        %{conn: conn} do
-    mock_named("office")
+    mock_description("office")
 
     discovery = conn |> get("/.well-known/openid-configuration") |> json_response(200)
     assert discovery["ehos_installation_name"] == "office"
 
-    mock_named(nil)
+    mock_description(nil)
 
     discovery = build_conn() |> get("/.well-known/openid-configuration") |> json_response(200)
     refute Map.has_key?(discovery, "ehos_installation_name")
   end
 
   # The installer named the installation `name`, or said nothing.
-  defp mock_named(name),
+  defp mock_description(name),
     do:
       Hammox.stub(Ehos.Installation.SettingsMock, :description, fn ->
         %{name: name, provider: nil, region: nil, size: nil}

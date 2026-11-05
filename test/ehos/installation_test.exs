@@ -274,6 +274,8 @@ defmodule Ehos.InstallationTest do
   end
 
   describe "description/0 and settings/1" do
+    doctest Ehos.Installation, only: [from_env!: 1]
+
     test "an installation that says nothing has only the console's address" do
       assert Installation.description() == %{
                name: nil,

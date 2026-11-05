@@ -14,7 +14,7 @@ defmodule Ehos.Accounts.PersonNotifierTest do
     @describetag evidence: "D-122"
 
     setup do
-      mock_named("office")
+      mock_description("office")
 
       %{person: %Person{email: unique_person_email(), confirmed_at: DateTime.utc_now()}}
     end
@@ -120,7 +120,7 @@ defmodule Ehos.Accounts.PersonNotifierTest do
     end
 
     test "an installation given no name is named by its console's host", %{person: person} do
-      mock_named(nil)
+      mock_description(nil)
       host = URI.parse(Ehos.Credentials.issuer()).host
 
       assert {:ok, email} = PersonNotifier.deliver_login_instructions(person, @url)
@@ -196,7 +196,7 @@ defmodule Ehos.Accounts.PersonNotifierTest do
       end)
 
   # The installer named the installation `name`, or said nothing.
-  defp mock_named(name),
+  defp mock_description(name),
     do:
       Hammox.stub(Ehos.Installation.SettingsMock, :description, fn ->
         %{name: name, provider: nil, region: nil, size: nil}

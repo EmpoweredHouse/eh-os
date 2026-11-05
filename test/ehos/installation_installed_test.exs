@@ -9,22 +9,18 @@ defmodule Ehos.InstallationInstalledTest do
 
   @moduletag :capture_log
 
-  # The build's commit, or `nil` for a build that does not say it.
-  defp built_from(commit),
-    do: Hammox.stub(Ehos.Installation.SettingsMock, :commit, fn -> commit end)
-
   test "records each version and commit once, the first time it runs" do
-    built_from("3f9c2a1")
+    mock_commit("3f9c2a1")
     assert Installation.record_installed() == {:ok, :recorded}
     assert Installation.record_installed() == {:ok, :unchanged}
 
-    built_from("9b1e4d0")
+    mock_commit("9b1e4d0")
     assert Installation.record_installed() == {:ok, :recorded}
 
     # An old pod rescheduled while the upgrade rolls out, then a new one: neither records again.
-    built_from("3f9c2a1")
+    mock_commit("3f9c2a1")
     assert Installation.record_installed() == {:ok, :unchanged}
-    built_from("9b1e4d0")
+    mock_commit("9b1e4d0")
     assert Installation.record_installed() == {:ok, :unchanged}
 
     assert [
@@ -36,7 +32,7 @@ defmodule Ehos.InstallationInstalledTest do
   end
 
   test "records a build that does not say its commit" do
-    built_from(nil)
+    mock_commit(nil)
 
     assert Installation.record_installed() == {:ok, :recorded}
     assert Installation.record_installed() == {:ok, :unchanged}
@@ -44,7 +40,7 @@ defmodule Ehos.InstallationInstalledTest do
   end
 
   test "says when the EHOS that runs was installed, and nothing before it was recorded" do
-    built_from("3f9c2a1")
+    mock_commit("3f9c2a1")
     assert %{commit: "3f9c2a1", installed_at: nil} = Installation.ehos()
 
     assert Release.record_installed() == :ok
@@ -52,9 +48,9 @@ defmodule Ehos.InstallationInstalledTest do
     assert version == Ehos.Version.version()
 
     # Another build, then this one again: it keeps when it was first installed.
-    built_from("9b1e4d0")
+    mock_commit("9b1e4d0")
     Installation.record_installed()
-    built_from("3f9c2a1")
+    mock_commit("3f9c2a1")
     Installation.record_installed()
 
     assert Installation.ehos().installed_at == at
@@ -70,4 +66,8 @@ defmodule Ehos.InstallationInstalledTest do
       )
     end
   end
+
+  # The build's commit, or `nil` for a build that does not say it.
+  defp mock_commit(commit),
+    do: Hammox.stub(Ehos.Installation.SettingsMock, :commit, fn -> commit end)
 end
