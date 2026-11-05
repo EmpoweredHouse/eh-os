@@ -23,7 +23,7 @@ both accepted by the user on 5 November 2026 in [#1201](https://github.com/Empow
 | 4 · Every way out is a behaviour, and no test hook stays in production code | ☐ | |
 | 5 · A setting a test varies is read through a behaviour | ☐ | |
 | 6 · Each context is a boundary, and the web layer calls only contexts | ☐ | |
-| 7 · Changesets where input meets a schema, and queries inside their context | ◐ | [#1215](https://github.com/EmpoweredHouse/eh-os/issues/1215); [#1220](https://github.com/EmpoweredHouse/eh-os/pull/1220), [#1230](https://github.com/EmpoweredHouse/eh-os/pull/1230), [#1242](https://github.com/EmpoweredHouse/eh-os/pull/1242) |
+| 7 · Changesets where input meets a schema, and queries inside their context | ☑ | [#1215](https://github.com/EmpoweredHouse/eh-os/issues/1215); [#1220](https://github.com/EmpoweredHouse/eh-os/pull/1220), [#1230](https://github.com/EmpoweredHouse/eh-os/pull/1230), [#1242](https://github.com/EmpoweredHouse/eh-os/pull/1242); follow-ups [#1226](https://github.com/EmpoweredHouse/eh-os/issues/1226), [#1227](https://github.com/EmpoweredHouse/eh-os/issues/1227), [#1231](https://github.com/EmpoweredHouse/eh-os/issues/1231) |
 | 8 · Flat control flow | ☐ | |
 | 9 · Documentation in the code | ☐ | |
 | 10 · Tests that read as scenarios, and properties where examples miss cases | ☐ | |
@@ -32,9 +32,11 @@ both accepted by the user on 5 November 2026 in [#1201](https://github.com/Empow
 **Current:** steps 0 to 3 are done. eh-os pins `ehos-dev` 0.12.0, whose `ehos-dev:elixir` has
 references for data and structure; the production image has neither the developer tools nor
 `ehos_platform`; every mock is Hammox's, and the six behaviours have their `XImpl` beside them.
-Step 7 runs in a session of its own.
+Step 7 is done: each console form is built from a changeset, and `CONTRIBUTING.md` ("Code") says
+how input meets a schema and what stays. `Ecto.Multi` waits, and the queries that read another
+context's schema move with step 6 (#1215).
 
-**Next:** steps 4, 5 and 6.
+**Next:** steps 4, 5 and 6; step 6 starts in a session of its own.
 
 ## Context
 
