@@ -1416,13 +1416,15 @@ defmodule Ehos.Promotions do
   those it asked for or whose candidate it deployed. One that puts another authority in force
   there, an application's first among them, only where it holds `ehos.application.register` too
   (D-52, D-119): it waits for someone who may give both.
-
-  `four_eyes?` is whether four eyes holds, `four_eyes?/0` unless a caller off its process read it
-  already.
   """
-  @spec waiting(Scope.t() | nil, boolean()) :: [Promotion.t()]
-  def waiting(scope, four_eyes? \\ four_eyes?())
+  @spec waiting(Scope.t() | nil) :: [Promotion.t()]
+  def waiting(scope), do: waiting(scope, four_eyes?())
 
+  # `waiting/1` under the four eyes `four_eyes?/0` answered on another process: a promotion's mail
+  # (`Ehos.Promotions.WaitingMail`) works out whom to tell off the caller's process, where a test's
+  # settings do not reach. Nothing a person calls passes it.
+  @doc false
+  @spec waiting(Scope.t() | nil, boolean()) :: [Promotion.t()]
   def waiting(%Scope{person: %Person{} = person}, four_eyes?) do
     case Authority.scopes(person, @approve) do
       [] ->

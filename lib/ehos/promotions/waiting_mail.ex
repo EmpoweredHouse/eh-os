@@ -29,15 +29,16 @@ defmodule Ehos.Promotions.WaitingMail do
   """
   @spec mail(Promotion.t()) :: :ok
   def mail(%Promotion{} = promotion) do
-    # Four eyes is read here, on the caller's process, as the request decided under it.
-    four_eyes? = Promotions.four_eyes?()
+    if Mailer.enabled?() do
+      # Four eyes is read here, on the caller's process: the installation's setting, fixed at boot,
+      # which a test's stub reaches only from the processes the test started.
+      four_eyes? = Promotions.four_eyes?()
 
-    if Mailer.enabled?(),
-      do:
-        started(
-          Task.Supervisor.start_child(__MODULE__, fn -> mailed(promotion, four_eyes?) end),
-          promotion
-        )
+      started(
+        Task.Supervisor.start_child(__MODULE__, fn -> mailed(promotion, four_eyes?) end),
+        promotion
+      )
+    end
 
     :ok
   end
