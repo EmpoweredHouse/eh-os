@@ -9,7 +9,7 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
-  import Mox
+  import Hammox
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications.Application
@@ -385,6 +385,75 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
       # The life counts from the decision, which a loaded runner may finish in another second than
       # it inserts the row in (86399 on #795's run), so it is measured from before the submit.
       assert DateTime.diff(environment.expires_at, before) in (24 * 3600)..(24 * 3600 + 5)
+    end
+
+    # #1210: in the list, Remove sits at the end of the row, or under the name on a narrow
+    # screen, and the typed confirmation opens under the list, never in the row.
+    test "the list opens the typed removal under it, for an environment the person may remove",
+         c do
+      {:ok, environment} =
+        Environments.create_ephemeral(Scope.for_person(c.deployer), %{
+          "name" => "ledger-pr-5",
+          "application" => "ledger"
+        })
+
+      production = environment_fixture(%{type: "production", name: "eu-1210"})
+      {:ok, view, _html} = live(log_in_person(c.conn, c.deployer), ~p"/environments")
+      row = "#environments-#{environment.id}"
+
+      assert has_element?(view, "#{row} > td:last-child #{row}-remove.hidden")
+      assert has_element?(view, "#{row} > td:first-child #{row}-remove-narrow")
+      refute has_element?(view, "#remove-ledger-pr-5")
+
+      view |> element("#{row}-remove") |> render_click()
+      refute has_element?(view, "#environments #remove-ledger-pr-5")
+      assert has_element?(view, "#removing #remove-ledger-pr-5")
+      view |> element("#removing-cancel") |> render_click()
+      refute has_element?(view, "#removing")
+
+      # Nothing opens for an environment the person may not remove.
+      render_click(view, "choose_removal", %{"name" => production.name})
+      refute has_element?(view, "#removing")
+
+      # A crafted event opens nothing, and does not end the page.
+      render_click(view, "choose_removal", %{})
+      render_click(view, "choose_removal", %{"name" => %{"x" => 1}})
+      refute has_element?(view, "#removing")
+
+      # A wrong name is said under the field; opened again after Cancel, the field says nothing.
+      view |> element("#{row}-remove") |> render_click()
+      view |> form("#remove-ledger-pr-5", remove: %{confirm: "ledger"}) |> render_submit()
+      assert has_element?(view, "#remove-ledger-pr-5-confirm-errors")
+      view |> element("#removing-cancel") |> render_click()
+      view |> element("#{row}-remove-narrow") |> render_click()
+      refute has_element?(view, "#remove-ledger-pr-5-confirm-errors")
+      assert has_element?(view, "#removing-ledger-pr-5[phx-mounted] #remove-ledger-pr-5")
+      # The field and its button stand level, as a form in a row with its action does.
+      assert has_element?(view, "#remove-ledger-pr-5.form-row")
+      view |> form("#remove-ledger-pr-5", remove: %{confirm: "ledger-pr-5"}) |> render_submit()
+      assert has_element?(view, "#flash-info", "You removed the environment ledger-pr-5.")
+      refute has_element?(view, "#removing")
+      refute Environments.get_environment_by_name("ledger-pr-5")
+    end
+
+    # Its typed removal goes once the environment does, removed elsewhere while it was open.
+    test "the list's typed removal closes once the environment is gone", c do
+      {:ok, environment} =
+        Environments.create_ephemeral(Scope.for_person(c.deployer), %{
+          "name" => "ledger-pr-6",
+          "application" => "ledger"
+        })
+
+      {:ok, view, _html} = live(log_in_person(c.conn, c.deployer), ~p"/environments")
+      view |> element("#environments-#{environment.id}-remove") |> render_click()
+      assert has_element?(view, "#removing #remove-ledger-pr-6")
+
+      {:ok, _removed} =
+        Environments.remove(Scope.for_person(c.deployer), environment, "ledger-pr-6")
+
+      view |> form("#remove-ledger-pr-6", remove: %{confirm: "ledger-pr-6"}) |> render_submit()
+      assert has_element?(view, "#flash-error")
+      refute has_element?(view, "#removing")
     end
 
     test "a crafted removal or extension is refused, not a crash", c do

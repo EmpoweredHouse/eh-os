@@ -4,11 +4,16 @@ defmodule EhosWeb.SourceComponents do
   exchanged for, or what its deployer stated; and a build, what GitHub's token named of the run
   that registered it and what that run or its registrant stated (D-146). Who vouches for it is a label this module writes, from
   the kind EHOS set, never from the text that follows it; a statement's label names its stater as
-  EHOS kept them; only a run's commit and run are linked, and
-  only from the repository and the numeric run id its token named.
+  EHOS kept them; only a run's commit, pull request and run are linked, and
+  only from the repository, the merge ref and the numeric run id its token named.
   """
 
   use Phoenix.Component
+
+  use Phoenix.VerifiedRoutes,
+    endpoint: EhosWeb.Endpoint,
+    router: EhosWeb.Router,
+    statics: EhosWeb.static_paths()
 
   @github "https://github.com"
 
@@ -25,7 +30,7 @@ defmodule EhosWeb.SourceComponents do
       </span>
       <span class="block">
         <span class="font-mono">{visible(@source["repository"])}</span>
-        <span :if={ref(@source["ref"])}>· {visible(ref(@source["ref"]))}</span>
+        <.ref_part repository={@source["repository"]} ref={@source["ref"]} />
       </span>
       <span :if={@source["commit"]} class="block">
         {if pull_request?(@source["ref"]), do: "test-merge commit", else: "commit"}
@@ -123,7 +128,7 @@ defmodule EhosWeb.SourceComponents do
         </span>
         <span class="block">
           <span class="font-mono">{visible(@build.repository)}</span>
-          <span :if={ref(@build.ref)}>· {visible(ref(@build.ref))}</span>
+          <.ref_part repository={@build.repository} ref={@build.ref} />
         </span>
         <span :if={@build.commit} class="block">
           {if pull_request?(@build.ref), do: "test-merge commit", else: "commit"}
@@ -161,6 +166,81 @@ defmodule EhosWeb.SourceComponents do
       <.stated id={"#{@id}-stated"} build={@build} />
     </span>
     """
+  end
+
+  attr :id, :string, required: true
+  attr :build, :map, required: true, doc: "an `Ehos.Builds.Build`"
+  attr :application, :string, default: nil, doc: "the name of the build's application, or nil"
+
+  @doc """
+  A build in one line, where a table has no room for all that `build/1` shows (#1210): the pull
+  request, branch or tag GitHub's token named and its commit, short; or, for a build no run
+  registered, what was stated of them. It links to the build in its application's Builds tab, when
+  the application is given, and its title holds the title its run or registrant stated.
+  """
+  def build_link(assigns) do
+    assigns =
+      assign(assigns,
+        text: build_line(assigns.build),
+        title: stated_title(assigns.build.stated || %{})
+      )
+
+    ~H"""
+    <%= if @application do %>
+      <.link
+        id={@id}
+        navigate={builds_path(@application, @build)}
+        title={@title}
+        class="whitespace-nowrap font-mono text-xs underline"
+        data-kind="build"
+      >
+        {@text}
+      </.link>
+    <% else %>
+      <span id={@id} title={@title} class="whitespace-nowrap font-mono text-xs" data-kind="build">
+        {@text}
+      </span>
+    <% end %>
+    """
+  end
+
+  # The commit's title, or else its pull request's, as `stated/1` shows them.
+  defp stated_title(%{"title" => title}) when is_binary(title), do: title
+  defp stated_title(%{"pull_request" => %{"title" => title}}) when is_binary(title), do: title
+  defp stated_title(_stated), do: nil
+
+  # The build's row in its application's Builds tab, filtered by the ref GitHub's token named.
+  defp builds_path(application, %{ref: ref, id: id}) when is_binary(ref),
+    do: ~p"/applications/#{application}?#{[tab: "builds", ref: ref]}" <> "#build-#{id}"
+
+  defp builds_path(application, %{id: id}),
+    do: ~p"/applications/#{application}?#{[tab: "builds"]}" <> "#build-#{id}"
+
+  # What the token named first; what was stated only for a build no run registered.
+  defp build_line(%{run_id: run_id} = build) when is_integer(run_id),
+    do:
+      line(
+        [build.ref && visible(ref(build.ref)), build.commit && visible(short(build.commit))],
+        build
+      )
+
+  defp build_line(%{stated: stated} = build) do
+    stated = stated || %{}
+
+    line(
+      [
+        if(stated["pull_request"], do: pull_request(stated["pull_request"]), else: stated["ref"]),
+        is_binary(stated["commit"]) && short(stated["commit"])
+      ],
+      build
+    )
+  end
+
+  defp line(parts, build) do
+    case Enum.filter(parts, &is_binary/1) do
+      [] -> "build #{String.slice(build.id, 0, 8)}"
+      parts -> Enum.join(parts, " · ")
+    end
   end
 
   attr :id, :string, required: true
@@ -247,7 +327,42 @@ defmodule EhosWeb.SourceComponents do
 
   def visible(other), do: other
 
+  attr :repository, :any, required: true
+  attr :ref, :any, required: true
+
+  # The ref GitHub's token named, after its repository: a pull request's linked to it on GitHub,
+  # from the repository and the number the token named, as a commit is; any other as text.
+  defp ref_part(assigns) do
+    assigns = assign(assigns, :url, pull_request_url(assigns.repository, assigns.ref))
+
+    ~H"""
+    <span :if={ref(@ref)}>
+      ·
+      <%= if @url do %>
+        <a href={@url} class="underline" target="_blank" rel="noopener noreferrer">
+          {visible(ref(@ref))}
+        </a>
+      <% else %>
+        {visible(ref(@ref))}
+      <% end %>
+    </span>
+    """
+  end
+
   # Built from what GitHub's token named and Exchange checked, each part encoded; nothing stated.
+  # A pull request's merge ref, by its number alone, as GitHub's token named it.
+  defp pull_request_url(repository, "refs/pull/" <> rest) when is_binary(repository) do
+    with [number, "merge"] <- String.split(rest, "/"),
+         true <- number =~ ~r/\A[1-9][0-9]{0,9}\z/,
+         {:ok, path} <- repository_path(repository) do
+      "#{@github}/#{path}/pull/#{number}"
+    else
+      _not_one -> nil
+    end
+  end
+
+  defp pull_request_url(_repository, _ref), do: nil
+
   defp commit_url(%{"repository" => repository, "commit" => commit})
        when is_binary(repository) and is_binary(commit) do
     with {:ok, path} <- repository_path(repository),

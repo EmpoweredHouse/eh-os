@@ -125,7 +125,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
   # #688, and the review of #700: someone with no tab to show is taken from a form's address too:
   # one who may deploy the application, which has no environment left.
   test "a form's address, for someone with no tab, is the application's", c do
-    Mox.stub(Ehos.Environments.ClusterMock, :delete_environment, fn "staging" -> :ok end)
+    Hammox.stub(Ehos.Environments.ClusterMock, :delete_environment, fn "staging" -> :ok end)
 
     {:ok, _} =
       Ehos.Environments.remove(Scope.for_person(c.administrator), c.environment, "staging")
@@ -134,7 +134,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     bind_role(deployer, "ehos.platform_operator", {:application, c.application.id})
 
     {:ok, view, _html} = live(log_in_person(c.conn, deployer), ~p"/applications/office")
-    assert has_element?(view, "#no-tabs")
+    assert has_element?(view, "#tab-builds[aria-current='page']")
 
     assert {:error, {:live_redirect, %{to: "/applications/office"}}} =
              live(log_in_person(c.conn, deployer), ~p"/applications/office?#{[set: "secret"]}")

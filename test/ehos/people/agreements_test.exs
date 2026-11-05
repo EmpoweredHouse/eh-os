@@ -8,7 +8,7 @@ defmodule Ehos.People.AgreementsTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
-  import Mox
+  import Hammox
 
   alias Ehos.Accounts
   alias Ehos.Accounts.{Principal, Scope}

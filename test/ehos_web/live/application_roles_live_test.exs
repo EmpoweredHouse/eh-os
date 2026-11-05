@@ -9,7 +9,7 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
-  import Mox
+  import Hammox
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
@@ -66,7 +66,7 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
   end
 
   test "marks the latest version, and the one in force and deployed in each environment", c do
-    {:ok, view, _html} = live(c.conn, ~p"/applications/journal")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal?tab=roles")
 
     latest = "#versions-#{c.submitted.id}"
     assert has_element?(view, latest <> " .version-latest")
@@ -80,7 +80,7 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
   end
 
   test "says how each version arrived, and what it changed from the one before", c do
-    {:ok, view, _html} = live(c.conn, ~p"/applications/journal")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal?tab=roles")
 
     latest = "#versions-#{c.submitted.id}"
     assert has_element?(view, latest <> " .version-arrived", "Submitted on its own")
@@ -106,10 +106,21 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
 
     # Every role is still there, folded.
     assert has_element?(view, latest <> ~s( .all-roles details.role[data-role="journal.clerk"]))
+
+    # #1209: in a row of its own under the version, the table's width, which its row opens.
+    detail = latest <> "-detail"
+    assert has_element?(view, ~s(#{detail}[hidden] > td[colspan="4"] .all-roles))
+
+    assert has_element?(
+             view,
+             ~s(#{latest}-toggle[aria-controls="#{String.trim_leading(detail, "#")}"])
+           )
+
+    refute has_element?(view, latest <> " > tr:first-child .all-roles")
   end
 
   test "says that the version in force came with the deployment that carries it", c do
-    {:ok, view, _html} = live(c.conn, ~p"/applications/journal")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal?tab=roles")
 
     row = "#environments-#{c.target.id}"
 
@@ -125,7 +136,7 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
   # D-154: the tab has no action of its own; only a deployment puts a version in force.
   @tag evidence: "D-154"
   test "offers no way to put a version in force by hand", c do
-    {:ok, view, _html} = live(c.conn, ~p"/applications/journal")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal?tab=roles")
 
     refute has_element?(view, "#put-in-force-#{c.target.id}")
     refute has_element?(view, "#review-#{c.target.id}")
@@ -137,7 +148,7 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
   test "a version activated by hand is marked, with who made it, until the next deployment", c do
     _event = activated_by_hand(c.scope, c.submitted, c.target)
 
-    {:ok, view, _html} = live(c.conn, ~p"/applications/journal")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal?tab=roles")
 
     row = "#environments-#{c.target.id}"
 
@@ -167,7 +178,7 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
 
     # The next deployment puts its own version in force, and the mark is gone.
     {:ok, next} = Deployments.deploy(c.scope, c.target, @image, Jason.encode!(journal()))
-    {:ok, view, _html} = live(c.conn, ~p"/applications/journal")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal?tab=roles")
 
     assert has_element?(
              view,
@@ -202,7 +213,7 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
     )
 
     {:ok, view, _html} =
-      build_conn() |> log_in_person(staging_admin) |> live(~p"/applications/journal")
+      build_conn() |> log_in_person(staging_admin) |> live(~p"/applications/journal?tab=roles")
 
     refute has_element?(view, "#environments-#{c.target.id}")
 
@@ -231,7 +242,7 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
 
     {:ok, version, :created} = Applications.submit_manifest(c.scope, Jason.encode!(granting))
 
-    {:ok, view, _html} = live(c.conn, ~p"/applications/journal")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal?tab=roles")
 
     changes = "#versions-#{version.id}"
 
@@ -250,7 +261,7 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
     other = environment_fixture()
     {:ok, _details} = Applications.put_version_in_force(c.scope, c.submitted, other)
 
-    {:ok, view, _html} = live(c.conn, ~p"/applications/journal")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal?tab=roles")
 
     put = "#environments-#{other.id} .put-in-force"
     assert has_element?(view, put, "Put in force by #{c.administrator.email}")
@@ -260,7 +271,7 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
 
   # The tab says which deployment is in force as soon as one moves, without a reload.
   test "the tab reads the roles again when a deployment moves", c do
-    {:ok, view, _html} = live(c.conn, ~p"/applications/journal")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal?tab=roles")
     assert has_element?(view, ~s(#environments-#{c.target.id} .deployed[data-match="true"]))
 
     {:ok, _in_force} = put_in_force(c.scope, c.submitted, c.target)
@@ -277,7 +288,7 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
       set: [removed_at: DateTime.utc_now(:second)]
     )
 
-    {:ok, view, _html} = live(c.conn, ~p"/applications/journal")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal?tab=roles")
 
     assert has_element?(
              view,

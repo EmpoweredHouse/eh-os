@@ -5,7 +5,7 @@ defmodule EhosWeb.PromotionReadersLiveTest do
   use EhosWeb.ConnCase, async: true
 
   import Ehos.PromotionReadersFixtures
-  import Mox
+  import Hammox
   import Phoenix.LiveViewTest
 
   alias Ehos.Promotions.Promotion

@@ -38,7 +38,7 @@ defmodule EhosWeb.DeployLive do
   use EhosWeb.Authorize, capability: "ehos.application.deploy", scope: :anywhere
 
   import EhosWeb.CapabilityComponents
-  import EhosWeb.EnvironmentComponents, only: [at_count: 1, remove_form: 1]
+  import EhosWeb.EnvironmentComponents, only: [at_count: 1, removal: 1]
   import EhosWeb.SourceComponents
 
   alias Ehos.Applications
@@ -191,15 +191,14 @@ defmodule EhosWeb.DeployLive do
         </.notice>
       </section>
 
-      <.at_count :if={@at_count} id="at-count" at_count={@at_count}>
-        <:action :let={held}>
-          <.remove_form
-            :if={MapSet.member?(@removable, held.environment.id)}
-            id={"remove-#{held.environment.name}"}
-            name={held.environment.name}
-            refused={EnvironmentsLive.refused_name(@removal_refused, held.environment.name)}
-          />
-        </:action>
+      <%!-- #1210: a row offers Remove; the typed confirmation opens under the table, not in the row. --%>
+      <.at_count :if={@at_count} id="at-count" at_count={@at_count} removable={@removable}>
+        <.removal
+          :if={@removing}
+          id="at-count-removing"
+          name={@removing}
+          refused={EnvironmentsLive.refused_name(@removal_refused, @removing)}
+        />
       </.at_count>
 
       <.preview :if={@pending} pending={@pending} />
@@ -521,6 +520,7 @@ defmodule EhosWeb.DeployLive do
      |> assign(:at_count, nil)
      |> assign(:removal_refused, nil)
      |> assign(:removable, MapSet.new())
+     |> assign(:removing, nil)
      |> allow_upload(:manifest,
        accept: ~w(.json),
        max_entries: 1,
@@ -688,6 +688,26 @@ defmodule EhosWeb.DeployLive do
 
   def handle_event("cancel", _params, socket), do: {:noreply, assign(socket, :pending, nil)}
 
+  # #1210: the typed confirmation that removes one of the environments that hold the count, for
+  # one the person may remove.
+  def handle_event("choose_removal", %{"name" => name}, socket) when is_binary(name) do
+    %{at_count: at_count, removable: removable} = socket.assigns
+
+    held = if at_count, do: at_count.environments, else: []
+
+    removing =
+      Enum.find_value(held, fn %{environment: environment} ->
+        if environment.name == name and MapSet.member?(removable, environment.id), do: name
+      end)
+
+    # A refusal of a name typed before is not said under a new field.
+    {:noreply, assign(socket, removing: removing, removal_refused: nil)}
+  end
+
+  # A crafted event, with no name or one that is not text, opens nothing.
+  def handle_event(action, _params, socket) when action in ["choose_removal", "cancel_removal"],
+    do: {:noreply, assign(socket, removing: nil, removal_refused: nil)}
+
   # D-156: an environment that holds the count, freed by its name, as on its own page.
   def handle_event("remove_environment", params, socket) do
     case EnvironmentsLive.remove_named(socket.assigns.current_scope, params) do
@@ -696,8 +716,7 @@ defmodule EhosWeb.DeployLive do
          socket
          |> update(:environments, &Enum.reject(&1, fn e -> e.id == removed.id end))
          # A place is free: what held the count no longer does.
-         |> assign(:at_count, nil)
-         |> assign(:removal_refused, nil)
+         |> assign(at_count: nil, removing: nil, removal_refused: nil)
          |> update(:form, &unchosen(&1, removed, socket.assigns.new.offered?))
          |> assign(:refused, [])
          |> assign(:pending, nil)
@@ -764,7 +783,8 @@ defmodule EhosWeb.DeployLive do
   defp unless_new(socket, %{"environment" => @new}), do: socket
 
   defp unless_new(socket, _fields),
-    do: socket |> assign(:at_count, nil) |> assign(:removal_refused, nil) |> assign(:refused, [])
+    do:
+      socket |> assign(at_count: nil, removing: nil, removal_refused: nil) |> assign(:refused, [])
 
   defp make_then_preview(socket, fields) do
     {name, build} = socket.assigns.build
@@ -779,7 +799,7 @@ defmodule EhosWeb.DeployLive do
       {:ok, environment} ->
         socket
         |> update(:environments, &Enum.sort_by(&1 ++ [environment], fn e -> e.name end))
-        |> assign(:at_count, nil)
+        |> assign(at_count: nil, removing: nil)
         |> assign(:form, deploy_form(%{fields | "environment" => environment.name}))
         |> put_flash(
           :info,
@@ -792,8 +812,7 @@ defmodule EhosWeb.DeployLive do
       when code in [:too_many_for_application, :too_many_ephemeral] ->
         socket
         |> refused([EnvironmentsLive.refusal(reason) | who_frees(code)])
-        |> assign(:at_count, at_count)
-        |> assign(:removal_refused, nil)
+        |> assign(at_count: at_count, removing: nil, removal_refused: nil)
         |> assign(:removable, removable(socket.assigns.current_scope, at_count))
 
       {:error, :schema_too_long} ->

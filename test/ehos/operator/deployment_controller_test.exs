@@ -7,7 +7,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
   use ExUnit.Case, async: true
   use Bonny.Axn.Test
 
-  import Mox
+  import Hammox
 
   alias Ehos.Operator.{Binding, DeploymentController, Environment, KubeMock, Rollout, Workload}
 

@@ -7,7 +7,7 @@ defmodule Ehos.PromotionsReadersTest do
 
   import Ehos.GraphDocumentFixtures
   import Ehos.PromotionReadersFixtures
-  import Mox
+  import Hammox
 
   alias Ehos.Audit
   alias Ehos.Audit.Event

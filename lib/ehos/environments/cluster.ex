@@ -37,7 +37,7 @@ defmodule Ehos.Environments.Cluster do
 
   @doc "The status of every environment's object, by name."
   @callback environment_statuses() ::
-              {:ok, %{String.t() => status()}} | {:error, Ehos.Cluster.error()}
+              {:ok, %{optional(String.t()) => status()}} | {:error, Ehos.Cluster.error()}
 
   @doc "How long a call may take, in milliseconds."
   @spec timeout() :: pos_integer()

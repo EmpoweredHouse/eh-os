@@ -8,7 +8,7 @@ defmodule EhosWeb.SignIn.TokenLimitsTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import EhosWeb.SignInFlow
-  import Mox
+  import Hammox
 
   alias Attesto.Secret
   alias Ehos.Accounts

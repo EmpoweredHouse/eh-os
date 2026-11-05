@@ -50,7 +50,8 @@ defmodule Ehos.Deployments.Cluster do
   Every `EhosDeployment` in `ehos-system`, as the API server returns it, by name: what the poller
   compares the deployments' rows with (D-65). One request.
   """
-  @callback deployment_objects() :: {:ok, %{String.t() => map()}} | {:error, Ehos.Cluster.error()}
+  @callback deployment_objects() ::
+              {:ok, %{optional(String.t()) => map()}} | {:error, Ehos.Cluster.error()}
 
   @doc """
   Deletes the deployment's object, `<application>-<environment>`, whose finalizer holds it until the

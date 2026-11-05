@@ -15,7 +15,7 @@ defmodule EhosWeb.EnvironmentComponents do
   import EhosWeb.CoreComponents,
     only: [badge: 1, button: 1, field_errors: 1, input: 1, section: 1, table: 1]
 
-  import EhosWeb.SourceComponents, only: [build: 1]
+  import EhosWeb.SourceComponents, only: [build_link: 1]
 
   alias EhosWeb.Forms
 
@@ -68,11 +68,19 @@ defmodule EhosWeb.EnvironmentComponents do
   @doc """
   The ephemeral environments that hold a count, from a refusal of
   `Ehos.Environments.create_ephemeral/2` (D-156): each name, linked to its page, its application,
-  the build it runs and when it expires. `:action` sits beside each one.
+  the build it runs, short and linked to its application's builds, and when it expires. Each one in
+  `removable` has **Remove**, which sends `choose_removal` with its name: at the end of its row, or
+  under its name on a narrow screen, so it is never out of sight (#1210). The inner block goes
+  under the table, where the typed confirmation opens.
   """
   attr :id, :string, required: true
   attr :at_count, :map, required: true, doc: "an `Ehos.Environments.at_count/0`"
-  slot :action, doc: "a control beside each environment, given its `held/0`"
+
+  attr :removable, :any,
+    default: MapSet.new(),
+    doc: "the ids of the environments the reader may remove, a `MapSet`"
+
+  slot :inner_block, doc: "under the table, such as the form that Remove opens"
 
   def at_count(assigns) do
     ~H"""
@@ -91,20 +99,34 @@ defmodule EhosWeb.EnvironmentComponents do
         id={"#{@id}-list"}
         rows={@at_count.environments}
         row_id={&"#{@id}-row-#{&1.environment.id}"}
+        align="middle"
       >
         <:col :let={held} label="Name">
-          <.link navigate={~p"/environments/#{held.environment.name}"} class="font-mono underline">
+          <.link
+            navigate={~p"/environments/#{held.environment.name}"}
+            class="whitespace-nowrap font-mono underline"
+          >
             {held.environment.name}
           </.link>
+          <.remove_button
+            :if={MapSet.member?(@removable, held.environment.id)}
+            id={"#{@id}-remove-#{held.environment.id}-narrow"}
+            name={held.environment.name}
+            class="mt-2 flex w-fit sm:hidden"
+          />
         </:col>
         <:col :let={held} label="Belongs to">
           {held.environment.application && held.environment.application.name}
         </:col>
         <:col :let={held} label="Build">
           <%= if held.build do %>
-            <.build id={"#{@id}-build-#{held.environment.id}"} build={held.build} />
+            <.build_link
+              id={"#{@id}-build-#{held.environment.id}"}
+              build={held.build}
+              application={held.environment.application && held.environment.application.name}
+            />
           <% else %>
-            <span class="text-fg-tertiary">No build</span>
+            <span class="whitespace-nowrap text-fg-tertiary">No build</span>
           <% end %>
         </:col>
         <:col :let={held} label="Expires">
@@ -112,8 +134,16 @@ defmodule EhosWeb.EnvironmentComponents do
             {Calendar.strftime(held.environment.expires_at, "%Y-%m-%d %H:%M UTC")}
           </span>
         </:col>
-        <:action :let={held} :if={@action != []}>{render_slot(@action, held)}</:action>
+        <:action :let={held} :if={MapSet.size(@removable) > 0}>
+          <.remove_button
+            :if={MapSet.member?(@removable, held.environment.id)}
+            id={"#{@id}-remove-#{held.environment.id}"}
+            name={held.environment.name}
+            class="hidden sm:inline-flex"
+          />
+        </:action>
       </.table>
+      {render_slot(@inner_block)}
       <p :if={@at_count.more > 0} id={"#{@id}-more"} class="text-sm text-fg-secondary">
         {more(@at_count.more)} that you can open also {if @at_count.more == 1,
           do: "counts",
@@ -148,7 +178,7 @@ defmodule EhosWeb.EnvironmentComponents do
       id={@id}
       phx-submit="remove_environment"
       phx-value-name={@name}
-      class="flex flex-wrap items-end gap-2"
+      class="form-row gap-2"
     >
       <div id={"#{@id}-field"} phx-update="ignore">
         <.input
@@ -174,6 +204,51 @@ defmodule EhosWeb.EnvironmentComponents do
         EHOS takes the environment down with its deployments and its data. You cannot undo this.
       </p>
     </.form>
+    """
+  end
+
+  @doc """
+  **Remove** for the ephemeral environment `name` in a list (#1210): it sends `choose_removal`
+  with the name, and the page opens `removal/1` under its list, never in the row.
+  """
+  attr :id, :string, required: true
+  attr :name, :string, required: true
+  attr :class, :string, default: nil
+  attr :label, :string, default: "Remove"
+
+  def remove_button(assigns) do
+    ~H"""
+    <.button
+      type="button"
+      variant="danger"
+      id={@id}
+      class={@class}
+      phx-click="choose_removal"
+      phx-value-name={@name}
+    >
+      {@label}
+    </.button>
+    """
+  end
+
+  @doc """
+  The typed confirmation that `remove_button/1` opens, under a list (#1210): `remove_form/1` for
+  the environment `name`, and **Cancel**, which sends `cancel_removal`.
+  """
+  attr :id, :string, required: true
+  attr :name, :string, required: true
+  attr :refused, :string, default: nil, doc: "why the name typed was refused, under the field"
+
+  def removal(assigns) do
+    ~H"""
+    <div id={@id} class="space-y-3 rounded-lg border border-line-faint bg-surface-1 px-4 py-4">
+      <%!-- Its field takes the focus, so the browser brings it into view under a long list; the
+           wrapper is new for each environment chosen, so the focus follows the choice. --%>
+      <div id={"#{@id}-#{@name}"} phx-mounted={Phoenix.LiveView.JS.focus_first()}>
+        <.remove_form id={"remove-#{@name}"} name={@name} refused={@refused} />
+      </div>
+      <.button type="button" id={"#{@id}-cancel"} phx-click="cancel_removal">Cancel</.button>
+    </div>
     """
   end
 

@@ -6,7 +6,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
   import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
-  import Mox
+  import Hammox
   import Phoenix.LiveViewTest, only: [live: 2, element: 2, has_element?: 2, render: 1]
 
   alias Attesto.Secret

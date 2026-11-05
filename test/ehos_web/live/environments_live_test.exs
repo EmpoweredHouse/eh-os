@@ -7,7 +7,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
-  import Mox
+  import Hammox
 
   alias Ehos.Accounts.Scope
   alias Ehos.Deployments
@@ -18,7 +18,14 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
   setup :verify_on_exit!
 
-  @ready %{ready: true, reason: "Realised", message: "In place.", deleting: false}
+  @ready %{
+    type: "production",
+    ready: true,
+    reason: "Realised",
+    message: "In place.",
+    clamped: nil,
+    deleting: false
+  }
 
   setup %{conn: conn} do
     operator = person_fixture()
@@ -38,7 +45,14 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         {:ok,
          %{
            "production-eu" => @ready,
-           "review-3" => %{ready: false, reason: "NotApplied", message: "no", deleting: false}
+           "review-3" => %{
+             type: "ephemeral",
+             ready: false,
+             reason: "NotApplied",
+             message: "no",
+             clamped: nil,
+             deleting: false
+           }
          }}
       )
 
@@ -357,7 +371,15 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       environment_fixture(%{name: "production", type: "production"})
 
       stub(ClusterMock, :environment_status, fn "production" ->
-        {:ok, %{ready: false, reason: "NamespaceTaken", message: "Taken.", deleting: false}}
+        {:ok,
+         %{
+           type: "production",
+           ready: false,
+           reason: "NamespaceTaken",
+           message: "Taken.",
+           clamped: nil,
+           deleting: false
+         }}
       end)
 
       {:ok, view, _html} = live(conn, ~p"/environments/production")

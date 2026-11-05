@@ -10,7 +10,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
   import Ehos.AuthorityFixtures
   import Ehos.GraphDocumentFixtures
   import Ehos.ResourcesFixtures
-  import Mox
+  import Hammox
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
@@ -147,7 +147,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
 
   test "shows a person's build as stated by them, with no token's link", c do
     build =
-      build!(c, %{}, %{"title" => "Try a fix", "commit" => @commit, "ref" => "refs/heads/main"})
+      build!(c, %{}, %{"title" => "Try a fix", "commit" => @commit, "ref" => "refs/pull/3/merge"})
 
     {:ok, view, _html} = live(c.conn, ~p"/applications/ledger?#{[tab: "builds"]}")
 
@@ -172,6 +172,13 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     assert has_element?(view, "#build-#{pull.id}")
     refute has_element?(view, "#build-#{main.id}")
     assert has_element?(view, "#build-source-#{pull.id}", "pull request #7")
+
+    # The pull request GitHub's token named links to it on GitHub; a branch does not.
+    assert has_element?(
+             view,
+             "#build-source-#{pull.id} a[href='https://github.com/EmpoweredHouse/ledger/pull/7']",
+             "pull request #7"
+           )
 
     # A ref no build has: the filter is there, so the empty state points to it.
     {:ok, view, _html} =
@@ -219,6 +226,97 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
              Repo.one!(from d in Deployment, where: d.environment_id == ^c.try.id)
 
     assert build_id == build.id
+  end
+
+  # #1221: a build that runs in an ephemeral environment offers to remove it, not to deploy again.
+  test "offers to remove the ephemeral environment a build runs in, in place of deploying it",
+       c do
+    stub(Ehos.Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
+    build = build!(c, run(41))
+    {:ok, deploy, _html} = live(c.conn, ~p"/deploy?#{[application: "ledger", build: build.id]}")
+
+    deploy
+    |> form("#deploy-form", %{"deployment" => %{"environment" => c.try.name}})
+    |> render_submit()
+
+    deploy |> element("#confirm-deploy") |> render_click()
+    other = build!(c, run(42))
+
+    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger?#{[tab: "builds"]}")
+    remove = "#remove-build-#{build.id}-#{c.try.name}"
+
+    assert has_element?(view, "#build-running-#{build.id}", c.try.name)
+    refute has_element?(view, "#deploy-build-#{build.id}")
+    assert has_element?(view, remove, "Remove #{c.try.name}")
+    # A build that runs nowhere is still deployed from here.
+    assert has_element?(view, "#deploy-build-#{other.id}")
+
+    # Nothing opens for an environment that is not the application's to remove here.
+    render_click(view, "choose_removal", %{"name" => "production"})
+    refute has_element?(view, "#removing")
+
+    # Nor is one removed from here that the tab does not offer, even by a crafted event.
+    elsewhere = environment_fixture()
+
+    render_submit(view, "remove_environment", %{
+      "name" => elsewhere.name,
+      "remove" => %{"confirm" => elsewhere.name}
+    })
+
+    assert has_element?(view, "#flash-error", "That environment no longer exists.")
+    assert Ehos.Environments.get_environment_by_name(elsewhere.name)
+
+    view |> element(remove) |> render_click()
+    assert has_element?(view, "#removing #remove-#{c.try.name}")
+
+    # A wrong name is said under the field, and the confirmation stays open.
+    view |> form("#remove-#{c.try.name}", remove: %{confirm: "try"}) |> render_submit()
+
+    assert has_element?(
+             view,
+             "#removing #remove-#{c.try.name}-confirm-errors",
+             "Type the environment's name to remove it."
+           )
+
+    # Opened again after Cancel, the field says nothing of the name typed before.
+    view |> element("#removing-cancel") |> render_click()
+    view |> element(remove) |> render_click()
+    refute has_element?(view, "#remove-#{c.try.name}-confirm-errors")
+
+    view |> form("#remove-#{c.try.name}", remove: %{confirm: c.try.name}) |> render_submit()
+
+    {path, flash} = assert_redirect(view)
+    assert path == ~p"/applications/ledger?#{[tab: "builds"]}"
+    assert flash["info"] =~ "You removed the environment #{c.try.name}."
+    assert Ehos.Environments.get_environment_by_name(c.try.name) == nil
+  end
+
+  # An environment removed elsewhere while the tab is open is offered no more once a removal is
+  # refused, and its build offers Deploy again.
+  test "offers Deploy again for a build whose environment was removed elsewhere", c do
+    stub(Ehos.Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
+    build = build!(c, run(41))
+    {:ok, deploy, _html} = live(c.conn, ~p"/deploy?#{[application: "ledger", build: build.id]}")
+
+    deploy
+    |> form("#deploy-form", %{"deployment" => %{"environment" => c.try.name}})
+    |> render_submit()
+
+    deploy |> element("#confirm-deploy") |> render_click()
+
+    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger?#{[tab: "builds"]}")
+    view |> element("#remove-build-#{build.id}-#{c.try.name}") |> render_click()
+
+    {:ok, _removed} =
+      Ehos.Environments.remove(Scope.for_person(c.administrator), c.try, c.try.name)
+
+    view |> form("#remove-#{c.try.name}", remove: %{confirm: c.try.name}) |> render_submit()
+
+    assert has_element?(view, "#flash-error")
+    refute has_element?(view, "#removing")
+    refute has_element?(view, "#tab-#{c.try.name}")
+    refute has_element?(view, "#remove-build-#{build.id}-#{c.try.name}")
+    assert has_element?(view, "#deploy-build-#{build.id}")
   end
 
   test "goes back to the builds when the build is removed between its preview and its deployment",
