@@ -7,8 +7,9 @@ defmodule Ehos.Deployments.Cluster do
 
   A behaviour, so the decisions and their tests need no cluster (`Ehos.Deployments.ClusterMock` in
   tests). The implementation is `Ehos.Deployments.ClusterImpl`, chosen at compile time with
-  `config :ehos, Ehos.Deployments.Cluster, impl: …` (D-160). Every call answers within `timeout/0`: they are made while
-  a person waits, once the decision has committed, or by the poller, every few seconds.
+  `config :ehos, Ehos.Deployments.Cluster, impl: …` (D-160). Every call answers within
+  `timeout/0`: they are made while a person waits, once the decision has committed, or by the
+  poller, every few seconds.
   """
 
   alias Ehos.Applications.EhosYaml
@@ -216,7 +217,7 @@ defmodule Ehos.Deployments.ClusterImpl do
   @behaviour Ehos.Deployments.Cluster
 
   alias Ehos.Deployments.Cluster
-  alias Ehos.Environments.ClusterImpl, as: Connection
+  alias Ehos.Environments.Cluster, as: EnvironmentsCluster
 
   @api_version "#{Ehos.Cluster.group()}/v1alpha1"
   @field_manager "ehos-governance"
@@ -301,7 +302,7 @@ defmodule Ehos.Deployments.ClusterImpl do
   end
 
   defp run(operation) do
-    with {:ok, conn} <- Connection.conn() do
+    with {:ok, conn} <- EnvironmentsCluster.conn() do
       Ehos.Cluster.run(conn, operation, Cluster.timeout())
     end
   end

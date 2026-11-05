@@ -6,8 +6,8 @@ defmodule Ehos.Environments.Cluster do
 
   A behaviour, so the console and its tests do not need a cluster (`Ehos.Environments.ClusterMock`
   in tests). The implementation is `Ehos.Environments.ClusterImpl`, chosen at compile time with
-  `config :ehos, Ehos.Environments.Cluster, impl: …` (D-160). Every call answers within `timeout/0`: they are made
-  while a person waits, inside a decision's transaction.
+  `config :ehos, Ehos.Environments.Cluster, impl: …` (D-160). Every call answers within
+  `timeout/0`: they are made while a person waits, inside a decision's transaction.
   """
 
   alias Ehos.Environments.Environment
@@ -48,6 +48,20 @@ defmodule Ehos.Environments.Cluster do
   @doc "The implementation this build was compiled with."
   @spec current() :: module()
   def current, do: @impl_module
+
+  @doc """
+  The governance plane's connection to the Kubernetes API, as `config :ehos,
+  Ehos.Environments.Cluster, conn: …` names it, for every client of its own: environments,
+  deployments and the installation's reading. Built for each call: from a service account it reads
+  the token the kubelet renews.
+  """
+  @spec conn() :: {:ok, K8s.Conn.t()} | {:error, :not_configured | String.t()}
+  def conn do
+    case Keyword.fetch(Application.get_env(:ehos, __MODULE__, []), :conn) do
+      {:ok, connection} -> Ehos.Cluster.connect(connection)
+      :error -> {:error, :not_configured}
+    end
+  end
 
   @doc """
   The status an `EhosEnvironment` object carries, read from its `Ready` condition (D-28). No
@@ -149,22 +163,8 @@ defmodule Ehos.Environments.ClusterImpl do
   defp path(name), do: [namespace: Ehos.Cluster.namespace(), name: name]
 
   defp run(operation) do
-    with {:ok, conn} <- conn() do
+    with {:ok, conn} <- Cluster.conn() do
       Ehos.Cluster.run(conn, operation, Cluster.timeout())
-    end
-  end
-
-  @doc """
-  The governance plane's connection to the Kubernetes API, as `config :ehos,
-  Ehos.Environments.Cluster, conn: …` names it, for every client of its own: environments,
-  deployments and the installation's reading. Built for each call: from a service account it reads
-  the token the kubelet renews.
-  """
-  @spec conn() :: {:ok, K8s.Conn.t()} | {:error, :not_configured | String.t()}
-  def conn do
-    case Keyword.fetch(Application.get_env(:ehos, Cluster, []), :conn) do
-      {:ok, connection} -> Ehos.Cluster.connect(connection)
-      :error -> {:error, :not_configured}
     end
   end
 end

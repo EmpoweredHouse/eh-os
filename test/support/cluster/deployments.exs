@@ -143,6 +143,13 @@ end
         there = served_by_trial.(admin, given.environment)
 
         if deciding == "abandon" do
+          # A writer renamed since would leave the real one in place, and the deployment written.
+          if Ehos.Deployments.Cluster.current() != Ehos.Deployments.ClusterImpl,
+            do:
+              raise(
+                "the release writes deployments with another module than this script replaces"
+              )
+
           Code.put_compiler_option(:ignore_module_conflict, true)
           Code.compile_quoted(dying_writer)
         end
