@@ -147,7 +147,10 @@ secret defaults, and the people who test are named for testing rather than taken
    and agreement, wherever an environment is made: a field of the create request in the API, a
    checkbox in the console where it makes one, and `--no-role-bindings` on each `ehosctl` command
    that makes one (`env create`, and `deploy` with `--create-env`). The one choice leaves out both:
-   the role bindings and the people agreement, despite the flag's name. Taking them is the default.
+   the role bindings and the people agreement, despite the flag's name. The choice is kept on the
+   environment when it is made, so it holds at its first version in force and at the first
+   deployment by a person that asks to read people, whichever command deploys them. Taking them is
+   the default.
 9. **A template that holds them is not removed.** Like secret defaults, role entries and a standing
    agreement keep a template from removal until whoever may remove them does.
 
