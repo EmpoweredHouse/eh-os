@@ -72,12 +72,18 @@ default. An environment template says:
   application's secrets sets ([D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md)).
 
 An environment template also holds, for each application, role entries and a people agreement
-given in advance. Unless the person who made an ephemeral environment of that application opted
-out, it gets role bindings from the role entries that still pass their checks when a version is
-first in force there. It gets the people agreement when a person deploys there a version that asks
-to read people, unless the person who made the environment opted out, which holds for every later
-deployment there, or the person who gave it in advance no longer manages people for the whole
-platform or a people agreement was withdrawn there before ([D-161](../../adr/0161-an-ephemeral-environment-starts-with-the-role-bindings-and-the-people-agreement-its-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)). An environment template whose applications have
+given in advance ([D-161](../../adr/0161-an-ephemeral-environment-starts-with-the-role-bindings-and-the-people-agreement-its-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)). An ephemeral environment of that application made from it gets:
+
+- role bindings from the role entries that still pass their checks, when a version is first in
+  force there;
+- the people agreement, when a person deploys there a version that asks to read people.
+
+It gets neither if the person who made the environment opted out, with `--no-role-bindings`, the
+console or the API. It does not get the people agreement if the person who gave it in advance no
+longer manages people for the whole platform, or if a people agreement for that application was
+withdrawn there before. The opt-out and a withdrawal both hold for every later deployment there.
+
+An environment template whose applications have
 secret defaults, role entries or a people agreement cannot be removed, and a removed one keeps its
 row.
 
