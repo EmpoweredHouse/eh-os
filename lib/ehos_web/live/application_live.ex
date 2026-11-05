@@ -28,7 +28,9 @@ defmodule EhosWeb.ApplicationLive do
   builds its CI registered, newest first, filtered by a ref GitHub's token named (`&ref=`), each
   with what the token named, linked, and what the run stated, as text; and, for a holder of
   `ehos.application.deploy` in one of the application's ephemeral environments, "Deploy to an
-  ephemeral environment", which opens the deploy page for that build (`EhosWeb.DeployLive`).
+  ephemeral environment", which opens the deploy page for that build (`EhosWeb.DeployLive`). A build
+  that runs in one of the application's ephemeral environments offers "Remove <environment>" in its
+  place, to whoever may remove it, which opens the typed removal under the builds (#1221).
 
   An environment's tab also lists the other applications whose pages ask, by their deployment in
   force there, for credentials for this one, and those agreed to, with "Agree" and "Withdraw" for
@@ -42,6 +44,7 @@ defmodule EhosWeb.ApplicationLive do
     scope: :within_application
 
   import EhosWeb.CapabilityComponents
+  import EhosWeb.EnvironmentComponents, only: [remove_button: 1, removal: 1]
   import EhosWeb.SourceComponents
 
   alias Ehos.Applications
@@ -275,6 +278,8 @@ defmodule EhosWeb.ApplicationLive do
         ref={@build_ref}
         targets={@build_targets}
         running={@builds_running}
+        removable={@build_removable}
+        removing={@removing}
       />
 
       <div
@@ -886,6 +891,8 @@ defmodule EhosWeb.ApplicationLive do
   attr :ref, :string, default: nil
   attr :targets, :any, required: true, doc: "where a build may be deployed, or `:none`"
   attr :running, :map, required: true, doc: "the ephemeral environments each build runs in"
+  attr :removable, :any, required: true, doc: "the names of those the reader may remove"
+  attr :removing, :string, default: nil, doc: "the one whose typed removal is open"
 
   # D-146: the builds its CI registered, the newest first, and the one ref they are filtered by.
   defp builds(assigns) do
@@ -936,15 +943,30 @@ defmodule EhosWeb.ApplicationLive do
             by {build.registered_by_person.email}
           </span>
         </:col>
-        <%!-- The decision is made on the deploy page, which asks where and previews it first. --%>
-        <:action :let={build} :if={@targets != :none}>
-          <.link
-            id={"deploy-build-#{build.id}"}
-            navigate={~p"/deploy?#{[application: @application.name, build: build.id]}"}
-            class="btn btn-secondary whitespace-nowrap"
-          >
-            Deploy to an ephemeral environment
-          </.link>
+        <%!-- The decision is made on the deploy page, which asks where and previews it first. A
+             build that runs in an ephemeral environment offers to remove it instead (#1221). --%>
+        <:action :let={build} :if={@targets != :none or MapSet.size(@removable) > 0}>
+          <%= case Map.get(@running, build.id, []) do %>
+            <% [] -> %>
+              <.link
+                :if={@targets != :none}
+                id={"deploy-build-#{build.id}"}
+                navigate={~p"/deploy?#{[application: @application.name, build: build.id]}"}
+                class="btn btn-secondary whitespace-nowrap"
+              >
+                Deploy to an ephemeral environment
+              </.link>
+            <% running -> %>
+              <div class="flex flex-col items-end gap-2">
+                <.remove_button
+                  :for={name <- running}
+                  :if={MapSet.member?(@removable, name)}
+                  id={"remove-build-#{build.id}-#{name}"}
+                  name={name}
+                  label={"Remove #{name}"}
+                />
+              </div>
+          <% end %>
         </:action>
         <:empty>
           <span id="no-builds">
@@ -959,6 +981,7 @@ defmodule EhosWeb.ApplicationLive do
           </span>
         </:empty>
       </.table>
+      <.removal :if={@removing} id="removing" name={@removing} />
     </.section>
     """
   end
@@ -1209,6 +1232,7 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(:builds?, Builds.readable?(scope, application))
      |> assign(builds: [], build_refs: [], build_ref: nil, build_targets: :none)
      |> assign(:builds_running, %{})
+     |> assign(build_removable: MapSet.new(), removing: nil)
      |> stream_configure(:past, dom_id: &past_id/1)
      |> stream(:past, [])
      |> load()}
@@ -1337,6 +1361,8 @@ defmodule EhosWeb.ApplicationLive do
       |> assign(build_refs: refs, build_ref: ref)
       |> assign(:build_targets, build_targets(socket))
       |> assign(:builds_running, builds_running(socket))
+      |> assign(:build_removable, build_removable(socket))
+      |> assign(:removing, nil)
       # #688: a form's address is not the Builds tab's.
       |> unoffered(is_binary(params["set"]))
     else
@@ -1441,6 +1467,14 @@ defmodule EhosWeb.ApplicationLive do
 
   # D-156: the application's own ephemeral environments the page shows, by the build of the newest
   # deployment there that may be in force.
+  # #1221: the names of the application's ephemeral environments the reader may remove, as the
+  # Environments page offers them.
+  defp build_removable(%{assigns: %{current_scope: scope, application: application, tabs: tabs}}) do
+    ephemeral = Enum.filter(tabs, &(&1.application_id == application.id))
+    ids = EhosWeb.EnvironmentsLive.removable(scope, ephemeral)
+    for environment <- ephemeral, environment.id in ids, into: MapSet.new(), do: environment.name
+  end
+
   defp builds_running(%{assigns: %{application: application, tabs: tabs}}) do
     in_force = Deployments.in_force_by_environment(application.id)
 
@@ -1798,6 +1832,32 @@ defmodule EhosWeb.ApplicationLive do
   end
 
   @impl true
+  # #1221: the typed removal of an environment a build runs in, opened under the builds, for one
+  # the reader may remove; the removal itself is decided again, as on the Environments page.
+  def handle_event("choose_removal", %{"name" => name}, socket) do
+    removing = if MapSet.member?(socket.assigns.build_removable, name), do: name
+    {:noreply, assign(socket, :removing, removing)}
+  end
+
+  def handle_event("cancel_removal", _params, socket),
+    do: {:noreply, assign(socket, :removing, nil)}
+
+  # Its tab goes with it, so the page opens again on the builds.
+  def handle_event("remove_environment", params, socket) do
+    %{current_scope: scope, application: application} = socket.assigns
+
+    case EhosWeb.EnvironmentsLive.remove_named(scope, params) do
+      {:ok, removed} ->
+        {:noreply,
+         socket
+         |> put_flash(:info, EhosWeb.EnvironmentsLive.removed(removed))
+         |> push_navigate(to: ~p"/applications/#{application.name}?#{[tab: "builds"]}")}
+
+      {:error, said} ->
+        {:noreply, put_flash(socket, :error, said)}
+    end
+  end
+
   def handle_event("filter_builds", params, socket) do
     query =
       case params["ref"] do

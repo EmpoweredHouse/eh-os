@@ -196,6 +196,7 @@ defmodule EhosWeb.EnvironmentComponents do
   attr :id, :string, required: true
   attr :name, :string, required: true
   attr :class, :string, default: nil
+  attr :label, :string, default: "Remove"
 
   def remove_button(assigns) do
     ~H"""
@@ -207,7 +208,7 @@ defmodule EhosWeb.EnvironmentComponents do
       phx-click="choose_removal"
       phx-value-name={@name}
     >
-      Remove
+      {@label}
     </.button>
     """
   end

@@ -24,6 +24,9 @@ GitHub (`docs/releases.md`).
   opens the typed confirmation under the list, not in the row of the environment.
 - Where the console shows what GitHub's token named of a build or a deployment, a pull request
   links to the pull request on GitHub, as the commit and the run do.
+- On the Builds tab, a build that runs in an ephemeral environment shows **Remove** and the name of
+  that environment, not **Deploy to an ephemeral environment**. The typed confirmation opens under
+  the list of builds.
 - On the Trusted repositories page, **Stop trusting** stays on one line at the end of its row.
 - The Applications page says that its first application manifest registers a new application,
   before a person trusts its repository, and that a person deploys a build from the Builds tab.
