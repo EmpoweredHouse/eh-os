@@ -339,8 +339,8 @@ defmodule Ehos.Operator.DeploymentController do
     with {:ok, found_services} <- managed(conn, workload, "v1", "Service"),
          {:ok, found_ingresses} <- managed(conn, workload, "networking.k8s.io/v1", "Ingress"),
          {:ok, found_addresses} <- addressed(conn, workload),
-         {:ok, found_mapped} <- mapped_found(conn),
-         :ok <- domains_free(workload, found_mapped, mapped),
+         {:ok, found_mapped} <- mapped_found(conn, workload),
+         :ok <- each(mapped, &domain_free(conn, workload, &1)),
          :ok <-
            stale(
              conn,
@@ -352,7 +352,7 @@ defmodule Ehos.Operator.DeploymentController do
            ),
          :ok <- stale(conn, workload, "v1", "Service", found_services, object_names(services)),
          :ok <- stale_addresses(conn, workload, found_addresses, address_names),
-         :ok <- stale_mapped(conn, workload, found_mapped, mapped),
+         :ok <- stale_mapped(conn, found_mapped, mapped, namespace_uid),
          # An address's name is its host's, which its Service's is: the check covers both.
          :ok <- names_free(workload, "Service", found_services, object_names(services)),
          :ok <- secret_key_base(conn, workload),
@@ -402,52 +402,63 @@ defmodule Ehos.Operator.DeploymentController do
     )
   end
 
-  # D-155 (#1250): every mapped domain's Ingress, of every application and environment, by its
-  # label, so one this deployment wants that another holds is refused, never taken over.
-  defp mapped_found(conn) do
+  # D-155 (#1250): this deployment's mapped domains' Ingresses, whichever environment of its name
+  # made them.
+  defp mapped_found(conn, workload) do
     listed(
       conn,
       "networking.k8s.io/v1",
       "Ingress",
       Workload.addresses_namespace(),
-      %{Workload.mapped_label() => "true"},
+      Map.put(Workload.labels(workload), Workload.mapped_label(), "true"),
       "DomainNotApplied"
     )
   end
 
-  defp domains_free(workload, found, mapped) do
-    wanted = for {mapping, _ingress} <- mapped, do: mapping.name
-
-    case Enum.find(
-           found,
-           &(&1["metadata"]["name"] in wanted and not this_deployment?(&1, workload))
+  # A domain whose Ingress another application or environment holds is refused, never taken over:
+  # the domain names the Ingress, so there is one to read.
+  defp domain_free(conn, workload, {mapping, _ingress}) do
+    case Kube.current().get(
+           conn,
+           "networking.k8s.io/v1",
+           "Ingress",
+           Workload.addresses_namespace(),
+           mapping.name
          ) do
-      nil ->
+      {:ok, ingress} ->
+        if this_deployment?(ingress, workload),
+          do: :ok,
+          else:
+            {:error, "DomainTaken",
+             "#{mapping.name} is mapped to another application or environment, so " <>
+               "#{workload.application} in #{workload.environment} cannot have it."}
+
+      {:error, :not_found} ->
         :ok
 
-      %{"metadata" => %{"name" => name}} ->
-        {:error, "DomainTaken",
-         "#{name} is mapped to another application or environment, so " <>
-           "#{workload.application} in #{workload.environment} cannot have it."}
+      {:error, error} ->
+        {:error, "DomainNotApplied", "Ingress #{mapping.name}: #{describe(error)}"}
     end
   end
 
-  # A mapped domain's Ingress of this deployment that its spec no longer names: its certificate and
-  # Secret go with it, by their owner references.
-  defp stale_mapped(conn, workload, found, mapped) do
+  # A mapped domain's Ingress of this deployment that its spec no longer names, or that an
+  # environment of the same name made before this one left, whose labels an address keeps: its
+  # certificate and Secret go with it, by their owner references, and the spec's is made again.
+  defp stale_mapped(conn, found, mapped, namespace_uid) do
     wanted = for {mapping, _ingress} <- mapped, do: mapping.name
+    uid = Workload.namespace_uid_label()
 
     found
-    |> Enum.filter(&this_deployment?(&1, workload))
-    |> Enum.map(& &1["metadata"]["name"])
-    |> Enum.reject(&(&1 in wanted))
+    |> Enum.reject(fn %{"metadata" => metadata} ->
+      metadata["name"] in wanted and metadata["labels"][uid] == namespace_uid
+    end)
     |> each(
       &deleted(
         conn,
         "networking.k8s.io/v1",
         "Ingress",
         Workload.addresses_namespace(),
-        &1,
+        &1["metadata"]["name"],
         "DomainNotRemoved"
       )
     )

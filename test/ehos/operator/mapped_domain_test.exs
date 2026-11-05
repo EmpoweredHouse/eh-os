@@ -285,6 +285,35 @@ defmodule Ehos.Operator.MappedDomainTest do
       assert fetch(cluster, "Ingress", "ehos-addresses", @domain) == held
     end
 
+    test "is one an environment of the same name made before this one left, which goes", %{
+      cluster: cluster
+    } do
+      left =
+        put_in(
+          mapped_ingress(),
+          ["metadata", "labels", "ehos.empowered.house/namespace-uid"],
+          "00000000-0000-4000-8000-000000000000"
+        )
+
+      put(cluster, left)
+
+      # As the operator's admission policy does: an address in ehos-addresses keeps its labels.
+      stub(KubeMock, :apply, fn _conn, manifest ->
+        %{"metadata" => %{"name" => name, "labels" => wanted}} = manifest
+
+        case fetch(cluster, "Ingress", "ehos-addresses", name) do
+          %{"metadata" => %{"labels" => labels}} when labels != wanted ->
+            {:error, {:invalid, "An address keeps its labels."}}
+
+          _other ->
+            put(cluster, manifest)
+        end
+      end)
+
+      assert %{"status" => "True"} = ready(run(:add, deployment([mapping()])))
+      assert fetch(cluster, "Ingress", "ehos-addresses", @domain) == mapped_ingress()
+    end
+
     test "is not under a domain the installation allows", %{cluster: cluster} do
       result = run(:add, deployment([mapping(name: "ledger.other.example")]))
 
@@ -305,6 +334,40 @@ defmodule Ehos.Operator.MappedDomainTest do
                ready(run(:add, deployment([mapping()])))
 
       refute fetch(cluster, "Ingress", "ehos-addresses", @domain)
+    end
+  end
+
+  # A pass reads the mapped domains its spec names and its own, never every one in the installation.
+  test "a deployment reads no other deployment's mapped domains" do
+    test = self()
+
+    stub(KubeMock, :list, fn _conn, _api, kind, namespace, labels ->
+      send(test, {:listed, kind, namespace, labels})
+      {:ok, []}
+    end)
+
+    run(:add, deployment([mapping()]))
+
+    mapped =
+      for {"Ingress", "ehos-addresses", %{"ehos.empowered.house/mapped" => "true"} = labels} <-
+            listed(),
+          do: labels
+
+    assert mapped == [
+             %{
+               "app.kubernetes.io/managed-by" => "ehos-operator",
+               "ehos.empowered.house/application" => "ledger",
+               "ehos.empowered.house/environment" => "production",
+               "ehos.empowered.house/mapped" => "true"
+             }
+           ]
+  end
+
+  defp listed do
+    receive do
+      {:listed, kind, namespace, labels} -> [{kind, namespace, labels} | listed()]
+    after
+      0 -> []
     end
   end
 
