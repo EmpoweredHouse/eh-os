@@ -9,6 +9,20 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Added
+
+- The chart takes `environments.domains.allowed`: the company's own domains, such as
+  `client.example`, at which an application can answer in a production environment. The chart
+  refuses a value that is not a lowercase domain of two or more labels, that is a public suffix
+  such as `co.uk`, or that is the console's host or under it. The list needs
+  `publicCertificates.enabled`. Plain HTTP to each allowed domain is redirected to HTTPS. Admission
+  policies refuse a route, a certificate or an HTTP-01 challenge for any other name. Nothing maps a
+  domain yet: the console and EHOS's API will.
+- The operator serves a domain that the `EhosDeployment` maps to a public entry: a route of its own
+  beside the entry's address, `PHX_HOST` set to the domain once the mapping is switched, and the
+  address withdrawn once that rollout is complete. It reports the certificate of each domain in the
+  deployment's status.
+
 ### Changed
 
 - **Breaking:** the chart refuses `governance.url.scheme: http` while

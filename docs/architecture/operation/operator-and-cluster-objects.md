@@ -65,7 +65,10 @@ EHOS's, the data's, the addresses' and the egress proxies' namespaces only the k
 a proxy's rule reaching only DNS and public addresses, the nodes' own among them (#920), and
 admitting only its application's workload, its pods only EHOS's image; a namespace it makes
 has exactly EHOS's labels; a public address is one name under its environment, sent to its entry's
-internal address, both from labels it never changes; no database role it makes can be a superuser.
+internal address, both from labels it never changes; a mapped domain's route is named after its one
+host, under a domain the installation allows and never the console's, sent to an address, over TLS
+alone ([D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md), `test/cluster/mapped_domains_test.exs`). Which application a
+domain is sent to, admission does not hold: the operator's code does; no database role it makes can be a superuser.
 In the addresses' namespace and the ingress controller's, no other service account writes but
 cert-manager the addresses' certificates, the ingress controller its routes' status, and
 Kubernetes' own controllers ([`addresses.yaml`](../../../deploy/charts/ehos/templates/addresses.yaml),

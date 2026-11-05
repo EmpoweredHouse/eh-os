@@ -25,8 +25,8 @@ what it logs, and never reads its database or decides its calls.
   is down, until the credentials its callers carry expire ([D-56](../adr/0056-what-a-workload-is-given-at-start.md)).
 - **It is reached by name, not by place.** Each public entry has one address under its environment,
   with its own certificate ([D-55](../adr/0055-operator-realises-environments-and-deployments.md), [D-62](../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)).
-  In a production environment, a public entry can instead answer at a mapped domain, decided but
-  not built ([reachability](application/reachability.md)).
+  In a production environment, a public entry can instead answer at a mapped domain. The cluster
+  serves one, but nothing makes a mapping yet ([reachability](application/reachability.md)).
 
 ## What it does not protect against
 

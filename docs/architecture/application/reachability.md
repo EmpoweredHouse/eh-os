@@ -39,7 +39,13 @@ expose it to whoever deploys.
   sign-in may return holds sign-in to the mapped name, and nothing holds it against a compromised
   governance plane. The governance plane checks the company's DNS again from time to time, but
   whoever runs that DNS can answer the governance plane and the world differently
-  ([D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)). This is decided, not built.
+  ([D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)). The cluster's half is built: the chart's list of allowed
+  domains, admission that holds a mapped route and its certificate to them, and the operator, which
+  serves a mapping the deployment carries and withdraws the address under the environment's name
+  ([`operator-admission.yaml`](../../../deploy/charts/ehos/templates/operator-admission.yaml),
+  `test/cluster/mapped_domains_test.exs`). Nothing makes a mapping yet: the governance plane's
+  record of it, its DNS check and sign-in's mapped return address are not built
+  ([plan](../../plans/an-installation-at-the-company-s-domain.md)).
 - **Signing in** is offered only when the workload declares it, and only on a public entry for its
   pages ([D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md)).
 
