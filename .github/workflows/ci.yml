@@ -874,7 +874,8 @@ jobs:
           GIT_CONFIG_COUNT: "1"
           GIT_CONFIG_KEY_0: url.https://x-access-token:${{ steps.eh-os-contract.outputs.token }}@github.com/EmpoweredHouse/eh-os-contract.insteadOf
           GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/eh-os-contract
-        run: mix deps.get --only prod
+        # --check-locked: the audit below reads the lock as committed, never one this rewrote.
+        run: mix deps.get --only prod --check-locked
 
       # Its lock is audited where CI fetches its dependencies: `mix check` audits only eh-os's
       # own, and an advisory fixed there reached the ledger's image (Ecto 3.14.2). Without the
