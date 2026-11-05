@@ -6,8 +6,12 @@ defmodule Ehos.SharedMocksTest do
   # test. This holds every test module to both.
   use ExUnit.Case, async: true
 
-  @sharing [:set_mox_global, :set_mox_from_context, :set_req_test_to_shared,
-            :set_req_test_from_context]
+  @sharing [
+    :set_mox_global,
+    :set_mox_from_context,
+    :set_req_test_to_shared,
+    :set_req_test_from_context
+  ]
   @giving_back [[:Ehos, :DataCase], [:EhosWeb, :ConnCase]]
 
   test "a test module that shares the mocks or Req.Test gives them back as each test ends" do
@@ -32,6 +36,7 @@ defmodule Ehos.SharedMocksTest do
   defp sharing_modules do
     for file <- Path.wildcard("test/**/*_test.exs"),
         not String.starts_with?(file, "test/apps/"),
+        file != Path.relative_to_cwd(__ENV__.file),
         ast = file |> File.read!() |> Code.string_to_quoted!(),
         shares(ast, false) != [],
         do: {file, ast}
