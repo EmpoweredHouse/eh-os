@@ -49,6 +49,7 @@ defmodule Ehos.Operator.Workload do
   """
 
   alias Ehos.Cluster.{Quantity, Room, SecretStore}
+  alias Ehos.Cluster.V1Alpha1.EhosDeployment
   alias Ehos.Operator.{Binding, Environment}
 
   # D-117: every environment's addresses, apart from what its applications hold (#828).
@@ -62,7 +63,7 @@ defmodule Ehos.Operator.Workload do
   # no trailing dot, at least two labels. Anchored at the text's very end, since PCRE's `$` also
   # matches before a final newline, which the API server's RE2 does not; a pattern that lost an
   # anchor fails to compile here.
-  "^" <> anchored = Ehos.Cluster.V1Alpha1.EhosDeployment.mapped_domain_pattern()
+  "^" <> anchored = EhosDeployment.mapped_domain_pattern()
   {unanchored, "$"} = String.split_at(anchored, -1)
   @mapped_domain Regex.compile!("\\A" <> unanchored <> "\\z")
   @namespace_uid "ehos.empowered.house/namespace-uid"
@@ -188,9 +189,9 @@ defmodule Ehos.Operator.Workload do
   @data_ca_dir "/etc/ehos/data-ca"
   # D-143: the least memory a workload may ask for, as `ehos.yaml/v7` holds it: 16Mi; and the
   # forms the definition holds CPU and memory to.
-  @memory_floor Ehos.Cluster.V1Alpha1.EhosDeployment.memory_floor()
+  @memory_floor EhosDeployment.memory_floor()
   @compute_patterns Map.new(
-                      Ehos.Cluster.V1Alpha1.EhosDeployment.compute_patterns(),
+                      EhosDeployment.compute_patterns(),
                       fn {key, pattern} -> {key, Regex.compile!(pattern)} end
                     )
 
