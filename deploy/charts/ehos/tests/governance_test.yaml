@@ -935,6 +935,17 @@ tests:
       - failedTemplate:
           errorPattern: "governance.url.scheme: http serves the credentials' keys over plain HTTP"
 
+  # #1206: the console names and marks its cookies from its address, also on its HTTPS listener.
+  - it: refuses a plain-HTTP address while the console ends its own TLS
+    set:
+      governance.host: localhost
+      governance.url.scheme: http
+      governance.url.port: 8080
+      governance.ingress.tls.secretName: ehos-governance-tls
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.url.scheme: http is refused while governance.ingress.tls.secretName is set"
+
   - it: refuses a scheme that is neither https nor http
     set:
       governance.url.scheme: ftp

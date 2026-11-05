@@ -3,6 +3,9 @@ defmodule Ehos.Cluster.TlsTest do
   # certificate only the cluster's CA vouches for; since D-117 the governance plane ends its TLS.
   use Ehos.ClusterCase, async: true
 
+  alias Ehos.ClusterBrowser
+  alias Ehos.Dev.Cluster
+
   @moduletag evidence: "D-45"
   # Room for the two pods' waits below, so a stuck pod is reported by kubectl, not by ExUnit.
   @moduletag timeout: 300_000
@@ -10,6 +13,7 @@ defmodule Ehos.Cluster.TlsTest do
   # A small image with curl, pinned by digest like every image the cluster runs.
   @curl "curlimages/curl:8.22.0@sha256:58adaa4e8dca9c988bae2aba4ab3434a0bb2da16bbe3f92dec39ec7785166777"
   @jwks "https://ehos.localhost/.well-known/jwks.json"
+  @remembered "__Host-ehos_web_person_remember_me"
 
   test "the console's certificate verifies for ehos.localhost against the cluster's CA" do
     response = get("/.well-known/jwks.json")
@@ -71,6 +75,91 @@ defmodule Ehos.Cluster.TlsTest do
     assert cookie =~ ~r/;\s*path=\/(;|\z)/i
     refute cookie =~ ~r/;\s*domain=/i
     assert Req.Response.get_header(response, "strict-transport-security") != []
+  end
+
+  # #1200: a browser accepts the __Host- prefix only on a Secure cookie without a Domain at the path
+  # /, and deletes one only by a cookie with the same attributes. Without them "Remember me" would
+  # stop working in every browser. Nothing here prints the link or a cookie, and the assertions
+  # read a cookie's attributes alone, never its value: a failure message can reach CI's log.
+  @tag evidence: "D-158"
+  test "the cookie that remembers a person is Secure and __Host-, and signing out deletes it" do
+    host = Cluster.host()
+
+    # unique_integer starts again in each VM: the time keeps a rerun on a cluster that keeps its data
+    # from inviting a person who already joined, which is refused.
+    email =
+      "remembered-#{System.unique_integer([:positive])}-#{System.os_time(:millisecond)}@tls.test"
+
+    "/people/log-in/" <> token = link = sign_in_link!(email)
+
+    {jar, page} = ClusterBrowser.navigate(%{}, "https://#{host}#{link}")
+    if page.status != 200, do: flunk("the sign-in link's page answered #{page.status}")
+
+    {jar, signed_in} =
+      ClusterBrowser.post_form(jar, host, "/people/log-in?_action=confirmed", [
+        {"_csrf_token", ClusterBrowser.csrf!(page, "the sign-in page")},
+        {"person[token]", token},
+        {"person[remember_me]", "true"}
+      ])
+
+    if signed_in.status != 302, do: flunk("signing in answered #{signed_in.status}")
+
+    remembered = attributes!(signed_in, @remembered)
+    assert "secure" in remembered
+    assert "path=/" in remembered
+    refute Enum.any?(remembered, &String.starts_with?(&1, "domain="))
+
+    # The 14 days PersonAuth keeps a person signed in, so the browser keeps the cookie past the session.
+    assert "max-age=#{14 * 24 * 60 * 60}" in remembered
+
+    {jar, settings} = ClusterBrowser.navigate(jar, "https://#{host}/people/settings")
+    if settings.status != 200, do: flunk("the settings page answered #{settings.status}")
+
+    {_jar, signed_out} =
+      ClusterBrowser.post_form(jar, host, "/people/log-out", [
+        {"_method", "delete"},
+        {"_csrf_token", ClusterBrowser.csrf!(settings, "the settings page")}
+      ])
+
+    if signed_out.status != 302, do: flunk("signing out answered #{signed_out.status}")
+
+    forgotten = attributes!(signed_out, @remembered)
+    assert "max-age=0" in forgotten
+    assert "secure" in forgotten
+    assert "path=/" in forgotten
+    refute Enum.any?(forgotten, &String.starts_with?(&1, "domain="))
+  end
+
+  # A person with no role, invited as the console does when it sends no mail: the path of their
+  # one-time sign-in link, a credential that the test never prints.
+  defp sign_in_link!(email) do
+    case governance_eval!("test/support/cluster/browser_sign_in.exs", "BROWSER_SIGN_IN",
+           action: "person",
+           email: email,
+           roles: [],
+           environment_id: nil,
+           application_ids: %{}
+         ) do
+      %{"sign_in" => "/people/log-in/" <> _token = link} -> link
+      _other -> flunk("browser_sign_in.exs printed no sign-in link")
+    end
+  end
+
+  # The attributes of the one Set-Cookie header that sets `name`, in lowercase, without the cookie's
+  # value.
+  defp attributes!(response, name) do
+    case for(
+           header <- Req.Response.get_header(response, "set-cookie"),
+           String.starts_with?(header, name <> "="),
+           do: header
+         ) do
+      [header] ->
+        [_pair | attributes] = String.split(header, ";")
+        Enum.map(attributes, &(&1 |> String.trim() |> String.downcase()))
+
+      _other ->
+        flunk("the response did not set #{name} once")
+    end
   end
 
   test "plain HTTP inside the cluster is only redirected to HTTPS" do

@@ -146,6 +146,9 @@ if config_env() == :prod and role == :governance do
   tls_directory = System.get_env("EHOS_TLS_DIR")
 
   if tls_directory do
+    with {:error, message} <- EhosWeb.Endpoint.check_tls_scheme(tls_directory, url_scheme),
+         do: raise(message)
+
     config :ehos, EhosWeb.TLSCertificate,
       directory: tls_directory,
       port: String.to_integer(System.get_env("EHOS_TLS_PORT") || "4443")

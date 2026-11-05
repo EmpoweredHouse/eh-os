@@ -129,6 +129,24 @@ defmodule EhosWeb.Endpoint do
   @spec https?() :: boolean()
   def https?, do: config(:url)[:scheme] == "https"
 
+  @doc """
+  `:ok` unless the governance plane ends the console's TLS itself (`tls_directory`, from
+  `EHOS_TLS_DIR`) while the console's public address is not HTTPS, or why it does not start
+  (#1206). The console names and marks its cookies from the address, so its HTTPS listener would
+  set them without `Secure` and the `__Host-` prefix, and plain HTTP would not be redirected. The
+  chart refuses the same values first.
+  """
+  @spec check_tls_scheme(String.t() | nil, String.t()) :: :ok | {:error, String.t()}
+  def check_tls_scheme(nil, _url_scheme), do: :ok
+  def check_tls_scheme(_tls_directory, "https"), do: :ok
+
+  def check_tls_scheme(_tls_directory, _url_scheme),
+    do:
+      {:error,
+       "PHX_URL_SCHEME must be https while EHOS_TLS_DIR is set. The console then answers over " <>
+         "HTTPS, and its cookies there would not be Secure. Set PHX_URL_SCHEME to https, or " <>
+         "remove EHOS_TLS_DIR."}
+
   @doc "The session cookie's options, `Secure` when the console's public address is HTTPS."
   @spec session_options() :: keyword()
   def session_options, do: session_options(https?())
