@@ -50,6 +50,7 @@ defmodule EhosWeb.DeployLive do
   alias Ehos.Promotions
   alias Ehos.Resources
   alias EhosWeb.EnvironmentsLive
+  alias EhosWeb.Forms
 
   # The choice of a new ephemeral environment: no environment's name holds a colon.
   @new ":new"
@@ -528,7 +529,32 @@ defmodule EhosWeb.DeployLive do
      )}
   end
 
-  defp deploy_form(params), do: to_form(params, as: :deployment)
+  @deploy_fields %{
+    environment: :string,
+    image: :string,
+    manifest: :string,
+    new_name: :string,
+    template: :string
+  }
+
+  defp deploy_form(params, errors \\ []),
+    do:
+      Forms.form(@deploy_fields, params,
+        as: :deployment,
+        errors: errors,
+        max_bytes: Applications.max_manifest_bytes()
+      )
+
+  # A refusal of one field is said under it while the form is shown; there is no preview to
+  # confirm, and nothing else is said.
+  defp refused_at(%{assigns: %{form: form}} = socket, field, sentence) do
+    if socket.assigns.environments != [] or socket.assigns.new.offered?,
+      do:
+        socket
+        |> assign(:form, deploy_form(form.params, [{field, sentence}]))
+        |> refused([]),
+      else: refused(socket, [sentence])
+  end
 
   # For the template, where `@new` is the assign.
   defp new_choice, do: @new
@@ -616,7 +642,14 @@ defmodule EhosWeb.DeployLive do
         do: socket,
         else: assign(socket, :pending, nil)
 
-    {:noreply, socket |> assign(:form, deploy_form(fields)) |> unless_new(fields)}
+    # A refusal of a field stays under it while the person corrects the form, as one of the
+    # preview stays above it.
+    kept =
+      for field <- Map.keys(@deploy_fields),
+          said <- Forms.errors(socket.assigns.form, field),
+          do: {field, said}
+
+    {:noreply, socket |> assign(:form, deploy_form(fields, kept)) |> unless_new(fields)}
   end
 
   # Another file chosen is not the one previewed.
@@ -642,7 +675,8 @@ defmodule EhosWeb.DeployLive do
 
       nil ->
         if String.trim(fields["manifest"]) == "",
-          do: {:noreply, refused(socket, ["Paste the manifest, or upload it, first."])},
+          do:
+            {:noreply, refused_at(socket, :manifest, "Paste the manifest, or upload it, first.")},
           else: {:noreply, preview_form(socket, fields["manifest"])}
     end
   end
@@ -797,9 +831,19 @@ defmodule EhosWeb.DeployLive do
         |> assign(:removable, removable(socket.assigns.current_scope, at_count))
 
       {:error, :schema_too_long} ->
-        refused(socket, [
+        refused_at(
+          socket,
+          :new_name,
           EnvironmentsLive.refusal({:schema_too_long, Resources.too_long_in(attrs["name"])})
-        ])
+        )
+
+      # A name refused is said under it; anything else of the environment above the form.
+      {:error, %Ecto.Changeset{errors: [{:name, error} | _]}} ->
+        refused_at(
+          socket,
+          :new_name,
+          "The name #{EhosWeb.CoreComponents.translate_error(error)}."
+        )
 
       {:error, %Ecto.Changeset{} = changeset} ->
         refused(socket, [not_made(changeset)])
@@ -863,10 +907,17 @@ defmodule EhosWeb.DeployLive do
         withdraws?: withdraws?(preview)
       })
     else
-      {:environment, nil} -> refused(socket, ["Choose an environment that you can deploy to."])
-      {:image, false} -> refused(socket, [refusal(:invalid_image, name)])
-      {:error, :forbidden} -> refused(socket, [refusal(:forbidden, name)])
-      {:error, reasons} when is_list(reasons) -> refused(socket, reasons)
+      {:environment, nil} ->
+        refused_at(socket, :environment, "Choose an environment that you can deploy to.")
+
+      {:image, false} ->
+        refused_at(socket, :image, refusal(:invalid_image, name))
+
+      {:error, :forbidden} ->
+        refused(socket, [refusal(:forbidden, name)])
+
+      {:error, reasons} when is_list(reasons) ->
+        refused(socket, reasons)
     end
   end
 

@@ -382,11 +382,12 @@ defmodule EhosWeb.DeployLiveTest do
     {:ok, view, _html} = live(c.conn, ~p"/deploy")
 
     preview(view, c.target, %{image: "ghcr.io/empoweredhouse/ledger:latest", manifest: v2()})
-    assert has_element?(view, "#deploy-refused", "by its digest")
+    assert has_element?(view, "#deployment_image-errors", "by its digest")
+    refute has_element?(view, "#deploy-refused")
     refute has_element?(view, "#deploy-preview")
 
     preview(view, c.target, %{image: @image, manifest: "  "})
-    assert has_element?(view, "#deploy-refused", "Paste the manifest")
+    assert has_element?(view, "#deployment_manifest-errors", "Paste the manifest")
 
     preview(view, c.target, %{image: @image, manifest: "{}"})
     assert has_element?(view, "#deploy-refused")

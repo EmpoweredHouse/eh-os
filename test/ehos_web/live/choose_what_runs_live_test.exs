@@ -299,6 +299,22 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     refute has_element?(deploy, "#deploy-refused")
   end
 
+  test "a new environment's name refused is said under the name", c do
+    {:ok, _} = ephemeral(c.deployer, "ledger-old")
+    build = build!(c, %{})
+
+    {:ok, deploy, _html} =
+      live(
+        log_in_person(c.conn, c.deployer),
+        ~p"/deploy?#{[application: "ledger", build: build.id]}"
+      )
+
+    submit_new(deploy, "ledger-old")
+
+    assert has_element?(deploy, "#deployment_new_name-errors", "The name is already")
+    refute has_element?(deploy, "#deploy-refused")
+  end
+
   test "keeps a refusal of the preview through a change of the form", c do
     {:ok, _} = ephemeral(c.deployer, "ledger-old")
     {:ok, deploy, _html} = live(log_in_person(c.conn, c.deployer), ~p"/deploy")
@@ -311,13 +327,13 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
       }
     })
 
-    assert has_element?(deploy, "#deploy-refused", "The image has no valid digest.")
+    assert has_element?(deploy, "#deployment_image-errors", "The image has no valid digest.")
 
     render_change(deploy, "validate", %{
       "deployment" => %{"environment" => "ledger-old", "image" => "still", "manifest" => "{}"}
     })
 
-    assert has_element?(deploy, "#deploy-refused", "The image has no valid digest.")
+    assert has_element?(deploy, "#deployment_image-errors", "The image has no valid digest.")
   end
 
   test "a crafted choice of a new environment without a build is refused, not a crash", c do
@@ -333,7 +349,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
 
     assert has_element?(
              deploy,
-             "#deploy-refused",
+             "#deployment_environment-errors",
              "Choose an environment that you can deploy to."
            )
 
