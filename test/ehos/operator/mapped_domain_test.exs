@@ -323,18 +323,23 @@ defmodule Ehos.Operator.MappedDomainTest do
 
       put(cluster, left)
 
-      # As the operator's admission policy does: an address in ehos-addresses keeps its labels.
-      stub(KubeMock, :apply, fn _conn, manifest ->
-        %{"metadata" => %{"name" => name, "labels" => wanted}} = manifest
+      labels_kept(cluster)
 
-        case fetch(cluster, "Ingress", "ehos-addresses", name) do
-          %{"metadata" => %{"labels" => labels}} when labels != wanted ->
-            {:error, {:invalid, "An address keeps its labels."}}
+      assert %{"status" => "True"} = ready(run(:add, deployment([mapping()])))
+      assert fetch(cluster, "Ingress", "ehos-addresses", @domain) == mapped_ingress()
+    end
 
-          _other ->
-            put(cluster, manifest)
-        end
-      end)
+    test "is one mapped to another entry before, which goes", %{cluster: cluster} do
+      put(
+        cluster,
+        put_in(
+          mapped_ingress(),
+          ["metadata", "labels", "ehos.empowered.house/host"],
+          "ledger-api"
+        )
+      )
+
+      labels_kept(cluster)
 
       assert %{"status" => "True"} = ready(run(:add, deployment([mapping()])))
       assert fetch(cluster, "Ingress", "ehos-addresses", @domain) == mapped_ingress()
@@ -442,6 +447,21 @@ defmodule Ehos.Operator.MappedDomainTest do
       assert {:error, "InvalidSpec", "Each of the deployment's domains names an entry" <> _rest} =
                Workload.from_deployment(deployment([mapping(name: "Ledger.client.example")]))
     end
+  end
+
+  # As the operator's admission policy does: an address in ehos-addresses keeps its labels.
+  defp labels_kept(cluster) do
+    stub(KubeMock, :apply, fn _conn, manifest ->
+      %{"metadata" => %{"name" => name, "labels" => wanted}} = manifest
+
+      case fetch(cluster, "Ingress", "ehos-addresses", name) do
+        %{"metadata" => %{"labels" => labels}} when labels != wanted ->
+          {:error, {:invalid, "An address keeps its labels."}}
+
+        _other ->
+          put(cluster, manifest)
+      end
+    end)
   end
 
   defp mapping(opts \\ []) do

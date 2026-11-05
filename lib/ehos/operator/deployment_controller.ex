@@ -354,7 +354,7 @@ defmodule Ehos.Operator.DeploymentController do
            ),
          :ok <- stale(conn, workload, "v1", "Service", found_services, object_names(services)),
          :ok <- stale_addresses(conn, workload, found_addresses, address_names),
-         :ok <- stale_mapped(conn, found_mapped, mapped, namespace_uid),
+         :ok <- stale_mapped(conn, found_mapped, mapped),
          # An address's name is its host's, which its Service's is: the check covers both.
          :ok <- names_free(workload, "Service", found_services, object_names(services)),
          :ok <- secret_key_base(conn, workload),
@@ -443,16 +443,17 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
-  # A mapped domain's Ingress of this deployment that its spec no longer names, or that an
-  # environment of the same name made before this one left, whose labels an address keeps: its
-  # certificate and Secret go with it, by their owner references, and the spec's is made again.
-  defp stale_mapped(conn, found, mapped, namespace_uid) do
-    wanted = for {mapping, _ingress} <- mapped, do: mapping.name
-    uid = Workload.namespace_uid_label()
+  # A mapped domain's Ingress of this deployment that its spec no longer names, or whose labels are
+  # not the ones it would be written with, which an address keeps: one an environment of the same
+  # name made before this one left, or one mapped to another entry before. Its certificate and
+  # Secret go with it, by their owner references, and the spec's is made again.
+  defp stale_mapped(conn, found, mapped) do
+    wanted =
+      Map.new(mapped, fn {mapping, ingress} -> {mapping.name, ingress["metadata"]["labels"]} end)
 
     found
     |> Enum.reject(fn %{"metadata" => metadata} ->
-      metadata["name"] in wanted and metadata["labels"][uid] == namespace_uid
+      Map.fetch(wanted, metadata["name"]) == {:ok, metadata["labels"]}
     end)
     |> each(
       &deleted(
