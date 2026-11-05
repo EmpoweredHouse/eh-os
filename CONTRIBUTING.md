@@ -188,7 +188,7 @@ change under `docs/architecture/` is reviewed like code ([.claude/review.md](.cl
   key that `config/runtime.exs` never writes, `config/test.exs` the mock, and `X.current/0` reads
   `Application.compile_env!/2`. A read at each call is allowed only where the implementation must
   change after compilation, with a comment that says why; today that is `Ehos.Deployments.Cluster`
-  alone, for a cluster test.
+  alone, for a cluster test, until step 3 of the plan decides otherwise.
 - A setting that `config/runtime.exs` sets and a test needs at a different value is read through a
   behaviour of the context that owns it. Its defaults are in one place, the function
   `config/runtime.exs` calls to validate it at boot, whose own test holds each default; the
@@ -255,11 +255,12 @@ written.
   test that inserts either outside it, from its own process or one it started. A module of one group
   that needs the other's application too names it uniquely, with `rename_manifest/2` or
   `rename_manifest_v2/2`.
-- Mocks exist only at boundaries we own a behaviour for. We do not mock what we do not own; we
-  wrap it in a behaviour first. Mocks are Hammox's, declared in `test/support/mocks.ex`, once step
-  3 of [the plan](docs/plans/elixir-code-standards.md) adds Hammox; until then a new mock is a
-  `Mox.defmock` beside the others in `test/test_helper.exs`. `Hammox.Protect` holds an `XImpl` to
-  its behaviour where its test reaches no real resource, and a test's expectations are
+- Mocks exist only at boundaries we own a behaviour for. We do not mock what we do not own; we wrap
+  it in a behaviour first. Mocks are Hammox's, declared in `test/support/mocks.ex`, once step 3 of
+  [the plan](docs/plans/elixir-code-standards.md) adds Hammox; until then a new mock is a
+  `Mox.defmock` beside the others in `test/test_helper.exs`, or in `test/support/` when `lib/` calls
+  it statically at compile time, as `Ehos.SignIn.ClientsMock` is. `Hammox.Protect` holds an `XImpl`
+  to its behaviour where its test reaches no real resource, and a test's expectations are
   `mock_<function>` helpers at the bottom of its file.
 - A test never swaps an implementation or a setting with `Application.put_env/3` or
   `System.put_env/2`; it expects the setting's behaviour, or starts its own instance of a process

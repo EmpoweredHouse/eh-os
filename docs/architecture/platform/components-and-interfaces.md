@@ -28,7 +28,8 @@ that is the whole of what joins them.
 | `eh_os_contract` and its packages | eh-os-contract | The contract engine, the credential verifier, the application's routes, and `eh_os_contract_graph`, which draws contracts' graphs | Inside every application's workload; the console, for `eh_os_contract_graph` |
 
 EHOS depends on two of the others, `ehos_design` and `eh_os_contract_graph`, by a released
-version, and its developer tools on a third, `ehos_platform`. None of them depends on EHOS
+version, and its developer tools on a third, `ehos_platform`, the same way. None of them depends
+on EHOS
 ([D-92](../../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)).
 The developer tools are a Mix application of their own that a production build does not contain,
 so EHOS's image has neither the tools nor `ehos_platform`

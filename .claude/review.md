@@ -118,10 +118,11 @@ Look for these on purpose; each one has already happened here.
 
 **Elixir and OTP**
 
-- Behaviours have a real `@callback` with a `@doc`, their `XImpl` in the same file with
-  `@impl true`, and Hammox mocks built `for:` the behaviour in `test/support/mocks.ex` (D-160;
-  Mox until the plan's step 3 adds Hammox). The implementation is chosen in configuration under an
-  `:impl` key `config/runtime.exs` never writes, or in `opts` for a library, one way per concern.
+- Behaviours have a real `@callback` with a `@doc`, their `XImpl` in the same file with `@impl
+  true`, and Hammox mocks built `for:` the behaviour in `test/support/mocks.ex` (D-160; until the
+  plan's step 3 adds Hammox, a `Mox.defmock` in `test/test_helper.exs`). The implementation is
+  chosen in configuration under an `:impl` key `config/runtime.exs` never writes, or in `opts` for a
+  library, one way per concern.
 - A new `Application.put_env/3` in a test, or a value production reads from configuration only
   for a test (a function, a timing, a flag, a `plug:`), is a finding (D-160). So is a setting's
   default in a second place, an `XImpl` that defaults a key, a supervised process whose start
