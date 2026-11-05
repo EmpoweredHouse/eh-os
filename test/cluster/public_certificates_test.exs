@@ -339,12 +339,15 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
       end
     end
 
-    test "refuses a solver Service that is not ClusterIP, has an external address or another port",
+    test "refuses a solver Service that is not ClusterIP, has an external address, or another port or none",
          %{dir: dir} do
       for service <- [
             put_in(solver_service(), ["spec", "type"], "NodePort"),
             put_in(solver_service(), ["spec", "externalIPs"], ["192.0.2.10"]),
-            put_in(solver_service(), ["spec", "ports"], [%{"name" => "x", "port" => 53}])
+            put_in(solver_service(), ["spec", "ports"], [%{"name" => "x", "port" => 53}]),
+            solver_service()
+            |> put_in(["spec", "clusterIP"], "None")
+            |> put_in(["spec", "ports"], [])
           ] do
         assert refused_as?(@cert_manager, @addresses, service, dir, @solver_policy),
                inspect(service["spec"])

@@ -256,7 +256,7 @@ spec:
         (variables.solver && object.metadata.name.startsWith('cm-acme-http-solver-') &&
          object.spec.?type.orValue('ClusterIP') == 'ClusterIP' &&
          !has(object.spec.externalIPs) && !has(object.spec.externalName) &&
-         object.spec.?ports.orValue([]).all(port, port.port == 8089) &&
+         object.spec.?ports.orValue([]).size() == 1 && object.spec.ports[0].port == 8089 &&
          object.spec.?selector[?{{ $cluster.solver | squote }}].orValue('') == 'true')
       message: >-
         A Service cert-manager makes in {{ $addresses }} is the HTTP-01 solver's, of type
