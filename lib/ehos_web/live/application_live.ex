@@ -144,7 +144,7 @@ defmodule EhosWeb.ApplicationLive do
           >
             <span class="block">{environment.name}</span>
             <span
-              id={"tab-#{environment.name}-kind"}
+              id={"environment-kind-#{environment.name}"}
               class="block font-mono text-[10px] uppercase tracking-[0.07em] text-fg-tertiary"
             >
               {tab_kind(environment)}

@@ -72,7 +72,7 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     # The environments are in the order of their names, each saying when it expires.
     [first, second] = Enum.sort_by([c.target, c.staging], & &1.name)
     assert has_element?(view, "#tab-#{first.name} + #tab-#{second.name}")
-    assert has_element?(view, "#tab-#{first.name}-kind", "ephemeral")
+    assert has_element?(view, "#environment-kind-#{first.name}", "ephemeral")
 
     render_patch(view, ~p"/applications/ledger?environment=#{c.target.name}")
 
@@ -180,7 +180,20 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     expires_at = ~U[2026-12-01 10:30:00Z]
     {:ok, staging} = Repo.update(Ecto.Changeset.change(c.staging, expires_at: expires_at))
 
+    # An environment named as another's label is not given that label's id.
+    kind = environment_fixture(%{name: "#{staging.name}-kind"})
+
     {:ok, view, _html} = live(operator(c.conn), ~p"/applications/ledger")
+
+    ids =
+      view
+      |> render()
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.query("[id]")
+      |> LazyHTML.attribute("id")
+
+    assert ids -- Enum.uniq(ids) == []
+    assert has_element?(view, "#tab-#{kind.name}")
 
     # Production first, after its own divider; the ephemeral environments after theirs.
     assert has_element?(view, "#environment-tabs-production + [data-kind='production']")
@@ -189,8 +202,8 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     assert has_element?(view, "#environment-tabs-ephemeral ~ #tab-#{staging.name}")
     refute has_element?(view, "#environment-tabs-ephemeral ~ [data-kind='production']")
 
-    assert has_element?(view, "#tab-#{production.name}-kind", "production")
-    assert has_element?(view, "#tab-#{staging.name}-kind", "expires 2026-12-01 10:30 UTC")
+    assert has_element?(view, "#environment-kind-#{production.name}", "production")
+    assert has_element?(view, "#environment-kind-#{staging.name}", "expires 2026-12-01 10:30 UTC")
   end
 
   test "keeps the versions for a holder of ehos.application.register, and the tabs beside them",
