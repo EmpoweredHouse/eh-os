@@ -32,7 +32,8 @@ both proposed in [#1201](https://github.com/EmpoweredHouse/eh-os/issues/1201).
 **Current:** step 0. D-159 and D-160 are written as proposed, and the user decides on them.
 
 **Next:** once both are accepted, step 0 writes the rules into `CONTRIBUTING.md`, `AGENTS.md` and
-`.claude/review.md`. Steps 1, 2 and 7 then start, since they do not depend on each other.
+`.claude/review.md`. Steps 1, 2, 3 and 7 then start, since they do not depend on each other. Step 7
+depends on neither record and may start before.
 
 ## Context
 
@@ -49,11 +50,11 @@ measures its own area again before it starts.
 | --- | --- | --- |
 | The skills a session uses | `.claude/settings.json` pins `ehos-dev` 0.11.0, and a session can hold 0.10.0, which has no `ehos-dev:pull-request`. `ehos-dev:elixir` says nothing about Ecto, changesets, contexts or supervision; `ehos-app:elixir` has `references/data.md`, and only `ehos-app` has `elixir-anti-patterns-review`. `.claude/review.md` still asks for Mox mocks | 1 |
 | Structure and OTP applications | One OTP application (D-26). `Ehos.Dev`, about 5,300 lines of developer tools, is compiled into the production image with `ehos_platform`. 6 boundaries for about 30 contexts. The largest modules: `Ehos.Deployments` 2,680 lines, `Ehos.Operator.DeploymentController` 2,205, `Ehos.Promotions` 1,931, `EhosWeb.ApplicationLive` 1,873. 3 modules of the web layer query the database themselves | 2, 6 |
-| Behaviours | 6 behaviours, no `XImpl`, the default implementation named in code, Mox mocks. Ways out with no behaviour: DNS in `Ehos.Mail.Relay` (a function read from configuration), the clock (48 direct reads), HTTP to OpenBao, GitHub and the log store (`Req.Test` through configuration) | 3, 4 |
-| Settings and test hooks | 190 `Application.put_env`/`System.put_env` calls in about 40 test files; 92 of 294 test modules outside the cluster tests are `async: false`. Timings for tests read from configuration in `Ehos.Telemetry.Follower` and `EhosWeb.LogController` | 4, 5 |
+| Behaviours | 6 behaviours, no `XImpl`, the default implementation named in code, Mox mocks. Ways out with no behaviour: DNS in `Ehos.Mail.Relay` (a function read from configuration), the clock (71 direct reads of `DateTime.utc_now/0`, `System.os_time/1` and `System.system_time/1`), HTTP to OpenBao, GitHub and the log store (`Req.Test` through configuration) | 3, 4 |
+| Settings and test hooks | 190 `Application.put_env`/`System.put_env` calls in 60 test files; 91 of 294 test modules outside the cluster tests are `async: false`. Test hooks that no configuration sets: `:rate_limits` (20 of the calls), `Ehos.Mail.Relay`'s `:lookup`, the timings of `Ehos.Telemetry.Follower` and `EhosWeb.LogController`, `Ehos.Authority`'s `:bindings_lock`. Supervised processes switched off for tests with `enabled: false` and `interval_ms: nil` | 4, 5 |
 | Ecto and changesets | 15 of 41 schemas have a changeset; 42 of 62 forms are built from a map; no `Ecto.Multi`. Much of the rest is deliberate: input refused by parsers and JSON Schema, idempotent `insert_all` with `on_conflict`, conditional `update_all` against races | 7 |
 | Control flow | About 104 `case` or `with` blocks inside another; 176 of 447 `with` blocks have an `else` | 8 |
-| Documentation and language | 232 public functions in `lib/` without `@spec` (credo's `Readability.Specs`), 113 of them in controllers and 48 in components. 12 of 306 modules say `@moduledoc false`. About 2,700 citations of records and issues in `lib/`. No ExDoc build, so nothing checks that a doc's references resolve. The pages under `docs/` and the console's words have their own plans | 9 |
+| Documentation and language | About 230 public functions in `lib/` without `@spec` (credo's `Readability.Specs`), 113 of them in controllers and 48 in components. 12 of 306 modules say `@moduledoc false`. About 2,700 citations of records and issues in `lib/`. No ExDoc build, so nothing checks that a doc's references resolve. The pages under `docs/` and the console's words have their own plans | 9 |
 | Tests | Real PostgreSQL in the SQL sandbox, 322 tests tagged with what they prove, a coverage floor of 94%. 486 `expect`/`stub` calls in test bodies and no `mock_<function>` helper. 0 property tests, though `CONTRIBUTING.md` asks for them | 3, 10 |
 
 What already holds, and stays: one OTP application for EHOS
@@ -90,7 +91,8 @@ opened with `ehos-dev:pull-request`.
 D-159 and D-160, written as proposed, and this plan. Once the user accepts both: `CONTRIBUTING.md`
 ("Code", "Tests") and `AGENTS.md` state the rules, `AGENTS.md` drops "mocks here use `Mox`, not
 `Hammox`", and `.claude/review.md` ("Elixir and OTP") asks for Hammox mocks and `XImpl` in place of
-Mox. `ehos-dev:architecture` updates
+Mox. The rules include both halves of `ehos-dev:elixir`'s rule 4: no test hook in production code,
+and no error that prints the value of a credential, a secret or the environment. `ehos-dev:architecture` updates
 [Components and interfaces](../architecture/platform/components-and-interfaces.md) for D-159. Ends
 with the records accepted and the rules merged
 ([#1201](https://github.com/EmpoweredHouse/eh-os/issues/1201)).
@@ -110,13 +112,18 @@ session in eh-os that lists them.
 ### 2 · The developer tools are an application of their own
 
 D-159: `Ehos.Dev`, its modules under `lib/ehos/dev/` and the 11 tasks that are `classify_to:
-Ehos.Dev` move to `tools/ehos_dev`, with their tests from `test/ehos/dev/` and `test/mix/tasks/`.
-eh-os takes it as `{:ehos_dev, path: "tools/ehos_dev", only: [:dev, :test]}`. `ehos_platform` and
-`ehos_diagrams` move to its `mix.exs`, and the `@compile {:no_warn_undefined, …}` lines go. `mix
-check` runs its tests with a coverage floor, and credo and dialyzer cover it. CI's workflows and
-Renovate's configuration follow the paths. Depends on step 0. Ends with an image built from the
-branch that contains neither `Ehos.Dev` nor `ehos_platform`, and with every `mix ehos.*` task
-running from the root as before.
+Ehos.Dev` move to `tools/ehos_dev`, with their tests from `test/ehos/dev/` and `test/mix/tasks/`
+and the two `EhosPlatform` mocks from `test/test_helper.exs`. The tests of the product's tasks,
+`ehos.gen.crds_test.exs` and `ehos.release.file_test.exs`, stay. eh-os takes it as
+`{:ehos_dev, path: "tools/ehos_dev", only: [:dev, :test]}`. The tools' `mix.exs` shares eh-os's
+`mix.lock`, `deps/` and `_build/`, and names `ehos_platform`, `ehos_diagrams` and `ehos_design`;
+`pins_test.exs` reads it there. The `@compile {:no_warn_undefined, …}` lines go, and
+`plt_add_apps` names `ehos_diagrams` in the tools' project. The tools find the checkout's root in
+place of `File.cwd!/0`. `mix check` compiles the tools with warnings as errors and runs their
+tests with a coverage floor, credo and dialyzer. A test of eh-os fails when a module under `lib/`
+calls `Ehos.Dev`, `EhosPlatform` or `EhosDiagrams`. CI's workflows and Renovate's configuration
+follow the paths. Depends on step 0. Ends with an image built from the branch that contains neither
+`Ehos.Dev` nor `ehos_platform`, and with every `mix ehos.*` task running from the root as before.
 
 ### 3 · Behaviours take their implementation beside them, mocked with Hammox
 
@@ -124,7 +131,10 @@ D-160: Hammox in place of Mox; every mock in `test/support/mocks.ex`, including 
 `test/support/sign_in_clients_mock.ex`. The six behaviours (`Ehos.Health`, `Ehos.SignIn.Clients`,
 `Ehos.Environments.Cluster`, `Ehos.Installation.Cluster`, `Ehos.Deployments.Cluster`,
 `Ehos.Operator.Kube`) take their implementation as `XImpl` in the same file, name it in
-`config/config.exs`, and read it with `current/0`. Each implementation's own test goes through
+`config/config.exs` under an `:impl` key that `config/runtime.exs` never writes, and read it with
+`current/0`. `Ehos.Deployments.Cluster` reads at each call while the cluster test in
+`test/support/cluster/deployments.exs` swaps in a writer that dies before it writes; the step
+gives that test another way, or records why the runtime read stays. Each implementation's own test goes through
 `Hammox.Protect` where it reaches no real resource. The tests that call a mock move their
 `expect`s into `mock_<function>` helpers. The step also lists the modules whose callers' tests
 should not run them, such as the cluster's side of a context, and gives each a behaviour. A test
@@ -135,13 +145,15 @@ that Hammox finds calling a mock with the wrong types is fixed in this step. Tak
 
 `Ehos.Mail.Relay`'s `:lookup` becomes a DNS behaviour. The timings that `Ehos.Telemetry.Follower`
 (`:lasts`, `:check_every`, `:answer_within`) and `EhosWeb.LogController` (`:heartbeat`) read for a
-test become a behaviour or a setting under step 5. A clock behaviour, `Ehos.Clock`, replaces
-`DateTime.utc_now/0` where a test must say what time it is: token expiry, the expirers, the pruner
-and sign-in; where no test cares, the code keeps reading the clock. Tests that wait with
-`Process.sleep/1` for time to pass, 34 outside the cluster tests, `expect` the time instead. The
-HTTP clients of OpenBao, GitHub's keys and the log store either become behaviours or keep
-`Req.Test`, whose stubs belong to the test's process; the issue records which and why. Depends on
-step 3.
+test become a behaviour or a setting under step 5. `:rate_limits`, which only tests set, goes: each limit is a constant of the code that applies it,
+or a setting under step 5 where an operator needs it. `Ehos.Authority`'s `:bindings_lock` becomes
+a behaviour or a start option. A clock behaviour, `Ehos.Clock`, replaces `DateTime.utc_now/0`,
+`System.os_time/1` and `System.system_time/1` where a test must say what time it is: token
+expiry, credentials, the refresh store, the expirers, the pruner, the follower and sign-in; where
+no test cares, the code keeps reading the clock. Tests that wait with `Process.sleep/1` for time
+to pass, about 30 outside the cluster tests, `expect` the time instead. The HTTP clients of
+OpenBao, GitHub's keys and the log store become behaviours, and `Req.Test` moves into each
+`XImpl`'s own test as an option of the call, out of `config/test.exs`. Depends on step 3.
 
 ### 5 · A setting a test varies is read through a behaviour
 
@@ -150,9 +162,13 @@ the values in place of `Application.put_env/3`. One pull request per area, in th
 tests each one holds back: rate limits, mail and the mailer, quotas and ephemeral environments,
 sign-in limits, promotions' four eyes, installation, credentials, telemetry, the operator. Each pull
 request turns the area's tests to `async: true`, and says how many remain `async: false` and why.
-The 11 GenServers read their settings at start or through the same behaviour, never with a default
-that hides a missing value. Depends on step 3. Ends with no `put_env` in `test/` outside
-`test/test_helper.exs` and the cluster tests.
+A settings `XImpl` hands the keyword to a pure function that applies the defaults, and that
+function's test holds each default, four eyes and the limits first. The 11 GenServers take their
+settings and collaborators as start options in place of `enabled: false` and `interval_ms: nil`
+from configuration, so a test starts its own instance with `start_supervised/1`; a test that needs
+the application's instance stays `async: false` and says why. `test/test_helper.exs`'s operator
+environment moves to `config/test.exs` or to start options. Depends on step 3. Ends with no
+`put_env` under `test/`, apart from the scripts in `test/support/cluster/`, which run in a release.
 
 ### 6 · Each context is a boundary, and the web layer calls only contexts
 
@@ -189,7 +205,7 @@ fits, fails a new nested block. Depends on step 6.
 
 ### 9 · Documentation in the code
 
-Credo's `Readability.Specs` is turned on, and the 232 public functions it lists get a `@spec`. A
+Credo's `Readability.Specs` is turned on, and the about 230 public functions it lists get a `@spec`. A
 public function without a `@doc` gets one, and a module's `@moduledoc` starts with what the module
 does for its caller. `ex_doc` builds the reference of the code in `mix check`, with its warnings as
 failures, so a reference to a module or a function that is gone fails. The step decides, with the
@@ -213,7 +229,8 @@ Depends on step 5, so a test is rewritten once its settings no longer need `put_
 
 A conventions test, as T-20 asks of ehos-tools: it fails when a file under `test/` calls
 `Application.put_env/3` or `System.put_env/2`; when a module under `lib/` that is not an `XImpl`
-runs a program, calls HTTP, resolves DNS or reads the process environment; when a module under
-`lib/` calls `Ehos.Dev`; and when a module of the web layer calls `Ehos.Repo`. Files written before
-a rule are listed until their area moves, and the list is empty at the end. Depends on steps 2 to
-6. Ends with the test in `mix check` and the plan's evidence on its issue.
+runs a program, calls HTTP, resolves DNS or reads the process environment; and when a module of
+the web layer calls `Ehos.Repo`. Step 2 already holds that nothing under `lib/` calls `Ehos.Dev`.
+Files written before a rule are listed until their area moves, and the list is empty at the end.
+The scripts in `test/support/cluster/`, which run in a release rather than in the test's VM, are a
+lasting exception named with its reason. Depends on steps 2 to 6. Ends with the test in `mix check` and the plan's evidence on its issue.

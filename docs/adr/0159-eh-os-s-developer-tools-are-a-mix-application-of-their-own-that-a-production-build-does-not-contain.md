@@ -16,8 +16,9 @@ Its boundary has `deps: []`, and nothing in the product calls it
 ([D-27](0027-local-toolchain-and-cluster.md) made Mix the only entry point to these workflows).
 
 It is still part of the product's OTP application. `elixirc_paths/1` compiles `lib/` in every
-environment, so the image that [D-26](0026-one-image-two-roles.md) runs in two roles contains code
-that runs `git`, `helm`, `tofu`, `kubectl` and `mise`. Two things show the cost already:
+environment, so the image that [D-26](0026-one-image-two-roles.md) runs in two roles contains the
+code that drives `git`, `helm`, `tofu`, `kubectl` and `mise`, though the image has none of those
+programs. Two things show the cost already:
 
 - `ehos_diagrams` is `only: [:dev, :test]`, so `Ehos.Dev.Diagrams` and `mix ehos.gen.diagrams`
   compile in `:prod` only because they declare `@compile {:no_warn_undefined, …}`. A call that
@@ -25,7 +26,8 @@ that runs `git`, `helm`, `tofu`, `kubectl` and `mise`. Two things show the cost 
 - `EhosPlatform` is used only by `Ehos.Dev` and `mix ehos.server.check`. The image carries
   `ehos_platform`
   ([D-92](0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md))
-  and the programs it can run for the developer tools alone.
+  and its manifests for the developer tools alone, and a production `deps.get` evaluates its
+  `mix.exs` with the token that fetches it.
 
 A review of eh-os's structure on 5 November 2026 recommended putting such code in an OTP
 application of its own ([#1201](https://github.com/EmpoweredHouse/eh-os/issues/1201)). The
@@ -38,7 +40,7 @@ question is where it goes and how eh-os reaches it.
 - A developer and CI keep running every workflow as a `mix ehos.*` task from the root of the
   checkout (D-27), with no extra step.
 - The tools' tests, coverage, credo and dialyzer stay in `mix check`, so nothing leaves the gate.
-- One OTP application for EHOS itself, as D-26 decided.
+- One set of pins: the tools and the product resolve each shared dependency at one version.
 
 ## Considered options
 
@@ -47,7 +49,8 @@ question is where it goes and how eh-os reaches it.
 2. **Keep `Ehos.Dev` in `lib/`**, with the boundary as it is, and leave it out of the release with
    `elixirc_paths/1` per environment.
 3. **Move `Ehos.Dev` to ehos-tools** as a package, as `ehos_platform` was (D-92).
-4. **An umbrella project** with the product and the tools as two applications.
+4. **An umbrella project**, the product in `apps/ehos` and the tools in `apps/ehos_dev`, with one
+   release.
 
 ## Decision outcome
 
@@ -56,43 +59,60 @@ that is `only: [:dev, :test]` is the standard way in Mix to keep code out of a p
 and the tools stay beside the chart, the modules and the documents they check.
 
 - `tools/ehos_dev` has its own `mix.exs`, `lib/` and `test/`. It holds `Ehos.Dev` and its modules,
-  and the Mix tasks that are `classify_to: Ehos.Dev` today. The application keeps the module names,
-  so a task's name, `mix ehos.cluster` and the others, does not change.
+  the Mix tasks that are `classify_to: Ehos.Dev` today, their tests, and the two mocks of
+  `EhosPlatform` that `test/test_helper.exs` declares for them. The modules keep their names, so a
+  task's name, `mix ehos.cluster` and the others, does not change.
 - eh-os's `mix.exs` takes it as `{:ehos_dev, path: "tools/ehos_dev", only: [:dev, :test]}`. Mix
   makes the tasks of a dependency available in the project, so every workflow runs from the root as
   before.
-- `ehos_platform` and `ehos_diagrams` become dependencies of `ehos_dev`, and eh-os stops naming
-  them, so the image has neither. `@compile {:no_warn_undefined, …}` goes.
-- The tasks that belong to the product stay in `lib/mix/tasks/`: `ehos.release.file` and
-  `ehos.resources.register` (`classify_to: Ehos`), and `ehos.gen.crds` (`classify_to:
-  Ehos.Cluster`).
-- `mix check` runs the tools' tests with their coverage floor, and credo and dialyzer cover
-  `tools/ehos_dev`, before `mix test` of the product.
+- `ehos_platform` becomes a dependency of `ehos_dev` alone, so the image no longer has it.
+  `ehos_diagrams`, already `only: [:dev, :test]`, moves with it, and so does `ehos_design` for
+  `ehos_diagrams`, which reads the host's design system. eh-os keeps `ehos_design` for the console.
+  `@compile {:no_warn_undefined, …}` goes, and `plt_add_apps` names `ehos_diagrams` in the tools'
+  project, not in eh-os's.
+- `tools/ehos_dev/mix.exs` sets `lockfile: "../../mix.lock"`, `deps_path: "../../deps"` and
+  `build_path: "../../_build"`, so the tools and the product share one `mix.lock` and one set of
+  pins, and `test/ehos/dev/pins_test.exs` reads the tools' `mix.exs` for `ehos_platform`.
+- The tools read the checkout from its root, not from the current directory: `Ehos.Dev.source/0`
+  and the paths to `deploy/`, `docs/` and `priv/schemas/` are resolved from a root the code finds
+  (the directory of eh-os's `mix.exs`), so the tools' tests give the same answers when they run in
+  `tools/ehos_dev`.
+- The tasks that belong to the product stay in `lib/mix/tasks/` with their tests:
+  `ehos.release.file` and `ehos.resources.register` (`classify_to: Ehos`), and `ehos.gen.crds`
+  (`classify_to: Ehos.Cluster`).
+- `mix check` runs the tools' project with `compile --warnings-as-errors`, its tests with their
+  coverage floor, credo and dialyzer, before `mix test` of the product.
 - The tests in `test/cluster/` and `test/support/` that call `Ehos.Dev` keep calling it, since the
   dependency is there in `:test`.
+- A test of eh-os fails when a module under `lib/` calls `Ehos.Dev`, `EhosPlatform` or
+  `EhosDiagrams`. In `:dev` and `:test` the dependency is present and `boundary` does not check
+  calls into another application by default, so without this test only the image's `:prod` build
+  would catch such a call.
 
 ### Consequences
 
-- Good, because a production build contains no developer tools, and no `ehos_platform`.
-- Good, because the boundary between the product and its tools becomes a dependency that Mix
-  enforces, in place of a `boundary` rule.
-- Good, because the tools compile in the environments where they run, so a wrong call to
-  `ehos_diagrams` is a compile error, not a warning hidden by `no_warn_undefined`.
+- Good, because a production build contains no developer tools and no `ehos_platform`: less code
+  and fewer dependencies to scan, and a production `deps.get` that no longer evaluates
+  `ehos_platform`'s `mix.exs`. It removes no capability: a person who can run `bin/ehos eval` in a
+  pod can run any code there.
+- Good, because the tools compile only in the environments where they run, with warnings as
+  errors, so a wrong call to `ehos_diagrams` fails `mix check` in place of being hidden by
+  `no_warn_undefined`.
 - Bad, because `mix check` has a second project to run, and the coverage floor, credo and dialyzer
   need configuration for it. Mitigated: `mix check` runs the second project from an alias, which
   D-27 allows.
 - Bad, because the move touches about 45 files (the tools, their tasks and their tests), CI's
-  workflows and Renovate's configuration. Mitigated: the module names stay, so the move changes
-  paths, not code.
-- Neutral: `mix.lock` stays one file at the root, so the versions of the tools' dependencies are
-  still pinned there.
+  workflows and Renovate's configuration, and the tools must stop resolving paths from the current
+  directory. Mitigated: the module names stay, so most of the move changes paths, not code.
+- Neutral: CI's steps that run the tools still evaluate this repository's own `mix.exs` files, so
+  what a token minted for such a step can reach does not grow.
 
 ### Confirmation
 
-- A test fails when a module under `lib/` calls a module under `Ehos.Dev`, or when `mix.exs` names
-  `ehos_platform` or `ehos_diagrams` as dependencies of eh-os itself.
-- The image build fails if code under `lib/` calls `EhosPlatform` or `EhosDiagrams`, since `:prod`
-  no longer compiles them.
+- The test above: a module under `lib/` that calls `Ehos.Dev`, `EhosPlatform` or `EhosDiagrams`
+  fails it, and so does an eh-os `mix.exs` that names `ehos_platform` as its own dependency.
+- An image built from the branch that moves the tools contains no `ehos_platform` and no
+  `Ehos.Dev` modules.
 - `mix check` runs the tests of `tools/ehos_dev`, with their coverage floor.
 
 ## Pros and cons of the options
@@ -109,8 +129,8 @@ and the tools stay beside the chart, the modules and the documents they check.
 - Good, because nothing moves.
 - Bad, because `ehos_platform` stays a dependency in every environment, unless `deps/0` names it
   per environment too, which spreads one decision across two places.
-- Bad, because the boundary stays a rule of the `boundary` library, and the same `lib/` compiles
-  differently in each environment.
+- Bad, because the same `lib/` compiles differently in each environment, and the boundary stays a
+  rule of the `boundary` library alone.
 
 ### Move `Ehos.Dev` to ehos-tools
 
@@ -121,14 +141,17 @@ and the tools stay beside the chart, the modules and the documents they check.
 
 ### An umbrella project
 
-- Good, because the two applications would be explicit.
-- Bad, because D-26 rejected an umbrella for the product, and this change needs only one more Mix
-  project, not a new layout of the repository.
+- Good, because the two applications would be explicit, with one release, as D-26 keeps.
+- Bad, because it moves the whole product, its `lib/`, `test/`, `priv/`, `assets/` and every path
+  CI, the Dockerfile and the documentation name, into `apps/ehos`, to separate code that one more
+  Mix project separates.
 
 ## More information
 
 Decided under [#1201](https://github.com/EmpoweredHouse/eh-os/issues/1201). The plan that builds
-it is [elixir-code-standards.md](../plans/elixir-code-standards.md), step 2.
+it is [elixir-code-standards.md](../plans/elixir-code-standards.md), step 2. D-26 considered an
+umbrella with two releases, one image each, as its fallback; this record's option 4 has one
+release, and is weighed on its own cost.
 
 When it is accepted,
 [Components and interfaces](../architecture/platform/components-and-interfaces.md) changes: eh-os's

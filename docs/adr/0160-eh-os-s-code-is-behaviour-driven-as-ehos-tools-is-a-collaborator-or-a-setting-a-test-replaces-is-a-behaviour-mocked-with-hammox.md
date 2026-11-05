@@ -20,28 +20,44 @@ at boundaries we own a behaviour for, using Mox.
 
 An audit of eh-os on 5 November 2026
 ([#1201](https://github.com/EmpoweredHouse/eh-os/issues/1201)) counted 6 behaviours and no
-`XImpl`; the six implementations (`Ehos.Environments.Cluster.Kubernetes`,
-`Ehos.Operator.Kube.Client` and the others, 40 to 101 lines each) are in files of their own, and
-the code names its default implementation in `impl/0` rather than in `config/config.exs`. The tests
-call `Application.put_env/3` or `System.put_env/2` 190 times in about 40 files, and 92 test
-modules outside `test/cluster/` are `async: false`. Most of those calls change a setting that
-`config/runtime.exs` sets from the environment and the code reads at each call: `:rate_limits`,
-`:mail`, `Ehos.Mailer`, `Quotas`, `Ephemeral`, `SignIn.Client`, `Promotions` (`four_eyes`),
-`Installation`, `Credentials`. Three are test hooks in production code: `Ehos.Mail.Relay` reads a
-`:lookup` function in place of DNS, and `Ehos.Telemetry.Follower` and `EhosWeb.LogController` read
-their timings. The clock is read directly in 48 places.
+`XImpl`. The six implementations (`Ehos.Environments.Cluster.Kubernetes`,
+`Ehos.Operator.Kube.Client` and the others, 40 to 101 lines each) are in files of their own; five
+are named in an `impl/0` that reads the application environment with a default in code, and
+`Ehos.SignIn.Clients` reads `compile_env` with a default. The tests call `Application.put_env/3` or
+`System.put_env/2` 190 times in 60 files, and 91 of 294 test modules outside `test/cluster/` are
+`async: false`. What those calls change falls in three groups:
 
-Each such test changes global state, so it cannot run with the others, and a Mox mock is not held
-to the types of the module it replaces. The question is whether eh-os takes T-20's rule, and what
-replaces a setting that a test changes today.
+- **Settings that `config/runtime.exs` sets** from the environment, read at each call: `:mail`,
+  `Ehos.Mailer`, `Quotas`, `Ephemeral`, `SignIn.Client`, `Promotions` (`four_eyes`),
+  `Installation`, `Credentials`.
+- **Test hooks**, values that no configuration file sets and only a test changes: `:rate_limits`,
+  read with a default in code by the rate-limit plug, `Ehos.Mail`, `Ehos.Audit`,
+  `Ehos.SignIn.Token` and `Ehos.DeploymentIdentities.Exchange`; `Ehos.Mail.Relay`'s `:lookup`, a
+  function in place of DNS; the timings of `Ehos.Telemetry.Follower` and `EhosWeb.LogController`;
+  `Ehos.Authority`'s `:bindings_lock`; and `req_options: [plug: {Req.Test, …}]` in place of
+  OpenBao, GitHub's keys and the log store.
+- **Switches of supervised processes**: `enabled: false` and `interval_ms: nil` for the poller,
+  the expirers, the pruner and the audit's checks, so that a test runs them by hand.
+
+A cluster test also swaps an implementation at run time: `test/support/cluster/deployments.exs`
+runs in the governance pod through `bin/ehos eval` and sets `:deployments_cluster` to a writer
+that dies before it writes, to prove what an abandoned deployment does.
+
+The clock is read directly in 71 places (`DateTime.utc_now/0`, `System.os_time/1`,
+`System.system_time/1`). Each test that changes global state cannot run with the others, and a Mox
+mock is not held to the types of the module it replaces. The question is whether eh-os takes T-20's
+rule, and what replaces each of the three groups.
 
 ## Decision drivers
 
-- A test replaces what it needs per process, so it stays `async`.
+- A test replaces what it needs per process, so it stays `async` where the code runs in the test's
+  processes.
 - A replacement is held to the types of the module it replaces.
 - One rule across eh-os, ehos-tools and the applications, so a reader or an agent applies it
   without a judgement call.
 - No test hook in production code.
+- A security-relevant default, such as four eyes on a promotion or a rate limit, is tested where it
+  is applied.
 - The move costs no step of the roadmap: old code moves area by area, each in a pull request of
   its own.
 
@@ -66,43 +82,61 @@ drifts.
 - **What gets a behaviour.** As T-20 says: every way out (a program, the network, DNS, the process
   environment, mail, the clock or randomness where a test must say what they return), and every
   module whose callers' tests should not run it. Not a pure module, not a path, not an Oban worker,
-  not a GenServer's own state.
+  not a GenServer's own state. An HTTP client is a behaviour; `Req.Test` stays in its `XImpl`'s own
+  test, passed to the function as an option of that test, never read from configuration.
 - **A setting a test varies.** A setting that `config/runtime.exs` sets and a test needs at a
   different value is read through a behaviour of the context that owns it, for example
-  `Ehos.Promotions.Settings` with `four_eyes?/0`. Its `XImpl` reads the application environment.
-  A test `expect`s the value it needs. A setting that every test reads at the same value stays in
-  `config/test.exs`.
+  `Ehos.Promotions.Settings` with `four_eyes?/0`. Its `XImpl` reads the application environment and
+  hands the keyword to a pure function that applies the defaults, and that function's own test
+  holds each default. `runtime.exs` keeps validating each value at boot (`from_env!`), so a wrong
+  value stops the node and is never defaulted later. A setting that every test reads at the same
+  value stays in `config/test.exs`.
+- **A test hook** goes. A value that only a test changes, such as `:rate_limits`, is a constant of
+  the code or a behaviour; nothing in production reads it from configuration.
+- **A supervised process.** A Hammox expectation reaches the test's own process, the processes it
+  starts and those `$callers` or `allow/3` name, so it does not reach a process the application
+  starts. Such a process (the poller, the expirers, the pruner, the follower) takes its settings and
+  its collaborators as start options; the application starts it with the real ones, and a test
+  starts its own instance with `start_supervised/1`. A test that needs the application's own
+  instance stays `async: false` and says why.
 - **The shape.** `X` declares the `@callback`s, each with a `@doc`, and `current/0`; `XImpl` is in
   the same file. Callers name `X`, never `XImpl`. `config/config.exs` names `XImpl` and
-  `config/test.exs` the mock, and `current/0` reads `Application.compile_env!/2`, unless
-  `config/runtime.exs` chooses the implementation, when it reads at each call. Today no
-  implementation is chosen there.
+  `config/test.exs` the mock, under a key that `config/runtime.exs` never writes (`config :ehos,
+  Ehos.Environments.Cluster, impl: …` is read as `[Ehos.Environments.Cluster, :impl]`, apart from
+  the `conn:` that `runtime.exs` sets there), so a release's boot check never sees the value
+  change. `current/0` reads `Application.compile_env!/2`, unless the implementation must change
+  after compilation, when it reads at each call and says why. `Ehos.Deployments.Cluster` is that
+  case until the cluster test above can give its dying writer another way; step 3 of the plan
+  decides which.
 - **Mocks.** Hammox, test-only, every mock declared in `test/support/mocks.ex`. `Hammox.Protect`
   holds an `XImpl` to its behaviour where its test reaches no real resource. A test's expectations
   are `mock_<function>` helpers at the bottom of the file.
-- **No test hook in production code.** Production code does not read a function, a process to
-  notify, a timing or a flag from configuration for a test. Each becomes a behaviour, or a setting
-  under the rule above.
+- **No error prints a value.** An `{:error, message}` or an exception names what failed, never
+  the value of a credential, a secret or the environment, as `ehos-dev:elixir`'s rule 4 says.
 - **Old code.** The rule applies to new code at once. The code written before it moves area by
   area, in the steps of [elixir-code-standards.md](../plans/elixir-code-standards.md). Until its
   area moves, it is not a finding in a review, even in a change that touches it.
 
 ### Consequences
 
-- Good, because a test that varies a setting or a collaborator stays `async`, and the suite runs
-  more of its 340 files at once.
+- Good, because a test that varies a setting or a collaborator of code in its own processes stays
+  `async`, and the suite runs more of its 340 files at once.
 - Good, because every replacement is checked against the types of the module it replaces.
 - Good, because eh-os, ehos-tools and the applications read alike, and `ehos-dev:elixir` applies
   without an exception for eh-os.
+- Good, because a default that guards something is tested in the function that applies it, not in
+  each caller's test.
 - Bad, because there are more modules: a behaviour and a config line for each setting a test
-  varies. Mitigated: one behaviour holds the settings of one context, and a setting that no test
-  varies needs none.
+  varies, and start options for each supervised process. Mitigated: one behaviour holds the
+  settings of one context, and a setting that no test varies needs none.
 - Bad, because a test that expects a setting must say so in each test that reaches it. Mitigated:
   `stub/3` in a `setup` gives the common value, and a test `expect`s only the one it is about.
-- Bad, because the move touches about 40 test files, the six behaviours and their callers.
-  Mitigated: it goes area by area, each pull request on its own, and the plan says the order.
-- Neutral: Hammox 1.0 depends on Mox 1.2, so Mox's global mode and `allow/3` keep working for
-  the tests that need them, such as a LiveView's process.
+- Bad, because the tests of a process the application starts stay `async: false` where they need
+  that instance. Mitigated: most can start their own.
+- Bad, because the move touches 60 test files, the six behaviours and their callers. Mitigated: it
+  goes area by area, each pull request on its own, and the plan says the order.
+- Neutral: Hammox 1.0 depends on Mox 1.2, so Mox's global mode and `allow/3` keep working for the
+  tests that need them.
 
 ### Confirmation
 
@@ -110,8 +144,9 @@ drifts.
   names it for a reviewer.
 - To write in the plan's last step: a test that fails when a file under `test/` calls
   `Application.put_env/3` or `System.put_env/2`, and when a module under `lib/` that is not an
-  `XImpl` runs a program, calls HTTP, reads the process environment or resolves DNS, with the files
-  written before the rule listed until they move.
+  `XImpl` runs a program, calls HTTP, reads the process environment or resolves DNS. Files written
+  before the rule are listed until they move. The scripts under `test/support/cluster/`, which run
+  in a release rather than in the test's VM, are named as a lasting exception with their reason.
 
 ## Pros and cons of the options
 
@@ -120,6 +155,8 @@ drifts.
 - Good, because one mechanism covers collaborators and settings.
 - Good, because it is the rule the other repositories follow.
 - Bad, because a setting a test varies costs a callback.
+- Bad, because, as with option 2, it does not reach a process the application starts; start
+  options do.
 
 ### T-20's rule, with settings passed through the process tree
 
@@ -127,8 +164,7 @@ drifts.
   one call.
 - Bad, because production code then reads a value that only a test puts there: a test hook by
   another name.
-- Bad, because a value read in a process the test did not start, such as a supervised GenServer,
-  does not reach its ancestors' dictionaries, so the test still needs global state.
+- Bad, because the value does not reach a process the application starts, as with option 1.
 
 ### Hammox in place of Mox, and nothing else
 
@@ -140,7 +176,7 @@ drifts.
 
 - Good, because nothing moves.
 - Bad, because eh-os stays the one repository where `ehos-dev:elixir` has an exception.
-- Bad, because a mock can drift from the module it replaces, and the suite keeps running 92 modules
+- Bad, because a mock can drift from the module it replaces, and the suite keeps running 91 modules
   one at a time.
 
 ## More information
