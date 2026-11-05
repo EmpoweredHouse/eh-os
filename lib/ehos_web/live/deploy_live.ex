@@ -795,8 +795,13 @@ defmodule EhosWeb.DeployLive do
 
       # In the flash for an environment the page offers no Remove for, as only a crafted event
       # names, and for any other refusal.
+      # Who may remove which is asked again, for a right lost since the count was shown.
       {:refused, said} ->
-        {:noreply, socket |> assign(:removal_refused, nil) |> put_flash(:error, said)}
+        {:noreply,
+         socket
+         |> assign(:removal_refused, nil)
+         |> removable_again()
+         |> put_flash(:error, said)}
     end
   end
 
@@ -904,6 +909,15 @@ defmodule EhosWeb.DeployLive do
 
   defp removable(scope, at_count),
     do: EnvironmentsLive.removable(scope, Enum.map(at_count.environments, & &1.environment))
+
+  defp removable_again(%{assigns: %{at_count: nil}} = socket), do: socket
+
+  defp removable_again(%{assigns: %{current_scope: scope, at_count: at_count}} = socket) do
+    assign(socket,
+      removable: removable(scope, at_count),
+      on_own_page: on_own_page(scope, at_count)
+    )
+  end
 
   defp on_own_page(scope, at_count) do
     EnvironmentsLive.removable_on_own_page(

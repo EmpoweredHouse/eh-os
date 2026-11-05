@@ -350,15 +350,15 @@ defmodule Ehos.Applications do
   offers it, without reading it.
   """
   @spec overview?(Scope.t() | nil, Application.t()) :: boolean()
-  def overview?(scope, %Application{id: application_id}) do
-    scope
-    |> person()
-    |> Authority.scopes(@register)
-    |> Enum.any?(&within_application?(&1, application_id))
-  end
+  def overview?(scope, %Application{id: application_id}),
+    do: scope |> overview_held() |> overview_of?(application_id)
 
-  defp person(nil), do: nil
-  defp person(scope), do: scope.person
+  # What overview/2 and overview?/2 ask alike.
+  defp overview_held(nil), do: Authority.scopes(nil, @register)
+  defp overview_held(scope), do: Authority.scopes(scope.person, @register)
+
+  defp overview_of?(held, application_id),
+    do: Enum.any?(held, &within_application?(&1, application_id))
 
   @doc """
   What the application's page shows, for someone who holds `ehos.application.register` for it or
@@ -406,9 +406,9 @@ defmodule Ehos.Applications do
            }}
           | {:error, :forbidden}
   def overview(scope, %Application{id: application_id} = application) do
-    held = Authority.scopes(person(scope), @register)
+    held = overview_held(scope)
 
-    if Enum.any?(held, &within_application?(&1, application_id)) do
+    if overview_of?(held, application_id) do
       environments = overview_environments(held, application_id)
 
       listed =

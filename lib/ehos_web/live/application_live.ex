@@ -1402,7 +1402,6 @@ defmodule EhosWeb.ApplicationLive do
   # The versions, read again when they are come back to, from an environment's tab or the
   # default's form, since what was streamed to them while they were not shown is gone; inside the
   # event's guard once a value is set, as above; read the first time they are shown, not by mount.
-  defp versions(%{assigns: %{gathered: :versions}} = socket), do: assign(socket, :gathered, nil)
   defp versions(%{assigns: %{tab: :versions, setting: nil}} = socket), do: socket
   defp versions(socket), do: gathering(socket, &load/1)
 

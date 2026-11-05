@@ -203,6 +203,37 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     assert_redirect(deploy, ~p"/applications/ledger?#{[environment: "ledger-new"]}")
   end
 
+  test "at the count, asks again who may remove which once a removal is refused", c do
+    caps(per_application: 1, per_installation: 6)
+    {:ok, held} = ephemeral(c.deployer, "ledger-old")
+    build = build!(c, %{})
+    # The deployer's right, given on top of the setup's, is the one lost while the page is open.
+    deployer = person_fixture()
+
+    binding =
+      bind_role(deployer, "ehos.application_administrator", {:application, c.application.id})
+
+    {:ok, deploy, _html} =
+      live(
+        log_in_person(c.conn, deployer),
+        ~p"/deploy?#{[application: "ledger", build: build.id]}"
+      )
+
+    submit_new(deploy, "ledger-new")
+    assert has_element?(deploy, "#at-count-remove-#{held.id}")
+
+    Repo.delete!(binding)
+
+    render_hook(deploy, "remove_environment", %{
+      "name" => "ledger-old",
+      "remove" => %{"confirm" => "ledger-old"}
+    })
+
+    assert has_element?(deploy, "#flash-error")
+    assert Environments.get_environment_by_name("ledger-old")
+    refute has_element?(deploy, "#at-count-remove-#{held.id}")
+  end
+
   test "a wrong name sent for an environment the page offers no Remove for is in the flash", c do
     {:ok, _} = ephemeral(c.deployer, "ledger-old")
     build = build!(c, %{})
@@ -423,6 +454,14 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     render_click(deploy, "choose_removal", %{"name" => "uat"})
     refute has_element?(deploy, "#remove-uat")
 
+    render_hook(deploy, "remove_environment", %{
+      "name" => "uat",
+      "remove" => %{"confirm" => "uat"}
+    })
+
+    assert has_element?(deploy, "#flash-error", "Remove uat on its own page")
+    assert Environments.get_environment_by_name("uat")
+
     # The deployer, who may not remove it, gets none.
     {:ok, deploy, _html} =
       live(
@@ -452,6 +491,11 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
 
     render_click(view, "choose_removal", %{"name" => "uat"})
     refute has_element?(view, "#remove-uat")
+
+    # Nor is it removed from the list by a crafted event: its own page says whose deployments go.
+    render_hook(view, "remove_environment", %{"name" => "uat", "remove" => %{"confirm" => "uat"}})
+    assert has_element?(view, "#flash-error", "Remove uat on its own page")
+    assert Environments.get_environment_by_name("uat")
     view |> element("#environments-#{environment.id}-remove") |> render_click()
     assert has_element?(view, "#removing #remove-ledger-old-help", "cannot undo")
 

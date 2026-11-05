@@ -238,7 +238,7 @@ defmodule Ehos.Environments.AtCountTest do
       Repo.all(
         from e in Event,
           where: e.outcome == :refused,
-          order_by: [asc: e.occurred_at],
+          order_by: [asc: e.occurred_at, asc: e.id],
           select: {e.reason, e.details}
       )
 

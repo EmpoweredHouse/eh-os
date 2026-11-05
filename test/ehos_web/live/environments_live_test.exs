@@ -66,8 +66,8 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       refute has_element?(view, "#cluster-unknown")
     end
 
-    # D-133: the list offers no Remove for an environment of no application.
-    test "a wrong name sent for an environment the list offers no Remove for is in the flash", %{
+    # D-133: an environment of no application is removed on its own page, never from the list.
+    test "a removal sent for an environment of no application leads to its own page", %{
       conn: conn
     } do
       environment_fixture(%{name: "review-5"})
@@ -79,7 +79,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         "remove" => %{"confirm" => "review"}
       })
 
-      assert has_element?(view, "#flash-error", "Type the environment's name to remove it.")
+      assert has_element?(view, "#flash-error", "Remove review-5 on its own page")
       assert Environments.get_environment_by_name("review-5")
     end
 

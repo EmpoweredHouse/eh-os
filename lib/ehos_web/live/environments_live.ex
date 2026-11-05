@@ -499,11 +499,14 @@ defmodule EhosWeb.EnvironmentsLive do
   @spec removable_on_own_page(Ehos.Accounts.Scope.t(), [Environment.t()]) ::
           MapSet.t(Ecto.UUID.t())
   def removable_on_own_page(scope, environments) do
-    for %Environment{type: :ephemeral, application_id: nil} = environment <- environments,
-        Environments.remove?(scope, environment),
-        into: MapSet.new(),
-        do: environment.id
+    case for %Environment{type: :ephemeral, application_id: nil} = e <- environments, do: e do
+      [] -> MapSet.new()
+      # Who may remove one of no application may remove each (D-133): asked once.
+      [first | _] = own -> if Environments.remove?(scope, first), do: ids(own), else: MapSet.new()
+    end
   end
+
+  defp ids(environments), do: MapSet.new(environments, & &1.id)
 
   @doc "What a page says once it removed `environment`."
   @spec removed(Environment.t()) :: String.t()

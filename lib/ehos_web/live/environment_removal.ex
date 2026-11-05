@@ -12,6 +12,7 @@ defmodule EhosWeb.EnvironmentRemoval do
 
   import Phoenix.Component, only: [assign: 2]
 
+  alias Ehos.Environments
   alias Ehos.Environments.Environment
   alias EhosWeb.EnvironmentsLive
 
@@ -37,21 +38,40 @@ defmodule EhosWeb.EnvironmentRemoval do
   Removes the environment `params` name, once its name is typed, for `scope`, as its own page
   decides it. A wrong name typed for one the page `offered?` is said under its field; any other
   refusal, a wrong name for one the page did not offer included, as only a crafted event sends
-  it, is for the flash.
+  it, is for the flash. An ephemeral environment of no application that `scope` may remove is
+  removed on its own page alone, which says whose deployments go with it (D-133).
   """
   @spec remove(Ehos.Accounts.Scope.t(), map(), (Environment.t() -> boolean())) :: outcome()
   def remove(scope, params, offered?) do
-    case EnvironmentsLive.remove_named(scope, params) do
-      {:ok, removed} ->
-        {:removed, removed}
+    case own_page_only(scope, params) do
+      %Environment{name: name} ->
+        {:refused, "Remove #{name} on its own page, which says whose deployments go with it."}
 
-      {:error, {:confirm, environment, said}} ->
-        if offered?.(environment),
-          do: {:confirm, environment.name, said},
-          else: {:refused, said}
-
-      {:error, said} ->
-        {:refused, said}
+      nil ->
+        scope |> EnvironmentsLive.remove_named(params) |> outcome(offered?)
     end
   end
+
+  # Asked only of one `scope` may remove, so a name typed says nothing of one it may not.
+  defp own_page_only(scope, %{"name" => name}) when is_binary(name) do
+    case Environments.get_environment_by_name(name) do
+      %Environment{type: :ephemeral, application_id: nil} = environment ->
+        if Environments.remove?(scope, environment), do: environment
+
+      _other ->
+        nil
+    end
+  end
+
+  defp own_page_only(_scope, _params), do: nil
+
+  defp outcome({:ok, removed}, _offered?), do: {:removed, removed}
+
+  defp outcome({:error, {:confirm, environment, said}}, offered?) do
+    if offered?.(environment),
+      do: {:confirm, environment.name, said},
+      else: {:refused, said}
+  end
+
+  defp outcome({:error, said}, _offered?), do: {:refused, said}
 end
