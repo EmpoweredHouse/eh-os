@@ -134,7 +134,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     bind_role(deployer, "ehos.platform_operator", {:application, c.application.id})
 
     {:ok, view, _html} = live(log_in_person(c.conn, deployer), ~p"/applications/office")
-    assert has_element?(view, "#no-tabs")
+    assert has_element?(view, "#tab-builds[aria-current='page']")
 
     assert {:error, {:live_redirect, %{to: "/applications/office"}}} =
              live(log_in_person(c.conn, deployer), ~p"/applications/office?#{[set: "secret"]}")

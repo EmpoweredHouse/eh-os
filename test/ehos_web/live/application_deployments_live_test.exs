@@ -61,15 +61,18 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     log_in_person(conn, operator)
   end
 
-  test "opens to a deployer who may not register, at their first environment", c do
+  test "opens to a deployer who may not register, at the builds", c do
     {:ok, view, _html} = live(operator(c.conn), ~p"/applications/ledger")
 
     refute has_element?(view, "#tab-versions")
     refute has_element?(view, "#versions-tab")
-    # The environments are in the order of their names.
+    # #1208: Builds first, and the page opens there.
+    assert has_element?(view, "#application-tabs > a:first-child#tab-builds[aria-current='page']")
+    assert has_element?(view, "#builds-list")
+    # The environments are in the order of their names, each saying when it expires.
     [first, second] = Enum.sort_by([c.target, c.staging], & &1.name)
-    assert has_element?(view, "#tab-#{first.name}[aria-current='page']")
-    assert has_element?(view, "#tab-#{second.name}")
+    assert has_element?(view, "#tab-#{first.name} + #tab-#{second.name}")
+    assert has_element?(view, "#environment-kind-#{first.name}", "ephemeral")
 
     render_patch(view, ~p"/applications/ledger?environment=#{c.target.name}")
 
@@ -170,9 +173,43 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
            )
   end
 
+  # #1208: production stands first among the environments, apart from the ephemeral ones, and each
+  # ephemeral environment says when it expires.
+  test "shows production first, apart from the ephemeral environments", c do
+    production = environment_fixture(%{name: "zz-production", type: "production"})
+    expires_at = ~U[2026-12-01 10:30:00Z]
+    {:ok, staging} = Repo.update(Ecto.Changeset.change(c.staging, expires_at: expires_at))
+
+    # An environment named as another's label is not given that label's id.
+    kind = environment_fixture(%{name: "#{staging.name}-kind"})
+
+    {:ok, view, _html} = live(operator(c.conn), ~p"/applications/ledger")
+
+    ids =
+      view
+      |> render()
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.query("[id]")
+      |> LazyHTML.attribute("id")
+
+    assert ids -- Enum.uniq(ids) == []
+    assert has_element?(view, "#tab-#{kind.name}")
+
+    # Production first, after its own divider; the ephemeral environments after theirs.
+    assert has_element?(view, "#environment-tabs-production + [data-kind='production']")
+    assert has_element?(view, "#tab-#{production.name}[data-kind='production']")
+    assert has_element?(view, "#tab-#{production.name} ~ #environment-tabs-ephemeral")
+    assert has_element?(view, "#environment-tabs-ephemeral ~ #tab-#{staging.name}")
+    refute has_element?(view, "#environment-tabs-ephemeral ~ [data-kind='production']")
+
+    assert has_element?(view, "#environment-kind-#{production.name}", "production")
+    assert has_element?(view, "#environment-kind-#{staging.name}", "expires 2026-12-01 10:30 UTC")
+  end
+
   test "keeps the versions for a holder of ehos.application.register, and the tabs beside them",
        c do
-    {:ok, view, _html} = live(log_in_person(c.conn, c.admin.person), ~p"/applications/ledger")
+    {:ok, view, _html} =
+      live(log_in_person(c.conn, c.admin.person), ~p"/applications/ledger?tab=roles")
 
     assert has_element?(view, "#tab-versions[aria-current='page']")
     assert has_element?(view, "#versions-tab")

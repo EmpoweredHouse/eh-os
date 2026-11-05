@@ -11,6 +11,26 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- The page of an application opens on its Builds tab. The tabs are Builds, Roles and Ephemeral
+  secrets, then the environments. Production is the first environment, apart from the ephemeral
+  environments. Each ephemeral environment shows when it expires. The Roles tab has its own
+  address, `?tab=roles`. After a person uploads an application manifest, the page opens on the
+  Roles tab.
+- On the Roles tab, the roles of a version open in a row under the version, the width of the table.
+- If EHOS refuses a new ephemeral environment at the maximum number, the table of the ephemeral
+  environments that count fits the page. Each build shows on one line, with a link to the build on
+  the Builds tab of its application. **Remove** opens the typed confirmation under the table.
+- On the Environments page, the name and the expiry of an environment stay on one line. **Remove**
+  opens the typed confirmation under the list, not in the row of the environment.
+- Where the console shows what GitHub's token named of a build or a deployment, a pull request
+  links to the pull request on GitHub, as the commit and the run do.
+- On the Builds tab, a build that runs in an ephemeral environment shows **Remove** and the name of
+  that environment, not **Deploy to an ephemeral environment**. The typed confirmation opens under
+  the list of builds.
+- On the Trusted repositories page, **Stop trusting** stays on one line at the end of its row.
+- The Applications page says that its first application manifest registers a new application,
+  before a person trusts its repository, and that a person deploys a build from the Builds tab.
+  Its button is **Register an application**, not **Upload a manifest**.
 - If EHOS refuses a value in a form of the console, the console shows the reason under the field
   of that value. This applies to the forms that set a secret, refuse a promotion, break the readers
   of a promotion, extend or remove an environment, set a quota and limits, choose a resource and
