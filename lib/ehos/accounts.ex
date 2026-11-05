@@ -3,6 +3,27 @@ defmodule Ehos.Accounts do
   The Accounts context.
   """
 
+  use Boundary,
+    deps: [
+      Ehos.Audit,
+      Ehos.Authority,
+      Ehos.Clock,
+      Ehos.Mailer,
+      Ehos.Repo,
+      Ehos.Text,
+      Ehos.Workloads
+    ],
+    exports: [Person, PersonNotifier, PersonToken, Principal, Scope],
+    dirty_xrefs: [
+      Ehos.Agents.Agent,
+      Ehos.DeploymentIdentities,
+      Ehos.DeploymentIdentities.DeploymentIdentity,
+      Ehos.Installation,
+      Ehos.People.Agreements,
+      Ehos.RoleBindings,
+      Ehos.SignIn
+    ]
+
   import Ecto.Query, warn: false
   alias Ehos.Repo
 

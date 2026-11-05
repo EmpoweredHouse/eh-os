@@ -18,6 +18,17 @@ defmodule Ehos.Landscape do
   reads it, for what that reader may see, and keeps nothing it joined (#791).
   """
 
+  use Boundary,
+    deps: [
+      Ehos.Applications,
+      Ehos.Deployments,
+      Ehos.Environments,
+      Ehos.JsonSchema,
+      Ehos.Repo,
+      Ehos.Text
+    ],
+    exports: [Document, Readers]
+
   import Ecto.Query
 
   alias Ehos.Accounts.Scope

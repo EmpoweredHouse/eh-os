@@ -2,6 +2,17 @@ defmodule Ehos do
   @moduledoc """
   The core of EHOS: its data and the contexts that define its domain, independent of any
   interface that exposes them.
+
+  Each context is a boundary of its own inside this one: its `deps:` are the contexts it calls,
+  besides `Ehos.Cluster`, which each inherits from here, and its `exports:` the modules other
+  code may name besides its root. The contexts are layered, so a context depends only on those
+  below it, from `Ehos.Repo`, `Ehos.Clock`, `Ehos.Authority` and `Ehos.Audit` at the bottom to
+  `Ehos.Promotions` and `Ehos.SignIn` at the top. A call or a struct that runs against that order
+  is listed in the context's `dirty_xrefs:`, which the compiler does not check and fails once the
+  reference is gone; each of them is moved to the context that answers its question (#1249).
+  `boundary` does not check a module named only as an alias, such as a schema in `belongs_to` or
+  a type in a `@spec`. The modules here, such as `Ehos.Release` and an `XImpl` named at this
+  level, may use what any context exports.
   """
 
   use Boundary,

@@ -39,6 +39,25 @@ defmodule Ehos.Promotions do
   Every decision, refused as well as allowed, is in the audit record (D-39), as `promotion.*`.
   """
 
+  use Boundary,
+    deps: [
+      Ehos.Accounts,
+      Ehos.Applications,
+      Ehos.Audit,
+      Ehos.Authority,
+      Ehos.Builds,
+      Ehos.Deployments,
+      Ehos.Environments,
+      Ehos.Installation,
+      Ehos.Landscape,
+      Ehos.Mail,
+      Ehos.Mailer,
+      Ehos.Repo,
+      Ehos.Secrets,
+      Ehos.Text
+    ],
+    exports: [Promotion]
+
   import Ecto.Query, only: [from: 2, dynamic: 2]
 
   require Logger

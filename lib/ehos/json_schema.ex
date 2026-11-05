@@ -9,6 +9,8 @@ defmodule Ehos.JsonSchema do
   reasons quote of it; JSV's own message, which a graph document's reason gives, shows the `\\z`.
   """
 
+  use Boundary
+
   # What these hold is data, not schemas: a `pattern` in it is a value and stays as written.
   @data ~w(const enum default examples)
   # These map names to schemas: a property named `pattern` or `default` is a schema like another.

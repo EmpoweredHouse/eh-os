@@ -6,6 +6,11 @@ defmodule Ehos.Workloads do
   (D-112), and never removed while the audit record may name it.
   """
 
+  use Boundary,
+    deps: [Ehos.Repo],
+    exports: [Workload],
+    dirty_xrefs: [Ehos.Accounts.Principal]
+
   import Ecto.Query, only: [from: 2]
 
   alias Ehos.Accounts.Principal

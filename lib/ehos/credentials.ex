@@ -25,6 +25,25 @@ defmodule Ehos.Credentials do
   never issues one with an empty `cap`.
   """
 
+  use Boundary,
+    deps: [
+      Ehos.Accounts,
+      Ehos.Applications,
+      Ehos.Audit,
+      Ehos.Authority,
+      Ehos.Clock,
+      Ehos.Environments,
+      Ehos.Repo,
+      Ehos.RoleBindings,
+      Ehos.Workloads
+    ],
+    exports: [Keys],
+    dirty_xrefs: [
+      Ehos.DeploymentIdentities.DeploymentIdentity,
+      Ehos.DeploymentIdentities.Exchange,
+      Ehos.Deployments
+    ]
+
   import Ecto.Query, warn: false
 
   alias Ehos.Accounts.{Person, Scope}

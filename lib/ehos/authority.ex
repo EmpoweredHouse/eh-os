@@ -16,6 +16,16 @@ defmodule Ehos.Authority do
   A binding at a scope holds at every scope inside it.
   """
 
+  use Boundary,
+    deps: [Ehos.Repo],
+    exports: [RoleBinding],
+    dirty_xrefs: [
+      Ehos.Accounts.Person,
+      Ehos.Agents.Agent,
+      Ehos.DeploymentIdentities.DeploymentIdentity,
+      Ehos.Environments.Environment
+    ]
+
   import Ecto.Query, warn: false
 
   alias Ehos.Accounts.{Person, Principal}

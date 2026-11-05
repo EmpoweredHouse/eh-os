@@ -16,6 +16,18 @@ defmodule Ehos.DeploymentIdentities do
   force.
   """
 
+  use Boundary,
+    deps: [
+      Ehos.Accounts,
+      Ehos.Applications,
+      Ehos.Audit,
+      Ehos.Authority,
+      Ehos.Credentials,
+      Ehos.RateLimit,
+      Ehos.Repo
+    ],
+    exports: [DeploymentIdentity, Exchange, GitHubAccount, GitHubAccounts]
+
   import Ecto.Query
 
   alias Ehos.Accounts.{Person, Principal, Scope}

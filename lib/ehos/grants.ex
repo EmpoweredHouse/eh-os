@@ -34,6 +34,20 @@ defmodule Ehos.Grants do
   Scope values on a grant (D-40) are not carried yet: the application narrows the role.
   """
 
+  use Boundary,
+    deps: [
+      Ehos.Accounts,
+      Ehos.Applications,
+      Ehos.Audit,
+      Ehos.Authority,
+      Ehos.Environments,
+      Ehos.Mailer,
+      Ehos.RateLimit,
+      Ehos.Repo,
+      Ehos.RoleBindings,
+      Ehos.Workloads
+    ]
+
   import Ecto.Query, only: [from: 2]
 
   alias Ehos.Accounts

@@ -9,6 +9,8 @@ defmodule Ehos.Text do
   `details` are kept writable by `Ehos.Audit` (D-46).
   """
 
+  use Boundary
+
   @doc "Whether `value` is a string of UTF-8 without a NUL."
   @spec storable?(term()) :: boolean()
   def storable?(value) when is_binary(value),

@@ -9,6 +9,10 @@ defmodule Ehos.Agents do
   per agent, and creating them is a call of EHOS's API a script can repeat.
   """
 
+  use Boundary,
+    deps: [Ehos.Accounts, Ehos.Audit, Ehos.Repo],
+    exports: [Agent]
+
   import Ecto.Query, warn: false
 
   alias Ehos.Accounts.{Person, Principal, Scope}

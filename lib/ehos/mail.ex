@@ -41,6 +41,23 @@ defmodule Ehos.Mail do
   refused unrecorded, counted only in EHOS's own logs (D-145, #1000).
   """
 
+  use Boundary,
+    deps: [
+      Ehos.Accounts,
+      Ehos.Applications,
+      Ehos.Audit,
+      Ehos.Authority,
+      Ehos.DNS,
+      Ehos.Deployments,
+      Ehos.Environments,
+      Ehos.Mailer,
+      Ehos.RateLimit,
+      Ehos.Repo,
+      Ehos.Workloads
+    ],
+    exports: [Agreement, Agreements, IdempotencyKeys, Relay],
+    dirty_xrefs: [Ehos.SignIn.Prune]
+
   import Ecto.Query, only: [from: 2]
   import Swoosh.Email, except: [from: 2]
 

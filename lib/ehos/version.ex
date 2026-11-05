@@ -10,6 +10,9 @@ defmodule Ehos.Version do
   cannot disagree.
   """
 
+  use Boundary,
+    deps: [Ehos.Applications]
+
   alias Ehos.Applications.EhosYaml
   alias Ehos.Applications.Manifest
 

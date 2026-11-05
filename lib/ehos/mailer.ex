@@ -5,6 +5,9 @@ defmodule Ehos.Mailer do
   `Ehos.Mailer.Delivery`, which a test can replace.
   """
 
+  use Boundary,
+    exports: [Message]
+
   use Swoosh.Mailer, otp_app: :ehos
 
   alias Ehos.Mailer.Settings

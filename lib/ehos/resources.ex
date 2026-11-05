@@ -29,6 +29,17 @@ defmodule Ehos.Resources do
   (D-63).
   """
 
+  use Boundary,
+    deps: [
+      Ehos.Accounts,
+      Ehos.Applications,
+      Ehos.Audit,
+      Ehos.Authority,
+      Ehos.Environments,
+      Ehos.Repo
+    ],
+    exports: [Binding, Resource]
+
   import Ecto.Query, warn: false
 
   alias Ehos.Accounts.Scope

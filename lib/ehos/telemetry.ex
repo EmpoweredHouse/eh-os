@@ -15,6 +15,17 @@ defmodule Ehos.Telemetry do
   it would have named, as a deployment's history is.
   """
 
+  use Boundary,
+    deps: [
+      Ehos.Applications,
+      Ehos.Audit,
+      Ehos.Authority,
+      Ehos.Clock,
+      Ehos.Deployments,
+      Ehos.Environments,
+      Ehos.Repo
+    ]
+
   import Ecto.Query, only: [from: 2]
 
   alias Ehos.Accounts.Scope
