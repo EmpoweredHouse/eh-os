@@ -20,12 +20,6 @@ if System.get_env("PHX_SERVER") do
   config :ehos, EhosWeb.Endpoint, server: true
 end
 
-# D-91: the commit the image was built from, which its build gives it; unset or empty elsewhere.
-case System.get_env("EHOS_COMMIT") do
-  commit when commit in [nil, ""] -> :ok
-  commit -> config :ehos, :commit, commit
-end
-
 # The environment, read once: the settings below are each read from it by the module they are for.
 env = System.get_env()
 
@@ -86,7 +80,8 @@ config :ehos, Ehos.Environments.Quotas, Ehos.Environments.Quotas.from_env!(env)
 config :ehos, Ehos.Promotions, Ehos.Promotions.from_env!(env)
 # D-113: how long a sign-in to an application lasts, as the chart's `governance.signIn` sets it.
 config :ehos, Ehos.SignIn.Client, Ehos.SignIn.Client.from_env!(env)
-# D-90: what the installer said the installation is, shown on the Installation page.
+# D-90: what the installer said the installation is, shown on the Installation page; D-91: the
+# commit the image was built from, which its build gives it.
 config :ehos, Ehos.Installation, Ehos.Installation.from_env!(env)
 
 if config_env() == :prod and role == :governance do

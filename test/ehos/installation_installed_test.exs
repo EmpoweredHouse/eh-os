@@ -1,8 +1,7 @@
 defmodule Ehos.InstallationInstalledTest do
   # Which EHOS runs, from which commit, and since when it is installed: bin/migrate records a
   # version and commit once, when it first runs them, and the Installation page reads it back.
-  # Changes the build's commit, which the whole suite reads.
-  use Ehos.DataCase, async: false
+  use Ehos.DataCase, async: true
 
   alias Ehos.Installation
   alias Ehos.Installation.Installed
@@ -10,17 +9,9 @@ defmodule Ehos.InstallationInstalledTest do
 
   @moduletag :capture_log
 
-  setup do
-    previous = Application.get_env(:ehos, :commit)
-
-    on_exit(fn ->
-      if previous,
-        do: Application.put_env(:ehos, :commit, previous),
-        else: Application.delete_env(:ehos, :commit)
-    end)
-  end
-
-  defp built_from(commit), do: Application.put_env(:ehos, :commit, commit)
+  # The build's commit, or `nil` for a build that does not say it.
+  defp built_from(commit),
+    do: Hammox.stub(Ehos.Installation.SettingsMock, :commit, fn -> commit end)
 
   test "records each version and commit once, the first time it runs" do
     built_from("3f9c2a1")
@@ -45,7 +36,7 @@ defmodule Ehos.InstallationInstalledTest do
   end
 
   test "records a build that does not say its commit" do
-    Application.delete_env(:ehos, :commit)
+    built_from(nil)
 
     assert Installation.record_installed() == {:ok, :recorded}
     assert Installation.record_installed() == {:ok, :unchanged}

@@ -27,6 +27,7 @@ defmodule Ehos.Installation do
   alias Ehos.Environments
   alias Ehos.Installation.Cluster
   alias Ehos.Installation.Installed
+  alias Ehos.Installation.Settings
   alias Ehos.Repo
 
   @environment_label Ehos.Cluster.environment_label()
@@ -48,6 +49,9 @@ defmodule Ehos.Installation do
   # What the chart may say of the installation, in code points: a name is a DNS label, the rest a
   # provider's own words, such as `eu-frankfurt-1` or `VM.Standard.A1.Flex, 4 OCPUs, 24 GB`.
   @max_field_length 100
+
+  # What an installation made by hand says: nothing.
+  @nothing_said %{name: nil, provider: nil, region: nil, size: nil}
 
   @typedoc "What the installer said the installation is, and the console's address."
   @type description :: %{
@@ -183,13 +187,8 @@ defmodule Ehos.Installation do
   Every field but the address may be missing: an installation made by hand says nothing.
   """
   @spec description() :: description()
-  def description do
-    said = :ehos |> Application.get_env(__MODULE__, []) |> Keyword.get(:description, %{})
-
-    %{name: nil, provider: nil, region: nil, size: nil}
-    |> Map.merge(said)
-    |> Map.put(:console, Ehos.Credentials.issuer())
-  end
+  def description,
+    do: Map.put(Settings.current().description(), :console, Ehos.Credentials.issuer())
 
   @doc """
   The name a person knows the installation by: the name the installer gave it, or its console's
@@ -209,22 +208,29 @@ defmodule Ehos.Installation do
 
   @doc """
   The configuration `config/runtime.exs` gives this module from the environment `env`
-  (`System.get_env/0`'s map): `description:` from `EHOS_INSTALLATION`, or nothing when it is
-  unset. Raises `ArgumentError` on a description `settings/1` refuses.
-  """
-  @spec from_env!(%{String.t() => String.t()}) :: keyword()
-  def from_env!(env) do
-    case env["EHOS_INSTALLATION"] do
-      nil ->
-        []
+  (`System.get_env/0`'s map): `description:` from `EHOS_INSTALLATION`, each field it leaves out
+  `nil`, and nothing said when it is unset; and `commit:` from `EHOS_COMMIT`, `nil` when it is
+  unset or empty. Raises `ArgumentError` on a description `settings/1` refuses.
 
-      json ->
-        case settings(json) do
-          {:ok, description} -> [description: description]
-          {:error, message} -> raise ArgumentError, "EHOS_INSTALLATION: #{message}"
-        end
+      iex> Ehos.Installation.from_env!(%{})
+      [description: %{name: nil, provider: nil, region: nil, size: nil}, commit: nil]
+  """
+  @spec from_env!(%{String.t() => String.t()}) :: [
+          description: Settings.said(),
+          commit: String.t() | nil
+        ]
+  def from_env!(env) do
+    case settings(env["EHOS_INSTALLATION"] || "{}") do
+      {:ok, said} ->
+        [description: Map.merge(@nothing_said, said), commit: commit(env["EHOS_COMMIT"])]
+
+      {:error, message} ->
+        raise ArgumentError, "EHOS_INSTALLATION: #{message}"
     end
   end
+
+  defp commit(commit) when commit in [nil, ""], do: nil
+  defp commit(commit), do: commit
 
   @doc """
   The description the chart gives, `EHOS_INSTALLATION`: a JSON object whose fields `name`,

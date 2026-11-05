@@ -18,6 +18,7 @@ Hammox.defmock(Ehos.Mailer.DeliveryMock, for: Ehos.Mailer.Delivery)
 Hammox.defmock(Ehos.Environments.SettingsMock, for: Ehos.Environments.Settings)
 Hammox.defmock(Ehos.SignIn.SettingsMock, for: Ehos.SignIn.Settings)
 Hammox.defmock(Ehos.Promotions.SettingsMock, for: Ehos.Promotions.Settings)
+Hammox.defmock(Ehos.Installation.SettingsMock, for: Ehos.Installation.Settings)
 
 Hammox.defmock(Ehos.DeploymentIdentities.GitHubJWKSMock,
   for: Ehos.DeploymentIdentities.GitHubJWKS

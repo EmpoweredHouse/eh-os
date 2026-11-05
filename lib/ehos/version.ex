@@ -15,6 +15,7 @@ defmodule Ehos.Version do
 
   alias Ehos.Applications.EhosYaml
   alias Ehos.Applications.Manifest
+  alias Ehos.Installation.Settings
 
   @version Mix.Project.config()[:version]
 
@@ -37,7 +38,7 @@ defmodule Ehos.Version do
   `mix ehos.cluster deploy`'s from a checkout without changes. `nil` when it was not given.
   """
   @spec commit() :: String.t() | nil
-  def commit, do: Application.get_env(:ehos, :commit)
+  def commit, do: Settings.current().commit()
 
   @doc "The interfaces EHOS produces, each as `<name>/v<N>`."
   @spec produces() :: [String.t()]
@@ -60,7 +61,7 @@ defmodule Ehos.Version do
     %{
       "component" => "ehos",
       "version" => version(),
-      "commit" => Keyword.get(opts, :commit, commit()),
+      "commit" => Keyword.get_lazy(opts, :commit, &commit/0),
       "produces" => produces(),
       "accepts" => accepts(),
       "requires" => requires()

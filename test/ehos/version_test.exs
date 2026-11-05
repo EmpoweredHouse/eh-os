@@ -1,6 +1,5 @@
 defmodule Ehos.VersionTest do
-  # Sets the application's environment, which is global.
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   alias Ehos.Applications.EhosYaml
   alias Ehos.Applications.Manifest
@@ -57,15 +56,7 @@ defmodule Ehos.VersionTest do
   end
 
   test "the commit is the one the build was given" do
-    previous = Application.fetch_env(:ehos, :commit)
-    Application.put_env(:ehos, :commit, "abc123")
-
-    on_exit(fn ->
-      case previous do
-        {:ok, commit} -> Application.put_env(:ehos, :commit, commit)
-        :error -> Application.delete_env(:ehos, :commit)
-      end
-    end)
+    mock_commit("abc123")
 
     assert Ehos.Version.commit() == "abc123"
     assert Ehos.Version.describe()["commit"] == "abc123"
@@ -107,4 +98,7 @@ defmodule Ehos.VersionTest do
 
     for field <- ["chart", "modules", "migrates"], do: refute(Map.has_key?(release, field))
   end
+
+  defp mock_commit(commit),
+    do: Hammox.stub(Ehos.Installation.SettingsMock, :commit, fn -> commit end)
 end

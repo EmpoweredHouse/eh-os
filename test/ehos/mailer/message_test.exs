@@ -71,9 +71,10 @@ defmodule Ehos.Mailer.MessageTest do
     end
   end
 
-  # The installation's sender, and a relay that takes each message.
+  # The installation's sender and name, and a relay that takes each message.
   defp mock_mail do
     Hammox.stub_with(Ehos.Mailer.SettingsMock, Ehos.Mailer.SettingsImpl)
     Hammox.stub_with(Ehos.Mailer.DeliveryMock, Ehos.Mailer.DeliveryImpl)
+    Hammox.stub_with(Ehos.Installation.SettingsMock, Ehos.Installation.SettingsImpl)
   end
 end
