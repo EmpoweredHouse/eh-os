@@ -368,7 +368,7 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
     end
 
     test "at /oauth it is no person's", c do
-      stub(Ehos.SignIn.ClientsMock, :fetch, fn _id -> :error end)
+      mock_fetch(%{})
 
       revoked =
         build_conn()
@@ -700,4 +700,7 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
              )
     end
   end
+
+  # The clients of sign-in are exactly `clients`, by client_id.
+  defp mock_fetch(clients), do: stub(Ehos.SignIn.ClientsMock, :fetch, &Map.fetch(clients, &1))
 end

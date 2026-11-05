@@ -1,15 +1,15 @@
-defmodule Ehos.Installation.Cluster.KubernetesTest do
+defmodule Ehos.Installation.ClusterTest do
   # D-90: the governance plane lists the nodes, the quotas and the metrics API, each with one
   # `list`, and narrows the quotas and pods to what the operator made, over HTTPS against a fake
   # API server.
   #
   # Not async: the connection is read from the application's environment, which the tests set.
   use ExUnit.Case, async: false
+  use Hammox.Protect, module: Ehos.Installation.ClusterImpl, behaviour: Ehos.Installation.Cluster
 
   import Ehos.FakeKubernetes, only: [respond: 3, status: 4]
 
   alias Ehos.FakeKubernetes
-  alias Ehos.Installation.Cluster.Kubernetes
 
   @moduletag :tmp_dir
   @moduletag evidence: "D-90"
@@ -43,7 +43,7 @@ defmodule Ehos.Installation.Cluster.KubernetesTest do
           {:quotas, "/api/v1/resourcequotas", selector},
           {:pod_metrics, "/apis/metrics.k8s.io/v1beta1/pods", selector}
         ] do
-      assert Kubernetes.list(kind) == {:ok, [%{"metadata" => %{"name" => path}}]}
+      assert list(kind) == {:ok, [%{"metadata" => %{"name" => path}}]}
       assert_received {"GET", ^path, ^query}
     end
   end
@@ -56,8 +56,8 @@ defmodule Ehos.Installation.Cluster.KubernetesTest do
       end
     end)
 
-    assert Kubernetes.list(:nodes) == {:error, {:forbidden, "nodes is forbidden"}}
-    assert {:error, _unavailable} = Kubernetes.list(:node_metrics)
+    assert list(:nodes) == {:error, {:forbidden, "nodes is forbidden"}}
+    assert {:error, _unavailable} = list(:node_metrics)
   end
 
   test "answers an error where the cluster has no metrics API at all", context do
@@ -65,9 +65,9 @@ defmodule Ehos.Installation.Cluster.KubernetesTest do
       without: ["metrics.k8s.io/v1beta1"]
     )
 
-    assert {:error, _absent} = Kubernetes.list(:node_metrics)
-    assert {:error, _absent} = Kubernetes.list(:pod_metrics)
-    assert Kubernetes.list(:nodes) == {:ok, []}
+    assert {:error, _absent} = list(:node_metrics)
+    assert {:error, _absent} = list(:pod_metrics)
+    assert list(:nodes) == {:ok, []}
   end
 
   test "answers :not_configured without a connection" do
@@ -78,6 +78,6 @@ defmodule Ehos.Installation.Cluster.KubernetesTest do
       if previous, do: Application.put_env(:ehos, Ehos.Environments.Cluster, previous)
     end)
 
-    assert Kubernetes.list(:nodes) == {:error, :not_configured}
+    assert list(:nodes) == {:error, :not_configured}
   end
 end

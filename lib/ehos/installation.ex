@@ -266,7 +266,7 @@ defmodule Ehos.Installation do
   # The four lists at once, whatever the node's schedulers: each waits at most the cluster's
   # timeout, so a reading does too.
   defp lists do
-    cluster = Cluster.impl()
+    cluster = Cluster.current()
 
     kinds = [:nodes, :node_metrics, :quotas, :pod_metrics]
 

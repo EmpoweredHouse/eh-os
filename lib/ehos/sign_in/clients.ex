@@ -4,9 +4,9 @@ defmodule Ehos.SignIn.Clients do
   pages, one per workload × environment, never registered by hand or dynamically, and the
   terminal's one client, `ehosctl`, built in (D-89).
 
-  The implementation is chosen at compile time (`config :ehos, Ehos.SignIn, clients: module`), so
-  `config/runtime.exs` cannot point a release at another: a release derives them from the
-  deployments EHOS has made (`Ehos.SignIn.Clients.Deployments`), and tests supply theirs.
+  The implementation is chosen at compile time (`config :ehos, Ehos.SignIn.Clients, impl: module`,
+  D-160), so `config/runtime.exs` cannot point a release at another: a release derives them from the
+  deployments EHOS has made (`Ehos.SignIn.ClientsImpl`), and tests supply theirs.
   """
 
   alias Ehos.SignIn.Client
@@ -14,14 +14,11 @@ defmodule Ehos.SignIn.Clients do
   @doc "The client with `client_id`, if there is one."
   @callback fetch(client_id :: String.t()) :: {:ok, Client.t()} | :error
 
-  # A release's, when its configuration names none.
-  @default Ehos.SignIn.Clients.Deployments
+  @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
 
-  @implementation Application.compile_env(:ehos, [Ehos.SignIn, :clients], @default)
-
-  @doc "The implementation a build is compiled with when its configuration names none."
-  @spec default() :: module()
-  def default, do: @default
+  @doc "The implementation this build was compiled with."
+  @spec current() :: module()
+  def current, do: @impl_module
 
   @doc """
   The client with `client_id`: the terminal's (D-89), which is built in, or one from the
@@ -32,12 +29,119 @@ defmodule Ehos.SignIn.Clients do
   def fetch(client_id) when is_binary(client_id) do
     if client_id == Client.terminal_id(),
       do: {:ok, Client.terminal()},
-      else: @implementation.fetch(client_id)
+      else: current().fetch(client_id)
   end
 
   def fetch(_client_id), do: :error
+end
 
-  @doc "The implementation this build was compiled with."
-  @spec implementation() :: module()
-  def implementation, do: @implementation
+defmodule Ehos.SignIn.ClientsImpl do
+  @moduledoc """
+  The clients of EHOS's provider, derived from the deployments EHOS has made (D-64):
+  `<application>/<environment>` is a client while that application's active deployment there, in
+  an environment not removed, has a client key the operator reported for it (D-68) and a spec that
+  signs people in (`signIn`, D-69), asks to read the people (`people`, D-81), or both. What it may
+  do is read from that one row: a key alone never says the deployment still asks, since the poller
+  copies a reported key to every deployment in force.
+
+  A client that signs people in has:
+
+  - `redirect_uri` is `https://<application>.<environment>.<installation domain>/auth/ehos/callback`
+    and `post_logout_redirect_uri` the same host's root, each exactly (D-64, D-68);
+  - `jwks` holds the one public key the operator reported;
+  - `own` is the application's audience, `<application>/<environment>`;
+  - `resources` maps its own address, `https://<host>`, to that audience, and the address of each
+    other application its `signIn` names and whose side has agreed (D-70) to that application's
+    audience, `<other>/<environment>`. One named and not agreed is not there, so a request naming
+    it is `invalid_target`; one agreed and no longer named is not there either.
+
+  One that only reads the people has no addresses, and only `client_credentials`; one that reads
+  them has its workload's application and environment ids (D-81).
+
+  Every address is `Ehos.Deployments.web_address/2`'s, as for every application's address (D-55,
+  D-68). The key is the poller's copy of what the operator reported, so a rotated key is trusted
+  from the pass after it is reported, within an interval. One indexed query per request, and one
+  more for its agreements when it names other applications; nothing asks the cluster.
+  """
+
+  @behaviour Ehos.SignIn.Clients
+
+  import Ecto.Query
+
+  alias Ehos.Deployments
+  alias Ehos.Deployments.Deployment
+  alias Ehos.Repo
+  alias Ehos.SignIn.{Agreements, Client}
+
+  @impl true
+  def fetch(client_id) when is_binary(client_id) do
+    with [application, environment] <- String.split(client_id, "/"),
+         %Deployment{client_key: %{} = key} = deployment <- active(application, environment) do
+      {:ok, client(application, environment, key, deployment)}
+    else
+      _none -> :error
+    end
+  end
+
+  # The application's active deployment there, when it signs people in or reads the people, and
+  # its key is known.
+  defp active(application, environment) do
+    Repo.one(
+      from d in Deployment,
+        join: a in assoc(d, :application),
+        join: e in assoc(d, :environment),
+        where:
+          a.name == ^application and e.name == ^environment and is_nil(e.removed_at) and
+            d.state == :active and not is_nil(d.client_key) and
+            (fragment("jsonb_typeof(?->'signIn') = 'object'", d.spec) or
+               fragment("?->>'people' = 'read'", d.spec) or
+               fragment("jsonb_typeof(?->'mail') = 'object'", d.spec)),
+        order_by: [desc: d.inserted_at, desc: d.id],
+        limit: 1
+    )
+  end
+
+  # D-64, D-70: what its spec names and the other side agreed to, both.
+  defp agreed(%Deployment{spec: %{"signIn" => %{"applications" => [_ | _] = named}}} = deployment) do
+    agreed = Agreements.agreed(deployment.application_id, deployment.environment_id)
+    Enum.filter(named, &(&1 in agreed))
+  end
+
+  defp agreed(_deployment), do: []
+
+  defp client(application, environment, key, deployment) do
+    own = "#{application}/#{environment}"
+    # D-81, D-140: a workload that reads the people or sends mail calls EHOS's API as itself.
+    reads? = deployment.spec["people"] == "read" or is_map(deployment.spec["mail"])
+
+    client = %Client{
+      client_id: own,
+      redirect_uri: nil,
+      post_logout_redirect_uri: nil,
+      jwks: %{"keys" => [key]},
+      own: own,
+      resources: %{},
+      grant_types: if(reads?, do: ["client_credentials"], else: []),
+      workload: if(reads?, do: {deployment.application_id, deployment.environment_id})
+    }
+
+    if is_map(deployment.spec["signIn"]),
+      do: signing_in(client, application, environment, agreed(deployment)),
+      else: client
+  end
+
+  defp signing_in(%Client{} = client, application, environment, others) do
+    address = Deployments.web_address(application, environment)
+
+    resources =
+      Map.new(others, &{Deployments.web_address(&1, environment), "#{&1}/#{environment}"})
+
+    %Client{
+      client
+      | redirect_uri: address <> "/auth/ehos/callback",
+        post_logout_redirect_uri: address <> "/",
+        resources: Map.put(resources, address, client.own),
+        grant_types: Client.sign_in_grants() ++ client.grant_types
+    }
+  end
 end

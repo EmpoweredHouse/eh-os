@@ -2,7 +2,8 @@ defmodule Ehos.InstallationCluster do
   @moduledoc """
   What the cluster lists for an installation's reading (D-90), shaped as the API server and
   metrics-server answer, from the local k3d cluster: one node, and for each environment its quota
-  and its pods' metrics. `stub!/1` serves them through `Ehos.Installation.ClusterMock`.
+  and its pods' metrics. `mock_list/1` and `mock_list_failing/1` serve them through
+  `Ehos.Installation.ClusterMock`.
   """
 
   # Test support may reach into anything it sets up for a test.
@@ -89,8 +90,8 @@ defmodule Ehos.InstallationCluster do
   Serves each kind's list from `lists`, a map of kind to items or to `{:error, reason}`; a kind
   left out is an empty list.
   """
-  @spec stub!(map()) :: :ok
-  def stub!(lists) do
+  @spec mock_list(map()) :: :ok
+  def mock_list(lists) do
     stub(Ehos.Installation.ClusterMock, :list, fn kind ->
       case Map.get(lists, kind, []) do
         {:error, reason} -> {:error, reason}
@@ -98,6 +99,13 @@ defmodule Ehos.InstallationCluster do
       end
     end)
 
+    :ok
+  end
+
+  @doc "Answers every list with `{:error, reason}`, as a cluster that does not answer would."
+  @spec mock_list_failing(Ehos.Cluster.error()) :: :ok
+  def mock_list_failing(reason) do
+    stub(Ehos.Installation.ClusterMock, :list, fn _kind -> {:error, reason} end)
     :ok
   end
 end

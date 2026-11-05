@@ -84,10 +84,7 @@ defmodule EhosWeb.SignIn.BindingRaceTest do
       resources: %{address => own}
     }
 
-    stub(ClientsMock, :fetch, fn
-      ^own -> {:ok, client}
-      _other -> :error
-    end)
+    mock_fetch(%{own => client})
 
     %{
       admin: admin,
@@ -174,4 +171,7 @@ defmodule EhosWeb.SignIn.BindingRaceTest do
             fragment("?->>'client_id'", e.details) == ^client_id
     )
   end
+
+  # The clients of sign-in are exactly `clients`, by client_id.
+  defp mock_fetch(clients), do: stub(ClientsMock, :fetch, &Map.fetch(clients, &1))
 end

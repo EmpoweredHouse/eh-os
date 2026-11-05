@@ -52,7 +52,7 @@ defmodule EhosWeb.SignIn.EndSessionTest do
       end
 
     by_id = Map.new(clients, fn {client, _key} -> {client.client_id, client} end)
-    stub(ClientsMock, :fetch, &Map.fetch(by_id, &1))
+    mock_fetch(by_id)
 
     grace = person_fixture()
 
@@ -504,7 +504,7 @@ defmodule EhosWeb.SignIn.EndSessionTest do
   describe "a client gone since its ID token was issued" do
     test "still signs the person out, to EHOS's page", context do
       {browser, ledger, _pages} = both(context)
-      stub(ClientsMock, :fetch, fn _gone -> :error end)
+      mock_fetch(%{})
 
       conn = end_session(browser, %{"id_token_hint" => ledger["id_token"]})
 
@@ -674,4 +674,7 @@ defmodule EhosWeb.SignIn.EndSessionTest do
       refute alive?(pages)
     end
   end
+
+  # The clients of sign-in are exactly `clients`, by client_id.
+  defp mock_fetch(clients), do: stub(ClientsMock, :fetch, &Map.fetch(clients, &1))
 end

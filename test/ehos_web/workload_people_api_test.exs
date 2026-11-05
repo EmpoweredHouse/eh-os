@@ -22,8 +22,7 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
   alias Ehos.Operator.Workload, as: OperatorWorkload
   alias Ehos.People.Agreements
   alias Ehos.Repo
-  alias Ehos.SignIn.Clients.Deployments, as: FromDeployments
-  alias Ehos.SignIn.{ClientsMock, Token}
+  alias Ehos.SignIn.{ClientsImpl, ClientsMock, Token}
   alias Ehos.Workloads
 
   @moduletag evidence: "D-81"
@@ -45,7 +44,7 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
     |> stub(:apply_application, fn _name -> :ok end)
     |> stub(:apply_deployment, fn _spec -> :ok end)
 
-    stub(ClientsMock, :fetch, &FromDeployments.fetch/1)
+    mock_fetch_from_deployments()
 
     {private, public} = key()
     deployment = deploy(admin, target, people: true, sign_in: false)
@@ -454,4 +453,8 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
 
     assert length(events("api.call", :refused)) == 9
   end
+
+  # The clients of sign-in are those the deployments make, as in a release.
+  defp mock_fetch_from_deployments,
+    do: stub(ClientsMock, :fetch, &ClientsImpl.fetch/1)
 end

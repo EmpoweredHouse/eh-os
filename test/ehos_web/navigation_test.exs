@@ -125,7 +125,7 @@ defmodule EhosWeb.NavigationTest do
     # /environments reads what the operator reported.
     Hammox.stub(Ehos.Environments.ClusterMock, :environment_statuses, fn -> {:ok, %{}} end)
     # /installation reads the cluster's nodes, quotas and metrics.
-    Hammox.stub(Ehos.Installation.ClusterMock, :list, fn _kind -> {:ok, []} end)
+    Ehos.InstallationCluster.mock_list(%{})
     # /logs reads the log store.
     Req.Test.stub(Ehos.Telemetry.Store, &Plug.Conn.send_resp(&1, 200, ""))
 

@@ -31,7 +31,7 @@ defmodule EhosWeb.InstallationControllerTest do
   test "reads the installation, its nodes and each environment's use against its quota", c do
     environment = environment_fixture(%{name: "production-#{System.unique_integer([:positive])}"})
 
-    stub!(%{
+    mock_list(%{
       nodes: [node_object()],
       node_metrics: [node_metrics()],
       quotas: [quota(environment.name, %{"requests.cpu" => "100m", "pods" => "1"})],
@@ -94,14 +94,14 @@ defmodule EhosWeb.InstallationControllerTest do
   end
 
   test "says what it could not read, and still answers 200", c do
-    stub!(%{nodes: [node_object()], node_metrics: {:error, :not_found}})
+    mock_list(%{nodes: [node_object()], node_metrics: {:error, :not_found}})
 
     assert %{"quotas" => "available", "usage" => "unavailable", "nodes" => [%{"used" => nil}]} =
              c.conn |> as(c.operator) |> get(~p"/api/v1/installation") |> json_response(200)
   end
 
   test "answers null nodes when they could not be listed", c do
-    stub!(%{nodes: {:error, :timeout}})
+    mock_list(%{nodes: {:error, :timeout}})
 
     assert %{"nodes" => nil, "quotas" => "available"} =
              c.conn |> as(c.operator) |> get(~p"/api/v1/installation") |> json_response(200)

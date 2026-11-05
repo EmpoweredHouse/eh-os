@@ -55,10 +55,7 @@ defmodule EhosWeb.SignIn.TokenLimitsTest do
       resources: %{own_address => own}
     }
 
-    stub(ClientsMock, :fetch, fn
-      id when id == own -> {:ok, client}
-      _other -> :error
-    end)
+    mock_fetch(%{own => client})
 
     grace = person_fixture()
 
@@ -115,4 +112,7 @@ defmodule EhosWeb.SignIn.TokenLimitsTest do
     assert %{"error" => "invalid_grant"} =
              context |> refresh(body["refresh_token"]) |> json_response(400)
   end
+
+  # The clients of sign-in are exactly `clients`, by client_id.
+  defp mock_fetch(clients), do: stub(ClientsMock, :fetch, &Map.fetch(clients, &1))
 end

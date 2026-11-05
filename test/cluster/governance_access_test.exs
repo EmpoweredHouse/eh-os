@@ -86,7 +86,7 @@ defmodule Ehos.Cluster.GovernanceAccessTest do
   @tag evidence: "D-90"
   test "the governance plane's service account may list nodes, quotas and metrics, and only list",
        %{governance: governance, tmp_dir: dir} do
-    # The governance plane lists each with no namespace (Ehos.Installation.Cluster.Kubernetes), as
+    # The governance plane lists each with no namespace (Ehos.Installation.ClusterImpl), as
     # it is authorized, so a binding in a namespace could not answer for it; quotas and pod metrics,
     # in a namespace, are asked about there too.
     usage =

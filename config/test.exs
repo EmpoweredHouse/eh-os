@@ -37,7 +37,7 @@ config :ehos, Ehos.Mailer, adapter: Swoosh.Adapters.Test
 config :swoosh, :api_client, false
 
 # Tests call the health plug directly, and Ehos.HealthMock stands in for the readiness check.
-config :ehos, :health, Ehos.HealthMock
+config :ehos, Ehos.Health, impl: Ehos.HealthMock
 
 # Tests exercise the operator's controllers directly; no manager talks to a cluster, and their
 # calls to the API go to Ehos.Operator.KubeMock.
@@ -46,7 +46,7 @@ config :ehos, Ehos.Operator, manager: false, kube: Ehos.Operator.KubeMock
 # The console's writes of EhosEnvironment objects go to a mock.
 config :ehos, :environments_cluster, Ehos.Environments.ClusterMock
 config :ehos, :deployments_cluster, Ehos.Deployments.ClusterMock
-config :ehos, :installation_cluster, Ehos.Installation.ClusterMock
+config :ehos, Ehos.Installation.Cluster, impl: Ehos.Installation.ClusterMock
 
 # attesto requires an https issuer (RFC 8414 §2), as a release has; tests never reach it.
 config :ehos, Ehos.Credentials, issuer: "https://ehos.test"
@@ -59,9 +59,9 @@ config :ehos, Ehos.Authority, bindings_lock: :per_connection
 # and those of an installation of one person turn it off themselves.
 config :ehos, Ehos.Promotions, four_eyes: true
 
-# Sign-in's clients come from a mock until Stage 9's step 2 derives them from deployments; a
-# release, compiled without this, knows none (Ehos.SignIn.Clients).
-config :ehos, Ehos.SignIn, clients: Ehos.SignIn.ClientsMock
+# Sign-in's clients come from a mock; a release derives them from deployments
+# (Ehos.SignIn.Clients).
+config :ehos, Ehos.SignIn.Clients, impl: Ehos.SignIn.ClientsMock
 
 # Tests make the poller's passes themselves (Ehos.Deployments.Poller.pass/1).
 config :ehos, Ehos.Deployments.Poller, enabled: false

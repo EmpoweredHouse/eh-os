@@ -69,10 +69,7 @@ defmodule EhosWeb.GrantAPITest do
       resources: %{own_address => own}
     }
 
-    stub(ClientsMock, :fetch, fn
-      id when id == own -> {:ok, client}
-      _other -> :error
-    end)
+    mock_fetch(%{own => client})
 
     scope = {:application, application.id, production.id}
     grace = person_fixture()
@@ -642,4 +639,7 @@ defmodule EhosWeb.GrantAPITest do
                credential |> revoke("not-an-id", "office.client") |> json_response(404)
     end
   end
+
+  # The clients of sign-in are exactly `clients`, by client_id.
+  defp mock_fetch(clients), do: stub(ClientsMock, :fetch, &Map.fetch(clients, &1))
 end

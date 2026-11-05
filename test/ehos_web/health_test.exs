@@ -15,13 +15,13 @@ defmodule EhosWeb.HealthTest do
   end
 
   test "ready answers 200 when the node is ready" do
-    expect(Ehos.HealthMock, :ready, fn -> :ok end)
+    mock_ready(:ok)
 
     assert call("/health/ready").status == 200
   end
 
   test "ready answers 503 with the reason when the node is not ready" do
-    expect(Ehos.HealthMock, :ready, fn -> {:error, "database: connection refused"} end)
+    mock_ready({:error, "database: connection refused"})
 
     conn = call("/health/ready")
 
@@ -33,4 +33,6 @@ defmodule EhosWeb.HealthTest do
     assert call("/").status == 404
     assert call("/metrics").status == 404
   end
+
+  defp mock_ready(answer), do: expect(Ehos.HealthMock, :ready, fn -> answer end)
 end

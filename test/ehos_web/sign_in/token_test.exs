@@ -67,11 +67,7 @@ defmodule EhosWeb.SignIn.TokenTest do
         own: nil
     }
 
-    stub(ClientsMock, :fetch, fn
-      id when id == own -> {:ok, client}
-      id when id == other_client.client_id -> {:ok, other_client}
-      _other -> :error
-    end)
+    mock_fetch(%{own => client, other_client.client_id => other_client})
 
     grace = person_fixture()
 
@@ -242,10 +238,7 @@ defmodule EhosWeb.SignIn.TokenTest do
       code = code(context, other, %{"resource" => context.other_address})
       withdrawn = %{context.client | resources: %{context.own_address => context.own}}
 
-      stub(ClientsMock, :fetch, fn
-        id when id == context.own -> {:ok, withdrawn}
-        _other -> :error
-      end)
+      mock_fetch(%{context.own => withdrawn})
 
       # Its own application is all that is left, where the person holds no role.
       response = exchange(context, code)
@@ -307,10 +300,7 @@ defmodule EhosWeb.SignIn.TokenTest do
         | resources: Map.put(context.client.resources, first_address, first)
       }
 
-      stub(ClientsMock, :fetch, fn
-        id when id == context.own -> {:ok, client}
-        _other -> :error
-      end)
+      mock_fetch(%{context.own => client})
 
       code = code(context, nil, %{"resource" => context.other_address})
 
@@ -335,18 +325,12 @@ defmodule EhosWeb.SignIn.TokenTest do
 
       before = %{context.client | resources: %{context.own_address => context.own}}
 
-      stub(ClientsMock, :fetch, fn
-        id when id == context.own -> {:ok, before}
-        _other -> :error
-      end)
+      mock_fetch(%{context.own => before})
 
       body = signed_in(context)
 
       # Agreed now: the client may get it, but this sign-in was granted without it.
-      stub(ClientsMock, :fetch, fn
-        id when id == context.own -> {:ok, context.client}
-        _other -> :error
-      end)
+      mock_fetch(%{context.own => context.client})
 
       assert %{"error" => "invalid_target"} =
                context
@@ -1488,4 +1472,7 @@ defmodule EhosWeb.SignIn.TokenTest do
                Map.take(issuer, ["issuer", "jwks_uri"])
     end
   end
+
+  # The clients of sign-in are exactly `clients`, by client_id.
+  defp mock_fetch(clients), do: stub(ClientsMock, :fetch, &Map.fetch(clients, &1))
 end

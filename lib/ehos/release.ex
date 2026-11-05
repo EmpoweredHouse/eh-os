@@ -16,7 +16,7 @@ defmodule Ehos.Release do
   alias Ehos.Authority
   alias Ehos.Environments
   alias Ehos.Environments.Environment
-  alias Ehos.Health.Database
+  alias Ehos.HealthImpl
 
   @app :ehos
 
@@ -47,10 +47,11 @@ defmodule Ehos.Release do
 
   defp migrate_when_ready(repo) do
     # Bounded as a whole: a query's own timeout does not cover the wait for a connection, which
-    # with no database took about four seconds per attempt, not one.
+    # with no database took about four seconds per attempt, not one. The real check, whatever the
+    # build names as Ehos.Health: a migration waits for the database it migrates, never a mock.
     :ok =
       await(
-        fn -> Database.check("SELECT 1", @wait_check, repo) end,
+        fn -> HealthImpl.check("SELECT 1", @wait_check, repo) end,
         @wait_attempts,
         @wait_interval
       )

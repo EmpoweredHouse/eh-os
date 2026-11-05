@@ -29,7 +29,7 @@ defmodule EhosWeb.InstallationLiveTest do
     production = environment_named("production")
     new = environment_named("new")
 
-    stub!(%{
+    mock_list(%{
       nodes: [node_object()],
       node_metrics: [node_metrics()],
       quotas: [quota(production.name, %{"requests.cpu" => "200m", "requests.memory" => "512Mi"})],
@@ -68,7 +68,7 @@ defmodule EhosWeb.InstallationLiveTest do
   end
 
   test "says which EHOS runs, from which commit, and when it was installed", %{conn: conn} do
-    stub!(%{nodes: [], node_metrics: [], quotas: [], pod_metrics: []})
+    mock_list(%{nodes: [], node_metrics: [], quotas: [], pod_metrics: []})
 
     {:ok, view, _html} = live(conn, ~p"/installation")
     render_async(view)
@@ -106,7 +106,7 @@ defmodule EhosWeb.InstallationLiveTest do
   } do
     production = environment_named("production")
 
-    stub!(%{
+    mock_list(%{
       nodes: [node_object()],
       node_metrics: {:error, :not_found},
       quotas: [quota(production.name)],
@@ -124,7 +124,7 @@ defmodule EhosWeb.InstallationLiveTest do
   end
 
   test "says which lists could not be read, and shows the description", %{conn: conn} do
-    stub(Ehos.Installation.ClusterMock, :list, fn _kind -> {:error, :timeout} end)
+    mock_list_failing(:timeout)
 
     {:ok, view, _html} = live(conn, ~p"/installation")
     render_async(view)
@@ -139,7 +139,7 @@ defmodule EhosWeb.InstallationLiveTest do
   test "gives every row and cell an id of its own, whatever the names", %{conn: conn} do
     web = environment_named("web")
     web_cpu = environment_fixture(%{name: web.name <> "-cpu"})
-    stub!(%{quotas: [quota(web.name), quota(web_cpu.name)]})
+    mock_list(%{quotas: [quota(web.name), quota(web_cpu.name)]})
 
     # LiveViewTest refuses a page that renders one id twice.
     {:ok, view, _html} = live(conn, ~p"/installation")
@@ -153,7 +153,7 @@ defmodule EhosWeb.InstallationLiveTest do
     conn: conn
   } do
     production = environment_named("production")
-    stub!(%{nodes: [node_object()], quotas: {:error, :timeout}})
+    mock_list(%{nodes: [node_object()], quotas: {:error, :timeout}})
 
     {:ok, view, _html} = live(conn, ~p"/installation")
     render_async(view)
@@ -162,7 +162,7 @@ defmodule EhosWeb.InstallationLiveTest do
     refute has_element?(view, "#nodes-unavailable")
 
     # With the quotas listed and the nodes not, an environment without one has none yet.
-    stub!(%{nodes: {:error, :timeout}})
+    mock_list(%{nodes: {:error, :timeout}})
     send(view.pid, :refresh)
     render_async(view)
 
@@ -172,12 +172,12 @@ defmodule EhosWeb.InstallationLiveTest do
   test "shows a reading as it comes, a list that failed included, as the API does", %{
     conn: conn
   } do
-    stub!(%{nodes: [node_object()], node_metrics: [node_metrics()]})
+    mock_list(%{nodes: [node_object()], node_metrics: [node_metrics()]})
     {:ok, view, _html} = live(conn, ~p"/installation")
     render_async(view)
 
     # A client that raises fails its list, not the page.
-    stub(Ehos.Installation.ClusterMock, :list, fn _kind -> raise "the cluster's client fails" end)
+    mock_list_raising("the cluster's client fails")
     send(view.pid, :refresh)
     render_async(view)
 
@@ -201,13 +201,13 @@ defmodule EhosWeb.InstallationLiveTest do
   end
 
   test "reads the cluster again while it is open", %{conn: conn} do
-    stub!(%{nodes: [node_object()], node_metrics: [node_metrics()]})
+    mock_list(%{nodes: [node_object()], node_metrics: [node_metrics()]})
     {:ok, view, _html} = live(conn, ~p"/installation")
     render_async(view)
     assert has_element?(view, "#node_k3d-ehos-server-0_cpu", "299m CPU")
 
     used = %{"cpu" => "1500m", "memory" => "1Gi"}
-    stub!(%{nodes: [node_object()], node_metrics: [Map.put(node_metrics(), "usage", used)]})
+    mock_list(%{nodes: [node_object()], node_metrics: [Map.put(node_metrics(), "usage", used)]})
     send(view.pid, :refresh)
     render_async(view)
 
@@ -217,7 +217,7 @@ defmodule EhosWeb.InstallationLiveTest do
   test "says what it did not read is not shown, not that there is none", %{conn: conn} do
     viewer = platform_viewer_fixture()
     environment_named("production")
-    stub!(%{nodes: [node_object()]})
+    mock_list(%{nodes: [node_object()]})
     {:ok, view, _html} = conn |> log_in_person(viewer) |> live(~p"/installation")
     render_async(view)
 
@@ -251,4 +251,7 @@ defmodule EhosWeb.InstallationLiveTest do
                  select: %{outcome: e.outcome, details: e.details}
              )
   end
+
+  defp mock_list_raising(message),
+    do: stub(Ehos.Installation.ClusterMock, :list, fn _kind -> raise message end)
 end

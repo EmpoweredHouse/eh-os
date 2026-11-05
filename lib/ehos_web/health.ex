@@ -7,7 +7,7 @@ defmodule EhosWeb.Health do
   is not part of the Service or the Ingress, only of the pod's probes.
 
     * `GET /health/live` answers 200 while the node runs.
-    * `GET /health/ready` answers 200 when `Ehos.Health.ready/0` does, and 503 with the reason
+    * `GET /health/ready` answers 200 when the configured `Ehos.Health` is, and 503 with the reason
       otherwise.
   """
 
@@ -21,7 +21,7 @@ defmodule EhosWeb.Health do
   end
 
   get "/health/ready" do
-    case Ehos.Health.ready() do
+    case Ehos.Health.current().ready() do
       :ok -> send_resp(conn, 200, "ok")
       {:error, reason} -> send_resp(conn, 503, reason)
     end

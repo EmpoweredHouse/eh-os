@@ -21,8 +21,7 @@ defmodule EhosWeb.WorkloadMailAPITest do
   alias Ehos.Mail.Agreements
   alias Ehos.Operator.Workload, as: OperatorWorkload
   alias Ehos.Repo
-  alias Ehos.SignIn.Clients.Deployments, as: FromDeployments
-  alias Ehos.SignIn.{ClientsMock, Token}
+  alias Ehos.SignIn.{ClientsImpl, ClientsMock, Token}
 
   @moduletag evidence: "D-140"
 
@@ -43,7 +42,7 @@ defmodule EhosWeb.WorkloadMailAPITest do
     |> stub(:apply_application, fn _name -> :ok end)
     |> stub(:apply_deployment, fn _spec -> :ok end)
 
-    stub(ClientsMock, :fetch, &FromDeployments.fetch/1)
+    mock_fetch_from_deployments()
 
     document =
       @v2
@@ -306,4 +305,8 @@ defmodule EhosWeb.WorkloadMailAPITest do
     assert %{"error" => "mail_disabled"} =
              c |> credential() |> send_mail(body(c)) |> json_response(503)
   end
+
+  # The clients of sign-in are those the deployments make, as in a release.
+  defp mock_fetch_from_deployments,
+    do: stub(ClientsMock, :fetch, &ClientsImpl.fetch/1)
 end

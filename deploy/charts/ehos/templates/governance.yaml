@@ -187,8 +187,8 @@ spec:
             httpGet:
               path: /health/ready
               port: health
-            # Ehos.Health.Database gives up after 800 ms, inside this, so a failing check answers 503
-            # with its reason instead of timing out.
+            # Ehos.HealthImpl gives up after 800 ms, inside this, so a failing check answers 503 with
+            # its reason instead of timing out.
             timeoutSeconds: 1
           resources:
             {{- toYaml .Values.governance.resources | nindent 12 }}
