@@ -21,7 +21,7 @@ its own when it starts.
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · The decisions | ☑ | D-155 and D-158, proposed in [#1165](https://github.com/EmpoweredHouse/eh-os/pull/1165) and [#1176](https://github.com/EmpoweredHouse/eh-os/pull/1176), accepted on 4 November 2026 in [#1182](https://github.com/EmpoweredHouse/eh-os/pull/1182) |
-| 1 · What acme-dns and Let's Encrypt really do | ◐ | [#1191](https://github.com/EmpoweredHouse/eh-os/issues/1191) |
+| 1 · What acme-dns and Let's Encrypt really do | ☑ | [#1191](https://github.com/EmpoweredHouse/eh-os/issues/1191), D-158 amended in [#1194](https://github.com/EmpoweredHouse/eh-os/pull/1194) |
 | 2 · The chart issues the console's and the addresses' certificates from ACME issuers | ☐ | |
 | 3 · The installer installs with public certificates | ☐ | |
 | 4 · The governance plane checks the company's records, and the console shows them on a page of their own | ☐ | |
@@ -31,7 +31,8 @@ its own when it starts.
 | 8 · `ehosctl` | ☐ | |
 | 9 · On a server: an installation moved to the company's domain, an application mapped | ☐ | |
 
-**Current:** step 1, checking what acme-dns and Let's Encrypt really do
+**Current:** step 1 is done: the three facts D-158 left open hold, and D-158 now says that ehos-tools
+builds acme-dns's image for `amd64` and `arm64`
 ([#1191](https://github.com/EmpoweredHouse/eh-os/issues/1191)); nothing is built.
 
 **Next:** step 2, the chart issues the console's and the addresses' certificates from ACME issuers.
@@ -94,8 +95,10 @@ verify EHOS with Pebble's roots, and renews the console's certificate without a 
 
 ### 3 · The installer installs with public certificates
 
-In ehos-tools' `ehos_platform`, `ehosctl install --host <host> --public-certificates`: acme-dns in
-`ehos-acme-dns` under Pod Security `restricted`, its account registered once and registration then
+In ehos-tools' `ehos_platform`, `ehosctl install --host <host> --public-certificates`: acme-dns's
+image, built by ehos-tools from its pinned tag for `amd64` and `arm64` and pinned by digest, since
+the project publishes `amd64` alone; acme-dns in `ehos-acme-dns` under Pod Security `restricted`,
+as a user that is not root and on a port above 1024 behind the Service's port 53, its account registered once and registration then
 turned off, the two account keys made before either issuer, both kept on uninstall; the first pass
 prints the company's six records with this installation's values; the second checks them at the
 authoritative name servers and refuses while one is missing, an `AAAA` record is not the server's,
