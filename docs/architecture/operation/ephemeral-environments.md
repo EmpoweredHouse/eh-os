@@ -74,7 +74,7 @@ default. An environment template says:
 Planned, not built: an environment template also holds, for each application, the role bindings and the
 people agreement that an ephemeral environment of that application starts with, and they keep it
 from removal as secret defaults do
-([D-159](../../adr/0159-an-ephemeral-environment-starts-with-the-role-bindings-and-the-people-agreement-its-template-holds-for-its-application-each-set-by-whoever-could-give-it.md), which is proposed).
+([D-161](../../adr/0161-an-ephemeral-environment-starts-with-the-role-bindings-and-the-people-agreement-its-template-holds-for-its-application-each-set-by-whoever-could-give-it.md), which is proposed).
 
 An environment template whose applications have secret defaults cannot be removed, and a removed
 one keeps its row.

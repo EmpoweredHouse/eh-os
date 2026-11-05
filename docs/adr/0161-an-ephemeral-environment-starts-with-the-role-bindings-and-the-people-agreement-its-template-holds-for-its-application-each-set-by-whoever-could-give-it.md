@@ -5,7 +5,7 @@ decision-makers: []
 consulted: [D-31, D-32, D-39, D-47, D-57, D-58, D-70, D-81, D-87, D-98, D-100, D-103, D-110, D-112, D-114, D-121, D-135, D-140, D-156, "#1048"]
 ---
 
-# D-159 · An ephemeral environment starts with the role bindings and the people agreement its template holds for its application, each set by whoever could give it
+# D-161 · An ephemeral environment starts with the role bindings and the people agreement its template holds for its application, each set by whoever could give it
 
 Extends [D-98](0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)
 (what a template gives an environment). Amends

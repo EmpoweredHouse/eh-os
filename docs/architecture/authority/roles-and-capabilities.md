@@ -70,7 +70,7 @@ version declares the role again.
 
 Planned, not built: an ephemeral environment starts with the role bindings that its environment
 template holds for its application, each set by a person who manages role bindings of that
-application. Such a role binding gives no rule to grant roles through the application ([D-159](../../adr/0159-an-ephemeral-environment-starts-with-the-role-bindings-and-the-people-agreement-its-template-holds-for-its-application-each-set-by-whoever-could-give-it.md), which is proposed).
+application. Such a role binding gives no rule to grant roles through the application ([D-161](../../adr/0161-an-ephemeral-environment-starts-with-the-role-bindings-and-the-people-agreement-its-template-holds-for-its-application-each-set-by-whoever-could-give-it.md), which is proposed).
 
 What a principal holds in one application and environment is the **union** of every capability of
 every role bound to it there, worked out when a credential is issued, never chosen per call
