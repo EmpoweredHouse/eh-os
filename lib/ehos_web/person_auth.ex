@@ -16,7 +16,6 @@ defmodule EhosWeb.PersonAuth do
   # Make the remember me cookie valid for 14 days. This should match
   # the session validity setting in PersonToken.
   @max_cookie_age_in_days 14
-  @remember_me_cookie "_ehos_web_person_remember_me"
   @remember_me_options [
     sign: true,
     max_age: @max_cookie_age_in_days * 24 * 60 * 60,
@@ -193,7 +192,7 @@ defmodule EhosWeb.PersonAuth do
 
     conn
     |> renew_session(nil)
-    |> delete_resp_cookie(@remember_me_cookie, @remember_me_options)
+    |> delete_resp_cookie(remember_me_cookie(), remember_me_options())
     |> assign(:current_scope, nil)
   end
 
@@ -217,9 +216,9 @@ defmodule EhosWeb.PersonAuth do
     if token = get_session(conn, :person_token) do
       {token, conn}
     else
-      conn = fetch_cookies(conn, signed: [@remember_me_cookie])
+      conn = fetch_cookies(conn, signed: [remember_me_cookie()])
 
-      if token = conn.cookies[@remember_me_cookie] do
+      if token = conn.cookies[remember_me_cookie()] do
         {token, conn |> put_token_in_session(token) |> put_session(:person_remember_me, true)}
       else
         nil
@@ -275,7 +274,7 @@ defmodule EhosWeb.PersonAuth do
   defp forget_remember_me(conn, true), do: conn
 
   defp forget_remember_me(conn, _other),
-    do: delete_resp_cookie(conn, @remember_me_cookie, @remember_me_options)
+    do: delete_resp_cookie(conn, remember_me_cookie(), remember_me_options())
 
   # The previous person's session, signed out as log_out_person/2 would: what it signed in to
   # ended, its tokens deleted, its live views disconnected.
@@ -343,8 +342,21 @@ defmodule EhosWeb.PersonAuth do
   defp write_remember_me_cookie(conn, token) do
     conn
     |> put_session(:person_remember_me, true)
-    |> put_resp_cookie(@remember_me_cookie, token, @remember_me_options)
+    |> put_resp_cookie(remember_me_cookie(), token, remember_me_options())
   end
+
+  @doc """
+  The name of the cookie that remembers a person: with the `__Host-` prefix when the console's
+  public address is HTTPS (D-158, `EhosWeb.Endpoint.cookie_name/2`).
+  """
+  @spec remember_me_cookie() :: String.t()
+  def remember_me_cookie,
+    do: EhosWeb.Endpoint.cookie_name("ehos_web_person_remember_me", EhosWeb.Endpoint.https?())
+
+  # `Secure` whenever the console's address is HTTPS, as its `__Host-` prefix needs, also when TLS
+  # ends at a proxy in front and the request reaches EHOS over plain HTTP.
+  defp remember_me_options,
+    do: Keyword.put(@remember_me_options, :secure, EhosWeb.Endpoint.https?())
 
   defp put_token_in_session(conn, token) do
     conn

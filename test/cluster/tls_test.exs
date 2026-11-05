@@ -61,12 +61,15 @@ defmodule Ehos.Cluster.TlsTest do
     assert output =~ "unable to get local issuer certificate"
   end
 
-  test "the session cookie is Secure, since the public address is HTTPS" do
+  # D-158 (#1195): the __Host- prefix, so another site under the same parent domain cannot set it.
+  test "the session cookie is Secure and __Host-, since the public address is HTTPS" do
     response = get("/people/log-in")
 
     assert [cookie | _] = Req.Response.get_header(response, "set-cookie")
-    assert cookie =~ "_ehos_key="
+    assert cookie =~ ~r/\A__Host-ehos_key=/
     assert cookie =~ ~r/;\s*secure/i
+    assert cookie =~ ~r/;\s*path=\/(;|\z)/i
+    refute cookie =~ ~r/;\s*domain=/i
     assert Req.Response.get_header(response, "strict-transport-security") != []
   end
 
