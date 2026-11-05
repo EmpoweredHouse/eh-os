@@ -530,7 +530,11 @@ defmodule Ehos.Operator.DeploymentController do
         }
 
       {:error, error} ->
-        %{"ready" => "Unknown", "reason" => "NotRead", "message" => describe(error)}
+        %{
+          "ready" => "Unknown",
+          "reason" => "NotRead",
+          "message" => bounded(describe(error), 32_768)
+        }
     end
   end
 
@@ -539,12 +543,22 @@ defmodule Ehos.Operator.DeploymentController do
     ready = Enum.find(status["conditions"] || [], &(&1["type"] == "Ready")) || %{}
 
     %{"ready" => ready["status"] || "Unknown"}
-    |> maybe_put("reason", ready["reason"])
-    |> maybe_put("message", ready["message"])
+    |> maybe_put("reason", bounded(ready["reason"], 256))
+    |> maybe_put("message", bounded(ready["message"], 32_768))
     |> maybe_put("notAfter", status["notAfter"])
     |> maybe_put("failedIssuanceAttempts", status["failedIssuanceAttempts"])
     |> maybe_put("lastFailureTime", status["lastFailureTime"])
   end
+
+  # As the status's schema bounds a text, in characters: one past it, and the API server refuses
+  # the whole status, conditions included.
+  defp bounded(text, most) when is_binary(text) do
+    if String.length(text) <= most,
+      do: text,
+      else: text |> String.codepoints() |> Enum.take(most) |> Enum.join()
+  end
+
+  defp bounded(_text, _most), do: nil
 
   defp maybe_put(map, _key, nil), do: map
   defp maybe_put(map, key, value), do: Map.put(map, key, value)

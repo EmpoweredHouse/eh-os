@@ -248,6 +248,32 @@ defmodule Ehos.Operator.MappedDomainTest do
              }
     end
 
+    # The status's schema bounds them, and a status it refuses is not written at all.
+    test "reports cert-manager's reason and message within the status's bounds", %{
+      cluster: cluster
+    } do
+      put(cluster, %{
+        "kind" => "Certificate",
+        "metadata" => %{"name" => "ehos-tls-" <> @domain, "namespace" => "ehos-addresses"},
+        "status" => %{
+          "conditions" => [
+            %{
+              "type" => "Ready",
+              "status" => "False",
+              "reason" => String.duplicate("r", 300),
+              "message" => String.duplicate("é", 40_000)
+            }
+          ]
+        }
+      })
+
+      assert [%{"certificate" => certificate}] =
+               status(run(:add, deployment([mapping()])))["domains"]
+
+      assert certificate["reason"] == String.duplicate("r", 256)
+      assert certificate["message"] == String.duplicate("é", 32_768)
+    end
+
     test "stays mapped while a stalled rollout puts back a spec from before the mapping", %{
       cluster: cluster
     } do
