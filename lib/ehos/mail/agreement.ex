@@ -49,7 +49,10 @@ defmodule Ehos.Mail.Agreement do
   # request decoded from JSON may hold any number of anything.
   defp domains(changeset, domains) when is_list(domains) and length(domains) <= 8 do
     if Enum.all?(domains, &(is_binary(&1) and byte_size(&1) <= 253)),
-      do: put_change(changeset, :reply_domains, domains |> Enum.uniq() |> Enum.sort()),
+      do:
+        changeset
+        |> cast(%{reply_domains: domains}, [:reply_domains])
+        |> update_change(:reply_domains, &(&1 |> Enum.uniq() |> Enum.sort())),
       else: add_error(changeset, :reply_domains, "is not a list of domains")
   end
 
