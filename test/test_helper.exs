@@ -22,6 +22,8 @@ ephemeral = environments["ephemeral"]
     "domain" => "ehos.localhost",
     "issuer" => "https://ehos.localhost",
     "ehosCa" => true,
+    # D-155 (#1250): one domain of the company's own, under which a test maps an entry.
+    "domains" => %{"allowed" => ["client.example"]},
     # D-113: the chart's defaults, D-66's limits.
     "signIn" => %{"absolute" => 43_200, "idle" => 3_600},
     # D-143 (#1039): the chart's classes, templates/priority-classes.yaml.

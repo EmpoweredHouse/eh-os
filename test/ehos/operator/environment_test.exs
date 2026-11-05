@@ -279,6 +279,29 @@ defmodule Ehos.Operator.EnvironmentTest do
       end
     end
 
+    # D-155 (#1250): the company's domains a person may map an entry to, none from a chart before
+    # the value.
+    test "read the allowed domains, none when the chart gives none" do
+      read = fn domains ->
+        @settings_json
+        |> Jason.decode!()
+        |> then(&if(domains == :none, do: &1, else: Map.put(&1, "domains", domains)))
+        |> Jason.encode!()
+        |> Environment.settings({"ehos-system", "ehos-operator"}, "role", @image)
+      end
+
+      assert {:ok, %Environment{allowed_domains: ["client.example"]}} =
+               read.(%{"allowed" => ["client.example"]})
+
+      assert {:ok, %Environment{allowed_domains: []}} = read.(:none)
+
+      assert {:error, "the environment settings' domains.allowed is not a list of DNS names"} =
+               read.(%{"allowed" => ["Client.example"]})
+
+      assert {:error, "the environment settings' domains is not an object with a list allowed"} =
+               read.(%{"allowed" => "client.example"})
+    end
+
     # #1013's review: a ceiling leaving a key out holds it at the quota's value, so the operator
     # bounds every key the quota does whatever the chart sent, and refuses a quota above it.
     test "fill environments.ceiling with the quota's keys, and refuse a quota above it" do

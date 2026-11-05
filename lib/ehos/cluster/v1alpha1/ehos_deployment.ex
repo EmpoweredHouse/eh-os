@@ -43,6 +43,14 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
   inside answers, each host and port once. The operator gives the workload a proxy that admits
   them and nothing else.
 
+  `domains` are the domains of the company's own mapped to its public entries (D-155), which the
+  governance plane writes from its own record of each mapping, never from a manifest: the entry,
+  the domain, and its two marks, `switched` once sign-in returns to the domain, so the workload
+  runs there, and `removing` while the mapping is removed, so the entry's canonical address serves
+  again. The operator serves each domain beside the entry's canonical address, and withdraws that
+  address once the spec that marks it switched is available; it reports each domain's certificate
+  in `status.domains`.
+
   `data` is the binding the governance plane resolved for the manifest's database (D-54): the data
   resource, a CloudNativePG `Cluster` in `ehos-data`, and the schema,
   `ehos_<application>_<environment>` (D-63), which also names its two roles, `<schema>_owner` and
@@ -69,6 +77,9 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
   @serve_name ~S"^[a-z](-?[a-z0-9])*$"
   @path ~S"^/[!-~]*$"
   @port %{type: :integer, minimum: 1024, maximum: 65_535}
+
+  # D-155: a mapped domain as the governance plane keeps it, as Ehos.Operator.Workload reads it.
+  @mapped_domain ~S"^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.)+[a-z]([-a-z0-9]{0,61}[a-z0-9])?$"
 
   # ehos.yaml/v5's host (priv/schemas/ehos.yaml/v5.json) and the names it refuses beside the
   # schema (Ehos.Applications.EhosYaml.V5.inside/0), which a test holds this list to.
@@ -149,6 +160,20 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
                 rule: "!has(self.signIn) || !(self.application in self.signIn.applications)",
                 message: "spec.signIn.applications names other applications, not its own."
               },
+              # D-155 (#1250): a domain is mapped to an entry the workload serves publicly, and is
+              # mapped once.
+              %{
+                rule:
+                  "!has(self.domains) || self.domains.all(d, has(self.serves) && " <>
+                    "self.serves.exists(s, s.name == d.entry && s.public))",
+                message: "Each of spec.domains is mapped to a public entry of spec.serves."
+              },
+              %{
+                rule:
+                  "!has(self.domains) || " <>
+                    "self.domains.all(d, self.domains.exists_one(e, e.name == d.name))",
+                message: "Each domain of spec.domains is mapped once."
+              },
               # D-55: an entry's Service, and its Ingress and host label when it is public, are
               # named <application> for web and <application>-<entry> otherwise.
               %{
@@ -189,6 +214,35 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
               format: :int64,
               description:
                 "The generation whose rollout stalled, which is not applied again (D-65)."
+            },
+            domains: %{
+              type: :array,
+              maxItems: 16,
+              description:
+                "Each mapped domain as the operator last saw it (D-155): its certificate, and " <>
+                  "whether its entry's canonical address is Served, Issuing or Withdrawn.",
+              items: %{
+                type: :object,
+                required: ["entry", "name", "certificate", "canonical"],
+                properties: %{
+                  entry: %{type: :string, maxLength: 15},
+                  name: %{type: :string, maxLength: 200},
+                  canonical: %{type: :string, enum: ["Served", "Issuing", "Withdrawn"]},
+                  certificate: %{
+                    type: :object,
+                    required: ["ready"],
+                    description: "The domain's Certificate, as cert-manager reports it.",
+                    properties: %{
+                      ready: %{type: :string, enum: ["True", "False", "Unknown"]},
+                      reason: %{type: :string, maxLength: 256},
+                      message: %{type: :string, maxLength: 32_768},
+                      notAfter: %{type: :string, format: :"date-time"},
+                      lastFailureTime: %{type: :string, format: :"date-time"},
+                      failedIssuanceAttempts: %{type: :integer, minimum: 0}
+                    }
+                  }
+                }
+              }
             },
             clientKey: %{
               type: :object,
@@ -394,6 +448,38 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
           properties: %{
             host: %{type: :string, maxLength: 253, pattern: @host},
             port: %{type: :integer, minimum: 1, maximum: 65_535}
+          }
+        }
+      },
+      # D-155 (#1250): each entry once, kept by the list's own type; each domain once, by a rule on
+      # the spec. A domain as the governance plane keeps it: lowercase A-labels, no trailing dot,
+      # at most 200 characters, at least two labels. That it is under an allowed domain, never the
+      # console's host, the operator's admission policy holds.
+      domains: %{
+        type: :array,
+        maxItems: 16,
+        "x-kubernetes-list-type": :map,
+        "x-kubernetes-list-map-keys": ["entry"],
+        description:
+          "The domains of the company's own mapped to the workload's public entries (D-155), " <>
+            "written by the governance plane from its record of each mapping.",
+        items: %{
+          type: :object,
+          required: ["entry", "name"],
+          properties: %{
+            entry: %{type: :string, maxLength: 15, pattern: @serve_name},
+            name: %{type: :string, maxLength: 200, pattern: @mapped_domain},
+            switched: %{
+              type: :boolean,
+              description:
+                "Sign-in returns to the domain, so the workload runs there: PHX_HOST is the " <>
+                  "domain when the entry is the one PHX_HOST names."
+            },
+            removing: %{
+              type: :boolean,
+              description:
+                "The mapping is being removed: the entry's canonical address serves again."
+            }
           }
         }
       },

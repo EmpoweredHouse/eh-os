@@ -41,7 +41,14 @@ defmodule Ehos.Operator.Environment do
     :tmp_size_limit
   ]
   defstruct @enforce_keys ++
-              [telemetry: nil, ephemeral: nil, sign_in_limits: nil, ceiling: nil, priority: nil]
+              [
+                telemetry: nil,
+                ephemeral: nil,
+                sign_in_limits: nil,
+                ceiling: nil,
+                priority: nil,
+                allowed_domains: []
+              ]
 
   @typedoc """
   The installation's settings for every environment, from the chart:
@@ -66,6 +73,9 @@ defmodule Ehos.Operator.Environment do
     * `ingress` — what every `Ingress` the operator makes carries: `%{"className" => …,
       "annotations" => …, "tls" => …}`, the class (`""` for the cluster's default), the
       annotations, and whether it asks for a certificate for its host (D-62);
+    * `allowed_domains` — the company's domains a person may map an application's entry to,
+      `environments.domains.allowed` (D-155): a mapping is a name under one of them, never
+      `domain` or a name under it; empty from a chart before it;
     * `ehos_ca` — whether the installation's CA is its own, so a workload is given it as
       `EHOS_CA_FILE` from the `ehos-ca` ConfigMap (D-56, D-59);
     * `pull_credential` — the path of the mounted file holding the pull credential for the
@@ -95,6 +105,7 @@ defmodule Ehos.Operator.Environment do
           domain: String.t(),
           issuer: String.t(),
           ingress: %{required(String.t()) => term()},
+          allowed_domains: [String.t()],
           ehos_ca: boolean(),
           pull_credential: Path.t() | nil,
           telemetry: peer() | nil,
@@ -155,6 +166,7 @@ defmodule Ehos.Operator.Environment do
          {:ok, domain} <- fetch(map, "domain", &domain?/1, "a lowercase DNS name"),
          {:ok, issuer} <- fetch(map, "issuer", &issuer?/1, "an https or http URL"),
          {:ok, ingress} <- ingress(map),
+         {:ok, allowed_domains} <- allowed_domains(map),
          {:ok, ehos_ca} <- fetch(map, "ehosCa", &is_boolean/1, "true or false"),
          {:ok, telemetry} <- telemetry(map),
          {:ok, ephemeral} <- ephemeral(map),
@@ -177,6 +189,7 @@ defmodule Ehos.Operator.Environment do
          domain: domain,
          issuer: issuer,
          ingress: ingress,
+         allowed_domains: allowed_domains,
          ehos_ca: ehos_ca,
          pull_credential: opts[:pull_credential],
          telemetry: telemetry,
@@ -348,6 +361,22 @@ defmodule Ehos.Operator.Environment do
              :ok <- field(peer, "telemetry", "endpoint", &issuer?/1, "an http or https URL"),
              :ok <- field(peer, "telemetry", "traces", &is_boolean/1, "true or false"),
              do: {:ok, peer}
+    end
+  end
+
+  # D-155 (#1250): absent from a chart before it, which allows none. The chart checked each.
+  defp allowed_domains(map) do
+    case Map.fetch(map, "domains") do
+      :error ->
+        {:ok, []}
+
+      {:ok, %{"allowed" => allowed}} when is_list(allowed) ->
+        if Enum.all?(allowed, &domain?/1),
+          do: {:ok, allowed},
+          else: {:error, "the environment settings' domains.allowed is not a list of DNS names"}
+
+      {:ok, _other} ->
+        {:error, "the environment settings' domains is not an object with a list allowed"}
     end
   end
 

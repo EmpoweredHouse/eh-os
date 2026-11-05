@@ -17,6 +17,11 @@ defmodule Ehos.Operator.Workload do
       naming the entry's Service and an `Ingress` to it, with one host: `ledger.production.<domain>`
       for `web`, `ledger-<entry>.production.<domain>` for another, carrying the installation's
       class and annotations and, when it asks for one, a certificate for that host (D-62);
+    * for each domain of the company's own the governance plane mapped to a public entry (D-155,
+      #1250), an `Ingress` in `ehos-addresses` named after the domain, with that one host, to the
+      entry's address, under a certificate for the domain in `ehos-tls-<domain>`; the entry's
+      canonical `Ingress` is withdrawn once the mapping is switched and its rollout complete, and
+      `PHX_HOST` is the domain while the mapping of the entry it names is switched;
     * the rule that admits the ingress controller to the public entries' ports, and nothing else,
       since an environment denies all ingress otherwise;
     * `SECRET_KEY_BASE`, generated once and kept in the namespace (D-56);
@@ -51,6 +56,11 @@ defmodule Ehos.Operator.Workload do
   # An address's host's first label, and the uid of the namespace of the environment it was made
   # for, by which it is found again and no environment made again under its name is given it.
   @host_label "ehos.empowered.house/host"
+  # D-155 (#1250): on a mapping's Ingress, which the operator's admission policy holds to its domain.
+  @mapped "ehos.empowered.house/mapped"
+  # A mapped domain as the governance plane keeps it: lowercase, its labels A-labels, no trailing
+  # dot, at most 200 characters, at least two labels.
+  @mapped_domain ~r/\A([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.)+[a-z]([-a-z0-9]{0,61}[a-z0-9])?\z/
   @namespace_uid "ehos.empowered.house/namespace-uid"
   # D-135 (#918): each application's egress proxy, one for each environment, apart from every
   # environment, so its own rule admits only its application's pods.
@@ -70,6 +80,7 @@ defmodule Ehos.Operator.Workload do
                 seed: nil,
                 secrets: [],
                 egress: [],
+                domains: [],
                 environment_type: nil
               ]
 
@@ -107,6 +118,18 @@ defmodule Ehos.Operator.Workload do
   """
   @type compute :: %{cpu: String.t() | nil, memory: String.t() | nil}
 
+  @typedoc """
+  A domain of the company's own mapped to a public entry (D-155): the entry, the domain, whether
+  the governance plane marked it switched, so the workload runs at the domain, and whether it is
+  removing it, so the entry's canonical address serves again.
+  """
+  @type mapping :: %{
+          entry: String.t(),
+          name: String.t(),
+          switched: boolean(),
+          removing: boolean()
+        }
+
   @typedoc "A host outside the installation the workload reaches, on its port (D-135)."
   @type egress :: {String.t(), 1..65_535}
 
@@ -115,7 +138,8 @@ defmodule Ehos.Operator.Workload do
   where it is probed, the migrate command (empty when none runs), its data binding, if any,
   whether it signs people in, whether it reads the people (D-81), its seed, if it is seeded
   (D-98), the secrets it is given, sorted by name (D-99), the hosts outside the installation it
-  reaches through its proxy, sorted (D-135), and the CPU and memory it asks for (D-143); and its
+  reaches through its proxy, sorted (D-135), the CPU and memory it asks for (D-143), and the
+  domains mapped to its entries, from the spec the governance plane last wrote (D-155); and its
   environment's type, which the operator reads from the `EhosEnvironment`, never the deployment's
   spec, and its pods' `PriorityClass` follows (D-143).
   """
@@ -134,6 +158,7 @@ defmodule Ehos.Operator.Workload do
           seed: seed() | nil,
           secrets: [secret()],
           egress: [egress()],
+          domains: [mapping()],
           environment_type: :production | :ephemeral | nil
         }
 
@@ -190,6 +215,7 @@ defmodule Ehos.Operator.Workload do
          {:ok, compute} <- compute(spec["compute"]),
          {:ok, secrets} <- secrets(spec["secrets"], application, environment),
          {:ok, egress} <- egress(spec["egress"]),
+         {:ok, domains} <- domains(spec["domains"], serves),
          :ok <- proxied_apart(secrets, egress) do
       {:ok,
        %__MODULE__{
@@ -206,7 +232,8 @@ defmodule Ehos.Operator.Workload do
          compute: compute,
          seed: seed,
          secrets: secrets,
-         egress: egress
+         egress: egress,
+         domains: domains
        }}
     end
   end
@@ -218,6 +245,48 @@ defmodule Ehos.Operator.Workload do
   # which the API server refuses, or one that sends the client elsewhere. `ehos.yaml/v5` is frozen
   # and lets a secret have such a name, harmless while no host is named.
   @proxy_variables ~w(HTTPS_PROXY HTTP_PROXY NO_PROXY ALL_PROXY)
+
+  # D-155 (#1250): each of a public entry, each entry and each domain once. That the domain is one
+  # the installation allows, and the environment a production one, is `mapping_refused/2`'s, which
+  # needs the settings and the environment's type.
+  defp domains(nil, _serves), do: {:ok, []}
+
+  defp domains(domains, serves) when is_list(domains) and length(domains) <= 16 do
+    public = for serve <- serves, serve.public, do: serve.name
+    mappings = Enum.map(domains, &mapping/1)
+
+    cond do
+      Enum.any?(mappings, &(&1 == :error)) ->
+        invalid(
+          "Each of the deployment's domains names an entry, a domain of at most 200 " <>
+            "characters in lowercase A-labels, and whether it is switched and removing."
+        )
+
+      not Enum.all?(mappings, &(&1.entry in public)) ->
+        invalid("Each of the deployment's domains is mapped to a public entry it serves.")
+
+      not (unique?(mappings, & &1.entry) and unique?(mappings, & &1.name)) ->
+        invalid("The deployment's domains name each entry and each domain once.")
+
+      true ->
+        {:ok, mappings}
+    end
+  end
+
+  defp domains(_domains, _serves),
+    do: invalid("The deployment's domains are a list of at most 16.")
+
+  defp mapping(%{"entry" => entry, "name" => name} = mapping)
+       when is_binary(entry) and is_binary(name) and byte_size(name) <= 200 do
+    switched = Map.get(mapping, "switched", false)
+    removing = Map.get(mapping, "removing", false)
+
+    if name =~ @mapped_domain and is_boolean(switched) and is_boolean(removing),
+      do: %{entry: entry, name: name, switched: switched, removing: removing},
+      else: :error
+  end
+
+  defp mapping(_mapping), do: :error
 
   defp proxied_apart(_secrets, []), do: :ok
 
@@ -1055,12 +1124,16 @@ defmodule Ehos.Operator.Workload do
         []
 
       serve ->
-        [
-          value(
-            "PHX_HOST",
-            host(workload.application, workload.environment, serve, settings.domain)
-          )
-        ]
+        [value("PHX_HOST", served_host(workload, serve, settings))]
+    end
+  end
+
+  # D-155 (#1250): the domain once the governance plane marked its mapping switched, which it does
+  # only once sign-in returns there; the canonical host otherwise, and again once it clears the mark.
+  defp served_host(workload, serve, settings) do
+    case Enum.find(workload.domains, &(&1.entry == serve.name and &1.switched)) do
+      nil -> host(workload.application, workload.environment, serve, settings.domain)
+      mapping -> mapping.name
     end
   end
 
@@ -1300,12 +1373,8 @@ defmodule Ehos.Operator.Workload do
   """
   @spec addresses(t(), settings(), String.t()) :: [{String.t(), map(), map()}]
   def addresses(%__MODULE__{} = workload, settings, namespace_uid) do
-    %{"className" => class, "annotations" => annotations, "tls" => tls?} = settings.ingress
-
-    annotations =
-      if class == "",
-        do: annotations,
-        else: Map.put(annotations, "kubernetes.io/ingress.class", class)
+    %{"tls" => tls?} = settings.ingress
+    annotations = address_annotations(settings)
 
     for serve <- workload.serves, serve.public do
       host_label = name(workload.application, serve)
@@ -1371,6 +1440,125 @@ defmodule Ehos.Operator.Workload do
 
       {host_label, service, ingress}
     end
+  end
+
+  @doc "The label a mapping's `Ingress` carries, `\"true\"` (D-155)."
+  @spec mapped_label() :: String.t()
+  def mapped_label, do: @mapped
+
+  @doc """
+  Whether the workload's mapped domains may be served (D-155): `:ok`, or `{:error, reason,
+  message}` for a mapping in an environment that is not a production one, or of a domain that is
+  not under one the installation allows, or is its own host or under it. The operator's admission
+  policy refuses such a route too; this says why before the API server does.
+  """
+  @spec mapping_refused(t(), settings()) :: :ok | {:error, String.t(), String.t()}
+  def mapping_refused(%__MODULE__{domains: []}, _settings), do: :ok
+
+  def mapping_refused(%__MODULE__{environment_type: type}, _settings) when type != :production,
+    do:
+      {:error, "DomainNotProduction",
+       "A domain is mapped only to an entry in a production environment."}
+
+  def mapping_refused(%__MODULE__{domains: domains}, settings) do
+    case Enum.find(domains, &(not allowed?(&1.name, settings))) do
+      nil ->
+        :ok
+
+      mapping ->
+        {:error, "DomainNotAllowed",
+         "#{mapping.name} is not under a domain the installation allows " <>
+           "(environments.domains.allowed), or is #{settings.domain} or under it."}
+    end
+  end
+
+  defp allowed?(name, settings) do
+    not under?(name, settings.domain) and
+      Enum.any?(settings.allowed_domains, &under?(name, &1))
+  end
+
+  defp under?(name, domain), do: name == domain or String.ends_with?(name, "." <> domain)
+
+  @doc """
+  The entries whose canonical address is withdrawn for its mapped domain (D-155, *Active*): a
+  mapping the governance plane marked switched and is not removing, once the spec that marks it
+  is available, `status.lastAvailable`, so the workload runs at the domain. With `removing`, or
+  before that rollout is complete, the canonical address serves beside the domain.
+  """
+  @spec withdrawn_entries(t(), map()) :: [String.t()]
+  def withdrawn_entries(%__MODULE__{domains: domains}, resource) do
+    available? = get_in(resource, ["status", "lastAvailable"]) == resource["spec"]
+
+    for mapping <- domains, available?, mapping.switched, not mapping.removing, do: mapping.entry
+  end
+
+  @doc """
+  The `Ingress` of each mapped domain, in `ehos-addresses`, as `{mapping, Ingress}` (D-155): named
+  after the domain, so Kubernetes refuses a second route for it, with that one host, to the entry's
+  address, the `ExternalName` Service `addresses/3` makes, and TLS from `ehos-tls-<domain>`, which
+  cert-manager issues from the annotations every address carries, the ACME account's under public
+  certificates, which a mapping needs. It carries the address's labels and `mapped_label/0`.
+  """
+  @spec mapped_ingresses(t(), settings(), String.t()) :: [{mapping(), map()}]
+  def mapped_ingresses(%__MODULE__{} = workload, settings, namespace_uid) do
+    annotations = address_annotations(settings)
+
+    for mapping <- workload.domains,
+        serve = Enum.find(workload.serves, &(&1.name == mapping.entry and &1.public)) do
+      host_label = name(workload.application, serve)
+
+      metadata =
+        %{
+          "name" => mapping.name,
+          "namespace" => @addresses,
+          "labels" =>
+            workload
+            |> labels()
+            |> Map.merge(%{
+              @host_label => host_label,
+              @namespace_uid => namespace_uid,
+              @mapped => "true"
+            })
+        }
+        |> then(&if(annotations == %{}, do: &1, else: Map.put(&1, "annotations", annotations)))
+
+      ingress = %{
+        "apiVersion" => "networking.k8s.io/v1",
+        "kind" => "Ingress",
+        "metadata" => metadata,
+        "spec" => %{
+          "rules" => [
+            %{
+              "host" => mapping.name,
+              "http" => %{
+                "paths" => [
+                  %{
+                    "path" => "/",
+                    "pathType" => "Prefix",
+                    "backend" => %{
+                      "service" => %{
+                        "name" => address_name(namespace_uid, host_label),
+                        "port" => %{"name" => serve.name}
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "tls" => [%{"hosts" => [mapping.name], "secretName" => tls_secret_name(mapping.name)}]
+        }
+      }
+
+      {mapping, ingress}
+    end
+  end
+
+  # The installation's annotations, and its class as Traefik's annotation (D-117).
+  defp address_annotations(%{ingress: %{"className" => class, "annotations" => annotations}}) do
+    if class == "",
+      do: annotations,
+      else: Map.put(annotations, "kubernetes.io/ingress.class", class)
   end
 
   @doc """
