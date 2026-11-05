@@ -102,7 +102,7 @@ defmodule Ehos.Operator.MappedDomainTest do
       run(:modify, deployment([mapping(switched: true)]))
       assert fetch(cluster, "Ingress", "ehos-addresses", address())
 
-      result = run(:reconcile, available(deployment([mapping(switched: true)])))
+      result = run(:reconcile, issued(available(deployment([mapping(switched: true)]))))
 
       assert %{"status" => "True"} = ready(result)
       refute fetch(cluster, "Ingress", "ehos-addresses", address())
@@ -166,7 +166,7 @@ defmodule Ehos.Operator.MappedDomainTest do
     end
 
     test "deletes a withdrawn canonical route once, not on every pass", %{cluster: cluster} do
-      resource = available(deployment([mapping(switched: true)]))
+      resource = issued(available(deployment([mapping(switched: true)])))
       run(:reconcile, resource)
       refute fetch(cluster, "Ingress", "ehos-addresses", address())
 
@@ -198,6 +198,17 @@ defmodule Ehos.Operator.MappedDomainTest do
       run(:modify, deployment([mapping()]))
 
       refute_received {:deleted, "Ingress", "ehos-addresses", @domain}
+    end
+
+    # Its domain was left out and allowed again: the spec, unchanged, is still the available one,
+    # and the domain's certificate is to be issued again.
+    test "keeps the canonical route of a switched mapping no pass has reported issued", %{
+      cluster: cluster
+    } do
+      result = run(:reconcile, available(deployment([mapping(switched: true)])))
+
+      assert fetch(cluster, "Ingress", "ehos-addresses", address())
+      assert [%{"canonical" => "Served"}] = status(result)["domains"]
     end
 
     test "keeps the canonical route of a switched mapping until its rollout is complete", %{
@@ -261,6 +272,7 @@ defmodule Ehos.Operator.MappedDomainTest do
         deployment([%{"entry" => "api", "name" => "api.client.example", "switched" => true}])
         |> update_in(["spec", "serves"], &(&1 ++ [api()]))
         |> available()
+        |> issued()
 
       run(:reconcile, resource)
 
@@ -559,6 +571,22 @@ defmodule Ehos.Operator.MappedDomainTest do
 
   # The spec is the one the workload last became available with (D-65).
   defp available(resource), do: put_in(resource, ["status", "lastAvailable"], resource["spec"])
+
+  # Each mapping as an earlier pass reported it: its certificate issued, the canonical route served.
+  defp issued(resource) do
+    put_in(
+      resource,
+      ["status", "domains"],
+      for mapping <- resource["spec"]["domains"] do
+        %{
+          "entry" => mapping["entry"],
+          "name" => mapping["name"],
+          "certificate" => %{"ready" => "True"},
+          "canonical" => "Served"
+        }
+      end
+    )
+  end
 
   defp environment(name) do
     %{

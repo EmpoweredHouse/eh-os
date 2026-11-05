@@ -342,7 +342,7 @@ defmodule Ehos.Operator.DeploymentController do
          {:ok, found_ingresses} <- managed(conn, workload, "networking.k8s.io/v1", "Ingress"),
          {:ok, found_addresses, routed} <- addressed(conn, workload),
          {:ok, found_mapped} <- mapped_found(conn, workload),
-         :ok <- each(mapped, &domain_free(conn, workload, &1)),
+         :ok <- each(mapped, &domain_free(conn, workload, found_mapped, &1)),
          :ok <-
            stale(
              conn,
@@ -423,8 +423,16 @@ defmodule Ehos.Operator.DeploymentController do
   end
 
   # A domain whose Ingress another application or environment holds is refused, never taken over:
-  # the domain names the Ingress, so there is one to read.
-  defp domain_free(conn, workload, {mapping, _ingress}) do
+  # the domain names the Ingress, so there is one to read, unless this deployment's own listing
+  # holds it.
+  defp domain_free(conn, workload, found, {mapping, _ingress}) do
+    if Enum.any?(found, &(&1["metadata"]["name"] == mapping.name)),
+      do: :ok,
+      else: domain_read(conn, workload, mapping)
+  end
+
+  # Not among this deployment's own: another's, or none.
+  defp domain_read(conn, workload, mapping) do
     case Kube.current().get(
            conn,
            "networking.k8s.io/v1",
@@ -741,7 +749,7 @@ defmodule Ehos.Operator.DeploymentController do
     with {:ok, services} <- listed(conn, "v1", "Service", namespace, labels, "AddressNotApplied"),
          {:ok, ingresses} <-
            listed(conn, "networking.k8s.io/v1", "Ingress", namespace, labels, "AddressNotApplied") do
-      # A mapped domain's Ingress is not an address: stale_mapped/4 keeps those (D-155).
+      # A mapped domain's Ingress is not an address: stale_mapped/3 keeps those (D-155).
       canonical = Enum.reject(ingresses, &mapped?/1)
       by_name = Map.new(services ++ canonical, &{&1["metadata"]["name"], &1})
       {:ok, Map.values(by_name), object_names(canonical)}

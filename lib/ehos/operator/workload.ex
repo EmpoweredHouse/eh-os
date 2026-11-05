@@ -58,14 +58,13 @@ defmodule Ehos.Operator.Workload do
   @host_label "ehos.empowered.house/host"
   # D-155 (#1250): on a mapping's Ingress, which the operator's admission policy holds to its domain.
   @mapped "ehos.empowered.house/mapped"
-  # A mapped domain as the governance plane keeps it: lowercase, its labels A-labels, no trailing
-  # dot, at most 200 characters, at least two labels.
-  # The definition's pattern, anchored at the text's very end: PCRE's `$` also matches before a
-  # final newline, which the API server's RE2 does not.
-  @mapped_domain Ehos.Cluster.V1Alpha1.EhosDeployment.mapped_domain_pattern()
-                 |> String.replace_prefix("^", "\\A")
-                 |> String.replace_suffix("$", "\\z")
-                 |> Regex.compile!()
+  # A mapped domain as the governance plane keeps it, the definition's pattern: lowercase A-labels,
+  # no trailing dot, at least two labels. Anchored at the text's very end, since PCRE's `$` also
+  # matches before a final newline, which the API server's RE2 does not; a pattern that lost an
+  # anchor fails to compile here.
+  "^" <> anchored = Ehos.Cluster.V1Alpha1.EhosDeployment.mapped_domain_pattern()
+  {unanchored, "$"} = String.split_at(anchored, -1)
+  @mapped_domain Regex.compile!("\\A" <> unanchored <> "\\z")
   @namespace_uid "ehos.empowered.house/namespace-uid"
   # D-135 (#918): each application's egress proxy, one for each environment, apart from every
   # environment, so its own rule admits only its application's pods.
@@ -1491,26 +1490,30 @@ defmodule Ehos.Operator.Workload do
 
   @doc """
   The entries whose canonical address is withdrawn for its mapped domain (D-155, *Active*): a
-  mapping the governance plane marked switched and is not removing, once the spec that marks it
-  is available, `status.lastAvailable`, so the workload runs at the domain. A withdrawal the status
-  already reports for that domain holds while a later spec, which keeps the mark, rolls out: the
-  canonical address coming back would ask for its certificate again on every deployment. With
-  `removing`, or before the first such rollout is complete, the canonical address serves beside
-  the domain.
+  mapping the governance plane marked switched and is not removing, once the spec that marks it is
+  available, `status.lastAvailable`, so the workload runs at the domain, and an earlier pass
+  reported the domain's certificate issued, so the domain serves before the canonical address goes.
+  A withdrawal the status already reports for that domain holds while a later spec, which keeps the
+  mark, rolls out: the canonical address coming back would ask for its certificate again on every
+  deployment. Otherwise the canonical address serves beside the domain.
   """
   @spec withdrawn_entries(t(), map()) :: [String.t()]
   def withdrawn_entries(%__MODULE__{domains: domains}, resource) do
     available? = get_in(resource, ["status", "lastAvailable"]) == resource["spec"]
-
-    withdrawn =
-      for %{"entry" => entry, "name" => name, "canonical" => "Withdrawn"} <-
-            get_in(resource, ["status", "domains"]) || [],
-          do: {entry, name}
+    reported = get_in(resource, ["status", "domains"]) || []
 
     for mapping <- domains,
         mapping.switched and not mapping.removing,
-        available? or {mapping.entry, mapping.name} in withdrawn,
+        withdrawn?(reported, mapping, available?),
         do: mapping.entry
+  end
+
+  defp withdrawn?(reported, %{entry: entry, name: name}, available?) do
+    Enum.any?(reported, fn report ->
+      report["entry"] == entry and report["name"] == name and
+        (report["canonical"] == "Withdrawn" or
+           (available? and get_in(report, ["certificate", "ready"]) == "True"))
+    end)
   end
 
   @doc """
