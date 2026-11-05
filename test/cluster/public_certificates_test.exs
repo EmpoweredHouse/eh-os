@@ -19,6 +19,8 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
   # arm64 machine the cluster needs emulation for it.
   use Ehos.ClusterCase, async: false
 
+  alias Ehos.Dev.Cluster
+
   @moduletag cluster: false
   @moduletag :public_certificates
   @moduletag evidence: "D-158"
@@ -319,7 +321,7 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
     json |> Jason.decode!() |> Map.fetch!("version")
   end
 
-  defp context, do: Ehos.Dev.Cluster.context(cluster())
+  defp context, do: Cluster.context(cluster())
 
   defp restore(revision, dir) do
     System.cmd(
