@@ -37,6 +37,8 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
   @console_tls "ehos-governance-tls"
   @console_issuer "ehos-acme-console"
   @addresses_issuer "ehos-acme-addresses"
+  # The admission policies of EHOS's chart that hold the two accounts and the solver.
+  @policies ~r/ValidatingAdmissionPolicy '(ehos-acme-issuers|ehos-acme-solver|ehos-addresses-writers)'/
 
   @pebble "ghcr.io/letsencrypt/pebble:2.10.1@sha256:ddf230642b1a584f519f32e347de1b05a6e4c1f6c35c1863b33effeab5f78199"
   @acme_dns "joohoi/acme-dns:v2.0.2@sha256:8d327df58b1c9f6361c76734f9761a108fa4f12cf7ca94440a0404a28f75de62"
@@ -56,6 +58,8 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
 
     on_exit(fn -> restore(revision, dir) end)
 
+    # A run soon after another finds its namespace still going.
+    kubectl(["wait", "--for=delete", "namespace/#{@namespace}", "--timeout=3m"])
     kubectl!(["create", "namespace", @namespace])
     pebble_ca = pebble_listener_certificate!(dir)
     ips = services!(dir)
@@ -284,9 +288,40 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
       end
     end
 
-    test "refuses a solver Service that is not ClusterIP", %{dir: dir} do
-      service = put_in(solver_service(), ["spec", "type"], "NodePort")
-      assert refused_as?(@cert_manager, @addresses, service, dir)
+    test "refuses a solver Service that is not ClusterIP, has an external address or another port",
+         %{dir: dir} do
+      for service <- [
+            put_in(solver_service(), ["spec", "type"], "NodePort"),
+            put_in(solver_service(), ["spec", "externalIPs"], ["192.0.2.10"]),
+            put_in(solver_service(), ["spec", "ports"], [%{"name" => "x", "port" => 53}])
+          ] do
+        assert refused_as?(@cert_manager, @addresses, service, dir), inspect(service["spec"])
+      end
+    end
+
+    # cert-manager may delete any Service or Ingress by its roles; here only its solvers.
+    test "refuses cert-manager the deletion of an address", %{dir: dir} do
+      name = "keep-#{System.unique_integer([:positive])}"
+      kubectl!(["-n", @addresses, "apply", "-f", write!(address_service(name), dir)])
+
+      on_exit(fn ->
+        kubectl(["-n", @addresses, "delete", "service", name, "--ignore-not-found"])
+      end)
+
+      {output, status} =
+        kubectl([
+          "--as",
+          @cert_manager,
+          "-n",
+          @addresses,
+          "delete",
+          "service",
+          name,
+          "--dry-run=server"
+        ])
+
+      assert status != 0
+      assert output =~ @policies
     end
 
     test "refuses a solver Ingress for another host, a wildcard, with TLS, another path or annotation",
@@ -314,7 +349,8 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
       end
     end
 
-    test "refuses a solver, an order or a challenge in ehos-addresses from another account", %{
+    # The operator has no right to either, so RBAC refuses it before a policy.
+    test "refuses the operator a solver or an order in ehos-addresses", %{
       dir: dir
     } do
       operator = service_account("operator")
@@ -324,23 +360,31 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
   end
 
   # The release's revision before this module, which it is rolled back to.
+  # stdout alone: a warning of helm's on stderr would not parse.
   defp release_revision do
     {json, 0} =
-      System.cmd(
-        "helm",
-        ["--kube-context", context(), "-n", namespace(), "status", "ehos", "-o", "json"],
-        stderr_to_stdout: true
-      )
+      System.cmd("helm", [
+        "--kube-context",
+        context(),
+        "-n",
+        namespace(),
+        "status",
+        "ehos",
+        "-o",
+        "json"
+      ])
 
     json |> Jason.decode!() |> Map.fetch!("version")
   end
 
   defp context, do: Cluster.context(cluster())
 
+  # Every step runs, whichever fails, and the module fails after them with what did, so the cluster
+  # is never left on Pebble unsaid. The console is back once the installation's CA has issued its
+  # certificate again; a workload that read the CA at start keeps Pebble's root until it restarts.
   defp restore(revision, dir) do
-    System.cmd(
-      "helm",
-      [
+    {rollback, rolled_back} =
+      System.cmd("helm", [
         "--kube-context",
         context(),
         "-n",
@@ -351,36 +395,45 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
         "--wait",
         "--timeout",
         "10m"
-      ],
-      stderr_to_stdout: true
-    )
+      ])
 
-    kubectl([
-      "-n",
-      "kube-system",
-      "patch",
-      "configmap",
-      "coredns-custom",
-      "--type=json",
-      "-p",
-      ~S([{"op":"remove","path":"/data/ehos-acme-test.server"}])
-    ])
+    steps = [
+      {"helm rollback to revision #{revision}", {rollback, rolled_back}},
+      {"CoreDNS's server block removed",
+       kubectl([
+         "-n",
+         "kube-system",
+         "patch",
+         "configmap",
+         "coredns-custom",
+         "--type=json",
+         "-p",
+         ~S([{"op":"remove","path":"/data/ehos-acme-test.server"}])
+       ])},
+      {"CoreDNS restarted",
+       kubectl(["-n", "kube-system", "rollout", "restart", "deployment/coredns"])},
+      {"the accounts' Secrets removed",
+       kubectl([
+         "-n",
+         "cert-manager",
+         "delete",
+         "secret",
+         "ehos-acme-console",
+         "ehos-acme-addresses",
+         "ehos-acme-dns",
+         "--ignore-not-found"
+       ])},
+      {"#{@namespace} removed", kubectl(["delete", "namespace", @namespace, "--wait=false"])}
+    ]
 
-    kubectl(["-n", "kube-system", "rollout", "restart", "deployment/coredns"])
-
-    kubectl([
-      "-n",
-      "cert-manager",
-      "delete",
-      "secret",
-      "ehos-acme-console",
-      "ehos-acme-addresses",
-      "ehos-acme-dns",
-      "--ignore-not-found"
-    ])
-
-    kubectl(["delete", "namespace", @namespace, "--wait=false"])
     File.rm_rf!(dir)
+
+    failed = for {what, {output, status}} <- steps, status != 0, do: "#{what}:\n#{output}"
+    assert failed == [], "the cluster was not restored:\n" <> Enum.join(failed, "\n")
+
+    await("the console's certificate was not issued by ehos-local-ca again", 300, fn ->
+      console_issuer() == "ehos-local-ca" and console_ready?()
+    end)
   end
 
   # Pebble's ACME directory over HTTPS, under a CA of the test's own, which the chart gives
@@ -518,11 +571,18 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
 
   # One account, as step 3's installer registers it, and its credentials as cert-manager's acmeDNS
   # solver reads them, keyed by the name the certificate is for.
+  # Its answer holds the account's password, so a failure says what went wrong and never prints it.
   defp register! do
-    {0, output} =
+    {status, output} =
       curl(@namespace, "register", nil, ["--request", "POST", "#{@acme_dns_api}/register"])
 
-    output |> String.trim() |> Jason.decode!()
+    with 0 <- status,
+         {:ok, %{"fulldomain" => _, "username" => _, "password" => _} = account} <-
+           output |> String.trim() |> Jason.decode() do
+      account
+    else
+      _failed -> flunk("acme-dns registered no account (curl exited #{status})")
+    end
   end
 
   defp accounts!(account, dir) do
@@ -542,7 +602,8 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
     # The two account keys, which the installer makes before either issuer (D-158).
     for name <- ["ehos-acme-console", "ehos-acme-addresses"] do
       key = Path.join(dir, "#{name}.key")
-      openssl!(~w(ecparam -name prime256v1 -genkey -noout -out #{key}))
+      # cert-manager takes an ACME account's key only as RSA (pkg/issuer/acme/setup.go).
+      openssl!(~w(genrsa -out #{key} 2048))
 
       kubectl!([
         "-n",
@@ -1181,7 +1242,8 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
     end
   end
 
-  # Refused by an admission policy, not by RBAC or validation, unless `user` is not cert-manager:
+  # Refused by one of EHOS's admission policies, not by RBAC or validation, unless `user` is not
+  # cert-manager:
   # then any refusal counts, since the account must not write there at all.
   defp refused?(namespace, object, dir), do: refused_as?(nil, namespace, object, dir)
 
@@ -1191,7 +1253,7 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
         false
 
       {output, _status} ->
-        policy? = output =~ "ValidatingAdmissionPolicy"
+        policy? = output =~ @policies
 
         (policy? or (user not in [nil, @cert_manager] and output =~ "forbidden")) ||
           flunk("#{object["kind"]} refused, but not by a policy:\n#{output}")
