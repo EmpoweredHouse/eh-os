@@ -411,11 +411,37 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
       render_click(view, "choose_removal", %{"name" => production.name})
       refute has_element?(view, "#removing")
 
+      # A crafted event opens nothing, and does not end the page.
+      render_click(view, "choose_removal", %{})
+      render_click(view, "choose_removal", %{"name" => %{"x" => 1}})
+      refute has_element?(view, "#removing")
+
       view |> element("#{row}-remove-narrow") |> render_click()
+      assert has_element?(view, "#removing[phx-mounted]")
       view |> form("#remove-ledger-pr-5", %{"confirm" => "ledger-pr-5"}) |> render_submit()
       assert has_element?(view, "#flash-info", "You removed the environment ledger-pr-5.")
       refute has_element?(view, "#removing")
       refute Environments.get_environment_by_name("ledger-pr-5")
+    end
+
+    # Its typed removal goes once the environment does, removed elsewhere while it was open.
+    test "the list's typed removal closes once the environment is gone", c do
+      {:ok, environment} =
+        Environments.create_ephemeral(Scope.for_person(c.deployer), %{
+          "name" => "ledger-pr-6",
+          "application" => "ledger"
+        })
+
+      {:ok, view, _html} = live(log_in_person(c.conn, c.deployer), ~p"/environments")
+      view |> element("#environments-#{environment.id}-remove") |> render_click()
+      assert has_element?(view, "#removing #remove-ledger-pr-6")
+
+      {:ok, _removed} =
+        Environments.remove(Scope.for_person(c.deployer), environment, "ledger-pr-6")
+
+      view |> form("#remove-ledger-pr-6", %{"confirm" => "ledger-pr-6"}) |> render_submit()
+      assert has_element?(view, "#flash-error")
+      refute has_element?(view, "#removing")
     end
 
     test "a crafted removal or extension is refused, not a crash", c do

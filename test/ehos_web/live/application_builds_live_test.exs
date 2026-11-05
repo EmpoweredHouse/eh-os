@@ -255,6 +255,17 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     render_click(view, "choose_removal", %{"name" => "production"})
     refute has_element?(view, "#removing")
 
+    # Nor is one removed from here that the tab does not offer, even by a crafted event.
+    elsewhere = environment_fixture()
+
+    render_submit(view, "remove_environment", %{
+      "name" => elsewhere.name,
+      "confirm" => elsewhere.name
+    })
+
+    assert has_element?(view, "#flash-error", "That environment no longer exists.")
+    assert Ehos.Environments.get_environment_by_name(elsewhere.name)
+
     view |> element(remove) |> render_click()
     assert has_element?(view, "#removing #remove-#{c.try.name}")
 
@@ -264,6 +275,34 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     assert path == ~p"/applications/ledger?#{[tab: "builds"]}"
     assert flash["info"] =~ "You removed the environment #{c.try.name}."
     assert Ehos.Environments.get_environment_by_name(c.try.name) == nil
+  end
+
+  # Which build offers Deploy and which Remove follows the deployments while the tab is open.
+  test "reads again what a build offers when a deployment moves", c do
+    stub(Ehos.Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
+    build = build!(c, run(41))
+    {:ok, deploy, _html} = live(c.conn, ~p"/deploy?#{[application: "ledger", build: build.id]}")
+
+    deploy
+    |> form("#deploy-form", %{"deployment" => %{"environment" => c.try.name}})
+    |> render_submit()
+
+    deploy |> element("#confirm-deploy") |> render_click()
+
+    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger?#{[tab: "builds"]}")
+    assert has_element?(view, "#remove-build-#{build.id}-#{c.try.name}")
+
+    # Removed elsewhere while the tab is open: a deployment's move reads the offer again.
+    {:ok, _removed} =
+      Ehos.Environments.remove(Scope.for_person(c.administrator), c.try, c.try.name)
+
+    send(
+      view.pid,
+      {Ehos.Deployments, :moved, %{environment_id: c.try.id, application_id: c.application.id}}
+    )
+
+    refute has_element?(view, "#remove-build-#{build.id}-#{c.try.name}")
+    assert has_element?(view, "#deploy-build-#{build.id}")
   end
 
   test "goes back to the builds when the build is removed between its preview and its deployment",

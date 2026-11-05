@@ -322,7 +322,6 @@ defmodule EhosWeb.SourceComponents do
 
   def visible(other), do: other
 
-  # Built from what GitHub's token named and Exchange checked, each part encoded; nothing stated.
   attr :repository, :any, required: true
   attr :ref, :any, required: true
 
@@ -345,6 +344,7 @@ defmodule EhosWeb.SourceComponents do
     """
   end
 
+  # Built from what GitHub's token named and Exchange checked, each part encoded; nothing stated.
   # A pull request's merge ref, by its number alone, as GitHub's token named it.
   defp pull_request_url(repository, "refs/pull/" <> rest) when is_binary(repository) do
     with [number, "merge"] <- String.split(rest, "/"),

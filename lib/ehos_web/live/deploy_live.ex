@@ -684,7 +684,7 @@ defmodule EhosWeb.DeployLive do
 
   # #1210: the typed confirmation that removes one of the environments that hold the count, for
   # one the person may remove.
-  def handle_event("choose_removal", %{"name" => name}, socket) do
+  def handle_event("choose_removal", %{"name" => name}, socket) when is_binary(name) do
     %{at_count: at_count, removable: removable} = socket.assigns
 
     held = if at_count, do: at_count.environments, else: []
@@ -697,7 +697,8 @@ defmodule EhosWeb.DeployLive do
     {:noreply, assign(socket, :removing, removing)}
   end
 
-  def handle_event("cancel_removal", _params, socket),
+  # A crafted event, with no name or one that is not text, opens nothing.
+  def handle_event(action, _params, socket) when action in ["choose_removal", "cancel_removal"],
     do: {:noreply, assign(socket, :removing, nil)}
 
   # D-156: an environment that holds the count, freed by its name, as on its own page.

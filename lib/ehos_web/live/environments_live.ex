@@ -370,7 +370,7 @@ defmodule EhosWeb.EnvironmentsLive do
   end
 
   # #1210: the typed confirmation, for an environment the person may remove, under the list.
-  def handle_event("choose_removal", %{"name" => name}, socket) do
+  def handle_event("choose_removal", %{"name" => name}, socket) when is_binary(name) do
     environment = Environments.get_environment_by_name(name)
 
     removing =
@@ -381,7 +381,8 @@ defmodule EhosWeb.EnvironmentsLive do
     {:noreply, assign(socket, :removing, removing)}
   end
 
-  def handle_event("cancel_removal", _params, socket),
+  # A crafted event, with no name or one that is not text, opens nothing.
+  def handle_event(action, _params, socket) when action in ["choose_removal", "cancel_removal"],
     do: {:noreply, assign(socket, :removing, nil)}
 
   def handle_event("remove_environment", params, socket) do
@@ -525,7 +526,14 @@ defmodule EhosWeb.EnvironmentsLive do
     socket
     |> assign(:unknown?, match?({:error, _}, statuses))
     |> stream(:environments, rows, reset: true)
+    # Its typed removal goes with an environment removed, or no longer the person's to remove.
+    |> update(:removing, &still_removable(&1, rows))
   end
+
+  defp still_removable(nil, _rows), do: nil
+
+  defp still_removable(name, rows),
+    do: if(Enum.any?(rows, &(&1.removable? and &1.environment.name == name)), do: name)
 
   # Who may remove what is asked again only when the environments listed change, not on each
   # refresh of their states; the decision asks again in any case.
