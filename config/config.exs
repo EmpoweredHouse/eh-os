@@ -46,6 +46,9 @@ config :ehos, EhosWeb.Health, port: 4001
 config :ehos, Ehos.Health, impl: Ehos.HealthImpl
 config :ehos, Ehos.SignIn.Clients, impl: Ehos.SignIn.ClientsImpl
 config :ehos, Ehos.Installation.Cluster, impl: Ehos.Installation.ClusterImpl
+config :ehos, Ehos.Environments.Cluster, impl: Ehos.Environments.ClusterImpl
+config :ehos, Ehos.Deployments.Cluster, impl: Ehos.Deployments.ClusterImpl
+config :ehos, Ehos.Operator.Kube, impl: Ehos.Operator.KubeImpl
 
 # Configures the endpoint
 config :ehos, EhosWeb.Endpoint,

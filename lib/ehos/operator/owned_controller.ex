@@ -72,7 +72,7 @@ defmodule Ehos.Operator.OwnedController do
 
   # Gone already, the owner has nothing left to reconcile: its finalizer removed what it made.
   defp fetched(conn, name) do
-    case Kube.impl().get(
+    case Kube.current().get(
            conn,
            "#{Ehos.Cluster.group()}/v1alpha1",
            "EhosDeployment",

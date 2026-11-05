@@ -1,0 +1,175 @@
+defmodule Ehos.Operator.KubeTest do
+  # The operator's calls to the Kubernetes API, beyond bonny's, over HTTPS against a fake API
+  # server, each held by Hammox to the types of `Ehos.Operator.Kube` (D-55, D-160).
+  use ExUnit.Case, async: true
+  use Hammox.Protect, module: Ehos.Operator.KubeImpl, behaviour: Ehos.Operator.Kube
+
+  # The protected `apply/2` is the behaviour's, not Kernel's.
+  import Kernel, except: [apply: 2]
+  import Ehos.FakeKubernetes, only: [respond: 3, status: 4]
+  import Plug.Conn, only: [get_req_header: 2]
+
+  alias Ehos.FakeKubernetes
+
+  @moduletag :tmp_dir
+  @moduletag evidence: "D-55"
+
+  test "creates, applies as the operator, gets and deletes", context do
+    test = self()
+
+    conn =
+      connect(context, fn conn ->
+        send(
+          test,
+          {conn.method, conn.request_path, conn.query_string, conn.assigns.body,
+           get_req_header(conn, "content-type")}
+        )
+
+        case conn.method do
+          "GET" -> respond(conn, 200, %{"metadata" => %{"name" => "ehos-env-a"}})
+          _write -> respond(conn, 200, conn.assigns.body || %{})
+        end
+      end)
+
+    namespace = %{
+      "apiVersion" => "v1",
+      "kind" => "Namespace",
+      "metadata" => %{"name" => "ehos-env-a"}
+    }
+
+    quota = %{
+      "apiVersion" => "v1",
+      "kind" => "ResourceQuota",
+      "metadata" => %{"name" => "q", "namespace" => "ehos-env-a"}
+    }
+
+    assert create(conn, namespace) == :ok
+    assert_received {"POST", "/api/v1/namespaces", _query, ^namespace, _type}
+
+    assert apply(conn, quota) == :ok
+
+    assert_received {"PATCH", "/api/v1/namespaces/ehos-env-a/resourcequotas/q", query, ^quota,
+                     ["application/apply-patch+yaml"]}
+
+    assert URI.decode_query(query) == %{"fieldManager" => "ehos-operator", "force" => "true"}
+
+    assert {:ok, %{"metadata" => %{"name" => "ehos-env-a"}}} =
+             get(conn, "v1", "Namespace", nil, "ehos-env-a")
+
+    assert delete(conn, "v1", "ResourceQuota", "ehos-env-a", "q") == :ok
+    assert_received {"DELETE", "/api/v1/namespaces/ehos-env-a/resourcequotas/q", _, _, _}
+  end
+
+  test "lists nothing by an empty selector, which would match every object", context do
+    test = self()
+
+    conn =
+      connect(context, fn conn ->
+        send(test, {:requested, conn.request_path})
+        respond(conn, 200, %{"items" => []})
+      end)
+
+    assert {:error, {:invalid, _message}} =
+             list(conn, "v1", "ResourceQuota", "ehos-env-a", %{})
+
+    refute_received {:requested, "/api/v1/namespaces/ehos-env-a/resourcequotas"}
+  end
+
+  test "lists a kind's objects in a namespace by their labels", context do
+    test = self()
+
+    conn =
+      connect(context, fn conn ->
+        send(test, {conn.method, conn.request_path, conn.query_string})
+        respond(conn, 200, %{"items" => [%{"metadata" => %{"name" => "s"}}]})
+      end)
+
+    labels = %{"app.kubernetes.io/managed-by" => "ehos-operator", "a" => "b"}
+
+    assert {:ok, [%{"metadata" => %{"name" => "s"}}]} =
+             list(conn, "v1", "ResourceQuota", "ehos-env-a", labels)
+
+    assert_received {"GET", "/api/v1/namespaces/ehos-env-a/resourcequotas", query}
+
+    selector = URI.decode_query(query)["labelSelector"]
+
+    assert selector |> String.split(",") |> Enum.sort() ==
+             ["a=b", "app.kubernetes.io/managed-by=ehos-operator"]
+  end
+
+  test "merges changes with a patch that carries the object's version, a list replaced whole",
+       context do
+    test = self()
+
+    conn =
+      connect(context, fn conn ->
+        send(test, {:patch, conn.request_path, conn.assigns.body})
+        respond(conn, 200, %{})
+      end)
+
+    database = %{
+      "apiVersion" => "postgresql.cnpg.io/v1",
+      "kind" => "Database",
+      "metadata" => %{
+        "name" => "shared-apps",
+        "namespace" => "ehos-data",
+        "resourceVersion" => "9"
+      },
+      "spec" => %{"schemas" => [%{"name" => "a"}]}
+    }
+
+    assert merge(conn, database, %{
+             "spec" => %{"schemas" => [%{"name" => "a"}, %{"name" => "b"}]}
+           }) ==
+             :ok
+
+    assert_received {:patch,
+                     "/apis/postgresql.cnpg.io/v1/namespaces/ehos-data/databases/shared-apps",
+                     body}
+
+    assert body["metadata"]["resourceVersion"] == "9"
+    assert body["spec"] == %{"schemas" => [%{"name" => "a"}, %{"name" => "b"}]}
+  end
+
+  test "sets finalizers with a merge patch that carries the object's version", context do
+    test = self()
+
+    conn =
+      connect(context, fn conn ->
+        send(
+          test,
+          {:patch, conn.request_path, conn.assigns.body, get_req_header(conn, "content-type")}
+        )
+
+        status(conn, 409, "Conflict", "the object has been modified")
+      end)
+
+    object = %{
+      "apiVersion" => "ehos.empowered.house/v1alpha1",
+      "kind" => "EhosEnvironment",
+      "metadata" => %{"name" => "a", "namespace" => "ehos-system", "resourceVersion" => "41"},
+      "spec" => %{"type" => "ephemeral"}
+    }
+
+    assert put_finalizers(conn, object, ["x/y"]) == {:error, :conflict}
+
+    assert_received {:patch,
+                     "/apis/ehos.empowered.house/v1alpha1/namespaces/ehos-system/ehosenvironments/a",
+                     body, ["application/merge-patch+json"]}
+
+    assert body["metadata"] == %{
+             "name" => "a",
+             "namespace" => "ehos-system",
+             "resourceVersion" => "41",
+             "finalizers" => ["x/y"]
+           }
+
+    refute Map.has_key?(body, "spec")
+  end
+
+  defp connect(%{tmp_dir: dir}, handler) do
+    %{kubeconfig: path} = FakeKubernetes.start!(dir, handler)
+    {:ok, conn} = Ehos.Cluster.connect({:kubeconfig, path, "fake"})
+    conn
+  end
+end

@@ -29,24 +29,32 @@ alias Ehos.Environments
 alias Ehos.Repo
 alias Ehos.Resources
 
-defmodule Ehos.ClusterTest.DyingWriter do
-  # The writer's cluster: it dies at the first write, once the decision has committed.
-  @behaviour Ehos.Deployments.Cluster
-
-  @impl true
-  def apply_application(_name), do: exit(:killed)
-
-  @impl true
-  def apply_deployment(_spec), do: exit(:killed)
-
-  @impl true
-  def deployment_spec(_name), do: exit(:killed)
-
-  @impl true
-  def deployment_objects, do: exit(:killed)
-end
-
 given = Map.new(binding())
+
+# The writer's cluster for "abandon": it dies at the first write, once the decision has
+# committed. The release chose Ehos.Deployments.ClusterImpl when it was built (D-160), so this VM,
+# which ends with the script and serves no one, replaces that module itself (#1216).
+dying_writer =
+  quote do
+    defmodule Ehos.Deployments.ClusterImpl do
+      @behaviour Ehos.Deployments.Cluster
+
+      @impl true
+      def apply_application(_name), do: exit(:killed)
+
+      @impl true
+      def apply_deployment(_spec), do: exit(:killed)
+
+      @impl true
+      def deployment_spec(_name), do: exit(:killed)
+
+      @impl true
+      def deployment_objects, do: exit(:killed)
+
+      @impl true
+      def delete_deployment(_name), do: exit(:killed)
+    end
+  end
 
 {:ok, _started} = Application.ensure_all_started(:ssl)
 :ok = Application.ensure_loaded(:ehos)
@@ -131,11 +139,20 @@ end
         })
 
       deciding when deciding in ["deploy", "abandon"] ->
+        # A writer renamed since would leave the real one in place, and the deployment written:
+        # refused before anything is made.
+        if deciding == "abandon" and
+             Ehos.Deployments.Cluster.current() != Ehos.Deployments.ClusterImpl,
+           do:
+             raise("the release writes deployments with another module than this script replaces")
+
         admin = Scope.for_person(administrator.())
         there = served_by_trial.(admin, given.environment)
 
-        if deciding == "abandon",
-          do: Application.put_env(:ehos, :deployments_cluster, Ehos.ClusterTest.DyingWriter)
+        if deciding == "abandon" do
+          Code.put_compiler_option(:ignore_module_conflict, true)
+          Code.compile_quoted(dying_writer)
+        end
 
         decided =
           try do

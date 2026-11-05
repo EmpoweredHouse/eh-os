@@ -109,7 +109,7 @@ defmodule Ehos.Operator.EnvironmentController do
     if @finalizer in finalizers do
       {:ok, axn}
     else
-      case Kube.impl().put_finalizers(axn.conn, resource, [@finalizer | finalizers]) do
+      case Kube.current().put_finalizers(axn.conn, resource, [@finalizer | finalizers]) do
         :ok ->
           {:ok, put_in(axn.resource["metadata"]["finalizers"], [@finalizer | finalizers])}
 
@@ -129,7 +129,7 @@ defmodule Ehos.Operator.EnvironmentController do
   # The namespace is created once and never changed (D-55). One that exists already must be the
   # operator's own for this environment, or the environment is not realised there.
   defp make_namespace(conn, name) do
-    case Kube.impl().create(conn, Environment.namespace(name)) do
+    case Kube.current().create(conn, Environment.namespace(name)) do
       :ok -> :ok
       {:error, :already_exists} -> existing_namespace(conn, name)
       {:error, reason} -> {:error, "NamespaceNotCreated", describe(reason)}
@@ -139,7 +139,7 @@ defmodule Ehos.Operator.EnvironmentController do
   defp existing_namespace(conn, name) do
     namespace = Environment.namespace_name(name)
 
-    case Kube.impl().get(conn, "v1", "Namespace", nil, namespace) do
+    case Kube.current().get(conn, "v1", "Namespace", nil, namespace) do
       {:ok, existing} -> usable(existing, name, namespace)
       {:error, reason} -> {:error, "NamespaceUnreadable", describe(reason)}
     end
@@ -160,7 +160,7 @@ defmodule Ehos.Operator.EnvironmentController do
   end
 
   defp make_role_binding(conn, name, settings) do
-    case Kube.impl().create(conn, Environment.role_binding(name, settings)) do
+    case Kube.current().create(conn, Environment.role_binding(name, settings)) do
       result when result in [:ok, {:error, :already_exists}] -> :ok
       {:error, reason} -> {:error, "RoleBindingNotCreated", describe(reason)}
     end
@@ -171,7 +171,7 @@ defmodule Ehos.Operator.EnvironmentController do
   defp apply_contents(_conn, [], _attempts), do: :ok
 
   defp apply_contents(conn, [manifest | rest] = manifests, attempts) do
-    case Kube.impl().apply(conn, manifest) do
+    case Kube.current().apply(conn, manifest) do
       :ok ->
         apply_contents(conn, rest, attempts)
 
@@ -199,7 +199,7 @@ defmodule Ehos.Operator.EnvironmentController do
     namespace = Environment.namespace_name(name)
     secret = Environment.pull_secret_name()
 
-    case Kube.impl().get(conn, "v1", "Secret", namespace, secret) do
+    case Kube.current().get(conn, "v1", "Secret", namespace, secret) do
       {:error, :not_found} ->
         :ok
 
@@ -219,7 +219,7 @@ defmodule Ehos.Operator.EnvironmentController do
     with {:ok, document} <- File.read(path),
          {:ok, %{"auths" => auths}} when is_map(auths) <- Jason.decode(document),
          :ok <- pull_secret_free(conn, name) do
-      case Kube.impl().apply(conn, Environment.pull_secret(name, document)) do
+      case Kube.current().apply(conn, Environment.pull_secret(name, document)) do
         :ok -> :ok
         {:error, reason} -> {:error, "PullCredentialNotApplied", describe(reason)}
       end
@@ -237,7 +237,7 @@ defmodule Ehos.Operator.EnvironmentController do
     namespace = Environment.namespace_name(name)
     secret = Environment.pull_secret_name()
 
-    case Kube.impl().get(conn, "v1", "Secret", namespace, secret) do
+    case Kube.current().get(conn, "v1", "Secret", namespace, secret) do
       {:error, :not_found} ->
         :ok
 
@@ -254,7 +254,7 @@ defmodule Ehos.Operator.EnvironmentController do
   end
 
   defp pull_deleted(conn, namespace, secret) do
-    case Kube.impl().delete(conn, "v1", "Secret", namespace, secret) do
+    case Kube.current().delete(conn, "v1", "Secret", namespace, secret) do
       result when result in [:ok, {:error, :not_found}] -> :ok
       {:error, reason} -> {:error, "PullCredentialNotApplied", describe(reason)}
     end
@@ -270,7 +270,7 @@ defmodule Ehos.Operator.EnvironmentController do
     name = resource["metadata"]["name"]
     namespace = Environment.namespace_name(name)
 
-    case Kube.impl().get(conn, "v1", "Namespace", nil, namespace) do
+    case Kube.current().get(conn, "v1", "Namespace", nil, namespace) do
       # Deleted without it, its addresses are still found by its name, once no deployment of it is
       # left to write one: none of another environment of that name can be there yet, while this
       # one is being let go.
@@ -302,7 +302,7 @@ defmodule Ehos.Operator.EnvironmentController do
   # namespace waits for every deployment that names the environment, which the governance plane
   # labels with it; the next reconciliation looks again. One that cannot be listed is waited for too.
   defp deployments_left?(conn, name) do
-    case Kube.impl().list(
+    case Kube.current().list(
            conn,
            "#{Ehos.Cluster.group()}/v1alpha1",
            "EhosDeployment",
@@ -376,7 +376,7 @@ defmodule Ehos.Operator.EnvironmentController do
   defp removed_all(conn, api_version, kind, labels) do
     namespace = Workload.addresses_namespace()
 
-    case Kube.impl().list(conn, api_version, kind, namespace, labels) do
+    case Kube.current().list(conn, api_version, kind, namespace, labels) do
       {:ok, objects} -> each_removed(conn, api_version, kind, namespace, objects)
       {:error, :not_found} -> :ok
       error -> error
@@ -393,14 +393,14 @@ defmodule Ehos.Operator.EnvironmentController do
   end
 
   defp removed(conn, api_version, kind, namespace, name) do
-    case Kube.impl().delete(conn, api_version, kind, namespace, name) do
+    case Kube.current().delete(conn, api_version, kind, namespace, name) do
       result when result in [:ok, {:error, :not_found}] -> :ok
       {:error, reason} -> {:error, reason}
     end
   end
 
   defp delete_namespace(axn, namespace) do
-    case Kube.impl().delete(axn.conn, "v1", "Namespace", nil, namespace) do
+    case Kube.current().delete(axn.conn, "v1", "Namespace", nil, namespace) do
       # Logged, not an event: the pipeline halts here, and a halted one publishes no events.
       result when result in [:ok, {:error, :not_found}] ->
         Logger.info("Deleting the namespace #{namespace}, then letting its environment go.")
@@ -415,7 +415,7 @@ defmodule Ehos.Operator.EnvironmentController do
   defp release(%Axn{resource: resource} = axn) do
     finalizers = List.delete(List.wrap(resource["metadata"]["finalizers"]), @finalizer)
 
-    case Kube.impl().put_finalizers(axn.conn, resource, finalizers) do
+    case Kube.current().put_finalizers(axn.conn, resource, finalizers) do
       result when result in [:ok, {:error, :not_found}] ->
         axn
 

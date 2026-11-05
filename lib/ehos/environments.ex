@@ -635,7 +635,7 @@ defmodule Ehos.Environments do
     ids = MapSet.new(Repo.all(from d in Deployment, where: d.environment_id == ^id, select: d.id))
 
     _deleted =
-      case MapSet.size(ids) > 0 && Ehos.Deployments.Cluster.impl().deployment_objects() do
+      case MapSet.size(ids) > 0 && Ehos.Deployments.Cluster.current().deployment_objects() do
         false ->
           []
 
@@ -655,7 +655,7 @@ defmodule Ehos.Environments do
   end
 
   defp deployment_object_deleted(object) do
-    case Ehos.Deployments.Cluster.impl().delete_deployment(object) do
+    case Ehos.Deployments.Cluster.current().delete_deployment(object) do
       :ok ->
         :ok
 
@@ -702,7 +702,7 @@ defmodule Ehos.Environments do
     left =
       for {name, id} <- live,
           MapSet.member?(torn_down, id),
-          Ehos.Deployments.Cluster.impl().delete_deployment(name) == :ok,
+          Ehos.Deployments.Cluster.current().delete_deployment(name) == :ok,
           do: name
 
     named =
@@ -1030,7 +1030,7 @@ defmodule Ehos.Environments do
   # and every deployment that was in it, whose finalizer drops its data, so a name comes back with
   # nothing of the environment that had it.
   defp not_being_removed(name) do
-    case Cluster.impl().environment_status(name) do
+    case Cluster.current().environment_status(name) do
       {:ok, %{deleting: true}} -> {:error, :being_removed}
       # Left by a creation whose commit failed: the object is written over.
       {:ok, _status} -> :ok
@@ -1045,7 +1045,7 @@ defmodule Ehos.Environments do
   end
 
   defp no_deployment_left(name) do
-    case Ehos.Deployments.Cluster.impl().deployment_objects() do
+    case Ehos.Deployments.Cluster.current().deployment_objects() do
       {:ok, objects} -> if names?(objects, name), do: {:error, :being_removed}, else: :ok
       error -> cluster(error)
     end
@@ -1057,7 +1057,7 @@ defmodule Ehos.Environments do
   # A write that timed out may have been made all the same: the object says whether it was, so
   # the decision records what the cluster holds rather than what the call answered.
   defp written(environment) do
-    case Cluster.impl().apply_environment(environment) do
+    case Cluster.current().apply_environment(environment) do
       {:error, :timeout} = timeout ->
         type = Atom.to_string(environment.type)
         confirmed(environment.name, timeout, &match?({:ok, %{deleting: false, type: ^type}}, &1))
@@ -1068,7 +1068,7 @@ defmodule Ehos.Environments do
   end
 
   defp deleted(name) do
-    case Cluster.impl().delete_environment(name) do
+    case Cluster.current().delete_environment(name) do
       {:error, :timeout} = timeout ->
         confirmed(name, timeout, fn
           {:ok, %{deleting: true}} -> true
@@ -1082,7 +1082,7 @@ defmodule Ehos.Environments do
   end
 
   defp confirmed(name, timeout, done?) do
-    if done?.(Cluster.impl().environment_status(name)), do: :ok, else: cluster(timeout)
+    if done?.(Cluster.current().environment_status(name)), do: :ok, else: cluster(timeout)
   end
 
   defp unused(%Environment{id: id}) do
@@ -1124,11 +1124,11 @@ defmodule Ehos.Environments do
   `{:error, reason}` when the cluster cannot be asked. An environment with no object has no entry.
   """
   @spec statuses() :: {:ok, %{String.t() => Cluster.status()}} | {:error, Ehos.Cluster.error()}
-  def statuses, do: Cluster.impl().environment_statuses()
+  def statuses, do: Cluster.current().environment_statuses()
 
   @doc "What the operator last reported about the environment `name`'s object."
   @spec status(String.t()) :: {:ok, Cluster.status()} | {:error, Ehos.Cluster.error()}
-  def status(name), do: Cluster.impl().environment_status(name)
+  def status(name), do: Cluster.current().environment_status(name)
 
   @doc """
   Writes the object of every environment that is not removed, and returns each one's result, by

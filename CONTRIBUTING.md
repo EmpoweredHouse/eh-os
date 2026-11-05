@@ -187,8 +187,9 @@ change under `docs/architecture/` is reviewed like code ([.claude/review.md](.cl
   should not run it; a pure module gets none. `config/config.exs` names `XImpl` under an `:impl`
   key that `config/runtime.exs` never writes, `config/test.exs` the mock, and `X.current/0` reads
   `Application.compile_env!/2`. A read at each call is allowed only where the implementation must
-  change after compilation, with a comment that says why; today that is `Ehos.Deployments.Cluster`
-  alone, for a cluster test, until step 3 of the plan decides otherwise.
+  change after compilation, with a comment that says why; none does today. A cluster test that
+  needs another implementation in a release replaces the module in its own `bin/ehos eval` VM, as
+  `test/support/cluster/deployments.exs` does (#1216).
 - A setting that `config/runtime.exs` sets and a test needs at a different value is read through a
   behaviour of the context that owns it. Its defaults are in one place, the function
   `config/runtime.exs` calls to validate it at boot, whose own test holds each default; the

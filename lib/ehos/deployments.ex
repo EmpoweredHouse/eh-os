@@ -1696,15 +1696,15 @@ defmodule Ehos.Deployments do
 
   # A write that timed out may have been made all the same: the object says whether it was.
   defp written(%{"application" => application, "environment" => environment} = spec) do
-    with :ok <- Cluster.impl().apply_application(application) do
+    with :ok <- Cluster.current().apply_application(application) do
       spec
-      |> Cluster.impl().apply_deployment()
+      |> Cluster.current().apply_deployment()
       |> confirmed(Cluster.name(application, environment), spec)
     end
   end
 
   defp confirmed({:error, :timeout} = timeout, name, spec) do
-    if Cluster.impl().deployment_spec(name) == {:ok, spec},
+    if Cluster.current().deployment_spec(name) == {:ok, spec},
       do: :ok,
       else: timeout
   end

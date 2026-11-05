@@ -72,7 +72,7 @@ defmodule Ehos.Operator.OneAtATime do
   defp fresh(%Axn{resource: resource} = axn) do
     %{"apiVersion" => api_version, "kind" => kind, "metadata" => metadata} = resource
 
-    case Kube.impl().get(axn.conn, api_version, kind, metadata["namespace"], metadata["name"]) do
+    case Kube.current().get(axn.conn, api_version, kind, metadata["namespace"], metadata["name"]) do
       {:ok, current} ->
         %{axn | resource: current}
 

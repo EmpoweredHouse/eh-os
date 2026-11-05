@@ -4,7 +4,8 @@ defmodule Ehos.Operator.Kube do
   them (the watch, status and events).
 
   A behaviour so the controllers can be tested without a cluster (`Ehos.Operator.KubeMock`); the
-  implementation is `Ehos.Operator.Kube.Client`, chosen with `config :ehos, Ehos.Operator, kube:`.
+  implementation is `Ehos.Operator.KubeImpl`, chosen at compile time with
+  `config :ehos, Ehos.Operator.Kube, impl: …` (D-160).
   Every call answers within `timeout/0`, or fails with `:timeout`.
   """
 
@@ -56,11 +57,98 @@ defmodule Ehos.Operator.Kube do
   @spec timeout() :: pos_integer()
   def timeout, do: 10_000
 
-  @doc "The implementation configured for this node."
-  @spec impl() :: module()
-  def impl do
-    :ehos
-    |> Application.get_env(Ehos.Operator, [])
-    |> Keyword.get(:kube, Ehos.Operator.Kube.Client)
+  @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
+
+  @doc "The implementation this build was compiled with."
+  @spec current() :: module()
+  def current, do: @impl_module
+end
+
+defmodule Ehos.Operator.KubeImpl do
+  @moduledoc """
+  `Ehos.Operator.Kube` through the `k8s` library, as the operator's field manager, each call
+  bounded by `Ehos.Operator.Kube.timeout/0` (`Ehos.Cluster.run/3`).
+  """
+
+  @behaviour Ehos.Operator.Kube
+
+  alias Ehos.Operator.Kube
+
+  @field_manager "ehos-operator"
+
+  @impl true
+  def create(conn, manifest), do: manifest |> K8s.Client.create() |> run(conn)
+
+  @impl true
+  def apply(conn, manifest),
+    do: manifest |> K8s.Client.apply(field_manager: @field_manager, force: true) |> run(conn)
+
+  @impl true
+  def get(conn, api_version, kind, namespace, name) do
+    api_version |> K8s.Client.get(kind, path(namespace, name)) |> run(conn)
   end
+
+  @impl true
+  # An empty selector would list every object of the kind in the namespace.
+  def list(_conn, _api_version, _kind, _namespace, labels) when labels == %{},
+    do: {:error, {:invalid, "a list names at least one label"}}
+
+  def list(conn, api_version, kind, namespace, labels) do
+    operation =
+      api_version |> K8s.Client.list(kind, namespace: namespace) |> K8s.Selector.label(labels)
+
+    with {:ok, list} <- run(operation, conn), do: {:ok, list["items"] || []}
+  end
+
+  # Background propagation: a Job's pods go with it, where the API's default for Jobs leaves them.
+  @impl true
+  def delete(conn, api_version, kind, namespace, name) do
+    api_version
+    |> K8s.Client.delete(kind, path(namespace, name))
+    |> K8s.Operation.put_query_param(:propagationPolicy, "Background")
+    |> run(conn)
+  end
+
+  @impl true
+  def put_finalizers(conn, object, finalizers),
+    do: merge(conn, object, %{"metadata" => %{"finalizers" => finalizers}})
+
+  @impl true
+  def merge(conn, object, changes) do
+    patch =
+      Map.merge(changes, %{
+        "apiVersion" => object["apiVersion"],
+        "kind" => object["kind"],
+        "metadata" =>
+          Map.merge(Map.get(changes, "metadata", %{}), %{
+            "name" => object["metadata"]["name"],
+            "namespace" => object["metadata"]["namespace"],
+            "resourceVersion" => object["metadata"]["resourceVersion"]
+          })
+      })
+
+    patch |> K8s.Client.patch(:merge) |> run(conn)
+  end
+
+  # As bonny's own status step applies it, under the same field manager, and bounded as every call
+  # here is.
+  @impl true
+  def apply_status(conn, object) do
+    object = object |> Bonny.Resource.drop_managed_fields() |> Bonny.Resource.drop_rv()
+
+    object["apiVersion"]
+    |> K8s.Client.apply(
+      {object["kind"], "Status"},
+      [namespace: object["metadata"]["namespace"], name: object["metadata"]["name"]],
+      object,
+      field_manager: @field_manager,
+      force: true
+    )
+    |> run(conn)
+  end
+
+  defp path(nil, name), do: [name: name]
+  defp path(namespace, name), do: [namespace: namespace, name: name]
+
+  defp run(operation, conn), do: Ehos.Cluster.run(conn, operation, Kube.timeout())
 end
