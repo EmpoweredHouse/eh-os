@@ -458,7 +458,20 @@ defmodule EhosWeb.CoreComponents do
     :ok = detailed!(assigns)
 
     ~H"""
-    <.detail_table :if={@detail != []} {assigns} />
+    <.detail_table
+      :if={@detail != []}
+      id={@id}
+      rows={@rows}
+      row_id={@row_id}
+      row_item={@row_item}
+      col={@col}
+      action={@action}
+      empty={@empty}
+      detail={@detail}
+      th_class={@th_class}
+      td_class={@td_class}
+      span={@span}
+    />
     <%!-- relative: the actions column's sr-only label is absolute, and would otherwise widen the page. --%>
     <div
       :if={@detail == []}

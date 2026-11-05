@@ -182,7 +182,7 @@ defmodule EhosWeb.SourceComponents do
     assigns =
       assign(assigns,
         text: build_line(assigns.build),
-        title: get_in(assigns.build.stated || %{}, ["title"])
+        title: stated_title(assigns.build.stated || %{})
       )
 
     ~H"""
@@ -203,6 +203,11 @@ defmodule EhosWeb.SourceComponents do
     <% end %>
     """
   end
+
+  # The commit's title, or else its pull request's, as `stated/1` shows them.
+  defp stated_title(%{"title" => title}) when is_binary(title), do: title
+  defp stated_title(%{"pull_request" => %{"title" => title}}) when is_binary(title), do: title
+  defp stated_title(_stated), do: nil
 
   # The build's row in its application's Builds tab, filtered by the ref GitHub's token named.
   defp builds_path(application, %{ref: ref, id: id}) when is_binary(ref),
