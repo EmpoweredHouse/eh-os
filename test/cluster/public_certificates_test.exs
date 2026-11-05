@@ -81,6 +81,12 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
       console_issuer() == @console_issuer and console_ready?()
     end)
 
+    # The Secret ready, the kubelet updates the pod's copy within its sync period, and the server
+    # reads it within a minute (EhosWeb.TLSCertificate).
+    await("the console did not serve the certificate from #{@console_issuer}", 300, fn ->
+      match?({:ok, _certificate}, handshake(root))
+    end)
+
     %{root: root, dir: dir}
   end
 
