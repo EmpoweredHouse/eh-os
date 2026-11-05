@@ -64,4 +64,25 @@ defmodule EhosWeb.FormsTest do
     assert Forms.form(@fields, %{"name" => String.duplicate("a", 16_384)}, as: :secret)[:name].value ==
              String.duplicate("a", 16_384)
   end
+
+  test "a form whose decision takes more text keeps up to what it names" do
+    long = String.duplicate("a", 20_000)
+
+    form =
+      Forms.form(@fields, %{"name" => long, "value" => long},
+        as: :secret,
+        max_bytes: [name: 20_000]
+      )
+
+    assert form[:name].value == long
+    assert form[:value].value == ""
+  end
+
+  test "a changeset's message gets its own bindings, and keeps any other as written" do
+    assert Forms.message({"should be at most %{count} character(s)", count: 63}) ==
+             "should be at most 63 character(s)"
+
+    assert Forms.message({"%{key} is not a key", key: "%{count}", count: 3}) ==
+             "%{count} is not a key"
+  end
 end

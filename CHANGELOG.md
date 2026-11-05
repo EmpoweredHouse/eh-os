@@ -58,6 +58,9 @@ GitHub (`docs/releases.md`).
   of that value. This applies to the forms that set a secret, refuse a promotion, break the readers
   of a promotion, extend or remove an environment, set a quota and limits, choose a resource and
   issue a credential. After a refusal, the form of a secret keeps neither the name nor the value.
+- The forms that deploy a version, bind roles, change an environment template, set the class of a
+  resource, invite a person and check an `ehos.yaml` show the reason for a refused value under its
+  field too.
 
 ## [0.25.0] - 2026-11-04
 

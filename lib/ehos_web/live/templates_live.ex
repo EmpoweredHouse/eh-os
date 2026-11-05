@@ -27,6 +27,7 @@ defmodule EhosWeb.TemplatesLive do
   alias Ehos.Environments.{Ephemeral, Template, Templates}
   alias Ehos.Resources
   alias Ehos.Secrets
+  alias EhosWeb.Forms
   alias EhosWeb.ResourcesLive
   alias EhosWeb.TemplateResources
 
@@ -219,17 +220,24 @@ defmodule EhosWeb.TemplatesLive do
             class="form-row"
           >
             <input type="hidden" name="binding[template]" value={@template.name} />
+            <%!-- A form in a row says a refusal in a line under the row (DESIGN.md). --%>
             <div class="w-72">
               <.input
-                name="binding[resource]"
+                name={@bind_form[:resource].name}
                 id="template-bind-resource"
+                value={@bind_form[:resource].value}
                 type="select"
                 label="Resource"
-                value={nil}
                 options={Enum.map(@bindable, &{"#{&1.name} (#{&1.kind})", &1.name})}
+                class={"w-full select#{if Forms.errors(@bind_form, :resource) != [], do: " select-error"}"}
               />
             </div>
             <.button id="template-bind-button">Use this resource</.button>
+            <.field_errors
+              id="template-bind-resource-errors"
+              errors={Forms.errors(@bind_form, :resource)}
+              class="basis-full -mt-1"
+            />
           </.form>
         </.section>
 
@@ -256,6 +264,7 @@ defmodule EhosWeb.TemplatesLive do
               ceiling={@ceiling}
               quota={@template.quota || %{}}
               manage?={@manage?}
+              errors={Forms.errors(@resources_form, :quota)}
             />
             <.limits_table
               :if={@limits_fields != :items}
@@ -263,6 +272,7 @@ defmodule EhosWeb.TemplatesLive do
               fields={@limits_fields}
               installation={@installation_limits}
               manage?={@manage?}
+              errors={Forms.errors(@resources_form, :limits)}
             />
             <div :if={@limits_fields == :items} id="template-limits-items" class="space-y-2">
               <p class="text-sm">
@@ -431,8 +441,8 @@ defmodule EhosWeb.TemplatesLive do
      |> assign(:default_quota, Quota.filled(settings.given_quota, settings.ceiling))
      |> assign(:ceiling, settings.ceiling)
      |> assign(:installation_limits, TemplateResources.installation_fields(settings.limits))
-     |> assign(:bind_form, to_form(%{}, as: :binding))
-     |> assign(:resources_form, to_form(%{}, as: :resources))
+     |> assign(:bind_form, form_of(:bind_form, %{}, []))
+     |> assign(:resources_form, form_of(:resources_form, %{}, []))
      |> assign(:chosen, %{})
      |> assign(:template, nil)}
   end
@@ -527,7 +537,7 @@ defmodule EhosWeb.TemplatesLive do
       changes = Map.take(params, ["seed_profile"])
 
       Templates.update(socket.assigns.current_scope, template, changes)
-      |> said(socket, &"You saved the seed profile of #{&1.name}.")
+      |> said(socket, &"You saved the seed profile of #{&1.name}.", {:general_form, params})
     end)
   end
 
@@ -535,13 +545,14 @@ defmodule EhosWeb.TemplatesLive do
     with_template(socket, "environment_template.bind", params, fn template ->
       case Resources.get_resource_by_name(text(params, "resource")) do
         nil ->
-          {:noreply, put_flash(socket, :error, "That resource is not registered.")}
+          said({:error, :not_registered}, socket, & &1, {:bind_form, params})
 
         resource ->
           Templates.bind(socket.assigns.current_scope, template, resource)
           |> said(
             socket,
-            &"The environment template #{template.name} now gives #{resource.name} for #{&1.kind} needs."
+            &"The environment template #{template.name} now gives #{resource.name} for #{&1.kind} needs.",
+            {:bind_form, params}
           )
       end
     end)
@@ -565,11 +576,12 @@ defmodule EhosWeb.TemplatesLive do
           said(
             saved,
             assign(socket, :limits_fields, :stored),
-            &"You saved the quota and limits of #{&1.name}."
+            &"You saved the quota and limits of #{&1.name}.",
+            {:resources_form, params}
           )
 
         refused ->
-          said(refused, socket, & &1.name)
+          said(refused, socket, & &1.name, {:resources_form, params})
       end
     end)
   end
@@ -596,8 +608,8 @@ defmodule EhosWeb.TemplatesLive do
          %Template{} = template <- Templates.get_template_by_name(name) do
       fun.(template)
     else
-      nil -> {:noreply, socket |> put_flash(:error, refusal(:not_found)) |> load()}
-      {:error, reason} -> {:noreply, socket |> put_flash(:error, refusal(reason)) |> load()}
+      nil -> said({:error, :not_found}, socket, & &1)
+      {:error, reason} -> said({:error, reason}, socket, & &1)
     end
   end
 
@@ -609,11 +621,68 @@ defmodule EhosWeb.TemplatesLive do
 
   defp given(_action, _name, params), do: Map.take(params, ["template", "resource", "kind"])
 
+  # Each decision empties what the forms said of an earlier one.
   defp said({:ok, value}, socket, message),
-    do: {:noreply, socket |> put_flash(:info, message.(value)) |> load()}
+    do: {:noreply, socket |> unrefused() |> put_flash(:info, message.(value)) |> load()}
 
   defp said({:error, reason}, socket, _message),
-    do: {:noreply, socket |> put_flash(:error, refusal(reason)) |> load()}
+    do: {:noreply, socket |> unrefused() |> put_flash(:error, refusal(reason)) |> load()}
+
+  # A form's decision: refused for one of its fields, the reason is said under that field while
+  # the page still shows it, and in the flash otherwise.
+  defp said({:ok, _value} = done, socket, message, {_form, _params}),
+    do: said(done, socket, message)
+
+  defp said({:error, reason}, socket, _message, {form, params}) do
+    socket = socket |> unrefused() |> load()
+
+    case {fields_refused(socket, form, reason), shown?(socket, form)} do
+      {[_ | _] = errors, true} -> {:noreply, assign(socket, form, form_of(form, params, errors))}
+      _whole -> {:noreply, put_flash(socket, :error, refusal(reason))}
+    end
+  end
+
+  defp unrefused(socket) do
+    Enum.reduce([:bind_form, :resources_form], socket, &assign(&2, &1, form_of(&1, %{}, [])))
+  end
+
+  defp form_of(:general_form, params, errors),
+    do: Forms.form(%{seed_profile: :string}, params, as: :general, errors: errors)
+
+  defp form_of(:bind_form, params, errors),
+    do: Forms.form(%{resource: :string}, params, as: :binding, errors: errors)
+
+  # The quota's and the limits' fields are tables of their own; only their errors are the form's.
+  defp form_of(:resources_form, _params, errors),
+    do: Forms.form(%{quota: :map, limits: :map}, %{}, as: :resources, errors: errors)
+
+  # The fields of the form that the page shows: limits the fields cannot show have no field to say
+  # their refusal under, so it is said in the flash.
+  defp fields_refused(socket, form, %Ecto.Changeset{errors: errors}) do
+    # Under the fields only when the page shows each one refused; otherwise all in the flash.
+    if Enum.all?(errors, fn {field, _error} -> field in shown_fields(socket, form) end),
+      do: for({field, error} <- errors, do: {field, said_of(field, error)}),
+      else: []
+  end
+
+  defp fields_refused(_socket, :bind_form, reason)
+       when reason in [:across_the_line, :not_classified, :not_registered],
+       do: [resource: refusal(reason)]
+
+  defp fields_refused(_socket, _form, _reason), do: []
+
+  defp all_fields(:general_form), do: [:seed_profile]
+  defp all_fields(_form), do: [:quota, :limits]
+
+  defp shown_fields(%{assigns: %{limits_fields: :items}}, :resources_form), do: [:quota]
+  defp shown_fields(_socket, form), do: all_fields(form)
+
+  # Whether the page, read again, still shows the form.
+  defp shown?(%{assigns: %{manage?: true, live_action: :show}} = socket, :bind_form),
+    do: socket.assigns.bindable != []
+
+  defp shown?(%{assigns: %{manage?: true, live_action: :show}}, _form), do: true
+  defp shown?(_socket, _form), do: false
 
   # Each resource chosen bound in turn; the first refused stops the rest, and is said.
   # Only the kinds the form offers are read, one resource each, so a crafted form makes no more
@@ -748,7 +817,7 @@ defmodule EhosWeb.TemplatesLive do
         |> assign(:secrets, Secrets.on_template(socket.assigns.current_scope, template))
         |> assign(
           :general_form,
-          to_form(%{"seed_profile" => template.seed_profile}, as: :general)
+          form_of(:general_form, %{"seed_profile" => template.seed_profile}, [])
         )
     end
   end
@@ -781,6 +850,7 @@ defmodule EhosWeb.TemplatesLive do
         "ehos.environment.manage."
 
   def refusal(:not_found), do: "That environment template no longer exists."
+  def refusal(:not_registered), do: "That resource is not registered."
   def refusal(:no_binding), do: "That environment template gives no resource of that kind."
 
   def refusal(:across_the_line),
@@ -802,10 +872,12 @@ defmodule EhosWeb.TemplatesLive do
   # field's own reason.
   def refusal(%Ecto.Changeset{errors: errors} = changeset) do
     case Enum.find(errors, fn {field, _error} -> field in [:quota, :limits, :seed_profile] end) do
-      {field, {why, _opts}} -> "Check the #{field_name(field)}: #{why}."
+      {field, error} -> said_of(field, error)
       nil -> refusal_changed(changeset)
     end
   end
+
+  defp said_of(field, error), do: "Check the #{field_name(field)}: #{Forms.message(error)}."
 
   defp field_name(:seed_profile), do: "seed profile"
   defp field_name(field), do: Atom.to_string(field)

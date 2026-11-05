@@ -14,6 +14,7 @@ defmodule EhosWeb.LogsPage do
 
   alias Ehos.Authority
   alias Ehos.Telemetry
+  alias EhosWeb.Forms
   alias Phoenix.LiveView
 
   # The most lines a page keeps while it follows: a tail can run for an hour.
@@ -29,7 +30,7 @@ defmodule EhosWeb.LogsPage do
     socket
     |> assign(target: target, filters: %{}, next: nil, since: nil, refusal: nil, follower: nil)
     |> assign(:read_at, nil)
-    |> assign(:form, to_form(%{}, as: :filters))
+    |> assign(:form, filters_form(%{}))
     |> LiveView.stream_configure(:lines, dom_id: & &1.id)
     |> LiveView.stream(:lines, [])
   end
@@ -43,7 +44,7 @@ defmodule EhosWeb.LogsPage do
       assign(socket,
         target: target,
         filters: filters,
-        form: to_form(filters, as: :filters)
+        form: filters_form(filters)
       )
 
     case Telemetry.read(socket.assigns.current_scope, target, filters) do
@@ -59,6 +60,11 @@ defmodule EhosWeb.LogsPage do
         |> LiveView.stream(:lines, [], reset: true)
     end
   end
+
+  # The filters as the address gives them. Their refusal, from the parser the API shares, names
+  # its field in its words and is said above the lines (#1215).
+  defp filters_form(filters),
+    do: Forms.form(%{since: :string, grep: :string, deployment: :string}, filters, as: :filters)
 
   @doc "Reads the page after the one shown, and adds it under it."
   @spec older(LiveView.Socket.t()) :: LiveView.Socket.t()

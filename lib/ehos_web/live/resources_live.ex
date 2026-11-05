@@ -14,6 +14,7 @@ defmodule EhosWeb.ResourcesLive do
   use EhosWeb.Authorize, capability: :platform_capabilities, scope: :anywhere
 
   alias Ehos.Resources
+  alias EhosWeb.Forms
 
   @impl true
   def render(assigns) do
@@ -38,11 +39,10 @@ defmodule EhosWeb.ResourcesLive do
       >
         <input type="hidden" name="resource[id]" value={@classifying.id} />
         <.input
-          name="resource[serves]"
+          field={@classify_form[:serves]}
           id="classify-serves"
           type="select"
           label="Class"
-          value="non_production"
           options={[
             {"Non-production environments", "non_production"},
             {"Production environments", "production"}
@@ -115,7 +115,6 @@ defmodule EhosWeb.ResourcesLive do
     {:ok,
      socket
      |> assign(:manage?, Resources.manage?(socket.assigns.current_scope))
-     |> assign(:classify_form, to_form(%{}, as: :resource))
      |> assign(:classifying, nil)
      |> stream(:resources, [])}
   end
@@ -134,7 +133,11 @@ defmodule EhosWeb.ResourcesLive do
         _not_offered -> nil
       end
 
-    socket = assign(socket, :classifying, classifying)
+    # Opened afresh, with nothing said of an earlier resource.
+    socket =
+      socket
+      |> assign(:classifying, classifying)
+      |> assign(:classify_form, classify_form(%{"serves" => "non_production"}))
 
     cond do
       classifying -> {:noreply, socket}
@@ -150,7 +153,10 @@ defmodule EhosWeb.ResourcesLive do
   def handle_event("classify", params, socket) do
     case Resources.get_resource(given(params, "id")) do
       nil ->
-        {:noreply, put_flash(socket, :error, "That resource is not registered.")}
+        {:noreply,
+         socket
+         |> assign(:classify_form, classify_form(params["resource"]))
+         |> put_flash(:error, "That resource is not registered.")}
 
       resource ->
         case Resources.classify(socket.assigns.current_scope, resource, given(params, "serves")) do
@@ -172,14 +178,28 @@ defmodule EhosWeb.ResourcesLive do
              |> assign(:manage?, Resources.manage?(socket.assigns.current_scope))
              |> push_patch(to: ~p"/resources")}
 
+          # A class that is neither is said under the choice while the form is shown.
+          {:error, :invalid} ->
+            {:noreply, refused_class(socket, refusal(:invalid), params["resource"])}
+
           {:error, reason} ->
             {:noreply,
              socket
+             |> assign(:classify_form, classify_form(params["resource"]))
              |> put_flash(:error, refusal(reason))
              |> then(&if(&1.assigns.classifying, do: &1, else: load(&1)))}
         end
     end
   end
+
+  defp classify_form(params, errors \\ []),
+    do: Forms.form(%{serves: :string}, params, as: :resource, errors: errors)
+
+  defp refused_class(%{assigns: %{classifying: %{}}} = socket, refusal, given),
+    do: assign(socket, :classify_form, classify_form(given, serves: refusal))
+
+  defp refused_class(socket, refusal, _given),
+    do: socket |> put_flash(:error, refusal) |> load()
 
   defp given(%{"resource" => %{} = resource}, field) do
     case resource[field] do

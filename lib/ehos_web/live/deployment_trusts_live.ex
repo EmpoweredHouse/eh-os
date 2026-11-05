@@ -310,7 +310,9 @@ defmodule EhosWeb.DeploymentTrustsLive do
   defp manageable(%{assigns: %{current_scope: scope, application: application}} = socket),
     do: assign(socket, :manage?, DeploymentIdentities.manageable?(scope, application))
 
-  defp blank_form, do: to_form(%{}, as: :trust)
+  # The same changeset the form validates and the decision refuses with, before anything is typed.
+  defp blank_form,
+    do: to_form(Ecto.Changeset.change(%DeploymentIdentity{}), as: :trust)
 
   defp changeset(params),
     do: DeploymentIdentity.create_changeset(%DeploymentIdentity{}, attrs(params))

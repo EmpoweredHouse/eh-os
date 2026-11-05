@@ -102,7 +102,8 @@ defmodule EhosWeb.EhosYamlLiveTest do
   test "nothing pasted is said, not checked", %{conn: conn} do
     view = conn |> open() |> paste("  \n")
 
-    assert text(view, "#check-empty") =~ "Paste a file first."
+    assert text(view, "#check_document-errors") =~ "Paste a file first."
+    refute has_element?(view, "#check-empty")
   end
 
   test "a manifest shows its application and roles", %{conn: conn} do
@@ -294,6 +295,26 @@ defmodule EhosWeb.EhosYamlLiveTest do
     view |> form("#check-upload") |> render_submit()
 
     assert has_element?(view, "#check-valid")
+  end
+
+  test "an uploaded file keeps what is typed, and what typing clears stays cleared", %{conn: conn} do
+    view = conn |> open() |> paste("  \n")
+    assert has_element?(view, "#check_document-errors")
+
+    view |> form("#check-form", check: %{document: "name: half typed"}) |> render_change()
+    refute has_element?(view, "#check_document-errors")
+
+    file =
+      file_input(view, "#check-upload", :document, [
+        %{name: "ehos.yaml", content: @example, type: "application/yaml"}
+      ])
+
+    render_upload(file, "ehos.yaml")
+    view |> form("#check-upload") |> render_submit()
+
+    assert has_element?(view, "#check-valid")
+    refute has_element?(view, "#check_document-errors")
+    assert has_element?(view, "#check_document", "name: half typed")
   end
 
   test "checking the upload with no file chosen says so", %{conn: conn} do

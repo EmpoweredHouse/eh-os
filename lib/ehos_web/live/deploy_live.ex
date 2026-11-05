@@ -50,6 +50,7 @@ defmodule EhosWeb.DeployLive do
   alias Ehos.Promotions
   alias Ehos.Resources
   alias EhosWeb.EnvironmentsLive
+  alias EhosWeb.Forms
 
   # The choice of a new ephemeral environment: no environment's name holds a colon.
   @new ":new"
@@ -528,7 +529,52 @@ defmodule EhosWeb.DeployLive do
      )}
   end
 
-  defp deploy_form(params), do: to_form(params, as: :deployment)
+  @deploy_fields %{
+    environment: :string,
+    image: :string,
+    manifest: :string,
+    new_name: :string,
+    template: :string
+  }
+
+  defp deploy_form(params, errors \\ []),
+    do:
+      Forms.form(@deploy_fields, params,
+        as: :deployment,
+        errors: errors,
+        max_bytes: [manifest: Applications.max_manifest_bytes()]
+      )
+
+  # A refusal of one field is said under it while the form is shown; there is no preview to
+  # confirm, and nothing else is said.
+  defp refused_at(%{assigns: %{form: form}} = socket, field, sentence) do
+    if field_shown?(socket.assigns, field),
+      do:
+        socket
+        |> assign(:form, deploy_form(form.params, [{field, sentence}]))
+        |> refused([]),
+      else: refused(socket, [sentence])
+  end
+
+  defp field_shown?(%{environments: [], new: %{offered?: false}}, _field), do: false
+  defp field_shown?(%{build: build}, field) when field in [:image, :manifest], do: is_nil(build)
+
+  defp field_shown?(%{new: %{offered?: offered?}, form: form}, field)
+       when field in [:new_name, :template],
+       do: offered? and form.params["environment"] == @new
+
+  defp field_shown?(_assigns, :environment), do: true
+  defp field_shown?(_assigns, _field), do: false
+
+  defp unrefused_at(%{assigns: %{form: form}} = socket, field) do
+    kept =
+      for other <- Map.keys(@deploy_fields),
+          other != field,
+          said <- Forms.errors(form, other),
+          do: {other, said}
+
+    assign(socket, :form, deploy_form(form.params, kept))
+  end
 
   # For the template, where `@new` is the assign.
   defp new_choice, do: @new
@@ -616,7 +662,14 @@ defmodule EhosWeb.DeployLive do
         do: socket,
         else: assign(socket, :pending, nil)
 
-    {:noreply, socket |> assign(:form, deploy_form(fields)) |> unless_new(fields)}
+    # A refusal of a field stays under it while the person corrects the form, as one of the
+    # preview stays above it.
+    kept =
+      for field <- Map.keys(@deploy_fields),
+          said <- Forms.errors(socket.assigns.form, field),
+          do: {field, said}
+
+    {:noreply, socket |> assign(:form, deploy_form(fields, kept)) |> unless_new(fields)}
   end
 
   # Another file chosen is not the one previewed.
@@ -642,7 +695,8 @@ defmodule EhosWeb.DeployLive do
 
       nil ->
         if String.trim(fields["manifest"]) == "",
-          do: {:noreply, refused(socket, ["Paste the manifest, or upload it, first."])},
+          do:
+            {:noreply, refused_at(socket, :manifest, "Paste the manifest, or upload it, first.")},
           else: {:noreply, preview_form(socket, fields["manifest"])}
     end
   end
@@ -676,13 +730,15 @@ defmodule EhosWeb.DeployLive do
         socket = Enum.reduce(refused, socket, &cancel_upload(&2, :manifest, &1.ref))
         {:noreply, refused(socket, [message])}
 
+      # A file in the field's place: what was said under the field is no longer about what is
+      # previewed; what was said of the other fields stays.
       {[_ | _], []} ->
         [document] =
           consume_uploaded_entries(socket, :manifest, fn %{path: path}, _entry ->
             {:ok, File.read!(path)}
           end)
 
-        {:noreply, preview_form(socket, document)}
+        {:noreply, socket |> unrefused_at(:manifest) |> preview_form(document)}
     end
   end
 
@@ -816,12 +872,14 @@ defmodule EhosWeb.DeployLive do
         |> assign(:removable, removable(socket.assigns.current_scope, at_count))
 
       {:error, :schema_too_long} ->
-        refused(socket, [
+        refused_at(
+          socket,
+          :new_name,
           EnvironmentsLive.refusal({:schema_too_long, Resources.too_long_in(attrs["name"])})
-        ])
+        )
 
       {:error, %Ecto.Changeset{} = changeset} ->
-        refused(socket, [not_made(changeset)])
+        not_made_said(socket, changeset)
 
       {:error, reason} ->
         refused(socket, [EnvironmentsLive.refusal(reason)])
@@ -851,10 +909,27 @@ defmodule EhosWeb.DeployLive do
     end
   end
 
+  # A name refused is said under it; anything else of the environment above the form.
+  defp not_made_said(socket, %Ecto.Changeset{errors: errors} = changeset) do
+    case Keyword.get_values(errors, :name) do
+      [] ->
+        refused(socket, [not_made(changeset)])
+
+      names ->
+        said = Enum.map_join(names, " ", &"The name #{Forms.message(&1)}.")
+        others = Keyword.delete(errors, :name)
+        socket = refused_at(socket, :new_name, said)
+
+        if others == [],
+          do: socket,
+          else: update(socket, :refused, &(&1 ++ [not_made(%{changeset | errors: others})]))
+    end
+  end
+
   defp not_made(changeset) do
     said =
       Enum.map_join(changeset.errors, "; ", fn {field, error} ->
-        "#{field} #{EhosWeb.CoreComponents.translate_error(error)}"
+        "#{field} #{Forms.message(error)}"
       end)
 
     "EHOS did not create the environment: #{said}."
@@ -882,10 +957,17 @@ defmodule EhosWeb.DeployLive do
         withdraws?: withdraws?(preview)
       })
     else
-      {:environment, nil} -> refused(socket, ["Choose an environment that you can deploy to."])
-      {:image, false} -> refused(socket, [refusal(:invalid_image, name)])
-      {:error, :forbidden} -> refused(socket, [refusal(:forbidden, name)])
-      {:error, reasons} when is_list(reasons) -> refused(socket, reasons)
+      {:environment, nil} ->
+        refused_at(socket, :environment, "Choose an environment that you can deploy to.")
+
+      {:image, false} ->
+        refused_at(socket, :image, refusal(:invalid_image, name))
+
+      {:error, :forbidden} ->
+        refused(socket, [refusal(:forbidden, name)])
+
+      {:error, reasons} when is_list(reasons) ->
+        refused(socket, reasons)
     end
   end
 

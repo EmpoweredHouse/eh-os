@@ -22,6 +22,7 @@ defmodule EhosWeb.BindingsLive do
   alias Ehos.Authority
   alias Ehos.Environments
   alias Ehos.RoleBindings
+  alias EhosWeb.Forms
 
   # Refusals about the request, not a role: the first one decides the rest, which are not asked.
   @not_by_role [:forbidden, :unknown_principal, :unknown_scope, :not_its_environment]
@@ -148,6 +149,7 @@ defmodule EhosWeb.BindingsLive do
         >
           Choose a place. The roles that you can bind there show here.
         </p>
+        <.field_errors id="binding_roles-errors" errors={Forms.errors(@bind_form, :roles)} />
         <div class="pt-2">
           <.button variant="primary" id="bind-button" phx-disable-with="Binding...">
             {bind_label(@chosen)}
@@ -296,7 +298,7 @@ defmodule EhosWeb.BindingsLive do
           |> assign(principal: principal, binding?: binding?)
           |> assign(:page_title, title(binding?, principal))
           |> assign(:back, back(principal))
-          |> assign(:bind_form, to_form(%{}, as: :binding))
+          |> assign(:bind_form, bind_form(%{}))
           |> assign(:chosen, [])
 
         cond do
@@ -568,7 +570,7 @@ defmodule EhosWeb.BindingsLive do
 
     {:noreply,
      socket
-     |> assign(:bind_form, to_form(draft, as: :binding))
+     |> assign(:bind_form, bind_form(draft))
      |> chosen_held(draft["principal_id"])
      |> assign(:chosen, keys(binding))
      |> roles_here()}
@@ -592,16 +594,13 @@ defmodule EhosWeb.BindingsLive do
     cond do
       keys == [] ->
         # Nothing was asked for: no decision to record.
-        {:noreply, socket |> put_flash(:error, "Choose at least 1 role.") |> kept(params, [])}
+        {:noreply, kept(socket, params, [], roles: "Choose at least 1 role.")}
 
       length(keys) > length(offered) + 1 ->
         {:noreply,
-         socket
-         |> put_flash(
-           :error,
-           "The form sent more roles than that place has. Choose the roles again."
-         )
-         |> kept(params, [])}
+         kept(socket, params, [],
+           roles: "The form sent more roles than that place has. Choose the roles again."
+         )}
 
       true ->
         bound(socket, params, decide(socket, principal_id, binding_scope, keys))
@@ -652,9 +651,16 @@ defmodule EhosWeb.BindingsLive do
 
   defp chosen_held(socket, _id), do: socket
 
-  defp kept(socket, params, chosen) do
+  defp bind_form(params, errors \\ []),
+    do:
+      Forms.form(%{principal_id: :string, scope: :string, roles: :string}, params,
+        as: :binding,
+        errors: errors
+      )
+
+  defp kept(socket, params, chosen, errors) do
     socket
-    |> assign(:bind_form, to_form(params, as: :binding))
+    |> assign(:bind_form, bind_form(params, errors))
     |> assign(:chosen, chosen)
     |> roles_here()
   end
@@ -683,21 +689,40 @@ defmodule EhosWeb.BindingsLive do
       [] ->
         {:noreply, push_patch(socket, to: socket.assigns.back)}
 
+      # Each reason under the field it is about: the principal, the place, or the roles; one about
+      # who may bind at all in the flash.
       refused ->
-        said =
+        {flashed, errors} =
           refused
-          |> Enum.map(fn {_key, role, reason} -> refusal(reason, role) end)
+          |> Enum.map(fn {_key, role, reason} ->
+            {reason_field(socket, reason), refusal(reason, role)}
+          end)
           |> Enum.uniq()
-          |> Enum.join(" ")
+          |> Enum.split_with(fn {field, _said} -> field == :flash end)
 
         {:noreply,
          socket
-         |> put_flash(:error, said)
+         |> flash_refused(flashed)
          |> offer_form(socket.assigns.principal)
          |> chosen_held(params["principal_id"])
-         |> kept(params, Enum.map(refused, &elem(&1, 0)) ++ not_asked)}
+         |> kept(params, Enum.map(refused, &elem(&1, 0)) ++ not_asked, errors)}
     end
   end
+
+  defp flash_refused(socket, []), do: socket
+
+  defp flash_refused(socket, flashed),
+    do: put_flash(socket, :error, Enum.map_join(flashed, " ", &elem(&1, 1)))
+
+  # Where a refusal is said: a principal chosen in the form, the place, or the roles; anything
+  # about who may bind at all, or about a principal the page names, in the flash.
+  defp reason_field(%{assigns: %{principal: nil}}, :unknown_principal), do: :principal_id
+
+  defp reason_field(_socket, reason) when reason in [:unknown_scope, :not_its_environment],
+    do: :scope
+
+  defp reason_field(_socket, reason) when reason in [:forbidden, :unknown_principal], do: :flash
+  defp reason_field(_socket, _reason), do: :roles
 
   # What was bound, and once whether a sign-in link ended with it.
   defp bound_said(scope, made) do

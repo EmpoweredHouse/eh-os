@@ -16,6 +16,7 @@ defmodule EhosWeb.EhosYamlLive do
   alias Ehos.Applications
   alias Ehos.Applications.EhosYaml
   alias Ehos.Applications.EhosYaml.{Compute, Mail}
+  alias EhosWeb.Forms
 
   @impl true
   def render(assigns) do
@@ -30,13 +31,14 @@ defmodule EhosWeb.EhosYamlLive do
         </:subtitle>
       </.header>
 
-      <.form for={@form} id="check-form" phx-submit="check">
+      <.form for={@form} id="check-form" phx-change="typed" phx-submit="check">
         <.input
           field={@form[:document]}
           type="textarea"
           label="File"
           rows="14"
           spellcheck="false"
+          phx-debounce="blur"
           class="w-full textarea font-mono text-xs"
         />
         <.button variant="primary" id="check-pasted" phx-disable-with="Checking...">
@@ -203,7 +205,7 @@ defmodule EhosWeb.EhosYamlLive do
   def mount(_params, _session, socket) do
     {:ok,
      socket
-     |> assign(:form, to_form(%{"document" => ""}, as: :check))
+     |> assign(:form, check_form(""))
      |> assign(:upload_form, to_form(%{}))
      |> assign(:schema_path, "/schemas/#{EhosYaml.latest()}.json")
      |> show_result(nil)
@@ -225,12 +227,27 @@ defmodule EhosWeb.EhosYamlLive do
         _other -> ""
       end
 
-    socket = assign(socket, :form, to_form(%{"document" => pasted}, as: :check))
-
+    # Nothing pasted is said under the field; what the check says of a document is about its
+    # content, and stays listed under the form.
     if String.trim(pasted) == "",
-      do: {:noreply, show_result(socket, {:empty, "Paste a file first."})},
-      else: {:noreply, show_result(socket, Applications.check_document(pasted))}
+      do:
+        {:noreply,
+         socket
+         |> assign(:form, check_form(pasted, document: "Paste a file first."))
+         |> show_result(nil)},
+      else:
+        {:noreply,
+         socket
+         |> assign(:form, check_form(pasted))
+         |> show_result(Applications.check_document(pasted))}
   end
+
+  # What is typed is kept, so that nothing a re-render of the form sends back is older; what was
+  # said under the field is about what was checked, and goes with it.
+  def handle_event("typed", %{"check" => %{"document" => typed}}, socket) when is_binary(typed),
+    do: {:noreply, assign(socket, :form, check_form(typed))}
+
+  def handle_event("typed", _params, socket), do: {:noreply, socket}
 
   def handle_event("validate-upload", _params, socket), do: {:noreply, socket}
 
@@ -266,6 +283,14 @@ defmodule EhosWeb.EhosYamlLive do
         {:noreply, show_result(socket, Applications.check_document(document))}
     end
   end
+
+  defp check_form(pasted, errors \\ []),
+    do:
+      Forms.form(%{document: :string}, %{"document" => pasted},
+        as: :check,
+        errors: errors,
+        max_bytes: [document: Applications.max_manifest_bytes()]
+      )
 
   defp show_result(socket, result) do
     {outcome, assigns} =

@@ -25,6 +25,7 @@ defmodule EhosWeb.PeopleLive do
   alias Ehos.DeploymentIdentities.GitHubAccounts
   alias Ehos.People.Agreements
   alias Ehos.SignIn.Terminals
+  alias EhosWeb.Forms
   alias EhosWeb.PersonAuth
 
   @impl true
@@ -242,7 +243,7 @@ defmodule EhosWeb.PeopleLive do
     {:ok,
      socket
      |> assign(:editing, nil)
-     |> assign(:name_form, to_form(%{"name" => ""}, as: :person))
+     |> assign(:name_form, name_form(%Person{}))
      |> assign(:invite_form, invite_form())
      |> assign(:invitation_link, nil)
      |> assign(:inviting?, false)
@@ -367,11 +368,8 @@ defmodule EhosWeb.PeopleLive do
          |> assign(:invite_form, invite_form())
          |> assign(:invitation_link, %{email: person.email, url: url})}
 
-      {:error, %Ecto.Changeset{} = changeset} ->
-        {:noreply, assign(socket, :invite_form, invite_form(changeset))}
-
       {:error, reason} ->
-        {:noreply, put_flash(socket, :error, refusal(reason, email))}
+        {:noreply, invite_refused(socket, reason, %{"email" => email, "name" => name})}
     end
   end
 
@@ -478,11 +476,37 @@ defmodule EhosWeb.PeopleLive do
 
   defp show_person(socket, _person), do: socket
 
-  defp name_form(person), do: to_form(%{"name" => person.name || ""}, as: :person)
+  defp name_form(person), do: Forms.form(%{name: :string}, %{"name" => person.name}, as: :person)
 
-  defp invite_form, do: to_form(%{"email" => "", "name" => ""}, as: :invitation)
+  # The decision's changeset, or a reason about the address given, said under the address with
+  # what was typed kept; any other reason in the flash.
+  defp invite_refused(
+         %{assigns: %{inviting?: true}} = socket,
+         %Ecto.Changeset{} = changeset,
+         _given
+       ),
+       do: assign(socket, :invite_form, refused_invite_form(changeset))
 
-  defp invite_form(changeset),
+  defp invite_refused(socket, %Ecto.Changeset{errors: [{_field, error} | _]}, _given),
+    do:
+      put_flash(socket, :error, "EHOS did not invite them: the address #{Forms.message(error)}.")
+
+  defp invite_refused(
+         %{assigns: %{inviting?: true}} = socket,
+         reason,
+         %{"email" => email} = given
+       )
+       when reason in [:joined, :disabled, :beyond_inviter],
+       do: assign(socket, :invite_form, invite_form(given, email: refusal(reason, email)))
+
+  defp invite_refused(socket, reason, %{"email" => email}),
+    do: put_flash(socket, :error, refusal(reason, email))
+
+  defp invite_form(params \\ %{}, errors \\ []),
+    do: Forms.form(%{email: :string, name: :string}, params, as: :invitation, errors: errors)
+
+  # The decision's own changeset, with the address it refused and why.
+  defp refused_invite_form(changeset),
     do: to_form(%{changeset | action: :insert}, as: :invitation)
 
   defp state(person) do
