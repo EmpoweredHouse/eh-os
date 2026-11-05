@@ -176,7 +176,7 @@ defmodule EhosWeb.BindingsLiveTest do
     })
 
     assert has_element?(view, "#flash-info", "You bound office.accountant.")
-    assert has_element?(view, "#flash-error", "You cannot bind ehos.administrator there")
+    assert has_element?(view, "#binding_roles-errors", "You cannot bind ehos.administrator there")
     assert Repo.get_by(RoleBinding, principal_id: grace.id, role: "office.accountant")
     refute Repo.get_by(RoleBinding, principal_id: grace.id, role: "ehos.administrator")
     assert has_element?(view, "#bind-form")
@@ -204,7 +204,13 @@ defmodule EhosWeb.BindingsLiveTest do
     |> render_submit()
 
     assert has_element?(view, "#flash-info", "You bound ehos.log_reader.")
-    assert has_element?(view, "#flash-error", "more than the owner of the agent holds there")
+
+    assert has_element?(
+             view,
+             "#binding_roles-errors",
+             "more than the owner of the agent holds there"
+           )
+
     assert has_element?(view, checkbox("office.accountant") <> "[checked]")
     assert has_element?(view, checkbox("ehos.log_reader") <> "[disabled]")
   end
@@ -390,7 +396,7 @@ defmodule EhosWeb.BindingsLiveTest do
       }
     })
 
-    assert has_element?(view, "#flash-error", "You cannot bind ehos.administrator there")
+    assert has_element?(view, "#binding_roles-errors", "You cannot bind ehos.administrator there")
     refute Repo.get_by(RoleBinding, principal_id: app_admin.id, role: "ehos.administrator")
   end
 
@@ -533,7 +539,7 @@ defmodule EhosWeb.BindingsLiveTest do
     })
 
     # A role that is not text is no role: nothing is asked for, and nothing recorded.
-    assert has_element?(view, "#flash-error", "Choose at least 1 role.")
+    assert has_element?(view, "#binding_roles-errors", "Choose at least 1 role.")
 
     render_hook(view, "bind", %{
       "binding" => %{
@@ -751,7 +757,7 @@ defmodule EhosWeb.BindingsLiveTest do
       }
     })
 
-    assert has_element?(view, "#flash-error", "Choose a person or an agent.")
+    assert has_element?(view, "#binding_principal_id-errors", "Choose a person or an agent.")
 
     assert Repo.aggregate(from(e in Event, where: e.action == "role_binding.bind"), :count) ==
              before + 1
@@ -771,7 +777,12 @@ defmodule EhosWeb.BindingsLiveTest do
       }
     })
 
-    assert has_element?(view, "#flash-error", "The form sent more roles than that place has")
+    assert has_element?(
+             view,
+             "#binding_roles-errors",
+             "The form sent more roles than that place has"
+           )
+
     assert Repo.aggregate(Event, :count) == before
   end
 
