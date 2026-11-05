@@ -110,7 +110,7 @@ defmodule EhosWeb.EnvironmentLive do
           phx-submit="extend"
           class="form-row gap-2"
         >
-          <%!-- A form in a row says a refusal under the row, not under its field (DESIGN.md). --%>
+          <%!-- A form in a row says a refusal in a line under the row (DESIGN.md). --%>
           <.input
             name={@extend_form[:hours].name}
             id={@extend_form[:hours].id}
@@ -119,10 +119,11 @@ defmodule EhosWeb.EnvironmentLive do
             min="1"
             max={@max_hours}
             label="Hours from now"
+            class={"w-full input#{if Forms.errors(@extend_form, :hours) != [], do: " input-error"}"}
           />
           <.button id="extend-button" class="btn btn-secondary">Extend environment</.button>
           <.field_errors
-            id="extend_hours-errors"
+            id={"#{@extend_form[:hours].id}-errors"}
             errors={Forms.errors(@extend_form, :hours)}
             class="basis-full -mt-1"
           />

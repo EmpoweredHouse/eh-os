@@ -335,8 +335,9 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
       page |> form("#extend-environment", extend: %{hours: "1000"}) |> render_submit()
       assert has_element?(page, "#extend_hours-errors", "lives at most 168 hours")
       assert has_element?(page, "#extend_hours[value='1000']")
-      # Under the row, so the button stays level with the field.
-      refute has_element?(page, "#extend-environment .fieldset #extend_hours-errors")
+      # In a line under the row, so the button stays level with the field, which is marked.
+      assert has_element?(page, "#extend-environment > #extend_hours-errors")
+      assert has_element?(page, "#extend_hours.input-error")
     end
 
     # #688: the form reads the templates each time it opens, not once with the page.
