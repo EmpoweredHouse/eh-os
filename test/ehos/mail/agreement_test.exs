@@ -17,6 +17,10 @@ defmodule Ehos.Mail.AgreementTest do
                %{level: :external, reply_domains: ["a.example", "b.example"]}
 
       assert Agreement.changeset(%{level: :internal}).valid?
+
+      # A blank domain is kept, for the decision to refuse as one no deployment asks for.
+      blank = Agreement.changeset(%{level: :internal, reply_domains: ["x.example", " ", ""]})
+      assert Ecto.Changeset.get_field(blank, :reply_domains) == ["", " ", "x.example"]
     end
 
     test "refuses no level, another level, domains that are not a list of short text, and more than 8" do
