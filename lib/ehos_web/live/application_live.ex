@@ -141,7 +141,7 @@ defmodule EhosWeb.ApplicationLive do
           />
           <.tab
             :for={environment <- environments}
-            id={"tab-#{environment.name}"}
+            id={"environment-tab-#{environment.name}"}
             patch={~p"/applications/#{@application.name}?#{[environment: environment.name]}"}
             active={@tab == environment.id}
             kind={environment.type}
@@ -1239,7 +1239,10 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(build_removable: MapSet.new(), removing: nil, removal_refused: nil)
      |> stream_configure(:past, dom_id: &past_id/1)
      |> stream(:past, [])
-     |> load()}
+     # The roles overview is read when its tab opens; here only whether it is the reader's.
+     |> assign(:register?, Applications.overview?(scope, application))
+     |> stream(:versions, [])
+     |> stream(:environments, [])}
   end
 
   defp by_kind(environments), do: Enum.sort_by(environments, &{&1.type != :production, &1.name})
@@ -1358,12 +1361,12 @@ defmodule EhosWeb.ApplicationLive do
     ref = if params["ref"] in [nil, ""], do: nil, else: params["ref"]
 
     # The listing first: a reader it refuses is recorded, as the API records them.
-    with {:ok, builds} <- Builds.list(scope, application.name, ref: ref),
+    # The commits each build stated before it are its promotion's to show, not the list's.
+    with {:ok, builds} <- Builds.list(scope, application.name, ref: ref, commits: false),
          {:ok, refs} <- Builds.refs(scope, application.name) do
       socket
       |> assign(tab: :builds, environment: nil, logs?: false, setting: nil)
-      # The commits each build stated before it are its promotion's to show, not the list's.
-      |> assign(builds: Enum.map(builds, &%{&1 | stated: Map.delete(&1.stated, "commits")}))
+      |> assign(:builds, builds)
       |> assign(build_refs: refs, build_ref: ref)
       |> assign(:build_targets, build_targets(socket))
       |> assign(:builds_running, builds_running(socket))
@@ -1396,9 +1399,8 @@ defmodule EhosWeb.ApplicationLive do
 
   # The versions, read again when they are come back to, from an environment's tab or the
   # default's form, since what was streamed to them while they were not shown is gone; inside the
-  # event's guard once a value is set, as above. Shown already, or first, they were read by mount.
+  # event's guard once a value is set, as above; read the first time they are shown, not by mount.
   defp versions(%{assigns: %{gathered: :versions}} = socket), do: assign(socket, :gathered, nil)
-  defp versions(%{assigns: %{tab: nil}} = socket), do: socket
   defp versions(%{assigns: %{tab: :versions, setting: nil}} = socket), do: socket
   defp versions(socket), do: gathering(socket, &load/1)
 

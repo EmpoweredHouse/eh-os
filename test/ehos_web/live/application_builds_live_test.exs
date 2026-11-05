@@ -314,7 +314,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
 
     assert has_element?(view, "#flash-error")
     refute has_element?(view, "#removing")
-    refute has_element?(view, "#tab-#{c.try.name}")
+    refute has_element?(view, "#environment-tab-#{c.try.name}")
     refute has_element?(view, "#remove-build-#{build.id}-#{c.try.name}")
     assert has_element?(view, "#deploy-build-#{build.id}")
   end

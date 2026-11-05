@@ -415,8 +415,9 @@ defmodule Ehos.Builds do
   @doc """
   The application `name`'s builds, newest first, for someone who holds `ehos.application.deploy`,
   `ehos.application.register` or `ehos.release.approve` anywhere in it: with `ref:`, the builds
-  whose ref GitHub's token named so, never one a person stated; at most `limit:` of them, 50 unless asked, 200 at most. A refusal is recorded as
-  `build.read`; an allowed read is not.
+  whose ref GitHub's token named so, never one a person stated; at most `limit:` of them, 50 unless asked, 200 at most. With
+  `commits: false`, without the commits each build's run stated before it, as `shown/0` leaves
+  them out. A refusal is recorded as `build.read`; an allowed read is not.
   """
   @spec list(Scope.t() | nil, String.t(), keyword()) ::
           {:ok, [Build.t()]} | {:error, :not_found | :forbidden}
@@ -534,6 +535,11 @@ defmodule Ehos.Builds do
         order_by: [desc: b.registered_at, desc: b.id],
         limit: ^limit,
         preload: :registered_by_person
+
+    query =
+      if Keyword.get(opts, :commits, true),
+        do: query,
+        else: from(b in query, select_merge: %{stated: fragment("? - 'commits'", b.stated)})
 
     case Keyword.get(opts, :ref) do
       nil ->
