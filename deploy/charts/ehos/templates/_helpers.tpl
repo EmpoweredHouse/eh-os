@@ -491,6 +491,10 @@ workload trusts what `environments.caCertificate` holds, the ACME server's roots
 {{- if not (regexMatch `^[a-z0-9]([a-z0-9._-]*[a-z0-9])?(:[0-9]+)?(/[a-z0-9._-]+)+@sha256:[a-f0-9]{64}$` (($public.addresses | default dict).solverImage | default "" | toString)) -}}
 {{- fail "publicCertificates.addresses.solverImage must be an image by digest" -}}
 {{- end -}}
+{{- $maxSolvers := ($public.addresses | default dict).maxSolvers | default 30 | toString -}}
+{{- if not (and (regexMatch `^[1-9][0-9]{0,3}$` $maxSolvers) (le (atoi $maxSolvers) 1000)) -}}
+{{- fail (printf "publicCertificates.addresses.maxSolvers: %q must be a whole number from 1 to 1000" $maxSolvers) -}}
+{{- end -}}
 {{- if not (and $.Values.governance.ingress.enabled ($.Values.governance.ingress.tls | default dict).secretName (eq ((($.Values.environments | default dict).ingress | default dict).tls | toString) "true")) -}}
 {{- fail "publicCertificates.enabled needs governance.ingress.enabled, governance.ingress.tls.secretName and environments.ingress.tls: the chart makes the console's certificate, and the console and the addresses end their own TLS" -}}
 {{- end -}}

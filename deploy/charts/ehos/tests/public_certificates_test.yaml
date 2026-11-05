@@ -189,15 +189,53 @@ tests:
           value:
             pods: "30"
 
-  - it: admits a pod in ehos-addresses from Traefik on the solver's port alone
+  - it: denies every pod in ehos-addresses by default, both ways
     documentSelector:
-      path: kind
-      value: NetworkPolicy
-      matchMany: true
+      path: metadata.name
+      value: ehos-addresses-deny
     asserts:
       - equal:
           path: metadata.namespace
           value: ehos-addresses
+      - equal:
+          path: spec
+          value:
+            podSelector: {}
+            policyTypes: ["Ingress", "Egress"]
+
+  - it: admits a solver pod from Traefik on the solver's port alone
+    documentSelector:
+      path: spec.policyTypes
+      value: ["Ingress"]
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-addresses
+      - equal:
+          path: spec
+          value:
+            podSelector:
+              matchLabels:
+                acme.cert-manager.io/http01-solver: "true"
+            policyTypes: ["Ingress"]
+            ingress:
+              - from:
+                  - namespaceSelector:
+                      matchLabels:
+                        kubernetes.io/metadata.name: ehos-ingress
+                    podSelector:
+                      matchLabels:
+                        app.kubernetes.io/name: traefik
+                ports:
+                  - port: 8089
+                    protocol: TCP
+
+  - it: refuses a solver count that is not a whole number from 1
+    set:
+      publicCertificates.addresses.maxSolvers: abc
+    asserts:
+      - failedTemplate:
+          errorPattern: maxSolvers. "abc" must be a whole number from 1 to 1000
 
   - it: refuses public certificates where the console does not end its own TLS
     set:
