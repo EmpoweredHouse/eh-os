@@ -21,8 +21,8 @@ defmodule Ehos.Installation.Cluster do
   @type kind :: :nodes | :node_metrics | :quotas | :pod_metrics
 
   @doc """
-  The items of one list, as the API server returned them: each is checked by its reader, which
-  reads past one that is not an object (`Ehos.Installation.read/1`).
+  The items of one list, as the API server returned them, unchecked: `Ehos.Installation.read/1`
+  reads past an item that is not an object.
   """
   @callback list(kind()) :: {:ok, [term()]} | {:error, Ehos.Cluster.error()}
 

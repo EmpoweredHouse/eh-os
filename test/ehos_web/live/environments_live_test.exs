@@ -46,7 +46,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
          %{
            "production-eu" => @ready,
            "review-3" => %{
-             type: "production",
+             type: "ephemeral",
              ready: false,
              reason: "NotApplied",
              message: "no",
