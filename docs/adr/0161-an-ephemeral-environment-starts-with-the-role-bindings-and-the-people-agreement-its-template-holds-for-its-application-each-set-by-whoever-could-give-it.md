@@ -148,9 +148,9 @@ secret defaults, and the people who test are named for testing rather than taken
    checkbox in the console where it makes one, and `--no-role-bindings` on each `ehosctl` command
    that makes one (`env create`, and `deploy` with `--create-env`). The one choice leaves out both:
    the role bindings and the people agreement, despite the flag's name. The choice is kept on the
-   environment when it is made, so it holds at its first version in force and at the first
-   deployment by a person that asks to read people, whichever command deploys them. Taking them is
-   the default.
+   environment when it is made: an environment made without them never gets the template's role
+   bindings or people agreement, however a deployment is made there (through the console, the API
+   or `ehosctl`, by a person or a pipeline). Taking them is the default.
 9. **A template that holds them is not removed.** Like secret defaults, role entries and a standing
    agreement keep a template from removal until whoever may remove them does.
 
@@ -215,6 +215,8 @@ Tests to write under P-6 in [TESTING.md](../TESTING.md#a1-the-nine-properties):
 - A person who runs `ehosctl deploy --create-env --no-role-bindings` with a version that asks to read
   people gets an environment with no role binding and no people agreement from the template; the
   same person and version without the flag get both.
+- An environment made with `ehosctl env create --no-role-bindings`, then deployed to by a person,
+  separately and more than once, with a version that asks to read people, gets neither.
 
 ## Pros and cons of the options
 
