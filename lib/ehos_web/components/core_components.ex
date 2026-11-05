@@ -404,7 +404,8 @@ defmodule EhosWeb.CoreComponents do
   `:detail` is what a row opens in a row of its own under it, the table's whole width, for what is
   too long for a cell (#1209). Each row and its detail are then a `<tbody>` of their own, with the
   row's id, and the detail row, `<row id>-detail`, starts hidden: `<.detail_toggle>` in a cell of
-  the row opens and closes it.
+  the row opens and closes it. Such a table needs a row id, and takes neither `loading` nor
+  `row_click`: in a stream, LiveView would keep the placeholder rows once loaded.
 
   ## Examples
 
@@ -452,6 +453,8 @@ defmodule EhosWeb.CoreComponents do
         ],
         span: length(assigns.col) + if(assigns.action == [], do: 0, else: 1)
       )
+
+    :ok = detailed!(assigns)
 
     ~H"""
     <.detail_table :if={@detail != []} {assigns} />
@@ -522,9 +525,23 @@ defmodule EhosWeb.CoreComponents do
     """
   end
 
+  # What a table with `:detail` cannot do is refused, rather than drawn wrong (#1209).
+  defp detailed!(%{detail: []}), do: :ok
+
+  defp detailed!(%{loading: true}),
+    do: raise(ArgumentError, "a table with :detail does not take loading")
+
+  defp detailed!(%{row_click: click}) when not is_nil(click),
+    do: raise(ArgumentError, "a table with :detail does not take row_click")
+
+  defp detailed!(%{row_id: nil}),
+    do: raise(ArgumentError, "a table with :detail needs row_id, or a stream")
+
+  defp detailed!(_assigns), do: :ok
+
   # The table with a row of its own under each row (#1209). A stream's container is then the
   # table, since each item is a `<tbody>`; LiveView keeps what is not an item, its head and the
-  # empty and loading bodies, after the items once connected, so nothing here relies on the order:
+  # empty body, after the items once connected, so nothing here relies on the order:
   # the head is drawn on top wherever it is, and the empty body asks whether a row is there.
   defp detail_table(assigns) do
     ~H"""
@@ -543,7 +560,7 @@ defmodule EhosWeb.CoreComponents do
           </tr>
         </thead>
         <tbody
-          :if={@empty != [] and not @loading}
+          :if={@empty != []}
           id={"#{@id}_empty"}
           class="hidden [table:not(:has(>tbody.detail-row))_&]:table-row-group"
         >
@@ -556,7 +573,7 @@ defmodule EhosWeb.CoreComponents do
         <tbody
           :for={row <- @rows}
           id={@row_id && @row_id.(row)}
-          class={["detail-row", @loading && "hidden"]}
+          class="detail-row"
         >
           <tr class="transition-colors duration-200 hover:bg-surface-2">
             <td :for={col <- @col} class={@td_class}>{render_slot(col, @row_item.(row))}</td>
@@ -572,17 +589,6 @@ defmodule EhosWeb.CoreComponents do
             <td colspan={@span} class="px-4 pb-4">
               {render_slot(@detail, @row_item.(row))}
             </td>
-          </tr>
-        </tbody>
-        <tbody :if={@loading} id={"#{@id}_loading"} aria-busy="true">
-          <tr :for={width <- ~w(w-3/4 w-1/2)}>
-            <td :for={_col <- @col} class={@td_class}>
-              <span class={[
-                "block h-3.5 rounded-sm bg-surface-3 motion-safe:animate-pulse",
-                width
-              ]} />
-            </td>
-            <td :if={@action != []} class={@td_class} />
           </tr>
         </tbody>
       </table>

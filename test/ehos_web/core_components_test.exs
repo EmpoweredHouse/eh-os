@@ -37,6 +37,48 @@ defmodule EhosWeb.CoreComponentsTest do
     assert document |> LazyHTML.query("#things_loading") |> Enum.empty?()
   end
 
+  defp detail_table(attrs) do
+    assigns = Map.merge(%{loading: false, row_id: &"things-#{&1.name}", row_click: nil}, attrs)
+
+    ~H"""
+    <CoreComponents.table
+      id="things"
+      rows={[%{name: "one"}]}
+      row_id={@row_id}
+      row_click={@row_click}
+      loading={@loading}
+    >
+      <:col :let={thing} label="Name">{thing.name}</:col>
+      <:detail :let={thing}>The detail of {thing.name}</:detail>
+    </CoreComponents.table>
+    """
+    |> rendered_to_string()
+    |> LazyHTML.from_fragment()
+  end
+
+  # #1209: a row's detail is a row of its own under it, the table's width, hidden until opened.
+  test "a table with :detail puts each row and its detail in a body of their own" do
+    document = detail_table(%{})
+
+    assert document
+           |> LazyHTML.query(
+             ~s(table#things > tbody#things-one > tr#things-one-detail[hidden] > td[colspan="1"])
+           )
+           |> Enum.any?()
+  end
+
+  # Placeholder rows in a stream's table would stay once it loaded, and a row with no id has no
+  # detail to open: refused rather than drawn wrong.
+  test "a table with :detail refuses loading, row_click and rows without ids" do
+    assert_raise ArgumentError, ~r/loading/, fn -> detail_table(%{loading: true}) end
+
+    assert_raise ArgumentError, ~r/row_click/, fn ->
+      detail_table(%{row_click: fn _ -> nil end})
+    end
+
+    assert_raise ArgumentError, ~r/row_id/, fn -> detail_table(%{row_id: nil}) end
+  end
+
   defp button_class(attrs) do
     assigns = %{attrs: attrs}
 

@@ -55,7 +55,8 @@ defmodule EhosWeb.ApplicationsLiveTest do
     assert page_title(view) =~ "Register an application"
     upload(view, Jason.encode!(manifest_fixture()))
 
-    assert assert_redirect(view, "/applications/office?tab=roles")["info"] =~ "EHOS changed nothing"
+    assert assert_redirect(view, "/applications/office?tab=roles")["info"] =~
+             "EHOS changed nothing"
   end
 
   test "a refused manifest lists every reason and creates nothing", %{conn: conn} do
