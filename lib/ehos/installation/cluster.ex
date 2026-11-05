@@ -46,7 +46,7 @@ defmodule Ehos.Installation.ClusterImpl do
   @behaviour Ehos.Installation.Cluster
 
   alias Ehos.Environments.Cluster, as: EnvironmentsCluster
-  alias Ehos.Environments.Cluster.Kubernetes, as: Connection
+  alias Ehos.Environments.ClusterImpl, as: Connection
 
   @managed_by %{"app.kubernetes.io/managed-by" => "ehos-operator"}
   @metrics "metrics.k8s.io/v1beta1"

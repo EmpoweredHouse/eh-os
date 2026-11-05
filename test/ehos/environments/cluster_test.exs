@@ -1,15 +1,15 @@
-defmodule Ehos.Environments.Cluster.KubernetesTest do
+defmodule Ehos.Environments.ClusterTest do
   # D-55: the governance plane writes EhosEnvironment objects in ehos-system and reads back what the
   # operator reported, over HTTPS against a fake API server.
   #
   # Not async: the connection is read from the application's environment, which the tests set.
   use ExUnit.Case, async: false
+  use Hammox.Protect, module: Ehos.Environments.ClusterImpl, behaviour: Ehos.Environments.Cluster
 
   import Ehos.FakeKubernetes, only: [respond: 3, status: 4]
   import Plug.Conn, only: [get_req_header: 2]
 
   alias Ehos.Environments.Cluster
-  alias Ehos.Environments.Cluster.Kubernetes
   alias Ehos.Environments.Environment
   alias Ehos.FakeKubernetes
 
@@ -52,7 +52,7 @@ defmodule Ehos.Environments.Cluster.KubernetesTest do
       respond(conn, 200, conn.assigns.body)
     end)
 
-    assert Kubernetes.apply_environment(%Environment{name: "production-eu", type: :production}) ==
+    assert apply_environment(%Environment{name: "production-eu", type: :production}) ==
              :ok
 
     assert_received {"PATCH", path, query, body, ["application/apply-patch+yaml"]}
@@ -87,7 +87,7 @@ defmodule Ehos.Environments.Cluster.KubernetesTest do
     ]
 
     assert :ok =
-             Kubernetes.apply_environment(%Environment{
+             apply_environment(%Environment{
                name: "ledger-pr-1",
                type: :ephemeral,
                quota: %{"pods" => "6"},
@@ -98,13 +98,13 @@ defmodule Ehos.Environments.Cluster.KubernetesTest do
     assert spec == %{"type" => "ephemeral", "quota" => %{"pods" => "6"}, "limits" => limits}
 
     # One made before D-98 has neither, and gets the chart's ephemeral ones.
-    assert :ok = Kubernetes.apply_environment(%Environment{name: "old", type: :ephemeral})
+    assert :ok = apply_environment(%Environment{name: "old", type: :ephemeral})
     assert_received {:body, %{"spec" => %{"type" => "ephemeral"} = spec}}
     refute Map.has_key?(spec, "quota")
 
     # D-143: a production environment's own, as it names them, and none once it is cleared.
     assert :ok =
-             Kubernetes.apply_environment(%Environment{
+             apply_environment(%Environment{
                name: "eu",
                type: :production,
                quota: %{"pods" => "8"}
@@ -113,7 +113,7 @@ defmodule Ehos.Environments.Cluster.KubernetesTest do
     assert_received {:body, %{"spec" => spec}}
     assert spec == %{"type" => "production", "quota" => %{"pods" => "8"}}
 
-    assert :ok = Kubernetes.apply_environment(%Environment{name: "eu", type: :production})
+    assert :ok = apply_environment(%Environment{name: "eu", type: :production})
     assert_received {:body, %{"spec" => %{"type" => "production"} = spec}}
     assert spec == %{"type" => "production"}
   end
@@ -125,9 +125,9 @@ defmodule Ehos.Environments.Cluster.KubernetesTest do
       conn -> respond(conn, 200, %{"kind" => "Status", "status" => "Success"})
     end)
 
-    assert Kubernetes.delete_environment("review-1") == :ok
-    assert Kubernetes.delete_environment("gone") == :ok
-    assert Kubernetes.delete_environment("busy") == {:error, {:forbidden, "no"}}
+    assert delete_environment("review-1") == :ok
+    assert delete_environment("gone") == :ok
+    assert delete_environment("busy") == {:error, {:forbidden, "no"}}
   end
 
   test "reads what the operator reported on one object, or on every one", context do
@@ -157,7 +157,7 @@ defmodule Ehos.Environments.Cluster.KubernetesTest do
         respond(conn, 200, object("production", [%{"type" => "Other"}, ready]))
     end)
 
-    assert Kubernetes.environment_status("production") ==
+    assert environment_status("production") ==
              {:ok,
               %{
                 type: "production",
@@ -168,9 +168,9 @@ defmodule Ehos.Environments.Cluster.KubernetesTest do
                 deleting: false
               }}
 
-    assert Kubernetes.environment_status("missing") == {:error, :not_found}
+    assert environment_status("missing") == {:error, :not_found}
 
-    assert {:ok, statuses} = Kubernetes.environment_statuses()
+    assert {:ok, statuses} = environment_statuses()
 
     assert statuses["review-1"] == %{
              type: "production",
@@ -217,6 +217,6 @@ defmodule Ehos.Environments.Cluster.KubernetesTest do
     Application.delete_env(:ehos, Ehos.Environments.Cluster)
     on_exit(fn -> previous && Application.put_env(:ehos, Ehos.Environments.Cluster, previous) end)
 
-    assert Kubernetes.environment_status("production") == {:error, :not_configured}
+    assert environment_status("production") == {:error, :not_configured}
   end
 end

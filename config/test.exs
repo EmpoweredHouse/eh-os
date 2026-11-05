@@ -41,11 +41,12 @@ config :ehos, Ehos.Health, impl: Ehos.HealthMock
 
 # Tests exercise the operator's controllers directly; no manager talks to a cluster, and their
 # calls to the API go to Ehos.Operator.KubeMock.
-config :ehos, Ehos.Operator, manager: false, kube: Ehos.Operator.KubeMock
+config :ehos, Ehos.Operator, manager: false
+config :ehos, Ehos.Operator.Kube, impl: Ehos.Operator.KubeMock
 
 # The console's writes of EhosEnvironment objects go to a mock.
-config :ehos, :environments_cluster, Ehos.Environments.ClusterMock
-config :ehos, :deployments_cluster, Ehos.Deployments.ClusterMock
+config :ehos, Ehos.Environments.Cluster, impl: Ehos.Environments.ClusterMock
+config :ehos, Ehos.Deployments.Cluster, impl: Ehos.Deployments.ClusterMock
 config :ehos, Ehos.Installation.Cluster, impl: Ehos.Installation.ClusterMock
 
 # attesto requires an https issuer (RFC 8414 §2), as a release has; tests never reach it.

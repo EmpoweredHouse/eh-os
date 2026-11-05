@@ -1,17 +1,17 @@
-defmodule Ehos.Deployments.Cluster.KubernetesTest do
+defmodule Ehos.Deployments.ClusterTest do
   # D-55, D-65: the governance plane writes EhosApplication and EhosDeployment objects in
   # ehos-system, reads a deployment's spec back, and lists them all, over HTTPS against a fake API
   # server.
   #
   # Not async: the connection is read from the application's environment, which the tests set.
   use ExUnit.Case, async: false
+  use Hammox.Protect, module: Ehos.Deployments.ClusterImpl, behaviour: Ehos.Deployments.Cluster
 
   import Ehos.FakeKubernetes, only: [respond: 3, status: 4]
   import Plug.Conn, only: [get_req_header: 2]
 
   alias Ehos.Applications.EhosYaml
   alias Ehos.Deployments.Cluster
-  alias Ehos.Deployments.Cluster.Kubernetes
   alias Ehos.FakeKubernetes
 
   @moduletag :tmp_dir
@@ -67,7 +67,7 @@ defmodule Ehos.Deployments.Cluster.KubernetesTest do
        context do
     recording(context)
 
-    assert Kubernetes.apply_application("ledger") == :ok
+    assert apply_application("ledger") == :ok
 
     assert_received {"PATCH", path, query, body, ["application/apply-patch+yaml"]}
     assert path == @group <> "/ehosapplications/ledger"
@@ -86,7 +86,7 @@ defmodule Ehos.Deployments.Cluster.KubernetesTest do
     recording(context)
 
     spec = Cluster.spec(deployment(), @id)
-    assert Kubernetes.apply_deployment(spec) == :ok
+    assert apply_deployment(spec) == :ok
 
     assert_received {"PATCH", path, _query, body, _type}
     assert path == @group <> "/ehosdeployments/ledger-production"
@@ -114,7 +114,7 @@ defmodule Ehos.Deployments.Cluster.KubernetesTest do
       %{deployment() | data: nil, runtime: %{deployment().runtime | database: nil}}
       |> Cluster.spec(@id)
 
-    assert Kubernetes.apply_deployment(spec) == :ok
+    assert apply_deployment(spec) == :ok
 
     assert_received {"PATCH", _path, _query, body, _type}
     refute Map.has_key?(body["metadata"]["labels"], "ehos.empowered.house/schema")
@@ -166,7 +166,7 @@ defmodule Ehos.Deployments.Cluster.KubernetesTest do
       })
     end)
 
-    assert {:ok, objects} = Kubernetes.deployment_objects()
+    assert {:ok, objects} = deployment_objects()
     assert Map.keys(objects) == ["ledger-production", "payroll-staging"]
     assert objects["ledger-production"]["status"] == %{"image" => "a"}
     assert_received {"GET", path}
@@ -185,8 +185,8 @@ defmodule Ehos.Deployments.Cluster.KubernetesTest do
         })
     end)
 
-    assert Kubernetes.deployment_spec("ledger-production") == {:ok, %{"a" => 1}}
-    assert Kubernetes.deployment_spec("missing") == {:error, :not_found}
+    assert deployment_spec("ledger-production") == {:ok, %{"a" => 1}}
+    assert deployment_spec("missing") == {:error, :not_found}
   end
 
   test "lists no deployment's object when the API server gives no items", context do
@@ -194,7 +194,7 @@ defmodule Ehos.Deployments.Cluster.KubernetesTest do
       respond(conn, 200, %{"kind" => "EhosDeploymentList", "items" => nil})
     end)
 
-    assert Kubernetes.deployment_objects() == {:ok, %{}}
+    assert deployment_objects() == {:ok, %{}}
   end
 
   test "says so when no connection is configured" do
@@ -205,7 +205,7 @@ defmodule Ehos.Deployments.Cluster.KubernetesTest do
       if previous, do: Application.put_env(:ehos, Ehos.Environments.Cluster, previous)
     end)
 
-    assert Kubernetes.apply_application("ledger") == {:error, :not_configured}
+    assert apply_application("ledger") == {:error, :not_configured}
   end
 
   # D-100: a teardown deletes a deployment's object; one already gone is deleted already.
@@ -221,13 +221,13 @@ defmodule Ehos.Deployments.Cluster.KubernetesTest do
       end
     end)
 
-    assert Kubernetes.delete_deployment("ledger-pr-1") == :ok
+    assert delete_deployment("ledger-pr-1") == :ok
     assert_received {"DELETE", @group <> "/ehosdeployments/ledger-pr-1"}
-    assert Kubernetes.delete_deployment("gone") == :ok
+    assert delete_deployment("gone") == :ok
   end
 
   test "a deletion the API server refuses is its error", context do
     serve(context, fn conn -> status(conn, 403, "Forbidden", "no") end)
-    assert {:error, _reason} = Kubernetes.delete_deployment("ledger-pr-1")
+    assert {:error, _reason} = delete_deployment("ledger-pr-1")
   end
 end

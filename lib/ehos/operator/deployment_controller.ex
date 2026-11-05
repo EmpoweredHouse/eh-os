@@ -164,7 +164,7 @@ defmodule Ehos.Operator.DeploymentController do
     if @finalizer in finalizers do
       {:ok, axn}
     else
-      case Kube.impl().put_finalizers(axn.conn, resource, [@finalizer | finalizers]) do
+      case Kube.current().put_finalizers(axn.conn, resource, [@finalizer | finalizers]) do
         :ok -> {:ok, put_in(axn.resource["metadata"]["finalizers"], [@finalizer | finalizers])}
         {:error, reason} -> {:error, "FinalizerNotAdded", describe(reason)}
       end
@@ -225,7 +225,7 @@ defmodule Ehos.Operator.DeploymentController do
 
   # The workload's Deployment, or nil when there is none yet.
   defp deployment(conn, workload) do
-    case Kube.impl().get(
+    case Kube.current().get(
            conn,
            "apps/v1",
            "Deployment",
@@ -277,7 +277,7 @@ defmodule Ehos.Operator.DeploymentController do
 
     with {:ok, current} <- deployment(axn.conn, workload),
          {:ok, pods} <-
-           Kube.impl().list(axn.conn, "v1", "Pod", namespace, Workload.selector(workload)) do
+           Kube.current().list(axn.conn, "v1", "Pod", namespace, Workload.selector(workload)) do
       observation = Rollout.observe(current, pods)
       now = DateTime.utc_now() |> DateTime.truncate(:second) |> DateTime.to_iso8601()
       Axn.update_status(axn, &Rollout.status(&1, resource, source, observation, now))
@@ -387,7 +387,7 @@ defmodule Ehos.Operator.DeploymentController do
 
     case spec do
       %{"tls" => [%{"secretName" => secret} | _]} when issuer? ->
-        case Kube.impl().get(
+        case Kube.current().get(
                conn,
                "cert-manager.io/v1",
                "Certificate",
@@ -438,7 +438,7 @@ defmodule Ehos.Operator.DeploymentController do
   defp secrets_written(conn, workload) do
     name = Workload.secrets_name(workload)
 
-    case Kube.impl().get(conn, "v1", "Secret", Workload.namespace(workload), name) do
+    case Kube.current().get(conn, "v1", "Secret", Workload.namespace(workload), name) do
       {:ok, _secret} ->
         :ok
 
@@ -451,7 +451,7 @@ defmodule Ehos.Operator.DeploymentController do
   end
 
   defp secrets_created(conn, workload, values) do
-    case Kube.impl().create(conn, Workload.secrets(workload, values)) do
+    case Kube.current().create(conn, Workload.secrets(workload, values)) do
       result when result in [:ok, {:error, :already_exists}] -> :ok
       {:error, reason} -> {:error, "SecretsNotWritten", describe(reason)}
     end
@@ -498,7 +498,7 @@ defmodule Ehos.Operator.DeploymentController do
   defp secrets_pruned(conn, workload, keep) do
     namespace = Workload.namespace(workload)
 
-    case Kube.impl().list(conn, "v1", "Secret", namespace, Workload.secrets_selector(workload)) do
+    case Kube.current().list(conn, "v1", "Secret", namespace, Workload.secrets_selector(workload)) do
       {:ok, secrets} ->
         secrets
         |> Enum.map(& &1["metadata"]["name"])
@@ -527,7 +527,7 @@ defmodule Ehos.Operator.DeploymentController do
   end
 
   defp listed(conn, api_version, kind, namespace, labels, reason) do
-    case Kube.impl().list(conn, api_version, kind, namespace, labels) do
+    case Kube.current().list(conn, api_version, kind, namespace, labels) do
       {:ok, objects} -> {:ok, objects}
       {:error, error} -> {:error, reason, "Listing #{kind} in #{namespace}: #{describe(error)}"}
     end
@@ -556,7 +556,7 @@ defmodule Ehos.Operator.DeploymentController do
     namespace = Workload.namespace(workload)
     labels = Workload.environment_labels(workload)
 
-    case Kube.impl().list(conn, api_version, kind, namespace, labels) do
+    case Kube.current().list(conn, api_version, kind, namespace, labels) do
       {:ok, objects} ->
         {:ok, objects}
 
@@ -620,12 +620,12 @@ defmodule Ehos.Operator.DeploymentController do
   defp secret_key_base(conn, workload) do
     name = Workload.secret_key_base_name(workload)
 
-    case Kube.impl().get(conn, "v1", "Secret", Workload.namespace(workload), name) do
+    case Kube.current().get(conn, "v1", "Secret", Workload.namespace(workload), name) do
       {:ok, _secret} ->
         :ok
 
       {:error, :not_found} ->
-        case Kube.impl().create(conn, Workload.secret_key_base(workload)) do
+        case Kube.current().create(conn, Workload.secret_key_base(workload)) do
           result when result in [:ok, {:error, :already_exists}] -> :ok
           {:error, reason} -> {:error, "SecretNotWritten", describe(reason)}
         end
@@ -650,7 +650,7 @@ defmodule Ehos.Operator.DeploymentController do
     name = Workload.sign_in_key_name(workload)
     namespace = Workload.namespace(workload)
 
-    case Kube.impl().get(conn, "v1", "Secret", namespace, name) do
+    case Kube.current().get(conn, "v1", "Secret", namespace, name) do
       {:ok, secret} -> secret |> stored_key() |> public_key()
       {:error, :not_found} -> new_sign_in_key(conn, workload, namespace, name)
       {:error, reason} -> {:error, "SignInKeyNotRead", describe(reason)}
@@ -661,12 +661,12 @@ defmodule Ehos.Operator.DeploymentController do
   defp new_sign_in_key(conn, workload, namespace, name) do
     secret = Workload.sign_in_key(workload)
 
-    case Kube.impl().create(conn, secret) do
+    case Kube.current().create(conn, secret) do
       :ok ->
         public_key(secret["stringData"][Workload.sign_in_key_file()])
 
       {:error, :already_exists} ->
-        case Kube.impl().get(conn, "v1", "Secret", namespace, name) do
+        case Kube.current().get(conn, "v1", "Secret", namespace, name) do
           {:ok, secret} -> secret |> stored_key() |> public_key()
           {:error, reason} -> {:error, "SignInKeyNotRead", describe(reason)}
         end
@@ -758,7 +758,7 @@ defmodule Ehos.Operator.DeploymentController do
 
     # Read first, so a pass that finds nothing to remove writes nothing.
     with :ok <- egress_removed(conn, Workload.labels(workload), "EgressProxyNotApplied") do
-      case Kube.impl().get(conn, "networking.k8s.io/v1", "NetworkPolicy", namespace, name) do
+      case Kube.current().get(conn, "networking.k8s.io/v1", "NetworkPolicy", namespace, name) do
         {:error, :not_found} ->
           :ok
 
@@ -796,7 +796,7 @@ defmodule Ehos.Operator.DeploymentController do
     namespace = Workload.egress_namespace()
     name = Environment.pull_secret_name()
 
-    case Kube.impl().get(conn, "v1", "Secret", namespace, name) do
+    case Kube.current().get(conn, "v1", "Secret", namespace, name) do
       {:error, :not_found} -> :ok
       {:ok, _copy} -> deleted(conn, "v1", "Secret", namespace, name, "EgressProxyNotApplied")
       {:error, error} -> {:error, "EgressProxyNotApplied", "Secret #{name}: #{describe(error)}"}
@@ -841,7 +841,7 @@ defmodule Ehos.Operator.DeploymentController do
   defp pruned(conn, workload, api_version, kind, keep?) do
     namespace = Workload.namespace(workload)
 
-    case Kube.impl().list(conn, api_version, kind, namespace, Workload.labels(workload)) do
+    case Kube.current().list(conn, api_version, kind, namespace, Workload.labels(workload)) do
       {:ok, objects} ->
         objects
         |> Enum.map(& &1["metadata"]["name"])
@@ -896,7 +896,7 @@ defmodule Ehos.Operator.DeploymentController do
   defp role_object(conn, binding, role) do
     name = Binding.role_object_name(binding, role)
 
-    case Kube.impl().get(conn, "postgresql.cnpg.io/v1", "DatabaseRole", @data, name) do
+    case Kube.current().get(conn, "postgresql.cnpg.io/v1", "DatabaseRole", @data, name) do
       {:ok, %{"metadata" => metadata}} ->
         labels = metadata["labels"] || %{}
 
@@ -922,7 +922,7 @@ defmodule Ehos.Operator.DeploymentController do
   defp unclaimed(conn, binding) do
     name = Binding.database_name(binding.resource)
 
-    case Kube.impl().get(conn, "postgresql.cnpg.io/v1", "Database", @data, name) do
+    case Kube.current().get(conn, "postgresql.cnpg.io/v1", "Database", @data, name) do
       {:ok, database} ->
         database |> get_in(["spec", "schemas"]) |> List.wrap() |> left(binding, name)
 
@@ -959,7 +959,7 @@ defmodule Ehos.Operator.DeploymentController do
   defp environment(conn, environment, settings) do
     namespace = Environment.namespace_name(environment)
 
-    case Kube.impl().get(conn, "v1", "Namespace", nil, namespace) do
+    case Kube.current().get(conn, "v1", "Namespace", nil, namespace) do
       {:ok, existing} ->
         cond do
           not Environment.ours?(existing, environment) ->
@@ -1027,7 +1027,7 @@ defmodule Ehos.Operator.DeploymentController do
   defp pull_copy(conn, environment, namespace, %Environment{}) do
     secret = Environment.pull_secret_name()
 
-    case Kube.impl().get(conn, "v1", "Secret", namespace, secret) do
+    case Kube.current().get(conn, "v1", "Secret", namespace, secret) do
       {:ok, copy} ->
         if Environment.ours?(copy, environment),
           do: :ok,
@@ -1056,7 +1056,7 @@ defmodule Ehos.Operator.DeploymentController do
     namespace = Binding.namespace(binding)
     name = Binding.secret_name(binding, role)
 
-    case Kube.impl().get(conn, "v1", "Secret", namespace, name) do
+    case Kube.current().get(conn, "v1", "Secret", namespace, name) do
       {:ok, copy} ->
         with {:ok, password} <- known(copy), do: found(conn, binding, role, copy, password)
 
@@ -1095,7 +1095,7 @@ defmodule Ehos.Operator.DeploymentController do
   # The copy is there and confirmed: the Secret in ehos-data holds its password, unless someone
   # deleted it, and a create that finds the name taken says so without reading it.
   defp written(conn, binding, role, copy, password) do
-    case Kube.impl().create(conn, Binding.password(binding, role, password, @data)) do
+    case Kube.current().create(conn, Binding.password(binding, role, password, @data)) do
       result when result in [:ok, {:error, :already_exists}] ->
         connection(conn, binding, role, copy, password)
 
@@ -1112,7 +1112,7 @@ defmodule Ehos.Operator.DeploymentController do
     if get_in(copy, ["data", "uri"]) == uri do
       :ok
     else
-      case Kube.impl().merge(conn, copy, %{"data" => %{"uri" => uri}}) do
+      case Kube.current().merge(conn, copy, %{"data" => %{"uri" => uri}}) do
         :ok -> :ok
         {:error, reason} -> {:error, "PasswordNotWritten", "#{name}: #{describe(reason)}"}
       end
@@ -1139,7 +1139,7 @@ defmodule Ehos.Operator.DeploymentController do
   end
 
   defp copied(conn, %{"metadata" => %{"name" => name}} = copy) do
-    case Kube.impl().create(conn, copy) do
+    case Kube.current().create(conn, copy) do
       :ok ->
         :ok
 
@@ -1152,7 +1152,7 @@ defmodule Ehos.Operator.DeploymentController do
   end
 
   defp read_back(conn, namespace, name) do
-    case Kube.impl().get(conn, "v1", "Secret", namespace, name) do
+    case Kube.current().get(conn, "v1", "Secret", namespace, name) do
       {:ok, copy} -> {:ok, copy}
       {:error, reason} -> {:error, "PasswordNotWritten", "#{name}: #{describe(reason)}"}
     end
@@ -1170,7 +1170,7 @@ defmodule Ehos.Operator.DeploymentController do
 
     with :ok <- deleted(conn, "v1", "Secret", @data, name, "PasswordNotWritten"),
          :ok <- created(conn, Binding.password(binding, role, password, @data)) do
-      case Kube.impl().merge(conn, copy, confirmation) do
+      case Kube.current().merge(conn, copy, confirmation) do
         :ok -> :ok
         {:error, reason} -> {:error, "PasswordNotWritten", "#{name}: #{describe(reason)}"}
       end
@@ -1178,7 +1178,7 @@ defmodule Ehos.Operator.DeploymentController do
   end
 
   defp created(conn, manifest) do
-    case Kube.impl().create(conn, manifest) do
+    case Kube.current().create(conn, manifest) do
       :ok ->
         :ok
 
@@ -1193,7 +1193,7 @@ defmodule Ehos.Operator.DeploymentController do
   defp supported(conn, binding) do
     name = binding.resource
 
-    case Kube.impl().get(conn, "postgresql.cnpg.io/v1", "Cluster", @data, name) do
+    case Kube.current().get(conn, "postgresql.cnpg.io/v1", "Cluster", @data, name) do
       {:ok,
        %{
          "metadata" => %{"uid" => uid},
@@ -1240,7 +1240,7 @@ defmodule Ehos.Operator.DeploymentController do
   defp sessions_written(conn, binding) do
     password = Binding.sessions_password(binding.resource, Binding.new_password())
 
-    case Kube.impl().create(conn, password) do
+    case Kube.current().create(conn, password) do
       result when result in [:ok, {:error, :already_exists}] ->
         applied(conn, Binding.sessions_role(binding.resource), "RoleNotApplied")
 
@@ -1255,7 +1255,7 @@ defmodule Ehos.Operator.DeploymentController do
   defp apps_database(conn, binding) do
     name = Binding.database_name(binding.resource)
 
-    case Kube.impl().get(conn, "postgresql.cnpg.io/v1", "Database", @data, name) do
+    case Kube.current().get(conn, "postgresql.cnpg.io/v1", "Database", @data, name) do
       {:ok, database} -> {:ok, database}
       {:error, reason} -> {:error, "SchemaNotAdded", "#{name}: #{describe(reason)}"}
     end
@@ -1273,7 +1273,7 @@ defmodule Ehos.Operator.DeploymentController do
 
   defp sessions_applied?(conn, binding) do
     conn
-    |> Kube.impl().get(
+    |> Kube.current().get(
       "postgresql.cnpg.io/v1",
       "DatabaseRole",
       @data,
@@ -1285,7 +1285,7 @@ defmodule Ehos.Operator.DeploymentController do
   defp marked(conn, binding, database, instance) do
     changes = %{"metadata" => %{"annotations" => %{Binding.sessions_mark() => instance}}}
 
-    case Kube.impl().merge(conn, database, changes) do
+    case Kube.current().merge(conn, database, changes) do
       :ok ->
         let_go_of_object(conn, binding)
 
@@ -1299,7 +1299,7 @@ defmodule Ehos.Operator.DeploymentController do
   defp let_go_of_object(conn, binding) do
     name = Binding.sessions_object_name(binding.resource)
 
-    case Kube.impl().get(conn, "postgresql.cnpg.io/v1", "DatabaseRole", @data, name) do
+    case Kube.current().get(conn, "postgresql.cnpg.io/v1", "DatabaseRole", @data, name) do
       {:ok, _object} ->
         deleted(conn, "postgresql.cnpg.io/v1", "DatabaseRole", @data, name, "RoleNotApplied")
 
@@ -1323,10 +1323,10 @@ defmodule Ehos.Operator.DeploymentController do
   defp schema(conn, binding) do
     name = Binding.database_name(binding.resource)
 
-    case Kube.impl().get(conn, "postgresql.cnpg.io/v1", "Database", @data, name) do
+    case Kube.current().get(conn, "postgresql.cnpg.io/v1", "Database", @data, name) do
       {:error, :not_found} ->
         schema_written(
-          Kube.impl().create(conn, Binding.database(binding.resource, [entry(binding)]))
+          Kube.current().create(conn, Binding.database(binding.resource, [entry(binding)]))
         )
 
       {:ok, database} ->
@@ -1345,7 +1345,7 @@ defmodule Ehos.Operator.DeploymentController do
     case Enum.find(schemas, &(&1["name"] == binding.schema)) do
       nil ->
         schema_written(
-          Kube.impl().merge(conn, database, %{"spec" => %{"schemas" => schemas ++ [entry]}})
+          Kube.current().merge(conn, database, %{"spec" => %{"schemas" => schemas ++ [entry]}})
         )
 
       %{"owner" => ^owner} ->
@@ -1372,13 +1372,13 @@ defmodule Ehos.Operator.DeploymentController do
       |> Enum.map(&Binding.role_object_name(binding, &1))
       |> Enum.all?(fn name ->
         conn
-        |> Kube.impl().get("postgresql.cnpg.io/v1", "DatabaseRole", @data, name)
+        |> Kube.current().get("postgresql.cnpg.io/v1", "DatabaseRole", @data, name)
         |> current?(&(&1["applied"] == true))
       end)
 
     schema_applied? =
       conn
-      |> Kube.impl().get(
+      |> Kube.current().get(
         "postgresql.cnpg.io/v1",
         "Database",
         @data,
@@ -1410,8 +1410,8 @@ defmodule Ehos.Operator.DeploymentController do
     job = Binding.grants_job(binding, settings)
     name = job["metadata"]["name"]
 
-    case Kube.impl().get(conn, "batch/v1", "Job", namespace, name) do
-      {:error, :not_found} -> started(Kube.impl().create(conn, job), name)
+    case Kube.current().get(conn, "batch/v1", "Job", namespace, name) do
+      {:error, :not_found} -> started(Kube.current().create(conn, job), name)
       {:ok, found} -> job_state(conn, binding, found, name, granted)
       {:error, reason} -> {:error, "GrantsNotStarted", describe(reason)}
     end
@@ -1452,7 +1452,7 @@ defmodule Ehos.Operator.DeploymentController do
 
     with true <- ((job["status"] || %{})["ready"] || 0) == 0,
          {:ok, pods} <-
-           Kube.impl().list(conn, "v1", "Pod", job["metadata"]["namespace"], selector) do
+           Kube.current().list(conn, "v1", "Pod", job["metadata"]["namespace"], selector) do
       pods
       |> Enum.reject(&get_in(&1, ["metadata", "deletionTimestamp"]))
       |> Enum.find_value(&unscheduled/1)
@@ -1532,7 +1532,7 @@ defmodule Ehos.Operator.DeploymentController do
   end
 
   defp applied(conn, manifest, reason) do
-    case Kube.impl().apply(conn, manifest) do
+    case Kube.current().apply(conn, manifest) do
       :ok ->
         :ok
 
@@ -1543,7 +1543,7 @@ defmodule Ehos.Operator.DeploymentController do
   end
 
   defp deleted(conn, api_version, kind, namespace, name, reason) do
-    case Kube.impl().delete(conn, api_version, kind, namespace, name) do
+    case Kube.current().delete(conn, api_version, kind, namespace, name) do
       result when result in [:ok, {:error, :not_found}] -> :ok
       {:error, error} -> {:error, reason, "#{kind} #{name}: #{describe(error)}"}
     end
@@ -1574,7 +1574,7 @@ defmodule Ehos.Operator.DeploymentController do
         held = condition(axn, "Removed", "False", reason, message)
         written = put_in(resource["status"], held.status)
 
-        case Kube.impl().apply_status(conn, written) do
+        case Kube.current().apply_status(conn, written) do
           :ok ->
             held
 
@@ -1625,7 +1625,7 @@ defmodule Ehos.Operator.DeploymentController do
   defp grants_stopped(conn, binding) do
     namespace = Binding.namespace(binding)
 
-    case Kube.impl().list(conn, "batch/v1", "Job", namespace, Binding.labels(binding)) do
+    case Kube.current().list(conn, "batch/v1", "Job", namespace, Binding.labels(binding)) do
       {:ok, jobs} ->
         jobs
         |> Enum.map(&get_in(&1, ["metadata", "name"]))
@@ -1675,7 +1675,13 @@ defmodule Ehos.Operator.DeploymentController do
 
     with {:ok, named} <- deployment(conn, workload),
          {:ok, labelled} <-
-           Kube.impl().list(conn, "apps/v1", "Deployment", namespace, Workload.labels(workload)) do
+           Kube.current().list(
+             conn,
+             "apps/v1",
+             "Deployment",
+             namespace,
+             Workload.labels(workload)
+           ) do
       # Listed, a built-in kind carries no kind or apiVersion, which a patch needs.
       listed =
         Enum.map(labelled, &Map.merge(%{"apiVersion" => "apps/v1", "kind" => "Deployment"}, &1))
@@ -1693,7 +1699,7 @@ defmodule Ehos.Operator.DeploymentController do
   end
 
   defp scaled_to_none(conn, workload, current) do
-    case Kube.impl().merge(conn, current, %{"spec" => %{"replicas" => 0}}) do
+    case Kube.current().merge(conn, current, %{"spec" => %{"replicas" => 0}}) do
       :ok -> stopping(workload, "it is scaled to none")
       {:error, reason} -> not_stopped(workload, "Deployment", reason)
     end
@@ -1747,7 +1753,7 @@ defmodule Ehos.Operator.DeploymentController do
 
   defp pods_of(conn, namespace, selectors) do
     Enum.reduce_while(selectors, {:ok, []}, fn selector, {:ok, found} ->
-      case Kube.impl().list(conn, "v1", "Pod", namespace, selector) do
+      case Kube.current().list(conn, "v1", "Pod", namespace, selector) do
         {:ok, pods} ->
           {:cont, {:ok, Enum.uniq_by(found ++ pods, &get_in(&1, ["metadata", "name"]))}}
 
@@ -1804,7 +1810,7 @@ defmodule Ehos.Operator.DeploymentController do
   # Whether the environment's object says it is ephemeral (D-98, D-100): what the operator asks
   # before it drops data or seeds, so that only an environment that says so is either.
   defp ephemeral(conn, environment) do
-    case Kube.impl().get(
+    case Kube.current().get(
            conn,
            "#{Ehos.Cluster.group()}/v1alpha1",
            "EhosEnvironment",
@@ -1829,7 +1835,7 @@ defmodule Ehos.Operator.DeploymentController do
 
   # Another deployment that names the same schema and is not being removed holds its data.
   defp schema_not_shared(conn, binding, %{"metadata" => %{"name" => own}}) do
-    case Kube.impl().list(
+    case Kube.current().list(
            conn,
            "#{Ehos.Cluster.group()}/v1alpha1",
            "EhosDeployment",
@@ -1890,7 +1896,7 @@ defmodule Ehos.Operator.DeploymentController do
   defp role_found(conn, binding, role) do
     name = Binding.role_object_name(binding, role)
 
-    case Kube.impl().get(conn, "postgresql.cnpg.io/v1", "DatabaseRole", @data, name) do
+    case Kube.current().get(conn, "postgresql.cnpg.io/v1", "DatabaseRole", @data, name) do
       {:ok, object} -> {:ok, object}
       {:error, :not_found} -> {:ok, nil}
       {:error, reason} -> {:error, "NotReclaimed", "DatabaseRole #{name}: #{describe(reason)}"}
@@ -1901,7 +1907,7 @@ defmodule Ehos.Operator.DeploymentController do
     namespace = Binding.namespace(binding)
     name = Binding.reclaim_job_name(binding)
 
-    case Kube.impl().get(conn, "batch/v1", "Job", namespace, name) do
+    case Kube.current().get(conn, "batch/v1", "Job", namespace, name) do
       {:error, :not_found} -> reclaim_started(conn, binding, settings, name)
       {:ok, job} -> reclaim_state(conn, job, namespace, name)
       {:error, reason} -> {:error, "NotReclaimed", "Job #{name}: #{describe(reason)}"}
@@ -1912,7 +1918,7 @@ defmodule Ehos.Operator.DeploymentController do
     # D-100: a reclaim runs only where the environment says it is ephemeral, and as its class.
     job = Binding.reclaim_job(%{binding | environment_type: :ephemeral}, settings)
 
-    case Kube.impl().create(conn, job) do
+    case Kube.current().create(conn, job) do
       result when result in [:ok, {:error, :already_exists}] ->
         {:error, "Reclaiming", "The reclaim Job #{name} is starting."}
 
@@ -1941,7 +1947,7 @@ defmodule Ehos.Operator.DeploymentController do
   defp schema_entry_removed(conn, binding) do
     name = Binding.database_name(binding.resource)
 
-    case Kube.impl().get(conn, "postgresql.cnpg.io/v1", "Database", @data, name) do
+    case Kube.current().get(conn, "postgresql.cnpg.io/v1", "Database", @data, name) do
       {:ok, database} -> entry_removed_from(conn, database, binding.schema, name)
       {:error, :not_found} -> :ok
       {:error, reason} -> {:error, "NotReclaimed", "Database #{name}: #{describe(reason)}"}
@@ -1956,7 +1962,7 @@ defmodule Ehos.Operator.DeploymentController do
         :ok
 
       kept ->
-        case Kube.impl().merge(conn, database, %{"spec" => %{"schemas" => kept}}) do
+        case Kube.current().merge(conn, database, %{"spec" => %{"schemas" => kept}}) do
           :ok -> :ok
           {:error, reason} -> {:error, "NotReclaimed", "Database #{name}: #{describe(reason)}"}
         end
@@ -1995,7 +2001,9 @@ defmodule Ehos.Operator.DeploymentController do
        do: :ok
 
   defp reclaim_policy_delete(conn, object, name) do
-    case Kube.impl().merge(conn, object, %{"spec" => %{"databaseRoleReclaimPolicy" => "delete"}}) do
+    case Kube.current().merge(conn, object, %{
+           "spec" => %{"databaseRoleReclaimPolicy" => "delete"}
+         }) do
       :ok -> :ok
       {:error, reason} -> {:error, "NotReclaimed", "DatabaseRole #{name}: #{describe(reason)}"}
     end
@@ -2106,7 +2114,7 @@ defmodule Ehos.Operator.DeploymentController do
 
   defp found(conn, kinds, namespace, name) do
     Enum.reduce_while(kinds, {:ok, []}, fn {api, kind}, {:ok, found} ->
-      case Kube.impl().get(conn, api, kind, namespace, name) do
+      case Kube.current().get(conn, api, kind, namespace, name) do
         {:ok, object} ->
           {:cont, {:ok, [{api, kind, object} | found]}}
 
@@ -2135,7 +2143,7 @@ defmodule Ehos.Operator.DeploymentController do
   end
 
   defp removed_all(conn, api_version, kind, namespace, labels) do
-    case Kube.impl().list(conn, api_version, kind, namespace, labels) do
+    case Kube.current().list(conn, api_version, kind, namespace, labels) do
       {:ok, objects} ->
         each(objects, &labelled_removed(conn, api_version, kind, namespace, &1))
 
@@ -2160,7 +2168,7 @@ defmodule Ehos.Operator.DeploymentController do
   defp release(%Axn{resource: resource} = axn) do
     finalizers = List.delete(List.wrap(resource["metadata"]["finalizers"]), @finalizer)
 
-    case Kube.impl().put_finalizers(axn.conn, resource, finalizers) do
+    case Kube.current().put_finalizers(axn.conn, resource, finalizers) do
       result when result in [:ok, {:error, :not_found}] ->
         axn
 

@@ -45,7 +45,7 @@ defmodule Ehos.Deployments.Poller do
 
     listed_at = DateTime.utc_now()
 
-    with {:ok, objects} <- Cluster.impl().deployment_objects() do
+    with {:ok, objects} <- Cluster.current().deployment_objects() do
       moved = Deployments.reconcile(objects, pending_after: Keyword.fetch!(opts, :pending_after))
       # D-100, D-101: and the teardowns the cluster has not caught up with.
       _settled = Ehos.Environments.settle_teardowns(objects, listed_at)
