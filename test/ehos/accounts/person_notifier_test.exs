@@ -174,7 +174,7 @@ defmodule Ehos.Accounts.PersonNotifierTest do
       :ok
     end
 
-    test "a message the relay refuses is logged with the reason, not with the recipient" do
+    test "a message the relay refuses is logged by the kind of refusal, not with the recipient" do
       person = %Person{email: unique_person_email()}
 
       log =
@@ -184,17 +184,18 @@ defmodule Ehos.Accounts.PersonNotifierTest do
         end)
 
       assert log =~ "could not send"
-      assert log =~ "permanent_failure"
+      assert log =~ "no_more_hosts"
       refute log =~ person.email
     end
   end
 
-  # A relay that refuses every message, naming its recipient as a real one does.
+  # A relay that refuses every message, naming its recipient, as Swoosh's SMTP adapter answers.
   defp mock_deliver_refused,
     do:
       Hammox.stub(Ehos.Mailer.DeliveryMock, :deliver, fn %{to: [{_name, address}]} ->
         {:error,
-         {:permanent_failure, "smtp.example.com",
-          "550 5.1.1 <#{address}>: Recipient address rejected"}}
+         {:no_more_hosts,
+          {:permanent_failure, "smtp.example.com",
+           "550 5.1.1 <#{address}>: Recipient address rejected"}}}
       end)
 end
