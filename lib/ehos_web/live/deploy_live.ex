@@ -778,12 +778,7 @@ defmodule EhosWeb.DeployLive do
       {:removed, removed} ->
         {:noreply,
          socket
-         |> update(:environments, &Enum.reject(&1, fn e -> e.id == removed.id end))
-         # A place is free: what held the count no longer does.
-         |> assign(at_count: nil, removing: nil, removal_refused: nil)
-         |> update(:form, &unchosen(&1, removed, socket.assigns.new.offered?))
-         |> assign(:refused, [])
-         |> assign(:pending, nil)
+         |> freed([removed])
          |> put_flash(
            :info,
            EnvironmentsLive.removed(removed) <> " Preview the deployment again."
@@ -795,15 +790,8 @@ defmodule EhosWeb.DeployLive do
 
       # In the flash for an environment the page offers no Remove for, as only a crafted event
       # names, and for any other refusal.
-      # Who may remove which is asked again, for a right lost since the count was shown, of what
-      # still exists (#1244), and the confirmation closes.
       {:refused, said} ->
-        {:noreply,
-         socket
-         |> EnvironmentRemoval.cancel()
-         |> without_removed()
-         |> removable_again()
-         |> put_flash(:error, said)}
+        {:noreply, socket |> refused_removal(gone(socket)) |> put_flash(:error, said)}
     end
   end
 
@@ -911,25 +899,40 @@ defmodule EhosWeb.DeployLive do
   defp removable(scope, at_count),
     do: EnvironmentsLive.removable(scope, Enum.map(at_count.environments, & &1.environment))
 
-  # Who may remove which of what holds the count, inline or on its own page (D-133).
-  # An environment another person removed since the count was shown goes from the count and from
-  # the environments offered; the form no longer names it.
-  defp without_removed(%{assigns: %{at_count: nil}} = socket), do: socket
+  # A place is free: what held the count no longer does, and the environments removed are offered
+  # no more.
+  defp freed(socket, removed) do
+    ids = MapSet.new(removed, & &1.id)
+    offered? = socket.assigns.new.offered?
 
-  defp without_removed(%{assigns: %{at_count: at_count}} = socket) do
-    existing = Environments.current_ids(Enum.map(at_count.environments, & &1.environment.id))
-    {kept, gone} = Enum.split_with(at_count.environments, &(&1.environment.id in existing))
-
-    socket = assign(socket, :at_count, %{at_count | environments: kept})
-    Enum.reduce(gone, socket, &without(&2, &1.environment))
-  end
-
-  defp without(socket, removed) do
     socket
-    |> update(:environments, &Enum.reject(&1, fn e -> e.id == removed.id end))
-    |> update(:form, &unchosen(&1, removed, socket.assigns.new.offered?))
+    |> update(:environments, &Enum.reject(&1, fn e -> e.id in ids end))
+    |> update(:form, &Enum.reduce(removed, &1, fn e, form -> unchosen(form, e, offered?) end))
+    |> assign(at_count: nil, removing: nil, removal_refused: nil, refused: [], pending: nil)
   end
 
+  # #1244: of what held the count, those another person removed since it was shown.
+  defp gone(%{assigns: %{at_count: nil}}), do: []
+
+  defp gone(%{assigns: %{at_count: at_count}}) do
+    existing = Environments.current_ids(Enum.map(at_count.environments, & &1.environment.id))
+    for %{environment: e} <- at_count.environments, e.id not in existing, do: e
+  end
+
+  # Nothing freed: who may remove which is asked again, for a right lost since the count was
+  # shown, and the confirmation closes. One removed by another person freed a place.
+  defp refused_removal(socket, []),
+    do: socket |> EnvironmentRemoval.cancel() |> removable_again()
+
+  defp refused_removal(socket, gone) do
+    socket
+    |> freed(gone)
+    |> put_flash(:info, "Another person removed #{names(gone)}. Preview the deployment again.")
+  end
+
+  defp names(environments), do: Enum.map_join(environments, ", ", & &1.name)
+
+  # Who may remove which of what holds the count, inline or on its own page (D-133).
   defp removable_again(%{assigns: %{at_count: nil}} = socket), do: socket
 
   defp removable_again(%{assigns: %{current_scope: scope, at_count: at_count}} = socket) do

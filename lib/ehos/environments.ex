@@ -1314,7 +1314,10 @@ defmodule Ehos.Environments do
     end
   end
 
-  @doc "The ids among `ids` of environments that are not removed."
+  @doc """
+  The ids among `ids` of environments that are not removed. It asks nothing of who calls it, so a
+  caller passes only ids of environments the person was already shown.
+  """
   @spec current_ids([Ecto.UUID.t()]) :: MapSet.t(Ecto.UUID.t())
   def current_ids([]), do: MapSet.new()
 

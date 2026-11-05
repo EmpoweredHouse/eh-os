@@ -237,7 +237,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     refute has_element?(deploy, "#remove-ledger-old")
   end
 
-  test "at the count, drops an environment another person removed once a removal is refused",
+  test "at the count, frees the place of an environment another person removed",
        c do
     caps(per_application: 1, per_installation: 6)
     {:ok, held} = ephemeral(c.deployer, "ledger-old")
@@ -260,8 +260,40 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     deploy |> form("#remove-ledger-old", remove: %{confirm: "ledger-old"}) |> render_submit()
 
     assert has_element?(deploy, "#flash-error", "That environment no longer exists.")
-    refute has_element?(deploy, "#at-count-row-#{held.id}")
+
+    # A place is free, as when the person removes one: the count and its refusal go.
+    assert has_element?(
+             deploy,
+             "#flash-info",
+             "Another person removed ledger-old. Preview the deployment again."
+           )
+
+    refute has_element?(deploy, "#at-count")
+    refute has_element?(deploy, "#deploy-refused")
     refute has_element?(deploy, "option[value='ledger-old']")
+  end
+
+  test "at the count, keeps what still holds it when the removal is refused for another reason",
+       c do
+    caps(per_application: 2, per_installation: 6)
+    {:ok, one} = ephemeral(c.deployer, "ledger-one")
+    {:ok, two} = ephemeral(c.deployer, "ledger-two")
+    build = build!(c, %{})
+
+    {:ok, deploy, _html} =
+      live(
+        log_in_person(c.conn, c.deployer),
+        ~p"/deploy?#{[application: "ledger", build: build.id]}"
+      )
+
+    submit_new(deploy, "ledger-new")
+
+    # A crafted removal of one the page does not list is refused; both still hold the count.
+    render_hook(deploy, "remove_environment", %{"name" => "production", "remove" => %{}})
+
+    assert has_element?(deploy, "#at-count-row-#{one.id}")
+    assert has_element?(deploy, "#at-count-row-#{two.id}")
+    assert has_element?(deploy, "#deploy-refused")
   end
 
   test "a wrong name sent for an environment the page offers no Remove for is in the flash", c do
