@@ -230,6 +230,13 @@ tests:
                   - port: 8089
                     protocol: TCP
 
+  - it: refuses a solver count of 0, which would start no solver
+    set:
+      publicCertificates.addresses.maxSolvers: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: maxSolvers. "0" must be a whole number from 1 to 1000
+
   - it: refuses a solver count that is not a whole number from 1
     set:
       publicCertificates.addresses.maxSolvers: abc

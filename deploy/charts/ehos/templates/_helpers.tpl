@@ -491,7 +491,9 @@ workload trusts what `environments.caCertificate` holds, the ACME server's roots
 {{- if not (regexMatch `^[a-z0-9]([a-z0-9._-]*[a-z0-9])?(:[0-9]+)?(/[a-z0-9._-]+)+@sha256:[a-f0-9]{64}$` (($public.addresses | default dict).solverImage | default "" | toString)) -}}
 {{- fail "publicCertificates.addresses.solverImage must be an image by digest" -}}
 {{- end -}}
-{{- $maxSolvers := ($public.addresses | default dict).maxSolvers | default 30 | toString -}}
+{{- $addresses := $public.addresses | default dict -}}
+{{- /* An explicit 0 is a value to refuse, not a missing one, which `default` would read it as. */ -}}
+{{- $maxSolvers := ternary ($addresses.maxSolvers | toString) "30" (and (hasKey $addresses "maxSolvers") (not (kindIs "invalid" $addresses.maxSolvers))) -}}
 {{- if not (and (regexMatch `^[1-9][0-9]{0,3}$` $maxSolvers) (le (atoi $maxSolvers) 1000)) -}}
 {{- fail (printf "publicCertificates.addresses.maxSolvers: %q must be a whole number from 1 to 1000" $maxSolvers) -}}
 {{- end -}}
