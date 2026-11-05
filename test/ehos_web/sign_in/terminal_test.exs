@@ -1,6 +1,6 @@
 defmodule EhosWeb.SignIn.TerminalTest do
   # D-89: the terminal, `ehosctl`, as a public client of the provider. Its client is built in, so
-  # no Ehos.SignIn.ClientsMock is stubbed for it; a workload's is, where a test needs one.
+  # Ehos.SignIn.ClientsMock knows no client, and a test that names a workload's says so.
   use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Ecto.Query
@@ -18,7 +18,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
   alias Ehos.Deployments
   alias Ehos.Repo
   alias Ehos.SignIn
-  alias Ehos.SignIn.{Client, ClientsMock, RefreshToken}
+  alias Ehos.SignIn.{ClientsMock, RefreshToken}
   alias EhosWeb.Plugs.TokenBody
 
   @moduletag evidence: "D-89"
@@ -500,16 +500,8 @@ defmodule EhosWeb.SignIn.TerminalTest do
     end
 
     test "no other client is public: a workload's is refused without its assertion" do
-      workload = %Client{
-        client_id: "ledger/production",
-        redirect_uri: "https://ledger.production.ehos.test/auth/ehos/callback",
-        post_logout_redirect_uri: "https://ledger.production.ehos.test/",
-        jwks: %{"keys" => []},
-        own: "ledger/production",
-        resources: %{}
-      }
-
-      mock_fetch_only("ledger/production", workload)
+      # Refused before EHOS looks the client up: a request without an assertion is the terminal's.
+      mock_no_fetch()
 
       for params <- [
             %{"grant_type" => "authorization_code", "code" => "c", "code_verifier" => @verifier},
@@ -830,7 +822,5 @@ defmodule EhosWeb.SignIn.TerminalTest do
   # The clients of sign-in are exactly `clients`, by client_id.
   defp mock_fetch(clients), do: stub(ClientsMock, :fetch, &Map.fetch(clients, &1))
 
-  # The one client `client_id` names, and a lookup of any other fails the test.
-  defp mock_fetch_only(client_id, client),
-    do: stub(ClientsMock, :fetch, fn ^client_id -> {:ok, client} end)
+  defp mock_no_fetch, do: expect(ClientsMock, :fetch, 0, fn _client_id -> :error end)
 end
