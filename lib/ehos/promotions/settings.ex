@@ -3,7 +3,7 @@ defmodule Ehos.Promotions.Settings do
   The installation's promotion settings, as `config/runtime.exs` sets them from
   `Ehos.Promotions.from_env!/1`: whether four eyes holds (D-105, D-128).
 
-  A test that needs four eyes off stubs it of `Ehos.Promotions.SettingsMock`; `Ehos.DataCase`
+  A test that needs four eyes off stubs `Ehos.Promotions.SettingsMock` to say so; `Ehos.DataCase`
   stubs it on for the rest, since the tests of promotion prove four eyes (D-160). The
   implementation is chosen at compile time with `config :ehos, Ehos.Promotions.Settings, impl: …`.
   """
