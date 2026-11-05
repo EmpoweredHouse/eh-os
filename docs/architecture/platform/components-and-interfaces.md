@@ -30,6 +30,9 @@ that is the whole of what joins them.
 EHOS depends on three of the others, `ehos_platform`, `ehos_design` and `eh_os_contract_graph`, by a
 released version. None of them depends on EHOS
 ([D-92](../../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)).
+Today the image contains `ehos_platform` because eh-os's developer tools use it. A proposed record,
+[D-159](../../adr/0159-eh-os-s-developer-tools-are-a-mix-application-of-their-own-that-a-production-build-does-not-contain.md),
+plans to move those tools to an application of their own that a production build does not contain.
 The console and the applications share one look because both take it from `ehos_design`
 ([D-72](../../adr/0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md)).
 The look of a shared component is defined in the design system's source, beside the colours and
