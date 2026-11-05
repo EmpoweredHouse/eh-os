@@ -27,11 +27,11 @@ that is the whole of what joins them.
 | `ehos_design` | ehos-tools | The design system: colours, type, components, the icon | The console and every application |
 | `eh_os_contract` and its packages | eh-os-contract | The contract engine, the credential verifier, the application's routes, and `eh_os_contract_graph`, which draws contracts' graphs | Inside every application's workload; the console, for `eh_os_contract_graph` |
 
-EHOS depends on three of the others, `ehos_platform`, `ehos_design` and `eh_os_contract_graph`, by a
-released version. None of them depends on EHOS
+EHOS depends on two of the others, `ehos_design` and `eh_os_contract_graph`, by a released
+version, and its developer tools on a third, `ehos_platform`. None of them depends on EHOS
 ([D-92](../../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)).
-Only eh-os's developer tools use `ehos_platform`. They are a Mix application of their own that a
-production build does not contain, so EHOS's image has neither the tools nor `ehos_platform`
+The developer tools are a Mix application of their own that a production build does not contain,
+so EHOS's image has neither the tools nor `ehos_platform`
 ([D-159](../../adr/0159-eh-os-s-developer-tools-are-a-mix-application-of-their-own-that-a-production-build-does-not-contain.md)).
 What runs today differs: the tools are still in eh-os's `lib/`, and the image contains them and
 `ehos_platform` until step 2 of

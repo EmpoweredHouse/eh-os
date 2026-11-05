@@ -16,7 +16,7 @@ both accepted by the user on 5 November 2026 in [#1201](https://github.com/Empow
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · The decisions | ◐ | [#1201](https://github.com/EmpoweredHouse/eh-os/issues/1201) |
+| 0 · The decisions | ◐ | [#1201](https://github.com/EmpoweredHouse/eh-os/issues/1201); [#1205](https://github.com/EmpoweredHouse/eh-os/pull/1205) |
 | 1 · A session works with the skills that eh-os pins, and they cover eh-os's code | ☐ | |
 | 2 · The developer tools are an application of their own | ☐ | |
 | 3 · Behaviours take their implementation beside them, mocked with Hammox | ☐ | |
@@ -29,9 +29,8 @@ both accepted by the user on 5 November 2026 in [#1201](https://github.com/Empow
 | 10 · Tests that read as scenarios, and properties where examples miss cases | ☐ | |
 | 11 · A test holds the rules | ☐ | |
 
-**Current:** step 0. D-159 and D-160 are accepted; #1205 writes the rules into
-`CONTRIBUTING.md`, `AGENTS.md` and `.claude/review.md`. Steps 1, 2, 3 and 7 start in sessions of
-their own.
+**Current:** D-159 and D-160 are accepted, and `CONTRIBUTING.md`, `AGENTS.md` and
+`.claude/review.md` state their rules. Steps 1, 2, 3 and 7 run in sessions of their own.
 
 **Next:** steps 4, 5 and 6 once step 3 is merged.
 
