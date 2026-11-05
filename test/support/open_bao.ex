@@ -13,10 +13,10 @@ defmodule Ehos.OpenBao do
   alias Ehos.Cluster.SecretStoreMock
 
   @doc """
-  A store that logs in (`{:openbao, :session}`), numbers each path's versions from 1, reads
-  `values` (`{path, version}` to value) and deletes anything. The test's process receives `{:openbao, :write, path, value}`,
-  `{:openbao, :read, path, version}` and `{:openbao, :delete, path}` for each call, whatever
-  process made it.
+  A store that logs in, numbers each path's versions from 1, reads `values` (`{path, version}` to
+  value) and deletes anything. The test's process receives `{:openbao, :session}`,
+  `{:openbao, :write, path, value}`, `{:openbao, :read, path, version}` and
+  `{:openbao, :delete, path}` for each call made from it or from a process that may use its mocks.
   """
   @spec stub_openbao(%{{String.t(), pos_integer()} => String.t()}) :: :ok
   def stub_openbao(values \\ %{}) do
