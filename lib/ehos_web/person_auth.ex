@@ -345,12 +345,9 @@ defmodule EhosWeb.PersonAuth do
     |> put_resp_cookie(remember_me_cookie(), token, remember_me_options())
   end
 
-  @doc """
-  The name of the cookie that remembers a person: with the `__Host-` prefix when the console's
-  public address is HTTPS (D-158, `EhosWeb.Endpoint.cookie_name/2`).
-  """
-  @spec remember_me_cookie() :: String.t()
-  def remember_me_cookie,
+  # The name of the cookie that remembers a person: with the `__Host-` prefix when the console's
+  # public address is HTTPS (D-158, `EhosWeb.Endpoint.cookie_name/2`).
+  defp remember_me_cookie,
     do: EhosWeb.Endpoint.cookie_name("ehos_web_person_remember_me", EhosWeb.Endpoint.https?())
 
   # `Secure` whenever the console's address is HTTPS, as its `__Host-` prefix needs, also when TLS
