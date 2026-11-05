@@ -9,6 +9,7 @@ defmodule Ehos.TelemetryFollowTest do
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.LogStore
 
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
@@ -32,6 +33,10 @@ defmodule Ehos.TelemetryFollowTest do
         "ehos.application_administrator",
         {:application, application.id, staging.id}
       )
+
+    # The implementation itself, at the address put below: a tail that stays open is a real
+    # server's (Ehos.TailingStore).
+    stub_log_store_over_http()
 
     telemetry = Application.get_env(:ehos, Telemetry)
     follower = Application.get_env(:ehos, Telemetry.Follower)
@@ -61,7 +66,7 @@ defmodule Ehos.TelemetryFollowTest do
     Application.put_env(
       :ehos,
       Telemetry,
-      Keyword.merge(telemetry_config(), url: url, req_options: [])
+      Keyword.merge(telemetry_config(), url: url)
     )
   end
 
@@ -194,7 +199,7 @@ defmodule Ehos.TelemetryFollowTest do
     Application.put_env(
       :ehos,
       Telemetry,
-      Keyword.merge(telemetry_config(), url: "http://127.0.0.1:1", req_options: [])
+      Keyword.merge(telemetry_config(), url: "http://127.0.0.1:1")
     )
 
     {:ok, follower} = Telemetry.follow(c.reader, c.target, %{})
@@ -217,7 +222,7 @@ defmodule Ehos.TelemetryFollowTest do
     Application.put_env(
       :ehos,
       Telemetry,
-      Keyword.merge(telemetry_config(), url: "http://127.0.0.1:1", req_options: [])
+      Keyword.merge(telemetry_config(), url: "http://127.0.0.1:1")
     )
 
     {:ok, follower} = Telemetry.follow(c.reader, c.target, %{})

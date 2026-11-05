@@ -8,10 +8,10 @@ defmodule EhosWeb.LogsLiveTest do
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.LogStore
 
   alias Ehos.Authority.RoleBinding
   alias Ehos.Repo
-  alias Ehos.Telemetry.Store
 
   @moduletag evidence: "D-93"
   @moduletag :capture_log
@@ -47,23 +47,12 @@ defmodule EhosWeb.LogsLiveTest do
   defp line(time, message, pod \\ "ledger-1"),
     do: %{"_time" => time, "_msg" => message, "k8s.pod.name" => pod}
 
-  # The store answers `lines` to every request, and sends each request's form to the test.
-  defp store_answers(lines) do
-    test = self()
-
-    Req.Test.stub(Store, fn conn ->
-      {:ok, body, conn} = Plug.Conn.read_body(conn)
-      send(test, {:store, conn.request_path, URI.decode_query(body)})
-      Plug.Conn.send_resp(conn, 200, Enum.map_join(lines, "\n", &Jason.encode!/1))
-    end)
-  end
-
   defp logs(c, environment, query \\ %{}),
     do:
       ~p"/applications/#{c.application.name}/logs?#{Map.put(query, :environment, environment.name)}"
 
   test "shows an environment's lines, newest first, and only the environments it may read", c do
-    store_answers([
+    stub_log_store([
       line("2026-10-13T10:00:02Z", "started"),
       line("2026-10-13T10:00:01Z", "booting")
     ])
@@ -78,7 +67,7 @@ defmodule EhosWeb.LogsLiveTest do
   end
 
   test "opens the first environment it may read when none is named, with the filters given", c do
-    store_answers([])
+    stub_log_store([])
     conn = log_in_person(c.conn, c.reader)
 
     assert {:error, {:live_redirect, %{to: to}}} =
@@ -89,7 +78,7 @@ defmodule EhosWeb.LogsLiveTest do
   end
 
   test "reads, and records, a page once when it is opened", c do
-    store_answers([])
+    stub_log_store([])
     {:ok, _view, _html} = c.conn |> log_in_person(c.reader) |> live(logs(c, c.staging))
 
     assert Repo.aggregate(
@@ -101,9 +90,9 @@ defmodule EhosWeb.LogsLiveTest do
   end
 
   test "reads with the filters in the address, and keeps them there", c do
-    store_answers([])
+    stub_log_store([])
     {:ok, view, _html} = c.conn |> log_in_person(c.reader) |> live(logs(c, c.staging))
-    assert_received {:store, _path, _first}
+    assert_received {:log_store, :query, _tenant, _stream, _first}
 
     view
     |> form("#log-filters", filters: %{since: "2h", grep: "boom"})
@@ -112,12 +101,12 @@ defmodule EhosWeb.LogsLiveTest do
     path = assert_patch(view)
     query = path |> URI.parse() |> Map.fetch!(:query) |> URI.decode_query()
     assert query == %{"environment" => c.staging.name, "grep" => "boom", "since" => "2h"}
-    assert %{"query" => query} = last_request()
+    query = last_request()
     assert query =~ ~s(*"boom"*)
   end
 
   test "adds the older page under the lines shown", c do
-    store_answers([
+    stub_log_store([
       line("2026-10-13T10:00:03Z", "c"),
       line("2026-10-13T10:00:02Z", "b"),
       line("2026-10-13T10:00:01Z", "a")
@@ -131,7 +120,7 @@ defmodule EhosWeb.LogsLiveTest do
     refute has_element?(view, "#older-logs")
 
     # More lines than a page: the default page is a hundred.
-    store_answers(
+    stub_log_store(
       for minute <- 1..0//-1, second <- 59..0//-1 do
         line("2026-10-13T09:0#{minute}:#{pad(second)}Z", "x#{minute}#{second}")
       end
@@ -140,25 +129,25 @@ defmodule EhosWeb.LogsLiveTest do
     {:ok, view, _html} = c.conn |> log_in_person(c.reader) |> live(logs(c, c.staging))
     assert has_element?(view, "#older-logs")
 
-    store_answers([line("2026-10-13T08:00:00Z", "much older")])
+    stub_log_store([line("2026-10-13T08:00:00Z", "much older")])
     view |> element("#older-logs") |> render_click()
 
     assert has_element?(view, "#log-lines tr", "much older")
-    assert %{"query" => older} = last_request()
+    older = last_request()
     assert older =~ "_time:<"
   end
 
   test "says when the store does not answer", c do
-    Req.Test.stub(Store, &Req.Test.transport_error(&1, :econnrefused))
+    stub_log_store_unavailable()
     {:ok, view, _html} = c.conn |> log_in_person(c.reader) |> live(logs(c, c.staging))
     assert has_element?(view, "#logs-refused", "did not answer")
   end
 
   test "follows new lines at the top, and says when following stops", c do
-    store_answers([line("2026-10-13T10:00:00Z", "first")])
+    stub_log_store([line("2026-10-13T10:00:00Z", "first")])
     {:ok, view, _html} = c.conn |> log_in_person(c.reader) |> live(logs(c, c.staging))
 
-    store_answers([line("2026-10-13T10:00:05Z", "a new line")])
+    stub_log_store([line("2026-10-13T10:00:05Z", "a new line")])
     view |> element("#follow-logs") |> render_click()
 
     # The test's store ends its tail at once, which the page reads as the store stopping.
@@ -169,14 +158,14 @@ defmodule EhosWeb.LogsLiveTest do
 
   test "is closed to someone who may read no environment of the application", c do
     stranger = person_fixture()
-    store_answers([])
+    stub_log_store([])
 
     assert {:error, {:redirect, _to}} =
              c.conn |> log_in_person(stranger) |> live(logs(c, c.staging))
   end
 
   test "reads nothing once the binding is removed", c do
-    store_answers([line("2026-10-13T10:00:00Z", "first")])
+    stub_log_store([line("2026-10-13T10:00:00Z", "first")])
     {:ok, view, _html} = c.conn |> log_in_person(c.reader) |> live(logs(c, c.staging))
 
     Repo.delete!(%RoleBinding{id: c.binding.id})
@@ -186,7 +175,7 @@ defmodule EhosWeb.LogsLiveTest do
   end
 
   test "is linked from the application's environment tab", c do
-    store_answers([])
+    stub_log_store([])
 
     {:ok, view, _html} =
       c.conn
@@ -214,7 +203,7 @@ defmodule EhosWeb.LogsLiveTest do
         deployed_by_id: c.administrator.id
       })
 
-    store_answers([])
+    stub_log_store([])
     {:ok, view, _html} = c.conn |> log_in_person(c.reader) |> live(logs(c, c.staging))
 
     assert has_element?(
@@ -224,7 +213,7 @@ defmodule EhosWeb.LogsLiveTest do
            )
 
     view |> form("#log-filters", filters: %{deployment: deployment.id}) |> render_submit()
-    assert %{"query" => query} = last_request()
+    query = last_request()
     assert query =~ ~s(ehos.image:="#{String.duplicate("ab", 16)}")
 
     view |> form("#log-filters", filters: %{since: "soon"}) |> render_submit()
@@ -233,7 +222,7 @@ defmodule EhosWeb.LogsLiveTest do
 
   describe "EHOS's own logs" do
     test "read with filters in the address, older pages, and following", c do
-      store_answers(
+      stub_log_store(
         for minute <- 1..0//-1, second <- 59..0//-1 do
           line("2026-10-13T09:0#{minute}:#{pad(second)}Z", "ehos #{minute}#{second}")
         end
@@ -246,7 +235,7 @@ defmodule EhosWeb.LogsLiveTest do
       assert path =~ "grep=ehos"
 
       view |> element("#older-logs") |> render_click()
-      assert %{"query" => query} = last_request()
+      query = last_request()
       assert query =~ "_time:<"
 
       view |> element("#follow-logs") |> render_click()
@@ -254,13 +243,13 @@ defmodule EhosWeb.LogsLiveTest do
     end
 
     test "are read at the whole platform, and listed in the navigation", c do
-      store_answers([line("2026-10-13T10:00:00Z", "operator up", "ehos-operator-1")])
+      stub_log_store([line("2026-10-13T10:00:00Z", "operator up", "ehos-operator-1")])
       {:ok, view, _html} = c.conn |> log_in_person(c.administrator) |> live(~p"/logs")
 
       assert has_element?(view, "#nav-logs")
       assert has_element?(view, "#log-lines tr", "operator up")
       refute has_element?(view, "#log-filters select")
-      assert_received {:store, _path, %{"extra_stream_filters" => ~s({ehos.application="ehos"})}}
+      assert_received {:log_store, :query, :platform, %{"ehos.application" => "ehos"}, _logsql}
     end
 
     test "are closed to someone bound on an application only", c do
@@ -268,10 +257,11 @@ defmodule EhosWeb.LogsLiveTest do
     end
   end
 
-  # The store's last request: a page is read when it is rendered and again once it connects.
+  # The LogsQL of the store's last reading: a page is read when it is rendered and again once it
+  # connects.
   defp last_request(last \\ nil) do
     receive do
-      {:store, _path, form} -> last_request(form)
+      {:log_store, :query, _tenant, _stream, logsql} -> last_request(logsql)
     after
       0 -> last || flunk("the store was not asked")
     end

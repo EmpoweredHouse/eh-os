@@ -50,8 +50,11 @@ config :ehos, Ehos.Environments.Cluster, impl: Ehos.Environments.ClusterImpl
 config :ehos, Ehos.Deployments.Cluster, impl: Ehos.Deployments.ClusterImpl
 config :ehos, Ehos.Operator.Kube, impl: Ehos.Operator.KubeImpl
 config :ehos, Ehos.Clock, impl: Ehos.ClockImpl
+config :ehos, Ehos.Cluster.SecretStore, impl: Ehos.Cluster.SecretStoreImpl
+config :ehos, Ehos.DeploymentIdentities.GitHubJWKS, impl: Ehos.DeploymentIdentities.GitHubJWKSImpl
 config :ehos, Ehos.DNS, impl: Ehos.DNSImpl
 config :ehos, Ehos.RateLimit, impl: Ehos.RateLimitImpl
+config :ehos, Ehos.Telemetry.Store, impl: Ehos.Telemetry.StoreImpl
 
 # Configures the endpoint
 config :ehos, EhosWeb.Endpoint,

@@ -12,18 +12,18 @@ defmodule Ehos.Telemetry.Store do
   A reply is bounded: the store is given a few seconds, at most 4 MiB of lines is read, and every
   field of a line is cut at 16 KiB. A reply cut short says so, so the reader can go on from its
   last line.
-  """
 
-  require Logger
+  A behaviour, so the tests of what reads the logs say what the store answers
+  (`Ehos.Telemetry.StoreMock`, D-160). The implementation is `Ehos.Telemetry.StoreImpl`, chosen at
+  compile time with `config :ehos, Ehos.Telemetry.Store, impl: …`; the store's address and
+  password are `config :ehos, Ehos.Telemetry`.
+  """
 
   alias Ehos.Telemetry.Query
 
   # D-94: applications in one tenant, EHOS's own workloads in another; ProjectID 0 in both.
   @tenants %{applications: "1", platform: "2"}
 
-  @connect_timeout 2_000
-  @receive_timeout 10_000
-  @max_bytes 4 * 1024 * 1024
   @max_field_bytes 16 * 1024
 
   @typedoc "Whose lines: the applications' or EHOS's own."
@@ -32,77 +32,36 @@ defmodule Ehos.Telemetry.Store do
   @typedoc "The stream fields a request is narrowed to, each with its one value."
   @type stream :: %{String.t() => String.t()}
 
+  @doc """
+  The lines the store holds for `logsql` within `tenant` and `stream`, newest first, each a map of
+  its fields without the store's own stream fields, and whether the reply was read whole or `:cut`
+  at the bound; `:unavailable` when there is no store, or it does not answer, or answers anything
+  but lines; `:invalid` when it refuses the query.
+  """
+  @callback query(tenant(), stream(), String.t()) ::
+              {:ok, [map()], :whole | :cut} | {:error, :unavailable | {:invalid, [String.t()]}}
+
+  @doc """
+  Starts following `logsql` within `tenant` and `stream`, from `start_offset` seconds back, with no
+  end and no wait bound (D-97): the store's reply comes to the calling process as messages, which
+  `Req.parse_message/2` reads with the response returned.
+  """
+  @callback tail(tenant(), stream(), String.t(), non_neg_integer()) ::
+              {:ok, Req.Response.t()} | {:error, :unavailable}
+
+  @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
+
+  @doc "The implementation this build was compiled with."
+  @spec current() :: module()
+  def current, do: @impl_module
+
   @doc "Whether the installation has a store this governance plane reads."
   @spec configured?() :: boolean()
-  def configured?, do: config()[:url] != nil
+  def configured?, do: Application.get_env(:ehos, Ehos.Telemetry, [])[:url] != nil
 
-  @doc """
-  The request that asks the store for `logsql` within `tenant` and `stream`, before it is sent: its
-  headers and its form, for a test to read. `:tail` asks for the lines as they come, from
-  `start_offset` seconds back, with no end and no wait bound (D-97).
-  """
-  @spec request(tenant(), stream(), String.t(), :query | {:tail, non_neg_integer()}) ::
-          Req.Request.t()
-  def request(tenant, stream, logsql, kind \\ :query)
-      when is_map_key(@tenants, tenant) and is_map(stream) and map_size(stream) > 0 and
-             is_binary(logsql) do
-    config = config()
-    form = [query: logsql, extra_stream_filters: stream_filter(stream)]
-
-    {path, form, receive_timeout} =
-      case kind do
-        :query -> {"query", form, @receive_timeout}
-        {:tail, offset} -> {"tail", form ++ [start_offset: "#{offset}s"], :infinity}
-      end
-
-    Req.new(
-      [
-        method: :post,
-        url: "#{config[:url]}/select/logsql/#{path}",
-        headers: [{"accountid", @tenants[tenant]}, {"projectid", "0"}],
-        form: form,
-        connect_options: [timeout: @connect_timeout],
-        receive_timeout: receive_timeout,
-        retry: false,
-        decode_body: false
-      ] ++ Keyword.get(config, :req_options, [])
-    )
-  end
-
-  @doc """
-  Starts following `logsql` within `tenant` and `stream`: the store's reply comes to the calling
-  process as messages, which `Req.parse_message/2` reads with the response returned.
-  """
-  @spec tail(tenant(), stream(), String.t(), non_neg_integer()) ::
-          {:ok, Req.Response.t()} | {:error, :unavailable}
-  def tail(tenant, stream, logsql, start_offset) do
-    if configured?() do
-      request = authorized(request(tenant, stream, logsql, {:tail, start_offset}))
-
-      case Req.request(request, into: :self) do
-        {:ok, %Req.Response{status: 200} = response} ->
-          {:ok, response}
-
-        {:ok, %Req.Response{status: status} = response} ->
-          _ = Req.cancel_async_response(response)
-          Logger.warning("the log store answered #{status} to a tail")
-          {:error, :unavailable}
-
-        {:error, exception} ->
-          Logger.warning("the log store did not answer: #{Exception.message(exception)}")
-          {:error, :unavailable}
-      end
-    else
-      {:error, :unavailable}
-    end
-  rescue
-    exception in File.Error ->
-      Logger.warning(
-        "the log store's password could not be read: #{Exception.message(exception)}"
-      )
-
-      {:error, :unavailable}
-  end
+  @doc "The store's `AccountID` of `tenant` (D-94)."
+  @spec account_id(tenant()) :: String.t()
+  def account_id(tenant) when is_map_key(@tenants, tenant), do: Map.fetch!(@tenants, tenant)
 
   @doc """
   A line of the store's reply, one JSON object, as a reading returns it: without the store's own
@@ -134,20 +93,116 @@ defmodule Ehos.Telemetry.Store do
     "{#{fields}}"
   end
 
-  @doc """
-  The lines the store holds for `logsql` within `tenant` and `stream`, newest first, each a map of
-  its fields without the store's own stream fields, and whether the reply was read whole or `:cut`
-  at the bound; `:unavailable` when there is no store, or it does not answer, or answers anything
-  but lines; `:invalid` when it refuses the query.
+  defp cut(value) when is_binary(value) and byte_size(value) > @max_field_bytes,
+    do: value |> binary_part(0, @max_field_bytes) |> valid_prefix()
+
+  defp cut(value), do: value
+
+  # A cut in the middle of a character drops the rest of it: at most three bytes, since what
+  # Jason decoded is valid UTF-8.
+  defp valid_prefix(binary, tries \\ 3) do
+    if String.valid?(binary) or tries == 0,
+      do: binary,
+      else: valid_prefix(binary_part(binary, 0, byte_size(binary) - 1), tries - 1)
+  end
+end
+
+defmodule Ehos.Telemetry.StoreImpl do
+  @moduledoc """
+  VictoriaLogs over HTTP, at the address and with the password file `config :ehos, Ehos.Telemetry`
+  names. A request is bounded: two seconds to connect, ten to answer a reading, no retry, and at
+  most 4 MiB of a reading's lines read.
+
+  `query/4` and `tail/5` take, for their own test, Req.Test's `plug:`, and nothing that lifts a
+  bound.
   """
-  @spec query(tenant(), stream(), String.t()) ::
+
+  @behaviour Ehos.Telemetry.Store
+
+  require Logger
+
+  alias Ehos.Telemetry.Store
+
+  @connect_timeout 2_000
+  @receive_timeout 10_000
+  @max_bytes 4 * 1024 * 1024
+
+  @doc "Reads, as `c:Ehos.Telemetry.Store.query/3` does; `opts` take `plug:`, for a test."
+  @impl true
+  @spec query(Store.tenant(), Store.stream(), String.t(), keyword()) ::
           {:ok, [map()], :whole | :cut} | {:error, :unavailable | {:invalid, [String.t()]}}
-  def query(tenant, stream, logsql) do
-    if configured?() do
-      tenant |> request(stream, logsql) |> send_request()
+  def query(tenant, stream, logsql, opts \\ []) do
+    opts = Keyword.validate!(opts, [:plug])
+
+    if Store.configured?() do
+      tenant |> request(stream, logsql, :query, opts) |> send_request()
     else
       {:error, :unavailable}
     end
+  end
+
+  @doc "Follows, as `c:Ehos.Telemetry.Store.tail/4` does; `opts` take `plug:`, for a test."
+  @impl true
+  @spec tail(Store.tenant(), Store.stream(), String.t(), non_neg_integer(), keyword()) ::
+          {:ok, Req.Response.t()} | {:error, :unavailable}
+  def tail(tenant, stream, logsql, start_offset, opts \\ []) do
+    opts = Keyword.validate!(opts, [:plug])
+
+    if Store.configured?() do
+      request = authorized(request(tenant, stream, logsql, {:tail, start_offset}, opts))
+
+      case Req.request(request, into: :self) do
+        {:ok, %Req.Response{status: 200} = response} ->
+          {:ok, response}
+
+        {:ok, %Req.Response{status: status} = response} ->
+          _ = Req.cancel_async_response(response)
+          Logger.warning("the log store answered #{status} to a tail")
+          {:error, :unavailable}
+
+        {:error, exception} ->
+          Logger.warning("the log store did not answer: #{Exception.message(exception)}")
+          {:error, :unavailable}
+      end
+    else
+      {:error, :unavailable}
+    end
+  rescue
+    exception in File.Error ->
+      Logger.warning(
+        "the log store's password could not be read: #{Exception.message(exception)}"
+      )
+
+      {:error, :unavailable}
+  end
+
+  # The request that asks the store for `logsql` within `tenant` and `stream`. `:tail` asks for
+  # the lines as they come, from `start_offset` seconds back, with no end and no wait bound
+  # (D-97). A test's plug first, the bounds after it, so none is lifted.
+  defp request(tenant, stream, logsql, kind, opts)
+       when is_map(stream) and map_size(stream) > 0 and is_binary(logsql) do
+    form = [query: logsql, extra_stream_filters: Store.stream_filter(stream)]
+    plug = if opts[:plug], do: [plug: opts[:plug]], else: []
+
+    {path, form, receive_timeout} =
+      case kind do
+        :query -> {"query", form, @receive_timeout}
+        {:tail, offset} -> {"tail", form ++ [start_offset: "#{offset}s"], :infinity}
+      end
+
+    Req.new(
+      plug ++
+        [
+          method: :post,
+          url: "#{config()[:url]}/select/logsql/#{path}",
+          headers: [{"accountid", Store.account_id(tenant)}, {"projectid", "0"}],
+          form: form,
+          connect_options: [timeout: @connect_timeout],
+          receive_timeout: receive_timeout,
+          retry: false,
+          decode_body: false
+        ]
+    )
   end
 
   defp authorized(request),
@@ -203,20 +258,7 @@ defmodule Ehos.Telemetry.Store do
 
   # One JSON object a line. A line the bound cut short, the last, is not JSON, and is dropped.
   defp lines(body) do
-    for json <- String.split(body, "\n", trim: true), line = line(json), do: line
-  end
-
-  defp cut(value) when is_binary(value) and byte_size(value) > @max_field_bytes,
-    do: value |> binary_part(0, @max_field_bytes) |> valid_prefix()
-
-  defp cut(value), do: value
-
-  # A cut in the middle of a character drops the rest of it: at most three bytes, since what
-  # Jason decoded is valid UTF-8.
-  defp valid_prefix(binary, tries \\ 3) do
-    if String.valid?(binary) or tries == 0,
-      do: binary,
-      else: valid_prefix(binary_part(binary, 0, byte_size(binary) - 1), tries - 1)
+    for json <- String.split(body, "\n", trim: true), line = Store.line(json), do: line
   end
 
   # The path is the chart's (EHOS_TELEMETRY_STORE_PASSWORD_FILE), set when the server starts and

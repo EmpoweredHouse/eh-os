@@ -127,7 +127,7 @@ defmodule EhosWeb.NavigationTest do
     # /installation reads the cluster's nodes, quotas and metrics.
     Ehos.InstallationCluster.mock_list(%{})
     # /logs reads the log store.
-    Req.Test.stub(Ehos.Telemetry.Store, &Plug.Conn.send_resp(&1, 200, ""))
+    Ehos.LogStore.stub_log_store([])
 
     for link <- EhosWeb.Navigation.links(administrator) do
       assert {:ok, _view, _html} = live(conn, link.to)

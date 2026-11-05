@@ -5,6 +5,7 @@ defmodule Ehos.PromotionsTest do
   # decides production's deployment from the same image and manifest, against production.
   use Ehos.DataCase, async: true, group: :ledger_application
 
+  import Ehos.OpenBao
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.GraphDocumentFixtures
@@ -828,7 +829,7 @@ defmodule Ehos.PromotionsTest do
 
   describe "a candidate that declares secrets" do
     test "is promoted with production's own values, never its environment's (FM-23)", c do
-      openbao()
+      stub_openbao()
       {:ok, v4, _} = Applications.submit_manifest(c.admin, Jason.encode!(declaring()))
       {:ok, _} = put_in_force(c.admin, v4, c.production)
 
@@ -853,7 +854,7 @@ defmodule Ehos.PromotionsTest do
     # #559: setting a secret the candidate uses rotates it, a new deployment of the same image,
     # which is still its deployer's; the setter is the rotation's record's.
     test "rotated by someone else's setting is still its deployer's, who may not approve it", c do
-      openbao()
+      stub_openbao()
       {:ok, v4, _} = Applications.submit_manifest(c.admin, Jason.encode!(declaring()))
       {:ok, _} = put_in_force(c.admin, v4, c.production)
 
@@ -901,7 +902,7 @@ defmodule Ehos.PromotionsTest do
     end
 
     test "is approved only while OpenBao answers, and stays requested (FM-29)", c do
-      openbao()
+      stub_openbao()
       {:ok, v4, _} = Applications.submit_manifest(c.admin, Jason.encode!(declaring()))
       {:ok, _} = put_in_force(c.admin, v4, c.production)
 
@@ -912,7 +913,7 @@ defmodule Ehos.PromotionsTest do
         Deployments.deploy(c.developer, c.ephemeral, @later, Jason.encode!(declaring()))
 
       {:ok, promotion} = request(c, c.developer, activated(deployment))
-      Req.Test.stub(Ehos.Cluster.SecretStore, &Req.Test.transport_error(&1, :econnrefused))
+      stub_openbao_unavailable()
 
       # Someone who may not approve learns nothing of OpenBao, and asks nothing of it.
       stranger = Scope.for_person(person_fixture())
@@ -927,28 +928,6 @@ defmodule Ehos.PromotionsTest do
                |> Enum.map(&String.to_existing_atom(&1.reason))
                |> Enum.sort()
     end
-  end
-
-  # OpenBao as the governance plane meets it: each path's versions numbered from 1.
-  defp openbao do
-    {:ok, versions} = Agent.start_link(fn -> %{} end)
-
-    Req.Test.stub(Ehos.Cluster.SecretStore, fn conn ->
-      case {conn.method, conn.request_path} do
-        {"POST", "/v1/auth/kubernetes/login"} ->
-          Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
-
-        {"POST", "/v1/ehos/data/" <> path} ->
-          Req.Test.json(conn, %{"data" => %{"version" => next_version(versions, path)}})
-      end
-    end)
-  end
-
-  defp next_version(versions, path) do
-    Agent.get_and_update(versions, fn seen ->
-      version = Map.get(seen, path, 0) + 1
-      {version, Map.put(seen, path, version)}
-    end)
   end
 
   # ledger, as an ehos.manifest/v4 that declares the secret `api_key`.

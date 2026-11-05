@@ -6,11 +6,11 @@ defmodule EhosWeb.LogControllerTest do
   import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.LogStore
 
   alias Ehos.Audit.Event
   alias Ehos.Authority.RoleBinding
   alias Ehos.Repo
-  alias Ehos.Telemetry.Store
   alias EhosWeb.LogsPage
 
   @moduletag evidence: "D-93"
@@ -48,14 +48,6 @@ defmodule EhosWeb.LogControllerTest do
     put_req_header(conn, "authorization", "Bearer #{token}")
   end
 
-  defp store_answers(lines) do
-    Req.Test.stub(Store, fn conn ->
-      Plug.Conn.send_resp(conn, 200, Enum.map_join(lines, "\n", &Jason.encode!/1))
-    end)
-  end
-
-  defp store_untouched, do: Req.Test.stub(Store, fn _conn -> flunk("the store was asked") end)
-
   defp logs(c, environment),
     do: ~p"/api/v1/applications/#{c.application.name}/environments/#{environment.name}/logs"
 
@@ -69,7 +61,7 @@ defmodule EhosWeb.LogControllerTest do
   end
 
   test "reads an application's lines in an environment, newest first, a page at a time", c do
-    store_answers([
+    stub_log_store([
       %{"_time" => "2026-10-13T10:00:02Z", "_msg" => "started", "k8s.pod.name" => "ledger-1"},
       %{"_time" => "2026-10-13T10:00:01Z", "_msg" => "migrated"},
       %{"_time" => "2026-10-13T10:00:00Z", "_msg" => "booting"}
@@ -99,10 +91,20 @@ defmodule EhosWeb.LogControllerTest do
     # The range the first page read, from a time, not again an hour from whenever it is read.
     assert {:ok, _at, 0} = DateTime.from_iso8601(since)
     assert %{outcome: :allowed, via: :api} = latest()
+
+    # Within the application's tenant and its environment's stream, whatever the filters.
+    assert_received {:log_store, :query, :applications, stream, logsql}
+
+    assert stream == %{
+             "ehos.application" => c.application.name,
+             "ehos.environment" => c.staging.name
+           }
+
+    assert logsql =~ ~s(*"e d"*)
   end
 
   test "refuses another environment's lines, and records it (FM-16, FM-21)", c do
-    store_untouched()
+    stub_log_store_unasked()
 
     conn = c.conn |> as(c.reader) |> get(logs(c, c.production))
 
@@ -118,17 +120,17 @@ defmodule EhosWeb.LogControllerTest do
   end
 
   test "refuses the next reading once the binding is removed (FM-20)", c do
-    store_answers([])
+    stub_log_store([])
     assert c.conn |> as(c.reader) |> get(logs(c, c.staging)) |> json_response(200)
 
     Repo.delete!(%RoleBinding{id: c.binding.id})
-    store_untouched()
+    stub_log_store_unasked()
 
     assert c.conn |> as(c.reader) |> get(logs(c, c.staging)) |> json_response(403)
   end
 
   test "says what is wrong with the filters", c do
-    store_untouched()
+    stub_log_store_unasked()
 
     conn = c.conn |> as(c.reader) |> get(logs(c, c.staging), %{"since" => "soon"})
     assert %{"error" => "invalid", "message" => message} = json_response(conn, 422)
@@ -143,7 +145,7 @@ defmodule EhosWeb.LogControllerTest do
   end
 
   test "tells someone who could read it that a name is none", c do
-    store_untouched()
+    stub_log_store_unasked()
 
     path = ~p"/api/v1/applications/nothing-here/environments/#{c.staging.name}/logs"
     assert c.conn |> as(c.administrator) |> get(path) |> json_response(404)
@@ -151,19 +153,21 @@ defmodule EhosWeb.LogControllerTest do
   end
 
   test "answers 503 when the store does not answer", c do
-    Req.Test.stub(Store, &Req.Test.transport_error(&1, :timeout))
+    stub_log_store_unavailable()
 
     conn = c.conn |> as(c.reader) |> get(logs(c, c.staging))
     assert %{"error" => "logs_unavailable"} = json_response(conn, 503)
   end
 
   test "reads EHOS's own lines at the whole platform only", c do
-    store_answers([%{"_time" => "2026-10-13T10:00:00Z", "_msg" => "operator up"}])
+    stub_log_store([%{"_time" => "2026-10-13T10:00:00Z", "_msg" => "operator up"}])
 
     assert %{"application" => "ehos", "lines" => [%{"message" => "operator up"}]} =
              c.conn |> as(c.administrator) |> get(~p"/api/v1/platform/logs") |> json_response(200)
 
-    store_untouched()
+    assert_received {:log_store, :query, :platform, %{"ehos.application" => "ehos"}, _logsql}
+
+    stub_log_store_unasked()
 
     assert %{"message" => message} =
              c.conn |> as(c.reader) |> get(~p"/api/v1/platform/logs") |> json_response(403)

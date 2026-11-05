@@ -74,11 +74,4 @@ Ehos.ApplicationGroups.attach()
 # which lives as long as the run, so no test that ends takes the stub away from it. The run's key
 # is made here, before any test, so two tests never make two.
 _key = Ehos.GitHubTokenFixtures.key()
-Req.Test.stub(Ehos.DeploymentIdentities.GitHubKeys, &Ehos.GitHubTokenFixtures.serve_jwks/1)
-
-:ok =
-  Req.Test.allow(
-    Ehos.DeploymentIdentities.GitHubKeys,
-    self(),
-    Process.whereis(Ehos.DeploymentIdentities.GitHubKeys)
-  )
+:ok = Ehos.GitHubTokenFixtures.serve_keys()
