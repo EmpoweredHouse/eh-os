@@ -58,6 +58,7 @@ config :ehos, Ehos.Telemetry.Store, impl: Ehos.Telemetry.StoreImpl
 config :ehos, Ehos.Mailer.Settings, impl: Ehos.Mailer.SettingsImpl
 config :ehos, Ehos.Mailer.Delivery, impl: Ehos.Mailer.DeliveryImpl
 config :ehos, Ehos.Environments.Settings, impl: Ehos.Environments.SettingsImpl
+config :ehos, Ehos.SignIn.Settings, impl: Ehos.SignIn.SettingsImpl
 
 # Configures the endpoint
 config :ehos, EhosWeb.Endpoint,

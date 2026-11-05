@@ -29,6 +29,8 @@ defmodule Ehos.SignIn.Client do
   and has limits of its own (`limits/1`).
   """
 
+  alias Ehos.SignIn.Settings
+
   @sign_in ["authorization_code", "refresh_token"]
 
   # D-89: the terminal's client.
@@ -101,23 +103,19 @@ defmodule Ehos.SignIn.Client do
   def limits(%__MODULE__{kind: kind}), do: limits(kind)
   def limits(:terminal), do: @terminal_limits
 
-  def limits(:workload),
-    do:
-      :ehos
-      |> Application.get_env(__MODULE__, [])
-      |> Keyword.get(:workload_limits, @workload_limits)
+  def limits(:workload), do: Settings.current().workload_limits()
 
   @doc """
   The configuration `config/runtime.exs` gives this module from the environment `env`
   (`System.get_env/0`'s map): `workload_limits:` from `EHOS_SIGN_IN_ABSOLUTE` and
   `EHOS_SIGN_IN_IDLE` (D-113), which of EHOS's own containers the chart gives the governance
-  server alone, or nothing when neither is set, so D-66's limits hold.
+  server alone, or D-66's limits when neither is set.
 
   Raises `ArgumentError` when only one is set or either cannot be read, so the server stops rather
   than leave D-66's limits in force unnoticed.
 
       iex> Ehos.SignIn.Client.from_env!(%{})
-      []
+      [workload_limits: %{absolute: 43_200, idle: 3_600}]
       iex> Ehos.SignIn.Client.from_env!(%{"EHOS_SIGN_IN_ABSOLUTE" => "2592000", "EHOS_SIGN_IN_IDLE" => "86400"})
       [workload_limits: %{absolute: 2_592_000, idle: 86_400}]
   """
@@ -125,7 +123,7 @@ defmodule Ehos.SignIn.Client do
   def from_env!(env) do
     case {env["EHOS_SIGN_IN_ABSOLUTE"], env["EHOS_SIGN_IN_IDLE"]} do
       {nil, nil} ->
-        []
+        [workload_limits: @workload_limits]
 
       {absolute, idle} when is_binary(absolute) and is_binary(idle) ->
         case workload_limits(absolute, idle) do
@@ -150,7 +148,7 @@ defmodule Ehos.SignIn.Client do
       iex> Ehos.SignIn.Client.workload_limits("2592000", "1209600")
       {:ok, %{absolute: 2_592_000, idle: 1_209_600}}
       iex> Ehos.SignIn.Client.workload_limits("3600", "7200")
-      {:error, "the idle limit (7200 s) is longer than the absolute one (3600 s)"}
+      {:error, "the idle limit is longer than the absolute one"}
   """
   @spec workload_limits(String.t(), String.t()) ::
           {:ok, %{absolute: pos_integer(), idle: pos_integer()}} | {:error, String.t()}
@@ -159,8 +157,7 @@ defmodule Ehos.SignIn.Client do
          {:ok, idle} <- seconds(idle, "idle") do
       if idle <= absolute,
         do: {:ok, %{absolute: absolute, idle: idle}},
-        else:
-          {:error, "the idle limit (#{idle} s) is longer than the absolute one (#{absolute} s)"}
+        else: {:error, "the idle limit is longer than the absolute one"}
     end
   end
 
@@ -173,9 +170,7 @@ defmodule Ehos.SignIn.Client do
         {:ok, seconds}
 
       _other ->
-        {:error,
-         "the #{which} limit must be whole seconds from #{@min_limit} to #{@max_limit}, " <>
-           "not #{inspect(text)}"}
+        {:error, "the #{which} limit must be whole seconds from #{@min_limit} to #{@max_limit}"}
     end
   end
 

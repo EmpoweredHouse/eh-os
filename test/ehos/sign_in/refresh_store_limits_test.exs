@@ -1,23 +1,17 @@
 defmodule Ehos.SignIn.RefreshStoreLimitsTest do
   # D-113: with the installation's limit longer than the terminal's, each client's rows are pruned
-  # by its own. Not async: the limits are the application's environment.
-  use Ehos.DataCase, async: false
+  # by its own.
+  use Ehos.DataCase, async: true
 
   alias Attesto.RefreshToken
   alias Attesto.Secret
-  alias Ehos.SignIn.{Client, RefreshStore}
+  alias Ehos.SignIn.{Client, RefreshStore, SettingsMock}
 
   @moduletag evidence: "D-113"
 
   setup do
-    previous = Application.get_env(:ehos, Client)
-    Application.put_env(:ehos, Client, workload_limits: %{absolute: 30 * 86_400, idle: 86_400})
-
-    on_exit(fn ->
-      if previous,
-        do: Application.put_env(:ehos, Client, previous),
-        else: Application.delete_env(:ehos, Client)
-    end)
+    mock_workload_limits(%{absolute: 30 * 86_400, idle: 86_400})
+    :ok
   end
 
   defp issue(client_id, days_ago) do
@@ -48,4 +42,7 @@ defmodule Ehos.SignIn.RefreshStoreLimitsTest do
     assert RefreshStore.get(Secret.hash(old_page.token)) == :error
     assert RefreshStore.get(Secret.hash(terminal.token)) == :error
   end
+
+  defp mock_workload_limits(limits),
+    do: Hammox.stub(SettingsMock, :workload_limits, fn -> limits end)
 end

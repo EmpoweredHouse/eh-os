@@ -9,14 +9,16 @@ defmodule Ehos.SignIn.ClientTest do
 
   test "the terminal's sign-in lives seven days, three unused; a page's twelve hours, one unused" do
     assert Client.limits(Client.terminal()) == %{absolute: 7 * 86_400, idle: 3 * 86_400}
-    assert Client.limits(:workload) == %{absolute: 12 * 3600, idle: 3600}
+
+    assert Client.from_env!(%{}) == [workload_limits: %{absolute: 12 * 3600, idle: 3600}]
   end
 
   describe "a workload's limits as the chart gives them (D-113)" do
     @describetag evidence: "D-113"
 
     test "are read from the environment, both or neither, and refused otherwise" do
-      assert Client.from_env!(%{"OTHER" => "x"}) == []
+      assert Client.from_env!(%{"OTHER" => "x"}) ==
+               [workload_limits: %{absolute: 43_200, idle: 3_600}]
 
       assert Client.from_env!(%{
                "EHOS_SIGN_IN_ABSOLUTE" => "43200",
@@ -30,7 +32,7 @@ defmodule Ehos.SignIn.ClientTest do
       end
 
       assert_raise ArgumentError,
-                   ~r/EHOS_SIGN_IN_ABSOLUTE, EHOS_SIGN_IN_IDLE: the idle limit \(7200 s\) is longer/,
+                   "EHOS_SIGN_IN_ABSOLUTE, EHOS_SIGN_IN_IDLE: the idle limit is longer than the absolute one",
                    fn ->
                      Client.from_env!(%{
                        "EHOS_SIGN_IN_ABSOLUTE" => "3600",
@@ -45,17 +47,19 @@ defmodule Ehos.SignIn.ClientTest do
     end
 
     test "are refused, saying why, when not whole seconds within a minute and 366 days" do
+      # The message never holds the value refused, which the environment gave.
       for {absolute, idle, message} <- [
-            {"12h", "3600",
-             ~s(the absolute limit must be whole seconds from 60 to 31622400, not "12h")},
-            {"43200", "", ~s(the idle limit must be whole seconds from 60 to 31622400, not "")},
+            {"12h", "3600", "the absolute limit must be whole seconds from 60 to 31622400"},
+            {"43200", "", "the idle limit must be whole seconds from 60 to 31622400"},
             {"59", "59", "the absolute limit must be whole seconds"},
             {"31622401", "3600", "the absolute limit must be whole seconds"},
             {"-1", "3600", "the absolute limit must be whole seconds"},
-            {"3600", "3601", "the idle limit (3601 s) is longer than the absolute one (3600 s)"}
+            {"3600", "3601", "the idle limit is longer than the absolute one"}
           ] do
         assert {:error, reason} = Client.workload_limits(absolute, idle)
         assert reason =~ message
+        refute reason =~ inspect(absolute)
+        refute reason =~ inspect(idle)
       end
     end
   end
