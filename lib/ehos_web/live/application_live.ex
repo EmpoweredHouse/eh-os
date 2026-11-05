@@ -1373,7 +1373,7 @@ defmodule EhosWeb.ApplicationLive do
       |> assign(:build_targets, build_targets(socket))
       |> assign(:builds_running, builds_running(socket))
       |> build_removable()
-      |> assign(removing: nil, removal_refused: nil)
+      |> assign(removing: nil, removing_id: nil, removal_refused: nil)
       # #688: a form's address is not the Builds tab's.
       |> unoffered(is_binary(params["set"]))
     else
@@ -1489,12 +1489,15 @@ defmodule EhosWeb.ApplicationLive do
       |> assign(:build_removable_of, nil)
       |> build_removable()
 
-    removing = socket.assigns.removing
-    # The refusal under its field stays while the same removal stays open.
-    if removing in socket.assigns.build_removable,
+    # The refusal under its field stays while the same removal stays open, of the environment the
+    # tab showed: one made since under its name is not it (#1255).
+    if still_offered?(socket),
       do: socket,
-      else: assign(socket, removing: nil, removal_refused: nil)
+      else: assign(socket, removing: nil, removing_id: nil, removal_refused: nil)
   end
+
+  defp still_offered?(%{assigns: %{removing: name, removing_id: id}} = socket),
+    do: name != nil and offered_id(socket, name) == id
 
   # #1221: the names of the application's ephemeral environments the reader may remove, as the
   # Environments page offers them.
@@ -1927,12 +1930,14 @@ defmodule EhosWeb.ApplicationLive do
   def handle_event("remove_environment", params, socket) do
     %{current_scope: scope, application: application, build_removable: offered} = socket.assigns
 
-    # The environment of that name in the tabs as they were shown, never one made since (#1255).
+    # The environment whose confirmation opened, while the tab still offers it; never one made
+    # since under its name (#1255).
+    shown = EnvironmentRemoval.shown(socket, params)
+
     removed =
-      case offered_id(socket, params) do
-        nil -> {:refused, EhosWeb.EnvironmentsLive.refusal(:not_found)}
-        shown -> EnvironmentRemoval.remove(scope, params, &(&1.name in offered), shown)
-      end
+      if shown != nil and offered_id(socket, params) == shown,
+        do: EnvironmentRemoval.remove(scope, params, &(&1.name in offered), shown),
+        else: {:refused, EhosWeb.EnvironmentsLive.refusal(:not_found)}
 
     case removed do
       {:removed, removed} ->

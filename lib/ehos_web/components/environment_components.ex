@@ -229,7 +229,8 @@ defmodule EhosWeb.EnvironmentComponents do
 
   @doc """
   **Remove** for the ephemeral environment `name` in a list (#1210): it sends `choose_removal`
-  with the name, and the page opens `removal/1` under its list, never in the row.
+  with the name, and with `environment_id` where given, and the page opens `removal/1` under its
+  list, never in the row.
   """
   attr :id, :string, required: true
   attr :name, :string, required: true

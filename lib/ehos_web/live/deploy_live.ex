@@ -528,7 +528,7 @@ defmodule EhosWeb.DeployLive do
      |> assign(:at_count, nil)
      |> assign(:removal_refused, nil)
      |> assign(removable: MapSet.new(), on_own_page: MapSet.new())
-     |> assign(:removing, nil)
+     |> assign(removing: nil, removing_id: nil)
      |> allow_upload(:manifest,
        accept: ~w(.json),
        max_entries: 1,
@@ -839,7 +839,9 @@ defmodule EhosWeb.DeployLive do
 
   defp unless_new(socket, _fields),
     do:
-      socket |> assign(at_count: nil, removing: nil, removal_refused: nil) |> assign(:refused, [])
+      socket
+      |> assign(at_count: nil, removing: nil, removing_id: nil, removal_refused: nil)
+      |> assign(:refused, [])
 
   defp make_then_preview(socket, fields) do
     {name, build} = socket.assigns.build
@@ -854,7 +856,7 @@ defmodule EhosWeb.DeployLive do
       {:ok, environment} ->
         socket
         |> update(:environments, &Enum.sort_by(&1 ++ [environment], fn e -> e.name end))
-        |> assign(at_count: nil, removing: nil)
+        |> assign(at_count: nil, removing: nil, removing_id: nil)
         |> assign(:form, deploy_form(%{fields | "environment" => environment.name}))
         |> put_flash(
           :info,
@@ -867,7 +869,7 @@ defmodule EhosWeb.DeployLive do
       when code in [:too_many_for_application, :too_many_ephemeral] ->
         socket
         |> refused([EnvironmentsLive.refusal(reason) | who_frees(code)])
-        |> assign(at_count: at_count, removing: nil, removal_refused: nil)
+        |> assign(at_count: at_count, removing: nil, removing_id: nil, removal_refused: nil)
         |> removable_again()
 
       {:error, :schema_too_long} ->
@@ -905,7 +907,14 @@ defmodule EhosWeb.DeployLive do
     socket
     |> update(:environments, &Enum.reject(&1, fn e -> e.id in ids end))
     |> update(:form, &Enum.reduce(removed, &1, fn e, form -> unchosen(form, e, offered?) end))
-    |> assign(at_count: nil, removing: nil, removal_refused: nil, refused: [], pending: nil)
+    |> assign(
+      at_count: nil,
+      removing: nil,
+      removing_id: nil,
+      removal_refused: nil,
+      refused: [],
+      pending: nil
+    )
   end
 
   # #1244: of what held the count, those another person removed since it was shown.

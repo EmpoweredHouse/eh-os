@@ -246,10 +246,15 @@ defmodule EhosWeb.EnvironmentsLive do
     socket = assign(socket, creating?: creating?, page_title: title)
 
     cond do
-      creating? -> {:noreply, fresh_form(socket)}
+      creating? ->
+        {:noreply, fresh_form(socket)}
+
       # #688: the form's address, for someone offered no type, is the list's.
-      Map.has_key?(params, "new") -> {:noreply, to_list_as_offered(socket)}
-      true -> {:noreply, socket |> assign(removable: nil, removing: nil) |> load()}
+      Map.has_key?(params, "new") ->
+        {:noreply, to_list_as_offered(socket)}
+
+      true ->
+        {:noreply, socket |> assign(removable: nil, removing: nil, removing_id: nil) |> load()}
     end
   end
 
@@ -426,7 +431,7 @@ defmodule EhosWeb.EnvironmentsLive do
         {:noreply,
          socket
          |> put_flash(:info, removed(removed))
-         |> assign(removable: nil, removing: nil, removal_refused: nil)
+         |> assign(removable: nil, removing: nil, removing_id: nil, removal_refused: nil)
          |> load()}
 
       # The name typed is said wrong under its field, in the list read again.
@@ -463,8 +468,6 @@ defmodule EhosWeb.EnvironmentsLive do
   @spec remove_named(Ehos.Accounts.Scope.t(), map(), Ecto.UUID.t() | nil) ::
           {:ok, Environment.t()}
           | {:error, String.t() | {:confirm, Environment.t(), String.t()}}
-  def remove_named(scope, params, shown \\ nil)
-
   def remove_named(scope, %{"name" => name} = params, shown) when is_binary(name) do
     with :ok <- Environments.may_read(scope, "environment.remove"),
          %Environment{} = environment <- Environments.visible_named(scope, name),
@@ -629,14 +632,16 @@ defmodule EhosWeb.EnvironmentsLive do
     socket
     |> assign(:unknown?, match?({:error, _}, statuses))
     |> stream(:environments, rows, reset: true)
-    # Its typed removal goes with an environment removed, or no longer the person's to remove.
-    |> update(:removing, &still_removable(&1, rows))
+    # Its typed removal goes with an environment removed, made again under its name (#1255), or no
+    # longer the person's to remove.
+    |> still_removable(rows)
   end
 
-  defp still_removable(nil, _rows), do: nil
-
-  defp still_removable(name, rows),
-    do: if(Enum.any?(rows, &(&1.removable? and &1.environment.name == name)), do: name)
+  defp still_removable(%{assigns: %{removing_id: id}} = socket, rows) do
+    if id != nil and Enum.any?(rows, &(&1.removable? and &1.environment.id == id)),
+      do: socket,
+      else: assign(socket, removing: nil, removing_id: nil)
+  end
 
   # Who may remove what is asked again only when the environments listed change, not on each
   # refresh of their states; the decision asks again in any case.

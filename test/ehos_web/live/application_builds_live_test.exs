@@ -251,6 +251,17 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
 
     assert has_element?(view, "#flash-error", "That environment no longer exists.")
     assert Ehos.Environments.get_environment_by_name(c.try.name).id == again.id
+
+    # The tabs read again hold the new one; the confirmation of the one gone closes, and the same
+    # removal sent again removes nothing.
+    refute has_element?(view, "#remove-#{c.try.name}")
+
+    render_submit(view, "remove_environment", %{
+      "name" => c.try.name,
+      "remove" => %{"confirm" => c.try.name}
+    })
+
+    assert Ehos.Environments.get_environment_by_name(c.try.name).id == again.id
   end
 
   # #1221: a build that runs in an ephemeral environment offers to remove it, not to deploy again.
