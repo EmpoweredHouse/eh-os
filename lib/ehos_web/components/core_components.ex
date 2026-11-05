@@ -404,8 +404,9 @@ defmodule EhosWeb.CoreComponents do
   `:detail` is what a row opens in a row of its own under it, the table's whole width, for what is
   too long for a cell (#1209). Each row and its detail are then a `<tbody>` of their own, with the
   row's id, and the detail row, `<row id>-detail`, starts hidden: `<.detail_toggle>` in a cell of
-  the row opens and closes it. Such a table needs a row id, and takes neither `loading` nor
-  `row_click`: in a stream, LiveView would keep the placeholder rows once loaded.
+  the row opens and closes it. Such a table needs a row id, for its toggles to name, and takes
+  neither `loading`, since in a stream LiveView would keep the placeholder rows once loaded, nor
+  `row_click`, since the row opens with its toggle instead.
 
   ## Examples
 
@@ -572,7 +573,7 @@ defmodule EhosWeb.CoreComponents do
         </tbody>
         <tbody
           :for={row <- @rows}
-          id={@row_id && @row_id.(row)}
+          id={@row_id.(row)}
           class="detail-row"
         >
           <tr class="transition-colors duration-200 hover:bg-surface-2">
@@ -585,7 +586,7 @@ defmodule EhosWeb.CoreComponents do
               </div>
             </td>
           </tr>
-          <tr id={@row_id && "#{@row_id.(row)}-detail"} hidden>
+          <tr id={"#{@row_id.(row)}-detail"} hidden>
             <td colspan={@span} class="px-4 pb-4">
               {render_slot(@detail, @row_item.(row))}
             </td>

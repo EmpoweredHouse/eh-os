@@ -14,7 +14,8 @@ GitHub (`docs/releases.md`).
 - The page of an application opens on its Builds tab. The tabs are Builds, Roles and Ephemeral
   secrets, then the environments. Production is the first environment, apart from the ephemeral
   environments. Each ephemeral environment shows when it expires. The Roles tab has its own
-  address, `?tab=roles`.
+  address, `?tab=roles`. After a person uploads an application manifest, the page opens on the
+  Roles tab.
 - On the Roles tab, the roles of a version open in a row under the version, the width of the table.
 - If EHOS refuses a new ephemeral environment at the maximum number, the table of the ephemeral
   environments that count fits the page. Each build shows on one line, with a link to the build on

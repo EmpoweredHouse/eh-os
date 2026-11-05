@@ -38,8 +38,8 @@ defmodule EhosWeb.ApplicationsLive do
         <:subtitle>
           Upload the first application manifest of a new application. EHOS registers the
           application. Then trust its repository on its Trusted repositories page, so that its
-          pipeline can register builds. If EHOS has the application, the manifest adds a version of
-          its roles, and EHOS deploys nothing.
+          pipeline can register builds. If EHOS has the application, a new manifest adds a version
+          of its roles, and EHOS deploys nothing.
           <.docs_link path="manifest.md">The application manifest</.docs_link>
           <.link id="back-to-applications" patch={~p"/applications"} class="underline">
             Back to the applications

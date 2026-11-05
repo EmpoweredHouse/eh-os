@@ -466,8 +466,8 @@ An installation of several nodes gives no single address: a proxy's connections 
 whichever node it runs on, so give no service one node's address there
 ([D-135](adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
 
-**1 · Register the application.** In the console, **Applications**, upload the manifest file; or
-`ehosctl apps register` with the same file.
+**1 · Register the application.** In the console, **Applications**, select **Register an
+application** and upload the manifest file; or `ehosctl apps register` with the same file.
 
 **2 · Make its ephemeral environment.** In **Environments**, make one of type *ephemeral* for the
 application, for example `<application>-try`. It is made from `sandbox` and expires in a day
