@@ -97,10 +97,8 @@ the environment template's defaults among them ([secrets](secrets.md)).
 
 ## Where what runs falls short
 
-- **The pipeline still previews every pull request.** The console deploys a build to a new
-  environment and frees one at the count, but the application template turns previews off only
-  with [#1168](https://github.com/EmpoweredHouse/eh-os/issues/1168); until then a full count fails a
-  pull request's preview.
+- **With previews on, a merged pull request's preview stays until it expires**, and holds its
+  place in the count until then ([#672](https://github.com/EmpoweredHouse/eh-os/issues/672)).
 - **A real application cannot send a seed yet.** eh-os-contract's generator does not write the
   version of the application manifest that carries one
   ([EmpoweredHouse/eh-os-contract#306](https://github.com/EmpoweredHouse/eh-os-contract/issues/306)).

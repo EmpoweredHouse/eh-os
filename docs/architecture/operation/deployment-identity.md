@@ -8,9 +8,9 @@
 
 <!-- /generated -->
 
-An application's pipeline deploys its candidates with no secret stored anywhere. The target is
-that the application template's pipeline makes a [pull request preview](../glossary.md) only when
-its repository turns previews on, and otherwise registers the build for a person to deploy ([D-156](../../adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md)). The switch changes only the pipeline's jobs: a
+An application's pipeline deploys its candidates with no secret stored anywhere. The application
+template's pipeline makes a [pull request preview](../glossary.md) only when its repository turns
+previews on, and otherwise registers the build for a person to deploy ([D-156](../../adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md)). The switch changes only the pipeline's jobs: a
 pull request's run still gets the credential the trust gives it, and the count holds either way.
 A run in a GitHub
 repository the application trusts exchanges the token GitHub Actions gives it for a short credential
@@ -97,8 +97,11 @@ Counts are kept by each node, and lost if it stops first.
 
 ## Where what runs falls short
 
-- **The application template still makes a pull request preview for every pull request.** It has
-  no switch to turn them off until [D-156](../../adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md) is built.
+- **A project made before the switch keeps previewing every pull request** until it is upgraded,
+  and once upgraded previews none until its repository turns them on
+  ([D-156](../../adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md)).
+- **The pipeline does not remove a merged pull request's preview**; it stays until it expires
+  ([#672](https://github.com/EmpoweredHouse/eh-os/issues/672)).
 
 ## Where the detail is
 
