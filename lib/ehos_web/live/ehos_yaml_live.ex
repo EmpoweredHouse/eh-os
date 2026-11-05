@@ -281,7 +281,7 @@ defmodule EhosWeb.EhosYamlLive do
       Forms.form(%{document: :string}, %{"document" => pasted},
         as: :check,
         errors: errors,
-        max_bytes: Applications.max_manifest_bytes()
+        max_bytes: [document: Applications.max_manifest_bytes()]
       )
 
   defp show_result(socket, result) do

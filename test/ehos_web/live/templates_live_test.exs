@@ -100,6 +100,11 @@ defmodule EhosWeb.TemplatesLiveTest do
 
     refute has_element?(page, "#flash-error")
 
+    # In a line under the row, and gone once another decision is made.
+    assert has_element?(page, "#template-bind > #template-bind-resource-errors")
+    page |> form("#template-general-form", general: %{seed_profile: "demo"}) |> render_submit()
+    refute has_element?(page, "#template-bind-resource-errors")
+
     {:ok, view, _html} = live(conn, ~p"/templates")
     row = "#templates-#{template.id}"
     assert has_element?(view, "#{row}-seed-profile", "demo")
@@ -542,6 +547,22 @@ defmodule EhosWeb.TemplatesLiveTest do
 
     assert %{quota: %{"pods" => "10"}, limits: [^item, ^item]} =
              Templates.get_template_by_name("items")
+  end
+
+  test "a refusal of limits the fields cannot show is said in the flash", %{
+    conn: conn,
+    operator: operator
+  } do
+    item = %{"type" => "Container", "max" => %{"memory" => "1Gi"}}
+    {:ok, _template} = Templates.create(operator, %{"name" => "items", "limits" => [item, item]})
+    {:ok, page, _html} = live(conn, ~p"/templates/items")
+
+    page
+    |> form("#template-resources-form", resources: %{quota: %{"limits.memory" => "512Mi"}})
+    |> render_submit()
+
+    assert has_element?(page, "#flash-error", "Check the limits:")
+    refute has_element?(page, "#template-quota-errors")
   end
 
   describe "the applications that keep secret defaults on a template" do

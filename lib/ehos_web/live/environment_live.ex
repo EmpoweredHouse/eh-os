@@ -960,24 +960,11 @@ defmodule EhosWeb.EnvironmentLive do
       refused ->
         errors =
           for {field, why} <- refused,
-              do: {field, "Check the #{field}: #{interpolated(why)}."}
+              do: {field, "Check the #{field}: #{Forms.message(why)}."}
 
         assign(socket, :quota_form, quota_form(errors))
     end
   end
-
-  # A changeset's message with its own bindings put in, and nothing else read as one: the message
-  # may name a key the person sent.
-  defp interpolated({message, opts}) do
-    Regex.replace(~r/%{(\w+)}/, message, fn whole, key ->
-      opts |> Enum.find(fn {name, _value} -> Atom.to_string(name) == key end) |> bound(whole)
-    end)
-  end
-
-  defp bound({_name, value}, _whole) when is_binary(value) or is_number(value) or is_atom(value),
-    do: to_string(value)
-
-  defp bound(_none, whole), do: whole
 
   # Asks the cluster in a task once the page is connected; the first render shows `:pending`.
   defp ask(socket) do

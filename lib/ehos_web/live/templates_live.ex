@@ -220,16 +220,24 @@ defmodule EhosWeb.TemplatesLive do
             class="form-row"
           >
             <input type="hidden" name="binding[template]" value={@template.name} />
+            <%!-- A form in a row says a refusal in a line under the row (DESIGN.md). --%>
             <div class="w-72">
               <.input
-                field={@bind_form[:resource]}
+                name={@bind_form[:resource].name}
                 id="template-bind-resource"
+                value={@bind_form[:resource].value}
                 type="select"
                 label="Resource"
                 options={Enum.map(@bindable, &{"#{&1.name} (#{&1.kind})", &1.name})}
+                class={"w-full select#{if Forms.errors(@bind_form, :resource) != [], do: " select-error"}"}
               />
             </div>
             <.button id="template-bind-button">Use this resource</.button>
+            <.field_errors
+              id="template-bind-resource-errors"
+              errors={Forms.errors(@bind_form, :resource)}
+              class="basis-full -mt-1"
+            />
           </.form>
         </.section>
 
@@ -613,24 +621,29 @@ defmodule EhosWeb.TemplatesLive do
 
   defp given(_action, _name, params), do: Map.take(params, ["template", "resource", "kind"])
 
+  # Each decision empties what the forms said of an earlier one.
   defp said({:ok, value}, socket, message),
-    do: {:noreply, socket |> put_flash(:info, message.(value)) |> load()}
+    do: {:noreply, socket |> unrefused() |> put_flash(:info, message.(value)) |> load()}
 
   defp said({:error, reason}, socket, _message),
-    do: {:noreply, socket |> put_flash(:error, refusal(reason)) |> load()}
+    do: {:noreply, socket |> unrefused() |> put_flash(:error, refusal(reason)) |> load()}
 
-  # A form's decision: done, the form is emptied; refused for one of its fields, the reason is
-  # said under that field while the page still shows the form, and in the flash otherwise.
-  defp said({:ok, _value} = done, socket, message, {form, _params}),
-    do: said(done, assign(socket, form, form_of(form, %{}, [])), message)
+  # A form's decision: refused for one of its fields, the reason is said under that field while
+  # the page still shows it, and in the flash otherwise.
+  defp said({:ok, _value} = done, socket, message, {_form, _params}),
+    do: said(done, socket, message)
 
   defp said({:error, reason}, socket, _message, {form, params}) do
-    socket = socket |> assign(form, form_of(form, %{}, [])) |> load()
+    socket = socket |> unrefused() |> load()
 
-    case {fields_refused(form, reason), shown?(socket, form)} do
+    case {fields_refused(socket, form, reason), shown?(socket, form)} do
       {[_ | _] = errors, true} -> {:noreply, assign(socket, form, form_of(form, params, errors))}
       _whole -> {:noreply, put_flash(socket, :error, refusal(reason))}
     end
+  end
+
+  defp unrefused(socket) do
+    Enum.reduce([:bind_form, :resources_form], socket, &assign(&2, &1, form_of(&1, %{}, [])))
   end
 
   defp form_of(:general_form, params, errors),
@@ -643,16 +656,28 @@ defmodule EhosWeb.TemplatesLive do
   defp form_of(:resources_form, _params, errors),
     do: Forms.form(%{quota: :map, limits: :map}, %{}, as: :resources, errors: errors)
 
-  defp fields_refused(form, %Ecto.Changeset{errors: errors}) do
-    fields = if form == :general_form, do: [:seed_profile], else: [:quota, :limits]
-    for {field, {why, _opts}} <- errors, field in fields, do: {field, said_of(field, why)}
+  # The fields of the form that the page shows: limits the fields cannot show have no field to say
+  # their refusal under, so it is said in the flash.
+  defp fields_refused(socket, form, %Ecto.Changeset{errors: errors}) do
+    refused =
+      for {field, error} <- errors, field in all_fields(form), do: {field, said_of(field, error)}
+
+    if Enum.all?(refused, fn {field, _said} -> field in shown_fields(socket, form) end),
+      do: refused,
+      else: []
   end
 
-  defp fields_refused(:bind_form, reason)
+  defp fields_refused(_socket, :bind_form, reason)
        when reason in [:across_the_line, :not_classified, :not_registered],
        do: [resource: refusal(reason)]
 
-  defp fields_refused(_form, _reason), do: []
+  defp fields_refused(_socket, _form, _reason), do: []
+
+  defp all_fields(:general_form), do: [:seed_profile]
+  defp all_fields(_form), do: [:quota, :limits]
+
+  defp shown_fields(%{assigns: %{limits_fields: :items}}, :resources_form), do: [:quota]
+  defp shown_fields(_socket, form), do: all_fields(form)
 
   # Whether the page, read again, still shows the form.
   defp shown?(%{assigns: %{manage?: true, live_action: :show}} = socket, :bind_form),
@@ -849,12 +874,12 @@ defmodule EhosWeb.TemplatesLive do
   # field's own reason.
   def refusal(%Ecto.Changeset{errors: errors} = changeset) do
     case Enum.find(errors, fn {field, _error} -> field in [:quota, :limits, :seed_profile] end) do
-      {field, {why, _opts}} -> said_of(field, why)
+      {field, error} -> said_of(field, error)
       nil -> refusal_changed(changeset)
     end
   end
 
-  defp said_of(field, why), do: "Check the #{field_name(field)}: #{why}."
+  defp said_of(field, error), do: "Check the #{field_name(field)}: #{Forms.message(error)}."
 
   defp field_name(:seed_profile), do: "seed profile"
   defp field_name(field), do: Atom.to_string(field)

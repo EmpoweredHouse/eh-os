@@ -542,7 +542,7 @@ defmodule EhosWeb.DeployLive do
       Forms.form(@deploy_fields, params,
         as: :deployment,
         errors: errors,
-        max_bytes: Applications.max_manifest_bytes()
+        max_bytes: [manifest: Applications.max_manifest_bytes()]
       )
 
   # A refusal of one field is said under it while the form is shown; there is no preview to

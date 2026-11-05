@@ -27,8 +27,9 @@ defmodule EhosWeb.Forms do
     * `:errors` — the sentences to show under their fields; the form then shows them.
     * `:drop` — fields whose value the form must not keep, such as a secret's value (D-99). Each
       is emptied, so an error under it still shows.
-    * `:max_bytes` — the most text a field keeps, for a form whose decision takes more than
-      `max_bytes/0`, such as a whole document. Past it, the field shows empty.
+    * `:max_bytes` — the most text each named field keeps, as `[field: bytes]`, for a field whose
+      decision takes more than `max_bytes/0`, such as a whole document. Past it, the field shows
+      empty.
   """
   @spec form(types(), map(), keyword()) :: Phoenix.HTML.Form.t()
   def form(types, params, opts) do
@@ -38,7 +39,7 @@ defmodule EhosWeb.Forms do
     # `<.input>` shows the errors of a field only once the form has sent it.
     params =
       params
-      |> stringified(types, Keyword.get(opts, :max_bytes, @max_bytes))
+      |> stringified(types, Keyword.get(opts, :max_bytes, []))
       |> dropped(Keyword.get(opts, :drop, []))
       |> dropped_unless_given(Keyword.keys(errors))
 
@@ -60,13 +61,31 @@ defmodule EhosWeb.Forms do
   def errors(form, field),
     do: Enum.map(form[field].errors, &EhosWeb.CoreComponents.translate_error/1)
 
+  @doc """
+  A changeset's error as a sentence, its own bindings (`%{count}`) put in. Nothing else in it is
+  read as a binding, and Gettext does not read it: the message may name a key a person sent.
+  """
+  @spec message({String.t(), keyword()}) :: String.t()
+  def message({message, opts}) do
+    Regex.replace(~r/%{(\w+)}/, message, fn whole, key ->
+      opts |> Enum.find(fn {name, _value} -> Atom.to_string(name) == key end) |> bound(whole)
+    end)
+  end
+
+  defp bound({_name, value}, _whole) when is_binary(value) or is_number(value) or is_atom(value),
+    do: to_string(value)
+
+  defp bound(_none, whole), do: whole
+
   # Only the form's own fields, by name; anything else a crafted event sends is left out. A text
   # field given something else shows empty, as the decision took it as nothing.
   defp stringified(params, types, max) when is_map(params) do
     for {field, type} <- types,
         Map.has_key?(params, Atom.to_string(field)),
-        into: %{},
-        do: {Atom.to_string(field), given(type, Map.fetch!(params, Atom.to_string(field)), max)}
+        into: %{} do
+      bytes = Keyword.get(max, field, @max_bytes)
+      {Atom.to_string(field), given(type, Map.fetch!(params, Atom.to_string(field)), bytes)}
+    end
   end
 
   defp stringified(_params, _types, _max), do: %{}
