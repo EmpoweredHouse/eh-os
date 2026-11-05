@@ -7,9 +7,12 @@ defmodule Ehos.CITest do
   use ExUnit.Case, async: true
 
   @workflow ".github/workflows/ci.yml"
-  @architecture_checks ~w(lib/ehos/dev/diagrams.ex lib/ehos/dev/maturity.ex
-                          lib/mix/tasks/ehos.gen.diagrams.ex test/ehos/dev/diagrams_test.exs
-                          test/ehos/dev/maturity_test.exs test/mix/tasks/ehos.gen.diagrams_test.exs)
+  @architecture_checks ~w(tools/ehos_dev/lib/ehos/dev/diagrams.ex
+                          tools/ehos_dev/lib/ehos/dev/maturity.ex
+                          tools/ehos_dev/lib/mix/tasks/ehos.gen.diagrams.ex
+                          tools/ehos_dev/test/ehos/dev/diagrams_test.exs
+                          tools/ehos_dev/test/ehos/dev/maturity_test.exs
+                          tools/ehos_dev/test/mix/tasks/ehos.gen.diagrams_test.exs)
 
   test "every page under docs/ that the code or its tests read is code to CI's filter" do
     {checks, code} = Enum.split_with(sources(), &(&1 in @architecture_checks))
@@ -64,10 +67,13 @@ defmodule Ehos.CITest do
     Regex.compile!("^" <> body <> "$")
   end
 
-  # Every docs/ path a string literal in the code starts with, the applications under test/apps
-  # aside. A path built at run time, Path.join("docs", ...), is not seen: write it whole.
+  # Every docs/ path a string literal in the code starts with, the developer tools' (D-159)
+  # included and the applications under test/apps aside. A path built at run time,
+  # Path.join("docs", ...), is not seen: write it whole.
   defp sources do
-    ["mix.exs" | Path.wildcard("{lib,test,config,priv}/**/*.{ex,exs,heex}")]
+    ["mix.exs", "tools/ehos_dev/mix.exs"]
+    |> Enum.concat(Path.wildcard("{lib,test,config,priv}/**/*.{ex,exs,heex}"))
+    |> Enum.concat(Path.wildcard("tools/ehos_dev/{lib,test}/**/*.{ex,exs}"))
     |> Enum.reject(&String.starts_with?(&1, "test/apps/"))
   end
 

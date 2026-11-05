@@ -51,5 +51,7 @@ erl_crash.dump
 /.claude/
 /deploy/
 /priv/plts/
+# D-159: the developer tools, which eh-os takes in :dev and :test only, and the docs' linter.
+/tools/
 .env
 .env.*
