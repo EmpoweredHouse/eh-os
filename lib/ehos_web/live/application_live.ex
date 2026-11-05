@@ -62,6 +62,7 @@ defmodule EhosWeb.ApplicationLive do
   alias Ehos.Secrets
   alias Ehos.SignIn.Agreements
   alias Ehos.Telemetry
+  alias EhosWeb.EnvironmentRemoval
   alias EhosWeb.Forms
 
   @form_failed "The form failed after you sent it, so the page can show an old list. " <>
@@ -1236,7 +1237,8 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(:builds?, Builds.readable?(scope, application))
      |> assign(builds: [], build_refs: [], build_ref: nil, build_targets: :none)
      |> assign(:builds_running, %{})
-     |> assign(build_removable: MapSet.new(), removing: nil, removal_refused: nil)
+     |> assign(build_removable: MapSet.new(), build_removable_of: nil)
+     |> assign(removing: nil, removal_refused: nil)
      |> stream_configure(:past, dom_id: &past_id/1)
      |> stream(:past, [])
      # The roles overview is read when its tab opens; here only whether it is the reader's.
@@ -1370,7 +1372,7 @@ defmodule EhosWeb.ApplicationLive do
       |> assign(build_refs: refs, build_ref: ref)
       |> assign(:build_targets, build_targets(socket))
       |> assign(:builds_running, builds_running(socket))
-      |> assign(:build_removable, build_removable(socket))
+      |> build_removable()
       |> assign(removing: nil, removal_refused: nil)
       # #688: a form's address is not the Builds tab's.
       |> unoffered(is_binary(params["set"]))
@@ -1485,7 +1487,8 @@ defmodule EhosWeb.ApplicationLive do
     socket =
       socket
       |> assign(:builds_running, builds_running(socket))
-      |> assign(:build_removable, build_removable(socket))
+      |> assign(:build_removable_of, nil)
+      |> build_removable()
 
     removing = socket.assigns.removing
     # The refusal under its field stays while the same removal stays open.
@@ -1496,7 +1499,17 @@ defmodule EhosWeb.ApplicationLive do
 
   # #1221: the names of the application's ephemeral environments the reader may remove, as the
   # Environments page offers them.
-  defp build_removable(%{assigns: %{current_scope: scope, application: application, tabs: tabs}}) do
+  # #1222: who may remove which is asked again when the tabs change, or a removal fails, not each
+  # time the Builds tab opens or its filter changes; the removal itself is decided again anyway.
+  defp build_removable(%{assigns: %{tabs: tabs, build_removable_of: of}} = socket) do
+    ids = Enum.map(tabs, & &1.id)
+
+    if ids == of,
+      do: socket,
+      else: assign(socket, build_removable: removable_names(socket), build_removable_of: ids)
+  end
+
+  defp removable_names(%{assigns: %{current_scope: scope, application: application, tabs: tabs}}) do
     ephemeral = Enum.filter(tabs, &(&1.application_id == application.id))
     ids = EhosWeb.EnvironmentsLive.removable(scope, ephemeral)
     for environment <- ephemeral, environment.id in ids, into: MapSet.new(), do: environment.name
@@ -1894,38 +1907,35 @@ defmodule EhosWeb.ApplicationLive do
   @impl true
   # #1221: the typed removal of an environment a build runs in, opened under the builds, for one
   # the reader may remove; the removal itself is decided again, as on the Environments page.
-  def handle_event("choose_removal", %{"name" => name}, socket) when is_binary(name) do
-    removing = if MapSet.member?(socket.assigns.build_removable, name), do: name
-    # A refusal of a name typed before is not said under a new field.
-    {:noreply, assign(socket, removing: removing, removal_refused: nil)}
-  end
+  def handle_event("choose_removal", %{"name" => name}, socket) when is_binary(name),
+    do:
+      {:noreply, EnvironmentRemoval.choose(socket, name, name in socket.assigns.build_removable)}
 
   # A crafted event, with no name or one that is not text, opens nothing.
   def handle_event(action, _params, socket) when action in ["choose_removal", "cancel_removal"],
-    do: {:noreply, assign(socket, removing: nil, removal_refused: nil)}
+    do: {:noreply, EnvironmentRemoval.cancel(socket)}
 
   # Only one this tab offers; its tab goes with it, so the page opens again on the builds.
   def handle_event("remove_environment", params, socket) do
     %{current_scope: scope, application: application, build_removable: offered} = socket.assigns
 
     removed =
-      if MapSet.member?(offered, params["name"]),
-        do: EhosWeb.EnvironmentsLive.remove_named(scope, params),
-        else: {:error, EhosWeb.EnvironmentsLive.refusal(:not_found)}
+      if params["name"] in offered,
+        do: EnvironmentRemoval.remove(scope, params, &(&1.name in offered)),
+        else: {:refused, EhosWeb.EnvironmentsLive.refusal(:not_found)}
 
     case removed do
-      {:ok, removed} ->
+      {:removed, removed} ->
         {:noreply,
          socket
          |> put_flash(:info, EhosWeb.EnvironmentsLive.removed(removed))
          |> push_navigate(to: ~p"/applications/#{application.name}?#{[tab: "builds"]}")}
 
-      # The name typed is said wrong under its field.
-      {:error, {:confirm, environment, said}} ->
-        {:noreply, assign(socket, :removal_refused, {environment.name, said})}
+      {:confirm, name, said} ->
+        {:noreply, assign(socket, :removal_refused, {name, said})}
 
       # Who may remove what is asked again, for a right lost or an environment gone meanwhile.
-      {:error, said} ->
+      {:refused, said} ->
         {:noreply, socket |> put_flash(:error, said) |> builds_again()}
     end
   end
