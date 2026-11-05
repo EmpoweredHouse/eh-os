@@ -17,59 +17,71 @@ both proposed in [#1201](https://github.com/EmpoweredHouse/eh-os/issues/1201).
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · The decisions | ◐ | [#1201](https://github.com/EmpoweredHouse/eh-os/issues/1201) |
-| 1 · The developer tools are an application of their own | ☐ | |
-| 2 · Behaviours take their implementation beside them, mocked with Hammox | ☐ | |
-| 3 · No test hook in production code, and a clock a test can set | ☐ | |
-| 4 · A setting a test varies is read through a behaviour, and its tests run at once | ☐ | |
-| 5 · Each context is a boundary of its own | ☐ | |
-| 6 · Changesets where a person's input meets a schema | ☐ | |
-| 7 · Flat control flow, specs and tests that read as scenarios | ☐ | |
-| 8 · Properties where examples miss cases | ☐ | |
-| 9 · A test holds the rules | ☐ | |
+| 1 · A session works with the skills that eh-os pins, and they cover eh-os's code | ☐ | |
+| 2 · The developer tools are an application of their own | ☐ | |
+| 3 · Behaviours take their implementation beside them, mocked with Hammox | ☐ | |
+| 4 · Every way out is a behaviour, and no test hook stays in production code | ☐ | |
+| 5 · A setting a test varies is read through a behaviour | ☐ | |
+| 6 · Each context is a boundary, and the web layer calls only contexts | ☐ | |
+| 7 · Changesets where input meets a schema, and queries inside their context | ☐ | |
+| 8 · Flat control flow | ☐ | |
+| 9 · Documentation in the code | ☐ | |
+| 10 · Tests that read as scenarios, and properties where examples miss cases | ☐ | |
+| 11 · A test holds the rules | ☐ | |
 
 **Current:** step 0. D-159 and D-160 are written as proposed, and the user decides on them.
 
-**Next:** once both are accepted, step 0 writes the rules into `CONTRIBUTING.md` and `AGENTS.md`,
-and step 1 starts. Steps 1 and 2 do not depend on each other.
+**Next:** once both are accepted, step 0 writes the rules into `CONTRIBUTING.md`, `AGENTS.md` and
+`.claude/review.md`. Steps 1, 2 and 7 then start, since they do not depend on each other.
 
 ## Context
 
 A senior Elixir developer's review recommended three things for EHOS's code: changesets where Ecto
 is used, behaviours that structure the code and make it testable, and code split into OTP
 applications. ehos-tools took the second as T-20 in October 2026, and the `ehos-dev:elixir` skill
-teaches it. eh-os kept its own rules. An audit on 5 November 2026 measured where eh-os stands. The
-counts come from `grep`, credo and an AST walk, so they are estimates; each step measures its own
-area again before it starts.
+teaches it. eh-os kept its own rules. An audit on 5 November 2026 measured where eh-os stands, area
+by area. The counts come from `grep`, credo and an AST walk, so they are estimates; each step
+measures its own area again before it starts.
 
-| What | Today |
-| --- | --- |
-| Behaviours (`@callback`) | 6, with no `XImpl` and Mox mocks |
-| `Application.put_env`/`System.put_env` in tests | 190, in about 40 files |
-| Test modules with `async: false`, cluster tests left out | 92 of 294 |
-| `expect`/`stub` in test bodies, and `mock_<function>` helpers | 486, and 0 |
-| Direct reads of the clock in `lib/` | 48 |
-| Boundaries (`use Boundary`) | 6: `Ehos`, `EhosWeb`, `Ehos.Operator`, `Ehos.Cluster`, `Ehos.Dev`, `Ehos.Application` |
-| The largest modules | `Ehos.Deployments` 2,680 lines, `Ehos.Operator.DeploymentController` 2,205, `Ehos.Promotions` 1,931, `EhosWeb.ApplicationLive` 1,873 |
-| Schemas with a changeset | 15 of 41; forms built from a map, not a changeset: 42 of 62 |
-| `case` or `with` inside another, and `with … else` | about 104, and 176 of 447 `with` blocks |
-| Public functions in `lib/` without `@spec` (credo's `Readability.Specs`) | 232, of which 113 in controllers and 48 in components |
-| Property tests | 0; `CONTRIBUTING.md` asks for them, and `stream_data` is not a dependency |
+### What the audit found, by area
 
-What already holds, and stays: one OTP application for EHOS ([D-26](../adr/0026-one-image-two-roles.md)) with module boundaries checked
-at compile time; tests against a real PostgreSQL in the SQL sandbox, with groups that keep shared
-fixtures apart; 322 tests tagged with what they prove; a coverage floor of 94%; credo `--strict`,
+| Area | Today | Steps |
+| --- | --- | --- |
+| The skills a session uses | `.claude/settings.json` pins `ehos-dev` 0.11.0, and a session can hold 0.10.0, which has no `ehos-dev:pull-request`. `ehos-dev:elixir` says nothing about Ecto, changesets, contexts or supervision; `ehos-app:elixir` has `references/data.md`, and only `ehos-app` has `elixir-anti-patterns-review`. `.claude/review.md` still asks for Mox mocks | 1 |
+| Structure and OTP applications | One OTP application (D-26). `Ehos.Dev`, about 5,300 lines of developer tools, is compiled into the production image with `ehos_platform`. 6 boundaries for about 30 contexts. The largest modules: `Ehos.Deployments` 2,680 lines, `Ehos.Operator.DeploymentController` 2,205, `Ehos.Promotions` 1,931, `EhosWeb.ApplicationLive` 1,873. 3 modules of the web layer query the database themselves | 2, 6 |
+| Behaviours | 6 behaviours, no `XImpl`, the default implementation named in code, Mox mocks. Ways out with no behaviour: DNS in `Ehos.Mail.Relay` (a function read from configuration), the clock (48 direct reads), HTTP to OpenBao, GitHub and the log store (`Req.Test` through configuration) | 3, 4 |
+| Settings and test hooks | 190 `Application.put_env`/`System.put_env` calls in about 40 test files; 92 of 294 test modules outside the cluster tests are `async: false`. Timings for tests read from configuration in `Ehos.Telemetry.Follower` and `EhosWeb.LogController` | 4, 5 |
+| Ecto and changesets | 15 of 41 schemas have a changeset; 42 of 62 forms are built from a map; no `Ecto.Multi`. Much of the rest is deliberate: input refused by parsers and JSON Schema, idempotent `insert_all` with `on_conflict`, conditional `update_all` against races | 7 |
+| Control flow | About 104 `case` or `with` blocks inside another; 176 of 447 `with` blocks have an `else` | 8 |
+| Documentation and language | 232 public functions in `lib/` without `@spec` (credo's `Readability.Specs`), 113 of them in controllers and 48 in components. 12 of 306 modules say `@moduledoc false`. About 2,700 citations of records and issues in `lib/`. No ExDoc build, so nothing checks that a doc's references resolve. The pages under `docs/` and the console's words have their own plans | 9 |
+| Tests | Real PostgreSQL in the SQL sandbox, 322 tests tagged with what they prove, a coverage floor of 94%. 486 `expect`/`stub` calls in test bodies and no `mock_<function>` helper. 0 property tests, though `CONTRIBUTING.md` asks for them | 3, 10 |
+
+What already holds, and stays: one OTP application for EHOS
+([D-26](../adr/0026-one-image-two-roles.md)) with module boundaries checked at compile time; the
+tests against a real database, with groups that keep shared fixtures apart; credo `--strict`,
 dialyzer and sobelow in `mix check`; English documentation written with the `ehos-dev:voice` skill.
 
 What the review's material holds that this plan does not take, and why:
 
 - A root module per application that only `defdelegate`s. eh-os's contexts are already the API
-  their callers use; step 5 makes that a rule the compiler checks.
+  their callers use; step 6 makes that a rule the compiler checks.
 - ExMachina factories. The fixture modules in `test/support/fixtures/` do the same job, and a second
   way to build test data would split the suite.
-- A tracing decorator on every implementation. EHOS's telemetry has its own design ([D-93](../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)), and a
-  decision about tracing goes there.
-- No decision record or issue cited in a `@moduledoc`. The `ehos-dev:elixir` skill allows a
-  citation that outlives the work; step 7 decides how many a module carries.
+- A tracing decorator on every implementation. EHOS's telemetry has its own design
+  ([D-93](../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)),
+  and a decision about tracing goes there.
+- A context as a behaviour for every caller. eh-os's LiveView and controller tests run the real
+  context against the database, which is what they prove; a context gets a behaviour only where a
+  caller's test should not run it, as step 3 lists.
+
+### How each step is done
+
+Each step runs through its issue (`ehos-dev:stage-issue`). Code follows `ehos-dev:elixir`, and from
+step 1 on its references for data and structure. A decision past the threshold gets its record
+first (`ehos-dev:write-adr`). A change to what the architecture names updates its pages
+(`ehos-dev:architecture`). Text a person reads follows `ehos-dev:voice`. Each pull request is
+reviewed with `ehos-dev:pre-pr-review`, which from step 1 on includes the anti-patterns review, and
+opened with `ehos-dev:pull-request`.
 
 ## Steps
 
@@ -77,12 +89,25 @@ What the review's material holds that this plan does not take, and why:
 
 D-159 and D-160, written as proposed, and this plan. Once the user accepts both: `CONTRIBUTING.md`
 ("Code", "Tests") and `AGENTS.md` state the rules, `AGENTS.md` drops "mocks here use `Mox`, not
-`Hammox`", and `.claude/review.md` names them for a reviewer. `ehos-dev:architecture` updates
+`Hammox`", and `.claude/review.md` ("Elixir and OTP") asks for Hammox mocks and `XImpl` in place of
+Mox. `ehos-dev:architecture` updates
 [Components and interfaces](../architecture/platform/components-and-interfaces.md) for D-159. Ends
 with the records accepted and the rules merged
 ([#1201](https://github.com/EmpoweredHouse/eh-os/issues/1201)).
 
-### 1 · The developer tools are an application of their own
+### 1 · A session works with the skills that eh-os pins, and they cover eh-os's code
+
+In eh-os: `mix ehos.doctor` warns when the `ehos-dev` that Claude Code holds is older than the tag
+`.claude/settings.json` pins, and says to run `/reload-plugins`, if Claude Code's plugin directory
+lets it tell. In ehos-tools, through an issue of its own: `ehos-dev:elixir` gains a reference for
+data (contexts own their queries, changesets for input, `Ecto.Multi`, constraints mapped to
+refusals), adapted from `ehos-app:elixir`'s `references/data.md`, and one for structure (contexts,
+boundaries, supervision, where a GenServer reads its configuration); `elixir-anti-patterns-review`
+becomes a skill of `ehos-dev` too, and `ehos-dev:pre-pr-review` runs it on Elixir. eh-os then pins
+the release that has them. Depends on step 0. Ends with the skills released and pinned, and with a
+session in eh-os that lists them.
+
+### 2 · The developer tools are an application of their own
 
 D-159: `Ehos.Dev`, its modules under `lib/ehos/dev/` and the 11 tasks that are `classify_to:
 Ehos.Dev` move to `tools/ehos_dev`, with their tests from `test/ehos/dev/` and `test/mix/tasks/`.
@@ -93,7 +118,7 @@ Renovate's configuration follow the paths. Depends on step 0. Ends with an image
 branch that contains neither `Ehos.Dev` nor `ehos_platform`, and with every `mix ehos.*` task
 running from the root as before.
 
-### 2 · Behaviours take their implementation beside them, mocked with Hammox
+### 3 · Behaviours take their implementation beside them, mocked with Hammox
 
 D-160: Hammox in place of Mox; every mock in `test/support/mocks.ex`, including the one in
 `test/support/sign_in_clients_mock.ex`. The six behaviours (`Ehos.Health`, `Ehos.SignIn.Clients`,
@@ -101,77 +126,94 @@ D-160: Hammox in place of Mox; every mock in `test/support/mocks.ex`, including 
 `Ehos.Operator.Kube`) take their implementation as `XImpl` in the same file, name it in
 `config/config.exs`, and read it with `current/0`. Each implementation's own test goes through
 `Hammox.Protect` where it reaches no real resource. The tests that call a mock move their
-`expect`s into `mock_<function>` helpers. A test that Hammox finds calling a mock with the wrong
-types is fixed in this step. Takes up
+`expect`s into `mock_<function>` helpers. The step also lists the modules whose callers' tests
+should not run them, such as the cluster's side of a context, and gives each a behaviour. A test
+that Hammox finds calling a mock with the wrong types is fixed in this step. Takes up
 [#1128](https://github.com/EmpoweredHouse/eh-os/issues/1128) if it is still open. Depends on step 0.
 
-### 3 · No test hook in production code, and a clock a test can set
+### 4 · Every way out is a behaviour, and no test hook stays in production code
 
 `Ehos.Mail.Relay`'s `:lookup` becomes a DNS behaviour. The timings that `Ehos.Telemetry.Follower`
 (`:lasts`, `:check_every`, `:answer_within`) and `EhosWeb.LogController` (`:heartbeat`) read for a
-test become a behaviour or a setting under D-160. A clock behaviour, `Ehos.Clock`, replaces
+test become a behaviour or a setting under step 5. A clock behaviour, `Ehos.Clock`, replaces
 `DateTime.utc_now/0` where a test must say what time it is: token expiry, the expirers, the pruner
 and sign-in; where no test cares, the code keeps reading the clock. Tests that wait with
-`Process.sleep/1` for time to pass, 34 outside the cluster tests, `expect` the time instead.
-Depends on step 2.
+`Process.sleep/1` for time to pass, 34 outside the cluster tests, `expect` the time instead. The
+HTTP clients of OpenBao, GitHub's keys and the log store either become behaviours or keep
+`Req.Test`, whose stubs belong to the test's process; the issue records which and why. Depends on
+step 3.
 
-### 4 · A setting a test varies is read through a behaviour, and its tests run at once
+### 5 · A setting a test varies is read through a behaviour
 
 D-160: each context whose settings a test varies gets a settings behaviour, and its tests `expect`
 the values in place of `Application.put_env/3`. One pull request per area, in the order of how many
 tests each one holds back: rate limits, mail and the mailer, quotas and ephemeral environments,
 sign-in limits, promotions' four eyes, installation, credentials, telemetry, the operator. Each pull
 request turns the area's tests to `async: true`, and says how many remain `async: false` and why.
-Depends on step 2. Ends with no `put_env` in `test/` outside `test/test_helper.exs` and the cluster
-tests.
+The 11 GenServers read their settings at start or through the same behaviour, never with a default
+that hides a missing value. Depends on step 3. Ends with no `put_env` in `test/` outside
+`test/test_helper.exs` and the cluster tests.
 
-### 5 · Each context is a boundary of its own
+### 6 · Each context is a boundary, and the web layer calls only contexts
 
 Each context under `Ehos` (`Deployments`, `Promotions`, `Environments`, `Applications`, `Builds`,
 `Secrets`, `Authority`, `Accounts`, `SignIn`, `Mail` and the others) becomes a `boundary` of its own
 with the modules it exports, so a call into another context's inner module is a compile error. The
 step starts by listing today's calls between contexts, and opens a decision record if the list
-shows a cycle that changes what the architecture names. Then `Ehos.Deployments`,
-`Ehos.Operator.DeploymentController` and `Ehos.Promotions` split along the seams the boundaries
-show, each module a part a reader can hold at once. Controllers and LiveViews call contexts and
-render; a call that stitches two contexts together moves into a context. Depends on step 2, since a
-context that becomes a behaviour for its callers' tests is one this step names.
+shows a cycle that changes what the architecture names. `EhosWeb.EnvironmentLive`,
+`EhosWeb.EnvironmentsLive` and `EhosWeb.EnvironmentController`, which query the database themselves
+today, call their context instead. Controllers and LiveViews call contexts and render; a call that
+stitches two contexts together moves into a context. Then `Ehos.Deployments`,
+`Ehos.Operator.DeploymentController`, `Ehos.Promotions` and `EhosWeb.ApplicationLive` split along
+the seams the boundaries show, each module a part a reader can hold at once. Depends on step 3.
 
-### 6 · Changesets where a person's input meets a schema
+### 7 · Changesets where input meets a schema, and queries inside their context
 
 A form in the console is built from a changeset, schemaless where no schema holds the fields, so a
-wrong value shows next to its field; today 42 of 62 forms come from a map. A schema written from a
-person's or an API's input has a changeset that casts and validates it. An insert that can collide
-on a unique index maps the collision with `unique_constraint/3` to a refusal, in place of a raised
-error. What stays as it is, with the reason in `CONTRIBUTING.md`: a record EHOS writes for itself
-(a token, an audit event); an `insert_all` or `update_all` with `on_conflict` or a `where` that
-makes a decision idempotent or safe from a race, as `Ehos.Builds` and `Ehos.Promotions` do; input
-that `Ehos.JsonSchema` or a parser already refuses. `Ecto.Multi` replaces a `Repo.transaction/1`
-where it names the steps of one decision better, starting with the deployment and promotion
-decisions; a transaction that is one step stays. Depends on nothing.
+wrong value shows next to its field. A schema written from a person's or an API's input has a
+changeset that casts and validates it. An insert that can collide on a unique index maps the
+collision with `unique_constraint/3` to a refusal, in place of a raised error. What stays as it is,
+with the reason in `CONTRIBUTING.md`: a record EHOS writes for itself (a token, an audit event); an
+`insert_all` or `update_all` with `on_conflict` or a `where` that makes a decision idempotent or
+safe from a race, as `Ehos.Builds` and `Ehos.Promotions` do; input that `Ehos.JsonSchema` or a
+parser already refuses. `Ecto.Multi` replaces a `Repo.transaction/1` where it names the steps of one
+decision better, starting with the deployment and promotion decisions; a transaction that is one
+step stays. A query lives in the context that owns its schema. Depends on nothing.
 
-### 7 · Flat control flow, specs and tests that read as scenarios
+### 8 · Flat control flow
 
-Credo's `Readability.Specs` is turned on, and the 232 public functions it lists get a `@spec`. The
-`case` and `with` blocks inside another, and the `with … else` blocks that only pass errors
-through, are rewritten area by area, after the area's step 5 split where there is one, so a
-function is not rewritten twice. A credo check, from a library if one fits, fails a new one.
-Assertions compare whole results with `==` where they match a part today and the rest can be known.
-This step also decides, with the user, how many decision records and issues a `@moduledoc` cites,
-and changes `ehos-dev:elixir` in ehos-tools if the rule changes. Depends on step 5.
+The `case` and `with` blocks inside another are given names as functions, and the `with … else`
+blocks that only pass errors through lose their `else`. Area by area, after the area's step 6 split
+where there is one, so a function is not rewritten twice. A credo check, from a library if one
+fits, fails a new nested block. Depends on step 6.
 
-### 8 · Properties where examples miss cases
+### 9 · Documentation in the code
 
-`stream_data` as a test dependency, and properties for the code whose inputs are open: the parser of
-`ehos.yaml`, the quota arithmetic, the names EHOS derives (environments, schemas, hosts) and their
-limits, and the bounding of audit details. If the user decides that no such property is worth it,
-the rule goes from `CONTRIBUTING.md` in place of this step. Depends on nothing.
+Credo's `Readability.Specs` is turned on, and the 232 public functions it lists get a `@spec`. A
+public function without a `@doc` gets one, and a module's `@moduledoc` starts with what the module
+does for its caller. `ex_doc` builds the reference of the code in `mix check`, with its warnings as
+failures, so a reference to a module or a function that is gone fails. The step decides, with the
+user, how many records and issues a `@moduledoc` cites, and changes `ehos-dev:elixir` in ehos-tools
+if the rule changes. The pages under `docs/` and the console's words stay with the plans that own
+them: [architecture-documentation.md](architecture-documentation.md) and
+[console-clarity.md](console-clarity.md). Depends on step 6, so a module is documented once it has
+its final shape.
 
-### 9 · A test holds the rules
+### 10 · Tests that read as scenarios, and properties where examples miss cases
+
+The tests of each area take the shape of `ehos-dev:elixir`'s rule 7: named for what the code does,
+comparing whole results with `==` where the rest can be known, success first, `mock_<function>`
+helpers at the bottom. `stream_data` becomes a test dependency, with properties for the code whose
+inputs are open: the parser of `ehos.yaml`, the quota arithmetic, the names EHOS derives
+(environments, schemas, hosts) and their limits, and the bounding of audit details. If the user
+decides that no property is worth it, the rule goes from `CONTRIBUTING.md` in place of this part.
+Depends on step 5, so a test is rewritten once its settings no longer need `put_env`.
+
+### 11 · A test holds the rules
 
 A conventions test, as T-20 asks of ehos-tools: it fails when a file under `test/` calls
-`Application.put_env/3` or `System.put_env/2`, when a module under `lib/` that is not an `XImpl`
-runs a program, calls HTTP, resolves DNS or reads the process environment, and when a module under
-`lib/` calls `Ehos.Dev`. Files written before a rule are listed until their area moves, and the list
-is empty at the end. Depends on steps 1 to 4. Ends with the test in `mix check` and the plan's
-evidence on its issue.
+`Application.put_env/3` or `System.put_env/2`; when a module under `lib/` that is not an `XImpl`
+runs a program, calls HTTP, resolves DNS or reads the process environment; when a module under
+`lib/` calls `Ehos.Dev`; and when a module of the web layer calls `Ehos.Repo`. Files written before
+a rule are listed until their area moves, and the list is empty at the end. Depends on steps 2 to
+6. Ends with the test in `mix check` and the plan's evidence on its issue.

@@ -148,7 +148,7 @@ drifts.
 Decided under [#1201](https://github.com/EmpoweredHouse/eh-os/issues/1201). Follows T-20 in
 ehos-tools, decided under
 [ehos-tools#506](https://github.com/EmpoweredHouse/ehos-tools/issues/506). The plan that moves the
-old code is [elixir-code-standards.md](../plans/elixir-code-standards.md), steps 2 to 5.
+old code is [elixir-code-standards.md](../plans/elixir-code-standards.md), steps 3 to 5.
 
 Revisit if Hammox stops being maintained, or if Elixir's type system checks a replacement against a
 behaviour on its own.

@@ -128,7 +128,7 @@ and the tools stay beside the chart, the modules and the documents they check.
 ## More information
 
 Decided under [#1201](https://github.com/EmpoweredHouse/eh-os/issues/1201). The plan that builds
-it is [elixir-code-standards.md](../plans/elixir-code-standards.md), step 1.
+it is [elixir-code-standards.md](../plans/elixir-code-standards.md), step 2.
 
 When it is accepted,
 [Components and interfaces](../architecture/platform/components-and-interfaces.md) changes: eh-os's
