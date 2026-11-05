@@ -418,6 +418,8 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
 
       view |> element("#{row}-remove-narrow") |> render_click()
       assert has_element?(view, "#removing-ledger-pr-5[phx-mounted] #remove-ledger-pr-5")
+      # The field and its button stand level, as a form in a row with its action does.
+      assert has_element?(view, "#remove-ledger-pr-5.form-row")
       view |> form("#remove-ledger-pr-5", %{"confirm" => "ledger-pr-5"}) |> render_submit()
       assert has_element?(view, "#flash-info", "You removed the environment ledger-pr-5.")
       refute has_element?(view, "#removing")

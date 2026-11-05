@@ -166,7 +166,7 @@ defmodule EhosWeb.EnvironmentComponents do
       id={@id}
       phx-submit="remove_environment"
       phx-value-name={@name}
-      class="flex flex-wrap items-end gap-2"
+      class="form-row gap-2"
     >
       <div id={"#{@id}-field"} phx-update="ignore">
         <.input
