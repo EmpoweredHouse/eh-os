@@ -137,3 +137,39 @@ tests:
     asserts:
       - isKind:
           of: NetworkPolicy
+
+  # D-155, D-158 (#1195): Traefik reaches the HTTP-01 solvers on their port, with public
+  # certificates alone.
+  - it: lets the ingress controller reach the solvers in ehos-addresses with public certificates
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      environments.ingress.tls: true
+      environments.caCertificate: "-----BEGIN CERTIFICATE-----"
+      publicCertificates.enabled: true
+      publicCertificates.console.acmeDNS.host: http://acme-dns.ehos-acme-dns.svc.cluster.local
+    documentSelector:
+      path: metadata.name
+      value: ehos-ingress-controller-egress
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: ehos-addresses
+                podSelector:
+                  matchLabels:
+                    acme.cert-manager.io/http01-solver: "true"
+            ports:
+              - port: 8089
+                protocol: TCP
+
+  - it: reaches no solver without public certificates
+    documentSelector:
+      path: metadata.name
+      value: ehos-ingress-controller-egress
+    asserts:
+      - notMatchRegex:
+          path: spec.egress[-1].to[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]
+          pattern: ehos-addresses

@@ -323,6 +323,15 @@ namespace. How Traefik reaches it is console-route.yaml.
 {{- $issuerKind = "Issuer" }}
 {{- $issuer = get $annotations "cert-manager.io/issuer" }}
 {{- end }}
+{{- /* D-158 (#1195): with public certificates, the console's certificate is the DNS-01 account's. */}}
+{{- if include "ehos.publicCertificates" $ }}
+{{- $acme := include "ehos.acmeConsoleIssuer" $ }}
+{{- if not (or (not $issuer) (and (eq $issuerKind "ClusterIssuer") (eq $issuer $acme))) }}
+{{- fail (printf "governance.ingress names the issuer %q for the console: with publicCertificates.enabled its certificate is %s's, so name it or none" $issuer $acme) }}
+{{- end }}
+{{- $issuerKind = "ClusterIssuer" }}
+{{- $issuer = $acme }}
+{{- end }}
 {{- if $issuer }}
 ---
 apiVersion: cert-manager.io/v1

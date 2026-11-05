@@ -126,8 +126,14 @@ machine; on several it would cross the network
   a server uses its own authority and a name derived from the server's address. A browser warns
   until a person trusts that authority
   ([D-79](../../adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md)).
-  The public ACME authority above, the DNS server it proves the console's address through, and
-  mapped domains are decided, not built. That DNS server answers the internet on port 53, with no
+  The chart asks the public ACME authority above for the console's and the addresses'
+  certificates, from two accounts, and its admission holds each account to its names, as a test
+  against Let's Encrypt's test server shows
+  ([`public-certificates.yaml`](../../../deploy/charts/ehos/templates/public-certificates.yaml),
+  [#1195](https://github.com/EmpoweredHouse/eh-os/issues/1195)). The installer that turns that on,
+  the DNS server it proves the console's address through, a move from the derived name, the
+  host a move goes to and mapped domains are not built
+  ([plan](../../plans/an-installation-at-the-company-s-domain.md)). That DNS server answers the internet on port 53, with no
   rate limit of its own, and every address the public authority signs, an ephemeral environment's
   included, is published in the Certificate Transparency logs ([D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md),
   [D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)). An installation on that derived name keeps its own

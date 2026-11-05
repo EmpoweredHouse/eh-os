@@ -444,7 +444,7 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
   defp session_cookie(response) do
     case for(
            header <- Req.Response.get_header(response, "set-cookie"),
-           String.starts_with?(header, "_ehos_key="),
+           String.starts_with?(header, "__Host-ehos_key="),
            do: header |> String.split(";") |> hd()
          ) do
       [cookie | _] -> cookie

@@ -122,8 +122,8 @@ What it does, in order:
    chart first
    ([D-117](adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md)).
 4. Writes `ehos_platform`'s `priv/manifests/coredns-custom.yaml`, so that a pod asking for
-   `ehos.localhost`, or any name under it, reaches Traefik in `ehos-ingress`, and restarts CoreDNS
-   to read it.
+   `ehos.localhost`, or any name under it without an underscore, reaches Traefik in
+   `ehos-ingress`, and restarts CoreDNS to read it.
 5. Builds the image from the working tree, pushes it to the cluster's registry, and reads its
    digest.
 6. Writes the CA's certificate, never its key, to `_build/k3d/ca.crt`.

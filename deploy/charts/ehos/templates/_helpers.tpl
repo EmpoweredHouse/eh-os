@@ -462,6 +462,59 @@ starting and ending with an alphanumeric, at most 253 characters. "true" or "".
 {{- end -}}
 
 {{/*
+D-158 (#1195): whether the installation's certificates come from the ACME server, "true" or "". A
+missing value, under `--reuse-values` from before it existed, is off. On, the console ends its own
+TLS (`governance.ingress.tls.secretName`), the addresses do too (`environments.ingress.tls`), and a
+workload trusts what `environments.caCertificate` holds, the ACME server's roots.
+*/}}
+{{- define "ehos.publicCertificates" -}}
+{{- $public := .Values.publicCertificates | default dict -}}
+{{- if and (hasKey $public "enabled") (not (kindIs "invalid" $public.enabled)) (not (kindIs "bool" $public.enabled)) -}}
+{{- fail "publicCertificates.enabled must be true or false" -}}
+{{- end -}}
+{{- if $public.enabled -}}
+{{- if not (regexMatch `^https://[^\s"'\\]+$` ($public.server | default "" | toString)) -}}
+{{- fail "publicCertificates.server must be the https:// URL of the ACME server's directory" -}}
+{{- end -}}
+{{- $acmeDNS := ($public.console | default dict).acmeDNS | default dict -}}
+{{- if not (regexMatch `^https?://[a-z0-9]([-a-z0-9.]*[a-z0-9])?(:[0-9]+)?$` ($acmeDNS.host | default "" | toString)) -}}
+{{- fail "publicCertificates.console.acmeDNS.host must be the address of acme-dns's API, a scheme and a host with an optional port" -}}
+{{- end -}}
+{{- range $value := list (($public.console | default dict).accountKeySecret) ((($public.console | default dict).acmeDNS | default dict).accountSecret) (($public.addresses | default dict).accountKeySecret) -}}
+{{- if not (include "ehos.dnsSubdomain" ($value | default "")) -}}
+{{- fail (printf "publicCertificates: %q is not a Secret's name" ($value | default "")) -}}
+{{- end -}}
+{{- end -}}
+{{- if or (not (regexMatch `^[-._a-zA-Z0-9]{1,253}$` ($acmeDNS.accountSecretKey | default "" | toString))) (has ($acmeDNS.accountSecretKey | toString) (list "." "..")) -}}
+{{- fail "publicCertificates.console.acmeDNS.accountSecretKey must be a key of a Secret" -}}
+{{- end -}}
+{{- if not (regexMatch `^[a-z0-9]([a-z0-9._-]*[a-z0-9])?(:[0-9]+)?(/[a-z0-9._-]+)+@sha256:[a-f0-9]{64}$` (($public.addresses | default dict).solverImage | default "" | toString)) -}}
+{{- fail "publicCertificates.addresses.solverImage must be an image by digest" -}}
+{{- end -}}
+{{- $addresses := $public.addresses | default dict -}}
+{{- /* An explicit 0 is a value to refuse, not a missing one, which `default` would read it as. */ -}}
+{{- $maxSolvers := ternary ($addresses.maxSolvers | toString) "30" (and (hasKey $addresses "maxSolvers") (not (kindIs "invalid" $addresses.maxSolvers))) -}}
+{{- if not (and (regexMatch `^[1-9][0-9]{0,3}$` $maxSolvers) (le (atoi $maxSolvers) 1000)) -}}
+{{- fail (printf "publicCertificates.addresses.maxSolvers: %q must be a whole number from 1 to 1000" $maxSolvers) -}}
+{{- end -}}
+{{- if not (and $.Values.governance.ingress.enabled ($.Values.governance.ingress.tls | default dict).secretName (eq ((($.Values.environments | default dict).ingress | default dict).tls | toString) "true")) -}}
+{{- fail "publicCertificates.enabled needs governance.ingress.enabled, governance.ingress.tls.secretName and environments.ingress.tls: the chart makes the console's certificate, and the console and the addresses end their own TLS" -}}
+{{- end -}}
+{{- if not ($.Values.environments | default dict).caCertificate -}}
+{{- fail "publicCertificates.enabled needs environments.caCertificate: the ACME server's roots, which every workload verifies EHOS with" -}}
+{{- end -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{/*
+The names of the two ACME ClusterIssuers (D-158). The admission policies name them, as the local
+CA's names `ehos-local-ca`.
+*/}}
+{{- define "ehos.acmeConsoleIssuer" -}}ehos-acme-console{{- end -}}
+{{- define "ehos.acmeAddressesIssuer" -}}ehos-acme-addresses{{- end -}}
+
+{{/*
 What every Ingress the operator makes for an application carries (D-62), as JSON. A missing value,
 under `--reuse-values` from before it existed, is no class, no annotation and no certificate.
 Where TLS ends at these Ingresses and `httpsOnly` holds (#578), the installer's annotations gain
@@ -478,6 +531,20 @@ Traefik's: the TLS entrypoint alone, and HSTS ahead of any middlewares the insta
 {{- if not (kindIs "string" $value) -}}
 {{- fail (printf "environments.ingress.annotations.%s must be a string" $key) -}}
 {{- end -}}
+{{- end -}}
+{{- /* D-158: with public certificates, every address's certificate is the ACME account's. */ -}}
+{{- if include "ehos.publicCertificates" . -}}
+{{- $issuer := include "ehos.acmeAddressesIssuer" . -}}
+{{- $given := get $annotations "cert-manager.io/cluster-issuer" | default "" -}}
+{{- if not (has $given (list "" $issuer)) -}}
+{{- fail (printf "environments.ingress.annotations names the ClusterIssuer %q: with publicCertificates.enabled every address's certificate is %s's, so name it or none" $given $issuer) -}}
+{{- end -}}
+{{- range $key := list "cert-manager.io/issuer" "cert-manager.io/issuer-kind" "cert-manager.io/issuer-group" -}}
+{{- if hasKey $annotations $key -}}
+{{- fail (printf "environments.ingress.annotations names %s: with publicCertificates.enabled every address's certificate is the ACME ClusterIssuer's, which cert-manager would no longer read" $key) -}}
+{{- end -}}
+{{- end -}}
+{{- $_ := set $annotations "cert-manager.io/cluster-issuer" $issuer -}}
 {{- end -}}
 {{- if include "ehos.applicationHttpsOnly" . -}}
 {{- $_ := set $annotations "traefik.ingress.kubernetes.io/router.entrypoints" "websecure" -}}
