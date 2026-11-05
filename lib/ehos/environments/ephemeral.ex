@@ -16,7 +16,8 @@ defmodule Ehos.Environments.Ephemeral do
   alias Ehos.Environments.Settings
 
   # The chart's defaults (deploy/charts/ehos/values.yaml, `environments.ephemeral`): the settings
-  # where the chart gives none, and under what an older chart's settings leave out.
+  # where the chart gives none, and under what an older chart's settings leave out. The chart's
+  # empty ceiling stands for `environments.quota`, which is written out here.
   @defaults %{
     default_hours: 24,
     max_hours: 168,

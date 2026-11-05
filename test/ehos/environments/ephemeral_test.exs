@@ -85,8 +85,8 @@ defmodule Ehos.Environments.EphemeralTest do
       assert [settings: defaults] = Ephemeral.from_env!(%{})
       assert Ephemeral.from_env!(%{"EHOS_EPHEMERAL" => "{}"}) == [settings: defaults]
 
-      assert [settings: %{default_hours: 12, max_hours: 168, per_application: 3}] =
-               Ephemeral.from_env!(%{"EHOS_EPHEMERAL" => ~s({"defaultHours": 12})})
+      assert Ephemeral.from_env!(%{"EHOS_EPHEMERAL" => ~s({"defaultHours": 12})}) ==
+               [settings: %{defaults | default_hours: 12}]
 
       assert_raise ArgumentError, ~r/^EHOS_EPHEMERAL: /, fn ->
         Ephemeral.from_env!(%{"EHOS_EPHEMERAL" => "[]"})
@@ -110,6 +110,7 @@ defmodule Ehos.Environments.EphemeralTest do
                }
 
       assert defaults.given_quota == Quota.normalized(chart["quota"])
+      assert defaults.quota == Quota.filled(defaults.given_quota, defaults.ceiling)
       assert defaults.limits == Quota.normalized_limits(chart["limits"])
       assert defaults.ceiling == Quota.normalized(production)
       assert chart["ceiling"] == %{}
