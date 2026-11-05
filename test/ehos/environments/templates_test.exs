@@ -12,7 +12,7 @@ defmodule Ehos.Environments.TemplatesTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
-  alias Ehos.Environments.{Template, TemplateBinding, Templates}
+  alias Ehos.Environments.{SettingsImpl, SettingsMock, Template, TemplateBinding, Templates}
 
   @moduletag evidence: "D-98"
 
@@ -218,30 +218,18 @@ defmodule Ehos.Environments.TemplatesTest do
   end
 
   describe "a template above a ceiling the chart lowered since" do
-    setup do
-      previous = Elixir.Application.get_env(:ehos, Ehos.Environments.Ephemeral)
-
-      on_exit(fn ->
-        if previous,
-          do: Elixir.Application.put_env(:ehos, Ehos.Environments.Ephemeral, previous),
-          else: Elixir.Application.delete_env(:ehos, Ehos.Environments.Ephemeral)
-      end)
-    end
-
     test "still takes a change to anything but its quota, and an empty quota is the installation's",
          %{operator: operator} do
       template = template!(operator, %{"name" => "large", "quota" => %{"pods" => "10"}})
 
-      Elixir.Application.put_env(:ehos, Ehos.Environments.Ephemeral,
-        settings: %{
-          ceiling: %{
-            "pods" => "8",
-            "requests.cpu" => "2",
-            "requests.memory" => "4Gi",
-            "limits.memory" => "8Gi"
-          },
-          quota: %{"pods" => "6"}
-        }
+      mock_ephemeral(
+        ceiling: %{
+          "pods" => "8",
+          "requests.cpu" => "2",
+          "requests.memory" => "4Gi",
+          "limits.memory" => "8Gi"
+        },
+        quota: %{"pods" => "6"}
       )
 
       assert {:ok, %Template{default: true}} =
@@ -376,4 +364,11 @@ defmodule Ehos.Environments.TemplatesTest do
   end
 
   defp platform_scope, do: Scope.for_person(platform_viewer_fixture())
+
+  # The installation's ephemeral settings, with `over` in place of what it names.
+  defp mock_ephemeral(over),
+    do:
+      Hammox.stub(SettingsMock, :ephemeral, fn ->
+        Map.merge(SettingsImpl.ephemeral(), Map.new(over))
+      end)
 end

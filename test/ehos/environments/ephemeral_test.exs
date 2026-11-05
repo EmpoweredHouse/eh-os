@@ -3,8 +3,7 @@ defmodule Ehos.Environments.EphemeralTest do
   # whoever may deploy it, expires, is capped, and is removed only by name; a production one is
   # removed only by whoever holds ehos.environment.remove_production.
   #
-  # Not async: the caps are the installation's settings, which some tests change, and templates
-  # share a unique default (see Ehos.Environments.TemplatesTest).
+  # Not async: templates share a unique default (see Ehos.Environments.TemplatesTest).
   use Ehos.DataCase, async: false
 
   import Ehos.AccountsFixtures
@@ -16,7 +15,16 @@ defmodule Ehos.Environments.EphemeralTest do
   alias Ehos.Applications.Application
   alias Ehos.Audit.Event
   alias Ehos.Environments
-  alias Ehos.Environments.{ClusterMock, Environment, Ephemeral, Templates}
+
+  alias Ehos.Environments.{
+    ClusterMock,
+    Environment,
+    Ephemeral,
+    SettingsImpl,
+    SettingsMock,
+    Templates
+  }
+
   alias Ehos.Resources
 
   @moduletag evidence: "D-98"
@@ -42,9 +50,6 @@ defmodule Ehos.Environments.EphemeralTest do
     deployer = person_fixture()
     bind_role(deployer, "ehos.application_administrator", {:application, ledger.id})
 
-    previous = Elixir.Application.get_env(:ehos, Ephemeral)
-    on_exit(fn -> restore(previous) end)
-
     %{
       admin: admin,
       deployer: Scope.for_person(deployer),
@@ -53,12 +58,6 @@ defmodule Ehos.Environments.EphemeralTest do
       resource: resource
     }
   end
-
-  defp restore(nil), do: Elixir.Application.delete_env(:ehos, Ephemeral)
-  defp restore(previous), do: Elixir.Application.put_env(:ehos, Ephemeral, previous)
-
-  defp caps(settings),
-    do: Elixir.Application.put_env(:ehos, Ephemeral, settings: Map.new(settings))
 
   defp events(action),
     do: Repo.all(from e in Event, where: e.action == ^action, order_by: e.occurred_at)
@@ -81,10 +80,13 @@ defmodule Ehos.Environments.EphemeralTest do
       assert {:ok, %{}} = Ephemeral.settings("{}")
     end
 
-    test "are configured from EHOS_EPHEMERAL, nothing when it is unset, and refused otherwise" do
-      assert Ephemeral.from_env!(%{}) == []
+    test "are configured from EHOS_EPHEMERAL over the defaults, the defaults when it is unset, and refused otherwise" do
+      assert [settings: defaults] = Ephemeral.from_env!(%{})
 
-      assert [settings: %{default_hours: 12}] =
+      assert Map.take(defaults, [:default_hours, :max_hours, :per_application, :per_installation]) ==
+               %{default_hours: 24, max_hours: 168, per_application: 3, per_installation: 6}
+
+      assert [settings: %{default_hours: 12, max_hours: 168, per_application: 3}] =
                Ephemeral.from_env!(%{"EHOS_EPHEMERAL" => ~s({"defaultHours": 12})})
 
       assert_raise ArgumentError, ~r/^EHOS_EPHEMERAL: /, fn ->
@@ -165,7 +167,7 @@ defmodule Ehos.Environments.EphemeralTest do
           })
         )
 
-      caps(settings)
+      mock_ephemeral(settings)
 
       assert {:ok, quota} = Ephemeral.quota(%{"pods" => "8"})
       assert quota == %{"pods" => "8"}
@@ -321,7 +323,7 @@ defmodule Ehos.Environments.EphemeralTest do
     end
 
     test "is capped for one application and for the installation", c do
-      caps(per_application: 2, per_installation: 3)
+      mock_ephemeral(per_application: 2, per_installation: 3)
       ephemeral!(c.deployer, "ledger-1")
       ephemeral!(c.deployer, "ledger-2")
 
@@ -343,7 +345,7 @@ defmodule Ehos.Environments.EphemeralTest do
                Enum.filter(events("environment.create"), &(&1.outcome == :refused))
 
       # An ephemeral environment that belongs to no application counts in all as well.
-      caps(per_application: 2, per_installation: 4)
+      mock_ephemeral(per_application: 2, per_installation: 4)
       {:ok, _} = Environments.create(Scope.release(), %{name: "older", type: "ephemeral"})
 
       assert {:error, {:too_many_ephemeral, %{cap: 4}}} =
@@ -352,7 +354,7 @@ defmodule Ehos.Environments.EphemeralTest do
                  "application" => "other"
                })
 
-      caps(per_application: 2, per_installation: 5)
+      mock_ephemeral(per_application: 2, per_installation: 5)
 
       # A removed one no longer counts, and takes its template's default with it.
       ledger_1 = Environments.get_environment_by_name("ledger-1")
@@ -463,7 +465,7 @@ defmodule Ehos.Environments.EphemeralTest do
       {:ok, large} = Templates.create(c.admin, %{"name" => "large", "quota" => %{"pods" => "10"}})
       {:ok, _} = Templates.bind(c.admin, large, c.resource)
 
-      caps(%{
+      mock_ephemeral(%{
         ceiling: %{
           "pods" => "8",
           "requests.cpu" => "2",
@@ -624,4 +626,11 @@ defmodule Ehos.Environments.EphemeralTest do
       assert [%{details: %{"named_by" => ["deployments"]}}] = events("environment.remove")
     end
   end
+
+  # The installation's ephemeral settings, with `over` in place of what it names.
+  defp mock_ephemeral(over),
+    do:
+      Hammox.stub(SettingsMock, :ephemeral, fn ->
+        Map.merge(SettingsImpl.ephemeral(), Map.new(over))
+      end)
 end

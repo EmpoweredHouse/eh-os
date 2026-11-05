@@ -15,6 +15,7 @@ Hammox.defmock(Ehos.Cluster.SecretStoreMock, for: Ehos.Cluster.SecretStore)
 Hammox.defmock(Ehos.Telemetry.StoreMock, for: Ehos.Telemetry.Store)
 Hammox.defmock(Ehos.Mailer.SettingsMock, for: Ehos.Mailer.Settings)
 Hammox.defmock(Ehos.Mailer.DeliveryMock, for: Ehos.Mailer.Delivery)
+Hammox.defmock(Ehos.Environments.SettingsMock, for: Ehos.Environments.Settings)
 
 Hammox.defmock(Ehos.DeploymentIdentities.GitHubJWKSMock,
   for: Ehos.DeploymentIdentities.GitHubJWKS

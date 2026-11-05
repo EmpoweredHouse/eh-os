@@ -38,6 +38,10 @@ config :ehos, Ehos.Mailer, adapter: Swoosh.Adapters.Test
 config :ehos, Ehos.Mailer.Settings, impl: Ehos.Mailer.SettingsMock
 config :ehos, Ehos.Mailer.Delivery, impl: Ehos.Mailer.DeliveryMock
 
+# D-160: the environments' settings are a mock, which Ehos.DataCase stubs with the real ones; a test
+# of other caps or quotas stubs them.
+config :ehos, Ehos.Environments.Settings, impl: Ehos.Environments.SettingsMock
+
 # Disable swoosh api client as it is only required for production adapters
 config :swoosh, :api_client, false
 

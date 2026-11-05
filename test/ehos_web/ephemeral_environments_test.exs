@@ -14,7 +14,7 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications.Application
   alias Ehos.Environments
-  alias Ehos.Environments.{ClusterMock, Ephemeral, Templates}
+  alias Ehos.Environments.{ClusterMock, SettingsImpl, SettingsMock, Templates}
   alias Ehos.Repo
 
   @moduletag evidence: "D-98"
@@ -45,17 +45,6 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
   end
 
   # The installation's caps, for this test alone.
-  defp caps(settings) do
-    previous = Elixir.Application.get_env(:ehos, Ephemeral)
-    Elixir.Application.put_env(:ehos, Ephemeral, settings: Map.new(settings))
-
-    on_exit(fn ->
-      if previous,
-        do: Elixir.Application.put_env(:ehos, Ephemeral, previous),
-        else: Elixir.Application.delete_env(:ehos, Ephemeral)
-    end)
-  end
-
   defp as(conn, person) do
     {:ok, %{token: token}} = ehos_credential(person)
 
@@ -149,7 +138,7 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
     @describetag evidence: "D-156"
 
     test "the API names the environments that hold it, as the console says it", c do
-      caps(per_application: 1, per_installation: 6)
+      mock_ephemeral(per_application: 1, per_installation: 6)
 
       {:ok, held} =
         Environments.create_ephemeral(Scope.for_person(c.deployer), %{
@@ -186,7 +175,7 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
     end
 
     test "the Environments page lists the environments that hold it, each linked", c do
-      caps(per_application: 1, per_installation: 6)
+      mock_ephemeral(per_application: 1, per_installation: 6)
 
       {:ok, held} =
         Environments.create_ephemeral(Scope.for_person(c.deployer), %{
@@ -219,7 +208,7 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
 
     test "the API gives the build running there as the builds API does, without stated commits",
          c do
-      caps(per_application: 1, per_installation: 6)
+      mock_ephemeral(per_application: 1, per_installation: 6)
       version = submit_manifest!(c.admin)
       office = Repo.get!(Application, version.application_id)
       bind_role(c.deployer, "ehos.application_administrator", {:application, office.id})
@@ -495,4 +484,11 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
       refute has_element?(view, "#extend-environment")
     end
   end
+
+  # The installation's ephemeral settings, with `over` in place of what it names.
+  defp mock_ephemeral(over),
+    do:
+      Hammox.stub(SettingsMock, :ephemeral, fn ->
+        Map.merge(SettingsImpl.ephemeral(), Map.new(over))
+      end)
 end

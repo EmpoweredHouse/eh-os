@@ -53,7 +53,8 @@ defmodule EhosWeb.FormsTest do
     form = Forms.form(@fields, %{}, as: :secret, errors: [name: "%{count} is not a key."])
 
     log = capture_log(fn -> assert Forms.errors(form, :name) == ["%{count} is not a key."] end)
-    assert log == ""
+    # Gettext logs a binding it misses; the log of an async run holds other tests' lines too.
+    refute log =~ "missing Gettext bindings"
   end
 
   test "text longer than any field takes is not kept" do

@@ -4,9 +4,7 @@ defmodule Ehos.EnvironmentQuotaTest do
   # environments.ceiling, each a decision recorded as environment_quota.set with what it was and
   # what it became, and written into its EhosEnvironment. A quota below what is deployed is taken,
   # naming what no longer fits.
-  #
-  # Not async: one test raises the ceiling every test reads from the application's environment.
-  use Ehos.DataCase, async: false
+  use Ehos.DataCase, async: true, group: :ledger_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -18,7 +16,7 @@ defmodule Ehos.EnvironmentQuotaTest do
   alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
   alias Ehos.Environments
-  alias Ehos.Environments.{ClusterMock, Environment}
+  alias Ehos.Environments.{ClusterMock, Environment, SettingsImpl, SettingsMock}
   alias Ehos.Environments.Quotas
 
   @moduletag evidence: "D-143"
@@ -113,15 +111,7 @@ defmodule Ehos.EnvironmentQuotaTest do
   end
 
   test "is taken up to a ceiling the chart raised", c do
-    before = Application.get_env(:ehos, Quotas)
-
-    Application.put_env(:ehos, Quotas,
-      settings: %{
-        ceiling: Map.put(Quotas.settings().quota, "requests.memory", "16Gi")
-      }
-    )
-
-    on_exit(fn -> Application.put_env(:ehos, Quotas, before || []) end)
+    mock_quotas(ceiling: Map.put(Quotas.settings().quota, "requests.memory", "16Gi"))
 
     assert {:ok, %{environment: %{quota: %{"requests.memory" => "16Gi"}}}} =
              Environments.set_quota(c.admin, c.production, %{
@@ -204,4 +194,11 @@ defmodule Ehos.EnvironmentQuotaTest do
     |> put_in(["needs", "compute"], compute)
     |> Jason.encode!()
   end
+
+  # Production's quota settings, with `over` in place of what it names.
+  defp mock_quotas(over),
+    do:
+      Hammox.stub(SettingsMock, :quotas, fn ->
+        Map.merge(SettingsImpl.quotas(), Map.new(over))
+      end)
 end

@@ -13,8 +13,9 @@ defmodule Ehos.Environments.Ephemeral do
   """
 
   alias Ehos.Cluster.Quota
+  alias Ehos.Environments.Settings
 
-  # The chart's defaults, which a test's settings and an older chart's lack.
+  # The chart's defaults, which an older chart's settings lack.
   @defaults %{
     default_hours: 24,
     max_hours: 168,
@@ -76,27 +77,24 @@ defmodule Ehos.Environments.Ephemeral do
           ceiling: Quota.quota()
         }
 
-  @doc "The installation's settings: what the chart gave, over the defaults."
+  @doc "The installation's settings, as `Ehos.Environments.Settings` reads them."
   @spec settings() :: t()
-  def settings do
-    given = :ehos |> Application.get_env(__MODULE__, []) |> Keyword.get(:settings, %{})
-    Map.merge(@defaults, given)
-  end
+  def settings, do: Settings.current().ephemeral()
 
   @doc """
   The configuration `config/runtime.exs` gives this module from the environment `env`
-  (`System.get_env/0`'s map): `settings:` from `EHOS_EPHEMERAL`, or nothing when it is unset, so
-  the defaults hold. Raises `ArgumentError` on settings `settings/1` refuses.
+  (`System.get_env/0`'s map): `settings:`, what `EHOS_EPHEMERAL` gives over the chart's defaults,
+  or the defaults when it is unset. Raises `ArgumentError` on settings `settings/1` refuses.
   """
-  @spec from_env!(%{String.t() => String.t()}) :: keyword()
+  @spec from_env!(%{String.t() => String.t()}) :: [settings: t()]
   def from_env!(env) do
     case env["EHOS_EPHEMERAL"] do
       nil ->
-        []
+        [settings: @defaults]
 
       json ->
         case settings(json) do
-          {:ok, settings} -> [settings: settings]
+          {:ok, given} -> [settings: Map.merge(@defaults, given)]
           {:error, message} -> raise ArgumentError, "EHOS_EPHEMERAL: #{message}"
         end
     end
