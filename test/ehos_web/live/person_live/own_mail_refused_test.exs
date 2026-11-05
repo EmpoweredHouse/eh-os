@@ -1,6 +1,5 @@
 defmodule EhosWeb.PersonLive.OwnMailRefusedTest do
-  # Changes the mail adapter for the whole node, which every other test reads.
-  use EhosWeb.ConnCase, async: false
+  use EhosWeb.ConnCase, async: true
 
   import Ecto.Query
   import ExUnit.CaptureLog
@@ -16,15 +15,7 @@ defmodule EhosWeb.PersonLive.OwnMailRefusedTest do
   # The fixture mails the person their first link, so it runs before the relay refuses.
   setup do
     person = person_fixture()
-    mailer = Application.fetch_env!(:ehos, Ehos.Mailer)
-
-    Application.put_env(
-      :ehos,
-      Ehos.Mailer,
-      Keyword.put(mailer, :adapter, Ehos.RefusingMailAdapter)
-    )
-
-    on_exit(fn -> Application.put_env(:ehos, Ehos.Mailer, mailer) end)
+    mock_deliver_refused()
     %{person: person}
   end
 
@@ -59,4 +50,11 @@ defmodule EhosWeb.PersonLive.OwnMailRefusedTest do
     assert result == {:error, :not_mailed}
     assert [%Event{}] = allowed("session.link_request")
   end
+
+  # A relay that refuses every message.
+  defp mock_deliver_refused,
+    do:
+      Hammox.stub(Ehos.Mailer.DeliveryMock, :deliver, fn _email ->
+        {:error, {:permanent_failure, "550 relay refused"}}
+      end)
 end

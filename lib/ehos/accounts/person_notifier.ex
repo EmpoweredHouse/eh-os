@@ -17,6 +17,7 @@ defmodule Ehos.Accounts.PersonNotifier do
 
   alias Ehos.Accounts.{Person, PersonToken}
   alias Ehos.Mailer
+  alias Ehos.Mailer.Delivery
   alias Ehos.Mailer.Message
 
   # The console's page that sends a new sign-in link; a test holds it to the router.
@@ -25,7 +26,7 @@ defmodule Ehos.Accounts.PersonNotifier do
   defp deliver(recipient, message) do
     email = Message.email(recipient, Mailer.from(), message)
 
-    case Mailer.deliver(email) do
+    case Delivery.current().deliver(email) do
       {:ok, _metadata} ->
         {:ok, email}
 

@@ -1,5 +1,6 @@
 defmodule Ehos.Accounts.PersonNotifierTest do
-  # Swaps the node's mail adapter and the installation's description, which every other test reads.
+  # Swaps the installation's description, which every other test reads, until the installation's
+  # settings are read through a behaviour (#1260).
   use Ehos.DataCase, async: false
 
   import ExUnit.CaptureLog
@@ -169,15 +170,8 @@ defmodule Ehos.Accounts.PersonNotifierTest do
 
   describe "a relay that refuses" do
     setup do
-      mailer = Application.fetch_env!(:ehos, Ehos.Mailer)
-
-      Application.put_env(
-        :ehos,
-        Ehos.Mailer,
-        Keyword.put(mailer, :adapter, Ehos.RefusingMailAdapter)
-      )
-
-      on_exit(fn -> Application.put_env(:ehos, Ehos.Mailer, mailer) end)
+      mock_deliver_refused()
+      :ok
     end
 
     test "a message the relay refuses is logged with the reason, not with the recipient" do
@@ -194,4 +188,11 @@ defmodule Ehos.Accounts.PersonNotifierTest do
       refute log =~ person.email
     end
   end
+
+  # A relay that refuses every message.
+  defp mock_deliver_refused,
+    do:
+      Hammox.stub(Ehos.Mailer.DeliveryMock, :deliver, fn _email ->
+        {:error, {:permanent_failure, "550 relay refused"}}
+      end)
 end

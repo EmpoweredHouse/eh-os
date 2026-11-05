@@ -1,7 +1,6 @@
 defmodule EhosWeb.PeopleControllerLimitsTest do
-  # D-80: an invitation without mail, which changes the application's environment, so not
-  # alongside other tests; and the rate limit of 600 calls a minute per principal.
-  use EhosWeb.ConnCase, async: false
+  # D-80: an invitation without mail, and the rate limit of 600 calls a minute per principal.
+  use EhosWeb.ConnCase, async: true
 
   import Ecto.Query
   import Ehos.AccountsFixtures
@@ -29,9 +28,7 @@ defmodule EhosWeb.PeopleControllerLimitsTest do
   end
 
   test "without mail, an invitation answers delivery none and hands no link to anyone", c do
-    mail = Application.fetch_env!(:ehos, :mail)
-    Application.put_env(:ehos, :mail, Keyword.put(mail, :enabled, false))
-    on_exit(fn -> Application.put_env(:ehos, :mail, mail) end)
+    mock_mail_disabled()
     email = unique_person_email()
 
     conn = c.conn |> as(c.administrator) |> post("/api/v1/people", %{email: email})
@@ -66,4 +63,6 @@ defmodule EhosWeb.PeopleControllerLimitsTest do
 
   defp mock_hit(key, answer),
     do: expect(Ehos.RateLimitMock, :hit, fn ^key, 60_000, 600, 1 -> answer end)
+
+  defp mock_mail_disabled, do: Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
 end

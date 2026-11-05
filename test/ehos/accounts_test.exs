@@ -1,5 +1,5 @@
 defmodule Ehos.AccountsTest do
-  use Ehos.DataCase
+  use Ehos.DataCase, async: true
 
   alias Ehos.Accounts
 
@@ -693,9 +693,7 @@ defmodule Ehos.AccountsTest do
       {:ok, _, :mailed} = Accounts.invite_person(scope, email, &tokened/1)
       first = Base.url_encode64(sent_token(), padding: false)
 
-      mail = Application.fetch_env!(:ehos, :mail)
-      Application.put_env(:ehos, :mail, Keyword.put(mail, :enabled, false))
-      on_exit(fn -> Application.put_env(:ehos, :mail, mail) end)
+      mock_mail_disabled()
 
       {:ok, _, :none} = Accounts.invite_person(scope, email, &tokened/1, hand_link: false)
 
@@ -717,4 +715,6 @@ defmodule Ehos.AccountsTest do
   end
 
   defp mock_now(now), do: Hammox.stub(Ehos.ClockMock, :utc_now, fn -> now end)
+
+  defp mock_mail_disabled, do: Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
 end

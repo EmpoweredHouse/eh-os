@@ -1,8 +1,7 @@
 defmodule Ehos.PromotionsMailRelayTest do
   # D-141: a promotion's review names a host it adds that is the installation's mail relay, as a
-  # deployment's does; production is reached only by promotion (D-105). Not async: it configures
-  # the relay, which every review reads.
-  use Ehos.DataCase, async: false
+  # deployment's does; production is reached only by promotion (D-105).
+  use Ehos.DataCase, async: true, group: :ledger_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -26,10 +25,8 @@ defmodule Ehos.PromotionsMailRelayTest do
   setup :verify_on_exit!
 
   setup do
-    mailer = Application.get_env(:ehos, Ehos.Mailer)
-    Application.put_env(:ehos, Ehos.Mailer, Keyword.put(mailer, :relay, "smtp-relay.example.com"))
+    mock_relay("smtp-relay.example.com")
     mock_answers()
-    on_exit(fn -> Application.put_env(:ehos, Ehos.Mailer, mailer) end)
 
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
@@ -119,4 +116,6 @@ defmodule Ehos.PromotionsMailRelayTest do
 
   # Every name resolves to nothing: only the relay's own name is the relay.
   defp mock_answers, do: stub(Ehos.DNSMock, :answers, fn _name, _type, _timeout_ms -> [] end)
+
+  defp mock_relay(host), do: Hammox.stub(Ehos.Mailer.SettingsMock, :relay, fn -> host end)
 end

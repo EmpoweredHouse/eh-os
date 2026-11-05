@@ -55,6 +55,8 @@ config :ehos, Ehos.DeploymentIdentities.GitHubJWKS, impl: Ehos.DeploymentIdentit
 config :ehos, Ehos.DNS, impl: Ehos.DNSImpl
 config :ehos, Ehos.RateLimit, impl: Ehos.RateLimitImpl
 config :ehos, Ehos.Telemetry.Store, impl: Ehos.Telemetry.StoreImpl
+config :ehos, Ehos.Mailer.Settings, impl: Ehos.Mailer.SettingsImpl
+config :ehos, Ehos.Mailer.Delivery, impl: Ehos.Mailer.DeliveryImpl
 
 # Configures the endpoint
 config :ehos, EhosWeb.Endpoint,
@@ -91,7 +93,7 @@ config :ehos, Ehos.Mailer, adapter: Swoosh.Adapters.Local
 
 # Whether mail is sent, and from which address. Development and tests send (to the local mailbox and
 # to the test adapter); production sends only when SMTP is configured (config/runtime.exs, D-36).
-config :ehos, :mail, enabled: true, from: "ehos@localhost"
+config :ehos, :mail, enabled: true, from: "ehos@localhost", relay: nil
 
 # D-33: credentials name EHOS's public URL as their issuer. Development and tests sign with a key
 # generated at start that lives in memory only; production reads the chart's key files

@@ -8,6 +8,13 @@ defmodule Ehos.Mailer.MessageTest do
 
   @moduletag evidence: "D-122"
 
+  # The installation's sender, and a relay that takes each message.
+  setup do
+    Hammox.stub_with(Ehos.Mailer.SettingsMock, Ehos.Mailer.SettingsImpl)
+    Hammox.stub_with(Ehos.Mailer.DeliveryMock, Ehos.Mailer.DeliveryImpl)
+    :ok
+  end
+
   @url "https://console.example.test/people/log-in/SFMyNTY.abc-def_123?a=1&b=2"
 
   @message %{

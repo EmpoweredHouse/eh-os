@@ -52,7 +52,7 @@ defmodule Ehos.Mail.Relay do
   end
 
   # The relay `Ehos.Mailer` sends through, where it sends over SMTP.
-  defp relay, do: Application.get_env(:ehos, Ehos.Mailer, [])[:relay]
+  defp relay, do: Ehos.Mailer.Settings.current().relay()
 
   defp normal(name), do: name |> String.downcase() |> String.trim_trailing(".")
 

@@ -12,8 +12,8 @@ defmodule Ehos.Mail do
      part, sent as the application wrote it, or, with `verify_html`, refused when it holds what
      could run, submit or reach outside the web; text and HTML together at most 512 KB; a reply address;
      the ids of the messages it answers, at most 20 of each; and at most 20 attachments, 10 MB
-     together once decoded (`:ehos, :mail_attachment_bytes` may set another), each a file name cut
-     to its last path segment, a content type and its content in base64, inline with a content id
+     together once decoded, each a file name cut to its last path segment, a content type and its
+     content in base64, inline with a content id
      for an image the HTML shows; an executable or a script, by its name, its type or its first
      bytes, a ZIP archive with an encrypted entry, and a 7z or RAR archive, which EHOS cannot look
      into, are refused;
@@ -53,6 +53,7 @@ defmodule Ehos.Mail do
   alias Ehos.Mail.Agreements
   alias Ehos.Mail.IdempotencyKeys
   alias Ehos.Mailer
+  alias Ehos.Mailer.Delivery
   alias Ehos.Repo
   alias Ehos.Workloads.Workload
 
@@ -141,7 +142,7 @@ defmodule Ehos.Mail do
     with :ok <- key_valid(key),
          :ok <- mailing(),
          {:ok, reach} <- agreed(workload),
-         {:ok, message} <- read(params, attachment_bytes()),
+         {:ok, message} <- read(params, @attachment_bytes),
          {:ok, recipients, reply_to} <- within(message, reach),
          {:ok, claim} <- claimed(workload, key, params, message, recipients),
          :ok <- released(counted(workload, length(recipients)), claim) do
@@ -322,10 +323,7 @@ defmodule Ehos.Mail do
   text and HTML as JSON may escape them, and room for the rest.
   """
   @spec max_body_bytes() :: pos_integer()
-  def max_body_bytes, do: div(attachment_bytes() * 4, 3) + 6 * @max_body + 1024 * 1024
-
-  defp attachment_bytes,
-    do: Elixir.Application.get_env(:ehos, :mail_attachment_bytes, @attachment_bytes)
+  def max_body_bytes, do: div(@attachment_bytes * 4, 3) + 6 * @max_body + 1024 * 1024
 
   # What the message asks, every reason it is refused for at once.
   defp read(params, attachment_bytes) do
@@ -989,7 +987,7 @@ defmodule Ehos.Mail do
         task =
           Task.async(fn ->
             try do
-              Mailer.deliver(email)
+              Delivery.current().deliver(email)
             rescue
               exception -> {:error, {:raised, exception.__struct__}}
             catch

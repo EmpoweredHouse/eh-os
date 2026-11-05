@@ -1,6 +1,5 @@
 defmodule EhosWeb.PeopleLiveMailTest do
-  # Changes the mail settings for the whole node, which every other test reads.
-  use EhosWeb.ConnCase, async: false
+  use EhosWeb.ConnCase, async: true
 
   import Ecto.Query
   import ExUnit.CaptureLog
@@ -25,9 +24,8 @@ defmodule EhosWeb.PeopleLiveMailTest do
 
   describe "without mail" do
     setup do
-      mail = Application.fetch_env!(:ehos, :mail)
-      Application.put_env(:ehos, :mail, Keyword.put(mail, :enabled, false))
-      on_exit(fn -> Application.put_env(:ehos, :mail, mail) end)
+      mock_mail_disabled()
+      :ok
     end
 
     test "an invitation shows the sign-in link once, and it signs the person in", %{
@@ -196,15 +194,8 @@ defmodule EhosWeb.PeopleLiveMailTest do
 
   describe "when the relay refuses" do
     setup do
-      mailer = Application.fetch_env!(:ehos, Ehos.Mailer)
-
-      Application.put_env(
-        :ehos,
-        Ehos.Mailer,
-        Keyword.put(mailer, :adapter, Ehos.RefusingMailAdapter)
-      )
-
-      on_exit(fn -> Application.put_env(:ehos, Ehos.Mailer, mailer) end)
+      mock_deliver_refused()
+      :ok
     end
 
     test "the page says the mail was not sent, and the person can be invited again", %{
@@ -231,4 +222,13 @@ defmodule EhosWeb.PeopleLiveMailTest do
       0 -> :ok
     end
   end
+
+  defp mock_mail_disabled, do: Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
+
+  # A relay that refuses every message.
+  defp mock_deliver_refused,
+    do:
+      Hammox.stub(Ehos.Mailer.DeliveryMock, :deliver, fn _email ->
+        {:error, {:permanent_failure, "550 relay refused"}}
+      end)
 end

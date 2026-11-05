@@ -9,6 +9,12 @@ defmodule EhosWeb.EndpointTest do
 
   @endpoint Endpoint
 
+  # The sign-in page asks whether the installation sends mail.
+  setup do
+    Hammox.stub_with(Ehos.Mailer.SettingsMock, Ehos.Mailer.SettingsImpl)
+    :ok
+  end
+
   describe "HTTP/2" do
     # EEF-CVE-2026-105659: Bandit's HTTP/2 stack is not served, so an h2c client inside the cluster
     # reaches HTTP/1.1 alone, on the endpoint and on the probes' listener.
