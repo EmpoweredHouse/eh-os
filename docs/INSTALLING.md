@@ -237,7 +237,8 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
 - The installation is kept in `ehosctl`'s configuration with the console's address and its CA, so
   `ehosctl login --installation trial` signs you in with nothing more.
 - `--host` gives the console another name, if you have a DNS record for the server; its
-  certificate still comes from the installation's CA (#248).
+  certificate still comes from the installation's CA, unless you install with public certificates
+  ([below](#install-with-public-certificates)).
 - `--sign-in-absolute` and `--sign-in-idle` (`ehosctl` 0.14 and later) set how long a person's
   sign-in to an application lasts, in hours or days: from the moment they signed in at EHOS,
   however active, and unused
@@ -313,6 +314,122 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
   SMTP_PASSWORD="$(security find-generic-password -s ehos-smtp -w)" ehosctl upgrade \
     --installation trial --smtp-host smtp.example.com --smtp-username ehos --mail-from ehos@example.com
   ```
+
+### Install with public certificates
+
+An installation with public certificates (`ehosctl` 0.37 and later) gets the certificate of the
+console and of each application's address from Let's Encrypt, which every browser trusts. People see no warning and
+trust no CA of the installation. It needs a host of your company's own, such as
+`ehos.client.example`, and six DNS records that your company makes in its DNS
+([D-158](adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md)).
+
+1. Make the server with port 53 open. Let's Encrypt asks acme-dns, a small DNS server on the
+   server, for the record that proves the console's host is yours.
+
+   ```bash
+   ehosctl server up --provider oci --public-certificates
+   ```
+
+2. Install. `install` installs the prerequisites and acme-dns, makes the two Let's Encrypt
+   accounts, and stops. It prints the six records with their values.
+
+   ```bash
+   GHCR_TOKEN="…" ehosctl install --host ehos.client.example --public-certificates
+   ```
+
+3. Make the six records at your DNS provider, as the next section says.
+4. Run the same command again, after you made all six. `install` asks the name servers of your
+   zone for each record. If one is missing or wrong, it says what to change, and installs nothing.
+   If each is correct, it installs EHOS with certificates from Let's Encrypt.
+
+The result: the console answers at `https://ehos.client.example` with no warning.
+`~/.ehos/trial/ca.crt` then holds Let's Encrypt's roots, ISRG Root X1 and X2. Give it to a
+pipeline as `EHOSCTL_CA_FILE`.
+
+- A later `install` or `upgrade` keeps the public certificates without the flag. It keeps
+  acme-dns's account and the two account keys, because your records name them. If a record
+  changed, it shows a warning and continues.
+- `install` refuses a host under sslip.io, and a registered domain such as `client.example`.
+  Give a host under your domain.
+- `install` refuses an installation that runs with its own CA. Install on a new server.
+- Every address of an application, ephemeral environments included, is in the public
+  Certificate Transparency logs within minutes, where anyone can read it.
+- Let's Encrypt issues at most 50 certificates in a week for one registered domain, shared with
+  the other certificates of your company. Each address of each environment is one certificate.
+- An administrator cannot remove the finalizer of an ACME order or challenge of either account by
+  hand. The admission policy refuses it, so that only cert-manager changes them.
+
+### Make the DNS records for public certificates
+
+`install` prints the six records with the values of your installation. The values are the same at
+every DNS provider. Only the form that a provider takes them in is different. This example is for
+the host `ehos.client.example` in the zone `client.example`, on a server at `203.0.113.10`:
+
+| Name | Type | Value | What it is for |
+| --- | --- | --- | --- |
+| `ehos.client.example` | `A` | `203.0.113.10` | Sends the console's host to the server. |
+| `*.ehos.client.example` | `A` | `203.0.113.10` | Sends the address of each application to the server. |
+| `_acme-dns.ehos.client.example` | `NS` | `ehos.client.example.` | Lets acme-dns on the server answer for the console's DNS challenge. |
+| `_acme-challenge.ehos.client.example` | `CNAME` | `<id>._acme-dns.ehos.client.example.` | Points Let's Encrypt to the record that acme-dns writes for the console. |
+| `ehos.client.example` | `CAA` | `0 issue "letsencrypt.org; accounturi=<console account>; validationmethods=dns-01"` | Lets only the console's account get a certificate for the console's host. |
+| `*.ehos.client.example` | `CAA` | `0 issue "letsencrypt.org; accounturi=<addresses account>; validationmethods=http-01"` | Lets only the addresses' account get a certificate for an application's address. |
+
+Copy `<id>` and the two account URIs from what `install` printed. Use a short TTL, such as
+300 seconds, until `install` finds every record.
+
+Do not make other records under the host. A record of its own, such as `edge.ehos.client.example`,
+replaces the wildcard for that name: `install` refuses a record at `edge.<host>`, and warns of the
+others. Do not make an `AAAA` record: the server answers on its IPv4 address only. Do not add
+another `CAA` record at the two names: Let's Encrypt then follows that one.
+
+#### Route 53
+
+1. Open the hosted zone of `client.example`.
+2. Create each record. In **Record name**, type the part before the zone: `ehos`, `*.ehos`,
+   `_acme-dns.ehos`, `_acme-challenge.ehos`. Route 53 adds `.client.example`.
+3. Type the value as `install` printed it. Route 53 takes the trailing dot of a name, and takes
+   the `CAA` value as one line, with the quotes.
+
+With the AWS CLI, give the full name, such as `_acme-dns.ehos.client.example.`.
+
+#### Cloud DNS
+
+1. Open the zone of `client.example`.
+2. Add each record set. In **DNS name**, type the part before the zone. Cloud DNS adds the zone.
+3. Give each name in a value with its trailing dot, such as `ehos.client.example.`. Give the `CAA`
+   value as one line, with the quotes.
+
+With `gcloud dns record-sets create`, give the full name with its trailing dot, and the value in
+`--rrdatas`.
+
+#### Cloudflare
+
+1. Open **DNS** of `client.example`.
+2. Add each record. In **Name**, type the part before the zone: `ehos`, `*.ehos`, `_acme-dns.ehos`,
+   `_acme-challenge.ehos`.
+3. Set **Proxy status** of the two `A` records to **DNS only**. The proxy of Cloudflare ends TLS
+   with a certificate of its own, and the server never gets the requests that Let's Encrypt sends.
+4. A `CAA` record has three fields. Set **Flags** to `0` and **Tag** to *Only allow specific
+   hostnames* (`issue`). In the value, type the text between the quotes, without the quotes:
+   `letsencrypt.org; accounturi=…; validationmethods=dns-01`.
+
+`install` can say that a name has another `CAA` record that you did not make. Then look in the
+**SSL/TLS** settings of the zone. Cloudflare can add `CAA` records for its own certificates.
+
+#### Another DNS provider
+
+- **The name.** If the provider adds the zone to the name, type the part before the zone, such as
+  `_acme-dns.ehos`. If it takes the full name, type `_acme-dns.ehos.client.example`.
+- **The trailing dot.** A value that is a name, of the `NS` and the `CNAME` record, ends with a
+  dot when the provider takes full names. Without the dot, some providers add the zone again, and
+  the value becomes `ehos.client.example.client.example`. `install` then says the value is wrong.
+- **The `CAA` value.** If the provider takes one line, type it as `install` printed it. If it takes
+  three fields, type `0`, `issue`, and the text between the quotes.
+- **No `CAA` record.** `install` cannot continue without the two `CAA` records. Give the host a
+  zone of its own at a provider that takes them: an `NS` record for `ehos.client.example` in your
+  zone sends the host there. Or move the DNS of the domain.
+- **No `NS` record under the zone.** acme-dns cannot answer for the console without it. Move the
+  DNS of the domain to a provider that takes it, such as the three above.
 
 ## 4 · Invite the first person
 
@@ -845,7 +962,8 @@ it was making, which the console then shows. If even that is lost, every resourc
 
 Each is an issue, and none of it is needed for a trial:
 
-- **A client's domain and public certificates** instead of sslip.io and the installation's CA (#248).
+- **A move to a client's domain** of an installation that runs on sslip.io or its own CA (#248):
+  [public certificates](#install-with-public-certificates) are for a new server only.
 - **Backups** of the databases to object storage (#249), and of OpenBao's snapshots, which are taken
   by hand above.
 - **Shared state**: only the workstation that ran `up` can change the server (#251).
