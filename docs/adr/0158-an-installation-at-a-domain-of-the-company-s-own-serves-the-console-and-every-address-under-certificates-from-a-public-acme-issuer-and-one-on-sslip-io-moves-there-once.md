@@ -43,8 +43,8 @@ otherwise get `*.<host>`, which covers every application's address and `edge.<ho
 addresses' account and its `http-01`. The admission policy refuses that wildcard inside the
 cluster; the record refuses it to the key used anywhere. The wildcard this record leaves to
 revisit would change it to name an account. The user decided it on 5 November 2026, after the
-installer's review found it, and that acme-dns's image is published as a public package, so no
-pull credential is needed for it.
+installer's review found it. acme-dns's image stays a private package, as the organisation keeps
+them: an installation pulls it with the credential it pulls EHOS's image with.
 
 ## Context and problem statement
 
