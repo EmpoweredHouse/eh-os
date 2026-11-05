@@ -884,7 +884,7 @@ defmodule Ehos.MailTest do
     test "a call that raises before it sends gives its key back", c do
       mock_from_raises()
 
-      assert_raise RuntimeError, fn ->
+      assert_raise RuntimeError, "the settings cannot be read", fn ->
         Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-1")
       end
 

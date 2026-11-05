@@ -36,4 +36,14 @@ defmodule Ehos.Mailer.SettingsTest do
                    fn -> Settings.from_env!(%{"SMTP_HOST" => "smtp.example.com"}, "ehos.test") end
     end
   end
+
+  describe "the implementation" do
+    use Hammox.Protect, module: Ehos.Mailer.SettingsImpl, behaviour: Settings
+
+    test "answers config :ehos, :mail, as the behaviour types it" do
+      mail = Application.fetch_env!(:ehos, :mail)
+
+      assert {enabled?(), from(), relay()} == {mail[:enabled], mail[:from], mail[:relay]}
+    end
+  end
 end

@@ -9,9 +9,8 @@ defmodule EhosWeb.EndpointTest do
 
   @endpoint Endpoint
 
-  # The sign-in page asks whether the installation sends mail.
   setup do
-    Hammox.stub_with(Ehos.Mailer.SettingsMock, Ehos.Mailer.SettingsImpl)
+    mock_mail_settings()
     :ok
   end
 
@@ -212,4 +211,8 @@ defmodule EhosWeb.EndpointTest do
       end
     end
   end
+
+  # The sign-in page asks whether the installation sends mail.
+  defp mock_mail_settings,
+    do: Hammox.stub_with(Ehos.Mailer.SettingsMock, Ehos.Mailer.SettingsImpl)
 end

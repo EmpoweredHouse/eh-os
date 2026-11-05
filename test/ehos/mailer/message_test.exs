@@ -8,10 +8,8 @@ defmodule Ehos.Mailer.MessageTest do
 
   @moduletag evidence: "D-122"
 
-  # The installation's sender, and a relay that takes each message.
   setup do
-    Hammox.stub_with(Ehos.Mailer.SettingsMock, Ehos.Mailer.SettingsImpl)
-    Hammox.stub_with(Ehos.Mailer.DeliveryMock, Ehos.Mailer.DeliveryImpl)
+    mock_mail()
     :ok
   end
 
@@ -71,5 +69,11 @@ defmodule Ehos.Mailer.MessageTest do
       refute email.html_body =~
                ~r/<(img|link|script|iframe|object|embed|svg|video|audio|source|picture|meta\s+http-equiv|form)\b|\s(src|srcset|background|poster|action|xlink:href|data)=|url\(|image-set\(|@import/i
     end
+  end
+
+  # The installation's sender, and a relay that takes each message.
+  defp mock_mail do
+    Hammox.stub_with(Ehos.Mailer.SettingsMock, Ehos.Mailer.SettingsImpl)
+    Hammox.stub_with(Ehos.Mailer.DeliveryMock, Ehos.Mailer.DeliveryImpl)
   end
 end
