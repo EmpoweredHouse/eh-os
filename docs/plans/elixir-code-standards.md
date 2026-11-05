@@ -17,23 +17,24 @@ both accepted by the user on 5 November 2026 in [#1201](https://github.com/Empow
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · The decisions | ☑ | [#1201](https://github.com/EmpoweredHouse/eh-os/issues/1201); [#1205](https://github.com/EmpoweredHouse/eh-os/pull/1205) |
-| 1 · A session works with the skills that eh-os pins, and they cover eh-os's code | ◐ | [#1214](https://github.com/EmpoweredHouse/eh-os/issues/1214); [ehos-tools#816](https://github.com/EmpoweredHouse/ehos-tools/pull/816) (merged) |
-| 2 · The developer tools are an application of their own | ◐ | [#1213](https://github.com/EmpoweredHouse/eh-os/issues/1213); [#1223](https://github.com/EmpoweredHouse/eh-os/pull/1223) |
-| 3 · Behaviours take their implementation beside them, mocked with Hammox | ◐ | [#1216](https://github.com/EmpoweredHouse/eh-os/issues/1216); [#1219](https://github.com/EmpoweredHouse/eh-os/pull/1219), [#1228](https://github.com/EmpoweredHouse/eh-os/pull/1228); follow-up [#1217](https://github.com/EmpoweredHouse/eh-os/issues/1217) |
+| 1 · A session works with the skills that eh-os pins, and they cover eh-os's code | ☑ | [#1214](https://github.com/EmpoweredHouse/eh-os/issues/1214); [ehos-tools#816](https://github.com/EmpoweredHouse/ehos-tools/pull/816), [#1234](https://github.com/EmpoweredHouse/eh-os/pull/1234); follow-up [#1239](https://github.com/EmpoweredHouse/eh-os/issues/1239) |
+| 2 · The developer tools are an application of their own | ☑ | [#1213](https://github.com/EmpoweredHouse/eh-os/issues/1213); [#1223](https://github.com/EmpoweredHouse/eh-os/pull/1223); follow-up [#1224](https://github.com/EmpoweredHouse/eh-os/issues/1224) |
+| 3 · Behaviours take their implementation beside them, mocked with Hammox | ☑ | [#1216](https://github.com/EmpoweredHouse/eh-os/issues/1216); [#1219](https://github.com/EmpoweredHouse/eh-os/pull/1219), [#1228](https://github.com/EmpoweredHouse/eh-os/pull/1228), [#1233](https://github.com/EmpoweredHouse/eh-os/pull/1233); follow-ups [#1217](https://github.com/EmpoweredHouse/eh-os/issues/1217), [#1218](https://github.com/EmpoweredHouse/eh-os/issues/1218), [#1225](https://github.com/EmpoweredHouse/eh-os/issues/1225), [#1229](https://github.com/EmpoweredHouse/eh-os/issues/1229), [#1232](https://github.com/EmpoweredHouse/eh-os/issues/1232) |
 | 4 · Every way out is a behaviour, and no test hook stays in production code | ☐ | |
 | 5 · A setting a test varies is read through a behaviour | ☐ | |
 | 6 · Each context is a boundary, and the web layer calls only contexts | ☐ | |
-| 7 · Changesets where input meets a schema, and queries inside their context | ◐ | [#1215](https://github.com/EmpoweredHouse/eh-os/issues/1215); [#1220](https://github.com/EmpoweredHouse/eh-os/pull/1220) (merged) |
+| 7 · Changesets where input meets a schema, and queries inside their context | ◐ | [#1215](https://github.com/EmpoweredHouse/eh-os/issues/1215); [#1220](https://github.com/EmpoweredHouse/eh-os/pull/1220), [#1230](https://github.com/EmpoweredHouse/eh-os/pull/1230), [#1242](https://github.com/EmpoweredHouse/eh-os/pull/1242) |
 | 8 · Flat control flow | ☐ | |
 | 9 · Documentation in the code | ☐ | |
 | 10 · Tests that read as scenarios, and properties where examples miss cases | ☐ | |
 | 11 · A test holds the rules | ☐ | |
 
-**Current:** step 0 is done: D-159 and D-160 are accepted, and `CONTRIBUTING.md`, `AGENTS.md` and
-`.claude/review.md` state their rules. Steps 1, 2, 3 and 7 run in sessions of their own. The
-follow-up [#1207](https://github.com/EmpoweredHouse/eh-os/issues/1207) waits for step 2.
+**Current:** steps 0 to 3 are done. eh-os pins `ehos-dev` 0.12.0, whose `ehos-dev:elixir` has
+references for data and structure; the production image has neither the developer tools nor
+`ehos_platform`; every mock is Hammox's, and the six behaviours have their `XImpl` beside them.
+Step 7 runs in a session of its own.
 
-**Next:** steps 4, 5 and 6 once step 3 is merged.
+**Next:** steps 4, 5 and 6.
 
 ## Context
 
