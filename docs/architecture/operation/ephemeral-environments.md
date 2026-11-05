@@ -75,7 +75,8 @@ An environment template also holds, for each application, role entries and a peo
 given in advance. Unless the person who made an ephemeral environment of that application opted
 out, it gets role bindings from the role entries that still pass their checks when a version is
 first in force there. It gets the people agreement when a person deploys there a version that asks
-to read people, unless the person who gave it in advance no longer manages people for the whole
+to read people, unless the person who made the environment opted out, which holds for every later
+deployment there, or the person who gave it in advance no longer manages people for the whole
 platform or a people agreement was withdrawn there before ([D-161](../../adr/0161-an-ephemeral-environment-starts-with-the-role-bindings-and-the-people-agreement-its-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)). An environment template whose applications have
 secret defaults, role entries or a people agreement cannot be removed, and a removed one keeps its
 row.
