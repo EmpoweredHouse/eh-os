@@ -12,7 +12,7 @@ The plan runs beside the stages, as the user decided on 5 November 2026. It buil
 [D-159](../adr/0159-eh-os-s-developer-tools-are-a-mix-application-of-their-own-that-a-production-build-does-not-contain.md)
 and
 [D-160](../adr/0160-eh-os-s-code-is-behaviour-driven-as-ehos-tools-is-a-collaborator-or-a-setting-a-test-replaces-is-a-behaviour-mocked-with-hammox.md),
-both proposed in [#1201](https://github.com/EmpoweredHouse/eh-os/issues/1201).
+both accepted by the user on 5 November 2026 in [#1201](https://github.com/EmpoweredHouse/eh-os/issues/1201).
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
@@ -29,11 +29,11 @@ both proposed in [#1201](https://github.com/EmpoweredHouse/eh-os/issues/1201).
 | 10 · Tests that read as scenarios, and properties where examples miss cases | ☐ | |
 | 11 · A test holds the rules | ☐ | |
 
-**Current:** step 0. D-159 and D-160 are written as proposed, and the user decides on them.
+**Current:** step 0. D-159 and D-160 are accepted; #1205 writes the rules into
+`CONTRIBUTING.md`, `AGENTS.md` and `.claude/review.md`. Steps 1, 2, 3 and 7 start in sessions of
+their own.
 
-**Next:** once both are accepted, step 0 writes the rules into `CONTRIBUTING.md`, `AGENTS.md` and
-`.claude/review.md`, and steps 1, 2 and 3 start. Step 7 depends on neither record, so it can start
-now.
+**Next:** steps 4, 5 and 6 once step 3 is merged.
 
 ## Context
 

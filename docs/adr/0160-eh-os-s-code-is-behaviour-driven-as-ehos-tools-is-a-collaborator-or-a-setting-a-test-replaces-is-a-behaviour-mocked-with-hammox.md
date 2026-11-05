@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-05
-decision-makers: []
+decision-makers: [Emil]
 consulted: [a senior Elixir developer's review of how EHOS's code is structured]
 ---
 
