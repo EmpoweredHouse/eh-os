@@ -108,7 +108,9 @@ defmodule Ehos.Cluster.TlsTest do
     assert "secure" in remembered
     assert "path=/" in remembered
     refute Enum.any?(remembered, &String.starts_with?(&1, "domain="))
-    refute "max-age=0" in remembered
+
+    # The 14 days PersonAuth keeps a person signed in, so the browser keeps the cookie past the session.
+    assert "max-age=#{14 * 24 * 60 * 60}" in remembered
 
     {jar, settings} = ClusterBrowser.navigate(jar, "https://#{host}/people/settings")
     if settings.status != 200, do: flunk("the settings page answered #{settings.status}")
