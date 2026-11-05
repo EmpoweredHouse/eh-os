@@ -36,8 +36,14 @@ built to be read, reviewed and eventually opened by people who were not in the r
   `ehos-dev:diagrams` skill, which lays it out with `diagram-design`. Load `diagram-design` only
   through that skill, and never run its commands.
 - How code and tests are written here is `CONTRIBUTING.md`, "Code" and "Tests". The `ehos-dev:elixir`
-  skill reads them first, and they win where it differs: mocks here use `Mox`, not `Hammox`. Code
-  written before one of its rules is not changed in passing.
+  skill reads them first, and they win where it differs. Code written before one of its rules is
+  not changed in passing; [docs/plans/elixir-code-standards.md](docs/plans/elixir-code-standards.md)
+  moves it area by area.
+- A test never changes `Application` or process environment to swap an implementation or a
+  setting (D-160): a collaborator or a setting a test replaces is a behaviour, mocked with Mox
+  until the plan's step 3 moves the mocks to Hammox, and no value is read from configuration only
+  for a test. A process the application starts takes start options instead; `CONTRIBUTING.md`,
+  "Code" and "Tests", has the rule and its exceptions.
 - Prefer a standard, community-proven library or tool to writing one; say why when you don't.
 - Mix is the only entry point: aliases and `mix ehos.*` tasks. No Makefile, no shell scripts.
 - Commit after every finished piece of work, verify each step, and update the plan's status section

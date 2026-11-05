@@ -179,6 +179,43 @@ change under `docs/architecture/` is reviewed like code ([.claude/review.md](.cl
 - Module boundaries are declared with the `boundary` library and checked at compile time.
 - Every public module has a `@moduledoc`; every public function has a `@doc` and a `@spec`.
   Internal modules say `@moduledoc false` deliberately.
+- A collaborator or a setting a test replaces is a behaviour `X`, each `@callback` with a `@doc`,
+  and its implementation `XImpl` in the same file; callers name `X`
+  ([D-160](docs/adr/0160-eh-os-s-code-is-behaviour-driven-as-ehos-tools-is-a-collaborator-or-a-setting-a-test-replaces-is-a-behaviour-mocked-with-hammox.md)).
+  That is every way out (a program, the network, DNS, the process environment, mail, and the clock
+  or randomness where a test must say what they return) and every module whose callers' tests
+  should not run it; a pure module gets none. `config/config.exs` names `XImpl` under an `:impl`
+  key that `config/runtime.exs` never writes, `config/test.exs` the mock, and `X.current/0` reads
+  `Application.compile_env!/2`. A read at each call is allowed only where the implementation must
+  change after compilation, with a comment that says why; today that is `Ehos.Deployments.Cluster`
+  alone, for a cluster test, until step 3 of the plan decides otherwise.
+- A setting that `config/runtime.exs` sets and a test needs at a different value is read through a
+  behaviour of the context that owns it. Its defaults are in one place, the function
+  `config/runtime.exs` calls to validate it at boot, whose own test holds each default; the
+  `XImpl` fetches each key with no default of its own, so a wrong value stops the node at boot. A
+  setting every test reads at the same value stays in `config/test.exs`, and a value compiled in
+  so a release cannot change it, such as `Ehos.Authority`'s `:bindings_lock`, stays compiled in.
+- A process the application starts takes its settings, collaborators and name as start options,
+  each defaulting to its production value. Whether the application starts it is a validated
+  setting, read by `Ehos.Application.children/1`, that only `config/dev.exs`,
+  `config/conformance.exs` and `config/test.exs` set, and a test of `children/1` with production
+  settings holds that each such process starts.
+- An HTTP client is a behaviour. Its `XImpl` takes `Req.Test`'s `plug:` as an option of the call,
+  never from configuration, validated and merged before the client's fixed bounds (redirects, body
+  size, timeout), so no caller lifts them. A setting production sets beside a test hook, such as
+  the egress proxy of GitHub's keys (D-125), stays a validated setting when the hook goes.
+- No test hook in production code: nothing reads a function, a timing, a flag or a `plug:` from
+  configuration for a test's sake. No error prints a value: an `{:error, message}` or an exception
+  names what failed, never a credential, a secret or the environment.
+- The developer tools belong in `tools/ehos_dev`, a Mix project taken `only: [:dev, :test]`, so a
+  production build contains neither them nor `ehos_platform`
+  ([D-159](docs/adr/0159-eh-os-s-developer-tools-are-a-mix-application-of-their-own-that-a-production-build-does-not-contain.md)).
+  Nothing in the product calls them. Until [the plan](docs/plans/elixir-code-standards.md) moves
+  them, they are `Ehos.Dev` in `lib/`, a boundary with `deps: []`, and a new task for developers is
+  `classify_to: Ehos.Dev`.
+- These rules, and the mock rules under [Tests](#tests), apply to new code. Code written before
+  them is not a finding in a review, even in a change that touches it, until
+  [the plan](docs/plans/elixir-code-standards.md) moves its area.
 - Dialyzer runs in CI and its warnings fail the build.
 - Use the standard, community-proven library or tool for a job instead of writing one. Look for it
   first (hex.pm, the Elixir forum, the tool's own documentation) and check its current version and
@@ -218,12 +255,21 @@ written.
   test that inserts either outside it, from its own process or one it started. A module of one group
   that needs the other's application too names it uniquely, with `rename_manifest/2` or
   `rename_manifest_v2/2`.
-- Mocks exist only at boundaries we own a behaviour for, using `Mox`. We do not mock what we do not
-  own; we wrap it in a behaviour first.
-- A module that sets Mox global or `Req.Test` shared does it in `setup`, never `setup_all`, and uses
-  `Ehos.DataCase` or `EhosWeb.ConnCase`, which give both back to private as each test ends:
-  otherwise the next test, of any module, can find them still held by this one's exiting process,
-  and its stubs refused (#1104).
+- Mocks exist only at boundaries we own a behaviour for. We do not mock what we do not own; we wrap
+  it in a behaviour first. Mocks are Hammox's, declared in `test/support/mocks.ex`, once step 3 of
+  [the plan](docs/plans/elixir-code-standards.md) adds Hammox; until then a new mock is a
+  `Mox.defmock` beside the others in `test/test_helper.exs`, or in `test/support/` when `lib/` calls
+  it statically at compile time, as `Ehos.SignIn.ClientsMock` is. `Hammox.Protect` holds an `XImpl`
+  to its behaviour where its test reaches no real resource, and a test's expectations are
+  `mock_<function>` helpers at the bottom of its file.
+- A test never swaps an implementation or a setting with `Application.put_env/3` or
+  `System.put_env/2`; it expects the setting's behaviour, or starts its own instance of a process
+  with `start_supervised/1`. The scripts in `test/support/cluster/`, which run in a release, are
+  the exception.
+- A module that sets Mox global (Hammox's mocks are Mox's) or `Req.Test` shared does it in `setup`,
+  never `setup_all`, and uses `Ehos.DataCase` or `EhosWeb.ConnCase`, which give both back to private
+  as each test ends: otherwise the next test, of any module, can find them still held by this one's
+  exiting process, and its stubs refused (#1104).
 - LiveView screens are tested with `Phoenix.LiveViewTest`.
 - Invariants are tested with properties (`StreamData`) where examples would miss cases.
 - Coverage is measured on every run and must not fall. It is a floor, not a goal: a line executed
