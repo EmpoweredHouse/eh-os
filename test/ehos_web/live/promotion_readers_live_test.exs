@@ -38,6 +38,21 @@ defmodule EhosWeb.PromotionReadersLiveTest do
     view
   end
 
+  test "a break with no reason is said under the reason, and the break's form stays", c do
+    view = promotions(c, c.developer)
+
+    view
+    |> element("#promote-#{c.v2.id}-#{c.production.name}")
+    |> render_click()
+
+    view |> form("#break-form", breaking: %{reason: ""}) |> render_submit()
+
+    assert has_element?(view, "#breaking_reason-errors", "1 to 1024 characters")
+    assert has_element?(view, "#break-readers", c.office.name)
+    refute has_element?(view, "#flash-error")
+    refute Repo.get_by(Promotion, candidate_id: c.v2.id)
+  end
+
   test "a refused request offers a break on purpose, which waits with its reason", c do
     view = promotions(c, c.developer)
 
@@ -49,7 +64,7 @@ defmodule EhosWeb.PromotionReadersLiveTest do
     assert has_element?(view, "#break-readers", c.office.name)
 
     view
-    |> form("#break-form", %{"break" => "office moves next week"})
+    |> form("#break-form", breaking: %{reason: "office moves next week"})
     |> render_submit()
 
     assert %Promotion{break_reason: "office moves next week"} =

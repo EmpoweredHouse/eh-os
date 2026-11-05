@@ -197,6 +197,7 @@ defmodule EhosWeb.DeployLive do
             :if={MapSet.member?(@removable, held.environment.id)}
             id={"remove-#{held.environment.name}"}
             name={held.environment.name}
+            refused={EnvironmentsLive.refused_name(@removal_refused, held.environment.name)}
           />
         </:action>
       </.at_count>
@@ -518,6 +519,7 @@ defmodule EhosWeb.DeployLive do
      |> assign(:build, nil)
      |> assign(:new, %{offered?: false, templates: [], default: nil, hours: nil, longest: nil})
      |> assign(:at_count, nil)
+     |> assign(:removal_refused, nil)
      |> assign(:removable, MapSet.new())
      |> allow_upload(:manifest,
        accept: ~w(.json),
@@ -695,6 +697,7 @@ defmodule EhosWeb.DeployLive do
          |> update(:environments, &Enum.reject(&1, fn e -> e.id == removed.id end))
          # A place is free: what held the count no longer does.
          |> assign(:at_count, nil)
+         |> assign(:removal_refused, nil)
          |> update(:form, &unchosen(&1, removed, socket.assigns.new.offered?))
          |> assign(:refused, [])
          |> assign(:pending, nil)
@@ -703,8 +706,12 @@ defmodule EhosWeb.DeployLive do
            EnvironmentsLive.removed(removed) <> " Preview the deployment again."
          )}
 
+      # The name typed is said wrong under its field.
+      {:error, {:confirm, said}} ->
+        {:noreply, assign(socket, :removal_refused, {params["name"], said})}
+
       {:error, said} ->
-        {:noreply, put_flash(socket, :error, said)}
+        {:noreply, socket |> assign(:removal_refused, nil) |> put_flash(:error, said)}
     end
   end
 

@@ -29,7 +29,7 @@ defmodule EhosWeb.EnvironmentLive do
   alias Ehos.Environments
   alias Ehos.Environments.{Ephemeral, Quotas}
   alias Ehos.Resources
-  alias EhosWeb.{EnvironmentsLive, ResourcesLive, TemplateResources}
+  alias EhosWeb.{EnvironmentsLive, Forms, ResourcesLive, TemplateResources}
 
   # How often the operator's report is read again while the page is open.
   @refresh_ms 5_000
@@ -309,6 +309,7 @@ defmodule EhosWeb.EnvironmentLive do
               quota={@environment.quota || %{}}
               manage?={@manage?}
               own_label="This environment"
+              errors={Forms.errors(@quota_form, :quota)}
             />
             <.limits_table
               :if={@limits_fields != :items}
@@ -317,6 +318,7 @@ defmodule EhosWeb.EnvironmentLive do
               installation={@installation_limits}
               manage?={@manage?}
               owner="environment"
+              errors={Forms.errors(@quota_form, :limits)}
             />
             <div :if={@limits_fields == :items} id="environment-limits-items" class="space-y-2">
               <p class="text-sm">
@@ -499,8 +501,8 @@ defmodule EhosWeb.EnvironmentLive do
            Deployments.reads_landscape?(socket.assigns.current_scope, environment)
          )
          |> assign(:max_hours, Ephemeral.settings().max_hours)
-         |> assign(:extend_form, to_form(%{"hours" => nil}, as: :extend))
-         |> assign(:remove_form, to_form(%{"confirm" => ""}, as: :remove))
+         |> assign(:extend_form, extend_form(%{}))
+         |> assign(:remove_form, removal_form(%{}))
          |> stream_configure(:deployed, dom_id: &"deployed-#{&1.application.name}")
          |> stream(:deployed, [])
          |> assign(:setting, nil)
@@ -509,8 +511,8 @@ defmodule EhosWeb.EnvironmentLive do
          |> assign(:serves, Resources.serves(environment))
          |> assign(:bindable, bindable(socket.assigns.current_scope, environment))
          |> assign(:applications, applications(socket.assigns.current_scope, environment))
-         |> assign(:default_form, to_form(%{}, as: :default))
-         |> assign(:override_form, to_form(%{}, as: :override))
+         |> assign(:default_form, resource_form(:default_form, %{}))
+         |> assign(:override_form, resource_form(:override_form, %{}))
          |> stream(:overrides, [])
          |> quota_settings()
          |> quota_loaded(environment)
@@ -538,8 +540,8 @@ defmodule EhosWeb.EnvironmentLive do
     socket =
       socket
       |> assign(:setting, setting)
-      |> assign(:default_form, to_form(%{}, as: :default))
-      |> assign(:override_form, to_form(%{}, as: :override))
+      |> assign(:default_form, resource_form(:default_form, %{}))
+      |> assign(:override_form, resource_form(:override_form, %{}))
 
     cond do
       setting ->
@@ -555,6 +557,12 @@ defmodule EhosWeb.EnvironmentLive do
   end
 
   # A form's field, or nil for a crafted request that sends something else where the form's is.
+  defp extend_form(params, errors \\ []),
+    do: Forms.form(%{hours: :string}, params, as: :extend, errors: errors)
+
+  defp removal_form(params, errors \\ []),
+    do: Forms.form(%{confirm: :string}, params, as: :remove, errors: errors)
+
   defp field(params, form, name) do
     case params do
       %{^form => %{^name => value}} when is_binary(value) -> value
@@ -611,6 +619,17 @@ defmodule EhosWeb.EnvironmentLive do
          )
          |> push_navigate(to: ~p"/environments")}
 
+      # The name typed is said wrong under its field, and kept to correct.
+      {:error, :confirmation_required} ->
+        {:noreply,
+         assign(
+           socket,
+           :remove_form,
+           removal_form(params["remove"],
+             confirm: EnvironmentsLive.refusal(:confirmation_required)
+           )
+         )}
+
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, EnvironmentsLive.refusal(reason))}
     end
@@ -630,7 +649,17 @@ defmodule EhosWeb.EnvironmentLive do
            "#{extended.name} now expires at " <>
              Calendar.strftime(extended.expires_at, "%Y-%m-%d %H:%M UTC") <> "."
          )
-         |> assign(:environment, preloaded(extended))}
+         |> assign(:environment, preloaded(extended))
+         |> assign(:extend_form, extend_form(%{}))}
+
+      # Hours out of range are said under the field, and kept to correct.
+      {:error, reason} when reason in [:invalid_expiry, :expiry_too_long] ->
+        {:noreply,
+         assign(
+           socket,
+           :extend_form,
+           extend_form(params["extend"], hours: EnvironmentsLive.refusal(reason))
+         )}
 
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, EnvironmentsLive.refusal(reason))}
@@ -667,7 +696,7 @@ defmodule EhosWeb.EnvironmentLive do
          |> push_navigate(to: ~p"/environments")}
 
       {:error, %Ecto.Changeset{} = changeset} ->
-        {:noreply, put_flash(socket, :error, quota_refusal(changeset))}
+        {:noreply, quota_refused(socket, changeset)}
 
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, EnvironmentsLive.refusal(reason))}
@@ -682,6 +711,7 @@ defmodule EhosWeb.EnvironmentLive do
 
     decide(
       socket,
+      {:default_form, params["default"]},
       fn resource ->
         Resources.bind_default(socket.assigns.current_scope, environment, resource)
       end,
@@ -697,11 +727,18 @@ defmodule EhosWeb.EnvironmentLive do
     # Looked up among every application, so a refusal for someone who may not bind is recorded.
     case Resources.get_application(given(params, "override", "application")) do
       nil ->
-        {:noreply, put_flash(socket, :error, "That application no longer exists.")}
+        {:noreply,
+         under_field(
+           socket,
+           {:override_form, params["override"]},
+           :application,
+           "That application no longer exists."
+         )}
 
       application ->
         decide(
           socket,
+          {:override_form, params["override"]},
           &bind_own(socket.assigns.current_scope, environment, application, &1),
           id,
           "The resource of #{application.name} in #{environment.name} is now"
@@ -744,10 +781,16 @@ defmodule EhosWeb.EnvironmentLive do
 
   # Any registered resource is handed to Ehos.Resources, which refuses one across D-57's line and
   # records the refusal; an id that names none is not a decision.
-  defp decide(socket, bind, id, done) do
+  defp decide(socket, refused, bind, id, done) do
     case Resources.get_resource(id) do
       nil ->
-        {:noreply, put_flash(socket, :error, "Choose a resource that this environment can use.")}
+        {:noreply,
+         under_field(
+           socket,
+           refused,
+           :resource,
+           "Choose a resource that this environment can use."
+         )}
 
       resource ->
         case bind.(resource) do
@@ -764,19 +807,45 @@ defmodule EhosWeb.EnvironmentLive do
              |> put_flash(:error, ResourcesLive.refusal(:not_found))
              |> push_navigate(to: ~p"/environments")}
 
-          # The form stays, with the reason beside it, while it may still change what it sets:
-          # not once the capability is gone, nor once the default is used.
+          # The form stays, with the reason under the resource, while it may still change what it
+          # sets: not once the capability is gone, nor once the default is used.
           {:error, reason} ->
             socket =
               socket
-              |> put_flash(:error, ResourcesLive.refusal(reason))
               |> assign(:manage_resources?, Resources.manage?(socket.assigns.current_scope))
               |> load_bindings()
 
-            {:noreply, if(still_settable?(socket), do: socket, else: to_page_as_read(socket))}
+            {:noreply, refused_resource(socket, refused, ResourcesLive.refusal(reason))}
         end
     end
   end
+
+  defp refused_resource(socket, refused, refusal) do
+    if still_settable?(socket),
+      do: under_field(socket, refused, :resource, refusal),
+      else: socket |> put_flash(:error, refusal) |> to_page_as_read()
+  end
+
+  # Under the field of the form the page shows; a crafted event, sent with no form shown, is told
+  # in the flash.
+  defp under_field(socket, {form, given}, field, refusal) do
+    if shown?(socket.assigns.setting, form),
+      do: assign(socket, form, resource_form(form, given, [{field, refusal}])),
+      else: put_flash(socket, :error, refusal)
+  end
+
+  defp shown?(:default, :default_form), do: true
+  defp shown?(:application, :override_form), do: true
+  defp shown?(_setting, _form), do: false
+
+  defp resource_form(form, given, errors \\ [])
+
+  defp resource_form(:default_form, given, errors),
+    do: Forms.form(%{resource: :string}, given, as: :default, errors: errors)
+
+  defp resource_form(:override_form, given, errors),
+    do:
+      Forms.form(%{application: :string, resource: :string}, given, as: :override, errors: errors)
 
   defp still_settable?(%{assigns: %{manage_resources?: false}}), do: false
   defp still_settable?(%{assigns: %{setting: :default, default_used?: true}}), do: false
@@ -840,7 +909,7 @@ defmodule EhosWeb.EnvironmentLive do
     |> assign(:installation_quota, settings.quota)
     |> assign(:ceiling, settings.ceiling)
     |> assign(:installation_limits, TemplateResources.installation_fields(settings.limits))
-    |> assign(:quota_form, to_form(%{}, as: :resources))
+    |> assign(:quota_form, quota_form())
   end
 
   # The applications whose next deployment would not fit, for whoever may change the quota: they
@@ -865,10 +934,21 @@ defmodule EhosWeb.EnvironmentLive do
       "You saved the quota and limits of #{environment.name}. The next deployment of " <>
         "#{Enum.join(names, ", ")} does not fit. Its pods continue to run."
 
-  defp quota_refusal(%Ecto.Changeset{errors: errors}) do
-    case Enum.find(errors, fn {field, _error} -> field in [:quota, :limits] end) do
-      {field, {why, _opts}} -> "Check the #{field}: #{why}."
-      nil -> "The environment changed while you edited it. Try again."
+  @quota_fields %{quota: :map, limits: :map}
+
+  defp quota_form(errors \\ []),
+    do: Forms.form(@quota_fields, %{}, as: :resources, errors: errors)
+
+  # The quota's or the limits' refusal under its table; a changeset that refuses neither is the
+  # environment changed by someone else meanwhile.
+  defp quota_refused(socket, %Ecto.Changeset{errors: errors}) do
+    case for {field, {why, _opts}} <- errors, field in [:quota, :limits], do: {field, why} do
+      [] ->
+        put_flash(socket, :error, "The environment changed while you edited it. Try again.")
+
+      refused ->
+        errors = for {field, why} <- refused, do: {field, "Check the #{field}: #{why}."}
+        assign(socket, :quota_form, quota_form(errors))
     end
   end
 

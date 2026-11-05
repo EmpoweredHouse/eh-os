@@ -56,6 +56,7 @@ defmodule EhosWeb.ApplicationLive do
   alias Ehos.Secrets
   alias Ehos.SignIn.Agreements
   alias Ehos.Telemetry
+  alias EhosWeb.Forms
 
   @form_failed "The form failed after you sent it, so the page can show an old list. " <>
                  "Check the list before you set the value again."
@@ -1469,15 +1470,15 @@ defmodule EhosWeb.ApplicationLive do
          |> open_tab(environment)
          |> back_to_tab(environment)}
 
-      # The form stays, with the reason beside it, while the person may still set there.
+      # The form stays, with the reason under its field or in the flash, while the person may
+      # still set there.
       {:error, reason} ->
+        place = {:environment, environment.name}
+        refusal = secret_refusal(reason, name, application.name, place)
+
         socket =
           socket
-          |> assign(:secret_form, empty_secret_form())
-          |> put_flash(
-            :error,
-            secret_refusal(reason, name, application.name, {:environment, environment.name})
-          )
+          |> refused_secret_form(:secret_form, reason, refusal, given)
           |> open_tab(environment)
           |> marked_if_redirected()
 
@@ -1501,15 +1502,14 @@ defmodule EhosWeb.ApplicationLive do
          |> assign_defaults()
          |> back_to_defaults()}
 
-      # The form stays, with the reason beside it, while there are defaults the person may set.
+      # The form stays, with the reason under its field or in the flash, while there are defaults
+      # the person may set.
       {:error, reason} ->
+        refusal = secret_refusal(reason, name, application.name, {:template, template})
+
         socket =
           socket
-          |> assign(:default_form, empty_default_form())
-          |> put_flash(
-            :error,
-            secret_refusal(reason, name, application.name, {:template, template})
-          )
+          |> refused_secret_form(:default_form, reason, refusal, given)
           |> assign_defaults()
 
         case socket.assigns.defaults do
@@ -1541,10 +1541,38 @@ defmodule EhosWeb.ApplicationLive do
 
   defp set_when(_secret), do: ""
 
-  defp empty_secret_form, do: to_form(%{"name" => "", "value" => ""}, as: :secret)
+  @secret_fields %{name: :string, value: :string}
+  @default_fields %{template: :string, name: :string, value: :string}
 
-  defp empty_default_form,
-    do: to_form(%{"template" => "", "name" => "", "value" => ""}, as: :default)
+  defp empty_secret_form, do: Forms.form(@secret_fields, %{}, as: :secret)
+
+  defp empty_default_form, do: Forms.form(@default_fields, %{}, as: :default)
+
+  # D-99: the value is kept in no assign, so the form loses it either way. A refused name or value
+  # is said under its field, with the name kept to correct; any other refusal empties the form.
+  defp refused_secret_form(socket, form, {:invalid, field, _rule}, refusal, given)
+       when field in ["name", "value"] do
+    {fields, as} = secret_form_fields(form)
+
+    assign(
+      socket,
+      form,
+      Forms.form(fields, given,
+        as: as,
+        drop: [:value],
+        errors: [{String.to_existing_atom(field), refusal}]
+      )
+    )
+  end
+
+  defp refused_secret_form(socket, :secret_form, _reason, refusal, _given),
+    do: socket |> assign(:secret_form, empty_secret_form()) |> put_flash(:error, refusal)
+
+  defp refused_secret_form(socket, :default_form, _reason, refusal, _given),
+    do: socket |> assign(:default_form, empty_default_form()) |> put_flash(:error, refusal)
+
+  defp secret_form_fields(:secret_form), do: {@secret_fields, :secret}
+  defp secret_form_fields(:default_form), do: {@default_fields, :default}
 
   # From the default's form back to its tab, its defaults read again here, inside the event's guard
   # (#506), and the patch told not to read them again. A crafted event from elsewhere changes

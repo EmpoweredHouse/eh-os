@@ -14,6 +14,7 @@ defmodule EhosWeb.CredentialsLive do
   import EhosWeb.CapabilityComponents
 
   alias Ehos.Credentials
+  alias EhosWeb.Forms
 
   @impl true
   def render(assigns) do
@@ -60,7 +61,7 @@ defmodule EhosWeb.CredentialsLive do
     {:ok,
      socket
      |> assign(:options, for({label, audience} <- audiences, do: {label, encode(audience)}))
-     |> assign(:form, to_form(%{"audience" => "ehos"}, as: :credential))
+     |> assign(:form, credential_form("ehos"))
      |> assign(:issued, nil)}
   end
 
@@ -72,8 +73,15 @@ defmodule EhosWeb.CredentialsLive do
         {:noreply,
          socket
          |> clear_flash()
-         |> assign(:form, to_form(%{"audience" => audience}, as: :credential))
+         |> assign(:form, credential_form(audience))
          |> assign(:issued, issued)}
+
+      # A choice that names nothing is said under the choice.
+      {:error, :unknown_audience} ->
+        {:noreply,
+         socket
+         |> assign(:issued, nil)
+         |> assign(:form, credential_form(audience, audience: message(:unknown_audience)))}
 
       {:error, reason} ->
         {:noreply, socket |> assign(:issued, nil) |> put_flash(:error, message(reason))}
@@ -84,6 +92,10 @@ defmodule EhosWeb.CredentialsLive do
   # refused and recorded as one that names nothing (D-39).
   def handle_event("issue", _params, socket),
     do: handle_event("issue", %{"credential" => %{"audience" => ""}}, socket)
+
+  defp credential_form(audience, errors \\ []),
+    do:
+      Forms.form(%{audience: :string}, %{"audience" => audience}, as: :credential, errors: errors)
 
   defp message(:no_capability),
     do:

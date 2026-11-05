@@ -391,7 +391,14 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       # D-100: not without its name.
       view |> form("#remove-environment", remove: %{confirm: "review-7"}) |> render_submit()
-      assert has_element?(view, "#flash-error", "Type the environment's name to remove it.")
+
+      assert has_element?(
+               view,
+               "#remove_confirm-errors",
+               "Type the environment's name to remove it."
+             )
+
+      assert has_element?(view, "#remove_confirm[value='review-7']")
 
       view |> form("#remove-environment", remove: %{confirm: "review-6"}) |> render_submit()
 

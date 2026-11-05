@@ -73,17 +73,25 @@ defmodule EhosWeb.EnvironmentQuotaLiveTest do
     assert allowed() == 2
   end
 
-  test "says why a quota above the ceiling is refused", %{conn: conn, production: production} do
+  test "says under the quota why a quota above the ceiling is refused", %{
+    conn: conn,
+    production: production
+  } do
     {:ok, view, _html} = live(conn, ~p"/environments/#{production.name}")
 
-    html =
-      view
-      |> form("#environment-quota-form", %{
-        "resources" => %{"quota" => %{"requests.memory" => "64Gi"}}
-      })
-      |> render_submit()
+    view
+    |> form("#environment-quota-form", %{
+      "resources" => %{"quota" => %{"requests.memory" => "64Gi"}}
+    })
+    |> render_submit()
 
-    assert html =~ "Check the quota: requests.memory is more than the ceiling&#39;s 4Gi."
+    assert has_element?(
+             view,
+             "#environment-quota-table-errors",
+             "Check the quota: requests.memory is more than the ceiling's 4Gi."
+           )
+
+    refute has_element?(view, "#flash-error")
     assert Repo.reload!(production).quota == nil
   end
 

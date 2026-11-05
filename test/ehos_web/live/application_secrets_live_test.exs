@@ -140,21 +140,26 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
              live(log_in_person(c.conn, deployer), ~p"/applications/office?#{[set: "secret"]}")
   end
 
-  test "an invalid name is said, and nothing is set", c do
+  test "an invalid name is said under the name, which stays to correct, and nothing is set", c do
     {:ok, view, _html} =
       live(
         log_in_person(c.conn, c.administrator),
         ~p"/applications/office?#{[environment: "staging", set: "secret"]}"
       )
 
-    html =
-      view
-      |> form("#secret-form", secret: %{name: "DATABASE_URL", value: @value})
-      |> render_submit()
+    view
+    |> form("#secret-form", secret: %{name: "DATABASE_URL", value: @value})
+    |> render_submit()
 
-    # The form stays, emptied, with the reason beside it.
-    assert html =~ "The name of the secret is not valid. It must be a lowercase word"
-    assert has_element?(view, "#secret-form")
+    # The form stays, with the reason under the name and the value gone (D-99).
+    assert has_element?(
+             view,
+             "#secret_name-errors",
+             "The name of the secret is not valid. It must be a lowercase word"
+           )
+
+    assert has_element?(view, "#secret_name[value='DATABASE_URL']")
+    refute has_element?(view, "#flash-error")
     refute render(view) =~ @value
 
     view |> element("#back-to-secrets") |> render_click()
@@ -276,6 +281,25 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
 
     view |> element("#delete-default-sandbox-smtp_password") |> render_click()
     assert has_element?(view, "#no-defaults-sandbox")
+  end
+
+  test "an empty value of a default is said under the value, with the name kept", c do
+    {:ok, _template} =
+      Templates.create(Scope.for_person(c.administrator), %{"name" => "sandbox"})
+
+    {:ok, view, _html} =
+      live(
+        log_in_person(c.conn, c.administrator),
+        ~p"/applications/office?#{[tab: "template-defaults", set: "default"]}"
+      )
+
+    view
+    |> form("#default-form", default: %{template: "sandbox", name: "smtp_password", value: ""})
+    |> render_submit()
+
+    assert has_element?(view, "#default_value-errors", "The value of the secret is not valid.")
+    assert has_element?(view, "#default_name[value='smtp_password']")
+    refute has_element?(view, "#flash-error")
   end
 
   # The defaults are read again when their form is left, as they may have changed meanwhile.
