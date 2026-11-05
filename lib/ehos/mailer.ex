@@ -9,10 +9,7 @@ defmodule Ehos.Mailer do
 
   alias Ehos.Mailer.Settings
 
-  @doc """
-  Whether this installation sends mail. In production it does only when SMTP is configured; the
-  places that would mail say so instead of promising mail that never comes.
-  """
+  @doc "Whether this installation sends mail, as `Ehos.Mailer.Settings.enabled?/0` says."
   @spec enabled?() :: boolean()
   def enabled?, do: Settings.current().enabled?()
 

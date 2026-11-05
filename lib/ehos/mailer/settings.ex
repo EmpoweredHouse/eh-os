@@ -1,7 +1,9 @@
 defmodule Ehos.Mailer.Settings do
   @moduledoc """
   Whether this installation sends mail, the address it sends from and the relay it sends through
-  (D-36, D-141), as `config/runtime.exs` sets them from `from_env!/2` under `config :ehos, :mail`.
+  (D-36, D-141), under `config :ehos, :mail`: in a release, as `config/runtime.exs` sets them from
+  `from_env!/2`; in development and tests, `config/config.exs`'s, which send to the local mailbox
+  and to Swoosh's test adapter.
 
   A test that needs other values expects them of `Ehos.Mailer.SettingsMock`; `Ehos.DataCase` stubs
   it with `Ehos.Mailer.SettingsImpl` for the rest (D-160). The implementation is chosen at compile
@@ -44,7 +46,7 @@ defmodule Ehos.Mailer.Settings do
   def from_env!(env, host) do
     case SMTP.from_env(env) do
       {:ok, mailer, from} ->
-        {mailer, [enabled: true, from: from, relay: Keyword.fetch!(mailer, :relay)]}
+        {mailer, [enabled: true, from: from, relay: mailer[:relay]]}
 
       :disabled ->
         {nil, [enabled: false, from: "ehos@#{host}", relay: nil]}
