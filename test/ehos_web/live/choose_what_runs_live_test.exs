@@ -237,6 +237,116 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     refute has_element?(deploy, "#remove-ledger-old")
   end
 
+  test "at the count, frees the place of an environment another person removed",
+       c do
+    caps(per_application: 1, per_installation: 6)
+    {:ok, held} = ephemeral(c.deployer, "ledger-old")
+    build = build!(c, %{})
+
+    {:ok, deploy, _html} =
+      live(
+        log_in_person(c.conn, c.deployer),
+        ~p"/deploy?#{[application: "ledger", build: build.id]}"
+      )
+
+    submit_new(deploy, "ledger-new")
+    assert has_element?(deploy, "#at-count-row-#{held.id}")
+    assert has_element?(deploy, "option[value='ledger-old']")
+
+    # Someone else removes it while the page shows the count.
+    {:ok, _} = Environments.remove(c.admin, held, "ledger-old")
+
+    deploy |> element("#at-count-remove-#{held.id}") |> render_click()
+    deploy |> form("#remove-ledger-old", remove: %{confirm: "ledger-old"}) |> render_submit()
+
+    # A place is free, as when the person removes one: the count and its refusal go.
+    assert has_element?(
+             deploy,
+             "#flash-info",
+             "ledger-old no longer exists, so a place is free. Preview the deployment again."
+           )
+
+    refute has_element?(deploy, "#flash-error")
+
+    refute has_element?(deploy, "#at-count")
+    refute has_element?(deploy, "#deploy-refused")
+    refute has_element?(deploy, "option[value='ledger-old']")
+  end
+
+  test "at the count, a removal also drops another environment removed meanwhile", c do
+    caps(per_application: 2, per_installation: 6)
+    {:ok, one} = ephemeral(c.deployer, "ledger-one")
+    {:ok, two} = ephemeral(c.deployer, "ledger-two")
+    build = build!(c, %{})
+
+    {:ok, deploy, _html} =
+      live(
+        log_in_person(c.conn, c.deployer),
+        ~p"/deploy?#{[application: "ledger", build: build.id]}"
+      )
+
+    submit_new(deploy, "ledger-new")
+    {:ok, _} = Environments.remove(c.admin, one, "ledger-one")
+
+    deploy |> element("#at-count-remove-#{two.id}") |> render_click()
+    deploy |> form("#remove-ledger-two", remove: %{confirm: "ledger-two"}) |> render_submit()
+
+    assert has_element?(deploy, "#flash-info", "You removed the environment ledger-two.")
+    refute has_element?(deploy, "option[value='ledger-one']")
+    refute has_element?(deploy, "option[value='ledger-two']")
+  end
+
+  test "at the count, says why a removal was refused beside a place freed by another one", c do
+    caps(per_application: 2, per_installation: 6)
+    {:ok, one} = ephemeral(c.deployer, "ledger-one")
+    {:ok, two} = ephemeral(c.deployer, "ledger-two")
+    build = build!(c, %{})
+
+    {:ok, deploy, _html} =
+      live(
+        log_in_person(c.conn, c.deployer),
+        ~p"/deploy?#{[application: "ledger", build: build.id]}"
+      )
+
+    submit_new(deploy, "ledger-new")
+    {:ok, _} = Environments.remove(c.admin, one, "ledger-one")
+
+    # Refused by the cluster, which still holds ledger-two.
+    expect(Environments.ClusterMock, :delete_environment, fn "ledger-two" ->
+      {:error, :refused}
+    end)
+
+    deploy |> element("#at-count-remove-#{two.id}") |> render_click()
+    deploy |> form("#remove-ledger-two", remove: %{confirm: "ledger-two"}) |> render_submit()
+
+    assert has_element?(deploy, "#flash-info", "ledger-one no longer exists, so a place is free.")
+    assert has_element?(deploy, "#flash-error", "EHOS changed nothing. The cluster refused")
+    assert Environments.get_environment_by_name("ledger-two")
+  end
+
+  test "at the count, keeps what still holds it when the removal is refused for another reason",
+       c do
+    caps(per_application: 2, per_installation: 6)
+    {:ok, one} = ephemeral(c.deployer, "ledger-one")
+    {:ok, two} = ephemeral(c.deployer, "ledger-two")
+    build = build!(c, %{})
+
+    {:ok, deploy, _html} =
+      live(
+        log_in_person(c.conn, c.deployer),
+        ~p"/deploy?#{[application: "ledger", build: build.id]}"
+      )
+
+    submit_new(deploy, "ledger-new")
+
+    # A crafted removal of one the page does not list is refused; both still hold the count.
+    render_hook(deploy, "remove_environment", %{"name" => "production", "remove" => %{}})
+
+    assert has_element?(deploy, "#at-count-row-#{one.id}")
+    assert has_element?(deploy, "#at-count-row-#{two.id}")
+    assert has_element?(deploy, "#deploy-refused")
+  end
+
   test "a wrong name sent for an environment the page offers no Remove for is in the flash", c do
     {:ok, _} = ephemeral(c.deployer, "ledger-old")
     build = build!(c, %{})

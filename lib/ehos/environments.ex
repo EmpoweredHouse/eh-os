@@ -1325,6 +1325,16 @@ defmodule Ehos.Environments do
     end
   end
 
+  @doc """
+  The ids among `ids` of environments that are not removed. It asks nothing of who calls it, so a
+  caller passes only ids of environments the person was already shown.
+  """
+  @spec current_ids([Ecto.UUID.t()]) :: MapSet.t(Ecto.UUID.t())
+  def current_ids([]), do: MapSet.new()
+
+  def current_ids(ids) when is_list(ids),
+    do: MapSet.new(Repo.all(from e in current(), where: e.id in ^ids, select: e.id))
+
   @doc "Gets the environment with this name, or nil when there is none or it is removed."
   @spec get_environment_by_name(String.t()) :: Environment.t() | nil
   def get_environment_by_name(name) when is_binary(name) do
