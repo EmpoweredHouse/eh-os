@@ -635,8 +635,9 @@ defmodule EhosWeb.CoreComponents do
       aria-controls={"#{@for}-detail"}
       phx-click={
         {"hidden", "hidden"}
-        |> JS.toggle_attribute(to: "##{@for}-detail")
-        |> JS.toggle_attribute({"aria-expanded", "true", "false"}, to: "##{@for}-toggle")
+        # By attribute, not `#id`: an id may hold a dot or a colon that a selector would read.
+        |> JS.toggle_attribute(to: ~s([id="#{@for}-detail"]))
+        |> JS.toggle_attribute({"aria-expanded", "true", "false"}, to: ~s([id="#{@for}-toggle"]))
       }
       class="group inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-sm text-fg focus-ring"
     >

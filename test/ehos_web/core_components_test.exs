@@ -67,6 +67,25 @@ defmodule EhosWeb.CoreComponentsTest do
            |> Enum.any?()
   end
 
+  # A row's id may hold a dot, which a `#id` selector would read as a class.
+  test "a detail toggle names its rows by their whole id" do
+    assigns = %{}
+
+    click =
+      ~H"""
+      <CoreComponents.detail_toggle for="version-v1.alpha">3 roles</CoreComponents.detail_toggle>
+      """
+      |> rendered_to_string()
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.query("button")
+      |> LazyHTML.attribute("phx-click")
+      |> hd()
+
+    assert click =~ ~s([id=\\"version-v1.alpha-detail\\"])
+    assert click =~ ~s([id=\\"version-v1.alpha-toggle\\"])
+    refute click =~ "#version-v1.alpha"
+  end
+
   # Placeholder rows in a stream's table would stay once it loaded, and a row with no id has no
   # detail to open: refused rather than drawn wrong.
   test "a table with :detail refuses loading, row_click and rows without ids" do
