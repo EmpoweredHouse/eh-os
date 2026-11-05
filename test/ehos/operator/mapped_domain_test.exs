@@ -111,6 +111,48 @@ defmodule Ehos.Operator.MappedDomainTest do
       assert [%{"canonical" => "Withdrawn"}] = status(result)["domains"]
     end
 
+    # The governance plane keeps the mark in every later deployment: rolling one out leaves the
+    # canonical route withdrawn, so no certificate is asked for it again.
+    test "keeps the canonical route withdrawn while a later spec of an active mapping rolls out",
+         %{
+           cluster: cluster
+         } do
+      active =
+        deployment([mapping(switched: true)])
+        |> available()
+        |> put_in(["status", "domains"], [
+          %{"entry" => "web", "name" => @domain, "canonical" => "Withdrawn"}
+        ])
+
+      later =
+        put_in(
+          active,
+          ["spec", "image"],
+          "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("b", 64)
+        )
+
+      result = run(:modify, later)
+
+      refute fetch(cluster, "Ingress", "ehos-addresses", address())
+      assert [%{"canonical" => "Withdrawn"}] = status(result)["domains"]
+      assert phx_host(cluster) == @domain
+    end
+
+    test "serves the canonical route of a domain mapped anew, though another was withdrawn", %{
+      cluster: cluster
+    } do
+      resource =
+        deployment([mapping(switched: true, name: "app.client.example")])
+        |> put_in(["status", "lastAvailable"], deployment([mapping()])["spec"])
+        |> put_in(["status", "domains"], [
+          %{"entry" => "web", "name" => @domain, "canonical" => "Withdrawn"}
+        ])
+
+      run(:modify, resource)
+
+      assert fetch(cluster, "Ingress", "ehos-addresses", address())
+    end
+
     test "keeps the canonical route of a switched mapping until its rollout is complete", %{
       cluster: cluster
     } do

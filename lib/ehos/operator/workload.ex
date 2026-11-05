@@ -1482,14 +1482,25 @@ defmodule Ehos.Operator.Workload do
   @doc """
   The entries whose canonical address is withdrawn for its mapped domain (D-155, *Active*): a
   mapping the governance plane marked switched and is not removing, once the spec that marks it
-  is available, `status.lastAvailable`, so the workload runs at the domain. With `removing`, or
-  before that rollout is complete, the canonical address serves beside the domain.
+  is available, `status.lastAvailable`, so the workload runs at the domain. A withdrawal the status
+  already reports for that domain holds while a later spec, which keeps the mark, rolls out: the
+  canonical address coming back would ask for its certificate again on every deployment. With
+  `removing`, or before the first such rollout is complete, the canonical address serves beside
+  the domain.
   """
   @spec withdrawn_entries(t(), map()) :: [String.t()]
   def withdrawn_entries(%__MODULE__{domains: domains}, resource) do
     available? = get_in(resource, ["status", "lastAvailable"]) == resource["spec"]
 
-    for mapping <- domains, available?, mapping.switched, not mapping.removing, do: mapping.entry
+    withdrawn =
+      for %{"entry" => entry, "name" => name, "canonical" => "Withdrawn"} <-
+            get_in(resource, ["status", "domains"]) || [],
+          do: {entry, name}
+
+    for mapping <- domains,
+        mapping.switched and not mapping.removing,
+        available? or {mapping.entry, mapping.name} in withdrawn,
+        do: mapping.entry
   end
 
   @doc """
