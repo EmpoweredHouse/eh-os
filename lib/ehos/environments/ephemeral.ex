@@ -15,7 +15,8 @@ defmodule Ehos.Environments.Ephemeral do
   alias Ehos.Cluster.Quota
   alias Ehos.Environments.Settings
 
-  # The chart's defaults, which an older chart's settings lack.
+  # The chart's defaults (deploy/charts/ehos/values.yaml, `environments.ephemeral`): the settings
+  # where the chart gives none, and under what an older chart's settings leave out.
   @defaults %{
     default_hours: 24,
     max_hours: 168,
@@ -88,15 +89,11 @@ defmodule Ehos.Environments.Ephemeral do
   """
   @spec from_env!(%{String.t() => String.t()}) :: [settings: t()]
   def from_env!(env) do
-    case env["EHOS_EPHEMERAL"] do
-      nil ->
-        [settings: @defaults]
-
-      json ->
-        case settings(json) do
-          {:ok, given} -> [settings: Map.merge(@defaults, given)]
-          {:error, message} -> raise ArgumentError, "EHOS_EPHEMERAL: #{message}"
-        end
+    # Unset is the chart's defaults, read as given ones are, so the quota is filled as a namespace
+    # gets it.
+    case settings(env["EHOS_EPHEMERAL"] || "{}") do
+      {:ok, given} -> [settings: Map.merge(@defaults, given)]
+      {:error, message} -> raise ArgumentError, "EHOS_EPHEMERAL: #{message}"
     end
   end
 

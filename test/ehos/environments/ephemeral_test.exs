@@ -14,6 +14,7 @@ defmodule Ehos.Environments.EphemeralTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications.Application
   alias Ehos.Audit.Event
+  alias Ehos.Cluster.Quota
   alias Ehos.Environments
 
   alias Ehos.Environments.{
@@ -82,9 +83,7 @@ defmodule Ehos.Environments.EphemeralTest do
 
     test "are configured from EHOS_EPHEMERAL over the defaults, the defaults when it is unset, and refused otherwise" do
       assert [settings: defaults] = Ephemeral.from_env!(%{})
-
-      assert Map.take(defaults, [:default_hours, :max_hours, :per_application, :per_installation]) ==
-               %{default_hours: 24, max_hours: 168, per_application: 3, per_installation: 6}
+      assert Ephemeral.from_env!(%{"EHOS_EPHEMERAL" => "{}"}) == [settings: defaults]
 
       assert [settings: %{default_hours: 12, max_hours: 168, per_application: 3}] =
                Ephemeral.from_env!(%{"EHOS_EPHEMERAL" => ~s({"defaultHours": 12})})
@@ -92,6 +91,28 @@ defmodule Ehos.Environments.EphemeralTest do
       assert_raise ArgumentError, ~r/^EHOS_EPHEMERAL: /, fn ->
         Ephemeral.from_env!(%{"EHOS_EPHEMERAL" => "[]"})
       end
+    end
+
+    # D-160: the defaults, which hold where the chart gives no EHOS_EPHEMERAL, are the chart's own;
+    # its empty ceiling is production's quota.
+    test "default to the chart's environments.ephemeral" do
+      %{"environments" => %{"ephemeral" => chart, "quota" => production}} =
+        YamlElixir.read_from_file!("deploy/charts/ehos/values.yaml")
+
+      [settings: defaults] = Ephemeral.from_env!(%{})
+
+      assert Map.take(defaults, [:default_hours, :max_hours, :per_application, :per_installation]) ==
+               %{
+                 default_hours: chart["defaultHours"],
+                 max_hours: chart["maxHours"],
+                 per_application: chart["perApplication"],
+                 per_installation: chart["perInstallation"]
+               }
+
+      assert defaults.given_quota == Quota.normalized(chart["quota"])
+      assert defaults.limits == Quota.normalized_limits(chart["limits"])
+      assert defaults.ceiling == Quota.normalized(production)
+      assert chart["ceiling"] == %{}
     end
 
     test "refuse what the governance plane must not start on" do
