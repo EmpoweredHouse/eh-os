@@ -122,9 +122,9 @@ defmodule EhosWeb.PersonAuthTest do
       assert max_age == @remember_me_cookie_max_age
     end
 
-    # #1200: over plain HTTP, as in tests, a browser refuses the __Host- prefix and a Secure cookie,
-    # so the cookie has neither; test/cluster/tls_test.exs shows both over HTTPS.
-    test "writes the cookie without the __Host- prefix and not Secure over plain HTTP", %{
+    # #1200: the console's address is plain HTTP in tests, where a browser refuses the __Host- prefix
+    # and a Secure cookie, so the cookie has neither; test/cluster/tls_test.exs shows both over HTTPS.
+    test "writes the cookie without the __Host- prefix and not Secure on a plain-HTTP address", %{
       conn: conn,
       person: person
     } do

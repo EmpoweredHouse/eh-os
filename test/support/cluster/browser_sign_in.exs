@@ -16,7 +16,7 @@
 #   deployment, the applications' ids and the environment's.
 # - `"person"`, with `email`, `roles` (role names), `environment_id` and `application_ids` (by
 #   application): invites a person as the console does when it sends no mail, binds them each
-#   role in its application there, and invites them again, since binding a role ends the links of
+#   role in its application there (none for empty `roles`), and invites them again, since binding a role ends the links of
 #   someone who has not joined (D-47). Prints the person's id, the bindings' ids and the path of
 #   the second one-time sign-in link, which lives 15 minutes and is a credential: the test never
 #   prints it.
