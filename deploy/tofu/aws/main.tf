@@ -93,7 +93,8 @@ resource "aws_route_table_association" "this" {
 }
 
 # D-77: the server's only firewall that matters. SSH from the operator's addresses, HTTP and HTTPS
-# from anywhere, and the ICMP that path MTU discovery needs. The API server's 6443 is reached
+# from anywhere, DNS from anywhere on a server with public certificates (D-158), and the ICMP that
+# path MTU discovery needs. The API server's 6443 is reached
 # through SSH and is never listed here.
 resource "aws_security_group" "this" {
   name        = "ehos-${var.name}"
@@ -120,6 +121,18 @@ resource "aws_vpc_security_group_ingress_rule" "web" {
   ip_protocol       = "tcp"
   from_port         = tonumber(each.value)
   to_port           = tonumber(each.value)
+}
+
+# D-158: acme-dns, on a server with public certificates, answers the console's DNS-01 record over
+# UDP and TCP.
+resource "aws_vpc_security_group_ingress_rule" "dns" {
+  for_each = var.public_certificates ? toset(["udp", "tcp"]) : toset([])
+
+  security_group_id = aws_security_group.this.id
+  cidr_ipv4         = "0.0.0.0/0"
+  ip_protocol       = each.value
+  from_port         = 53
+  to_port           = 53
 }
 
 # Fragmentation needed: without it, a path with a smaller MTU stalls TLS connections.

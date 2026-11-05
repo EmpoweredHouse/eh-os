@@ -72,6 +72,12 @@ variable "ssh_from" {
   }
 }
 
+variable "public_certificates" {
+  description = "Whether the installation gets its certificates from Let's Encrypt (D-158): its acme-dns then answers DNS on port 53, over UDP and TCP, from anywhere."
+  type        = bool
+  default     = false
+}
+
 variable "k3s_version" {
   description = "The k3s release to install: the one the local cluster pins in deploy/k3d/ehos.yaml."
   type        = string

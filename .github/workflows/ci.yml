@@ -1035,7 +1035,8 @@ jobs:
       # access" in its settings); GitHub Packages takes that token or a classic personal one, and
       # refused an installation token of the ehos-tools-ci App. With `packages: read` it reads
       # every package this repository's workflows may: today `ehos`, which the Publish jobs
-      # publish, and `ehos-ledger`. It ends with the job.
+      # publish, `ehos-ledger`, and `acme-dns`, ehos-tools' build of acme-dns, which the step
+      # with public certificates installs (#1236). It ends with the job.
       #
       # The step below writes the Secret docs/DEVELOPMENT.md has a developer create, from stdin, so
       # the token is in no command's arguments, with its encoded form masked, and first asks the
@@ -1053,21 +1054,23 @@ jobs:
           set -euo pipefail
           auth=$(printf '%s:%s' "$ACTOR" "$TOKEN" | base64 -w0)
           echo "::add-mask::$auth"
-          pulls=false
-          if bearer=$(printf 'user = "%s:%s"\n' "$ACTOR" "$TOKEN" |
-            curl -q --fail --silent --show-error --retry 3 --retry-all-errors --config - \
-              "https://ghcr.io/token?service=ghcr.io&scope=repository:empoweredhouse/ehos-ledger:pull" |
-            jq --exit-status --raw-output '.token | strings'); then
-            echo "::add-mask::$bearer"
-            printf 'header = "Authorization: Bearer %s"\n' "$bearer" |
-              curl -q --fail --silent --show-error --retry 3 --retry-all-errors --output /dev/null \
-                --config - \
-                https://ghcr.io/v2/empoweredhouse/ehos-ledger/tags/list && pulls=true
-          fi
-          if [ "$pulls" != true ]; then
-            echo "::error::This job's token could not read ghcr.io/empoweredhouse/ehos-ledger (curl's error above): a 401 or 403 means its package does not grant eh-os read access under Manage Actions access"
-            exit 1
-          fi
+          for package in ehos-ledger acme-dns; do
+            pulls=false
+            if bearer=$(printf 'user = "%s:%s"\n' "$ACTOR" "$TOKEN" |
+              curl -q --fail --silent --show-error --retry 3 --retry-all-errors --config - \
+                "https://ghcr.io/token?service=ghcr.io&scope=repository:empoweredhouse/$package:pull" |
+              jq --exit-status --raw-output '.token | strings'); then
+              echo "::add-mask::$bearer"
+              printf 'header = "Authorization: Bearer %s"\n' "$bearer" |
+                curl -q --fail --silent --show-error --retry 3 --retry-all-errors --output /dev/null \
+                  --config - \
+                  "https://ghcr.io/v2/empoweredhouse/$package/tags/list" && pulls=true
+            fi
+            if [ "$pulls" != true ]; then
+              echo "::error::This job's token could not read ghcr.io/empoweredhouse/$package (curl's error above): a 401 or 403 means its package does not grant eh-os read access under Manage Actions access"
+              exit 1
+            fi
+          done
           # `up --from-release` wrote it already, from the same token: applied, not created, and
           # server-side, so no copy of the token is kept in an annotation; the deploy of the build
           # has given it to the operator, so no deploy follows.

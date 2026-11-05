@@ -20,7 +20,8 @@ write_files:
 runcmd:
   # Oracle's Ubuntu images end iptables' INPUT and FORWARD chains with a REJECT, which refuses HTTP
   # and HTTPS whatever the cloud's rules say, and drops pod traffic k3s forwards. The cloud's
-  # security list, which admits only SSH from the operator and HTTP and HTTPS, is the firewall.
+  # security list, which admits only SSH from the operator, HTTP and HTTPS, and DNS on a server
+  # with public certificates (D-158), is the firewall.
   # On images without the rules, deleting them fails and nothing changes.
   - [sh, -c, "iptables -D INPUT -j REJECT --reject-with icmp-host-prohibited || true"]
   - [sh, -c, "iptables -D FORWARD -j REJECT --reject-with icmp-host-prohibited || true"]

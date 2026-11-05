@@ -81,7 +81,8 @@ resource "openstack_networking_router_interface_v2" "this" {
 }
 
 # D-77: the server's only firewall that matters. SSH from the operator's addresses, HTTP and HTTPS
-# from anywhere, and ICMP's fragmentation-needed, without which a path with a smaller MTU stalls TLS.
+# from anywhere, DNS from anywhere on a server with public certificates (D-158), and ICMP's
+# fragmentation-needed, without which a path with a smaller MTU stalls TLS.
 # The API server's 6443 is reached through SSH and is never listed here. A new group keeps
 # OpenStack's default rules, which admit every egress and nothing in.
 resource "openstack_networking_secgroup_v2" "server" {
@@ -111,6 +112,20 @@ resource "openstack_networking_secgroup_rule_v2" "web" {
   protocol          = "tcp"
   port_range_min    = tonumber(each.value)
   port_range_max    = tonumber(each.value)
+  remote_ip_prefix  = "0.0.0.0/0"
+}
+
+# D-158: acme-dns, on a server with public certificates, answers the console's DNS-01 record over
+# UDP and TCP.
+resource "openstack_networking_secgroup_rule_v2" "dns" {
+  for_each = var.public_certificates ? toset(["udp", "tcp"]) : toset([])
+
+  security_group_id = openstack_networking_secgroup_v2.server.id
+  direction         = "ingress"
+  ethertype         = "IPv4"
+  protocol          = each.value
+  port_range_min    = 53
+  port_range_max    = 53
   remote_ip_prefix  = "0.0.0.0/0"
 }
 
