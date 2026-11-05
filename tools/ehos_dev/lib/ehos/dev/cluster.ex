@@ -149,7 +149,9 @@ defmodule Ehos.Dev.Cluster do
 
   @doc "The cluster `#{@config_file}` describes."
   @spec read_config() :: t()
-  def read_config, do: parse_config(File.read!(Ehos.Dev.path(@config_file)))
+  # The checkout's own k3d configuration, at a path fixed in this module.
+  # sobelow_skip ["Traversal.FileModule"]
+  def read_config, do: parse_config(File.read!(config_file()))
 
   @doc "The host name the console answers on through the cluster's ingress."
   @spec host() :: String.t()
@@ -576,6 +578,8 @@ defmodule Ehos.Dev.Cluster do
     false
   end
 
+  # The configuration a caller passes, or the checkout's own, at a path fixed in this module.
+  # sobelow_skip ["Traversal.FileModule"]
   defp setup(opts) do
     cluster =
       opts

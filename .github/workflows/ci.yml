@@ -134,13 +134,14 @@ jobs:
           path: deps
           key: deps-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}
 
-      # D-159: the developer tools' PLT too, which their own project builds.
+      # D-159: the developer tools' PLT too, which their own project builds. The mix.exs files name
+      # the applications each PLT adds, so a change to one makes the PLTs again.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             priv/plts
             tools/ehos_dev/priv/plts
-          key: plts-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}
+          key: plts-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock', 'mix.exs', 'tools/ehos_dev/mix.exs') }}
 
       # D-72: the console's design system, ehos_design, is fetched from ehos-tools, which is private,
       # and D-123's graph canvas, eh_os_contract_graph, from eh-os-contract, which is too. The

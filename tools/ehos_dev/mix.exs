@@ -60,7 +60,7 @@ defmodule EhosDev.MixProject do
   # `EHOS_PLATFORM_PATH=<an ehos-tools checkout>` takes it from there instead, for what runs on this
   # machine: the tests and `mix ehos.cluster`.
   # The release image no longer has it (D-159); CI tests the package as pinned, and mix.lock and
-  # the pin agree (test/ehos/dev/pins_test.exs).
+  # the pin agree (tools/ehos_dev/test/ehos/dev/pins_test.exs).
   defp ehos_platform do
     case System.get_env("EHOS_PLATFORM_PATH") do
       path when is_binary(path) and path != "" ->
@@ -88,7 +88,8 @@ defmodule EhosDev.MixProject do
        ref: "2198050364cee447b66b010ac31dfd6df9c9262e",
        runtime: false},
       # D-72: what ehos_diagrams skins a diagram with. eh-os's mix.exs pins it for the console at
-      # the same ref (test/ehos/dev/pins_test.exs), and Renovate moves the two together.
+      # the same ref (tools/ehos_dev/test/ehos/dev/pins_test.exs), and Renovate moves the two
+      # together.
       {:ehos_design, "~> 0.6.0",
        github: "EmpoweredHouse/ehos-tools",
        sparse: "packages/ehos_design",
@@ -100,16 +101,19 @@ defmodule EhosDev.MixProject do
       {:yaml_elixir, "~> 2.12"},
       {:hammox, "~> 1.0", only: :test},
       {:credo, "~> 1.7", only: :test, runtime: false},
-      {:dialyxir, "~> 1.4", only: :test, runtime: false}
+      {:dialyxir, "~> 1.4", only: :test, runtime: false},
+      {:sobelow, "~> 0.14", only: :test, runtime: false}
     ]
   end
 
-  # What eh-os's `mix check` runs here (D-27): the tools' own gate, with eh-os's credo rules.
+  # What eh-os's `mix check` runs here (D-27): the tools' own gate, with eh-os's credo rules and
+  # sobelow's as .sobelow-conf beside this file gives them.
   defp aliases do
     [
       check: [
         "compile --force --warnings-as-errors",
         "credo --strict --config-file ../../.credo.exs",
+        "sobelow --config",
         "dialyzer",
         "test --cover --warnings-as-errors"
       ]

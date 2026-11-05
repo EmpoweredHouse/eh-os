@@ -37,6 +37,8 @@ defmodule Ehos.Dev.Doctor do
       `%{erlang: String.t(), elixir: String.t()}`. Defaults to the running VM's.
   """
   @spec run(keyword()) :: [check()]
+  # The checkout's own .tool-versions, at a path fixed here, unless a caller passes its contents.
+  # sobelow_skip ["Traversal.FileModule"]
   def run(opts \\ []) do
     runner = Keyword.get(opts, :runner, CommandRunnerImpl)
     runtime = Keyword.get_lazy(opts, :runtime, &current_runtime/0)

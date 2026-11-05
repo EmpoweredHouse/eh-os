@@ -12,7 +12,7 @@ defmodule Ehos.Dev.Ehosctl do
 
   # The release eh-os's tooling runs, in one place. Moving it to one that pins other versions of
   # OpenTofu, Helm or kubectl moves .tool-versions and the ehos_platform pin with it
-  # (test/ehos/dev/pins_test.exs).
+  # (tools/ehos_dev/test/ehos/dev/pins_test.exs).
   @version "0.29.0"
 
   # The SHA-256 of each binary of that release, as the release's SHA256SUMS lists them
