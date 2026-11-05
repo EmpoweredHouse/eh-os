@@ -750,7 +750,12 @@ defmodule EhosWeb.EnvironmentLive do
         decide(
           socket,
           {:override_form, params["override"]},
-          &bind_own(socket.assigns.current_scope, environment, application, &1),
+          &Resources.bind_application_saying_where(
+            socket.assigns.current_scope,
+            environment,
+            application,
+            &1
+          ),
           id,
           "The resource of #{application.name} in #{environment.name} is now"
         )
@@ -778,17 +783,6 @@ defmodule EhosWeb.EnvironmentLive do
 
   defp removed(binding),
     do: "You removed the resource binding of #{Resources.with_names(binding).application.name}."
-
-  defp bind_own(scope, environment, application, resource) do
-    case Resources.bind_application(scope, environment, application, resource) do
-      # D-63: says where, read again for the application refused.
-      {:error, :schema_too_long_elsewhere} ->
-        {:error, {:schema_too_long_elsewhere, Resources.too_long_elsewhere(application.name)}}
-
-      result ->
-        result
-    end
-  end
 
   # Any registered resource is handed to Ehos.Resources, which refuses one across D-57's line and
   # records the refusal; an id that names none is not a decision.

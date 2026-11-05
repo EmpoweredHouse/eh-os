@@ -415,7 +415,9 @@ defmodule Ehos.Resources do
   Names the resource called `name` as `template`'s default for its kind of need, as
   `Ehos.Environments.Templates.bind/3` decides it, for the console's template forms. With a
   `kind`, a resource of another kind is refused as `:other_kind`; a name no resource has is
-  `:not_registered`. Neither of these is a decision, so neither is recorded.
+  `:not_registered`. Neither of these is a decision, so neither is recorded: a caller checks first
+  that `scope` may manage templates (`Ehos.Environments.Templates.may_manage/3`), so someone who
+  may not learns nothing of the resources there are.
   """
   @spec bind_template_named(Scope.t() | nil, Template.t(), String.t(), String.t() | nil) ::
           {:ok, TemplateBinding.t()}
@@ -540,12 +542,16 @@ defmodule Ehos.Resources do
         :none
 
       resource ->
-        with {:ok, binding} <- bind_default(scope, environment, resource),
-             do: {:ok, binding, resource}
+        bind_default_with(scope, environment, resource)
     end
   end
 
   def bind_chosen_default(_scope, %Environment{}, _id), do: :none
+
+  defp bind_default_with(scope, environment, resource) do
+    with {:ok, binding} <- bind_default(scope, environment, resource),
+         do: {:ok, binding, resource}
+  end
 
   @doc """
   Binds `resource` as `application`'s own in `environment`, as a decision of `scope`: its schema
@@ -601,11 +607,23 @@ defmodule Ehos.Resources do
       when is_binary(name) do
     case Applications.get_application_by_name(name) do
       nil -> {:error, :no_application}
-      application -> bind_naming_where(scope, environment, application, resource)
+      application -> bind_application_saying_where(scope, environment, application, resource)
     end
   end
 
-  defp bind_naming_where(scope, environment, application, resource) do
+  @doc """
+  `bind_application/4`, with a schema too long in other environments refused with their names, as
+  the console and the API say it (D-63). The names are read once the refusal is recorded.
+  """
+  @spec bind_application_saying_where(
+          Scope.t() | nil,
+          Environment.t(),
+          Application.t(),
+          Resource.t()
+        ) ::
+          {:ok, Binding.t()}
+          | {:error, refusal() | {:schema_too_long_elsewhere, [String.t()]} | Ecto.Changeset.t()}
+  def bind_application_saying_where(scope, environment, application, resource) do
     case bind_application(scope, environment, application, resource) do
       {:error, :schema_too_long_elsewhere} ->
         {:error, {:schema_too_long_elsewhere, too_long_elsewhere(application.name)}}
