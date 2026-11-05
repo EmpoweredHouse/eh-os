@@ -20,6 +20,8 @@ GitHub (`docs/releases.md`).
 - If EHOS refuses a new ephemeral environment at the maximum number, the table of the ephemeral
   environments that count fits the page. Each build shows on one line, with a link to the build on
   the Builds tab of its application. **Remove** opens the typed confirmation under the table.
+- On the Environments page, the name and the expiry of an environment stay on one line. **Remove**
+  opens the typed confirmation under the list, not in the row of the environment.
 - On the Trusted repositories page, **Stop trusting** stays on one line at the end of its row.
 - The Applications page says that its first application manifest registers a new application,
   before a person trusts its repository, and that a person deploys a build from the Builds tab.

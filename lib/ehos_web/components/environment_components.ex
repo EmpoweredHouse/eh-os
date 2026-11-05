@@ -189,11 +189,15 @@ defmodule EhosWeb.EnvironmentComponents do
     """
   end
 
+  @doc """
+  **Remove** for the ephemeral environment `name` in a list (#1210): it sends `choose_removal`
+  with the name, and the page opens `removal/1` under its list, never in the row.
+  """
   attr :id, :string, required: true
   attr :name, :string, required: true
-  attr :class, :string, required: true
+  attr :class, :string, default: nil
 
-  defp remove_button(assigns) do
+  def remove_button(assigns) do
     ~H"""
     <.button
       type="button"
@@ -205,6 +209,22 @@ defmodule EhosWeb.EnvironmentComponents do
     >
       Remove
     </.button>
+    """
+  end
+
+  @doc """
+  The typed confirmation that `remove_button/1` opens, under a list (#1210): `remove_form/1` for
+  the environment `name`, and **Cancel**, which sends `cancel_removal`.
+  """
+  attr :id, :string, required: true
+  attr :name, :string, required: true
+
+  def removal(assigns) do
+    ~H"""
+    <div id={@id} class="space-y-3 rounded-lg border border-line-faint bg-surface-1 px-4 py-4">
+      <.remove_form id={"remove-#{@name}"} name={@name} />
+      <.button type="button" id={"#{@id}-cancel"} phx-click="cancel_removal">Cancel</.button>
+    </div>
     """
   end
 

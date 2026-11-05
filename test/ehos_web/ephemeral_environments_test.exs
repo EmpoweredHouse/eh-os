@@ -383,6 +383,41 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
       assert DateTime.diff(environment.expires_at, before) in (24 * 3600)..(24 * 3600 + 5)
     end
 
+    # #1210: in the list, Remove sits at the end of the row, or under the name on a narrow
+    # screen, and the typed confirmation opens under the list, never in the row.
+    test "the list opens the typed removal under it, for an environment the person may remove",
+         c do
+      {:ok, environment} =
+        Environments.create_ephemeral(Scope.for_person(c.deployer), %{
+          "name" => "ledger-pr-5",
+          "application" => "ledger"
+        })
+
+      production = environment_fixture(%{type: "production", name: "eu-1210"})
+      {:ok, view, _html} = live(log_in_person(c.conn, c.deployer), ~p"/environments")
+      row = "#environments-#{environment.id}"
+
+      assert has_element?(view, "#{row} > td:last-child #{row}-remove.hidden")
+      assert has_element?(view, "#{row} > td:first-child #{row}-remove-narrow")
+      refute has_element?(view, "#remove-ledger-pr-5")
+
+      view |> element("#{row}-remove") |> render_click()
+      refute has_element?(view, "#environments #remove-ledger-pr-5")
+      assert has_element?(view, "#removing #remove-ledger-pr-5")
+      view |> element("#removing-cancel") |> render_click()
+      refute has_element?(view, "#removing")
+
+      # Nothing opens for an environment the person may not remove.
+      render_click(view, "choose_removal", %{"name" => production.name})
+      refute has_element?(view, "#removing")
+
+      view |> element("#{row}-remove-narrow") |> render_click()
+      view |> form("#remove-ledger-pr-5", %{"confirm" => "ledger-pr-5"}) |> render_submit()
+      assert has_element?(view, "#flash-info", "You removed the environment ledger-pr-5.")
+      refute has_element?(view, "#removing")
+      refute Environments.get_environment_by_name("ledger-pr-5")
+    end
+
     test "a crafted removal or extension is refused, not a crash", c do
       {:ok, _} =
         Environments.create_ephemeral(Scope.for_person(c.deployer), %{

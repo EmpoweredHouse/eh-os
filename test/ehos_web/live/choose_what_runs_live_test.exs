@@ -352,7 +352,8 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
 
     {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/environments")
     refute has_element?(view, "#environments-#{uat.id}-remove")
-    assert has_element?(view, "#environments-#{environment.id}-remove-help", "cannot undo")
+    view |> element("#environments-#{environment.id}-remove") |> render_click()
+    assert has_element?(view, "#removing #remove-ledger-old-help", "cannot undo")
 
     {:ok, view, _html} = live(log_in_person(c.conn, c.deployer), ~p"/environments")
 
@@ -360,9 +361,8 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     # A production environment, which the deployer may not remove, has none.
     refute has_element?(view, "#environments-#{production.id}-remove")
 
-    view
-    |> form("#environments-#{environment.id}-remove", %{"confirm" => "ledger-old"})
-    |> render_submit()
+    view |> element("#environments-#{environment.id}-remove") |> render_click()
+    view |> form("#remove-ledger-old", %{"confirm" => "ledger-old"}) |> render_submit()
 
     assert has_element?(view, "#flash-info", "You removed the environment ledger-old.")
     refute has_element?(view, "#environments-#{environment.id}")

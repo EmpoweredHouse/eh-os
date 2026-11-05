@@ -70,10 +70,16 @@ defmodule EhosWeb.EnvironmentsLive do
       </p>
 
       <.table :if={not @creating?} id="environments" rows={@streams.environments}>
-        <:col :let={{_id, row}} label="Name">
-          <.link navigate={~p"/environments/#{row.environment.name}"}>
+        <:col :let={{id, row}} label="Name">
+          <.link navigate={~p"/environments/#{row.environment.name}"} class="whitespace-nowrap">
             {row.environment.name}
           </.link>
+          <.remove_button
+            :if={row.removable?}
+            id={"#{id}-remove-narrow"}
+            name={row.environment.name}
+            class="mt-2 flex w-fit sm:hidden"
+          />
         </:col>
         <:col :let={{_id, row}} label="Type">{row.environment.type}</:col>
         <:col :let={{id, row}} label="Belongs to">
@@ -82,16 +88,26 @@ defmodule EhosWeb.EnvironmentsLive do
           </span>
         </:col>
         <:col :let={{id, row}} label="Expires">
-          <span :if={row.environment.expires_at} id={"#{id}-expires"} class="eh-record">
+          <span
+            :if={row.environment.expires_at}
+            id={"#{id}-expires"}
+            class="eh-record whitespace-nowrap"
+          >
             {Calendar.strftime(row.environment.expires_at, "%Y-%m-%d %H:%M UTC")}
           </span>
         </:col>
         <:col :let={{id, row}} label="State">
           <.status_badge id={"#{id}-state"} state={row.state} />
         </:col>
-        <%!-- D-156: an ephemeral environment is freed here, by its name, as on its own page. --%>
+        <%!-- D-156: an ephemeral environment is freed here, by its name, as on its own page; Remove
+             opens the typed confirmation under the list, not in the row (#1210). --%>
         <:action :let={{id, row}}>
-          <.remove_form :if={row.removable?} id={"#{id}-remove"} name={row.environment.name} />
+          <.remove_button
+            :if={row.removable?}
+            id={"#{id}-remove"}
+            name={row.environment.name}
+            class="hidden sm:inline-flex"
+          />
         </:action>
         <:empty>
           <span id="no-environments">
@@ -99,6 +115,8 @@ defmodule EhosWeb.EnvironmentsLive do
           </span>
         </:empty>
       </.table>
+
+      <.removal :if={@removing && not @creating?} id="removing" name={@removing} />
 
       <section :if={@creating?} class="space-y-3">
         <.form for={@form} id="environment-form" phx-change="validate" phx-submit="create">
@@ -181,6 +199,7 @@ defmodule EhosWeb.EnvironmentsLive do
     {:ok,
      socket
      |> assign(:templates, [])
+     |> assign(:removing, nil)
      |> assign(:settings, Ephemeral.settings())
      |> assign(:initial, %{"template" => nil})
      |> assign(:manage_resources?, Resources.manage?(scope))
@@ -204,7 +223,7 @@ defmodule EhosWeb.EnvironmentsLive do
       creating? -> {:noreply, fresh_form(socket)}
       # #688: the form's address, for someone offered no type, is the list's.
       Map.has_key?(params, "new") -> {:noreply, to_list_as_offered(socket)}
-      true -> {:noreply, socket |> assign(:removable, nil) |> load()}
+      true -> {:noreply, socket |> assign(removable: nil, removing: nil) |> load()}
     end
   end
 
@@ -350,11 +369,29 @@ defmodule EhosWeb.EnvironmentsLive do
     end
   end
 
+  # #1210: the typed confirmation, for an environment the person may remove, under the list.
+  def handle_event("choose_removal", %{"name" => name}, socket) do
+    environment = Environments.get_environment_by_name(name)
+
+    removing =
+      if environment &&
+           MapSet.member?(removable(socket.assigns.current_scope, [environment]), environment.id),
+         do: name
+
+    {:noreply, assign(socket, :removing, removing)}
+  end
+
+  def handle_event("cancel_removal", _params, socket),
+    do: {:noreply, assign(socket, :removing, nil)}
+
   def handle_event("remove_environment", params, socket) do
     case remove_named(socket.assigns.current_scope, params) do
       {:ok, removed} ->
         {:noreply,
-         socket |> put_flash(:info, removed(removed)) |> assign(:removable, nil) |> load()}
+         socket
+         |> put_flash(:info, removed(removed))
+         |> assign(removable: nil, removing: nil)
+         |> load()}
 
       # Refused: who may remove is asked again, for a right lost since the list was read.
       {:error, said} ->

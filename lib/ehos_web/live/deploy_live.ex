@@ -38,7 +38,7 @@ defmodule EhosWeb.DeployLive do
   use EhosWeb.Authorize, capability: "ehos.application.deploy", scope: :anywhere
 
   import EhosWeb.CapabilityComponents
-  import EhosWeb.EnvironmentComponents, only: [at_count: 1, remove_form: 1]
+  import EhosWeb.EnvironmentComponents, only: [at_count: 1, removal: 1]
   import EhosWeb.SourceComponents
 
   alias Ehos.Applications
@@ -193,16 +193,7 @@ defmodule EhosWeb.DeployLive do
 
       <%!-- #1210: a row offers Remove; the typed confirmation opens under the table, not in the row. --%>
       <.at_count :if={@at_count} id="at-count" at_count={@at_count} removable={@removable}>
-        <div
-          :if={@removing}
-          id="at-count-removing"
-          class="space-y-3 rounded-lg border border-line-faint bg-surface-1 px-4 py-4"
-        >
-          <.remove_form id={"remove-#{@removing}"} name={@removing} />
-          <.button type="button" id="at-count-removing-cancel" phx-click="cancel_removal">
-            Cancel
-          </.button>
-        </div>
+        <.removal :if={@removing} id="at-count-removing" name={@removing} />
       </.at_count>
 
       <.preview :if={@pending} pending={@pending} />
