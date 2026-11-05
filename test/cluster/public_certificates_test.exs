@@ -15,8 +15,11 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
   # stub zone sends to acme-dns. CoreDNS sends the two names its own rule leaves out to Unbound,
   # as a server's resolver would send them to the internet. Pebble does not check CAA records.
   #
-  # acme-dns's project publishes its image for amd64 alone, as the Cluster job's runner is; on an
-  # arm64 machine the cluster needs emulation for it.
+  # acme-dns, its account and the two account keys are made by the installer's own code
+  # (`EhosPlatform.PublicCertificates`, #1236), in `ehos-acme-dns`, with the image it pins, and so
+  # are the two ACME ClusterIssuers, from the chart rendered with the values the upgrade gives it.
+  # The company's records are Unbound's zone here, so the installer's check of them at the
+  # authoritative name servers is its own unit tests'.
   #
   # Not `use Ehos.ClusterCase`, which tags the module `:cluster`: `--only cluster` runs a test whose
   # tag has any value, `cluster: false` included. Its helpers are imported alone.
@@ -25,6 +28,7 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
   import Ehos.ClusterCase
 
   alias Ehos.Dev.Cluster
+  alias EhosPlatform.PublicCertificates
 
   @moduletag :public_certificates
   @moduletag evidence: "D-158"
@@ -41,8 +45,8 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
   @policies ~r/ValidatingAdmissionPolicy '(ehos-acme-issuers|ehos-acme-solver|ehos-addresses-writers)'/
   @solver_policy ~r/ValidatingAdmissionPolicy 'ehos-acme-solver'/
 
+  @acme_dns_namespace "ehos-acme-dns"
   @pebble "ghcr.io/letsencrypt/pebble:2.10.1@sha256:ddf230642b1a584f519f32e347de1b05a6e4c1f6c35c1863b33effeab5f78199"
-  @acme_dns "joohoi/acme-dns:v2.0.2@sha256:8d327df58b1c9f6361c76734f9761a108fa4f12cf7ca94440a0404a28f75de62"
   # Unbound 1.26.2, by the digest of its index of 21 October 2026.
   @unbound "klutchell/unbound@sha256:50cbeb32b5838a829a7226b19cb151f9535bd7f9f3190f950780f452fe807478"
   @curl "curlimages/curl:8.22.0@sha256:58adaa4e8dca9c988bae2aba4ab3434a0bb2da16bbe3f92dec39ec7785166777"
@@ -50,7 +54,6 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
   @solver "quay.io/jetstack/cert-manager-acmesolver@sha256:699b40d622211ab7accad8a21b04c5fbaa1841ef7a12621e8de492dbe27b2503"
 
   @pebble_host "pebble.#{@namespace}.svc.cluster.local"
-  @acme_dns_api "http://acme-dns.#{@namespace}.svc.cluster.local:8080"
 
   setup_all do
     dir = Path.join(System.tmp_dir!(), "ehos-acme-#{System.unique_integer([:positive])}")
@@ -67,15 +70,20 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
 
     kubectl!(["create", "namespace", @namespace])
     pebble_ca = pebble_listener_certificate!(dir)
+    target = installer()
+    {:ok, challenge} = PublicCertificates.acme_dns(target)
+    :ok = PublicCertificates.account_keys(target)
     ips = services!(dir)
-    acme_dns!(dir)
-    account = register!()
-    accounts!(account, dir)
-    unbound!(ips, account, dir)
+    unbound!(ips, challenge, dir)
     pebble!(ips, dir)
     root = pebble_root!(dir)
     coredns!(ips)
-    upgrade!(pebble_ca, root, dir)
+    values = public_values(pebble_ca, root, dir)
+
+    {:ok, _accounts} =
+      PublicCertificates.issuers(target, fn -> {:ok, render!(values, dir)} end)
+
+    upgrade!(values)
 
     await("the console's certificate was not issued by #{@console_issuer}", 300, fn ->
       console_issuer() == @console_issuer and console_ready?()
@@ -483,7 +491,17 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
          "ehos-acme-dns",
          "--ignore-not-found"
        ])},
-      {"#{@namespace} removed", kubectl(["delete", "namespace", @namespace, "--wait=false"])}
+      {"the ACME ClusterIssuers removed",
+       kubectl([
+         "delete",
+         "clusterissuer",
+         @console_issuer,
+         @addresses_issuer,
+         "--ignore-not-found"
+       ])},
+      {"#{@namespace} removed", kubectl(["delete", "namespace", @namespace, "--wait=false"])},
+      {"#{@acme_dns_namespace} removed",
+       kubectl(["delete", "namespace", @acme_dns_namespace, "--wait=false"])}
     ]
 
     File.rm_rf!(dir)
@@ -545,12 +563,6 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
   # The Services first, since Unbound's zone and Pebble's resolver name their addresses.
   defp services!(dir) do
     for {name, ports} <- [
-          {"acme-dns",
-           [
-             %{"name" => "dns-udp", "port" => 53, "protocol" => "UDP"},
-             %{"name" => "dns-tcp", "port" => 53, "protocol" => "TCP"},
-             %{"name" => "api", "port" => 8080, "protocol" => "TCP"}
-           ]},
           {"unbound",
            [
              %{"name" => "dns-udp", "port" => 53, "protocol" => "UDP"},
@@ -577,109 +589,25 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
     end
 
     %{
-      acme_dns: ip.(@namespace, "acme-dns"),
+      acme_dns: ip.(@acme_dns_namespace, "acme-dns"),
       unbound: ip.(@namespace, "unbound"),
       traefik: ip.("ehos-ingress", "traefik")
     }
   end
 
-  defp acme_dns!(dir) do
-    config = """
-    [general]
-    listen = "0.0.0.0:53"
-    protocol = "both"
-    domain = "_acme-dns.#{@host}"
-    nsname = "#{@host}"
-    nsadmin = "admin.#{@host}"
-    records = [ "_acme-dns.#{@host}. NS #{@host}." ]
-    debug = false
-    [database]
-    engine = "sqlite"
-    connection = "/var/lib/acme-dns/acme-dns.db"
-    [api]
-    ip = "0.0.0.0"
-    disable_registration = false
-    port = "8080"
-    tls = "none"
-    corsorigins = []
-    use_header = false
-    header_name = "X-Forwarded-For"
-    [logconfig]
-    loglevel = "info"
-    logtype = "stdout"
-    logformat = "text"
-    """
-
-    configmap!(@namespace, "acme-dns", %{"config.cfg" => config})
-
-    deployment!(
-      "acme-dns",
-      %{
-        "image" => @acme_dns,
-        "volumeMounts" => [
-          %{"name" => "config", "mountPath" => "/etc/acme-dns", "readOnly" => true},
-          %{"name" => "data", "mountPath" => "/var/lib/acme-dns"}
-        ]
-      },
-      [
-        %{"name" => "config", "configMap" => %{"name" => "acme-dns"}},
-        %{"name" => "data", "emptyDir" => %{}}
-      ],
-      dir
-    )
-  end
-
-  # One account, as step 3's installer registers it, and its credentials as cert-manager's acmeDNS
-  # solver reads them, keyed by the name the certificate is for.
-  # Its answer holds the account's password, so a failure says what went wrong and never prints it.
-  defp register! do
-    {status, output} =
-      curl(@namespace, "register", nil, ["--request", "POST", "#{@acme_dns_api}/register"])
-
-    with 0 <- status,
-         {:ok, %{"fulldomain" => _, "username" => _, "password" => _} = account} <-
-           output |> String.trim() |> Jason.decode() do
-      account
-    else
-      _failed -> flunk("acme-dns registered no account (curl exited #{status})")
-    end
-  end
-
-  defp accounts!(account, dir) do
-    path = Path.join(dir, "acmedns.json")
-    File.write!(path, Jason.encode!(%{@host => account}))
-
-    kubectl!([
-      "-n",
-      "cert-manager",
-      "create",
-      "secret",
-      "generic",
-      "ehos-acme-dns",
-      "--from-file=acmedns.json=#{path}"
-    ])
-
-    # The two account keys, which the installer makes before either issuer (D-158).
-    for name <- ["ehos-acme-console", "ehos-acme-addresses"] do
-      key = Path.join(dir, "#{name}.key")
-      # cert-manager takes an ACME account's key only as RSA (pkg/issuer/acme/setup.go).
-      openssl!(~w(genrsa -out #{key} 2048))
-
-      kubectl!([
-        "-n",
-        "cert-manager",
-        "create",
-        "secret",
-        "generic",
-        name,
-        "--from-file=tls.key=#{key}"
-      ])
-    end
+  # The installer as it runs against this cluster, for the console's host here.
+  defp installer do
+    %EhosPlatform.Install{
+      context: context(),
+      host: @host,
+      source: EhosPlatform.Source.checkout(File.cwd!()),
+      runner: EhosPlatform.CommandRunnerImpl
+    }
   end
 
   # The company's records for this installation (D-158), the two A records pointing at Traefik,
   # since inside the cluster that is where the server's address leads.
-  defp unbound!(ips, account, dir) do
+  defp unbound!(ips, challenge, dir) do
     zone = """
     $ORIGIN #{@host}.
     @ 3600 IN SOA ns.#{@host}. admin.#{@host}. 1 3600 600 86400 60
@@ -688,7 +616,7 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
     @ 60 IN A #{ips.traefik}
     * 60 IN A #{ips.traefik}
     _acme-dns 60 IN NS #{@host}.
-    _acme-challenge 60 IN CNAME #{account["fulldomain"]}.
+    _acme-challenge 60 IN CNAME #{challenge}.
     """
 
     config = """
@@ -820,11 +748,58 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
     kubectl!(["-n", "kube-system", "rollout", "status", "deployment/coredns", "--timeout=2m"])
   end
 
-  # The release as step 3's installer will set it, over the values it has.
-  defp upgrade!(pebble_ca, root, dir) do
+  # What the installer gives the chart with public certificates, against Pebble and with Pebble's
+  # root as what workloads trust, over the values the release has.
+  defp public_values(pebble_ca, root, dir) do
     root_file = Path.join(dir, "pebble-root.pem")
     File.write!(root_file, root)
 
+    PublicCertificates.chart_values(
+      server: "https://#{@pebble_host}:14000/dir",
+      ca_bundle: pebble_ca,
+      solver_image: @solver
+    ) ++
+      [
+        "--set",
+        "governance.ingress.annotations.cert-manager\\.io/cluster-issuer=#{@console_issuer}",
+        "--set",
+        "environments.ingress.annotations.cert-manager\\.io/cluster-issuer=#{@addresses_issuer}",
+        "--set-file",
+        "environments.caCertificate=#{root_file}"
+      ]
+  end
+
+  # The chart as the upgrade will install it, for the installer to take its issuers from.
+  defp render!(values, dir) do
+    reused = Path.join(dir, "values.json")
+
+    {json, 0} =
+      System.cmd("helm", [
+        "--kube-context",
+        context(),
+        "-n",
+        namespace(),
+        "get",
+        "values",
+        "ehos",
+        "-o",
+        "json"
+      ])
+
+    File.write!(reused, json)
+
+    {output, status} =
+      System.cmd(
+        "helm",
+        ["template", "ehos", "deploy/charts/ehos", "-n", namespace(), "-f", reused] ++ values,
+        stderr_to_stdout: true
+      )
+
+    assert status == 0, "helm template exited #{status}:\n#{output}"
+    output
+  end
+
+  defp upgrade!(values) do
     {output, status} =
       System.cmd(
         "helm",
@@ -837,26 +812,10 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
           "ehos",
           "deploy/charts/ehos",
           "--reuse-values",
-          "--set",
-          "publicCertificates.enabled=true",
-          "--set",
-          "publicCertificates.server=https://#{@pebble_host}:14000/dir",
-          "--set-file",
-          "publicCertificates.caBundle=#{pebble_ca}",
-          "--set",
-          "publicCertificates.console.acmeDNS.host=#{@acme_dns_api}",
-          "--set",
-          "governance.ingress.tls.clusterIssuer=#{@console_issuer}",
-          "--set",
-          "governance.ingress.annotations.cert-manager\\.io/cluster-issuer=#{@console_issuer}",
-          "--set",
-          "environments.ingress.annotations.cert-manager\\.io/cluster-issuer=#{@addresses_issuer}",
-          "--set-file",
-          "environments.caCertificate=#{root_file}",
           "--wait",
           "--timeout",
           "10m"
-        ],
+        ] ++ values,
         stderr_to_stdout: true
       )
 
