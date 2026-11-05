@@ -6,10 +6,10 @@ defmodule EhosWeb.SecretControllerTest do
 
   import Ecto.Query
   import Ehos.AccountsFixtures
+  import Ehos.OpenBao
   import Ehos.AuthorityFixtures
 
   alias Ehos.Accounts.Scope
-  alias Ehos.Cluster.SecretStore
   alias Ehos.Environments.Templates
   alias Ehos.Repo
 
@@ -37,31 +37,12 @@ defmodule EhosWeb.SecretControllerTest do
     |> put_req_header("content-type", "application/json")
   end
 
-  defp openbao do
-    {:ok, versions} = Agent.start_link(fn -> 0 end)
-
-    Req.Test.stub(SecretStore, fn conn ->
-      case {conn.method, conn.request_path} do
-        {"POST", "/v1/auth/kubernetes/login"} ->
-          Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
-
-        {"POST", "/v1/ehos/data/" <> _path} ->
-          Req.Test.json(conn, %{
-            "data" => %{"version" => Agent.get_and_update(versions, &{&1 + 1, &1 + 1})}
-          })
-
-        {"DELETE", "/v1/ehos/metadata/" <> _path} ->
-          Plug.Conn.send_resp(conn, 204, "")
-      end
-    end)
-  end
-
   defp base(c),
     do: "/api/v1/applications/#{c.application.name}/environments/#{c.production.name}/secrets"
 
   test "sets a secret, lists it without its value, rotates it and deletes it",
        %{conn: conn} = c do
-    openbao()
+    stub_openbao()
     url = base(c)
 
     assert %{"secret" => %{"name" => "smtp_password", "version" => 1}} =
@@ -94,7 +75,7 @@ defmodule EhosWeb.SecretControllerTest do
   end
 
   test "a template's default is set under the template's path", %{conn: conn} = c do
-    openbao()
+    stub_openbao()
     url = "/api/v1/applications/#{c.application.name}/templates/sandbox/secrets"
 
     assert %{"secret" => %{"version" => 1}} =
@@ -108,7 +89,7 @@ defmodule EhosWeb.SecretControllerTest do
   end
 
   test "a value in the address is refused, and nothing is set", %{conn: conn} = c do
-    Req.Test.stub(SecretStore, fn _conn -> flunk("OpenBao was asked") end)
+    stub_openbao_unasked()
 
     assert %{"error" => "value_in_query"} =
              conn
@@ -173,7 +154,7 @@ defmodule EhosWeb.SecretControllerTest do
   end
 
   test "an unreachable store is 503 secrets_unavailable (FM-29)", %{conn: conn} = c do
-    Req.Test.stub(SecretStore, &Req.Test.transport_error(&1, :econnrefused))
+    stub_openbao_unavailable()
 
     assert %{"error" => "secrets_unavailable"} =
              conn
@@ -186,16 +167,7 @@ defmodule EhosWeb.SecretControllerTest do
        %{conn: conn} = c do
     # The store raises with what it was sent, value included: a crash report of that exception
     # would carry it.
-    Req.Test.stub(SecretStore, fn conn ->
-      case conn.request_path do
-        "/v1/auth/kubernetes/login" ->
-          Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
-
-        _write ->
-          {:ok, body, _conn} = Plug.Conn.read_body(conn)
-          raise ArgumentError, "store crashed on #{body}"
-      end
-    end)
+    mock_write_crashing()
 
     log =
       ExUnit.CaptureLog.capture_log(fn ->
@@ -223,7 +195,7 @@ defmodule EhosWeb.SecretControllerTest do
 
   test "a secret a deployment resolves to is 409 in_use, naming the deployment",
        %{conn: conn} = c do
-    openbao()
+    stub_openbao()
     url = base(c) <> "/key"
     conn |> as(c.administrator) |> put(url, Jason.encode!(%{value: @value})) |> json_response(200)
     path = "environments/#{c.production.name}/#{c.application.name}/key"
@@ -254,7 +226,7 @@ defmodule EhosWeb.SecretControllerTest do
   # D-98, #654: as a name that is none, so naming one tells nothing of whether it exists.
   test "an ephemeral environment of another application is 404 not_found",
        %{conn: conn} = c do
-    openbao()
+    stub_openbao()
     other = Repo.insert!(%Ehos.Applications.Application{name: "other8"})
     template = Templates.get_template_by_name("sandbox")
 
@@ -281,5 +253,14 @@ defmodule EhosWeb.SecretControllerTest do
              |> as(c.administrator)
              |> get("/api/v1/applications/#{c.application.name}/environments/other-pr-1/secrets")
              |> json_response(404)
+  end
+
+  # The store logs in, then raises with what it was sent, value included.
+  defp mock_write_crashing do
+    Hammox.stub(Ehos.Cluster.SecretStoreMock, :session, fn -> {:ok, Req.new()} end)
+
+    Hammox.stub(Ehos.Cluster.SecretStoreMock, :write, fn _session, _path, value ->
+      raise ArgumentError, "store crashed on #{value}"
+    end)
   end
 end

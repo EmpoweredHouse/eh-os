@@ -6,6 +6,7 @@ defmodule Ehos.DeploymentPollerTest do
   # one test sets the application's environment.
   use Ehos.DataCase, async: false
 
+  import Ehos.OpenBao
   import ExUnit.CaptureLog
   import Hammox
 
@@ -42,24 +43,14 @@ defmodule Ehos.DeploymentPollerTest do
   end
 
   test "a pass deletes the secrets' values OpenBao has not deleted yet (#503, #506)" do
-    test = self()
     stub(ClusterMock, :deployment_objects, fn -> {:ok, %{}} end)
 
-    Req.Test.stub(Ehos.Cluster.SecretStore, fn conn ->
-      case conn.method do
-        "POST" ->
-          Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
-
-        "DELETE" ->
-          send(test, {:deleted, conn.request_path})
-          Plug.Conn.send_resp(conn, 204, "")
-      end
-    end)
+    stub_openbao()
 
     :ok = Ehos.Secrets.queued(["environments/a/app/key"])
 
     assert {:ok, []} = Poller.pass()
-    assert_received {:deleted, "/v1/ehos/metadata/environments/a/app/key"}
+    assert_received {:openbao, :delete, "environments/a/app/key"}
     assert Ehos.Repo.all(Ehos.Secrets.Deletion) == []
   end
 

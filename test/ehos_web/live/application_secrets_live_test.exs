@@ -6,11 +6,11 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
 
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
+  import Ehos.OpenBao
   import Ehos.AuthorityFixtures
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
-  alias Ehos.Cluster.SecretStore
   alias Ehos.Environments.Templates
   alias Ehos.Repo
   alias Ehos.Secrets
@@ -26,18 +26,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     submit_manifest!(administrator)
     environment = environment_fixture(%{name: "staging", type: "production"})
 
-    Req.Test.stub(SecretStore, fn conn ->
-      case {conn.method, conn.request_path} do
-        {"POST", "/v1/auth/kubernetes/login"} ->
-          Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
-
-        {"POST", "/v1/ehos/data/" <> _path} ->
-          Req.Test.json(conn, %{"data" => %{"version" => 1}})
-
-        {"DELETE", "/v1/ehos/metadata/" <> _path} ->
-          Plug.Conn.send_resp(conn, 204, "")
-      end
-    end)
+    stub_openbao()
 
     %{
       conn: conn,
@@ -176,7 +165,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
         ~p"/applications/office?#{[environment: "staging", set: "secret"]}"
       )
 
-    Req.Test.stub(SecretStore, fn _conn -> exit(:timeout) end)
+    mock_session_exiting()
 
     log =
       ExUnit.CaptureLog.capture_log(fn ->
@@ -344,16 +333,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
         ~p"/applications/office?#{[environment: "staging", set: "secret"]}"
       )
 
-    Req.Test.stub(SecretStore, fn conn ->
-      case {conn.method, conn.request_path} do
-        {"POST", "/v1/auth/kubernetes/login"} ->
-          Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
-
-        {"POST", "/v1/ehos/data/" <> _path} ->
-          Ehos.Repo.delete_all(Ehos.Authority.RoleBinding)
-          Req.Test.json(conn, %{"data" => %{"version" => 1}})
-      end
-    end)
+    mock_write_taking_the_role()
 
     view
     |> form("#secret-form", secret: %{name: "smtp_password", value: @value})
@@ -476,5 +456,17 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
       expires_at: DateTime.add(DateTime.utc_now(:second), 1, :day)
     )
     |> Repo.update!()
+  end
+
+  # The store's login exits, as a call past its time does.
+  defp mock_session_exiting,
+    do: Hammox.stub(Ehos.Cluster.SecretStoreMock, :session, fn -> exit(:timeout) end)
+
+  # While the value is written, the person's role is taken away.
+  defp mock_write_taking_the_role do
+    Hammox.stub(Ehos.Cluster.SecretStoreMock, :write, fn _session, _path, _value ->
+      Ehos.Repo.delete_all(Ehos.Authority.RoleBinding)
+      {:ok, 1}
+    end)
   end
 end

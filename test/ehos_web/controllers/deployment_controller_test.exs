@@ -3,6 +3,7 @@ defmodule EhosWeb.DeploymentControllerTest do
   # does, for a caller with an ehos credential, and answers each refusal with its own status.
   use EhosWeb.ConnCase, async: true, group: :ledger_application
 
+  import Ehos.OpenBao
   import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -205,9 +206,7 @@ defmodule EhosWeb.DeploymentControllerTest do
 
   @tag evidence: "D-99"
   test "is 409 secret_unresolved while a secret the manifest declares has no value there", c do
-    Req.Test.stub(Ehos.Cluster.SecretStore, fn conn ->
-      Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
-    end)
+    stub_openbao()
 
     query = %{environment: c.target.name, image: @image}
     conn = deploy(c.conn, c.administrator, query, declaring_a_secret())
@@ -224,7 +223,7 @@ defmodule EhosWeb.DeploymentControllerTest do
   @tag evidence: "FM-29"
   test "is 503 secrets_unavailable while OpenBao does not answer and the manifest declares a secret",
        c do
-    Req.Test.stub(Ehos.Cluster.SecretStore, &Req.Test.transport_error(&1, :econnrefused))
+    stub_openbao_unavailable()
 
     query = %{environment: c.target.name, image: @image}
     conn = deploy(c.conn, c.administrator, query, declaring_a_secret())

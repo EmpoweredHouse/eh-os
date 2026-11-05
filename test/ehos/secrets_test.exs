@@ -6,10 +6,11 @@ defmodule Ehos.SecretsTest do
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.OpenBao
+  import Hammox
 
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
-  alias Ehos.Cluster.SecretStore
   alias Ehos.Deployments.Deployment
   alias Ehos.Environments.Templates
   alias Ehos.Secrets
@@ -35,36 +36,6 @@ defmodule Ehos.SecretsTest do
       staging: staging,
       template: template
     }
-  end
-
-  # OpenBao as the governance plane meets it: a login, then each version numbered from 1 per path.
-  # Every request reaches the test, body and all, so a test can see what was sent.
-  defp openbao do
-    test = self()
-    {:ok, versions} = Agent.start_link(fn -> %{} end)
-
-    Req.Test.stub(SecretStore, fn conn ->
-      {:ok, body, conn} = Plug.Conn.read_body(conn)
-      send(test, {:openbao, conn.method, conn.request_path, body})
-
-      case {conn.method, conn.request_path} do
-        {"POST", "/v1/auth/kubernetes/login"} ->
-          Req.Test.json(conn, %{"auth" => %{"client_token" => "governance-token"}})
-
-        {"POST", "/v1/ehos/data/" <> path} ->
-          Req.Test.json(conn, %{"data" => %{"version" => next_version(versions, path)}})
-
-        {"DELETE", "/v1/ehos/metadata/" <> _path} ->
-          Plug.Conn.send_resp(conn, 204, "")
-      end
-    end)
-  end
-
-  defp next_version(versions, path) do
-    Agent.get_and_update(versions, fn known ->
-      version = Map.get(known, path, 0) + 1
-      {version, Map.put(known, path, version)}
-    end)
   end
 
   defp events(action),
@@ -104,7 +75,7 @@ defmodule Ehos.SecretsTest do
 
   describe "setting a value" do
     test "writes a new version to OpenBao at the environment's path, and keeps no value", c do
-      openbao()
+      stub_openbao()
 
       assert {:ok, %{version: 1}} =
                Secrets.set(
@@ -116,10 +87,7 @@ defmodule Ehos.SecretsTest do
                )
 
       path = "environments/#{c.production.name}/#{c.application.name}/smtp_password"
-      assert_received {:openbao, "POST", "/v1/auth/kubernetes/login", login}
-      assert Jason.decode!(login) == %{"role" => "ehos-governance", "jwt" => "test-jwt"}
-      assert_received {:openbao, "POST", "/v1/ehos/data/" <> ^path, body}
-      assert Jason.decode!(body) == %{"data" => %{"value" => @value}}
+      assert_received {:openbao, :write, ^path, @value}
 
       # Rotation is a new version; each is recorded with who set it.
       assert {:ok, %{version: 2}} =
@@ -145,7 +113,7 @@ defmodule Ehos.SecretsTest do
     end
 
     test "as a template's default, at the template's path", c do
-      openbao()
+      stub_openbao()
 
       assert {:ok, %{version: 1, secret: secret}} =
                Secrets.set(
@@ -162,7 +130,7 @@ defmodule Ehos.SecretsTest do
     end
 
     test "one environment's value is not another's, though the name is the same (FM-23)", c do
-      openbao()
+      stub_openbao()
 
       {:ok, _} =
         Secrets.set(
@@ -191,7 +159,7 @@ defmodule Ehos.SecretsTest do
 
     test "refuses a name that is not a word, or one D-56 gives every workload, before OpenBao is asked",
          c do
-      Req.Test.stub(SecretStore, fn _conn -> flunk("OpenBao was asked") end)
+      stub_openbao_unasked()
 
       for name <- [
             "SMTP",
@@ -221,7 +189,7 @@ defmodule Ehos.SecretsTest do
     end
 
     test "refuses an empty value, one over 64 KiB, or one that is not text", c do
-      Req.Test.stub(SecretStore, fn _conn -> flunk("OpenBao was asked") end)
+      stub_openbao_unasked()
 
       for value <- ["", String.duplicate("a", 65_537), 42, nil] do
         assert {:error, {:invalid, "value", _rule}} =
@@ -237,7 +205,7 @@ defmodule Ehos.SecretsTest do
 
     test "is refused secrets_unavailable while OpenBao does not answer, and nothing is kept (FM-29)",
          c do
-      Req.Test.stub(SecretStore, &Req.Test.transport_error(&1, :econnrefused))
+      stub_openbao_unavailable()
 
       assert {:error, :secrets_unavailable} =
                Secrets.set(
@@ -255,7 +223,7 @@ defmodule Ehos.SecretsTest do
     # D-98, #654: as a name that is none, so naming one tells nothing of whether it exists.
     test "is refused in an ephemeral environment of another application, as for a name that is none",
          c do
-      openbao()
+      stub_openbao()
       other = Repo.insert!(%Ehos.Applications.Application{name: "other6"})
 
       theirs =
@@ -282,7 +250,7 @@ defmodule Ehos.SecretsTest do
   describe "who may (D-103)" do
     test "an application's administrator sets its secrets; a deployer, or the platform's operator, may not",
          c do
-      openbao()
+      stub_openbao()
       at_app = {:application, c.application.id}
 
       manager = person_with("ehos.application_administrator", at_app)
@@ -316,7 +284,7 @@ defmodule Ehos.SecretsTest do
 
     test "bound at one environment, it sets that environment's alone, and no template default",
          c do
-      openbao()
+      stub_openbao()
 
       manager =
         person_with(
@@ -347,7 +315,7 @@ defmodule Ehos.SecretsTest do
     end
 
     test "a deployer lists the names and versions, never a value, and may not set or delete", c do
-      openbao()
+      stub_openbao()
 
       {:ok, _} =
         Secrets.set(
@@ -400,7 +368,7 @@ defmodule Ehos.SecretsTest do
 
   describe "deleting" do
     test "removes the secret in EHOS and every version in OpenBao", c do
-      openbao()
+      stub_openbao()
 
       {:ok, _} =
         Secrets.set(c.admin, c.application.name, {:environment, c.production.name}, "key", @value)
@@ -414,7 +382,7 @@ defmodule Ehos.SecretsTest do
                )
 
       path = "environments/#{c.production.name}/#{c.application.name}/key"
-      assert_received {:openbao, "DELETE", "/v1/ehos/metadata/" <> ^path, _body}
+      assert_received {:openbao, :delete, ^path}
       assert Repo.all(Secret) == []
       assert Repo.all(Version) == []
       assert [%{outcome: :allowed}] = events("secret.delete")
@@ -422,7 +390,7 @@ defmodule Ehos.SecretsTest do
 
     test "is refused in_use while a deployment that may be in force resolves to it, pinned or not",
          c do
-      openbao()
+      stub_openbao()
 
       {:ok, %{secret: secret}} =
         Secrets.set(c.admin, c.application.name, {:environment, c.production.name}, "key", @value)
@@ -454,7 +422,7 @@ defmodule Ehos.SecretsTest do
                  "key"
                )
 
-      refute_received {:openbao, "DELETE", _path, _body}
+      refute_received {:openbao, :delete, _path}
       assert [%Secret{}] = Repo.all(Secret)
 
       Repo.update!(Ecto.Changeset.change(deployment, state: :withdrawn))
@@ -481,7 +449,7 @@ defmodule Ehos.SecretsTest do
 
   describe "what the review settled (#503)" do
     test "a template with defaults is not removed until they are deleted", c do
-      openbao()
+      stub_openbao()
       {:ok, _} = Secrets.set(c.admin, c.application.name, {:template, "sandbox"}, "key", @value)
 
       assert {:error, :in_use} = Templates.remove(c.admin, c.template)
@@ -490,7 +458,7 @@ defmodule Ehos.SecretsTest do
     end
 
     test "setting a path still queued for deletion deletes its old values first", c do
-      openbao()
+      stub_openbao()
       path = "environments/#{c.production.name}/#{c.application.name}/key"
       :ok = Secrets.queued([path])
 
@@ -503,7 +471,7 @@ defmodule Ehos.SecretsTest do
                  @value
                )
 
-      assert_received {:openbao, "DELETE", "/v1/ehos/metadata/" <> ^path, _body}
+      assert_received {:openbao, :delete, ^path}
       assert Repo.all(Ehos.Secrets.Deletion) == []
     end
 
@@ -523,26 +491,26 @@ defmodule Ehos.SecretsTest do
 
   describe "what the second review settled (#503)" do
     test "a setting logs in to OpenBao once, though it clears a path still queued first", c do
-      openbao()
+      stub_openbao()
       path = "environments/#{c.production.name}/#{c.application.name}/key"
       :ok = Secrets.queued([path])
 
       {:ok, _} =
         Secrets.set(c.admin, c.application.name, {:environment, c.production.name}, "key", @value)
 
-      assert_received {:openbao, "DELETE", _, _}
-      assert_received {:openbao, "POST", "/v1/ehos/data/" <> ^path, _}
-      assert_received {:openbao, "POST", "/v1/auth/kubernetes/login", _}
-      refute_received {:openbao, "POST", "/v1/auth/kubernetes/login", _}
+      assert_received {:openbao, :delete, ^path}
+      assert_received {:openbao, :write, ^path, @value}
+      assert_received {:openbao, :session}
+      refute_received {:openbao, :session}
     end
 
     test "a deletion is not refused while OpenBao does not answer: its path stays queued", c do
-      openbao()
+      stub_openbao()
 
       {:ok, _} =
         Secrets.set(c.admin, c.application.name, {:environment, c.production.name}, "key", @value)
 
-      Req.Test.stub(SecretStore, &Req.Test.transport_error(&1, :econnrefused))
+      stub_openbao_unavailable()
 
       assert {:ok, %Secret{path: path}} =
                Secrets.delete(
@@ -556,7 +524,7 @@ defmodule Ehos.SecretsTest do
     end
 
     test "a purge keeps the values of a path set again since it was queued", c do
-      openbao()
+      stub_openbao()
 
       {:ok, %{secret: %{path: path}}} =
         Secrets.set(c.admin, c.application.name, {:environment, c.production.name}, "key", @value)
@@ -564,23 +532,13 @@ defmodule Ehos.SecretsTest do
       :ok = Secrets.queued([path])
 
       assert Secrets.purge_pending() == []
-      refute_received {:openbao, "DELETE", _, _}
+      refute_received {:openbao, :delete, _path}
       assert Repo.all(Ehos.Secrets.Deletion) == []
     end
 
     test "a purge stops at OpenBao's first refusal, and keeps the rest queued" do
-      test = self()
-
-      Req.Test.stub(SecretStore, fn conn ->
-        case conn.method do
-          "POST" ->
-            Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
-
-          "DELETE" ->
-            send(test, :deleting)
-            Plug.Conn.send_resp(conn, 500, "")
-        end
-      end)
+      stub_openbao()
+      mock_delete_refused()
 
       :ok = Secrets.queued(["environments/a/app/one", "environments/a/app/two"])
 
@@ -591,12 +549,7 @@ defmodule Ehos.SecretsTest do
     end
 
     test "a purge takes no more than a hundred paths at once, the oldest first" do
-      Req.Test.stub(SecretStore, fn conn ->
-        case conn.method do
-          "POST" -> Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
-          "DELETE" -> Plug.Conn.send_resp(conn, 204, "")
-        end
-      end)
+      stub_openbao()
 
       :ok = Secrets.queued(for i <- 1..101, do: "environments/a/app/key#{i}")
 
@@ -607,7 +560,7 @@ defmodule Ehos.SecretsTest do
 
     test "a list shows each secret's ten newest versions, and keeps no more rows than OpenBao's 1000",
          c do
-      openbao()
+      stub_openbao()
       where = {:environment, c.production.name}
 
       for _ <- 1..12,
@@ -619,19 +572,28 @@ defmodule Ehos.SecretsTest do
       assert Enum.map(versions, & &1.version) == Enum.to_list(12..3//-1)
 
       # OpenBao numbers the next version 1012: the twelfth and those before it are gone there.
-      Req.Test.stub(SecretStore, fn conn ->
-        case conn.request_path do
-          "/v1/auth/kubernetes/login" ->
-            Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
-
-          _path ->
-            Req.Test.json(conn, %{"data" => %{"version" => 1012}})
-        end
-      end)
+      mock_write_version(1012)
 
       {:ok, _} = Secrets.set(c.admin, c.application.name, where, "key", @value)
 
       assert Repo.all(from v in Version, select: v.version, order_by: v.version) == [1012]
     end
   end
+
+  # OpenBao refuses each deletion, and tells the test of it.
+  defp mock_delete_refused do
+    test = self()
+
+    expect(Ehos.Cluster.SecretStoreMock, :delete, fn _session, _path ->
+      send(test, :deleting)
+      {:error, :unavailable}
+    end)
+  end
+
+  # OpenBao numbers the next version `version`.
+  defp mock_write_version(version),
+    do:
+      expect(Ehos.Cluster.SecretStoreMock, :write, fn _session, _path, _value ->
+        {:ok, version}
+      end)
 end

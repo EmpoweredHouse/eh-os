@@ -459,7 +459,7 @@ defmodule Ehos.Operator.DeploymentController do
 
   # Each value in one login; never in a message, which names the secret and its version alone.
   defp secret_values(workload) do
-    case SecretStore.session() do
+    case SecretStore.current().session() do
       {:ok, session} ->
         Enum.reduce_while(workload.secrets, {:ok, %{}}, &secret_read(session, &1, &2))
 
@@ -469,7 +469,7 @@ defmodule Ehos.Operator.DeploymentController do
   end
 
   defp secret_read(session, secret, {:ok, values}) do
-    case SecretStore.read(session, secret.path, secret.version) do
+    case SecretStore.current().read(session, secret.path, secret.version) do
       {:ok, value} -> {:cont, {:ok, Map.put(values, secret.name, value)}}
       {:error, :not_found} -> {:halt, secret_not_found(secret)}
       {:error, :unavailable} -> {:halt, secrets_unavailable()}

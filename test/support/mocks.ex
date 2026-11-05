@@ -11,3 +11,8 @@ Hammox.defmock(Ehos.Operator.KubeMock, for: Ehos.Operator.Kube)
 Hammox.defmock(Ehos.DNSMock, for: Ehos.DNS)
 Hammox.defmock(Ehos.RateLimitMock, for: Ehos.RateLimit)
 Hammox.defmock(Ehos.ClockMock, for: Ehos.Clock)
+Hammox.defmock(Ehos.Cluster.SecretStoreMock, for: Ehos.Cluster.SecretStore)
+
+Hammox.defmock(Ehos.DeploymentIdentities.GitHubJWKSMock,
+  for: Ehos.DeploymentIdentities.GitHubJWKS
+)

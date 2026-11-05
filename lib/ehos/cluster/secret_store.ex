@@ -15,12 +15,11 @@ defmodule Ehos.Cluster.SecretStore do
 
   A value is never logged and never put in an error: a failure says which step failed and the
   status OpenBao answered.
-  """
 
-  @mount "ehos"
-  @connect_timeout 2_000
-  # Short: a write is made while the decision's transaction holds its row.
-  @receive_timeout 5_000
+  A behaviour, so the tests of what writes and reads a value say what OpenBao answers
+  (`Ehos.Cluster.SecretStoreMock`, D-160). The implementation is `Ehos.Cluster.SecretStoreImpl`,
+  chosen at compile time with `config :ehos, Ehos.Cluster.SecretStore, impl: …`.
+  """
 
   @typedoc "Where a value is kept, relative to the mount."
   @type path :: String.t()
@@ -29,7 +28,26 @@ defmodule Ehos.Cluster.SecretStore do
   @type error :: {:error, :unavailable}
 
   @typedoc "A login, for several requests in a row."
-  @opaque session :: Req.Request.t()
+  @type session :: Req.Request.t()
+
+  @doc "Logs in once, for several requests in a row: a setting, or a batch of deletions."
+  @callback session() :: {:ok, session()} | error()
+
+  @doc "Writes `value` at `path` as a new version, in a session, and returns its number."
+  @callback write(session(), path(), String.t()) :: {:ok, pos_integer()} | error()
+
+  @doc "Reads the value at `path` in `version`, in a session, as the operator does."
+  @callback read(session(), path(), pos_integer()) ::
+              {:ok, String.t()} | {:error, :not_found} | error()
+
+  @doc "Deletes `path` with every version it has, in a session. Deleting what is not there succeeds."
+  @callback delete(session(), path()) :: :ok | error()
+
+  @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
+
+  @doc "The implementation this build was compiled with."
+  @spec current() :: module()
+  def current, do: @impl_module
 
   @doc "An environment's value of `name` for `application` (D-99)."
   @spec environment_path(String.t(), String.t(), String.t()) :: path()
@@ -88,16 +106,47 @@ defmodule Ehos.Cluster.SecretStore do
     do: Enum.join(["templates", template, application, name], "/")
 
   @doc """
-  Writes `value` at `path` as a new version and returns its number. OpenBao keeps the earlier
-  versions (D-99).
+  Writes `value` at `path` as a new version and returns its number, in a session of its own.
+  OpenBao keeps the earlier versions (D-99).
   """
   @spec write(path(), String.t()) :: {:ok, pos_integer()} | error()
   def write(path, value) when is_binary(path) and is_binary(value) do
-    with {:ok, session} <- session(), do: write(session, path, value)
+    with {:ok, session} <- current().session(), do: current().write(session, path, value)
   end
 
-  @doc "Writes `value` at `path` as a new version, in a session `session/0` began."
-  @spec write(session(), path(), String.t()) :: {:ok, pos_integer()} | error()
+  @doc "Reads the value at `path` in `version`, in a session of its own."
+  @spec read(path(), pos_integer()) :: {:ok, String.t()} | {:error, :not_found} | error()
+  def read(path, version) when is_binary(path) and is_integer(version) and version > 0 do
+    with {:ok, session} <- current().session(), do: current().read(session, path, version)
+  end
+
+  @doc "Deletes `path` with every version it has, in a session of its own."
+  @spec delete(path()) :: :ok | error()
+  def delete(path) when is_binary(path) do
+    with {:ok, session} <- current().session(), do: current().delete(session, path)
+  end
+end
+
+defmodule Ehos.Cluster.SecretStoreImpl do
+  @moduledoc """
+  OpenBao over HTTP, at the address, role and token file `config :ehos, Ehos.Cluster.SecretStore`
+  names. A request is bounded: two seconds to connect, five to answer, no retry.
+
+  `session/1` takes, for a test, `plug:`, Req.Test's stand-in for OpenBao, and `hostname:`, the
+  name to verify OpenBao's certificate against when it is reached through a port forward. Neither
+  lifts a bound.
+  """
+
+  @behaviour Ehos.Cluster.SecretStore
+
+  require Logger
+
+  @mount "ehos"
+  @connect_timeout 2_000
+  # Short: a write is made while the decision's transaction holds its row.
+  @receive_timeout 5_000
+
+  @impl true
   def write(%Req.Request{} = session, path, value) when is_binary(path) and is_binary(value) do
     case Req.post(session, url: "/#{@mount}/data/#{path}", json: %{data: %{value: value}}) do
       {:ok, %Req.Response{status: 200, body: %{"data" => %{"version" => version}}}}
@@ -109,15 +158,7 @@ defmodule Ehos.Cluster.SecretStore do
     end
   end
 
-  @doc "Reads the value at `path` in `version`, as the operator does."
-  @spec read(path(), pos_integer()) :: {:ok, String.t()} | {:error, :not_found} | error()
-  def read(path, version) when is_binary(path) and is_integer(version) and version > 0 do
-    with {:ok, session} <- session(), do: read(session, path, version)
-  end
-
-  @doc "Reads the value at `path` in `version`, in a session `session/0` began."
-  @spec read(session(), path(), pos_integer()) ::
-          {:ok, String.t()} | {:error, :not_found} | error()
+  @impl true
   def read(%Req.Request{} = session, path, version)
       when is_binary(path) and is_integer(version) and version > 0 do
     case Req.get(session, url: "/#{@mount}/data/#{path}", params: [version: version]) do
@@ -133,14 +174,7 @@ defmodule Ehos.Cluster.SecretStore do
     end
   end
 
-  @doc "Deletes `path` with every version it has. Deleting what is not there succeeds."
-  @spec delete(path()) :: :ok | error()
-  def delete(path) when is_binary(path) do
-    with {:ok, session} <- session(), do: delete(session, path)
-  end
-
-  @doc "Deletes `path` with every version it has, in a session `session/0` began."
-  @spec delete(session(), path()) :: :ok | error()
+  @impl true
   def delete(%Req.Request{} = session, path) when is_binary(path) do
     case Req.delete(session, url: "/#{@mount}/metadata/#{path}") do
       {:ok, %Req.Response{status: status}} when status in [200, 204, 404] -> :ok
@@ -148,18 +182,23 @@ defmodule Ehos.Cluster.SecretStore do
     end
   end
 
-  @doc "Logs in once, for several requests in a row: a setting, or a batch of deletions."
-  @spec session() :: {:ok, session()} | error()
-  def session, do: logged_in()
+  @doc """
+  Logs in, as `c:Ehos.Cluster.SecretStore.session/0` does; `opts` take `plug:` and `hostname:`,
+  for a test, and nothing else.
+  """
+  @impl true
+  @spec session(keyword()) :: {:ok, Ehos.Cluster.SecretStore.session()} | {:error, :unavailable}
+  def session(opts \\ []) do
+    opts = Keyword.validate!(opts, [:plug, :hostname])
+    logged_in(config(), opts)
+  end
 
   # The token's path is the chart's, from the configuration, never a caller's.
   # sobelow_skip ["Traversal.FileModule"]
-  defp logged_in do
-    config = config()
-
+  defp logged_in(config, opts) do
     with url when is_binary(url) <- config[:url],
          {:ok, jwt} <- File.read(config[:token_file]),
-         request = base(config),
+         request = base(url, config[:ca_file], opts),
          {:ok, %Req.Response{status: 200, body: %{"auth" => %{"client_token" => token}}}}
          when is_binary(token) <-
            Req.post(request,
@@ -174,18 +213,20 @@ defmodule Ehos.Cluster.SecretStore do
     end
   end
 
-  # `req_options` are a test's: Req.Test's plug, or a server name to verify through a port forward.
-  defp base(config) do
-    tls = if config[:ca_file], do: [transport_opts: [cacertfile: config[:ca_file]]], else: []
-    {connect, options} = Keyword.pop(Keyword.get(config, :req_options, []), :connect_options, [])
+  # A test's options first, the bounds after them, so none is lifted.
+  defp base(url, ca_file, opts) do
+    tls = if ca_file, do: [transport_opts: [cacertfile: ca_file]], else: []
+    hostname = if opts[:hostname], do: [hostname: opts[:hostname]], else: []
+    plug = if opts[:plug], do: [plug: opts[:plug]], else: []
 
     Req.new(
-      [
-        base_url: config[:url] <> "/v1",
-        connect_options: [timeout: @connect_timeout] ++ tls ++ connect,
-        receive_timeout: @receive_timeout,
-        retry: false
-      ] ++ options
+      plug ++
+        [
+          base_url: url <> "/v1",
+          connect_options: hostname ++ tls ++ [timeout: @connect_timeout],
+          receive_timeout: @receive_timeout,
+          retry: false
+        ]
     )
   end
 
@@ -201,10 +242,9 @@ defmodule Ehos.Cluster.SecretStore do
         {:error, _reason} -> "failed"
       end
 
-    require Logger
     Logger.warning("OpenBao: #{step} failed: #{why}")
     {:error, :unavailable}
   end
 
-  defp config, do: Application.get_env(:ehos, __MODULE__, [])
+  defp config, do: Application.get_env(:ehos, Ehos.Cluster.SecretStore, [])
 end

@@ -8,6 +8,7 @@ defmodule Ehos.BindingLockTest do
   # removes what it made.
   use Ehos.DataCase, async: false
 
+  import Ehos.OpenBao
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
 
@@ -24,7 +25,6 @@ defmodule Ehos.BindingLockTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
-  alias Ehos.Cluster.SecretStore
   alias Ehos.Credentials
   alias Ehos.Deployments
   alias Ehos.Deployments.{ClusterMock, Deployment}
@@ -42,7 +42,6 @@ defmodule Ehos.BindingLockTest do
   setup {Ehos.Unboxed, :global_bindings_lock}
   setup :set_mox_global
   setup :verify_on_exit!
-  setup {Req.Test, :set_req_test_to_shared}
 
   setup do
     # Unique beyond this run: other worktrees' tests can share the database, and the cleanup
@@ -53,15 +52,7 @@ defmodule Ehos.BindingLockTest do
     production = "bound-prod-#{suffix}"
     document = manifest(name)
 
-    Req.Test.stub(SecretStore, fn conn ->
-      case conn.method do
-        "POST" ->
-          Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}, "data" => %{"version" => 1}})
-
-        "DELETE" ->
-          Plug.Conn.send_resp(conn, 204, "")
-      end
-    end)
+    stub_openbao()
 
     ClusterMock
     |> stub(:apply_application, fn _name -> :ok end)

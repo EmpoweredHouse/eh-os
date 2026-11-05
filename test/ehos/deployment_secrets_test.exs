@@ -5,6 +5,7 @@ defmodule Ehos.DeploymentSecretsTest do
   # FM-28 refuses a need that cannot be bound), or while OpenBao does not answer (FM-29).
   use Ehos.DataCase, async: true, group: :ledger_application
 
+  import Ehos.OpenBao
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.GraphDocumentFixtures
@@ -15,7 +16,6 @@ defmodule Ehos.DeploymentSecretsTest do
   alias Ehos.Applications
   alias Ehos.Audit.Event
   alias Ehos.Builds.Build
-  alias Ehos.Cluster.SecretStore
   alias Ehos.Deployments
   alias Ehos.Deployments.{ClusterMock, Deployment}
   alias Ehos.Environments
@@ -42,7 +42,7 @@ defmodule Ehos.DeploymentSecretsTest do
     {:ok, version, :created} = Applications.submit_manifest(admin, File.read!(@v1))
     {:ok, _} = put_in_force(admin, version, target)
 
-    openbao()
+    stub_openbao()
     test = self()
 
     ClusterMock
@@ -53,30 +53,6 @@ defmodule Ehos.DeploymentSecretsTest do
     end)
 
     %{admin: admin, target: target}
-  end
-
-  # OpenBao as the governance plane meets it: each path's versions numbered from 1.
-  defp openbao do
-    {:ok, versions} = Agent.start_link(fn -> %{} end)
-
-    Req.Test.stub(SecretStore, fn conn ->
-      case {conn.method, conn.request_path} do
-        {"POST", "/v1/auth/kubernetes/login"} ->
-          Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
-
-        {"POST", "/v1/ehos/data/" <> path} ->
-          version =
-            Agent.get_and_update(
-              versions,
-              &{Map.get(&1, path, 0) + 1, Map.update(&1, path, 1, fn v -> v + 1 end)}
-            )
-
-          Req.Test.json(conn, %{"data" => %{"version" => version}})
-
-        {"DELETE", "/v1/ehos/metadata/" <> _path} ->
-          Plug.Conn.send_resp(conn, 204, "")
-      end
-    end)
   end
 
   # ledger, as an ehos.manifest/v4 that declares `secrets`.
@@ -199,7 +175,7 @@ defmodule Ehos.DeploymentSecretsTest do
 
     test "is refused while OpenBao does not answer, before anything is decided (FM-29)", c do
       :ok = set(c, {:environment, c.target.name}, "api_key")
-      Req.Test.stub(SecretStore, &Req.Test.transport_error(&1, :econnrefused))
+      stub_openbao_unavailable()
 
       assert {:error, :secrets_unavailable} =
                deploy(c.admin, c.target, declaring([%{"name" => "api_key"}]))
@@ -212,7 +188,7 @@ defmodule Ehos.DeploymentSecretsTest do
     @tag evidence: "D-135"
     test "refused while OpenBao does not answer, names the hosts outside the installation", c do
       :ok = set(c, {:environment, c.target.name}, "api_key")
-      Req.Test.stub(SecretStore, &Req.Test.transport_error(&1, :econnrefused))
+      stub_openbao_unavailable()
 
       reaching =
         [%{"name" => "api_key"}]
@@ -226,7 +202,7 @@ defmodule Ehos.DeploymentSecretsTest do
     end
 
     test "does not ask OpenBao when it declares none", c do
-      Req.Test.stub(SecretStore, fn _conn -> flunk("OpenBao was asked") end)
+      stub_openbao_unasked()
       assert {:ok, deployment} = deploy(c.admin, c.target, declaring([]))
       refute Map.has_key?(deployment.spec, "secrets")
     end
