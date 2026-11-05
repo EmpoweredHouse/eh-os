@@ -30,6 +30,8 @@ defmodule Ehos.InstallationTest do
 
   defp reading_of(environments, name), do: Enum.find(environments, &(&1.name == name))
 
+  doctest Ehos.Installation, only: [from_env!: 1]
+
   describe "read/1" do
     test "gives each node's capacity and use, and each environment's quota and use", c do
       production = environment_named("production")
@@ -274,8 +276,6 @@ defmodule Ehos.InstallationTest do
   end
 
   describe "description/0 and settings/1" do
-    doctest Ehos.Installation, only: [from_env!: 1]
-
     test "an installation that says nothing has only the console's address" do
       assert Installation.description() == %{
                name: nil,
