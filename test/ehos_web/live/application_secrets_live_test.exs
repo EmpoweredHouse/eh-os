@@ -412,7 +412,26 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     |> render_submit()
 
     assert has_element?(view, "#flash-error", "needs ehos.secret.manage")
+    # The form's address is left, not kept with no form on it.
+    assert_patch(view, ~p"/applications/office")
     refute has_element?(view, "#default-form")
+    refute render(view) =~ @value
+  end
+
+  test "a secret refused to someone who can no longer see the environment says so", c do
+    {:ok, view, _html} =
+      live(
+        log_in_person(c.conn, c.administrator),
+        ~p"/applications/office?#{[environment: "staging", set: "secret"]}"
+      )
+
+    Ehos.Repo.delete_all(Ehos.Authority.RoleBinding)
+
+    view
+    |> form("#secret-form", secret: %{name: "DATABASE_URL", value: @value})
+    |> render_submit()
+
+    assert has_element?(view, "#flash-error", "can no longer see")
     refute render(view) =~ @value
   end
 

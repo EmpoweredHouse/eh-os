@@ -369,14 +369,10 @@ defmodule EhosWeb.EnvironmentsLive do
       # The name typed is said wrong under its field, in the list read again; in the flash for
       # an environment the list offers no Remove for, as only a crafted event names.
       {:error, {:confirm, environment, said}} ->
-        socket =
-          socket
-          |> assign(:removal_refused, {environment.name, said})
-          |> assign(:removable, nil)
-          |> load()
+        socket = socket |> assign(:removable, nil) |> load()
 
         if removable_here?(socket, environment),
-          do: {:noreply, socket},
+          do: {:noreply, socket |> assign(:removal_refused, {environment.name, said}) |> load()},
           else: {:noreply, put_flash(socket, :error, said)}
 
       # Refused: who may remove is asked again, for a right lost since the list was read.

@@ -9,7 +9,8 @@ defmodule EhosWeb.Forms do
 
   alias Ecto.Changeset
 
-  # The longest text a field keeps: a promotion's reason, the longest the console takes, is 16 KB.
+  # The most text a field keeps, past the longest any decision takes (a promotion's reason, at
+  # most 1024 characters, which can be 4 KB).
   @max_bytes 16_384
 
   @typedoc "Each field of a form and its Ecto type."
@@ -44,6 +45,10 @@ defmodule EhosWeb.Forms do
     |> with_errors(errors)
     |> Phoenix.Component.to_form(as: as)
   end
+
+  @doc "The most bytes of text a field of a form keeps; past it, the field shows empty."
+  @spec max_bytes() :: pos_integer()
+  def max_bytes, do: @max_bytes
 
   @doc """
   The sentences under `field` of `form`, for a group of fields that is not one `<.input>`, such as
@@ -83,7 +88,9 @@ defmodule EhosWeb.Forms do
     |> Enum.reduce(changeset, fn {field, message}, changeset ->
       # The sentence is a binding, never the message Gettext reads: a refusal may carry text a
       # person sent, such as a quota's key, and `%{...}` in it is shown as it is.
-      Changeset.add_error(changeset, field, "%{sentence}", sentence: message)
+      Changeset.add_error(changeset, field, "%{sentence}",
+        sentence: Ehos.Text.cut(message, @max_bytes)
+      )
     end)
     |> Map.put(:action, :validate)
   end

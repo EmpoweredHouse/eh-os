@@ -67,6 +67,19 @@ defmodule EhosWeb.PromotionReadersLiveTest do
     refute Repo.get_by(Promotion, candidate_id: c.v2.id)
   end
 
+  test "a break sent as something other than text is refused, not a crash", c do
+    view = promotions(c, c.developer)
+
+    render_hook(view, "request", %{
+      "candidate" => c.v2.id,
+      "environment" => c.production.name,
+      "break" => %{"x" => 1}
+    })
+
+    assert has_element?(view, "#flash-error", "1 to 1024 characters")
+    refute Repo.get_by(Promotion, candidate_id: c.v2.id)
+  end
+
   test "a refused request offers a break on purpose, which waits with its reason", c do
     view = promotions(c, c.developer)
 

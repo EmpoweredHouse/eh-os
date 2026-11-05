@@ -792,12 +792,10 @@ defmodule EhosWeb.PromotionsLive do
   end
 
   defp reason_form(reason \\ "", errors \\ []),
-    do:
-      Forms.form(%{reason: :string}, %{"reason" => written(reason)}, as: :refusal, errors: errors)
+    do: Forms.form(%{reason: :string}, %{"reason" => reason}, as: :refusal, errors: errors)
 
   defp break_form(break, errors \\ []),
-    do:
-      Forms.form(%{reason: :string}, %{"reason" => written(break)}, as: :breaking, errors: errors)
+    do: Forms.form(%{reason: :string}, %{"reason" => break}, as: :breaking, errors: errors)
 
   # A break asked for from its form, or again as it replaces a waiting request (`phx-value-break`).
   # D-39: only text; anything else a crafted event sends is a reason left empty, which is refused.
@@ -1106,11 +1104,6 @@ defmodule EhosWeb.PromotionsLive do
 
   def handle_info({module, _what, _it}, socket) when module in [Deployments, Promotions],
     do: {:noreply, socket}
-
-  # What was written, kept to be shortened: text only, and not past a few times what a reason may
-  # be, which only a crafted request sends.
-  defp written(reason) when is_binary(reason) and byte_size(reason) <= 16_384, do: reason
-  defp written(_other), do: ""
 
   # Back to the review, which its address reads again (#710).
   defp back_to_review(socket, id),

@@ -1476,11 +1476,16 @@ defmodule EhosWeb.ApplicationLive do
         place = {:environment, environment.name}
         refusal = secret_refusal(reason, name, application.name, place)
 
-        socket = socket |> open_tab(environment) |> marked_if_redirected()
+        # The refusal first, so that a tab no longer open says so in its place.
         shown? = socket.assigns.setting == :secret and socket.assigns.secrets_manage?
-        socket = refused_secret_form(socket, :secret_form, {reason, refusal}, given, shown?)
 
-        if shown?,
+        socket =
+          socket
+          |> refused_secret_form(:secret_form, {reason, refusal}, given, shown?)
+          |> open_tab(environment)
+          |> marked_if_redirected()
+
+        if socket.assigns.setting == :secret and socket.assigns.secrets_manage?,
           do: {:noreply, socket},
           else: {:noreply, left_secret_form(socket, environment)}
     end
@@ -1506,7 +1511,7 @@ defmodule EhosWeb.ApplicationLive do
         refusal = secret_refusal(reason, name, application.name, {:template, template})
 
         socket = assign_defaults(socket)
-        shown? = socket.assigns.setting == :default and socket.assigns.defaults != []
+        shown? = socket.assigns.setting == :default and match?([_ | _], socket.assigns.defaults)
         socket = refused_secret_form(socket, :default_form, {reason, refusal}, given, shown?)
 
         if shown?,

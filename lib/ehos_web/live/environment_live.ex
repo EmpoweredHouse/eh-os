@@ -669,6 +669,8 @@ defmodule EhosWeb.EnvironmentLive do
   # D-143: a quota's empty fields are the installation's, and limits with no fields filled the
   # installation's; limits the fields cannot show are kept. Ehos.Environments refuses the rest.
   def handle_event("quota", params, socket) do
+    # What an earlier save was refused for is not said beside this one's answer.
+    socket = assign(socket, :quota_form, quota_form())
     environment = socket.assigns.environment
     fields = given(params, "resources", "quota")
 
@@ -687,8 +689,7 @@ defmodule EhosWeb.EnvironmentLive do
          |> put_flash(:info, saved(updated, names))
          |> assign(:environment, preloaded(updated))
          |> assign(:limits_fields, TemplateResources.fields(updated.limits))
-         |> assign(:no_longer_fit, names)
-         |> assign(:quota_form, quota_form())}
+         |> assign(:no_longer_fit, names)}
 
       {:error, :not_found} ->
         {:noreply,
@@ -959,10 +960,15 @@ defmodule EhosWeb.EnvironmentLive do
   # A changeset's message with its own bindings put in, and nothing else read as one: the message
   # may name a key the person sent.
   defp interpolated({message, opts}) do
-    for {key, value} <- opts,
-        is_binary(value) or is_number(value) or is_atom(value),
-        reduce: message,
-        do: (message -> String.replace(message, "%{#{key}}", to_string(value)))
+    Regex.replace(~r/%{(\w+)}/, message, fn whole, key ->
+      case Enum.find(opts, fn {name, _value} -> Atom.to_string(name) == key end) do
+        {_name, value} when is_binary(value) or is_number(value) or is_atom(value) ->
+          to_string(value)
+
+        _none ->
+          whole
+      end
+    end)
   end
 
   # Asks the cluster in a task once the page is connected; the first render shows `:pending`.
