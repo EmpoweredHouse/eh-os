@@ -10,6 +10,7 @@ defmodule Ehos.ResourcesTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications.Application
   alias Ehos.Audit.Event
+  alias Ehos.Environments.{TemplateBinding, Templates}
   alias Ehos.Resources
   alias Ehos.Resources.{Binding, Resource}
 
@@ -532,6 +533,46 @@ defmodule Ehos.ResourcesTest do
 
       assert Resources.claim(c.environment, another, "postgres", c.resource, "claimed_x") ==
                {:error, {:schema_taken, "claimed_x"}}
+    end
+  end
+
+  describe "naming a resource as a template's default, by its name" do
+    setup c do
+      {:ok, template} = Templates.create(c.operator, %{"name" => "sandbox"})
+      %{template: template, resource: resource_fixture(serves: :non_production)}
+    end
+
+    test "binds the resource of that name for its kind", c do
+      assert {:ok, %TemplateBinding{kind: "postgres", resource_id: id}} =
+               Resources.bind_template_named(c.operator, c.template, c.resource.name)
+
+      assert id == c.resource.id
+    end
+
+    test "binds it when it is of the kind asked for", c do
+      assert {:ok, %TemplateBinding{kind: "postgres"}} =
+               Resources.bind_template_named(c.operator, c.template, c.resource.name, "postgres")
+    end
+
+    test "refuses a resource of another kind, with nothing recorded", c do
+      assert Resources.bind_template_named(c.operator, c.template, c.resource.name, "redis") ==
+               {:error, :other_kind}
+
+      assert events("environment_template.bind") == []
+    end
+
+    test "refuses a name no resource has, with nothing recorded", c do
+      assert Resources.bind_template_named(c.operator, c.template, "nothing") ==
+               {:error, :not_registered}
+
+      assert events("environment_template.bind") == []
+    end
+
+    test "is refused as the template's own decision refuses it", c do
+      production = resource_fixture(serves: :production)
+
+      assert Resources.bind_template_named(c.operator, c.template, production.name) ==
+               {:error, :across_the_line}
     end
   end
 end

@@ -48,7 +48,7 @@ defmodule Ehos.Resources do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Environments
-  alias Ehos.Environments.Environment
+  alias Ehos.Environments.{Environment, Template, TemplateBinding, Templates}
   alias Ehos.Repo
   alias Ehos.Resources.{Binding, Resource}
 
@@ -410,6 +410,33 @@ defmodule Ehos.Resources do
   end
 
   defp get(_schema, _id), do: nil
+
+  @doc """
+  Names the resource called `name` as `template`'s default for its kind of need, as
+  `Ehos.Environments.Templates.bind/3` decides it, for the console's template forms. With a
+  `kind`, a resource of another kind is refused as `:other_kind`; a name no resource has is
+  `:not_registered`. Neither of these is a decision, so neither is recorded.
+  """
+  @spec bind_template_named(Scope.t() | nil, Template.t(), String.t(), String.t() | nil) ::
+          {:ok, TemplateBinding.t()}
+          | {:error, Templates.refusal() | :not_registered | :other_kind}
+  def bind_template_named(scope, %Template{} = template, name, kind \\ nil)
+      when is_binary(name) do
+    with {:ok, resource} <- registered(name),
+         :ok <- of_kind(resource, kind),
+         do: Templates.bind(scope, template, resource)
+  end
+
+  defp registered(name) do
+    case get_resource_by_name(name) do
+      nil -> {:error, :not_registered}
+      resource -> {:ok, resource}
+    end
+  end
+
+  defp of_kind(_resource, nil), do: :ok
+  defp of_kind(%Resource{kind: kind}, kind), do: :ok
+  defp of_kind(_resource, _kind), do: {:error, :other_kind}
 
   @doc "Gets the resource with this name, or nil."
   @spec get_resource_by_name(String.t()) :: Resource.t() | nil
