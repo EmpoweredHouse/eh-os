@@ -84,7 +84,11 @@ defmodule Ehos.Cluster.TlsTest do
   @tag evidence: "D-158"
   test "the cookie that remembers a person is Secure and __Host-, and signing out deletes it" do
     host = Cluster.host()
-    email = "remembered-#{System.unique_integer([:positive])}@tls.test"
+
+    # unique_integer starts again in each VM: the time keeps a rerun on a cluster that keeps its data
+    # from inviting a person who already joined, which is refused.
+    email =
+      "remembered-#{System.unique_integer([:positive])}-#{System.os_time(:millisecond)}@tls.test"
 
     "/people/log-in/" <> token = link = sign_in_link!(email)
 
