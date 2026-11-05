@@ -22,7 +22,7 @@ its own when it starts.
 | --- | --- | --- |
 | 0 · The decisions | ☑ | D-155 and D-158, proposed in [#1165](https://github.com/EmpoweredHouse/eh-os/pull/1165) and [#1176](https://github.com/EmpoweredHouse/eh-os/pull/1176), accepted on 4 November 2026 in [#1182](https://github.com/EmpoweredHouse/eh-os/pull/1182) |
 | 1 · What acme-dns and Let's Encrypt really do | ☑ | [#1191](https://github.com/EmpoweredHouse/eh-os/issues/1191), D-158 amended in [#1194](https://github.com/EmpoweredHouse/eh-os/pull/1194) |
-| 2 · The chart issues the console's and the addresses' certificates from ACME issuers | ☐ | |
+| 2 · The chart issues the console's and the addresses' certificates from ACME issuers | ◐ | [#1195](https://github.com/EmpoweredHouse/eh-os/issues/1195) |
 | 3 · The installer installs with public certificates | ☐ | |
 | 4 · The governance plane checks the company's records, and the console shows them on a page of their own | ☐ | |
 | 5 · An installation moves from sslip.io once | ☐ | |
@@ -31,11 +31,11 @@ its own when it starts.
 | 8 · `ehosctl` | ☐ | |
 | 9 · On a server: an installation moved to the company's domain, an application mapped | ☐ | |
 
-**Current:** step 1 is done: the three facts D-158 left open hold, and D-158 now says that ehos-tools
-builds acme-dns's image for `amd64` and `arm64`
-([#1191](https://github.com/EmpoweredHouse/eh-os/issues/1191)); nothing is built.
+**Current:** step 2 has started
+([#1195](https://github.com/EmpoweredHouse/eh-os/issues/1195)): the chart's ACME issuers and
+their admission policies, with a pull request in ehos-tools for CoreDNS's rule and cert-manager.
 
-**Next:** step 2, the chart issues the console's and the addresses' certificates from ACME issuers.
+**Next:** step 3, the installer installs with public certificates.
 
 ## Context
 
@@ -88,7 +88,11 @@ naming the DNS-01 issuer; the canonical addresses' annotations naming the HTTP-0
 Encrypt's roots as `environments.caCertificate`; the admission policies of D-158 and D-155 for both
 issuers, the solver's Pod, Service and Ingress, and the route on port 80; CoreDNS's rewrite leaving
 out `_acme-challenge.<host>` and `_acme-dns.<host>`; and the console's cookies with the `__Host-`
-prefix over HTTPS. Without public certificates the chart renders as today. Depends on step 1. Ends
+prefix over HTTPS. Without public certificates the chart renders as today. In ehos-tools'
+`ehos_platform`, released and pinned: CoreDNS's rule, cert-manager's DNS-01 check through the
+cluster's resolver alone (`--dns01-recursive-nameservers-only`, since the zone's `NS` record names
+the console's host, which inside the cluster is Traefik), and its HTTP-01 solver image pinned by
+digest. Depends on step 1. Ends
 with the admission tests D-158 and D-155 list for the issuers, and a cluster test against Pebble and
 acme-dns in the cluster that serves the console and an address under Pebble's chain, has a workload
 verify EHOS with Pebble's roots, and renews the console's certificate without a restart.
