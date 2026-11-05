@@ -18,6 +18,7 @@ defmodule EhosWeb.GrantAPITest do
   alias Ehos.Audit.Event
   alias Ehos.Authority.RoleBinding
   alias Ehos.Credentials
+  alias Ehos.Mailer.{DeliveryImpl, DeliveryMock}
   alias Ehos.Repo
   alias Ehos.SignIn.{Client, ClientsMock}
   alias Ehos.Workloads
@@ -629,10 +630,10 @@ defmodule EhosWeb.GrantAPITest do
 
   # The relay refuses the first message, and takes the next.
   defp mock_deliver_refused_once do
-    Hammox.expect(Ehos.Mailer.DeliveryMock, :deliver, fn _email ->
+    Hammox.expect(DeliveryMock, :deliver, fn _email ->
       {:error, {:permanent_failure, "550 relay refused"}}
     end)
 
-    Hammox.stub(Ehos.Mailer.DeliveryMock, :deliver, &Ehos.Mailer.DeliveryImpl.deliver/1)
+    Hammox.stub(DeliveryMock, :deliver, &DeliveryImpl.deliver/1)
   end
 end

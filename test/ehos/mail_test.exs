@@ -20,6 +20,7 @@ defmodule Ehos.MailTest do
   alias Ehos.Mail
   alias Ehos.Mail.Agreements
   alias Ehos.Mail.{IdempotencyKey, IdempotencyKeys}
+  alias Ehos.Mailer.{DeliveryMock, SettingsImpl, SettingsMock}
   alias Ehos.SignIn.Prune
   alias Ehos.Workloads
 
@@ -962,17 +963,17 @@ defmodule Ehos.MailTest do
       Ehos.RateLimitImpl.hit("mail_messages:#{c.workload.id}", 86_400_000, 1000, messages)
   end
 
-  defp mock_mail_disabled, do: expect(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
+  defp mock_mail_disabled, do: expect(SettingsMock, :enabled?, fn -> false end)
 
   # The settings cannot be read once, and read as configured after.
   defp mock_from_raises do
-    expect(Ehos.Mailer.SettingsMock, :from, fn -> raise "the settings cannot be read" end)
-    stub(Ehos.Mailer.SettingsMock, :from, &Ehos.Mailer.SettingsImpl.from/0)
+    expect(SettingsMock, :from, fn -> raise "the settings cannot be read" end)
+    stub(SettingsMock, :from, &SettingsImpl.from/0)
   end
 
   # A relay that takes one message, refuses one and makes its client throw on the third.
   defp mock_deliver_per_recipient do
-    expect(Ehos.Mailer.DeliveryMock, :deliver, 3, fn
+    expect(DeliveryMock, :deliver, 3, fn
       %{to: [{_, "thrown@example.org"}]} ->
         throw(:relay)
 
