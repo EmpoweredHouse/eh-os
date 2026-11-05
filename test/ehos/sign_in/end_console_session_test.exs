@@ -27,6 +27,23 @@ defmodule Ehos.SignIn.EndConsoleSessionTest do
     assert Repo.get(EndedSession, sid)
   end
 
+  test "deletes a session's token alone when the session has no sign-in id" do
+    person = person_fixture()
+    token = Accounts.generate_person_session_token(person)
+
+    Repo.update_all(Ecto.Query.where(Ehos.Accounts.PersonToken, person_id: ^person.id),
+      set: [sign_in_sid: nil]
+    )
+
+    assert Accounts.session_sign_in_sid(token) == nil
+    assert {%{id: id}, _inserted_at} = Accounts.get_person_by_session_token(token)
+    assert id == person.id
+
+    assert SignIn.end_console_session(token) == :ok
+
+    assert Accounts.get_person_by_session_token(token) == nil
+  end
+
   test "does nothing for a token of no session" do
     assert SignIn.end_console_session(:crypto.strong_rand_bytes(32)) == :ok
   end

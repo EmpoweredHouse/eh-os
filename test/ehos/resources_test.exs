@@ -605,4 +605,25 @@ defmodule Ehos.ResourcesTest do
                {:error, :across_the_line}
     end
   end
+
+  describe "the decisions made by name, for someone who may not make them" do
+    test "are refused, and recorded", c do
+      production = environment_fixture(%{type: "production", name: "production-eu"})
+      application()
+      {:ok, template} = Templates.create(c.operator, %{"name" => "sandbox"})
+      resource = resource_fixture(serves: :non_production)
+      own = resource_fixture()
+
+      assert Resources.bind_application_named(c.someone, production, "ledger", own) ==
+               {:error, :forbidden}
+
+      assert Resources.bind_chosen_default(c.someone, production, own.id) == {:error, :forbidden}
+
+      assert Resources.bind_template_named(c.someone, template, resource.name) ==
+               {:error, :forbidden}
+
+      assert [%{outcome: :refused}, %{outcome: :refused}] = events("resource.bind")
+      assert [%{outcome: :refused}] = events("environment_template.bind")
+    end
+  end
 end
