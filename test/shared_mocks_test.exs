@@ -3,9 +3,10 @@ defmodule Ehos.SharedMocksTest do
   # test's process until the process's exit reaches their ownership server, and the next test's
   # stubs can be refused (#1104). `Ehos.DataCase` and `EhosWeb.ConnCase` give both back to private
   # as each test ends; a module that shares them in `setup_all` loses the mode after its first
-  # test. This holds every test module to both, each `defmodule` of a file on its own. It follows
-  # the module's own functions, from `setup_all` or anything that names or calls them, through
-  # each local call they make; not a helper of test/support.
+  # test. This holds every test module (a `defmodule` that uses a case template) to both, each on
+  # its own. From `setup_all` it follows the module's own functions, called, captured, piped into
+  # or named to `setup_all`, through each local call they make; not a function of another module,
+  # in test/support or nested in the file.
   use ExUnit.Case, async: true
 
   @sharing [
@@ -32,13 +33,14 @@ defmodule Ehos.SharedMocksTest do
     assert for({name, body} <- sharing, shares_in_setup_all?(body), do: name) == []
   end
 
-  # Each test module, by its name, that shares a mode itself or through its own functions.
+  # Each test module, by its name, that shares a mode anywhere in its body.
   defp sharing_modules do
     for file <- Path.wildcard("test/**/*_test.exs"),
         not String.starts_with?(file, "test/apps/"),
         file != Path.relative_to_cwd(__ENV__.file),
         {name, body} <- modules(file |> File.read!() |> Code.string_to_quoted!()),
-        reaches?(body, body, MapSet.new()),
+        uses_a_case?(body),
+        Enum.any?(refs(body), fn {_kind, ref} -> ref in @sharing end),
         do: {name, body}
   end
 
@@ -53,7 +55,7 @@ defmodule Ehos.SharedMocksTest do
           {node, acc}
       end)
 
-    Enum.reverse(modules)
+    modules
   end
 
   defp without_modules(body) do
@@ -63,73 +65,116 @@ defmodule Ehos.SharedMocksTest do
     end)
   end
 
+  # Whether a function that shares a mode is reached from a `setup_all` of the module.
   defp shares_in_setup_all?(body) do
-    {_ast, setups} =
+    functions = functions(body)
+
+    {_ast, starts} =
       Macro.prewalk(body, [], fn
-        {:setup_all, _meta, args} = node, acc -> {node, [args | acc]}
+        {:setup_all, _meta, args} = node, acc -> {node, refs(args) ++ setup_refs(args) ++ acc}
         node, acc -> {node, acc}
       end)
 
-    Enum.any?(setups, &reaches?(&1, body, MapSet.new()))
+    starts |> reached(functions, MapSet.new()) |> elem(0)
   end
 
-  # Whether `ast` names or calls a function that shares a mode, directly or through a function of
-  # `body` that it names or calls, however deep; `seen` keeps a function that calls itself finite.
-  defp reaches?(ast, body, seen) do
-    names = names(ast)
+  # Depth first over the module's functions, with one set of the functions already visited, so
+  # each is read once: `{true, visited}` as soon as a sharing function is reached.
+  defp reached(refs, functions, visited) do
+    Enum.reduce_while(refs, {false, visited}, fn
+      {_kind, name}, {false, visited} when name in @sharing ->
+        {:halt, {true, visited}}
 
-    Enum.any?(names, &(&1 in @sharing)) or
-      Enum.any?(names, fn name ->
-        name not in seen and
-          Enum.any?(clauses(body, name), &reaches?(&1, body, MapSet.put(seen, name)))
+      {:local, name}, {false, visited} when is_map_key(functions, name) ->
+        visit(name, functions, visited)
+
+      _other, acc ->
+        {:cont, acc}
+    end)
+  end
+
+  defp visit(name, functions, visited) do
+    if name in visited do
+      {:cont, {false, visited}}
+    else
+      case reached(Map.fetch!(functions, name), functions, MapSet.put(visited, name)) do
+        {true, visited} -> {:halt, {true, visited}}
+        {false, visited} -> {:cont, {false, visited}}
+      end
+    end
+  end
+
+  # The module's functions, by name, each with what all its clauses refer to.
+  defp functions(body) do
+    {_ast, functions} =
+      Macro.prewalk(body, %{}, fn
+        {kind, _meta, [head | clause]} = node, acc when kind in [:def, :defp] ->
+          {node, Map.update(acc, function_name(head), refs(clause), &(refs(clause) ++ &1))}
+
+        node, acc ->
+          {node, acc}
       end)
+
+    functions
   end
 
-  # Every atom `ast` holds: a call's name, a function named to `setup`, a captured function.
-  defp names(ast) do
-    {_ast, names} =
+  defp function_name({:when, _meta, [{name, _, _args} | _guards]}), do: name
+  defp function_name({name, _meta, _args}), do: name
+
+  # What `ast` refers to: `{:local, name}` for a call of the module's own function, by name, with
+  # parentheses, captured or piped into; `{:remote, name}` for a call of another module's.
+  defp refs(ast) do
+    {_ast, refs} =
       Macro.prewalk(ast, [], fn
-        {name, _meta, args} = node, acc when is_atom(name) and is_list(args) ->
-          {node, [name | acc]}
+        {{:., _, [_module, name]}, _meta, args} = node, acc
+        when is_atom(name) and is_list(args) ->
+          {node, [{:remote, name} | acc]}
 
-        name, acc when is_atom(name) ->
-          {name, [name | acc]}
+        {:&, _, [{:/, _, [{name, _, context}, _arity]}]} = node, acc
+        when is_atom(name) and is_atom(context) ->
+          {node, [{:local, name} | acc]}
+
+        {:|>, _, [_left, {name, _, context}]} = node, acc
+        when is_atom(name) and is_atom(context) ->
+          {node, [{:local, name} | acc]}
+
+        {setup, _meta, [arg]} = node, acc when setup in [:setup, :setup_all] ->
+          {node, setup_refs([arg]) ++ acc}
+
+        {name, _meta, args} = node, acc when is_atom(name) and name != :. and is_list(args) ->
+          {node, [{:local, name} | acc]}
 
         node, acc ->
           {node, acc}
       end)
 
-    Enum.uniq(names)
+    refs
   end
 
-  # The bodies of every clause of the module's function `name`, plain or guarded.
-  defp clauses(body, name) do
-    {_ast, bodies} =
+  # What `setup` or `setup_all` is given by name: `:name`, `[:a, :b]`, `{Module, :name}`.
+  defp setup_refs([names]) when is_list(names), do: Enum.flat_map(names, &setup_refs([&1]))
+  defp setup_refs([name]) when is_atom(name), do: [{:local, name}]
+  defp setup_refs([{{:__MODULE__, _, _}, name}]) when is_atom(name), do: [{:local, name}]
+  defp setup_refs([{_module, name}]) when is_atom(name), do: [{:remote, name}]
+  defp setup_refs(_other), do: []
+
+  defp uses_a_case?(body), do: uses(body) != []
+
+  defp uses_a_case_that_gives_back?(body), do: Enum.any?(uses(body), &(&1 in @giving_back))
+
+  defp uses(body) do
+    {_ast, uses} =
       Macro.prewalk(body, [], fn
-        {kind, _meta, [{:when, _, [{^name, _, _args} | _guards]} | clause]} = node, acc
-        when kind in [:def, :defp] ->
-          {node, [clause | acc]}
-
-        {kind, _meta, [{^name, _, _args} | clause]} = node, acc when kind in [:def, :defp] ->
-          {node, [clause | acc]}
+        {:use, _meta, [{:__aliases__, _, parts} | _opts]} = node, acc ->
+          {node, if(case_template?(parts), do: [parts | acc], else: acc)}
 
         node, acc ->
           {node, acc}
       end)
 
-    bodies
+    uses
   end
 
-  defp uses_a_case_that_gives_back?(body) do
-    {_ast, used} =
-      Macro.prewalk(body, false, fn
-        {:use, _meta, [{:__aliases__, _, parts} | _opts]} = node, used ->
-          {node, used or parts in @giving_back}
-
-        node, used ->
-          {node, used}
-      end)
-
-    used
-  end
+  defp case_template?(parts),
+    do: parts |> List.last() |> Atom.to_string() |> String.ends_with?("Case")
 end
