@@ -19,18 +19,17 @@ accepted that day in [#1172](https://github.com/EmpoweredHouse/eh-os/pull/1172),
 | 2 · A person deploys a chosen build, and frees an environment, in the console | ☑ | [#1167](https://github.com/EmpoweredHouse/eh-os/issues/1167); [#1179](https://github.com/EmpoweredHouse/eh-os/pull/1179); also [#1177](https://github.com/EmpoweredHouse/eh-os/pull/1177), follow-up [#1178](https://github.com/EmpoweredHouse/eh-os/issues/1178) |
 | 3 · The application template previews a pull request only when its repository turns previews on | ☑ | [#1168](https://github.com/EmpoweredHouse/eh-os/issues/1168), [ehos-tools#779](https://github.com/EmpoweredHouse/ehos-tools/issues/779); [ehos-tools#785](https://github.com/EmpoweredHouse/ehos-tools/pull/785), release [ehos-tools#788](https://github.com/EmpoweredHouse/ehos-tools/pull/788) and [ehos-tools#789](https://github.com/EmpoweredHouse/ehos-tools/pull/789), [#1180](https://github.com/EmpoweredHouse/eh-os/pull/1180); follow-up [ehos-tools#781](https://github.com/EmpoweredHouse/ehos-tools/issues/781) |
 | 4 · `ehosctl` | ☑ | [ehos-tools#780](https://github.com/EmpoweredHouse/ehos-tools/issues/780), with [ehos-tools#781](https://github.com/EmpoweredHouse/ehos-tools/issues/781); [ehos-tools#799](https://github.com/EmpoweredHouse/ehos-tools/pull/799), [ehos-tools#801](https://github.com/EmpoweredHouse/ehos-tools/pull/801), [#1192](https://github.com/EmpoweredHouse/eh-os/pull/1192), release [ehos-tools#803](https://github.com/EmpoweredHouse/ehos-tools/pull/803) (`ehosctl` 0.36.0); [ehos-tools#804](https://github.com/EmpoweredHouse/ehos-tools/pull/804), release [ehos-tools#806](https://github.com/EmpoweredHouse/ehos-tools/pull/806) (`ehos_app` 0.32.0); follow-up [ehos-tools#807](https://github.com/EmpoweredHouse/ehos-tools/issues/807) |
-| 5 · On a server: a pull request built, chosen, tried and freed | ◐ | [#1202](https://github.com/EmpoweredHouse/eh-os/issues/1202) |
+| 5 · On a server: a pull request built, chosen, tried and freed | ☑ | [#1202](https://github.com/EmpoweredHouse/eh-os/issues/1202); [#1221](https://github.com/EmpoweredHouse/eh-os/pull/1221), release [#1235](https://github.com/EmpoweredHouse/eh-os/pull/1235) (EHOS 0.26.0), [#1241](https://github.com/EmpoweredHouse/eh-os/pull/1241); follow-ups [#1222](https://github.com/EmpoweredHouse/eh-os/issues/1222), [#1238](https://github.com/EmpoweredHouse/eh-os/issues/1238), [#1240](https://github.com/EmpoweredHouse/eh-os/issues/1240), [ehos-tools#813](https://github.com/EmpoweredHouse/ehos-tools/issues/813), [ehos-tools#818](https://github.com/EmpoweredHouse/ehos-tools/issues/818) |
 
-**Current:** steps 1 to 4 are done. A refusal at the count names the environments that hold it,
-the console deploys a chosen build to a new or existing ephemeral environment and frees one, and
-`ehos_app` registers builds and previews a pull request only when its repository turns previews on.
-`ehosctl` 0.36.0 prints the environments at the count, gives the refusal's code under `--json`, and
-makes the environment with a deployment. `ehos_app` 0.32.0 recognises a refusal at the count by that
-code. A new project from `ehosctl` 0.36.0 gets `ehos_app` 0.31.0. It gets 0.32.0 once an `ehosctl`
-release moves the pin.
+**Current:** the plan is done, on 5 November 2026. A person chooses which build runs in an
+ephemeral environment, in the console or with `ehosctl`, and a refusal at the count names the
+environments that hold it. `ehos_app` registers builds and previews a pull request only when its
+repository turns previews on. It ran on a trial installation with a client application
+([#1202](https://github.com/EmpoweredHouse/eh-os/issues/1202)), released in EHOS 0.25.0 and 0.26.0,
+`ehos_app` 0.32.0 and `ehosctl` 0.36.0. A new project from `ehosctl` 0.36.0 gets `ehos_app` 0.31.0,
+and gets 0.32.0 once an `ehosctl` release moves the pin.
 
-**Next:** step 5 on a server ([#1202](https://github.com/EmpoweredHouse/eh-os/issues/1202)), with a
-client application the user chose, started on 5 November 2026.
+**Next:** nothing in this plan. Its follow-ups are under the milestone.
 
 ## Context
 
