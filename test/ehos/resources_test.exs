@@ -220,6 +220,33 @@ defmodule Ehos.ResourcesTest do
   end
 
   describe "an application's own binding" do
+    test "is made for the application named", c do
+      production = environment_fixture(%{type: "production", name: "production-eu"})
+      application()
+
+      assert {:ok, %Binding{schema: "ehos_ledger_production_eu"}} =
+               Resources.bind_application_named(
+                 c.operator,
+                 production,
+                 "ledger",
+                 resource_fixture()
+               )
+    end
+
+    test "is refused for a name no application has, with nothing recorded", c do
+      production = environment_fixture(%{type: "production", name: "production-eu"})
+
+      assert Resources.bind_application_named(
+               c.operator,
+               production,
+               "nobody",
+               resource_fixture()
+             ) ==
+               {:error, :no_application}
+
+      assert events("resource.bind") == []
+    end
+
     test "overrides the default: its schema goes on that resource", c do
       production = environment_fixture(%{type: "production", name: "production-eu"})
       ledger = application()
@@ -341,6 +368,13 @@ defmodule Ehos.ResourcesTest do
 
       assert event.details ==
                Map.merge(event.details, %{"environments" => [c.long.name], "count" => 1})
+    end
+
+    test "named, is refused with the environments where its schema would be too long", c do
+      application(c.name)
+
+      assert Resources.bind_application_named(c.operator, c.home, c.name, resource_fixture()) ==
+               {:error, {:schema_too_long_elsewhere, [c.long.name]}}
     end
 
     test "is refused when a deployment would resolve it", c do

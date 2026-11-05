@@ -1343,6 +1343,15 @@ defmodule Ehos.Environments do
   end
 
   @doc """
+  `environments`, one or a list, with the application that owns each ephemeral one (D-98) and the
+  template each was made from, as a page or the API shows them.
+  """
+  @spec with_application_and_template(environments) :: environments
+        when environments: Environment.t() | [Environment.t()]
+  def with_application_and_template(environments),
+    do: Repo.preload(environments, [:application, :template])
+
+  @doc """
   Gets the environment with this id, or nil, also when the id is not a UUID or the environment is
   removed.
   """

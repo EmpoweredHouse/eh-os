@@ -586,7 +586,7 @@ defmodule EhosWeb.EnvironmentsLive do
     do: MapSet.member?(removable(scope, [environment]), environment.id)
 
   defp load(socket) do
-    environments = Ehos.Repo.preload(Environments.list_environments(), :application)
+    environments = Environments.with_application_and_template(Environments.list_environments())
     statuses = socket.assigns.statuses
     {socket, removable, on_own_page} = removable_cached(socket, environments)
 

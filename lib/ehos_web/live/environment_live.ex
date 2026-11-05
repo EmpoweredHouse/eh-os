@@ -579,7 +579,7 @@ defmodule EhosWeb.EnvironmentLive do
     end
   end
 
-  defp preloaded(environment), do: Ehos.Repo.preload(environment, [:application, :template])
+  defp preloaded(environment), do: Environments.with_application_and_template(environment)
 
   # D-98, #654: an ephemeral environment of an application holds that one alone, so only it is
   # offered a resource there.

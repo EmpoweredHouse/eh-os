@@ -43,6 +43,7 @@ defmodule Ehos.Resources do
   import Ecto.Query, warn: false
 
   alias Ehos.Accounts.Scope
+  alias Ehos.Applications
   alias Ehos.Applications.Application
   alias Ehos.Audit
   alias Ehos.Authority
@@ -534,6 +535,36 @@ defmodule Ehos.Resources do
            :ok <- unused(existing),
            do: put_own(existing, environment, application, resource, schema)
     end)
+  end
+
+  @doc """
+  `bind_application/4` for the application named `name`, as the API names it: `:no_application`
+  when no application has that name, and a schema too long in other environments refused with
+  their names (D-63).
+  """
+  @spec bind_application_named(Scope.t() | nil, Environment.t(), String.t(), Resource.t()) ::
+          {:ok, Binding.t()}
+          | {:error,
+             refusal()
+             | :no_application
+             | {:schema_too_long_elsewhere, [String.t()]}
+             | Ecto.Changeset.t()}
+  def bind_application_named(scope, %Environment{} = environment, name, resource)
+      when is_binary(name) do
+    case Applications.get_application_by_name(name) do
+      nil -> {:error, :no_application}
+      application -> bind_naming_where(scope, environment, application, resource)
+    end
+  end
+
+  defp bind_naming_where(scope, environment, application, resource) do
+    case bind_application(scope, environment, application, resource) do
+      {:error, :schema_too_long_elsewhere} ->
+        {:error, {:schema_too_long_elsewhere, too_long_elsewhere(application.name)}}
+
+      result ->
+        result
+    end
   end
 
   # D-98, #654: another application's ephemeral environment holds nothing of this one.
