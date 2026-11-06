@@ -834,7 +834,7 @@ defmodule Ehos.PromotionsTest do
       {:ok, _} = put_in_force(c.admin, v4, c.production)
 
       for where <- [{:environment, c.ephemeral.name}, {:environment, c.production.name}],
-          do: {:ok, _} = Ehos.Secrets.set(c.admin, "ledger", where, "api_key", "a-value")
+          do: {:ok, _} = Deployments.set_secret(c.admin, "ledger", where, "api_key", "a-value")
 
       {:ok, deployment} =
         Deployments.deploy(c.developer, c.ephemeral, @later, Jason.encode!(declaring()))
@@ -859,7 +859,7 @@ defmodule Ehos.PromotionsTest do
       {:ok, _} = put_in_force(c.admin, v4, c.production)
 
       for where <- [{:environment, c.ephemeral.name}, {:environment, c.production.name}],
-          do: {:ok, _} = Ehos.Secrets.set(c.admin, "ledger", where, "api_key", "a-value")
+          do: {:ok, _} = Deployments.set_secret(c.admin, "ledger", where, "api_key", "a-value")
 
       # A deploys the candidate.
       {:ok, deployment} =
@@ -873,7 +873,7 @@ defmodule Ehos.PromotionsTest do
       bind_role(setter, "ehos.application_administrator", {:application, c.application.id})
 
       assert {:ok, %{rotated: [rotated]}} =
-               Ehos.Secrets.set(
+               Deployments.set_secret(
                  Scope.for_person(setter),
                  "ledger",
                  {:environment, c.ephemeral.name},
@@ -907,7 +907,7 @@ defmodule Ehos.PromotionsTest do
       {:ok, _} = put_in_force(c.admin, v4, c.production)
 
       for where <- [{:environment, c.ephemeral.name}, {:environment, c.production.name}],
-          do: {:ok, _} = Ehos.Secrets.set(c.admin, "ledger", where, "api_key", "a-value")
+          do: {:ok, _} = Deployments.set_secret(c.admin, "ledger", where, "api_key", "a-value")
 
       {:ok, deployment} =
         Deployments.deploy(c.developer, c.ephemeral, @later, Jason.encode!(declaring()))

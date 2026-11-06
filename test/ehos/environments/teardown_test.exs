@@ -19,6 +19,7 @@ defmodule Ehos.Environments.TeardownTest do
   alias Ehos.Applications.VersionInForce
   alias Ehos.Audit.Event
   alias Ehos.Authority.RoleBinding
+  alias Ehos.Deployments
   alias Ehos.Deployments.Cluster, as: DeploymentsCluster
   alias Ehos.Deployments.Deployment
   alias Ehos.Environments
@@ -420,7 +421,13 @@ defmodule Ehos.Environments.TeardownTest do
       stub(Ehos.Deployments.ClusterMock, :delete_deployment, fn _name -> :ok end)
 
       {:ok, _} =
-        Ehos.Secrets.set(c.admin, c.application.name, {:environment, "pr-3"}, "key", "value")
+        Deployments.set_secret(
+          c.admin,
+          c.application.name,
+          {:environment, "pr-3"},
+          "key",
+          "value"
+        )
 
       assert {:ok, _removed} = Environments.remove(c.deployer, environment, "pr-3")
 
@@ -438,7 +445,13 @@ defmodule Ehos.Environments.TeardownTest do
       stub(Ehos.Deployments.ClusterMock, :delete_deployment, fn _name -> :ok end)
 
       {:ok, _} =
-        Ehos.Secrets.set(c.admin, c.application.name, {:environment, "pr-4"}, "key", "value")
+        Deployments.set_secret(
+          c.admin,
+          c.application.name,
+          {:environment, "pr-4"},
+          "key",
+          "value"
+        )
 
       assert {:ok, _removed} = Environments.remove(c.deployer, environment, "pr-4")
       assert Repo.all(Ehos.Secrets.Secret) == []
@@ -461,7 +474,13 @@ defmodule Ehos.Environments.TeardownTest do
       :ok = Ehos.Secrets.queued(["environments/pr-60/#{c.application.name}/key"])
 
       {:ok, _} =
-        Ehos.Secrets.set(c.admin, c.application.name, {:environment, "pr-6"}, "key", "value")
+        Deployments.set_secret(
+          c.admin,
+          c.application.name,
+          {:environment, "pr-6"},
+          "key",
+          "value"
+        )
 
       assert {:ok, _removed} = Environments.remove(c.deployer, environment, "pr-6")
 
@@ -474,10 +493,15 @@ defmodule Ehos.Environments.TeardownTest do
     test "refuse a production one's removal until they are deleted", c do
       stub_openbao()
       production = environment_fixture(%{type: "production", name: "eu"})
-      {:ok, _} = Ehos.Secrets.set(c.admin, c.application.name, {:environment, "eu"}, "key", "v")
+
+      {:ok, _} =
+        Deployments.set_secret(c.admin, c.application.name, {:environment, "eu"}, "key", "v")
 
       assert {:error, :in_use} = Environments.remove(c.admin, production, "eu")
-      {:ok, _} = Ehos.Secrets.delete(c.admin, c.application.name, {:environment, "eu"}, "key")
+
+      {:ok, _} =
+        Deployments.delete_secret(c.admin, c.application.name, {:environment, "eu"}, "key")
+
       stub(ClusterMock, :delete_environment, fn "eu" -> :ok end)
       assert {:ok, _} = Environments.remove(c.admin, production, "eu")
     end

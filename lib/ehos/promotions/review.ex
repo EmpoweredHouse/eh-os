@@ -17,10 +17,9 @@ defmodule Ehos.Promotions.Review do
   alias Ehos.Builds.{Build, Source}
   alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
-  alias Ehos.Landscape.Readers, as: ReaderCheck
   alias Ehos.Mail.Relay, as: MailRelay
   alias Ehos.Promotions
-  alias Ehos.Promotions.{Promotion, Readers}
+  alias Ehos.Promotions.{Promotion, ReaderCheck, Readers}
 
   @deploy "ehos.application.deploy"
   @register "ehos.application.register"

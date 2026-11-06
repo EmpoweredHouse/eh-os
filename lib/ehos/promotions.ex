@@ -10,7 +10,7 @@ defmodule Ehos.Promotions do
     production environment. Refused when the candidate is not one, the environment is not a
     production one, or production's decision would be refused today, but for the authority it
     needs (`Ehos.Deployments.refusals/3`), or when it would stop publishing a name another
-    application there subscribes to (D-132, `Ehos.Landscape.Readers`). With `break:` a reason, it
+    application there subscribes to (D-132, `Ehos.Promotions.ReaderCheck`). With `break:` a reason, it
     breaks those readers on purpose: it is made, keeps the reason and the applications it breaks,
     and waits only for someone who may approve their promotions too. It keeps the candidate's image
     and digests, and the version in force in production. One request waits per application there (#649):
@@ -77,8 +77,7 @@ defmodule Ehos.Promotions do
   alias Ehos.Environments
   alias Ehos.Environments.Environment
   alias Ehos.Installation
-  alias Ehos.Landscape.Readers, as: ReaderCheck
-  alias Ehos.Promotions.{Overview, Promotion, Readers, Review, WaitingMail}
+  alias Ehos.Promotions.{Overview, Promotion, ReaderCheck, Readers, Review, WaitingMail}
   alias Ehos.Repo
   alias Ehos.Secrets
 
