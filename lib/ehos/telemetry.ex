@@ -37,7 +37,7 @@ defmodule Ehos.Telemetry do
   alias Ehos.Environments
   alias Ehos.Environments.Environment
   alias Ehos.Repo
-  alias Ehos.Telemetry.{Follower, Query, Store}
+  alias Ehos.Telemetry.{Follower, Query, Settings, Store}
 
   @capability "ehos.telemetry.read"
   @platform_capability "ehos.platform_telemetry.read"
@@ -58,6 +58,39 @@ defmodule Ehos.Telemetry do
   @typedoc "Why a reading was refused."
   @type refusal ::
           :forbidden | :not_found | :unavailable | :too_large | {:invalid, [String.t()]}
+
+  @doc """
+  The configuration `config/runtime.exs` gives this module from the environment `env`
+  (`System.get_env/0`'s map), read through `Ehos.Telemetry.Settings`: `store:`, the log store the
+  chart runs (#464), from `EHOS_TELEMETRY_STORE_URL` and `EHOS_TELEMETRY_STORE_PASSWORD_FILE`,
+  which it needs with it; `nil` without the address, and a reading then says the logs are
+  unavailable. A tail's timings and the heartbeat are no setting: `Ehos.Telemetry.SettingsImpl`
+  holds them, and only a test changes them (D-160).
+
+  Raises `ArgumentError` when the address is given without the password's file.
+
+      iex> Ehos.Telemetry.from_env!(%{})
+      [store: nil]
+  """
+  @spec from_env!(%{optional(String.t()) => String.t()}) :: [store: Settings.store() | nil]
+  def from_env!(env) do
+    [store: store!(env["EHOS_TELEMETRY_STORE_URL"], env["EHOS_TELEMETRY_STORE_PASSWORD_FILE"])]
+  end
+
+  @doc "How often, in milliseconds, the API's tail sends a heartbeat while no line comes."
+  @spec heartbeat() :: pos_integer()
+  def heartbeat, do: Settings.current().heartbeat()
+
+  defp store!(nil, _password_file), do: nil
+
+  defp store!(_url, nil),
+    do:
+      raise(
+        ArgumentError,
+        "EHOS_TELEMETRY_STORE_PASSWORD_FILE is required when EHOS_TELEMETRY_STORE_URL is set"
+      )
+
+  defp store!(url, password_file), do: %{url: url, password_file: password_file}
 
   @doc """
   The lines of `target` that `params` asks for, read as `scope`.
@@ -165,6 +198,8 @@ defmodule Ehos.Telemetry do
       logsql: Query.tail_logsql(reading.query),
       start_offset: opts |> Keyword.get(:start_offset, 0) |> min(@max_start_offset) |> max(0),
       ends_at: Keyword.get(opts, :ends_at),
+      # Read here, on the caller's process, and given to the follower as it starts.
+      timings: Settings.current().timings(),
       # FM-20 for a tail: asked again while it runs, and a refusal is recorded as one.
       still_allowed?: fn -> Authority.allowed?(principal, capability(reading.at), reading.at) end,
       # Once, when the store has answered or has not, or the binding has gone.

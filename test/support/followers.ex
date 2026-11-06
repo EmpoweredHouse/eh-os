@@ -5,6 +5,9 @@ defmodule Ehos.Followers do
   connection under it, and can fail a test that runs after it.
   """
 
+  # Test support may reach into anything it sets up for a test.
+  use Boundary, top_level?: true, check: [out: false]
+
   import ExUnit.Assertions
 
   alias Ehos.Telemetry
@@ -17,8 +20,9 @@ defmodule Ehos.Followers do
   """
   @spec let_go(Ecto.UUID.t()) :: :ok
   def let_go(principal_id) do
-    # As the follower reads it, with its own default of ten seconds.
-    answer_within = Application.get_env(:ehos, Telemetry.Follower, [])[:answer_within] || 10_000
+    # The test's stub as it stands, or the installation's: a test that stubs other timings does so
+    # before it follows.
+    %{answer_within: answer_within} = Telemetry.Settings.current().timings()
     wait = max(answer_within, 1_000) + 1_000
 
     for {follower, _value} <- Registry.lookup(Ehos.Telemetry.Followers, principal_id) do

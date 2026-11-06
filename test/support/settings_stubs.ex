@@ -21,6 +21,7 @@ defmodule Ehos.SettingsStubs do
     Hammox.stub_with(Ehos.Installation.SettingsMock, Ehos.Installation.SettingsImpl)
     Hammox.stub_with(Ehos.Version.SettingsMock, Ehos.Version.SettingsImpl)
     Hammox.stub_with(Ehos.Credentials.SettingsMock, Ehos.Credentials.SettingsImpl)
+    Hammox.stub_with(Ehos.Telemetry.SettingsMock, Ehos.Telemetry.SettingsImpl)
     Hammox.stub(Ehos.Promotions.SettingsMock, :four_eyes?, fn -> true end)
     :ok
   end
