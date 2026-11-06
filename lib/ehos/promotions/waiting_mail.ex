@@ -33,9 +33,10 @@ defmodule Ehos.Promotions.WaitingMail do
       # Four eyes is read here, on the caller's process: the installation's setting, fixed at boot,
       # which a test's stub reaches only from the processes the test started.
       four_eyes? = Promotions.four_eyes?()
+      console = console()
 
       started(
-        Task.Supervisor.start_child(__MODULE__, fn -> mailed(promotion, four_eyes?) end),
+        Task.Supervisor.start_child(__MODULE__, fn -> mailed(promotion, four_eyes?, console) end),
         promotion
       )
     end
@@ -49,7 +50,7 @@ defmodule Ehos.Promotions.WaitingMail do
   defp started({:error, reason}, promotion),
     do: Logger.warning("did not mail promotion #{promotion.id}: #{inspect(reason)}")
 
-  defp mailed(promotion, four_eyes?) do
+  defp mailed(promotion, four_eyes?, console) do
     # Swoosh's test adapter hands each message to every process in `$callers`, and the database's
     # sandbox finds its owner there: the outermost alone, not a page that asked, which follows
     # messages of its own. Nothing else reads it.
@@ -57,16 +58,16 @@ defmodule Ehos.Promotions.WaitingMail do
 
     case recipients(promotion, four_eyes?) do
       [] -> :ok
-      people -> deliver(people, promotion)
+      people -> deliver(people, promotion, console)
     end
   end
 
-  defp deliver(people, promotion) do
+  defp deliver(people, promotion, console) do
     %Promotion{application: application, environment: environment} =
       promotion = Repo.preload(promotion, [:application, :environment])
 
     it = {application, environment, Repo.get(Person, promotion.requested_by_id)}
-    url = review_url(application.name, promotion.id)
+    url = review_url(application.name, promotion.id, console)
 
     # Each on its own: one that fails leaves the others to be sent. PersonNotifier logs a refusal;
     # what raised is logged by its kind alone, since its message can hold an address.
@@ -116,10 +117,12 @@ defmodule Ehos.Promotions.WaitingMail do
       |> Enum.any?(&(&1.id == promotion.id))
 
   @doc """
-  The review of the promotion `id` of the application `name`, in the console; a test holds it to
-  the router.
+  The review of the promotion `id` of the application `name`, in the console at `console`; a test
+  holds it to the router.
   """
-  @spec review_url(String.t(), Ecto.UUID.t()) :: String.t()
-  def review_url(name, id),
-    do: "#{Ehos.Installation.description().console}/applications/#{name}/promotions/#{id}"
+  @spec review_url(String.t(), Ecto.UUID.t(), String.t()) :: String.t()
+  def review_url(name, id, console \\ console()),
+    do: "#{console}/applications/#{name}/promotions/#{id}"
+
+  defp console, do: Ehos.Installation.description().console
 end

@@ -15,6 +15,7 @@ defmodule Ehos.Version do
 
   alias Ehos.Applications.EhosYaml
   alias Ehos.Applications.Manifest
+  alias Ehos.Version.Settings
 
   @version Mix.Project.config()[:version]
 
@@ -37,7 +38,24 @@ defmodule Ehos.Version do
   `mix ehos.cluster deploy`'s from a checkout without changes. `nil` when it was not given.
   """
   @spec commit() :: String.t() | nil
-  def commit, do: Application.get_env(:ehos, :commit)
+  def commit, do: Settings.current().commit()
+
+  @doc """
+  The configuration `config/runtime.exs` gives this module from the environment `env`
+  (`System.get_env/0`'s map): `commit:` from `EHOS_COMMIT`, `nil` when it is unset or empty.
+
+      iex> Ehos.Version.from_env!(%{"EHOS_COMMIT" => "3f9c2a1"})
+      [commit: "3f9c2a1"]
+      iex> Ehos.Version.from_env!(%{"EHOS_COMMIT" => ""})
+      [commit: nil]
+      iex> Ehos.Version.from_env!(%{})
+      [commit: nil]
+  """
+  @spec from_env!(%{optional(String.t()) => String.t()}) :: [commit: String.t() | nil]
+  def from_env!(env), do: [commit: built_from(env["EHOS_COMMIT"])]
+
+  defp built_from(commit) when commit in [nil, ""], do: nil
+  defp built_from(commit), do: commit
 
   @doc "The interfaces EHOS produces, each as `<name>/v<N>`."
   @spec produces() :: [String.t()]
@@ -60,7 +78,7 @@ defmodule Ehos.Version do
     %{
       "component" => "ehos",
       "version" => version(),
-      "commit" => Keyword.get(opts, :commit, commit()),
+      "commit" => Keyword.get_lazy(opts, :commit, &commit/0),
       "produces" => produces(),
       "accepts" => accepts(),
       "requires" => requires()

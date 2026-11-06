@@ -1,7 +1,5 @@
 defmodule Ehos.Accounts.PersonNotifierTest do
-  # Swaps the installation's description, which every other test reads, until step 5 of the Elixir
-  # code standards reads the installation's settings through a behaviour (#1260).
-  use Ehos.DataCase, async: false
+  use Ehos.DataCase, async: true
 
   import ExUnit.CaptureLog
   import Ehos.AccountsFixtures
@@ -16,9 +14,7 @@ defmodule Ehos.Accounts.PersonNotifierTest do
     @describetag evidence: "D-122"
 
     setup do
-      installation = Application.get_env(:ehos, Ehos.Installation, [])
-      Application.put_env(:ehos, Ehos.Installation, description: %{name: "office"})
-      on_exit(fn -> Application.put_env(:ehos, Ehos.Installation, installation) end)
+      mock_description("office")
 
       %{person: %Person{email: unique_person_email(), confirmed_at: DateTime.utc_now()}}
     end
@@ -124,7 +120,7 @@ defmodule Ehos.Accounts.PersonNotifierTest do
     end
 
     test "an installation given no name is named by its console's host", %{person: person} do
-      Application.put_env(:ehos, Ehos.Installation, [])
+      mock_description(nil)
       host = URI.parse(Ehos.Credentials.issuer()).host
 
       assert {:ok, email} = PersonNotifier.deliver_login_instructions(person, @url)
@@ -197,5 +193,12 @@ defmodule Ehos.Accounts.PersonNotifierTest do
          {:no_more_hosts,
           {:permanent_failure, "smtp.example.com",
            "550 5.1.1 <#{address}>: Recipient address rejected"}}}
+      end)
+
+  # The installer named the installation `name`, or said nothing.
+  defp mock_description(name),
+    do:
+      Hammox.stub(Ehos.Installation.SettingsMock, :description, fn ->
+        %{name: name, provider: nil, region: nil, size: nil}
       end)
 end

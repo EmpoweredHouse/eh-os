@@ -30,6 +30,8 @@ defmodule Ehos.InstallationTest do
 
   defp reading_of(environments, name), do: Enum.find(environments, &(&1.name == name))
 
+  doctest Ehos.Installation, only: [from_env!: 1]
+
   describe "read/1" do
     test "gives each node's capacity and use, and each environment's quota and use", c do
       production = environment_named("production")
@@ -303,11 +305,12 @@ defmodule Ehos.InstallationTest do
       assert Installation.settings(~s({"size":"a\\u0085b"})) == {:ok, %{size: "a\u0085b"}}
     end
 
-    test "is configured from EHOS_INSTALLATION, nothing when it is unset, and refused otherwise" do
-      assert Installation.from_env!(%{}) == []
+    test "is configured from EHOS_INSTALLATION, nothing said when it is unset, and refused otherwise" do
+      nothing = %{name: nil, provider: nil, region: nil, size: nil}
+      assert Installation.from_env!(%{}) == [description: nothing]
 
       assert Installation.from_env!(%{"EHOS_INSTALLATION" => ~s({"name":"trial"})}) ==
-               [description: %{name: "trial"}]
+               [description: %{nothing | name: "trial"}]
 
       assert_raise ArgumentError,
                    "EHOS_INSTALLATION: the installation's description is not a JSON object",

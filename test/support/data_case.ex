@@ -53,6 +53,8 @@ defmodule Ehos.DataCase do
     environments_stub()
     sign_in_stub()
     four_eyes_stub()
+    installation_stub()
+    version_stub()
   end
 
   # #1104: a module that sets the mocks global, or Req.Test shared, holds that mode for its test's
@@ -93,6 +95,13 @@ defmodule Ehos.DataCase do
   # D-128: four eyes on, which the tests of promotion prove; a test of an installation of one person
   # stubs it off.
   defp four_eyes_stub, do: Hammox.stub(Ehos.Promotions.SettingsMock, :four_eyes?, fn -> true end)
+
+  # D-160: what the installation's chart says, unless a test stubs another description.
+  defp installation_stub,
+    do: Hammox.stub_with(Ehos.Installation.SettingsMock, Ehos.Installation.SettingsImpl)
+
+  # D-160: the build's commit, unless a test stubs another.
+  defp version_stub, do: Hammox.stub_with(Ehos.Version.SettingsMock, Ehos.Version.SettingsImpl)
 
   # D-160: the real time, unless a test says what time it is; it stubs the clock again then.
   defp clock_stub, do: Hammox.stub(Ehos.ClockMock, :utc_now, &Ehos.ClockImpl.utc_now/0)
