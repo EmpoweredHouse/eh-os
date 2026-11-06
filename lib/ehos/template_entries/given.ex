@@ -1,0 +1,207 @@
+defmodule Ehos.TemplateEntries.Given do
+  @moduledoc """
+  What an ephemeral environment gets from its environment template's role entries for its
+  application, once its first version is in force there (D-161, rules 3, 4 and 7).
+
+  One transaction, which calls nothing outside the database:
+
+  1. D-47's lock, before anything the role bindings rest on is read, so an unbinding of a setter's
+     authority either committed first and is seen, or waits until this commits.
+  2. The environment's row, `FOR UPDATE`, and its mark (`template_role_bindings_at`), so it happens
+     once.
+  3. One read each, for all entries: the roles of the version in force, the setters who still hold
+     `ehos.role_binding.manage` over the application or the whole platform, and the people's state.
+  4. One statement that writes the role bindings, each with its entry's setter as `granted_by_id`
+     and the template as its origin.
+  5. One row of the audit record, naming the template, each role binding with its setter, and each
+     entry skipped with why.
+  """
+
+  import Ecto.Query, warn: false
+
+  alias Ehos.Accounts
+  alias Ehos.Accounts.{Person, Scope}
+  alias Ehos.Applications
+  alias Ehos.Audit
+  alias Ehos.Authority
+  alias Ehos.Authority.RoleBinding
+  alias Ehos.Environments
+  alias Ehos.Environments.{Environment, TemplateRoleEntry}
+  alias Ehos.Repo
+
+  @bind "ehos.role_binding.manage"
+
+  @typedoc """
+  Why an entry was not made a role binding: the version in force does not declare its role, its
+  setter no longer holds the authority that set it, its person is disabled or has not joined, or
+  the person holds that role there already.
+  """
+  @type skip :: :not_in_force | :setter_lost_authority | :disabled | :not_joined | :already_bound
+
+  @doc """
+  Makes the role entries the template of the environment `environment_id` holds for the
+  environment's application into role bindings there, as the template stands now, and records it
+  as a decision of `scope`, who put the version in force.
+
+  Nothing is given, and nothing marked, to an environment that is removed, is production or has
+  no template, that was made without its template's entries, that got them already, or where no
+  version is in force.
+  Returns the role bindings made.
+  """
+  @spec role_bindings(Scope.t() | nil, Ecto.UUID.t()) :: {:ok, [RoleBinding.t()]}
+  def role_bindings(scope, environment_id) do
+    Repo.transact(fn ->
+      :ok = Authority.lock_bindings()
+
+      environment_id
+      |> Environments.lock_current(:update)
+      |> taking(scope)
+    end)
+  end
+
+  # An ephemeral environment made before D-98 has neither an application nor a template.
+  defp taking(
+         %Environment{
+           type: :ephemeral,
+           template_id: template_id,
+           template_entries: true,
+           template_role_bindings_at: nil
+         } = environment,
+         scope
+       )
+       when is_binary(template_id),
+       do: in_force(scope, environment, roles_in_force(environment))
+
+  defp taking(_environment, _scope), do: {:ok, []}
+
+  defp roles_in_force(environment),
+    do: Applications.roles_in_force(environment.application_id, environment.id)
+
+  defp in_force(_scope, _environment, nil), do: {:ok, []}
+
+  defp in_force(scope, environment, roles) do
+    environment
+    |> Ecto.Changeset.change(template_role_bindings_at: DateTime.utc_now(:second))
+    |> Repo.update!()
+
+    entries(scope, environment, roles, entries(environment))
+  end
+
+  defp entries(environment),
+    do:
+      Repo.all(
+        from e in TemplateRoleEntry,
+          where:
+            e.template_id == ^environment.template_id and
+              e.application_id == ^environment.application_id,
+          order_by: [e.role, e.inserted_at, e.id]
+      )
+
+  defp entries(_scope, _environment, _roles, []), do: {:ok, []}
+
+  defp entries(scope, environment, roles, entries) do
+    setters = setters(environment.application_id)
+    people = people(entries)
+
+    {taken, skipped} =
+      entries
+      |> Enum.map(&{&1, skip(&1, roles, setters, people)})
+      |> Enum.split_with(fn {_entry, skip} -> is_nil(skip) end)
+
+    bound = bind(environment, Enum.map(taken, &elem(&1, 0)))
+    already = for {entry, nil} <- taken, not made?(bound, entry), do: {entry, :already_bound}
+
+    _ = recorded(scope, environment, bound, skipped ++ already)
+    {:ok, bound}
+  end
+
+  # D-161, rule 4: the setter's authority is the one that set the entry, over the application or
+  # the whole platform; held by a person who is not disabled.
+  defp setters(application_id) do
+    for {person, _scopes} <- Authority.people_holding(@bind, {:application, application_id}),
+        into: MapSet.new(),
+        do: person.id
+  end
+
+  defp people(entries) do
+    ids = entries |> Enum.map(& &1.person_id) |> Enum.uniq()
+
+    for person <- Repo.all(from p in Person, where: p.id in ^ids),
+        into: %{},
+        do: {person.id, Accounts.state(person)}
+  end
+
+  defp skip(entry, roles, setters, people) do
+    cond do
+      not Map.has_key?(roles, entry.role) -> :not_in_force
+      not MapSet.member?(setters, entry.set_by_id) -> :setter_lost_authority
+      true -> person_skip(Map.fetch!(people, entry.person_id))
+    end
+  end
+
+  defp person_skip(:joined), do: nil
+  defp person_skip(:disabled), do: :disabled
+  defp person_skip(:invited), do: :not_joined
+
+  defp bind(_environment, []), do: []
+
+  defp bind(environment, entries) do
+    now = DateTime.utc_now(:second)
+
+    rows =
+      for entry <- entries do
+        %{
+          id: Ecto.UUID.generate(),
+          principal_id: entry.person_id,
+          role: entry.role,
+          application_id: environment.application_id,
+          environment_id: environment.id,
+          granted_by_id: entry.set_by_id,
+          from_template_id: environment.template_id,
+          inserted_at: now
+        }
+      end
+
+    {_count, bound} =
+      Repo.insert_all(RoleBinding, rows,
+        on_conflict: :nothing,
+        conflict_target: [:principal_id, :role, :application_id, :environment_id],
+        returning: true
+      )
+
+    bound
+  end
+
+  defp made?(bound, entry),
+    do: Enum.any?(bound, &(&1.principal_id == entry.person_id and &1.role == entry.role))
+
+  defp recorded(scope, environment, bound, skipped) do
+    %{application: application, template: template} =
+      Repo.preload(environment, [:application, :template])
+
+    Audit.allowed!(scope, "role_binding.bind_from_template",
+      scope: {:application, environment.application_id, environment.id},
+      details: %{
+        "application" => application.name,
+        "environment" => environment.name,
+        "template" => template.name,
+        "template_id" => template.id,
+        "bound" =>
+          for(
+            b <- bound,
+            do: %{"person" => b.principal_id, "role" => b.role, "set_by" => b.granted_by_id}
+          ),
+        "skipped" =>
+          for(
+            {entry, why} <- skipped,
+            do: %{
+              "person" => entry.person_id,
+              "role" => entry.role,
+              "set_by" => entry.set_by_id,
+              "reason" => Atom.to_string(why)
+            }
+          )
+      }
+    )
+  end
+end

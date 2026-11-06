@@ -23,7 +23,8 @@ defmodule Ehos.Authority do
       Ehos.Accounts.Person,
       Ehos.Agents.Agent,
       Ehos.DeploymentIdentities.DeploymentIdentity,
-      Ehos.Environments.Environment
+      Ehos.Environments.Environment,
+      Ehos.Environments.Template
     ]
 
   import Ecto.Query, warn: false

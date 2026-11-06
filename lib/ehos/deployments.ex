@@ -28,6 +28,7 @@ defmodule Ehos.Deployments do
       Ehos.Repo,
       Ehos.Resources,
       Ehos.Secrets,
+      Ehos.TemplateEntries,
       Ehos.Workloads
     ],
     exports: [Deployment, Poller],
@@ -69,6 +70,7 @@ defmodule Ehos.Deployments do
   alias Ehos.Resources
   alias Ehos.Secrets
   alias Ehos.Secrets.Secret
+  alias Ehos.TemplateEntries
   alias Ehos.Workloads
 
   @deploy "ehos.application.deploy"
@@ -343,7 +345,12 @@ defmodule Ehos.Deployments do
           decided(scope, environment, image, parsed, Keyword.put(opts, :graph, graph))
         end)
 
-      with {:ok, deployment} <- decided, do: Realisation.realised(deployment)
+      with {:ok, deployment} <- decided do
+        # D-161, rule 3: once the version is in force, in a transaction of its own that takes
+        # D-47's lock first, and before the cluster is written.
+        {:ok, _bound} = TemplateEntries.give_role_bindings(scope, deployment.environment_id)
+        Realisation.realised(deployment)
+      end
     end
   end
 

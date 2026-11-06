@@ -74,7 +74,7 @@ bindings there, unless the person who made the environment opted out. It checks 
 same lock as any role binding, that whoever set each entry still manages role bindings of the
 application, and skips an entry otherwise, or when its person is disabled or has not joined, or
 its role is not in that version. Such a role binding gives no rule to grant roles through
-the application ([D-161](../../adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)). What runs keeps role entries on an environment template, set and removed through the API and `ehosctl` ([#1298](https://github.com/EmpoweredHouse/eh-os/issues/1298)), and makes no role binding from them yet ([#1048](https://github.com/EmpoweredHouse/eh-os/issues/1048)).
+the application ([D-161](../../adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)). What runs makes the role bindings, each with the environment template as its origin ([#1332](https://github.com/EmpoweredHouse/eh-os/issues/1332)), and still lets them count as a rule to grant by ([#1048](https://github.com/EmpoweredHouse/eh-os/issues/1048)).
 
 What a principal holds in one application and environment is the **union** of every capability of
 every role bound to it there, worked out when a credential is issued, never chosen per call

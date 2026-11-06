@@ -91,7 +91,7 @@ people agrees, as the [people directory](people-directory.md) describes, and sen
 as a mail agreement allows ([mail an application sends](application-mail.md)). It cannot be
 disabled; its agreements are withdrawn instead. It also carries, for a minute, the credential
 of a person signed in to it, exchanged so that the person may grant or revoke a role their grant rule names
-([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)): EHOS checks the person's own role bindings and the rule, and what is granted is theirs. A role binding made from an environment template is no rule to grant by, once built, though it still gives its role's capabilities ([D-161](../../adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)); what runs makes no such role binding yet ([#1048](https://github.com/EmpoweredHouse/eh-os/issues/1048)).
+([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)): EHOS checks the person's own role bindings and the rule, and what is granted is theirs. A role binding made from an environment template is no rule to grant by, once built, though it still gives its role's capabilities ([D-161](../../adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)); what runs makes such role bindings and still lets them count as a rule to grant by ([#1048](https://github.com/EmpoweredHouse/eh-os/issues/1048)).
 
 ## A pipeline that deploys
 

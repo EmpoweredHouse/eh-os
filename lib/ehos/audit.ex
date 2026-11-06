@@ -78,6 +78,8 @@ defmodule Ehos.Audit do
     "role_binding.read" => "Read the role bindings (recorded only when refused)",
     "role_binding.bind" => "Bind a role",
     "role_binding.unbind" => "Remove a role binding",
+    "role_binding.bind_from_template" =>
+      "Bind roles in an ephemeral environment from its environment template's role entries",
     "manifest.read" => "Read an application's versions (recorded only when refused)",
     "manifest.submit" => "Submit an application manifest",
     "manifest.review" => "Compare a manifest version with the one in force",
