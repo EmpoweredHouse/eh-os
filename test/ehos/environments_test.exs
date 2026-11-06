@@ -17,6 +17,37 @@ defmodule Ehos.EnvironmentsTest do
     assert Enum.map(Environments.list_environments(), & &1.name) == ["production", "review-42"]
   end
 
+  test "lists the environments with the application that owns each ephemeral one" do
+    unique = System.unique_integer([:positive])
+    application = Repo.insert!(%Ehos.Applications.Application{name: "list-#{unique}"})
+    template = Repo.insert!(%Ehos.Environments.Template{name: "list-#{unique}"})
+    production = environment_fixture(%{name: "a-#{unique}", type: "production"})
+    review = environment_fixture(%{name: "b-#{unique}"})
+
+    Repo.update_all(Ecto.Query.where(Environment, id: ^review.id),
+      set: [
+        application_id: application.id,
+        template_id: template.id,
+        expires_at: DateTime.add(DateTime.utc_now(:second), 3600)
+      ]
+    )
+
+    listed =
+      for environment <- Environments.list_environments_with_applications(),
+          do: {environment.id, environment.application && environment.application.id}
+
+    assert listed == [{production.id, nil}, {review.id, application.id}]
+  end
+
+  test "loads an environment's application and template, one or a list" do
+    %Environment{} = environment = environment_fixture(%{type: "production"})
+    loaded = %Environment{environment | application: nil, template: nil}
+
+    assert Environments.with_application_and_template(environment) == loaded
+    assert Environments.with_application_and_template([environment]) == [loaded]
+    assert Environments.with_application_and_template([]) == []
+  end
+
   test "a name is a DNS label of at most 54 characters, because the cluster and the credential's audience carry it" do
     for name <- [
           "Production",

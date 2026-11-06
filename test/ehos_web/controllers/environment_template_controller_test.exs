@@ -170,6 +170,23 @@ defmodule EhosWeb.EnvironmentTemplateControllerTest do
     assert message == EhosWeb.TemplatesLive.refusal(:across_the_line)
   end
 
+  test "refuses a name no resource has, and a binding that names none", c do
+    {:ok, _} = Templates.create(Scope.for_person(c.operator), %{"name" => "standard"})
+    conn = as(c.conn, c.operator)
+
+    assert %{"error" => "not_found", "message" => "There is no resource of that name."} =
+             conn
+             |> post(~p"/api/v1/environment-templates/standard/bindings", %{
+               "resource" => "nothing"
+             })
+             |> json_response(404)
+
+    assert %{"error" => "invalid", "message" => "resource is required."} =
+             conn
+             |> post(~p"/api/v1/environment-templates/standard/bindings", %{})
+             |> json_response(422)
+  end
+
   test "a change is refused, and recorded with what was given, before any name is looked up", c do
     for {method, path, action} <- [
           {:patch, "/api/v1/environment-templates/nothing", "environment_template.update"},

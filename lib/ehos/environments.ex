@@ -1342,6 +1342,28 @@ defmodule Ehos.Environments do
     Repo.all(from e in current(), order_by: e.name)
   end
 
+  @doc "`list_environments/0`, each with the application that owns it when it is ephemeral (D-98)."
+  @spec list_environments_with_applications() :: [Environment.t()]
+  def list_environments_with_applications,
+    do: Repo.all(from e in current(), order_by: e.name, preload: :application)
+
+  @doc """
+  `environments`, one or a list, with the application that owns each ephemeral one (D-98) and the
+  template each was made from, as a page or the API shows them.
+  """
+  @spec with_application_and_template(Environment.t()) :: Environment.t()
+  @spec with_application_and_template([Environment.t()]) :: [Environment.t()]
+  def with_application_and_template(%Environment{} = environment) do
+    # Matched, so the result is an environment and not the list Repo.preload/2 also returns.
+    %Environment{} = Repo.preload(environment, [:application, :template])
+  end
+
+  def with_application_and_template([]), do: []
+
+  def with_application_and_template([_ | _] = environments) do
+    [_ | _] = Repo.preload(environments, [:application, :template])
+  end
+
   @doc """
   Gets the environment with this id, or nil, also when the id is not a UUID or the environment is
   removed.

@@ -593,19 +593,15 @@ defmodule EhosWeb.EnvironmentsLive do
     made =
       "You created the environment #{environment.name}. The operator now makes its namespace."
 
-    # An ephemeral environment's defaults came from its template (D-98).
-    case environment.type == :production && Resources.get_resource(id) do
-      falsy when falsy in [nil, false] ->
+    case Resources.bind_chosen_default(socket.assigns.current_scope, environment, id) do
+      :none ->
         made
 
-      resource ->
-        case Resources.bind_default(socket.assigns.current_scope, environment, resource) do
-          {:ok, _binding} ->
-            made <> " Its default resource is #{resource.name}."
+      {:ok, _binding, resource} ->
+        made <> " Its default resource is #{resource.name}."
 
-          {:error, reason} ->
-            made <> " EHOS did not set its default resource. " <> ResourcesLive.refusal(reason)
-        end
+      {:error, reason} ->
+        made <> " EHOS did not set its default resource. " <> ResourcesLive.refusal(reason)
     end
   end
 
@@ -613,7 +609,7 @@ defmodule EhosWeb.EnvironmentsLive do
     do: MapSet.member?(removable(scope, [environment]), environment.id)
 
   defp load(socket) do
-    environments = Ehos.Repo.preload(Environments.list_environments(), :application)
+    environments = Environments.list_environments_with_applications()
     statuses = socket.assigns.statuses
     {socket, removable, on_own_page} = removable_cached(socket, environments)
 

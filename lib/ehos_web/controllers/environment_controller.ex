@@ -18,7 +18,6 @@ defmodule EhosWeb.EnvironmentController do
 
   alias Ehos.Environments
   alias Ehos.Environments.Environment
-  alias Ehos.Repo
   alias Ehos.Resources
   alias Ehos.Resources.Binding
   alias EhosWeb.EnvironmentsLive
@@ -28,7 +27,7 @@ defmodule EhosWeb.EnvironmentController do
   def index(conn, _params) do
     case Environments.list(conn.assigns.current_scope) do
       {:ok, environments} ->
-        environments = Repo.preload(environments, [:application, :template])
+        environments = Environments.with_application_and_template(environments)
         json(conn, %{environments: Enum.map(environments, &environment/1)})
 
       {:error, :forbidden} ->
@@ -173,22 +172,8 @@ defmodule EhosWeb.EnvironmentController do
 
   defp bind(scope, env, resource, nil), do: Resources.bind_default(scope, env, resource)
 
-  defp bind(scope, env, resource, name) when is_binary(name) do
-    case Ehos.Applications.get_application_by_name(name) do
-      nil ->
-        {:error, :no_application}
-
-      application ->
-        case Resources.bind_application(scope, env, application, resource) do
-          # As the environment page says it, naming where the schema would be too long.
-          {:error, :schema_too_long_elsewhere} ->
-            {:error, {:schema_too_long_elsewhere, Resources.too_long_elsewhere(application.name)}}
-
-          result ->
-            result
-        end
-    end
-  end
+  defp bind(scope, env, resource, name) when is_binary(name),
+    do: Resources.bind_application_named(scope, env, name, resource)
 
   defp bind(_scope, _env, _resource, _other), do: {:error, :invalid_application}
 
@@ -202,7 +187,7 @@ defmodule EhosWeb.EnvironmentController do
   defp resource(_params), do: {:error, :resource_required}
 
   defp environment(%Environment{} = env) do
-    env = Repo.preload(env, [:application, :template])
+    env = Environments.with_application_and_template(env)
 
     %{
       name: env.name,

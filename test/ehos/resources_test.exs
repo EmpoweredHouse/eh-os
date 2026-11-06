@@ -10,6 +10,7 @@ defmodule Ehos.ResourcesTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications.Application
   alias Ehos.Audit.Event
+  alias Ehos.Environments.{TemplateBinding, Templates}
   alias Ehos.Resources
   alias Ehos.Resources.{Binding, Resource}
 
@@ -132,6 +133,36 @@ defmodule Ehos.ResourcesTest do
   end
 
   describe "an environment's default" do
+    test "chosen with a production environment, is bound once it exists", c do
+      production = environment_fixture(%{type: "production"})
+      resource = resource_fixture()
+
+      assert {:ok, %Binding{application_id: nil}, ^resource} =
+               Resources.bind_chosen_default(c.operator, production, resource.id)
+    end
+
+    test "chosen by an id that names no resource, binds nothing", c do
+      production = environment_fixture(%{type: "production"})
+
+      assert Resources.bind_chosen_default(c.operator, production, Ecto.UUID.generate()) == :none
+      assert Resources.bind_chosen_default(c.operator, production, "not-an-id") == :none
+      assert events("resource.bind") == []
+    end
+
+    test "chosen with an ephemeral environment, binds nothing", c do
+      ephemeral = %Ehos.Environments.Environment{type: :ephemeral}
+
+      assert Resources.bind_chosen_default(c.operator, ephemeral, resource_fixture().id) == :none
+    end
+
+    test "chosen, is refused as bind_default/3 refuses it", c do
+      production = environment_fixture(%{type: "production"})
+      resource = resource_fixture(serves: :non_production)
+
+      assert Resources.bind_chosen_default(c.operator, production, resource.id) ==
+               {:error, :across_the_line}
+    end
+
     test "is bound, recorded, and replaced by another of the same class", c do
       production = environment_fixture(%{type: "production"})
       first = resource_fixture()
@@ -220,6 +251,33 @@ defmodule Ehos.ResourcesTest do
   end
 
   describe "an application's own binding" do
+    test "is made for the application named", c do
+      production = environment_fixture(%{type: "production", name: "production-eu"})
+      application()
+
+      assert {:ok, %Binding{schema: "ehos_ledger_production_eu"}} =
+               Resources.bind_application_named(
+                 c.operator,
+                 production,
+                 "ledger",
+                 resource_fixture()
+               )
+    end
+
+    test "is refused for a name no application has, with nothing recorded", c do
+      production = environment_fixture(%{type: "production", name: "production-eu"})
+
+      assert Resources.bind_application_named(
+               c.operator,
+               production,
+               "nobody",
+               resource_fixture()
+             ) ==
+               {:error, :no_application}
+
+      assert events("resource.bind") == []
+    end
+
     test "overrides the default: its schema goes on that resource", c do
       production = environment_fixture(%{type: "production", name: "production-eu"})
       ledger = application()
@@ -341,6 +399,13 @@ defmodule Ehos.ResourcesTest do
 
       assert event.details ==
                Map.merge(event.details, %{"environments" => [c.long.name], "count" => 1})
+    end
+
+    test "named, is refused with the environments where its schema would be too long", c do
+      application(c.name)
+
+      assert Resources.bind_application_named(c.operator, c.home, c.name, resource_fixture()) ==
+               {:error, {:schema_too_long_elsewhere, [c.long.name]}}
     end
 
     test "is refused when a deployment would resolve it", c do
@@ -498,6 +563,72 @@ defmodule Ehos.ResourcesTest do
 
       assert Resources.claim(c.environment, another, "postgres", c.resource, "claimed_x") ==
                {:error, {:schema_taken, "claimed_x"}}
+    end
+  end
+
+  describe "naming a resource as a template's default, by its name" do
+    setup c do
+      {:ok, template} =
+        Templates.create(c.operator, %{"name" => "t-#{System.unique_integer([:positive])}"})
+
+      %{template: template, resource: resource_fixture(serves: :non_production)}
+    end
+
+    test "binds the resource of that name for its kind", c do
+      assert {:ok, %TemplateBinding{kind: "postgres", resource_id: id}} =
+               Resources.bind_template_named(c.operator, c.template, c.resource.name)
+
+      assert id == c.resource.id
+    end
+
+    test "binds it when it is of the kind asked for", c do
+      assert {:ok, %TemplateBinding{kind: "postgres"}} =
+               Resources.bind_template_named(c.operator, c.template, c.resource.name, "postgres")
+    end
+
+    test "refuses a resource of another kind, with nothing recorded", c do
+      assert Resources.bind_template_named(c.operator, c.template, c.resource.name, "redis") ==
+               {:error, :other_kind}
+
+      assert events("environment_template.bind") == []
+    end
+
+    test "refuses a name no resource has, with nothing recorded", c do
+      assert Resources.bind_template_named(c.operator, c.template, "nothing") ==
+               {:error, :not_registered}
+
+      assert events("environment_template.bind") == []
+    end
+
+    test "is refused as the template's own decision refuses it", c do
+      production = resource_fixture(serves: :production)
+
+      assert Resources.bind_template_named(c.operator, c.template, production.name) ==
+               {:error, :across_the_line}
+    end
+  end
+
+  describe "the decisions made by name, for someone who may not make them" do
+    test "are refused, and recorded", c do
+      production = environment_fixture(%{type: "production", name: "production-eu"})
+      application()
+
+      {:ok, template} =
+        Templates.create(c.operator, %{"name" => "t-#{System.unique_integer([:positive])}"})
+
+      resource = resource_fixture(serves: :non_production)
+      own = resource_fixture()
+
+      assert Resources.bind_application_named(c.someone, production, "ledger", own) ==
+               {:error, :forbidden}
+
+      assert Resources.bind_chosen_default(c.someone, production, own.id) == {:error, :forbidden}
+
+      assert Resources.bind_template_named(c.someone, template, resource.name) ==
+               {:error, :forbidden}
+
+      assert [%{outcome: :refused}, %{outcome: :refused}] = events("resource.bind")
+      assert [%{outcome: :refused}] = events("environment_template.bind")
     end
   end
 end

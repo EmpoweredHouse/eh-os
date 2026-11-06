@@ -43,11 +43,12 @@ defmodule Ehos.Resources do
   import Ecto.Query, warn: false
 
   alias Ehos.Accounts.Scope
+  alias Ehos.Applications
   alias Ehos.Applications.Application
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Environments
-  alias Ehos.Environments.Environment
+  alias Ehos.Environments.{Environment, Template, TemplateBinding, Templates}
   alias Ehos.Repo
   alias Ehos.Resources.{Binding, Resource}
 
@@ -410,6 +411,35 @@ defmodule Ehos.Resources do
 
   defp get(_schema, _id), do: nil
 
+  @doc """
+  Names the resource called `name` as `template`'s default for its kind of need, as
+  `Ehos.Environments.Templates.bind/3` decides it, for the console's template forms and the API.
+  With a `kind`, a resource of another kind is refused as `:other_kind`; a name no resource has is
+  `:not_registered`. Neither of these is a decision, so neither is recorded: a caller checks first
+  that `scope` may manage templates (`Ehos.Environments.Templates.may_manage/3`), so someone who
+  may not learns nothing of the resources there are.
+  """
+  @spec bind_template_named(Scope.t() | nil, Template.t(), String.t(), String.t() | nil) ::
+          {:ok, TemplateBinding.t()}
+          | {:error, Templates.refusal() | :not_registered | :other_kind}
+  def bind_template_named(scope, %Template{} = template, name, kind \\ nil)
+      when is_binary(name) do
+    with {:ok, resource} <- registered(name),
+         :ok <- of_kind(resource, kind),
+         do: Templates.bind(scope, template, resource)
+  end
+
+  defp registered(name) do
+    case get_resource_by_name(name) do
+      nil -> {:error, :not_registered}
+      resource -> {:ok, resource}
+    end
+  end
+
+  defp of_kind(_resource, nil), do: :ok
+  defp of_kind(%Resource{kind: kind}, kind), do: :ok
+  defp of_kind(_resource, _kind), do: {:error, :other_kind}
+
   @doc "Gets the resource with this name, or nil."
   @spec get_resource_by_name(String.t()) :: Resource.t() | nil
   def get_resource_by_name(name) when is_binary(name), do: Repo.get_by(Resource, name: name)
@@ -499,6 +529,31 @@ defmodule Ehos.Resources do
   end
 
   @doc """
+  Binds the resource the form that created `environment` chose, by its id, as the environment's
+  default (D-54): a decision of its own once the environment exists, as `bind_default/3` makes it.
+  `:none` when there is nothing to bind: an ephemeral environment, whose defaults came from its
+  template (D-98), or an id that names no resource.
+  """
+  @spec bind_chosen_default(Scope.t() | nil, Environment.t(), term()) ::
+          {:ok, Binding.t(), Resource.t()} | :none | {:error, refusal() | Ecto.Changeset.t()}
+  def bind_chosen_default(scope, %Environment{type: :production} = environment, id) do
+    case get_resource(id) do
+      nil ->
+        :none
+
+      resource ->
+        bind_default_with(scope, environment, resource)
+    end
+  end
+
+  def bind_chosen_default(_scope, %Environment{}, _id), do: :none
+
+  defp bind_default_with(scope, environment, resource) do
+    with {:ok, binding} <- bind_default(scope, environment, resource),
+         do: {:ok, binding, resource}
+  end
+
+  @doc """
   Binds `resource` as `application`'s own in `environment`, as a decision of `scope`: its schema
   there, `ehos_<application>_<environment>`, goes on that resource rather than on the default's.
   Refused across D-57's line, to a resource whose class is not set, when the application's binding
@@ -534,6 +589,48 @@ defmodule Ehos.Resources do
            :ok <- unused(existing),
            do: put_own(existing, environment, application, resource, schema)
     end)
+  end
+
+  @doc """
+  `bind_application/4` for the application named `name`, as the API names it: `:no_application`
+  when no application has that name, and a schema too long in other environments refused with
+  their names (D-63).
+  """
+  @spec bind_application_named(Scope.t() | nil, Environment.t(), String.t(), Resource.t()) ::
+          {:ok, Binding.t()}
+          | {:error,
+             refusal()
+             | :no_application
+             | {:schema_too_long_elsewhere, [String.t()]}
+             | Ecto.Changeset.t()}
+  def bind_application_named(scope, %Environment{} = environment, name, resource)
+      when is_binary(name) do
+    case Applications.get_application_by_name(name) do
+      nil -> {:error, :no_application}
+      application -> bind_application_saying_where(scope, environment, application, resource)
+    end
+  end
+
+  @doc """
+  `bind_application/4`, with a schema too long in other environments refused with their names, as
+  the console and the API say it (D-63). The names are read once the refusal is recorded.
+  """
+  @spec bind_application_saying_where(
+          Scope.t() | nil,
+          Environment.t(),
+          Application.t(),
+          Resource.t()
+        ) ::
+          {:ok, Binding.t()}
+          | {:error, refusal() | {:schema_too_long_elsewhere, [String.t()]} | Ecto.Changeset.t()}
+  def bind_application_saying_where(scope, environment, application, resource) do
+    case bind_application(scope, environment, application, resource) do
+      {:error, :schema_too_long_elsewhere} ->
+        {:error, {:schema_too_long_elsewhere, too_long_elsewhere(application.name)}}
+
+      result ->
+        result
+    end
   end
 
   # D-98, #654: another application's ephemeral environment holds nothing of this one.

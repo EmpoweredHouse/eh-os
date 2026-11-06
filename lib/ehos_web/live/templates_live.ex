@@ -543,18 +543,14 @@ defmodule EhosWeb.TemplatesLive do
 
   def handle_event("bind", %{"binding" => %{} = params}, socket) do
     with_template(socket, "environment_template.bind", params, fn template ->
-      case Resources.get_resource_by_name(text(params, "resource")) do
-        nil ->
-          said({:error, :not_registered}, socket, & &1, {:bind_form, params})
+      name = text(params, "resource")
 
-        resource ->
-          Templates.bind(socket.assigns.current_scope, template, resource)
-          |> said(
-            socket,
-            &"The environment template #{template.name} now gives #{resource.name} for #{&1.kind} needs.",
-            {:bind_form, params}
-          )
-      end
+      Resources.bind_template_named(socket.assigns.current_scope, template, name)
+      |> said(
+        socket,
+        &"The environment template #{template.name} now gives #{name} for #{&1.kind} needs.",
+        {:bind_form, params}
+      )
     end)
   end
 
@@ -708,14 +704,10 @@ defmodule EhosWeb.TemplatesLive do
 
   # Why the resource named `name` was not bound to `template` for `kind`, or nil when it was.
   defp bind_refused(scope, template, kind, name) do
-    with %Resources.Resource{kind: ^kind} = resource <-
-           Resources.get_resource_by_name(name) || "That resource is not registered.",
-         {:ok, _binding} <- Templates.bind(scope, template, resource) do
-      nil
-    else
+    case Resources.bind_template_named(scope, template, name, kind) do
+      {:ok, _binding} -> nil
+      {:error, :other_kind} -> "#{name} is not a #{kind} resource."
       {:error, reason} -> refusal(reason)
-      %Resources.Resource{} -> "#{name} is not a #{kind} resource."
-      not_registered -> not_registered
     end
   end
 
