@@ -24,6 +24,7 @@ defmodule EhosWeb.ApplicationLive.Secrets do
   The secrets of the application in the environment: each one's name, version, and who set it
   when; "Set a secret" and "Delete secret" for whoever may manage them there.
   """
+  @spec secrets(map()) :: Phoenix.LiveView.Rendered.t()
   # D-99, D-103: what is set, and by whom, never a value; a value is set on a form of its own.
   def secrets(assigns) do
     ~H"""
@@ -80,6 +81,7 @@ defmodule EhosWeb.ApplicationLive.Secrets do
   attr :form, :any, required: true
 
   @doc "The form that sets a secret of the application in the environment."
+  @spec secret_form(map()) :: Phoenix.LiveView.Rendered.t()
   # D-99: the form sends a value once, and is emptied whatever happens.
   def secret_form(assigns) do
     ~H"""
@@ -111,6 +113,7 @@ defmodule EhosWeb.ApplicationLive.Secrets do
   The secrets for ephemeral environments: for each environment template, the ephemeral
   environments made from it and the values of the application's secrets it gives them.
   """
+  @spec template_defaults(map()) :: Phoenix.LiveView.Rendered.t()
   # D-98, D-99: what an ephemeral environment made from each environment template resolves a secret
   # to when it has no value of its own; for whoever manages the application's secrets, never a
   # value. #1134: each environment template names the ephemeral environments made from it that the
@@ -201,6 +204,7 @@ defmodule EhosWeb.ApplicationLive.Secrets do
   attr :form, :any, required: true
 
   @doc "The form that sets a secret of the application for an environment template."
+  @spec default_form(map()) :: Phoenix.LiveView.Rendered.t()
   # D-98, D-99: as an environment's secret is set, the value sent once and the form emptied.
   def default_form(assigns) do
     ~H"""
@@ -270,7 +274,8 @@ defmodule EhosWeb.ApplicationLive.Secrets do
 
   @doc """
   Assigns the form `form` (`:secret_form` or `:default_form`) after the refusal `refusal` of what
-  was `given`, which is said under its field when `shown?`, or in the flash.
+  was `given`. A refused name or value is said under its field when `shown?`; any other refusal,
+  or one with no form shown, empties the form and is said in the flash.
   """
   @spec refused_secret_form(
           Phoenix.LiveView.Socket.t(),
@@ -323,7 +328,11 @@ defmodule EhosWeb.ApplicationLive.Secrets do
   end
 
   @doc "What the page says of a secret `name` set `where`, and the deployments it restarts."
-  @spec set_said(String.t(), String.t(), %{version: term(), rotated: list()}) :: String.t()
+  @spec set_said(String.t(), String.t(), %{
+          required(:version) => pos_integer(),
+          required(:rotated) => list(),
+          optional(atom()) => term()
+        }) :: String.t()
   # D-99: a setting moves the deployments given the secret unpinned to its new version.
   def set_said(name, where, %{version: version, rotated: rotated}) do
     rolled =
