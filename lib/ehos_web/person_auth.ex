@@ -35,11 +35,13 @@ defmodule EhosWeb.PersonAuth do
   Logs the person in.
 
   Redirects to the session's `:person_return_to` path
-  or falls back to the `signed_in_path/1`.
+  or falls back to the `signed_in_path/1`. `landing: {application_id, environment_id}` names the
+  application environment the home page takes them to, when nothing else returns (D-163).
   """
   def log_in_person(conn, person, params \\ %{}, opts \\ []) do
     person_return_to = return_to(conn)
     pending = if Keyword.get(opts, :password, false), do: pending_sign_in(conn)
+    to = person_return_to || after_log_in_path(conn, person)
 
     conn
     |> create_or_extend_session(person, params)
@@ -48,8 +50,19 @@ defmodule EhosWeb.PersonAuth do
     |> delete_session(:sign_in)
     # Left by a sign-in begun before `:sign_in` replaced it.
     |> delete_session(:sign_in_why)
-    |> redirect(to: person_return_to || after_log_in_path(conn, person))
+    |> delete_session(:landing)
+    |> landing(to, Keyword.get(opts, :landing))
+    |> redirect(to: to)
   end
+
+  # D-163: a log-in that lands on the home page marks the session, so that the home page takes a
+  # person who may not open the console on to an application: the one an invitation was made for,
+  # when it names one. Only that first visit does; a log-in that goes anywhere else leaves no mark.
+  defp landing(conn, "/", {application_id, environment_id}),
+    do: put_session(conn, :landing, [application_id, environment_id])
+
+  defp landing(conn, "/", nil), do: put_session(conn, :landing, [])
+  defp landing(conn, _to, _target), do: conn
 
   # #832: someone logging in over another person's session starts on the home page, not on the
   # settings the other person's re-authentication returns to.
@@ -363,13 +376,14 @@ defmodule EhosWeb.PersonAuth do
   @doc """
   Records a magic link refused, whether it was opened or posted to sign in (D-39, D-46): as
   `invalid_link`, naming the person it was sent to while its token is kept, as an expired one's
-  is. Nothing names who presented it.
+  is. Nothing names who presented it. `method` is `"invitation"` for an invitation link posted
+  with a password (D-163).
   """
-  @spec refused_link(term()) :: Audit.Event.t()
-  def refused_link(token) do
+  @spec refused_link(term(), String.t()) :: Audit.Event.t()
+  def refused_link(token, method \\ "magic_link") do
     Audit.refused(nil, "session.sign_in", :invalid_link,
       subject_id: Accounts.magic_link_person_id(token),
-      details: %{"method" => "magic_link"}
+      details: %{"method" => method}
     )
   end
 

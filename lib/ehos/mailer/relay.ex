@@ -1,4 +1,4 @@
-defmodule Ehos.Mail.Relay do
+defmodule Ehos.Mailer.Relay do
   @moduledoc """
   Whether a host an application names under `needs.egress` is the installation's mail relay
   (D-141): the same name, a name whose aliases (CNAME) lead to it, or a name that resolves, when

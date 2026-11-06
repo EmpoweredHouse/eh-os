@@ -47,7 +47,6 @@ defmodule Ehos.Mail do
       Ehos.Applications,
       Ehos.Audit,
       Ehos.Authority,
-      Ehos.DNS,
       Ehos.Deployments,
       Ehos.Environments,
       Ehos.Mailer,
@@ -55,7 +54,7 @@ defmodule Ehos.Mail do
       Ehos.Repo,
       Ehos.Workloads
     ],
-    exports: [Agreement, Agreements, IdempotencyKeys, Relay]
+    exports: [Agreement, Agreements, IdempotencyKeys]
 
   import Ecto.Query, only: [from: 2]
   import Swoosh.Email, except: [from: 2]

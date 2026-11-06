@@ -5,9 +5,10 @@ defmodule Ehos.AgentsRaceTest do
   import Ehos.Unboxed, only: [await_waiting_on_lock: 3, commit: 1, hold: 1, remove_people: 1]
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{Principal, Scope}
+  alias Ehos.Accounts.Scope
   alias Ehos.Agents
   alias Ehos.Agents.Agent
+  alias Ehos.Authority.Principal
   alias Ehos.Unboxed
 
   @moduletag evidence: "#344"

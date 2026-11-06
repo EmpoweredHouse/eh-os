@@ -16,10 +16,10 @@ defmodule Ehos.Telemetry.Store do
   A behaviour, so the tests of what reads the logs say what the store answers
   (`Ehos.Telemetry.StoreMock`, D-160). The implementation is `Ehos.Telemetry.StoreImpl`, chosen at
   compile time with `config :ehos, Ehos.Telemetry.Store, impl: …`; the store's address and
-  password are `config :ehos, Ehos.Telemetry`.
+  password are what `Ehos.Telemetry.Settings` answers.
   """
 
-  alias Ehos.Telemetry.Query
+  alias Ehos.Telemetry.{Query, Settings}
 
   # D-94: applications in one tenant, EHOS's own workloads in another; ProjectID 0 in both.
   @tenants %{applications: "1", platform: "2"}
@@ -57,7 +57,7 @@ defmodule Ehos.Telemetry.Store do
 
   @doc "Whether the installation has a store this governance plane reads."
   @spec configured?() :: boolean()
-  def configured?, do: Application.get_env(:ehos, Ehos.Telemetry, [])[:url] != nil
+  def configured?, do: Settings.current().store() != nil
 
   @doc "The store's `AccountID` of `tenant` (D-94)."
   @spec account_id(tenant()) :: String.t()
@@ -109,7 +109,7 @@ end
 
 defmodule Ehos.Telemetry.StoreImpl do
   @moduledoc """
-  VictoriaLogs over HTTP, at the address and with the password file `config :ehos, Ehos.Telemetry`
+  VictoriaLogs over HTTP, at the address and with the password file `Ehos.Telemetry.Settings`
   names. A request is bounded: two seconds to connect, ten to answer a reading, no retry, and at
   most 4 MiB of a reading's lines read.
 
@@ -121,7 +121,7 @@ defmodule Ehos.Telemetry.StoreImpl do
 
   require Logger
 
-  alias Ehos.Telemetry.Store
+  alias Ehos.Telemetry.{Settings, Store}
 
   @connect_timeout 2_000
   @receive_timeout 10_000
@@ -194,7 +194,7 @@ defmodule Ehos.Telemetry.StoreImpl do
       plug ++
         [
           method: :post,
-          url: "#{config()[:url]}/select/logsql/#{path}",
+          url: "#{store().url}/select/logsql/#{path}",
           headers: [{"accountid", Store.account_id(tenant)}, {"projectid", "0"}],
           form: form,
           connect_options: [timeout: @connect_timeout],
@@ -265,9 +265,9 @@ defmodule Ehos.Telemetry.StoreImpl do
   # never from a request, so Sobelow's traversal warning does not apply.
   # sobelow_skip ["Traversal.FileModule"]
   defp credentials do
-    password = config() |> Keyword.fetch!(:password_file) |> File.read!() |> String.trim()
+    password = store().password_file |> File.read!() |> String.trim()
     Base.encode64("ehos:" <> password)
   end
 
-  defp config, do: Application.get_env(:ehos, Ehos.Telemetry, [])
+  defp store, do: Settings.current().store()
 end

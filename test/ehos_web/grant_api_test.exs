@@ -271,6 +271,14 @@ defmodule EhosWeb.GrantAPITest do
       assert_received {:email, %Swoosh.Email{to: [{"", ^email}]} = sent}
       assert sent.text_body =~ "/people/log-in/"
       refute Jason.encode!(body) =~ "/people/log-in/"
+      # D-163: an invitation link that names this application, and takes the person there.
+      assert sent.subject == "Your invitation to #{context.application.name}"
+
+      assert [%{context: "invitation"} = token] =
+               Repo.all(from t in Ehos.Accounts.PersonToken, where: t.person_id == ^person.id)
+
+      assert {token.application_id, token.environment_id} ==
+               {context.application.id, context.production.id}
 
       assert [row] = rows("role_binding.grant", :allowed)
       assert row.actor_id == context.grace.id

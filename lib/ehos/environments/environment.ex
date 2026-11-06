@@ -37,7 +37,7 @@ defmodule Ehos.Environments.Environment do
     # D-98: an ephemeral environment's owner, template, maker and expiry.
     belongs_to :application, Ehos.Applications.Application
     belongs_to :template, Ehos.Environments.Template
-    belongs_to :created_by, Ehos.Accounts.Principal
+    belongs_to :created_by, Ehos.Authority.Principal
     field :expires_at, :utc_datetime
     # D-98: the quota and limits an ephemeral environment got when it was made, from its template
     # over the chart's. D-143: any other's own, set through EHOS, merged over the chart's; nil for

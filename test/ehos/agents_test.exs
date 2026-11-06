@@ -3,8 +3,9 @@ defmodule Ehos.AgentsTest do
 
   import Ehos.AccountsFixtures
 
-  alias Ehos.Accounts.{Principal, Scope}
+  alias Ehos.Accounts.Scope
   alias Ehos.Agents
+  alias Ehos.Authority.Principal
 
   import Ecto.Query
 

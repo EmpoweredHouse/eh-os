@@ -129,13 +129,11 @@ config :ehos, Ehos.DeploymentIdentities.Trusted, enabled: false
 config :ehos, Ehos.DeploymentIdentities.Refusals, interval_ms: nil
 config :ehos, Ehos.Audit.Unrecorded, interval_ms: nil
 
-# #464: the log store is a mock; its implementation's own test reaches Req.Test's, with a password
-# of the tests' own.
+# #464: the log store is a mock; its implementation's own test reaches Req.Test's, at an address
+# and with a password it stubs the telemetry's settings with. D-160: those settings are a mock,
+# which Ehos.DataCase stubs with the real ones.
 config :ehos, Ehos.Telemetry.Store, impl: Ehos.Telemetry.StoreMock
-
-config :ehos, Ehos.Telemetry,
-  url: "http://store.test:9428",
-  password_file: Path.expand("../test/support/telemetry-store-password", __DIR__)
+config :ehos, Ehos.Telemetry.Settings, impl: Ehos.Telemetry.SettingsMock
 
 # D-117: how long the console's TLS listener waits for a handshake, short enough for a test to see
 # it end, and how many connections one client may hold, few enough for a test to reach.

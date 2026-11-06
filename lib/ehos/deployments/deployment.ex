@@ -27,8 +27,8 @@ defmodule Ehos.Deployments.Deployment do
 
   use Ecto.Schema
 
-  alias Ehos.Accounts.Principal
   alias Ehos.Applications.{Application, ManifestVersion}
+  alias Ehos.Authority.Principal
   alias Ehos.Builds.Build
   alias Ehos.Environments.Environment
 

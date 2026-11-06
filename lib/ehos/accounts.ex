@@ -9,11 +9,12 @@ defmodule Ehos.Accounts do
       Ehos.Authority,
       Ehos.Clock,
       Ehos.Mailer,
+      Ehos.RateLimit,
       Ehos.Repo,
       Ehos.Text,
       Ehos.Workloads
     ],
-    exports: [Person, PersonNotifier, PersonToken, Principal, Scope],
+    exports: [Person, PersonNotifier, PersonToken, Scope],
     dirty_xrefs: [
       Ehos.Agents.Agent,
       Ehos.DeploymentIdentities,
@@ -26,12 +27,15 @@ defmodule Ehos.Accounts do
   import Ecto.Query, warn: false
   alias Ehos.Repo
 
-  alias Ehos.Accounts.{Person, PersonNotifier, PersonToken, Principal, Scope}
+  alias Ehos.Accounts.{Person, PersonNotifier, PersonToken, Scope}
   alias Ehos.Audit
   alias Ehos.Authority
+  alias Ehos.Authority.Principal
   alias Ehos.RoleBindings
 
   @manage "ehos.people.manage"
+  @hour_ms 60 * 60 * 1000
+  @link_requests_an_hour 3
   @read "ehos.people.read"
 
   ## Database getters
@@ -239,8 +243,11 @@ defmodule Ehos.Accounts do
   Invites a person by email (D-35): registers them, unconfirmed and without a password, unless they
   exist already, and returns a magic-link token that signs them in once, within the magic-link
   lifetime. Signing in with it confirms them, as it does after the generated registration. Their
-  earlier sign-in links are deleted, so only the newest signs in: inviting again is how a link that
-  someone else may have seen, and nobody has used, is taken away (#446).
+  earlier sign-in and invitation links are deleted, so only the newest signs in: inviting again is
+  how a link that someone else may have seen, and nobody has used, is taken away (#446).
+
+  This is the link an invitation hands over instead of mailing it: a short sign-in link, never one
+  that sets a password (D-163). A mailed invitation takes `invite_person_by_mail/2`.
 
   A disabled person is not invited: they are re-enabled first, by someone who holds
   `ehos.people.manage`.
@@ -254,7 +261,7 @@ defmodule Ehos.Accounts do
   def invite_person(email) when is_binary(email) do
     with {:ok, person} <- fetch_or_register_person(email),
          false <- Person.disabled?(person) do
-      :ok = end_login_links(person)
+      :ok = end_links(person)
       {:ok, person, login_token!(person)}
     else
       true -> {:error, :disabled}
@@ -263,9 +270,150 @@ defmodule Ehos.Accounts do
   end
 
   @doc """
+  Invites a person by email as `invite_person/1` does, for an invitation that mails its link: the
+  token is an invitation's (D-163), which lives `PersonToken.invitation_validity_in_days/0` and
+  signs nobody in until its page is submitted, with a password, or, for a person who may open the
+  console, without one (`accept_invitation/2`). `target`, the application and
+  environment of an invitation made through an application, is kept on the token's row.
+
+  Nothing is recorded and nothing is mailed: the caller's decision does both.
+  """
+  @spec invite_person_by_mail(String.t(), {Ecto.UUID.t(), Ecto.UUID.t()} | nil) ::
+          {:ok, Person.t(), String.t()} | {:error, :disabled | Ecto.Changeset.t()}
+  def invite_person_by_mail(email, target) when is_binary(email) do
+    with {:ok, person} <- fetch_or_register_person(email),
+         false <- Person.disabled?(person) do
+      :ok = end_links(person)
+      {:ok, person, invitation_token!(person, target)}
+    else
+      true -> {:error, :disabled}
+      {:error, _changeset} = error -> error
+    end
+  end
+
+  @doc """
+  The person a valid invitation link `token` was mailed to, and the application environment it was
+  made for, if any (D-163); or `nil`. Looking it up uses nothing.
+  """
+  @spec get_invitation(term()) ::
+          {Person.t(), {Ecto.UUID.t(), Ecto.UUID.t()} | nil} | nil
+  def get_invitation(token) do
+    case invitation_query(token) do
+      {:ok, query} -> query |> Repo.one() |> invitation_found()
+      :error -> nil
+    end
+  end
+
+  defp invitation_found({person, token}), do: {person, target(token)}
+  defp invitation_found(nil), do: nil
+
+  defp invitation_query(token) when is_binary(token),
+    do: PersonToken.verify_invitation_token_query(token)
+
+  defp invitation_query(_not_a_string), do: :error
+
+  defp target(%PersonToken{application_id: application_id, environment_id: environment_id})
+       when is_binary(application_id) and is_binary(environment_id),
+       do: {application_id, environment_id}
+
+  defp target(%PersonToken{}), do: nil
+
+  @doc """
+  Accepts the invitation `token` was mailed for (D-163): in one transaction, confirms the person,
+  sets the password `attrs` gives and ends every link and session of theirs, and records the
+  password as theirs. A password refused leaves the link unused.
+
+  `:no_password` instead of `attrs` confirms them without one, as a sign-in link does, only for a
+  person who may open the console (D-131): a person brought in through an application sets one.
+
+  Returns the person, the session tokens to disconnect and the application environment the
+  invitation was made for, read before the links end.
+  """
+  @spec accept_invitation(term(), map() | :no_password) ::
+          {:ok, {Person.t(), [PersonToken.t()], {Ecto.UUID.t(), Ecto.UUID.t()} | nil}}
+          | {:error, :not_found | :password_required | Ecto.Changeset.t()}
+  def accept_invitation(token, :no_password) do
+    Repo.transact(fn ->
+      with {:ok, person, row} <- invitation_locked(token),
+           :ok <- may_skip_password(person),
+           {:ok, {person, expired}} <-
+             person |> Person.confirm_changeset() |> update_and_expire_tokens() do
+        {:ok, {person, expired, target(row)}}
+      end
+    end)
+  end
+
+  def accept_invitation(token, attrs) when is_map(attrs) do
+    with {:ok, person, _row} <- invitation_unlocked(token),
+         # Validated and hashed before the transaction, so no lock waits on bcrypt. The page asks
+         # for the password twice, so a request without the second is refused.
+         {:ok, %Person{hashed_password: hashed}} <-
+           person
+           |> Person.password_changeset(attrs)
+           |> Ecto.Changeset.validate_confirmation(:password, required: true)
+           |> Ecto.Changeset.apply_action(:update) do
+      Audit.decide(
+        Scope.for_person(person),
+        "person.password_change",
+        [subject_id: person.id],
+        fn ->
+          joined(token, hashed)
+        end
+      )
+    end
+  end
+
+  def accept_invitation(_token, _attrs), do: {:error, :not_found}
+
+  defp joined(token, hashed) do
+    with {:ok, person, row} <- invitation_locked(token),
+         {:ok, {person, expired}} <-
+           person
+           |> Person.confirm_changeset()
+           |> Ecto.Changeset.change(hashed_password: hashed)
+           |> update_and_expire_tokens() do
+      {:ok, {person, expired, target(row)}, details: %{"invitation" => true}}
+    end
+  end
+
+  defp invitation_unlocked(token) do
+    case get_invitation_row(token) do
+      {person, row} -> {:ok, person, row}
+      nil -> {:error, :not_found}
+    end
+  end
+
+  # Locked, so that two submissions of one link make one account: the second finds no token. The
+  # person's row first, then the token's, as disabling them takes them, and read again under both.
+  defp invitation_locked(token) do
+    with {:ok, person, row} <- invitation_unlocked(token),
+         :ok <- lock_invitation(person, row),
+         do: invitation_unlocked(token)
+  end
+
+  defp lock_invitation(person, row) do
+    _person = lock_person!(person.id)
+
+    case Repo.one(from(t in PersonToken, where: t.id == ^row.id, lock: "FOR UPDATE")) do
+      %PersonToken{} -> :ok
+      nil -> {:error, :not_found}
+    end
+  end
+
+  defp get_invitation_row(token) do
+    case invitation_query(token) do
+      {:ok, query} -> Repo.one(query)
+      :error -> nil
+    end
+  end
+
+  defp may_skip_password(person),
+    do: if(Authority.console?(person), do: :ok, else: {:error, :password_required})
+
+  @doc """
   Invites a person from the console, for a caller who holds `ehos.people.manage` (D-35).
 
-  When the installation sends mail, the sign-in link is mailed to them and the result says
+  When the installation sends mail, an invitation link is mailed to them (D-163) and the result says
   `:mailed`. When it does not (D-36), nothing is mailed and the link is returned instead, for the
   caller to pass on, as the release command prints it. `magic_link_url_fun` turns the token into
   the link.
@@ -280,7 +428,8 @@ defmodule Ehos.Accounts do
   false`, which the API passes, invites without mail and hands no link to anyone (`:none`): a
   sign-in link goes only into the console, never into another system's responses and logs (D-80).
 
-  Every invitation ends the person's earlier sign-in links (#446), `hand_link: false` included,
+  Every invitation ends the person's earlier sign-in and invitation links (#446, D-163),
+  `hand_link: false` included,
   which then leaves them none until they are given another.
   """
   @spec invite_person(Scope.t() | nil, String.t(), (String.t() -> String.t()), keyword()) ::
@@ -360,7 +509,7 @@ defmodule Ehos.Accounts do
   defp invitation("none", email, _magic_link_url_fun) do
     with {:ok, person} <- fetch_or_register_person(email),
          false <- Person.disabled?(person) do
-      :ok = end_login_links(person)
+      :ok = end_links(person)
       {:ok, person, nil}
     else
       true -> {:error, :disabled}
@@ -368,7 +517,13 @@ defmodule Ehos.Accounts do
     end
   end
 
-  defp invitation(_delivery, email, magic_link_url_fun) do
+  # D-163: a mailed invitation is an invitation link; one handed to the inviter is a sign-in link.
+  defp invitation("mail", email, magic_link_url_fun) do
+    with {:ok, person, token} <- invite_person_by_mail(email, nil),
+         do: {:ok, person, magic_link_url_fun.(token)}
+  end
+
+  defp invitation("link", email, magic_link_url_fun) do
     with {:ok, person, token} <- invite_person(email),
          do: {:ok, person, magic_link_url_fun.(token)}
   end
@@ -774,9 +929,13 @@ defmodule Ehos.Accounts do
     Repo.one(query)
   end
 
-  @doc "How long a sign-in link, an invitation's included, works: minutes after it was made."
+  @doc "How long a sign-in link works: minutes after it was made."
   @spec magic_link_validity_in_minutes() :: pos_integer()
   defdelegate magic_link_validity_in_minutes, to: PersonToken
+
+  @doc "How long a mailed invitation link works: days after it was made (D-163)."
+  @spec invitation_validity_in_days() :: pos_integer()
+  defdelegate invitation_validity_in_days, to: PersonToken
 
   @doc """
   Gets the person with the given magic link token.
@@ -846,15 +1005,20 @@ defmodule Ehos.Accounts do
 
   @doc """
   Mails a sign-in link to whoever has `email`, as the login page asks, and records the request
-  (D-46): allowed, naming the person, or refused as `:disabled`, naming them too, or as
-  `:unknown_email`, keeping nothing of the address. The caller tells nobody which it was.
+  (D-46): allowed, naming the person, or refused as `:disabled` or, past three links an hour for
+  one person (D-163), as `:too_many_links`, naming them too, or as `:unknown_email`, keeping
+  nothing of the address. The caller tells nobody which it was.
+
+  Someone brought in through an application who has not joined is mailed an invitation link
+  instead, which signs them in only with a password (D-163). No link this makes ends another.
 
   The link is mailed once the request has committed; a relay that refuses returns
   `{:error, :not_mailed}`. An `email` that is not a string, as a form can send, is an address that
   is nobody's; one that PostgreSQL cannot hold is refused before it gets here (D-49).
   """
   @spec request_login_link(Scope.t() | nil, term(), (String.t() -> String.t())) ::
-          {:ok, Person.t()} | {:error, :unknown_email | :disabled | :not_mailed}
+          {:ok, Person.t()}
+          | {:error, :unknown_email | :disabled | :too_many_links | :not_mailed}
   def request_login_link(scope, email, magic_link_url_fun)
       when is_function(magic_link_url_fun, 1) do
     decided =
@@ -862,13 +1026,13 @@ defmodule Ehos.Accounts do
         case person_for_link(email) do
           nil -> {:error, :unknown_email}
           %Person{disabled_at: %DateTime{}} = person -> {:error, :disabled, subject_id: person.id}
-          %Person{} = person -> {:ok, {person, login_token!(person)}, subject_id: person.id}
+          %Person{} = person -> requested(person)
         end
       end)
 
-    with {:ok, {person, token}} <- decided do
+    with {:ok, {person, {kind, token}}} <- decided do
       person
-      |> PersonNotifier.deliver_login_instructions(magic_link_url_fun.(token))
+      |> deliver_requested(kind, magic_link_url_fun.(token))
       |> mailed(person)
     end
   end
@@ -884,11 +1048,54 @@ defmodule Ehos.Accounts do
   defp mailed({:ok, _email}, value), do: {:ok, value}
   defp mailed({:error, _reason}, _value), do: {:error, :not_mailed}
 
-  # #446: an invitation ends the person's earlier sign-in links. The login page's does not: anyone
-  # may ask it for a link, and would end the one the person was sent.
-  defp end_login_links(person) do
-    Repo.delete_all(from(PersonToken, where: [person_id: ^person.id, context: "login"]))
+  # D-163: at most `@link_requests_an_hour` links an hour for one person from the login page, which
+  # anyone may use, so that nobody can fill their mailbox, or keep many of their 7-day invitation
+  # links alive. Counted on each node, as every limit is.
+  defp requested(person) do
+    case Ehos.RateLimit.current().hit(
+           "accounts:link_requests:#{person.id}",
+           @hour_ms,
+           @link_requests_an_hour,
+           1
+         ) do
+      {:allow, _count} -> {:ok, {person, requested_token!(person)}, subject_id: person.id}
+      {:deny, _retry_after_ms} -> {:error, :too_many_links, subject_id: person.id}
+    end
+  end
+
+  # D-163: a person brought in through an application who has not joined gets an invitation link
+  # from the login page, which signs them in only with a password; it binds nothing and names no
+  # application. Anyone else gets a sign-in link.
+  defp requested_token!(%Person{confirmed_at: nil} = person) do
+    if Authority.console?(person),
+      do: {:sign_in, login_token!(person)},
+      else: {:invitation, invitation_token!(person, nil)}
+  end
+
+  defp requested_token!(person), do: {:sign_in, login_token!(person)}
+
+  defp deliver_requested(person, :invitation, url),
+    do: PersonNotifier.deliver_invitation(person, url, nil)
+
+  defp deliver_requested(person, :sign_in, url),
+    do: PersonNotifier.deliver_login_instructions(person, url)
+
+  # #446, D-163: an invitation ends the person's earlier sign-in and invitation links. The login
+  # page's links end none: anyone may ask it for one, and would end the one the person was sent.
+  defp end_links(person) do
+    Repo.delete_all(
+      from(t in PersonToken,
+        where: t.person_id == ^person.id and t.context in ["login", "invitation"]
+      )
+    )
+
     :ok
+  end
+
+  defp invitation_token!(person, target) do
+    {encoded_token, person_token} = PersonToken.build_invitation_token(person, target)
+    Repo.insert!(person_token)
+    encoded_token
   end
 
   defp login_token!(person) do

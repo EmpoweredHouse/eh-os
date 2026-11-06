@@ -11,9 +11,10 @@ defmodule Ehos.People.AgreementsTest do
   import Hammox
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{Principal, Scope}
+  alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Audit.Event
+  alias Ehos.Authority.Principal
   alias Ehos.Deployments
   alias Ehos.Deployments.ClusterMock
   alias Ehos.Environments.Environment

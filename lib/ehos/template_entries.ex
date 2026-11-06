@@ -36,11 +36,12 @@ defmodule Ehos.TemplateEntries do
   import Ecto.Query, warn: false
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{Person, Principal, Scope}
+  alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Applications
   alias Ehos.Applications.{Application, Manifest}
   alias Ehos.Audit
   alias Ehos.Authority
+  alias Ehos.Authority.Principal
   alias Ehos.Environments.{Template, TemplatePeopleAgreement, TemplateRoleEntry, Templates}
   alias Ehos.Repo
 

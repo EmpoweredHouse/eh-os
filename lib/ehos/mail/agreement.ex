@@ -12,8 +12,8 @@ defmodule Ehos.Mail.Agreement do
 
   import Ecto.Changeset
 
-  alias Ehos.Accounts.Principal
   alias Ehos.Applications.Application
+  alias Ehos.Authority.Principal
   alias Ehos.Environments.Environment
 
   @type t :: %__MODULE__{}

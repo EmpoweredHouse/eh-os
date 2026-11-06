@@ -20,7 +20,6 @@ defmodule Ehos do
     exports: [
       Accounts,
       Accounts.Person,
-      Accounts.Principal,
       Accounts.Scope,
       Agents,
       Agents.Agent,
@@ -34,6 +33,7 @@ defmodule Ehos do
       Audit,
       Audit.Event,
       Authority,
+      Authority.Principal,
       Builds,
       Builds.Build,
       Builds.Expirer,

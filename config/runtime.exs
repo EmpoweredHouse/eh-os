@@ -86,6 +86,9 @@ config :ehos,
        Ehos.DeploymentIdentities.GitHubKeys,
        Ehos.DeploymentIdentities.GitHubKeys.from_env!(env)
 
+# #464: the log store the chart runs, when the installation keeps logs. The password is read at
+# each reading, so a new one needs no restart.
+config :ehos, Ehos.Telemetry, Ehos.Telemetry.from_env!(env)
 # D-90: what the installer said the installation is, shown on the Installation page.
 config :ehos, Ehos.Installation, Ehos.Installation.from_env!(env)
 # D-91: the commit the image was built from, which its build gives it.
@@ -178,15 +181,6 @@ if config_env() == :prod and role == :governance do
   config :ehos, Ehos.Credentials,
     issuer: URI.to_string(%URI{scheme: url_scheme, host: host, port: url_port}),
     keys: {:directory, System.get_env("SIGNING_KEYS_DIR")}
-
-  # #464: the log store the chart runs, when the installation keeps logs; without it, a reading
-  # says the logs are unavailable. The password is read at each reading, so a new one needs no
-  # restart.
-  if url = System.get_env("EHOS_TELEMETRY_STORE_URL") do
-    config :ehos, Ehos.Telemetry,
-      url: url,
-      password_file: System.fetch_env!("EHOS_TELEMETRY_STORE_PASSWORD_FILE")
-  end
 
   config :ehos, EhosWeb.Endpoint,
     url: [host: host, port: url_port, scheme: url_scheme],
