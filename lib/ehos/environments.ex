@@ -631,7 +631,7 @@ defmodule Ehos.Environments do
     withdrawn = Enum.map(rows, &elem(&1, 0))
 
     # D-105: a candidate taken down no longer is one, and its promotion is withdrawn with it.
-    promotions = Ehos.Promotions.withdraw_with_candidates(withdrawn)
+    promotions = Ehos.Deployments.withdraw_with_candidates(withdrawn)
 
     schemas =
       Repo.all(

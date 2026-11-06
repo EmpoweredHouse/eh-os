@@ -34,7 +34,6 @@ defmodule Ehos.Deployments do
     exports: [Deployment, Poller, Promotion],
     dirty_xrefs: [
       Ehos.Mail.Agreements,
-      Ehos.Promotions,
       Ehos.SignIn.Agreements
     ]
 
@@ -56,6 +55,8 @@ defmodule Ehos.Deployments do
     LandscapeDrawing,
     Locks,
     Preview,
+    Promotion,
+    PromotionWithdrawal,
     Reads,
     Realisation,
     Refusal,
@@ -724,6 +725,17 @@ defmodule Ehos.Deployments do
   """
   @spec rotate_lagging() :: [Deployment.t()]
   defdelegate rotate_lagging, to: Rotation
+
+  @doc """
+  Withdraws every requested promotion of the candidates `candidate_ids`, which are no longer
+  active: superseded, or taken down with their environment (D-100, D-105). Call it inside the
+  transaction that moved them. Each withdrawal is recorded as `scope`'s, the governance plane's
+  when nobody made it. Returns the promotions withdrawn. `Ehos.Promotions` decides every other
+  move of a promotion.
+  """
+  @spec withdraw_with_candidates([Ecto.UUID.t()], Scope.t() | nil) :: [Promotion.t()]
+  defdelegate withdraw_with_candidates(candidate_ids, scope \\ Scope.governance()),
+    to: PromotionWithdrawal
 
   @typedoc """
   A secret set (`set_secret/5`, `set_secret_guarded/5`), and the deployments moved to its new

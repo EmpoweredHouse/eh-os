@@ -713,45 +713,10 @@ defmodule Ehos.Promotions do
   defp requester_or(%Scope{person: %{id: id}}, %Promotion{requested_by_id: id}), do: :ok
   defp requester_or(scope, promotion), do: allowed(scope, @deploy, at(promotion))
 
-  @doc """
-  Withdraws every requested promotion of the candidates `candidate_ids`, which are no longer
-  active: superseded, or taken down with their environment (D-100, D-105). Call it inside the
-  transaction that moved them. Each withdrawal is recorded as `scope`'s, the governance plane's
-  when nobody made it. Returns the promotions withdrawn.
-  """
+  @doc "`Ehos.Deployments.withdraw_with_candidates/2`, which the record's context holds."
   @spec withdraw_with_candidates([Ecto.UUID.t()], Scope.t() | nil) :: [Promotion.t()]
-  def withdraw_with_candidates(candidate_ids, scope \\ Scope.governance())
-
-  def withdraw_with_candidates([], _scope), do: []
-
-  def withdraw_with_candidates(candidate_ids, scope) do
-    now = DateTime.utc_now()
-
-    {_count, withdrawn} =
-      Repo.update_all(
-        from(p in Promotion,
-          where: p.candidate_id in ^candidate_ids and p.state == :requested,
-          select: p
-        ),
-        set: [
-          state: :withdrawn,
-          reason: "the candidate is no longer active",
-          decided_at: now,
-          updated_at: now
-        ]
-      )
-
-    for promotion <- withdrawn do
-      %Ehos.Audit.Event{} =
-        Audit.allowed!(scope, "promotion.withdraw",
-          capability: @deploy,
-          scope: at(promotion),
-          details: %{"promotion_id" => promotion.id, "reason" => promotion.reason}
-        )
-    end
-
-    withdrawn
-  end
+  defdelegate withdraw_with_candidates(candidate_ids, scope \\ Scope.governance()),
+    to: Deployments
 
   @doc """
   Subscribes the caller to the decisions on the promotions of the application `application_id`.

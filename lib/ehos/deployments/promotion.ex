@@ -21,6 +21,11 @@ defmodule Ehos.Deployments.Promotion do
 
   A promotion asked for as a break on purpose (D-132) keeps its `break_reason`, and in
   `breaks_readers` the applications there whose subscriptions it broke when it was requested.
+
+  The record is kept in `Ehos.Deployments`: a deployment names the promotion that brought it, and
+  a candidate that stops being active withdraws its promotion in the same transaction
+  (`Ehos.Deployments.withdraw_with_candidates/2`). Every decision about a promotion is
+  `Ehos.Promotions`'.
   """
 
   use Ecto.Schema
@@ -86,4 +91,9 @@ defmodule Ehos.Deployments.Promotion do
   @doc "The states a promotion moves through (D-105)."
   @spec states() :: [atom()]
   def states, do: @states
+
+  @doc "Where the promotion acts: its application in its production environment."
+  @spec scope(t()) :: {:application, Ecto.UUID.t(), Ecto.UUID.t()}
+  def scope(%__MODULE__{application_id: application_id, environment_id: environment_id}),
+    do: {:application, application_id, environment_id}
 end
