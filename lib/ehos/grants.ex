@@ -18,9 +18,10 @@ defmodule Ehos.Grants do
     application;
   - the person named is not disabled (`:person_disabled`);
   - a new email registers a person, with the name given, at most 100 a day from one workload
-    (`:too_many_invitations` past it); a person who has not joined is sent a new sign-in link, at
-    most three an hour from one workload, past which the role is still bound and no link is made, ending their earlier ones (#446); one who
-    has joined is sent nothing, and signs in as before;
+    (`:too_many_invitations` past it); a person who has not joined is mailed a new invitation link,
+    which takes them to this application environment once they set a password (D-163), at most
+    three an hour from one workload, past which the role is still bound and no link is made, ending
+    their earlier ones (#446); one who has joined is sent nothing, and signs in as before;
   - the role is bound there, `granted_by` the granting person, or, bound already, not bound again.
 
   The link is mailed once the decision has committed, naming the person who granted (D-122); a relay
@@ -93,8 +94,8 @@ defmodule Ehos.Grants do
 
   @doc """
   Grants `params["role"]` to the person `params["email"]` names, with `params["name"]` for a new
-  one, for `scope`, a person's credential a workload presented. `magic_link_url_fun` turns a
-  sign-in token into the link that is mailed.
+  one, for `scope`, a person's credential a workload presented. `magic_link_url_fun` turns an
+  invitation token into the link that is mailed (D-163).
   """
   @spec grant(Scope.t() | nil, map(), (String.t() -> String.t())) ::
           {:ok, granted()} | {:error, refusal()}
@@ -141,7 +142,7 @@ defmodule Ehos.Grants do
         {:ok, %{person: person, binding: binding, bound: bound, delivery: delivery}}
 
       {:ok, {person, binding, bound, token}} ->
-        with {:ok, person} <- mail(person, url_fun.(token), scope.person),
+        with {:ok, person} <- mail(person, url_fun.(token), scope.person, workload),
              do: {:ok, %{person: person, binding: binding, bound: bound, delivery: :mailed}}
 
       {:error, _reason} = refused ->
@@ -357,7 +358,7 @@ defmodule Ehos.Grants do
   # still bound and no link is made: the one sent last still signs them in.
   defp link(%Person{id: id, email: email} = person, workload) do
     case within("grants:invitations:#{workload.id}:#{id}", @hour_ms, @invitations_an_hour) do
-      :ok -> invited(email)
+      :ok -> invited(email, workload)
       {:error, :too_many_invitations} -> {:ok, person, :held}
     end
   end
@@ -366,16 +367,20 @@ defmodule Ehos.Grants do
   defp delivered(%Person{}, :held), do: "held"
   defp delivered(%Person{}, _token), do: "mail"
 
-  defp invited(email) do
-    case Accounts.invite_person(email) do
+  # D-163: the invitation link, mailed, takes the person to this application environment.
+  defp invited(email, workload) do
+    case Accounts.invite_person_by_mail(email, {workload.application_id, workload.environment_id}) do
       {:ok, person, token} -> {:ok, person, token}
       {:error, :disabled} -> {:error, :person_disabled}
       {:error, %Ecto.Changeset{}} -> {:error, :invalid_email}
     end
   end
 
-  defp mail(person, url, granter) do
-    case PersonNotifier.deliver_invitation(person, url, granter) do
+  # D-163: the invitation names the application that brings the person in.
+  defp mail(person, url, granter, workload) do
+    application = Applications.get_application(workload.application_id)
+
+    case PersonNotifier.deliver_invitation(person, url, granter, application && application.name) do
       {:ok, _email} -> {:ok, person}
       {:error, _reason} -> {:error, :not_mailed}
     end

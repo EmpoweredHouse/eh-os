@@ -394,13 +394,43 @@ defmodule Ehos.AccountsTest do
       %{person: unconfirmed_person_fixture()}
     end
 
-    test "mails the person a link that signs them in", %{person: person} do
+    test "mails a person who has joined a link that signs them in" do
+      person = person_fixture()
       {:ok, _person} = Accounts.request_login_link(nil, person.email, &tokened/1)
 
       assert person_token = Repo.get_by(PersonToken, token: :crypto.hash(:sha256, sent_token()))
       assert person_token.person_id == person.id
       assert person_token.sent_to == person.email
       assert person_token.context == "login"
+    end
+
+    # D-163: no link signs them in without a password, and this one names no application.
+    test "mails someone brought in through an application, who has not joined, an invitation link",
+         %{person: person} do
+      {:ok, _person} = Accounts.request_login_link(nil, person.email, &tokened/1)
+
+      assert person_token = Repo.get_by(PersonToken, token: :crypto.hash(:sha256, sent_token()))
+      assert person_token.person_id == person.id
+      assert person_token.context == "invitation"
+      assert {person_token.application_id, person_token.environment_id} == {nil, nil}
+    end
+
+    test "mails someone invited into the installation, who has not joined, a sign-in link",
+         %{person: person} do
+      Ehos.AuthorityFixtures.bind_role(person, "ehos.member")
+      {:ok, _person} = Accounts.request_login_link(nil, person.email, &tokened/1)
+
+      assert Repo.get_by(PersonToken, token: :crypto.hash(:sha256, sent_token())).context ==
+               "login"
+    end
+
+    # D-163: anyone may ask for a link, so it must not take away the one the person was sent.
+    test "ends no invitation link the person was sent", %{person: person} do
+      {:ok, _person, invitation} = Accounts.invite_person_by_mail(person.email, nil)
+      {:ok, _person} = Accounts.request_login_link(nil, person.email, &tokened/1)
+
+      assert {%Person{id: id}, nil} = Accounts.get_invitation(invitation)
+      assert id == person.id
     end
 
     # D-36: the sender is configured, not the generated contact@example.com.
@@ -678,10 +708,8 @@ defmodule Ehos.AccountsTest do
       {:ok, _, :mailed} = Accounts.invite_person(scope, email, &tokened/1)
       second = Base.url_encode64(sent_token(), padding: false)
 
-      assert {:error, :not_found} = Accounts.login_person_by_magic_link(first)
-
-      assert {:ok, {%Person{email: ^email}, _expired}} =
-               Accounts.login_person_by_magic_link(second)
+      assert Accounts.get_invitation(first) == nil
+      assert {%Person{email: ^email}, nil} = Accounts.get_invitation(second)
     end
 
     test "without a link, as the API invites, still takes the earlier link away" do

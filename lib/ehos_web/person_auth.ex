@@ -35,7 +35,8 @@ defmodule EhosWeb.PersonAuth do
   Logs the person in.
 
   Redirects to the session's `:person_return_to` path
-  or falls back to the `signed_in_path/1`.
+  or falls back to the `signed_in_path/1`. `landing: {application_id, environment_id}` names the
+  application environment the home page takes them to, when nothing else returns (D-163).
   """
   def log_in_person(conn, person, params \\ %{}, opts \\ []) do
     person_return_to = return_to(conn)
@@ -48,8 +49,16 @@ defmodule EhosWeb.PersonAuth do
     |> delete_session(:sign_in)
     # Left by a sign-in begun before `:sign_in` replaced it.
     |> delete_session(:sign_in_why)
+    |> landing(person_return_to, Keyword.get(opts, :landing))
     |> redirect(to: person_return_to || after_log_in_path(conn, person))
   end
+
+  # D-163: the application environment an invitation was made for, which the home page takes a
+  # person who may not open the console to. A sign-in in progress returns to itself instead.
+  defp landing(conn, nil, {application_id, environment_id}),
+    do: put_session(conn, :landing, [application_id, environment_id])
+
+  defp landing(conn, _return_to, _target), do: conn
 
   # #832: someone logging in over another person's session starts on the home page, not on the
   # settings the other person's re-authentication returns to.

@@ -43,10 +43,9 @@ asks for, each come as a link of their own that sets a password ([D-163](../../a
 After it, a person who may not open the console is taken to their application, and sees a page of
 EHOS's only to choose between applications or to learn there is none. A link handed to someone
 other than the person, by an inviter without mail or by the command on the server, is a short
-sign-in link that sets no password. What runs today: an invitation is a sign-in link that sets no
-password and leads such a person to the page that lists their applications
-([#1289](https://github.com/EmpoweredHouse/eh-os/issues/1289)), and a forgotten password has no
-reset ([#1299](https://github.com/EmpoweredHouse/eh-os/issues/1299)).
+sign-in link that sets no password. What runs today: the invitation and where a person lands after
+it, as said; a forgotten password has no reset yet
+([#1299](https://github.com/EmpoweredHouse/eh-os/issues/1299)).
 
 The command on the server is not checked against anyone's role bindings ([D-47](../../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)). It works
 at any time and for anyone not disabled: for a person who has already joined, it prints a link that

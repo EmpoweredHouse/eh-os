@@ -195,16 +195,15 @@ defmodule EhosWeb.MyRolesLiveTest do
       assert view |> element("#open-#{a.id}") |> render() =~ ~s(href="#{address}")
       refute has_element?(view, "#open-#{b.id}")
 
-      # D-131: someone without the console finds the same pages on their home page.
+      # D-131, D-163: someone without the console is taken from their home page to their only one.
       Repo.delete_all(
         from b in Ehos.Authority.RoleBinding,
           where: b.principal_id == ^person.id and b.role == "ehos.member"
       )
 
       home = c.conn |> log_in_person(person, member: false) |> get(~p"/") |> html_response(200)
-      links = home |> LazyHTML.from_document() |> LazyHTML.query("#applications a")
+      links = home |> LazyHTML.from_document() |> LazyHTML.query("#application-continue-link")
       assert LazyHTML.attribute(links, "href") == [address]
-      assert LazyHTML.text(links) =~ "ledger in #{with_pages.name}"
     end
 
     test "links none of an agent's roles, a platform role, or a deployment not yet a client", c do

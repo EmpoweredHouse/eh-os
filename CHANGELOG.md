@@ -21,6 +21,11 @@ GitHub (`docs/releases.md`).
 - `POST /api/v1/environments` takes `template_entries: false` for an ephemeral environment. The
   environment then gets neither the role entries nor the people agreement of its environment
   template. The environment keeps this choice, and the API shows it as `template_entries`.
+- A person invited by mail gets a link that works for 7 days. The link opens a page where the
+  person sets a password and creates their account in one step. An invitation from an application
+  names the application. After the person signs in, someone who cannot open the console goes to
+  their application: the one that invited them, or their only one. A person invited into the
+  installation can continue without a password.
 - The server modules open port 53, over UDP and TCP, on a server with public certificates
   (`public_certificates`), so that Let's Encrypt can read the console's DNS-01 record from acme-dns.
   `ehosctl server up --public-certificates` sets it.

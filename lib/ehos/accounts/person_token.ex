@@ -11,12 +11,22 @@ defmodule Ehos.Accounts.PersonToken do
   # It is very important to keep the magic link token expiry short,
   # since someone with access to the email may take over the account.
   @magic_link_validity_in_minutes 15
+  # D-163: a mailed invitation is read late more often than a sign-in link; it signs nobody in until
+  # its page is submitted with a password.
+  @invitation_validity_in_days 7
   @change_email_validity_in_days 7
   @session_validity_in_days 14
 
-  @doc "How long a sign-in link, an invitation's included, works: minutes after it was made."
+  @doc """
+  How long a sign-in link works: minutes after it was made. An invitation whose link is handed over
+  instead of mailed makes one (D-163).
+  """
   @spec magic_link_validity_in_minutes() :: pos_integer()
   def magic_link_validity_in_minutes, do: @magic_link_validity_in_minutes
+
+  @doc "How long a mailed invitation link works: days after it was made (D-163)."
+  @spec invitation_validity_in_days() :: pos_integer()
+  def invitation_validity_in_days, do: @invitation_validity_in_days
 
   @doc "How long a link that confirms a new address works: days after it was made."
   @spec change_email_validity_in_days() :: pos_integer()
@@ -32,6 +42,9 @@ defmodule Ehos.Accounts.PersonToken do
     # D-64: what a session signs in to through EHOS names it, so that ending it ends them.
     field :sign_in_sid, :string
     belongs_to :person, Ehos.Accounts.Person
+    # D-163: the application environment an invitation made through an application takes them to.
+    field :application_id, :binary_id
+    field :environment_id, :binary_id
 
     timestamps(type: :utc_datetime, updated_at: false)
   end
@@ -113,6 +126,46 @@ defmodule Ehos.Accounts.PersonToken do
     build_hashed_token(person, context, person.email)
   end
 
+  @doc """
+  Builds an invitation token to mail to the person (D-163), as `build_email_token/2` builds a
+  sign-in link's: the encoded token for the link, and the row that holds its hash, with the
+  application and environment `target` names, or none.
+  """
+  @spec build_invitation_token(Ehos.Accounts.Person.t(), {Ecto.UUID.t(), Ecto.UUID.t()} | nil) ::
+          {String.t(), t()}
+  def build_invitation_token(person, target) do
+    {encoded, row} = build_hashed_token(person, "invitation", person.email)
+
+    case target do
+      {application_id, environment_id} ->
+        {encoded, %{row | application_id: application_id, environment_id: environment_id}}
+
+      nil ->
+        {encoded, row}
+    end
+  end
+
+  @doc """
+  The query for a valid invitation token's person and row (D-163): within
+  `invitation_validity_in_days/0`, sent to the person's present address, and they not disabled.
+  `:error` for a token that is not Base64.
+  """
+  @spec verify_invitation_token_query(String.t()) :: {:ok, Ecto.Query.t()} | :error
+  def verify_invitation_token_query(token) do
+    with {:ok, decoded_token} <- Base.url_decode64(token, padding: false) do
+      hashed_token = :crypto.hash(@hash_algorithm, decoded_token)
+
+      {:ok,
+       from(token in by_token_and_context_query(hashed_token, "invitation"),
+         join: person in assoc(token, :person),
+         where: token.inserted_at > ago(^@invitation_validity_in_days, "day"),
+         where: token.sent_to == person.email,
+         where: is_nil(person.disabled_at),
+         select: {person, token}
+       )}
+    end
+  end
+
   defp build_hashed_token(person, context, sent_to) do
     token = :crypto.strong_rand_bytes(@rand_size)
     hashed_token = :crypto.hash(@hash_algorithm, token)
@@ -156,15 +209,20 @@ defmodule Ehos.Accounts.PersonToken do
   end
 
   @doc """
-  The query for the id of the person a magic link token was sent to, whether or not it is still
-  valid: expired, or sent to an address they have since changed. A token that was used, or deleted
+  The query for the id of the person a sign-in or invitation link was sent to, whether or not it is
+  still valid: expired, or sent to an address they have since changed. A token that was used, or deleted
   when they were disabled, is not found.
   """
   @spec magic_link_person_id_query(String.t()) :: {:ok, Ecto.Query.t()} | :error
   def magic_link_person_id_query(token) do
     with {:ok, decoded_token} <- Base.url_decode64(token, padding: false) do
       hashed_token = :crypto.hash(@hash_algorithm, decoded_token)
-      {:ok, from(t in by_token_and_context_query(hashed_token, "login"), select: t.person_id)}
+
+      {:ok,
+       from(t in PersonToken,
+         where: t.token == ^hashed_token and t.context in ["login", "invitation"],
+         select: t.person_id
+       )}
     end
   end
 
