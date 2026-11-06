@@ -5,6 +5,7 @@ defmodule Ehos.AccountsTest do
 
   import Ehos.AccountsFixtures
   alias Ehos.Accounts.{Person, PersonToken, Scope}
+  alias Ehos.People
 
   describe "get_person_by_email/1" do
     test "does not return the person if the email does not exist" do
@@ -645,12 +646,12 @@ defmodule Ehos.AccountsTest do
       email = unique_person_email()
 
       assert {:ok, %Person{name: "Ada"}, _delivery} =
-               Accounts.invite_person(scope, email, &tokened/1, name: "Ada")
+               People.invite_person(scope, email, &tokened/1, name: "Ada")
 
       other = unique_person_email()
 
       assert {:error, %Ecto.Changeset{}} =
-               Accounts.invite_person(scope, other, &tokened/1, name: "Ada\u0000")
+               People.invite_person(scope, other, &tokened/1, name: "Ada\u0000")
 
       refute Accounts.get_person_by_email(other)
     end
@@ -661,10 +662,10 @@ defmodule Ehos.AccountsTest do
       scope = Scope.for_person(manager)
       email = unique_person_email()
 
-      {:ok, _, _} = Accounts.invite_person(scope, email, &tokened/1, name: "Ada")
-      {:ok, _, _} = Accounts.invite_person(scope, email, &tokened/1, name: "")
-      {:ok, _, _} = Accounts.invite_person(scope, email, &tokened/1, name: "   ")
-      {:ok, _, _} = Accounts.invite_person(scope, email, &tokened/1)
+      {:ok, _, _} = People.invite_person(scope, email, &tokened/1, name: "Ada")
+      {:ok, _, _} = People.invite_person(scope, email, &tokened/1, name: "")
+      {:ok, _, _} = People.invite_person(scope, email, &tokened/1, name: "   ")
+      {:ok, _, _} = People.invite_person(scope, email, &tokened/1)
 
       assert Accounts.get_person_by_email(email).name == "Ada"
     end
@@ -679,7 +680,7 @@ defmodule Ehos.AccountsTest do
       Ehos.AuthorityFixtures.bind_role(manager, "ehos.administrator")
       email = unique_person_email()
 
-      {:ok, _, :mailed} = Accounts.invite_person(Scope.for_person(manager), email, &tokened/1)
+      {:ok, _, :mailed} = People.invite_person(Scope.for_person(manager), email, &tokened/1)
 
       assert_received {:email, %Swoosh.Email{to: [{"", ^email}]} = sent}
 
@@ -699,8 +700,8 @@ defmodule Ehos.AccountsTest do
       scope = Scope.for_person(manager)
       email = unique_person_email()
 
-      {:ok, person, _} = Accounts.invite_person(scope, email, &tokened/1)
-      {:ok, _, _} = Accounts.invite_person(scope, email, &tokened/1)
+      {:ok, person, _} = People.invite_person(scope, email, &tokened/1)
+      {:ok, _, _} = People.invite_person(scope, email, &tokened/1)
 
       assert Ehos.Authority.console?(person)
 
@@ -735,9 +736,9 @@ defmodule Ehos.AccountsTest do
       scope = Scope.for_person(manager)
       email = unique_person_email()
 
-      {:ok, _, :mailed} = Accounts.invite_person(scope, email, &tokened/1)
+      {:ok, _, :mailed} = People.invite_person(scope, email, &tokened/1)
       first = Base.url_encode64(sent_token(), padding: false)
-      {:ok, _, :mailed} = Accounts.invite_person(scope, email, &tokened/1)
+      {:ok, _, :mailed} = People.invite_person(scope, email, &tokened/1)
       second = Base.url_encode64(sent_token(), padding: false)
 
       assert Accounts.get_invitation(first) == nil
@@ -750,7 +751,7 @@ defmodule Ehos.AccountsTest do
       scope = Scope.for_person(manager)
       email = unique_person_email()
 
-      {:ok, _, :mailed} = Accounts.invite_person(scope, email, &tokened/1)
+      {:ok, _, :mailed} = People.invite_person(scope, email, &tokened/1)
       first = Base.url_encode64(sent_token(), padding: false)
 
       mock_mail_disabled()
@@ -758,7 +759,7 @@ defmodule Ehos.AccountsTest do
       # D-163: the mailed link is an invitation link, so it is looked up as one.
       assert {%Person{email: ^email}, nil} = Accounts.get_invitation(first)
 
-      {:ok, _, :none} = Accounts.invite_person(scope, email, &tokened/1, hand_link: false)
+      {:ok, _, :none} = People.invite_person(scope, email, &tokened/1, hand_link: false)
 
       assert Accounts.get_invitation(first) == nil
     end
