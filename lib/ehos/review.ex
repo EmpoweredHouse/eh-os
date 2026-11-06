@@ -3,7 +3,7 @@ defmodule Ehos.Review do
   What a person reads before they deploy: what the deployment itself would do, as
   `Ehos.Deployments.preview/3` tells it, and what mail and sign-in say of it, which their own
   contexts decide (D-70, D-140). It sits above them all, so the console's deploy page and EHOS's
-  API ask this context alone.
+  API ask this context for a deployment's preview, and `Ehos.Deployments` for the deployment.
   """
 
   use Boundary,
@@ -39,15 +39,30 @@ defmodule Ehos.Review do
     does not show it; the sending waits for someone who holds `ehos.mail.manage` to agree.
   """
   @type preview :: %{
-          required(:sign_in) =>
+          application: String.t(),
+          known: boolean(),
+          environment: Environment.t(),
+          digest: String.t(),
+          authority_digest: String.t(),
+          in_force: String.t() | nil,
+          authority: String.t(),
+          diff: map(),
+          described: Applications.described_diff(),
+          register: %{needed: boolean(), held: boolean()},
+          needs: [Deployments.need()],
+          egress: [%{host: String.t(), port: 1..65_535, mail_relay: boolean()}],
+          sign_in:
             %{
               adds: boolean(),
               applications: [%{name: String.t(), new: boolean(), agreed: boolean()}]
             }
             | nil,
-          required(:mail_in_force) =>
-            %{level: :internal | :external, reply_domains: [String.t()]} | nil,
-          optional(atom()) => term()
+          people: %{adds: boolean()} | %{removes: true} | nil,
+          mail: %{level: :internal | :external, reply_domains: [String.t()]} | nil,
+          mail_in_force: %{level: :internal | :external, reply_domains: [String.t()]} | nil,
+          compute: %{cpu: String.t() | nil, memory: String.t() | nil} | nil,
+          room: %{fits: boolean(), whose: String.t()},
+          refusals: [String.t()]
         }
 
   @doc """
