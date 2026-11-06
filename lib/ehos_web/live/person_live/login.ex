@@ -33,8 +33,9 @@ defmodule EhosWeb.PersonLive.Login do
                   <%!-- #832: whose link it was is not said: a spent link's token is gone, and
                   the address is not for whoever holds the link to learn. --%>
                   <span id="link-refused">
-                    You cannot use this sign-in link. It was used already, has expired, or is not
-                    valid. Each link works one time, for {@link_minutes} minutes.
+                    You cannot use this link. It was used already, has expired, or is not
+                    valid. A sign-in link works one time, for {@link_minutes} minutes. An invitation
+                    link works one time, for {@invitation_days} days.
                     <%!-- D-36: an installation without mail promises no link. --%>
                     {if(@mail,
                       do: "Enter your email to get a new one.",
@@ -224,6 +225,7 @@ defmodule EhosWeb.PersonLive.Login do
        own_email: own_email,
        link_refused: link_refused,
        link_minutes: Accounts.magic_link_validity_in_minutes(),
+       invitation_days: Accounts.invitation_validity_in_days(),
        mail: Mailer.enabled?(),
        application: pending && application(pending.client_id),
        why: pending && pending.why,

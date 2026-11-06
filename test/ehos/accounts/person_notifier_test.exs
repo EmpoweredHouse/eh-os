@@ -43,10 +43,32 @@ defmodule Ehos.Accounts.PersonNotifierTest do
       assert email.to == [{"", person.email}]
 
       for part <- parts(email) do
-        assert part =~ "Anna Nowak (anna@example.com) invited you to office"
-        assert part =~ "within #{PersonToken.magic_link_validity_in_minutes()} minutes"
+        assert part =~ "Anna Nowak (anna@example.com) invited you to office."
+        assert part =~ "within #{PersonToken.invitation_validity_in_days()} days"
+        assert part =~ "You set a password there"
         assert part =~ "Do not forward it"
         assert part =~ "#{Ehos.Credentials.issuer()}/people/log-in"
+      end
+    end
+
+    # D-163: brought in through an application, the person reads its name.
+    test "an invitation through an application names the application", %{person: person} do
+      inviter = %Person{email: "anna@example.com", name: "Anna Nowak"}
+
+      assert {:ok, email} =
+               PersonNotifier.deliver_invitation(
+                 %{person | confirmed_at: nil},
+                 @url,
+                 inviter,
+                 "ledger"
+               )
+
+      assert email.subject == "Your invitation to ledger"
+
+      for part <- [email.html_body, email.text_body] do
+        assert part =~ ~s(#{@url})
+        assert part =~ "Anna Nowak (anna@example.com) invited you to ledger."
+        refute part =~ "an installation of EHOS"
       end
     end
 

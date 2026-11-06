@@ -8,6 +8,32 @@ defmodule EhosWeb.PersonSessionController do
   alias EhosWeb.PersonAuth
   alias EhosWeb.SignInController
 
+  # D-163: the page of an invitation link posts here, with the password the person set, or, for
+  # someone who may open the console, without one.
+  def create(conn, %{"_action" => "joined", "person" => %{"token" => token} = person_params})
+      when is_binary(token) do
+    password = Map.take(person_params, ["password", "password_confirmation"])
+
+    case Accounts.accept_invitation(token, password) do
+      {:ok, accepted} -> joined(conn, accepted, person_params)
+      {:error, %Ecto.Changeset{}} -> not_joined(conn, token, :password)
+      {:error, :not_found} -> refused_invitation(conn, token)
+    end
+  end
+
+  def create(conn, %{
+        "_action" => "joined_without_password",
+        "person" => %{"token" => token} = person_params
+      })
+      when is_binary(token) do
+    case Accounts.accept_invitation(token, :no_password) do
+      {:ok, accepted} -> joined(conn, accepted, person_params)
+      {:error, :password_required} -> not_joined(conn, token, :password_required)
+      {:error, %Ecto.Changeset{}} -> not_joined(conn, token, :failed)
+      {:error, :not_found} -> refused_invitation(conn, token)
+    end
+  end
+
   def create(conn, %{"_action" => "confirmed"} = params) do
     create(conn, params, "You confirmed your account and signed in.")
   end
@@ -78,6 +104,40 @@ defmodule EhosWeb.PersonSessionController do
       "EHOS did not sign you in. The email address or the password is not correct."
     )
     |> redirect(to: log_in_path(conn))
+  end
+
+  # The landing is the application environment the invitation was made for (D-163).
+  defp joined(conn, {person, tokens_to_disconnect, target}, person_params) do
+    PersonAuth.disconnect_sessions(tokens_to_disconnect)
+    _ = signed_in!(person, "invitation")
+
+    conn
+    |> put_flash(:info, switched(conn, person, "You created your account and signed in."))
+    |> PersonAuth.log_in_person(person, person_params, landing: target)
+  end
+
+  # The link is still unused: the page asks again.
+  defp not_joined(conn, token, :password) do
+    conn
+    |> put_flash(:error, "EHOS did not create your account. Enter a valid password two times.")
+    |> redirect(to: ~p"/people/log-in/#{token}")
+  end
+
+  defp not_joined(conn, token, :password_required) do
+    conn
+    |> put_flash(:error, "EHOS did not create your account. Set a password to create it.")
+    |> redirect(to: ~p"/people/log-in/#{token}")
+  end
+
+  defp not_joined(conn, token, :failed) do
+    conn
+    |> put_flash(:error, "EHOS did not create your account. Open the link again.")
+    |> redirect(to: ~p"/people/log-in/#{token}")
+  end
+
+  defp refused_invitation(conn, token) do
+    _ = PersonAuth.refused_link(token, "invitation")
+    redirect(conn, to: ~p"/people/log-in?link=refused")
   end
 
   # #832: a password refused on the re-authentication page asks for it there again.
