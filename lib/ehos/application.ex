@@ -45,7 +45,8 @@ defmodule Ehos.Application do
   @typedoc """
   What `children/1` builds a node's processes from: its role; whether its endpoint serves, and so
   whether the probes' listener, the console's certificate and the four eyes' record start; the
-  probes' port and the console certificate's directory and port where they do; and which optional processes start.
+  probes' port, and the console certificate's directory and port, where they do; and which
+  optional processes start.
   """
   @type settings :: %{
           role: Ehos.Role.t(),

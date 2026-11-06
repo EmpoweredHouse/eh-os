@@ -10,8 +10,8 @@ defmodule Ehos.DeploymentIdentities.Trusted do
   `trusted?/1` answers no, so an exchange is refused rather than asked of the database.
 
   In the tests, where each test owns its rows, the application does not start it
-  (`Ehos.Application`'s `starts`), so its table does not exist and `trusted?/1` asks the database
-  each time.
+  (`Ehos.Application`'s `starts`), so the node never marks its set as kept in memory and
+  `trusted?/1` asks the database each time.
   """
 
   use GenServer
