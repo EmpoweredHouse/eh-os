@@ -215,7 +215,7 @@ defmodule Ehos.Installation do
       iex> Ehos.Installation.from_env!(%{})
       [description: %{name: nil, provider: nil, region: nil, size: nil}]
   """
-  @spec from_env!(%{String.t() => String.t()}) :: [description: Settings.said()]
+  @spec from_env!(%{optional(String.t()) => String.t()}) :: [description: Settings.said()]
   def from_env!(env) do
     case settings(env["EHOS_INSTALLATION"] || "{}") do
       {:ok, said} -> [description: Map.merge(@nothing_said, said)]

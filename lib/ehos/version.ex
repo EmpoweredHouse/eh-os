@@ -48,6 +48,8 @@ defmodule Ehos.Version do
       [commit: "3f9c2a1"]
       iex> Ehos.Version.from_env!(%{"EHOS_COMMIT" => ""})
       [commit: nil]
+      iex> Ehos.Version.from_env!(%{})
+      [commit: nil]
   """
   @spec from_env!(%{optional(String.t()) => String.t()}) :: [commit: String.t() | nil]
   def from_env!(env), do: [commit: built_from(env["EHOS_COMMIT"])]

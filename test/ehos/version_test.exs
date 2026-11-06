@@ -6,7 +6,7 @@ defmodule Ehos.VersionTest do
 
   @moduletag evidence: "D-91"
 
-  doctest Ehos.Version, only: [from_env!: 1]
+  doctest Ehos.Version
 
   test "accepts every ehos.yaml and manifest version the checks take, oldest first" do
     assert Ehos.Version.accepts() == [
