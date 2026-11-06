@@ -42,13 +42,14 @@ defmodule Ehos.Builds do
       Ehos.Applications,
       Ehos.Audit,
       Ehos.Authority,
+      Ehos.Bundle,
       Ehos.Clock,
+      Ehos.Landscape,
       Ehos.RateLimit,
       Ehos.Repo,
       Ehos.Text
     ],
-    exports: [Build, Expirer, Source],
-    dirty_xrefs: [Ehos.Bundle, Ehos.Landscape]
+    exports: [Build, Expirer, Source]
 
   import Ecto.Query
 

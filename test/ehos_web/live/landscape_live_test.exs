@@ -1,5 +1,5 @@
 defmodule EhosWeb.LandscapeLiveTest do
-  # D-123, #799: an environment's landscape page draws Ehos.Landscape.of_environment/2 with the
+  # D-123, #799: an environment's landscape page draws Ehos.Deployments.landscape_of_environment/2 with the
   # graph canvas for whoever may read it there, says beside it what it leaves out, and sends anyone
   # else away, recorded, as the API does.
   # #768: it makes ledger and billing, which other async tests make too; run alone, it adds to
