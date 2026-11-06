@@ -35,9 +35,14 @@ defmodule EhosWeb.InstallationDomainLive do
       <.header>
         DNS records of the installation
         <:subtitle>
-          The console and each application answer at <span class="font-mono">{@reading.host}</span>
-          with certificates from Let's Encrypt. For this, your company makes seven DNS records at
-          its DNS provider. EHOS checks them at your name servers each day.
+          <%= if @reading.public_certificates do %>
+            The console and each application answer at <span class="font-mono">{@reading.host}</span>
+            with certificates from Let's Encrypt. For this, your company makes seven DNS records at
+            its DNS provider. EHOS checks them at your name servers each day.
+          <% else %>
+            On an installation with public certificates, this page shows the DNS records that the
+            company makes, and their state.
+          <% end %>
           <.docs_link path={guide()}>Make the DNS records</.docs_link>
         </:subtitle>
         <:actions>
@@ -77,9 +82,11 @@ defmodule EhosWeb.InstallationDomainLive do
 
         <.section id="records" title="Records">
           <:description>
-            Make each record at your DNS provider with its name, type and value. Choose your
-            provider to see how it takes the name and the value. Use a short TTL, such as 300
-            seconds, until each record is correct.
+            Two records send people to the server. Two let Let's Encrypt check that the console's
+            host is yours. Three keep other certificate authorities and accounts from issuing
+            certificates for your names. Make each record at your DNS provider with its name, type
+            and value. Choose your provider to see how it takes the name and the value. Use a short
+            TTL, such as 300 seconds, until each record is correct.
           </:description>
 
           <nav
@@ -104,6 +111,17 @@ defmodule EhosWeb.InstallationDomainLive do
           </nav>
 
           <.provider_note provider={@provider} zone={zone(@reading)} host={@reading.host} />
+
+          <p
+            :if={is_nil(@reading.zone) and @provider != :other}
+            id="zone-unknown"
+            class="mb-4 text-sm text-fg-secondary"
+          >
+            EHOS finds the zone that holds <span class="font-mono">{@reading.host}</span>
+            at the first check. Until then, the names below take
+            <span class="font-mono">{zone(@reading)}</span>
+            as the zone. If your zone is another one, use the tab Another DNS provider.
+          </p>
 
           <.table
             id="domain-records"
@@ -136,7 +154,12 @@ defmodule EhosWeb.InstallationDomainLive do
                 Proxy status: DNS only
               </span>
             </:col>
-            <:col :let={{record, _index}} label="What it is for">{record.purpose}</:col>
+            <:col :let={{record, index}} label="What it is for">
+              {record.purpose}
+              <span id={"record-#{index}-without"} class="mt-1 block text-fg-tertiary">
+                {record.without}
+              </span>
+            </:col>
             <:col :let={{record, index}} label="State">
               <span id={"record-#{index}-state"} data-state={record.state}>
                 <.badge kind={state_kind(record.state)}>{state_label(record.state)}</.badge>
@@ -175,12 +198,14 @@ defmodule EhosWeb.InstallationDomainLive do
         </:description>
         <.table
           id="address-certificates"
-          rows={if is_list(@reading.addresses), do: @reading.addresses, else: []}
-          row_id={&"address-#{&1.name}"}
+          rows={Enum.with_index(if is_list(@reading.addresses), do: @reading.addresses, else: [])}
+          row_id={&"address-#{elem(&1, 1)}"}
         >
-          <:col :let={address} label="Address"><span class="font-mono">{address.name}</span></:col>
-          <:col :let={address} label="Reason">{address.reason || "Not given"}</:col>
-          <:col :let={address} label="Message">{address.message}</:col>
+          <:col :let={{address, _index}} label="Address">
+            <span class="font-mono">{address.name}</span>
+          </:col>
+          <:col :let={{address, _index}} label="Reason">{address.reason || "Not given"}</:col>
+          <:col :let={{address, _index}} label="Message">{address.message}</:col>
           <:empty>
             <span id="no-addresses">
               {if @reading.addresses == :unavailable,
@@ -392,11 +417,18 @@ defmodule EhosWeb.InstallationDomainLive do
   end
 
   @impl true
-  def handle_async(:check, {:ok, {:ok, reading}}, socket) do
+  def handle_async(:check, {:ok, {:ok, %{error: nil} = reading}}, socket) do
     {:noreply,
      socket
      |> assign(checking: false, reading: reading)
      |> put_flash(:info, "EHOS checked the DNS records. #{correct(reading.records)}")}
+  end
+
+  def handle_async(:check, {:ok, {:ok, reading}}, socket) do
+    {:noreply,
+     socket
+     |> assign(checking: false, reading: reading)
+     |> put_flash(:error, "EHOS could not ask every name server. The page says why.")}
   end
 
   def handle_async(:check, {:ok, {:error, reason}}, socket) do
@@ -410,9 +442,12 @@ defmodule EhosWeb.InstallationDomainLive do
      |> put_flash(:error, "EHOS could not check the DNS records. Check them again.")}
   end
 
+  # A person whose right went while the page is open keeps what the page showed.
   defp read(socket) do
-    {:ok, reading} = Domain.read(socket.assigns.current_scope)
-    assign(socket, :reading, reading)
+    case Domain.read(socket.assigns.current_scope) do
+      {:ok, reading} -> assign(socket, :reading, reading)
+      {:error, :forbidden} -> socket
+    end
   end
 
   @doc """
@@ -421,7 +456,9 @@ defmodule EhosWeb.InstallationDomainLive do
   """
   @spec refusal(term()) :: String.t()
   def refusal(:forbidden),
-    do: "You cannot check the DNS records. Ask for a role that grants a platform capability."
+    do:
+      "Reading or checking the DNS records of the installation needs one of " <>
+        Enum.join(Ehos.Authority.platform_capabilities(), ", ") <> "."
 
   def refusal(:not_public),
     do: "This installation has no public certificates, so it has no DNS records to check."
@@ -429,7 +466,7 @@ defmodule EhosWeb.InstallationDomainLive do
   def refusal(:unknown),
     do:
       "EHOS does not know the values of the DNS records. " <>
-        "Run `ehosctl install` again, with ehosctl 0.37 or later, to give them."
+        "Run ehosctl install again, with ehosctl 0.37 or later, to give them."
 
   def refusal({:too_soon, seconds}),
     do: "EHOS checked the DNS records less than a minute ago. Check again in #{seconds} seconds."

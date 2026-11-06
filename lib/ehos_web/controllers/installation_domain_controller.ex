@@ -17,6 +17,7 @@ defmodule EhosWeb.InstallationDomainController do
   import EhosWeb.APIRefusal, only: [refuse: 4, refuse: 5]
 
   alias Ehos.Installation.Domain
+  alias EhosWeb.InstallationDomainLive
 
   @doc false
   def show(conn, _params) do
@@ -34,45 +35,25 @@ defmodule EhosWeb.InstallationDomainController do
     end
   end
 
-  defp refused(conn, :forbidden),
-    do:
-      refuse(
-        conn,
-        :forbidden,
-        :forbidden,
-        "Reading the installation's domain needs one of " <>
-          Enum.join(Ehos.Authority.platform_capabilities(), ", ") <> "."
-      )
-
-  defp refused(conn, :not_public),
-    do:
-      refuse(
-        conn,
-        :conflict,
-        :not_public,
-        "This installation has no public certificates, so it has no DNS records to check."
-      )
-
-  defp refused(conn, :unknown),
-    do:
-      refuse(
-        conn,
-        :conflict,
-        :values_unknown,
-        "EHOS does not know the values of the DNS records. " <>
-          "Run `ehosctl install` again, with ehosctl 0.37 or later, to give them."
-      )
-
-  defp refused(conn, {:too_soon, seconds}),
+  # The console's sentences (EhosWeb.InstallationDomainLive.refusal/1), with the API's codes.
+  defp refused(conn, {:too_soon, seconds} = reason),
     do:
       conn
       |> put_resp_header("retry-after", Integer.to_string(seconds))
-      |> refuse(
-        :too_many_requests,
-        :too_soon,
-        "EHOS checked the DNS records less than a minute ago. Check again in #{seconds} seconds.",
-        %{retry_after: seconds}
-      )
+      |> refuse(:too_many_requests, :too_soon, InstallationDomainLive.refusal(reason), %{
+        retry_after: seconds
+      })
+
+  defp refused(conn, reason) do
+    {status, code} =
+      case reason do
+        :forbidden -> {:forbidden, :forbidden}
+        :not_public -> {:conflict, :not_public}
+        :unknown -> {:conflict, :values_unknown}
+      end
+
+    refuse(conn, status, code, InstallationDomainLive.refusal(reason))
+  end
 
   defp reading(reading) do
     %{

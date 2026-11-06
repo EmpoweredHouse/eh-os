@@ -159,7 +159,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
       assert has_element?(
                view,
                "#record-0-advice",
-               "Your name servers give 198.51.100.7. Change the value to 203.0.113.10"
+               "Your name servers give 198.51.100.7 in place of this value. Change the value."
              )
 
       assert has_element?(view, "#record-1-state[data-state=cname]", "A CNAME")
@@ -203,8 +203,10 @@ defmodule EhosWeb.InstallationDomainLiveTest do
       assert has_element?(
                view,
                "#check-error",
-               "The name server of test at 192.0.2.53 gave no answer"
+               "No name server of test gave an answer"
              )
+
+      assert render(view) =~ "EHOS could not ask every name server. The page says why."
 
       assert has_element?(view, "#record-0-state[data-state=unchecked]")
     end
@@ -269,7 +271,8 @@ defmodule EhosWeb.InstallationDomainLiveTest do
 
     {:ok, view, _html} = live(conn, ~p"/installation/domain")
 
-    assert has_element?(view, "#address-ledger\\.staging\\.ehos\\.test", "Issuing")
+    assert has_element?(view, "#address-0", "ledger.staging.ehos.test")
+    assert has_element?(view, "#address-0", "Issuing")
   end
 
   test "says each address has its certificate", %{conn: conn} do

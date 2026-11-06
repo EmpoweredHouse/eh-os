@@ -148,9 +148,10 @@ A refused read is recorded as `installation.domain_read`, and a refused check as
       "type": "A",
       "value": "203.0.113.10",
       "purpose": "Sends the console's host to the server.",
+      "without": "Without it, no person and no pipeline reaches the console at this host.",
       "state": "other",
       "found": ["198.51.100.7"],
-      "advice": "Your name servers give 198.51.100.7. Change the value to 203.0.113.10"
+      "advice": "Your name servers give 198.51.100.7 in place of this value. Change the value."
     }
   ],
   "problems": [
@@ -175,12 +176,15 @@ A refused read is recorded as `installation.domain_read`, and a refused check as
   has no records.
 - `known` is false when the installer gave EHOS no values. Run `ehosctl install` again with
   `ehosctl` 0.37 or later.
+- `purpose` says what a record is for, and `without` what does not work without it.
 - `state` is `there`, `missing`, `other` (`found` holds what the name servers give), `cname` (the
-  name is a CNAME to `found`), or `unchecked` (no name server answered). `advice` is null for a
-  record that is there.
+  name is a CNAME to `found`), or `unchecked`: no name server answered, or the value changed after
+  the last check. `advice` says what to change; it is null for a record that is there or
+  `unchecked`.
 - `kind` of a problem is `aaaa` (an `AAAA` record at the host or its wildcard), `caa` (another
   `CAA` record beside the records of EHOS), or `edge` (a record at `edge.<host>`).
-- `checked_at` is null before the first check. `checked_by` is null for the daily check of EHOS.
+- `checked_at` is null before the first check, and while `known` is false. `checked_by` is null
+  for the daily check of EHOS.
 - `error` says why a name server gave no answer, or why EHOS found no name servers.
 - `addresses` is `"unavailable"` when EHOS cannot read the certificates.
 
@@ -189,4 +193,4 @@ A refused read is recorded as `installation.domain_read`, and a refused check as
 | 403 | `forbidden` | None of the platform capabilities is held |
 | 409 | `not_public` | A check on an installation without public certificates |
 | 409 | `values_unknown` | A check when the installer gave EHOS no values |
-| 429 | `too_soon` | A check less than a minute after the last one. `retry_after` and the `Retry-After` header give the seconds to wait |
+| 429 | `too_soon` | A check less than a minute after the last one started, also while it runs. `retry_after` and the `Retry-After` header give the seconds to wait |

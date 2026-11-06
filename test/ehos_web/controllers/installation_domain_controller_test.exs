@@ -56,9 +56,12 @@ defmodule EhosWeb.InstallationDomainControllerTest do
              "type" => "A",
              "value" => "203.0.113.10",
              "purpose" => "Sends the console's host to the server.",
+             "without" =>
+               "Without it, no person and no pipeline reaches the console at this host.",
              "state" => "other",
              "found" => ["198.51.100.7"],
-             "advice" => "Your name servers give 198.51.100.7. Change the value to 203.0.113.10"
+             "advice" =>
+               "Your name servers give 198.51.100.7 in place of this value. Change the value."
            }
 
     assert c.conn |> as(c.operator) |> get(~p"/api/v1/installation/domain") |> json_response(200) ==
