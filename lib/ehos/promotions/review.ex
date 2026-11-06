@@ -17,7 +17,6 @@ defmodule Ehos.Promotions.Review do
   alias Ehos.Builds.Build
   alias Ehos.Deployments
   alias Ehos.Deployments.{Deployment, Source}
-  alias Ehos.Installation
   alias Ehos.Landscape.Readers, as: ReaderCheck
   alias Ehos.Mail.Relay, as: MailRelay
   alias Ehos.Promotions
@@ -75,7 +74,7 @@ defmodule Ehos.Promotions.Review do
     %{
       promotion: promotion,
       there?: there?,
-      four_eyes: Installation.four_eyes?(),
+      four_eyes: Promotions.four_eyes?(),
       self: self,
       approve?: approve?,
       # Whether the candidate runs is the application's, which its overview lists to every reader.

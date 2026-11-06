@@ -20,7 +20,6 @@ defmodule Ehos.Promotions.Overview do
   alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
   alias Ehos.Environments.Environment
-  alias Ehos.Installation
   alias Ehos.Promotions
   alias Ehos.Promotions.Promotion
   alias Ehos.Repo
@@ -71,7 +70,7 @@ defmodule Ehos.Promotions.Overview do
 
   @doc "`Ehos.Promotions.waiting/1`: the promotions waiting for an approval `scope` may give."
   @spec waiting(Scope.t() | nil) :: [Promotion.t()]
-  def waiting(scope), do: waiting(scope, Installation.four_eyes?())
+  def waiting(scope), do: waiting(scope, Promotions.four_eyes?())
 
   # `waiting/1` under the four eyes `four_eyes?/0` answered on another process: a promotion's mail
   # (`Ehos.Promotions.WaitingMail`) works out whom to tell off the caller's process, where a test's
@@ -236,7 +235,7 @@ defmodule Ehos.Promotions.Overview do
         end,
       waiting: Enum.map(waiting, &waiting_one(application, &1, labels)),
       way: way(scope, application, production, candidates),
-      four_eyes: Installation.four_eyes?()
+      four_eyes: Promotions.four_eyes?()
     }
   end
 

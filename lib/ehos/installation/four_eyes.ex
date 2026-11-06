@@ -19,17 +19,17 @@ defmodule Ehos.Installation.FourEyes do
   alias Ehos.Repo
 
   @doc "The four eyes `Ehos.Installation.from_env!/1` reads, `EHOS_PROMOTION_FOUR_EYES`."
-  @spec from_env!(%{String.t() => String.t()}) :: keyword()
+  @spec from_env!(%{String.t() => String.t()}) :: boolean()
   def from_env!(env) do
     case env["EHOS_PROMOTION_FOUR_EYES"] do
       nil ->
-        [four_eyes: false]
+        false
 
       "true" ->
-        [four_eyes: true]
+        true
 
       "false" ->
-        [four_eyes: false]
+        false
 
       _other ->
         raise ArgumentError, "EHOS_PROMOTION_FOUR_EYES must be true or false"
@@ -41,8 +41,8 @@ defmodule Ehos.Installation.FourEyes do
   def four_eyes?, do: Settings.current().four_eyes?()
 
   @doc "`Ehos.Installation.record_four_eyes/0`: records the four eyes when they changed."
-  @spec record_setting() :: {:unchanged, boolean()} | {:changed, boolean(), boolean() | nil}
-  def record_setting do
+  @spec record_four_eyes() :: {:unchanged, boolean()} | {:changed, boolean(), boolean() | nil}
+  def record_four_eyes do
     {:ok, recorded} =
       Repo.transact(
         fn ->
@@ -76,10 +76,10 @@ defmodule Ehos.Installation.FourEyes do
     recorded
   end
 
-  @doc "`Ehos.Installation.record_four_eyes_at_start/2`: `record_setting/0` as a server starts."
-  @spec record_at_start(pos_integer(), non_neg_integer()) :: :ok | :gave_up
-  def record_at_start(attempts, interval) do
-    case record_setting() do
+  @doc "`Ehos.Installation.record_four_eyes_at_start/2`: `record_four_eyes/0` as a server starts."
+  @spec record_four_eyes_at_start(pos_integer(), non_neg_integer()) :: :ok | :gave_up
+  def record_four_eyes_at_start(attempts, interval) do
+    case record_four_eyes() do
       {:unchanged, current} ->
         Logger.info("Four eyes on promotions: #{on_off(current)}")
 
@@ -95,7 +95,7 @@ defmodule Ehos.Installation.FourEyes do
     exception in [DBConnection.ConnectionError, Postgrex.Error] ->
       if attempts > 1 do
         Process.sleep(interval)
-        record_at_start(attempts - 1, interval)
+        record_four_eyes_at_start(attempts - 1, interval)
       else
         Logger.error(
           "Four eyes on promotions were not recorded: #{Exception.message(exception)}. " <>
@@ -110,8 +110,8 @@ defmodule Ehos.Installation.FourEyes do
   defp on_off(false), do: "off"
 
   @doc "`Ehos.Installation.four_eyes/0`: the installation's four eyes, and since when."
-  @spec setting() :: %{on: boolean(), since: DateTime.t() | nil}
-  def setting do
+  @spec four_eyes() :: %{on: boolean(), since: DateTime.t() | nil}
+  def four_eyes do
     current = four_eyes?()
 
     since =

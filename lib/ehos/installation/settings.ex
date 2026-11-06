@@ -1,11 +1,12 @@
 defmodule Ehos.Installation.Settings do
   @moduledoc """
   What the installation's chart says, as `config/runtime.exs` sets it from
-  `Ehos.Installation.from_env!/1`: what the installer said the installation is (D-90), and the values of the company's DNS
-  records (D-162).
+  `Ehos.Installation.from_env!/1`: what the installer said the installation is (D-90), the values
+  of the company's DNS records (D-162), and whether four eyes holds on promotions (D-128).
 
-  A test that needs another description stubs `Ehos.Installation.SettingsMock`;
-  `Ehos.DataCase` stubs it with `Ehos.Installation.SettingsImpl` for the rest (D-160). The
+  A test that needs another value stubs `Ehos.Installation.SettingsMock`; `Ehos.DataCase` stubs it
+  with `Ehos.Installation.SettingsImpl` for the rest, and four eyes on, since the tests of
+  promotion prove it on (D-160). The
   implementation is chosen at compile time with `config :ehos, Ehos.Installation.Settings,
   impl: …`.
   """

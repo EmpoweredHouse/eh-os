@@ -149,7 +149,7 @@ defmodule Ehos.Installation do
   there is none.
   """
   @spec four_eyes() :: four_eyes()
-  defdelegate four_eyes, to: FourEyes, as: :setting
+  defdelegate four_eyes, to: FourEyes
 
   @doc """
   Whether four eyes holds: off unless the installation's chart turned it on
@@ -170,7 +170,7 @@ defmodule Ehos.Installation do
   the servers, not the chart.
   """
   @spec record_four_eyes() :: {:unchanged, boolean()} | {:changed, boolean(), boolean() | nil}
-  defdelegate record_four_eyes, to: FourEyes, as: :record_setting
+  defdelegate record_four_eyes, to: FourEyes
 
   @doc """
   `record_four_eyes/0`, logged, tried `attempts` times `interval` ms apart while the database does
@@ -178,9 +178,7 @@ defmodule Ehos.Installation do
   the endpoint, and nobody waits for it. Given up, it says so, and the next start records it.
   """
   @spec record_four_eyes_at_start(pos_integer(), non_neg_integer()) :: :ok | :gave_up
-  defdelegate record_four_eyes_at_start(attempts \\ 20, interval \\ 3_000),
-    to: FourEyes,
-    as: :record_at_start
+  defdelegate record_four_eyes_at_start(attempts \\ 20, interval \\ 3_000), to: FourEyes
 
   @doc """
   The EHOS that runs, and when it was installed here: when `record_installed/0` first recorded its
@@ -276,8 +274,11 @@ defmodule Ehos.Installation do
           four_eyes: boolean()
         ]
   def from_env!(env) do
-    [description: description!(env), domain_records: domain_records!(env)] ++
-      FourEyes.from_env!(env)
+    [
+      description: description!(env),
+      domain_records: domain_records!(env),
+      four_eyes: FourEyes.from_env!(env)
+    ]
   end
 
   defp description!(env) do
