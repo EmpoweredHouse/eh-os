@@ -1,15 +1,10 @@
 defmodule EhosWeb.SignIn.TokenIssuerTest do
-  # It configures the node's issuer, which every async test reads: not async.
-  use EhosWeb.ConnCase, async: false
-
-  alias Ehos.Credentials
+  use EhosWeb.ConnCase, async: true
 
   @moduletag evidence: "D-64"
 
   test "with an issuer that is not https, the token endpoint refuses before it reads anything" do
-    config = Application.fetch_env!(:ehos, Credentials)
-    on_exit(fn -> Application.put_env(:ehos, Credentials, config) end)
-    Application.put_env(:ehos, Credentials, Keyword.put(config, :issuer, "http://localhost:4000"))
+    mock_issuer("http://localhost:4000")
 
     conn =
       build_conn()
@@ -21,4 +16,7 @@ defmodule EhosWeb.SignIn.TokenIssuerTest do
 
     assert description =~ "https"
   end
+
+  defp mock_issuer(issuer),
+    do: Hammox.stub(Ehos.Credentials.SettingsMock, :issuer, fn -> issuer end)
 end

@@ -1,6 +1,5 @@
 defmodule Ehos.Credentials.LifetimeTest do
-  # Its tests configure the node's credentials and role, which every async test reads: not async.
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   import ExUnit.CaptureLog
 
@@ -8,9 +7,11 @@ defmodule Ehos.Credentials.LifetimeTest do
 
   @moduletag evidence: "D-44"
 
+  setup {Ehos.SettingsStubs, :real}
+
   test "the configured maximum covers the lifetime EHOS issues" do
     assert Credentials.max_lifetime_seconds() >= Credentials.lifetime_seconds()
-    assert Credentials.check_lifetime() == :ok
+    assert Credentials.check_lifetime(Credentials.max_lifetime_seconds()) == :ok
     assert Ehos.Application.preflight(:governance) == :ok
   end
 
@@ -24,41 +25,45 @@ defmodule Ehos.Credentials.LifetimeTest do
     assert Credentials.check_lifetime(600, 900) == :ok
   end
 
-  test "the governance plane does not start when its maximum is shorter than its lifetime, and logs why" do
-    configure(:max_lifetime, 300)
-    role = Application.fetch_env!(:ehos, :role)
-    on_exit(fn -> Application.put_env(:ehos, :role, role) end)
-    Application.put_env(:ehos, :role, :governance)
+  # start/2 is started(role, preflight(role)); a refusal is held here in its two halves.
+  test "a maximum shorter than the lifetime is refused, and a refused start is logged with why" do
+    assert {:error, reason} =
+             Ehos.Application.preflight(:governance,
+               max_lifetime: 300,
+               issuer: "https://ehos.test"
+             )
 
-    log = capture_log(fn -> send(self(), {:started, Ehos.Application.start(:normal, [])}) end)
+    assert reason =~ "/.well-known/ehos-issuer"
 
-    assert_received {:started, {:error, reason}}
-    assert is_binary(reason) and reason =~ "/.well-known/ehos-issuer"
+    log =
+      capture_log(fn ->
+        send(self(), {:started, Ehos.Application.started(:governance, {:error, reason})})
+      end)
+
+    assert_received {:started, {:error, ^reason}}
     assert log =~ "EHOS does not start: " <> reason
   end
 
+  test "the governance plane does not start when its maximum or its issuer is left out" do
+    assert {:error, maximum} =
+             Ehos.Application.preflight(:governance, issuer: "https://ehos.test")
+
+    assert maximum =~ "is nil"
+
+    assert {:error, issuer} = Ehos.Application.preflight(:governance, max_lifetime: 600)
+    assert issuer =~ "the credentials' issuer"
+  end
+
   test "the published maximum is a value of its own, not the issued lifetime" do
-    configure(:max_lifetime, 1_200)
+    mock_max_lifetime(1_200)
     assert Credentials.max_lifetime_seconds() == 1_200
     assert Credentials.issuer_document()["credential_max_lifetime"] == 1_200
-
-    configure(:max_lifetime, :unset)
-    assert_raise KeyError, fn -> Credentials.max_lifetime_seconds() end
-    assert {:error, reason} = Ehos.Application.preflight(:governance)
-    assert reason =~ "nil"
   end
 
   test "the operator does not check what only the governance plane publishes" do
     assert Ehos.Application.preflight(:operator) == :ok
   end
 
-  defp configure(key, value) do
-    config = Application.fetch_env!(:ehos, Credentials)
-    on_exit(fn -> Application.put_env(:ehos, Credentials, config) end)
-
-    config =
-      if value == :unset, do: Keyword.delete(config, key), else: Keyword.put(config, key, value)
-
-    Application.put_env(:ehos, Credentials, config)
-  end
+  defp mock_max_lifetime(seconds),
+    do: Hammox.stub(Ehos.Credentials.SettingsMock, :max_lifetime, fn -> seconds end)
 end
