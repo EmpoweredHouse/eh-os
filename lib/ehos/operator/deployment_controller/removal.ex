@@ -22,6 +22,9 @@ defmodule Ehos.Operator.DeploymentController.Removal do
   alias Ehos.Operator.{Binding, Kube, Workload}
   alias Ehos.Operator.DeploymentController.{Addresses, Egress, Jobs, Objects, Target}
 
+  @typedoc "What the removal deletes by name: an entry's objects, or an object by its kind."
+  @type named :: {:entry, String.t()} | {String.t(), String.t(), String.t()}
+
   @data Binding.data_namespace()
   # What the operator makes for a deployment in the environment's namespace, removed with it: the
   # workload first, so nothing runs while the rest goes.
@@ -449,8 +452,7 @@ defmodule Ehos.Operator.DeploymentController.Removal do
   a valid one, and its entries by their labels.
   """
   @spec removal(map()) ::
-          {:ok, Workload.t() | Workload.names(),
-           [{:entry, String.t()} | {String.t(), String.t(), String.t()}]}
+          {:ok, Workload.t() | Workload.names(), [named()]}
           | :none
   def removal(resource) do
     case Workload.from_deployment(resource) do
@@ -488,7 +490,7 @@ defmodule Ehos.Operator.DeploymentController.Removal do
   @spec removed(
           K8s.Conn.t(),
           Workload.t() | Workload.names(),
-          [{:entry, String.t()} | {String.t(), String.t(), String.t()}]
+          [named()]
         ) :: Objects.result()
   def removed(conn, workload, named) do
     namespace = Workload.namespace(workload)
