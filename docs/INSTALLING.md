@@ -380,6 +380,11 @@ the host `ehos.client.example` in the zone `client.example`, on a server at `203
 Copy `<id>` and the two account URIs from what `install` printed. Use a short TTL, such as
 300 seconds, until `install` finds every record.
 
+After the install, the console shows the same records under **Installation**, **DNS records**, with
+a button that copies each value and a tab for each provider below. EHOS checks the records at your
+name servers each day. If a record changes, the page shows its state and what to change. Select
+**Check records now** to check them at once.
+
 Do not make other records under the host. A record of its own, such as `edge.ehos.client.example`,
 replaces the wildcard for that name: `install` refuses a record at `edge.<host>`, and warns of the
 others. Do not make an `AAAA` record: the server answers on its IPv4 address only. Do not add
