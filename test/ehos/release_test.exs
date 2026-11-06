@@ -5,9 +5,12 @@ defmodule Ehos.ReleaseTest do
 
   @moduletag evidence: "D-26"
 
-  test "migrations refuse to run outside the governance role" do
+  # Each task loads the application through the same check: migrations, invitations, rollbacks.
+  test "a release's tasks refuse to run outside the governance role" do
+    assert Release.governance!(:governance) == :ok
+
     assert_raise RuntimeError, ~r/runs as operator; set EHOS_ROLE=governance/, fn ->
-      refused(:migrate, [:operator])
+      refused(:governance!, [:operator])
     end
   end
 
@@ -33,19 +36,7 @@ defmodule Ehos.ReleaseTest do
     end
   end
 
-  test "invitations refuse to run outside the governance role" do
-    assert_raise RuntimeError, ~r/governance role/, fn ->
-      refused(:invite, ["ada@example.com", :operator])
-    end
-  end
-
-  test "rollbacks refuse to run outside the governance role" do
-    assert_raise RuntimeError, ~r/governance role/, fn ->
-      refused(:rollback, [Ehos.Repo, 0, :operator])
-    end
-  end
-
-  # Called through apply/3: Elixir's type checker sees that each call can only raise, which is what
-  # these tests hold.
+  # Called through apply/3: Elixir's type checker sees that the call can only raise, which is what
+  # the test holds.
   defp refused(task, args), do: apply(Release, task, args)
 end

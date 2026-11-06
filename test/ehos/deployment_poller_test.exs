@@ -65,7 +65,7 @@ defmodule Ehos.DeploymentPollerTest do
       role: :governance,
       server?: false,
       health_port: nil,
-      tls_directory: nil,
+      tls: nil,
       starts: Ehos.Application.starts!(starts)
     }
 end

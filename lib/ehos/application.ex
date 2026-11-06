@@ -45,13 +45,13 @@ defmodule Ehos.Application do
   @typedoc """
   What `children/1` builds a node's processes from: its role; whether its endpoint serves, and so
   whether the probes' listener, the console's certificate and the four eyes' record start; the
-  probes' port and the certificate's directory where they do; and which optional processes start.
+  probes' port and the console certificate's directory and port where they do; and which optional processes start.
   """
   @type settings :: %{
           role: Ehos.Role.t(),
           server?: boolean(),
           health_port: pos_integer() | nil,
-          tls_directory: Path.t() | nil,
+          tls: %{directory: Path.t(), port: pos_integer()} | nil,
           starts: starts()
         }
 
@@ -87,7 +87,10 @@ defmodule Ehos.Application do
       server?: server?,
       health_port:
         if(server?, do: :ehos |> Application.fetch_env!(EhosWeb.Health) |> Keyword.fetch!(:port)),
-      tls_directory: if(server? and tls != [], do: Keyword.fetch!(tls, :directory)),
+      tls:
+        if(server? and tls != [],
+          do: %{directory: Keyword.fetch!(tls, :directory), port: Keyword.fetch!(tls, :port)}
+        ),
       starts:
         :ehos |> Application.get_env(__MODULE__, []) |> Keyword.get(:starts, []) |> starts!()
     }
@@ -197,23 +200,18 @@ defmodule Ehos.Application do
 
   # D-117: when the governance plane ends the console's TLS, the certificate's keeper starts before
   # the endpoint, whose HTTPS listener asks it at each handshake.
-  defp tls(%{tls_directory: nil}), do: []
-  defp tls(%{tls_directory: directory}), do: [{EhosWeb.TLSCertificate, directory: directory}]
+  defp tls(%{tls: nil}), do: []
+  defp tls(%{tls: %{directory: directory}}), do: [{EhosWeb.TLSCertificate, directory: directory}]
 
   # The listener's options are put in the endpoint's configuration as the node starts, rather than
   # in config/runtime.exs, since they hold a function.
-  defp configure_tls(%{tls_directory: nil}), do: :ok
+  defp configure_tls(%{tls: nil}), do: :ok
 
-  defp configure_tls(%{tls_directory: directory}) do
-    settings = Application.fetch_env!(:ehos, EhosWeb.TLSCertificate)
+  defp configure_tls(%{tls: %{directory: directory, port: port}}) do
     endpoint = Application.fetch_env!(:ehos, EhosWeb.Endpoint)
 
     https =
-      EhosWeb.TLSCertificate.listener_options(
-        Keyword.get(endpoint, :http, []),
-        directory,
-        Keyword.fetch!(settings, :port)
-      )
+      EhosWeb.TLSCertificate.listener_options(Keyword.get(endpoint, :http, []), directory, port)
 
     Application.put_env(:ehos, EhosWeb.Endpoint, Keyword.put(endpoint, :https, https))
   end

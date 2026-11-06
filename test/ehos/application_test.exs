@@ -19,7 +19,7 @@ defmodule Ehos.ApplicationTest do
       role: role,
       server?: true,
       health_port: 4001,
-      tls_directory: nil,
+      tls: nil,
       starts: Application.starts!([])
     }
 

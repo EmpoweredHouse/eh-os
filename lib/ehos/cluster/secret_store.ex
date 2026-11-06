@@ -129,7 +129,7 @@ end
 
 defmodule Ehos.Cluster.SecretStoreImpl do
   @moduledoc """
-  OpenBao over HTTP, at the address, role and token file `config :ehos, Ehos.Cluster.SecretStore`
+  OpenBao over HTTP, at the address, role and token file `Ehos.Cluster.SecretStoreSettings`
   names. A request is bounded: two seconds to connect, five to answer, no retry.
 
   `session/1` takes, for a test, `plug:`, Req.Test's stand-in for OpenBao, and `hostname:`, the
