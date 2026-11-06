@@ -178,7 +178,7 @@ defmodule Ehos.Cluster.MoveTest do
       console_issuer: secret_issuer("ehos-system", @console_tls),
       handshake: ClusterAcme.handshake(@old, ca_file()),
       installers_certificate:
-        kubectl!([
+        kubectl_stdout!([
           "-n",
           "ehos-system",
           "get",
@@ -283,7 +283,15 @@ defmodule Ehos.Cluster.MoveTest do
     |> then(fn secret ->
       # cert-manager's annotations with it, so the CA's Certificate finds it current and issues
       # nothing again; not its owner, which the move deleted.
-      metadata = Map.take(secret["metadata"], ["name", "namespace", "labels", "annotations"])
+      metadata =
+        secret["metadata"]
+        |> Map.take(["name", "namespace", "labels", "annotations"])
+        |> Map.update(
+          "annotations",
+          %{},
+          &Map.delete(&1, "kubectl.kubernetes.io/last-applied-configuration")
+        )
+
       secret |> Map.take(["apiVersion", "kind", "type", "data"]) |> Map.put("metadata", metadata)
     end)
   end
@@ -294,14 +302,17 @@ defmodule Ehos.Cluster.MoveTest do
     old = installer(@old)
 
     steps = [
-      {"the CA's Secret put back", kubectl(["apply", "-f", authority_file])},
+      # Server-side, so no annotation keeps a copy of the CA's key.
+      {"the CA's Secret put back",
+       kubectl(["apply", "--server-side", "--force-conflicts", "-f", authority_file])},
       {"the installation's CA for #{@old}", result(Install.certificate_authority(old))},
+      # As the move does: the workloads the rollback rolls out reach EHOS at the old host.
+      {"CoreDNS's rule for #{@old}", result(Install.name_in_cluster(old))},
       {"helm rollback to revision #{revision}",
        helm(
          ["rollback", "ehos", to_string(revision), "--wait", "--timeout", "10m"],
          stderr: true
        )},
-      {"CoreDNS's rule for #{@old}", result(Install.name_in_cluster(old))},
       {"CoreDNS's server block removed",
        kubectl([
          "-n",
@@ -315,6 +326,8 @@ defmodule Ehos.Cluster.MoveTest do
        ])},
       {"CoreDNS restarted",
        kubectl(["-n", "kube-system", "rollout", "restart", "deployment/coredns"])},
+      {"CoreDNS rolled out",
+       kubectl(["-n", "kube-system", "rollout", "status", "deployment/coredns", "--timeout=2m"])},
       {"the accounts' Secrets removed",
        kubectl([
          "-n",

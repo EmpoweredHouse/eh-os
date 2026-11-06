@@ -457,9 +457,9 @@ taking new HTTPS connections.
 
 ### Move an installation to public certificates
 
-An installation that runs at `ehos.<a-b-c-d>.sslip.io` with its own CA keeps its applications,
-environments and people when it moves to a host of your company's own under certificates from
-Let's Encrypt. Do the move one time, before your company's people use the installation. It needs
+An installation that runs at `ehos.<a-b-c-d>.sslip.io` with its own CA can move to a host of your
+company's own, under certificates from Let's Encrypt. It keeps its applications, environments and
+people. Do the move one time, before your company's people use the installation. It needs
 `ehosctl` 0.37 and EHOS 0.27 or later.
 
 The move has these consequences:
@@ -474,9 +474,9 @@ Before you start:
 
 - Remove each domain that is mapped to an application. `install` refuses the move while one is
   mapped.
-- Remove ephemeral environments that you do not need. `install` refuses the move when the
-  addresses need more than 50 certificates, the limit that Let's Encrypt has for one registered
-  domain in a week. Your company's other certificates under that domain count too.
+- Remove ephemeral environments that you do not need. Let's Encrypt issues at most 50
+  certificates in a week for one registered domain, and each address needs one. `install` refuses
+  the move above that limit. Your company's other certificates under that domain count too.
 - Make sure port 53 of the server is open: `ehosctl server up --public-certificates`.
 
 1. Run `install` with the new host. It installs acme-dns, makes the two Let's Encrypt accounts,
@@ -496,7 +496,7 @@ Before you start:
    Then it waits for at most 15 minutes for the certificates of the addresses.
 
 The result: the console answers at `https://ehos.client.example` with no warning. `install` lists
-each address that does not have its certificate yet; cert-manager continues to ask for it.
+each address that does not have its certificate yet. cert-manager continues to ask for it.
 
 If Let's Encrypt does not issue the certificate of the console in 10 minutes, `install` stops and
 says why. Nothing that people use changes: EHOS answers at the old host with its own CA. Correct
@@ -504,16 +504,17 @@ the records, then run the command again.
 
 After the move, do these steps in this order:
 
-1. Give each pipeline the new address and the new CA file in one edit: `EHOSCTL_URL` set to
-   `https://ehos.client.example`, and `EHOSCTL_CA_FILE` set to the contents of
-   `~/.ehos/trial/ca.crt`, which now holds Let's Encrypt's roots.
+1. Give each pipeline the new address and the new CA file in one edit. Set `EHOSCTL_URL` to
+   `https://ehos.client.example`. Set `EHOSCTL_CA_FILE` to the contents of `~/.ehos/trial/ca.crt`,
+   which now holds Let's Encrypt's roots.
 2. Remove the old CA from each device that trusts it. The CA no longer signs anything, and its key
    is gone.
 3. Tell your company's people the new address of the console and of each application.
 
 If the installation runs with its own CA at a host of your company's own already, give that host.
 The move is the same, but the host does not change, so nobody signs in again and the links keep
-their addresses. Give each pipeline the new `EHOSCTL_CA_FILE` all the same.
+their addresses. Give each pipeline the new `EHOSCTL_CA_FILE`: the old CA no longer verifies
+the console.
 
 A move from public certificates to another host is not possible yet.
 
