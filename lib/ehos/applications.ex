@@ -429,7 +429,7 @@ defmodule Ehos.Applications do
   application when no environment has that name, so the answer does not tell them which names
   exist. Only someone allowed is told `:not_found`, which is not recorded; a review allowed
   changes nothing and is not recorded either. Another application's ephemeral environment is
-  `:not_its_environment`, recorded (D-98, #647). An unknown application is told as `versions/2`
+  `:not_its_environment`, recorded (D-98, #647). An unknown application is told as `named/2`
   tells it.
   """
   @spec review_named(Scope.t() | nil, String.t(), String.t(), String.t()) ::

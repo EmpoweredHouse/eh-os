@@ -174,7 +174,7 @@ defmodule Ehos.ApplicationsTest do
     end
   end
 
-  describe "review_named/4 and overview/2" do
+  describe "review_named/4 and Deployments.application_overview/2" do
     test "compare against what is in force now, and name nothing that does not exist", %{
       scope: scope
     } do
