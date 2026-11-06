@@ -2,7 +2,8 @@ defmodule Ehos.Installation.Cluster do
   @moduledoc """
   What the governance plane lists from the cluster to show what the installation uses (D-90): the
   nodes, their metrics, the environments' quotas and their pods' metrics. Each is one `list`, the
-  only verb its `ClusterRole` `ehos-governance-usage` allows.
+  only verb its `ClusterRole` `ehos-governance-usage` allows; the addresses' certificates are
+  listed for the installation's domain (`Ehos.Installation.Domain`).
 
   A behaviour, so the console and its tests do not need a cluster (`Ehos.Installation.ClusterMock`
   in tests). The implementation is `Ehos.Installation.ClusterImpl`, chosen at compile time with
@@ -16,9 +17,12 @@ defmodule Ehos.Installation.Cluster do
     * `:nodes` — the cluster's `Node` objects;
     * `:node_metrics` — `metrics.k8s.io`'s `NodeMetrics`;
     * `:quotas` — the `ResourceQuota` objects the operator made, one per environment;
-    * `:pod_metrics` — `metrics.k8s.io`'s `PodMetrics` for the pods the operator made.
+    * `:pod_metrics` — `metrics.k8s.io`'s `PodMetrics` for the pods the operator made;
+    * `:address_certificates` — cert-manager's `Certificate`s in `ehos-addresses`, one for each
+      application address (D-117), whose Role `ehos-governance-addresses` allows `list` alone
+      (D-162).
   """
-  @type kind :: :nodes | :node_metrics | :quotas | :pod_metrics
+  @type kind :: :nodes | :node_metrics | :quotas | :pod_metrics | :address_certificates
 
   @doc """
   The items of one list, as the API server returned them, unchecked: `Ehos.Installation.read/1`
@@ -65,6 +69,13 @@ defmodule Ehos.Installation.ClusterImpl do
     @metrics
     |> K8s.Client.list("PodMetrics", namespace: :all)
     |> K8s.Selector.label(@managed_by)
+    |> items()
+  end
+
+  # D-117: the namespace of every application's address, where cert-manager keeps its certificate.
+  def list(:address_certificates) do
+    "cert-manager.io/v1"
+    |> K8s.Client.list("Certificate", namespace: "ehos-addresses")
     |> items()
   end
 

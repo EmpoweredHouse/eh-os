@@ -95,6 +95,7 @@ config :ehos, Ehos.Deployments.Poller, enabled: false
 # Tests take ephemeral environments down themselves (Ehos.Environments.expire_due/1).
 config :ehos, Ehos.Environments.Expirer, enabled: false
 config :ehos, Ehos.Builds.Expirer, enabled: false
+config :ehos, Ehos.Installation.Domain.Checker, enabled: false
 
 # Tests prune ended sign-in sessions themselves (Ehos.SignIn.prune_ended_sessions/0).
 config :ehos, Ehos.SignIn.Pruner, enabled: false

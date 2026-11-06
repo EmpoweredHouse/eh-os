@@ -1,7 +1,8 @@
 defmodule Ehos.Installation.Settings do
   @moduledoc """
   What the installation's chart says, as `config/runtime.exs` sets it from
-  `Ehos.Installation.from_env!/1`: what the installer said the installation is (D-90).
+  `Ehos.Installation.from_env!/1`: what the installer said the installation is (D-90), and the values of the company's DNS
+  records (D-162).
 
   A test that needs another description stubs `Ehos.Installation.SettingsMock`;
   `Ehos.DataCase` stubs it with `Ehos.Installation.SettingsImpl` for the rest (D-160). The
@@ -20,6 +21,12 @@ defmodule Ehos.Installation.Settings do
   @doc "What the installer said the installation is, `EHOS_INSTALLATION`."
   @callback description() :: said()
 
+  @doc """
+  The values of the company's DNS records that only the installer knows, `EHOS_DOMAIN_RECORDS`
+  (D-162): `:off` without public certificates, `:unknown` with them but no values, or the values.
+  """
+  @callback domain_records() :: Ehos.Installation.Domain.said()
+
   @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
 
   @doc "The implementation this build was compiled with."
@@ -35,4 +42,8 @@ defmodule Ehos.Installation.SettingsImpl do
   @impl true
   def description,
     do: :ehos |> Application.fetch_env!(Ehos.Installation) |> Keyword.fetch!(:description)
+
+  @impl true
+  def domain_records,
+    do: :ehos |> Application.fetch_env!(Ehos.Installation) |> Keyword.fetch!(:domain_records)
 end

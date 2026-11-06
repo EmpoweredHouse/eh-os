@@ -1,0 +1,373 @@
+defmodule Ehos.Installation.Domain.Check do
+  @moduledoc """
+  The check of the company's DNS records at the authoritative name servers of the zone that holds
+  the console's host (D-158, D-162): each record's state, and what else is there that must not be.
+  It asks the questions ehos-tools' installer asks (`EhosPlatform.DomainRecords.check/2`), so both
+  see the same answers, and gives a state for each record where the installer gives a sentence.
+
+  The zone above the host, and the addresses of its name servers, are found through the node's
+  resolver, which answers names outside the console's host as any resolver does. Whether the host
+  is a zone of its own is asked of that zone's own name servers: inside the cluster, the resolver
+  answers every name under the host with the ingress controller (D-62), so it is never asked one.
+
+  DNS is asked through `Ehos.DNS`.
+  """
+
+  alias Ehos.Installation.Domain
+
+  @typedoc """
+  A record's state at the name servers:
+
+    * `:there` — every name server that answered gives the record with its value, and no other;
+    * `:missing` — a name server gives no record of its type at its name;
+    * `:other` — a name server gives another value, in `found`;
+    * `:cname` — the name is a `CNAME`, to `found`, which can hold no other record;
+    * `:unchecked` — no name server answered.
+  """
+  @type state :: :there | :missing | :other | :cname | :unchecked
+
+  @typedoc "A record, with its state and what the name servers gave in its place."
+  @type record_state :: %{
+          name: String.t(),
+          type: String.t(),
+          value: String.t(),
+          state: state(),
+          found: [String.t()]
+        }
+
+  @typedoc """
+  What is there that must not be:
+
+    * `:aaaa` — an `AAAA` record at the host or the wildcard; the server answers on IPv4 alone;
+    * `:caa` — another `CAA` record beside EHOS's at a name, which Let's Encrypt would follow too;
+    * `:edge` — a record of its own at `edge.<host>`, which the wildcard must answer (D-155).
+  """
+  @type problem :: %{kind: :aaaa | :caa | :edge, name: String.t(), found: [String.t()]}
+
+  @typedoc """
+  A check: the zone, the name servers asked, each record's state, the problems, and `error`, a
+  sentence, when the name servers could not be found or one gave no answer.
+  """
+  @type t :: %{
+          zone: String.t() | nil,
+          servers: [String.t()],
+          error: String.t() | nil,
+          records: [record_state()],
+          problems: [problem()]
+        }
+
+  @doc "Checks `records`, the first of which is at the console's host, with `dns`."
+  @spec run([Domain.dns_record()], module()) :: t()
+  def run([%{name: host} | _rest] = records, dns) do
+    case name_servers(dns, host) do
+      {:ok, zone, servers} -> checked(zone, servers, records, dns, host)
+      {:error, reason} -> not_checked(records, reason)
+    end
+  end
+
+  defp not_checked(records, reason) do
+    %{
+      zone: nil,
+      servers: [],
+      error: reason,
+      records: Enum.map(records, &Map.merge(&1, %{state: :unchecked, found: []})),
+      problems: []
+    }
+  end
+
+  defp checked(zone, servers, records, dns, host) do
+    results = Enum.map(servers, fn server -> at_server(dns, records, host, server) end)
+    answered = for {:ok, result} <- results, do: result
+    errors = for {:error, error} <- results, do: error
+
+    %{
+      zone: zone,
+      servers: Enum.map(servers, &elem(&1, 0)) |> Enum.uniq(),
+      error: List.first(errors),
+      records: Enum.with_index(records, &merged(&1, &2, answered)),
+      problems: answered |> Enum.flat_map(& &1.problems) |> Enum.uniq()
+    }
+  end
+
+  # A record is as the first name server that gives it wrong says: every server must give it.
+  defp merged(record, _index, []), do: Map.merge(record, %{state: :unchecked, found: []})
+
+  defp merged(_record, index, answered) do
+    states = Enum.map(answered, &Enum.at(&1.records, index))
+    Enum.find(states, hd(states), &(&1.state != :there))
+  end
+
+  # The zone that holds the host and the IPv4 address of each of its name servers.
+  defp name_servers(dns, host) do
+    with {:ok, parent} <- parent(host),
+         {:ok, above} <- zone(dns, parent),
+         {:ok, above_servers} <- addressed(dns, above, ns_names(dns, above)) do
+      delegated(dns, host, above, above_servers)
+    end
+  end
+
+  defp parent(host) do
+    case String.split(host, ".", parts: 2) do
+      [_label, parent] -> if String.contains?(parent, "."), do: {:ok, parent}, else: none(host)
+      [_top] -> none(host)
+    end
+  end
+
+  defp none(name), do: {:error, "No zone holds #{name}."}
+
+  # The closest name at or above `name` with an SOA record of its own, through the resolver.
+  defp zone(dns, name) do
+    case dns.query(name, :soa, :recursive) |> answered() do
+      {:ok, %{answers: answers}} ->
+        if Enum.any?(answers, &match?(%{type: :soa, name: ^name}, &1)),
+          do: {:ok, name},
+          else: zone_above(dns, name)
+
+      {:error, reason} ->
+        {:error, "The name servers of #{name} could not be found: #{reason}."}
+    end
+  end
+
+  defp zone_above(dns, name) do
+    with {:ok, up} <- parent(name), do: zone(dns, up)
+  end
+
+  defp ns_names(dns, zone) do
+    case dns.query(zone, :ns, :recursive) |> answered() do
+      {:ok, %{answers: answers}} -> for %{type: :ns, name: ^zone, data: name} <- answers, do: name
+      {:error, _reason} -> []
+    end
+  end
+
+  defp addressed(_dns, zone, []), do: {:error, "The zone #{zone} has no name servers."}
+
+  defp addressed(dns, zone, names) do
+    case Enum.flat_map(names, &addresses(dns, &1)) do
+      [] -> {:error, "No name server of the zone #{zone} has an IPv4 address."}
+      servers -> {:ok, servers}
+    end
+  end
+
+  defp addresses(dns, name_server) do
+    case dns.query(name_server, :a, :recursive) |> answered() do
+      {:ok, %{answers: answers}} ->
+        for %{type: :a, data: address} <- answers,
+            {:ok, ip} <- [:inet.parse_ipv4strict_address(String.to_charlist(address))],
+            do: {name_server, ip}
+
+      {:error, _reason} ->
+        []
+    end
+  end
+
+  # The zone above says whether it delegates the host: a referral, or an answer when its servers
+  # serve the host's zone too.
+  defp delegated(dns, host, above, [{_name, address} | _rest] = above_servers) do
+    case dns.query(host, :ns, address) |> answered() do
+      {:ok, reply} ->
+        reply
+        |> delegation_names(host)
+        |> zone_of_host(dns, host, above, above_servers)
+
+      {:error, reason} ->
+        {:error,
+         "The name server of #{above} at #{:inet.ntoa(address)} gave no answer: #{reason}."}
+    end
+  end
+
+  defp delegation_names(reply, host),
+    do: Enum.uniq(for %{type: :ns, name: ^host, data: name} <- reply.answers ++ reply.authority, do: name)
+
+  defp zone_of_host([], _dns, _host, above, above_servers), do: {:ok, above, above_servers}
+
+  defp zone_of_host(names, dns, host, _above, _above_servers) do
+    with {:ok, servers} <- addressed(dns, host, names), do: {:ok, host, servers}
+  end
+
+  defp at_server(dns, records, host, {server_name, address}) do
+    questions =
+      Enum.uniq(for record <- records, do: {record.name, query_type(record.type)}) ++
+        [{host, :aaaa}, {"*.#{host}", :aaaa}, {"edge.#{host}", :a}, {"edge.#{host}", :caa}]
+
+    answers =
+      Enum.reduce_while(questions, %{}, fn question, acc ->
+        case dns.query(elem(question, 0), elem(question, 1), address) |> answered() do
+          {:ok, reply} -> {:cont, Map.put(acc, question, reply)}
+          {:error, reason} -> {:halt, {:error, reason}}
+        end
+      end)
+
+    case answers do
+      {:error, reason} ->
+        {:error, "The name server #{server_name} gave no answer: #{reason}."}
+
+      %{} ->
+        {:ok,
+         %{
+           records: Enum.map(records, &state(answers, records, &1)),
+           problems:
+             other_caa(answers, records) ++
+               aaaa(answers, host) ++ aaaa(answers, "*.#{host}") ++ edge(answers, host)
+         }}
+    end
+  end
+
+  defp query_type("A"), do: :a
+  defp query_type("NS"), do: :ns
+  defp query_type("CNAME"), do: :cname
+  defp query_type("CAA"), do: :caa
+
+  defp state(answers, records, record) do
+    {state, found} =
+      case record.type do
+        "NS" -> delegation(answers, record)
+        "CAA" -> authority(answers, records, record)
+        type -> single(answers, record, query_type(type))
+      end
+
+    Map.merge(record, %{state: state, found: found})
+  end
+
+  # One record of `type` at the name, with the record's value, and no other.
+  defp single(answers, record, type) do
+    expected = trim(record.value)
+
+    case values(answers, record.name, type) do
+      [] when type != :cname -> cname_or_missing(answers, record, type)
+      [] -> {:missing, []}
+      [^expected] -> {:there, []}
+      found -> {:other, found}
+    end
+  end
+
+  # A name that is a CNAME can hold no other record: it is replaced, not added to.
+  defp cname_or_missing(answers, record, type) do
+    case values(answers, record.name, :cname, type) do
+      [] -> {:missing, []}
+      targets -> {:cname, targets}
+    end
+  end
+
+  # An `NS` record the zone delegates by: a referral, in the authority section, or an answer when
+  # the zone's server serves the child zone too.
+  defp delegation(answers, record) do
+    reply = Map.fetch!(answers, {record.name, :ns})
+    expected = trim(record.value)
+
+    found =
+      Enum.uniq(
+        for %{type: :ns, name: name, data: data} <- reply.answers ++ reply.authority,
+            name == record.name,
+            do: data
+      )
+
+    case found do
+      [] -> {:missing, []}
+      [^expected] -> {:there, []}
+      found -> {:other, found}
+    end
+  end
+
+  # A CAA record is there when the name has it; one with the same tag in its place is another
+  # value, paired in the order the records come, so two records of one tag pair with two found.
+  defp authority(answers, records, record) do
+    found = answers |> values(record.name, :caa) |> Enum.sort()
+    expected = caa_value(record.value)
+
+    if expected in Enum.map(found, &normal_caa/1) do
+      {:there, []}
+    else
+      unmatched = unmatched(found, records, record.name)
+      {_flags, tag, _value} = expected
+      absent = Enum.filter(absent(found, records, record.name), &(elem(&1, 1) == tag))
+      others = Enum.filter(unmatched, &(elem(normal_caa(&1), 1) == tag))
+
+      case Enum.at(others, Enum.find_index(absent, &(&1 == expected))) do
+        nil -> {:missing, []}
+        other -> {:other, [show_caa(other)]}
+      end
+    end
+  end
+
+  defp expected_at(records, name),
+    do: for(%{type: "CAA", name: ^name} = record <- records, do: caa_value(record.value))
+
+  defp absent(found, records, name) do
+    normal = Enum.map(found, &normal_caa/1)
+    Enum.reject(expected_at(records, name), &(&1 in normal))
+  end
+
+  defp unmatched(found, records, name) do
+    expected = expected_at(records, name)
+    Enum.reject(found, &(normal_caa(&1) in expected))
+  end
+
+  # The CAA records at a name that are EHOS's by neither value nor tag: none takes their place, so
+  # each is one Let's Encrypt would follow beside EHOS's.
+  defp other_caa(answers, records) do
+    for name <- records |> Enum.filter(&(&1.type == "CAA")) |> Enum.map(& &1.name) |> Enum.uniq(),
+        found = answers |> values(name, :caa) |> Enum.sort(),
+        left = extra(found, records, name),
+        left != [],
+        do: %{kind: :caa, name: name, found: Enum.map(left, &show_caa/1)}
+  end
+
+  defp extra(found, records, name) do
+    absent = absent(found, records, name)
+
+    Enum.reduce(absent, unmatched(found, records, name), fn {_flags, tag, _value}, left ->
+      case Enum.find(left, &(elem(normal_caa(&1), 1) == tag)) do
+        nil -> left
+        other -> List.delete(left, other)
+      end
+    end)
+  end
+
+  defp aaaa(answers, name) do
+    case values(answers, name, :aaaa) do
+      [] -> []
+      found -> [%{kind: :aaaa, name: name, found: found}]
+    end
+  end
+
+  # edge.<host> must be answered by the wildcard: its A and CAA records what the wildcard serves.
+  defp edge(answers, host) do
+    edge = "edge.#{host}"
+    a = Enum.sort(values(answers, edge, :a))
+    caa = Enum.sort(values(answers, edge, :caa))
+
+    if a == Enum.sort(values(answers, "*.#{host}", :a)) and
+         caa == Enum.sort(values(answers, "*.#{host}", :caa)),
+       do: [],
+       else: [%{kind: :edge, name: edge, found: a ++ Enum.map(caa, &show_caa/1)}]
+  end
+
+  # The records of `type` that `name` itself owns: a CNAME there brings its target's along.
+  defp values(answers, name, type, asked \\ nil) do
+    reply = Map.fetch!(answers, {name, asked || type})
+    for %{type: ^type, name: ^name, data: data} <- reply.answers, do: data
+  end
+
+  # An answer is one with no error, or one saying the name is not there; a server that refused or
+  # failed did not say what the zone holds.
+  defp answered({:ok, %{rcode: rcode}} = reply) when rcode in [:noerror, :nxdomain], do: reply
+  defp answered({:ok, %{rcode: rcode}}), do: {:error, "it answered #{rcode}"}
+  defp answered({:error, _reason} = error), do: error
+
+  defp trim(value), do: value |> String.trim_trailing(".") |> String.downcase()
+
+  # `0 issue "a; b"` as the three fields DNS holds, with no space around `;` or `=`.
+  defp caa_value(value) do
+    [flags, tag, quoted] = String.split(value, " ", parts: 3)
+    normal_caa({String.to_integer(flags), tag, String.trim(quoted, "\"")})
+  end
+
+  # RFC 8659: an `issuewild` with no authority, `;` or `""`, forbids every wildcard.
+  defp normal_caa({flags, tag, value}) do
+    tag = String.downcase(tag)
+    value = value |> String.replace(~r/\s*([;=])\s*/, "\\1") |> String.trim()
+    {flags, tag, if(tag == "issuewild" and value == "", do: ";", else: value)}
+  end
+
+  defp show_caa({flags, tag, value}), do: ~s(#{flags} #{tag} "#{value}")
+end

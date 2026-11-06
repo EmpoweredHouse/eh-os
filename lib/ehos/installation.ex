@@ -15,7 +15,16 @@ defmodule Ehos.Installation do
   """
 
   use Boundary,
-    deps: [Ehos.Credentials, Ehos.Environments, Ehos.Repo, Ehos.Version],
+    deps: [
+      Ehos.Accounts,
+      Ehos.Clock,
+      Ehos.Credentials,
+      Ehos.DNS,
+      Ehos.Environments,
+      Ehos.Repo,
+      Ehos.Version
+    ],
+    exports: [Domain, Domain.Checker],
     dirty_xrefs: [Ehos.Promotions]
 
   import Ecto.Query
@@ -209,17 +218,32 @@ defmodule Ehos.Installation do
   @doc """
   The configuration `config/runtime.exs` gives this module from the environment `env`
   (`System.get_env/0`'s map): `description:` from `EHOS_INSTALLATION`, each field it leaves out
-  `nil`, and nothing said when it is unset. Raises `ArgumentError` on a description `settings/1`
-  refuses.
+  `nil`, and nothing said when it is unset; and `domain_records:` from `EHOS_DOMAIN_RECORDS`
+  (`Ehos.Installation.Domain.values_from_env/1`). Raises `ArgumentError` on a description
+  `settings/1` refuses, or values that are not the records'.
 
       iex> Ehos.Installation.from_env!(%{})
-      [description: %{name: nil, provider: nil, region: nil, size: nil}]
+      [description: %{name: nil, provider: nil, region: nil, size: nil}, domain_records: :off]
   """
-  @spec from_env!(%{optional(String.t()) => String.t()}) :: [description: Settings.said()]
+  @spec from_env!(%{optional(String.t()) => String.t()}) :: [
+          description: Settings.said(),
+          domain_records: Ehos.Installation.Domain.said()
+        ]
   def from_env!(env) do
+    [description: description!(env), domain_records: domain_records!(env)]
+  end
+
+  defp description!(env) do
     case settings(env["EHOS_INSTALLATION"] || "{}") do
-      {:ok, said} -> [description: Map.merge(@nothing_said, said)]
+      {:ok, said} -> Map.merge(@nothing_said, said)
       {:error, message} -> raise ArgumentError, "EHOS_INSTALLATION: #{message}"
+    end
+  end
+
+  defp domain_records!(env) do
+    case Ehos.Installation.Domain.values_from_env(env["EHOS_DOMAIN_RECORDS"]) do
+      {:ok, said} -> said
+      {:error, message} -> raise ArgumentError, "EHOS_DOMAIN_RECORDS: #{message}"
     end
   end
 
