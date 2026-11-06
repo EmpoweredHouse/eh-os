@@ -16,6 +16,17 @@ defmodule Ehos.ReleaseResourcesTest do
     assert Resources.get_resource_by_name("shared").version == 18
   end
 
+  # bin/migrate's call: the list config/runtime.exs read from the environment, none where it names
+  # none, as in CI; a developer's shell may name some.
+  test "registers the list the release read from its environment" do
+    listed = System.get_env() |> Resources.from_env!() |> Keyword.get(:entries, [])
+
+    assert Release.register_resources() == :ok
+
+    assert Enum.map(Resources.list_resources(), & &1.name) |> Enum.sort() ==
+             listed |> Enum.map(& &1.name) |> Enum.sort()
+  end
+
   test "registers nothing when the chart lists nothing" do
     assert Release.register_resources([]) == :ok
     assert Resources.list_resources() == []
