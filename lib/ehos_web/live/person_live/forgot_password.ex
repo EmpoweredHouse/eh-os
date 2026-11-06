@@ -78,10 +78,7 @@ defmodule EhosWeb.PersonLive.ForgotPassword do
 
     # D-163: the answer does not wait for the lookup, the token, the record or the mail, which run
     # apart from this page's process, so neither its time nor that of the next answer tells.
-    _ =
-      Task.Supervisor.start_child(EhosWeb.LinkRequests, fn ->
-        Accounts.request_password_reset(scope, email, url)
-      end)
+    :ok = EhosWeb.LinkRequests.start(fn -> Accounts.request_password_reset(scope, email, url) end)
 
     {:noreply,
      socket

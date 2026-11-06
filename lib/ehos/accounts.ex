@@ -469,7 +469,8 @@ defmodule Ehos.Accounts do
              do: manager_reset(current)
       end)
 
-    # D-163: the mail names the people manager; an agent's is named as one, not as nobody.
+    # D-163: a reset's mail names the people manager, and an agent's says a people manager asked;
+    # an invitation's names the person who invites, or nobody.
     with {:ok, {person, {kind, token}}} <- decided do
       person
       |> deliver_link(kind, url_fun.(token), inviter(scope) || :people_manager)
@@ -914,7 +915,8 @@ defmodule Ehos.Accounts do
 
   @doc """
   Changes the scope's person's email address to the one a link mailed by
-  `request_email_change/3` was sent to, and deletes every such link they hold.
+  `request_email_change/3` was sent to, and deletes every such link they hold, and every sign-in,
+  invitation and reset link mailed to the old address (D-163).
 
   It is recorded, allowed or refused (D-46). A link that is not one, has expired, or was asked for
   from an address the person no longer has is refused as `:invalid_link`, and an address someone
@@ -1232,6 +1234,9 @@ defmodule Ehos.Accounts do
 
   defp refused_key(person), do: "accounts:refused_link_requests:#{person.id}"
 
+  # D-163: at most `@link_requests_an_hour` links an hour for one person of each kind asked for, so
+  # that nobody can fill their mailbox; an invitation link, which someone who has not joined gets
+  # from any of them, counts against the kind asked for. Counted on each node.
   defp link_hit(key), do: Ehos.RateLimit.current().hit(key, @hour_ms, @link_requests_an_hour, 1)
 
   defp person_for_link(email) when is_binary(email), do: get_person_by_email(email)
@@ -1253,9 +1258,6 @@ defmodule Ehos.Accounts do
 
   defp requested_token!(person), do: {:sign_in, login_token!(person)}
 
-  # D-163: at most `@link_requests_an_hour` links an hour for one person of each kind the log-in
-  # page makes, so that nobody can fill their mailbox; an invitation link, which someone who has
-  # not joined gets from either, counts against the kind asked for. Counted on each node.
   defp deliver_link(person, :sign_in, url, _requester),
     do: PersonNotifier.deliver_login_instructions(person, url)
 

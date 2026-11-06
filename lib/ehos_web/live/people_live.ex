@@ -90,7 +90,7 @@ defmodule EhosWeb.PeopleLive do
         person={@editing}
         name_form={@name_form}
         self?={@editing.id == @current_scope.person.id}
-        mail?={Ehos.Mailer.enabled?()}
+        mail?={@mail?}
       />
 
       <.table :if={not @inviting? and is_nil(@editing)} id="people" rows={@streams.people}>
@@ -148,9 +148,12 @@ defmodule EhosWeb.PeopleLive do
 
     <.section :if={not @self?} id="sign-in" title="Sign-in">
       <:description>
-        If you reset the password of this person, EHOS sends them a link that sets a new one. Their
-        password works until they use the link. If you sign out the terminals of this person, their
-        commands stop within 10 minutes. They can sign in again. If you disable this person, EHOS ends all their sessions now, open pages
+        <%= if @mail? do %>
+          If you reset the password of this person, EHOS sends them a link that sets a new one.
+          Their password works until they use the link.
+        <% end %>
+        If you sign out the terminals of this person, their commands stop within 10 minutes. They
+        can sign in again. If you disable this person, EHOS ends all their sessions now, open pages
         included. They cannot sign in until a people manager enables them again.
       </:description>
       <div class="flex flex-wrap gap-3">
@@ -261,6 +264,8 @@ defmodule EhosWeb.PeopleLive do
      |> assign(:invitation_link, nil)
      |> assign(:inviting?, false)
      |> assign(:claims, 0)
+     # D-163: a password reset is mailed only, so it is offered only with mail.
+     |> assign(:mail?, Ehos.Mailer.enabled?())
      # Defined empty, so an event for the list sent while the form is open finds it.
      |> stream(:people, [])}
   end
@@ -603,7 +608,10 @@ defmodule EhosWeb.PeopleLive do
 
   def reset_refusal(:not_found), do: "That person no longer exists."
 
-  @doc "What the console and the API say once EHOS sent the person their link (D-163)."
+  @doc """
+  What the console says once EHOS sent the person their link (D-163). The API answers the person,
+  whose `state` says the same.
+  """
   @spec reset_sent(Person.t()) :: String.t()
   def reset_sent(%Person{confirmed_at: nil} = person),
     do: "EHOS sent #{person.email} a new invitation link. They have not joined yet."

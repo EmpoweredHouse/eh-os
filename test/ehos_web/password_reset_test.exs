@@ -50,6 +50,8 @@ defmodule EhosWeb.PasswordResetTest do
     end
 
     test "answers the same for an address nobody holds, and mails nothing", c do
+      # The bound for such addresses is the installation's, which async tests share.
+      stub_hits(%{"accounts:unknown_link_requests" => {:allow, 1}})
       {:ok, view, _html} = live(c.conn, ~p"/people/reset-password")
 
       assert view
@@ -57,8 +59,10 @@ defmodule EhosWeb.PasswordResetTest do
              |> render_submit() =~
                "If EHOS knows this email address, it sends the link to it now."
 
+      :ok = Ehos.DataCase.link_requests_done()
+
       assert [%{outcome: :refused, reason: "unknown_email", subject_id: nil}] =
-               waited(fn -> unknown_requests() end)
+               unknown_requests()
 
       refute_received {:email, _email}
     end
@@ -110,9 +114,24 @@ defmodule EhosWeb.PasswordResetTest do
     end
 
     test "asks for nothing when an event is sent without mail", c do
-      Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
+      test = self()
+
+      Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn ->
+        send(test, :mail_asked)
+        false
+      end)
+
       {:ok, view, _html} = live(c.conn, ~p"/people/reset-password")
+      flush_mail_asked()
       render_hook(view, "submit", %{"person" => %{"email" => c.person.email}})
+      :ok = Ehos.DataCase.link_requests_done()
+
+      # A request would have asked whether mail is sent; the page asked for none.
+      refute_received :mail_asked
+    end
+
+    test "refuses a request without mail, and makes nothing", c do
+      Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
 
       assert Accounts.request_password_reset(nil, c.person.email, &"https://x/#{&1}") ==
                {:error, :mail_required}
@@ -250,6 +269,25 @@ defmodule EhosWeb.PasswordResetTest do
 
       assert Accounts.get_person_by_session_token(session) == nil
       assert Accounts.get_person_by_magic_link_token(sign_in) == nil
+    end
+  end
+
+  describe "a change of address" do
+    test "ends the reset, sign-in and invitation links mailed to the old address", c do
+      _reset = reset_link(c.person)
+      _sign_in = sign_in_link(c.person)
+      new_email = unique_person_email()
+      scope = Scope.for_person(c.person)
+
+      {:ok, _person} =
+        Accounts.request_email_change(scope, %{"email" => new_email}, &"https://x/#{&1}")
+
+      assert_received {:email, %Swoosh.Email{text_body: body}}
+      [_, change] = Regex.run(~r{https://x/(\S+)}, body)
+
+      assert {:ok, %Person{email: ^new_email}} = Accounts.update_person_email(scope, change)
+      assert tokens(c.person, "reset") == []
+      assert tokens(c.person, "login") == []
     end
   end
 
@@ -416,15 +454,11 @@ defmodule EhosWeb.PasswordResetTest do
         from e in Event, where: e.action == "session.reset_request" and is_nil(e.subject_id)
       )
 
-  # The log-in page asks in a task of its own: what it writes is waited for, within a second.
-  defp waited(read, tries \\ 50) do
-    case read.() do
-      [] when tries > 0 ->
-        Process.sleep(20)
-        waited(read, tries - 1)
-
-      rows ->
-        rows
+  defp flush_mail_asked do
+    receive do
+      :mail_asked -> flush_mail_asked()
+    after
+      0 -> :ok
     end
   end
 

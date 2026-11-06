@@ -285,10 +285,7 @@ defmodule EhosWeb.PersonLive.Login do
 
       # D-163, #1320: asked for apart from this page's process, so the time of the answer does not
       # say whether the address is someone's.
-      _ =
-        Task.Supervisor.start_child(EhosWeb.LinkRequests, fn ->
-          Accounts.request_login_link(scope, email, url)
-        end)
+      :ok = EhosWeb.LinkRequests.start(fn -> Accounts.request_login_link(scope, email, url) end)
 
       info =
         "If EHOS knows this email address, it sends a sign-in link to it now."

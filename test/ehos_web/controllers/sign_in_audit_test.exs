@@ -12,19 +12,20 @@ defmodule EhosWeb.SignInAuditTest do
 
   @moduletag evidence: "FM-21"
 
+  # #1323: the refusals for an address nobody holds are recorded within one bound for the whole
+  # installation, which async tests share: these tests are let past it, so that they do not depend
+  # on how many such requests others made.
+  setup do
+    Ehos.RateLimits.stub_hits(%{"accounts:unknown_link_requests" => {:allow, 1}})
+  end
+
   defp sign_ins, do: Repo.all(from e in Event, where: e.action == "session.sign_in")
 
-  # D-163, #1320: the page asks for the link in a task of its own, after it answers, so the rows are
-  # waited for: at least `count` of them, within a second.
-  defp link_requests(count \\ 1, tries \\ 50) do
-    rows = Repo.all(from e in Event, where: e.action == "session.link_request")
-
-    if length(rows) >= count or tries == 0 do
-      rows
-    else
-      Process.sleep(20)
-      link_requests(count, tries - 1)
-    end
+  # D-163, #1320: the page asks for the link in a task of its own, after it answers, so it is
+  # waited for before the rows are read.
+  defp link_requests do
+    :ok = Ehos.DataCase.link_requests_done()
+    Repo.all(from e in Event, where: e.action == "session.link_request")
   end
 
   defp ask_for_link(conn, email) do
@@ -213,7 +214,7 @@ defmodule EhosWeb.SignInAuditTest do
                  render_hook(lv, "submit_magic", params)
       end
 
-      assert [_, _, _] = rows = link_requests(3)
+      assert [_, _, _] = rows = link_requests()
 
       for row <- rows,
           do:
