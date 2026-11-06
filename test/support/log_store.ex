@@ -10,7 +10,21 @@ defmodule Ehos.LogStore do
 
   import ExUnit.Assertions, only: [flunk: 1]
 
-  alias Ehos.Telemetry.{StoreImpl, StoreMock}
+  alias Ehos.Telemetry.{SettingsMock, StoreImpl, StoreMock}
+
+  # The tests' own store, and a password of theirs.
+  @url "http://store.test:9428"
+  @password_file Path.expand("telemetry-store-password", __DIR__)
+
+  @doc """
+  The telemetry's settings with the store at `url`, a store of the test's own, read with the
+  tests' password (D-160): what `Ehos.Telemetry.StoreImpl` reaches.
+  """
+  @spec stub_store_at(String.t()) :: :ok
+  def stub_store_at(url \\ @url) do
+    Hammox.stub(SettingsMock, :store, fn -> %{url: url, password_file: @password_file} end)
+    :ok
+  end
 
   @doc """
   A store that answers every reading with `lines`, newest first, read whole or `:cut` at its bound,
@@ -22,6 +36,8 @@ defmodule Ehos.LogStore do
   @spec stub_log_store([map()], :whole | :cut) :: :ok
   def stub_log_store(lines, read \\ :whole) do
     test = self()
+
+    stub_store_at()
 
     Hammox.stub(StoreMock, :query, fn tenant, stream, logsql ->
       send(test, {:log_store, :query, tenant, stream, logsql})
@@ -72,7 +88,7 @@ defmodule Ehos.LogStore do
   end
 
   @doc """
-  The store at the address the test put in `config :ehos, Ehos.Telemetry`, over HTTP:
+  The store at the address the test gives `stub_store_at/1`, over HTTP:
   `Ehos.Telemetry.StoreImpl` itself, for a store of the test's own that holds a tail open
   (`Ehos.TailingStore`), or one that is not there.
   """

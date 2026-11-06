@@ -2,10 +2,7 @@ defmodule Ehos.TelemetryFollowTest do
   # Following the logs as they come (D-97, #464): what the store is asked, the lines a subscriber
   # gets, and how a tail ends: its binding removed (FM-20), its hour over, its subscriber gone, its
   # store gone; and no more than three at once.
-  #
-  # Not async: the store's address and the tail's bounds are the application's settings, set here
-  # to a store of the test's own and to a tail of seconds.
-  use Ehos.DataCase, async: false
+  use Ehos.DataCase, async: true, group: :office_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -34,23 +31,10 @@ defmodule Ehos.TelemetryFollowTest do
         {:application, application.id, staging.id}
       )
 
-    # The implementation itself, at the address put below: a tail that stays open is a real
+    # The implementation itself, at the address each test gives: a tail that stays open is a real
     # server's (Ehos.TailingStore).
     stub_log_store_over_http()
-
-    telemetry = Application.get_env(:ehos, Telemetry)
-    follower = Application.get_env(:ehos, Telemetry.Follower)
-
-    Application.put_env(:ehos, Telemetry.Follower,
-      check_every: 100,
-      lasts: 1_500,
-      answer_within: 300
-    )
-
-    on_exit(fn ->
-      Application.put_env(:ehos, Telemetry, telemetry)
-      Application.put_env(:ehos, Telemetry.Follower, follower || [])
-    end)
+    mock_timings(1_500, 100, 300)
 
     %{
       reader: Scope.for_person(reader),
@@ -60,17 +44,7 @@ defmodule Ehos.TelemetryFollowTest do
     }
   end
 
-  defp store!(lines, opts \\ []) do
-    url = Ehos.TailingStore.start!(lines, opts)
-
-    Application.put_env(
-      :ehos,
-      Telemetry,
-      Keyword.merge(telemetry_config(), url: url)
-    )
-  end
-
-  defp telemetry_config, do: Application.get_env(:ehos, Telemetry)
+  defp store!(lines, opts \\ []), do: lines |> Ehos.TailingStore.start!(opts) |> stub_store_at()
 
   defp latest do
     Repo.one(
@@ -146,11 +120,7 @@ defmodule Ehos.TelemetryFollowTest do
   test "ends sooner when what opened it ends sooner", c do
     store!([])
 
-    Application.put_env(:ehos, Telemetry.Follower,
-      check_every: 100,
-      lasts: 10_000,
-      answer_within: 300
-    )
+    mock_timings(10_000, 100, 300)
 
     {:ok, follower} =
       Telemetry.follow(c.reader, c.target, %{}, ends_at: System.os_time(:second) + 1)
@@ -196,11 +166,7 @@ defmodule Ehos.TelemetryFollowTest do
   end
 
   test "ends when the store goes, or never answers", c do
-    Application.put_env(
-      :ehos,
-      Telemetry,
-      Keyword.merge(telemetry_config(), url: "http://127.0.0.1:1")
-    )
+    stub_store_at("http://127.0.0.1:1")
 
     {:ok, follower} = Telemetry.follow(c.reader, c.target, %{})
     assert_receive {Telemetry, ^follower, {:end, :unavailable}}, 3_000
@@ -219,11 +185,7 @@ defmodule Ehos.TelemetryFollowTest do
   end
 
   test "is recorded refused, and never allowed, when the store will not answer", c do
-    Application.put_env(
-      :ehos,
-      Telemetry,
-      Keyword.merge(telemetry_config(), url: "http://127.0.0.1:1")
-    )
+    stub_store_at("http://127.0.0.1:1")
 
     {:ok, follower} = Telemetry.follow(c.reader, c.target, %{})
     assert_receive {Telemetry, ^follower, {:end, :unavailable}}, 3_000
@@ -278,5 +240,13 @@ defmodule Ehos.TelemetryFollowTest do
       tries == 0 -> flunk("it did not happen")
       true -> Process.sleep(20) && assert_eventually(check, tries - 1)
     end
+  end
+
+  # A tail of `lasts` milliseconds that asks again every `check_every` and gives the store
+  # `answer_within` to begin its answer.
+  defp mock_timings(lasts, check_every, answer_within) do
+    Hammox.stub(Ehos.Telemetry.SettingsMock, :timings, fn ->
+      %{lasts: lasts, check_every: check_every, answer_within: answer_within}
+    end)
   end
 end

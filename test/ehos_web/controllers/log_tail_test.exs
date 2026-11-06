@@ -1,10 +1,7 @@
 defmodule EhosWeb.LogTailTest do
   # D-97, #464: the API's tail of the logs as server-sent events, against a store whose tail
   # stays open: its events, its heartbeat, its end and why, resuming, and its refusals.
-  #
-  # Not async: the store's address and the tail's bounds are the application's settings, set here
-  # to a store of the test's own and to a tail of a fraction of a second.
-  use EhosWeb.ConnCase, async: false
+  use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -38,30 +35,12 @@ defmodule EhosWeb.LogTailTest do
     # server's (Ehos.TailingStore).
     stub_log_store_over_http()
 
-    telemetry = Application.get_env(:ehos, Telemetry)
-    follower = Application.get_env(:ehos, Telemetry.Follower)
-    controller = Application.get_env(:ehos, EhosWeb.LogController)
+    mock_timings(600, 100, 1_000)
+    mock_heartbeat(150)
 
-    Application.put_env(:ehos, Telemetry.Follower,
-      check_every: 100,
-      lasts: 600,
-      answer_within: 1_000
-    )
-
-    Application.put_env(:ehos, EhosWeb.LogController, heartbeat: 150)
-
-    url =
-      Ehos.TailingStore.start!([
-        %{"_time" => "2026-10-13T10:00:00.5Z", "_msg" => "a new line", "k8s.pod.name" => "p-1"}
-      ])
-
-    Application.put_env(:ehos, Telemetry, Keyword.merge(telemetry, url: url))
-
-    on_exit(fn ->
-      Application.put_env(:ehos, Telemetry, telemetry)
-      Application.put_env(:ehos, Telemetry.Follower, follower || [])
-      Application.put_env(:ehos, EhosWeb.LogController, controller || [])
-    end)
+    [%{"_time" => "2026-10-13T10:00:00.5Z", "_msg" => "a new line", "k8s.pod.name" => "p-1"}]
+    |> Ehos.TailingStore.start!()
+    |> stub_store_at()
 
     {:ok, %{token: token}} = ehos_credential(reader)
 
@@ -100,11 +79,7 @@ defmodule EhosWeb.LogTailTest do
 
   test "ends with refused once the binding is removed (FM-20)", c do
     # Long enough that the hour, here three seconds, does not end it first.
-    Application.put_env(:ehos, Telemetry.Follower,
-      check_every: 100,
-      lasts: 3_000,
-      answer_within: 1_000
-    )
+    mock_timings(3_000, 100, 1_000)
 
     request = Task.async(fn -> get(c.conn, c.tail) end)
     assert_receive {:tail, _path, _headers, _form}, 2_000
@@ -116,31 +91,21 @@ defmodule EhosWeb.LogTailTest do
   end
 
   test "ends, saying so, when its tail goes without a word", c do
-    telemetry = Application.get_env(:ehos, Telemetry)
-    url = Ehos.TailingStore.start!([], stall: true, hold: 1_500)
-    Application.put_env(:ehos, Telemetry, Keyword.put(telemetry, :url, url))
-
-    Application.put_env(:ehos, Telemetry.Follower,
-      check_every: 100,
-      lasts: 600,
-      answer_within: 200
-    )
+    [] |> Ehos.TailingStore.start!(stall: true, hold: 1_500) |> stub_store_at()
+    mock_timings(600, 100, 200)
 
     conn = get(c.conn, c.tail)
     assert String.ends_with?(conn.resp_body, "event: end\ndata: unavailable\n\n")
   end
 
   test "resumes after the Last-Event-ID it is given, and sends no line it had", c do
-    telemetry = Application.get_env(:ehos, Telemetry)
-
-    url =
-      Ehos.TailingStore.start!([
-        %{"_time" => "2026-10-13T10:00:05Z", "_msg" => "had"},
-        %{"_time" => "2026-10-13T10:00:05.000000001Z", "_msg" => "new"},
-        %{"_msg" => "no time"}
-      ])
-
-    Application.put_env(:ehos, Telemetry, Keyword.put(telemetry, :url, url))
+    [
+      %{"_time" => "2026-10-13T10:00:05Z", "_msg" => "had"},
+      %{"_time" => "2026-10-13T10:00:05.000000001Z", "_msg" => "new"},
+      %{"_msg" => "no time"}
+    ]
+    |> Ehos.TailingStore.start!()
+    |> stub_store_at()
 
     conn = c.conn |> put_req_header("last-event-id", "2026-10-13T10:00:05Z") |> get(c.tail)
 
@@ -186,4 +151,15 @@ defmodule EhosWeb.LogTailTest do
 
     assert %{"error" => "forbidden"} = c.conn |> get(c.other) |> json_response(403)
   end
+
+  # A tail of `lasts` milliseconds that asks again every `check_every` and gives the store
+  # `answer_within` to begin its answer.
+  defp mock_timings(lasts, check_every, answer_within) do
+    Hammox.stub(Ehos.Telemetry.SettingsMock, :timings, fn ->
+      %{lasts: lasts, check_every: check_every, answer_within: answer_within}
+    end)
+  end
+
+  defp mock_heartbeat(every),
+    do: Hammox.stub(Ehos.Telemetry.SettingsMock, :heartbeat, fn -> every end)
 end

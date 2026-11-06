@@ -1,10 +1,7 @@
 defmodule EhosWeb.LogsLiveFollowTest do
   # #464, D-97: following in the console against a store whose tail stays open: stopping it, a
   # fourth refused, and the binding removed while it runs.
-  #
-  # Not async: the store's address and the tail's bounds are the application's settings, set here
-  # to a store of the test's own and to a tail of seconds.
-  use EhosWeb.ConnCase, async: false
+  use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
@@ -13,7 +10,6 @@ defmodule EhosWeb.LogsLiveFollowTest do
 
   alias Ehos.Authority.RoleBinding
   alias Ehos.Repo
-  alias Ehos.Telemetry
 
   @moduletag evidence: "D-97"
   @moduletag :capture_log
@@ -33,28 +29,14 @@ defmodule EhosWeb.LogsLiveFollowTest do
         {:application, application.id, staging.id}
       )
 
-    # The implementation itself, at the address put below: a tail that stays open is a real
+    # The implementation itself, at the address given below: a tail that stays open is a real
     # server's (Ehos.TailingStore).
     stub_log_store_over_http()
+    mock_timings(5_000, 100, 300)
 
-    telemetry = Application.get_env(:ehos, Telemetry)
-    follower = Application.get_env(:ehos, Telemetry.Follower)
-
-    Application.put_env(:ehos, Telemetry.Follower,
-      check_every: 100,
-      lasts: 5_000,
-      answer_within: 300
-    )
-
-    url =
-      Ehos.TailingStore.start!([%{"_time" => "2026-10-13T10:00:00Z", "_msg" => "a new line"}])
-
-    Application.put_env(:ehos, Telemetry, Keyword.merge(telemetry, url: url))
-
-    on_exit(fn ->
-      Application.put_env(:ehos, Telemetry, telemetry)
-      Application.put_env(:ehos, Telemetry.Follower, follower || [])
-    end)
+    [%{"_time" => "2026-10-13T10:00:00Z", "_msg" => "a new line"}]
+    |> Ehos.TailingStore.start!()
+    |> stub_store_at()
 
     path = ~p"/applications/#{application.name}/logs?#{[environment: staging.name]}"
     %{conn: log_in_person(conn, reader), path: path, binding: binding, person_id: reader.id}
@@ -119,9 +101,7 @@ defmodule EhosWeb.LogsLiveFollowTest do
   test "says following stopped when the store never begins its answer", c do
     {:ok, view, _html} = live(c.conn, c.path)
 
-    telemetry = Application.get_env(:ehos, Telemetry)
-    url = Ehos.TailingStore.start!([], stall: true, hold: 2_000)
-    Application.put_env(:ehos, Telemetry, Keyword.put(telemetry, :url, url))
+    [] |> Ehos.TailingStore.start!(stall: true, hold: 2_000) |> stub_store_at()
 
     view |> element("#follow-logs") |> render_click()
     assert_eventually(fn -> render(view) =~ "the log store stopped answering" end)
@@ -134,5 +114,13 @@ defmodule EhosWeb.LogsLiveFollowTest do
       tries == 0 -> flunk("it did not happen")
       true -> Process.sleep(20) && assert_eventually(check, tries - 1)
     end
+  end
+
+  # A tail of `lasts` milliseconds that asks again every `check_every` and gives the store
+  # `answer_within` to begin its answer.
+  defp mock_timings(lasts, check_every, answer_within) do
+    Hammox.stub(Ehos.Telemetry.SettingsMock, :timings, fn ->
+      %{lasts: lasts, check_every: check_every, answer_within: answer_within}
+    end)
   end
 end

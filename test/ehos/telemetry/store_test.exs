@@ -12,6 +12,11 @@ defmodule Ehos.Telemetry.StoreTest do
   @moduletag evidence: "D-94"
   @moduletag :capture_log
 
+  setup do
+    Ehos.SettingsStubs.real()
+    Ehos.LogStore.stub_store_at()
+  end
+
   @stream %{"ehos.application" => "office", "ehos.environment" => "staging"}
   @plug {Req.Test, Store}
 

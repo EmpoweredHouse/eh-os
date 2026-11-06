@@ -170,8 +170,7 @@ defmodule EhosWeb.LogController do
     end
   end
 
-  defp heartbeat,
-    do: Application.get_env(:ehos, __MODULE__, [])[:heartbeat] || :timer.seconds(15)
+  defp heartbeat, do: Telemetry.heartbeat()
 
   defp read(conn, target, params),
     do:
