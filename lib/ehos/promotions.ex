@@ -873,6 +873,7 @@ defmodule Ehos.Promotions do
           way: %{Ecto.UUID.t() => way()},
           four_eyes: boolean()
         }
+
   @typedoc """
   Where the application is on its way to one production environment (#802): the step its newest
   attempt is at, and whether production runs a version a promotion brought.
