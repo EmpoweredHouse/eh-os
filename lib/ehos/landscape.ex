@@ -3,7 +3,7 @@ defmodule Ehos.Landscape do
   The graph documents a deployment brings, read as one set and kept with it (D-123, #774), and a
   build's, kept the same way (D-146). A document is kept once per application, never changed; one
   a build brought is removed with it once no deployment and no other build keeps it
-  (`remove_unkept/1`).
+  (`remove_unkept/2`).
 
   `read/2` reads a deployment's documents, each with `Ehos.Landscape.Document.read/2`, and bounds
   them as a set: at most `max_documents/0`, a skipped one counted as any other, at most
@@ -529,7 +529,8 @@ defmodule Ehos.Landscape do
   which a landscape joins (D-134), or every one (`:all`). A contract's or a process module's names
   its domain by module, and a document kept once is shared by deployments whose domain of that
   module may have had another name, so its domain is read from the domain's document the same
-  deployment carried.
+  deployment carried. It checks nothing: its caller passes only the deployments its reader may
+  see (`Ehos.Deployments.landscape_of_environment/2`).
   """
   @spec carried([Ecto.UUID.t()], :domains | :all) :: %{Ecto.UUID.t() => [GraphDocument.t()]}
   def carried([], _which), do: %{}

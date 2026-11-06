@@ -1,4 +1,4 @@
-defmodule Ehos.Landscape.ReadingTest do
+defmodule Ehos.Deployments.LandscapeDrawingTest do
   # D-123's Confirmation, for reading an environment's landscape (#791): joined from each visible
   # application's latest active deployment there, for what the reader may see, with what the
   # picture leaves out said beside it, and nothing kept. What a deployment keeps is
