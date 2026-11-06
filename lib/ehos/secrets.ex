@@ -14,6 +14,10 @@ defmodule Ehos.Secrets do
   `ehos.application.deploy`, since a deployer sees what is missing before a deployment is refused
   for it. A value passes through `set/5` once, to OpenBao, and is kept in no row, assign or log;
   what is recorded is the secret's name, where, and the version OpenBao gave.
+
+  What a setting and a deletion mean for the deployments that use a secret, moving them to its
+  new version and refusing to delete one in use, is `Ehos.Deployments`' (`set_secret/5`,
+  `delete_secret/4`), which call `set/5` and `delete/5` here: every caller goes through them.
   """
 
   use Boundary,
@@ -56,6 +60,12 @@ defmodule Ehos.Secrets do
   @typedoc "Where a secret applies: an environment, or a template's default."
   @type where :: {:environment, String.t()} | {:template, String.t()}
 
+  @typedoc """
+  What `delete/5` asks before it deletes: the ids of the deployments that may be in force and
+  resolve to a secret's path (D-103).
+  """
+  @type using :: (String.t() -> [Ecto.UUID.t()])
+
   @typedoc "Why a call was refused."
   @type refusal ::
           :forbidden
@@ -94,7 +104,9 @@ defmodule Ehos.Secrets do
   Sets `name` for `application` `where` to `value`: a new version in OpenBao, the first if there
   was none, recorded without the value. It moves no deployment: `Ehos.Deployments.set_secret/5`
   sets a secret and then moves the deployments in force given it unpinned to the new version
-  (D-99, FM-25), which the console and EHOS's API call.
+  (D-99, FM-25), which the console and EHOS's API call. Setting through this function alone
+  leaves those deployments on the old version until the poller's pass moves them, so every
+  caller sets through `Ehos.Deployments`.
   """
   @spec set(Scope.t() | nil, String.t(), where(), String.t(), term()) ::
           {:ok, %{secret: Secret.t(), version: pos_integer()}} | {:error, refusal()}
@@ -252,9 +264,10 @@ defmodule Ehos.Secrets do
   Deletes `name` for `application` `where`, with every version, in EHOS and in OpenBao. Refused
   while a deployment that may be in force resolves to it, pinned or not (D-103): `using` gives
   the ids of those deployments for a secret's path, and is asked inside the deletion, under the
-  path's lock (`Ehos.Deployments.delete_secret/4` gives it).
+  path's lock. Its guarantee is only as good as `using`: the console, EHOS's API and every other
+  caller delete through `Ehos.Deployments.delete_secret/4`, which gives it.
   """
-  @spec delete(Scope.t() | nil, String.t(), where(), String.t(), (String.t() -> [Ecto.UUID.t()])) ::
+  @spec delete(Scope.t() | nil, String.t(), where(), String.t(), using()) ::
           {:ok, Secret.t()} | {:error, refusal()}
   def delete(scope, application, where, name, using) when is_function(using, 1) do
     given = given(application, where) |> Map.put("name", Audit.given(name))

@@ -75,6 +75,22 @@ defmodule Ehos.SecretsTest do
   end
 
   describe "setting a value" do
+    # #1249: moving the deployments is Ehos.Deployments'; Ehos.Secrets sets alone.
+    test "set/5 sets the secret and moves no deployment", c do
+      stub_openbao()
+
+      assert {:ok, set} =
+               Secrets.set(
+                 c.admin,
+                 c.application.name,
+                 {:environment, c.production.name},
+                 "key",
+                 @value
+               )
+
+      assert Map.keys(set) |> Enum.sort() == [:secret, :version]
+    end
+
     test "writes a new version to OpenBao at the environment's path, and keeps no value", c do
       stub_openbao()
 
@@ -459,6 +475,33 @@ defmodule Ehos.SecretsTest do
                  {:environment, c.production.name},
                  "key"
                )
+    end
+
+    # #1249: the check is given by Ehos.Deployments; Ehos.Secrets asks it inside the deletion's
+    # transaction, under the path's lock, and refuses on what it answers.
+    test "delete/5 asks what it is given, inside the deletion, and refuses on what it answers",
+         c do
+      stub_openbao()
+      where = {:environment, c.production.name}
+      {:ok, _} = Secrets.set(c.admin, c.application.name, where, "key", @value)
+      test = self()
+      id = Ecto.UUID.generate()
+
+      using = fn path ->
+        send(test, {:asked, path, Repo.in_transaction?()})
+        [id]
+      end
+
+      assert {:error, {:in_use, [^id]}} =
+               Secrets.delete(c.admin, c.application.name, where, "key", using)
+
+      path = "environments/#{c.production.name}/#{c.application.name}/key"
+      assert_received {:asked, ^path, true}
+      refute_received {:openbao, :delete, _path}
+      assert [%Secret{}] = Repo.all(Secret)
+
+      assert {:ok, %Secret{}} =
+               Secrets.delete(c.admin, c.application.name, where, "key", fn _path -> [] end)
     end
 
     test "of a secret that is none is not_found", c do

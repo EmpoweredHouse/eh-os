@@ -27,20 +27,21 @@ defmodule Ehos.Deployments.Rotation do
       do: scope |> rotated_all(lagging(application_id, environment_ids)) |> realised_later()
 
   @spec set_secret(Scope.t() | nil, String.t(), Secrets.where(), String.t(), term()) ::
-          {:ok, %{secret: Secret.t(), version: pos_integer(), rotated: [Deployment.t()]}}
-          | {:error, Secrets.refusal()}
+          {:ok, Ehos.Deployments.secret_set()} | {:error, Secrets.refusal()}
   def set_secret(scope, application, where, name, value),
-    do: scope |> Secrets.set(application, where, name, value) |> rotated(scope)
+    do: scope |> Secrets.set(application, where, name, value) |> moved_after_setting(scope)
 
   @spec set_secret_guarded(Scope.t() | nil, String.t(), Secrets.where(), String.t(), term()) ::
-          {:ok, %{secret: Secret.t(), version: pos_integer(), rotated: [Deployment.t()]}}
-          | {:error, Secrets.refusal()}
+          {:ok, Ehos.Deployments.secret_set()} | {:error, Secrets.refusal()}
   def set_secret_guarded(scope, application, where, name, value),
-    do: scope |> Secrets.set_guarded(application, where, name, value) |> rotated(scope)
+    do:
+      scope
+      |> Secrets.set_guarded(application, where, name, value)
+      |> moved_after_setting(scope)
 
   # After the setting has committed: what goes wrong moving the deployments leaves the setting as
   # it is, told, and the poller's pass moves them (rotate_lagging/0).
-  defp rotated({:ok, %{secret: secret} = set}, scope) do
+  defp moved_after_setting({:ok, %{secret: secret} = set}, scope) do
     rotated = rotate(scope, secret.application_id, Secrets.where_set(secret))
     {:ok, Map.put(set, :rotated, rotated)}
   rescue
@@ -56,7 +57,7 @@ defmodule Ehos.Deployments.Rotation do
       {:ok, Map.put(set, :rotated, [])}
   end
 
-  defp rotated(refused, _scope), do: refused
+  defp moved_after_setting(refused, _scope), do: refused
 
   @spec delete_secret(Scope.t() | nil, String.t(), Secrets.where(), String.t()) ::
           {:ok, Secret.t()} | {:error, Secrets.refusal()}
@@ -68,7 +69,7 @@ defmodule Ehos.Deployments.Rotation do
   defp using(path) do
     Repo.all(
       from d in Deployment,
-        where: d.state in ^Deployment.in_force(),
+        where: d.state in @in_force,
         where:
           fragment(
             "EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(?->'secrets', '[]'::jsonb)) r WHERE r->>'path' = ?)",

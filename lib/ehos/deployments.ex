@@ -732,7 +732,8 @@ defmodule Ehos.Deployments do
   committed, every deployment in force given the secret unpinned is moved to the new version
   (`rotate/3`), each recorded as `deployment.rotate`, and `rotated` lists them; a pinned
   deployment keeps the version it resolved (D-99, FM-25). What goes wrong moving them leaves the
-  setting as it is, told, and the poller's pass moves them (`rotate_lagging/0`).
+  setting as it is, told, and the poller's pass moves them (`rotate_lagging/0`). A caller that
+  answers a person calls `set_secret_guarded/5` instead.
   """
   @spec set_secret(Scope.t() | nil, String.t(), Secrets.where(), String.t(), term()) ::
           {:ok, secret_set()} | {:error, Secrets.refusal()}
