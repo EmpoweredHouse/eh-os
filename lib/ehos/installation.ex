@@ -35,6 +35,7 @@ defmodule Ehos.Installation do
   alias Ehos.Cluster.Quantity
   alias Ehos.Environments
   alias Ehos.Installation.Cluster
+  alias Ehos.Installation.Domain
   alias Ehos.Installation.Installed
   alias Ehos.Installation.Settings
   alias Ehos.Repo
@@ -227,7 +228,7 @@ defmodule Ehos.Installation do
   """
   @spec from_env!(%{optional(String.t()) => String.t()}) :: [
           description: Settings.said(),
-          domain_records: Ehos.Installation.Domain.said()
+          domain_records: Domain.said()
         ]
   def from_env!(env) do
     [description: description!(env), domain_records: domain_records!(env)]
@@ -241,7 +242,7 @@ defmodule Ehos.Installation do
   end
 
   defp domain_records!(env) do
-    case Ehos.Installation.Domain.values_from_env(env["EHOS_DOMAIN_RECORDS"]) do
+    case Domain.values_from_env(env["EHOS_DOMAIN_RECORDS"]) do
       {:ok, said} -> said
       {:error, message} -> raise ArgumentError, "EHOS_DOMAIN_RECORDS: #{message}"
     end

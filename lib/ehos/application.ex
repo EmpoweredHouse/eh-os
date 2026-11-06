@@ -11,6 +11,7 @@ defmodule Ehos.Application do
 
   alias Ehos.Deployments.Poller
   alias Ehos.Environments.Expirer
+  alias Ehos.Installation.Domain.Checker, as: DomainChecker
   alias Ehos.SignIn.Pruner
 
   @impl true
@@ -167,9 +168,7 @@ defmodule Ehos.Application do
 
   # D-158, D-162: one on each governance node, unless configured off, as tests and development are.
   defp domain_checker do
-    if Ehos.Installation.Domain.Checker.enabled?(),
-      do: [Ehos.Installation.Domain.Checker],
-      else: []
+    if DomainChecker.enabled?(), do: [DomainChecker], else: []
   end
 
   # #129: one on each governance node, unless configured off, as tests are.
