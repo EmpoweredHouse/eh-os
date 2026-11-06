@@ -17,7 +17,7 @@ defmodule EhosWeb.MeController do
 
   alias Ehos.Agents
   alias Ehos.Audit
-  alias Ehos.Credentials
+  alias Ehos.Deployments
   alias Ehos.RoleBindings
   alias Ehos.SignIn.Terminals
   alias EhosWeb.AuditRows
@@ -37,7 +37,7 @@ defmodule EhosWeb.MeController do
   """
   def applications(conn, _params) do
     applications =
-      conn.assigns.current_scope |> Credentials.bound_applications() |> Enum.map(&application/1)
+      conn.assigns.current_scope |> Deployments.bound_applications() |> Enum.map(&application/1)
 
     json(conn, %{applications: applications})
   end

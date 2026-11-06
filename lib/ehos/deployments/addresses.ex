@@ -3,6 +3,7 @@ defmodule Ehos.Deployments.Addresses do
 
   # Where a deployment's public entries are served (D-55). Its callers name Ehos.Deployments.
 
+  alias Ehos.Accounts.Scope
   alias Ehos.Applications.{Application, ManifestVersion}
   alias Ehos.Credentials
   alias Ehos.Deployments.Deployment
@@ -70,6 +71,12 @@ defmodule Ehos.Deployments.Addresses do
     |> Map.new(fn {pair, {application, environment}} ->
       {pair, web_address(application, environment)}
     end)
+  end
+
+  @spec bound_applications(Scope.t() | nil) :: [Ehos.Deployments.bound_application()]
+  def bound_applications(scope) do
+    for bound <- Credentials.bound_roles(scope),
+        do: Map.put(bound, :address, web_address(bound.application, bound.environment))
   end
 
   @spec web_address(String.t(), String.t()) :: String.t()

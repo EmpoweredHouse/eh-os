@@ -17,13 +17,14 @@ defmodule EhosWeb.VersionController do
 
   alias Ehos.Applications
   alias Ehos.Applications.ManifestVersion
+  alias Ehos.Deployments
 
   @doc """
   The application's versions, newest first, each with its roles, and the environments where the
   caller may review one, each with the version in force there.
   """
   def index(conn, %{"name" => name}) do
-    case Applications.versions(conn.assigns.current_scope, name) do
+    case Deployments.application_versions(conn.assigns.current_scope, name) do
       {:ok, application, overview} ->
         json(conn, %{
           application: application.name,

@@ -8,6 +8,7 @@ defmodule Ehos.ApplicationsTest do
   alias Ehos.Applications
   alias Ehos.Applications.{Application, Manifest, ManifestVersion}
   alias Ehos.Audit.Event
+  alias Ehos.Deployments
 
   @moduletag evidence: "D-32"
 
@@ -204,7 +205,7 @@ defmodule Ehos.ApplicationsTest do
                 versions: [%{roles: [%{name: "office.accountant", capabilities: [_ | _]}]}],
                 environments: [row]
               }} =
-               Applications.overview(scope, application)
+               Deployments.application_overview(scope, application)
 
       assert row.in_force.id == version.id
     end
@@ -215,11 +216,11 @@ defmodule Ehos.ApplicationsTest do
       application = Applications.get_application_by_name("office")
       stranger = Scope.for_person(person_fixture())
 
-      assert {:error, :forbidden} = Applications.overview(stranger, application)
+      assert {:error, :forbidden} = Deployments.application_overview(stranger, application)
       # Asked without reading it, the same answer.
-      refute Applications.overview?(stranger, application)
-      refute Applications.overview?(nil, application)
-      assert Applications.overview?(scope, application)
+      refute Deployments.application_overview?(stranger, application)
+      refute Deployments.application_overview?(nil, application)
+      assert Deployments.application_overview?(scope, application)
 
       assert {:error, :forbidden} =
                Applications.review_named(
