@@ -245,6 +245,12 @@ defmodule Ehos.Cluster.MappedDomainsTest do
         "publicCertificates.console.acmeDNS.host=http://acme-dns.invalid:8080",
         "--set",
         "environments.domains.allowed={#{@allowed}}",
+        # The base install names the installation's own CA, which the chart refuses beside public
+        # certificates: each certificate is then an ACME account's.
+        "--set",
+        "governance.ingress.annotations.cert-manager\\.io/cluster-issuer=ehos-acme-console",
+        "--set",
+        "environments.ingress.annotations.cert-manager\\.io/cluster-issuer=#{@issuer}",
         "--wait",
         "--timeout",
         "10m"
