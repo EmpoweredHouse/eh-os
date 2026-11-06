@@ -52,6 +52,9 @@ config :ehos, Ehos.Environments.Cluster, impl: Ehos.Environments.ClusterImpl, co
 config :ehos, Ehos.Deployments.Cluster, impl: Ehos.Deployments.ClusterImpl
 config :ehos, Ehos.Operator.Kube, impl: Ehos.Operator.KubeImpl
 config :ehos, Ehos.Clock, impl: Ehos.ClockImpl
+# D-54: no data resource unless config/dev.exs or the chart (config/runtime.exs) names one.
+config :ehos, Ehos.Resources, entries: []
+
 # D-99: no OpenBao unless config/runtime.exs names it.
 config :ehos, Ehos.Cluster.SecretStore, impl: Ehos.Cluster.SecretStoreImpl, openbao: nil
 config :ehos, Ehos.Cluster.SecretStoreSettings, impl: Ehos.Cluster.SecretStoreSettingsImpl

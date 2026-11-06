@@ -59,7 +59,7 @@ defmodule Ehos.ResourcesTest do
 
     test "are configured from EHOS_DATA_RESOURCES, nothing when it is unset, and refused otherwise" do
       json = ~s([{"name":"data","kind":"postgres","provider":"cloudnativepg","version":16}])
-      assert Resources.from_env!(%{}) == [entries: []]
+      assert Resources.from_env!(%{}) == []
       assert [entries: [%{name: "data"}]] = Resources.from_env!(%{"EHOS_DATA_RESOURCES" => json})
 
       assert_raise ArgumentError,
