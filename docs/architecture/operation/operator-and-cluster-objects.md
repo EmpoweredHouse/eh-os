@@ -45,7 +45,8 @@ open part ([G-20](../../ADR.md#g-20)).
 ## What each may do in the cluster
 
 - **The governance plane** writes EHOS's objects and nothing else, and lists the nodes, the quotas and
-  the metrics, which it shows on the console's installation page ([D-90](../../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)).
+  the metrics, which it shows on the console's installation page ([D-90](../../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)), and the
+  addresses' certificates, for the page of the installation's domain ([D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md)).
 - **The operator** works in two tiers ([D-55](../../adr/0055-operator-realises-environments-and-deployments.md)). Across the cluster it reads what is not secret, and
   makes and removes the namespaces it owns. Inside an environment's namespace it may do everything a
   workload needs, through a Kubernetes role it grants itself there only. In the data's namespace it makes
@@ -86,7 +87,7 @@ environment a pod belongs to.
 
 ## The network
 
-![What reaches into the cluster, and what reaches out of it: anyone reaches the ingress controller, which routes to the console and to each workload's public entries, and through which every workload reaches every public address; the governance plane reaches outside through its proxy and the mail relay's port and DNS directly, a workload reaches a host outside only through a proxy of its own, and the operator connects directly only to DNS, the cluster's API and OpenBao; numbered connectors for what crosses](../img/network.svg)
+![What reaches into the cluster, and what reaches out of it: anyone reaches the ingress controller, which routes to the console and to each workload's public entries, and through which every workload reaches every public address; the governance plane reaches outside through its proxy and the mail relay's port and port 53 directly, a workload reaches a host outside only through a proxy of its own, and the operator connects directly only to DNS, the cluster's API and OpenBao; numbered connectors for what crosses](../img/network.svg)
 
 - **Denied by default.** In each environment a workload reaches its own namespace, DNS, the ingress
   controller, the log collector and the database instance it is bound to, which other applications
@@ -115,7 +116,8 @@ environment a pod belongs to.
   (`dataResources.apiServer`).
 - **The governance plane and the ingress controller have rules of their own.** The governance
   plane reaches out to what it names, the internet through its proxy, with the mail relay's port,
-  DNS and what the installation adds left open
+  DNS, with public certificates port 53 of every public address ([D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md)), and what the
+  installation adds left open
   ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md);
   [the governance plane's trust boundary](../cross-cutting/governance-plane-trust.md)).
   Of the cluster's pods, it admits EHOS's ingress controller alone, and only to the console's two
