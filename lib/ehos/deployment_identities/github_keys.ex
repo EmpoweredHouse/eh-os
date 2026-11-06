@@ -33,6 +33,28 @@ defmodule Ehos.DeploymentIdentities.GitHubKeys do
   end
 
   @doc """
+  The configuration `config/runtime.exs` gives this module from the environment `env`
+  (`System.get_env/0`'s map): `proxy:`, the egress proxy `EHOS_EGRESS_PROXY` names (D-125), or
+  `nil` when it names none. Raises `ArgumentError` when it is not `host:port`, without the value.
+
+      iex> Ehos.DeploymentIdentities.GitHubKeys.from_env!(%{})
+      [proxy: nil]
+      iex> Ehos.DeploymentIdentities.GitHubKeys.from_env!(%{"EHOS_EGRESS_PROXY" => "proxy.example:3128"})
+      [proxy: "proxy.example:3128"]
+  """
+  @spec from_env!(%{optional(String.t()) => String.t()}) :: [proxy: String.t() | nil]
+  def from_env!(env) do
+    case env["EHOS_EGRESS_PROXY"] do
+      nil ->
+        [proxy: nil]
+
+      address ->
+        _options = proxy_options(address)
+        [proxy: address]
+    end
+  end
+
+  @doc """
   The request options that send the fetch through the proxy at `address`, `host:port` (D-125): a
   `CONNECT` tunnel to GitHub, inside which TLS is still verified against GitHub's name.
   """
@@ -50,7 +72,7 @@ defmodule Ehos.DeploymentIdentities.GitHubKeys do
       ]
     else
       _not_an_address ->
-        raise ArgumentError, "EHOS_EGRESS_PROXY must be host:port, not #{inspect(address)}"
+        raise ArgumentError, "EHOS_EGRESS_PROXY must be host:port"
     end
   end
 
@@ -110,12 +132,13 @@ defmodule Ehos.DeploymentIdentities.GitHubKeys do
     Process.flag(:trap_exit, true)
     clock = Keyword.get(opts, :clock, fn -> System.monotonic_time(:millisecond) end)
 
-    # Only the proxy's connection options (D-125): nothing from configuration replaces the
-    # network a fetch reaches.
+    # Only the proxy's connection options (D-125): nothing a start is given replaces the network a
+    # fetch reaches.
     req_options =
-      opts
-      |> Keyword.get_lazy(:req_options, fn -> Keyword.get(config(), :req_options, []) end)
-      |> Keyword.take([:connect_options])
+      case Keyword.get_lazy(opts, :proxy, &configured_proxy/0) do
+        nil -> []
+        address -> proxy_options(address)
+      end
 
     {:ok, %{set: nil, now: clock, req_options: req_options}}
   end
@@ -174,5 +197,6 @@ defmodule Ehos.DeploymentIdentities.GitHubKeys do
     end
   end
 
-  defp config, do: Application.get_env(:ehos, __MODULE__, [])
+  defp configured_proxy,
+    do: :ehos |> Application.fetch_env!(__MODULE__) |> Keyword.fetch!(:proxy)
 end
