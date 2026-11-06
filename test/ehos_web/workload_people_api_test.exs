@@ -12,7 +12,6 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
   import Ehos.RateLimits
   import Hammox
 
-  alias Ehos.Accounts
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
   alias Ehos.Credentials
@@ -20,6 +19,7 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
   alias Ehos.Deployments.{ClusterMock, Deployment}
   alias Ehos.Environments.Environment
   alias Ehos.Operator.Workload, as: OperatorWorkload
+  alias Ehos.People
   alias Ehos.People.Agreements
   alias Ehos.Repo
   alias Ehos.SignIn.{ClientsImpl, ClientsMock, Token}
@@ -368,7 +368,7 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
       assert events("api.call", :refused) == []
 
       reader = Scope.for_person(person_fixture())
-      for _ <- 1..3, do: assert({:error, :forbidden} = Accounts.read_person(reader, person.id))
+      for _ <- 1..3, do: assert({:error, :forbidden} = People.read_person(reader, person.id))
       assert length(events("person.read", :refused)) == 4
     end
 

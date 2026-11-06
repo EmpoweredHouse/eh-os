@@ -1,8 +1,9 @@
 defmodule EhosWeb.PeopleController do
   @moduledoc """
   The people through EHOS's API (D-80), for a caller `EhosWeb.Plugs.APIAuth` has authenticated and
-  `EhosWeb.Plugs.RateLimit` has let through. `Ehos.Accounts` authorizes, decides and records, as it
-  does for the console; `docs/people-api.md` describes each call.
+  `EhosWeb.Plugs.RateLimit` has let through. `Ehos.People` authorizes and records the reads, which
+  an application's workload may make too (D-81), and `Ehos.Accounts` the changes, as it does for
+  the console; `docs/people-api.md` describes each call.
 
   A person is `{id, email, name, state}`. Every write and every refusal is recorded with
   `via: api`; an allowed read is not. A request that is not well formed is answered 422 and
@@ -14,6 +15,7 @@ defmodule EhosWeb.PeopleController do
 
   alias Ehos.Accounts
   alias Ehos.Accounts.Person
+  alias Ehos.People
   alias Ehos.SignIn.Terminals
   alias EhosWeb.PeopleLive
   alias EhosWeb.PersonAuth
@@ -31,7 +33,7 @@ defmodule EhosWeb.PeopleController do
   def index(conn, params) do
     case page_query(params) do
       {:ok, query} ->
-        conn.assigns.current_scope |> Accounts.page_people(query) |> listed(conn, params)
+        conn.assigns.current_scope |> People.page_people(query) |> listed(conn, params)
 
       {:error, detail} ->
         unprocessable(conn, detail)
@@ -50,7 +52,7 @@ defmodule EhosWeb.PeopleController do
 
   @doc false
   def show(conn, %{"id" => id}) do
-    case Accounts.read_person(conn.assigns.current_scope, id) do
+    case People.read_person(conn.assigns.current_scope, id) do
       {:ok, person} -> json(conn, %{person: person(person)})
       {:error, :forbidden} -> forbidden(conn, "Reading the people needs ehos.people.read.")
       {:error, :not_found} -> not_found(conn)
