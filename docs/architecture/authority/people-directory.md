@@ -80,6 +80,10 @@ Opening the console at all needs `ehos.console.use` ([D-131](../../adr/0131-open
 the installation binds `ehos.member`, which holds it, and every other EHOS capability implies it. A
 person a process brought in through an application (D-112) holds neither: they get a bare page with
 the applications they can open and their own settings, and neither credentials nor `ehosctl login`.
+Planned, in a proposed record ([D-163](../../adr/0163-an-invitation-and-a-password-reset-each-mail-a-link-of-their-own-that-sets-a-password-and-a-person-who-may-not-open-the-console-is-taken-to-their-application.md)): such a person is taken
+from a sign-in to their application, and gets the bare page only to choose between applications or
+to learn there is none; a people manager can have EHOS mail a person a link that resets their
+password, through the console, the API and `ehosctl`.
 What a person sees in the console follows from what they hold ([D-82](../../adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)). Everyone who may open it sees
 their own roles, credentials, activity and settings. The installation's environments and resources
 are shown only to those who hold a platform capability that registers or deploys an application,
