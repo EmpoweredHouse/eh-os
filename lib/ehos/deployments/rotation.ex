@@ -12,8 +12,11 @@ defmodule Ehos.Deployments.Rotation do
   alias Ehos.Landscape
   alias Ehos.Repo
   alias Ehos.Secrets
+  alias Ehos.Secrets.Secret
 
   import Ecto.Query, only: [from: 2]
+
+  require Logger
 
   # Literal in the queries, so that the partial indexes on these states serve every plan of them.
   @in_force Deployment.in_force()
@@ -22,6 +25,60 @@ defmodule Ehos.Deployments.Rotation do
   def rotate(%Scope{} = scope, application_id, environment_ids)
       when is_binary(application_id) and is_list(environment_ids),
       do: scope |> rotated_all(lagging(application_id, environment_ids)) |> realised_later()
+
+  @spec set_secret(Scope.t() | nil, String.t(), Secrets.where(), String.t(), term()) ::
+          {:ok, Ehos.Deployments.secret_set()} | {:error, Secrets.refusal()}
+  def set_secret(scope, application, where, name, value),
+    do: scope |> Secrets.set(application, where, name, value) |> moved_after_setting(scope)
+
+  @spec set_secret_guarded(Scope.t() | nil, String.t(), Secrets.where(), String.t(), term()) ::
+          {:ok, Ehos.Deployments.secret_set()} | {:error, Secrets.refusal()}
+  def set_secret_guarded(scope, application, where, name, value),
+    do:
+      scope
+      |> Secrets.set_guarded(application, where, name, value)
+      |> moved_after_setting(scope)
+
+  # After the setting has committed: what goes wrong moving the deployments leaves the setting as
+  # it is, told, and the poller's pass moves them (rotate_lagging/0).
+  defp moved_after_setting({:ok, %{secret: secret} = set}, scope) do
+    rotated = rotate(scope, secret.application_id, Secrets.where_set(secret))
+    {:ok, Map.put(set, :rotated, rotated)}
+  rescue
+    exception ->
+      Logger.error(
+        "Moving deployments to a secret's new version: #{inspect(exception.__struct__)}"
+      )
+
+      {:ok, Map.put(set, :rotated, [])}
+  catch
+    kind, _reason ->
+      Logger.error("Moving deployments to a secret's new version: #{kind}")
+      {:ok, Map.put(set, :rotated, [])}
+  end
+
+  defp moved_after_setting(refused, _scope), do: refused
+
+  @spec delete_secret(Scope.t() | nil, String.t(), Secrets.where(), String.t()) ::
+          {:ok, Secret.t()} | {:error, Secrets.refusal()}
+  def delete_secret(scope, application, where, name),
+    do: Secrets.delete(scope, application, where, name, &using/1)
+
+  # D-103: a deployment that may be in force keeps every value it resolved: its spec names each
+  # secret's path, pinned or not.
+  defp using(path) do
+    Repo.all(
+      from d in Deployment,
+        where: d.state in @in_force,
+        where:
+          fragment(
+            "EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(?->'secrets', '[]'::jsonb)) r WHERE r->>'path' = ?)",
+            d.spec,
+            ^path
+          ),
+        select: d.id
+    )
+  end
 
   @spec rotate_lagging() :: [Deployment.t()]
   def rotate_lagging, do: Scope.governance() |> rotated_all(lagging(nil, nil)) |> realised_later()

@@ -22,6 +22,7 @@ defmodule EhosWeb.SecretController do
 
   import EhosWeb.APIRefusal, only: [refuse: 4, refuse: 5]
 
+  alias Ehos.Deployments
   alias Ehos.Secrets
   alias EhosWeb.ApplicationLive
 
@@ -67,7 +68,7 @@ defmodule EhosWeb.SecretController do
       value = conn.body_params["value"]
 
       # Guarded: a crash inside it is answered 503, and its report never carries the value (#506).
-      case Secrets.set_guarded(
+      case Deployments.set_secret_guarded(
              conn.assigns.current_scope,
              application,
              where(params),
@@ -88,7 +89,7 @@ defmodule EhosWeb.SecretController do
 
   @doc false
   def delete(conn, %{"name" => application, "secret" => name} = params) do
-    case Secrets.delete(conn.assigns.current_scope, application, where(params), name) do
+    case Deployments.delete_secret(conn.assigns.current_scope, application, where(params), name) do
       {:ok, secret} ->
         json(conn, %{secret: %{name: secret.name, version: secret.current_version}})
 

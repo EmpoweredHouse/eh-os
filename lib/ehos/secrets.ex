@@ -14,6 +14,11 @@ defmodule Ehos.Secrets do
   `ehos.application.deploy`, since a deployer sees what is missing before a deployment is refused
   for it. A value passes through `set/5` once, to OpenBao, and is kept in no row, assign or log;
   what is recorded is the secret's name, where, and the version OpenBao gave.
+
+  What a setting and a deletion mean for the deployments that use a secret, moving them to its
+  new version and refusing to delete one in use, is `Ehos.Deployments`' (`set_secret/5`,
+  `set_secret_guarded/5`, `delete_secret/4`), which call `set/5`, `set_guarded/5` and `delete/5`
+  here: every caller goes through them.
   """
 
   use Boundary,
@@ -26,7 +31,7 @@ defmodule Ehos.Secrets do
       Ehos.Environments,
       Ehos.Repo
     ],
-    dirty_xrefs: [Ehos.Deployments, Ehos.Deployments.Deployment]
+    exports: [Secret]
 
   import Ecto.Query
 
@@ -38,7 +43,6 @@ defmodule Ehos.Secrets do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Cluster.SecretStore
-  alias Ehos.Deployments.Deployment
   alias Ehos.Environments
   alias Ehos.Environments.{Environment, Template, Templates}
   alias Ehos.Repo
@@ -56,6 +60,12 @@ defmodule Ehos.Secrets do
 
   @typedoc "Where a secret applies: an environment, or a template's default."
   @type where :: {:environment, String.t()} | {:template, String.t()}
+
+  @typedoc """
+  What `delete/5` asks before it deletes: the ids of the deployments that may be in force and
+  resolve to a secret's path (D-103).
+  """
+  @type using :: (String.t() -> [Ecto.UUID.t()])
 
   @typedoc "Why a call was refused."
   @type refusal ::
@@ -93,18 +103,13 @@ defmodule Ehos.Secrets do
 
   @doc """
   Sets `name` for `application` `where` to `value`: a new version in OpenBao, the first if there
-  was none, recorded without the value. Once it has committed, every deployment in force given the
-  secret unpinned is moved to the new version, each recorded as `deployment.rotate`, and `rotated`
-  lists them; a pinned deployment keeps the version it resolved (D-99, FM-25).
+  was none, recorded without the value. It moves no deployment: `Ehos.Deployments.set_secret/5`
+  sets a secret through it and then moves the deployments in force given it unpinned to the new
+  version (D-99, FM-25). Setting through this function alone leaves those deployments on the old
+  version until the poller's pass moves them, so every caller sets through `Ehos.Deployments`.
   """
   @spec set(Scope.t() | nil, String.t(), where(), String.t(), term()) ::
-          {:ok,
-           %{
-             secret: Secret.t(),
-             version: pos_integer(),
-             rotated: [Ehos.Deployments.Deployment.t()]
-           }}
-          | {:error, refusal()}
+          {:ok, %{secret: Secret.t(), version: pos_integer()}} | {:error, refusal()}
   def set(scope, application, where, name, value) do
     given = given(application, where) |> Map.put("name", Audit.given(name))
 
@@ -117,23 +122,18 @@ defmodule Ehos.Secrets do
         set_decided(scope, {app, place, at}, name, value)
       end)
       |> told_forbidden()
-      |> rotated(scope)
     end
   end
 
   @doc """
-  `set/5` for a caller that answers a person, the console's page and EHOS's API: an exception, an
-  exit or a throw inside it, whose report could carry the value, is logged by its kind or module
-  alone and answered `{:error, :secrets_unavailable}`, as OpenBao not answering is (#506).
+  `set/5` for a caller that answers a person: an exception, an exit or a throw inside it, whose
+  report could carry the value, is logged by its kind or module alone and answered
+  `{:error, :secrets_unavailable}`, as OpenBao not answering is (#506). It moves no deployment
+  either: the console and EHOS's API set through `Ehos.Deployments.set_secret_guarded/5`, which
+  calls it and then moves them.
   """
   @spec set_guarded(Scope.t() | nil, String.t(), where(), String.t(), term()) ::
-          {:ok,
-           %{
-             secret: Secret.t(),
-             version: pos_integer(),
-             rotated: [Ehos.Deployments.Deployment.t()]
-           }}
-          | {:error, refusal()}
+          {:ok, %{secret: Secret.t(), version: pos_integer()}} | {:error, refusal()}
   def set_guarded(scope, application, where, name, value) do
     set(scope, application, where, name, value)
   rescue
@@ -175,31 +175,14 @@ defmodule Ehos.Secrets do
     Logger.error("#{what}: #{kind}\n" <> Exception.format_stacktrace(frames))
   end
 
-  # After the setting has committed: what goes wrong moving the deployments leaves the setting as
-  # it is, told, and the poller's pass moves them (Ehos.Deployments.rotate_lagging/0).
-  defp rotated({:ok, %{secret: secret} = set}, scope) do
-    rotated = Ehos.Deployments.rotate(scope, secret.application_id, where_set(secret))
-    {:ok, Map.put(set, :rotated, rotated)}
-  rescue
-    exception ->
-      Logger.error(
-        "Moving deployments to a secret's new version: #{inspect(exception.__struct__)}"
-      )
+  @doc """
+  The environments a setting of `secret` moves deployments in, which its setter may manage there:
+  the environment's, or the ephemeral environments made from its template, not removed.
+  """
+  @spec where_set(Secret.t()) :: [Ecto.UUID.t()]
+  def where_set(%Secret{environment_id: id}) when not is_nil(id), do: [id]
 
-      {:ok, Map.put(set, :rotated, [])}
-  catch
-    kind, _reason ->
-      Logger.error("Moving deployments to a secret's new version: #{kind}")
-      {:ok, Map.put(set, :rotated, [])}
-  end
-
-  defp rotated(refused, _scope), do: refused
-
-  # The environments a setting moves deployments in, which its setter may manage there: the
-  # environment's, or the ephemeral environments made from its template.
-  defp where_set(%Secret{environment_id: id}) when not is_nil(id), do: [id]
-
-  defp where_set(%Secret{template_id: id}) do
+  def where_set(%Secret{template_id: id}) do
     Repo.all(
       from e in Environment,
         where: e.template_id == ^id and e.type == :ephemeral and is_nil(e.removed_at),
@@ -281,11 +264,14 @@ defmodule Ehos.Secrets do
 
   @doc """
   Deletes `name` for `application` `where`, with every version, in EHOS and in OpenBao. Refused
-  while a deployment that may be in force resolves to it, pinned or not (D-103).
+  while a deployment that may be in force resolves to it, pinned or not (D-103): `using` gives
+  the ids of those deployments for a secret's path, and is asked inside the deletion, under the
+  path's lock. Its guarantee is only as good as `using`: the console, EHOS's API and every other
+  caller delete through `Ehos.Deployments.delete_secret/4`, which gives it.
   """
-  @spec delete(Scope.t() | nil, String.t(), where(), String.t()) ::
+  @spec delete(Scope.t() | nil, String.t(), where(), String.t(), using()) ::
           {:ok, Secret.t()} | {:error, refusal()}
-  def delete(scope, application, where, name) do
+  def delete(scope, application, where, name, using) when is_function(using, 1) do
     given = given(application, where) |> Map.put("name", Audit.given(name))
 
     with {:ok, app, place, at} <- found(scope, application, where, "secret.delete", given),
@@ -294,10 +280,10 @@ defmodule Ehos.Secrets do
 
       scope
       |> Audit.decide("secret.delete", entry, fn ->
-        delete_decided(scope, {app, place, at}, name)
+        delete_decided(scope, {app, place, at}, name, using)
       end)
       |> told_forbidden()
-      |> in_use_told(path(app, place, name))
+      |> in_use_told(path(app, place, name), using)
       |> purged()
     end
   end
@@ -305,12 +291,12 @@ defmodule Ehos.Secrets do
   # The row goes, and its path is queued: OpenBao deletes the values once this has committed.
   # Under the place's row, shared, as a setting is: a teardown, which holds it to update, queues
   # the same paths and deletes the same rows, and the two would otherwise wait on each other.
-  defp delete_decided(scope, {app, place, at}, name) do
+  defp delete_decided(scope, {app, place, at}, name, using) do
     with :ok <- still_may(scope, at),
          %{} <- held(place) || {:error, :not_found},
          :ok <- lock_path(path(app, place, name)),
          %Secret{} = secret <- locked(app, place, name) || {:error, :not_found},
-         :ok <- unused(secret) do
+         :ok <- unused(secret, using) do
       Repo.delete!(secret)
       :ok = queued([secret.path])
       {:ok, secret, details: %{"version" => secret.current_version}}
@@ -407,8 +393,8 @@ defmodule Ehos.Secrets do
   end
 
   # The record keeps the reason; the caller is told which deployments use the secret.
-  defp in_use_told({:error, :in_use}, path), do: {:error, {:in_use, using(path)}}
-  defp in_use_told(result, _path), do: result
+  defp in_use_told({:error, :in_use}, path, using), do: {:error, {:in_use, using.(path)}}
+  defp in_use_told(result, _path, _using), do: result
 
   @typedoc """
   What a deployment is given of a secret its `ehos.yaml` declares (D-99): its name, the path of the
@@ -794,22 +780,8 @@ defmodule Ehos.Secrets do
 
   # D-103: a deployment that may be in force keeps every value it resolved: its spec names each
   # secret's path, pinned or not.
-  defp unused(%Secret{path: path}) do
-    if using(path) == [], do: :ok, else: {:error, :in_use, details: %{"path" => path}}
-  end
-
-  defp using(path) do
-    Repo.all(
-      from d in Deployment,
-        where: d.state in ^Deployment.in_force(),
-        where:
-          fragment(
-            "EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(?->'secrets', '[]'::jsonb)) r WHERE r->>'path' = ?)",
-            d.spec,
-            ^path
-          ),
-        select: d.id
-    )
+  defp unused(%Secret{path: path}, using) do
+    if using.(path) == [], do: :ok, else: {:error, :in_use, details: %{"path" => path}}
   end
 
   defp listed(app, place) do

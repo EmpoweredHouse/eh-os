@@ -68,6 +68,7 @@ defmodule Ehos.Deployments do
   alias Ehos.Repo
   alias Ehos.Resources
   alias Ehos.Secrets
+  alias Ehos.Secrets.Secret
   alias Ehos.Workloads
 
   @deploy "ehos.application.deploy"
@@ -723,6 +724,41 @@ defmodule Ehos.Deployments do
   """
   @spec rotate_lagging() :: [Deployment.t()]
   defdelegate rotate_lagging, to: Rotation
+
+  @typedoc """
+  A secret set (`set_secret/5`, `set_secret_guarded/5`), and the deployments moved to its new
+  version.
+  """
+  @type secret_set :: %{secret: Secret.t(), version: pos_integer(), rotated: [Deployment.t()]}
+
+  @doc """
+  Sets `name` for `application` `where` to `value` (`Ehos.Secrets.set/5`). Once the setting has
+  committed, every deployment in force given the secret unpinned is moved to the new version
+  (`rotate/3`), each recorded as `deployment.rotate`, and `rotated` lists them; a pinned
+  deployment keeps the version it resolved (D-99, FM-25). What goes wrong moving them leaves the
+  setting as it is, told, and the poller's pass moves them (`rotate_lagging/0`). A caller that
+  answers a person calls `set_secret_guarded/5` instead.
+  """
+  @spec set_secret(Scope.t() | nil, String.t(), Secrets.where(), String.t(), term()) ::
+          {:ok, secret_set()} | {:error, Secrets.refusal()}
+  defdelegate set_secret(scope, application, where, name, value), to: Rotation
+
+  @doc """
+  `set_secret/5` for a caller that answers a person, the console's page and EHOS's API: the
+  setting is `Ehos.Secrets.set_guarded/5`, which answers a crash inside it, whose report could
+  carry the value, as `{:error, :secrets_unavailable}` (#506).
+  """
+  @spec set_secret_guarded(Scope.t() | nil, String.t(), Secrets.where(), String.t(), term()) ::
+          {:ok, secret_set()} | {:error, Secrets.refusal()}
+  defdelegate set_secret_guarded(scope, application, where, name, value), to: Rotation
+
+  @doc """
+  Deletes `name` for `application` `where` (`Ehos.Secrets.delete/5`), refused while a deployment
+  that may be in force resolves to it, pinned or not (D-103): its spec names each secret's path.
+  """
+  @spec delete_secret(Scope.t() | nil, String.t(), Secrets.where(), String.t()) ::
+          {:ok, Secret.t()} | {:error, Secrets.refusal()}
+  defdelegate delete_secret(scope, application, where, name), to: Rotation
 
   # D-98: an application is seeded in an ephemeral environment only, with the profile the
   # environment got from its template; never in production, whatever its manifest says.
