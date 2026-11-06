@@ -250,7 +250,7 @@ defmodule Ehos.Accounts do
   A disabled person is not invited: they are re-enabled first, by someone who holds
   `ehos.people.manage`.
 
-  Nothing is recorded and nothing is mailed: this is the step that `invite_person/3` and the
+  Nothing is recorded and nothing is mailed: this is the step that `invite_person/5` and the
   release command's `Ehos.Release.print_invitation/1` each take inside a decision that records it
   (D-39). It is public because the release command is another module.
   """
@@ -425,7 +425,8 @@ defmodule Ehos.Accounts do
   `covers` is that check: whether the inviter could have bound each of the invitee's bindings, as
   `Ehos.RoleBindings.covers?/2` answers it, asked inside the invitation's decision, under the
   bindings' lock. The console and EHOS's API invite through `Ehos.People.invite_person/4`, which
-  gives it.
+  gives it; a caller of this function must pass `Ehos.RoleBindings.covers?/2` as well, or the
+  rule is not held.
 
   `name:` gives the person a name (D-80), which an invitation again also replaces. `hand_link:
   false`, which the API passes, invites without mail and hands no link to anyone (`:none`): a
@@ -439,13 +440,13 @@ defmodule Ehos.Accounts do
           Scope.t() | nil,
           String.t(),
           (String.t() -> String.t()),
-          (Person.t() | nil, Person.t() -> boolean()),
+          (Ehos.Authority.principal() | nil, Person.t() -> boolean()),
           keyword()
         ) ::
           {:ok, Person.t(), :mailed | {:link, String.t()} | :none}
           | {:error,
              :forbidden | :joined | :beyond_inviter | :disabled | :not_mailed | Ecto.Changeset.t()}
-  def invite_person(scope, email, magic_link_url_fun, covers, opts \\ [])
+  def invite_person(scope, email, magic_link_url_fun, covers, opts)
       when is_binary(email) and is_function(magic_link_url_fun, 1) and is_function(covers, 2) do
     delivery =
       cond do

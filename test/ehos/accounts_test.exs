@@ -636,7 +636,7 @@ defmodule Ehos.AccountsTest do
     end
   end
 
-  describe "invite_person/4 with a name" do
+  describe "People.invite_person/4 with a name" do
     @describetag evidence: "D-80"
 
     test "gives the invited person the name, and an invalid one invites nobody" do
@@ -671,7 +671,7 @@ defmodule Ehos.AccountsTest do
     end
   end
 
-  describe "invite_person/4 by mail" do
+  describe "People.invite_person/4 by mail" do
     @describetag evidence: "D-122"
 
     test "names the person who invited, and the invited person's address, in both parts" do
@@ -691,7 +691,7 @@ defmodule Ehos.AccountsTest do
     end
   end
 
-  describe "invite_person/4 and the console" do
+  describe "People.invite_person/4 and the console" do
     @describetag evidence: "D-131"
 
     test "binds ehos.member to the person invited, once, and records it" do
@@ -726,7 +726,7 @@ defmodule Ehos.AccountsTest do
     end
   end
 
-  describe "invite_person/4 again" do
+  describe "People.invite_person/4 again" do
     @describetag evidence: "D-35"
 
     # #446: inviting again is how a link that someone else may have seen is taken away.
@@ -762,6 +762,47 @@ defmodule Ehos.AccountsTest do
       {:ok, _, :none} = People.invite_person(scope, email, &tokened/1, hand_link: false)
 
       assert Accounts.get_invitation(first) == nil
+    end
+  end
+
+  describe "invite_person/5 and the inviter's check" do
+    @describetag evidence: "D-47"
+
+    # #1249: the check comes from the caller, Ehos.People; asked only for a link handed over, with
+    # the inviter and the invitee, inside the decision, and refused as :beyond_inviter, recorded.
+    test "asks its check for a link alone, and refuses and records what it refuses" do
+      manager = person_fixture()
+      Ehos.AuthorityFixtures.bind_role(manager, "ehos.administrator")
+      scope = Scope.for_person(manager)
+      test = self()
+
+      refusing = fn inviter, invitee ->
+        send(test, {:asked, inviter.id, invitee.email, Repo.in_transaction?()})
+        false
+      end
+
+      {:ok, _, :mailed} =
+        Accounts.invite_person(scope, unique_person_email(), &tokened/1, refusing, [])
+
+      refute_received {:asked, _, _, _}
+
+      mock_mail_disabled()
+      email = unique_person_email()
+
+      assert {:error, :beyond_inviter} =
+               Accounts.invite_person(scope, email, &tokened/1, refusing, [])
+
+      manager_id = manager.id
+      assert_received {:asked, ^manager_id, ^email, true}
+
+      assert [%{reason: "beyond_inviter"}] =
+               Repo.all(
+                 from e in Ehos.Audit.Event,
+                   where: e.action == "person.invite" and e.outcome == :refused
+               )
+
+      # The refusal rolls the invitation back, the person it registered included.
+      assert Accounts.get_person_by_email(email) == nil
     end
   end
 
