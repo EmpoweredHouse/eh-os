@@ -6,7 +6,8 @@ defmodule Ehos.Mailer do
   """
 
   use Boundary,
-    exports: [Delivery, Message, Settings]
+    deps: [Ehos.DNS],
+    exports: [Delivery, Message, Relay, Settings]
 
   use Swoosh.Mailer, otp_app: :ehos
 

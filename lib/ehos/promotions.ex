@@ -963,7 +963,7 @@ defmodule Ehos.Promotions do
   - `compute`, the CPU and memory the candidate's containers ask for, nil when it names none
     (D-143); whether production has room for it is among `refusals`;
   - `mail_relay`, of the hosts outside the installation it adds there, those that are the
-    installation's mail relay, as `Ehos.Mail.Relay` finds them while it waits for a decision
+    installation's mail relay, as `Ehos.Mailer.Relay` finds them while it waits for a decision
     (D-141); empty to someone who does not act there and once it is decided.
   """
   @type review :: map()

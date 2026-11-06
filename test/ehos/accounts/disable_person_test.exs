@@ -93,7 +93,7 @@ defmodule Ehos.Accounts.DisablePersonTest do
 
       {disabled, _tokens} = disable!(scope, person)
 
-      assert Repo.get(Ehos.Accounts.Principal, person.id)
+      assert Repo.get(Ehos.Authority.Principal, person.id)
       assert Repo.get_by(Ehos.Authority.RoleBinding, principal_id: person.id)
       refute Authority.allowed?(person, "ehos.environment.manage", :platform)
 

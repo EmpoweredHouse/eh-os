@@ -23,6 +23,7 @@ defmodule Ehos.Deployments do
       Ehos.Builds,
       Ehos.Credentials,
       Ehos.Environments,
+      Ehos.Mailer,
       Ehos.Repo,
       Ehos.Resources,
       Ehos.Secrets,
@@ -32,7 +33,6 @@ defmodule Ehos.Deployments do
     dirty_xrefs: [
       Ehos.Landscape,
       Ehos.Mail.Agreements,
-      Ehos.Mail.Relay,
       Ehos.Promotions,
       Ehos.Promotions.Promotion,
       Ehos.SignIn.Agreements

@@ -7,13 +7,12 @@ defmodule Ehos.Workloads do
   """
 
   use Boundary,
-    deps: [Ehos.Repo],
-    exports: [Workload],
-    dirty_xrefs: [Ehos.Accounts.Principal]
+    deps: [Ehos.Authority, Ehos.Repo],
+    exports: [Workload]
 
   import Ecto.Query, only: [from: 2]
 
-  alias Ehos.Accounts.Principal
+  alias Ehos.Authority.Principal
   alias Ehos.Repo
   alias Ehos.Workloads.Workload
 

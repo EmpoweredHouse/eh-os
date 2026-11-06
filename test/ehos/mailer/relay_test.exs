@@ -1,11 +1,11 @@
-defmodule Ehos.Mail.RelayTest do
+defmodule Ehos.Mailer.RelayTest do
   # D-141: a host an application names is marked when it is the installation's mail relay, by name
   # or by an address it resolves to; nothing is refused.
   use ExUnit.Case, async: true
 
   import Hammox
 
-  alias Ehos.Mail.Relay
+  alias Ehos.Mailer.Relay
 
   setup :verify_on_exit!
 

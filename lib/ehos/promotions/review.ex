@@ -18,7 +18,7 @@ defmodule Ehos.Promotions.Review do
   alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
   alias Ehos.Landscape.Readers, as: ReaderCheck
-  alias Ehos.Mail.Relay, as: MailRelay
+  alias Ehos.Mailer.Relay, as: MailRelay
   alias Ehos.Promotions
   alias Ehos.Promotions.{FourEyes, Promotion, Readers}
 

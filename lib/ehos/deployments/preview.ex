@@ -12,7 +12,7 @@ defmodule Ehos.Deployments.Preview do
   alias Ehos.Deployments.{Checks, Deployment, Fit, Refusal}
   alias Ehos.Environments.Environment
   alias Ehos.Mail.Agreements, as: MailAgreements
-  alias Ehos.Mail.Relay, as: MailRelay
+  alias Ehos.Mailer.Relay, as: MailRelay
   alias Ehos.Repo
   alias Ehos.SignIn.Agreements
 

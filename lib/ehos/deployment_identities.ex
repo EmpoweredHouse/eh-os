@@ -30,11 +30,12 @@ defmodule Ehos.DeploymentIdentities do
 
   import Ecto.Query
 
-  alias Ehos.Accounts.{Person, Principal, Scope}
+  alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Applications
   alias Ehos.Applications.Application
   alias Ehos.Audit
   alias Ehos.Authority
+  alias Ehos.Authority.Principal
   alias Ehos.DeploymentIdentities.{DeploymentIdentity, Exchange, GitHubAccount, Trusted}
   alias Ehos.Repo
 

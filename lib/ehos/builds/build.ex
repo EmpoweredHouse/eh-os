@@ -16,8 +16,9 @@ defmodule Ehos.Builds.Build do
 
   use Ecto.Schema
 
-  alias Ehos.Accounts.{Person, Principal}
+  alias Ehos.Accounts.Person
   alias Ehos.Applications.Application
+  alias Ehos.Authority.Principal
 
   @type t :: %__MODULE__{}
 

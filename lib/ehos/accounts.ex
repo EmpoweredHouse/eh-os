@@ -13,7 +13,7 @@ defmodule Ehos.Accounts do
       Ehos.Text,
       Ehos.Workloads
     ],
-    exports: [Person, PersonNotifier, PersonToken, Principal, Scope],
+    exports: [Person, PersonNotifier, PersonToken, Scope],
     dirty_xrefs: [
       Ehos.Agents.Agent,
       Ehos.DeploymentIdentities,
@@ -27,9 +27,10 @@ defmodule Ehos.Accounts do
   import Ecto.Query, warn: false
   alias Ehos.Repo
 
-  alias Ehos.Accounts.{Person, PersonNotifier, PersonToken, Principal, Scope}
+  alias Ehos.Accounts.{Person, PersonNotifier, PersonToken, Scope}
   alias Ehos.Audit
   alias Ehos.Authority
+  alias Ehos.Authority.Principal
   alias Ehos.People.Agreements
   alias Ehos.RoleBindings
   alias Ehos.Workloads.Workload
