@@ -30,6 +30,7 @@ defmodule EhosWeb.ApplicationLive.Builds do
   The builds, the ref they are filtered by, and what the reader may do with each: deploy it, or
   remove an ephemeral environment it runs in, with the typed removal of the one chosen.
   """
+  @spec builds(map()) :: Phoenix.LiveView.Rendered.t()
   # D-146: the builds its CI registered, the newest first, and the one ref they are filtered by.
   def builds(assigns) do
     ~H"""
@@ -153,7 +154,8 @@ defmodule EhosWeb.ApplicationLive.Builds do
 
   @doc """
   Assigns `build_removable`, the names of the application's ephemeral environments the reader may
-  remove, unless the page's tabs are those it was last read for.
+  remove, and `build_removable_of`, the ids of the page's tabs it was read for; unless the tabs are
+  those it was last read for.
   """
   @spec build_removable(Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
   # #1221: the names of the application's ephemeral environments the reader may remove, as the

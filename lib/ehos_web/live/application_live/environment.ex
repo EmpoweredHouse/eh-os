@@ -24,6 +24,7 @@ defmodule EhosWeb.ApplicationLive.Environment do
   landscape there describes the application by no graph document, why and how a deployment
   describes it.
   """
+  @spec environment_links(map()) :: Phoenix.LiveView.Rendered.t()
   def environment_links(assigns) do
     ~H"""
     <div class="flex flex-wrap items-center gap-4">
@@ -83,6 +84,7 @@ defmodule EhosWeb.ApplicationLive.Environment do
   "Deploy" for whoever may deploy there; then the deployments and refusals before it, from the
   stream `past`, each with what came next.
   """
+  @spec deployments(map()) :: Phoenix.LiveView.Rendered.t()
   def deployments(assigns) do
     ~H"""
     <div id="deployments" class="space-y-6">
@@ -266,6 +268,7 @@ defmodule EhosWeb.ApplicationLive.Environment do
   The other applications whose pages ask for credentials for this one there, and those agreed to,
   with "Agree" and "Withdraw" for whoever may deploy there.
   """
+  @spec sign_in_requests(map()) :: Phoenix.LiveView.Rendered.t()
   # D-70: an agreement is given only to a workload that asks, and listed until it is withdrawn.
   def sign_in_requests(assigns) do
     ~H"""
@@ -319,6 +322,7 @@ defmodule EhosWeb.ApplicationLive.Environment do
   attr :request, :map, required: true
 
   @doc "Whether the application asks to read the company's people there, and the agreement's state."
+  @spec people_reading(map()) :: Phoenix.LiveView.Rendered.t()
   # D-81: the request and its state; a people manager agrees on the people page, not here.
   def people_reading(assigns) do
     ~H"""
@@ -352,6 +356,7 @@ defmodule EhosWeb.ApplicationLive.Environment do
   attr :request, :map, required: true
 
   @doc "Whether the application asks to send mail there, and the mail agreement's state."
+  @spec mail_sending(map()) :: Phoenix.LiveView.Rendered.t()
   # D-140: the request and its state; someone who holds ehos.mail.manage agrees on the Installation
   # page, not here.
   def mail_sending(assigns) do

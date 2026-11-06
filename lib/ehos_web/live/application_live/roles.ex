@@ -20,6 +20,7 @@ defmodule EhosWeb.ApplicationLive.Roles do
   The Roles tab: the roles in force in each environment, from the stream `environments`, and all
   versions of the roles, from the stream `versions` (`Ehos.Applications.overview/2`).
   """
+  @spec roles(map()) :: Phoenix.LiveView.Rendered.t()
   def roles(assigns) do
     ~H"""
     <div

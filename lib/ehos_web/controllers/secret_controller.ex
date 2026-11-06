@@ -112,7 +112,7 @@ defmodule EhosWeb.SecretController do
     }
   end
 
-  # The application page's sentences (EhosWeb.ApplicationLive), but for a name that names nothing,
+  # The application page's sentences (EhosWeb.ApplicationLive.Secrets), but for a name that names nothing,
   # where the page asks for a reload.
   defp refused(conn, :forbidden, params),
     do: refuse(conn, :forbidden, :forbidden, said(:forbidden, params))

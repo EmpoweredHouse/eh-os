@@ -1,6 +1,7 @@
 defmodule EhosWeb.ApplicationLive.Format do
   @moduledoc """
-  How the parts of an application's page (`EhosWeb.ApplicationLive`) write a time and an image.
+  How the parts of an application's page (`EhosWeb.ApplicationLive`) that show a time or an image
+  write it: a deployment's, a build's, a secret's, an agreement's.
   """
 
   @doc "A time as the page writes it, to the minute, in UTC."
