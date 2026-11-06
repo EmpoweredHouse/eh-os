@@ -77,5 +77,5 @@ defmodule EhosWeb.PromotionsFourEyesLiveTest do
     assert has_element?(view, "#four-eyes-off")
   end
 
-  defp mock_four_eyes(on?), do: stub(Ehos.Promotions.SettingsMock, :four_eyes?, fn -> on? end)
+  defp mock_four_eyes(on?), do: stub(Ehos.Installation.SettingsMock, :four_eyes?, fn -> on? end)
 end

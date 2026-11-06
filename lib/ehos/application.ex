@@ -158,7 +158,7 @@ defmodule Ehos.Application do
   # #749: the four eyes this server enforces, recorded once as it starts when the chart changed
   # them. Only a server that serves does, as the probes' listener: not `mix run`, nor the tests.
   # Temporary: one that gives up is not restarted, and the next start records them.
-  def four_eyes_recorded(true), do: [{Task, &Ehos.Promotions.record_at_start/0}]
+  def four_eyes_recorded(true), do: [{Task, &Ehos.Installation.record_four_eyes_at_start/0}]
   def four_eyes_recorded(false), do: []
 
   # D-65: one on each governance node, unless configured off, as tests and development are.

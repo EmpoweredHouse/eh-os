@@ -19,7 +19,7 @@ defmodule Ehos.Promotions.Review do
   alias Ehos.Deployments.Deployment
   alias Ehos.Mailer.Relay, as: MailRelay
   alias Ehos.Promotions
-  alias Ehos.Promotions.{FourEyes, Promotion, ReaderCheck, Readers}
+  alias Ehos.Promotions.{Promotion, ReaderCheck, Readers}
 
   @deploy "ehos.application.deploy"
   @register "ehos.application.register"
@@ -73,7 +73,7 @@ defmodule Ehos.Promotions.Review do
     %{
       promotion: promotion,
       there?: there?,
-      four_eyes: FourEyes.four_eyes?(),
+      four_eyes: Promotions.four_eyes?(),
       self: self,
       approve?: approve?,
       # Whether the candidate runs is the application's, which its overview lists to every reader.

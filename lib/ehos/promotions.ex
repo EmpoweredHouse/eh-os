@@ -39,8 +39,8 @@ defmodule Ehos.Promotions do
   Every decision, refused as well as allowed, is in the audit record (D-39), as `promotion.*`.
 
   This module holds the API and the decisions. The reads are `Ehos.Promotions.Review` and
-  `Ehos.Promotions.Overview`, the four eyes setting is `Ehos.Promotions.FourEyes`, and what both
-  sides look up is `Ehos.Promotions.Lookup`. Callers outside call this module only.
+  `Ehos.Promotions.Overview`, the four eyes setting is the installation's (`four_eyes?/0`), and
+  what both sides look up is `Ehos.Promotions.Lookup`. Callers outside call this module only.
   """
 
   use Boundary,
@@ -76,7 +76,8 @@ defmodule Ehos.Promotions do
   alias Ehos.Deployments.Deployment
   alias Ehos.Environments
   alias Ehos.Environments.Environment
-  alias Ehos.Promotions.{FourEyes, Overview, Promotion, ReaderCheck, Readers, Review, WaitingMail}
+  alias Ehos.Installation
+  alias Ehos.Promotions.{Overview, Promotion, ReaderCheck, Readers, Review, WaitingMail}
   alias Ehos.Repo
   alias Ehos.Secrets
 
@@ -139,57 +140,11 @@ defmodule Ehos.Promotions do
   def summary(reason), do: Deployments.summary(reason)
 
   @doc """
-  The configuration `config/runtime.exs` gives this module from the environment `env`
-  (`System.get_env/0`'s map): `four_eyes:` from `EHOS_PROMOTION_FOUR_EYES`, `"true"` or
-  `"false"`, and off when it is unset (D-128). Raises `ArgumentError` on anything else, so a
-  mistyped value is never taken for either.
-
-      iex> Ehos.Promotions.from_env!(%{"EHOS_PROMOTION_FOUR_EYES" => "true"})
-      [four_eyes: true]
-      iex> Ehos.Promotions.from_env!(%{"EHOS_PROMOTION_FOUR_EYES" => "false"})
-      [four_eyes: false]
-      iex> Ehos.Promotions.from_env!(%{})
-      [four_eyes: false]
-  """
-  @spec from_env!(%{String.t() => String.t()}) :: keyword()
-  defdelegate from_env!(env), to: FourEyes
-
-  @doc """
-  Whether four eyes holds: off unless the installation's chart turned it on
-  (`governance.promotion.fourEyes`, D-105, D-128). Nothing in the console or the API changes it.
+  Whether four eyes holds on promotions: the installation's setting
+  (`Ehos.Installation.four_eyes?/0`, D-105, D-128).
   """
   @spec four_eyes?() :: boolean()
-  defdelegate four_eyes?, to: FourEyes
-
-  @doc """
-  Records the installation's four eyes, `four_eyes?/0`, as `installation.four_eyes`, the
-  governance plane's own decision (`Scope.governance/0`), when it differs from the last one it
-  recorded, or none was (#749). The governance plane's server runs it as it starts
-  (`record_at_start/0`), with the setting it enforces, so a change the chart made between two
-  starts is in the audit record, with what it was; the first is recorded with `was` none. Two
-  servers starting at once record it once. While a rollout runs, servers before and after it
-  enforce each their own, and one that restarts then records what it enforces: the record follows
-  the servers, not the chart.
-  """
-  @spec record_setting() :: {:unchanged, boolean()} | {:changed, boolean(), boolean() | nil}
-  defdelegate record_setting, to: FourEyes
-
-  @doc """
-  `record_setting/0`, logged, tried `attempts` times `interval` ms apart while the database does
-  not answer, as a server that serves runs it as it starts (`Ehos.Application`): it runs beside
-  the endpoint, and nobody waits for it. Given up, it says so, and the next start records it.
-  """
-  @spec record_at_start(pos_integer(), non_neg_integer()) :: :ok | :gave_up
-  defdelegate record_at_start(attempts \\ 20, interval \\ 3_000), to: FourEyes
-
-  @doc """
-  The installation's four eyes, and since when it has held as it does: the time of the last
-  `installation.four_eyes` recorded (`record_setting/0`) when that record says the same and was a
-  change. `since` is `nil` when it says otherwise, when it was the first one recorded, which does
-  not say since when it held, or when there is none.
-  """
-  @spec setting() :: %{on: boolean(), since: DateTime.t() | nil}
-  defdelegate setting, to: FourEyes
+  defdelegate four_eyes?, to: Installation
 
   @doc """
   Asks to promote the candidate `candidate_id` of the application `name` to the production
