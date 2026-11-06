@@ -396,6 +396,20 @@ publicCertificates:
     # -- How many solver pods may run at once in the addresses' namespace, one for each challenge
     # in progress. A challenge past it waits until cert-manager tries again.
     maxSolvers: 30
+  # The values of the company's DNS records that only the installer knows, which it printed and
+  # checked (D-158, D-162). The governance plane checks the records with them each day and shows
+  # them in the console. All four or none: without them, the console says to run the installer
+  # again.
+  records:
+    # -- The server's public IPv4 address, the value of the two `A` records.
+    address: ""
+    # -- acme-dns's name for the console's challenge, `<id>._acme-dns.<host>`, the target of the
+    # `CNAME` record at `_acme-challenge.<host>`.
+    challenge: ""
+    # -- The URI of the console's Let's Encrypt account, in the `CAA` record at the host.
+    consoleAccount: ""
+    # -- The URI of the addresses' Let's Encrypt account, in the `CAA` record at `*.<host>`.
+    addressesAccount: ""
 
 # What the operator makes for every environment (D-55). Stage 5 has one set of settings for all of
 # them; environment templates (Stage 8) will vary them.

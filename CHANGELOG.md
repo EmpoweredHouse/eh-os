@@ -26,6 +26,18 @@ GitHub (`docs/releases.md`).
   beside the entry's address, `PHX_HOST` set to the domain once the mapping is switched, and the
   address withdrawn once that rollout is complete. It reports the certificate of each domain in the
   deployment's status.
+- The console has a page for the DNS records of an installation with public certificates, under
+  **Installation**, **DNS records**. It shows each of the seven records with its value, a button
+  that copies it, and what it is for. A tab for Route 53, Cloud DNS, Cloudflare, GoDaddy or
+  another DNS provider shows how that provider takes the name and the value. Beside each record is its state at
+  the name servers of the company from the last check, and what to change if it is not right. The
+  page also lists each address of an application that has no certificate yet. EHOS checks the
+  records each day, and **Check records now** checks them at once.
+  `GET /api/v1/installation/domain` and `POST /api/v1/installation/domain/check` give the same.
+- The chart takes `publicCertificates.records`, the values of the DNS records that the installer
+  printed, and gives them to the governance plane. With public certificates, the governance plane
+  can reach port 53 of public addresses to ask the name servers of the company, and can list the
+  certificates of the addresses.
 
 ### Changed
 

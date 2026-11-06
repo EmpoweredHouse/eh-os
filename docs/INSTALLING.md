@@ -380,6 +380,11 @@ the host `ehos.client.example` in the zone `client.example`, on a server at `203
 Copy `<id>` and the two account URIs from what `install` printed. Use a short TTL, such as
 300 seconds, until `install` finds every record.
 
+After the install, the console shows the same records under **Installation**, **DNS records**, with
+a button that copies each value and a tab for each provider below. EHOS checks the records at your
+name servers each day. If a record changes, the page shows its state and what to change. Select
+**Check records now** to check them at once.
+
 Do not make other records under the host. A record of its own, such as `edge.ehos.client.example`,
 replaces the wildcard for that name: `install` refuses a record at `edge.<host>`, and warns of the
 others. Do not make an `AAAA` record: the server answers on its IPv4 address only. Do not add
@@ -423,6 +428,16 @@ record for `ehos.client.example` in your Cloudflare zone, and make the seven rec
 with `@` for the host and `*` for its wildcard. Turn off Universal SSL only if no proxied
 site in the zone needs its certificates: Cloudflare then removes them, and those sites stop
 taking new HTTPS connections.
+
+#### GoDaddy
+
+1. In your Domain Portfolio, open `client.example`, then **DNS**.
+2. Select **Add New Record** for each record. In **Name**, type the part before the zone: `ehos`,
+   `*.ehos`, `_acme-dns.ehos`, `_acme-challenge.ehos`. GoDaddy adds `.client.example`.
+3. Type the value of an `A`, `NS` or `CNAME` record as `install` printed it, without the trailing
+   dot of a name.
+4. For a `CAA` record, paste the value as `install` printed it into **CAA RDATA**. GoDaddy fills
+   in the flag, the tag, the domain and the parameters from it.
 
 #### Another DNS provider
 

@@ -323,7 +323,7 @@ concepts:
     title: Certificates inside an installation
     badge: built
     interim: true
-    records: [D-30, D-45, D-59, D-61, D-62, D-79, D-117, D-155, D-158]
+    records: [D-30, D-45, D-59, D-61, D-62, D-79, D-117, D-155, D-158, D-162]
     stages: [5, 10]
     gaps: [G-19]
 
@@ -389,7 +389,7 @@ concepts:
     area: cross-cutting
     title: The governance plane's trust boundary
     badge: built
-    records: [D-26, D-33, D-39, D-55, D-90, D-99, D-104, D-115, D-117, D-118, D-125, D-135, D-143]
+    records: [D-26, D-33, D-39, D-55, D-90, D-99, D-104, D-115, D-117, D-118, D-125, D-135, D-143, D-162]
     stages: [3, 5]
     pulls: [512]
     gaps: [G-21, G-23]
