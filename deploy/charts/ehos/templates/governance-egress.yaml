@@ -5,7 +5,8 @@ another namespace's pods. One rule names what it reaches in the cluster and the 
 the internet, over HTTPS, it reaches only through a proxy, Squid, that admits the hosts in
 `governance.egress.proxy.allowedHosts` by name, in the CONNECT line and in the TLS client hello
 inside the tunnel (D-135, #692), and refuses everything else. The proxy is a role of EHOS's own
-image (D-26). What it leaves open, the SMTP port and DNS, D-125 says.
+image (D-26). What it leaves open, the SMTP port and DNS, D-125 says; with public certificates, port
+53 of public addresses too, for the company's name servers (D-162).
 
 The rule is egress only: who may reach the governance plane is the ingress controller's affair, and
 the components it calls admit it on their own side.
@@ -98,6 +99,18 @@ spec:
         {{- end }}
       ports:
         - port: {{ $smtp.port | default 587 | int }}
+          protocol: TCP
+    {{- end }}
+    {{- if include "ehos.publicCertificates" . }}
+    # D-162: the company's name servers, which the governance plane asks for the DNS records of an
+    # installation with public certificates. They are wherever the company's DNS provider runs
+    # them, so by every public address, on port 53 alone.
+    - to:
+        {{- include "ehos.publicAddresses" . | nindent 8 }}
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
           protocol: TCP
     {{- end }}
     {{- with $egress.extraRules }}

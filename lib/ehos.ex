@@ -58,6 +58,8 @@ defmodule Ehos do
       Grants,
       Health,
       Installation,
+      Installation.Domain,
+      Installation.Domain.Checker,
       Landscape,
       Mailer,
       Mail,

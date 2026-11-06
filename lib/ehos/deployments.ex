@@ -40,33 +40,36 @@ defmodule Ehos.Deployments do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
-  alias Ehos.Applications.{Application, EhosYaml, Manifest, ManifestVersion}
+  alias Ehos.Applications.{Application, EhosYaml, Manifest}
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Builds
   alias Ehos.Builds.Build
-  alias Ehos.Cluster.Room
-  alias Ehos.Credentials
-  alias Ehos.Deployments.{Addresses, Cluster, Deployment, Reads, Refusal, Source}
+
+  alias Ehos.Deployments.{
+    Addresses,
+    Checks,
+    Cluster,
+    Deployment,
+    Fit,
+    Locks,
+    Preview,
+    Reads,
+    Realisation,
+    Refusal,
+    Rotation,
+    Source
+  }
+
   alias Ehos.Environments
-  alias Ehos.Environments.{Environment, Quotas}
+  alias Ehos.Environments.Environment
   alias Ehos.Landscape
-  alias Ehos.Mail.Agreements, as: MailAgreements
-  alias Ehos.Mail.Relay, as: MailRelay
   alias Ehos.Repo
   alias Ehos.Resources
   alias Ehos.Secrets
-  alias Ehos.SignIn.Agreements
   alias Ehos.Workloads
 
-  import Ecto.Query, only: [from: 2]
-
-  require Logger
-
   @deploy "ehos.application.deploy"
-
-  # Literal in the queries, so that the partial indexes on these states serve every plan of them.
-  @in_force Deployment.in_force()
   @register "ehos.application.register"
 
   @typedoc """
@@ -160,22 +163,7 @@ defmodule Ehos.Deployments do
           {:ok, preview()}
           | {:error, :forbidden | :promotion_required}
           | {:error, [String.t()]}
-  def preview(scope, %Environment{} = environment, document) when is_binary(document) do
-    about = %{"environment" => environment.name}
-
-    with :ok <- deploys_there(scope, environment, "deployment.preview"),
-         :ok <- not_production(scope, environment, about, "deployment.preview"),
-         {:ok, parsed} <- deployable(Manifest.parse(document)) do
-      application = Applications.get_application_by_name(parsed.manifest.application)
-      at = authority_scope(application, environment)
-
-      if Authority.allowed?(principal(scope), @deploy, at) do
-        {:ok, build(scope, environment, application, parsed, at)}
-      else
-        refuse(scope, environment, parsed, at)
-      end
-    end
-  end
+  defdelegate preview(scope, environment, document), to: Preview
 
   @doc """
   Whether `scope` holds `ehos.application.deploy` anywhere that could reach `environment`: at the
@@ -184,204 +172,9 @@ defmodule Ehos.Deployments do
   ask it first; `EhosWeb.DeploymentController` asks it before a deployment's parts are read
   (#786), so someone who may deploy nowhere there does not make EHOS read them.
   """
-  @spec deploys_there(Scope.t() | nil, Environment.t(), String.t()) :: :ok | {:error, :forbidden}
-  def deploys_there(scope, environment, action)
-      when action in ["deployment.deploy", "deployment.preview"] do
-    held = Authority.scopes(principal(scope), @deploy)
-
-    if Enum.any?(held, &reaches?(&1, environment)) do
-      :ok
-    else
-      _ =
-        Audit.refused(scope, action, :forbidden,
-          capability: @deploy,
-          details: %{"environment" => environment.name}
-        )
-
-      {:error, :forbidden}
-    end
-  end
-
-  # A binding at the whole platform, to an application, or to an application in this environment.
-  defp reaches?(:platform, _environment), do: true
-  defp reaches?({:application, _application_id}, _environment), do: true
-  defp reaches?({:application, _application_id, id}, %Environment{id: id}), do: true
-  defp reaches?(_scope, _environment), do: false
-
-  defp deployable({:ok, %{manifest: %Manifest{}}}) do
-    {:error,
-     [
-       "a deployment needs an ehos.manifest/v2 or later: an ehos.manifest/v1 says nothing about the " <>
-         "workload, what it needs, serves or is probed on"
-     ]}
-  end
-
-  defp deployable(parsed), do: parsed
-
-  defp authority_scope(nil, _environment), do: :platform
-
-  defp authority_scope(%Application{id: id}, %Environment{id: environment_id}),
-    do: {:application, id, environment_id}
-
-  defp refuse(scope, environment, parsed, at) do
-    details = %{
-      "application" => parsed.manifest.application,
-      "environment" => environment.name,
-      "digest" => parsed.digest
-    }
-
-    _ =
-      Audit.refused(scope, "deployment.preview", :forbidden,
-        capability: @deploy,
-        scope: at,
-        details: details
-      )
-
-    {:error, :forbidden}
-  end
-
-  defp build(scope, environment, application, parsed, at) do
-    in_force = application && Applications.version_in_force(application, environment)
-    authority = Applications.authority_change(in_force, parsed.authority_digest)
-    from = in_force && ManifestVersion.authority(in_force)
-    diff = Applications.diff(from, parsed.authority)
-    register_needed = authority == "changed"
-    register_held = Authority.allowed?(principal(scope), @register, at)
-    runtime = parsed.manifest.runtime
-    needs = needs(environment, parsed.manifest.application, runtime)
-    {room, whose} = room(environment, application, runtime)
-
-    %{
-      application: parsed.manifest.application,
-      known: application != nil,
-      environment: environment,
-      digest: parsed.digest,
-      authority_digest: parsed.authority_digest,
-      in_force: in_force && in_force.digest,
-      authority: authority,
-      diff: diff,
-      described: Applications.described_diff(from, parsed.authority),
-      register: %{needed: register_needed, held: register_held},
-      needs: Enum.map(needs, &Map.delete(&1, :resolved)),
-      egress:
-        runtime.egress |> sorted_egress() |> Enum.map(&Map.from_struct/1) |> MailRelay.mark(),
-      sign_in: sign_in(environment, application, runtime),
-      people: people(environment, application, runtime),
-      mail_in_force: application && MailAgreements.asked(application, environment),
-      mail:
-        runtime.mail &&
-          %{Map.from_struct(runtime.mail) | reply_domains: Enum.sort(runtime.mail.reply_domains)},
-      compute: runtime.compute && Map.from_struct(runtime.compute),
-      room: %{fits: room == [], whose: whose},
-      refusals:
-        refusals(environment, application, parsed, needs, room) ++
-          if(register_needed and not register_held,
-            do: [
-              "it puts another authority in force in #{environment.name}, which also needs " <>
-                "#{@register} there"
-            ],
-            else: []
-          )
-    }
-  end
-
-  # Why the deployment would be refused, but for the authority it needs: its needs, its names, what
-  # the environment keeps of the application, and its secrets.
-  defp refusals(environment, application, parsed, needs, room) do
-    name = parsed.manifest.application
-    runtime = parsed.manifest.runtime
-
-    # What the decision would refuse the names or the data for, said as its record says it.
-    about = %{"application" => name, "environment" => environment.name}
-
-    # D-98: an ephemeral environment of another application refuses it, as the deployment would.
-    owned =
-      if its_own(environment, application) == :ok, do: [], else: [{:not_its_environment, %{}}]
-
-    naming =
-      for {reason, details} <-
-            owned ++ naming(environment, name, runtime) ++ kept(environment, application, runtime),
-          do: Refusal.sentence(reason, details, about)
-
-    for(%{need: need, binding: {:refused, reason}} <- needs, do: "needs.#{need}: #{reason}") ++
-      naming ++
-      unresolved_secrets(application, environment, runtime) ++ room
-  end
-
-  # D-143: whether the environment has room for the deployment: its container within the limits,
-  # and the steady state, one pod of each application in force there with this one in place of
-  # what it replaces, with room for one more pod, the largest of those, of its own deployments in
-  # force and of the grants Job, within every key the quota bounds (`Ehos.Cluster.Room`). Read from the specs of
-  # the deployments in force, which carry what each asked for: a sentence for each reason, and whose
-  # quota it is.
-  defp room(environment, application, %EhosYaml{compute: compute}) do
-    held = Quotas.of(environment)
-
-    room_in(
-      held,
-      environment,
-      application && application.id,
-      compute_map(compute),
-      in_force_pods(in_force_compute(environment), held.limits)
-    )
-  end
-
-  # Of `pods`, the deployments in force there as `in_force_pods/2` counts them, a deployment of
-  # application `own` asking for `compute` against `held`, the environment's quota and limits.
-  defp room_in(held, environment, own, compute, pods) do
-    %{quota: quota, limits: limits, whose: whose} = held
-    given = compute |> Room.compute_resources() |> Room.given(limits)
-
-    steady = [Room.footprint(given) | for({id, pod} <- pods.largest, id != own, do: pod)]
-    extra = [pods.grants_job | Map.get(pods.each, own, [])]
-
-    reasons =
-      for(
-        reason <- Room.refusals(given, limits),
-        do: "needs.compute in #{environment.name}: #{reason}"
-      ) ++
-        for %{key: key, needed: needed, quota: bound} <- Room.shortfalls(quota, steady, extra) do
-          "#{key}: the applications in #{environment.name} with this one, and room for one " <>
-            "rollout, need #{needed}; #{whose}, holds #{bound}"
-        end
-
-    {reasons, whose}
-  end
-
-  # What each deployment in force, and the grants Job, takes under `limits`, counted once (#1021):
-  # each application's pods, of which a deployment of it replaces whichever runs, and the largest of
-  # them, key by key, since any may be the one running, which is what the application counts at
-  # beside another's.
-  defp in_force_pods(rows, limits) do
-    each =
-      Enum.group_by(
-        rows,
-        &elem(&1, 0),
-        fn {_id, asked} ->
-          asked |> Room.compute_resources() |> Room.given(limits) |> Room.footprint()
-        end
-      )
-
-    %{
-      each: each,
-      largest: Map.new(each, fn {id, pods} -> {id, Room.largest(pods)} end),
-      grants_job: Room.footprint(Room.given(Room.grants_job(), limits))
-    }
-  end
-
-  defp compute_map(nil), do: nil
-  defp compute_map(%EhosYaml.Compute{} = compute), do: EhosYaml.Compute.to_map(compute)
-
-  # What the deployments in force in `environment` ask for, as their specs carry it, each with its
-  # application's id, the latest of each application first. Only `compute` is read.
-  defp in_force_compute(environment) do
-    Repo.all(
-      from d in Deployment,
-        where: d.environment_id == ^environment.id and d.state in @in_force,
-        order_by: [asc: d.application_id, desc: d.inserted_at, desc: d.id],
-        select: {d.application_id, fragment("?->'compute'", d.spec)}
-    )
-  end
+  @spec deploys_there(Scope.t() | nil, Environment.t(), String.t()) ::
+          :ok | {:error, :forbidden}
+  defdelegate deploys_there(scope, environment, action), to: Checks
 
   @doc """
   The names of the applications deployed in `environment` whose next rollout would not fit its
@@ -390,21 +183,7 @@ defmodule Ehos.Deployments do
   Reads the deployments in force and the quota, and counts each one's pod, once.
   """
   @spec no_longer_fit(Environment.t()) :: [String.t()]
-  def no_longer_fit(%Environment{} = environment) do
-    rows = in_force_compute(environment)
-    held = Quotas.of(environment)
-    pods = in_force_pods(rows, held.limits)
-
-    unfit =
-      for {id, compute} <- Enum.uniq_by(rows, &elem(&1, 0)),
-          not match?({[], _whose}, room_in(held, environment, id, compute, pods)),
-          do: id
-
-    if unfit == [],
-      do: [],
-      else:
-        Repo.all(from a in Application, where: a.id in ^unfit, order_by: a.name, select: a.name)
-  end
+  defdelegate no_longer_fit(environment), to: Fit
 
   @doc """
   Takes the lock every deployment, promotion and change of a quota in `environment` takes until
@@ -413,16 +192,8 @@ defmodule Ehos.Deployments do
   """
   @spec lock_environment(Environment.t()) :: :ok
   def lock_environment(%Environment{id: id}) do
-    _locked = locked(id)
+    _locked = Locks.locked(id)
     :ok
-  end
-
-  # The same, under the environment's lock, as the decision refuses it: its reasons recorded.
-  defp roomy(environment, application, runtime) do
-    case room(environment, application, runtime) do
-      {[], _whose} -> :ok
-      {reasons, _whose} -> {:error, :no_room, details: %{"room" => reasons}}
-    end
   end
 
   @doc """
@@ -431,113 +202,7 @@ defmodule Ehos.Deployments do
   before anyone approves it (D-105). Decides nothing and records nothing.
   """
   @spec refusals(Environment.t(), Application.t(), Manifest.parsed()) :: [String.t()]
-  def refusals(%Environment{} = environment, %Application{} = application, parsed) do
-    needs = needs(environment, parsed.manifest.application, parsed.manifest.runtime)
-
-    {room, _whose} = room(environment, application, parsed.manifest.runtime)
-    refusals(environment, application, parsed, needs, room)
-  end
-
-  defp unresolved_secrets(application, environment, runtime) do
-    case Secrets.resolve(application, environment, runtime.secrets) do
-      {:ok, _secrets} -> []
-      {:error, names} -> ["needs.secrets: #{unresolved(names, environment)}"]
-    end
-  end
-
-  # D-99: a pinned version not kept counts as no value: the deployment could not be given it.
-  defp unresolved(names, %Environment{name: name} = environment) do
-    where =
-      if environment.type == :ephemeral and environment.template_id,
-        do: "in #{name} or as its template's default",
-        else: "in #{name}"
-
-    "#{Enum.join(names, ", ")} #{if length(names) == 1, do: "has", else: "have"} no value #{where}, " <>
-      "or not the version pinned"
-  end
-
-  # D-70: what the deployment adds to sign-in, against the deployment in force there, which the
-  # authority digest does not show: sign_in is not part of a manifest's authority.
-  defp sign_in(_environment, _application, %EhosYaml{sign_in: nil}), do: nil
-
-  defp sign_in(environment, application, %EhosYaml{sign_in: %EhosYaml.SignIn{applications: names}}) do
-    before = application && Agreements.named(application, environment)
-    agreed = if application, do: Agreements.agreed(application.id, environment.id), else: []
-
-    %{
-      adds: before == nil,
-      applications:
-        for name <- Enum.sort(names) do
-          %{name: name, new: before == nil or name not in before, agreed: name in agreed}
-        end
-    }
-  end
-
-  # D-81: what the deployment asks of the people, against the deployment in force there, which the
-  # authority digest does not show: needs.people is not part of a manifest's authority.
-  defp people(environment, application, %EhosYaml{people: people}) do
-    # An application EHOS does not know yet has no deployment there, so nothing reads.
-    case {people, application != nil and reads_people?(environment, application)} do
-      {:read, reads?} -> %{adds: not reads?}
-      {nil, true} -> %{removes: true}
-      {nil, _none} -> nil
-    end
-  end
-
-  defp reads_people?(environment, application) do
-    Repo.exists?(
-      from d in Deployment,
-        where:
-          d.application_id == ^application.id and d.environment_id == ^environment.id and
-            d.state in @in_force and fragment("?->>'people' = 'read'", d.spec)
-    )
-  end
-
-  defp needs(environment, application, %EhosYaml{database: database}) do
-    for {need, asks} <- [{"database", database}], asks != nil do
-      resolved = Resources.resolve(environment, application, asks.engine, asks.version)
-      %{need: need, asks: asks, resolved: resolved, binding: bind(environment, asks, resolved)}
-    end
-  end
-
-  # D-54: a need is bound to a resource of its kind in the register, the one the application is
-  # bound to in the environment or else the environment's default, and a deployment whose need
-  # cannot be bound is refused before anything is written to the cluster (FM-28).
-  defp bind(%Environment{name: name} = environment, %EhosYaml.Database{} = asks, resolved) do
-    case resolved do
-      {:ok, resource, schema} ->
-        {:bound, "#{resource.name}, PostgreSQL #{resource.version}, schema #{schema}"}
-
-      {:error, :unbound} ->
-        {:refused, "#{name} has no resource bound for a #{asks.engine} database"}
-
-      {:error, {:version, resource}} ->
-        {:refused,
-         "#{resource.name}, bound in #{name}, runs PostgreSQL #{resource.version}, and the " <>
-           "manifest asks for #{asks.version}"}
-
-      {:error, {:across_the_line, resource}} ->
-        {:refused,
-         "#{resource.name}, bound in #{name}, does not serve " <>
-           "#{String.replace(to_string(Resources.serves(environment)), "_", "-")} environments"}
-
-      {:error, {:schema_taken, schema}} ->
-        {:refused, "the schema #{schema} is another binding's"}
-
-      {:error, {:schema_reserved, schema}} ->
-        {:refused, "the schema #{schema} is a name PostgreSQL reserves"}
-
-      {:error, {:schema_too_long, schema}} ->
-        {:refused,
-         "the schema #{schema} is longer than #{Resources.max_schema_length()} characters"}
-
-      # D-63: its first binding anywhere, checked against every environment.
-      {:error, {:schema_too_long_elsewhere, environments}} ->
-        {:refused,
-         "its schema would be longer than #{Resources.max_schema_length()} characters in " <>
-           Resources.listed(environments)}
-    end
-  end
+  defdelegate refusals(environment, application, parsed), to: Preview
 
   @typedoc "Why a deployment was refused; each is recorded, with what it was about."
   @type refusal ::
@@ -563,42 +228,12 @@ defmodule Ehos.Deployments do
           | :repository_required
           | Ecto.Changeset.t()
 
-  @summaries %{
-    unbound: "the environment cannot bind what the manifest needs; its preview says why",
-    database_kept: "the application used a database in the environment, which stays bound",
-    name_taken: "an entry is named as another application's entry in the environment",
-    name_too_long: "an entry's name, <application>-<entry>, would be longer than 63 characters",
-    host_too_long: "a public entry's address would be longer than 253 characters",
-    object_taken: "the deployment's object, <application>-<environment>, is another's",
-    schema_taken: "the schema the application would get is another binding's",
-    binding_moved: "the application's binding moved while the deployment was decided",
-    changed: "the version in force changed after the preview",
-    forbidden: "the deployment needs a capability the deployer does not hold there",
-    not_found: "the environment was removed",
-    invalid_image: "the image is not named by digest",
-    promotion_required:
-      "production is reached only by promoting a candidate tried in an ephemeral environment",
-    not_its_environment:
-      "the environment is an ephemeral one that belongs to another application",
-    secret_unresolved:
-      "a secret the manifest declares has no value in the environment; its preview says which",
-    secrets_unavailable: "the secret store did not answer, and the manifest declares secrets",
-    no_room:
-      "the environment's quota has no room for what the deployment asks for; its preview says why",
-    build_not_found: "the application has no such build, or it was removed",
-    repository_required:
-      "builds of more than one repository match, so the request must name the repository"
-  }
-
   @doc """
   What a refusal of `deploy/5` says without its details, for the API and the console; the
   preview and the audit record say it with them.
   """
   @spec summary(refusal()) :: String.t()
-  def summary(reason) when is_map_key(@summaries, reason), do: @summaries[reason]
-  def summary(reasons) when is_list(reasons), do: "the manifest is refused"
-  def summary(%Ecto.Changeset{}), do: "the deployment could not be recorded"
-  def summary(reason), do: "the deployment was refused (#{inspect(reason)})"
+  defdelegate summary(reason), to: Refusal
 
   @doc """
   What a person states of where a deployment came from, its `commit` and `ref`, each optional, in
@@ -684,8 +319,8 @@ defmodule Ehos.Deployments do
         if(build, do: Builds.source(build), else: Source.of(scope, opts))
       )
 
-    with :ok <- deploys_there(scope, environment, "deployment.deploy"),
-         :ok <- not_production(scope, environment, about, "deployment.deploy"),
+    with :ok <- Checks.deploys_there(scope, environment, "deployment.deploy"),
+         :ok <- Checks.not_production(scope, environment, about, "deployment.deploy"),
          :ok <- pinned(scope, image, about),
          {:ok, parsed} <- deploying(scope, document, about),
          # D-135: what is recorded from here on names the hosts, refused or allowed.
@@ -706,7 +341,7 @@ defmodule Ehos.Deployments do
           decided(scope, environment, image, parsed, Keyword.put(opts, :graph, graph))
         end)
 
-      with {:ok, deployment} <- decided, do: realised(deployment)
+      with {:ok, deployment} <- decided, do: Realisation.realised(deployment)
     end
   end
 
@@ -734,8 +369,8 @@ defmodule Ehos.Deployments do
       "build" => named(selector)
     }
 
-    with :ok <- deploys_there(scope, environment, "deployment.deploy"),
-         :ok <- not_production(scope, environment, about, "deployment.deploy"),
+    with :ok <- Checks.deploys_there(scope, environment, "deployment.deploy"),
+         :ok <- Checks.not_production(scope, environment, about, "deployment.deploy"),
          {:ok, build} <- built(scope, environment, name, selector, about) do
       deploy(scope, environment, build.image, build.manifest, Keyword.put(opts, :build, build))
     end
@@ -754,7 +389,7 @@ defmodule Ehos.Deployments do
         _ =
           Audit.refused(scope, "deployment.deploy", reason,
             capability: @deploy,
-            scope: authority_scope(application, environment),
+            scope: Checks.authority_scope(application, environment),
             details: about
           )
 
@@ -768,7 +403,7 @@ defmodule Ehos.Deployments do
   # For an application EHOS does not know, at the whole platform, as a deployment's decision asks:
   # who holds it there is told there is no such build, and anyone else that they may not deploy.
   defp deploys_it_there(scope, application, environment, about) do
-    at = authority_scope(application, environment)
+    at = Checks.authority_scope(application, environment)
 
     cond do
       not Authority.allowed?(principal(scope), @deploy, at) ->
@@ -827,20 +462,6 @@ defmodule Ehos.Deployments do
     end
   end
 
-  # D-105: production is reached only by promoting a candidate, the first time included. The
-  # decision `decide_promoted/7` makes from an approved promotion is the only one made there.
-  defp not_production(scope, %Environment{type: :production}, about, action) do
-    _ =
-      Audit.refused(scope, action, :promotion_required,
-        capability: @deploy,
-        details: about
-      )
-
-    {:error, :promotion_required}
-  end
-
-  defp not_production(_scope, _environment, _about, _action), do: :ok
-
   defp pinned(scope, image, about) do
     if Ehos.Cluster.pinned?(image) do
       :ok
@@ -879,7 +500,7 @@ defmodule Ehos.Deployments do
   # Parsed before the decision's transaction opens, as a submission is: a large document takes a
   # while to validate, and must not hold a connection meanwhile.
   defp deploying(scope, document, about) do
-    case deployable(Manifest.parse(document)) do
+    case Checks.deployable(Manifest.parse(document)) do
       {:ok, parsed} ->
         {:ok, parsed}
 
@@ -924,20 +545,20 @@ defmodule Ehos.Deployments do
     # removed is waited for and then seen (#553). An approval took it already.
     with :ok <- taken(Keyword.get(opts, :build)),
          :ok <- Authority.lock_bindings(:shared),
-         {:ok, environment} <- held(environment, Cluster.name(name, environment.name)),
+         {:ok, environment} <- Locks.held(environment, Cluster.name(name, environment.name)),
          known = Applications.lock_application({:name, name}),
-         at = authority_scope(known, environment),
+         at = Checks.authority_scope(known, environment),
          :ok <- allowed(scope, @deploy, at),
-         :ok <- its_own(environment, known),
+         :ok <- Checks.its_own(environment, known),
          :ok <- as_previewed(known, environment, opts),
          :ok <-
            authority_allowed(Keyword.get(opts, :approver, scope), known, environment, parsed, at),
          {:ok, bound} <- bound(environment, name, runtime),
-         :ok <- first_refusal(naming(environment, name, runtime)),
-         :ok <- first_refusal(kept(environment, known, runtime)),
+         :ok <- first_refusal(Checks.naming(environment, name, runtime)),
+         :ok <- first_refusal(Checks.kept(environment, known, runtime)),
          # D-143: before OpenBao is asked, so a deployment that cannot fit is refused at once.
-         :ok <- roomy(environment, known, runtime),
-         {:ok, secrets} <- resolved_secrets(known, environment, runtime),
+         :ok <- Fit.roomy(environment, known, runtime),
+         {:ok, secrets} <- Checks.resolved_secrets(known, environment, runtime),
          # D-132: a promotion's check of the readers there, under the environment's lock, so it
          # sees every deployment decided there before it.
          {:ok, checked} <- checked(Keyword.get(opts, :check), environment) do
@@ -961,7 +582,7 @@ defmodule Ehos.Deployments do
           recorded(
             scope,
             {application, environment, version},
-            entry_names(name, runtime),
+            Checks.entry_names(name, runtime),
             objects,
             opts
           )
@@ -999,20 +620,14 @@ defmodule Ehos.Deployments do
   def egress_details(%{manifest: %{runtime: %EhosYaml{egress: []}}}), do: %{}
 
   def egress_details(%{manifest: %{runtime: %EhosYaml{egress: egress}}}),
-    do: %{"egress" => for(host <- sorted_egress(egress), do: "#{host.host}:#{host.port}")}
-
-  # D-135: the hosts are a set, shown in one order wherever they are, as the spec writes them.
-  defp sorted_egress(egress), do: Enum.sort_by(egress, &{&1.host, &1.port})
+    do: %{"egress" => for(host <- Checks.sorted_egress(egress), do: "#{host.host}:#{host.port}")}
 
   @doc """
   The deployment in force of an application in each environment where one is, by the
   environment's id.
   """
   @spec in_force_by_environment(Ecto.UUID.t()) :: %{Ecto.UUID.t() => Deployment.t()}
-  def in_force_by_environment(application_id) do
-    Repo.all(from d in in_force_query(application_id), distinct: d.environment_id)
-    |> Map.new(&{&1.environment_id, &1})
-  end
+  defdelegate in_force_by_environment(application_id), to: Reads
 
   @doc """
   The first deployment of each of an application's versions that a deployment carried, by the
@@ -1020,29 +635,11 @@ defmodule Ehos.Deployments do
   `inserted_at` are read; every other field is nil.
   """
   @spec first_by_version(Ecto.UUID.t()) :: %{Ecto.UUID.t() => Deployment.t()}
-  def first_by_version(application_id) do
-    Repo.all(
-      from d in Deployment,
-        where: d.application_id == ^application_id,
-        distinct: d.manifest_version_id,
-        order_by: [asc: d.inserted_at, asc: d.id],
-        select:
-          struct(d, [:id, :manifest_version_id, :environment_id, :deployed_by_id, :inserted_at])
-    )
-    |> Map.new(&{&1.manifest_version_id, &1})
-  end
+  defdelegate first_by_version(application_id), to: Reads
 
   @doc "Gets deployments by id, each with its promotion (D-105)."
   @spec get_deployments([Ecto.UUID.t()]) :: %{Ecto.UUID.t() => Deployment.t()}
-  def get_deployments(ids) do
-    Repo.all(from d in Deployment, where: d.id in ^ids, preload: :promotion)
-    |> Map.new(&{&1.id, &1})
-  end
-
-  defp spec_hosts(spec) do
-    for host <- Enum.sort_by(spec["egress"] || [], &{&1["host"], &1["port"]}),
-        do: "#{host["host"]}:#{host["port"]}"
-  end
+  defdelegate get_deployments(ids), to: Reads
 
   @doc """
   Decides a production deployment from an approved promotion (D-105), inside the approval's
@@ -1095,7 +692,7 @@ defmodule Ehos.Deployments do
   """
   @spec realise_promoted(Deployment.t()) ::
           {:ok, Deployment.t()} | {:error, {:cluster_refused | :superseded, Deployment.t()}}
-  def realise_promoted(%Deployment{} = deployment), do: realised(deployment)
+  def realise_promoted(%Deployment{} = deployment), do: Realisation.realised(deployment)
 
   @doc """
   Moves each deployment of `application_id` in force in `environment_ids` whose unpinned secrets
@@ -1117,249 +714,19 @@ defmodule Ehos.Deployments do
   deployments made.
   """
   @spec rotate(Scope.t(), Ecto.UUID.t(), [Ecto.UUID.t()]) :: [Deployment.t()]
-  def rotate(%Scope{} = scope, application_id, environment_ids)
-      when is_binary(application_id) and is_list(environment_ids),
-      do: scope |> rotated_all(lagging(application_id, environment_ids)) |> realised_later()
+  defdelegate rotate(scope, application_id, environment_ids), to: Rotation
 
   @doc """
   `rotate/2` for every application, as the governance plane's own decision (`Scope.governance/0`):
   the poller's pass finishes what a setting's rotation did not (D-65, D-99).
   """
   @spec rotate_lagging() :: [Deployment.t()]
-  def rotate_lagging, do: Scope.governance() |> rotated_all(lagging(nil, nil)) |> realised_later()
-
-  defp rotated_all(scope, pairs) do
-    for {application_id, environment_id} <- pairs,
-        {:ok, %Deployment{} = deployment} <- [rotated(scope, application_id, environment_id)],
-        do: deployment
-  end
-
-  # Written after the decisions, off the caller's process, so a setting does not wait for the
-  # cluster; a deployment whose task died is written by the poller once it is pending_after old.
-  defp realised_later([]), do: []
-
-  defp realised_later(deployments) do
-    case Task.Supervisor.start_child(Ehos.Deployments.Rotations, fn ->
-           Enum.each(deployments, &realised/1)
-         end) do
-      {:ok, _task} -> :ok
-      # At its bound: the poller writes them once they are pending_after old.
-      {:error, :max_children} -> :ok
-    end
-
-    deployments
-  end
-
-  # Each application and environment with a deployment in force given a secret unpinned at an older
-  # version than the secret's, or a template's default where the environment now has its own.
-  defp lagging(application_id, environment_ids) do
-    %{rows: rows} =
-      Repo.query!(
-        """
-        SELECT DISTINCT d.application_id, d.environment_id
-        FROM deployments d
-        CROSS JOIN LATERAL jsonb_array_elements(COALESCE(d.spec->'secrets', '[]'::jsonb)) r
-        WHERE d.state = ANY($1) AND ($2::uuid IS NULL OR d.application_id = $2)
-          AND ($3::uuid[] IS NULL OR d.environment_id = ANY($3))
-          AND r->>'pinned' = 'false'
-          AND (
-            EXISTS (SELECT 1 FROM secrets s
-                    WHERE s.path = r->>'path' AND s.current_version > (r->>'version')::int)
-            OR (r->>'path' LIKE 'templates/%' AND EXISTS (
-                SELECT 1 FROM secrets s
-                WHERE s.application_id = d.application_id
-                  AND s.environment_id = d.environment_id AND s.name = r->>'name'))
-          )
-        """,
-        [
-          Enum.map(@in_force, &Atom.to_string/1),
-          application_id && Ecto.UUID.dump!(application_id),
-          environment_ids && Enum.map(environment_ids, &Ecto.UUID.dump!/1)
-        ]
-      )
-
-    for [application_id, environment_id] <- rows,
-        do: {Ecto.UUID.load!(application_id), Ecto.UUID.load!(environment_id)}
-  end
-
-  # Asked first without a lock, so a pair with nothing to move takes none; then decided under a
-  # deployment's locks, asked again.
-  defp rotated(scope, application_id, environment_id) do
-    with %Deployment{} = latest <- latest_in_force(application_id, environment_id),
-         %Environment{} = environment <- Repo.get(Environment, environment_id),
-         {:ok, _spec} <- rotated_spec(latest, environment, lock: false) do
-      Repo.transact(fn -> rotated_locked(scope, latest, environment) end)
-    else
-      _nothing -> {:ok, nil}
-    end
-  end
-
-  defp rotated_locked(scope, latest, environment) do
-    with {:ok, environment} <- held(environment, latest.object),
-         %Deployment{} = latest <- latest_in_force(latest.application_id, environment.id),
-         {:ok, spec} <- rotated_spec(latest, environment, lock: true) do
-      rotation_decided(scope, latest, spec)
-    else
-      _nothing -> {:ok, nil}
-    end
-  end
-
-  # The spec of `latest` with its unpinned secrets resolved again, its pinned ones as they are, when
-  # that moves anything and its pair's latest deployment, in force or not, was not given it already.
-  defp rotated_spec(latest, environment, opts) do
-    application = %Application{id: latest.application_id}
-    {pinned, unpinned} = Enum.split_with(latest.spec["secrets"] || [], & &1["pinned"])
-    declared = for secret <- unpinned, do: %EhosYaml.Secret{name: secret["name"]}
-
-    with {:ok, resolved} <- Secrets.resolve(application, environment, declared, opts),
-         spec = Cluster.put_secrets(latest.spec, Enum.map(pinned, &kept_secret/1) ++ resolved),
-         true <- spec != latest.spec,
-         false <- tried?(latest, spec) do
-      {:ok, spec}
-    else
-      _nothing -> :unchanged
-    end
-  end
-
-  defp kept_secret(secret),
-    do: %{
-      name: secret["name"],
-      path: secret["path"],
-      version: secret["version"],
-      version_id: secret["versionId"],
-      pinned: true
-    }
-
-  # A rotation already decided with this spec that failed, or one superseded meanwhile, is not
-  # decided again: only a later setting, or a deployment, moves the pair on.
-  defp tried?(latest, spec) do
-    newest =
-      Repo.one(
-        from d in Deployment,
-          where:
-            d.application_id == ^latest.application_id and
-              d.environment_id == ^latest.environment_id,
-          order_by: [desc: d.inserted_at, desc: d.id],
-          limit: 1
-      )
-
-    newest.id != latest.id and
-      Map.delete(newest.spec || %{}, "deployment") == Map.delete(spec, "deployment")
-  end
-
-  defp rotation_decided(scope, latest, spec) do
-    # D-135 (#902): the hosts it puts in force again, as a deployment's record names them.
-    hosts = spec_hosts(spec)
-
-    entry = [
-      capability: "ehos.secret.manage",
-      scope: {:application, latest.application_id, latest.environment_id},
-      details:
-        if(hosts == [],
-          do: %{"replaces" => latest.id},
-          else: %{"replaces" => latest.id, "egress" => hosts}
-        )
-    ]
-
-    Audit.decide(scope, "deployment.rotate", entry, fn ->
-      deployment = rotation(latest, spec)
-      {:ok, deployment, details: %{"deployment_id" => deployment.id}}
-    end)
-  end
-
-  defp latest_in_force(application_id, environment_id) do
-    Repo.one(
-      from d in in_force_query(application_id),
-        where: d.environment_id == ^environment_id,
-        limit: 1
-    )
-  end
-
-  # An application's deployments that may be in force, newest first: the first of them in an
-  # environment is the one in force there (D-65).
-  defp in_force_query(application_id) do
-    from d in Deployment,
-      where: d.application_id == ^application_id and d.state in @in_force,
-      order_by: [desc: d.inserted_at, desc: d.id]
-  end
-
-  defp rotation(latest, spec) do
-    id = Ecto.UUID.generate()
-
-    deployment =
-      Repo.insert!(%Deployment{
-        id: id,
-        application_id: latest.application_id,
-        environment_id: latest.environment_id,
-        manifest_version_id: latest.manifest_version_id,
-        image: latest.image,
-        image_digest: latest.image_digest,
-        manifest_digest: latest.manifest_digest,
-        authority_digest: latest.authority_digest,
-        names: latest.names,
-        object: latest.object,
-        state: :pending,
-        spec: Map.put(spec, "deployment", id),
-        # D-123: the graph documents of the deployment it replaces, and the versions that one skipped.
-        graph_skipped_versions: latest.graph_skipped_versions,
-        # D-129: and where its image came from, which a rotation does not change.
-        source: latest.source,
-        build_id: latest.build_id,
-        # D-105, #559: the image is still the one its deployer put there, so a rotation keeps the
-        # deployer it replaces, whom four eyes compares an approver with, and the identity a
-        # pipeline deployed it through (D-110). Whoever set the secret is in `secret.set`'s record.
-        deployed_by_id: latest.deployed_by_id,
-        deployed_through_id: latest.deployed_through_id
-      })
-
-    :ok = Landscape.carry(latest, deployment)
-    deployment
-  end
-
-  # D-99: each secret the workload declares, resolved where it is deployed, or the deployment is
-  # refused, naming those that are not (as FM-28 refuses a need that cannot be bound).
-  defp resolved_secrets(application, environment, %EhosYaml{secrets: declared}) do
-    case Secrets.resolve(application, environment, declared, lock: true) do
-      {:ok, secrets} -> {:ok, secrets}
-      {:error, names} -> {:error, :secret_unresolved, details: %{"secrets" => names}}
-    end
-  end
+  defdelegate rotate_lagging, to: Rotation
 
   # D-98: an application is seeded in an ephemeral environment only, with the profile the
   # environment got from its template; never in production, whatever its manifest says.
   defp seeded(%Environment{type: :ephemeral, seed_profile: profile}), do: %{profile: profile}
   defp seeded(%Environment{}), do: nil
-
-  # D-98: an ephemeral environment belongs to one application, and only that one is deployed there.
-  # An application EHOS does not know yet is not it.
-  defp its_own(%Environment{application_id: nil}, _application), do: :ok
-  defp its_own(%Environment{application_id: id}, %Application{id: id}), do: :ok
-
-  defp its_own(%Environment{}, _other),
-    do: {:error, :not_its_environment}
-
-  # An arbitrary key for PostgreSQL's advisory locks, "EHDP" in ASCII, with the environment's.
-  @deploy_lock 0x45484450
-
-  # Deployments to an environment follow one another, and so do those making one object, whose
-  # name another pair's may be: what makes a name or a binding free cannot change between the check
-  # and the write. The environment's lock is always taken first. They share the environment's row,
-  # as a binding does, so a removal waits for them or is seen by them (D-58). The application's row
-  # is taken after it. Anything that takes the two the other way round does not deadlock with them
-  # only because both share the environment's row, which shares do not wait for: neither may take it
-  # FOR UPDATE.
-  defp held(environment, object) do
-    _locked = locked(environment.id)
-    _locked = locked(object)
-
-    case Environments.lock_current(environment.id, :share) do
-      nil -> {:error, :not_found}
-      environment -> {:ok, environment}
-    end
-  end
-
-  defp locked(key),
-    do: Repo.query!("SELECT pg_advisory_xact_lock($1, hashtext($2))", [@deploy_lock, key])
 
   defp allowed(scope, capability, at) do
     if Authority.allowed?(principal(scope), capability, at),
@@ -1397,7 +764,7 @@ defmodule Ehos.Deployments do
 
   # FM-28: a need the environment cannot bind refuses the deployment before anything is written.
   defp bound(environment, application, runtime) do
-    needs = needs(environment, application, runtime)
+    needs = Checks.needs(environment, application, runtime)
 
     case for(%{need: need, binding: {:refused, why}} <- needs, do: "needs.#{need}: #{why}") do
       [] ->
@@ -1416,88 +783,6 @@ defmodule Ehos.Deployments do
 
   defp first_refusal([{reason, details} | _rest]),
     do: {:error, reason, details: details}
-
-  defp entry_names(application, runtime),
-    do: Enum.map(runtime.serves, &Ehos.Cluster.entry_name(application, &1.name))
-
-  # D-55: what the deployment's objects are called is its own, and within the bounds of the names
-  # it becomes: an entry's name is a DNS label, and a public one's host a host name. Each is a
-  # refusal and its details, which Refusal.sentence/3 says.
-  defp naming(environment, application, runtime) do
-    names = entry_names(application, runtime)
-    domain = URI.parse(Credentials.issuer()).host
-
-    too_long =
-      for name <- names, String.length(name) > Addresses.max_label_length() do
-        {:name_too_long, %{"name" => name}}
-      end
-
-    hosts =
-      for serve <- runtime.serves,
-          serve.public,
-          host = Addresses.host(application, serve.name, environment, domain),
-          String.length(host) > Addresses.max_host_length() do
-        {:host_too_long, %{"host" => host}}
-      end
-
-    too_long ++
-      hosts ++ taken(environment, application, names) ++ object(environment, application)
-  end
-
-  # Another application's deployment in force there holds its names: one that failed left the
-  # objects of the one before it, which still has them, and one superseded has none of its own.
-  defp taken(_environment, _application, []), do: []
-
-  defp taken(environment, application, names) do
-    latest =
-      from d in Deployment,
-        join: a in assoc(d, :application),
-        where:
-          d.environment_id == ^environment.id and a.name != ^application and
-            d.state in @in_force,
-        distinct: d.application_id,
-        order_by: [asc: d.application_id, desc: d.inserted_at],
-        select: %{application: a.name, names: d.names}
-
-    for %{names: theirs, application: other} <- Repo.all(latest),
-        shared = Enum.filter(names, &(&1 in theirs)),
-        shared != [] do
-      {:name_taken, %{"names" => shared, "held_by" => other}}
-    end
-  end
-
-  # The object is `<application>-<environment>`, which another pair may make too: one whose
-  # deployment is in force, in an environment not removed.
-  defp object(environment, application) do
-    name = Cluster.name(application, environment.name)
-
-    held_by =
-      Repo.all(
-        from d in Deployment,
-          join: a in assoc(d, :application),
-          join: e in assoc(d, :environment),
-          where:
-            d.object == ^name and d.state in @in_force and is_nil(e.removed_at) and
-              (a.name != ^application or e.name != ^environment.name),
-          distinct: true,
-          select: {a.name, e.name}
-      )
-
-    for {other, elsewhere} <- held_by do
-      {:object_taken, %{"object" => name, "held_by" => other, "held_in" => elsewhere}}
-    end
-  end
-
-  # D-54: a database, once used there, stays bound: the deployment's object keeps its data, which
-  # a manifest that needs none would have it drop.
-  defp kept(_environment, nil, _runtime), do: []
-  defp kept(_environment, _application, %EhosYaml{database: %EhosYaml.Database{}}), do: []
-
-  defp kept(environment, application, _runtime) do
-    if Resources.used?(environment, application, "postgres"),
-      do: [{:database_kept, %{"need" => "database"}}],
-      else: []
-  end
 
   defp claimed(_environment, _application, []), do: {:ok, nil}
 
@@ -1587,433 +872,6 @@ defmodule Ehos.Deployments do
 
   defp documents(deployment, nil, nil, graph), do: Landscape.keep(deployment, graph)
 
-  # After the decision: the objects, then the state they leave the deployment in, under the
-  # object's lock, so a deployment's objects are never written after a later one's. One a later
-  # deployment was decided before is superseded, and its objects not written. The cluster's answer
-  # is kept as the failure, as the operator's status will be (D-55). A deployment whose writer dies
-  # before this stays pending, and the poller does it (D-65): whichever of the two takes the lock
-  # second finds the deployment moved, and leaves it.
-  defp realised(deployment) do
-    case realised_once(deployment) do
-      {:moved, result} ->
-        :ok = broadcast([moved_by(result)])
-        result
-
-      {:already, moved} ->
-        as_moved(moved)
-    end
-  end
-
-  # Under the object's lock: `{:moved, result}` when this call moved the deployment, or
-  # `{:already, deployment}` as another left it.
-  defp realised_once(deployment) do
-    {:ok, realised} =
-      Repo.transact(fn ->
-        _locked = locked(deployment.object)
-
-        with %Deployment{state: :pending} = pending <- Repo.reload!(deployment),
-             {:error, {:superseded, nil}} <- realise(pending) do
-          {:ok, {:already, Repo.reload!(deployment)}}
-        else
-          %Deployment{} = moved -> {:ok, {:already, moved}}
-          {:withdrawn, withdrawn} -> {:ok, {:already, withdrawn}}
-          result -> {:ok, {:moved, result}}
-        end
-      end)
-
-    realised
-  end
-
-  # A later deployment there that becomes active supersedes this one without its lock
-  # (superseded_before/1), so that move may find it superseded already: nil. The other moves
-  # cannot: no later deployment there can be decided while the lock is held, and none was.
-  defp realise(deployment) do
-    if later?(deployment) do
-      {:error, {:superseded, moved(deployment, :pending, :superseded, nil)}}
-    else
-      written_and_moved(deployment)
-    end
-  end
-
-  defp as_moved(%Deployment{state: :failed} = failed), do: {:error, {:cluster_refused, failed}}
-  defp as_moved(%Deployment{state: :superseded} = gone), do: {:error, {:superseded, gone}}
-  defp as_moved(deployment), do: {:ok, deployment}
-
-  defp moved_by({:ok, deployment}), do: deployment
-  defp moved_by({:error, {_reason, deployment}}), do: deployment
-
-  defp later?(%Deployment{} = deployment) do
-    Repo.exists?(
-      from d in Deployment,
-        where:
-          d.application_id == ^deployment.application_id and
-            d.environment_id == ^deployment.environment_id and
-            d.inserted_at > ^deployment.inserted_at
-    )
-  end
-
-  defp written_and_moved(deployment) do
-    case written(deployment.spec) do
-      :ok ->
-        moved_unless_withdrawn(deployment, :activating, nil, &{:ok, &1})
-
-      {:error, reason} ->
-        failure = Ehos.Cluster.describe(reason)
-        moved_unless_withdrawn(deployment, :failed, failure, &{:error, {:cluster_refused, &1}})
-    end
-  end
-
-  # D-100: an environment's teardown withdraws a pending deployment without its object's lock, which
-  # it could not take after the environment's row without deadlocking a deployment there. So the
-  # move after the write may find it withdrawn: `{:withdrawn, deployment}`, which
-  # `realised_once/1` answers as one another call moved, neither broadcast nor reported as this
-  # call's move. Its object is deleted by `Ehos.Environments` after the teardown, or by the
-  # poller's next pass.
-  defp moved_unless_withdrawn(deployment, to, failure, answer) do
-    case moved(deployment, :pending, to, failure) do
-      nil ->
-        case Repo.reload!(deployment) do
-          %Deployment{state: :withdrawn} = withdrawn -> {:withdrawn, withdrawn}
-          _other -> raise("#{deployment.id} was moved under its lock")
-        end
-
-      moved ->
-        answer.(moved)
-    end
-  end
-
-  # The column holds 1024 code points, as PostgreSQL counts them, and no NUL.
-  @max_failure_length 1024
-
-  # D-65: a move is made only from the state it was seen in, so of two nodes that see the same
-  # status, or a writer and the poller, one moves the deployment, and the other gets nil.
-  defp moved(deployment, from, to, failure) do
-    query =
-      from d in Deployment,
-        where: d.id == ^deployment.id and d.state == ^from,
-        select: d
-
-    case Repo.update_all(query,
-           set: [state: to, failure: failure && storable(failure), updated_at: DateTime.utc_now()]
-         ) do
-      {1, [moved]} -> moved
-      {0, []} -> nil
-    end
-  end
-
-  defp storable(text) do
-    text = if String.valid?(text), do: text, else: inspect(text)
-
-    text
-    |> String.replace(<<0>>, "\uFFFD")
-    |> String.codepoints()
-    |> Enum.take(@max_failure_length)
-    |> Enum.join()
-  end
-
-  # A write that timed out may have been made all the same: the object says whether it was.
-  defp written(%{"application" => application, "environment" => environment} = spec) do
-    with :ok <- Cluster.current().apply_application(application) do
-      spec
-      |> Cluster.current().apply_deployment()
-      |> confirmed(Cluster.name(application, environment), spec)
-    end
-  end
-
-  defp confirmed({:error, :timeout} = timeout, name, spec) do
-    if Cluster.current().deployment_spec(name) == {:ok, spec},
-      do: :ok,
-      else: timeout
-  end
-
-  defp confirmed(result, _name, _spec), do: result
-
-  ## Status back (D-65)
-
-  @doc """
-  Subscribes the caller to the moves of the deployments of an application, `{:application, id}`,
-  or in an environment, `{:environment, id}`. Each arrives as `{Ehos.Deployments, :moved,
-  deployment}` once the move has committed: one message for the moves one comparison makes of an
-  application's deployments in an environment, with one of them.
-  """
-  @spec subscribe({:application | :environment, Ecto.UUID.t()}) :: :ok | {:error, term()}
-  def subscribe({kind, id}) when kind in [:application, :environment] and is_binary(id),
-    do: Phoenix.PubSub.subscribe(Ehos.PubSub, topic(kind, id))
-
-  defp topic(kind, id), do: "deployments:#{kind}:#{id}"
-
-  defp broadcast(moved) do
-    _sent =
-      for %Deployment{} = deployment <- moved,
-          topic <- [
-            topic(:application, deployment.application_id),
-            topic(:environment, deployment.environment_id)
-          ] do
-        Phoenix.PubSub.broadcast(Ehos.PubSub, topic, {__MODULE__, :moved, deployment})
-      end
-
-    :ok
-  end
-
-  @doc """
-  Compares the deployments that may be in force with `objects`, every `EhosDeployment` by name as
-  the cluster has them now, and moves them as D-65 says, each by a conditional update, so of two
-  nodes comparing at once one moves a deployment and the other finds it moved:
-
-    * an `activating` one whose object's status is about it (`status.deployment` its id) becomes
-      `failed` when `Progressing` is `False` and the operator recorded the object's generation
-      stalled, which it puts the last available spec back for, with the condition's reason and
-      message. This is
-      checked first: a spec put back after a stall is `Available`, with the previous digest,
-      under the stalled deployment's id;
-    * it becomes `active` when `Available` is `True` and `status.image` is its image's digest,
-      and every earlier deployment of the application there that may be in force becomes
-      `superseded`, in the same transaction;
-    * a `pending` one decided more than `pending_after` milliseconds before `now` has lost its
-      writer: its kept spec is written as the decision would have, under the object's lock, or it
-      is `superseded` when a later deployment of the application there was decided;
-    * the one in force whose object carries another deployment's spec was overwritten by a
-      write that landed late: its kept spec is written again, and it does not move. An object
-      whose generation the operator recorded stalled is left as the operator handles it.
-
-  It also keeps the client key the operator reports (`clientKey`, D-68), or none once it reports
-  none, in the row of every deployment in force of the application there, for a status about one
-  of its deployments: the key is the workload's, and sign-in derives its clients from these rows
-  (`Ehos.SignIn.ClientsImpl`). That is no move, and is not broadcast.
-
-  A move goes into the deployment's row, with when it was made, and not into the audit record: it
-  is an observation, not a decision (D-55). A deployment in a removed environment, or decided
-  before its spec was kept, is left alone. Returns the deployments moved, broadcast (`subscribe/1`).
-  """
-  @spec reconcile(%{String.t() => map()}, keyword()) :: [Deployment.t()]
-  def reconcile(objects, opts \\ []) when is_map(objects) do
-    now = Keyword.get_lazy(opts, :now, &DateTime.utc_now/0)
-    pending_after = Keyword.fetch!(opts, :pending_after)
-
-    Repo.all(
-      from d in Deployment,
-        join: e in assoc(d, :environment),
-        where: d.state in @in_force and is_nil(e.removed_at) and not is_nil(d.spec),
-        order_by: [asc: d.environment_id, asc: d.application_id, desc: d.inserted_at, desc: d.id]
-    )
-    |> Enum.chunk_by(&{&1.environment_id, &1.application_id})
-    |> Enum.flat_map(&compared_pair(&1, objects, now, pending_after))
-  end
-
-  # One application's deployments in one environment, the latest first. What one comparison
-  # raises is logged, and the others are made all the same: what moved before it is broadcast.
-  defp compared_pair([latest | _earlier] = deployments, objects, now, pending_after) do
-    object = objects[latest.object]
-
-    moved =
-      for deployment <- deployments,
-          moved <- guarded(latest, fn -> compared(deployment, object, now, pending_after) end),
-          do: moved
-
-    # Once one has moved, the one in force may be another: it is put right on the next pass.
-    _put_right = if moved == [], do: guarded(latest, fn -> put_right(latest, object) end)
-    _kept = guarded(latest, fn -> kept_client_key(deployments, object) end)
-
-    # One message for the pair, as soon as it has moved: a page reads it again whatever moved.
-    :ok = broadcast(Enum.take(moved, 1))
-    moved
-  end
-
-  defp guarded(deployment, compare) do
-    compare.()
-  rescue
-    error ->
-      Logger.error(
-        "the deployments of #{deployment.object} could not be compared with it: " <>
-          Exception.message(error)
-      )
-
-      []
-  end
-
-  # D-64, D-68: the client key belongs to the workload, one Secret per application and environment,
-  # so what the operator reports, a key or none, is kept in the row of every deployment in force
-  # there: the one a stalled rollout's restore keeps serving included, whose status names the
-  # stalled one (D-65). Only a status about a deployment of this application and environment, in
-  # any state, is taken: an object another's name collides with is never trusted for this client
-  # (decisions refuse such a name, `object_taken`). Not a move: nothing is broadcast, and nothing
-  # is written while every row holds the key already. A missing object changes nothing. Two nodes
-  # passing at once may write an older key for one interval; the next pass puts it right.
-  defp kept_client_key([latest | _] = deployments, object) do
-    status = (object && object["status"]) || %{}
-    about = status["deployment"]
-    key = client_key(status["clientKey"])
-
-    if is_binary(about) and Enum.any?(deployments, &(&1.client_key != key)) and
-         ours?(deployments, latest, about) do
-      ids = Enum.map(deployments, & &1.id)
-
-      _ =
-        Repo.update_all(
-          from(d in Deployment,
-            where: d.id in ^ids and fragment("? IS DISTINCT FROM ?", d.client_key, ^key)
-          ),
-          set: [client_key: key]
-        )
-    end
-
-    :ok
-  end
-
-  defp ours?(deployments, latest, about) do
-    Enum.any?(deployments, &(&1.id == about)) or
-      (match?({:ok, _uuid}, Ecto.UUID.cast(about)) and
-         Repo.exists?(
-           from d in Deployment,
-             where:
-               d.id == ^about and d.application_id == ^latest.application_id and
-                 d.environment_id == ^latest.environment_id
-         ))
-  end
-
-  # D-68's public key, and nothing else of what the status holds: the CRD admits no other, and a
-  # status written before it did is held to it here.
-  @client_key_members ~w(alg crv kid kty use x)
-  defp client_key(%{"kty" => "OKP", "crv" => "Ed25519", "alg" => "Ed25519", "use" => "sig"} = key) do
-    key = Map.take(key, @client_key_members)
-
-    if Enum.all?(~w(x kid), &(is_binary(key[&1]) and key[&1] =~ ~r/\A[A-Za-z0-9_-]{43}\z/)),
-      do: key
-  end
-
-  defp client_key(_key), do: nil
-
-  defp compared(%Deployment{state: :pending} = deployment, _object, now, pending_after) do
-    if DateTime.diff(now, deployment.inserted_at, :millisecond) > pending_after,
-      do: lost_writer(deployment),
-      else: []
-  end
-
-  defp compared(%Deployment{state: :activating, id: id} = deployment, object, _now, _after) do
-    status = (object && object["status"]) || %{}
-
-    if status["deployment"] == id do
-      progressing = condition(status, "Progressing")
-      available = condition(status, "Available")
-
-      cond do
-        # Only a stall the operator acts on, which it records (D-65, D-67). Progressing is False for
-        # other reasons too: a ReplicaSet refused for a while by a quota, which Kubernetes retries,
-        # or a restart of a spec that was available already, which nothing puts back.
-        progressing["status"] == "False" and stalled?(object) ->
-          failure = "#{progressing["reason"]}: #{progressing["message"]}"
-          List.wrap(failed(deployment, failure))
-
-        available["status"] == "True" and status["image"] == deployment.image_digest ->
-          activated(deployment)
-
-        true ->
-          []
-      end
-    else
-      []
-    end
-  end
-
-  defp compared(_active, _object, _now, _pending_after), do: []
-
-  defp condition(status, type) do
-    Enum.find(List.wrap(status["conditions"]), %{}, &(is_map(&1) and &1["type"] == type))
-  end
-
-  defp failed(deployment, failure), do: moved(deployment, :activating, :failed, failure)
-
-  defp activated(deployment) do
-    {:ok, moved} =
-      Repo.transact(fn ->
-        case moved(deployment, :activating, :active, nil) do
-          nil ->
-            {:ok, []}
-
-          active ->
-            superseded = superseded_before(active)
-            # D-105: a candidate superseded no longer is one, and its promotion is withdrawn.
-            _withdrawn = Ehos.Promotions.withdraw_with_candidates(Enum.map(superseded, & &1.id))
-            {:ok, [active | superseded]}
-        end
-      end)
-
-    moved
-  end
-
-  defp superseded_before(%Deployment{} = active) do
-    {_count, superseded} =
-      Repo.update_all(
-        from(d in Deployment,
-          where:
-            d.application_id == ^active.application_id and
-              d.environment_id == ^active.environment_id and d.state in @in_force and
-              d.inserted_at < ^active.inserted_at,
-          select: d
-        ),
-        set: [state: :superseded, updated_at: DateTime.utc_now()]
-      )
-
-    superseded
-  end
-
-  # The decision's own writer takes the same lock, and whichever is second finds it moved.
-  defp lost_writer(deployment) do
-    case realised_once(deployment) do
-      {:moved, result} -> [moved_by(result)]
-      {:already, _moved} -> []
-    end
-  end
-
-  # A write that timed out may land after a later one's, and put the older spec back; or a write
-  # that timed out, its deployment failed for it, may land after all. The one in force is written
-  # again, under the object's lock, once it is still the one in force there. An object whose
-  # current generation the operator recorded stalled is left alone: the operator put the last
-  # available spec back, or scaled the workload to zero when that spec cannot be put back, as one
-  # with other data cannot (D-65), and writing over it from here would undo that.
-  defp put_right(%Deployment{state: state} = deployment, %{} = object)
-       when state in [:activating, :active] do
-    with true <- get_in(object, ["spec", "deployment"]) != deployment.id,
-         false <- stalled?(object),
-         {:ok, {:error, reason}} <- Repo.transact(fn -> written_again(deployment) end) do
-      Logger.warning(
-        "#{deployment.object} carries another deployment's spec, and #{deployment.id}'s " <>
-          "could not be written again: #{Ehos.Cluster.describe(reason)}"
-      )
-    else
-      _put_right_or_left -> :ok
-    end
-  end
-
-  defp put_right(_deployment, _object), do: :ok
-
-  # D-67: the operator records the generation whose rollout stalled, and acts on that one (D-65).
-  defp stalled?(object) do
-    generation = get_in(object, ["metadata", "generation"])
-    generation != nil and get_in(object, ["status", "stalled"]) == generation
-  end
-
-  defp written_again(deployment) do
-    _locked = locked(deployment.object)
-    {:ok, if(in_force?(deployment), do: written(deployment.spec), else: :ok)}
-  end
-
-  defp in_force?(%Deployment{} = deployment) do
-    latest =
-      Repo.one(
-        from d in Deployment,
-          where:
-            d.application_id == ^deployment.application_id and
-              d.environment_id == ^deployment.environment_id and
-              d.state in @in_force,
-          order_by: [desc: d.inserted_at, desc: d.id],
-          limit: 1,
-          select: d.id
-      )
-
-    latest == deployment.id
-  end
-
   @doc """
   The environments `scope` may deploy to, in the order of their names: those its
   `ehos.application.deploy` reaches, but production, which is reached only by promotion (D-105).
@@ -2026,7 +884,7 @@ defmodule Ehos.Deployments do
 
     for environment <- Environments.list_environments(),
         environment.type != :production,
-        Enum.any?(held, &reaches?(&1, environment)),
+        Enum.any?(held, &Checks.reaches?(&1, environment)),
         do: environment
   end
 
@@ -2209,6 +1067,48 @@ defmodule Ehos.Deployments do
   """
   @spec web_address(String.t(), String.t()) :: String.t()
   defdelegate web_address(application, environment), to: Addresses
+
+  @doc """
+  Subscribes the caller to the moves of the deployments of an application, `{:application, id}`,
+  or in an environment, `{:environment, id}`. Each arrives as `{Ehos.Deployments, :moved,
+  deployment}` once the move has committed: one message for the moves one comparison makes of an
+  application's deployments in an environment, with one of them.
+  """
+  @spec subscribe({:application | :environment, Ecto.UUID.t()}) :: :ok | {:error, term()}
+  defdelegate subscribe(topic), to: Realisation
+
+  @doc """
+  Compares the deployments that may be in force with `objects`, every `EhosDeployment` by name as
+  the cluster has them now, and moves them as D-65 says, each by a conditional update, so of two
+  nodes comparing at once one moves a deployment and the other finds it moved:
+
+    * an `activating` one whose object's status is about it (`status.deployment` its id) becomes
+      `failed` when `Progressing` is `False` and the operator recorded the object's generation
+      stalled, which it puts the last available spec back for, with the condition's reason and
+      message. This is
+      checked first: a spec put back after a stall is `Available`, with the previous digest,
+      under the stalled deployment's id;
+    * it becomes `active` when `Available` is `True` and `status.image` is its image's digest,
+      and every earlier deployment of the application there that may be in force becomes
+      `superseded`, in the same transaction;
+    * a `pending` one decided more than `pending_after` milliseconds before `now` has lost its
+      writer: its kept spec is written as the decision would have, under the object's lock, or it
+      is `superseded` when a later deployment of the application there was decided;
+    * the one in force whose object carries another deployment's spec was overwritten by a
+      write that landed late: its kept spec is written again, and it does not move. An object
+      whose generation the operator recorded stalled is left as the operator handles it.
+
+  It also keeps the client key the operator reports (`clientKey`, D-68), or none once it reports
+  none, in the row of every deployment in force of the application there, for a status about one
+  of its deployments: the key is the workload's, and sign-in derives its clients from these rows
+  (`Ehos.SignIn.ClientsImpl`). That is no move, and is not broadcast.
+
+  A move goes into the deployment's row, with when it was made, and not into the audit record: it
+  is an observation, not a decision (D-55). A deployment in a removed environment, or decided
+  before its spec was kept, is left alone. Returns the deployments moved, broadcast (`subscribe/1`).
+  """
+  @spec reconcile(%{String.t() => map()}, keyword()) :: [Deployment.t()]
+  defdelegate reconcile(objects, opts \\ []), to: Realisation
 
   # D-110: a person, or a deployment identity carrying the person it acts for, which Ehos.Authority
   # allows only its application's ephemeral environments.

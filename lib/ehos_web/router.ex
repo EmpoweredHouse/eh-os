@@ -287,6 +287,9 @@ defmodule EhosWeb.Router do
 
       get "/audit", AuditController, :index
       get "/installation", InstallationController, :show
+      # D-158, D-162 (#1282): the company's DNS records for the installation, and a check now.
+      get "/installation/domain", InstallationDomainController, :show
+      post "/installation/domain/check", InstallationDomainController, :check
 
       # #503 (D-99, D-103): an application's secrets in an environment, and its templates'
       # defaults; never a value back.
@@ -483,6 +486,8 @@ defmodule EhosWeb.Router do
       live "/templates/:name/edit", TemplatesLive, :edit
       live "/resources", ResourcesLive, :index
       live "/installation", InstallationLive, :index
+      # D-158, D-162 (#1282): the company's DNS records for the installation's domain.
+      live "/installation/domain", InstallationDomainLive, :index
       live "/bindings", BindingsLive, :index
       live "/bindings/:principal", BindingsLive, :principal
       live "/me", MyRolesLive, :index

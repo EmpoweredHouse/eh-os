@@ -1,6 +1,7 @@
 defmodule Ehos.Cluster.GovernanceAccessTest do
   # D-26 and docs/architecture/cross-cutting/governance-plane-trust.md: the governance plane may write EHOS objects in ehos-system and
-  # nothing else, and beyond them only list nodes, quotas and metrics (D-90). Each request is made
+  # nothing else, and beyond them only list nodes, quotas and metrics (D-90), and the addresses'
+  # certificates (D-162). Each request is made
   # as its service account and authorized by the API server.
   use Ehos.ClusterCase, async: true
 
@@ -124,6 +125,33 @@ defmodule Ehos.Cluster.GovernanceAccessTest do
 
     for {{verb, resource, _namespace, opts}, allowed} <- can_i_each(governance, beyond, dir) do
       refute allowed, "the governance plane may #{verb} #{resource} #{inspect(opts)}"
+    end
+  end
+
+  # D-162: the addresses' certificates, for the page of the installation's domain, and only listed.
+  @tag evidence: "D-162"
+  test "the governance plane's service account may list the addresses' certificates, and only list",
+       %{governance: governance, tmp_dir: dir} do
+    checks =
+      for {resource, namespace} <- [
+            {"certificates.cert-manager.io", "ehos-addresses"},
+            {"certificates.cert-manager.io", namespace()},
+            {"certificates.cert-manager.io", ""},
+            {"secrets", "ehos-addresses"},
+            {"orders.acme.cert-manager.io", "ehos-addresses"},
+            {"challenges.acme.cert-manager.io", "ehos-addresses"}
+          ],
+          verb <- ~w(list get watch create update patch delete),
+          do: {verb, resource, namespace, []}
+
+    for {{verb, resource, namespace, _opts}, allowed} <- can_i_each(governance, checks, dir) do
+      expected =
+        verb == "list" and resource == "certificates.cert-manager.io" and
+          namespace == "ehos-addresses"
+
+      assert allowed == expected,
+             "the governance plane may#{if allowed, do: "", else: " not"} #{verb} #{resource} " <>
+               "in #{if namespace == "", do: "the cluster", else: namespace}"
     end
   end
 

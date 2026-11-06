@@ -79,6 +79,8 @@ words, starting with "None:".
 | POST | /api/v1/environments/:name/bindings | `ehosctl env bind` |
 | DELETE | /api/v1/environments/:name/bindings/:id | `ehosctl env unbind` |
 | GET | /api/v1/installation | `ehosctl installation` |
+| GET | /api/v1/installation/domain | EmpoweredHouse/ehos-tools#832, `ehosctl installation domain`, step 8 of the plan "An installation at the company's domain" (D-162) |
+| POST | /api/v1/installation/domain/check | EmpoweredHouse/ehos-tools#832, `ehosctl installation domain --check` (D-162) |
 | GET | /api/v1/me/activity | `ehosctl activity` |
 | GET | /api/v1/me/agents | `ehosctl agents list` |
 | POST | /api/v1/me/agents | `ehosctl agents create` |
@@ -157,6 +159,8 @@ when an action has no row, a row names no action, or a route named here is not t
 | github_account.remove | `DELETE /api/v1/me/github-accounts/:id`, or `DELETE /api/v1/github-accounts/:id` by a people manager |
 | installation.four_eyes | None: the governance plane's server records it as it starts when the chart changed four eyes ([#749](https://github.com/EmpoweredHouse/eh-os/issues/749)); `GET /api/v1/installation` reads it |
 | installation.read | `GET /api/v1/installation` |
+| installation.domain_read | `GET /api/v1/installation/domain` |
+| installation.domain_check | `POST /api/v1/installation/domain/check` |
 | manifest.activate | None: nobody puts a version in force by hand since D-154; the action names the activations recorded before it |
 | manifest.read | `GET /api/v1/applications/:name/versions` |
 | manifest.review | `GET /api/v1/applications/:name/versions/:digest/review` |

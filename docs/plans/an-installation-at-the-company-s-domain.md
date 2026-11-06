@@ -24,20 +24,20 @@ its own when it starts.
 | 1 · What acme-dns and Let's Encrypt really do | ☑ | [#1191](https://github.com/EmpoweredHouse/eh-os/issues/1191), D-158 amended in [#1194](https://github.com/EmpoweredHouse/eh-os/pull/1194) |
 | 2 · The chart issues the console's and the addresses' certificates from ACME issuers | ☑ | [#1195](https://github.com/EmpoweredHouse/eh-os/issues/1195), [#1203](https://github.com/EmpoweredHouse/eh-os/pull/1203); ehos-tools [#809](https://github.com/EmpoweredHouse/ehos-tools/pull/809), [#811](https://github.com/EmpoweredHouse/ehos-tools/pull/811) (`ehos_platform` 0.13.0), [#812](https://github.com/EmpoweredHouse/ehos-tools/pull/812) |
 | 3 · The installer installs with public certificates | ☑ | [#1236](https://github.com/EmpoweredHouse/eh-os/issues/1236), [#1253](https://github.com/EmpoweredHouse/eh-os/pull/1253), [#1276](https://github.com/EmpoweredHouse/eh-os/pull/1276); ehos-tools [#824](https://github.com/EmpoweredHouse/ehos-tools/pull/824), [#828](https://github.com/EmpoweredHouse/ehos-tools/pull/828), [#830](https://github.com/EmpoweredHouse/ehos-tools/pull/830), [#831](https://github.com/EmpoweredHouse/ehos-tools/pull/831) (`ehos_platform` 0.14.0) |
-| 4 · The governance plane checks the company's records, and the console shows them on a page of their own | ◐ | [#1282](https://github.com/EmpoweredHouse/eh-os/issues/1282) |
-| 5 · An installation moves from sslip.io once | ☐ | |
+| 4 · The governance plane checks the company's records, and the console shows them on a page of their own | ☑ | [#1282](https://github.com/EmpoweredHouse/eh-os/issues/1282), [#1293](https://github.com/EmpoweredHouse/eh-os/pull/1293); ehos-tools [#833](https://github.com/EmpoweredHouse/ehos-tools/pull/833) |
+| 5 · An installation moves from sslip.io once | ◐ | [#1301](https://github.com/EmpoweredHouse/eh-os/issues/1301) |
 | 6 · The chart and the operator serve a mapped domain | ◐ | [#1250](https://github.com/EmpoweredHouse/eh-os/issues/1250) |
 | 7 · A person maps a domain in the console and through the API | ☐ | |
 | 8 · `ehosctl` | ☐ | |
 | 9 · On a server: an installation moved to the company's domain, an application mapped | ☐ | |
 
-**Current:** step 3 is done
-([#1236](https://github.com/EmpoweredHouse/eh-os/issues/1236)): `ehosctl install
---public-certificates` installs a new server at a company's own host with acme-dns, the two Let's
-Encrypt accounts and the seven records it checks, and CI's Cluster job installs them against
-Pebble through the installer's own code. Steps 4
-([#1282](https://github.com/EmpoweredHouse/eh-os/issues/1282)) and 6
-([#1250](https://github.com/EmpoweredHouse/eh-os/issues/1250)) are in progress.
+**Current:** step 4 is done
+([#1282](https://github.com/EmpoweredHouse/eh-os/issues/1282)): the governance plane checks the
+company's seven records at its name servers each day and on request, and the console's DNS records
+page shows each with its state (D-162). Step 5 is in progress
+([#1301](https://github.com/EmpoweredHouse/eh-os/issues/1301)). Step 6
+([#1250](https://github.com/EmpoweredHouse/eh-os/issues/1250)) waits for
+[#1296](https://github.com/EmpoweredHouse/eh-os/pull/1296), whose Cluster job still fails.
 
 **Next:** steps 4 and 6, then step 5, the move from sslip.io.
 
