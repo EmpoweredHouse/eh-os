@@ -14,7 +14,7 @@ defmodule Ehos.ClusterAcme do
   # Test support may reach into anything it sets up for a test.
   use Boundary, top_level?: true, check: [out: false]
 
-  import Ehos.ClusterCase, only: [cluster: 0, kubectl!: 1, write!: 2]
+  import Ehos.ClusterCase, only: [await: 3, cluster: 0, kubectl!: 1, write!: 2]
   import ExUnit.Assertions, only: [assert: 2]
 
   @pebble "ghcr.io/letsencrypt/pebble:2.10.1@sha256:ddf230642b1a584f519f32e347de1b05a6e4c1f6c35c1863b33effeab5f78199"
@@ -251,22 +251,32 @@ defmodule Ehos.ClusterAcme do
 
   @doc """
   The root Pebble's chains end at now, since Pebble makes a new one each time it starts, also
-  written to `dir/pebble-root.pem`.
+  written to `dir/pebble-root.pem`. Asked up to 10 times, while Pebble starts to listen.
   """
-  @spec root!(String.t(), Path.t()) :: String.t()
+  @spec root!(String.t(), Path.t()) :: String.t() | term()
   def root!(namespace, dir) do
     configmap!(namespace, "pebble-listener-ca", %{
       "ca.crt" => File.read!(Path.join(dir, "ca.crt"))
     })
 
-    {0, root} =
-      curl(
-        namespace,
-        "pebble-root",
-        nil,
-        ["--cacert", "/etc/ehos/ca.crt", "https://#{pebble_host(namespace)}:15000/roots/0"],
-        "pebble-listener-ca"
-      )
+    # Pebble has no readiness probe: its pod is ready before it listens, so it is asked again.
+    root =
+      await("Pebble did not answer for its root", 10, fn ->
+        case curl(
+               namespace,
+               "pebble-root",
+               nil,
+               [
+                 "--cacert",
+                 "/etc/ehos/ca.crt",
+                 "https://#{pebble_host(namespace)}:15000/roots/0"
+               ],
+               "pebble-listener-ca"
+             ) do
+          {0, root} -> root
+          _not_yet -> nil
+        end
+      end)
 
     File.write!(Path.join(dir, "pebble-root.pem"), root)
     root

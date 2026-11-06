@@ -37,7 +37,7 @@ alias Ehos.Repo
     end
 
     issued =
-      case Credentials.issue(Scope.for_person(person), Credentials.ehos_audience()) do
+      case Credentials.issue(Scope.for_person(person), :ehos) do
         {:ok, issued} -> issued
         {:error, reason} -> raise "the credential was refused: #{inspect(reason)}"
       end
