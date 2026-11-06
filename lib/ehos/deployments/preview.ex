@@ -19,10 +19,10 @@ defmodule Ehos.Deployments.Preview do
   import Ecto.Query, only: [from: 2]
 
   @deploy "ehos.application.deploy"
+  @register "ehos.application.register"
 
   # Literal in the queries, so that the partial indexes on these states serve every plan of them.
   @in_force Deployment.in_force()
-  @register "ehos.application.register"
 
   @spec preview(Scope.t() | nil, Environment.t(), binary()) ::
           {:ok, Ehos.Deployments.preview()}
@@ -86,7 +86,10 @@ defmodule Ehos.Deployments.Preview do
       register: %{needed: register_needed, held: register_held},
       needs: Enum.map(needs, &Map.delete(&1, :resolved)),
       egress:
-        runtime.egress |> sorted_egress() |> Enum.map(&Map.from_struct/1) |> MailRelay.mark(),
+        runtime.egress
+        |> Checks.sorted_egress()
+        |> Enum.map(&Map.from_struct/1)
+        |> MailRelay.mark(),
       sign_in: sign_in(environment, application, runtime),
       people: people(environment, application, runtime),
       mail_in_force: application && MailAgreements.asked(application, environment),
@@ -178,8 +181,4 @@ defmodule Ehos.Deployments.Preview do
             d.state in @in_force and fragment("?->>'people' = 'read'", d.spec)
     )
   end
-
-  # D-135: the hosts are a set, shown in one order wherever they are, as the spec writes them.
-  @spec sorted_egress([EhosYaml.Egress.t()]) :: [EhosYaml.Egress.t()]
-  def sorted_egress(egress), do: Enum.sort_by(egress, &{&1.host, &1.port})
 end

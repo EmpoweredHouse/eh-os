@@ -1,9 +1,11 @@
 defmodule Ehos.Deployments.Checks do
   @moduledoc false
 
-  # What the decision of Ehos.Deployments checks before it writes anything, which the preview says
-  # too: who may deploy where, the manifest's version, the environment's owner, the needs and their
-  # bindings, the names and what the environment keeps. Its callers name Ehos.Deployments.
+  # What the decision of Ehos.Deployments checks before it writes a deployment, which the preview
+  # says too: who may deploy where, the manifest's version, the environment's owner, the needs and
+  # their bindings, the names, what the environment keeps and the secrets; and the order the egress
+  # hosts are shown in. deploys_there/3 and not_production/4 record the refusal they answer. Its
+  # callers name Ehos.Deployments.
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications.{Application, EhosYaml, Manifest}
@@ -252,4 +254,8 @@ defmodule Ehos.Deployments.Checks do
       {:error, names} -> {:error, :secret_unresolved, details: %{"secrets" => names}}
     end
   end
+
+  # D-135: the hosts are a set, shown in one order wherever they are, as the spec writes them.
+  @spec sorted_egress([EhosYaml.Egress.t()]) :: [EhosYaml.Egress.t()]
+  def sorted_egress(egress), do: Enum.sort_by(egress, &{&1.host, &1.port})
 end

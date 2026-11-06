@@ -18,11 +18,6 @@ defmodule Ehos.Deployments.Rotation do
   # Literal in the queries, so that the partial indexes on these states serve every plan of them.
   @in_force Deployment.in_force()
 
-  defp spec_hosts(spec) do
-    for host <- Enum.sort_by(spec["egress"] || [], &{&1["host"], &1["port"]}),
-        do: "#{host["host"]}:#{host["port"]}"
-  end
-
   @spec rotate(Scope.t(), Ecto.UUID.t(), [Ecto.UUID.t()]) :: [Deployment.t()]
   def rotate(%Scope{} = scope, application_id, environment_ids)
       when is_binary(application_id) and is_list(environment_ids),
@@ -148,6 +143,11 @@ defmodule Ehos.Deployments.Rotation do
 
     newest.id != latest.id and
       Map.delete(newest.spec || %{}, "deployment") == Map.delete(spec, "deployment")
+  end
+
+  defp spec_hosts(spec) do
+    for host <- Enum.sort_by(spec["egress"] || [], &{&1["host"], &1["port"]}),
+        do: "#{host["host"]}:#{host["port"]}"
   end
 
   defp rotation_decided(scope, latest, spec) do

@@ -620,7 +620,7 @@ defmodule Ehos.Deployments do
   def egress_details(%{manifest: %{runtime: %EhosYaml{egress: []}}}), do: %{}
 
   def egress_details(%{manifest: %{runtime: %EhosYaml{egress: egress}}}),
-    do: %{"egress" => for(host <- Preview.sorted_egress(egress), do: "#{host.host}:#{host.port}")}
+    do: %{"egress" => for(host <- Checks.sorted_egress(egress), do: "#{host.host}:#{host.port}")}
 
   @doc """
   The deployment in force of an application in each environment where one is, by the
