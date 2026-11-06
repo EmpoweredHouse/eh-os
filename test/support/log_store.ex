@@ -27,6 +27,20 @@ defmodule Ehos.LogStore do
   end
 
   @doc """
+  The telemetry's settings with a tail of `lasts` milliseconds that asks again every `check_every`
+  and gives the store `answer_within` to begin its answer (D-160). A test stubs them before it
+  follows: a follower keeps the timings it started with.
+  """
+  @spec stub_timings(pos_integer(), pos_integer(), pos_integer()) :: :ok
+  def stub_timings(lasts, check_every, answer_within) do
+    Hammox.stub(SettingsMock, :timings, fn ->
+      %{lasts: lasts, check_every: check_every, answer_within: answer_within}
+    end)
+
+    :ok
+  end
+
+  @doc """
   A store that answers every reading with `lines`, newest first, read whole or `:cut` at its bound,
   and every tail with `lines` before it ends its reply. The test's process receives
   `{:log_store, :query, tenant, stream, logsql}` and

@@ -33,7 +33,7 @@ defmodule EhosWeb.LogsLiveFollowTest do
     # server's (Ehos.TailingStore).
     stub_log_store_over_http()
     # A store that is there has a second to begin its answer, wherever the run is slow.
-    mock_timings(5_000, 100, 1_000)
+    stub_timings(5_000, 100, 1_000)
 
     [%{"_time" => "2026-10-13T10:00:00Z", "_msg" => "a new line"}]
     |> Ehos.TailingStore.start!()
@@ -101,7 +101,7 @@ defmodule EhosWeb.LogsLiveFollowTest do
 
   test "says following stopped when the store never begins its answer", c do
     {:ok, view, _html} = live(c.conn, c.path)
-    mock_timings(5_000, 100, 300)
+    stub_timings(5_000, 100, 300)
 
     [] |> Ehos.TailingStore.start!(stall: true, hold: 2_000) |> stub_store_at()
 
@@ -116,13 +116,5 @@ defmodule EhosWeb.LogsLiveFollowTest do
       tries == 0 -> flunk("it did not happen")
       true -> Process.sleep(20) && assert_eventually(check, tries - 1)
     end
-  end
-
-  # A tail of `lasts` milliseconds that asks again every `check_every` and gives the store
-  # `answer_within` to begin its answer.
-  defp mock_timings(lasts, check_every, answer_within) do
-    Hammox.stub(Ehos.Telemetry.SettingsMock, :timings, fn ->
-      %{lasts: lasts, check_every: check_every, answer_within: answer_within}
-    end)
   end
 end

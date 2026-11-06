@@ -35,7 +35,7 @@ defmodule EhosWeb.LogTailTest do
     # server's (Ehos.TailingStore).
     stub_log_store_over_http()
 
-    mock_timings(600, 100, 1_000)
+    stub_timings(600, 100, 1_000)
     mock_heartbeat(150)
 
     [%{"_time" => "2026-10-13T10:00:00.5Z", "_msg" => "a new line", "k8s.pod.name" => "p-1"}]
@@ -79,7 +79,7 @@ defmodule EhosWeb.LogTailTest do
 
   test "ends with refused once the binding is removed (FM-20)", c do
     # Long enough that the hour, here three seconds, does not end it first.
-    mock_timings(3_000, 100, 1_000)
+    stub_timings(3_000, 100, 1_000)
 
     request = Task.async(fn -> get(c.conn, c.tail) end)
     assert_receive {:tail, _path, _headers, _form}, 2_000
@@ -92,7 +92,7 @@ defmodule EhosWeb.LogTailTest do
 
   test "ends, saying so, when its tail goes without a word", c do
     [] |> Ehos.TailingStore.start!(stall: true, hold: 1_500) |> stub_store_at()
-    mock_timings(600, 100, 200)
+    stub_timings(600, 100, 200)
 
     conn = get(c.conn, c.tail)
     assert String.ends_with?(conn.resp_body, "event: end\ndata: unavailable\n\n")
@@ -150,14 +150,6 @@ defmodule EhosWeb.LogTailTest do
     Process.exit(holder, :kill)
 
     assert %{"error" => "forbidden"} = c.conn |> get(c.other) |> json_response(403)
-  end
-
-  # A tail of `lasts` milliseconds that asks again every `check_every` and gives the store
-  # `answer_within` to begin its answer.
-  defp mock_timings(lasts, check_every, answer_within) do
-    Hammox.stub(Ehos.Telemetry.SettingsMock, :timings, fn ->
-      %{lasts: lasts, check_every: check_every, answer_within: answer_within}
-    end)
   end
 
   defp mock_heartbeat(every),
