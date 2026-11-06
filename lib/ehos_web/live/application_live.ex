@@ -52,7 +52,6 @@ defmodule EhosWeb.ApplicationLive do
   import EhosWeb.ApplicationLive.Roles
   import EhosWeb.ApplicationLive.Secrets
 
-  alias Ehos.Applications
   alias Ehos.Authority
   alias Ehos.Builds
   alias Ehos.DeploymentIdentities
@@ -343,7 +342,7 @@ defmodule EhosWeb.ApplicationLive do
      |> stream_configure(:past, dom_id: &past_id/1)
      |> stream(:past, [])
      # The roles overview is read when its tab opens; here only whether it is the reader's.
-     |> assign(:register?, Applications.overview?(scope, application))
+     |> assign(:register?, Deployments.application_overview?(scope, application))
      |> stream(:versions, [])
      |> stream(:environments, [])}
   end
@@ -356,7 +355,10 @@ defmodule EhosWeb.ApplicationLive do
   # within this application. The overview is for the first, and lists only the environments they
   # hold it in; a holder of the second alone sees the environments' tabs.
   defp load(socket) do
-    case Applications.overview(socket.assigns.current_scope, socket.assigns.application) do
+    case Deployments.application_overview(
+           socket.assigns.current_scope,
+           socket.assigns.application
+         ) do
       {:ok, overview} ->
         socket
         |> assign(:register?, true)
