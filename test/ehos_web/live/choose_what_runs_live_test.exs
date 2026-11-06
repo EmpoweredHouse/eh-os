@@ -625,7 +625,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
   end
 
   test "the deploy page removes no environment made since under a name the count showed", c do
-    caps(per_application: 1, per_installation: 6)
+    mock_ephemeral(per_application: 1, per_installation: 6)
     {:ok, shown} = ephemeral(c.deployer, "ledger-old")
     build = build!(c, %{})
 
