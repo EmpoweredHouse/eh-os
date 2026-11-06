@@ -19,9 +19,9 @@ defmodule Ehos.Promotions.Overview do
   alias Ehos.Builds
   alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
+  alias Ehos.Deployments.Promotion
   alias Ehos.Environments.Environment
   alias Ehos.Promotions
-  alias Ehos.Promotions.Promotion
   alias Ehos.Repo
 
   @deploy "ehos.application.deploy"

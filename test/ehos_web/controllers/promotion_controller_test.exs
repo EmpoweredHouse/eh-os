@@ -195,7 +195,7 @@ defmodule EhosWeb.PromotionControllerTest do
              json_response(replacing.(theirs), 201)
 
     assert mine != theirs
-    assert Repo.get!(Ehos.Promotions.Promotion, theirs).state == :withdrawn
+    assert Repo.get!(Ehos.Deployments.Promotion, theirs).state == :withdrawn
   end
 
   test "a request needs its candidate and its environment", c do

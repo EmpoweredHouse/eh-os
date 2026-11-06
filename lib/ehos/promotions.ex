@@ -4,7 +4,7 @@ defmodule Ehos.Promotions do
 
   A **candidate** is a deployment `active` in an ephemeral environment of its application (D-98).
   A **promotion** takes one candidate to one production environment, and is a record of its own,
-  `requested → approved | refused | withdrawn` (`Ehos.Promotions.Promotion`):
+  `requested → approved | refused | withdrawn` (`Ehos.Deployments.Promotion`):
 
   - `request/4`, by a person who holds `ehos.application.deploy` for the application in that
     production environment. Refused when the candidate is not one, the environment is not a
@@ -59,8 +59,7 @@ defmodule Ehos.Promotions do
       Ehos.Repo,
       Ehos.Secrets,
       Ehos.Text
-    ],
-    exports: [Promotion]
+    ]
 
   import Ecto.Query, only: [from: 2]
 
@@ -74,10 +73,11 @@ defmodule Ehos.Promotions do
   alias Ehos.Authority
   alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
+  alias Ehos.Deployments.Promotion
   alias Ehos.Environments
   alias Ehos.Environments.Environment
   alias Ehos.Installation
-  alias Ehos.Promotions.{Overview, Promotion, ReaderCheck, Readers, Review, WaitingMail}
+  alias Ehos.Promotions.{Overview, ReaderCheck, Readers, Review, WaitingMail}
   alias Ehos.Repo
   alias Ehos.Secrets
 
@@ -713,45 +713,10 @@ defmodule Ehos.Promotions do
   defp requester_or(%Scope{person: %{id: id}}, %Promotion{requested_by_id: id}), do: :ok
   defp requester_or(scope, promotion), do: allowed(scope, @deploy, at(promotion))
 
-  @doc """
-  Withdraws every requested promotion of the candidates `candidate_ids`, which are no longer
-  active: superseded, or taken down with their environment (D-100, D-105). Call it inside the
-  transaction that moved them. Each withdrawal is recorded as `scope`'s, the governance plane's
-  when nobody made it. Returns the promotions withdrawn.
-  """
+  @doc "`Ehos.Deployments.withdraw_with_candidates/2`, which the record's context holds."
   @spec withdraw_with_candidates([Ecto.UUID.t()], Scope.t() | nil) :: [Promotion.t()]
-  def withdraw_with_candidates(candidate_ids, scope \\ Scope.governance())
-
-  def withdraw_with_candidates([], _scope), do: []
-
-  def withdraw_with_candidates(candidate_ids, scope) do
-    now = DateTime.utc_now()
-
-    {_count, withdrawn} =
-      Repo.update_all(
-        from(p in Promotion,
-          where: p.candidate_id in ^candidate_ids and p.state == :requested,
-          select: p
-        ),
-        set: [
-          state: :withdrawn,
-          reason: "the candidate is no longer active",
-          decided_at: now,
-          updated_at: now
-        ]
-      )
-
-    for promotion <- withdrawn do
-      %Ehos.Audit.Event{} =
-        Audit.allowed!(scope, "promotion.withdraw",
-          capability: @deploy,
-          scope: at(promotion),
-          details: %{"promotion_id" => promotion.id, "reason" => promotion.reason}
-        )
-    end
-
-    withdrawn
-  end
+  defdelegate withdraw_with_candidates(candidate_ids, scope \\ Scope.governance()),
+    to: Deployments
 
   @doc """
   Subscribes the caller to the decisions on the promotions of the application `application_id`.

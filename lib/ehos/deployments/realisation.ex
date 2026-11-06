@@ -324,7 +324,7 @@ defmodule Ehos.Deployments.Realisation do
           active ->
             superseded = superseded_before(active)
             # D-105: a candidate superseded no longer is one, and its promotion is withdrawn.
-            _withdrawn = Ehos.Promotions.withdraw_with_candidates(Enum.map(superseded, & &1.id))
+            _withdrawn = Ehos.Deployments.withdraw_with_candidates(Enum.map(superseded, & &1.id))
             {:ok, [active | superseded]}
         end
       end)

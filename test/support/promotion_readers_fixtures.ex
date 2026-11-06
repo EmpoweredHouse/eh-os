@@ -17,11 +17,10 @@ defmodule Ehos.PromotionReadersFixtures do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Deployments.{ClusterMock, Deployment, Promotion}
   alias Ehos.Environments
   alias Ehos.Environments.Templates
   alias Ehos.Promotions
-  alias Ehos.Promotions.Promotion
   alias Ehos.Repo
 
   @v2 "test/support/fixtures/manifests/ledger.v2.json"
