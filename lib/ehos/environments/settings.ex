@@ -19,6 +19,13 @@ defmodule Ehos.Environments.Settings do
   @doc "Production's quota and limits, and the ceiling an environment's own quota is held to."
   @callback quotas() :: Quotas.settings()
 
+  @doc """
+  How the governance plane reaches the Kubernetes API, `config :ehos, Ehos.Environments.Cluster,
+  conn: …`: its service account in a release, a kubeconfig's context in development, or `nil`
+  where it reaches none.
+  """
+  @callback cluster_conn() :: Ehos.Cluster.connection() | nil
+
   @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
 
   @doc "The implementation this build was compiled with."
@@ -36,6 +43,10 @@ defmodule Ehos.Environments.SettingsImpl do
 
   @impl true
   def quotas, do: fetch!(Ehos.Environments.Quotas)
+
+  @impl true
+  def cluster_conn,
+    do: :ehos |> Application.fetch_env!(Ehos.Environments.Cluster) |> Keyword.fetch!(:conn)
 
   defp fetch!(module), do: :ehos |> Application.fetch_env!(module) |> Keyword.fetch!(:settings)
 end

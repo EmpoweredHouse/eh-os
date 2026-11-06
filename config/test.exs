@@ -56,6 +56,10 @@ config :ehos, Ehos.Health, impl: Ehos.HealthMock
 config :ehos, Ehos.Operator, manager: false
 config :ehos, Ehos.Operator.Kube, impl: Ehos.Operator.KubeMock
 
+# D-160: the operator's settings for environments are a mock, stubbed with the chart's defaults
+# (Ehos.SettingsStubs).
+config :ehos, Ehos.Operator.Settings, impl: Ehos.Operator.SettingsMock
+
 # The console's writes of EhosEnvironment objects go to a mock.
 config :ehos, Ehos.Environments.Cluster, impl: Ehos.Environments.ClusterMock
 config :ehos, Ehos.Deployments.Cluster, impl: Ehos.Deployments.ClusterMock

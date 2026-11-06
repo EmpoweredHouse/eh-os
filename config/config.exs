@@ -46,7 +46,9 @@ config :ehos, EhosWeb.Health, port: 4001
 config :ehos, Ehos.Health, impl: Ehos.HealthImpl
 config :ehos, Ehos.SignIn.Clients, impl: Ehos.SignIn.ClientsImpl
 config :ehos, Ehos.Installation.Cluster, impl: Ehos.Installation.ClusterImpl
-config :ehos, Ehos.Environments.Cluster, impl: Ehos.Environments.ClusterImpl
+# The governance plane reaches no Kubernetes API unless config/dev.exs or config/runtime.exs names
+# its connection.
+config :ehos, Ehos.Environments.Cluster, impl: Ehos.Environments.ClusterImpl, conn: nil
 config :ehos, Ehos.Deployments.Cluster, impl: Ehos.Deployments.ClusterImpl
 config :ehos, Ehos.Operator.Kube, impl: Ehos.Operator.KubeImpl
 config :ehos, Ehos.Clock, impl: Ehos.ClockImpl
@@ -64,6 +66,7 @@ config :ehos, Ehos.Installation.Settings, impl: Ehos.Installation.SettingsImpl
 config :ehos, Ehos.Version.Settings, impl: Ehos.Version.SettingsImpl
 config :ehos, Ehos.Credentials.Settings, impl: Ehos.Credentials.SettingsImpl
 config :ehos, Ehos.Telemetry.Settings, impl: Ehos.Telemetry.SettingsImpl
+config :ehos, Ehos.Operator.Settings, impl: Ehos.Operator.SettingsImpl
 
 # Configures the endpoint
 config :ehos, EhosWeb.Endpoint,

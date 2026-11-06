@@ -1,8 +1,6 @@
 defmodule Ehos.Operator.EnvironmentControllerUnconfiguredTest do
   # An operator run without the chart's settings realises nothing, and says why.
-  #
-  # Not async: it removes the settings every other test reads from the application's environment.
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
   use Bonny.Axn.Test
 
   import Hammox
@@ -15,9 +13,8 @@ defmodule Ehos.Operator.EnvironmentControllerUnconfiguredTest do
   setup :verify_on_exit!
 
   setup do
-    config = Application.get_env(:ehos, Ehos.Operator)
-    Application.put_env(:ehos, Ehos.Operator, Keyword.delete(config, :environment))
-    on_exit(fn -> Application.put_env(:ehos, Ehos.Operator, config) end)
+    mock_unconfigured()
+    :ok
   end
 
   test "an environment is reported NotConfigured, and nothing is made" do
@@ -43,4 +40,6 @@ defmodule Ehos.Operator.EnvironmentControllerUnconfiguredTest do
              %{"type" => "QuotaClamped", "status" => "Unknown"}
            ] = status(result)["conditions"]
   end
+
+  defp mock_unconfigured, do: stub(Ehos.Operator.SettingsMock, :environment, fn -> nil end)
 end

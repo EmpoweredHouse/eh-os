@@ -15,7 +15,7 @@ defmodule Ehos.Operator.BindingTest do
     schema: "ehos_ledger_production"
   }
 
-  defp settings, do: Application.fetch_env!(:ehos, Ehos.Operator)[:environment]
+  defp settings, do: Ehos.OperatorSettings.environment()
 
   defp deployment(data) do
     %{"spec" => %{"application" => "ledger", "environment" => "production", "data" => data}}
