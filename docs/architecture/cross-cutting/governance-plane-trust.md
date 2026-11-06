@@ -49,6 +49,9 @@ This page states both halves, and what would contain it, which is only an idea.
   address unless the relay's are given; the cluster's DNS; and whatever the installation adds in
   `governance.egress.extraRules`, which the chart applies as given
   ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)).
+  Planned, on an installation with public certificates: port 53 of every public address, to ask
+  the company's name servers for its DNS records, and a list of the addresses' certificates in
+  their namespace ([D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md), proposed).
   Of the cluster's pods, only EHOS's ingress controller reaches its console's two listeners, and
   none its other ports, so no other pod can name a client of its choosing in the header that opens
   each connection, by which the governance plane holds each client to its share. The node, and a
@@ -120,6 +123,7 @@ application, without anything in EHOS saying so
    relay's are given; and the cluster's DNS, which
    forwards to the internet's
    ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)).
+   With public certificates, [D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md), proposed, would add port 53 of every public address.
 
 ## What still holds it back
 

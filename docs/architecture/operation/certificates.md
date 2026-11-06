@@ -141,7 +141,12 @@ machine; on several it would cross the network
   a new installation, with the DNS server it proves the console's address through, once the
   company's records are at its name servers
   ([EmpoweredHouse/ehos-tools#828](https://github.com/EmpoweredHouse/ehos-tools/pull/828),
-  [#1236](https://github.com/EmpoweredHouse/eh-os/issues/1236)); no server has run it yet. A move
+  [#1236](https://github.com/EmpoweredHouse/eh-os/issues/1236)); no server has run it yet. The
+  governance plane checks the same records at the company's name servers each day and when a
+  person asks, and the console shows each with its state and what to change, so a record removed
+  is seen before a renewal fails; how it reaches those name servers and the addresses'
+  certificates is planned in [D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md), proposed
+  ([#1282](https://github.com/EmpoweredHouse/eh-os/issues/1282)). A move
   from the derived name, the host a move goes to and the record of a mapped domain are not built;
   admission already holds the addresses' account to the allowed domains beside the addresses' names
   ([plan](../../plans/an-installation-at-the-company-s-domain.md)). That DNS server answers the internet on port 53, with no
