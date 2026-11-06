@@ -7,7 +7,8 @@ defmodule Ehos.Operator.DeploymentController.Data do
   Job.
   """
 
-  import Ehos.Operator.DeploymentController.Objects
+  import Ehos.Operator.DeploymentController.Objects,
+    only: [applied: 3, deleted: 6, each: 2, describe: 1]
 
   alias Ehos.Operator.{Binding, Environment, Kube}
   alias Ehos.Operator.DeploymentController.{Jobs, Objects}
@@ -432,7 +433,7 @@ defmodule Ehos.Operator.DeploymentController.Data do
   defp schema_written(:ok), do: :ok
   defp schema_written({:error, reason}), do: {:error, "SchemaNotAdded", describe(reason)}
 
-  # The grants need both roles and the schema to exist, and the managing role, which `let_go/2`
+  # The grants need both roles and the schema to exist, and the managing role, which `let_go/3`
   # waits for. A role's status is its own, and counts only for the object's current generation.
   # The Database's is every binding's: CloudNativePG does not advance its observed generation while
   # any one schema fails, so the binding's own schema's entry is what counts, and one broken binding

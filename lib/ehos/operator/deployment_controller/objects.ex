@@ -1,7 +1,8 @@
 defmodule Ehos.Operator.DeploymentController.Objects do
   @moduledoc """
-  The calls to the Kubernetes API that every part of `Ehos.Operator.DeploymentController` makes,
-  each answering `:ok` or the condition's reason and message the pass stops at.
+  What the parts of `Ehos.Operator.DeploymentController` share: the calls to the Kubernetes API,
+  each answering `:ok` or the condition's reason and message the pass stops at, and the application
+  an object's label names.
   """
 
   alias Ehos.Operator.{Binding, Kube}

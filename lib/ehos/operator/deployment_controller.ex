@@ -63,7 +63,16 @@ defmodule Ehos.Operator.DeploymentController do
 
   require Logger
 
-  import Ehos.Operator.DeploymentController.Objects
+  import Ehos.Operator.DeploymentController.Objects,
+    only: [
+      applied: 3,
+      deleted: 6,
+      listed: 6,
+      each: 2,
+      ours?: 2,
+      application_of: 1,
+      describe: 1
+    ]
 
   alias Bonny.Axn
   alias Ehos.Cluster.SecretStore
