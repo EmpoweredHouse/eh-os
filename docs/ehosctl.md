@@ -46,12 +46,12 @@ words, starting with "None:".
 | GET | /api/v1/applications/:name/templates/:template/secrets | `ehosctl secret list --template` |
 | PUT | /api/v1/applications/:name/templates/:template/secrets/:secret | `ehosctl secret set --template`, `secret rotate --template` |
 | DELETE | /api/v1/applications/:name/templates/:template/secrets/:secret | `ehosctl secret delete --template` |
-| GET | /api/v1/applications/:name/templates/:template/role-entries | `ehosctl env template role-entry list` (D-161) |
-| POST | /api/v1/applications/:name/templates/:template/role-entries | `ehosctl env template role-entry set` (D-161) |
-| DELETE | /api/v1/applications/:name/templates/:template/role-entries/:id | `ehosctl env template role-entry remove` (D-161) |
-| GET | /api/v1/applications/:name/templates/:template/people | `ehosctl env template people show` (D-161) |
-| POST | /api/v1/applications/:name/templates/:template/people | `ehosctl env template people agree` (D-161) |
-| DELETE | /api/v1/applications/:name/templates/:template/people | `ehosctl env template people withdraw` (D-161) |
+| GET | /api/v1/applications/:name/templates/:template/role-entries | `ehosctl env template role-entry list` (D-161, EmpoweredHouse/ehos-tools#836) |
+| POST | /api/v1/applications/:name/templates/:template/role-entries | `ehosctl env template role-entry set` (D-161, EmpoweredHouse/ehos-tools#836) |
+| DELETE | /api/v1/applications/:name/templates/:template/role-entries/:id | `ehosctl env template role-entry remove` (D-161, EmpoweredHouse/ehos-tools#836) |
+| GET | /api/v1/applications/:name/templates/:template/people | `ehosctl env template people show` (D-161, EmpoweredHouse/ehos-tools#836) |
+| POST | /api/v1/applications/:name/templates/:template/people | `ehosctl env template people agree` (D-161, EmpoweredHouse/ehos-tools#836) |
+| DELETE | /api/v1/applications/:name/templates/:template/people | `ehosctl env template people withdraw` (D-161, EmpoweredHouse/ehos-tools#836) |
 | GET | /api/v1/applications/:name/environments/:environment/sign-in | `ehosctl apps sign-in list` |
 | POST | /api/v1/applications/:name/environments/:environment/sign-in/:client | `ehosctl apps sign-in agree` |
 | DELETE | /api/v1/applications/:name/environments/:environment/sign-in/:client | `ehosctl apps sign-in withdraw` |
@@ -66,7 +66,7 @@ words, starting with "None:".
 | POST | /api/v1/deployments/preview | `ehosctl deploy --preview` |
 | POST | /api/v1/ehos-yaml/check | `ehosctl verify` |
 | GET | /api/v1/environments | `ehosctl env list` |
-| POST | /api/v1/environments | `ehosctl env create`; an ephemeral one with `--app`, `--template` and `--ttl` (D-98); `ehosctl deploy --build --create-env`; at the count, both list the environments that hold it, and `--json` gives them with the refusal's code (D-156, ehosctl 0.36.0, EmpoweredHouse/ehos-tools#780); `--no-role-bindings` on both sends `template_entries: false` (D-161) |
+| POST | /api/v1/environments | `ehosctl env create`; an ephemeral one with `--app`, `--template` and `--ttl` (D-98); `ehosctl deploy --build --create-env`; at the count, both list the environments that hold it, and `--json` gives them with the refusal's code (D-156, ehosctl 0.36.0, EmpoweredHouse/ehos-tools#780); `--no-role-bindings` on both sends `template_entries: false` (D-161, EmpoweredHouse/ehos-tools#836) |
 | DELETE | /api/v1/environments/:name | `ehosctl env remove`, which sends as `confirm` the name typed when asked on a terminal, or given as `--confirm` (D-100) |
 | POST | /api/v1/environments/:name/extend | `ehosctl env extend` |
 | GET | /api/v1/environments/:name | `ehosctl env show`, `ehosctl env quota show` (D-143); `ehosctl deploy --build --create-env`, to find whether the environment exists (ehosctl 0.36.0) |
