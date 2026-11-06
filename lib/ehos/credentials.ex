@@ -394,9 +394,12 @@ defmodule Ehos.Credentials do
   `person` (D-110): D-33's for the audience `ehos`, ten minutes, its subject the identity, an empty
   `cap`, the `client_id` the exchange names (`github-actions`), `ehos_on_behalf_of`, the person's
   id, and `ehos_github_id`, the GitHub account whose run it was issued for, which each call checks
-  is still linked, and, for a pull request's run, `ehos_environment`, the one ephemeral environment it reaches (D-121). No
-  application accepts the audience `ehos` (FM-17). Not recorded here: the exchange that issues it
-  records it.
+  is still linked, and, for a pull request's run, `ehos_environment`, the one ephemeral
+  environment it reaches (D-121). No application accepts the audience `ehos` (FM-17). Not
+  recorded here: the exchange that issues it records it.
+
+  It checks nothing about `identity_id`: only `Ehos.DeploymentIdentities.Exchange` calls it, with
+  the id of the identity whose trust and link it has just checked.
   """
   @spec issue_for_deployment_identity(
           Ecto.UUID.t(),

@@ -464,7 +464,8 @@ defmodule Ehos.Applications do
   The application named `name`, for `scope` about to read it. As the application's page tells it,
   only someone who holds `ehos.application.register` at the whole platform, and so could see every
   application, learns that a name names none (`:no_application`); anyone else is `:forbidden`.
-  Nothing is recorded: the caller records its own refusal.
+  It does not authorize: `{:ok, application}` says only that the name names one, so the caller
+  asks whether `scope` may read it. Nothing is recorded: the caller records its own refusal.
   """
   @spec named(Scope.t() | nil, String.t()) ::
           {:ok, Application.t()} | {:error, :forbidden | :no_application}
