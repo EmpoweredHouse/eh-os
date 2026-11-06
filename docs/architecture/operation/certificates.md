@@ -145,7 +145,7 @@ machine; on several it would cross the network
   governance plane checks the same records at the company's name servers each day and when a
   person asks, and the console shows each with its state and what to change, so a record removed
   is seen before a renewal fails; how it reaches those name servers and the addresses'
-  certificates is planned in [D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md), proposed
+  certificates is [D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md)'s
   ([#1282](https://github.com/EmpoweredHouse/eh-os/issues/1282)). A move
   from the derived name, the host a move goes to and the record of a mapped domain are not built;
   admission already holds the addresses' account to the allowed domains beside the addresses' names
