@@ -28,7 +28,8 @@ defmodule EhosWeb.SignIn.BindingRaceTest do
   alias Ehos.Audit.Event
   alias Ehos.Repo
   alias Ehos.RoleBindings
-  alias Ehos.SignIn.{Client, ClientsMock, RefreshToken}
+  alias Ehos.SignIn.{Client, ClientsMock}
+  alias Ehos.SignInSessions.RefreshToken
 
   @moduletag evidence: "D-66"
 

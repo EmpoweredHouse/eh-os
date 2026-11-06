@@ -1,4 +1,4 @@
-defmodule Ehos.SignIn.Code do
+defmodule Ehos.SignInSessions.Code do
   @moduledoc """
   An authorization code, as `Ehos.SignIn.CodeStore` keeps it: by its hash, with its context while
   it is unspent, and what its redemption issued once that has completed.

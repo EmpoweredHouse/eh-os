@@ -19,7 +19,8 @@ defmodule Ehos.SignIn.Terminals do
   alias Ehos.Clock
   alias Ehos.Repo
   alias Ehos.SignIn
-  alias Ehos.SignIn.{Client, RefreshStore, RefreshToken}
+  alias Ehos.SignIn.{Client, RefreshStore}
+  alias Ehos.SignInSessions.RefreshToken
 
   @manage "ehos.people.manage"
 

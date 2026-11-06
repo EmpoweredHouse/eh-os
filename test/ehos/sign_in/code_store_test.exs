@@ -3,7 +3,8 @@ defmodule Ehos.SignIn.CodeStoreTest do
 
   alias Attesto.AuthorizationCode
   alias Attesto.Secret
-  alias Ehos.SignIn.{Code, CodeStore}
+  alias Ehos.SignIn.CodeStore
+  alias Ehos.SignInSessions.Code
 
   @moduletag evidence: "D-64"
 

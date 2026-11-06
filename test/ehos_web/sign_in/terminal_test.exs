@@ -18,7 +18,8 @@ defmodule EhosWeb.SignIn.TerminalTest do
   alias Ehos.Deployments
   alias Ehos.Repo
   alias Ehos.SignIn
-  alias Ehos.SignIn.{ClientsMock, RefreshToken}
+  alias Ehos.SignIn.ClientsMock
+  alias Ehos.SignInSessions.RefreshToken
   alias EhosWeb.Plugs.TokenBody
 
   @moduletag evidence: "D-89"
@@ -407,7 +408,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
       assert {:sign_in, :required} =
                SignIn.authorize(params, Scope.for_person(grace), "a-session-gone", mark)
 
-      assert Repo.aggregate(Ehos.SignIn.Code, :count) == 0
+      assert Repo.aggregate(Ehos.SignInSessions.Code, :count) == 0
     end
 
     test "prompt=none is refused, so no page gets a code silently", %{grace: grace} do

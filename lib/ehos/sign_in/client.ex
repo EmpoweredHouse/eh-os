@@ -70,7 +70,7 @@ defmodule Ehos.SignIn.Client do
 
   @doc "The `client_id` of the terminal's client (D-89)."
   @spec terminal_id() :: String.t()
-  def terminal_id, do: @terminal
+  def terminal_id, do: Ehos.SignInSessions.terminal_client_id()
 
   @doc """
   The terminal's client (D-89), built into EHOS rather than derived from a deployment: it has no

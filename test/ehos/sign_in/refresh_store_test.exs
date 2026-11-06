@@ -3,7 +3,8 @@ defmodule Ehos.SignIn.RefreshStoreTest do
 
   alias Attesto.RefreshToken
   alias Attesto.Secret
-  alias Ehos.SignIn.{RefreshStore, RevokedFamily}
+  alias Ehos.SignIn.RefreshStore
+  alias Ehos.SignInSessions.RevokedFamily
 
   @moduletag evidence: "D-64"
 
@@ -77,7 +78,7 @@ defmodule Ehos.SignIn.RefreshStoreTest do
   test "a generation already taken in the family revokes it for good" do
     issued = issue()
 
-    Repo.insert!(%Ehos.SignIn.RefreshToken{
+    Repo.insert!(%Ehos.SignInSessions.RefreshToken{
       token_hash: "another",
       family_id: issued.family_id,
       generation: 1,
