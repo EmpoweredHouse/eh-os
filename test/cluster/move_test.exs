@@ -14,6 +14,10 @@ defmodule Ehos.Cluster.MoveTest do
   # Secret, kept from before the move, so the CA every other test trusts is the same one; the
   # release's revision; CoreDNS's rule for ehos.localhost.
   #
+  # A run stopped before it ends (Ctrl-C) leaves the cluster moved, the installation's CA deleted:
+  # `kubectl apply -f` the CA's Secret it saved first in $TMPDIR/ehos-move-<n>/, then
+  # `mix ehos.cluster deploy`.
+  #
   # Not `use Ehos.ClusterCase`, which tags the module `:cluster`. Nothing here prints a password, a
   # credential or a cookie: a failure message can reach CI's log.
   use ExUnit.Case, async: false
@@ -55,7 +59,7 @@ defmodule Ehos.Cluster.MoveTest do
     # It holds the CA's key while the module puts it back.
     File.chmod!(dir, 0o700)
     revision = release_revision()
-    authority = ca_secret!()
+    authority = write!(ca_secret!(), dir)
 
     on_exit(fn -> restore(revision, authority, dir) end)
 
@@ -148,7 +152,7 @@ defmodule Ehos.Cluster.MoveTest do
          %{person: person, before: before, root_file: root_file} do
       assert before == 200
       assert api(@new, person["credential"], root_file) == 401
-      assert signed_in?(@new, person, root_file)
+      assert settings_after_sign_in(@new, person["email"], person["password"], root_file) == 200
     end
   end
 
@@ -274,7 +278,7 @@ defmodule Ehos.Cluster.MoveTest do
   # the module ends, so every other test, and a developer's trust, keep the same CA.
   defp ca_secret! do
     @cert_manager
-    |> then(&kubectl!(["-n", &1, "get", "secret", @local_ca, "-o", "json"]))
+    |> then(&kubectl_stdout!(["-n", &1, "get", "secret", @local_ca, "-o", "json"]))
     |> Jason.decode!()
     |> then(fn secret ->
       # cert-manager's annotations with it, so the CA's Certificate finds it current and issues
@@ -286,9 +290,8 @@ defmodule Ehos.Cluster.MoveTest do
 
   # Every step runs, whichever fails, and the module fails after them with what did, so the cluster
   # is never left moved unsaid.
-  defp restore(revision, authority, dir) do
+  defp restore(revision, authority_file, dir) do
     old = installer(@old)
-    authority_file = write!(authority, dir)
 
     steps = [
       {"the CA's Secret put back", kubectl(["apply", "-f", authority_file])},
@@ -386,9 +389,10 @@ defmodule Ehos.Cluster.MoveTest do
     end
   end
 
-  # The person signs in at `host` with their password, as the log-in page's form does, and their
-  # settings page then answers them rather than sending them to log in.
-  defp signed_in?(host, %{"email" => email, "password" => password}, cacertfile) do
+  # The person signs in at `host` with their password, as the log-in page's form does: what their
+  # settings page then answers, 200 rather than a redirect to log in. Its status alone, so a
+  # failed assertion prints neither the password nor the credential.
+  defp settings_after_sign_in(host, email, password, cacertfile) do
     {:ok, page} = at(host, "/people/log-in", cacertfile, [])
     assert page.status == 200, "the log-in page at #{host} answered #{page.status}"
     jar = keep(%{}, host, page)
@@ -409,7 +413,7 @@ defmodule Ehos.Cluster.MoveTest do
     assert logged_in.status == 302, "logging in at #{host} answered #{logged_in.status}"
     jar = keep(jar, host, logged_in)
     {:ok, settings} = at(host, "/people/settings", cacertfile, jar: jar)
-    settings.status == 200
+    settings.status
   end
 
   # A request to `host` through the cluster's ingress, verified against `cacertfile`, with the
