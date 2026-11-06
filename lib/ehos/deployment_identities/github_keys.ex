@@ -56,7 +56,8 @@ defmodule Ehos.DeploymentIdentities.GitHubKeys do
 
   @doc """
   The request options that send the fetch through the proxy at `address`, `host:port` (D-125): a
-  `CONNECT` tunnel to GitHub, inside which TLS is still verified against GitHub's name.
+  `CONNECT` tunnel to GitHub, inside which TLS is still verified against GitHub's name. Raises
+  `ArgumentError`, without the value, when `address` is not `host:port`.
   """
   @spec proxy_options(String.t()) :: keyword()
   def proxy_options(address) when is_binary(address) do

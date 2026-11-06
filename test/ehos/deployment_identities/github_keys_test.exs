@@ -141,9 +141,8 @@ defmodule Ehos.DeploymentIdentities.GitHubKeysTest do
     end
 
     # A proxy a start names, not the environment, is refused as such.
-    assert_raise ArgumentError, "the egress proxy must be host:port", fn ->
-      GitHubKeys.proxy_options("proxy")
-    end
+    assert {:error, {%ArgumentError{message: "the egress proxy must be host:port"}, _stack}} =
+             GenServer.start(GitHubKeys, name: nil, proxy: "proxy")
   end
 
   # Each fetch answers what `answer` gives, and is counted.
