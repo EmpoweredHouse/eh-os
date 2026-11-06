@@ -61,7 +61,7 @@ defmodule Ehos.Applications.Manifest do
   @spec role_name?(term(), String.t()) :: boolean()
   def role_name?(role, application) when is_binary(role),
     do:
-      role =~ Ehos.Applications.Manifest.Role.name_format(application) and
+      role =~ Role.name_format(application) and
         String.length(role) <= max_name(application)
 
   def role_name?(_role, _application), do: false
