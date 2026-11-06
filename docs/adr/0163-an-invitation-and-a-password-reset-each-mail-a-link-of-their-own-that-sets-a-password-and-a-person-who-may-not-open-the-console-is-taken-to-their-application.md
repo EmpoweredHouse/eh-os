@@ -1,11 +1,13 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-06
-decision-makers: []
+decision-makers: [Emil]
 consulted: []
 ---
 
 # D-163 · An invitation and a password reset each mail a link of their own that sets a password, and a person who may not open the console is taken to their application
+
+*Accepted by Emil on 6 November 2026.*
 
 Extends [D-35](0035-people-join-by-invitation.md), whose invitation it changes, and
 [D-47](0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md), whose rule for handing over a
