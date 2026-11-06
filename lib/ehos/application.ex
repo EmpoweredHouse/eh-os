@@ -83,6 +83,10 @@ defmodule Ehos.Application do
       # D-99: the writes of the deployments a secret's setting moved, after the decisions.
       # At most so many at once; past it, the poller writes what they would have.
       {Task.Supervisor, name: Ehos.Deployments.Rotations, max_children: 8},
+      # D-163: what the log-in page asks for, a sign-in link or a reset, after it answers, so that
+      # the time of the answer does not say whether the address is someone's. At most so many at
+      # once; past it, the request is dropped, and the page answers the same.
+      {Task.Supervisor, name: EhosWeb.LinkRequests, max_children: 32},
       # D-151: the mail a requested promotion sends to the people it waits for, after it commits.
       {Task.Supervisor, name: Ehos.Promotions.WaitingMail, max_children: 8},
       # #1033: the deployments and registrations each caller reads the parts of at once.

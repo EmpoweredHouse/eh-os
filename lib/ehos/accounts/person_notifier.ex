@@ -57,10 +57,10 @@ defmodule Ehos.Accounts.PersonNotifier do
 
   @doc """
   Mails `person` a link, `url`, that opens the page where they set a new password (D-163). It names
-  `requester`, the people manager who asked for it, when one did; otherwise the person asked on the
-  log-in page.
+  `requester`, the people manager who asked for it, or says a people manager did when it was an
+  agent (`:people_manager`); `nil` when the person asked on the log-in page.
   """
-  @spec deliver_password_reset(Person.t(), String.t(), Person.t() | nil) ::
+  @spec deliver_password_reset(Person.t(), String.t(), Person.t() | :people_manager | nil) ::
           {:ok, Swoosh.Email.t()} | {:error, term()}
   def deliver_password_reset(%Person{} = person, url, requester) do
     deliver(person.email, password_reset(person, url, requester))
@@ -138,7 +138,7 @@ defmodule Ehos.Accounts.PersonNotifier do
     })
   end
 
-  @spec password_reset(Person.t(), String.t(), Person.t() | nil) :: Message.t()
+  @spec password_reset(Person.t(), String.t(), Person.t() | :people_manager | nil) :: Message.t()
   defp password_reset(person, url, requester) do
     {%{context: installation} = base, _console} = base()
     minutes = PersonToken.reset_validity_in_minutes()
@@ -148,6 +148,10 @@ defmodule Ehos.Accounts.PersonNotifier do
         %Person{} ->
           "#{Person.display_name(requester)} asked EHOS to send you a link that sets a new " <>
             "password for #{person.email}."
+
+        :people_manager ->
+          "A people manager asked EHOS to send you a link that sets a new password for " <>
+            "#{person.email}."
 
         nil ->
           "Someone asked for a link that sets a new password for #{person.email}."

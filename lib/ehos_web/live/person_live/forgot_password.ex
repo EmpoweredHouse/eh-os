@@ -2,8 +2,8 @@ defmodule EhosWeb.PersonLive.ForgotPassword do
   @moduledoc """
   "Forgot your password?" (D-163): a person gives their email address, and EHOS mails a link that
   sets a new password to it, when the address is someone's. The page answers the same for any
-  address, and asks EHOS for the link only after it answers, so neither its words nor its time say
-  whether the address is someone's.
+  address, and asks EHOS for the link in a task of its own (`EhosWeb.LinkRequests`), so neither its
+  words nor its time say whether the address is someone's.
   """
   use EhosWeb, :live_view
 
@@ -66,15 +66,22 @@ defmodule EhosWeb.PersonLive.ForgotPassword do
   @impl true
   # An event can carry a map, a list or nothing where the address should be, which is asked for as
   # an address nobody has.
-  def handle_event("submit", params, socket) do
+  def handle_event("submit", params, %{assigns: %{mail: true}} = socket) do
     email =
       case params do
         %{"person" => %{"email" => email}} -> email
         _malformed -> nil
       end
 
-    # D-163: the answer first; the lookup, the token, the record and the mail after it.
-    send(self(), {:request_reset, email})
+    scope = socket.assigns.current_scope
+    url = &url(~p"/people/log-in/#{&1}")
+
+    # D-163: the answer does not wait for the lookup, the token, the record or the mail, which run
+    # apart from this page's process, so neither its time nor that of the next answer tells.
+    _ =
+      Task.Supervisor.start_child(EhosWeb.LinkRequests, fn ->
+        Accounts.request_password_reset(scope, email, url)
+      end)
 
     {:noreply,
      socket
@@ -82,15 +89,6 @@ defmodule EhosWeb.PersonLive.ForgotPassword do
      |> put_flash(:info, "If EHOS knows this email address, it sends the link to it now.")}
   end
 
-  @impl true
-  def handle_info({:request_reset, email}, socket) do
-    _ =
-      Accounts.request_password_reset(
-        socket.assigns.current_scope,
-        email,
-        &url(~p"/people/log-in/#{&1}")
-      )
-
-    {:noreply, socket}
-  end
+  # The form is not shown without mail; an event sent anyway asks for nothing.
+  def handle_event("submit", _params, socket), do: {:noreply, socket}
 end

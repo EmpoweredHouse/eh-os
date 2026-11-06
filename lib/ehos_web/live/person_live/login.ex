@@ -280,12 +280,15 @@ defmodule EhosWeb.PersonLive.Login do
       end
 
     if Mailer.enabled?() do
+      scope = socket.assigns.current_scope
+      url = &url(~p"/people/log-in/#{&1}")
+
+      # D-163, #1320: asked for apart from this page's process, so the time of the answer does not
+      # say whether the address is someone's.
       _ =
-        Accounts.request_login_link(
-          socket.assigns.current_scope,
-          email,
-          &url(~p"/people/log-in/#{&1}")
-        )
+        Task.Supervisor.start_child(EhosWeb.LinkRequests, fn ->
+          Accounts.request_login_link(scope, email, url)
+        end)
 
       info =
         "If EHOS knows this email address, it sends a sign-in link to it now."

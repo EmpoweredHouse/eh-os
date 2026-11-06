@@ -420,7 +420,9 @@ defmodule Ehos.Accounts do
   Mails a link that resets the password of whoever has `email`, as the log-in page's "Forgot your
   password?" asks (D-163), and records the request: allowed, naming the person, or refused as
   `:disabled` or, past three an hour for one person, `:too_many_links`, naming them too, or as
-  `:unknown_email`, keeping nothing of the address. The caller tells nobody which it was.
+  `:unknown_email`, keeping nothing of the address. The caller tells nobody which it was. Each
+  refusal is recorded within a bound, as `request_login_link/3`'s are. Without mail it is refused
+  as `:mail_required`, and nothing is made or recorded.
 
   The link lives `PersonToken.reset_validity_in_minutes/0` and ends no other link; the password
   still signs in until a new one is set. Someone who has not joined is mailed an invitation link
@@ -428,20 +430,14 @@ defmodule Ehos.Accounts do
   """
   @spec request_password_reset(Scope.t() | nil, term(), (String.t() -> String.t())) ::
           {:ok, Person.t()}
-          | {:error, :unknown_email | :disabled | :too_many_links | :not_mailed}
+          | {:error, :unknown_email | :disabled | :too_many_links | :mail_required | :not_mailed}
   def request_password_reset(scope, email, url_fun) when is_function(url_fun, 1) do
-    decided =
-      Audit.decide(scope, "session.reset_request", [], fn ->
-        case person_for_link(email) do
-          nil -> {:error, :unknown_email}
-          %Person{disabled_at: %DateTime{}} = person -> {:error, :disabled, subject_id: person.id}
-          %Person{} = person -> reset_link(person, "accounts:reset_requests:#{person.id}")
-        end
-      end)
-
-    with {:ok, {person, kind, token}} <- decided do
-      person |> deliver_reset(kind, url_fun.(token), nil) |> mailed(person)
-    end
+    with :ok <- mail_enabled(),
+         do:
+           request_link(scope, "session.reset_request", email, url_fun, {
+             "accounts:reset_requests",
+             &reset_token!/1
+           })
   end
 
   @doc """
@@ -456,23 +452,28 @@ defmodule Ehos.Accounts do
   """
   @spec reset_person_password(Scope.t() | nil, Person.t(), (String.t() -> String.t())) ::
           {:ok, Person.t()}
-          | {:error, :forbidden | :mail_required | :disabled | :too_many_links | :not_mailed}
+          | {:error,
+             :forbidden | :mail_required | :disabled | :not_found | :too_many_links | :not_mailed}
   def reset_person_password(scope, %Person{} = person, url_fun) when is_function(url_fun, 1) do
     entry = [capability: @manage, subject_id: person.id]
 
     decided =
       Audit.decide(scope, "person.password_reset", entry, fn ->
-        # D-47: before the manager's own bindings are read.
-        :ok = Authority.lock_bindings()
+        # D-47: before the manager's own bindings are read. Shared, as a rename's is: it binds
+        # nothing, and is ordered still against a disabling or an enabling.
+        :ok = Authority.lock_bindings(:shared)
 
         with :ok <- authorize_manager(scope),
              :ok <- mail_enabled(),
              {:ok, current} <- enabled_now(person.id),
-             do: reset_link(current, "accounts:manager_resets:#{person.id}")
+             do: manager_reset(current)
       end)
 
-    with {:ok, {person, kind, token}} <- decided do
-      person |> deliver_reset(kind, url_fun.(token), inviter(scope)) |> mailed(person)
+    # D-163: the mail names the people manager; an agent's is named as one, not as nobody.
+    with {:ok, {person, {kind, token}}} <- decided do
+      person
+      |> deliver_link(kind, url_fun.(token), inviter(scope) || :people_manager)
+      |> mailed(person)
     end
   end
 
@@ -486,28 +487,24 @@ defmodule Ehos.Accounts do
     end
   end
 
-  # D-163: each kind of request has its own limit, so that one cannot use up another.
-  defp reset_link(person, key) do
-    case Ehos.RateLimit.current().hit(key, @hour_ms, @link_requests_an_hour, 1) do
-      {:allow, _count} -> {:ok, reset_token!(person), subject_id: person.id}
+  # D-163: a people manager's resets have a limit of their own, apart from the log-in page's.
+  defp manager_reset(person) do
+    case link_hit("accounts:manager_resets:#{person.id}") do
+      {:allow, _count} -> {:ok, {person, reset_token!(person)}, subject_id: person.id}
       {:deny, _retry_after_ms} -> {:error, :too_many_links, subject_id: person.id}
     end
   end
 
+  # D-163: someone who has not joined is mailed an invitation link instead, which binds nothing and
+  # names no application.
   defp reset_token!(%Person{confirmed_at: nil} = person),
-    do: {person, :invitation, invitation_token!(person, nil)}
+    do: {:invitation, invitation_token!(person, nil)}
 
   defp reset_token!(person) do
     {encoded_token, person_token} = PersonToken.build_email_token(person, "reset")
     Repo.insert!(person_token)
-    {person, :reset, encoded_token}
+    {:reset, encoded_token}
   end
-
-  defp deliver_reset(person, :invitation, url, requester),
-    do: PersonNotifier.deliver_invitation(person, url, requester)
-
-  defp deliver_reset(person, :reset, url, requester),
-    do: PersonNotifier.deliver_password_reset(person, url, requester)
 
   @doc """
   The person a valid reset link `token` was mailed to, or `nil` (D-163). Looking it up uses
@@ -932,7 +929,16 @@ defmodule Ehos.Accounts do
       with {:ok, query} <- PersonToken.verify_change_email_token_query(token, context),
            %PersonToken{sent_to: email} <- Repo.one(query),
            {:ok, person} <- Repo.update(Person.email_changeset(person, %{email: email})) do
-        Repo.delete_all(from(PersonToken, where: [person_id: ^person.id, context: ^context]))
+        # D-163: a link mailed to the old address ends too, so that one cannot work again if the
+        # address is changed back.
+        Repo.delete_all(
+          from(t in PersonToken,
+            where:
+              t.person_id == ^person.id and
+                (t.context == ^context or t.context in ["login", "invitation", "reset"])
+          )
+        )
+
         {:ok, person, []}
       else
         {:error, %Ecto.Changeset{} = changeset} -> {:error, changeset}
@@ -1154,7 +1160,9 @@ defmodule Ehos.Accounts do
   Mails a sign-in link to whoever has `email`, as the login page asks, and records the request
   (D-46): allowed, naming the person, or refused as `:disabled` or, past three links an hour for
   one person (D-163), as `:too_many_links`, naming them too, or as `:unknown_email`, keeping
-  nothing of the address. The caller tells nobody which it was.
+  nothing of the address. The caller tells nobody which it was. A refusal is recorded within a
+  bound (D-145): at most 60 a minute for addresses nobody holds, and 60 for one person; past it,
+  the request is refused unrecorded (#1323).
 
   Someone brought in through an application who has not joined is mailed an invitation link
   instead, which signs them in only with a password (D-163). No link this makes ends another.
@@ -1168,25 +1176,64 @@ defmodule Ehos.Accounts do
           | {:error, :unknown_email | :disabled | :too_many_links | :not_mailed}
   def request_login_link(scope, email, magic_link_url_fun)
       when is_function(magic_link_url_fun, 1) do
-    decided =
-      Audit.decide(scope, "session.link_request", [], fn ->
-        case person_for_link(email) do
-          nil -> {:error, :unknown_email}
-          %Person{disabled_at: %DateTime{}} = person -> {:error, :disabled, subject_id: person.id}
-          %Person{} = person -> requested(person)
-        end
-      end)
+    request_link(scope, "session.link_request", email, magic_link_url_fun, {
+      "accounts:link_requests",
+      &requested_token!/1
+    })
+  end
 
-    with {:ok, {person, {kind, token}}} <- decided do
-      person
-      |> deliver_requested(kind, magic_link_url_fun.(token))
-      |> mailed(person)
+  # The log-in page's requests, a sign-in link's and a reset's (D-163): each kind with its own
+  # limit for one person, `key`, and the link `token_fun` makes. The page is open to anyone, so a
+  # refusal is recorded within a bound (D-145): one for an address nobody holds at most 60 a minute
+  # for the installation, one naming a person at most 60 a minute for that person; past it, the
+  # request is refused unrecorded (#1323).
+  defp request_link(scope, action, email, url_fun, {key, token_fun}) do
+    case person_for_link(email) do
+      nil ->
+        refused_request(scope, action, :unknown_email, nil, "accounts:unknown_link_requests")
+
+      %Person{disabled_at: %DateTime{}} = person ->
+        refused_request(scope, action, :disabled, person.id, refused_key(person))
+
+      %Person{} = person ->
+        within_link_limit(scope, action, person, url_fun, {"#{key}:#{person.id}", token_fun})
     end
   end
 
-  # Read in the decision's transaction, but not locked: the login page is open to anyone, and a
-  # lock taken from there could hold off disabling the person. A link asked for while they are
-  # being disabled is refused while they are disabled, and deleted when they are re-enabled.
+  defp within_link_limit(scope, action, person, url_fun, {key, token_fun}) do
+    case link_hit(key) do
+      {:allow, _count} ->
+        link_requested(scope, action, person, url_fun, token_fun)
+
+      {:deny, _retry_after_ms} ->
+        refused_request(scope, action, :too_many_links, person.id, refused_key(person))
+    end
+  end
+
+  # A link asked for while the person is being disabled is refused while they are disabled, and
+  # deleted when they are re-enabled: nothing here is locked, since the page is open to anyone and
+  # a lock taken from there could hold off disabling the person.
+  defp link_requested(scope, action, person, url_fun, token_fun) do
+    decided =
+      Audit.decide(scope, action, [subject_id: person.id], fn -> {:ok, token_fun.(person), []} end)
+
+    with {:ok, {kind, token}} <- decided do
+      person |> deliver_link(kind, url_fun.(token), nil) |> mailed(person)
+    end
+  end
+
+  defp refused_request(scope, action, reason, subject_id, bound_key) do
+    _ =
+      if Audit.recordable?([bound_key]),
+        do: Audit.refused(scope, action, reason, subject_id: subject_id)
+
+    {:error, reason}
+  end
+
+  defp refused_key(person), do: "accounts:refused_link_requests:#{person.id}"
+
+  defp link_hit(key), do: Ehos.RateLimit.current().hit(key, @hour_ms, @link_requests_an_hour, 1)
+
   defp person_for_link(email) when is_binary(email), do: get_person_by_email(email)
   defp person_for_link(_not_a_string), do: nil
 
@@ -1194,21 +1241,6 @@ defmodule Ehos.Accounts do
   # not the delivery, as an invitation's does.
   defp mailed({:ok, _email}, value), do: {:ok, value}
   defp mailed({:error, _reason}, _value), do: {:error, :not_mailed}
-
-  # D-163: at most `@link_requests_an_hour` links an hour for one person from the login page, which
-  # anyone may use, so that nobody can fill their mailbox, or keep many of their 7-day invitation
-  # links alive. Counted on each node, as every limit is.
-  defp requested(person) do
-    case Ehos.RateLimit.current().hit(
-           "accounts:link_requests:#{person.id}",
-           @hour_ms,
-           @link_requests_an_hour,
-           1
-         ) do
-      {:allow, _count} -> {:ok, {person, requested_token!(person)}, subject_id: person.id}
-      {:deny, _retry_after_ms} -> {:error, :too_many_links, subject_id: person.id}
-    end
-  end
 
   # D-163: a person brought in through an application who has not joined gets an invitation link
   # from the login page, which signs them in only with a password; it binds nothing and names no
@@ -1221,11 +1253,20 @@ defmodule Ehos.Accounts do
 
   defp requested_token!(person), do: {:sign_in, login_token!(person)}
 
-  defp deliver_requested(person, :invitation, url),
+  # D-163: at most `@link_requests_an_hour` links an hour for one person of each kind the log-in
+  # page makes, so that nobody can fill their mailbox; an invitation link, which someone who has
+  # not joined gets from either, counts against the kind asked for. Counted on each node.
+  defp deliver_link(person, :sign_in, url, _requester),
+    do: PersonNotifier.deliver_login_instructions(person, url)
+
+  defp deliver_link(person, :invitation, url, %Person{} = requester),
+    do: PersonNotifier.deliver_invitation(person, url, requester)
+
+  defp deliver_link(person, :invitation, url, _requester),
     do: PersonNotifier.deliver_invitation(person, url, nil)
 
-  defp deliver_requested(person, :sign_in, url),
-    do: PersonNotifier.deliver_login_instructions(person, url)
+  defp deliver_link(person, :reset, url, requester),
+    do: PersonNotifier.deliver_password_reset(person, url, requester)
 
   # #446, D-163: an invitation ends the person's earlier sign-in and invitation links. The login
   # page's links end none: anyone may ask it for one, and would end the one the person was sent.

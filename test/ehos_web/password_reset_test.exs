@@ -40,11 +40,11 @@ defmodule EhosWeb.PasswordResetTest do
              |> render_submit() =~
                "If EHOS knows this email address, it sends the link to it now."
 
-      # The request is made after the answer; rendering again waits for it.
-      _ = render(view)
-      assert_received {:email, %Swoosh.Email{subject: "Set a new password for " <> _} = email}
-      assert email.to == [{"", c.person.email}]
+      # The request is made in a task of its own, after the answer.
+      assert_receive {:email, %Swoosh.Email{subject: "Set a new password for " <> _} = email},
+                     2_000
 
+      assert email.to == [{"", c.person.email}]
       assert [%{context: "reset"}] = tokens(c.person, "reset")
       assert [%{outcome: :allowed}] = events("session.reset_request", c.person)
     end
@@ -57,17 +57,76 @@ defmodule EhosWeb.PasswordResetTest do
              |> render_submit() =~
                "If EHOS knows this email address, it sends the link to it now."
 
-      _ = render(view)
+      assert [%{outcome: :refused, reason: "unknown_email", subject_id: nil}] =
+               waited(fn -> unknown_requests() end)
+
       refute_received {:email, _email}
+    end
+
+    # D-163, #1323: anyone may ask, so what is recorded of it is bounded.
+    test "records an address nobody holds only within the installation's bound", c do
+      stub_hits(%{"accounts:unknown_link_requests" => {:deny, 1_000}})
+
+      assert Accounts.request_password_reset(nil, "nobody@example.com", &"https://x/#{&1}") ==
+               {:error, :unknown_email}
+
+      assert unknown_requests() == []
+      _ = c
+    end
+
+    test "records a refusal naming a person only within that person's bound", c do
+      stub_hits(%{
+        "accounts:reset_requests:#{c.person.id}" => {:deny, 1_000},
+        "accounts:refused_link_requests:#{c.person.id}" => {:deny, 1_000}
+      })
+
+      assert Accounts.request_password_reset(nil, c.person.email, &"https://x/#{&1}") ==
+               {:error, :too_many_links}
+
+      assert events("session.reset_request", c.person) == []
+    end
+
+    test "records a disabled person's request as refused, naming them", c do
+      admin = Scope.for_person(c.admin)
+      {:ok, {disabled, _tokens}} = Accounts.disable_person(admin, c.person)
+
+      assert Accounts.request_password_reset(nil, disabled.email, &"https://x/#{&1}") ==
+               {:error, :disabled}
+
+      assert [%{outcome: :refused, reason: "disabled"}] =
+               events("session.reset_request", c.person)
+
+      refute_received {:email, _email}
+    end
+
+    test "answers a request past the limit as any other", c do
+      stub_hits(%{"accounts:reset_requests:#{c.person.id}" => {:deny, 1_000}})
+      {:ok, view, _html} = live(c.conn, ~p"/people/reset-password")
+
+      assert view
+             |> form("#reset_request_form", person: %{"email" => c.person.email})
+             |> render_submit() =~
+               "If EHOS knows this email address, it sends the link to it now."
+    end
+
+    test "asks for nothing when an event is sent without mail", c do
+      Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
+      {:ok, view, _html} = live(c.conn, ~p"/people/reset-password")
+      render_hook(view, "submit", %{"person" => %{"email" => c.person.email}})
+
+      assert Accounts.request_password_reset(nil, c.person.email, &"https://x/#{&1}") ==
+               {:error, :mail_required}
+
+      assert tokens(c.person, "reset") == []
+      assert events("session.reset_request", c.person) == []
     end
 
     test "mails someone who has not joined an invitation link instead", c do
       person = unconfirmed_person_fixture()
       {:ok, view, _html} = live(c.conn, ~p"/people/reset-password")
       view |> form("#reset_request_form", person: %{"email" => person.email}) |> render_submit()
-      _ = render(view)
 
-      assert_received {:email, %Swoosh.Email{subject: "Your invitation to " <> _}}
+      assert_receive {:email, %Swoosh.Email{subject: "Your invitation to " <> _}}, 2_000
       assert tokens(person, "reset") == []
       assert [%{application_id: nil}] = tokens(person, "invitation")
     end
@@ -162,23 +221,35 @@ defmodule EhosWeb.PasswordResetTest do
                ~p"/people/log-in?link=refused"
     end
 
-    test "is refused once the person is disabled or has another address", c do
+    test "is refused once the person has another address", c do
       token = reset_link(c.person)
 
       Repo.update_all(from(p in Person, where: p.id == ^c.person.id),
-        set: [email: "else@example.com"]
+        set: [email: "else-#{System.unique_integer([:positive])}@example.com"]
       )
 
       assert Accounts.get_password_reset(token) == nil
+    end
 
-      other = person_fixture()
-      other_token = reset_link(other)
+    test "is refused once the person is disabled", c do
+      token = reset_link(c.person)
+      {:ok, _disabled} = Accounts.disable_person(Scope.for_person(c.admin), c.person)
 
-      Repo.update_all(from(p in Person, where: p.id == ^other.id),
-        set: [disabled_at: DateTime.utc_now(:second)]
-      )
+      assert Accounts.get_password_reset(token) == nil
+    end
 
-      assert Accounts.get_password_reset(other_token) == nil
+    test "ends the person's other sessions and links when the password is set", c do
+      signed_in = log_in_person(c.conn, c.person)
+      session = get_session(signed_in, :person_token)
+      sign_in = sign_in_link(c.person)
+      token = reset_link(c.person)
+
+      post(build_conn(), ~p"/people/log-in?_action=reset", %{
+        "person" => Map.put(passwords(@new_password), "token", token)
+      })
+
+      assert Accounts.get_person_by_session_token(session) == nil
+      assert Accounts.get_person_by_magic_link_token(sign_in) == nil
     end
   end
 
@@ -200,7 +271,26 @@ defmodule EhosWeb.PasswordResetTest do
       assert actor == c.admin.id
     end
 
-    test "through the API answers 202, and is refused to someone who does not manage people", c do
+    test "in the console says that someone who has not joined got an invitation", c do
+      person = unconfirmed_person_fixture()
+
+      {:ok, view, _html} =
+        c.conn |> log_in_person(c.admin) |> live(~p"/people?edit=#{person.id}")
+
+      assert view |> element("#reset-password-#{person.id}") |> render_click() =~
+               "EHOS sent #{person.email} a new invitation link. They have not joined yet."
+    end
+
+    test "in the console is not offered without mail", c do
+      Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
+
+      {:ok, view, _html} =
+        c.conn |> log_in_person(c.admin) |> live(~p"/people?edit=#{c.person.id}")
+
+      refute has_element?(view, "#reset-password-#{c.person.id}")
+    end
+
+    test "through the API answers 202 with the person, and never the link", c do
       conn = c.conn |> as(c.admin) |> post("/api/v1/people/#{c.person.id}/password-reset")
 
       assert json_response(conn, 202) == %{
@@ -214,15 +304,24 @@ defmodule EhosWeb.PasswordResetTest do
              }
 
       assert_received {:email, %Swoosh.Email{}}
+    end
 
+    test "through the API is refused, and recorded, to someone who does not manage people", c do
       nobody = person_fixture()
 
-      assert %{"error" => "forbidden"} =
-               c.conn
-               |> as(nobody)
-               |> post("/api/v1/people/#{c.person.id}/password-reset")
-               |> json_response(403)
+      assert c.conn
+             |> as(nobody)
+             |> post("/api/v1/people/#{c.person.id}/password-reset")
+             |> json_response(403)
+             |> Map.fetch!("error") == "forbidden"
 
+      assert [%{outcome: :refused, reason: "forbidden"}] =
+               events("person.password_reset", c.person)
+
+      refute_received {:email, _email}
+    end
+
+    test "through the API answers 404 for an id that is nobody's", c do
       assert c.conn
              |> as(c.admin)
              |> post("/api/v1/people/#{Ecto.UUID.generate()}/password-reset")
@@ -232,30 +331,60 @@ defmodule EhosWeb.PasswordResetTest do
              }
     end
 
-    test "is refused without mail, for a disabled person, and past its own limit", c do
+    test "is refused without mail", c do
       Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
 
-      assert %{"error" => "mail_required"} =
-               c.conn
-               |> as(c.admin)
-               |> post("/api/v1/people/#{c.person.id}/password-reset")
-               |> json_response(409)
+      assert c.conn
+             |> as(c.admin)
+             |> post("/api/v1/people/#{c.person.id}/password-reset")
+             |> json_response(409) == %{
+               "error" => "mail_required",
+               "message" =>
+                 "EHOS did not reset the password. This installation does not send email, " <>
+                   "and the link goes only to the person."
+             }
+    end
 
-      Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> true end)
+    test "is refused for a disabled person", c do
       admin = Scope.for_person(c.admin)
-      {:ok, {disabled, _tokens}} = Accounts.disable_person(admin, person_fixture())
+      {:ok, {disabled, _tokens}} = Accounts.disable_person(admin, c.person)
 
       assert Accounts.reset_person_password(admin, disabled, &"https://x/#{&1}") ==
                {:error, :disabled}
+    end
 
+    test "is refused past its own limit", c do
       key = "accounts:manager_resets:#{c.person.id}"
       stub_hits(%{key => {:deny, 1_000}})
 
-      assert Accounts.reset_person_password(admin, c.person, &"https://x/#{&1}") ==
-               {:error, :too_many_links}
+      assert Accounts.reset_person_password(
+               Scope.for_person(c.admin),
+               c.person,
+               &"https://x/#{&1}"
+             ) == {:error, :too_many_links}
 
       assert_received {:hit, ^key, 3_600_000, 3, 1}
       refute_received {:email, _email}
+    end
+
+    test "works while the log-in page's limit for the person is used up", c do
+      stub_hits(%{"accounts:reset_requests:#{c.person.id}" => {:deny, 1_000}})
+
+      assert Accounts.reset_person_password(
+               Scope.for_person(c.admin),
+               c.person,
+               &"https://x/#{&1}"
+             ) == {:ok, Repo.get!(Person, c.person.id)}
+    end
+
+    test "answers 502 when the mail server refuses the mail", c do
+      Hammox.stub(Ehos.Mailer.DeliveryMock, :deliver, fn _email -> {:error, :refused} end)
+
+      assert c.conn
+             |> as(c.admin)
+             |> post("/api/v1/people/#{c.person.id}/password-reset")
+             |> json_response(502)
+             |> Map.fetch!("error") == "not_mailed"
     end
 
     test "mails someone who has not joined an invitation link, binding nothing", c do
@@ -279,6 +408,24 @@ defmodule EhosWeb.PasswordResetTest do
     {encoded, row} = PersonToken.build_email_token(person, "login")
     Repo.insert!(row)
     encoded
+  end
+
+  defp unknown_requests,
+    do:
+      Repo.all(
+        from e in Event, where: e.action == "session.reset_request" and is_nil(e.subject_id)
+      )
+
+  # The log-in page asks in a task of its own: what it writes is waited for, within a second.
+  defp waited(read, tries \\ 50) do
+    case read.() do
+      [] when tries > 0 ->
+        Process.sleep(20)
+        waited(read, tries - 1)
+
+      rows ->
+        rows
+    end
   end
 
   defp tokens(person, context),
