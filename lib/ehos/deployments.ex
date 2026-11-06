@@ -23,6 +23,7 @@ defmodule Ehos.Deployments do
       Ehos.Builds,
       Ehos.Credentials,
       Ehos.Environments,
+      Ehos.Landscape,
       Ehos.Mailer,
       Ehos.Repo,
       Ehos.Resources,
@@ -31,7 +32,6 @@ defmodule Ehos.Deployments do
     ],
     exports: [Deployment, Poller],
     dirty_xrefs: [
-      Ehos.Landscape,
       Ehos.Mail.Agreements,
       Ehos.Promotions,
       Ehos.Promotions.Promotion,
@@ -53,6 +53,7 @@ defmodule Ehos.Deployments do
     Cluster,
     Deployment,
     Fit,
+    LandscapeDrawing,
     Locks,
     Preview,
     Reads,
@@ -67,6 +68,7 @@ defmodule Ehos.Deployments do
   alias Ehos.Repo
   alias Ehos.Resources
   alias Ehos.Secrets
+  alias Ehos.Secrets.Secret
   alias Ehos.Workloads
 
   @deploy "ehos.application.deploy"
@@ -723,6 +725,41 @@ defmodule Ehos.Deployments do
   @spec rotate_lagging() :: [Deployment.t()]
   defdelegate rotate_lagging, to: Rotation
 
+  @typedoc """
+  A secret set (`set_secret/5`, `set_secret_guarded/5`), and the deployments moved to its new
+  version.
+  """
+  @type secret_set :: %{secret: Secret.t(), version: pos_integer(), rotated: [Deployment.t()]}
+
+  @doc """
+  Sets `name` for `application` `where` to `value` (`Ehos.Secrets.set/5`). Once the setting has
+  committed, every deployment in force given the secret unpinned is moved to the new version
+  (`rotate/3`), each recorded as `deployment.rotate`, and `rotated` lists them; a pinned
+  deployment keeps the version it resolved (D-99, FM-25). What goes wrong moving them leaves the
+  setting as it is, told, and the poller's pass moves them (`rotate_lagging/0`). A caller that
+  answers a person calls `set_secret_guarded/5` instead.
+  """
+  @spec set_secret(Scope.t() | nil, String.t(), Secrets.where(), String.t(), term()) ::
+          {:ok, secret_set()} | {:error, Secrets.refusal()}
+  defdelegate set_secret(scope, application, where, name, value), to: Rotation
+
+  @doc """
+  `set_secret/5` for a caller that answers a person, the console's page and EHOS's API: the
+  setting is `Ehos.Secrets.set_guarded/5`, which answers a crash inside it, whose report could
+  carry the value, as `{:error, :secrets_unavailable}` (#506).
+  """
+  @spec set_secret_guarded(Scope.t() | nil, String.t(), Secrets.where(), String.t(), term()) ::
+          {:ok, secret_set()} | {:error, Secrets.refusal()}
+  defdelegate set_secret_guarded(scope, application, where, name, value), to: Rotation
+
+  @doc """
+  Deletes `name` for `application` `where` (`Ehos.Secrets.delete/5`), refused while a deployment
+  that may be in force resolves to it, pinned or not (D-103): its spec names each secret's path.
+  """
+  @spec delete_secret(Scope.t() | nil, String.t(), Secrets.where(), String.t()) ::
+          {:ok, Secret.t()} | {:error, Secrets.refusal()}
+  defdelegate delete_secret(scope, application, where, name), to: Rotation
+
   # D-98: an application is seeded in an ephemeral environment only, with the profile the
   # environment got from its template; never in production, whatever its manifest says.
   defp seeded(%Environment{type: :ephemeral, seed_profile: profile}), do: %{profile: profile}
@@ -953,7 +990,7 @@ defmodule Ehos.Deployments do
   @doc """
   The environment named `name`, for reading its landscape (D-123, #791): `{:ok, environment, held}`
   when `scope` may see some application there by D-98's rule, whether or not one is deployed, with
-  `held`, the scopes it read, for `Ehos.Landscape.of_environment/3`. Otherwise as reading an
+  `held`, the scopes it read, for `landscape_of_environment/2`. Otherwise as reading an
   application's deployments there answers a name it cannot read: `:not_found` to someone who holds
   `ehos.application.deploy` or `ehos.application.register` at the whole platform; `:forbidden` to
   anyone else, recorded as `deployment.read` with the name given, so that a name is not learned by
@@ -1161,6 +1198,61 @@ defmodule Ehos.Deployments do
   """
   @spec web_address(String.t(), String.t()) :: String.t()
   defdelegate web_address(application, environment), to: Addresses
+
+  ## The landscape
+
+  @typedoc """
+  An environment's landscape, as the console draws it: the joined document, the applications with
+  a box, the deployment each is drawn from (D-134), and what the picture leaves out (D-123), each
+  list ordered by application, with how many applications running there the reader may not see
+  (D-137). `/api/v1` answers it without `drawn`, which the document itself says.
+  """
+  @type landscape :: %{
+          landscape: map(),
+          drawn: [String.t()],
+          deployments: %{String.t() => Ecto.UUID.t()},
+          no_active_deployment: [String.t()],
+          no_documents: [String.t()],
+          unread_versions: [%{application: String.t(), versions: [pos_integer()]}],
+          hidden_applications: non_neg_integer()
+        }
+
+  @doc """
+  The landscape of `environment` for `scope`, joined now and kept nowhere (D-123).
+
+  Its applications are those with a deployment there that `scope` may see there, by D-98's rule
+  (`visible_applications/3`); `scope` may be `{:held, scopes}`, the scopes
+  `landscape_environment/2` read, so they are not read again. Each is drawn from its latest
+  `active` deployment there, so not from one being rolled out or one that failed; one with none is
+  named beside the picture. Every domain whose document was read has a box, whether or not it
+  publishes or subscribes to anything (#900), and an application whose `active` deployment carried
+  no document read here has one too, drawn as one nothing describes (#1078). Such an application
+  is also named in `no_documents`, or, where it sent only documents of a version EHOS did not
+  read, in `unread_versions` with that version, as is one drawn from documents of another version.
+  The applications with an `active` deployment there that `scope` may not see are counted, and not
+  named (D-137): those D-98 lets the environment hold, so in an ephemeral environment only its own
+  application. The documents are `Ehos.Landscape`'s (D-134). Nothing is recorded.
+  """
+  @spec landscape_of_environment(
+          Scope.t() | nil | {:held, [Authority.scope()]},
+          Environment.t()
+        ) :: landscape()
+  defdelegate landscape_of_environment(scope, environment),
+    to: LandscapeDrawing,
+    as: :of_environment
+
+  @doc """
+  How the landscape of `environment_id` draws the application `application_id`, from its latest
+  `active` deployment there, as `landscape_of_environment/2` does (#1079): `:described` when it
+  carried a domain's document read here; `{:unread, versions}` when it carried only documents of versions
+  this EHOS does not read; `:none` when it carried none; `nil` when it has no `active` deployment
+  there, so no box. For an application's page, which says why its box is one nothing describes.
+  """
+  @spec landscape_description(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          :described | :none | {:unread, [pos_integer()]} | nil
+  defdelegate landscape_description(application_id, environment_id),
+    to: LandscapeDrawing,
+    as: :description
 
   @typedoc """
   An application × environment where a role of the application is bound to the person, as the

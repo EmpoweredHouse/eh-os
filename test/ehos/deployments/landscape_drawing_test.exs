@@ -1,4 +1,4 @@
-defmodule Ehos.Landscape.ReadingTest do
+defmodule Ehos.Deployments.LandscapeDrawingTest do
   # D-123's Confirmation, for reading an environment's landscape (#791): joined from each visible
   # application's latest active deployment there, for what the reader may see, with what the
   # picture leaves out said beside it, and nothing kept. What a deployment keeps is
@@ -90,7 +90,7 @@ defmodule Ehos.Landscape.ReadingTest do
       active(c, "ledger", [ledger_graph()])
       active(c, "billing", [graph_fixture("billing")])
 
-      landscape = Landscape.of_environment(c.admin, c.target)
+      landscape = Deployments.landscape_of_environment(c.admin, c.target)
 
       assert boxes(landscape) == ["billing", "ledger"]
       # billing publishes it, ledger subscribes: one card, drawn as published in the set.
@@ -108,10 +108,10 @@ defmodule Ehos.Landscape.ReadingTest do
     # domains' alone.
     test "joins only the domains' documents of a deployment that carried its contracts' too", c do
       active(c, "billing", [graph_fixture("billing")])
-      only_domain = Landscape.of_environment(c.admin, c.target)
+      only_domain = Deployments.landscape_of_environment(c.admin, c.target)
 
       active(c, "billing", [graph_fixture("billing"), part_fixture("billing.subscriptions")])
-      with_parts = Landscape.of_environment(c.admin, c.target)
+      with_parts = Deployments.landscape_of_environment(c.admin, c.target)
 
       assert with_parts.landscape == only_domain.landscape
       assert with_parts.drawn == ["billing"]
@@ -123,7 +123,7 @@ defmodule Ehos.Landscape.ReadingTest do
       active(c, "nodocs", [])
       deploy(c, "failing", []) |> moved(:failed)
 
-      landscape = Landscape.of_environment(c.admin, c.target)
+      landscape = Deployments.landscape_of_environment(c.admin, c.target)
 
       assert landscape.no_active_deployment == ["failing"]
       assert landscape.no_documents == ["nodocs"]
@@ -138,7 +138,7 @@ defmodule Ehos.Landscape.ReadingTest do
       active(c, "nodocs", [])
       active(c, "unread", [ledger_graph_of_version(2)])
 
-      landscape = Landscape.of_environment(c.admin, c.target)
+      landscape = Deployments.landscape_of_environment(c.admin, c.target)
 
       assert Enum.map(landscape.landscape["nodes"]["application"], & &1["application"]) ==
                ["nodocs", "unread"]
@@ -153,7 +153,7 @@ defmodule Ehos.Landscape.ReadingTest do
     test "draws a domain that publishes and subscribes to nothing as a box of its own", c do
       active(c, "lending", [graph_fixture("lending")])
 
-      landscape = Landscape.of_environment(c.admin, c.target)
+      landscape = Deployments.landscape_of_environment(c.admin, c.target)
 
       assert landscape.drawn == ["lending"]
       assert boxes(landscape) == ["lending"]
@@ -165,8 +165,8 @@ defmodule Ehos.Landscape.ReadingTest do
       tables = fn -> Repo.aggregate(Event, :count) end
       before = tables.()
 
-      assert Landscape.of_environment(c.admin, c.target) ==
-               Landscape.of_environment(c.admin, c.target)
+      assert Deployments.landscape_of_environment(c.admin, c.target) ==
+               Deployments.landscape_of_environment(c.admin, c.target)
 
       assert tables.() == before
     end
@@ -179,7 +179,7 @@ defmodule Ehos.Landscape.ReadingTest do
 
       for state <- [:pending, :activating, :failed] do
         c |> deploy("ledger", [relabelled]) |> moved(state)
-        landscape = Landscape.of_environment(c.admin, c.target)
+        landscape = Deployments.landscape_of_environment(c.admin, c.target)
 
         assert [%{"name" => "ledger"}] = landscape.landscape["nodes"]["domain"]
         refute Jason.encode!(landscape) =~ "relabelled"
@@ -195,7 +195,7 @@ defmodule Ehos.Landscape.ReadingTest do
       moved(first, :superseded)
       moved(rotation, :active)
 
-      assert ["ledger"] = boxes(Landscape.of_environment(c.admin, c.target))
+      assert ["ledger"] = boxes(Deployments.landscape_of_environment(c.admin, c.target))
     end
   end
 
@@ -209,7 +209,7 @@ defmodule Ehos.Landscape.ReadingTest do
 
       reader = person_fixture()
       bind_role(reader, "ehos.application_administrator", {:application, ledger.application_id})
-      landscape = Landscape.of_environment(Scope.for_person(reader), c.target)
+      landscape = Deployments.landscape_of_environment(Scope.for_person(reader), c.target)
 
       assert boxes(landscape) == ["ledger"]
       # billing's publication is drawn as ledger declares it, from outside the set.
@@ -236,11 +236,11 @@ defmodule Ehos.Landscape.ReadingTest do
       active(c, "nodocs", [])
       deploy(c, "failing", []) |> moved(:failed)
 
-      assert Landscape.of_environment(c.admin, c.target).hidden_applications == 0
+      assert Deployments.landscape_of_environment(c.admin, c.target).hidden_applications == 0
 
       reader = person_fixture()
       bind_role(reader, "ehos.application_administrator", {:application, ledger.application_id})
-      landscape = Landscape.of_environment(Scope.for_person(reader), c.target)
+      landscape = Deployments.landscape_of_environment(Scope.for_person(reader), c.target)
 
       assert boxes(landscape) == ["ledger"]
       assert landscape.hidden_applications == 2
@@ -255,13 +255,17 @@ defmodule Ehos.Landscape.ReadingTest do
       active(c, "ledger", [ledger_graph()])
       active(c, "ledger", [ledger_graph()])
 
-      landscape = Landscape.of_environment(Scope.for_person(person_fixture()), c.target)
+      landscape =
+        Deployments.landscape_of_environment(Scope.for_person(person_fixture()), c.target)
+
       assert landscape.hidden_applications == 1
     end
 
     test "a reader who may see no application there sees an empty picture", c do
       active(c, "ledger", [ledger_graph()])
-      landscape = Landscape.of_environment(Scope.for_person(person_fixture()), c.target)
+
+      landscape =
+        Deployments.landscape_of_environment(Scope.for_person(person_fixture()), c.target)
 
       assert boxes(landscape) == []
       assert landscape.no_active_deployment == []
@@ -290,7 +294,7 @@ defmodule Ehos.Landscape.ReadingTest do
       )
 
       environment = Repo.reload!(c.target)
-      everything = Landscape.of_environment(c.admin, environment)
+      everything = Deployments.landscape_of_environment(c.admin, environment)
       assert boxes(everything) == ["ledger"]
       # D-137: billing's deployment there is not of the environment, so it is not counted either.
       assert everything.hidden_applications == 0
@@ -303,7 +307,7 @@ defmodule Ehos.Landscape.ReadingTest do
         {:application, billing.application_id}
       )
 
-      landscape = Landscape.of_environment(Scope.for_person(reader), environment)
+      landscape = Deployments.landscape_of_environment(Scope.for_person(reader), environment)
       assert boxes(landscape) == []
       assert landscape.no_active_deployment == []
       # ledger's own, which billing's reader may not see. Only a direct call gets here:
@@ -323,7 +327,8 @@ defmodule Ehos.Landscape.ReadingTest do
       :ok = Landscape.keep(deployment, %{documents: [kept], skipped: []})
     end
 
-    {microseconds, landscape} = :timer.tc(fn -> Landscape.of_environment(c.admin, c.target) end)
+    {microseconds, landscape} =
+      :timer.tc(fn -> Deployments.landscape_of_environment(c.admin, c.target) end)
 
     assert length(boxes(landscape)) == 60
 

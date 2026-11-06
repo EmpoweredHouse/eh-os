@@ -1,4 +1,4 @@
-defmodule Ehos.Landscape.Readers do
+defmodule Ehos.Promotions.ReaderCheck do
   @moduledoc """
   What a promotion would break for the applications that read its application there (D-132, #725).
 

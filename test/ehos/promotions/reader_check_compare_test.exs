@@ -1,9 +1,9 @@
-defmodule Ehos.Landscape.ReadersCompareTest do
+defmodule Ehos.Promotions.ReaderCheckCompareTest do
   # D-132's table: what a promotion of `sales` does to an application there that subscribes to its
   # names, from what `sales` publishes there now and what the candidate publishes.
   use ExUnit.Case, async: true
 
-  alias Ehos.Landscape.Readers
+  alias Ehos.Promotions.ReaderCheck
 
   @moduletag evidence: "FM-27"
 
@@ -34,7 +34,7 @@ defmodule Ehos.Landscape.ReadersCompareTest do
 
   test "a name a reader subscribes to, published now and not by the candidate, is broken" do
     outcome =
-      Readers.compare(
+      ReaderCheck.compare(
         facts(["sales.placed.v1"], ["sales.placed.v2"], [reader(@office, ["sales.placed.v1"])])
       )
 
@@ -44,18 +44,18 @@ defmodule Ehos.Landscape.ReadersCompareTest do
 
   test "a candidate that publishes both versions breaks nothing" do
     outcome =
-      Readers.compare(
+      ReaderCheck.compare(
         facts(["sales.placed.v1"], ["sales.placed.v1", "sales.placed.v2"], [
           reader(@office, ["sales.placed.v1"])
         ])
       )
 
-    assert outcome == Readers.none()
+    assert outcome == ReaderCheck.none()
   end
 
   test "a candidate that declares nothing EHOS read breaks every name published now and read" do
     outcome =
-      Readers.compare(
+      ReaderCheck.compare(
         facts(["sales.placed.v1", "sales.paid.v1"], :unknown, [
           reader(@office, ["sales.placed.v1"]),
           reader(@audit, ["sales.paid.v1", "sales.placed.v1"])
@@ -71,25 +71,25 @@ defmodule Ehos.Landscape.ReadersCompareTest do
 
   test "when what sales publishes now cannot be told, a name the candidate drops is said" do
     outcome =
-      Readers.compare(
+      ReaderCheck.compare(
         facts(:unknown, ["sales.placed.v2"], [reader(@office, ["sales.placed.v1"])])
       )
 
     assert outcome.broken == []
     assert outcome.cannot_tell == [%{name: "sales.placed.v1", reader: @office}]
 
-    assert Readers.compare(facts(:unknown, :unknown, [reader(@office, ["sales.placed.v1"])])).cannot_tell ==
+    assert ReaderCheck.compare(facts(:unknown, :unknown, [reader(@office, ["sales.placed.v1"])])).cannot_tell ==
              [%{name: "sales.placed.v1", reader: @office}]
 
-    assert Readers.compare(
+    assert ReaderCheck.compare(
              facts(:unknown, ["sales.placed.v1"], [reader(@office, ["sales.placed.v1"])])
            ) ==
-             Readers.none()
+             ReaderCheck.none()
   end
 
   test "a reader that went first, of a name sales does not publish now, is said, not refused" do
     outcome =
-      Readers.compare(
+      ReaderCheck.compare(
         facts(["sales.placed.v1"], ["sales.placed.v1"], [reader(@office, ["sales.invoiced.v1"])])
       )
 
@@ -97,7 +97,7 @@ defmodule Ehos.Landscape.ReadersCompareTest do
     assert outcome.reader_first == [%{name: "sales.invoiced.v1", reader: @office}]
 
     # Nor when the candidate declares nothing: the promotion changes nothing of it.
-    assert Readers.compare(
+    assert ReaderCheck.compare(
              facts(["sales.placed.v1"], :unknown, [reader(@office, ["sales.invoiced.v1"])])
            ).broken ==
              []
@@ -105,20 +105,20 @@ defmodule Ehos.Landscape.ReadersCompareTest do
 
   test "another publisher's names, and a name beginning with sales without its dot, are not read" do
     outcome =
-      Readers.compare(
+      ReaderCheck.compare(
         facts(["sales.placed.v1"], [], [
           reader(@office, ["salesforce.placed.v1", "ledger.month.booked.v1"])
         ])
       )
 
-    assert outcome == Readers.none()
+    assert outcome == ReaderCheck.none()
   end
 
   test "the candidate's subscription to a name its publisher there does not publish is said" do
     ledger = %{id: "ledger-id", name: "ledger"}
 
     outcome =
-      Readers.compare(
+      ReaderCheck.compare(
         facts(
           [],
           [],
@@ -135,7 +135,7 @@ defmodule Ehos.Landscape.ReadersCompareTest do
     ledger = %{id: "ledger-id", name: "ledger"}
 
     outcome =
-      Readers.compare(
+      ReaderCheck.compare(
         facts([], [], [reader(ledger, [], unchecked: true)], ["ledger.month.closed.v1"])
       )
 

@@ -4,7 +4,7 @@ defmodule EhosWeb.LandscapeLive do
   whose document an active deployment carried, empty where it publishes and subscribes to nothing
   (#900), a dashed one for an application whose active deployment carried none, which leads to
   its page (#1078), and between the boxes each name an event is published under, drawn
-  by eh_os_contract_graph's canvas from `Ehos.Landscape.of_environment/2`; beside it, what the
+  by eh_os_contract_graph's canvas from `Ehos.Deployments.landscape_of_environment/2`; beside it, what the
   picture leaves out, with how many applications running there the reader may not see (D-137), and
   each application named leads to its page. A box's domain, and a contract
   in it, opens on the page of the deployment it is drawn from (`EhosWeb.DeploymentGraphLive`,
@@ -31,7 +31,6 @@ defmodule EhosWeb.LandscapeLive do
     scope: :anywhere
 
   alias Ehos.Deployments
-  alias Ehos.Landscape
 
   @impl true
   def render(assigns) do
@@ -208,7 +207,8 @@ defmodule EhosWeb.LandscapeLive do
       {:ok, environment, held} ->
         # The first render only says the page is there: the join is done once, when it connects.
         landscape =
-          if connected?(socket), do: Landscape.of_environment({:held, held}, environment)
+          if connected?(socket),
+            do: Deployments.landscape_of_environment({:held, held}, environment)
 
         {:noreply,
          socket

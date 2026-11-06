@@ -3,7 +3,7 @@ defmodule EhosWeb.LandscapeController do
   `GET /api/v1/environments/:name/landscape`: the environment's landscape, the picture of its
   applications as one system, joined from the graph documents each application's latest `active`
   deployment there carried, for the applications the caller may see there (D-123, #791,
-  `Ehos.Landscape.of_environment/2`). Nothing is joined ahead of the read, kept after it, or
+  `Ehos.Deployments.landscape_of_environment/2`). Nothing is joined ahead of the read, kept after it, or
   recorded.
 
   | Status | When |
@@ -28,7 +28,6 @@ defmodule EhosWeb.LandscapeController do
   use EhosWeb, :controller
 
   alias Ehos.Deployments
-  alias Ehos.Landscape
   alias EhosWeb.LandscapeLive
 
   import EhosWeb.APIRefusal, only: [refuse: 4]
@@ -58,7 +57,7 @@ defmodule EhosWeb.LandscapeController do
         refuse(conn, :forbidden, :forbidden, LandscapeLive.refusal(:forbidden, name))
 
       {:ok, environment, held} ->
-        landscape = Landscape.of_environment({:held, held}, environment)
+        landscape = Deployments.landscape_of_environment({:held, held}, environment)
 
         json(conn, %{
           environment: environment.name,
