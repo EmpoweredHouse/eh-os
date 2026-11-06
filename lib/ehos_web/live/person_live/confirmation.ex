@@ -75,13 +75,17 @@ defmodule EhosWeb.PersonLive.Confirmation do
         may open the console: a person brought in through an application sets a password. --%>
         <.form
           :if={@may_skip}
-          for={%{}}
-          as={:person}
+          for={@skip_form}
           id="without_password_form"
           action={~p"/people/log-in?_action=joined_without_password"}
           class="mt-2"
         >
-          <input type="hidden" name="person[token]" value={@token} />
+          <input type="hidden" name={@skip_form[:token].name} value={@skip_form[:token].value} />
+          <input
+            type="hidden"
+            name={@skip_form[:remember_me].name}
+            value={@skip_form[:remember_me].value}
+          />
           <.button class="btn btn-secondary w-full">
             Continue without a password
           </.button>
@@ -195,6 +199,7 @@ defmodule EhosWeb.PersonLive.Confirmation do
       form: password_form(person, %{}, nil),
       remember_me: true,
       may_skip: Ehos.Authority.console?(person),
+      skip_form: to_form(%{"token" => token, "remember_me" => "true"}, as: "person"),
       trigger_submit: false,
       signed_in_as: signed_in_as(socket.assigns.current_scope, person)
     )
@@ -203,7 +208,7 @@ defmodule EhosWeb.PersonLive.Confirmation do
   # The application an invitation through an application names; one removed since, or an
   # invitation into the installation, names the installation.
   defp invited({application_id, _environment_id}) do
-    case Ehos.Applications.get_application(application_id) do
+    case Ehos.Resources.get_application(application_id) do
       %{name: name} -> "You are invited to #{name}."
       nil -> invited(nil)
     end

@@ -123,7 +123,7 @@ defmodule Ehos.Grants do
              {:ok, binding, bound} <-
                bound(person, role, {application, environment}, {granter, rule, workload}),
              {:ok, person, token} <- link(person, workload) do
-          {:ok, {person, binding, bound, token},
+          {:ok, {person, binding, bound, token, application.name},
            subject_id: person.id,
            details: %{
              "role" => role,
@@ -137,12 +137,12 @@ defmodule Ehos.Grants do
 
     # Mailed once the grant has committed, so a relay that refuses cannot undo it.
     case decided do
-      {:ok, {person, binding, bound, token}} when token in [nil, :held] ->
+      {:ok, {person, binding, bound, token, _application}} when token in [nil, :held] ->
         delivery = if token == :held, do: :held, else: :none
         {:ok, %{person: person, binding: binding, bound: bound, delivery: delivery}}
 
-      {:ok, {person, binding, bound, token}} ->
-        with {:ok, person} <- mail(person, url_fun.(token), scope.person, workload),
+      {:ok, {person, binding, bound, token, application}} ->
+        with {:ok, person} <- mail(person, url_fun.(token), scope.person, application),
              do: {:ok, %{person: person, binding: binding, bound: bound, delivery: :mailed}}
 
       {:error, _reason} = refused ->
@@ -377,10 +377,8 @@ defmodule Ehos.Grants do
   end
 
   # D-163: the invitation names the application that brings the person in.
-  defp mail(person, url, granter, workload) do
-    application = Applications.get_application(workload.application_id)
-
-    case PersonNotifier.deliver_invitation(person, url, granter, application && application.name) do
+  defp mail(person, url, granter, application) do
+    case PersonNotifier.deliver_invitation(person, url, granter, application) do
       {:ok, _email} -> {:ok, person}
       {:error, _reason} -> {:error, :not_mailed}
     end

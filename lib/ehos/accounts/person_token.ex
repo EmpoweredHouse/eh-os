@@ -133,21 +133,18 @@ defmodule Ehos.Accounts.PersonToken do
   """
   @spec build_invitation_token(Ehos.Accounts.Person.t(), {Ecto.UUID.t(), Ecto.UUID.t()} | nil) ::
           {String.t(), t()}
-  def build_invitation_token(person, target) do
+  def build_invitation_token(person, {application_id, environment_id}) do
     {encoded, row} = build_hashed_token(person, "invitation", person.email)
-
-    case target do
-      {application_id, environment_id} ->
-        {encoded, %{row | application_id: application_id, environment_id: environment_id}}
-
-      nil ->
-        {encoded, row}
-    end
+    {encoded, %{row | application_id: application_id, environment_id: environment_id}}
   end
+
+  def build_invitation_token(person, nil),
+    do: build_hashed_token(person, "invitation", person.email)
 
   @doc """
   The query for a valid invitation token's person and row (D-163): within
-  `invitation_validity_in_days/0`, sent to the person's present address, and they not disabled.
+  `invitation_validity_in_days/0`, sent to the person's present address, and they neither disabled
+  nor joined.
   `:error` for a token that is not Base64.
   """
   @spec verify_invitation_token_query(String.t()) :: {:ok, Ecto.Query.t()} | :error
@@ -161,6 +158,9 @@ defmodule Ehos.Accounts.PersonToken do
          where: token.inserted_at > ago(^@invitation_validity_in_days, "day"),
          where: token.sent_to == person.email,
          where: is_nil(person.disabled_at),
+         # An invitation is for someone who has not joined: one that a race let a joined person
+         # keep sets no password of theirs.
+         where: is_nil(person.confirmed_at),
          select: {person, token}
        )}
     end

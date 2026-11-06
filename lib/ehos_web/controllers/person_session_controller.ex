@@ -29,6 +29,7 @@ defmodule EhosWeb.PersonSessionController do
     case Accounts.accept_invitation(token, :no_password) do
       {:ok, accepted} -> joined(conn, accepted, person_params)
       {:error, :password_required} -> not_joined(conn, token, :password_required)
+      {:error, %Ecto.Changeset{}} -> not_joined(conn, token, :password_required)
       {:error, :not_found} -> refused_invitation(conn, token)
     end
   end
@@ -129,7 +130,7 @@ defmodule EhosWeb.PersonSessionController do
   end
 
   defp refused_invitation(conn, token) do
-    _ = PersonAuth.refused_link(token)
+    _ = PersonAuth.refused_link(token, "invitation")
     redirect(conn, to: ~p"/people/log-in?link=refused")
   end
 

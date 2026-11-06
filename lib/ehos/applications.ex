@@ -581,15 +581,6 @@ defmodule Ehos.Applications do
     if name?(name), do: Repo.get_by(Application, name: name)
   end
 
-  @doc "Gets the application with this id, or nil, also when the id is not a UUID."
-  @spec get_application(String.t()) :: Application.t() | nil
-  def get_application(id) when is_binary(id) do
-    case Ecto.UUID.cast(id) do
-      {:ok, id} -> Repo.get(Application, id)
-      :error -> nil
-    end
-  end
-
   @doc "The application's versions, newest first."
   @spec list_versions(Application.t()) :: [ManifestVersion.t()]
   def list_versions(%Application{id: id}) do

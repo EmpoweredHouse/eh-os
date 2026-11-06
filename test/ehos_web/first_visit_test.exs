@@ -40,7 +40,28 @@ defmodule EhosWeb.FirstVisitTest do
                ~s(value="#{person.email}")
 
       refute has_element?(view, "#without_password_form")
-      assert {%Person{}, _target} = Accounts.get_invitation(token)
+
+      assert Accounts.get_invitation(token) ==
+               {Repo.get!(Person, person.id), {deployment.application_id, environment.id}}
+    end
+
+    test "says on the page why a password is refused, and posts nothing", c do
+      {deployment, environment} = serving(c)
+      {_person, token} = invited(deployment, environment)
+      {:ok, view, _html} = live(c.conn, ~p"/people/log-in/#{token}")
+
+      view
+      |> form("#invitation_form",
+        person: %{"password" => "short", "password_confirmation" => "x"}
+      )
+      |> render_change()
+
+      assert has_element?(view, "#person_password-errors")
+      assert has_element?(view, "#person_password_confirmation-errors")
+
+      refute view
+             |> form("#invitation_form", person: passwords("short"))
+             |> render_submit() =~ "phx-trigger-action"
     end
 
     test "creates the account with the password and takes the person to that application", c do
@@ -96,6 +117,28 @@ defmodule EhosWeb.FirstVisitTest do
       refute Repo.get!(Person, person.id).confirmed_at
     end
 
+    test "refuses a password given once, without the second", c do
+      {deployment, environment} = serving(c)
+      {person, token} = invited(deployment, environment)
+
+      conn =
+        post(c.conn, ~p"/people/log-in?_action=joined", %{
+          "person" => %{"token" => token, "password" => @password}
+        })
+
+      assert redirected_to(conn) == ~p"/people/log-in/#{token}"
+      assert Repo.get!(Person, person.id).confirmed_at == nil
+    end
+
+    test "refuses a malformed request as a link it cannot use", c do
+      conn =
+        post(c.conn, ~p"/people/log-in?_action=joined", %{
+          "person" => %{"token" => %{"a" => "b"}, "password" => @password}
+        })
+
+      assert redirected_to(conn) == ~p"/people/log-in?link=refused"
+    end
+
     test "cannot be accepted without a password", c do
       {deployment, environment} = serving(c)
       {person, token} = invited(deployment, environment)
@@ -121,13 +164,40 @@ defmodule EhosWeb.FirstVisitTest do
                ~p"/people/log-in?link=refused"
     end
 
+    test "is refused once the person is disabled, has joined, or has another address", c do
+      {deployment, environment} = serving(c)
+      {person, token} = invited(deployment, environment)
+
+      Repo.update_all(from(p in Person, where: p.id == ^person.id),
+        set: [email: "elsewhere-#{System.unique_integer([:positive])}@example.com"]
+      )
+
+      assert Accounts.get_invitation(token) == nil
+
+      {other, other_token} = invited(deployment, environment)
+
+      Repo.update_all(from(p in Person, where: p.id == ^other.id),
+        set: [confirmed_at: DateTime.utc_now(:second)]
+      )
+
+      assert Accounts.get_invitation(other_token) == nil
+
+      {third, third_token} = invited(deployment, environment)
+
+      Repo.update_all(from(p in Person, where: p.id == ^third.id),
+        set: [disabled_at: DateTime.utc_now(:second)]
+      )
+
+      assert Accounts.get_invitation(third_token) == nil
+    end
+
     test "lives 7 days", c do
       {deployment, environment} = serving(c)
       {_person, token} = invited(deployment, environment)
       hashed = :crypto.hash(:sha256, Base.url_decode64!(token, padding: false))
 
       aged(hashed, 6)
-      assert Accounts.get_invitation(token)
+      assert {%Person{}, _target} = Accounts.get_invitation(token)
 
       aged(hashed, 8)
       assert Accounts.get_invitation(token) == nil
@@ -165,6 +235,21 @@ defmodule EhosWeb.FirstVisitTest do
   end
 
   describe "an invitation into the installation" do
+    test "that names an application leaves someone who may open the console on its home", c do
+      {deployment, environment} = serving(c)
+      {person, token} = invited(deployment, environment)
+      bind_role(person, "ehos.member")
+
+      conn =
+        post(c.conn, ~p"/people/log-in?_action=joined", %{
+          "person" => Map.put(passwords(@password), "token", token)
+        })
+
+      home = conn |> recycle() |> get(~p"/") |> html_response(200)
+      refute home =~ "http-equiv=\"refresh\""
+      assert home =~ ~s(id="navigation")
+    end
+
     test "may be accepted without a password, which signs the person in", c do
       email = unique_person_email()
       {:ok, person, token} = Accounts.invite_person_by_mail(email, nil)
@@ -187,15 +272,39 @@ defmodule EhosWeb.FirstVisitTest do
   end
 
   describe "where a person who may not open the console lands" do
-    test "on their only application, without an invitation", c do
+    test "on their only application just after they sign in, and on the list after that", c do
       {deployment, environment} = serving(c)
-      person = person_fixture()
+      person = person_fixture() |> set_password()
       bind_role(person, "ledger.clerk", {:application, deployment.application_id, environment.id})
 
-      home = c.conn |> log_in_person(person, member: false) |> get(~p"/") |> html_response(200)
+      conn =
+        post(c.conn, ~p"/people/log-in", %{
+          "person" => %{"email" => person.email, "password" => valid_person_password()}
+        })
 
-      assert home =~
-               ~s(content="0;url=#{Ehos.Deployments.web_address("ledger", environment.name)}")
+      assert redirected_to(conn) == ~p"/"
+      conn = conn |> recycle() |> get(~p"/")
+      address = Ehos.Deployments.web_address("ledger", environment.name)
+      assert html_response(conn, 200) =~ ~s(content="0;url=#{address}")
+
+      again = conn |> recycle() |> get(~p"/") |> html_response(200)
+      links = again |> LazyHTML.from_document() |> LazyHTML.query("#applications a")
+      assert LazyHTML.attribute(links, "href") == [address]
+    end
+
+    test "back in the sign-in an application started, not in the invitation's", c do
+      {deployment, environment} = serving(c)
+      {_person, token} = invited(deployment, environment)
+
+      conn =
+        c.conn
+        |> init_test_session(person_return_to: "/people/settings")
+        |> post(~p"/people/log-in?_action=joined", %{
+          "person" => Map.put(passwords(@password), "token", token)
+        })
+
+      assert redirected_to(conn) == "/people/settings"
+      assert get_session(conn, :landing) == nil
     end
 
     test "on the list when they hold several, which does not name the console", c do

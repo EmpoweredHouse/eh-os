@@ -424,13 +424,33 @@ defmodule Ehos.AccountsTest do
                "login"
     end
 
+    # D-163: anyone may ask, so a person's mailbox, and their live links, are bounded.
+    test "counts each link by the person, at most three an hour", %{person: person} do
+      key = "accounts:link_requests:#{person.id}"
+      Ehos.RateLimits.stub_hits(%{key => {:deny, 1_000}})
+
+      assert Accounts.request_login_link(nil, person.email, &tokened/1) ==
+               {:error, :too_many_requests}
+
+      assert_received {:hit, ^key, 3_600_000, 3, 1}
+      refute_received {:email, _email}
+      assert Repo.all(from t in PersonToken, where: t.person_id == ^person.id) == []
+
+      assert [%{outcome: :refused, reason: "too_many_requests", subject_id: subject_id}] =
+               Repo.all(
+                 from e in Ehos.Audit.Event,
+                   where: e.action == "session.link_request" and e.subject_id == ^person.id
+               )
+
+      assert subject_id == person.id
+    end
+
     # D-163: anyone may ask for a link, so it must not take away the one the person was sent.
     test "ends no invitation link the person was sent", %{person: person} do
       {:ok, _person, invitation} = Accounts.invite_person_by_mail(person.email, nil)
       {:ok, _person} = Accounts.request_login_link(nil, person.email, &tokened/1)
 
-      assert {%Person{id: id}, nil} = Accounts.get_invitation(invitation)
-      assert id == person.id
+      assert Accounts.get_invitation(invitation) == {Repo.get!(Person, person.id), nil}
     end
 
     # D-36: the sender is configured, not the generated contact@example.com.

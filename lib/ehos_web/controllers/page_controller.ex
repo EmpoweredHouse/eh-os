@@ -7,39 +7,45 @@ defmodule EhosWeb.PageController do
 
   @doc """
   The home page, with the navigation of whoever is signed in. Someone who may not open the console
-  (D-131) is taken on to an application (D-163): the one the invitation they signed in with was
-  made for, while they hold a role there, or else their only one. With none or several, they get
-  the page that lists the applications they may open, and nothing of the console.
+  (D-131) gets the page that lists the applications they may open, and nothing of the console; just
+  after they sign in, they are taken on to an application instead (D-163): the one the invitation
+  they signed in with was made for, while they hold a role there, or else their only one.
   """
   @spec home(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def home(conn, _params) do
     person = conn.assigns.current_scope && conn.assigns.current_scope.person
+    landing = get_session(conn, :landing)
+    conn = delete_session(conn, :landing)
 
-    if person && not Authority.console?(person) do
-      landing = get_session(conn, :landing)
-      conn = delete_session(conn, :landing)
-      applications = applications(conn.assigns.current_scope)
+    if person && not Authority.console?(person),
+      do: no_console(conn, landing),
+      else: console_home(conn, person)
+  end
 
-      case landing_in(applications, landing) do
-        %{address: address} -> render(conn, :continue, address: address)
-        nil -> render(conn, :no_console, applications: applications)
-      end
-    else
-      navigation =
-        person |> EhosWeb.Navigation.links() |> EhosWeb.Navigation.mark_active(conn.request_path)
+  defp no_console(conn, landing) do
+    applications = applications(conn.assigns.current_scope)
 
-      render(conn, :home, navigation: navigation)
+    case landing_in(applications, landing) do
+      %{address: address} -> render(conn, :continue, address: address)
+      nil -> render(conn, :no_console, applications: applications)
     end
   end
 
-  # D-163: the invitation's application environment, only among those the person holds a role in;
-  # else the only one they hold.
-  defp landing_in(applications, [application_id, environment_id]) do
-    Enum.find(applications, &(&1.target == {application_id, environment_id})) ||
-      landing_in(applications, nil)
+  defp console_home(conn, person) do
+    navigation =
+      person |> EhosWeb.Navigation.links() |> EhosWeb.Navigation.mark_active(conn.request_path)
+
+    render(conn, :home, navigation: navigation)
   end
 
-  defp landing_in([only], _landing), do: only
+  # D-163: the invitation's application environment, only among those the person holds a role in;
+  # else the only one they hold. Only just after a log-in, which marks the session.
+  defp landing_in(applications, [application_id, environment_id]) do
+    Enum.find(applications, &(&1.target == {application_id, environment_id})) ||
+      landing_in(applications, [])
+  end
+
+  defp landing_in([only], []), do: only
   defp landing_in(_applications, _landing), do: nil
 
   # The application environments the person holds a role in that serve pages, with their addresses,
