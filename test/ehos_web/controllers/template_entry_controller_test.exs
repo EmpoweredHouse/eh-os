@@ -111,10 +111,11 @@ defmodule EhosWeb.TemplateEntryControllerTest do
     assert %{"people_agreement" => nil} =
              c.conn |> as(c.administrator) |> get(people_path(c)) |> json_response(200)
 
-    assert %{"people_agreement" => %{"agreed_by_id" => agreed_by}} =
+    assert %{"application" => app, "template" => template, "people_agreement" => agreement} =
              c.conn |> as(c.administrator) |> post(people_path(c)) |> json_response(200)
 
-    assert agreed_by == c.administrator.id
+    assert {app, template, agreement["agreed_by_id"]} ==
+             {c.application, c.template, c.administrator.id}
 
     assert %{"people_agreement" => %{"agreed_by" => email}} =
              c.conn |> as(c.administrator) |> get(people_path(c)) |> json_response(200)
@@ -131,7 +132,9 @@ defmodule EhosWeb.TemplateEntryControllerTest do
     assert %{"error" => "forbidden"} =
              c.conn |> as(c.binder) |> post(people_path(c)) |> json_response(403)
 
-    assert %{"error" => "forbidden"} =
+    assert %{"error" => "forbidden", "message" => message} =
              c.conn |> as(c.binder) |> get(people_path(c)) |> json_response(403)
+
+    assert message =~ "ehos.people.manage"
   end
 end

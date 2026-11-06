@@ -84,7 +84,7 @@ defmodule Ehos.TemplateEntriesTest do
 
       assert Repo.all(TemplateRoleEntry) |> Enum.filter(&(&1.template_id == template.id)) == []
 
-      assert [%Event{outcome: :refused, reason: "forbidden"}] =
+      assert [%Event{outcome: :refused, reason: "missing_capability"}] =
                events("environment_template.set_role_entry", context.application_id)
     end
 
@@ -112,6 +112,11 @@ defmodule Ehos.TemplateEntriesTest do
             {"ehos.member", :platform_role},
             {"office.accountant", :wrong_application},
             {"accountant", :unknown_role},
+            # No manifest can declare these, so no version would ever bind them.
+            {"#{app}.", :unknown_role},
+            {"#{app}.Has Space", :unknown_role},
+            {"#{app}.a.b", :unknown_role},
+            {"#{app}.1st", :unknown_role},
             {"#{app}." <> String.duplicate("a", 300), :unknown_role},
             {nil, :unknown_role},
             {7, :unknown_role}
@@ -135,6 +140,25 @@ defmodule Ehos.TemplateEntriesTest do
                  {:error, :unknown_principal},
                "#{inspect(id)} was not refused"
       end
+    end
+
+    test "is refused to an agent, even one that holds ehos.role_binding.manage", context do
+      %{application: app, template: template, binder: binder, tester: tester} = context
+      {:ok, agent} = Ehos.Agents.create_agent(binder, "entries")
+      bind_role(agent, "ehos.application_administrator", {:application, context.application_id})
+      as_agent = %Scope{person: agent, via: :api}
+
+      assert TemplateEntries.set_role_entry(
+               as_agent,
+               app,
+               template.name,
+               tester.id,
+               "#{app}.accountant"
+             ) ==
+               {:error, :forbidden}
+
+      assert TemplateEntries.agree_people(as_agent, app, template.name) == {:error, :forbidden}
+      assert {:ok, []} = TemplateEntries.role_entries(binder, app, template.name)
     end
 
     test "takes a person who has not joined yet", context do
@@ -318,7 +342,7 @@ defmodule Ehos.TemplateEntriesTest do
       assert TemplateEntries.agree_people(binder, app, template.name) == {:error, :forbidden}
       assert TemplateEntries.people_agreement(binder, app, template.name) == {:error, :forbidden}
 
-      assert [%Event{outcome: :refused, reason: "forbidden"}] =
+      assert [%Event{outcome: :refused, reason: "missing_capability"}] =
                events("environment_template.agree_people", context.application_id)
     end
 

@@ -54,6 +54,18 @@ defmodule Ehos.Applications.Manifest do
   @spec max_name(String.t()) :: pos_integer()
   def max_name(application), do: Strict.max_name(application)
 
+  @doc """
+  Whether `role` is a name a manifest of `application` may declare for a role: in its namespace,
+  in the form `Ehos.Applications.Manifest.Role` holds a role to, and no longer than `max_name/1`.
+  """
+  @spec role_name?(term(), String.t()) :: boolean()
+  def role_name?(role, application) when is_binary(role),
+    do:
+      role =~ Ehos.Applications.Manifest.Role.name_format(application) and
+        String.length(role) <= max_name(application)
+
+  def role_name?(_role, _application), do: false
+
   @doc "The largest document accepted, in bytes."
   @spec max_bytes() :: pos_integer()
   def max_bytes, do: @max_bytes

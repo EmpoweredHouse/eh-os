@@ -407,7 +407,10 @@ defmodule EhosWeb.TemplatesLive do
               Make default
             </.button>
             <.button
-              :if={not Map.has_key?(@in_use, template.id)}
+              :if={
+                not Map.has_key?(@in_use, template.id) and
+                  not MapSet.member?(@holding_entries, template.id)
+              }
               id={"#{id}-remove"}
               variant="danger"
               class="btn-sm"
@@ -819,6 +822,7 @@ defmodule EhosWeb.TemplatesLive do
   defp load_page(socket) do
     socket
     |> assign(:in_use, Secrets.applications_by_template())
+    |> assign(:holding_entries, Ehos.TemplateEntries.templates_holding())
     |> stream(:templates, Templates.list_templates(), reset: true)
   end
 

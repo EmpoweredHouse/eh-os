@@ -32,7 +32,7 @@ defmodule EhosWeb.TemplateEntryController do
         })
 
       {:error, reason} ->
-        refused(conn, reason, application, template)
+        refused(conn, :role_entries, reason, application, template)
     end
   end
 
@@ -51,7 +51,7 @@ defmodule EhosWeb.TemplateEntryController do
         conn |> put_status(:created) |> json(%{role_entry: entry(entry)})
 
       {:error, reason} ->
-        refused(conn, reason, application, template)
+        refused(conn, :role_entries, reason, application, template)
     end
   end
 
@@ -59,7 +59,7 @@ defmodule EhosWeb.TemplateEntryController do
   def delete(conn, %{"name" => application, "template" => template, "id" => id}) do
     case TemplateEntries.remove_role_entry(conn.assigns.current_scope, application, template, id) do
       {:ok, entry} -> json(conn, %{role_entry: entry(entry)})
-      {:error, reason} -> refused(conn, reason, application, template)
+      {:error, reason} -> refused(conn, :role_entries, reason, application, template)
     end
   end
 
@@ -67,33 +67,32 @@ defmodule EhosWeb.TemplateEntryController do
   def people(conn, %{"name" => application, "template" => template}) do
     case TemplateEntries.people_agreement(conn.assigns.current_scope, application, template) do
       {:ok, nil} ->
-        json(conn, %{application: application, template: template, people_agreement: nil})
+        json(conn, agreed(application, template, nil))
 
       {:ok, %{agreement: agreement, agreed_by: agreed_by}} ->
-        json(conn, %{
-          application: application,
-          template: template,
-          people_agreement: Map.put(agreement(agreement), :agreed_by, agreed_by)
-        })
+        json(
+          conn,
+          agreed(application, template, Map.put(agreement(agreement), :agreed_by, agreed_by))
+        )
 
       {:error, reason} ->
-        refused(conn, reason, application, template)
+        refused(conn, :people, reason, application, template)
     end
   end
 
   @doc false
   def people_agree(conn, %{"name" => application, "template" => template}) do
     case TemplateEntries.agree_people(conn.assigns.current_scope, application, template) do
-      {:ok, agreement} -> json(conn, %{people_agreement: agreement(agreement)})
-      {:error, reason} -> refused(conn, reason, application, template)
+      {:ok, agreement} -> json(conn, agreed(application, template, agreement(agreement)))
+      {:error, reason} -> refused(conn, :people, reason, application, template)
     end
   end
 
   @doc false
   def people_withdraw(conn, %{"name" => application, "template" => template}) do
     case TemplateEntries.withdraw_people(conn.assigns.current_scope, application, template) do
-      {:ok, agreement} -> json(conn, %{people_agreement: agreement(agreement)})
-      {:error, reason} -> refused(conn, reason, application, template)
+      {:ok, agreement} -> json(conn, agreed(application, template, agreement(agreement)))
+      {:error, reason} -> refused(conn, :people, reason, application, template)
     end
   end
 
@@ -112,8 +111,27 @@ defmodule EhosWeb.TemplateEntryController do
   defp agreement(%TemplatePeopleAgreement{} = agreement),
     do: %{agreed_by_id: agreement.agreed_by_id, agreed_at: agreement.inserted_at}
 
-  defp refused(conn, reason, application, template),
+  # Each answer about the people agreement names the place it is about, as the reading does.
+  defp agreed(application, template, agreement),
+    do: %{application: application, template: template, people_agreement: agreement}
+
+  defp refused(conn, kind, :forbidden, application, template),
+    do: refuse(conn, :forbidden, :forbidden, forbidden(kind, application, template))
+
+  defp refused(conn, _kind, reason, application, template),
     do: refuse(conn, status(reason), code(reason), message(reason, application, template))
+
+  defp forbidden(:role_entries, application, template),
+    do:
+      "You cannot see or change the role entries of #{application} on the environment template " <>
+        "#{template}. They need ehos.role_binding.manage over #{application}. Ask a person who " <>
+        "manages role bindings for a role that grants it."
+
+  defp forbidden(:people, application, template),
+    do:
+      "You cannot see or change the people agreement of #{application} on the environment " <>
+        "template #{template}. It needs ehos.people.manage on the whole platform. Ask a person " <>
+        "who manages role bindings on the whole platform for a role that grants it."
 
   # `unknown_principal` is a credential's code in docs/refusals.md, which a terminal answers by
   # signing in again; an entry naming nobody is `not_found`, as a role binding's is.
@@ -125,13 +143,6 @@ defmodule EhosWeb.TemplateEntryController do
   environment template it was about.
   """
   @spec message(atom(), String.t(), String.t()) :: String.t()
-  def message(:forbidden, application, template),
-    do:
-      "You cannot change what the environment template #{template} holds for #{application}. " <>
-        "A role entry needs ehos.role_binding.manage over the application, and a people " <>
-        "agreement needs ehos.people.manage on the whole platform. Ask a person who manages " <>
-        "role bindings for such a role."
-
   def message(:not_found, application, template),
     do:
       "EHOS has no application #{application}, no environment template #{template}, or no such " <>
@@ -146,10 +157,14 @@ defmodule EhosWeb.TemplateEntryController do
         "environment instead."
 
   def message(:wrong_application, application, _template),
-    do: "The role is not a role of #{application}. Its name starts with #{application}."
+    do:
+      "The role is not a role of #{application}. A role of #{application} is written " <>
+        "#{application}.<role>."
 
   def message(:unknown_role, application, _template),
-    do: "That is not a role name. A role of #{application} is written #{application}.<role>."
+    do:
+      "That is not a role name. A role of #{application} is written #{application}.<role>, " <>
+        "in lowercase letters, digits and underscores."
 
   def message(:already_set, _application, _template),
     do: "The environment template already holds this role entry."
@@ -160,7 +175,6 @@ defmodule EhosWeb.TemplateEntryController do
         "entries for #{application}, the most it can hold. Remove one first."
 
   # docs/refusals.md's kinds, as statuses.
-  defp status(:forbidden), do: :forbidden
   defp status(:not_found), do: :not_found
   defp status(:unknown_principal), do: :not_found
 
