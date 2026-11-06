@@ -1,7 +1,6 @@
 defmodule Ehos.Telemetry.SettingsTest do
   # #464, D-97: the telemetry's settings as config/runtime.exs reads them, their defaults in
-  # Ehos.Telemetry.from_env!/1 (D-160), and the implementation held to the behaviour's types. The
-  # last holds with EHOS_TELEMETRY_STORE_URL unset, as in CI.
+  # Ehos.Telemetry.from_env!/1 (D-160), and the implementation held to the behaviour's types.
   use ExUnit.Case, async: true
   use Hammox.Protect, module: Ehos.Telemetry.SettingsImpl, behaviour: Ehos.Telemetry.Settings
 
@@ -30,8 +29,9 @@ defmodule Ehos.Telemetry.SettingsTest do
                  end
   end
 
-  test "answers no store, and the tail's timings, as the behaviour types them" do
-    assert {store(), timings(), heartbeat()} ==
-             {nil, %{lasts: 3_600_000, check_every: 15_000, answer_within: 10_000}, 15_000}
+  # What the node's environment gives, a store or none: a developer's shell may name one.
+  test "answers what config/runtime.exs read from the environment, as the behaviour types them" do
+    assert [store: store(), timings: timings(), heartbeat: heartbeat()] ==
+             Ehos.Telemetry.from_env!(System.get_env())
   end
 end
