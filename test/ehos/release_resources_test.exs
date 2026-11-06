@@ -17,8 +17,7 @@ defmodule Ehos.ReleaseResourcesTest do
   end
 
   test "registers nothing when the chart lists nothing" do
-    # The test suite's own: config/runtime.exs read no EHOS_DATA_RESOURCES.
-    assert Release.register_resources() == :ok
+    assert Release.register_resources([]) == :ok
     assert Resources.list_resources() == []
   end
 end
