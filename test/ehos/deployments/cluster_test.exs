@@ -2,7 +2,7 @@ defmodule Ehos.Deployments.ClusterTest do
   # D-55, D-65: the governance plane writes EhosApplication and EhosDeployment objects in
   # ehos-system, reads a deployment's spec back, and lists them all, over HTTPS against a fake API
   # server.
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: true, group: :kubernetes_api
   use Hammox.Protect, module: Ehos.Deployments.ClusterImpl, behaviour: Ehos.Deployments.Cluster
 
   import Ehos.FakeKubernetes, only: [respond: 3, status: 4]

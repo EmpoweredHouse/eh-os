@@ -2,7 +2,7 @@ defmodule Ehos.Installation.ClusterTest do
   # D-90: the governance plane lists the nodes, the quotas and the metrics API, each with one
   # `list`, and narrows the quotas and pods to what the operator made, over HTTPS against a fake
   # API server.
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: true, group: :kubernetes_api
   use Hammox.Protect, module: Ehos.Installation.ClusterImpl, behaviour: Ehos.Installation.Cluster
 
   import Ehos.FakeKubernetes, only: [respond: 3, status: 4]

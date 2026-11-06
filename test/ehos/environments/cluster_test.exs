@@ -1,7 +1,7 @@
 defmodule Ehos.Environments.ClusterTest do
   # D-55: the governance plane writes EhosEnvironment objects in ehos-system and reads back what the
   # operator reported, over HTTPS against a fake API server.
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: true, group: :kubernetes_api
   use Hammox.Protect, module: Ehos.Environments.ClusterImpl, behaviour: Ehos.Environments.Cluster
 
   import Ehos.FakeKubernetes, only: [respond: 3, status: 4]
