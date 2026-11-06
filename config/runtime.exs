@@ -80,6 +80,12 @@ config :ehos, Ehos.Environments.Quotas, Ehos.Environments.Quotas.from_env!(env)
 config :ehos, Ehos.Promotions, Ehos.Promotions.from_env!(env)
 # D-113: how long a sign-in to an application lasts, as the chart's `governance.signIn` sets it.
 config :ehos, Ehos.SignIn.Client, Ehos.SignIn.Client.from_env!(env)
+# D-125: the governance plane reaches the internet only through the chart's proxy, which admits
+# GitHub's token host; TLS is still verified against GitHub's name, through the tunnel.
+config :ehos,
+       Ehos.DeploymentIdentities.GitHubKeys,
+       Ehos.DeploymentIdentities.GitHubKeys.from_env!(env)
+
 # D-90: what the installer said the installation is, shown on the Installation page.
 config :ehos, Ehos.Installation, Ehos.Installation.from_env!(env)
 # D-91: the commit the image was built from, which its build gives it.
@@ -172,13 +178,6 @@ if config_env() == :prod and role == :governance do
   config :ehos, Ehos.Credentials,
     issuer: URI.to_string(%URI{scheme: url_scheme, host: host, port: url_port}),
     keys: {:directory, System.get_env("SIGNING_KEYS_DIR")}
-
-  # D-125: the governance plane reaches the internet only through the chart's proxy, which admits
-  # GitHub's token host; TLS is still verified against GitHub's name, through the tunnel.
-  if proxy = System.get_env("EHOS_EGRESS_PROXY") do
-    config :ehos, Ehos.DeploymentIdentities.GitHubKeys,
-      req_options: Ehos.DeploymentIdentities.GitHubKeys.proxy_options(proxy)
-  end
 
   # #464: the log store the chart runs, when the installation keeps logs; without it, a reading
   # says the logs are unavailable. The password is read at each reading, so a new one needs no
