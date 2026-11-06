@@ -7,8 +7,8 @@ decision-makers: []
 # D-162 · The governance plane checks the company's DNS records at its name servers over port 53 of public addresses, learns their values from the installer, and lists the addresses' certificates
 
 Amends [D-90](0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)
-and [D-125](0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md),
-for an installation with public certificates
+and [D-125](0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md):
+D-125 for an installation with public certificates
 ([D-158](0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md)).
 
 ## Context and problem statement
@@ -85,8 +85,14 @@ installer as chart values; `list` on `Certificate`s in `ehos-addresses`.**
   with public certificates that an installer before this one made, the page says the values are
   not known and how to give them: run `ehosctl install` again.
 - **The certificates.** A Role in `ehos-addresses` lets the governance plane `list`
-  `certificates.cert-manager.io`, and nothing else there. A `Certificate` holds the names, the
-  issuer, the Secret's name and the status, not the key.
+  `certificates.cert-manager.io`, and nothing else there, on every installation: the page lists
+  the addresses still without a certificate whoever issues them. A `Certificate` holds the names,
+  the issuer, the Secret's name and the status, not the key.
+- **The bounds.** A check is claimed in the database before it runs, so two never run at once and
+  a person's check comes at most once a minute. Each question gets at most 5 seconds, its retries
+  and a fall back to TCP included; the name servers, at most 8, are asked at once, so a check takes
+  a few seconds and at most about half a minute. What a name server gives is kept to 255
+  characters a value, with control characters replaced.
 
 ### Consequences
 
@@ -131,7 +137,7 @@ installer as chart values; `list` on `Certificate`s in `ehos-addresses`.**
   ([D-115](0115-a-compromised-governance-plane-reaches-every-application-and-nothing-ehos-keeps-can-be-relied-on-to-show-what-it-did.md)):
   a way out from it is worth more to an attacker.
 - Bad, because a person's "check now" becomes an object to write, a watch, and a result to wait for,
-  for a check that takes a second.
+  for a check that takes a few seconds.
 
 ### A public resolver over HTTPS
 
