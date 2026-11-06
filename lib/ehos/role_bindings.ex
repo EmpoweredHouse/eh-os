@@ -622,13 +622,20 @@ defmodule Ehos.RoleBindings do
   A person who holds that role there already keeps their binding, and it is not returned.
 
   For `Ehos.TemplateEntries` alone, inside its decision, which holds D-47's lock and has checked
-  each entry: it checks nothing. The people have all joined, so no sign-in link is ended (D-47).
+  each entry: it checks nothing but that it runs in a transaction, in an ephemeral environment made
+  from a template. The people have all joined, so no sign-in link is ended (D-47).
   """
   @spec bind_from_template(Environment.t(), [{Ecto.UUID.t(), String.t(), Ecto.UUID.t()}]) ::
           [RoleBinding.t()]
-  def bind_from_template(_environment, []), do: []
+  def bind_from_template(%Environment{type: :ephemeral}, []), do: []
 
-  def bind_from_template(%Environment{} = environment, entries) do
+  def bind_from_template(
+        %Environment{type: :ephemeral, template_id: template_id} = environment,
+        entries
+      )
+      when is_binary(template_id) do
+    # Only inside a decision, which took D-47's lock first: never a write of its own.
+    true = Repo.in_transaction?()
     now = DateTime.utc_now(:second)
 
     rows =

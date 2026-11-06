@@ -6,7 +6,8 @@ defmodule Ehos.TemplateEntries.Given do
   First a read without a lock, which only decides to do nothing: an environment that is not
   ephemeral, has no template, was made without its template's entries or got them already never
   takes D-47's exclusive lock, which every sign-in and every deployment waits for. So it is taken
-  once in an environment's life, at its first deployment. None of these can turn back once read: the
+  at an environment's first deployment, by each deployment that reaches it before the mark is set:
+  one, or a few that race. Only the environment's own application is deployed there. None of these can turn back once read: the
   mark is only ever set, and the choice is fixed when the environment is made. The mark is set even
   where the template holds no entry, so an entry set later reaches no environment already in use.
 
@@ -44,10 +45,16 @@ defmodule Ehos.TemplateEntries.Given do
 
   @typedoc """
   Why an entry was not made a role binding: the version in force does not declare its role, its
-  setter no longer holds the authority that set it, its person is disabled or has not joined, or
-  the person holds that role there already.
+  setter no longer holds the authority that set it, its person is disabled, has not joined or is
+  no person, or the person holds that role there already.
   """
-  @type skip :: :not_in_force | :setter_lost_authority | :disabled | :not_joined | :already_bound
+  @type skip ::
+          :not_in_force
+          | :setter_lost_authority
+          | :disabled
+          | :not_joined
+          | :not_a_person
+          | :already_bound
 
   @doc """
   Makes the role entries the template of the environment `environment_id` holds for the
@@ -155,13 +162,15 @@ defmodule Ehos.TemplateEntries.Given do
     cond do
       not Map.has_key?(roles, entry.role) -> :not_in_force
       not MapSet.member?(setters, entry.set_by_id) -> :setter_lost_authority
-      true -> person_skip(Map.fetch!(people, entry.person_id))
+      true -> person_skip(Map.get(people, entry.person_id))
     end
   end
 
   defp person_skip(:joined), do: nil
   defp person_skip(:disabled), do: :disabled
   defp person_skip(:invited), do: :not_joined
+  # An entry names a person when it is set, and its principal is never removed; never reached.
+  defp person_skip(nil), do: :not_a_person
 
   defp bind(environment, entries),
     do:
