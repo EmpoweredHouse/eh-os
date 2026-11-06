@@ -73,8 +73,10 @@ config :ehos, Ehos.Authority, bindings_lock: :per_connection
 # it off themselves.
 config :ehos, Ehos.Promotions.Settings, impl: Ehos.Promotions.SettingsMock
 
-# D-160: what the installation's chart says is a mock, which Ehos.DataCase stubs with the real one.
+# D-160: what the installation's chart says, and the build's commit, are mocks, which
+# Ehos.DataCase stubs with the real ones.
 config :ehos, Ehos.Installation.Settings, impl: Ehos.Installation.SettingsMock
+config :ehos, Ehos.Version.Settings, impl: Ehos.Version.SettingsMock
 
 # Sign-in's clients come from a mock; a release derives them from deployments
 # (Ehos.SignIn.Clients).

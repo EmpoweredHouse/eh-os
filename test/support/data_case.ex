@@ -96,8 +96,10 @@ defmodule Ehos.DataCase do
   defp four_eyes_stub, do: Hammox.stub(Ehos.Promotions.SettingsMock, :four_eyes?, fn -> true end)
 
   # D-160: what the installation's chart says, unless a test stubs another description or commit.
-  defp installation_stub,
-    do: Hammox.stub_with(Ehos.Installation.SettingsMock, Ehos.Installation.SettingsImpl)
+  defp installation_stub do
+    Hammox.stub_with(Ehos.Installation.SettingsMock, Ehos.Installation.SettingsImpl)
+    Hammox.stub_with(Ehos.Version.SettingsMock, Ehos.Version.SettingsImpl)
+  end
 
   # D-160: the real time, unless a test says what time it is; it stubs the clock again then.
   defp clock_stub, do: Hammox.stub(Ehos.ClockMock, :utc_now, &Ehos.ClockImpl.utc_now/0)

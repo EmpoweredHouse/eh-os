@@ -307,20 +307,14 @@ defmodule Ehos.InstallationTest do
 
     test "is configured from EHOS_INSTALLATION, nothing said when it is unset, and refused otherwise" do
       nothing = %{name: nil, provider: nil, region: nil, size: nil}
-      assert Installation.from_env!(%{}) == [description: nothing, commit: nil]
+      assert Installation.from_env!(%{}) == [description: nothing]
 
       assert Installation.from_env!(%{"EHOS_INSTALLATION" => ~s({"name":"trial"})}) ==
-               [description: %{nothing | name: "trial"}, commit: nil]
+               [description: %{nothing | name: "trial"}]
 
       assert_raise ArgumentError,
                    "EHOS_INSTALLATION: the installation's description is not a JSON object",
                    fn -> Installation.from_env!(%{"EHOS_INSTALLATION" => "[]"}) end
-    end
-
-    # D-91: the commit the image was built from, which its build gives it.
-    test "carries the build's commit from EHOS_COMMIT, none when it is unset or empty" do
-      assert Installation.from_env!(%{"EHOS_COMMIT" => "3f9c2a1"})[:commit] == "3f9c2a1"
-      assert Installation.from_env!(%{"EHOS_COMMIT" => ""})[:commit] == nil
     end
 
     test "refuses what is not a description" do

@@ -69,5 +69,5 @@ defmodule Ehos.InstallationInstalledTest do
 
   # The build's commit, or `nil` for a build that does not say it.
   defp mock_commit(commit),
-    do: Hammox.stub(Ehos.Installation.SettingsMock, :commit, fn -> commit end)
+    do: Hammox.stub(Ehos.Version.SettingsMock, :commit, fn -> commit end)
 end

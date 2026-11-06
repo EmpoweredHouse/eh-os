@@ -209,28 +209,19 @@ defmodule Ehos.Installation do
   @doc """
   The configuration `config/runtime.exs` gives this module from the environment `env`
   (`System.get_env/0`'s map): `description:` from `EHOS_INSTALLATION`, each field it leaves out
-  `nil`, and nothing said when it is unset; and `commit:` from `EHOS_COMMIT`, `nil` when it is
-  unset or empty. Raises `ArgumentError` on a description `settings/1` refuses.
+  `nil`, and nothing said when it is unset. Raises `ArgumentError` on a description `settings/1`
+  refuses.
 
       iex> Ehos.Installation.from_env!(%{})
-      [description: %{name: nil, provider: nil, region: nil, size: nil}, commit: nil]
+      [description: %{name: nil, provider: nil, region: nil, size: nil}]
   """
-  @spec from_env!(%{String.t() => String.t()}) :: [
-          description: Settings.said(),
-          commit: String.t() | nil
-        ]
+  @spec from_env!(%{String.t() => String.t()}) :: [description: Settings.said()]
   def from_env!(env) do
     case settings(env["EHOS_INSTALLATION"] || "{}") do
-      {:ok, said} ->
-        [description: Map.merge(@nothing_said, said), commit: commit(env["EHOS_COMMIT"])]
-
-      {:error, message} ->
-        raise ArgumentError, "EHOS_INSTALLATION: #{message}"
+      {:ok, said} -> [description: Map.merge(@nothing_said, said)]
+      {:error, message} -> raise ArgumentError, "EHOS_INSTALLATION: #{message}"
     end
   end
-
-  defp commit(commit) when commit in [nil, ""], do: nil
-  defp commit(commit), do: commit
 
   @doc """
   The description the chart gives, `EHOS_INSTALLATION`: a JSON object whose fields `name`,

@@ -80,9 +80,10 @@ config :ehos, Ehos.Environments.Quotas, Ehos.Environments.Quotas.from_env!(env)
 config :ehos, Ehos.Promotions, Ehos.Promotions.from_env!(env)
 # D-113: how long a sign-in to an application lasts, as the chart's `governance.signIn` sets it.
 config :ehos, Ehos.SignIn.Client, Ehos.SignIn.Client.from_env!(env)
-# D-90: what the installer said the installation is, shown on the Installation page; D-91: the
-# commit the image was built from, which its build gives it.
+# D-90: what the installer said the installation is, shown on the Installation page.
 config :ehos, Ehos.Installation, Ehos.Installation.from_env!(env)
+# D-91: the commit the image was built from, which its build gives it.
+config :ehos, Ehos.Version, Ehos.Version.from_env!(env)
 
 if config_env() == :prod and role == :governance do
   # D-55: the server writes EHOS objects as its own service account.

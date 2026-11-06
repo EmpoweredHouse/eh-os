@@ -6,6 +6,8 @@ defmodule Ehos.VersionTest do
 
   @moduletag evidence: "D-91"
 
+  doctest Ehos.Version, only: [from_env!: 1]
+
   test "accepts every ehos.yaml and manifest version the checks take, oldest first" do
     assert Ehos.Version.accepts() == [
              "ehos.yaml/v1",
@@ -100,5 +102,5 @@ defmodule Ehos.VersionTest do
   end
 
   defp mock_commit(commit),
-    do: Hammox.stub(Ehos.Installation.SettingsMock, :commit, fn -> commit end)
+    do: Hammox.stub(Ehos.Version.SettingsMock, :commit, fn -> commit end)
 end
