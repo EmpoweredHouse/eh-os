@@ -58,10 +58,10 @@ defmodule EhosWeb.InstallationNameTest do
   # The installer named the installation `name`, or said nothing.
   defp mock_description(name),
     do:
-      Hammox.stub(Ehos.Installation.SettingsMock, :description, fn ->
+      Hammox.stub(Ehos.Console.SettingsMock, :description, fn ->
         %{name: name, provider: nil, region: nil, size: nil}
       end)
 
   defp mock_issuer(issuer),
-    do: Hammox.stub(Ehos.Credentials.SettingsMock, :issuer, fn -> issuer end)
+    do: Hammox.stub(Ehos.Console.SettingsMock, :url, fn -> issuer end)
 end

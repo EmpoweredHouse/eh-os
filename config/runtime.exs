@@ -90,6 +90,7 @@ config :ehos, Ehos.Telemetry, Ehos.Telemetry.from_env!(env)
 # D-90: what the installer said the installation is, shown on the Installation page; D-105,
 # D-128: four eyes on promotions, off unless the chart turns it on.
 config :ehos, Ehos.Installation, Ehos.Installation.from_env!(env)
+config :ehos, Ehos.Console, Ehos.Console.from_env!(env)
 # D-91: the commit the image was built from, which its build gives it.
 config :ehos, Ehos.Version, Ehos.Version.from_env!(env)
 

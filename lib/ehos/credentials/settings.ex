@@ -12,9 +12,6 @@ defmodule Ehos.Credentials.Settings do
   impl: …`.
   """
 
-  @doc "The issuer every credential names, EHOS's public URL."
-  @callback issuer() :: String.t()
-
   @doc "The longest credential EHOS says it issues, in seconds."
   @callback max_lifetime() :: pos_integer()
 
@@ -29,9 +26,6 @@ defmodule Ehos.Credentials.SettingsImpl do
   @moduledoc "The credentials' settings the configuration set, from `config :ehos, Ehos.Credentials`."
 
   @behaviour Ehos.Credentials.Settings
-
-  @impl true
-  def issuer, do: fetch!(:issuer)
 
   @impl true
   def max_lifetime, do: fetch!(:max_lifetime)
