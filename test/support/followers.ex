@@ -17,8 +17,8 @@ defmodule Ehos.Followers do
   """
   @spec let_go(Ecto.UUID.t()) :: :ok
   def let_go(principal_id) do
-    # As the follower reads it, with its own default of ten seconds.
-    answer_within = Application.get_env(:ehos, Telemetry.Follower, [])[:answer_within] || 10_000
+    # As the follower was given it: the test's stub, or the installation's.
+    %{answer_within: answer_within} = Telemetry.Settings.current().timings()
     wait = max(answer_within, 1_000) + 1_000
 
     for {follower, _value} <- Registry.lookup(Ehos.Telemetry.Followers, principal_id) do
