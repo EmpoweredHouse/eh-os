@@ -74,6 +74,22 @@ tests:
       - failedTemplate:
           errorMessage: publicCertificates.records.address must be an IPv4 address
 
+  - it: refuses an address with an octet that starts with a zero, as the governance plane does
+    template: templates/governance.yaml
+    set:
+      publicCertificates.records.address: 203.0.113.010
+    asserts:
+      - failedTemplate:
+          errorMessage: publicCertificates.records.address must be an IPv4 address
+
+  - it: refuses a challenge with a trailing dot, as the governance plane does
+    template: templates/governance.yaml
+    set:
+      publicCertificates.records.challenge: 4f2c._acme-dns.ehos.client.example.
+    asserts:
+      - failedTemplate:
+          errorMessage: publicCertificates.records.challenge must be a lowercase DNS name with no trailing dot
+
   - it: refuses an account that is not an https URL
     template: templates/governance.yaml
     set:

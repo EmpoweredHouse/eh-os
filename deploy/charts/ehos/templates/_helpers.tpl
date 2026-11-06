@@ -821,8 +821,12 @@ given. The governance plane refuses to start on anything else; the chart refuses
 {{- fail "publicCertificates.records: give address, challenge, consoleAccount and addressesAccount, or none" -}}
 {{- end -}}
 {{- if $given -}}
-{{- if not (regexMatch `^(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(\.(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])){3}$` $given.address) -}}
+{{- /* As :inet.parse_ipv4strict_address/1 reads one: no octet with a leading zero. */ -}}
+{{- if not (regexMatch `^(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])){3}$` $given.address) -}}
 {{- fail "publicCertificates.records.address must be an IPv4 address" -}}
+{{- end -}}
+{{- if not (regexMatch `^([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$` $given.challenge) -}}
+{{- fail "publicCertificates.records.challenge must be a lowercase DNS name with no trailing dot" -}}
 {{- end -}}
 {{- range $key := list "consoleAccount" "addressesAccount" -}}
 {{- if not (regexMatch `^https://[^\s"';]+$` (get $given $key)) -}}
