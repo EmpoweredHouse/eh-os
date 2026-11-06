@@ -46,33 +46,36 @@ defmodule Ehos.ClusterAcme do
           do: Path.join(dir, name)
 
     host = pebble_host(namespace)
-    openssl!(~w(ecparam -name prime256v1 -genkey -noout -out #{ca_key}))
+    _ = openssl!(~w(ecparam -name prime256v1 -genkey -noout -out #{ca_key}))
 
-    openssl!(
-      ~w(req -x509 -new -key #{ca_key} -subj /CN=pebble-listener-ca -days 2 -out #{ca}) ++
-        ["-addext", "basicConstraints=critical,CA:TRUE"]
-    )
+    _ =
+      openssl!(
+        ~w(req -x509 -new -key #{ca_key} -subj /CN=pebble-listener-ca -days 2 -out #{ca}) ++
+          ["-addext", "basicConstraints=critical,CA:TRUE"]
+      )
 
-    openssl!(~w(ecparam -name prime256v1 -genkey -noout -out #{key}))
-    openssl!(~w(req -new -key #{key} -subj /CN=#{host} -out #{csr}))
+    _ = openssl!(~w(ecparam -name prime256v1 -genkey -noout -out #{key}))
+    _ = openssl!(~w(req -new -key #{key} -subj /CN=#{host} -out #{csr}))
     File.write!(ext, "subjectAltName=DNS:#{host}\n")
 
-    openssl!(
-      ~w(x509 -req -in #{csr} -CA #{ca} -CAkey #{ca_key} -CAcreateserial -days 2 -out #{cert}) ++
-        ["-extfile", ext]
-    )
+    _ =
+      openssl!(
+        ~w(x509 -req -in #{csr} -CA #{ca} -CAkey #{ca_key} -CAcreateserial -days 2 -out #{cert}) ++
+          ["-extfile", ext]
+      )
 
-    kubectl!([
-      "-n",
-      namespace,
-      "create",
-      "secret",
-      "generic",
-      "pebble-listener",
-      "--from-file=tls.crt=#{cert}",
-      "--from-file=tls.key=#{key}",
-      "--from-file=ca.crt=#{ca}"
-    ])
+    _ =
+      kubectl!([
+        "-n",
+        namespace,
+        "create",
+        "secret",
+        "generic",
+        "pebble-listener",
+        "--from-file=tls.crt=#{cert}",
+        "--from-file=tls.key=#{key}",
+        "--from-file=ca.crt=#{ca}"
+      ])
 
     ca
   end
@@ -107,7 +110,7 @@ defmodule Ehos.ClusterAcme do
         "spec" => %{"selector" => %{"app" => name}, "ports" => ports}
       }
 
-      kubectl!(["apply", "-f", write!(service, dir)])
+      _ = kubectl!(["apply", "-f", write!(service, dir)])
     end
 
     ip = fn ns, name ->
@@ -282,19 +285,20 @@ defmodule Ehos.ClusterAcme do
     }
     """
 
-    kubectl!([
-      "-n",
-      "kube-system",
-      "patch",
-      "configmap",
-      "coredns-custom",
-      "--type=merge",
-      "-p",
-      Jason.encode!(%{"data" => %{"#{key}.server" => server}})
-    ])
+    _ =
+      kubectl!([
+        "-n",
+        "kube-system",
+        "patch",
+        "configmap",
+        "coredns-custom",
+        "--type=merge",
+        "-p",
+        Jason.encode!(%{"data" => %{"#{key}.server" => server}})
+      ])
 
-    kubectl!(["-n", "kube-system", "rollout", "restart", "deployment/coredns"])
-    kubectl!(["-n", "kube-system", "rollout", "status", "deployment/coredns", "--timeout=2m"])
+    _ = kubectl!(["-n", "kube-system", "rollout", "restart", "deployment/coredns"])
+    _ = kubectl!(["-n", "kube-system", "rollout", "status", "deployment/coredns", "--timeout=2m"])
     :ok
   end
 
@@ -323,7 +327,7 @@ defmodule Ehos.ClusterAcme do
          ) do
       {:ok, socket} ->
         {:ok, certificate} = :ssl.peercert(socket)
-        :ssl.close(socket)
+        _ = :ssl.close(socket)
         {:ok, certificate}
 
       {:error, reason} ->
@@ -352,8 +356,8 @@ defmodule Ehos.ClusterAcme do
       )
 
     File.write!(path, Jason.encode!(manifest))
-    kubectl!(["apply", "-f", path])
-    File.rm(path)
+    _ = kubectl!(["apply", "-f", path])
+    _ = File.rm(path)
     :ok
   end
 
@@ -377,8 +381,8 @@ defmodule Ehos.ClusterAcme do
       }
     }
 
-    kubectl!(["apply", "-f", write!(manifest, dir)])
-    kubectl!(["-n", namespace, "rollout", "status", "deployment/#{name}", "--timeout=3m"])
+    _ = kubectl!(["apply", "-f", write!(manifest, dir)])
+    _ = kubectl!(["-n", namespace, "rollout", "status", "deployment/#{name}", "--timeout=3m"])
     :ok
   end
 
@@ -435,17 +439,18 @@ defmodule Ehos.ClusterAcme do
 
     path = Path.join(System.tmp_dir!(), "#{namespace}-#{pod}.json")
     File.write!(path, Jason.encode!(manifest))
-    kubectl!(["apply", "-f", path])
-    File.rm(path)
+    _ = kubectl!(["apply", "-f", path])
+    _ = File.rm(path)
 
-    kubectl!([
-      "-n",
-      namespace,
-      "wait",
-      "pod/#{pod}",
-      "--for=jsonpath={.status.containerStatuses[0].state.terminated.reason}",
-      "--timeout=3m"
-    ])
+    _ =
+      kubectl!([
+        "-n",
+        namespace,
+        "wait",
+        "pod/#{pod}",
+        "--for=jsonpath={.status.containerStatuses[0].state.terminated.reason}",
+        "--timeout=3m"
+      ])
 
     status =
       kubectl!([
@@ -459,7 +464,7 @@ defmodule Ehos.ClusterAcme do
       ])
 
     output = kubectl!(["-n", namespace, "logs", pod])
-    Ehos.ClusterCase.kubectl(["-n", namespace, "delete", "pod", pod, "--wait=false"])
+    _ = Ehos.ClusterCase.kubectl(["-n", namespace, "delete", "pod", pod, "--wait=false"])
     {String.to_integer(status), output}
   end
 end
