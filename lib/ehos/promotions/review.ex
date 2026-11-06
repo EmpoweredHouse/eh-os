@@ -14,9 +14,9 @@ defmodule Ehos.Promotions.Review do
   alias Ehos.Applications.{EhosYaml, ManifestVersion}
   alias Ehos.Audit
   alias Ehos.Authority
-  alias Ehos.Builds.Build
+  alias Ehos.Builds.{Build, Source}
   alias Ehos.Deployments
-  alias Ehos.Deployments.{Deployment, Source}
+  alias Ehos.Deployments.Deployment
   alias Ehos.Landscape.Readers, as: ReaderCheck
   alias Ehos.Mail.Relay, as: MailRelay
   alias Ehos.Promotions

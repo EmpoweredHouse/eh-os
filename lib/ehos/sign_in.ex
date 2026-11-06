@@ -69,6 +69,7 @@ defmodule Ehos.SignIn do
   alias Ehos.DeploymentIdentities.Exchange
   alias Ehos.Grants
   alias Ehos.Repo
+  alias Ehos.Repo.Prune
 
   alias Ehos.SignIn.{
     Client,
@@ -76,7 +77,6 @@ defmodule Ehos.SignIn do
     CodeStore,
     EndedSession,
     Keystore,
-    Prune,
     RefreshStore,
     Token
   }

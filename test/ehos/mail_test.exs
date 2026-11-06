@@ -21,7 +21,7 @@ defmodule Ehos.MailTest do
   alias Ehos.Mail.Agreements
   alias Ehos.Mail.{IdempotencyKey, IdempotencyKeys}
   alias Ehos.Mailer.{DeliveryMock, SettingsImpl, SettingsMock}
-  alias Ehos.SignIn.Prune
+  alias Ehos.Repo.Prune
   alias Ehos.Workloads
 
   @moduletag evidence: "D-140"
