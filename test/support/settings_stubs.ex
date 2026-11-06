@@ -1,8 +1,8 @@
 defmodule Ehos.SettingsStubs do
   @moduledoc """
   The settings mocks answering as their implementations do, from the test configuration (D-160).
-  `Ehos.DataCase` and `EhosWeb.ConnCase` call `real/1` for every test; a test on `ExUnit.Case`
-  that reaches a setting calls it in `setup`. A test then stubs or expects the one setting it is
+  `Ehos.DataCase` calls `real/0` for every test, `EhosWeb.ConnCase`'s included; a test on
+  `ExUnit.Case` that reaches a setting names it in `setup`. A test then stubs or expects the one setting it is
   about.
 
   Four eyes is stubbed on, as the tests of promotion prove it; `config/runtime.exs` writes it off.

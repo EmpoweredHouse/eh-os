@@ -13,24 +13,22 @@ defmodule Ehos.Application do
   alias Ehos.Environments.Expirer
   alias Ehos.SignIn.Pruner
 
-  # `args` may name `credentials:`, the credentials' configuration the boot check reads, by default
-  # what the node was configured with. The check runs before any process a test could reach.
   @impl true
-  def start(_type, args) do
+  def start(_type, _args) do
     role = Application.fetch_env!(:ehos, :role)
-    credentials = Keyword.get_lazy(args, :credentials, &configured_credentials/0)
+    started(role, preflight(role))
+  end
 
-    case preflight(role, credentials) do
-      :ok ->
-        role
-        |> children()
-        |> Supervisor.start_link(strategy: :one_for_one, name: Ehos.Supervisor)
+  @doc false
+  # What a start does with `preflight/2`'s answer: the node's children, or the reason it does not
+  # start, said in a line of its own, not only inside the kernel's report of a failed start.
+  @spec started(Ehos.Role.t(), :ok | {:error, String.t()}) :: Supervisor.on_start()
+  def started(role, :ok),
+    do: role |> children() |> Supervisor.start_link(strategy: :one_for_one, name: Ehos.Supervisor)
 
-      {:error, reason} ->
-        # Said in a line of its own, not only inside the kernel's report of a failed start.
-        Logger.error("EHOS does not start: " <> reason)
-        {:error, reason}
-    end
+  def started(_role, {:error, reason}) do
+    Logger.error("EHOS does not start: " <> reason)
+    {:error, reason}
   end
 
   @doc """
@@ -40,7 +38,9 @@ defmodule Ehos.Application do
   certificate reads (D-117).
 
   `credentials` is the credentials' configuration, `config :ehos, Ehos.Credentials`, read as the
-  node starts: a maximum or an issuer left out is refused with its reason.
+  node starts, directly rather than through `Ehos.Credentials.Settings`: the check runs before any
+  process a test could reach, and `Ehos.Credentials.SettingsImpl` reads the same key. A maximum or
+  an issuer left out is refused with its reason.
   """
   @spec preflight(Ehos.Role.t(), keyword()) :: :ok | {:error, String.t()}
   def preflight(role, credentials \\ configured_credentials())

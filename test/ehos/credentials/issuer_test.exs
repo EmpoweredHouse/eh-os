@@ -91,9 +91,17 @@ defmodule Ehos.Credentials.IssuerTest do
     assert {:error, _reason} = Credentials.check_issuer(nil)
   end
 
-  # The start refused for a reason preflight/1 gives, and that reason logged, is
-  # Ehos.Credentials.LifetimeTest's: this one changes no configuration, which every test reads.
-  test "the governance plane's preflight asks it of this build's issuer" do
+  # The start refused for a reason preflight/2 gives, and that reason logged, is
+  # Ehos.Credentials.LifetimeTest's.
+  test "the governance plane's preflight asks it of the issuer it is given" do
     assert Ehos.Application.preflight(:governance) == :ok
+
+    assert {:error, reason} =
+             Ehos.Application.preflight(:governance,
+               max_lifetime: 600,
+               issuer: "http://ehos.example.com"
+             )
+
+    assert reason =~ "the credentials' issuer"
   end
 end

@@ -26,16 +26,31 @@ defmodule Ehos.Credentials.LifetimeTest do
   end
 
   test "the governance plane does not start when its maximum is shorter than its lifetime, and logs why" do
-    credentials = [max_lifetime: 300, issuer: "https://ehos.test"]
+    assert {:error, reason} =
+             Ehos.Application.preflight(:governance,
+               max_lifetime: 300,
+               issuer: "https://ehos.test"
+             )
+
+    assert reason =~ "/.well-known/ehos-issuer"
 
     log =
       capture_log(fn ->
-        send(self(), {:started, Ehos.Application.start(:normal, credentials: credentials)})
+        send(self(), {:started, Ehos.Application.started(:governance, {:error, reason})})
       end)
 
-    assert_received {:started, {:error, reason}}
-    assert is_binary(reason) and reason =~ "/.well-known/ehos-issuer"
+    assert_received {:started, {:error, ^reason}}
     assert log =~ "EHOS does not start: " <> reason
+  end
+
+  test "the governance plane does not start when its maximum or its issuer is left out" do
+    assert {:error, maximum} =
+             Ehos.Application.preflight(:governance, issuer: "https://ehos.test")
+
+    assert maximum =~ "is nil"
+
+    assert {:error, issuer} = Ehos.Application.preflight(:governance, max_lifetime: 600)
+    assert issuer =~ "the credentials' issuer"
   end
 
   test "the published maximum is a value of its own, not the issued lifetime" do
