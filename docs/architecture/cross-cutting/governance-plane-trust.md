@@ -127,7 +127,7 @@ application, without anything in EHOS saying so
    forwards to the internet's
    ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)).
    With public certificates, port 53 of every public address too, to any server that listens
-   there, and over TCP in any protocol, not only DNS's
+   there, over UDP or TCP, in any protocol, not only DNS's
    ([D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md)).
 
 ## What still holds it back

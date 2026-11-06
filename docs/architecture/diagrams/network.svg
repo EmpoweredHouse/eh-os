@@ -1,5 +1,5 @@
 <!-- title: What reaches into the cluster, and what reaches out of it -->
-<!-- desc: Anyone who reaches the server reaches the ingress controller, which routes to the console's listeners and to each workload's public entries, and through which every workload reaches every public address; a workload reaches its environment's workloads and connects to the resource it is bound to. Out of the installation, the governance plane reaches through its proxy, which checks the name in the request and in the TLS handshake, and the mail relay's port and port 53 directly, to the cluster's DNS and, with public certificates, to every public address; a workload reaches out only through a proxy of its own; and the operator connects directly only to DNS, the cluster's API and OpenBao. -->
+<!-- desc: Anyone who reaches the server reaches the ingress controller, which routes to the console's listeners and to each workload's public entries, and through which every workload reaches every public address; a workload reaches its environment's workloads and connects to the resource it is bound to. Out of the installation, the governance plane reaches through its proxy, which checks the name in the request and in the TLS handshake, and directly the mail relay's port and port 53 of the cluster's DNS and, with public certificates, of every public address; a workload reaches out only through a proxy of its own; and the operator connects directly only to DNS, the cluster's API and OpenBao. -->
 <!-- words: governance plane, operator, workload, resource -->
 <!-- technical: Internet, Ingress controller, Egress proxy, Hosts outside -->
 <!-- verbs: reaches, routes, connects -->
@@ -155,7 +155,7 @@
   <rect class="knock" x="300" y="632" width="400" height="64" rx="6"/>
   <rect id="network-hosts" class="n-ext" x="300" y="632" width="400" height="64" rx="6"/>
   <text class="name" x="500" y="658" text-anchor="middle">Hosts outside</text>
-  <text class="sub" x="500" y="676" text-anchor="middle">what a proxy admits; the mail relay</text>
+  <text class="sub" x="500" y="676" text-anchor="middle">what a proxy admits; the mail relay; port 53</text>
 
   <!-- Key: the numbered connectors in words -->
   <g class="key">

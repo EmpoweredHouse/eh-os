@@ -116,8 +116,8 @@ environment a pod belongs to.
   (`dataResources.apiServer`).
 - **The governance plane and the ingress controller have rules of their own.** The governance
   plane reaches out to what it names, the internet through its proxy, with the mail relay's port,
-  DNS, with public certificates port 53 of every public address ([D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md)), and what the
-  installation adds left open
+  DNS, port 53 of every public address where public certificates are on ([D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md)),
+  and what the installation adds left open
   ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md);
   [the governance plane's trust boundary](../cross-cutting/governance-plane-trust.md)).
   Of the cluster's pods, it admits EHOS's ingress controller alone, and only to the console's two

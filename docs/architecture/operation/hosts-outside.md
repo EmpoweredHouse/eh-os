@@ -29,8 +29,8 @@ through a proxy of its own that admits the names it named and no other
 
 The governance plane reaches the internet through a proxy of its own too, the same Squid, which
 admits the hosts it is given by the name in the request and in the TLS handshake; its own network
-rule leaves the mail relay's port, DNS, with public certificates port 53 of every public
-address ([D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md)), and what the installation adds open beside it
+rule leaves the mail relay's port, DNS, port 53 of every public address where public
+certificates are on ([D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md)), and what the installation adds open beside it
 ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md);
 [the governance plane's trust boundary](../cross-cutting/governance-plane-trust.md)).
 
