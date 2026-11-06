@@ -2,8 +2,9 @@ defmodule Ehos.Operator.DeploymentController.Objects do
   @moduledoc """
   What the parts of `Ehos.Operator.DeploymentController` share: the calls to the Kubernetes API,
   each failing with the condition's reason and message the pass stops at; `each/2`, which stops at
-  the first step that fails; the application an object's label names; and `describe/1`, which says
-  what the API server answered.
+  the first step that fails; `certificate_removed/5`, which removes an `Ingress`'s certificate
+  Secret; the application an object's label names; and `describe/1`, which says what the API
+  server answered.
   """
 
   alias Ehos.Operator.{Binding, Kube, Workload}
@@ -62,7 +63,7 @@ defmodule Ehos.Operator.DeploymentController.Objects do
   Removes the certificate's Secret of an `Ingress` named `name`; for another kind, nothing.
   """
   @spec certificate_removed(K8s.Conn.t(), String.t(), String.t(), String.t(), String.t()) ::
-          Objects.result()
+          result()
   def certificate_removed(conn, "Ingress", namespace, name, reason),
     do: deleted(conn, "v1", "Secret", namespace, Workload.tls_secret_name(name), reason)
 
