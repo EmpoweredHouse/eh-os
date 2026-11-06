@@ -14,11 +14,11 @@ defmodule Ehos.PromotionsFourEyesTest do
   alias Ehos.Audit.Event
   alias Ehos.Deployments
   alias Ehos.Deployments.ClusterMock
+  alias Ehos.Deployments.Promotion
   alias Ehos.Environments
   alias Ehos.Environments.Templates
   alias Ehos.Installation
   alias Ehos.Promotions
-  alias Ehos.Promotions.Promotion
 
   @moduletag evidence: "D-105"
 

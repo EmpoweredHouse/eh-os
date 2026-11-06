@@ -13,8 +13,8 @@ defmodule Ehos.Promotions.Lookup do
   alias Ehos.Applications.{Application, Manifest, ManifestVersion}
   alias Ehos.Authority
   alias Ehos.Deployments.Deployment
+  alias Ehos.Deployments.Promotion
   alias Ehos.Environments.Environment
-  alias Ehos.Promotions.Promotion
   alias Ehos.Repo
 
   @deploy "ehos.application.deploy"

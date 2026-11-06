@@ -4,7 +4,7 @@ defmodule Ehos.Promotions do
 
   A **candidate** is a deployment `active` in an ephemeral environment of its application (D-98).
   A **promotion** takes one candidate to one production environment, and is a record of its own,
-  `requested → approved | refused | withdrawn` (`Ehos.Promotions.Promotion`):
+  `requested → approved | refused | withdrawn` (`Ehos.Deployments.Promotion`):
 
   - `request/4`, by a person who holds `ehos.application.deploy` for the application in that
     production environment. Refused when the candidate is not one, the environment is not a
@@ -59,8 +59,7 @@ defmodule Ehos.Promotions do
       Ehos.Repo,
       Ehos.Secrets,
       Ehos.Text
-    ],
-    exports: [Promotion]
+    ]
 
   import Ecto.Query, only: [from: 2]
 
@@ -74,10 +73,11 @@ defmodule Ehos.Promotions do
   alias Ehos.Authority
   alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
+  alias Ehos.Deployments.Promotion
   alias Ehos.Environments
   alias Ehos.Environments.Environment
   alias Ehos.Installation
-  alias Ehos.Promotions.{Overview, Promotion, ReaderCheck, Readers, Review, WaitingMail}
+  alias Ehos.Promotions.{Overview, ReaderCheck, Readers, Review, WaitingMail}
   alias Ehos.Repo
   alias Ehos.Secrets
 

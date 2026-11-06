@@ -28,13 +28,13 @@ defmodule Ehos.Deployments do
       Ehos.Repo,
       Ehos.Resources,
       Ehos.Secrets,
+      Ehos.Text,
       Ehos.Workloads
     ],
-    exports: [Deployment, Poller],
+    exports: [Deployment, Poller, Promotion],
     dirty_xrefs: [
       Ehos.Mail.Agreements,
       Ehos.Promotions,
-      Ehos.Promotions.Promotion,
       Ehos.SignIn.Agreements
     ]
 

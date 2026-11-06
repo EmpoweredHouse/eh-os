@@ -67,7 +67,7 @@ defmodule Ehos.Deployments.Deployment do
     # A rotation keeps both of the deployment it replaces (#559).
     belongs_to :deployed_through, Principal
     # D-105: a production deployment decided from an approved promotion names it.
-    has_one :promotion, Ehos.Promotions.Promotion, foreign_key: :deployment_id
+    has_one :promotion, Ehos.Deployments.Promotion, foreign_key: :deployment_id
 
     # Set by the database's clock, which an audit event's time also comes from, so a deployment
     # and a refusal are ordered by one clock in an application's history.

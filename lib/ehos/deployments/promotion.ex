@@ -1,4 +1,4 @@
-defmodule Ehos.Promotions.Promotion do
+defmodule Ehos.Deployments.Promotion do
   @moduledoc """
   A promotion of a candidate to one production environment (D-105).
 

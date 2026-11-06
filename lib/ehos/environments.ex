@@ -53,8 +53,8 @@ defmodule Ehos.Environments do
       Ehos.Deployments,
       Ehos.Deployments.Cluster,
       Ehos.Deployments.Deployment,
+      Ehos.Deployments.Promotion,
       Ehos.Promotions,
-      Ehos.Promotions.Promotion,
       Ehos.Resources,
       Ehos.Resources.Binding,
       Ehos.Resources.Resource,
@@ -1146,7 +1146,7 @@ defmodule Ehos.Environments do
             # D-58 says it, and D-100 checks it: a deployment that may be in force.
             deployments: from(d in Deployment, where: d.state in ^Deployment.in_force()),
             # D-105: a promotion waiting to reach it, withdrawn first.
-            promotions: from(p in Ehos.Promotions.Promotion, where: p.state == :requested)
+            promotions: from(p in Ehos.Deployments.Promotion, where: p.state == :requested)
           ],
           Repo.exists?(from r in query, where: r.environment_id == ^id),
           do: Atom.to_string(what)
