@@ -101,6 +101,7 @@ defmodule EhosWeb.LogsLiveFollowTest do
 
   test "says following stopped when the store never begins its answer", c do
     {:ok, view, _html} = live(c.conn, c.path)
+    mock_timings(5_000, 100, 300)
 
     [] |> Ehos.TailingStore.start!(stall: true, hold: 2_000) |> stub_store_at()
 

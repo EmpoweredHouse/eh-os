@@ -17,7 +17,8 @@ defmodule Ehos.Followers do
   """
   @spec let_go(Ecto.UUID.t()) :: :ok
   def let_go(principal_id) do
-    # As the follower was given it: the test's stub, or the installation's.
+    # The test's stub as it stands, or the installation's: a test that stubs other timings does so
+    # before it follows.
     %{answer_within: answer_within} = Telemetry.Settings.current().timings()
     wait = max(answer_within, 1_000) + 1_000
 

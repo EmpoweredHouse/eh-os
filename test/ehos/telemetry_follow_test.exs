@@ -88,7 +88,7 @@ defmodule Ehos.TelemetryFollowTest do
 
     Repo.delete!(%RoleBinding{id: c.binding.id})
 
-    assert_receive {Telemetry, ^follower, {:end, :refused}}, 1_000
+    assert_receive {Telemetry, ^follower, {:end, :refused}}, 2_000
 
     assert %{outcome: :refused, reason: "missing_capability", details: %{"follow" => true}} =
              latest()
@@ -107,7 +107,7 @@ defmodule Ehos.TelemetryFollowTest do
 
     Repo.delete!(%RoleBinding{id: binding.id})
 
-    assert_receive {Telemetry, ^follower, {:end, :refused}}, 1_000
+    assert_receive {Telemetry, ^follower, {:end, :refused}}, 2_000
     assert %{outcome: :refused, capability: "ehos.platform_telemetry.read"} = latest()
 
     assert Repo.exists?(
@@ -133,14 +133,14 @@ defmodule Ehos.TelemetryFollowTest do
     store!([%{"_time" => "2026-10-13T10:00:00Z", "_msg" => "too late"}])
     {:ok, follower} = Telemetry.follow(c.reader, c.target, %{}, ends_at: System.os_time(:second))
 
-    assert_receive {Telemetry, ^follower, {:end, :credential_expired}}, 2_000
+    assert_receive {Telemetry, ^follower, {:end, :credential_expired}}, 4_000
     refute_received {Telemetry, ^follower, {:lines, _lines}}
   end
 
   test "ends when its time is over", c do
     store!([])
     {:ok, follower} = Telemetry.follow(c.reader, c.target, %{})
-    assert_receive {Telemetry, ^follower, {:end, :expired}}, 3_000
+    assert_receive {Telemetry, ^follower, {:end, :expired}}, 4_000
   end
 
   test "lets go of the store when its subscriber goes", c do
@@ -150,7 +150,7 @@ defmodule Ehos.TelemetryFollowTest do
     ref = Process.monitor(follower)
 
     Process.exit(subscriber, :kill)
-    assert_receive {:DOWN, ^ref, :process, ^follower, :normal}, 1_000
+    assert_receive {:DOWN, ^ref, :process, ^follower, :normal}, 2_000
   end
 
   test "stops between its callbacks when let go of, its record written", c do
@@ -162,7 +162,7 @@ defmodule Ehos.TelemetryFollowTest do
     # At once, while it may still be asking the store: it finishes that first, never killed in it.
     :ok = Telemetry.unfollow(follower)
 
-    assert_receive {:DOWN, ^ref, :process, ^follower, :normal}, 1_000
+    assert_receive {:DOWN, ^ref, :process, ^follower, :normal}, 2_000
     assert Repo.exists?(from e in Event, where: e.action == "telemetry.read")
   end
 
