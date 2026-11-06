@@ -107,7 +107,7 @@ defmodule Ehos.Installation.DomainTest do
 
     test "refuses someone without a platform capability, recorded" do
       assert Domain.read(Scope.for_person(person_fixture())) == {:error, :forbidden}
-      assert refused("installation.domain.read") == 1
+      assert refused("installation.domain_read") == 1
     end
   end
 
@@ -180,7 +180,7 @@ defmodule Ehos.Installation.DomainTest do
       expect(Ehos.DNSMock, :query, 0, fn _name, _type, _server -> {:error, "unused"} end)
 
       assert Domain.check_now(Scope.for_person(person_fixture())) == {:error, :forbidden}
-      assert refused("installation.domain.check") == 1
+      assert refused("installation.domain_check") == 1
     end
   end
 

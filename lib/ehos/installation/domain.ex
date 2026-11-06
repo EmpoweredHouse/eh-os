@@ -165,17 +165,17 @@ defmodule Ehos.Installation.Domain do
   @doc """
   The installation's domain as the last check saw it, for `scope`, who must hold one of D-82's
   platform capabilities anywhere, as for the Installation page; otherwise the refusal is recorded
-  as `installation.domain.read`. The addresses' certificates are listed now.
+  as `installation.domain_read`. The addresses' certificates are listed now.
   """
   @spec read(Scope.t() | nil) :: {:ok, t()} | {:error, :forbidden}
   def read(scope) do
-    with :ok <- Environments.may_read(scope, "installation.domain.read"),
+    with :ok <- Environments.may_read(scope, "installation.domain_read"),
          do: {:ok, reading()}
   end
 
   @doc """
   Checks the records now, for `scope`, who may read them (`read/1`); a refusal is recorded as
-  `installation.domain.check`. Refused with `:not_public` on an installation without public
+  `installation.domain_check`. Refused with `:not_public` on an installation without public
   certificates, `:unknown` when the chart gave no values, and `{:too_soon, seconds}` when the last
   check ran less than a minute ago, with the seconds to wait.
   """
@@ -183,7 +183,7 @@ defmodule Ehos.Installation.Domain do
           {:ok, t()}
           | {:error, :forbidden | :not_public | :unknown | {:too_soon, pos_integer()}}
   def check_now(scope) do
-    with :ok <- Environments.may_read(scope, "installation.domain.check"),
+    with :ok <- Environments.may_read(scope, "installation.domain_check"),
          {:ok, values} <- known(),
          :ok <- spaced(host()) do
       check(values, by(scope))
