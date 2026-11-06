@@ -11,6 +11,11 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- A person who forgot their password selects **Forgot your password?** on the log-in page. EHOS
+  mails them a link that works for 1 hour and sets a new password. Their old password works until
+  then. A people manager can have EHOS send the same link from the person's page, with
+  `POST /api/v1/people/:id/password-reset` or with `ehosctl people reset-password`. Without email,
+  EHOS refuses the reset.
 - `docs/INSTALLING.md` says how an installation that runs with its own CA moves to public
   certificates at a host of the company's own, with `ehosctl install --host <host>
   --public-certificates`: what the two runs do, what a move refuses, and what pipelines and people

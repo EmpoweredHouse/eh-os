@@ -146,8 +146,9 @@ defmodule EhosWeb.PeopleLive do
 
     <.section :if={not @self?} id="sign-in" title="Sign-in">
       <:description>
-        If you sign out the terminals of this person, their commands stop within 10 minutes. They
-        can sign in again. If you disable this person, EHOS ends all their sessions now, open pages
+        If you reset the password of this person, EHOS sends them a link that sets a new one. Their
+        password works until they use the link. If you sign out the terminals of this person, their
+        commands stop within 10 minutes. They can sign in again. If you disable this person, EHOS ends all their sessions now, open pages
         included. They cannot sign in until a people manager enables them again.
       </:description>
       <div class="flex flex-wrap gap-3">
@@ -156,6 +157,15 @@ defmodule EhosWeb.PeopleLive do
             Enable person
           </.button>
         <% else %>
+          <%!-- D-163: the link goes to the person only; their password works until they use it. --%>
+          <.button
+            id={"reset-password-#{@person.id}"}
+            phx-click="reset_password"
+            phx-value-id={@person.id}
+            data-confirm={"Send #{@person.email} a link that sets a new password? Their password works until they set a new one."}
+          >
+            Reset password
+          </.button>
           <%!-- D-89: a person's terminals signed out, without disabling them. --%>
           <.button
             id={"sign-out-terminals-#{@person.id}"}
@@ -429,6 +439,22 @@ defmodule EhosWeb.PeopleLive do
     end
   end
 
+  def handle_event("reset_password", %{"id" => id}, socket) do
+    with %Person{} = person <- Accounts.get_person(id),
+         {:ok, person} <-
+           Accounts.reset_person_password(
+             socket.assigns.current_scope,
+             person,
+             &url(~p"/people/log-in/#{&1}")
+           ) do
+      {:noreply,
+       put_flash(socket, :info, "EHOS sent #{person.email} a link that sets a new password.")}
+    else
+      nil -> {:noreply, put_flash(socket, :error, "That person no longer exists.")}
+      {:error, reason} -> {:noreply, put_flash(socket, :error, reset_refusal(reason))}
+    end
+  end
+
   def handle_event("enable", %{"id" => id}, socket) do
     with %Person{} = person <- Accounts.get_person(id),
          {:ok, person} <- Accounts.enable_person(socket.assigns.current_scope, person) do
@@ -549,8 +575,33 @@ defmodule EhosWeb.PeopleLive do
   @spec manage_refusal() :: String.t()
   def manage_refusal,
     do:
-      "You cannot invite, rename, disable or enable people, or sign out their terminals. " <>
+      "You cannot invite, rename, disable or enable people, reset their passwords, or sign out " <>
+        "their terminals. " <>
         "Ask a person who manages role bindings for a role that grants ehos.people.manage."
+
+  @doc """
+  What the console and the API say when a people manager's reset of a password is refused (D-163).
+  """
+  @spec reset_refusal(atom()) :: String.t()
+  def reset_refusal(:forbidden), do: manage_refusal()
+
+  def reset_refusal(:mail_required),
+    do:
+      "EHOS did not reset the password. This installation does not send email, and the link " <>
+        "goes only to the person."
+
+  def reset_refusal(:disabled),
+    do: "EHOS did not reset the password. The person is disabled. Enable them first."
+
+  def reset_refusal(:too_many_links),
+    do:
+      "EHOS did not reset the password. EHOS sent this person 3 links in the last hour. " <>
+        "Try again later."
+
+  def reset_refusal(:not_mailed),
+    do: "EHOS did not send the link. The email server did not take it. Reset the password again."
+
+  def reset_refusal(:not_found), do: "That person no longer exists."
 
   defp refusal(:forbidden, _email), do: manage_refusal()
 

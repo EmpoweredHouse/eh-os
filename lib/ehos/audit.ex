@@ -53,11 +53,13 @@ defmodule Ehos.Audit do
   @actions %{
     "session.sign_in" => "Sign in to the console",
     "session.link_request" => "Ask for a sign-in link",
+    "session.reset_request" => "Ask for a link that resets one's password",
     "api.call" => "Call EHOS's API with a verified credential",
     "page.open" => "Open a console page that needs a capability",
     "person.email_change_request" => "Ask to change one's own email address",
     "person.email_change" => "Change one's own email address with the link mailed for it",
     "person.password_change" => "Change one's own password",
+    "person.password_reset" => "Have EHOS mail a person a link that resets their password",
     "person.invite" => "Invite a person",
     "person.rename" => "Change a person's name, one's own or someone else's",
     "person.read" => "Read the people (recorded only when refused, D-80)",

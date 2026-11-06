@@ -298,19 +298,19 @@ defmodule Ehos.Accounts do
   @spec get_invitation(term()) ::
           {Person.t(), {Ecto.UUID.t(), Ecto.UUID.t()} | nil} | nil
   def get_invitation(token) do
-    case invitation_query(token) do
-      {:ok, query} -> query |> Repo.one() |> invitation_found()
-      :error -> nil
+    case link_row(:invitation, token) do
+      {person, row} -> {person, target(row)}
+      nil -> nil
     end
   end
 
-  defp invitation_found({person, token}), do: {person, target(token)}
-  defp invitation_found(nil), do: nil
-
-  defp invitation_query(token) when is_binary(token),
+  defp link_query(:invitation, token) when is_binary(token),
     do: PersonToken.verify_invitation_token_query(token)
 
-  defp invitation_query(_not_a_string), do: :error
+  defp link_query(:reset, token) when is_binary(token),
+    do: PersonToken.verify_reset_token_query(token)
+
+  defp link_query(_kind, _not_a_string), do: :error
 
   defp target(%PersonToken{application_id: application_id, environment_id: environment_id})
        when is_binary(application_id) and is_binary(environment_id),
@@ -334,7 +334,7 @@ defmodule Ehos.Accounts do
           | {:error, :not_found | :password_required | Ecto.Changeset.t()}
   def accept_invitation(token, :no_password) do
     Repo.transact(fn ->
-      with {:ok, person, row} <- invitation_locked(token),
+      with {:ok, person, row} <- link_locked(:invitation, token),
            :ok <- may_skip_password(person),
            {:ok, {person, expired}} <-
              person |> Person.confirm_changeset() |> update_and_expire_tokens() do
@@ -344,14 +344,8 @@ defmodule Ehos.Accounts do
   end
 
   def accept_invitation(token, attrs) when is_map(attrs) do
-    with {:ok, person, _row} <- invitation_unlocked(token),
-         # Validated and hashed before the transaction, so no lock waits on bcrypt. The page asks
-         # for the password twice, so a request without the second is refused.
-         {:ok, %Person{hashed_password: hashed}} <-
-           person
-           |> Person.password_changeset(attrs)
-           |> Ecto.Changeset.validate_confirmation(:password, required: true)
-           |> Ecto.Changeset.apply_action(:update) do
+    with {:ok, person, _row} <- link_unlocked(:invitation, token),
+         {:ok, hashed} <- new_password(person, attrs) do
       Audit.decide(
         Scope.for_person(person),
         "person.password_change",
@@ -366,7 +360,7 @@ defmodule Ehos.Accounts do
   def accept_invitation(_token, _attrs), do: {:error, :not_found}
 
   defp joined(token, hashed) do
-    with {:ok, person, row} <- invitation_locked(token),
+    with {:ok, person, row} <- link_locked(:invitation, token),
          {:ok, {person, expired}} <-
            person
            |> Person.confirm_changeset()
@@ -376,22 +370,35 @@ defmodule Ehos.Accounts do
     end
   end
 
-  defp invitation_unlocked(token) do
-    case get_invitation_row(token) do
+  # Validated and hashed before the transaction, so no lock waits on bcrypt. The page asks for the
+  # password twice, so a request without the second is refused.
+  defp new_password(person, attrs) do
+    changeset =
+      person
+      |> Person.password_changeset(attrs)
+      |> Ecto.Changeset.validate_confirmation(:password, required: true)
+
+    with {:ok, %Person{hashed_password: hashed}} <-
+           Ecto.Changeset.apply_action(changeset, :update),
+         do: {:ok, hashed}
+  end
+
+  defp link_unlocked(kind, token) do
+    case link_row(kind, token) do
       {person, row} -> {:ok, person, row}
       nil -> {:error, :not_found}
     end
   end
 
-  # Locked, so that two submissions of one link make one account: the second finds no token. The
+  # Locked, so that two submissions of one link use it once: the second finds no token. The
   # person's row first, then the token's, as disabling them takes them, and read again under both.
-  defp invitation_locked(token) do
-    with {:ok, person, row} <- invitation_unlocked(token),
-         :ok <- lock_invitation(person, row),
-         do: invitation_unlocked(token)
+  defp link_locked(kind, token) do
+    with {:ok, person, row} <- link_unlocked(kind, token),
+         :ok <- lock_link(person, row),
+         do: link_unlocked(kind, token)
   end
 
-  defp lock_invitation(person, row) do
+  defp lock_link(person, row) do
     _person = lock_person!(person.id)
 
     case Repo.one(from(t in PersonToken, where: t.id == ^row.id, lock: "FOR UPDATE")) do
@@ -400,12 +407,152 @@ defmodule Ehos.Accounts do
     end
   end
 
-  defp get_invitation_row(token) do
-    case invitation_query(token) do
+  defp link_row(kind, token) do
+    case link_query(kind, token) do
       {:ok, query} -> Repo.one(query)
       :error -> nil
     end
   end
+
+  ## Password reset
+
+  @doc """
+  Mails a link that resets the password of whoever has `email`, as the log-in page's "Forgot your
+  password?" asks (D-163), and records the request: allowed, naming the person, or refused as
+  `:disabled` or, past three an hour for one person, `:too_many_links`, naming them too, or as
+  `:unknown_email`, keeping nothing of the address. The caller tells nobody which it was.
+
+  The link lives `PersonToken.reset_validity_in_minutes/0` and ends no other link; the password
+  still signs in until a new one is set. Someone who has not joined is mailed an invitation link
+  instead, which binds nothing and names no application.
+  """
+  @spec request_password_reset(Scope.t() | nil, term(), (String.t() -> String.t())) ::
+          {:ok, Person.t()}
+          | {:error, :unknown_email | :disabled | :too_many_links | :not_mailed}
+  def request_password_reset(scope, email, url_fun) when is_function(url_fun, 1) do
+    decided =
+      Audit.decide(scope, "session.reset_request", [], fn ->
+        case person_for_link(email) do
+          nil -> {:error, :unknown_email}
+          %Person{disabled_at: %DateTime{}} = person -> {:error, :disabled, subject_id: person.id}
+          %Person{} = person -> reset_link(person, "accounts:reset_requests:#{person.id}")
+        end
+      end)
+
+    with {:ok, {person, kind, token}} <- decided do
+      person |> deliver_reset(kind, url_fun.(token), nil) |> mailed(person)
+    end
+  end
+
+  @doc """
+  Mails `person` a link that resets their password, for a caller who holds `ehos.people.manage`
+  (D-163), and records the decision. The link goes to the person only, never to the caller, so
+  without mail the reset is refused (`:mail_required`), as it is for a disabled person and, past
+  three an hour for one person, as `:too_many_links`. Their password still signs in until they set
+  a new one. Someone who has not joined is mailed an invitation link instead.
+
+  It is safe only while nobody but the person can change their address: a reset follows the
+  address, which `request_email_change/3` changes on the person's own scope alone.
+  """
+  @spec reset_person_password(Scope.t() | nil, Person.t(), (String.t() -> String.t())) ::
+          {:ok, Person.t()}
+          | {:error, :forbidden | :mail_required | :disabled | :too_many_links | :not_mailed}
+  def reset_person_password(scope, %Person{} = person, url_fun) when is_function(url_fun, 1) do
+    entry = [capability: @manage, subject_id: person.id]
+
+    decided =
+      Audit.decide(scope, "person.password_reset", entry, fn ->
+        # D-47: before the manager's own bindings are read.
+        :ok = Authority.lock_bindings()
+
+        with :ok <- authorize_manager(scope),
+             :ok <- mail_enabled(),
+             {:ok, current} <- enabled_now(person.id),
+             do: reset_link(current, "accounts:manager_resets:#{person.id}")
+      end)
+
+    with {:ok, {person, kind, token}} <- decided do
+      person |> deliver_reset(kind, url_fun.(token), inviter(scope)) |> mailed(person)
+    end
+  end
+
+  defp mail_enabled, do: if(Ehos.Mailer.enabled?(), do: :ok, else: {:error, :mail_required})
+
+  defp enabled_now(person_id) do
+    case Repo.get(Person, person_id) do
+      %Person{disabled_at: nil} = person -> {:ok, person}
+      %Person{} -> {:error, :disabled}
+      nil -> {:error, :not_found}
+    end
+  end
+
+  # D-163: each kind of request has its own limit, so that one cannot use up another.
+  defp reset_link(person, key) do
+    case Ehos.RateLimit.current().hit(key, @hour_ms, @link_requests_an_hour, 1) do
+      {:allow, _count} -> {:ok, reset_token!(person), subject_id: person.id}
+      {:deny, _retry_after_ms} -> {:error, :too_many_links, subject_id: person.id}
+    end
+  end
+
+  defp reset_token!(%Person{confirmed_at: nil} = person),
+    do: {person, :invitation, invitation_token!(person, nil)}
+
+  defp reset_token!(person) do
+    {encoded_token, person_token} = PersonToken.build_email_token(person, "reset")
+    Repo.insert!(person_token)
+    {person, :reset, encoded_token}
+  end
+
+  defp deliver_reset(person, :invitation, url, requester),
+    do: PersonNotifier.deliver_invitation(person, url, requester)
+
+  defp deliver_reset(person, :reset, url, requester),
+    do: PersonNotifier.deliver_password_reset(person, url, requester)
+
+  @doc """
+  The person a valid reset link `token` was mailed to, or `nil` (D-163). Looking it up uses
+  nothing.
+  """
+  @spec get_password_reset(term()) :: Person.t() | nil
+  def get_password_reset(token) do
+    case link_row(:reset, token) do
+      {person, _row} -> person
+      nil -> nil
+    end
+  end
+
+  @doc """
+  Sets the password `attrs` gives for the person the reset link `token` was mailed to (D-163): in
+  one transaction, with every link and session of theirs ended, recorded as their password change.
+  A password refused leaves the link unused, and the old password signs in until then.
+  """
+  @spec reset_password(term(), map()) ::
+          {:ok, {Person.t(), [PersonToken.t()]}} | {:error, :not_found | Ecto.Changeset.t()}
+  def reset_password(token, attrs) when is_map(attrs) do
+    with {:ok, person, _row} <- link_unlocked(:reset, token),
+         {:ok, hashed} <- new_password(person, attrs) do
+      Audit.decide(
+        Scope.for_person(person),
+        "person.password_change",
+        [subject_id: person.id],
+        fn -> reset(token, hashed) end
+      )
+    end
+  end
+
+  def reset_password(_token, _attrs), do: {:error, :not_found}
+
+  defp reset(token, hashed) do
+    with {:ok, person, _row} <- link_locked(:reset, token),
+         {:ok, {person, expired}} <-
+           person |> Ecto.Changeset.change(hashed_password: hashed) |> update_and_expire_tokens() do
+      {:ok, {person, expired}, details: %{"reset" => true}}
+    end
+  end
+
+  @doc "How long a link that resets a password works: minutes after it was made (D-163)."
+  @spec reset_validity_in_minutes() :: pos_integer()
+  defdelegate reset_validity_in_minutes, to: PersonToken
 
   defp may_skip_password(person),
     do: if(Authority.console?(person), do: :ok, else: {:error, :password_required})

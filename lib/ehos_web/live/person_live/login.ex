@@ -174,6 +174,13 @@ defmodule EhosWeb.PersonLive.Login do
           </.button>
         </.form>
 
+        <%!-- D-163: a forgotten password is set again from a link mailed to the address. --%>
+        <p :if={!@current_scope} class="text-center text-sm text-fg-secondary">
+          <.link id="forgot-password" navigate={~p"/people/reset-password"} class="underline">
+            Forgot your password?
+          </.link>
+        </p>
+
         <%!-- The bare page has no account menu: someone else's sign-in is left here instead. --%>
         <p :if={@current_scope && !@reauthenticate} class="text-center text-sm text-fg-secondary">
           Not {@current_scope.person.email}?

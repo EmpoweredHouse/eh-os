@@ -56,6 +56,17 @@ defmodule Ehos.Accounts.PersonNotifier do
   end
 
   @doc """
+  Mails `person` a link, `url`, that opens the page where they set a new password (D-163). It names
+  `requester`, the people manager who asked for it, when one did; otherwise the person asked on the
+  log-in page.
+  """
+  @spec deliver_password_reset(Person.t(), String.t(), Person.t() | nil) ::
+          {:ok, Swoosh.Email.t()} | {:error, term()}
+  def deliver_password_reset(%Person{} = person, url, requester) do
+    deliver(person.email, password_reset(person, url, requester))
+  end
+
+  @doc """
   Mails `person` a sign-in link, `url`: an invitation, naming nobody, while they have never signed
   in, and a sign-in link after. Either works for the minutes a sign-in link lives.
   """
@@ -122,6 +133,41 @@ defmodule Ehos.Accounts.PersonNotifier do
              "whoever opens it can create your account.",
            "If it has expired, ask for a new one on the sign-in page: #{console}#{@log_in_path}",
            "If you did not expect this invitation, ignore this message."
+         ]}
+      ]
+    })
+  end
+
+  @spec password_reset(Person.t(), String.t(), Person.t() | nil) :: Message.t()
+  defp password_reset(person, url, requester) do
+    {%{context: installation} = base, _console} = base()
+    minutes = PersonToken.reset_validity_in_minutes()
+
+    asked =
+      case requester do
+        %Person{} ->
+          "#{Person.display_name(requester)} asked EHOS to send you a link that sets a new " <>
+            "password for #{person.email}."
+
+        nil ->
+          "Someone asked for a link that sets a new password for #{person.email}."
+      end
+
+    Map.merge(base, %{
+      subject: "Set a new password for #{installation}",
+      preview: "The link works once, within #{minutes} minutes.",
+      label: "New password",
+      heading: "Set a new password",
+      body: [
+        {:paragraph, asked},
+        {:paragraph, "Open the link below to set it. Then you sign in with the new password."},
+        action("Set a new password", url),
+        {:notice,
+         [
+           "This link works once, within #{minutes} minutes. Do not forward it: " <>
+             "whoever opens it can set your password.",
+           "Your password works until you set a new one. If you did not ask for this link, " <>
+             "ignore this message."
          ]}
       ]
     })

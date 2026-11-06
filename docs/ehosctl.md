@@ -102,6 +102,7 @@ words, starting with "None:".
 | PATCH | /api/v1/people/:id | `ehosctl people rename` |
 | POST | /api/v1/people/:id/disable | `ehosctl people disable` |
 | POST | /api/v1/people/:id/enable | `ehosctl people enable` |
+| POST | /api/v1/people/:id/password-reset | `ehosctl people reset-password` (D-163, #1299) |
 | DELETE | /api/v1/people/:id/terminals | `ehosctl people sign-out` |
 | GET | /api/v1/platform/logs | EmpoweredHouse/ehos-tools#223, `ehosctl logs --platform` |
 | GET | /api/v1/platform/logs/tail | EmpoweredHouse/ehos-tools#223, `ehosctl logs --platform --follow` |
@@ -188,6 +189,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | person.enable | `POST /api/v1/people/:id/enable` |
 | person.invite | `POST /api/v1/people` |
 | person.password_change | None: a password stays in the browser ([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)) |
+| person.password_reset | `POST /api/v1/people/:id/password-reset` |
 | person.read | `GET /api/v1/people`, `GET /api/v1/people/:id` |
 | person.rename | `PATCH /api/v1/people/:id` |
 | promotion.approve | `POST /api/v1/promotions/:id/approve` |
@@ -209,6 +211,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | secret.read | `GET /api/v1/applications/:name/environments/:environment/secrets`, and a template's defaults under `/templates/:template`, recorded only when refused |
 | secret.set | `PUT /api/v1/applications/:name/environments/:environment/secrets/:secret`, and a template's default under `/templates/:template` |
 | session.link_request | None: a sign-in link is asked for and opened in the browser |
+| session.reset_request | None: "Forgot your password?" is asked and its link opened in the browser |
 | session.sign_in | None: signing in to the console is the browser's; a terminal signs in through it (D-89) |
 | sign_in.agree | `POST /api/v1/applications/:name/environments/:environment/sign-in/:client` |
 | sign_in.authorize | `GET /oauth/authorize`, in the browser: for an application's pages ([D-64](adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md)) and for `ehosctl login` (D-89) |
