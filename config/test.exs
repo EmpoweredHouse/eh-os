@@ -69,8 +69,13 @@ config :ehos, Ehos.Installation.Cluster, impl: Ehos.Installation.ClusterMock
 config :ehos, Ehos.Credentials, issuer: "https://ehos.test"
 
 # #553: one bindings lock per connection, since each test's sandboxed transaction sees no other's;
-# a test outside the sandbox sets it back (Ehos.Unboxed.global_bindings_lock/1).
+# a test outside the sandbox takes the installation's one lock again by stubbing
+# Ehos.Authority.LockScope (Ehos.Unboxed.global_bindings_lock/1).
 config :ehos, Ehos.Authority, bindings_lock: :per_connection
+config :ehos, Ehos.Authority.LockScope, impl: Ehos.Authority.LockScopeMock
+
+# D-160: the web layer's settings are a mock, which Ehos.DataCase stubs with the real ones.
+config :ehos, EhosWeb.Settings, impl: EhosWeb.SettingsMock
 
 # D-128: four eyes is off unless an installation turns it on. It is a mock, which Ehos.DataCase
 # stubs on, since the tests of promotion prove it on; those of an installation of one person stub
@@ -123,12 +128,10 @@ config :phoenix, :plug_init_mode, :runtime
 config :phoenix_live_view,
   enable_expensive_runtime_checks: true
 
-# D-99: OpenBao is a mock; its implementation's own test logs in with a token of the tests' own.
-config :ehos, Ehos.Cluster.SecretStore,
-  impl: Ehos.Cluster.SecretStoreMock,
-  url: "https://openbao.test:8200",
-  role: "ehos-governance",
-  token_file: Path.expand("../test/support/secrets-token", __DIR__)
+# D-99: OpenBao is a mock; its implementation's own test logs in with a token of the tests' own, at
+# an OpenBao it stubs the settings with (Ehos.OpenBao).
+config :ehos, Ehos.Cluster.SecretStore, impl: Ehos.Cluster.SecretStoreMock
+config :ehos, Ehos.Cluster.SecretStoreSettings, impl: Ehos.Cluster.SecretStoreSettingsMock
 
 # D-110: GitHub's OIDC keys are a mock's, which test/test_helper.exs serves for the run; the trusted
 # repositories are asked of the database, whose rows are each test's own, and refused exchanges are

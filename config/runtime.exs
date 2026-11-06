@@ -56,10 +56,12 @@ end
 if config_env() == :prod do
   if url = System.get_env("EHOS_SECRETS_URL") do
     config :ehos, Ehos.Cluster.SecretStore,
-      url: url,
-      role: System.fetch_env!("EHOS_SECRETS_ROLE"),
-      ca_file: System.fetch_env!("EHOS_SECRETS_CA_FILE"),
-      token_file: System.fetch_env!("EHOS_SECRETS_TOKEN_FILE")
+      openbao: %{
+        url: url,
+        role: System.fetch_env!("EHOS_SECRETS_ROLE"),
+        ca_file: System.fetch_env!("EHOS_SECRETS_CA_FILE"),
+        token_file: System.fetch_env!("EHOS_SECRETS_TOKEN_FILE")
+      }
   end
 end
 

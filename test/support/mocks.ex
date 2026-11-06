@@ -23,6 +23,9 @@ Hammox.defmock(Ehos.Version.SettingsMock, for: Ehos.Version.Settings)
 Hammox.defmock(Ehos.Credentials.SettingsMock, for: Ehos.Credentials.Settings)
 Hammox.defmock(Ehos.Telemetry.SettingsMock, for: Ehos.Telemetry.Settings)
 Hammox.defmock(Ehos.Operator.SettingsMock, for: Ehos.Operator.Settings)
+Hammox.defmock(Ehos.Authority.LockScopeMock, for: Ehos.Authority.LockScope)
+Hammox.defmock(EhosWeb.SettingsMock, for: EhosWeb.Settings)
+Hammox.defmock(Ehos.Cluster.SecretStoreSettingsMock, for: Ehos.Cluster.SecretStoreSettings)
 
 Hammox.defmock(Ehos.DeploymentIdentities.GitHubJWKSMock,
   for: Ehos.DeploymentIdentities.GitHubJWKS

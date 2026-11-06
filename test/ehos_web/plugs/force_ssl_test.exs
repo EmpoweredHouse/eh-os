@@ -12,6 +12,8 @@ defmodule EhosWeb.Plugs.ForceSSLTest do
   # here name another; the redirect goes to the endpoint's host whatever the request names.
   @request_host "ehos.example.com"
 
+  setup {Ehos.SettingsStubs, :real}
+
   defp call(conn, enabled?), do: ForceSSL.call(conn, ForceSSL.init(enabled?: fn -> enabled? end))
 
   describe "when the governance plane ends the console's TLS" do

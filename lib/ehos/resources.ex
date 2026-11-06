@@ -250,15 +250,15 @@ defmodule Ehos.Resources do
 
   @doc """
   The configuration `config/runtime.exs` gives this module from the environment `env`
-  (`System.get_env/0`'s map): `entries:` from `EHOS_DATA_RESOURCES`, or nothing when it is unset.
+  (`System.get_env/0`'s map): `entries:` from `EHOS_DATA_RESOURCES`, none when it is unset.
   Raises `ArgumentError` on a list `settings/1` refuses, since a register that disagreed with the
   chart would bind environments to what is not there.
   """
-  @spec from_env!(%{String.t() => String.t()}) :: keyword()
+  @spec from_env!(%{String.t() => String.t()}) :: [entries: [map()]]
   def from_env!(env) do
     case env["EHOS_DATA_RESOURCES"] do
       nil ->
-        []
+        [entries: []]
 
       json ->
         case settings(json) do

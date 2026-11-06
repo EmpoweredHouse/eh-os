@@ -670,6 +670,8 @@ defmodule Ehos.Authority do
   # run-time configuration sets it refuses to boot, and one set after boot is never read, so
   # nothing at run time turns D-47 off.
   if Elixir.Application.compile_env(:ehos, [__MODULE__, :bindings_lock]) == :per_connection do
+    alias Ehos.Authority.LockScope
+
     def lock_bindings(:exclusive) do
       _ =
         if per_connection?(),
@@ -691,8 +693,7 @@ defmodule Ehos.Authority do
       :ok
     end
 
-    defp per_connection?,
-      do: Elixir.Application.get_env(:ehos, __MODULE__, [])[:bindings_lock] == :per_connection
+    defp per_connection?, do: LockScope.current().per_connection?()
   else
     def lock_bindings(:exclusive) do
       _ = Repo.query!("SELECT pg_advisory_xact_lock($1)", [@bindings_lock])

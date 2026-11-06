@@ -33,10 +33,13 @@ defmodule Ehos.Release do
 
   It first waits, for up to three minutes, until the database answers, so an init container that
   starts beside a new database waits for it instead of crashing into the kubelet's back-off.
+
+  `role` is this node's, read once the application is loaded when it is not given; a node in
+  another role than the governance plane's refuses.
   """
-  @spec migrate() :: :ok
-  def migrate do
-    :ok = load_app()
+  @spec migrate(Ehos.Role.t() | nil) :: :ok
+  def migrate(role \\ nil) do
+    :ok = load_app(role)
 
     for repo <- repos() do
       {:ok, _, _} = Ecto.Migrator.with_repo(repo, &migrate_when_ready/1)
@@ -67,14 +70,15 @@ defmodule Ehos.Release do
   end
 
   @doc """
-  Registers the data resources the chart lists (`Ehos.Resources.register/1`), and prints what each
+  Registers the data resources the chart lists, `entries`, by default as `config/runtime.exs` read
+  them (`Ehos.Resources.register/1`), and prints what each
   one was. `bin/migrate` runs it after the migrations, so an installation's register follows its
   chart on every install and upgrade (D-54).
   """
-  @spec register_resources() :: :ok
-  def register_resources do
-    entries = :ehos |> Application.get_env(Ehos.Resources, []) |> Keyword.get(:entries, [])
-
+  @spec register_resources([map()]) :: :ok
+  def register_resources(
+        entries \\ :ehos |> Application.fetch_env!(Ehos.Resources) |> Keyword.fetch!(:entries)
+      ) do
     for {name, result} <- Ehos.Resources.register(entries) do
       Logger.info("Data resource #{name}: #{result}")
     end
@@ -128,11 +132,11 @@ defmodule Ehos.Release do
   that, run the command again.
 
   When nobody is administrator of the platform yet, the person invited becomes it (D-37), and the
-  command says so. Once someone is, the command only invites.
+  command says so. Once someone is, the command only invites. `role` is as `migrate/1` takes it.
   """
-  @spec invite(String.t()) :: :ok
-  def invite(email) do
-    :ok = load_app()
+  @spec invite(String.t(), Ehos.Role.t() | nil) :: :ok
+  def invite(email, role \\ nil) do
+    :ok = load_app(role)
     {:ok, :ok, _} = Ecto.Migrator.with_repo(Ehos.Repo, fn _repo -> print_invitation(email) end)
     :ok
   end
@@ -356,10 +360,12 @@ defmodule Ehos.Release do
     Ecto.Changeset.traverse_errors(changeset, fn {message, _opts} -> message end)
   end
 
-  @doc "Rolls `repo` back to, and including, migration `version`."
-  @spec rollback(module(), integer()) :: :ok
-  def rollback(repo, version) do
-    :ok = load_app()
+  @doc """
+  Rolls `repo` back to, and including, migration `version`. `role` is as `migrate/1` takes it.
+  """
+  @spec rollback(module(), integer(), Ehos.Role.t() | nil) :: :ok
+  def rollback(repo, version, role \\ nil) do
+    :ok = load_app(role)
     {:ok, _, _} = Ecto.Migrator.with_repo(repo, &Ecto.Migrator.run(&1, :down, to: version))
     :ok
   end
@@ -369,17 +375,17 @@ defmodule Ehos.Release do
   end
 
   # Fails loudly: a release task that cannot load the application must not carry on.
-  defp load_app do
+  defp load_app(role \\ nil) do
     # Many platforms require SSL when connecting to the database.
     {:ok, _started} = Application.ensure_all_started(:ssl)
     :ok = Application.ensure_loaded(@app)
-    governance!()
+    governance!(role || Application.fetch_env!(@app, :role))
   end
 
   # In any other role runtime.exs configures no database, and the repository would try a default
   # one and fail with an error about the connection rather than the role.
-  defp governance! do
-    case Application.fetch_env!(@app, :role) do
+  defp governance!(role) do
+    case role do
       :governance ->
         :ok
 

@@ -33,7 +33,7 @@ defmodule EhosWeb.Plugs.ForceSSL do
     if enabled?.(), do: Plug.SSL.call(conn, ssl), else: conn
   end
 
-  @doc "Whether the release ends the console's TLS itself (`config :ehos, #{inspect(__MODULE__)}, enabled: true`)."
+  @doc "Whether the release ends the console's TLS itself, as `EhosWeb.Settings` says."
   @spec enabled?() :: boolean()
-  def enabled?, do: Application.get_env(:ehos, __MODULE__, [])[:enabled] == true
+  def enabled?, do: EhosWeb.Settings.current().force_ssl?()
 end
