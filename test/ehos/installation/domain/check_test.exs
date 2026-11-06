@@ -92,7 +92,11 @@ defmodule Ehos.Installation.Domain.CheckTest do
   test "says another CAA record beside EHOS's is there" do
     DNSZone.stub(%{
       DNSZone.made()
-      | {@host, :caa} => [@console_caa, {0, "issuewild", ";"}, {0, "iodef", "mailto:it@client.example"}]
+      | {@host, :caa} => [
+          @console_caa,
+          {0, "issuewild", ";"},
+          {0, "iodef", "mailto:it@client.example"}
+        ]
     })
 
     assert run().problems == [
@@ -109,7 +113,8 @@ defmodule Ehos.Installation.Domain.CheckTest do
   test "says edge.<host> has a record of its own" do
     DNSZone.stub(%{DNSZone.made() | {"edge.#{@host}", :a} => ["198.51.100.7"]})
 
-    assert [%{kind: :edge, name: "edge.#{@host}", found: ["198.51.100.7" | _caa]}] = run().problems
+    assert [%{kind: :edge, name: "edge.#{@host}", found: ["198.51.100.7" | _caa]}] =
+             run().problems
   end
 
   test "checks nothing, and says why, when the name server gives no answer" do
@@ -129,9 +134,9 @@ defmodule Ehos.Installation.Domain.CheckTest do
     assert %{zone: @host, error: nil} = run()
   end
 
-  test "says no zone holds a host directly under a top-level domain" do
-    assert %{error: "No zone holds client.example."} =
-             Check.run(Domain.records("client.example", DNSZone.values()), Ehos.DNSMock)
+  test "says no zone holds a host of one label" do
+    assert %{error: "No zone holds localhost."} =
+             Check.run(Domain.records("localhost", DNSZone.values()), Ehos.DNSMock)
   end
 
   defp run, do: Check.run(Domain.records(@host, DNSZone.values()), Ehos.DNSMock)

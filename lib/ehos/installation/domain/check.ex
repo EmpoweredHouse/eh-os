@@ -108,7 +108,7 @@ defmodule Ehos.Installation.Domain.Check do
 
   defp parent(host) do
     case String.split(host, ".", parts: 2) do
-      [_label, parent] -> if String.contains?(parent, "."), do: {:ok, parent}, else: none(host)
+      [_label, parent] -> {:ok, parent}
       [_top] -> none(host)
     end
   end
@@ -176,7 +176,10 @@ defmodule Ehos.Installation.Domain.Check do
   end
 
   defp delegation_names(reply, host),
-    do: Enum.uniq(for %{type: :ns, name: ^host, data: name} <- reply.answers ++ reply.authority, do: name)
+    do:
+      Enum.uniq(
+        for %{type: :ns, name: ^host, data: name} <- reply.answers ++ reply.authority, do: name
+      )
 
   defp zone_of_host([], _dns, _host, above, above_servers), do: {:ok, above, above_servers}
 

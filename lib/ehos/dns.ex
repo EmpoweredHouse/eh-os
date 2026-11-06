@@ -82,8 +82,11 @@ defmodule Ehos.DNSImpl do
   def query(name, type, server) do
     options =
       case server do
-        :recursive -> [timeout: @query_timeout]
-        address -> [nameservers: [{address, 53}], recurse: false, retry: 2, timeout: @query_timeout]
+        :recursive ->
+          [timeout: @query_timeout]
+
+        address ->
+          [nameservers: [{address, 53}], recurse: false, retry: 2, timeout: @query_timeout]
       end
 
     name |> String.to_charlist() |> :inet_res.resolve(:in, type, options) |> replied()

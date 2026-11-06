@@ -237,11 +237,19 @@ defmodule Ehos.Installation.Domain do
     host = host()
     result = host |> records(values) |> Check.run(Ehos.DNS.current())
 
-    if result.error, do: Logger.warning("The DNS records of #{host} were not all checked: #{result.error}")
+    if result.error,
+      do: Logger.warning("The DNS records of #{host} were not all checked: #{result.error}")
 
     Repo.insert_all(
       Checked,
-      [%{host: host, checked_at: Ehos.Clock.current().utc_now(), checked_by: by, result: stored(result)}],
+      [
+        %{
+          host: host,
+          checked_at: Ehos.Clock.current().utc_now(),
+          checked_by: by,
+          result: stored(result)
+        }
+      ],
       on_conflict: {:replace, [:checked_at, :checked_by, :result]},
       conflict_target: :host
     )
@@ -279,7 +287,10 @@ defmodule Ehos.Installation.Domain do
   defp record_readings(host, said, checked) when is_map(said) do
     for record <- records(host, said) do
       seen =
-        Enum.find(checked, &(&1.name == record.name and &1.type == record.type and &1.value == record.value)) ||
+        Enum.find(
+          checked,
+          &(&1.name == record.name and &1.type == record.type and &1.value == record.value)
+        ) ||
           %{state: :unchecked, found: []}
 
       reading = Map.merge(record, %{state: seen.state, found: seen.found})
@@ -336,7 +347,10 @@ defmodule Ehos.Installation.Domain do
         |> Enum.sort_by(& &1.name)
 
       {:error, reason} ->
-        Logger.warning("The addresses' certificates could not be listed: #{Ehos.Cluster.describe(reason)}")
+        Logger.warning(
+          "The addresses' certificates could not be listed: #{Ehos.Cluster.describe(reason)}"
+        )
+
         :unavailable
     end
   end
@@ -345,7 +359,12 @@ defmodule Ehos.Installation.Domain do
 
   defp ready_condition(certificate) do
     conditions = get_in(certificate, ["status", "conditions"])
-    Enum.find(if(is_list(conditions), do: conditions, else: []), %{}, &(is_map(&1) and &1["type"] == "Ready"))
+
+    Enum.find(
+      if(is_list(conditions), do: conditions, else: []),
+      %{},
+      &(is_map(&1) and &1["type"] == "Ready")
+    )
   end
 
   defp address(certificate) do
@@ -358,7 +377,9 @@ defmodule Ehos.Installation.Domain do
     }
   end
 
-  defp certificate_name(%{"spec" => %{"dnsNames" => [name | _rest]}}) when is_binary(name), do: name
+  defp certificate_name(%{"spec" => %{"dnsNames" => [name | _rest]}}) when is_binary(name),
+    do: name
+
   defp certificate_name(%{"metadata" => %{"name" => name}}) when is_binary(name), do: name
   defp certificate_name(_certificate), do: "(unnamed)"
 
@@ -383,7 +404,11 @@ defmodule Ehos.Installation.Domain do
         end),
       "problems" =>
         Enum.map(result.problems, fn problem ->
-          %{"kind" => Atom.to_string(problem.kind), "name" => problem.name, "found" => problem.found}
+          %{
+            "kind" => Atom.to_string(problem.kind),
+            "name" => problem.name,
+            "found" => problem.found
+          }
         end)
     }
   end
@@ -407,9 +432,19 @@ defmodule Ehos.Installation.Domain do
     }
   end
 
-  defp loaded_record(%{"name" => name, "type" => type, "value" => value, "state" => state} = record)
+  defp loaded_record(
+         %{"name" => name, "type" => type, "value" => value, "state" => state} = record
+       )
        when is_map_key(@states, state),
-       do: [%{name: name, type: type, value: value, state: @states[state], found: record["found"] || []}]
+       do: [
+         %{
+           name: name,
+           type: type,
+           value: value,
+           state: @states[state],
+           found: record["found"] || []
+         }
+       ]
 
   defp loaded_record(_record), do: []
 
@@ -461,10 +496,14 @@ defmodule Ehos.Installation.Domain do
   end
 
   defp valid?({"address", value}),
-    do: is_binary(value) and match?({:ok, _ip}, :inet.parse_ipv4strict_address(String.to_charlist(value)))
+    do:
+      is_binary(value) and
+        match?({:ok, _ip}, :inet.parse_ipv4strict_address(String.to_charlist(value)))
 
   defp valid?({"challenge", value}),
-    do: is_binary(value) and String.match?(value, ~r/\A([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}\z/)
+    do:
+      is_binary(value) and
+        String.match?(value, ~r/\A([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}\z/)
 
   defp valid?({_account, value}),
     do: is_binary(value) and String.match?(value, ~r{\Ahttps://[^\s"';]+\z})
