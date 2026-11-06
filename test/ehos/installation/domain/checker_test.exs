@@ -4,6 +4,7 @@ defmodule Ehos.Installation.Domain.CheckerTest do
 
   import Hammox
 
+  alias Ecto.Adapters.SQL.Sandbox
   alias Ehos.DNSZone
   alias Ehos.Installation.Domain.Checked
   alias Ehos.Installation.Domain.Checker
@@ -29,7 +30,7 @@ defmodule Ehos.Installation.Domain.CheckerTest do
 
     # The checker is started by the test's supervisor, not by this test: it is allowed what the test
     # holds, then given the pass its timer would give it.
-    Ecto.Adapters.SQL.Sandbox.allow(Repo, self(), checker)
+    Sandbox.allow(Repo, self(), checker)
 
     for mock <- [Ehos.Installation.SettingsMock, Ehos.DNSMock, Ehos.ClockMock],
         do: allow(mock, self(), checker)
