@@ -149,16 +149,18 @@ defmodule Ehos.TemplateEntries do
     with {:ok, app, template} <- found(scope, application, template, @bind, action, given) do
       entry = [capability: @bind, scope: {:application, app.id}, details: given]
 
-      Audit.decide(scope, action, entry, fn ->
-        with :ok <- allowed(scope, @bind, {:application, app.id}),
-             {:ok, locked} <- lock_template(template),
-             {:ok, entry} <- held_entry(locked, app, entry_id) do
-          {:ok, Repo.delete!(entry),
-           subject_id: entry.person_id,
-           details:
-             Map.merge(details(app, locked), %{"person" => entry.person_id, "role" => entry.role})}
-        end
-      end)
+      Audit.decide(scope, action, entry, fn -> remove_decided(scope, app, template, entry_id) end)
+    end
+  end
+
+  defp remove_decided(scope, app, template, entry_id) do
+    with :ok <- allowed(scope, @bind, {:application, app.id}),
+         {:ok, locked} <- lock_template(template),
+         {:ok, entry} <- held_entry(locked, app, entry_id) do
+      {:ok, Repo.delete!(entry),
+       subject_id: entry.person_id,
+       details:
+         Map.merge(details(app, locked), %{"person" => entry.person_id, "role" => entry.role})}
     end
   end
 
@@ -192,12 +194,14 @@ defmodule Ehos.TemplateEntries do
     with {:ok, app, template} <- found(scope, application, template, @people, action, given) do
       entry = [capability: @people, scope: {:application, app.id}, details: given]
 
-      Audit.decide(scope, action, entry, fn ->
-        with :ok <- allowed(scope, @people, :platform),
-             {:ok, locked} <- lock_template(template) do
-          {:ok, agreed(locked, app, scope.person), details: details(app, locked)}
-        end
-      end)
+      Audit.decide(scope, action, entry, fn -> agree_decided(scope, app, template) end)
+    end
+  end
+
+  defp agree_decided(scope, app, template) do
+    with :ok <- allowed(scope, @people, :platform),
+         {:ok, locked} <- lock_template(template) do
+      {:ok, agreed(locked, app, scope.person), details: details(app, locked)}
     end
   end
 
@@ -216,18 +220,22 @@ defmodule Ehos.TemplateEntries do
     with {:ok, app, template} <- found(scope, application, template, @people, action, given) do
       entry = [capability: @people, scope: {:application, app.id}, details: given]
 
-      Audit.decide(scope, action, entry, fn ->
-        with :ok <- allowed(scope, @people, :platform),
-             {:ok, locked} <- lock_template(template),
-             %TemplatePeopleAgreement{} = agreement <-
-               Repo.get_by(TemplatePeopleAgreement,
-                 template_id: locked.id,
-                 application_id: app.id
-               ) ||
-                 {:error, :not_found} do
-          {:ok, Repo.delete!(agreement), details: details(app, locked)}
-        end
-      end)
+      Audit.decide(scope, action, entry, fn -> withdraw_decided(scope, app, template) end)
+    end
+  end
+
+  defp withdraw_decided(scope, app, template) do
+    with :ok <- allowed(scope, @people, :platform),
+         {:ok, locked} <- lock_template(template),
+         {:ok, agreement} <- held_agreement(locked, app) do
+      {:ok, Repo.delete!(agreement), details: details(app, locked)}
+    end
+  end
+
+  defp held_agreement(template, app) do
+    case Repo.get_by(TemplatePeopleAgreement, template_id: template.id, application_id: app.id) do
+      nil -> {:error, :not_found}
+      agreement -> {:ok, agreement}
     end
   end
 
