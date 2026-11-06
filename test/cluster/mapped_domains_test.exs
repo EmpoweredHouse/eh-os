@@ -6,12 +6,13 @@ defmodule Ehos.Cluster.MappedDomainsTest do
   # under an allowed domain, never the console's host, a wildcard or another name.
   #
   # Admission needs no ACME server: the release is upgraded with public certificates against a
-  # directory that is not there, without waiting for what can never be ready, and rolled back to the revision it found when the module ends. The
-  # console's and the addresses' certificates then name ACME accounts that never register, so none
-  # is issued: each keeps its Secret meanwhile, and the installation's CA issues them again after
-  # the rollback, which the module waits for. Each request but one is a server-side dry run. The solver's pod
-  # and Service, and a signing request for the account's signer, are public_certificates_test.exs's,
-  # which no mapped domain changes.
+  # directory that is not there, waiting for its workloads but not for what can never be ready, and
+  # rolled back to the revision it found when the module ends. The console's and the addresses'
+  # certificates then name ACME accounts that never register, so none is issued: each keeps its
+  # Secret meanwhile, and the installation's CA issues them again after the rollback, which the
+  # module waits for. Each request but one is a server-side dry run. The solver's pod and Service,
+  # and a signing request for the account's signer, are public_certificates_test.exs's, which no
+  # mapped domain changes.
   #
   # Not `use Ehos.ClusterCase`, which tags the module `:cluster`: it runs in the Cluster job's
   # public-certificates step, after every other cluster test, as public_certificates_test.exs does.
@@ -256,33 +257,42 @@ defmodule Ehos.Cluster.MappedDomainsTest do
         "--set",
         "governance.ingress.annotations.cert-manager\\.io/cluster-issuer=#{@console_issuer}",
         "--set",
-        "environments.ingress.annotations.cert-manager\\.io/cluster-issuer=#{@issuer}"
+        "environments.ingress.annotations.cert-manager\\.io/cluster-issuer=#{@issuer}",
+        # Workloads, not custom resources: the console's Certificate and the two ACME ClusterIssuers
+        # are never ready against a directory that is not there, and `--wait` alone waits for them.
+        "--wait=legacy",
+        "--timeout",
+        "10m"
       ])
 
     assert status == 0, "helm upgrade exited #{status}:\n#{output}"
   end
 
-  # Not `helm --wait`, which waits for every resource to be ready, the two ACME issuers and the
-  # certificates that name them among them, which never are against a directory that is not there.
-  # What the tests need is the operator with the new settings, and the two rules they ask in force:
-  # a mapping's Ingress, which the rule before refused, admitted; a certificate for another domain,
-  # which no rule refused before, refused.
-  defp in_force!(annotations, dir) do
-    assert {_output, 0} =
-             kubectl([
-               "-n",
-               namespace(),
-               "rollout",
-               "status",
-               "deployment/ehos-operator",
-               "--timeout=5m"
-             ])
+  # Admission policies are not workloads, and the API server takes a moment to enforce a new one.
+  # The three rules the tests ask must each answer as only the new one does: a mapping's Ingress,
+  # which the rule before refused, admitted; a certificate and a challenge for another domain,
+  # which no rule refused before, refused. The last answers are in the failure, so an object a
+  # killed run left behind does not read as a rule not yet in force.
+  @in_force [:allowed, {:denied, "ehos-acme-issuers"}, {:denied, "ehos-acme-solver"}]
 
-    await("the mapped domain's admission rules were not in force", 120, fn ->
-      create_as(operator(), @addresses, mapped(@domain, annotations), dir) == :allowed and
-        admin_create(@addresses, certificate(["ledger.other.test"]), dir) ==
-          {:denied, "ehos-acme-issuers"}
-    end)
+  defp in_force!(annotations, dir) do
+    ask = fn ->
+      [
+        create_as(operator(), @addresses, mapped(@domain, annotations), dir),
+        admin_create(@addresses, certificate(["ledger.other.test"]), dir),
+        create_as(@cert_manager, @addresses, solver_ingress("ledger.other.test"), dir)
+      ]
+    end
+
+    answers =
+      Enum.reduce_while(1..60, nil, fn attempt, _last ->
+        if attempt > 1, do: Process.sleep(2_000)
+        answers = ask.()
+        if answers == @in_force, do: {:halt, answers}, else: {:cont, answers}
+      end)
+
+    assert answers == @in_force,
+           "the mapped domain's admission rules were not in force: #{inspect(answers)}"
   end
 
   defp restore(revision, dir) do
