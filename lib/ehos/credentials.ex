@@ -53,7 +53,7 @@ defmodule Ehos.Credentials do
   alias Ehos.Authority
   alias Ehos.Authority.RoleBinding
   alias Ehos.Clock
-  alias Ehos.Credentials.Keys
+  alias Ehos.Credentials.{Keys, Settings}
   alias Ehos.DeploymentIdentities.{DeploymentIdentity, Exchange}
   alias Ehos.Deployments
   alias Ehos.Environments
@@ -114,7 +114,7 @@ defmodule Ehos.Credentials do
 
   @doc "The issuer every credential names, EHOS's public URL."
   @spec issuer() :: String.t()
-  def issuer, do: config() |> Keyword.fetch!(:issuer)
+  def issuer, do: Settings.current().issuer()
 
   @doc """
   The longest credential EHOS says it issues, in seconds, as `/.well-known/ehos-issuer` publishes
@@ -124,7 +124,7 @@ defmodule Ehos.Credentials do
   have expired.
   """
   @spec max_lifetime_seconds() :: pos_integer()
-  def max_lifetime_seconds, do: config() |> Keyword.fetch!(:max_lifetime)
+  def max_lifetime_seconds, do: Settings.current().max_lifetime()
 
   @doc """
   `:ok` when the published maximum covers the lifetime EHOS issues, or why it does not. The
@@ -132,11 +132,7 @@ defmodule Ehos.Credentials do
   refuse every credential EHOS issued.
   """
   @spec check_lifetime(pos_integer(), term()) :: :ok | {:error, String.t()}
-  # Read without fetch!, so that a maximum left out is refused with this reason, not a KeyError.
-  def check_lifetime(
-        issued \\ @lifetime_seconds,
-        published \\ Keyword.get(config(), :max_lifetime)
-      )
+  def check_lifetime(issued \\ @lifetime_seconds, published)
 
   def check_lifetime(issued, published) when is_integer(published) and published >= issued,
     do: :ok
@@ -163,8 +159,6 @@ defmodule Ehos.Credentials do
   takes to be `evil.example`.
   """
   @spec check_issuer(term()) :: :ok | {:error, String.t()}
-  def check_issuer(issuer \\ Keyword.get(config(), :issuer))
-
   def check_issuer(issuer) when is_binary(issuer) do
     with {:ok, %URI{userinfo: nil, path: nil, query: nil, fragment: nil} = uri} <- URI.new(issuer),
          true <- uri.port in 1..65_535 and issuer in written(uri),
@@ -256,8 +250,6 @@ defmodule Ehos.Credentials do
       "credential_max_lifetime" => max_lifetime_seconds()
     })
   end
-
-  defp config, do: Elixir.Application.fetch_env!(:ehos, __MODULE__)
 
   ## Issuing
 

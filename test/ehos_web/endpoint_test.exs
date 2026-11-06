@@ -9,10 +9,8 @@ defmodule EhosWeb.EndpointTest do
 
   @endpoint Endpoint
 
-  setup do
-    mock_settings()
-    :ok
-  end
+  # The sign-in page asks whether the installation sends mail, and names it.
+  setup {Ehos.SettingsStubs, :real}
 
   describe "HTTP/2" do
     # EEF-CVE-2026-105659: Bandit's HTTP/2 stack is not served, so an h2c client inside the cluster
@@ -210,11 +208,5 @@ defmodule EhosWeb.EndpointTest do
         assert opts[transport][:connect_info][:session] == {Endpoint, :session_options, []}
       end
     end
-  end
-
-  # The sign-in page asks whether the installation sends mail, and names it.
-  defp mock_settings do
-    Hammox.stub_with(Ehos.Mailer.SettingsMock, Ehos.Mailer.SettingsImpl)
-    Hammox.stub_with(Ehos.Installation.SettingsMock, Ehos.Installation.SettingsImpl)
   end
 end

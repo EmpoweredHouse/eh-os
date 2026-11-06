@@ -8,10 +8,7 @@ defmodule Ehos.Mailer.MessageTest do
 
   @moduletag evidence: "D-122"
 
-  setup do
-    mock_mail()
-    :ok
-  end
+  setup {Ehos.SettingsStubs, :real}
 
   @url "https://console.example.test/people/log-in/SFMyNTY.abc-def_123?a=1&b=2"
 
@@ -69,12 +66,5 @@ defmodule Ehos.Mailer.MessageTest do
       refute email.html_body =~
                ~r/<(img|link|script|iframe|object|embed|svg|video|audio|source|picture|meta\s+http-equiv|form)\b|\s(src|srcset|background|poster|action|xlink:href|data)=|url\(|image-set\(|@import/i
     end
-  end
-
-  # The installation's sender and name, and a relay that takes each message.
-  defp mock_mail do
-    Hammox.stub_with(Ehos.Mailer.SettingsMock, Ehos.Mailer.SettingsImpl)
-    Hammox.stub_with(Ehos.Mailer.DeliveryMock, Ehos.Mailer.DeliveryImpl)
-    Hammox.stub_with(Ehos.Installation.SettingsMock, Ehos.Installation.SettingsImpl)
   end
 end

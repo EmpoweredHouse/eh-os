@@ -9,6 +9,8 @@ defmodule Ehos.DeploymentIdentities.GitHubTokenTest do
 
   @moduletag evidence: "D-110"
 
+  setup {Ehos.SettingsStubs, :real}
+
   setup do
     keys = start_supervised!({GitHubKeys, name: nil})
     :ok = serve_keys(keys)
