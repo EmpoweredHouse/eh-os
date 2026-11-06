@@ -64,7 +64,7 @@ defmodule Ehos.Operator.DeploymentController do
   require Logger
 
   import Ehos.Operator.DeploymentController.Objects,
-    only: [deleted: 6, each: 2, application_of: 1, describe: 1]
+    only: [deleted: 6, each: 2, application_of: 1, describe: 1, certificate_removed: 5]
 
   alias Bonny.Axn
   alias Ehos.Operator.{Binding, Condition, Kube, Rollout, Workload}
@@ -834,14 +834,14 @@ defmodule Ehos.Operator.DeploymentController do
 
   defp entry_objects_removed(conn, namespace, name, found) do
     with :ok <- each(found, &entry_object_removed(conn, namespace, name, &1)),
-         do: Addresses.certificate_removed(conn, "Ingress", namespace, name, "NotRemoved")
+         do: certificate_removed(conn, "Ingress", namespace, name, "NotRemoved")
   end
 
   defp unowned_or_ours?({_api, _kind, object}, workload),
     do: application_of(object) in [nil, workload.application]
 
   defp entry_object_removed(conn, namespace, name, {api, kind, _object}) do
-    with :ok <- Addresses.certificate_removed(conn, kind, namespace, name, "NotRemoved"),
+    with :ok <- certificate_removed(conn, kind, namespace, name, "NotRemoved"),
          do: deleted(conn, api, kind, namespace, name, "NotRemoved")
   end
 
@@ -871,7 +871,7 @@ defmodule Ehos.Operator.DeploymentController do
   end
 
   defp labelled_removed(conn, api_version, kind, namespace, %{"metadata" => %{"name" => name}}) do
-    with :ok <- Addresses.certificate_removed(conn, kind, namespace, name, "NotRemoved"),
+    with :ok <- certificate_removed(conn, kind, namespace, name, "NotRemoved"),
          do: deleted(conn, api_version, kind, namespace, name, "NotRemoved")
   end
 

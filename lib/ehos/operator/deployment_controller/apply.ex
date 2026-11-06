@@ -14,7 +14,8 @@ defmodule Ehos.Operator.DeploymentController.Apply do
       object_names: 1,
       ours?: 2,
       application_of: 1,
-      describe: 1
+      describe: 1,
+      certificate_removed: 5
     ]
 
   alias Ehos.Operator.DeploymentController.{Addresses, Egress, Objects, Secrets}
@@ -143,7 +144,7 @@ defmodule Ehos.Operator.DeploymentController.Apply do
     |> Enum.reject(&(&1 in keep))
     |> each(fn name ->
       # The certificate first: once its Ingress is gone, nothing names it to be removed again.
-      with :ok <- Addresses.certificate_removed(conn, kind, namespace, name, "#{kind}NotApplied") do
+      with :ok <- certificate_removed(conn, kind, namespace, name, "#{kind}NotApplied") do
         deleted(conn, api_version, kind, namespace, name, "#{kind}NotApplied")
       end
     end)

@@ -7,7 +7,16 @@ defmodule Ehos.Operator.DeploymentController.Addresses do
   """
 
   import Ehos.Operator.DeploymentController.Objects,
-    only: [applied: 3, deleted: 6, listed: 6, each: 2, object_names: 1, ours?: 2, describe: 1]
+    only: [
+      applied: 3,
+      deleted: 6,
+      listed: 6,
+      each: 2,
+      object_names: 1,
+      ours?: 2,
+      describe: 1,
+      certificate_removed: 5
+    ]
 
   alias Bonny.Axn
   alias Ehos.Operator.DeploymentController.Objects
@@ -373,24 +382,12 @@ defmodule Ehos.Operator.DeploymentController.Addresses do
     |> each(&address_removed(conn, &1, "AddressNotApplied"))
   end
 
-  @doc "Removes the address `name` in `ehos-addresses`, its `Ingress` first."
-  @spec address_removed(K8s.Conn.t(), String.t(), String.t()) :: Objects.result()
-  def address_removed(conn, name, reason) do
+  defp address_removed(conn, name, reason) do
     namespace = Workload.addresses_namespace()
 
     with :ok <- deleted(conn, "networking.k8s.io/v1", "Ingress", namespace, name, reason),
          do: deleted(conn, "v1", "Service", namespace, name, reason)
   end
-
-  @doc """
-  Removes the certificate's Secret of an `Ingress` named `name`; for another kind, nothing.
-  """
-  @spec certificate_removed(K8s.Conn.t(), String.t(), String.t(), String.t(), String.t()) ::
-          Objects.result()
-  def certificate_removed(conn, "Ingress", namespace, name, reason),
-    do: deleted(conn, "v1", "Secret", namespace, Workload.tls_secret_name(name), reason)
-
-  def certificate_removed(_conn, _kind, _namespace, _name, _reason), do: :ok
 
   @doc """
   Removes the addresses that carry `labels`.

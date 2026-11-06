@@ -76,21 +76,21 @@ defmodule Ehos.Operator.DeploymentController.Secrets do
        "OpenBao did not answer; the workload keeps the secrets it runs with."}
 
   @doc """
-  Removes the Secrets of the secrets `workload` no longer names, for `resource`; called with a
-  workload and the name to keep, it removes the others.
+  Removes the Secrets of the secrets `workload` no longer names, once `resource`'s spec is the one
+  last available.
 
   D-99: once the workload has rolled, its spec the one last available, the Secrets of its secrets
   it no longer names; until then, pods of the rollout under way, or of the one before it, may
   still start with them.
   """
-  @spec secrets_pruned(K8s.Conn.t(), map(), Workload.t() | String.t()) :: Objects.result()
+  @spec secrets_pruned(K8s.Conn.t(), map(), Workload.t()) :: Objects.result()
   def secrets_pruned(conn, %{"spec" => spec} = resource, workload) do
     if get_in(resource, ["status", "lastAvailable"]) == spec,
-      do: secrets_pruned(conn, workload, Workload.secrets_name(workload)),
+      do: secrets_pruned_but(conn, workload, Workload.secrets_name(workload)),
       else: :ok
   end
 
-  def secrets_pruned(conn, workload, keep) do
+  defp secrets_pruned_but(conn, workload, keep) do
     namespace = Workload.namespace(workload)
 
     case Kube.current().list(conn, "v1", "Secret", namespace, Workload.secrets_selector(workload)) do
@@ -131,7 +131,8 @@ defmodule Ehos.Operator.DeploymentController.Secrets do
   end
 
   @doc """
-  Answers the public half of `workload`'s client key, or nil for a workload that has none.
+  Answers the public half of `workload`'s client key, and writes the key once if it is missing;
+  for a workload that is not a client, nil.
 
   D-64, D-68, D-69, D-81: a workload that signs people in or reads the people has a client key,
   made once like SECRET_KEY_BASE and never rewritten, so a redeploy keeps the client's key; its
