@@ -4,9 +4,9 @@ defmodule Ehos.AuthorityTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
 
-  alias Ehos.Accounts.Principal
   alias Ehos.Applications.Application
   alias Ehos.Authority
+  alias Ehos.Authority.Principal
   alias Ehos.Authority.RoleBinding
 
   describe "the platform catalogue" do

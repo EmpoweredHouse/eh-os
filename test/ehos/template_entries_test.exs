@@ -418,6 +418,6 @@ defmodule Ehos.TemplateEntriesTest do
   end
 
   defp agent_principal do
-    Repo.insert!(%Ehos.Accounts.Principal{kind: :agent})
+    Repo.insert!(%Ehos.Authority.Principal{kind: :agent})
   end
 end

@@ -41,11 +41,12 @@ defmodule Ehos.Audit do
   import Ecto.Query, warn: false
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{Person, Principal, Scope}
+  alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Agents.Agent
   alias Ehos.Applications.Application
   alias Ehos.Audit.{Event, Unrecorded}
   alias Ehos.Authority
+  alias Ehos.Authority.Principal
   alias Ehos.Environments.Environment
   alias Ehos.Repo
 

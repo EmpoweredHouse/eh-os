@@ -10,14 +10,15 @@ defmodule Ehos.Agents do
   """
 
   use Boundary,
-    deps: [Ehos.Accounts, Ehos.Audit, Ehos.Repo],
+    deps: [Ehos.Accounts, Ehos.Audit, Ehos.Authority, Ehos.Repo],
     exports: [Agent]
 
   import Ecto.Query, warn: false
 
-  alias Ehos.Accounts.{Person, Principal, Scope}
+  alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Agents.Agent
   alias Ehos.Audit
+  alias Ehos.Authority.Principal
   alias Ehos.Repo
 
   @max_agents 200
