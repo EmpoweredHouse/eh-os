@@ -45,6 +45,8 @@ defmodule Ehos.Cluster.MappedDomainsTest do
 
     on_exit(fn -> restore(revision, dir) end)
 
+    # A run stopped before its own on_exit leaves the one real route the tests make.
+    kubectl!(["-n", @addresses, "delete", "ingress", @domain, "--ignore-not-found"])
     upgrade!()
     annotations = address_annotations()
     in_force!(annotations, dir)
@@ -285,21 +287,22 @@ defmodule Ehos.Cluster.MappedDomainsTest do
     end
 
     answers =
-      Enum.reduce_while(1..60, nil, fn attempt, _last ->
+      Enum.reduce_while(1..60, nil, fn attempt, _answers ->
         if attempt > 1, do: Process.sleep(2_000)
         answers = ask.()
         if answers == @in_force, do: {:halt, answers}, else: {:cont, answers}
       end)
 
     assert answers == @in_force,
-           "the mapped domain's admission rules were not in force: #{inspect(answers)}"
+           "the mapped domain's admission rules were not in force within 2 minutes: " <>
+             inspect(answers)
   end
 
   defp restore(revision, dir) do
     File.rm_rf!(dir)
 
     {output, status} =
-      helm(["rollback", "ehos", to_string(revision), "--wait", "--timeout", "10m"])
+      helm(["rollback", "ehos", to_string(revision), "--wait=legacy", "--timeout", "10m"])
 
     assert status == 0, "helm rollback to revision #{revision} exited #{status}:\n#{output}"
 
