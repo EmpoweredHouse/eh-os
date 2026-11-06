@@ -9,7 +9,7 @@ defmodule EhosWeb.InstallationDomainLive do
   `Ehos.Installation.Domain.read/1`.
 
   Whoever may open the Installation page may open it. The provider's tab is in the address,
-  `?provider=route53`, `cloud-dns`, `cloudflare` or `other`, the default. A check runs in a task,
+  `?provider=route53`, `cloud-dns`, `cloudflare`, `godaddy` or `other`, the default. A check runs in a task,
   so the page answers while EHOS asks the name servers.
   """
 
@@ -24,6 +24,7 @@ defmodule EhosWeb.InstallationDomainLive do
     {"route53", :route53, "Route 53"},
     {"cloud-dns", :cloud_dns, "Cloud DNS"},
     {"cloudflare", :cloudflare, "Cloudflare"},
+    {"godaddy", :godaddy, "GoDaddy"},
     {"other", :other, "Another DNS provider"}
   ]
 
@@ -270,6 +271,25 @@ defmodule EhosWeb.InstallationDomainLive do
     """
   end
 
+  defp provider_note(%{provider: :godaddy} = assigns) do
+    ~H"""
+    <ol id="provider-note" class="mb-4 list-decimal space-y-1 pl-5 text-sm text-fg-secondary">
+      <li>
+        In your Domain Portfolio, open <span class="font-mono">{@zone}</span>, then <b class="font-medium">DNS</b>.
+      </li>
+      <li>
+        Select <b class="font-medium">Add New Record</b>
+        for each record. In <b class="font-medium">Name</b>, type its name below. GoDaddy adds <span class="font-mono">.{@zone}</span>.
+      </li>
+      <li>For an A, NS or CNAME record, type the value below.</li>
+      <li>
+        For a CAA record, paste the value below into <b class="font-medium">CAA RDATA</b>.
+        GoDaddy fills in the flag, the tag, the domain and the parameters from it.
+      </li>
+    </ol>
+    """
+  end
+
   defp provider_note(assigns) do
     ~H"""
     <ul id="provider-note" class="mb-4 list-disc space-y-1 pl-5 text-sm text-fg-secondary">
@@ -436,9 +456,9 @@ defmodule EhosWeb.InstallationDomainLive do
   end
 
   # The name as the provider takes it: the part before the zone, `@` for the zone itself at
-  # Cloudflare; another provider sees the full name.
+  # Cloudflare and GoDaddy; another provider sees the full name.
   defp name_for(:other, name, _zone), do: name
-  defp name_for(:cloudflare, zone, zone), do: "@"
+  defp name_for(provider, zone, zone) when provider in [:cloudflare, :godaddy], do: "@"
   defp name_for(_provider, zone, zone), do: ""
   defp name_for(_provider, name, zone), do: String.replace_suffix(name, "." <> zone, "")
 
@@ -453,6 +473,10 @@ defmodule EhosWeb.InstallationDomainLive do
       {"value", "value", String.trim(quoted, "\"")}
     ]
   end
+
+  # GoDaddy takes a name in a value without its trailing dot.
+  defp value_for(:godaddy, %{type: type, value: value}) when type in ["NS", "CNAME"],
+    do: [{"value", nil, String.trim_trailing(value, ".")}]
 
   defp value_for(_provider, %{value: value}), do: [{"value", nil, value}]
 

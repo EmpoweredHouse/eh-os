@@ -89,6 +89,23 @@ defmodule EhosWeb.InstallationDomainLiveTest do
       assert has_element?(view, "#provider-note", "Universal SSL")
     end
 
+    test "give GoDaddy each name before the zone, a name in a value without its dot, and a CAA record whole",
+         %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/installation/domain?provider=godaddy")
+
+      assert has_element?(view, "#provider-godaddy[aria-current=page]")
+      assert has_element?(view, "#provider-note", "CAA RDATA")
+      assert has_element?(view, "#record-2-name-godaddy-copy[data-value='_acme-dns.ehos']")
+      assert has_element?(view, "#record-2-value-godaddy-copy[data-value='ehos.test']")
+
+      assert has_element?(
+               view,
+               "#record-3-value-godaddy-copy[data-value='4f2c._acme-dns.ehos.test']"
+             )
+
+      assert has_element?(view, ~s(#record-4-value-godaddy-copy[data-value='#{@console_caa}']))
+    end
+
     test "change on a click, in the page's address", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/installation/domain")
 

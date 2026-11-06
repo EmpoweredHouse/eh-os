@@ -429,6 +429,16 @@ with `@` for the host and `*` for its wildcard. Turn off Universal SSL only if n
 site in the zone needs its certificates: Cloudflare then removes them, and those sites stop
 taking new HTTPS connections.
 
+#### GoDaddy
+
+1. In your Domain Portfolio, open `client.example`, then **DNS**.
+2. Select **Add New Record** for each record. In **Name**, type the part before the zone: `ehos`,
+   `*.ehos`, `_acme-dns.ehos`, `_acme-challenge.ehos`. GoDaddy adds `.client.example`.
+3. Type the value of an `A`, `NS` or `CNAME` record as `install` printed it, without the trailing
+   dot of a name.
+4. For a `CAA` record, paste the value as `install` printed it into **CAA RDATA**. GoDaddy fills
+   in the flag, the tag, the domain and the parameters from it.
+
 #### Another DNS provider
 
 - **The name.** If the provider adds the zone to the name, type the part before the zone, such as

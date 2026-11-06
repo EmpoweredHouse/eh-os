@@ -28,8 +28,8 @@ GitHub (`docs/releases.md`).
   deployment's status.
 - The console has a page for the DNS records of an installation with public certificates, under
   **Installation**, **DNS records**. It shows each of the seven records with its value, a button
-  that copies it, and what it is for. A tab for Route 53, Cloud DNS, Cloudflare or another DNS
-  provider shows how that provider takes the name and the value. Beside each record is its state at
+  that copies it, and what it is for. A tab for Route 53, Cloud DNS, Cloudflare, GoDaddy or
+  another DNS provider shows how that provider takes the name and the value. Beside each record is its state at
   the name servers of the company from the last check, and what to change if it is not right. The
   page also lists each address of an application that has no certificate yet. EHOS checks the
   records each day, and **Check records now** checks them at once.
