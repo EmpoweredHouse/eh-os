@@ -65,7 +65,7 @@ defmodule Ehos.Application do
   @doc false
   # What a start does with `preflight/2`'s answer: the node's children, or the reason it does not
   # start, said in a line of its own, not only inside the kernel's report of a failed start.
-  @spec started(settings(), :ok) :: Supervisor.on_start()
+  @spec started(settings(), :ok) :: {:ok, pid()} | {:error, term()}
   @spec started(settings() | Ehos.Role.t(), {:error, String.t()}) :: {:error, String.t()}
   def started(settings, :ok) do
     configure_tls(settings)
