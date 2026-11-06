@@ -20,7 +20,7 @@ defmodule Ehos.People do
     ],
     exports: [Agreement, Agreements]
 
-  import Ecto.Query, warn: false
+  import Ecto.Query
 
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, Scope}
