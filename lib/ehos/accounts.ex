@@ -158,6 +158,18 @@ defmodule Ehos.Accounts do
     end
   end
 
+  @doc """
+  The state of each person among `ids`, by id, in one read: an id that names no person is left out.
+  """
+  @spec states([Ecto.UUID.t()]) :: %{Ecto.UUID.t() => state()}
+  def states(ids) when is_list(ids),
+    do:
+      for(
+        person <- Repo.all(from p in Person, where: p.id in ^Enum.uniq(ids)),
+        into: %{},
+        do: {person.id, state(person)}
+      )
+
   @doc "A person's state as the people API names it (D-80)."
   @spec state(Person.t()) :: state()
   def state(%Person{disabled_at: %DateTime{}}), do: :disabled

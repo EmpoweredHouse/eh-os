@@ -251,6 +251,39 @@ defmodule Ehos.TemplateRoleBindingsTest do
       assert bindings(environment) == [binding]
       assert [_one] = given(environment)
     end
+
+    test "keeps a role binding the person holds there already, and records the entry skipped",
+         c do
+      bound = person_fixture()
+      :ok = entry(c, bound, "ledger.clerk")
+      environment = ephemeral(c)
+      {:ok, version, _outcome} = Applications.submit_manifest(c.admin, File.read!(@v2))
+      {:ok, _} = put_in_force(c.admin, version, environment)
+
+      {:ok, by_hand} =
+        RoleBindings.bind(
+          c.admin,
+          bound.id,
+          "ledger.clerk",
+          {:application, c.application_id, environment.id}
+        )
+
+      assert TemplateEntries.give_role_bindings(c.admin, environment.id) == {:ok, []}
+      assert bindings(environment) == [by_hand]
+
+      assert [event] = given(environment)
+
+      assert {event.details["bound"], event.details["skipped"]} ==
+               {[],
+                [
+                  %{
+                    "person" => bound.id,
+                    "role" => "ledger.clerk",
+                    "set_by" => c.binder.person.id,
+                    "reason" => "already_bound"
+                  }
+                ]}
+    end
   end
 
   describe "no role binding from the template" do
@@ -289,7 +322,8 @@ defmodule Ehos.TemplateRoleBindingsTest do
       assert bindings(production) == []
     end
 
-    test "when the template holds no entry for the application, and nothing is recorded", c do
+    test "when the template held no entry at the first version, nor from an entry set after it",
+         c do
       environment = ephemeral(c)
       deploy(c, environment)
 
@@ -298,6 +332,12 @@ defmodule Ehos.TemplateRoleBindingsTest do
 
       assert %Environment{template_role_bindings_at: %DateTime{}} =
                Repo.get!(Environment, environment.id)
+
+      :ok = entry(c, person_fixture(), "ledger.clerk")
+      deploy(c, environment)
+
+      assert bindings(environment) == []
+      assert given(environment) == []
     end
   end
 end

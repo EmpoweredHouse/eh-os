@@ -3,7 +3,14 @@ defmodule Ehos.TemplateEntries.Given do
   What an ephemeral environment gets from its environment template's role entries for its
   application, once its first version is in force there (D-161, rules 3, 4 and 7).
 
-  One transaction, which calls nothing outside the database:
+  First a read without a lock, which only decides to do nothing: an environment that is not
+  ephemeral, has no template, was made without its template's entries or got them already never
+  takes D-47's exclusive lock, which every sign-in and every deployment waits for. So it is taken
+  once in an environment's life, at its first deployment. None of these can turn back once read: the
+  mark is only ever set, and the choice is fixed when the environment is made. The mark is set even
+  where the template holds no entry, so an entry set later reaches no environment already in use.
+
+  Then one transaction, which calls nothing outside the database:
 
   1. D-47's lock, before anything the role bindings rest on is read, so an unbinding of a setter's
      authority either committed first and is seen, or waits until this commits.
@@ -15,12 +22,15 @@ defmodule Ehos.TemplateEntries.Given do
      and the template as its origin.
   5. One row of the audit record, naming the template, each role binding with its setter, and each
      entry skipped with why.
+
+  The roles are those of the version in force when the transaction runs: where a second deployment
+  committed before the first one's role bindings were made, they are its version's.
   """
 
   import Ecto.Query, warn: false
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{Person, Scope}
+  alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Audit
   alias Ehos.Authority
@@ -28,6 +38,7 @@ defmodule Ehos.TemplateEntries.Given do
   alias Ehos.Environments
   alias Ehos.Environments.{Environment, TemplateRoleEntry}
   alias Ehos.Repo
+  alias Ehos.RoleBindings
 
   @bind "ehos.role_binding.manage"
 
@@ -50,6 +61,20 @@ defmodule Ehos.TemplateEntries.Given do
   """
   @spec role_bindings(Scope.t() | nil, Ecto.UUID.t()) :: {:ok, [RoleBinding.t()]}
   def role_bindings(scope, environment_id) do
+    if wanted?(environment_id), do: given(scope, environment_id), else: {:ok, []}
+  end
+
+  defp wanted?(environment_id) do
+    Repo.exists?(
+      from e in Environment,
+        where:
+          e.id == ^environment_id and e.type == :ephemeral and is_nil(e.removed_at) and
+            not is_nil(e.application_id) and not is_nil(e.template_id) and e.template_entries and
+            is_nil(e.template_role_bindings_at)
+    )
+  end
+
+  defp given(scope, environment_id) do
     Repo.transact(fn ->
       :ok = Authority.lock_bindings()
 
@@ -63,13 +88,14 @@ defmodule Ehos.TemplateEntries.Given do
   defp taking(
          %Environment{
            type: :ephemeral,
+           application_id: application_id,
            template_id: template_id,
            template_entries: true,
            template_role_bindings_at: nil
          } = environment,
          scope
        )
-       when is_binary(template_id),
+       when is_binary(application_id) and is_binary(template_id),
        do: in_force(scope, environment, roles_in_force(environment))
 
   defp taking(_environment, _scope), do: {:ok, []}
@@ -123,13 +149,7 @@ defmodule Ehos.TemplateEntries.Given do
         do: person.id
   end
 
-  defp people(entries) do
-    ids = entries |> Enum.map(& &1.person_id) |> Enum.uniq()
-
-    for person <- Repo.all(from p in Person, where: p.id in ^ids),
-        into: %{},
-        do: {person.id, Accounts.state(person)}
-  end
+  defp people(entries), do: entries |> Enum.map(& &1.person_id) |> Accounts.states()
 
   defp skip(entry, roles, setters, people) do
     cond do
@@ -143,34 +163,12 @@ defmodule Ehos.TemplateEntries.Given do
   defp person_skip(:disabled), do: :disabled
   defp person_skip(:invited), do: :not_joined
 
-  defp bind(_environment, []), do: []
-
-  defp bind(environment, entries) do
-    now = DateTime.utc_now(:second)
-
-    rows =
-      for entry <- entries do
-        %{
-          id: Ecto.UUID.generate(),
-          principal_id: entry.person_id,
-          role: entry.role,
-          application_id: environment.application_id,
-          environment_id: environment.id,
-          granted_by_id: entry.set_by_id,
-          from_template_id: environment.template_id,
-          inserted_at: now
-        }
-      end
-
-    {_count, bound} =
-      Repo.insert_all(RoleBinding, rows,
-        on_conflict: :nothing,
-        conflict_target: [:principal_id, :role, :application_id, :environment_id],
-        returning: true
+  defp bind(environment, entries),
+    do:
+      RoleBindings.bind_from_template(
+        environment,
+        for(entry <- entries, do: {entry.person_id, entry.role, entry.set_by_id})
       )
-
-    bound
-  end
 
   defp made?(bound, entry),
     do: Enum.any?(bound, &(&1.principal_id == entry.person_id and &1.role == entry.role))

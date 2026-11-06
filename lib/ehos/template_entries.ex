@@ -30,7 +30,8 @@ defmodule Ehos.TemplateEntries do
       Ehos.Audit,
       Ehos.Authority,
       Ehos.Environments,
-      Ehos.Repo
+      Ehos.Repo,
+      Ehos.RoleBindings
     ]
 
   import Ecto.Query, warn: false

@@ -615,6 +615,46 @@ defmodule Ehos.RoleBindings do
   defp could_bind?(holder, %RoleBinding{}, _capabilities, scope),
     do: Authority.allowed?(holder, @manage, scope)
 
+  @doc """
+  Writes in one statement the role bindings an ephemeral environment gets from its environment
+  template's role entries (D-161, rule 3): for each `{person_id, role, set_by_id}`, the role bound
+  to the person in `environment`, made by the entry's setter, with the template as its origin.
+  A person who holds that role there already keeps their binding, and it is not returned.
+
+  For `Ehos.TemplateEntries` alone, inside its decision, which holds D-47's lock and has checked
+  each entry: it checks nothing. The people have all joined, so no sign-in link is ended (D-47).
+  """
+  @spec bind_from_template(Environment.t(), [{Ecto.UUID.t(), String.t(), Ecto.UUID.t()}]) ::
+          [RoleBinding.t()]
+  def bind_from_template(_environment, []), do: []
+
+  def bind_from_template(%Environment{} = environment, entries) do
+    now = DateTime.utc_now(:second)
+
+    rows =
+      for {person_id, role, set_by_id} <- entries do
+        %{
+          id: Ecto.UUID.generate(),
+          principal_id: person_id,
+          role: role,
+          application_id: environment.application_id,
+          environment_id: environment.id,
+          granted_by_id: set_by_id,
+          from_template_id: environment.template_id,
+          inserted_at: now
+        }
+      end
+
+    {_count, bound} =
+      Repo.insert_all(RoleBinding, rows,
+        on_conflict: :nothing,
+        conflict_target: [:principal_id, :role, :application_id, :environment_id],
+        returning: true
+      )
+
+    bound
+  end
+
   ## Unbinding
 
   @doc """

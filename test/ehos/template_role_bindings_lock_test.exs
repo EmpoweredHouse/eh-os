@@ -75,7 +75,7 @@ defmodule Ehos.TemplateRoleBindingsLockTest do
       setters =
         Repo.get_by!(RoleBinding, principal_id: setter.id, role: "ehos.application_administrator")
 
-      %{admin: admin, environment: environment, setters: setters, tester: tester}
+      %{admin: admin, environment: environment, setters: setters, tester: tester, name: name}
     end)
   end
 
@@ -103,7 +103,15 @@ defmodule Ehos.TemplateRoleBindingsLockTest do
 
     assert Task.await(giving) == {:ok, []}
     assert {[], event} = given(c)
-    assert [%{"reason" => "setter_lost_authority"}] = event.details["skipped"]
+
+    assert event.details["skipped"] == [
+             %{
+               "person" => c.tester.id,
+               "role" => "#{c.name}.accountant",
+               "set_by" => c.setters.principal_id,
+               "reason" => "setter_lost_authority"
+             }
+           ]
   end
 
   test "an unbinding of the setter's authority waits for the role bindings being made", c do
@@ -125,5 +133,19 @@ defmodule Ehos.TemplateRoleBindingsLockTest do
              {c.tester.id, c.environment.template_id}
 
     assert event.details["skipped"] == []
+  end
+
+  test "an environment that got its role bindings already does not wait for D-47's lock", c do
+    {:ok, [_bound]} =
+      Ehos.Unboxed.run(fn -> TemplateEntries.give_role_bindings(c.admin, c.environment.id) end)
+
+    # A change of role bindings held open: the exclusive lock, which a second giving would wait for.
+    holder = Ehos.Unboxed.hold(fn -> :ok = Ehos.Authority.lock_bindings() end)
+
+    {giving, _backend} =
+      Ehos.Unboxed.async(fn -> TemplateEntries.give_role_bindings(c.admin, c.environment.id) end)
+
+    assert Task.await(giving, 2_000) == {:ok, []}
+    Ehos.Unboxed.commit(holder)
   end
 end
