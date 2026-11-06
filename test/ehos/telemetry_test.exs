@@ -481,6 +481,8 @@ defmodule Ehos.TelemetryTest do
   end
 
   describe "from_env!/1" do
+    @describetag evidence: "D-97"
+
     doctest Ehos.Telemetry, only: [from_env!: 1]
 
     test "reads the store from its address and its password's file" do
