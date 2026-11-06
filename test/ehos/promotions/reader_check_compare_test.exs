@@ -1,9 +1,9 @@
-defmodule Ehos.Landscape.ReadersCompareTest do
+defmodule Ehos.Promotions.ReaderCheckCompareTest do
   # D-132's table: what a promotion of `sales` does to an application there that subscribes to its
   # names, from what `sales` publishes there now and what the candidate publishes.
   use ExUnit.Case, async: true
 
-  alias Ehos.Landscape.Readers
+  alias Ehos.Promotions.ReaderCheck, as: Readers
 
   @moduletag evidence: "FM-27"
 

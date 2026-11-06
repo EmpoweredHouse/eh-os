@@ -14,32 +14,20 @@ defmodule Ehos.Landscape do
   the documents that one carried. The versions a deployment skipped are its
   `graph_skipped_versions`, which the caller sets when it records the deployment.
 
-  `of_environment/2` joins the domains' documents into an environment's landscape when someone
-  reads it, for what that reader may see, and keeps nothing it joined (#791).
+  An environment's landscape, which joins the domains' documents when someone reads it, is
+  `Ehos.Deployments.landscape_of_environment/2`, and what a promotion breaks for the applications
+  that read its application is `Ehos.Promotions.ReaderCheck`: both read deployments, which sit
+  above the documents.
   """
 
   use Boundary,
-    deps: [
-      Ehos.Applications,
-      Ehos.Deployments,
-      Ehos.Environments,
-      Ehos.JsonSchema,
-      Ehos.Repo,
-      Ehos.Text
-    ],
-    exports: [Document, Readers]
+    deps: [Ehos.Applications, Ehos.JsonSchema, Ehos.Repo, Ehos.Text],
+    exports: [Document, GraphDocument, Names]
 
   import Ecto.Query
 
-  alias Ehos.Accounts.Scope
-  alias Ehos.Applications.Application
-  alias Ehos.Deployments
-  alias Ehos.Deployments.Deployment
-  alias Ehos.Environments
-  alias Ehos.Environments.Environment
   alias Ehos.Landscape.{Document, GraphDocument, Names}
   alias Ehos.Repo
-  alias EhOsContract.GraphRenderer.Landscape, as: Join
 
   # D-134: a domain's documents, and its contracts' and process modules', of which a real
   # application has 32; a pipeline moving between versions of the format may send each twice.
@@ -60,6 +48,16 @@ defmodule Ehos.Landscape do
   @names_per_insert 20_000
 
   @type set :: %{documents: [Document.kept()], skipped: [pos_integer()]}
+
+  @typedoc """
+  A deployment, as the documents are kept with it: its id and its application's. An
+  `Ehos.Deployments.Deployment` is one.
+  """
+  @type deployment :: %{
+          required(:id) => Ecto.UUID.t(),
+          required(:application_id) => Ecto.UUID.t(),
+          optional(atom()) => term()
+        }
 
   @doc "A deployment carries at most this many graph documents, skipped ones counted."
   @spec max_documents() :: pos_integer()
@@ -246,10 +244,10 @@ defmodule Ehos.Landscape do
   Keeps `set`'s documents with `deployment`, inside the transaction that records it: each
   document the application does not have yet under its digest, and the deployment naming each.
   """
-  @spec keep(Deployment.t(), set()) :: :ok
-  def keep(%Deployment{}, %{documents: []}), do: :ok
+  @spec keep(deployment(), set()) :: :ok
+  def keep(%{id: _, application_id: _}, %{documents: []}), do: :ok
 
-  def keep(%Deployment{id: id, application_id: application_id}, %{documents: documents}) do
+  def keep(%{id: id, application_id: application_id}, %{documents: documents}) do
     kept = stored(application_id, documents)
     {domains, parts} = Enum.split_with(documents, &(&1.kind == "domain"))
 
@@ -278,8 +276,8 @@ defmodule Ehos.Landscape do
   names them. The build was taken first (`Ehos.Builds.take/1`), so its documents stay while it
   does; the documents' lock is shared all the same, as whatever else keeps them shares it.
   """
-  @spec keep_built(Deployment.t(), Ecto.UUID.t()) :: :ok
-  def keep_built(%Deployment{id: id, application_id: application_id}, build_id) do
+  @spec keep_built(deployment(), Ecto.UUID.t()) :: :ok
+  def keep_built(%{id: id, application_id: application_id}, build_id) do
     :ok = documents_lock(application_id, :shared)
 
     for {table, kind} <- [
@@ -385,8 +383,8 @@ defmodule Ehos.Landscape do
   one it replaces), the documents `from` carried, inside the transaction that records it. The
   versions `from` skipped are copied by whoever records `deployment`.
   """
-  @spec carry(Deployment.t(), Deployment.t()) :: :ok
-  def carry(%Deployment{id: from}, %Deployment{id: id}) do
+  @spec carry(deployment(), deployment()) :: :ok
+  def carry(%{id: from}, %{id: id}) do
     for table <- [@domains, @parts] do
       {_count, _} =
         Repo.insert_all(
@@ -419,8 +417,8 @@ defmodule Ehos.Landscape do
   end
 
   @doc "The documents `deployment` carried, by domain, each domain's before its contracts' and process modules'."
-  @spec documents(Deployment.t() | Ecto.UUID.t()) :: [GraphDocument.t()]
-  def documents(%Deployment{id: id}), do: documents(id)
+  @spec documents(deployment() | Ecto.UUID.t()) :: [GraphDocument.t()]
+  def documents(%{id: id}), do: documents(id)
 
   def documents(deployment_id) when is_binary(deployment_id) do
     # The database answers ids in lowercase, so the one asked for is cast as it would be.
@@ -445,34 +443,6 @@ defmodule Ehos.Landscape do
   def carried?(deployment_id),
     do:
       Repo.exists?(from c in @domains, where: c.deployment_id == type(^deployment_id, :binary_id))
-
-  @doc """
-  How the landscape of `environment_id` draws the application `application_id`, from its latest
-  `active` deployment there, as `of_environment/2` does (#1079): `:described` when it carried a
-  domain's document read here; `{:unread, versions}` when it carried only documents of versions
-  this EHOS does not read; `:none` when it carried none; `nil` when it has no `active` deployment
-  there, so no box. For an application's page, which says why its box is one nothing describes.
-  """
-  @spec description(Ecto.UUID.t(), Ecto.UUID.t()) ::
-          :described | :none | {:unread, [pos_integer()]} | nil
-  def description(application_id, environment_id) do
-    latest =
-      Repo.one(
-        from d in Deployment,
-          where:
-            d.application_id == ^application_id and d.environment_id == ^environment_id and
-              d.state == :active,
-          order_by: [desc: d.inserted_at, desc: d.id],
-          limit: 1
-      )
-
-    cond do
-      is_nil(latest) -> nil
-      carried?(latest.id) -> :described
-      latest.graph_skipped_versions != [] -> {:unread, latest.graph_skipped_versions}
-      true -> :none
-    end
-  end
 
   @doc """
   What `deployment_id` carried, the domains' documents first, without reading any document whole
@@ -554,153 +524,19 @@ defmodule Ehos.Landscape do
     end
   end
 
-  @typedoc """
-  An environment's landscape, as the console draws it: the joined document, the applications with
-  a box, the deployment each is drawn from (D-134), and what the picture leaves out (D-123), each
-  list ordered by application, with how many applications running there the reader may not see
-  (D-137). `/api/v1` answers it without `drawn`, which the document itself says.
-  """
-  @type landscape :: %{
-          landscape: map(),
-          drawn: [String.t()],
-          deployments: %{String.t() => Ecto.UUID.t()},
-          no_active_deployment: [String.t()],
-          no_documents: [String.t()],
-          unread_versions: [%{application: String.t(), versions: [pos_integer()]}],
-          hidden_applications: non_neg_integer()
-        }
-
   @doc """
-  The landscape of `environment` for `scope`, joined now and kept nowhere (D-123).
-
-  Its applications are those with a deployment there that `scope` may see there, by D-98's rule
-  (`Ehos.Deployments.visible_applications/3`); `scope` may be `{:held, scopes}`, the scopes
-  `Ehos.Deployments.landscape_environment/2` read, so they are not read again. Each is drawn from its latest `active` deployment
-  there, so not from one being rolled out or one that failed; one with none is named beside the
-  picture. Every domain whose document was read has a box, whether or not it publishes or
-  subscribes to anything (#900), and an application whose `active` deployment carried no document
-  read here has one too, drawn as one nothing describes (#1078). Such an application is also named
-  in `no_documents`, or, where it sent only documents of a version EHOS did not read, in
-  `unread_versions` with that version, as is one drawn from documents of another version. The
-  applications with an `active` deployment there that `scope`
-  may not see are counted, and not named (D-137): those D-98 lets the environment hold, so in an
-  ephemeral environment only its own application. Nothing is recorded.
+  The documents each of `deployment_ids` carried, by deployment: the domains' alone (`:domains`),
+  which a landscape joins (D-134), or every one (`:all`). A contract's or a process module's names
+  its domain by module, and a document kept once is shared by deployments whose domain of that
+  module may have had another name, so its domain is read from the domain's document the same
+  deployment carried.
   """
-  @spec of_environment(Scope.t() | nil | {:held, [Ehos.Authority.scope()]}, Environment.t()) ::
-          landscape()
-  def of_environment(scope, %Environment{id: environment_id} = environment) do
-    # Each application asked once whether it has a deployment there, by the index on an
-    # application's deployments in an environment, not every deployment the environment had (#791).
-    deployed =
-      Repo.all(
-        from a in Application,
-          as: :application,
-          where:
-            exists(
-              from d in Deployment,
-                where:
-                  d.application_id == parent_as(:application).id and
-                    d.environment_id == ^environment_id,
-                select: 1
-            ),
-          select: {a.id, a.name}
-      )
-      |> Map.new()
+  @spec carried([Ecto.UUID.t()], :domains | :all) :: %{Ecto.UUID.t() => [GraphDocument.t()]}
+  def carried([], _which), do: %{}
 
-    visible = Deployments.visible_applications(scope, environment, Map.keys(deployed))
+  def carried(deployment_ids, :domains), do: carried_from(@domains, deployment_ids)
 
-    visible
-    |> drawn(deployed, environment_id)
-    |> Map.put(:hidden_applications, hidden(environment, Map.keys(deployed) -- visible))
-  end
-
-  # D-137: how many of the applications deployed there that the reader may not see are running
-  # there, by the rule that decides the boxes, so not one D-98 keeps out of another application's
-  # ephemeral environment.
-  defp hidden(environment, unseen) do
-    case Enum.filter(unseen, &Environments.of_application?(environment, &1)) do
-      [] ->
-        0
-
-      candidates ->
-        Repo.one(
-          from d in Deployment,
-            where:
-              d.environment_id == ^environment.id and d.state == :active and
-                d.application_id in type(^candidates, {:array, :binary_id}),
-            select: count(d.application_id, :distinct)
-        )
-    end
-  end
-
-  defp drawn([], _deployed, _environment_id), do: landscape([], [], %{})
-
-  defp drawn(visible, deployed, environment_id) do
-    active =
-      Repo.all(
-        from d in Deployment,
-          where:
-            d.environment_id == ^environment_id and d.application_id in ^visible and
-              d.state == :active,
-          distinct: d.application_id,
-          order_by: [d.application_id, desc: d.inserted_at, desc: d.id]
-      )
-
-    landscape(visible, active, deployed)
-  end
-
-  defp landscape(visible, active, deployed) do
-    # D-134: the landscape joins the domains' documents alone.
-    carried = carried(Enum.map(active, & &1.id), :domains)
-
-    drawn =
-      for deployment <- active do
-        %{
-          application: deployed[deployment.application_id],
-          documents: Map.get(carried, deployment.id, []),
-          skipped: deployment.graph_skipped_versions
-        }
-      end
-      |> Enum.sort_by(& &1.application)
-
-    # #1078: an application whose deployment carried no document read here is an entry too, which
-    # the canvas draws as a box nothing describes.
-    entries =
-      Enum.flat_map(drawn, fn
-        %{application: application, documents: []} -> [{application, :none}]
-        d -> for document <- d.documents, do: {d.application, document.document}
-      end)
-
-    landscape = Join.join(entries)
-    with_active = MapSet.new(active, & &1.application_id)
-
-    %{
-      landscape: landscape,
-      # The applications with a box, each once in the order of their boxes: every one with an
-      # `active` deployment, since one nothing describes has a box too (#1078).
-      drawn: entries |> Enum.map(&elem(&1, 0)) |> Enum.uniq(),
-      # D-134: the deployment each box is drawn from, where its domain's contracts are opened.
-      deployments: for(d <- active, into: %{}, do: {deployed[d.application_id], d.id}),
-      no_active_deployment:
-        for(id <- visible, not MapSet.member?(with_active, id), do: deployed[id]) |> Enum.sort(),
-      no_documents: for(%{documents: [], skipped: []} = d <- drawn, do: d.application),
-      unread_versions:
-        for(
-          %{skipped: [_ | _]} = d <- drawn,
-          do: %{application: d.application, versions: d.skipped}
-        )
-    }
-  end
-
-  # The documents each of `deployment_ids` carried, by deployment: the domains' alone, or every one.
-  # A contract's or a process module's names its domain by module, and a document kept once is
-  # shared by deployments whose domain of that module may have had another name, so its domain is
-  # read from the domain's document the same deployment carried.
-  defp carried([], _which), do: %{}
-
-  defp carried(deployment_ids, :domains), do: carried_from(@domains, deployment_ids)
-
-  defp carried(deployment_ids, :all) do
+  def carried(deployment_ids, :all) do
     domains = carried_from(@domains, deployment_ids)
     parts = carried_from(@parts, deployment_ids)
 

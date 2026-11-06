@@ -3,7 +3,7 @@ defmodule Ehos.Promotions.Readers do
   A promotion's check against the applications that read its application in production, as a
   person is told it (D-132, #725).
 
-  `Ehos.Landscape.Readers.check/3` decides what the promotion breaks and what it cannot tell.
+  `Ehos.Promotions.ReaderCheck.check/3` decides what the promotion breaks and what it cannot tell.
   This module says it to a person: each application they may open there
   (`Ehos.Deployments.visible_applications/3`, D-123's rule) or whose promotions there they may
   approve, by its name; the others once for a name, as "an application you may not open there",
@@ -16,7 +16,7 @@ defmodule Ehos.Promotions.Readers do
   alias Ehos.Authority
   alias Ehos.Deployments
   alias Ehos.Environments.Environment
-  alias Ehos.Landscape.Readers
+  alias Ehos.Promotions.ReaderCheck
 
   @hidden "an application you may not open"
   @approve "ehos.release.approve"
@@ -34,14 +34,14 @@ defmodule Ehos.Promotions.Readers do
   Why the promotion is refused for the readers it breaks, one sentence for each name, for `scope`
   in `environment`; `[]` when it breaks none.
   """
-  @spec refusals(term(), Environment.t(), Readers.outcome()) :: [String.t()]
+  @spec refusals(term(), Environment.t(), ReaderCheck.outcome()) :: [String.t()]
   def refusals(scope, environment, outcome),
     do: refused(outcome, visible(scope, environment, ids(outcome)))
 
   @doc """
   `refusals/3` and `said/3` together, for `scope` in `environment`, with what it may see read once.
   """
-  @spec told(term(), Environment.t(), Readers.outcome()) :: %{
+  @spec told(term(), Environment.t(), ReaderCheck.outcome()) :: %{
           refusals: [String.t()],
           said: [String.t()]
         }
@@ -93,7 +93,7 @@ defmodule Ehos.Promotions.Readers do
   readers that went first, what the candidate subscribes to that is not published there, and the
   applications it could not check.
   """
-  @spec said(term(), Environment.t(), Readers.outcome()) :: [String.t()]
+  @spec said(term(), Environment.t(), ReaderCheck.outcome()) :: [String.t()]
   def said(scope, environment, outcome),
     do: said_of(outcome, visible(scope, environment, ids(outcome)))
 
@@ -136,7 +136,7 @@ defmodule Ehos.Promotions.Readers do
   holds at most `max_said/0` names or ids, the first in order, and `"more"` says whether one was
   cut. Never a name of another application, nor a count of those it may not see.
   """
-  @spec recorded(term(), Environment.t(), Readers.outcome()) :: map()
+  @spec recorded(term(), Environment.t(), ReaderCheck.outcome()) :: map()
   def recorded(scope, environment, outcome) do
     seen = visible(scope, environment, ids(outcome))
     {open, hidden} = Enum.split_with(outcome.unchecked, &MapSet.member?(seen, &1.id))
@@ -159,7 +159,7 @@ defmodule Ehos.Promotions.Readers do
   end
 
   @doc "The ids of the applications whose subscriptions the promotion breaks, each once."
-  @spec broken_readers(Readers.outcome()) :: [Ecto.UUID.t()]
+  @spec broken_readers(ReaderCheck.outcome()) :: [Ecto.UUID.t()]
   def broken_readers(%{broken: broken}),
     do: broken |> Enum.map(& &1.reader.id) |> Enum.uniq() |> Enum.sort()
 

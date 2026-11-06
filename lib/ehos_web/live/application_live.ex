@@ -607,7 +607,7 @@ defmodule EhosWeb.ApplicationLive do
         history.in_force != nil and Landscape.carried?(history.in_force.deployment.id)
       )
       # #1079: how the landscape there draws it, from its latest active deployment.
-      |> assign(:description, Landscape.description(application.id, environment.id))
+      |> assign(:description, Deployments.landscape_description(application.id, environment.id))
       |> assign(
         :deploy?,
         Authority.allowed?(
