@@ -6,8 +6,10 @@ defmodule Ehos.Cluster.MappedDomainsTest do
   # under an allowed domain, never the console's host, a wildcard or another name.
   #
   # Admission needs no ACME server: the release is upgraded with public certificates against a
-  # directory that is not there, so no certificate is ever issued, and rolled back to the revision
-  # it found when the module ends. Each request but one is a server-side dry run. The solver's pod
+  # directory that is not there, and rolled back to the revision it found when the module ends. The
+  # console's and the addresses' certificates then name ACME accounts that never register, so none
+  # is issued: each keeps its Secret meanwhile, and the installation's CA issues them again after
+  # the rollback, which the module waits for. Each request but one is a server-side dry run. The solver's pod
   # and Service, and a signing request for the account's signer, are public_certificates_test.exs's,
   # which no mapped domain changes.
   #
@@ -29,6 +31,8 @@ defmodule Ehos.Cluster.MappedDomainsTest do
   @allowed "client.test"
   @domain "ledger.client.test"
   @issuer "ehos-acme-addresses"
+  @console_issuer "ehos-acme-console"
+  @console_tls "ehos-governance-tls"
   # An address's ExternalName Service, by the form of its name (Ehos.Operator.Workload).
   @address "ehos-address-" <> String.duplicate("0", 20)
   @solver_label %{"acme.cert-manager.io/http01-solver" => "true"}
@@ -245,6 +249,12 @@ defmodule Ehos.Cluster.MappedDomainsTest do
         "publicCertificates.console.acmeDNS.host=http://acme-dns.invalid:8080",
         "--set",
         "environments.domains.allowed={#{@allowed}}",
+        # The base install names the installation's own CA, which the chart refuses beside public
+        # certificates: each certificate is then an ACME account's.
+        "--set",
+        "governance.ingress.annotations.cert-manager\\.io/cluster-issuer=#{@console_issuer}",
+        "--set",
+        "environments.ingress.annotations.cert-manager\\.io/cluster-issuer=#{@issuer}",
         "--wait",
         "--timeout",
         "10m"
@@ -260,6 +270,19 @@ defmodule Ehos.Cluster.MappedDomainsTest do
       helm(["rollback", "ehos", to_string(revision), "--wait", "--timeout", "10m"])
 
     assert status == 0, "helm rollback to revision #{revision} exited #{status}:\n#{output}"
+
+    # As public_certificates_test.exs leaves it, for the module that runs after this one.
+    await("the console's certificate was not issued by ehos-local-ca again", 300, fn ->
+      kubectl([
+        "-n",
+        namespace(),
+        "get",
+        "certificate",
+        @console_tls,
+        "-o",
+        ~S'jsonpath={.spec.issuerRef.name} {.status.conditions[?(@.type=="Ready")].status}'
+      ]) == {"ehos-local-ca True", 0}
+    end)
   end
 
   # What every address's Ingress carries, which a mapping's carries too: the annotations the chart
