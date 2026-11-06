@@ -1,10 +1,11 @@
-defmodule Ehos.Accounts.PrincipalTest do
+defmodule Ehos.Authority.PrincipalTest do
   use Ehos.DataCase, async: true
 
   import Ehos.AccountsFixtures
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{Person, Principal}
+  alias Ehos.Accounts.Person
+  alias Ehos.Authority.Principal
 
   @moduletag evidence: "D-37"
 

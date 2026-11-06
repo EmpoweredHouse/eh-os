@@ -1,7 +1,8 @@
 defmodule Ehos.LogStore do
   @moduledoc """
   The log store as the tests of what reads and follows the logs meet it (D-94, D-160): stubs of
-  `Ehos.Telemetry.StoreMock`. HTTP, the tenant's headers, the form and the bounds are
+  `Ehos.Telemetry.StoreMock`, and of the settings `Ehos.Telemetry.SettingsMock` gives a tail: where
+  the store is, the tail's timings and the API's heartbeat. HTTP, the tenant's headers, the form and the bounds are
   `Ehos.Telemetry.StoreImpl`'s own test's.
   """
 
@@ -10,7 +11,42 @@ defmodule Ehos.LogStore do
 
   import ExUnit.Assertions, only: [flunk: 1]
 
-  alias Ehos.Telemetry.{StoreImpl, StoreMock}
+  alias Ehos.Telemetry.{SettingsMock, StoreImpl, StoreMock}
+
+  # The tests' own store, and a password of theirs.
+  @url "http://store.test:9428"
+  @password_file Path.expand("telemetry-store-password", __DIR__)
+
+  @doc """
+  The telemetry's settings with the store at `url`, a store of the test's own, read with the
+  tests' password (D-160): what `Ehos.Telemetry.StoreImpl` reaches.
+  """
+  @spec stub_store_at(String.t()) :: :ok
+  def stub_store_at(url \\ @url) do
+    Hammox.stub(SettingsMock, :store, fn -> %{url: url, password_file: @password_file} end)
+    :ok
+  end
+
+  @doc """
+  The telemetry's settings with a tail of `lasts` milliseconds that asks again every `check_every`
+  and gives the store `answer_within` to begin its answer (D-160). A test stubs them before it
+  follows: a follower keeps the timings it started with.
+  """
+  @spec stub_timings(pos_integer(), pos_integer(), pos_integer()) :: :ok
+  def stub_timings(lasts, check_every, answer_within) do
+    Hammox.stub(SettingsMock, :timings, fn ->
+      %{lasts: lasts, check_every: check_every, answer_within: answer_within}
+    end)
+
+    :ok
+  end
+
+  @doc "The telemetry's settings with the API's tail sending a heartbeat `every` milliseconds."
+  @spec stub_heartbeat(pos_integer()) :: :ok
+  def stub_heartbeat(every) do
+    Hammox.stub(SettingsMock, :heartbeat, fn -> every end)
+    :ok
+  end
 
   @doc """
   A store that answers every reading with `lines`, newest first, read whole or `:cut` at its bound,
@@ -22,6 +58,8 @@ defmodule Ehos.LogStore do
   @spec stub_log_store([map()], :whole | :cut) :: :ok
   def stub_log_store(lines, read \\ :whole) do
     test = self()
+
+    stub_store_at()
 
     Hammox.stub(StoreMock, :query, fn tenant, stream, logsql ->
       send(test, {:log_store, :query, tenant, stream, logsql})
@@ -72,7 +110,7 @@ defmodule Ehos.LogStore do
   end
 
   @doc """
-  The store at the address the test put in `config :ehos, Ehos.Telemetry`, over HTTP:
+  The store at the address the test gives `stub_store_at/1`, over HTTP:
   `Ehos.Telemetry.StoreImpl` itself, for a store of the test's own that holds a tail open
   (`Ehos.TailingStore`), or one that is not there.
   """

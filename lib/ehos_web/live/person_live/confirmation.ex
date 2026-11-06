@@ -4,6 +4,102 @@ defmodule EhosWeb.PersonLive.Confirmation do
   alias Ehos.Accounts
 
   @impl true
+  def render(%{invitation: %{}} = assigns) do
+    ~H"""
+    <%!-- D-163: an invitation link's page, bare: the person sets a password and creates their
+    account in one submission, and opening the page uses nothing. --%>
+    <Layouts.app flash={@flash} log_in={false}>
+      <div class="mx-auto max-w-sm">
+        <.header>
+          Create your account
+          <:subtitle>
+            {@invitation.invited} Set a password to create your account.
+          </:subtitle>
+        </.header>
+
+        <.notice :if={@signed_in_as} id="signs-out" class="mb-4 flex gap-3">
+          <.icon name="hero-arrows-right-left" class="size-5 shrink-0 text-fg-tertiary" />
+          <p>
+            You are signed in as {@signed_in_as}. If you create the account of {@person.email}, EHOS signs {@signed_in_as} out of EHOS and of all applications on this browser that use EHOS to
+            sign in.
+          </p>
+        </.notice>
+
+        <.form
+          for={@form}
+          id="invitation_form"
+          method="post"
+          phx-change="validate"
+          phx-submit="join"
+          action={~p"/people/log-in?_action=joined"}
+          phx-trigger-action={@trigger_submit}
+        >
+          <input type="hidden" name="person[token]" value={@token} />
+          <.input
+            name="person[email]"
+            id="invitation_email"
+            type="email"
+            label="Email address"
+            value={@person.email}
+            readonly
+            autocomplete="username"
+          />
+          <.input
+            field={@form[:password]}
+            type="password"
+            label="Password"
+            autocomplete="new-password"
+            required
+            phx-mounted={JS.focus()}
+          />
+          <.input
+            field={@form[:password_confirmation]}
+            type="password"
+            label="Enter the password again"
+            autocomplete="new-password"
+            required
+          />
+          <.input
+            name="person[remember_me]"
+            id="invitation_remember_me"
+            type="checkbox"
+            label="Stay signed in on this device"
+            checked={@remember_me}
+          />
+          <.button phx-disable-with="Creating..." class="btn btn-primary w-full">
+            Create account
+          </.button>
+        </.form>
+
+        <%!-- D-163: a form of its own, never a link a mail scanner could follow. Only for someone who
+        may open the console: a person brought in through an application sets a password. --%>
+        <.form
+          :if={@may_skip}
+          for={@skip_form}
+          id="without_password_form"
+          action={~p"/people/log-in?_action=joined_without_password"}
+          class="mt-2"
+        >
+          <input type="hidden" name={@skip_form[:token].name} value={@skip_form[:token].value} />
+          <%!-- The choice the person made beside the password, kept for this form too. --%>
+          <input
+            type="hidden"
+            name={@skip_form[:remember_me].name}
+            value={to_string(@remember_me)}
+          />
+          <.button class="btn btn-secondary w-full">
+            Continue without a password
+          </.button>
+        </.form>
+
+        <p class="mt-8 rounded-lg border border-line-soft bg-surface-1 px-4 py-3.5 text-[13.5px] text-fg-secondary">
+          Next time, sign in with your email address and this password.
+        </p>
+      </div>
+    </Layouts.app>
+    """
+  end
+
   def render(assigns) do
     ~H"""
     <%!-- #832: the page a visitor gets, as the log-in page is: the link may be someone else's than
@@ -89,6 +185,46 @@ defmodule EhosWeb.PersonLive.Confirmation do
 
   @impl true
   def mount(%{"token" => token}, _session, socket) do
+    case Accounts.get_invitation(token) do
+      {person, target} -> {:ok, invitation(socket, token, person, target)}
+      nil -> mount_sign_in(token, socket)
+    end
+  end
+
+  # D-163: the first visit of someone a mailed invitation brought in.
+  defp invitation(socket, token, person, target) do
+    assign(socket,
+      invitation: %{invited: invited(target)},
+      person: person,
+      token: token,
+      form: password_form(person, %{}, nil),
+      remember_me: true,
+      may_skip: Ehos.Authority.console?(person),
+      skip_form: to_form(%{"token" => token}, as: "person"),
+      trigger_submit: false,
+      signed_in_as: signed_in_as(socket.assigns.current_scope, person)
+    )
+  end
+
+  # The application an invitation through an application names; one removed since, or an
+  # invitation into the installation, names the installation.
+  defp invited({application_id, _environment_id}) do
+    case Ehos.Resources.get_application(application_id) do
+      %{name: name} -> "You are invited to #{name}."
+      nil -> invited(nil)
+    end
+  end
+
+  defp invited(nil), do: "You are invited to #{Ehos.Installation.display_name()}."
+
+  defp password_form(person, params, action) do
+    person
+    |> Accounts.change_person_password(params, hash_password: false)
+    |> Map.put(:action, action)
+    |> to_form(as: "person")
+  end
+
+  defp mount_sign_in(token, socket) do
     if person = Accounts.get_person_by_magic_link_token(token) do
       form = to_form(%{"token" => token}, as: "person")
 
@@ -115,6 +251,26 @@ defmodule EhosWeb.PersonLive.Confirmation do
   end
 
   @impl true
+  def handle_event("validate", %{"person" => params}, socket) do
+    {:noreply,
+     assign(socket,
+       form: password_form(socket.assigns.person, params, :validate),
+       remember_me: params["remember_me"] == "true"
+     )}
+  end
+
+  # Posted only once the password is accepted here: the controller checks it again.
+  def handle_event("join", %{"person" => params}, socket) do
+    form = password_form(socket.assigns.person, params, :insert)
+
+    {:noreply,
+     assign(socket,
+       form: form,
+       remember_me: params["remember_me"] == "true",
+       trigger_submit: form.source.valid?
+     )}
+  end
+
   def handle_event("submit", %{"person" => params}, socket) do
     {:noreply, assign(socket, form: to_form(params, as: "person"), trigger_submit: true)}
   end

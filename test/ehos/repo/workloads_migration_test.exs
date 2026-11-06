@@ -3,7 +3,7 @@ defmodule Ehos.Repo.WorkloadsMigrationTest do
   # until the transaction ends, so no other test may run beside it.
   use Ehos.DataCase, async: false
 
-  alias Ehos.Accounts.Principal
+  alias Ehos.Authority.Principal
 
   @moduletag evidence: "D-81"
 

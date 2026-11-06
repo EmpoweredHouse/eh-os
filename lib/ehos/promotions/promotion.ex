@@ -27,8 +27,8 @@ defmodule Ehos.Promotions.Promotion do
 
   import Ecto.Changeset
 
-  alias Ehos.Accounts.Principal
   alias Ehos.Applications.{Application, ManifestVersion}
+  alias Ehos.Authority.Principal
   alias Ehos.Deployments.Deployment
   alias Ehos.Environments.Environment
 

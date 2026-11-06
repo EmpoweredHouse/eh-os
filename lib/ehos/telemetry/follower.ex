@@ -28,9 +28,6 @@ defmodule Ehos.Telemetry.Follower do
 
   alias Ehos.Telemetry.Store
 
-  @check_every :timer.seconds(15)
-  @lasts :timer.hours(1)
-
   # Messages a subscriber may have waiting, each a chunk's lines, or memory it may hold, before
   # it is let go: a reader that does not keep up must not take the node's memory.
   @max_waiting 1_000
@@ -38,10 +35,6 @@ defmodule Ehos.Telemetry.Follower do
 
   # The most of one line the follower holds before its end comes: far more than the store keeps.
   @max_line_bytes 1024 * 1024
-
-  # How long the store has to begin its answer: a tail's wait for lines has no bound, its first
-  # answer does.
-  @answer_within :timer.seconds(10)
 
   @typedoc "What a follower needs, from `Ehos.Telemetry.follow/4`."
   @type spec :: %{
@@ -54,16 +47,13 @@ defmodule Ehos.Telemetry.Follower do
           logsql: String.t(),
           start_offset: non_neg_integer(),
           ends_at: integer() | nil,
+          timings: Ehos.Telemetry.Settings.timings(),
           still_allowed?: (-> boolean()),
           record: (:allowed | {:refused, atom()} -> term())
         }
 
   @doc false
   def start_link(spec), do: GenServer.start_link(__MODULE__, spec)
-
-  @doc "How long a tail lasts, and how often it asks again whether it may (D-97)."
-  @spec bounds() :: %{lasts: pos_integer(), check_every: pos_integer()}
-  def bounds, do: %{lasts: lasts(), check_every: check_every()}
 
   @doc """
   Ends `follower`'s tail. It does not wait on the follower, which may be waiting on the store: the
@@ -94,15 +84,17 @@ defmodule Ehos.Telemetry.Follower do
   @impl true
   def handle_continue(:tail, %{spec: spec} = state) do
     # Nothing else is handled while the store is asked, so a store that never answers ends it.
-    {:ok, deadline} = :timer.kill_after(answer_within())
+    # How long the store has to begin its answer: a tail's wait for lines has no bound, its first
+    # answer does.
+    {:ok, deadline} = :timer.kill_after(spec.timings.answer_within)
     tail = Store.current().tail(spec.tenant, spec.stream, spec.logsql, spec.start_offset)
     {:ok, :cancel} = :timer.cancel(deadline)
 
     case tail do
       {:ok, response} ->
         _ = spec.record.(:allowed)
-        _check = Process.send_after(self(), :check, check_every())
-        {lasts, reason} = lasts(spec.ends_at)
+        _check = Process.send_after(self(), :check, spec.timings.check_every)
+        {lasts, reason} = lasts(spec)
         _end = Process.send_after(self(), {:ends, reason}, lasts)
         {:noreply, %{state | response: response}}
 
@@ -118,7 +110,7 @@ defmodule Ehos.Telemetry.Follower do
   @impl true
   def handle_info(:check, %{spec: spec} = state) do
     if spec.still_allowed?.() do
-      _check = Process.send_after(self(), :check, check_every())
+      _check = Process.send_after(self(), :check, spec.timings.check_every)
       {:noreply, state}
     else
       _ = spec.record.({:refused, :missing_capability})
@@ -216,9 +208,6 @@ defmodule Ehos.Telemetry.Follower do
 
   def terminate(_reason, _state), do: :ok
 
-  # Shorter in tests, which wait for them.
-  defp lasts, do: Application.get_env(:ehos, __MODULE__, [])[:lasts] || @lasts
-
   # The store closed its reply: the credential's end, if it has come, says more than the store's.
   defp closed_reason(ends_at),
     do: if(expired?(ends_at), do: :credential_expired, else: :unavailable)
@@ -227,15 +216,10 @@ defmodule Ehos.Telemetry.Follower do
   defp expired?(ends_at), do: Ehos.Clock.unix_now() >= ends_at
 
   # An hour, or less when what opened the tail ends sooner, and why it ends then.
-  defp lasts(nil), do: {lasts(), :expired}
+  defp lasts(%{ends_at: nil, timings: %{lasts: lasts}}), do: {lasts, :expired}
 
-  defp lasts(ends_at) do
+  defp lasts(%{ends_at: ends_at, timings: %{lasts: lasts}}) do
     left = max((ends_at - Ehos.Clock.unix_now()) * 1_000, 0)
-    if left < lasts(), do: {left, :credential_expired}, else: {lasts(), :expired}
+    if left < lasts, do: {left, :credential_expired}, else: {lasts, :expired}
   end
-
-  defp check_every, do: Application.get_env(:ehos, __MODULE__, [])[:check_every] || @check_every
-
-  defp answer_within,
-    do: Application.get_env(:ehos, __MODULE__, [])[:answer_within] || @answer_within
 end

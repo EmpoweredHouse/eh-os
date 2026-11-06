@@ -2,11 +2,13 @@ defmodule Ehos.Mailer do
   @moduledoc """
   Sends EHOS's mail. Which server it uses, and whether it sends at all, is configured in
   `config/runtime.exs` from `Ehos.Mailer.Settings.from_env!/2` (D-36). Callers hand a message to
-  `Ehos.Mailer.Delivery`, which a test can replace.
+  `Ehos.Mailer.Delivery`, which a test can replace. `Ehos.Mailer.Relay` tells whether a host an
+  application names is the relay EHOS sends through (D-141), resolving names through `Ehos.DNS`.
   """
 
   use Boundary,
-    exports: [Delivery, Message, Settings]
+    deps: [Ehos.DNS],
+    exports: [Delivery, Message, Relay, Settings]
 
   use Swoosh.Mailer, otp_app: :ehos
 

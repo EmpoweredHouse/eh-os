@@ -8,8 +8,8 @@ defmodule Ehos.Applications.ManifestVersion do
 
   use Ecto.Schema
 
-  alias Ehos.Accounts.Principal
   alias Ehos.Applications.{Application, Manifest}
+  alias Ehos.Authority.Principal
 
   @type t :: %__MODULE__{}
 

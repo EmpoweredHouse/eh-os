@@ -7,9 +7,10 @@ defmodule Ehos.DeploymentIdentitiesTest do
   import Ehos.AuthorityFixtures
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{Principal, Scope}
+  alias Ehos.Accounts.Scope
   alias Ehos.Applications.Application
   alias Ehos.Audit.Event
+  alias Ehos.Authority.Principal
   alias Ehos.DeploymentIdentities
   alias Ehos.DeploymentIdentities.DeploymentIdentity
   alias Ehos.RoleBindings

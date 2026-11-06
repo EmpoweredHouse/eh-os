@@ -1,12 +1,12 @@
 <%!-- D-131: someone who may not open the console, in #830's bare style: no console around it, their
-applications and their account, in no console's words. --%>
+applications and their account, in no console's words. D-163: they see it after a sign-in only to
+choose between applications or to learn there is none. --%>
 <Layouts.app flash={@flash} log_in={false}>
   <section id="no-console" class="mx-auto flex max-w-md flex-col gap-4">
     <.header>
       Your applications
       <:subtitle>
         You are signed in as {@current_scope.person.email}. You can open the applications below.
-        You cannot open the EHOS console.
       </:subtitle>
     </.header>
 

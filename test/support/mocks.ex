@@ -20,6 +20,7 @@ Hammox.defmock(Ehos.SignIn.SettingsMock, for: Ehos.SignIn.Settings)
 Hammox.defmock(Ehos.Installation.SettingsMock, for: Ehos.Installation.Settings)
 Hammox.defmock(Ehos.Version.SettingsMock, for: Ehos.Version.Settings)
 Hammox.defmock(Ehos.Credentials.SettingsMock, for: Ehos.Credentials.Settings)
+Hammox.defmock(Ehos.Telemetry.SettingsMock, for: Ehos.Telemetry.Settings)
 
 Hammox.defmock(Ehos.DeploymentIdentities.GitHubJWKSMock,
   for: Ehos.DeploymentIdentities.GitHubJWKS

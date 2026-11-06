@@ -12,6 +12,11 @@ defmodule Ehos.Telemetry.StoreTest do
   @moduletag evidence: "D-94"
   @moduletag :capture_log
 
+  setup do
+    Ehos.SettingsStubs.real()
+    Ehos.LogStore.stub_store_at()
+  end
+
   @stream %{"ehos.application" => "office", "ehos.environment" => "staging"}
   @plug {Req.Test, Store}
 
@@ -165,6 +170,15 @@ defmodule Ehos.Telemetry.StoreTest do
       Req.Test.stub(Store, &Plug.Conn.send_resp(&1, 503, "busy"))
       assert StoreImpl.tail(:applications, @stream, "*", 0, plug: @plug) == {:error, :unavailable}
     end
+  end
+
+  # #464: an installation that keeps no logs has no store, and nothing is asked.
+  test "is unavailable, asking nothing, where the installation keeps no logs" do
+    Hammox.stub(Ehos.Telemetry.SettingsMock, :store, fn -> nil end)
+    Req.Test.stub(Store, fn _conn -> flunk("the store was asked") end)
+
+    assert query() == {:error, :unavailable}
+    assert StoreImpl.tail(:applications, @stream, "*", 0, plug: @plug) == {:error, :unavailable}
   end
 
   test "takes no option that lifts a bound" do
