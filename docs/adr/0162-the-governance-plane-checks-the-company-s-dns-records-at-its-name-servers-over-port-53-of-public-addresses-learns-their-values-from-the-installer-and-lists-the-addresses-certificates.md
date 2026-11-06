@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-06
-decision-makers: []
+decision-makers: [Emil]
 ---
 
 # D-162 · The governance plane checks the company's DNS records at its name servers over port 53 of public addresses, learns their values from the installer, and lists the addresses' certificates
