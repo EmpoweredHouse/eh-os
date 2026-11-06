@@ -24,7 +24,7 @@ its own when it starts.
 | 1 · What acme-dns and Let's Encrypt really do | ☑ | [#1191](https://github.com/EmpoweredHouse/eh-os/issues/1191), D-158 amended in [#1194](https://github.com/EmpoweredHouse/eh-os/pull/1194) |
 | 2 · The chart issues the console's and the addresses' certificates from ACME issuers | ☑ | [#1195](https://github.com/EmpoweredHouse/eh-os/issues/1195), [#1203](https://github.com/EmpoweredHouse/eh-os/pull/1203); ehos-tools [#809](https://github.com/EmpoweredHouse/ehos-tools/pull/809), [#811](https://github.com/EmpoweredHouse/ehos-tools/pull/811) (`ehos_platform` 0.13.0), [#812](https://github.com/EmpoweredHouse/ehos-tools/pull/812) |
 | 3 · The installer installs with public certificates | ◐ | [#1236](https://github.com/EmpoweredHouse/eh-os/issues/1236) |
-| 4 · The governance plane checks the company's records, and the console shows them on a page of their own | ☐ | |
+| 4 · The governance plane checks the company's records, and the console shows them on a page of their own | ◐ | [#1282](https://github.com/EmpoweredHouse/eh-os/issues/1282) |
 | 5 · An installation moves from sslip.io once | ☐ | |
 | 6 · The chart and the operator serve a mapped domain | ◐ | [#1250](https://github.com/EmpoweredHouse/eh-os/issues/1250) |
 | 7 · A person maps a domain in the console and through the API | ☐ | |
@@ -136,7 +136,11 @@ and a button that copies it, one sentence on what it is for, and a tab for each 
 step 3's guide, saying where in that provider the record goes; beside each record its state from the
 last check (there, missing, or another value) and, for one that is not right, what to change and
 where; each address still without a certificate; and a button that checks now. EHOS's API gives the
-same states. A record at `edge.<host>` stops new mappings once step 7 exists. Depends on step 3.
+same states; `ehosctl`'s part is step 8's. The installer passes the records' values the governance
+plane cannot know (the server's address, acme-dns's name for the challenge, the two accounts' URIs)
+as chart values; the governance plane reaches port 53 of public addresses to ask the name servers,
+and lists the addresses' `Certificate`s, which a decision record says first. A record at
+`edge.<host>` stops new mappings once step 7 exists. Depends on step 3.
 Ends with the governance plane's tests for each record that changes, and the LiveView tests for the
 page: each state, the copy buttons, the provider tabs and the check on request.
 
