@@ -11,6 +11,10 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- `docs/INSTALLING.md` says how an installation that runs with its own CA moves to public
+  certificates at a host of the company's own, with `ehosctl install --host <host>
+  --public-certificates`: what the two runs do, what a move refuses, and what pipelines and people
+  change after it.
 - The server modules open port 53, over UDP and TCP, on a server with public certificates
   (`public_certificates`), so that Let's Encrypt can read the console's DNS-01 record from acme-dns.
   `ehosctl server up --public-certificates` sets it.

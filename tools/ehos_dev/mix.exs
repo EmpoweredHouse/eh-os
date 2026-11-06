@@ -52,7 +52,9 @@ defmodule EhosDev.MixProject do
   end
 
   # D-92: the installation code, shared with `ehosctl`, from ehos-tools as `ehos_design` is, pinned
-  # by the commit of its tag, `ehos_platform-v0.14.0`, which installs with public certificates and
+  # by a commit of EmpoweredHouse/ehos-tools#838, whose `EhosPlatform.Move` the move test runs
+  # (D-158, #1301), until `ehos_platform-v0.15.0` is tagged; before it, `ehos_platform-v0.14.0`,
+  # which installs with public certificates and
   # whose `EhosPlatform.PublicCertificates` the Pebble test runs (D-158, #1236), whose CoreDNS rule
   # leaves names with an underscore to the server's resolver and whose cert-manager checks DNS-01
   # through the cluster's resolver alone, with its HTTP-01 solver pinned by digest (#1195), whose Traefik reads only
@@ -78,7 +80,7 @@ defmodule EhosDev.MixProject do
         {:ehos_platform, "~> 0.14.0",
          github: "EmpoweredHouse/ehos-tools",
          sparse: "packages/ehos_platform",
-         ref: "08edd10e3aa64c977c7680d1bee45b633249b268"}
+         ref: "4030595196602e8590725cfac79aa1ab0664ea76"}
     end
   end
 

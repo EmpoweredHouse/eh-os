@@ -146,9 +146,16 @@ machine; on several it would cross the network
   person asks, and the console shows each with its state and what to change, so a record removed
   is seen before a renewal fails; how it reaches those name servers and the addresses'
   certificates is [D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md)'s
-  ([#1282](https://github.com/EmpoweredHouse/eh-os/issues/1282)). A move
-  from the derived name, the host a move goes to and the record of a mapped domain are not built;
-  admission already holds the addresses' account to the allowed domains beside the addresses' names
+  ([#1282](https://github.com/EmpoweredHouse/eh-os/issues/1282)). The installer also moves an
+  installation that runs under its own authority to the public one at a host of the company's own:
+  it makes the two accounts with the policy that holds them to their names before them, has the
+  console's certificate for the new host issued while the old host is served, and only then
+  changes the host and removes the installation's authority, its key and the policy that admitted
+  it, as a test against Let's Encrypt's test server shows
+  ([EmpoweredHouse/ehos-tools#838](https://github.com/EmpoweredHouse/ehos-tools/pull/838),
+  [#1301](https://github.com/EmpoweredHouse/eh-os/issues/1301)). The record of a mapped domain is
+  not built; admission already holds the addresses' account to the
+  allowed domains beside the addresses' names
   ([plan](../../plans/an-installation-at-the-company-s-domain.md)). That DNS server answers the internet on port 53, with no
   rate limit of its own, and every address the public authority signs, an ephemeral environment's
   included, is published in the Certificate Transparency logs ([D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md),
