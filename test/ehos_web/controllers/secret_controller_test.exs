@@ -12,6 +12,7 @@ defmodule EhosWeb.SecretControllerTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Environments.Templates
   alias Ehos.Repo
+  alias EhosWeb.ApplicationLive.Secrets
 
   @moduletag evidence: "D-103"
   @moduletag :capture_log
@@ -145,7 +146,7 @@ defmodule EhosWeb.SecretControllerTest do
              |> json_response(403)
 
     assert set ==
-             EhosWeb.ApplicationLive.secret_refusal(
+             Secrets.secret_refusal(
                :forbidden,
                "key",
                c.application.name,
