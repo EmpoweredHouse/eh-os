@@ -755,9 +755,12 @@ defmodule Ehos.AccountsTest do
 
       mock_mail_disabled()
 
+      # D-163: the mailed link is an invitation link, so it is looked up as one.
+      assert {%Person{email: ^email}, nil} = Accounts.get_invitation(first)
+
       {:ok, _, :none} = Accounts.invite_person(scope, email, &tokened/1, hand_link: false)
 
-      assert {:error, :not_found} = Accounts.login_person_by_magic_link(first)
+      assert Accounts.get_invitation(first) == nil
     end
   end
 
