@@ -8,8 +8,7 @@ defmodule Ehos.Builds.Expirer do
   node is removing it, and asks again whether it is still due, so two nodes share the work and
   remove a build once. While no governance node runs, nothing is removed.
 
-  Configured with `config :ehos, Ehos.Builds.Expirer`: `enabled` (the governance plane starts it
-  when true) and `interval`, as `Ehos.Environments.Expirer` is.
+  It takes its `interval` (ten minutes) as a start option, as `Ehos.Environments.Expirer` does.
   """
 
   use GenServer
@@ -18,13 +17,9 @@ defmodule Ehos.Builds.Expirer do
 
   alias Ehos.Builds
 
-  @defaults [enabled: true, interval: :timer.minutes(10)]
+  @defaults [interval: :timer.minutes(10)]
 
-  @doc "Whether the governance plane starts the expirer on this node."
-  @spec enabled?() :: boolean()
-  def enabled?, do: Keyword.fetch!(config(), :enabled)
-
-  @doc "Starts the expirer. `opts` override the configured `interval`."
+  @doc "Starts the expirer. `opts` may give another `interval` and `name`."
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []) do
     {name, opts} = Keyword.pop(opts, :name, __MODULE__)
@@ -58,7 +53,7 @@ defmodule Ehos.Builds.Expirer do
 
   @impl true
   def init(opts) do
-    opts = Keyword.merge(config(), opts)
+    opts = Keyword.merge(@defaults, opts)
     {:ok, schedule(opts)}
   end
 
@@ -72,6 +67,4 @@ defmodule Ehos.Builds.Expirer do
     _timer = Process.send_after(self(), :pass, Keyword.fetch!(opts, :interval))
     opts
   end
-
-  defp config, do: Keyword.merge(@defaults, Application.get_env(:ehos, __MODULE__, []))
 end

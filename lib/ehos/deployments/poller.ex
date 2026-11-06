@@ -9,10 +9,11 @@ defmodule Ehos.Deployments.Poller do
   comparison that raises restarts the poller, which passes again an interval later: every pass
   compares everything, so nothing a pass missed stays missed.
 
-  Configured with `config :ehos, Ehos.Deployments.Poller`: `enabled` (the governance plane starts
-  it when true), `interval` and `pending_after`, how long a pending deployment's writer has before
-  the poller writes its objects in its place. That is longer than the writer can take: three calls
-  to the cluster of `Ehos.Deployments.Cluster.timeout/0` each.
+  It takes as start options `interval` (5 seconds) and `pending_after` (30 seconds), how long a
+  pending deployment's writer has before the poller writes its objects in its place. That is
+  longer than the writer can take: three calls to the cluster of
+  `Ehos.Deployments.Cluster.timeout/0` each. Whether a governance node starts it is
+  `Ehos.Application`'s setting.
   """
 
   use GenServer
@@ -22,13 +23,9 @@ defmodule Ehos.Deployments.Poller do
   alias Ehos.Deployments
   alias Ehos.Deployments.Cluster
 
-  @defaults [enabled: true, interval: 5_000, pending_after: 30_000]
+  @defaults [interval: 5_000, pending_after: 30_000]
 
-  @doc "Whether the governance plane starts the poller on this node."
-  @spec enabled?() :: boolean()
-  def enabled?, do: Keyword.fetch!(config(), :enabled)
-
-  @doc "Starts the poller. `opts` override the configured `interval` and `pending_after`."
+  @doc "Starts the poller. `opts` may give another `interval`, `pending_after` and `name`."
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []) do
     {name, opts} = Keyword.pop(opts, :name, __MODULE__)
@@ -41,7 +38,7 @@ defmodule Ehos.Deployments.Poller do
   """
   @spec pass(keyword()) :: {:ok, [Ehos.Deployments.Deployment.t()]} | {:error, term()}
   def pass(opts \\ []) do
-    opts = Keyword.merge(config(), opts)
+    opts = Keyword.merge(@defaults, opts)
 
     listed_at = DateTime.utc_now()
 
@@ -59,7 +56,7 @@ defmodule Ehos.Deployments.Poller do
 
   @impl true
   def init(opts) do
-    opts = Keyword.merge(config(), opts)
+    opts = Keyword.merge(@defaults, opts)
     {:ok, schedule(opts)}
   end
 
@@ -82,6 +79,4 @@ defmodule Ehos.Deployments.Poller do
     _timer = Process.send_after(self(), :pass, Keyword.fetch!(opts, :interval))
     opts
   end
-
-  defp config, do: Keyword.merge(@defaults, Application.get_env(:ehos, __MODULE__, []))
 end

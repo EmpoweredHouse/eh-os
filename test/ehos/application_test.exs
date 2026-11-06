@@ -12,13 +12,53 @@ defmodule Ehos.ApplicationTest do
         module -> module
       end)
 
+  # A release's settings, as Ehos.Application.settings/0 reads them from no `starts`, which only
+  # config/dev.exs, config/conformance.exs and config/test.exs set.
+  defp release(role),
+    do: %{
+      role: role,
+      server?: true,
+      health_port: 4001,
+      tls_directory: nil,
+      starts: Application.starts!([])
+    }
+
   describe "children/1" do
     test "the governance plane owns the database and the web endpoint, and no operator" do
-      children = modules(Application.children(:governance))
+      children = modules(Application.children(release(:governance)))
 
       assert Ehos.Repo in children
       assert EhosWeb.Endpoint in children
       refute Ehos.Operator in children
+    end
+
+    # D-65, D-98, D-146, #129, D-110, D-145: in a release each of them starts, and each counter
+    # writes on its own timer.
+    test "a release's governance node starts the poller, the expirers, the pruner, the trusted repositories and the counters" do
+      children = Application.children(release(:governance))
+      modules = modules(children)
+
+      for process <- [
+            Ehos.Deployments.Poller,
+            Ehos.Environments.Expirer,
+            Ehos.Builds.Expirer,
+            Ehos.SignIn.Pruner,
+            Ehos.DeploymentIdentities.Trusted
+          ],
+          do: assert(process in modules, inspect(process))
+
+      assert {Ehos.DeploymentIdentities.Refusals, flush: true} in children
+      assert {Ehos.Audit.Unrecorded, flush: true} in children
+    end
+
+    test "the settings of the tests start none of them, and refuse a process they do not know" do
+      assert Application.settings().starts ==
+               Application.starts!(Map.to_list(Application.settings().starts))
+
+      refute Enum.any?(Application.settings().starts, fn {_process, on} -> on end)
+
+      assert_raise ArgumentError, fn -> Application.starts!(poller: "yes") end
+      assert_raise ArgumentError, fn -> Application.starts!(scheduler: false) end
     end
 
     # #749: a server that serves records its four eyes as it starts; a node that does not, none.
@@ -29,7 +69,7 @@ defmodule Ehos.ApplicationTest do
     end
 
     test "the operator starts only its own tree: no database, no endpoint" do
-      assert modules(Application.children(:operator)) == [Ehos.Operator]
+      assert modules(Application.children(release(:operator))) == [Ehos.Operator]
     end
   end
 

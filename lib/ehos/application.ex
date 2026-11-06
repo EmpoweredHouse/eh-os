@@ -14,22 +14,97 @@ defmodule Ehos.Application do
   alias Ehos.Installation.Domain.Checker, as: DomainChecker
   alias Ehos.SignIn.Pruner
 
+  # D-65, D-98, D-146, D-158, #129, D-110, D-145: the processes a governance node starts beside the ones
+  # it always does, each on in a release. config/dev.exs, config/conformance.exs and
+  # config/test.exs turn some off with `config :ehos, Ehos.Application, starts: [...]`, so EHOS run
+  # from source does not poll or expire what the cluster's governance plane owns, and a test runs a
+  # pass itself. `*_flush`: a counter writes what it counted on its own timer.
+  @starts [
+    poller: true,
+    environment_expirer: true,
+    build_expirer: true,
+    domain_checker: true,
+    pruner: true,
+    trusted: true,
+    refusals_flush: true,
+    unrecorded_flush: true
+  ]
+
+  @typedoc "Which of the optional processes a governance node starts."
+  @type starts :: %{
+          poller: boolean(),
+          environment_expirer: boolean(),
+          build_expirer: boolean(),
+          domain_checker: boolean(),
+          pruner: boolean(),
+          trusted: boolean(),
+          refusals_flush: boolean(),
+          unrecorded_flush: boolean()
+        }
+
+  @typedoc """
+  What `children/1` builds a node's processes from: its role; whether its endpoint serves, and so
+  whether the probes' listener, the console's certificate and the four eyes' record start; the
+  probes' port and the certificate's directory where they do; and which optional processes start.
+  """
+  @type settings :: %{
+          role: Ehos.Role.t(),
+          server?: boolean(),
+          health_port: pos_integer() | nil,
+          tls_directory: Path.t() | nil,
+          starts: starts()
+        }
+
   @impl true
   def start(_type, _args) do
-    role = Application.fetch_env!(:ehos, :role)
-    started(role, preflight(role))
+    settings = settings()
+    started(settings, preflight(settings.role))
   end
 
   @doc false
   # What a start does with `preflight/2`'s answer: the node's children, or the reason it does not
   # start, said in a line of its own, not only inside the kernel's report of a failed start.
-  @spec started(Ehos.Role.t(), :ok | {:error, String.t()}) :: Supervisor.on_start()
-  def started(role, :ok),
-    do: role |> children() |> Supervisor.start_link(strategy: :one_for_one, name: Ehos.Supervisor)
+  @spec started(settings() | Ehos.Role.t(), :ok | {:error, String.t()}) :: Supervisor.on_start()
+  def started(settings, :ok) do
+    configure_tls(settings)
+    settings |> children() |> Supervisor.start_link(strategy: :one_for_one, name: Ehos.Supervisor)
+  end
 
-  def started(_role, {:error, reason}) do
+  def started(_settings, {:error, reason}) do
     Logger.error("EHOS does not start: " <> reason)
     {:error, reason}
+  end
+
+  @doc "The settings `children/1` builds this node from, as it is configured."
+  @spec settings() :: settings()
+  def settings do
+    server? = Phoenix.Endpoint.server?(:ehos, EhosWeb.Endpoint)
+    tls = Application.get_env(:ehos, EhosWeb.TLSCertificate, [])
+
+    %{
+      role: Application.fetch_env!(:ehos, :role),
+      server?: server?,
+      health_port:
+        if(server?, do: :ehos |> Application.fetch_env!(EhosWeb.Health) |> Keyword.fetch!(:port)),
+      tls_directory: if(server? and tls != [], do: Keyword.fetch!(tls, :directory)),
+      starts:
+        :ehos |> Application.get_env(__MODULE__, []) |> Keyword.get(:starts, []) |> starts!()
+    }
+  end
+
+  @doc """
+  Which optional processes start, from `given`, which may turn any of them off: every one is on
+  unless `given` says otherwise, so `starts!([])` is a release's. Raises `ArgumentError` on a
+  process it does not know or a value that is not a boolean.
+  """
+  @spec starts!(keyword()) :: starts()
+  def starts!(given) do
+    starts = Keyword.validate!(given, @starts)
+
+    unless Enum.all?(starts, fn {_process, on} -> is_boolean(on) end),
+      do: raise(ArgumentError, "each of Ehos.Application's starts is true or false")
+
+    Map.new(starts)
   end
 
   @doc """
@@ -57,14 +132,14 @@ defmodule Ehos.Application do
   defp configured_credentials, do: Application.get_env(:ehos, Ehos.Credentials, [])
 
   @doc """
-  The processes a node starts in `role`.
+  The processes a node starts, from `settings` alone (`settings/0`).
 
   The governance plane owns the database, the keys that sign credentials and the web endpoint.
   The operator starts only its own tree, so a node in that role has no database connection and
   listens on no port.
   """
-  @spec children(Ehos.Role.t()) :: [Supervisor.module_spec()]
-  def children(:governance) do
+  @spec children(settings()) :: [Supervisor.module_spec()]
+  def children(%{role: :governance} = settings) do
     [
       EhosWeb.Telemetry,
       Ehos.Repo,
@@ -89,19 +164,26 @@ defmodule Ehos.Application do
       EhosWeb.PartsReaders,
       # D-110: GitHub's OIDC keys, and the exchanges refused before a trust is known, counted.
       Ehos.DeploymentIdentities.GitHubKeys,
-      Ehos.DeploymentIdentities.Refusals,
+      {Ehos.DeploymentIdentities.Refusals, flush: settings.starts.refusals_flush},
       # D-145, #1000: the refusals past the audit record's bound, counted into EHOS's own logs.
-      Ehos.Audit.Unrecorded
+      {Ehos.Audit.Unrecorded, flush: settings.starts.unrecorded_flush}
     ] ++
-      trusted() ++
-      tls() ++
+      started_if(settings.starts.trusted, Ehos.DeploymentIdentities.Trusted) ++
+      tls(settings) ++
       [EhosWeb.Endpoint] ++
-      health_server() ++
-      four_eyes_recorded(Phoenix.Endpoint.server?(:ehos, EhosWeb.Endpoint)) ++
-      poller() ++ expirer() ++ build_expirer() ++ pruner() ++ domain_checker()
+      health_server(settings) ++
+      four_eyes_recorded(settings.server?) ++
+      started_if(settings.starts.poller, Poller) ++
+      started_if(settings.starts.environment_expirer, Expirer) ++
+      started_if(settings.starts.build_expirer, Ehos.Builds.Expirer) ++
+      started_if(settings.starts.pruner, Pruner) ++
+      started_if(settings.starts.domain_checker, DomainChecker)
   end
 
-  def children(:operator), do: [Ehos.Operator]
+  def children(%{role: :operator}), do: [Ehos.Operator]
+
+  defp started_if(true, child), do: [child]
+  defp started_if(false, _child), do: []
 
   # D-117: the console's certificate, when the governance plane ends its TLS, must read before the
   # listener that serves it starts.
@@ -113,39 +195,33 @@ defmodule Ehos.Application do
   end
 
   # D-117: when the governance plane ends the console's TLS, the certificate's keeper starts before
-  # the endpoint, whose HTTPS listener asks it at each handshake. The listener's options are put in
-  # the endpoint's configuration here rather than in config/runtime.exs, since they hold a function.
-  defp tls do
-    with true <- Phoenix.Endpoint.server?(:ehos, EhosWeb.Endpoint),
-         [_ | _] = settings <- Application.get_env(:ehos, EhosWeb.TLSCertificate, []) do
-      directory = Keyword.fetch!(settings, :directory)
-      endpoint = Application.fetch_env!(:ehos, EhosWeb.Endpoint)
+  # the endpoint, whose HTTPS listener asks it at each handshake.
+  defp tls(%{tls_directory: nil}), do: []
+  defp tls(%{tls_directory: directory}), do: [{EhosWeb.TLSCertificate, directory: directory}]
 
-      https =
-        EhosWeb.TLSCertificate.listener_options(
-          Keyword.get(endpoint, :http, []),
-          directory,
-          Keyword.fetch!(settings, :port)
-        )
+  # The listener's options are put in the endpoint's configuration as the node starts, rather than
+  # in config/runtime.exs, since they hold a function.
+  defp configure_tls(%{tls_directory: nil}), do: :ok
 
-      Application.put_env(:ehos, EhosWeb.Endpoint, Keyword.put(endpoint, :https, https))
-      [{EhosWeb.TLSCertificate, directory: directory}]
-    else
-      _ -> []
-    end
+  defp configure_tls(%{tls_directory: directory}) do
+    settings = Application.fetch_env!(:ehos, EhosWeb.TLSCertificate)
+    endpoint = Application.fetch_env!(:ehos, EhosWeb.Endpoint)
+
+    https =
+      EhosWeb.TLSCertificate.listener_options(
+        Keyword.get(endpoint, :http, []),
+        directory,
+        Keyword.fetch!(settings, :port)
+      )
+
+    Application.put_env(:ehos, EhosWeb.Endpoint, Keyword.put(endpoint, :https, https))
   end
 
   # The probes' own listener, on an internal port (see EhosWeb.Health). It listens exactly when the
   # endpoint does (PHX_SERVER, `mix phx.server`), so a node that serves nothing - `mix run`,
   # `iex -S mix`, the test suite - does not take the port from one that does.
-  defp health_server do
-    if Phoenix.Endpoint.server?(:ehos, EhosWeb.Endpoint) do
-      port = :ehos |> Application.fetch_env!(EhosWeb.Health) |> Keyword.fetch!(:port)
-      [{Bandit, health_server_options(port)}]
-    else
-      []
-    end
-  end
+  defp health_server(%{server?: false}), do: []
+  defp health_server(%{health_port: port}), do: [{Bandit, health_server_options(port)}]
 
   @doc false
   # HTTP/1.1 only, as the endpoint is (config/config.exs): the kubelet's probes need no more.
@@ -160,42 +236,6 @@ defmodule Ehos.Application do
   # Temporary: one that gives up is not restarted, and the next start records them.
   def four_eyes_recorded(true), do: [{Task, &Ehos.Promotions.record_at_start/0}]
   def four_eyes_recorded(false), do: []
-
-  # D-65: one on each governance node, unless configured off, as tests and development are.
-  defp poller do
-    if Poller.enabled?(), do: [Poller], else: []
-  end
-
-  # D-98, D-100: one on each governance node, unless configured off, as tests and development are.
-  defp expirer do
-    if Expirer.enabled?(), do: [Expirer], else: []
-  end
-
-  # D-146: one on each governance node, unless configured off, as tests and development are.
-  defp build_expirer do
-    if Ehos.Builds.Expirer.enabled?(), do: [Ehos.Builds.Expirer], else: []
-  end
-
-  # D-158, D-162: one on each governance node, unless configured off, as tests and development are.
-  defp domain_checker do
-    if DomainChecker.enabled?(), do: [DomainChecker], else: []
-  end
-
-  # #129: one on each governance node, unless configured off, as tests are.
-  defp pruner do
-    if Pruner.enabled?(), do: [Pruner], else: []
-  end
-
-  # D-110: the trusted repositories in memory, read before the endpoint takes a request; the tests,
-  # whose rows are each test's own, ask the database instead. Trusted.enabled?/0 says the same, but
-  # is not the boundary's to export.
-  defp trusted do
-    config = Application.get_env(:ehos, Ehos.DeploymentIdentities.Trusted, [])
-
-    if Keyword.get(config, :enabled, true),
-      do: [Ehos.DeploymentIdentities.Trusted],
-      else: []
-  end
 
   # Tells Phoenix to update the endpoint configuration whenever the application is updated.
   @impl true

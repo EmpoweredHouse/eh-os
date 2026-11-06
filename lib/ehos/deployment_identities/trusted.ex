@@ -31,15 +31,12 @@ defmodule Ehos.DeploymentIdentities.Trusted do
   def start_link(opts),
     do: GenServer.start_link(__MODULE__, opts, name: Keyword.get(opts, :name, __MODULE__))
 
-  @doc "Whether this node keeps the set in memory, or asks the database each time."
-  @spec enabled?() :: boolean()
-  def enabled?,
-    do: Keyword.get(Application.get_env(:ehos, __MODULE__, []), :enabled, true)
-
   @doc "Whether a trust in force names the repository `repository_id`."
   @spec trusted?(pos_integer(), atom()) :: boolean()
   def trusted?(repository_id, table \\ @table) when is_integer(repository_id) do
-    if enabled?() or table != @table,
+    # In memory where this node keeps the set, its process having made the table; the database
+    # otherwise, as in the tests, whose rows are each test's own.
+    if table != @table or :ets.whereis(@table) != :undefined,
       do: in_memory?(table, repository_id),
       else: in_database?(repository_id)
   end

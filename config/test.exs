@@ -96,16 +96,22 @@ config :ehos, Ehos.Clock, impl: Ehos.ClockMock
 config :ehos, Ehos.DNS, impl: Ehos.DNSMock
 config :ehos, Ehos.RateLimit, impl: Ehos.RateLimitMock
 
-# Tests make the poller's passes themselves (Ehos.Deployments.Poller.pass/1).
-config :ehos, Ehos.Deployments.Poller, enabled: false
-
-# Tests take ephemeral environments down themselves (Ehos.Environments.expire_due/1).
-config :ehos, Ehos.Environments.Expirer, enabled: false
-config :ehos, Ehos.Builds.Expirer, enabled: false
-config :ehos, Ehos.Installation.Domain.Checker, enabled: false
-
-# Tests prune ended sign-in sessions themselves (Ehos.SignIn.prune_ended_sessions/0).
-config :ehos, Ehos.SignIn.Pruner, enabled: false
+# Tests make the poller's passes themselves (Ehos.Deployments.Poller.pass/1), take ephemeral
+# environments down themselves (Ehos.Environments.expire_due/1), check the DNS records themselves
+# (Ehos.Installation.Domain.Checker.pass/0), prune ended sign-in sessions
+# themselves (Ehos.SignIn.prune_ended_sessions/0), ask the database for the trusted repositories,
+# whose rows are each test's own, and flush the counters themselves.
+config :ehos, Ehos.Application,
+  starts: [
+    poller: false,
+    environment_expirer: false,
+    build_expirer: false,
+    domain_checker: false,
+    pruner: false,
+    trusted: false,
+    refusals_flush: false,
+    unrecorded_flush: false
+  ]
 
 # Print only warnings and errors during test
 config :logger, level: :warning
@@ -128,10 +134,6 @@ config :ehos, Ehos.Cluster.SecretStore,
 # repositories are asked of the database, whose rows are each test's own, and refused exchanges are
 # written only when a test flushes them.
 config :ehos, Ehos.DeploymentIdentities.GitHubJWKS, impl: Ehos.DeploymentIdentities.GitHubJWKSMock
-
-config :ehos, Ehos.DeploymentIdentities.Trusted, enabled: false
-config :ehos, Ehos.DeploymentIdentities.Refusals, interval_ms: nil
-config :ehos, Ehos.Audit.Unrecorded, interval_ms: nil
 
 # #464: the log store is a mock; its implementation's own test reaches Req.Test's, at an address
 # and with a password it stubs the telemetry's settings with. D-160: those settings are a mock,

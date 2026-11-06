@@ -49,10 +49,8 @@ config :ehos, Ehos.SignIn,
 config :ehos, Ehos.Conformance, dir: dir, clients_file: Path.join(dir, "clients.json")
 
 # Nothing is deployed: the clients are the suite's, and no operator runs.
-config :ehos, Ehos.Deployments.Poller, enabled: false
-config :ehos, Ehos.Environments.Expirer, enabled: false
-config :ehos, Ehos.Builds.Expirer, enabled: false
-config :ehos, Ehos.Installation.Domain.Checker, enabled: false
+config :ehos, Ehos.Application,
+  starts: [poller: false, environment_expirer: false, build_expirer: false, domain_checker: false]
 
 config :logger, :default_formatter, format: "[$level] $message\n"
 config :logger, level: :info

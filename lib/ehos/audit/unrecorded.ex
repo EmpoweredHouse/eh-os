@@ -68,12 +68,11 @@ defmodule Ehos.Audit.Unrecorded do
 
   @impl true
   def init(opts) do
-    configured = Application.get_env(:ehos, __MODULE__, [])
+    # `flush: false`: what it counted is written only when asked (`flush/0`), as the tests do.
+    _ =
+      if Keyword.get(opts, :flush, true),
+        do: :timer.send_interval(Keyword.get(opts, :interval_ms, :timer.minutes(1)), :flush)
 
-    interval =
-      Keyword.get(opts, :interval_ms, Keyword.get(configured, :interval_ms, :timer.minutes(1)))
-
-    _ = if interval, do: :timer.send_interval(interval, :flush)
     {:ok, %{}}
   end
 

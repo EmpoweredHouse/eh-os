@@ -183,19 +183,17 @@ defmodule Ehos.SignIn.PrunerTest do
   end
 
   test "is started on a governance node when enabled, and not otherwise" do
-    previous = Application.get_env(:ehos, Pruner)
-
-    on_exit(fn ->
-      if previous,
-        do: Application.put_env(:ehos, Pruner, previous),
-        else: Application.delete_env(:ehos, Pruner)
-    end)
-
-    Application.put_env(:ehos, Pruner, enabled: true)
-    assert Pruner in Ehos.Application.children(:governance)
-
-    Application.put_env(:ehos, Pruner, enabled: false)
-    refute Pruner in Ehos.Application.children(:governance)
-    refute Pruner in Ehos.Application.children(:operator)
+    assert Pruner in Ehos.Application.children(governance(pruner: true))
+    refute Pruner in Ehos.Application.children(governance(pruner: false))
+    refute Pruner in Ehos.Application.children(%{governance([]) | role: :operator})
   end
+
+  defp governance(starts),
+    do: %{
+      role: :governance,
+      server?: false,
+      health_port: nil,
+      tls_directory: nil,
+      starts: Ehos.Application.starts!(starts)
+    }
 end

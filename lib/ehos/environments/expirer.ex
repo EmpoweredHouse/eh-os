@@ -12,8 +12,8 @@ defmodule Ehos.Environments.Expirer do
   A pass rather than a job scheduled for each expiry: the expiry is in the row, an extension only
   changes it, and a pass cannot lose one (D-98).
 
-  Configured with `config :ehos, Ehos.Environments.Expirer`: `enabled` (the governance plane
-  starts it when true) and `interval`.
+  It takes its `interval` (a minute) as a start option. Whether a governance node starts it is
+  `Ehos.Application`'s setting.
   """
 
   use GenServer
@@ -22,13 +22,9 @@ defmodule Ehos.Environments.Expirer do
 
   alias Ehos.Environments
 
-  @defaults [enabled: true, interval: :timer.minutes(1)]
+  @defaults [interval: :timer.minutes(1)]
 
-  @doc "Whether the governance plane starts the expirer on this node."
-  @spec enabled?() :: boolean()
-  def enabled?, do: Keyword.fetch!(config(), :enabled)
-
-  @doc "Starts the expirer. `opts` override the configured `interval`."
+  @doc "Starts the expirer. `opts` may give another `interval` and `name`."
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []) do
     {name, opts} = Keyword.pop(opts, :name, __MODULE__)
@@ -52,7 +48,7 @@ defmodule Ehos.Environments.Expirer do
 
   @impl true
   def init(opts) do
-    opts = Keyword.merge(config(), opts)
+    opts = Keyword.merge(@defaults, opts)
     {:ok, schedule(opts)}
   end
 
@@ -66,6 +62,4 @@ defmodule Ehos.Environments.Expirer do
     _timer = Process.send_after(self(), :pass, Keyword.fetch!(opts, :interval))
     opts
   end
-
-  defp config, do: Keyword.merge(@defaults, Application.get_env(:ehos, __MODULE__, []))
 end
