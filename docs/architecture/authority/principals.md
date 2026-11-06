@@ -38,6 +38,10 @@ the server becomes it. A person may also be brought in through an application, b
 grant rule there lets them give a role ([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)): EHOS invites them with that role alone, and their
 sign-in link goes only by mail, never through the application.
 
+Planned, in a proposed record ([D-163](../../adr/0163-an-invitation-and-a-password-reset-each-mail-a-link-of-their-own-that-sets-a-password-and-a-person-who-may-not-open-the-console-is-taken-to-their-application.md)): an invitation and a password reset each mail a link of
+their own that sets a password, and a person who may not open the console is taken from it to
+their application rather than to a page of EHOS's.
+
 The command on the server is not checked against anyone's role bindings ([D-47](../../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)). It works
 at any time and for anyone not disabled: for a person who has already joined, it prints a link that
 signs in as them. The invitation is recorded, under no principal, as coming from the server; what
