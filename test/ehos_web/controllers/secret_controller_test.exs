@@ -145,7 +145,7 @@ defmodule EhosWeb.SecretControllerTest do
              |> json_response(403)
 
     assert set ==
-             EhosWeb.ApplicationLive.secret_refusal(
+             EhosWeb.ApplicationLive.Secrets.secret_refusal(
                :forbidden,
                "key",
                c.application.name,

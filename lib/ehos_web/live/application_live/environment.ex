@@ -1,0 +1,473 @@
+defmodule EhosWeb.ApplicationLive.Environment do
+  @moduledoc """
+  An environment's tab of an application's page (`EhosWeb.ApplicationLive`): its logs and its
+  landscape, the deployment in force and those before it (D-52, D-53), and the agreements the
+  application's deployment there asks for: other applications' sign-in (D-70), the company's
+  people (D-81) and mail (D-140). The tab's secrets are `EhosWeb.ApplicationLive.Secrets`'.
+  """
+
+  use EhosWeb, :html
+
+  import EhosWeb.ApplicationLive.Format
+  import EhosWeb.SourceComponents
+
+  alias Ehos.Applications.EhosYaml.Mail
+  alias Ehos.Deployments
+
+  attr :application, :map, required: true
+  attr :environment, :map, required: true
+  attr :logs?, :boolean, required: true, doc: "whether the reader may read its logs there"
+  attr :description, :any, required: true, doc: "how the landscape there describes it (#1079)"
+
+  @doc """
+  The environment's logs, for whoever may read them there, and its landscape; and, when the
+  landscape there describes the application by no graph document, why and how a deployment
+  describes it.
+  """
+  def environment_links(assigns) do
+    ~H"""
+    <div class="flex flex-wrap items-center gap-4">
+      <.link
+        :if={@logs?}
+        id="environment-logs"
+        navigate={~p"/applications/#{@application.name}/logs?#{[environment: @environment.name]}"}
+        class="inline-flex items-center gap-1 text-sm underline"
+      >
+        <.icon name="hero-queue-list" class="size-4" /> {@environment.name}'s logs
+      </.link>
+
+      <%!-- D-123 (#799): an environment whose tab shows is one whose landscape its reader may read;
+      it opens at this application (#1079). --%>
+      <.link
+        id="environment-landscape"
+        navigate={~p"/landscape?#{[environment: @environment.name, application: @application.name]}"}
+        class="inline-flex items-center gap-1 text-sm underline"
+      >
+        <.icon name="hero-share" class="size-4" /> {@environment.name}'s landscape
+      </.link>
+    </div>
+
+    <%!-- #1079: why its box there is one nothing describes, and how a deployment describes it. --%>
+    <p
+      :if={@description == :none}
+      id="environment-landscape-undescribed"
+      class="text-sm text-fg-secondary"
+    >
+      The active deployment here sent no graph documents. The landscape shows the application as a
+      box with no description. To describe it, deploy with <code>ehosctl deploy --graph</code> for
+      each document that <code>mix eh_os_contract.graph --output-dir</code> writes. Or deploy a
+      build that holds the documents.
+    </p>
+    <p
+      :if={match?({:unread, _}, @description)}
+      id="environment-landscape-undescribed"
+      class="text-sm text-fg-secondary"
+    >
+      The active deployment here sent graph documents only of {unread_versions(@description)}.
+      This installation does not read these versions. The landscape shows the application as a box
+      with no description. The box gets a description when a deployment sends documents that this
+      installation reads.
+    </p>
+    """
+  end
+
+  attr :application, :map, required: true
+  attr :environment, :map, required: true
+  attr :history, :map, required: true
+  attr :streams, :map, required: true
+  attr :deploy?, :boolean, required: true
+  attr :graph?, :boolean, default: false
+
+  @doc """
+  The deployment in force in the environment, with its image, manifest, state and address, and
+  "Deploy" for whoever may deploy there; then the deployments and refusals before it, from the
+  stream `past`, each with what came next.
+  """
+  def deployments(assigns) do
+    ~H"""
+    <div id="deployments" class="space-y-6">
+      <.section
+        id="in-force"
+        title={"In force in #{@environment.name}"}
+        explained="in-force-explained"
+      >
+        <:description>
+          This section shows the deployment of {@application.name} that is in force in {@environment.name}, and its state. The deployment in force runs there, or EHOS starts it.
+          <%= if @environment.type == :production do %>
+            <%!-- D-105: production is reached only by promoting a candidate. --%>
+            In production, only a promotion deploys a new image. First, a person deploys the image
+            to an ephemeral environment. Then a person approves the promotion on the page
+            Candidates and promotions, linked above. The promotion also puts the roles of the
+            candidate in force.
+          <% end %>
+        </:description>
+        <:actions>
+          <.button
+            :if={@deploy? and @environment.type != :production}
+            id="deploy"
+            variant="primary"
+            navigate={~p"/deploy?#{[environment: @environment.name]}"}
+          >
+            Deploy
+          </.button>
+        </:actions>
+
+        <.list :if={@history.in_force}>
+          <:item title="Image">
+            <span id="in-force-image" class="font-mono text-xs break-all">
+              {@history.in_force.deployment.image}
+            </span>
+          </:item>
+          <:item title="Manifest">
+            <span id="in-force-manifest" class="font-mono text-xs break-all">
+              {@history.in_force.deployment.manifest_digest}
+            </span>
+          </:item>
+          <%!-- D-129: where it came from, beside the digest; nothing is decided on it. --%>
+          <:item
+            :if={origin?(@history.in_force.deployment)}
+            title="Came from"
+          >
+            <.origin
+              id="in-force-source"
+              deployment={@history.in_force.deployment}
+              by={@history.in_force.by}
+            />
+          </:item>
+          <:item title="State">
+            <.state id="in-force-state" state={@history.in_force.deployment.state} />
+          </:item>
+          <%!-- D-134 (#890): what it declares, drawn from the graph documents it carried. --%>
+          <:item :if={@graph?} title="Contracts">
+            <.link
+              id="in-force-graph"
+              navigate={
+                ~p"/applications/#{@application.name}/deployments/#{@history.in_force.deployment.id}/graph"
+              }
+              class="text-accent-ink"
+            >
+              Its contracts, commands, events and queries
+            </.link>
+          </:item>
+          <%!-- D-105, #802: the promotion that brought it to production. --%>
+          <:item :if={@history.in_force.deployment.promotion} title="Promotion">
+            <.link
+              id="in-force-promotion"
+              navigate={
+                ~p"/applications/#{@application.name}/promotions/#{@history.in_force.deployment.promotion.id}"
+              }
+              class="text-accent-ink"
+            >
+              The promotion that brought it
+            </.link>
+          </:item>
+          <:item title="Address">
+            <span id="in-force-addresses">
+              <span :if={@history.addresses == []} id="no-address">
+                None. The application has no public address here.
+              </span>
+              <a
+                :for={{address, index} <- Enum.with_index(@history.addresses)}
+                id={"in-force-address-#{index}"}
+                href={address}
+                class="block font-mono text-xs text-accent-ink break-all"
+              >
+                {address}
+              </a>
+            </span>
+          </:item>
+          <:item title="Deployed">
+            <span class="flex flex-wrap gap-x-2">
+              <span class="eh-record">{at(@history.in_force.at)}</span>
+              <span :if={@history.in_force.by} class="text-fg-tertiary">
+                by {@history.in_force.by}
+              </span>
+            </span>
+          </:item>
+        </.list>
+
+        <p :if={is_nil(@history.in_force)} id="no-deployment" class="text-sm">
+          Nothing of {@application.name} is deployed in {@environment.name}.
+        </p>
+      </.section>
+
+      <.section id="before" title="Before">
+        <:description>
+          This list shows the other deployments of {@application.name} to {@environment.name},
+          newest first. It also shows the deployments that EHOS refused before they ran. The list
+          keeps the latest {Deployments.history_limit()} deployments and the latest {Deployments.history_limit()} refusals. Each row shows the state of the deployment, for
+          example superseded, failed or refused. Each row names the next deployment and what it
+          changed: the image, the manifest or the versions of secrets. A new value of a secret
+          makes a new deployment with new versions of secrets. In production, a row also links the
+          promotion that brought the deployment.
+        </:description>
+
+        <.table id="past-deployments" rows={@streams.past}>
+          <:col :let={{_id, past}} label="When">
+            <span class="eh-record whitespace-nowrap">{at(past.at)}</span>
+          </:col>
+          <:col :let={{id, past}} label="Image">
+            <span class="font-mono text-xs" title={image(past)}>{short_image(image(past))}</span>
+            <.origin
+              :if={past.kind != :refused}
+              id={"#{id}-source"}
+              deployment={past.deployment}
+              by={past.by}
+            />
+          </:col>
+          <:col :let={{id, past}} label="Outcome">
+            <%= if past.kind == :refused do %>
+              <.badge kind={:error}>refused</.badge>
+              <span id={"#{id}-why"} class="mt-1 block">{past.why}</span>
+            <% else %>
+              <.state id={"#{id}-state"} state={past.deployment.state} />
+              <span :if={past.deployment.failure} id={"#{id}-failure"} class="mt-1 block break-words">
+                {past.deployment.failure}
+              </span>
+              <%!-- #802: what came next, and what it changed. --%>
+              <span :if={past.next} id={"#{id}-next"} class="mt-1 block">
+                {followed(past)}
+                <a
+                  href={"#" <> next_anchor(past.next, @history.in_force)}
+                  class="text-accent-ink"
+                >{next_name(past.next, @history.in_force)}</a>{next_rest(past.next)}
+              </span>
+              <.link
+                :if={past.deployment.promotion}
+                id={"#{id}-promotion"}
+                navigate={
+                  ~p"/applications/#{@application.name}/promotions/#{past.deployment.promotion.id}"
+                }
+                class="mt-1 block text-accent-ink"
+              >
+                The promotion that brought it
+              </.link>
+            <% end %>
+          </:col>
+          <:col :let={{_id, past}} label="By">{past.by}</:col>
+          <:empty>
+            <span id="no-past-deployments">
+              No other deployments. A deployment shows here when a later deployment replaces it,
+              when it fails, or when EHOS refuses it.
+            </span>
+          </:empty>
+        </.table>
+      </.section>
+    </div>
+    """
+  end
+
+  attr :application, :map, required: true
+  attr :environment, :map, required: true
+  attr :requests, :list, required: true
+  attr :deploy?, :boolean, required: true
+
+  @doc """
+  The other applications whose pages ask for credentials for this one there, and those agreed to,
+  with "Agree" and "Withdraw" for whoever may deploy there.
+  """
+  # D-70: an agreement is given only to a workload that asks, and listed until it is withdrawn.
+  def sign_in_requests(assigns) do
+    ~H"""
+    <.section id="sign-in-requests" title="Sign-in">
+      <:description>
+        The pages of these applications ask for credentials for {@application.name} in {@environment.name}. A page gets credentials only after a person who can deploy {@application.name} here agrees. With the credentials, the page acts in {@application.name} with the roles of the person who signs in.
+      </:description>
+
+      <.table id="sign-in-clients" rows={@requests} row_id={&"sign-in-client-#{&1.client}"}>
+        <:col :let={request} label="Pages of">
+          <span class="font-mono">{request.client}</span>
+        </:col>
+        <:col :let={request} label="Agreement">
+          <%= cond do %>
+            <% request.agreement && request.asks -> %>
+              <.badge kind={:accent}>agreed</.badge>
+            <% request.agreement -> %>
+              <.badge kind={:neutral}>agreed, no longer asked</.badge>
+            <% true -> %>
+              <.badge kind={:neutral}>asks</.badge>
+          <% end %>
+          <span :if={request.agreement} class="mt-1 block text-fg-tertiary">
+            {at(request.agreement.inserted_at)}{if request.by, do: " by #{request.by}"}
+          </span>
+        </:col>
+        <:col :let={request} :if={@deploy?} label="">
+          <.button
+            :if={is_nil(request.agreement)}
+            id={"agree-#{request.client}"}
+            phx-click="agree"
+            phx-value-client={request.client}
+          >
+            Agree to request
+          </.button>
+          <.button
+            :if={request.agreement}
+            id={"withdraw-#{request.client}"}
+            phx-click="withdraw"
+            phx-value-client={request.client}
+          >
+            Withdraw agreement
+          </.button>
+        </:col>
+      </.table>
+    </.section>
+    """
+  end
+
+  attr :application, :map, required: true
+  attr :environment, :map, required: true
+  attr :request, :map, required: true
+
+  @doc "Whether the application asks to read the company's people there, and the agreement's state."
+  # D-81: the request and its state; a people manager agrees on the people page, not here.
+  def people_reading(assigns) do
+    ~H"""
+    <.section id="people-reading" title="People" explained="people-reading-why">
+      <:description>
+        <%= if @request.asks do %>
+          {@application.name} asks to read the company's people in {@environment.name}. It reads them only after a person who manages people agrees on the People page. It stops when its deployment here no longer asks.
+        <% else %>
+          {@application.name} no longer asks to read the company's people in {@environment.name}, so it reads none. The agreement stays for a later deployment that asks again. A person who manages people can withdraw it on the People page.
+        <% end %>
+      </:description>
+      <p id="people-reading-state" class="text-sm">
+        <%= cond do %>
+          <% @request.agreement && @request.asks -> %>
+            <.badge kind={:accent}>agreed</.badge>
+          <% @request.agreement -> %>
+            <.badge kind={:neutral}>agreed, no longer asked</.badge>
+          <% true -> %>
+            <.badge kind={:neutral}>asks, not agreed</.badge>
+        <% end %>
+        <span :if={@request.agreement} class="text-fg-tertiary">
+          {at(@request.agreement.inserted_at)}{if @request.by, do: " by #{@request.by}"}
+        </span>
+      </p>
+    </.section>
+    """
+  end
+
+  attr :application, :map, required: true
+  attr :environment, :map, required: true
+  attr :request, :map, required: true
+
+  @doc "Whether the application asks to send mail there, and the mail agreement's state."
+  # D-140: the request and its state; someone who holds ehos.mail.manage agrees on the Installation
+  # page, not here.
+  def mail_sending(assigns) do
+    ~H"""
+    <.section id="mail-sending" title="Mail" explained="mail-sending-why">
+      <:description>
+        <%= if @request.asks do %>
+          {@application.name} asks to {Mail.asked(struct!(Mail, @request.asks))} in {@environment.name}. A person who manages mail agrees on the Installation page. Through EHOS, {@application.name} sends only what that mail agreement allows, and only while its deployment here asks.
+        <% else %>
+          {@application.name} no longer asks to send mail in {@environment.name}, so it sends no mail through EHOS. The mail agreement stays for a later deployment that asks again. A person who manages mail can withdraw it on the Installation page.
+        <% end %>
+      </:description>
+      <p id="mail-sending-state" class="text-sm">
+        <%= if @request.agreement do %>
+          <.badge kind={:accent}>agreed: {@request.agreement.level}</.badge>
+          <span class="text-fg-tertiary">
+            {at(@request.agreement.updated_at)}{if @request.by, do: " by #{@request.by}"}
+          </span>
+        <% else %>
+          <.badge kind={:neutral}>asks, not agreed</.badge>
+        <% end %>
+      </p>
+    </.section>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :state, :atom, required: true
+
+  # D-53's states; one that failed is the error colour, and active the one a reader looks for.
+  defp state(assigns) do
+    ~H"""
+    <.badge
+      id={@id}
+      kind={
+        case @state do
+          :active -> :accent
+          :failed -> :error
+          _other -> :neutral
+        end
+      }
+    >
+      {@state}
+    </.badge>
+    """
+  end
+
+  # #802: a deployment another took the place of was replaced by it; one that failed, or was
+  # withdrawn, was only followed.
+  defp followed(%{deployment: %{state: :superseded}}), do: "Replaced by"
+  defp followed(_past), do: "Followed by"
+
+  defp next_anchor(%{id: id}, %{deployment: %{id: id}}), do: "deployments"
+  defp next_anchor(%{id: id}, _in_force), do: "deployment-#{id}"
+
+  defp next_name(%{id: id}, %{deployment: %{id: id}}), do: "the deployment in force"
+  defp next_name(%{id: id}, _in_force), do: "deployment #{String.slice(id, 0, 8)}"
+
+  defp next_rest(next), do: ", on #{at(next.at)}, with #{changed(next.changes)}."
+
+  defp changed([]), do: "the same image, manifest and secrets"
+
+  defp changed(changes) do
+    Enum.map_join(changes, ", ", fn
+      :image -> "a new image"
+      :manifest -> "a new manifest"
+      {:secrets, []} -> "new versions of secrets"
+      {:secrets, [name]} -> "a new version of the secret #{name}"
+      {:secrets, names} -> "new versions of the secrets #{Enum.join(names, ", ")}"
+    end)
+  end
+
+  defp image(%{kind: :deployment, deployment: deployment}), do: deployment.image
+  defp image(%{kind: :refused, image: image}), do: image
+
+  @doc "The DOM id of a deployment or a refusal in the list of those before the one in force."
+  @spec past_id(map()) :: String.t()
+  def past_id(%{kind: :deployment, deployment: deployment}), do: "deployment-#{deployment.id}"
+  def past_id(%{kind: :refused, id: id}), do: "refusal-#{id}"
+
+  # An application or an environment, or only its name, as an API caller gave it.
+  @typep named :: %{required(:name) => String.t(), optional(atom()) => term()}
+
+  @doc "What the tab says of a sign-in agreement given (`\"agree\"`) or withdrawn (D-70)."
+  @spec agreed(String.t(), String.t(), named(), named()) :: String.t()
+  def agreed("agree", client, application, environment),
+    do:
+      "You agreed. The pages of #{client} can get credentials for #{application.name} in " <>
+        "#{environment.name}."
+
+  def agreed("withdraw", client, application, environment),
+    do:
+      "You withdrew the agreement. The pages of #{client} get no new credentials for " <>
+        "#{application.name} in #{environment.name}. A credential that EHOS already issued " <>
+        "expires within 10 minutes."
+
+  @doc """
+  What the tab says of a refused sign-in agreement or withdrawal (D-70), which the API says too
+  (`EhosWeb.AgreementController`).
+  """
+  @spec agreement_refusal(atom(), named(), named()) :: String.t()
+  def agreement_refusal(:forbidden, application, environment),
+    do:
+      "You cannot change the sign-in agreements of #{application.name} in " <>
+        "#{environment.name}. Ask a person who manages role bindings for a role that grants " <>
+        "ehos.application.deploy there."
+
+  def agreement_refusal(:not_requested, application, environment),
+    do:
+      "The pages of that application no longer ask for credentials for #{application.name} " <>
+        "in #{environment.name}."
+
+  def agreement_refusal(:not_found, _application, _environment),
+    do: "The agreement or the environment does not exist."
+
+  # #1079: the versions of the format the deployment the landscape draws from sent, none read.
+  defp unread_versions({:unread, [version]}), do: "version #{version}"
+  defp unread_versions({:unread, versions}), do: "versions #{Enum.join(versions, ", ")}"
+end

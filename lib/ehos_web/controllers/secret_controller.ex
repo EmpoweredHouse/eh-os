@@ -148,7 +148,13 @@ defmodule EhosWeb.SecretController do
   defp refused(conn, _reason, params), do: refused(conn, :secrets_unavailable, params)
 
   defp said(reason, params),
-    do: ApplicationLive.secret_refusal(reason, params["secret"], params["name"], where(params))
+    do:
+      ApplicationLive.Secrets.secret_refusal(
+        reason,
+        params["secret"],
+        params["name"],
+        where(params)
+      )
 
   # A template's secrets are the application's, so its capability is held on the application.
   defp seen(%{"environment" => environment}, _application), do: "in environment #{environment}"
