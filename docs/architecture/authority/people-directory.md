@@ -66,8 +66,8 @@ environment opted out, when the person who gave it in advance no longer manages 
 whole platform, or after a people manager withdrew a people agreement there. A people agreement given this way
 permits a read only while the deployment in force was made by a person, not by a pipeline; a people
 agreement that a people manager gives by hand for that environment does not have this limit ([D-161](../../adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)). What runs
-does neither yet: no people agreement comes from a template, and a read does not check who deployed
-([#1048](https://github.com/EmpoweredHouse/eh-os/issues/1048)).
+keeps a people agreement given in advance on an environment template ([#1298](https://github.com/EmpoweredHouse/eh-os/issues/1298)), but gives it to no
+environment yet, and a read does not check who deployed ([#1048](https://github.com/EmpoweredHouse/eh-os/issues/1048)).
 
 A withdrawn people agreement refuses the next read. Of EHOS's API, the workload principal reaches
 only the directory's reads and the description the API gives of itself.

@@ -11,6 +11,16 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- An environment template keeps, for each application, role entries and a people agreement given
+  in advance. A role entry names a person and a role of the application. A person who manages the
+  role bindings of the application sets and removes role entries. A person who manages people for
+  the whole platform sets and withdraws the people agreement. An application can have at most 200
+  role entries on one environment template. EHOS refuses to remove an environment template that
+  holds role entries or a people agreement. EHOS does not give them to an environment yet. The API
+  has them under `/api/v1/applications/:name/templates/:template/role-entries` and `…/people`.
+- `POST /api/v1/environments` takes `template_entries: false` for an ephemeral environment. The
+  environment then gets neither the role entries nor the people agreement of its environment
+  template. The environment keeps this choice, and the API shows it as `template_entries`.
 - The server modules open port 53, over UDP and TCP, on a server with public certificates
   (`public_certificates`), so that Let's Encrypt can read the console's DNS-01 record from acme-dns.
   `ehosctl server up --public-certificates` sets it.

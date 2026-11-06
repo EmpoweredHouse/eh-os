@@ -857,8 +857,9 @@ defmodule EhosWeb.TemplatesLive do
 
   def refusal(:in_use),
     do:
-      "Applications still have values of their secrets for this environment template, so EHOS " <>
-        "did not remove it. A person who manages the secrets of each application deletes them first."
+      "This environment template still holds values of secrets, role entries or people " <>
+        "agreements of applications, so EHOS did not remove it. A person who manages each of " <>
+        "them for the application removes them first."
 
   # D-98: a quota or limits above the ceiling, or a seed profile that is not a word, said as the
   # field's own reason.

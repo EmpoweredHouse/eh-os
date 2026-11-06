@@ -20,7 +20,7 @@ defmodule Ehos.Environments.Templates do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Environments
-  alias Ehos.Environments.{Template, TemplateBinding}
+  alias Ehos.Environments.{Template, TemplateBinding, TemplatePeopleAgreement, TemplateRoleEntry}
   alias Ehos.Repo
   alias Ehos.Resources.Resource
 
@@ -155,7 +155,7 @@ defmodule Ehos.Environments.Templates do
     Audit.decide(scope, "environment_template.remove", entry, fn ->
       with :ok <- permitted(scope),
            %Template{} = locked <- lock_current(template.id),
-           :ok <- no_secrets(locked) do
+           :ok <- not_in_use(locked) do
         removed =
           locked
           |> Ecto.Changeset.change(removed_at: DateTime.utc_now(:second), default: false)
@@ -171,11 +171,19 @@ defmodule Ehos.Environments.Templates do
   end
 
   # #503: its applications' defaults are deleted first, by their own decisions: a template of the
-  # same name made later starts with none, and nobody else may delete them.
-  defp no_secrets(%Template{id: id}) do
-    if Repo.exists?(from s in Ehos.Secrets.Secret, where: s.template_id == ^id),
-      do: {:error, :in_use, details: %{"named_by" => ["secrets"]}},
-      else: :ok
+  # same name made later starts with none, and nobody else may delete them. D-161, rule 9: so are
+  # its role entries and standing people agreements, by whoever may set them.
+  defp not_in_use(%Template{id: id}) do
+    named_by =
+      for {name, query} <- [
+            {"secrets", from(s in Ehos.Secrets.Secret, where: s.template_id == ^id)},
+            {"role_entries", from(e in TemplateRoleEntry, where: e.template_id == ^id)},
+            {"people_agreements", from(a in TemplatePeopleAgreement, where: a.template_id == ^id)}
+          ],
+          Repo.exists?(query),
+          do: name
+
+    if named_by == [], do: :ok, else: {:error, :in_use, details: %{"named_by" => named_by}}
   end
 
   @doc """
