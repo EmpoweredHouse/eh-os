@@ -4,7 +4,7 @@ defmodule Ehos.Deployments.Realisation do
   # The cluster's side of Ehos.Deployments: writing a decided deployment's objects, and moving it
   # as the operator's status says (D-55, D-65). Its callers name Ehos.Deployments.
 
-  alias Ehos.Deployments.{Cluster, Deployment}
+  alias Ehos.Deployments.{Cluster, Deployment, Locks}
   alias Ehos.Repo
 
   import Ecto.Query, only: [from: 2]
@@ -13,13 +13,6 @@ defmodule Ehos.Deployments.Realisation do
 
   # Literal in the queries, so that the partial indexes on these states serve every plan of them.
   @in_force Deployment.in_force()
-
-  # An arbitrary key for PostgreSQL's advisory locks, "EHDP" in ASCII, with the environment's.
-  @deploy_lock 0x45484450
-
-  @spec locked(String.t()) :: Postgrex.Result.t()
-  def locked(key),
-    do: Repo.query!("SELECT pg_advisory_xact_lock($1, hashtext($2))", [@deploy_lock, key])
 
   # After the decision: the objects, then the state they leave the deployment in, under the
   # object's lock, so a deployment's objects are never written after a later one's. One a later
@@ -45,7 +38,7 @@ defmodule Ehos.Deployments.Realisation do
   defp realised_once(deployment) do
     {:ok, realised} =
       Repo.transact(fn ->
-        _locked = locked(deployment.object)
+        _locked = Locks.locked(deployment.object)
 
         with %Deployment{state: :pending} = pending <- Repo.reload!(deployment),
              {:error, {:superseded, nil}} <- realise(pending) do
@@ -392,7 +385,7 @@ defmodule Ehos.Deployments.Realisation do
   end
 
   defp written_again(deployment) do
-    _locked = locked(deployment.object)
+    _locked = Locks.locked(deployment.object)
     {:ok, if(in_force?(deployment), do: written(deployment.spec), else: :ok)}
   end
 

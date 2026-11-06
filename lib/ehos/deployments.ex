@@ -47,7 +47,18 @@ defmodule Ehos.Deployments do
   alias Ehos.Builds.Build
   alias Ehos.Cluster.Room
   alias Ehos.Credentials
-  alias Ehos.Deployments.{Addresses, Cluster, Deployment, Reads, Realisation, Refusal, Source}
+
+  alias Ehos.Deployments.{
+    Addresses,
+    Cluster,
+    Deployment,
+    Locks,
+    Reads,
+    Realisation,
+    Refusal,
+    Source
+  }
+
   alias Ehos.Environments
   alias Ehos.Environments.{Environment, Quotas}
   alias Ehos.Landscape
@@ -411,7 +422,7 @@ defmodule Ehos.Deployments do
   """
   @spec lock_environment(Environment.t()) :: :ok
   def lock_environment(%Environment{id: id}) do
-    _locked = Realisation.locked(id)
+    _locked = Locks.locked(id)
     :ok
   end
 
@@ -922,7 +933,7 @@ defmodule Ehos.Deployments do
     # removed is waited for and then seen (#553). An approval took it already.
     with :ok <- taken(Keyword.get(opts, :build)),
          :ok <- Authority.lock_bindings(:shared),
-         {:ok, environment} <- held(environment, Cluster.name(name, environment.name)),
+         {:ok, environment} <- Locks.held(environment, Cluster.name(name, environment.name)),
          known = Applications.lock_application({:name, name}),
          at = authority_scope(known, environment),
          :ok <- allowed(scope, @deploy, at),
@@ -1193,7 +1204,7 @@ defmodule Ehos.Deployments do
   end
 
   defp rotated_locked(scope, latest, environment) do
-    with {:ok, environment} <- held(environment, latest.object),
+    with {:ok, environment} <- Locks.held(environment, latest.object),
          %Deployment{} = latest <- latest_in_force(latest.application_id, environment.id),
          {:ok, spec} <- rotated_spec(latest, environment, lock: true) do
       rotation_decided(scope, latest, spec)
@@ -1335,23 +1346,6 @@ defmodule Ehos.Deployments do
 
   defp its_own(%Environment{}, _other),
     do: {:error, :not_its_environment}
-
-  # Deployments to an environment follow one another, and so do those making one object, whose
-  # name another pair's may be: what makes a name or a binding free cannot change between the check
-  # and the write. The environment's lock is always taken first. They share the environment's row,
-  # as a binding does, so a removal waits for them or is seen by them (D-58). The application's row
-  # is taken after it. Anything that takes the two the other way round does not deadlock with them
-  # only because both share the environment's row, which shares do not wait for: neither may take it
-  # FOR UPDATE.
-  defp held(environment, object) do
-    _locked = Realisation.locked(environment.id)
-    _locked = Realisation.locked(object)
-
-    case Environments.lock_current(environment.id, :share) do
-      nil -> {:error, :not_found}
-      environment -> {:ok, environment}
-    end
-  end
 
   defp allowed(scope, capability, at) do
     if Authority.allowed?(principal(scope), capability, at),
