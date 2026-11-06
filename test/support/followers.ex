@@ -5,6 +5,9 @@ defmodule Ehos.Followers do
   connection under it, and can fail a test that runs after it.
   """
 
+  # Test support may reach into anything it sets up for a test.
+  use Boundary, top_level?: true, check: [out: false]
+
   import ExUnit.Assertions
 
   alias Ehos.Telemetry
