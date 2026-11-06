@@ -16,7 +16,7 @@ accepted on 5 November 2026 in [#1204](https://github.com/EmpoweredHouse/eh-os/p
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · The decision | ☑ | D-161, accepted on 5 November 2026, in [#1204](https://github.com/EmpoweredHouse/eh-os/pull/1204) |
-| 1 · An environment template holds role entries and a standing people agreement | ◐ | [#1298](https://github.com/EmpoweredHouse/eh-os/issues/1298) |
+| 1 · An environment template holds role entries and a standing people agreement | ☑ | [#1298](https://github.com/EmpoweredHouse/eh-os/issues/1298); [#1310](https://github.com/EmpoweredHouse/eh-os/pull/1310), [ehos-tools#836](https://github.com/EmpoweredHouse/ehos-tools/pull/836), [ehos-tools#835](https://github.com/EmpoweredHouse/ehos-tools/pull/835); follow-ups [#1304](https://github.com/EmpoweredHouse/eh-os/issues/1304), [ehos-tools#834](https://github.com/EmpoweredHouse/ehos-tools/issues/834) |
 | 2 · An ephemeral environment gets the role bindings when a version is first in force | ☐ | |
 | 3 · An ephemeral environment gets the people agreement when a person deploys | ☐ | |
 | 4 · A role binding from an environment template is no rule to grant by | ☐ | |
@@ -24,13 +24,14 @@ accepted on 5 November 2026 in [#1204](https://github.com/EmpoweredHouse/eh-os/p
 | 6 · `ehosctl` end to end | ☐ | |
 | 7 · The architecture, the changelog and the release | ☐ | |
 
-**Current:** step 1 is in progress ([#1298](https://github.com/EmpoweredHouse/eh-os/issues/1298)).
+**Current:** step 1 is done, on 6 November 2026, in no release yet. An environment template keeps
+role entries and a people agreement for each application, through the API and `ehosctl`, and gives
+them to no environment yet.
 
-**Next:** step 1, which can start now. Steps 2 and 3 wait for the split of `Ehos.Deployments`
-(step 6 of [elixir-code-standards.md](elixir-code-standards.md):
-[#1283](https://github.com/EmpoweredHouse/eh-os/pull/1283) and the branches after it), as the user
-decided on 6 November 2026, because both change its path of a deployment. Step 4 can start any time
-after step 1.
+**Next:** steps 2, 3 and 4 can start. The split of `Ehos.Deployments` and the operator in
+[elixir-code-standards.md](elixir-code-standards.md) that steps 2 and 3 waited for merged on 6 November
+2026. Step 3 keeps step 1's lock order: D-47's lock before a template's row
+([#1298](https://github.com/EmpoweredHouse/eh-os/issues/1298)).
 
 ## Context
 
