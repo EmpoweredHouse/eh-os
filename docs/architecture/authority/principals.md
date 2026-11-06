@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-11.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-07](../../ADR.md#d-07), [D-35](../../adr/0035-people-join-by-invitation.md), [D-37](../../adr/0037-principals-share-one-key.md), [D-47](../../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md), [D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md), [D-109](../../adr/0109-the-person-who-runs-an-installation-is-its-installation-administrator-and-operator-names-only-ehos-s-role.md), [D-110](../../adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md), [D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md), [D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md), [D-152](../../adr/0152-a-people-manager-confirms-their-own-github-account-only-when-nobody-else-may-and-it-is-recorded-as-a-self-confirmation.md), [D-161](../../adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)
+**Records:** [D-07](../../ADR.md#d-07), [D-35](../../adr/0035-people-join-by-invitation.md), [D-37](../../adr/0037-principals-share-one-key.md), [D-47](../../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md), [D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md), [D-109](../../adr/0109-the-person-who-runs-an-installation-is-its-installation-administrator-and-operator-names-only-ehos-s-role.md), [D-110](../../adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md), [D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md), [D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md), [D-152](../../adr/0152-a-people-manager-confirms-their-own-github-account-only-when-nobody-else-may-and-it-is-recorded-as-a-self-confirmation.md), [D-161](../../adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md), [D-163](../../adr/0163-an-invitation-and-a-password-reset-each-mail-a-link-of-their-own-that-sets-a-password-and-a-person-who-may-not-open-the-console-is-taken-to-their-application.md)
 
 **Known gaps:** [G-3](../../ADR.md#g-3), [G-13](../../ADR.md#g-13)
 
@@ -38,11 +38,15 @@ the server becomes it. A person may also be brought in through an application, b
 grant rule there lets them give a role ([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)): EHOS invites them with that role alone, and their
 sign-in link goes only by mail, never through the application.
 
-Planned, in a proposed record ([D-163](../../adr/0163-an-invitation-and-a-password-reset-each-mail-a-link-of-their-own-that-sets-a-password-and-a-person-who-may-not-open-the-console-is-taken-to-their-application.md)): a mailed
-invitation, and a reset of a forgotten password that the person or a people manager asks for, each
-come as a link of their own that sets a password; after it, a person who may not open the console
-is taken to their application, and sees a page of EHOS's only to choose between applications or to
-learn there is none. A link handed to someone other than the person stays a short sign-in link.
+A mailed invitation, and a reset of a forgotten password that the person or a people manager
+asks for, each come as a link of their own that sets a password ([D-163](../../adr/0163-an-invitation-and-a-password-reset-each-mail-a-link-of-their-own-that-sets-a-password-and-a-person-who-may-not-open-the-console-is-taken-to-their-application.md)).
+After it, a person who may not open the console is taken to their application, and sees a page of
+EHOS's only to choose between applications or to learn there is none. A link handed to someone
+other than the person, by an inviter without mail or by the command on the server, is a short
+sign-in link that sets no password. What runs today: an invitation is a sign-in link that sets no
+password and leads such a person to the page that lists their applications
+([#1289](https://github.com/EmpoweredHouse/eh-os/issues/1289)), and a forgotten password has no
+reset ([#1299](https://github.com/EmpoweredHouse/eh-os/issues/1299)).
 
 The command on the server is not checked against anyone's role bindings ([D-47](../../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)). It works
 at any time and for anyone not disabled: for a person who has already joined, it prints a link that
