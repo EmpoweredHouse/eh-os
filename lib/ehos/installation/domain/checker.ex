@@ -10,7 +10,8 @@ defmodule Ehos.Installation.Domain.Checker do
   The first pass is at a random moment within `first_within` of its start, five minutes unless
   given, so a new installation is checked soon and nodes that start together do not ask at once;
   then every `interval`, an hour unless given. Both are start options. Whether the governance plane
-  starts it is `Ehos.Application`'s `starts:`, which only development and the tests turn off.
+  starts it is `Ehos.Application`'s `starts:`, which only development, the conformance build and the
+  tests turn off.
   """
 
   use GenServer

@@ -62,7 +62,7 @@ defmodule Ehos.DeploymentIdentities.Refusals do
     # `flush: false`: what it counted is written only when asked (`flush/0`), as the tests do.
     _ =
       if Keyword.get(opts, :flush, true),
-        do: :timer.send_interval(Keyword.get(opts, :interval_ms, :timer.minutes(1)), :flush)
+        do: :timer.send_interval(:timer.minutes(1), :flush)
 
     {:ok, %{}}
   end
