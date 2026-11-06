@@ -1,7 +1,8 @@
-defmodule Ehos.Deployments.Source do
+defmodule Ehos.Builds.Source do
   @moduledoc """
   Where a deployment came from, shown beside its digest (D-129): never what is approved, pinned or
-  compared, which stays the digest and the authority it carries.
+  compared, which stays the digest and the authority it carries. A build takes its token's fields
+  from here too (D-146), so it sits in `Ehos.Builds`, below both.
 
   Two kinds, told apart by `"kind"`, which only EHOS sets:
 

@@ -14,7 +14,7 @@ defmodule Ehos.SignIn.Pruner do
   an authorization, a code exchange or a renewal never fails because of it, after it has issued
   something, nor waits on another request's delete. One runs on each governance node; their
   deletes skip the rows another holds, so two passes never wait on each other, and delete in
-  batches (`Ehos.SignIn.Prune`), so a long backlog still shrinks. A store whose prune raises is
+  batches (`Ehos.Repo.Prune`), so a long backlog still shrinks. A store whose prune raises is
   logged, the stores after it are still pruned, and the next pass prunes it again.
 
   Configured with `config :ehos, Ehos.SignIn.Pruner`: `enabled` (the governance plane starts it

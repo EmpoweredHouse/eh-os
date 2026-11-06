@@ -1,4 +1,4 @@
-defmodule Ehos.SignIn.Prune do
+defmodule Ehos.Repo.Prune do
   @moduledoc """
   Deletes a table's expired rows in batches (#162), for the stores `Ehos.SignIn.Pruner` prunes:
   sign-in's, and the keys of mail calls (D-147).

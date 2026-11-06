@@ -28,7 +28,8 @@ defmodule Ehos.SignIn.RefreshStore do
 
   alias Ehos.Clock
   alias Ehos.Repo
-  alias Ehos.SignIn.{Client, Prune, RefreshToken, RevokedFamily}
+  alias Ehos.Repo.Prune
+  alias Ehos.SignIn.{Client, RefreshToken, RevokedFamily}
 
   # What attesto keeps of a refresh token's grant (Attesto.RefreshStore, *Record contract*), by
   # the names JSON stores them under. Read back by this list alone, so no other key becomes an atom.

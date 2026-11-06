@@ -28,7 +28,7 @@ defmodule Ehos.Deployments do
       Ehos.Secrets,
       Ehos.Workloads
     ],
-    exports: [Deployment, Poller, Source],
+    exports: [Deployment, Poller],
     dirty_xrefs: [
       Ehos.Landscape,
       Ehos.Mail.Agreements,
@@ -44,7 +44,7 @@ defmodule Ehos.Deployments do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Builds
-  alias Ehos.Builds.Build
+  alias Ehos.Builds.{Build, Source}
 
   alias Ehos.Deployments.{
     Addresses,
@@ -57,8 +57,7 @@ defmodule Ehos.Deployments do
     Reads,
     Realisation,
     Refusal,
-    Rotation,
-    Source
+    Rotation
   }
 
   alias Ehos.Environments
@@ -237,7 +236,7 @@ defmodule Ehos.Deployments do
 
   @doc """
   What a person states of where a deployment came from, its `commit` and `ref`, each optional, in
-  the form `Ehos.Deployments.Source.stated/2` checks (D-129), for `deploy/5`'s `stated:`.
+  the form `Ehos.Builds.Source.stated/2` checks (D-129), for `deploy/5`'s `stated:`.
   """
   @spec stated_source(term(), term()) ::
           {:ok, Source.stated()} | {:error, String.t(), String.t()}
