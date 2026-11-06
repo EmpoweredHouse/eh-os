@@ -47,7 +47,6 @@ defmodule Ehos.Mail do
       Ehos.Applications,
       Ehos.Audit,
       Ehos.Authority,
-      Ehos.DNS,
       Ehos.Deployments,
       Ehos.Environments,
       Ehos.Mailer,
