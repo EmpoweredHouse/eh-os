@@ -27,6 +27,9 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
+- If an ephemeral environment that a list shows is removed and another is made under its name,
+  **Remove** in that list no longer removes the new one. The removal is refused, and the new
+  environment stays.
 - If an ephemeral environment that the deploy page shows at the count is removed meanwhile, and
   you then remove one, the page says that a place is free and asks you to preview the deployment
   again. Before, it still showed the count and offered that environment.

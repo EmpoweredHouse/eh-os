@@ -84,6 +84,7 @@ defmodule EhosWeb.EnvironmentsLive do
             :if={row.removable?}
             id={"#{id}-remove-narrow"}
             name={row.environment.name}
+            environment_id={row.environment.id}
             class="mt-2 flex w-fit sm:hidden"
           />
           <.remove_on_own_page
@@ -118,6 +119,7 @@ defmodule EhosWeb.EnvironmentsLive do
             :if={row.removable?}
             id={"#{id}-remove"}
             name={row.environment.name}
+            environment_id={row.environment.id}
             class="hidden sm:inline-flex"
           />
           <.remove_on_own_page
@@ -222,7 +224,7 @@ defmodule EhosWeb.EnvironmentsLive do
     {:ok,
      socket
      |> assign(:templates, [])
-     |> assign(:removing, nil)
+     |> assign(removing: nil, removing_id: nil)
      |> assign(:settings, Ephemeral.settings())
      |> assign(:initial, %{"template" => nil})
      |> assign(:manage_resources?, Resources.manage?(scope))
@@ -244,10 +246,15 @@ defmodule EhosWeb.EnvironmentsLive do
     socket = assign(socket, creating?: creating?, page_title: title)
 
     cond do
-      creating? -> {:noreply, fresh_form(socket)}
+      creating? ->
+        {:noreply, fresh_form(socket)}
+
       # #688: the form's address, for someone offered no type, is the list's.
-      Map.has_key?(params, "new") -> {:noreply, to_list_as_offered(socket)}
-      true -> {:noreply, socket |> assign(removable: nil, removing: nil) |> load()}
+      Map.has_key?(params, "new") ->
+        {:noreply, to_list_as_offered(socket)}
+
+      true ->
+        {:noreply, socket |> assign(removable: nil, removing: nil, removing_id: nil) |> load()}
     end
   end
 
@@ -394,10 +401,19 @@ defmodule EhosWeb.EnvironmentsLive do
   end
 
   # #1210: the typed confirmation, for an environment the person may remove, under the list.
-  def handle_event("choose_removal", %{"name" => name}, socket) when is_binary(name) do
-    environment = Environments.get_environment_by_name(name)
-    offered? = environment != nil and offered?(socket.assigns.current_scope, environment)
-    {:noreply, EnvironmentRemoval.choose(socket, name, offered?)}
+  # The row says which environment it showed; one made since under its name is not offered.
+  def handle_event("choose_removal", %{"name" => name, "id" => id}, socket)
+      when is_binary(name) and is_binary(id) do
+    shown =
+      case Environments.get_environment_by_name(name) do
+        %Environment{id: ^id} = environment ->
+          if offered?(socket.assigns.current_scope, environment), do: id
+
+        _other ->
+          nil
+      end
+
+    {:noreply, EnvironmentRemoval.choose(socket, name, shown)}
   end
 
   # A crafted event, with no name or one that is not text, opens nothing.
@@ -408,12 +424,14 @@ defmodule EhosWeb.EnvironmentsLive do
     scope = socket.assigns.current_scope
 
     # Who may remove what is asked again in each case, for a right lost since the list was read.
-    case EnvironmentRemoval.remove(scope, params, &offered?(scope, &1)) do
+    shown = EnvironmentRemoval.shown(socket, params)
+
+    case EnvironmentRemoval.remove(scope, params, &offered?(scope, &1), shown) do
       {:removed, removed} ->
         {:noreply,
          socket
          |> put_flash(:info, removed(removed))
-         |> assign(removable: nil, removing: nil, removal_refused: nil)
+         |> assign(removable: nil, removing: nil, removing_id: nil, removal_refused: nil)
          |> load()}
 
       # The name typed is said wrong under its field, in the list read again.
@@ -444,13 +462,16 @@ defmodule EhosWeb.EnvironmentsLive do
   for a page that lists environments with their Remove: the removed environment, or the sentence
   for its refusal, as `{:confirm, environment, sentence}` when it is the name typed that was
   wrong. The decision asks who may.
+  `shown` is the id of the environment a page showed under that name: it removes that one alone,
+  and none when `shown` is nil.
   """
-  @spec remove_named(Ehos.Accounts.Scope.t(), map()) ::
+  @spec remove_named(Ehos.Accounts.Scope.t(), map(), Ecto.UUID.t() | nil) ::
           {:ok, Environment.t()}
           | {:error, String.t() | {:confirm, Environment.t(), String.t()}}
-  def remove_named(scope, %{"name" => name} = params) when is_binary(name) do
+  def remove_named(scope, %{"name" => name} = params, shown) when is_binary(name) do
     with :ok <- Environments.may_read(scope, "environment.remove"),
-         %Environment{} = environment <- Environments.visible_named(scope, name) do
+         %Environment{} = environment <- Environments.visible_named(scope, name),
+         %Environment{} <- the_one_shown(environment, shown) do
       removed_named(scope, environment, params)
     else
       nil -> {:error, refusal(:not_found)}
@@ -458,7 +479,13 @@ defmodule EhosWeb.EnvironmentsLive do
     end
   end
 
-  def remove_named(_scope, _params), do: {:error, refusal(:not_found)}
+  def remove_named(_scope, _params, _shown), do: {:error, refusal(:not_found)}
+
+  # #1255: a name is free again once its environment is removed, so the environment of that name
+  # now is removed only when it is the one the page showed; another made since, or a removal that
+  # names none, no longer exists as far as the page is concerned.
+  defp the_one_shown(%Environment{id: id} = environment, id), do: environment
+  defp the_one_shown(_environment, _shown), do: nil
 
   defp removed_named(scope, environment, params) do
     case Environments.remove(scope, environment, confirmed(params)) do
@@ -604,14 +631,16 @@ defmodule EhosWeb.EnvironmentsLive do
     socket
     |> assign(:unknown?, match?({:error, _}, statuses))
     |> stream(:environments, rows, reset: true)
-    # Its typed removal goes with an environment removed, or no longer the person's to remove.
-    |> update(:removing, &still_removable(&1, rows))
+    # Its typed removal goes with an environment removed, made again under its name (#1255), or no
+    # longer the person's to remove.
+    |> still_removable(rows)
   end
 
-  defp still_removable(nil, _rows), do: nil
-
-  defp still_removable(name, rows),
-    do: if(Enum.any?(rows, &(&1.removable? and &1.environment.name == name)), do: name)
+  defp still_removable(%{assigns: %{removing_id: id}} = socket, rows) do
+    if id != nil and Enum.any?(rows, &(&1.removable? and &1.environment.id == id)),
+      do: socket,
+      else: EnvironmentRemoval.cancel(socket)
+  end
 
   # Who may remove what is asked again only when the environments listed change, not on each
   # refresh of their states; the decision asks again in any case.
