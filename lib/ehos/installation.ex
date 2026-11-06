@@ -17,6 +17,7 @@ defmodule Ehos.Installation do
   use Boundary,
     deps: [
       Ehos.Accounts,
+      Ehos.Audit,
       Ehos.Clock,
       Ehos.Credentials,
       Ehos.DNS,
@@ -24,8 +25,7 @@ defmodule Ehos.Installation do
       Ehos.Repo,
       Ehos.Version
     ],
-    exports: [Domain, Domain.Checker],
-    dirty_xrefs: [Ehos.Promotions]
+    exports: [Domain, Domain.Checker]
 
   import Ecto.Query
 
@@ -36,6 +36,7 @@ defmodule Ehos.Installation do
   alias Ehos.Environments
   alias Ehos.Installation.Cluster
   alias Ehos.Installation.Domain
+  alias Ehos.Installation.FourEyes
   alias Ehos.Installation.Installed
   alias Ehos.Installation.Settings
   alias Ehos.Repo
@@ -136,15 +137,48 @@ defmodule Ehos.Installation do
     end
   end
 
-  @typedoc "Whether four eyes holds on promotions, and since when (`Ehos.Promotions.setting/0`)."
+  @typedoc "Whether four eyes holds on promotions, and since when (`four_eyes/0`)."
   @type four_eyes :: %{on: boolean(), since: DateTime.t() | nil}
 
   @doc """
   Whether four eyes holds on the installation's promotions as the chart set it (D-128), and since
-  when, as the audit record says (#749): part of the reading, and shown before it is read.
+  when it has held as it does, as the audit record says (#749): part of the reading, and shown
+  before it is read. `since` is the time of the last `installation.four_eyes` recorded
+  (`record_four_eyes/0`) when that record says the same and was a change, and `nil` when it says
+  otherwise, when it was the first one recorded, which does not say since when it held, or when
+  there is none.
   """
   @spec four_eyes() :: four_eyes()
-  def four_eyes, do: Ehos.Promotions.setting()
+  defdelegate four_eyes, to: FourEyes
+
+  @doc """
+  Whether four eyes holds: off unless the installation's chart turned it on
+  (`governance.promotion.fourEyes`, D-105, D-128). Nothing in the console or the API changes it.
+  `Ehos.Promotions` asks it of every promotion.
+  """
+  @spec four_eyes?() :: boolean()
+  defdelegate four_eyes?, to: FourEyes
+
+  @doc """
+  Records the installation's four eyes, `four_eyes?/0`, as `installation.four_eyes`, the
+  governance plane's own decision (`Scope.governance/0`), when it differs from the last one it
+  recorded, or none was (#749). The governance plane's server runs it as it starts
+  (`record_four_eyes_at_start/0`), with the setting it enforces, so a change the chart made between
+  two starts is in the audit record, with what it was; the first is recorded with `was` none. Two
+  servers starting at once record it once. While a rollout runs, servers before and after it
+  enforce each their own, and one that restarts then records what it enforces: the record follows
+  the servers, not the chart.
+  """
+  @spec record_four_eyes() :: {:unchanged, boolean()} | {:changed, boolean(), boolean() | nil}
+  defdelegate record_four_eyes, to: FourEyes
+
+  @doc """
+  `record_four_eyes/0`, logged, tried `attempts` times `interval` ms apart while the database does
+  not answer, as a server that serves runs it as it starts (`Ehos.Application`): it runs beside
+  the endpoint, and nobody waits for it. Given up, it says so, and the next start records it.
+  """
+  @spec record_four_eyes_at_start(pos_integer(), non_neg_integer()) :: :ok | :gave_up
+  defdelegate record_four_eyes_at_start(attempts \\ 20, interval \\ 3_000), to: FourEyes
 
   @doc """
   The EHOS that runs, and when it was installed here: when `record_installed/0` first recorded its
@@ -220,18 +254,31 @@ defmodule Ehos.Installation do
   The configuration `config/runtime.exs` gives this module from the environment `env`
   (`System.get_env/0`'s map): `description:` from `EHOS_INSTALLATION`, each field it leaves out
   `nil`, and nothing said when it is unset; and `domain_records:` from `EHOS_DOMAIN_RECORDS`
-  (`Ehos.Installation.Domain.values_from_env/1`). Raises `ArgumentError` on a description
-  `settings/1` refuses, or values that are not the records'.
+  (`Ehos.Installation.Domain.values_from_env/1`); and `four_eyes:` from
+  `EHOS_PROMOTION_FOUR_EYES`, `"true"` or `"false"`, and off when it is unset (D-128). Raises
+  `ArgumentError` on a description `settings/1` refuses, values that are not the records', or four
+  eyes that are neither, so a mistyped value is never taken for either.
 
       iex> Ehos.Installation.from_env!(%{})
-      [description: %{name: nil, provider: nil, region: nil, size: nil}, domain_records: :off]
+      [
+        description: %{name: nil, provider: nil, region: nil, size: nil},
+        domain_records: :off,
+        four_eyes: false
+      ]
+      iex> Ehos.Installation.from_env!(%{"EHOS_PROMOTION_FOUR_EYES" => "true"})[:four_eyes]
+      true
   """
   @spec from_env!(%{optional(String.t()) => String.t()}) :: [
           description: Settings.said(),
-          domain_records: Domain.said()
+          domain_records: Domain.said(),
+          four_eyes: boolean()
         ]
   def from_env!(env) do
-    [description: description!(env), domain_records: domain_records!(env)]
+    [
+      description: description!(env),
+      domain_records: domain_records!(env),
+      four_eyes: FourEyes.from_env!(env)
+    ]
   end
 
   defp description!(env) do

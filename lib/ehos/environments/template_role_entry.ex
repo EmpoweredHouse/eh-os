@@ -11,8 +11,8 @@ defmodule Ehos.Environments.TemplateRoleEntry do
 
   use Ecto.Schema
 
-  alias Ehos.Accounts.Principal
   alias Ehos.Applications.Application
+  alias Ehos.Authority.Principal
   alias Ehos.Environments.Template
 
   @type t :: %__MODULE__{}

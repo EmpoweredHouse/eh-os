@@ -81,8 +81,6 @@ config :ehos, Ehos.Resources, Ehos.Resources.from_env!(env)
 config :ehos, Ehos.Environments.Ephemeral, Ehos.Environments.Ephemeral.from_env!(env)
 # D-143: production's quota and limits, which a deployment is counted against.
 config :ehos, Ehos.Environments.Quotas, Ehos.Environments.Quotas.from_env!(env)
-# D-105, D-128: four eyes on promotions, off unless the chart turns it on.
-config :ehos, Ehos.Promotions, Ehos.Promotions.from_env!(env)
 # D-113: how long a sign-in to an application lasts, as the chart's `governance.signIn` sets it.
 config :ehos, Ehos.SignIn.Client, Ehos.SignIn.Client.from_env!(env)
 # D-125: the governance plane reaches the internet only through the chart's proxy, which admits
@@ -94,7 +92,8 @@ config :ehos,
 # #464: the log store the chart runs, when the installation keeps logs. The password is read at
 # each reading, so a new one needs no restart.
 config :ehos, Ehos.Telemetry, Ehos.Telemetry.from_env!(env)
-# D-90: what the installer said the installation is, shown on the Installation page.
+# D-90: what the installer said the installation is, shown on the Installation page; D-105,
+# D-128: four eyes on promotions, off unless the chart turns it on.
 config :ehos, Ehos.Installation, Ehos.Installation.from_env!(env)
 # D-91: the commit the image was built from, which its build gives it.
 config :ehos, Ehos.Version, Ehos.Version.from_env!(env)

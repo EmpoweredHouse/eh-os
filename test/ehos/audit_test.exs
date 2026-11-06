@@ -89,13 +89,13 @@ defmodule Ehos.AuditTest do
     test "whose change fails leaves no allowed row, and records the refusal", %{admin: admin} do
       result =
         Audit.decide(admin, "agent.create", [], fn ->
-          Repo.insert!(%Ehos.Accounts.Principal{kind: :agent})
+          Repo.insert!(%Ehos.Authority.Principal{kind: :agent})
           {:error, :changed_my_mind}
         end)
 
       assert result == {:error, :changed_my_mind}
       assert [%Event{outcome: :refused, reason: "changed_my_mind"}] = events("agent.create")
-      assert Repo.all(from p in Ehos.Accounts.Principal, where: p.kind == :agent) == []
+      assert Repo.all(from p in Ehos.Authority.Principal, where: p.kind == :agent) == []
     end
 
     test "names an action from the catalogue, or does not run" do

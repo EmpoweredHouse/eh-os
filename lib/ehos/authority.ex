@@ -18,7 +18,7 @@ defmodule Ehos.Authority do
 
   use Boundary,
     deps: [Ehos.Repo],
-    exports: [RoleBinding],
+    exports: [Principal, RoleBinding],
     dirty_xrefs: [
       Ehos.Accounts.Person,
       Ehos.Agents.Agent,
@@ -28,8 +28,9 @@ defmodule Ehos.Authority do
 
   import Ecto.Query, warn: false
 
-  alias Ehos.Accounts.{Person, Principal}
+  alias Ehos.Accounts.Person
   alias Ehos.Agents.Agent
+  alias Ehos.Authority.Principal
   alias Ehos.Authority.RoleBinding
   alias Ehos.DeploymentIdentities.DeploymentIdentity
   alias Ehos.Environments.Environment

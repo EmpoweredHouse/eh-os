@@ -1,4 +1,4 @@
-defmodule Ehos.Accounts.Principal do
+defmodule Ehos.Authority.Principal do
   @moduledoc """
   Anything that can act and be held to it (D-31): a person, an agent, or, from D-81, an
   application's workload in an environment, or, from D-110, an application's deployment identity,

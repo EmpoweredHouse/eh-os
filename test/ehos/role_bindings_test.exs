@@ -672,7 +672,7 @@ defmodule Ehos.RoleBindingsTest do
       refute Authority.allowed?(agent, "ehos.environment.manage", :platform)
 
       refute Authority.allowed?(
-               %Ehos.Accounts.Principal{id: agent.id},
+               %Ehos.Authority.Principal{id: agent.id},
                "ehos.audit.read",
                :platform
              )
