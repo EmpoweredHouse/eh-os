@@ -17,7 +17,8 @@ defmodule Ehos.Secrets do
 
   What a setting and a deletion mean for the deployments that use a secret, moving them to its
   new version and refusing to delete one in use, is `Ehos.Deployments`' (`set_secret/5`,
-  `delete_secret/4`), which call `set/5` and `delete/5` here: every caller goes through them.
+  `set_secret_guarded/5`, `delete_secret/4`), which call `set/5`, `set_guarded/5` and `delete/5`
+  here: every caller goes through them.
   """
 
   use Boundary,
@@ -103,10 +104,9 @@ defmodule Ehos.Secrets do
   @doc """
   Sets `name` for `application` `where` to `value`: a new version in OpenBao, the first if there
   was none, recorded without the value. It moves no deployment: `Ehos.Deployments.set_secret/5`
-  sets a secret and then moves the deployments in force given it unpinned to the new version
-  (D-99, FM-25), which the console and EHOS's API call. Setting through this function alone
-  leaves those deployments on the old version until the poller's pass moves them, so every
-  caller sets through `Ehos.Deployments`.
+  sets a secret through it and then moves the deployments in force given it unpinned to the new
+  version (D-99, FM-25). Setting through this function alone leaves those deployments on the old
+  version until the poller's pass moves them, so every caller sets through `Ehos.Deployments`.
   """
   @spec set(Scope.t() | nil, String.t(), where(), String.t(), term()) ::
           {:ok, %{secret: Secret.t(), version: pos_integer()}} | {:error, refusal()}
@@ -126,9 +126,11 @@ defmodule Ehos.Secrets do
   end
 
   @doc """
-  `set/5` for a caller that answers a person, the console's page and EHOS's API: an exception, an
-  exit or a throw inside it, whose report could carry the value, is logged by its kind or module
-  alone and answered `{:error, :secrets_unavailable}`, as OpenBao not answering is (#506).
+  `set/5` for a caller that answers a person: an exception, an exit or a throw inside it, whose
+  report could carry the value, is logged by its kind or module alone and answered
+  `{:error, :secrets_unavailable}`, as OpenBao not answering is (#506). It moves no deployment
+  either: the console and EHOS's API set through `Ehos.Deployments.set_secret_guarded/5`, which
+  calls it and then moves them.
   """
   @spec set_guarded(Scope.t() | nil, String.t(), where(), String.t(), term()) ::
           {:ok, %{secret: Secret.t(), version: pos_integer()}} | {:error, refusal()}

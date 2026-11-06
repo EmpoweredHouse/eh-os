@@ -724,7 +724,10 @@ defmodule Ehos.Deployments do
   @spec rotate_lagging() :: [Deployment.t()]
   defdelegate rotate_lagging, to: Rotation
 
-  @typedoc "A secret set (`set_secret/5`), and the deployments moved to its new version."
+  @typedoc """
+  A secret set (`set_secret/5`, `set_secret_guarded/5`), and the deployments moved to its new
+  version.
+  """
   @type secret_set :: %{secret: Secret.t(), version: pos_integer(), rotated: [Deployment.t()]}
 
   @doc """

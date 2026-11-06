@@ -42,6 +42,27 @@ defmodule Ehos.SecretsTest do
   defp events(action),
     do: Repo.all(from e in Event, where: e.action == ^action, order_by: e.occurred_at)
 
+  # An active deployment of the application in production, given the secret at `path` unpinned.
+  defp in_force(c, path) do
+    Repo.insert!(%Deployment{
+      application_id: c.application.id,
+      environment_id: c.production.id,
+      manifest_version_id:
+        Repo.one!(from v in Ehos.Applications.ManifestVersion, select: v.id, limit: 1),
+      image: "ghcr.io/x/y@sha256:" <> String.duplicate("a", 64),
+      image_digest: "sha256:" <> String.duplicate("a", 64),
+      manifest_digest: "sha256:" <> String.duplicate("b", 64),
+      authority_digest: "sha256:" <> String.duplicate("c", 64),
+      names: [],
+      object: "x",
+      state: :active,
+      deployed_by_id: c.admin.person.id,
+      spec: %{
+        "secrets" => [%{"name" => "key", "path" => path, "version" => 1, "pinned" => false}]
+      }
+    })
+  end
+
   defp person_with(role, scope) do
     person = person_fixture()
     bind_role(person, role, scope)
@@ -75,20 +96,23 @@ defmodule Ehos.SecretsTest do
   end
 
   describe "setting a value" do
-    # #1249: moving the deployments is Ehos.Deployments'; Ehos.Secrets sets alone.
-    test "set/5 sets the secret and moves no deployment", c do
+    # #1249: moving the deployments is Ehos.Deployments'; Ehos.Secrets sets alone. The deployment
+    # is one that Ehos.Deployments.set_secret/5 moves, as the last assertion shows.
+    test "a setting through Ehos.Secrets alone moves no deployment given the secret unpinned",
+         c do
       stub_openbao()
+      where = {:environment, c.production.name}
+      {:ok, %{secret: secret}} = Secrets.set(c.admin, c.application.name, where, "key", @value)
+      in_force(c, secret.path)
 
-      assert {:ok, set} =
-               Secrets.set(
-                 c.admin,
-                 c.application.name,
-                 {:environment, c.production.name},
-                 "key",
-                 @value
-               )
+      assert {:ok, %{version: 2} = set} =
+               Secrets.set(c.admin, c.application.name, where, "key", @value)
 
-      assert Map.keys(set) |> Enum.sort() == [:secret, :version]
+      assert map_size(set) == 2
+      assert events("deployment.rotate") == []
+
+      assert {:ok, %{rotated: [_moved]}} =
+               Deployments.set_secret(c.admin, c.application.name, where, "key", @value)
     end
 
     test "writes a new version to OpenBao at the environment's path, and keeps no value", c do
