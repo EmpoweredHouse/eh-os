@@ -1,0 +1,117 @@
+defmodule Ehos.Promotions.Lookup do
+  @moduledoc """
+  What both a promotion's decisions (`Ehos.Promotions`) and its reads (`Ehos.Promotions.Review`,
+  `Ehos.Promotions.Overview`) look up: an application, a promotion, its manifest, where it acts,
+  whether its requester may still deploy there, who may read an application's promotions, and what
+  production runs. None of it decides or records anything.
+  """
+
+  import Ecto.Query, only: [from: 2]
+
+  alias Ehos.Accounts.{Person, Scope}
+  alias Ehos.Applications
+  alias Ehos.Applications.{Application, Manifest, ManifestVersion}
+  alias Ehos.Authority
+  alias Ehos.Deployments.Deployment
+  alias Ehos.Environments.Environment
+  alias Ehos.Promotions.Promotion
+  alias Ehos.Repo
+
+  @deploy "ehos.application.deploy"
+  @register "ehos.application.register"
+  @approve "ehos.release.approve"
+
+  @doc "The application `name`, or `:not_found`."
+  @spec application(String.t()) :: {:ok, Application.t()} | {:error, :not_found}
+  def application(name) do
+    case Applications.get_application_by_name(name) do
+      %Application{} = application -> {:ok, application}
+      nil -> {:error, :not_found}
+    end
+  end
+
+  @doc "The promotion `id`, with what a decision and a review read of it, or `:not_found`."
+  @spec promotion(term()) :: {:ok, Promotion.t()} | {:error, :not_found}
+  def promotion(id) do
+    with {:ok, id} <- Ecto.UUID.cast(id),
+         %Promotion{} = promotion <-
+           Repo.one(
+             from p in Promotion,
+               where: p.id == ^id,
+               preload: [
+                 :application,
+                 :environment,
+                 :manifest_version,
+                 :in_force_deployment,
+                 candidate: [:environment, build: :registered_by_person]
+               ]
+           ) do
+      {:ok, promotion}
+    else
+      _none -> {:error, :not_found}
+    end
+  end
+
+  # FM-26: what is decided is the candidate's manifest as it was kept, whose digest is the one the
+  # promotion names.
+  @doc "The kept manifest `version`, parsed; its digest is the one it was kept with."
+  @spec parsed(ManifestVersion.t()) :: {:ok, map()}
+  def parsed(%ManifestVersion{canonical: canonical, digest: digest}) do
+    {:ok, %{digest: ^digest} = parsed} = Manifest.parse(canonical)
+    {:ok, parsed}
+  end
+
+  @doc "Where the promotion acts: its application in its production environment."
+  @spec at(Promotion.t()) :: {:application, Ecto.UUID.t(), Ecto.UUID.t()}
+  def at(%Promotion{application_id: application_id, environment_id: environment_id}),
+    do: {:application, application_id, environment_id}
+
+  # The production deployment is the requester's, who must still hold what deploying there needs:
+  # their refusal, not the approver's.
+  @doc "The requester's scope, while they still hold `ehos.application.deploy` at `at`."
+  @spec requester(Promotion.t(), Authority.scope()) ::
+          {:ok, Scope.t()} | {:error, :requester_cannot_deploy}
+  def requester(%Promotion{requested_by_id: id}, at) do
+    with %Person{} = person <- Repo.get(Person, id),
+         true <- Authority.allowed?(person, @deploy, at) do
+      {:ok, Scope.for_person(person)}
+    else
+      _no_longer -> {:error, :requester_cannot_deploy}
+    end
+  end
+
+  @doc """
+  Whether `scope` may read the application's promotions: it holds `ehos.application.deploy`,
+  `ehos.application.register` or `ehos.release.approve` anywhere in it.
+  """
+  @spec reads?(Scope.t() | nil, Application.t()) :: boolean()
+  def reads?(scope, application) do
+    principal = scope && scope.person
+
+    Enum.any?([@deploy, @register, @approve], fn capability ->
+      principal
+      |> Authority.scopes(capability)
+      |> Enum.any?(&within?(&1, application))
+    end)
+  end
+
+  defp within?(:platform, _application), do: true
+  defp within?({:application, id}, %Application{id: id}), do: true
+  defp within?({:application, id, _environment_id}, %Application{id: id}), do: true
+  defp within?(_scope, _application), do: false
+
+  # What production runs: its newest deployment that is active. A rotation still starting has not
+  # replaced it yet.
+  @doc "The application's newest deployment active in `environment`, or nil."
+  @spec running(Application.t(), Environment.t()) :: Deployment.t() | nil
+  def running(application, environment) do
+    Repo.one(
+      from d in Deployment,
+        where:
+          d.application_id == ^application.id and d.environment_id == ^environment.id and
+            d.state == :active,
+        order_by: [desc: d.inserted_at, desc: d.id],
+        limit: 1
+    )
+  end
+end

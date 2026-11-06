@@ -1,0 +1,388 @@
+defmodule Ehos.Promotions.Review do
+  @moduledoc """
+  What an approver reads before deciding a promotion (D-105), `review/3`: production's side, the
+  readers it would break, GitHub's comparison and the commits between, and whether the reader may
+  approve it today. `Ehos.Promotions` holds the API; `review/3` is documented there. It decides
+  nothing; a refused read is recorded as `promotion.read`.
+  """
+
+  import Ehos.Promotions.Lookup,
+    only: [at: 1, parsed: 1, promotion: 1, reads?: 2, requester: 2, running: 2]
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Applications.{EhosYaml, ManifestVersion}
+  alias Ehos.Audit
+  alias Ehos.Authority
+  alias Ehos.Builds.Build
+  alias Ehos.Deployments
+  alias Ehos.Deployments.{Deployment, Source}
+  alias Ehos.Landscape.Readers, as: ReaderCheck
+  alias Ehos.Mail.Relay, as: MailRelay
+  alias Ehos.Promotions.{FourEyes, Promotion, Readers}
+
+  @deploy "ehos.application.deploy"
+  @register "ehos.application.register"
+  @approve "ehos.release.approve"
+
+  @typedoc """
+  What an approver reads before deciding (D-105):
+
+  - `promotion`, with its application, environments and candidate;
+  - `in_force`, the digest of the version in force in production now, and `changed`, whether it
+    is no longer the one at the request, which refuses the approval;
+  - `compare`, GitHub's comparison of production's deployment in force when it was asked for, the
+    newest pending, starting or active, or what runs now if that one never ran, with the candidate,
+    `%{url: url, missing: []}`, or `%{url: nil, missing: reasons}`: `in_force` or `candidate` for
+    one that names no commit GitHub's token gave, `same_repository`, or `in_force_unknown` when EHOS
+    does not know that deployment; nil when nothing was in force (D-146);
+  - `authority`, `"unchanged"` or `"changed"` against it, or, once the promotion is decided,
+    against the version in force when it was asked for (`in_force_digest`), with `diff` and
+    `described` as `Ehos.Applications.review_named/4` shows them, and `register`, whether approving also
+    needs `ehos.application.register` there and whether the reader holds it (P-6);
+  - `refusals`, why production's deployment would be refused today, but for authority, the readers
+    it would break among them unless it breaks them on purpose (D-132);
+  - `breaks`, the readers a break on purpose breaks today, and `breaks_held`, whether the reader of
+    the review holds `ehos.release.approve` for each application it breaks;
+  - `readers_said`, what the check of the readers says without refusing;
+  - `four_eyes`, the installation's setting, and `self`, whether the reader deployed the candidate
+    or asked for the promotion;
+  - `approve?` and `withdraw?`, whether the reader may approve or refuse it, and withdraw it;
+  - `candidate_active`, whether the candidate still runs, and `addresses`, where to try it while it
+    does, as the overview lists them;
+  - `compute`, the CPU and memory the candidate's containers ask for, nil when it names none
+    (D-143); whether production has room for it is among `refusals`;
+  - `mail_relay`, of the hosts outside the installation it adds there, those that are the
+    installation's mail relay, as `Ehos.Mail.Relay` finds them while it waits for a decision
+    (D-141); empty to someone who does not act there and once it is decided.
+  """
+  @type review :: map()
+
+  @doc "`Ehos.Promotions.review/3`: what deciding the promotion would bind to."
+  @spec review(Scope.t() | nil, term(), Ecto.UUID.t() | nil) ::
+          {:ok, review()} | {:error, :forbidden | :not_found}
+  def review(scope, id, application_id \\ nil)
+
+  def review(scope, id, application_id) when is_binary(id) do
+    with {:ok, promotion} <- promotion(id),
+         :ok <- of(promotion, application_id) do
+      if reads?(scope, promotion.application) do
+        {:ok, reviewed(scope, promotion)}
+      else
+        _ =
+          Audit.refused(scope, "promotion.read", :forbidden,
+            capability: @deploy,
+            scope: {:application, promotion.application_id},
+            details: %{"promotion_id" => promotion.id}
+          )
+
+        {:error, :forbidden}
+      end
+    end
+  end
+
+  def review(_scope, _id, _application_id), do: {:error, :not_found}
+
+  # A page about one application reviews only its promotions.
+  defp of(_promotion, nil), do: :ok
+  defp of(%Promotion{application_id: id}, id), do: :ok
+  defp of(_promotion, _application_id), do: {:error, :not_found}
+
+  defp reviewed(scope, promotion) do
+    at = at(promotion)
+    person = scope && scope.person
+    approve? = Authority.allowed?(person, @approve, at)
+
+    # Production's version, its authority against the candidate's and why it would refuse: told
+    # only to someone who acts there, as a request and a preview tell them (D-105).
+    there? =
+      approve? or Authority.allowed?(person, @deploy, at) or
+        Authority.allowed?(person, @register, at)
+
+    self =
+      person != nil and
+        person.id in [promotion.candidate.deployed_by_id, promotion.requested_by_id]
+
+    %{
+      promotion: promotion,
+      there?: there?,
+      four_eyes: FourEyes.four_eyes?(),
+      self: self,
+      approve?: approve?,
+      # Whether the candidate runs is the application's, which its overview lists to every reader.
+      candidate_active: promotion.candidate.state == :active,
+      # #764: where to try it, beside the decision, as the overview lists it while it runs.
+      addresses: candidate_addresses(promotion),
+      # D-143: what its containers ask for, as the candidate's spec carries it.
+      compute: compute(promotion.candidate),
+      withdraw?:
+        person != nil and
+          (person.id == promotion.requested_by_id or Authority.allowed?(person, @deploy, at))
+    }
+    |> Map.merge(if there?, do: production_side(scope, promotion, at), else: unseen())
+    |> approvable()
+  end
+
+  defp compute(%{spec: %{"compute" => %{} = compute}}),
+    do: %EhosYaml.Compute{cpu: compute["cpu"], memory: compute["memory"]}
+
+  defp compute(_candidate), do: nil
+
+  defp candidate_addresses(%Promotion{candidate: %{state: :active} = candidate} = promotion),
+    do:
+      Deployments.addresses_of(
+        %{candidate | manifest_version: promotion.manifest_version},
+        promotion.application,
+        candidate.environment
+      )
+
+  defp candidate_addresses(_promotion), do: []
+
+  defp unseen do
+    %{
+      in_force: nil,
+      changed: false,
+      compare: nil,
+      changes: nil,
+      authority: nil,
+      diff: nil,
+      described: nil,
+      register: %{needed: false, held: false},
+      refusals: [],
+      readers_said: [],
+      breaks: [],
+      breaks_held: false,
+      requester_can_deploy: nil,
+      mail_relay: []
+    }
+  end
+
+  # The added hosts are `host:port`; a DNS name holds no colon, so the colon splits them.
+  defp relay_added(_added, false = _requested?), do: []
+
+  defp relay_added(added, true = _requested?) do
+    added
+    |> Enum.map(fn hostport ->
+      [host, port] = String.split(hostport, ":", parts: 2)
+      %{host: host, port: String.to_integer(port)}
+    end)
+    |> MailRelay.mark()
+    |> Enum.filter(& &1.mail_relay)
+    |> Enum.map(&"#{&1.host}:#{&1.port}")
+  end
+
+  defp production_side(scope, promotion, at) do
+    person = person_of(scope)
+    application = promotion.application
+    environment = promotion.environment
+    in_force = Applications.version_in_force(application, environment)
+    requested? = promotion.state == :requested
+    # #689: what a decision changes is told against the version in force when it was asked for;
+    # once approved, the one in force now is the promoted version itself.
+    asked = if requested?, do: in_force, else: in_force_when_asked(promotion)
+    from = asked && ManifestVersion.authority(asked)
+    to = ManifestVersion.authority(promotion.manifest_version)
+    authority = Applications.authority_change(asked, promotion.authority_digest)
+
+    readers = readers_side(scope, promotion, requested?)
+
+    refusals =
+      if requested? do
+        {:ok, parsed} = parsed(promotion.manifest_version)
+        Deployments.refusals(environment, application, parsed) ++ readers.refused
+      else
+        []
+      end
+
+    diff = Applications.diff(from, to)
+    # Only a deployment moves the version in force in production, another promotion's (D-154): a
+    # request it overtook is told so.
+    changed? = requested? and (in_force && in_force.digest) != promotion.in_force_digest
+    {compare, changes} = compare(promotion, requested?, changed?)
+
+    %{
+      in_force: in_force && in_force.digest,
+      changed: changed?,
+      compare: compare,
+      changes: changes,
+      authority: authority,
+      diff: diff,
+      # D-141: of the hosts it adds there, those that are the installation's mail relay, looked up
+      # while it waits for a decision, so a review that refreshes does not ask again once decided.
+      mail_relay: relay_added(diff.egress_added, requested?),
+      described: Applications.described_diff(from, to),
+      # Whether approving needs it: false once the promotion is decided.
+      register: %{
+        needed: requested? and authority == "changed",
+        held: Authority.allowed?(person, @register, at)
+      },
+      refusals: refusals,
+      readers_said: readers.said,
+      breaks: readers.breaks,
+      breaks_held: readers.held,
+      # Asked only of a promotion that waits: nil once it is decided.
+      requester_can_deploy: requested? && match?({:ok, _}, requester(promotion, at))
+    }
+  end
+
+  # D-132: the readers it would break and what the check cannot tell, worked out now for this
+  # reader of the promotion while it waits: refused unless it breaks them on purpose, and then
+  # whether the reader of the review may approve that.
+  defp readers_side(scope, %Promotion{environment: environment} = promotion, requested?) do
+    readers =
+      if requested?,
+        do: ReaderCheck.check(environment.id, promotion.application, promotion.candidate),
+        else: ReaderCheck.none()
+
+    # A break on purpose breaks the readers it named when it was asked for; any other it would
+    # break refuses it, as its approval does.
+    {asked, unasked} =
+      if promotion.break_reason,
+        do: Enum.split_with(readers.broken, &(&1.reader.id in promotion.breaks_readers)),
+        else: {[], readers.broken}
+
+    %{said: said} = Readers.told(scope, environment, readers)
+
+    %{
+      refused: Readers.refusals(scope, environment, %{readers | broken: unasked}),
+      breaks: Readers.refusals(scope, environment, %{readers | broken: asked}),
+      said: said,
+      held: Readers.approves_each?(scope, environment, Readers.broken_readers(readers))
+    }
+  end
+
+  defp person_of(%Scope{person: person}), do: person
+  defp person_of(_scope), do: nil
+
+  # D-146, #1012: GitHub's comparison of production's deployment with the candidate, from the
+  # commits GitHub's token named for each, or what is missing to make it. Nil when nothing ran in
+  # production to compare with.
+  # With it, the commits between the two as the candidate's build stated them (`changes/2`), or nil.
+  defp compare(promotion, requested?, changed?) do
+    case in_force_deployment(promotion, requested?, changed?) do
+      :none ->
+        {nil, nil}
+
+      :unknown ->
+        # Whether the candidate names a commit is told as well: it lacks one whatever ran.
+        {:error, missing} = Source.compare(nil, promotion.candidate.source)
+
+        {%{
+           url: nil,
+           missing: ["in_force_unknown" | if(:to in missing, do: ["candidate"], else: [])]
+         }, nil}
+
+      in_force ->
+        case Source.compare(in_force.source, promotion.candidate.source) do
+          {:ok, url} ->
+            {%{url: url, missing: []}, changes(in_force.source, promotion.candidate)}
+
+          {:error, missing} ->
+            {%{url: nil, missing: Enum.map(missing, &missing/1)}, nil}
+        end
+    end
+  end
+
+  # D-146: once the link above is made, the candidate's commit and the commits its build stated
+  # before it, down to the one production runs, each titled as the run stated it, newest first; nil
+  # when production's commit is not among them, or the candidate was made from no pipeline's
+  # build. Empty when the candidate runs production's commit.
+  #
+  # The commits are in the order the run stated them, newest first along first parents (D-146), so
+  # on a branch merged by pull requests each is one pull request's merge; each commit once.
+  defp changes(%{"commit" => running}, %Deployment{build: %Build{run_id: run_id} = build})
+       when is_integer(run_id) do
+    stated = build.stated || %{}
+
+    listed =
+      ([%{commit: build.commit, title: stated["title"]}] ++
+         for(
+           %{"commit" => commit} = before <- stated["commits"] || [],
+           do: %{commit: commit, title: before["title"]}
+         ))
+      |> Enum.uniq_by(& &1.commit)
+
+    case Enum.find_index(listed, &(&1.commit == running)) do
+      nil -> nil
+      index -> Enum.take(listed, index)
+    end
+  end
+
+  # A candidate read without its build would read as one made from files: refused rather than told.
+  defp changes(_running, %Deployment{build: %Ecto.Association.NotLoaded{}, build_id: id})
+       when is_binary(id),
+       do: raise(ArgumentError, "a promotion is reviewed with its candidate's build preloaded")
+
+  defp changes(_running, _candidate), do: nil
+
+  # The deployment kept when it was asked for. While none is kept, the one running now, but only
+  # while it waits and production has not moved since: once approved, that is its own deployment,
+  # the candidate compared with itself. `:unknown` when one ran then that is not known now.
+  # #1015: one kept while pending or starting that then failed, or was withdrawn, never ran: while
+  # the promotion waits and production has not moved, what runs now; once decided, unknown.
+  defp in_force_deployment(
+         %Promotion{in_force_deployment: %Deployment{state: state}} = promotion,
+         requested?,
+         changed?
+       )
+       when state in [:failed, :withdrawn] do
+    (requested? and not changed? and running(promotion.application, promotion.environment)) ||
+      :unknown
+  end
+
+  defp in_force_deployment(
+         %Promotion{in_force_deployment: %Deployment{} = kept},
+         _requested?,
+         _changed?
+       ),
+       do: kept
+
+  # A kept one read without its preload would fall to what runs now: refused rather than told.
+  defp in_force_deployment(
+         %Promotion{
+           in_force_deployment: %Ecto.Association.NotLoaded{},
+           in_force_deployment_id: id
+         },
+         _requested?,
+         _changed?
+       )
+       when is_binary(id),
+       do: raise(ArgumentError, "a promotion is reviewed with its in-force deployment preloaded")
+
+  defp in_force_deployment(%Promotion{in_force_digest: nil} = promotion, requested?, changed?) do
+    running =
+      requested? and not changed? and running(promotion.application, promotion.environment)
+
+    running || :none
+  end
+
+  defp in_force_deployment(promotion, true = _requested?, false = _changed?),
+    do: running(promotion.application, promotion.environment) || :unknown
+
+  defp in_force_deployment(_promotion, _requested?, _changed?), do: :unknown
+
+  defp missing(:from), do: "in_force"
+  defp missing(:to), do: "candidate"
+  defp missing(:repository), do: "same_repository"
+
+  defp in_force_when_asked(%Promotion{in_force_digest: nil}), do: nil
+
+  defp in_force_when_asked(%Promotion{in_force_digest: digest, application: application}),
+    do: Applications.get_version_by_digest(application, digest)
+
+  # Whether an approval by the reader would be taken today, as `approved/4` decides it: the
+  # button is offered only then.
+  defp approvable(review) do
+    checks = [
+      review.there? and review.approve?,
+      review.promotion.state == :requested,
+      not (review.self and review.four_eyes),
+      review.breaks == [] or review.breaks_held,
+      not review.changed and review.refusals == [],
+      review.requester_can_deploy == true and review.candidate_active,
+      not review.register.needed or review.register.held
+    ]
+
+    Map.put(review, :approvable?, Enum.all?(checks))
+  end
+end
