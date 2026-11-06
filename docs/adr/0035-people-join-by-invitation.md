@@ -6,6 +6,8 @@ decision-makers: [Emil]
 
 # D-35 · People join EHOS by invitation only; the generated public registration is removed
 
+*Extended by [D-163](0163-an-invitation-and-a-password-reset-each-mail-a-link-of-their-own-that-sets-a-password-and-a-person-who-may-not-open-the-console-is-taken-to-their-application.md) (accepted, 6 November 2026):* a mailed invitation is a link of its own that lives 7 days and sets a password when it is used; a link handed over instead of mailed stays a 15-minute sign-in link; a password is reset through a link of its own too.
+
 ## Context and problem statement
 
 [D-24](0024-identity-issued-by-ehos.md) keeps the flows `mix phx.gen.auth` generates "as generated

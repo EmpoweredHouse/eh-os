@@ -7,7 +7,7 @@ consulted: []
 
 # D-131 · Opening the console is a capability, bound to everyone invited into the installation and to no one a process brought in through an application
 
-*Amended by [D-163](0163-an-invitation-and-a-password-reset-each-mail-a-link-of-their-own-that-sets-a-password-and-a-person-who-may-not-open-the-console-is-taken-to-their-application.md) (accepted, 6 November 2026):* a log-in that returns nowhere takes a person who may not open the console to the application their invitation was made for, or to their one application, and the bare page is shown only to choose between applications or to say there is none; it no longer names the console.
+*Amended by [D-163](0163-an-invitation-and-a-password-reset-each-mail-a-link-of-their-own-that-sets-a-password-and-a-person-who-may-not-open-the-console-is-taken-to-their-application.md) (accepted, 6 November 2026):* a log-in that returns nowhere takes a person who may not open the console to the application their invitation was made for, or to their one application, so the bare page is what they get after a sign-in only to choose between applications or to learn there is none; it still answers a console address, and no longer names the console.
 
 Amends three records:
 
