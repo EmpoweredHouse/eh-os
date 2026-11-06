@@ -1,7 +1,7 @@
-defmodule Ehos.Promotions.PromotionTest do
+defmodule Ehos.Deployments.PromotionTest do
   use ExUnit.Case, async: true
 
-  alias Ehos.Promotions.Promotion
+  alias Ehos.Deployments.Promotion
 
   describe "reason_changeset/2" do
     test "takes text of 1 to 1024 code points as the reason, as it was given" do
