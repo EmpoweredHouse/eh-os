@@ -118,7 +118,7 @@ defmodule EhosWeb.TemplatesLive do
         </:subtitle>
         <:actions>
           <.button
-            :if={@manage? and @secrets.listed == [] and @secrets.others == 0}
+            :if={@manage? and @secrets.listed == [] and @secrets.others == 0 and not @holds_entries?}
             id="template-remove"
             variant="danger"
             phx-click="remove"
@@ -810,6 +810,7 @@ defmodule EhosWeb.TemplatesLive do
         |> assign(:template, template)
         |> assign(:limits_fields, limits_fields(socket.assigns, template))
         |> assign(:secrets, Secrets.on_template(socket.assigns.current_scope, template))
+        |> assign(:holds_entries?, Templates.holds_entries?(template))
         |> assign(
           :general_form,
           form_of(:general_form, %{"seed_profile" => template.seed_profile}, [])
@@ -822,7 +823,7 @@ defmodule EhosWeb.TemplatesLive do
   defp load_page(socket) do
     socket
     |> assign(:in_use, Secrets.applications_by_template())
-    |> assign(:holding_entries, Ehos.TemplateEntries.templates_holding())
+    |> assign(:holding_entries, Templates.holding_entries())
     |> stream(:templates, Templates.list_templates(), reset: true)
   end
 

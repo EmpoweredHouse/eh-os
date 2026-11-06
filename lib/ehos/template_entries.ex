@@ -58,6 +58,7 @@ defmodule Ehos.TemplateEntries do
           | :unknown_principal
           | :already_set
           | :too_many_entries
+          | :not_a_person
 
   @typedoc "A role entry as it is listed: the entry, its person's address, and who set it."
   @type listed :: %{entry: TemplateRoleEntry.t(), person: String.t(), set_by: String.t() | nil}
@@ -68,20 +69,6 @@ defmodule Ehos.TemplateEntries do
   @doc "The most role entries a template holds for one application."
   @spec max_role_entries() :: pos_integer()
   def max_role_entries, do: @max_role_entries
-
-  @doc """
-  The ids of the environment templates that hold a role entry or a standing people agreement for
-  any application, which keep them from removal: one query each, for the Templates page.
-  """
-  @spec templates_holding() :: MapSet.t(Ecto.UUID.t())
-  def templates_holding do
-    entries = Repo.all(from e in TemplateRoleEntry, distinct: true, select: e.template_id)
-
-    agreements =
-      Repo.all(from a in TemplatePeopleAgreement, distinct: true, select: a.template_id)
-
-    MapSet.new(entries ++ agreements)
-  end
 
   @doc """
   The role entries `template` holds for `application`, in the order of the role and then of when
@@ -196,7 +183,7 @@ defmodule Ehos.TemplateEntries do
   and recorded, as D-81's agreement is.
   """
   @spec agree_people(Scope.t() | nil, String.t(), String.t()) ::
-          {:ok, TemplatePeopleAgreement.t()} | {:error, refusal()}
+          {:ok, agreement()} | {:error, refusal()}
   def agree_people(scope, application, template) do
     action = "environment_template.agree_people"
     given = given(%{"application" => application, "template" => template})
@@ -211,7 +198,7 @@ defmodule Ehos.TemplateEntries do
   defp agree_decided(scope, app, template) do
     with {:ok, setter} <- allowed(scope, @people, :platform),
          {:ok, locked} <- lock_template(template) do
-      {:ok, agreed(locked, app, setter), details: details(app, locked)}
+      {:ok, locked |> agreed(app, setter) |> labelled(), details: details(app, locked)}
     end
   end
 
@@ -222,7 +209,7 @@ defmodule Ehos.TemplateEntries do
   `:not_found` when the template holds none for the application.
   """
   @spec withdraw_people(Scope.t() | nil, String.t(), String.t()) ::
-          {:ok, TemplatePeopleAgreement.t()} | {:error, refusal()}
+          {:ok, agreement()} | {:error, refusal()}
   def withdraw_people(scope, application, template) do
     action = "environment_template.withdraw_people"
     given = given(%{"application" => application, "template" => template})
@@ -238,7 +225,7 @@ defmodule Ehos.TemplateEntries do
     with {:ok, _setter} <- allowed(scope, @people, :platform),
          {:ok, locked} <- lock_template(template),
          %TemplatePeopleAgreement{} = agreement <- agreement(locked, app) || {:error, :not_found} do
-      {:ok, Repo.delete!(agreement), details: details(app, locked)}
+      {:ok, agreement |> Repo.delete!() |> labelled(), details: details(app, locked)}
     end
   end
 
@@ -283,13 +270,14 @@ defmodule Ehos.TemplateEntries do
 
   defp agreement_of(template, app) do
     case agreement(template, app) do
-      nil ->
-        nil
-
-      agreement ->
-        labels = Accounts.principal_labels([agreement.agreed_by_id])
-        %{agreement: agreement, agreed_by: get_in(labels, [agreement.agreed_by_id, :label])}
+      nil -> nil
+      agreement -> labelled(agreement)
     end
+  end
+
+  defp labelled(agreement) do
+    labels = Accounts.principal_labels([agreement.agreed_by_id])
+    %{agreement: agreement, agreed_by: get_in(labels, [agreement.agreed_by_id, :label])}
   end
 
   # D-161, rule 1: a role of the application's own, never EHOS's, in the form a manifest may declare
@@ -439,6 +427,7 @@ defmodule Ehos.TemplateEntries do
       else: {:error, :missing_capability}
   end
 
+  defp allowed(%Scope{person: %{}}, _capability, _at), do: {:error, :not_a_person}
   defp allowed(_scope, _capability, _at), do: {:error, :missing_capability}
 
   defp principal(%Scope{person: person}), do: person

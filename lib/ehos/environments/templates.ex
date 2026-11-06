@@ -177,14 +177,33 @@ defmodule Ehos.Environments.Templates do
     named_by =
       for {name, query} <- [
             {"secrets", from(s in Ehos.Secrets.Secret, where: s.template_id == ^id)},
-            {"role_entries", from(e in TemplateRoleEntry, where: e.template_id == ^id)},
-            {"people_agreements", from(a in TemplatePeopleAgreement, where: a.template_id == ^id)}
+            {"role_entries", where(TemplateRoleEntry, template_id: ^id)},
+            {"people_agreements", where(TemplatePeopleAgreement, template_id: ^id)}
           ],
           Repo.exists?(query),
           do: name
 
     if named_by == [], do: :ok, else: {:error, :in_use, details: %{"named_by" => named_by}}
   end
+
+  @doc """
+  The ids of the templates that hold a role entry or a standing people agreement for any
+  application (D-161), which keep each from removal as `remove/2` refuses it, for the Templates
+  page: one query each.
+  """
+  @spec holding_entries() :: MapSet.t(Ecto.UUID.t())
+  def holding_entries do
+    entries = Repo.all(from e in TemplateRoleEntry, distinct: true, select: e.template_id)
+    agreed = Repo.all(from a in TemplatePeopleAgreement, distinct: true, select: a.template_id)
+    MapSet.new(entries ++ agreed)
+  end
+
+  @doc "Whether `template` holds a role entry or a standing people agreement (D-161)."
+  @spec holds_entries?(Template.t()) :: boolean()
+  def holds_entries?(%Template{id: id}),
+    do:
+      Repo.exists?(where(TemplateRoleEntry, template_id: ^id)) or
+        Repo.exists?(where(TemplatePeopleAgreement, template_id: ^id))
 
   @doc """
   Names `resource` as `template`'s default for its kind of need, in place of the one it named, as

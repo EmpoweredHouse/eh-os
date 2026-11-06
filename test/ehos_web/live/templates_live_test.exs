@@ -296,6 +296,11 @@ defmodule EhosWeb.TemplatesLiveTest do
     refute has_element?(view, "#templates-#{entries.id}-remove")
     refute has_element?(view, "#templates-#{agreed.id}-remove")
     assert has_element?(view, "#templates-#{free.id}-remove")
+
+    for {template, offered?} <- [{entries, false}, {agreed, false}, {free, true}] do
+      {:ok, page, _html} = live(conn, ~p"/templates/#{template.name}")
+      assert has_element?(page, "#template-remove") == offered?, "#{template.name}'s page"
+    end
   end
 
   test "its old address leads to its page", %{conn: conn, operator: operator} do

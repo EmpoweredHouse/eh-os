@@ -72,7 +72,7 @@ defmodule EhosWeb.TemplateEntryController do
       {:ok, %{agreement: agreement, agreed_by: agreed_by}} ->
         json(
           conn,
-          agreed(application, template, Map.put(agreement(agreement), :agreed_by, agreed_by))
+          agreed(application, template, shown(%{agreement: agreement, agreed_by: agreed_by}))
         )
 
       {:error, reason} ->
@@ -83,7 +83,7 @@ defmodule EhosWeb.TemplateEntryController do
   @doc false
   def people_agree(conn, %{"name" => application, "template" => template}) do
     case TemplateEntries.agree_people(conn.assigns.current_scope, application, template) do
-      {:ok, agreement} -> json(conn, agreed(application, template, agreement(agreement)))
+      {:ok, agreement} -> json(conn, agreed(application, template, shown(agreement)))
       {:error, reason} -> refused(conn, :people, reason, application, template)
     end
   end
@@ -91,7 +91,7 @@ defmodule EhosWeb.TemplateEntryController do
   @doc false
   def people_withdraw(conn, %{"name" => application, "template" => template}) do
     case TemplateEntries.withdraw_people(conn.assigns.current_scope, application, template) do
-      {:ok, agreement} -> json(conn, agreed(application, template, agreement(agreement)))
+      {:ok, agreement} -> json(conn, agreed(application, template, shown(agreement)))
       {:error, reason} -> refused(conn, :people, reason, application, template)
     end
   end
@@ -108,8 +108,12 @@ defmodule EhosWeb.TemplateEntryController do
     }
   end
 
-  defp agreement(%TemplatePeopleAgreement{} = agreement),
-    do: %{agreed_by_id: agreement.agreed_by_id, agreed_at: agreement.inserted_at}
+  defp shown(%{agreement: %TemplatePeopleAgreement{} = agreement, agreed_by: agreed_by}),
+    do: %{
+      agreed_by_id: agreement.agreed_by_id,
+      agreed_by: agreed_by,
+      agreed_at: agreement.inserted_at
+    }
 
   # Each answer about the people agreement names the place it is about, as the reading does.
   defp agreed(application, template, agreement),
@@ -148,6 +152,11 @@ defmodule EhosWeb.TemplateEntryController do
       "EHOS has no application #{application}, no environment template #{template}, or no such " <>
         "entry on it. Check the names."
 
+  def message(:not_a_person, _application, _template),
+    do:
+      "Only a person sets or removes a role entry or a people agreement, not an agent. EHOS " <>
+        "checks that person's authority again when an environment takes it."
+
   def message(:unknown_principal, _application, _template),
     do: "No enabled person has that id. A role entry names a person, not an agent."
 
@@ -176,6 +185,7 @@ defmodule EhosWeb.TemplateEntryController do
 
   # docs/refusals.md's kinds, as statuses.
   defp status(:not_found), do: :not_found
+  defp status(:not_a_person), do: :forbidden
   defp status(:unknown_principal), do: :not_found
 
   defp status(reason) when reason in [:platform_role, :wrong_application, :unknown_role],

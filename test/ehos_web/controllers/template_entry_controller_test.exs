@@ -114,8 +114,8 @@ defmodule EhosWeb.TemplateEntryControllerTest do
     assert %{"application" => app, "template" => template, "people_agreement" => agreement} =
              c.conn |> as(c.administrator) |> post(people_path(c)) |> json_response(200)
 
-    assert {app, template, agreement["agreed_by_id"]} ==
-             {c.application, c.template, c.administrator.id}
+    assert {app, template, agreement["agreed_by_id"], agreement["agreed_by"]} ==
+             {c.application, c.template, c.administrator.id, c.administrator.email}
 
     assert %{"people_agreement" => %{"agreed_by" => email}} =
              c.conn |> as(c.administrator) |> get(people_path(c)) |> json_response(200)

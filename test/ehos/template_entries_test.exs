@@ -142,11 +142,16 @@ defmodule Ehos.TemplateEntriesTest do
       end
     end
 
-    test "is refused to an agent, even one that holds ehos.role_binding.manage", context do
+    test "is refused to an agent, even one that holds the capability, and recorded as such",
+         context do
       %{application: app, template: template, binder: binder, tester: tester} = context
       {:ok, agent} = Ehos.Agents.create_agent(binder, "entries")
-      bind_role(agent, "ehos.application_administrator", {:application, context.application_id})
+      # Bound directly, past what its owner holds, so only the person rule can refuse it.
+      bind_role(agent, "ehos.administrator")
       as_agent = %Scope{person: agent, via: :api}
+
+      {:ok, entry} =
+        TemplateEntries.set_role_entry(binder, app, template.name, tester.id, "#{app}.reader")
 
       assert TemplateEntries.set_role_entry(
                as_agent,
@@ -155,10 +160,20 @@ defmodule Ehos.TemplateEntriesTest do
                tester.id,
                "#{app}.accountant"
              ) ==
-               {:error, :forbidden}
+               {:error, :not_a_person}
 
-      assert TemplateEntries.agree_people(as_agent, app, template.name) == {:error, :forbidden}
-      assert {:ok, []} = TemplateEntries.role_entries(binder, app, template.name)
+      assert TemplateEntries.remove_role_entry(as_agent, app, template.name, entry.id) ==
+               {:error, :not_a_person}
+
+      assert TemplateEntries.agree_people(as_agent, app, template.name) == {:error, :not_a_person}
+
+      assert TemplateEntries.withdraw_people(as_agent, app, template.name) ==
+               {:error, :not_a_person}
+
+      assert {:ok, [%{entry: ^entry}]} = TemplateEntries.role_entries(binder, app, template.name)
+
+      assert [%Event{outcome: :refused, reason: "not_a_person"}] =
+               events("environment_template.agree_people", context.application_id)
     end
 
     test "takes a person who has not joined yet", context do
@@ -310,21 +325,25 @@ defmodule Ehos.TemplateEntriesTest do
 
       assert {:ok, nil} = TemplateEntries.people_agreement(administrator, app, template.name)
 
-      assert {:ok, %TemplatePeopleAgreement{} = agreement} =
+      assert {:ok, %{agreement: %TemplatePeopleAgreement{} = agreement, agreed_by: email} = given} =
                TemplateEntries.agree_people(administrator, app, template.name)
 
-      assert agreement.agreed_by_id == administrator.person.id
+      assert {agreement.agreed_by_id, email} ==
+               {administrator.person.id, administrator.person.email}
 
-      assert {:ok, %{agreement: ^agreement, agreed_by: email}} =
-               TemplateEntries.people_agreement(administrator, app, template.name)
+      assert TemplateEntries.people_agreement(administrator, app, template.name) == {:ok, given}
 
-      assert email == administrator.person.email
+      # Set again without a change, as D-81's agreement is, by another people manager too.
+      other = person_fixture()
+      bind_role(other, "ehos.administrator")
 
-      # Set again without a change, as D-81's agreement is.
-      assert {:ok, ^agreement} = TemplateEntries.agree_people(administrator, app, template.name)
+      assert TemplateEntries.agree_people(Scope.for_person(other), app, template.name) ==
+               {:ok, given}
 
-      assert {:ok, %TemplatePeopleAgreement{}} =
+      assert {:ok, %{agreement: %TemplatePeopleAgreement{id: id}, agreed_by: ^email}} =
                TemplateEntries.withdraw_people(administrator, app, template.name)
+
+      assert id == agreement.id
 
       assert {:ok, nil} = TemplateEntries.people_agreement(administrator, app, template.name)
 
