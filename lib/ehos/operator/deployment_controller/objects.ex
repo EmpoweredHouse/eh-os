@@ -58,6 +58,10 @@ defmodule Ehos.Operator.DeploymentController.Objects do
     end)
   end
 
+  @doc "The names of `manifests`."
+  @spec object_names([map()]) :: [String.t()]
+  def object_names(manifests), do: Enum.map(manifests, & &1["metadata"]["name"])
+
   @doc "Whether `object` carries the application label of `workload`'s application."
   @spec ours?(map(), %{required(:application) => String.t(), optional(atom()) => term()}) ::
           boolean()
