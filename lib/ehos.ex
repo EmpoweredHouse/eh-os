@@ -67,6 +67,7 @@ defmodule Ehos do
       Mail,
       Mail.Agreement,
       Mail.Agreements,
+      People,
       People.Agreement,
       People.Agreements,
       Promotions,
