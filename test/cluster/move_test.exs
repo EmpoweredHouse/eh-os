@@ -15,8 +15,8 @@ defmodule Ehos.Cluster.MoveTest do
   # release's revision; CoreDNS's rule for ehos.localhost.
   #
   # A run stopped before it ends (Ctrl-C) leaves the cluster moved, the installation's CA deleted:
-  # `kubectl apply -f` the CA's Secret it saved first in $TMPDIR/ehos-move-<n>/, then
-  # `mix ehos.cluster deploy`.
+  # `kubectl apply --server-side -f` the CA's Secret it saved first in $TMPDIR/ehos-move-<n>/,
+  # delete the namespaces ehos-move-test and ehos-acme-dns, then `mix ehos.cluster deploy`.
   #
   # Not `use Ehos.ClusterCase`, which tags the module `:cluster`. Nothing here prints a password, a
   # credential or a cookie: a failure message can reach CI's log.
@@ -362,9 +362,11 @@ defmodule Ehos.Cluster.MoveTest do
        kubectl(["delete", "namespace", @acme_dns_namespace, "--wait=false"])}
     ]
 
-    File.rm_rf!(dir)
-
     failed = for {what, {output, status}} <- steps, status != 0, do: "#{what}:\n#{output}"
+
+    # The saved CA's Secret is the only copy of its key outside the cluster: kept until it is back.
+    failed = failed ++ kept_unless_back(steps, dir, authority_file)
+
     assert failed == [], "the cluster was not restored:\n" <> Enum.join(failed, "\n")
 
     await("the console did not answer at #{@old} under the installation's CA again", 300, fn ->
@@ -372,6 +374,13 @@ defmodule Ehos.Cluster.MoveTest do
         match?({:ok, _certificate}, ClusterAcme.handshake(@old, ca_file()))
     end)
   end
+
+  defp kept_unless_back([{_put_back, {_output, 0}} | _rest], dir, _file) do
+    File.rm_rf!(dir)
+    []
+  end
+
+  defp kept_unless_back(_steps, _dir, file), do: ["the CA's Secret is kept in #{file}"]
 
   defp result(:ok), do: {"", 0}
   defp result({:error, message}), do: {message, 1}
