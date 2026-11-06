@@ -463,4 +463,38 @@ defmodule Ehos.Deployments.Reads do
         |> Enum.sort_by(& &1.application.name)
     end
   end
+
+  @spec in_force_by_environment(Ecto.UUID.t()) :: %{Ecto.UUID.t() => Deployment.t()}
+  def in_force_by_environment(application_id) do
+    Repo.all(from d in in_force_query(application_id), distinct: d.environment_id)
+    |> Map.new(&{&1.environment_id, &1})
+  end
+
+  @spec first_by_version(Ecto.UUID.t()) :: %{Ecto.UUID.t() => Deployment.t()}
+  def first_by_version(application_id) do
+    Repo.all(
+      from d in Deployment,
+        where: d.application_id == ^application_id,
+        distinct: d.manifest_version_id,
+        order_by: [asc: d.inserted_at, asc: d.id],
+        select:
+          struct(d, [:id, :manifest_version_id, :environment_id, :deployed_by_id, :inserted_at])
+    )
+    |> Map.new(&{&1.manifest_version_id, &1})
+  end
+
+  @spec get_deployments([Ecto.UUID.t()]) :: %{Ecto.UUID.t() => Deployment.t()}
+  def get_deployments(ids) do
+    Repo.all(from d in Deployment, where: d.id in ^ids, preload: :promotion)
+    |> Map.new(&{&1.id, &1})
+  end
+
+  # An application's deployments that may be in force, newest first: the first of them in an
+  # environment is the one in force there (D-65).
+  @spec in_force_query(Ecto.UUID.t()) :: Ecto.Query.t()
+  def in_force_query(application_id) do
+    from d in Deployment,
+      where: d.application_id == ^application_id and d.state in @in_force,
+      order_by: [desc: d.inserted_at, desc: d.id]
+  end
 end
