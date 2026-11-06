@@ -15,6 +15,8 @@ defmodule Ehos.Installation.Domain do
   purposes are the installer's words (`EhosPlatform.DomainRecords.records/1` in ehos-tools).
   """
 
+  import Ecto.Query
+
   alias Ehos.Accounts.Scope
   alias Ehos.Environments
   alias Ehos.Installation.Cluster
@@ -31,12 +33,16 @@ defmodule Ehos.Installation.Domain do
   # EHOS's own check, once a day.
   @check_every_seconds 24 * 60 * 60
 
-  @typedoc "One record the company makes: its name, type and value, and what it is for."
+  @typedoc """
+  One record the company makes: its name, type and value, what it is for, and what does not work
+  without it.
+  """
   @type dns_record :: %{
           name: String.t(),
           type: String.t(),
           value: String.t(),
-          purpose: String.t()
+          purpose: String.t(),
+          without: String.t()
         }
 
   @typedoc """
@@ -63,6 +69,7 @@ defmodule Ehos.Installation.Domain do
           type: String.t(),
           value: String.t(),
           purpose: String.t(),
+          without: String.t(),
           state: Check.state(),
           found: [String.t()],
           advice: String.t() | nil
@@ -117,44 +124,67 @@ defmodule Ehos.Installation.Domain do
         name: host,
         type: "A",
         value: values.address,
-        purpose: "Sends the console's host to the server."
+        purpose: "Sends the console's host to the server.",
+        without: "Without it, no person and no pipeline reaches the console at this host."
       },
       %{
         name: "*.#{host}",
         type: "A",
         value: values.address,
-        purpose: "Sends the address of each application to the server."
+        purpose: "Sends the address of each application to the server.",
+        without:
+          "Without it, no application answers at its address, and Let's Encrypt cannot give " <>
+            "an address its certificate, since it checks the address over HTTP."
       },
       %{
         name: "_acme-dns.#{host}",
         type: "NS",
         value: "#{host}.",
-        purpose: "Lets acme-dns on the server answer for the console's DNS challenge."
+        purpose: "Lets acme-dns on the server answer for the console's DNS challenge.",
+        without:
+          "Without it, Let's Encrypt cannot read the console's challenge: the console gets no " <>
+            "certificate, and its certificate is not renewed. A DNS provider that takes no NS " <>
+            "record under a zone cannot hold the host."
       },
       %{
         name: "_acme-challenge.#{host}",
         type: "CNAME",
         value: "#{values.challenge}.",
-        purpose: "Points Let's Encrypt to the record that acme-dns writes for the console."
+        purpose: "Points Let's Encrypt to the record that acme-dns writes for the console.",
+        without:
+          "Without it, Let's Encrypt does not find the console's challenge: the console gets " <>
+            "no certificate, and its certificate is not renewed."
       },
       %{
         name: host,
         type: "CAA",
         value: caa(values.console_account, "dns-01"),
-        purpose: "Lets only the console's account get a certificate for the console's host."
+        purpose: "Lets only the console's account get a certificate for the console's host.",
+        without:
+          "Without it, any certificate authority, and any Let's Encrypt account, can issue a " <>
+            "certificate for the console's host. The console still works. ehosctl install " <>
+            "does not install EHOS without it."
       },
       %{
         name: host,
         type: "CAA",
         value: ~s(0 issuewild ";"),
-        purpose: "Lets no account get a wildcard certificate for the console's host."
+        purpose: "Lets no account get a wildcard certificate for the console's host.",
+        without:
+          "Without it, the console's account can get a wildcard certificate, which covers " <>
+            "every application's address. Everything still works. ehosctl install does not " <>
+            "install EHOS without it."
       },
       %{
         name: "*.#{host}",
         type: "CAA",
         value: caa(values.addresses_account, "http-01"),
         purpose:
-          "Lets only the addresses' account get a certificate for an application's address."
+          "Lets only the addresses' account get a certificate for an application's address.",
+        without:
+          "Without it, any certificate authority, and any Let's Encrypt account, can issue a " <>
+            "certificate for an application's address. Each address still works. ehosctl " <>
+            "install does not install EHOS without it."
       }
     ]
   end
@@ -177,7 +207,7 @@ defmodule Ehos.Installation.Domain do
   Checks the records now, for `scope`, who may read them (`read/1`); a refusal is recorded as
   `installation.domain_check`. Refused with `:not_public` on an installation without public
   certificates, `:unknown` when the chart gave no values, and `{:too_soon, seconds}` when the last
-  check ran less than a minute ago, with the seconds to wait.
+  check started less than a minute ago, with the seconds to wait, also while that check runs.
   """
   @spec check_now(Scope.t() | nil) ::
           {:ok, t()}
@@ -185,8 +215,8 @@ defmodule Ehos.Installation.Domain do
   def check_now(scope) do
     with :ok <- Environments.may_read(scope, "installation.domain_check"),
          {:ok, values} <- known(),
-         :ok <- spaced(host()) do
-      check(values, by(scope))
+         :ok <- claimed(host(), @check_spacing_seconds) do
+      :ok = check(values, by(scope))
       {:ok, reading()}
     end
   end
@@ -199,18 +229,13 @@ defmodule Ehos.Installation.Domain do
   @spec check_due() :: :checked | :not_due
   def check_due do
     with {:ok, values} <- known(),
-         true <- due?(last_check(host())) do
-      check(values, nil)
+         :ok <- claimed(host(), @check_every_seconds) do
+      :ok = check(values, nil)
       :checked
     else
       _not_due -> :not_due
     end
   end
-
-  defp due?(nil), do: true
-
-  defp due?(%Checked{checked_at: at}),
-    do: DateTime.diff(Ehos.Clock.current().utc_now(), at) >= @check_every_seconds
 
   defp known do
     case Settings.current().domain_records() do
@@ -220,14 +245,26 @@ defmodule Ehos.Installation.Domain do
     end
   end
 
-  defp spaced(host) do
-    with %Checked{checked_at: at} <- last_check(host),
-         waited = DateTime.diff(Ehos.Clock.current().utc_now(), at),
-         true <- waited < @check_spacing_seconds do
-      {:error, {:too_soon, @check_spacing_seconds - waited}}
-    else
-      _spaced -> :ok
+  # A check is claimed before it runs, in one statement, so that two that start together, from two
+  # people or two governance nodes, run once: the claim is taken when no check of the host was
+  # claimed in the last `seconds`. A check claimed that never ended holds its claim as long.
+  defp claimed(host, seconds) do
+    now = Ehos.Clock.current().utc_now()
+    since = DateTime.add(now, -seconds)
+
+    case Repo.insert_all(Checked, [%{host: host, claimed_at: now}],
+           on_conflict:
+             from(c in Checked, where: c.claimed_at <= ^since, update: [set: [claimed_at: ^now]]),
+           conflict_target: :host
+         ) do
+      {1, _rows} -> :ok
+      {0, _rows} -> {:error, {:too_soon, waited(host, now, seconds)}}
     end
+  end
+
+  defp waited(host, now, seconds) do
+    %Checked{claimed_at: at} = Repo.get!(Checked, host)
+    max(seconds - DateTime.diff(now, at), 1)
   end
 
   defp by(%Scope{person: %{email: email}}), do: email
@@ -235,36 +272,51 @@ defmodule Ehos.Installation.Domain do
 
   defp check(values, by) do
     host = host()
-    result = host |> records(values) |> Check.run(Ehos.DNS.current())
+    result = checked_or_released(host, values)
 
     if result.error,
       do: Logger.warning("The DNS records of #{host} were not all checked: #{result.error}")
 
-    Repo.insert_all(
-      Checked,
-      [
-        %{
-          host: host,
-          checked_at: Ehos.Clock.current().utc_now(),
-          checked_by: by,
-          result: stored(result)
-        }
-      ],
-      on_conflict: {:replace, [:checked_at, :checked_by, :result]},
-      conflict_target: :host
-    )
+    {1, _rows} =
+      Repo.update_all(
+        from(c in Checked, where: c.host == ^host),
+        set: [checked_at: Ehos.Clock.current().utc_now(), checked_by: by, result: stored(result)]
+      )
+
+    :ok
   end
 
-  defp last_check(host), do: Repo.get(Checked, host)
+  # A check that raises gives its claim back, so the next one, a day's included, runs at once.
+  defp checked_or_released(host, values) do
+    host |> records(values) |> Check.run(Ehos.DNS.current())
+  rescue
+    error ->
+      {_count, _rows} =
+        Repo.update_all(from(c in Checked, where: c.host == ^host),
+          set: [claimed_at: ~U[1970-01-01 00:00:00.000000Z]]
+        )
+
+      reraise error, __STACKTRACE__
+  end
+
+  # The last check that ended: a claim alone is none.
+  defp last_check(host),
+    do: Repo.one(from c in Checked, where: c.host == ^host and not is_nil(c.checked_at))
 
   @doc "The console's host, which every record is at or under."
   @spec host() :: String.t()
-  def host, do: URI.parse(Ehos.Credentials.issuer()).host
+  def host do
+    # The issuer is an absolute URL, which config/runtime.exs checks at start.
+    case URI.parse(Ehos.Credentials.issuer()) do
+      %URI{host: host} when is_binary(host) -> host
+    end
+  end
 
   defp reading do
     host = host()
     said = Settings.current().domain_records()
-    checked = if said == :off, do: nil, else: last_check(host)
+    # A check means something only for the values the chart gives now.
+    checked = if is_map(said), do: last_check(host)
     result = if checked, do: loaded(checked.result), else: %{}
 
     %{
@@ -318,8 +370,9 @@ defmodule Ehos.Installation.Domain do
   def advice(%{state: :missing, type: type, name: name}, _host),
     do: "Your name servers give no #{type} record at #{name}. Make the record with this value."
 
-  def advice(%{state: :other, found: found, value: value}, _host),
-    do: "Your name servers give #{Enum.join(found, ", ")}. Change the value to #{value}"
+  def advice(%{state: :other, found: found}, _host),
+    do:
+      "Your name servers give #{Enum.join(found, ", ")} in place of this value. Change the value."
 
   def advice(%{state: :cname, found: found, name: name}, _host),
     do:

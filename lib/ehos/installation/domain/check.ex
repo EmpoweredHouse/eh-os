@@ -75,8 +75,10 @@ defmodule Ehos.Installation.Domain.Check do
     }
   end
 
+  # The name servers are asked at once, each question to each at once: a check takes about as long
+  # as its slowest question, which `Ehos.DNS` bounds.
   defp checked(zone, servers, records, dns, host) do
-    results = Enum.map(servers, fn server -> at_server(dns, records, host, server) end)
+    results = at_once(servers, &at_server(dns, records, host, &1))
     answered = for {:ok, result} <- results, do: result
     errors = for {:error, error} <- results, do: error
 
@@ -118,14 +120,15 @@ defmodule Ehos.Installation.Domain.Check do
   # The closest name at or above `name` with an SOA record of its own, through the resolver.
   defp zone(dns, name) do
     case dns.query(name, :soa, :recursive) |> answered() do
-      {:ok, %{answers: answers}} ->
-        if Enum.any?(answers, &match?(%{type: :soa, name: ^name}, &1)),
-          do: {:ok, name},
-          else: zone_above(dns, name)
-
-      {:error, reason} ->
-        {:error, "The name servers of #{name} could not be found: #{reason}."}
+      {:ok, %{answers: answers}} -> zone_or_above(dns, name, answers)
+      {:error, reason} -> {:error, "The name servers of #{name} could not be found: #{reason}."}
     end
+  end
+
+  defp zone_or_above(dns, name, answers) do
+    if Enum.any?(answers, &match?(%{type: :soa, name: ^name}, &1)),
+      do: {:ok, name},
+      else: zone_above(dns, name)
   end
 
   defp zone_above(dns, name) do
@@ -141,8 +144,18 @@ defmodule Ehos.Installation.Domain.Check do
 
   defp addressed(_dns, zone, []), do: {:error, "The zone #{zone} has no name servers."}
 
+  # At most so many name servers are asked, the first by name: a zone gives a handful.
+  @most_servers 8
+
   defp addressed(dns, zone, names) do
-    case Enum.flat_map(names, &addresses(dns, &1)) do
+    found =
+      names
+      |> Enum.take(@most_servers)
+      |> at_once(&addresses(dns, &1))
+      |> Enum.concat()
+      |> Enum.take(@most_servers)
+
+    case found do
       [] -> {:error, "No name server of the zone #{zone} has an IPv4 address."}
       servers -> {:ok, servers}
     end
@@ -162,16 +175,24 @@ defmodule Ehos.Installation.Domain.Check do
 
   # The zone above says whether it delegates the host: a referral, or an answer when its servers
   # serve the host's zone too.
-  defp delegated(dns, host, above, [{_name, address} | _rest] = above_servers) do
-    case dns.query(host, :ns, address) |> answered() do
+  # Each of the zone's name servers is asked in turn until one answers.
+  defp delegated(dns, host, above, above_servers) do
+    case Enum.reduce_while(above_servers, nil, &referral(dns, host, &1, &2)) do
       {:ok, reply} ->
         reply
         |> delegation_names(host)
         |> zone_of_host(dns, host, above, above_servers)
 
-      {:error, reason} ->
+      {:error, address, reason} ->
         {:error,
-         "The name server of #{above} at #{:inet.ntoa(address)} gave no answer: #{reason}."}
+         "No name server of #{above} gave an answer, the last at #{:inet.ntoa(address)}: #{reason}."}
+    end
+  end
+
+  defp referral(dns, host, {_name, address}, _last) do
+    case dns.query(host, :ns, address) |> answered() do
+      {:ok, reply} -> {:halt, {:ok, reply}}
+      {:error, reason} -> {:cont, {:error, address, reason}}
     end
   end
 
@@ -192,13 +213,14 @@ defmodule Ehos.Installation.Domain.Check do
       Enum.uniq(for record <- records, do: {record.name, query_type(record.type)}) ++
         [{host, :aaaa}, {"*.#{host}", :aaaa}, {"edge.#{host}", :a}, {"edge.#{host}", :caa}]
 
+    replies =
+      at_once(questions, fn {name, type} -> dns.query(name, type, address) |> answered() end)
+
     answers =
-      Enum.reduce_while(questions, %{}, fn question, acc ->
-        case dns.query(elem(question, 0), elem(question, 1), address) |> answered() do
-          {:ok, reply} -> {:cont, Map.put(acc, question, reply)}
-          {:error, reason} -> {:halt, {:error, reason}}
-        end
-      end)
+      case Enum.find(replies, &match?({:error, _reason}, &1)) do
+        nil -> questions |> Enum.zip(Enum.map(replies, &elem(&1, 1))) |> Map.new()
+        error -> error
+      end
 
     case answers do
       {:error, reason} ->
@@ -277,18 +299,18 @@ defmodule Ehos.Installation.Domain.Check do
     found = answers |> values(record.name, :caa) |> Enum.sort()
     expected = caa_value(record.value)
 
-    if expected in Enum.map(found, &normal_caa/1) do
-      {:there, []}
-    else
-      unmatched = unmatched(found, records, record.name)
-      {_flags, tag, _value} = expected
-      absent = Enum.filter(absent(found, records, record.name), &(elem(&1, 1) == tag))
-      others = Enum.filter(unmatched, &(elem(normal_caa(&1), 1) == tag))
+    if expected in Enum.map(found, &normal_caa/1),
+      do: {:there, []},
+      else: in_place(found, records, record.name, expected)
+  end
 
-      case Enum.at(others, Enum.find_index(absent, &(&1 == expected))) do
-        nil -> {:missing, []}
-        other -> {:other, [show_caa(other)]}
-      end
+  defp in_place(found, records, name, {_flags, tag, _value} = expected) do
+    absent = Enum.filter(absent(found, records, name), &(elem(&1, 1) == tag))
+    others = Enum.filter(unmatched(found, records, name), &(elem(normal_caa(&1), 1) == tag))
+
+    case Enum.at(others, Enum.find_index(absent, &(&1 == expected))) do
+      nil -> {:missing, []}
+      other -> {:other, [show_caa(other)]}
     end
   end
 
@@ -373,4 +395,19 @@ defmodule Ehos.Installation.Domain.Check do
   end
 
   defp show_caa({flags, tag, value}), do: ~s(#{flags} #{tag} "#{value}")
+
+  # Each item's result, in order, the items run at once; one that does not end in time is a server
+  # that gave no answer. `Ehos.DNS` bounds each question, so this bound is only a backstop.
+  defp at_once(items, fun) do
+    items
+    |> Task.async_stream(fun,
+      max_concurrency: max(length(items), 1),
+      timeout: 30_000,
+      on_timeout: :kill_task
+    )
+    |> Enum.map(fn
+      {:ok, result} -> result
+      {:exit, _reason} -> {:error, "no answer in time"}
+    end)
+  end
 end

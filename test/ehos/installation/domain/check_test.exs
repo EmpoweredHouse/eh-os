@@ -123,15 +123,43 @@ defmodule Ehos.Installation.Domain.CheckTest do
     result = run()
 
     assert result.error ==
-             "The name server of client.example at 192.0.2.53 gave no answer: no answer (:timeout)."
+             "No name server of client.example gave an answer, the last at 192.0.2.53: no answer (:timeout)."
 
     assert Enum.uniq(Enum.map(result.records, & &1.state)) == [:unchecked]
   end
 
   test "asks the host's own name servers when the zone above delegates it" do
-    DNSZone.stub(Map.put(DNSZone.made(), {@host, :ns}, ["ns1.dns.example"]))
+    DNSZone.stub(Map.put(%{}, {@host, :ns}, ["ns2.dns.example"]), second: DNSZone.made())
 
-    assert %{zone: @host, error: nil} = run()
+    result = run()
+
+    assert {result.zone, result.servers, result.error} == {@host, ["ns2.dns.example"], nil}
+    assert Enum.uniq(Enum.map(result.records, & &1.state)) == [:there]
+  end
+
+  test "asks the zone's next name server when the first gives no answer" do
+    DNSZone.stub(DNSZone.made(), second: DNSZone.made(), silent: "ns1.dns.example")
+
+    result = run()
+
+    assert result.error == "The name server ns1.dns.example gave no answer: no answer (:timeout)."
+    assert Enum.uniq(Enum.map(result.records, & &1.state)) == [:there]
+  end
+
+  test "says a record is wrong when one of the zone's name servers gives it wrong" do
+    DNSZone.stub(DNSZone.made(), second: %{DNSZone.made() | {@host, :a} => ["198.51.100.7"]})
+
+    result = run()
+
+    assert result.servers == ["ns1.dns.example", "ns2.dns.example"]
+    assert state(result, @host, "A") == {:other, ["198.51.100.7"]}
+    assert state(result, "*.#{@host}", "A") == {:there, []}
+  end
+
+  test "says an AAAA record at the wildcard is there" do
+    DNSZone.stub(Map.put(DNSZone.made(), {"*.#{@host}", :aaaa}, ["2001:db8::10"]))
+
+    assert run().problems == [%{kind: :aaaa, name: "*.#{@host}", found: ["2001:db8::10"]}]
   end
 
   test "says no zone holds a host of one label" do

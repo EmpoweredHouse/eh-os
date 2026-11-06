@@ -75,21 +75,27 @@ defmodule Ehos.DNSImpl do
   defp answer(address) when is_tuple(address), do: address
   defp answer(alias_name), do: to_string(alias_name)
 
-  # The same bounds as ehos-tools' installer, which asks the same servers the same questions.
+  # D-162: a question gets at most 5 seconds in all, its retries and a fall back to TCP included,
+  # which `:inet_res` otherwise lets run for minutes; each try at most 2.
   @query_timeout 5_000
+  @try_timeout 2_000
+
+  # What a server's answer may hold, in characters, so that what it gives is shown and kept, never
+  # an unbounded value.
+  @max_data 255
 
   @impl true
   def query(name, type, server) do
     options =
       case server do
-        :recursive ->
-          [timeout: @query_timeout]
-
-        address ->
-          [nameservers: [{address, 53}], recurse: false, retry: 2, timeout: @query_timeout]
+        :recursive -> [timeout: @try_timeout]
+        address -> [nameservers: [{address, 53}], recurse: false, retry: 2, timeout: @try_timeout]
       end
 
-    name |> String.to_charlist() |> :inet_res.resolve(:in, type, options) |> replied()
+    name
+    |> String.to_charlist()
+    |> :inet_res.resolve(:in, type, options, @query_timeout)
+    |> replied()
   end
 
   defp replied({:ok, message}), do: {:ok, reply(message)}
@@ -127,8 +133,22 @@ defmodule Ehos.DNSImpl do
   defp data(type, address) when type in [:a, :aaaa], do: address |> :inet.ntoa() |> to_string()
   defp data(type, target) when type in [:ns, :cname], do: name(target)
   defp data(:soa, soa) when is_tuple(soa), do: soa |> elem(0) |> name()
-  defp data(:caa, {flags, tag, value}), do: {flags, to_string(tag), to_string(value)}
+  defp data(:caa, {flags, tag, value}), do: {flags, shown(tag), shown(value)}
   defp data(_type, _data), do: nil
 
-  defp name(name), do: name |> to_string() |> String.trim_trailing(".") |> String.downcase()
+  defp name(name), do: name |> shown() |> String.trim_trailing(".") |> String.downcase()
+
+  # A server's text as EHOS shows and keeps it: at most so many characters, valid UTF-8, each
+  # control or format character, NUL among them, as `?`.
+  defp shown(text) do
+    text = text |> IO.iodata_to_binary() |> at_most(@max_data * 4)
+    text = if String.valid?(text), do: text, else: inspect(text)
+
+    text
+    |> String.replace(~r/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u, "?")
+    |> String.slice(0, @max_data)
+  end
+
+  defp at_most(text, most) when byte_size(text) > most, do: binary_part(text, 0, most)
+  defp at_most(text, _most), do: text
 end

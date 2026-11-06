@@ -8,8 +8,11 @@ defmodule Ehos.Installation.Domain.Checker do
   check once. On an installation without public certificates, or without the records' values, it
   checks nothing.
 
-  Configured with `config :ehos, Ehos.Installation.Domain.Checker`: `enabled` (the governance plane
-  starts it when true) and `interval`, as `Ehos.Builds.Expirer` is.
+  The first pass is at a random moment within `first_within` of its start, five minutes unless
+  given, so a new installation is checked soon and nodes that start together do not ask at once;
+  then every `interval`, an hour unless given. Both are start options. Whether the governance plane
+  starts it is `config :ehos, Ehos.Installation.Domain.Checker, enabled: …`, which only development
+  and the tests turn off.
   """
 
   use GenServer
@@ -18,13 +21,14 @@ defmodule Ehos.Installation.Domain.Checker do
 
   alias Ehos.Installation.Domain
 
-  @defaults [enabled: true, interval: :timer.hours(1)]
+  @interval :timer.hours(1)
+  @first_within :timer.minutes(5)
 
   @doc "Whether the governance plane starts the checker on this node."
   @spec enabled?() :: boolean()
-  def enabled?, do: Keyword.fetch!(config(), :enabled)
+  def enabled?, do: :ehos |> Application.get_env(__MODULE__, []) |> Keyword.get(:enabled, true)
 
-  @doc "Starts the checker. `opts` override the configured `interval`."
+  @doc "Starts the checker. Options: `interval` and `first_within`, in milliseconds, and `name`."
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []) do
     {name, opts} = Keyword.pop(opts, :name, __MODULE__)
@@ -46,20 +50,16 @@ defmodule Ehos.Installation.Domain.Checker do
 
   @impl true
   def init(opts) do
-    opts = Keyword.merge(config(), opts)
-    {:ok, schedule(opts)}
+    interval = Keyword.get(opts, :interval, @interval)
+    first_within = Keyword.get(opts, :first_within, @first_within)
+    _timer = Process.send_after(self(), :pass, :rand.uniform(max(first_within, 1)))
+    {:ok, interval}
   end
 
   @impl true
-  def handle_info(:pass, opts) do
+  def handle_info(:pass, interval) do
     _result = pass()
-    {:noreply, schedule(opts)}
+    _timer = Process.send_after(self(), :pass, interval)
+    {:noreply, interval}
   end
-
-  defp schedule(opts) do
-    _timer = Process.send_after(self(), :pass, Keyword.fetch!(opts, :interval))
-    opts
-  end
-
-  defp config, do: Keyword.merge(@defaults, Application.get_env(:ehos, __MODULE__, []))
 end

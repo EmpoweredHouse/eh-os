@@ -7,10 +7,13 @@ defmodule Ehos.Repo.Migrations.CreateInstallationDomainChecks do
   def change do
     create table(:installation_domain_checks, primary_key: false) do
       add :host, :text, primary_key: true
-      add :checked_at, :utc_datetime_usec, null: false
+      # When the last check started: a check is claimed before it runs, so two never run at once.
+      add :claimed_at, :utc_datetime_usec, null: false
+      # When it ended, and what it found; NULL until the first ends.
+      add :checked_at, :utc_datetime_usec
       # The person who asked for the check; NULL for EHOS's own check each day.
       add :checked_by, :text
-      add :result, :map, null: false
+      add :result, :map
     end
   end
 end

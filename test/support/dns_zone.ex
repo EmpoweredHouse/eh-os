@@ -7,8 +7,6 @@ defmodule Ehos.DNSZone do
   recursion.
   """
 
-  @server {192, 0, 2, 53}
-
   @doc "The values the installer gives the chart for `host`."
   @spec values(String.t()) :: Ehos.Installation.Domain.values()
   def values(host \\ "ehos.client.example") do
@@ -48,41 +46,64 @@ defmodule Ehos.DNSZone do
   end
 
   @doc """
-  Stubs `Ehos.DNSMock.query/3` to answer from `records`, in the zone above `host`. Options:
-  `silent: true`, the name server gives no answer; `host`, `ehos.client.example` unless given.
+  Stubs `Ehos.DNSMock.query/3` to answer from `records`, in the zone above `host`, served by
+  `ns1.dns.example` (192.0.2.53). Options:
+
+    * `host`, `ehos.client.example` unless given;
+    * `second`, the records `ns2.dns.example` (192.0.2.54) serves, a second name server of the
+      zone; none unless given;
+    * `silent`, `true` when no name server answers, or the name of the one that does not.
   """
   @spec stub(map(), keyword()) :: :ok
   def stub(records, opts \\ []) do
-    silent? = Keyword.get(opts, :silent, false)
-
     [_label, zone] =
       opts |> Keyword.get(:host, "ehos.client.example") |> String.split(".", parts: 2)
 
+    servers =
+      [{"ns1.dns.example", {192, 0, 2, 53}, records}] ++
+        case Keyword.fetch(opts, :second) do
+          {:ok, second} -> [{"ns2.dns.example", {192, 0, 2, 54}, second}]
+          :error -> []
+        end
+
+    silent = Keyword.get(opts, :silent, false)
+
     Hammox.stub(Ehos.DNSMock, :query, fn name, type, server ->
-      answer({zone, records}, name, type, server, silent?)
+      answer(zone, servers, silent, name, type, server)
     end)
 
     :ok
   end
 
-  # The node's resolver: the zone and its name server, and nothing under the host.
-  defp answer({zone, _records}, zone, :soa, :recursive, _silent?),
+  # The node's resolver: the zone and its name servers, and nothing under the host.
+  defp answer(zone, _servers, _silent, zone, :soa, :recursive),
     do: reply([%{name: zone, type: :soa, data: "ns1.dns.example"}])
 
-  defp answer({zone, _records}, zone, :ns, :recursive, _silent?),
-    do: reply([%{name: zone, type: :ns, data: "ns1.dns.example"}])
+  defp answer(zone, servers, _silent, zone, :ns, :recursive),
+    do: reply(for {name, _ip, _records} <- servers, do: %{name: zone, type: :ns, data: name})
 
-  defp answer(_zone, "ns1.dns.example", :a, :recursive, _silent?),
-    do: reply([%{name: "ns1.dns.example", type: :a, data: "192.0.2.53"}])
+  defp answer(_zone, servers, _silent, name, :a, :recursive)
+       when name in ["ns1.dns.example", "ns2.dns.example"],
+       do:
+         reply(
+           for {^name, ip, _records} <- servers,
+               do: %{name: name, type: :a, data: ip |> :inet.ntoa() |> to_string()}
+         )
 
-  defp answer(_zone, _name, _type, :recursive, _silent?),
+  defp answer(_zone, _servers, _silent, _name, _type, :recursive),
     do: {:ok, %{rcode: :nxdomain, answers: [], authority: []}}
 
-  defp answer(_zone, _name, _type, @server, true), do: {:error, "no answer (:timeout)"}
+  defp answer(_zone, servers, silent, name, type, ip) do
+    {server, ^ip, records} = List.keyfind(servers, ip, 1)
+
+    if silent in [true, server],
+      do: {:error, "no answer (:timeout)"},
+      else: served(records, name, type)
+  end
 
   # An NS record under the zone is a delegation: the name server gives it as a referral, in the
   # authority section.
-  defp answer({_zone, records}, name, :ns, @server, false) do
+  defp served(records, name, :ns) do
     found =
       for data <- Map.get(records, {name, :ns}, []), do: %{name: name, type: :ns, data: data}
 
@@ -90,7 +111,7 @@ defmodule Ehos.DNSZone do
   end
 
   # A name that is a CNAME answers every question with the CNAME.
-  defp answer({_zone, records}, name, type, @server, false) do
+  defp served(records, name, type) do
     own =
       for data <- Map.get(records, {name, type}, []), do: %{name: name, type: type, data: data}
 

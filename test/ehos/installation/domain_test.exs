@@ -45,6 +45,7 @@ defmodule Ehos.Installation.DomainTest do
                type: "A",
                value: "203.0.113.10",
                purpose: "Sends the console's host to the server.",
+               without: "Without it, no person and no pipeline reaches the console at this host.",
                state: :unchecked,
                found: [],
                advice: nil
@@ -133,7 +134,8 @@ defmodule Ehos.Installation.DomainTest do
       assert {:ok, %{records: [first | _rest]}} = Domain.check_now(c.scope)
 
       assert {first.state, first.advice} ==
-               {:other, "Your name servers give 198.51.100.7. Change the value to 203.0.113.10"}
+               {:other,
+                "Your name servers give 198.51.100.7 in place of this value. Change the value."}
     end
 
     test "says what to remove at edge.<host>", c do
@@ -165,6 +167,55 @@ defmodule Ehos.Installation.DomainTest do
 
       stub(Ehos.ClockMock, :utc_now, fn -> DateTime.add(now, 60) end)
       assert {:ok, _reading} = Domain.check_now(c.scope)
+    end
+
+    test "refuses a check while another one runs", c do
+      mock_values(DNSZone.values(@host))
+      expect(Ehos.DNSMock, :query, 0, fn _name, _type, _server -> {:error, "unused"} end)
+      now = ~U[2026-11-06 10:00:00.000000Z]
+      stub(Ehos.ClockMock, :utc_now, fn -> now end)
+      Repo.insert!(%Checked{host: @host, claimed_at: DateTime.add(now, -5)})
+
+      assert Domain.check_now(c.scope) == {:error, {:too_soon, 55}}
+    end
+
+    test "gives its claim back when it raises, so the next check runs at once", c do
+      mock_values(DNSZone.values(@host))
+      mock_certificates([])
+      stub(Ehos.DNSMock, :query, fn _name, _type, _server -> raise "the resolver failed" end)
+
+      assert_raise RuntimeError, "the resolver failed", fn -> Domain.check_now(c.scope) end
+
+      DNSZone.stub(DNSZone.made(@host), host: @host)
+      assert {:ok, %{error: nil}} = Domain.check_now(c.scope)
+    end
+
+    test "reads a record whose value changed since the last check as not checked", c do
+      mock_values(DNSZone.values(@host))
+      mock_certificates([])
+      DNSZone.stub(DNSZone.made(@host), host: @host)
+      assert {:ok, _reading} = Domain.check_now(c.scope)
+
+      mock_values(%{DNSZone.values(@host) | address: "198.51.100.7"})
+
+      assert {:ok, %{records: records}} = Domain.read(c.scope)
+
+      assert Enum.map(records, & &1.state) ==
+               [:unchecked, :unchecked, :there, :there, :there, :there, :there]
+    end
+
+    test "shows nothing of the last check once the values are not known", c do
+      mock_values(DNSZone.values(@host))
+      mock_certificates([])
+      DNSZone.stub(Map.put(DNSZone.made(@host), {@host, :aaaa}, ["2001:db8::10"]), host: @host)
+      assert {:ok, %{problems: [_aaaa]}} = Domain.check_now(c.scope)
+
+      mock_values(:unknown)
+
+      assert {:ok, reading} = Domain.read(c.scope)
+
+      assert {reading.zone, reading.servers, reading.problems, reading.checked_at} ==
+               {nil, [], [], nil}
     end
 
     test "refuses without public certificates, and without the values", c do
@@ -200,7 +251,11 @@ defmodule Ehos.Installation.DomainTest do
       assert Domain.check_due() == :checked
     end
 
-    test "checks nothing on an installation without public certificates" do
+    test "checks nothing on an installation without public certificates, or without the values" do
+      mock_values(:unknown)
+      expect(Ehos.DNSMock, :query, 0, fn _name, _type, _server -> {:error, "unused"} end)
+      assert Domain.check_due() == :not_due
+
       mock_values(:off)
       expect(Ehos.DNSMock, :query, 0, fn _name, _type, _server -> {:error, "unused"} end)
 
