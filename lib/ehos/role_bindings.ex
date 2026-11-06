@@ -652,7 +652,8 @@ defmodule Ehos.RoleBindings do
         returning: true
       )
 
-    bound
+    # Ecto types what `returning:` gives as nil or any terms; with `true` it is the rows written.
+    Enum.map(bound, fn %RoleBinding{} = binding -> binding end)
   end
 
   ## Unbinding
