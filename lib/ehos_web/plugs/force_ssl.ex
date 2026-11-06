@@ -9,28 +9,25 @@ defmodule EhosWeb.Plugs.ForceSSL do
   could say anything. When TLS ends at a proxy in front instead, every request arrives on the
   plain-HTTP listener and a redirect would loop; that proxy redirects. So it is on only when the
   release ends TLS itself (`EHOS_TLS_DIR`, which the chart sets with
-  `governance.ingress.tls.secretName`), and off in development and tests.
-
-  Options: `:enabled?`, a function of no arguments answering whether it is on. Defaults to
-  `enabled?/0`.
+  `governance.ingress.tls.secretName`), and off in development and tests, as
+  `EhosWeb.Settings.force_ssl?/0` says at each request. It takes no options.
   """
 
   @behaviour Plug
 
   @impl Plug
-  def init(opts) do
+  def init([]) do
     %{
       # The console's own host, never the request's, so a redirect cannot be pointed elsewhere.
       # `exclude: []`: Plug.SSL would otherwise serve `localhost` over plain HTTP, which any pod
       # reaching the governance plane's Service could name.
-      ssl: Plug.SSL.init(hsts: true, exclude: [], host: {EhosWeb.Endpoint, :host, []}),
-      enabled?: Keyword.get(opts, :enabled?, &__MODULE__.enabled?/0)
+      ssl: Plug.SSL.init(hsts: true, exclude: [], host: {EhosWeb.Endpoint, :host, []})
     }
   end
 
   @impl Plug
-  def call(conn, %{ssl: ssl, enabled?: enabled?}) do
-    if enabled?.(), do: Plug.SSL.call(conn, ssl), else: conn
+  def call(conn, %{ssl: ssl}) do
+    if enabled?(), do: Plug.SSL.call(conn, ssl), else: conn
   end
 
   @doc "Whether the release ends the console's TLS itself, as `EhosWeb.Settings` says."

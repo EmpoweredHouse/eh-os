@@ -14,7 +14,11 @@ defmodule EhosWeb.Plugs.ForceSSLTest do
 
   setup {Ehos.SettingsStubs, :real}
 
-  defp call(conn, enabled?), do: ForceSSL.call(conn, ForceSSL.init(enabled?: fn -> enabled? end))
+  # As a release that ends the console's TLS itself says it, or one that does not.
+  defp call(conn, enabled?) do
+    Hammox.stub(EhosWeb.SettingsMock, :force_ssl?, fn -> enabled? end)
+    ForceSSL.call(conn, ForceSSL.init([]))
+  end
 
   describe "when the governance plane ends the console's TLS" do
     test "redirects a request that arrived over plain HTTP to the console's own host" do
