@@ -2,11 +2,12 @@ defmodule Ehos.Operator.DeploymentController.Objects do
   @moduledoc """
   What the parts of `Ehos.Operator.DeploymentController` share: the calls to the Kubernetes API,
   each failing with the condition's reason and message the pass stops at; `each/2`, which stops at
-  the first step that fails; the application an object's label names; and `describe/1`, which says
-  what the API server answered.
+  the first step that fails; `certificate_removed/5`, which removes an `Ingress`'s certificate
+  Secret; the application an object's label names; and `describe/1`, which says what the API
+  server answered.
   """
 
-  alias Ehos.Operator.{Binding, Kube}
+  alias Ehos.Operator.{Binding, Kube, Workload}
 
   @typedoc "Where a pass stops: the condition's reason, and its message."
   @type error :: {:error, reason :: String.t(), message :: String.t()}
@@ -57,6 +58,20 @@ defmodule Ehos.Operator.DeploymentController.Objects do
       end
     end)
   end
+
+  @doc """
+  Removes the certificate's Secret of an `Ingress` named `name`; for another kind, nothing.
+  """
+  @spec certificate_removed(K8s.Conn.t(), String.t(), String.t(), String.t(), String.t()) ::
+          result()
+  def certificate_removed(conn, "Ingress", namespace, name, reason),
+    do: deleted(conn, "v1", "Secret", namespace, Workload.tls_secret_name(name), reason)
+
+  def certificate_removed(_conn, _kind, _namespace, _name, _reason), do: :ok
+
+  @doc "The names of `manifests`."
+  @spec object_names([map()]) :: [String.t()]
+  def object_names(manifests), do: Enum.map(manifests, & &1["metadata"]["name"])
 
   @doc "Whether `object` carries the application label of `workload`'s application."
   @spec ours?(map(), %{required(:application) => String.t(), optional(atom()) => term()}) ::
