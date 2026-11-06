@@ -69,6 +69,26 @@ defmodule Ehos.Operator.DeploymentController.Objects do
 
   def certificate_removed(_conn, _kind, _namespace, _name, _reason), do: :ok
 
+  @doc "The workload's `Deployment`, or nil when there is none yet."
+  @spec deployment(K8s.Conn.t(), %{
+          required(:application) => String.t(),
+          optional(atom()) => term()
+        }) ::
+          {:ok, map() | nil} | {:error, Kube.error()}
+  def deployment(conn, workload) do
+    case Kube.current().get(
+           conn,
+           "apps/v1",
+           "Deployment",
+           Workload.namespace(workload),
+           workload.application
+         ) do
+      {:ok, deployment} -> {:ok, deployment}
+      {:error, :not_found} -> {:ok, nil}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
   @doc "The names of `manifests`."
   @spec object_names([map()]) :: [String.t()]
   def object_names(manifests), do: Enum.map(manifests, & &1["metadata"]["name"])
