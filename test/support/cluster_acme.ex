@@ -80,7 +80,9 @@ defmodule Ehos.ClusterAcme do
     ca
   end
 
-  defp openssl!(args) do
+  @doc "Runs openssl with `args`, failing the test with its output when it fails."
+  @spec openssl!([String.t()]) :: true
+  def openssl!(args) do
     {output, status} = System.cmd("openssl", args, stderr_to_stdout: true)
     assert status == 0, "openssl #{Enum.join(args, " ")} exited #{status}:\n#{output}"
   end

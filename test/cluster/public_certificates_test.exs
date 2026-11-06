@@ -26,7 +26,7 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
   use ExUnit.Case, async: false
 
   import Ehos.ClusterCase
-  import Ehos.ClusterAcme, only: [configmap!: 3, curl: 4, curl: 5, ders: 1]
+  import Ehos.ClusterAcme, only: [configmap!: 3, curl: 4, ders: 1, openssl!: 1]
 
   alias Ehos.ClusterAcme
   alias Ehos.Dev.Cluster
