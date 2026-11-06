@@ -36,7 +36,7 @@ defmodule EhosWeb.LogTailTest do
     stub_log_store_over_http()
 
     stub_timings(600, 100, 1_000)
-    mock_heartbeat(150)
+    stub_heartbeat(150)
 
     [%{"_time" => "2026-10-13T10:00:00.5Z", "_msg" => "a new line", "k8s.pod.name" => "p-1"}]
     |> Ehos.TailingStore.start!()
@@ -151,7 +151,4 @@ defmodule EhosWeb.LogTailTest do
 
     assert %{"error" => "forbidden"} = c.conn |> get(c.other) |> json_response(403)
   end
-
-  defp mock_heartbeat(every),
-    do: Hammox.stub(Ehos.Telemetry.SettingsMock, :heartbeat, fn -> every end)
 end

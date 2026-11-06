@@ -29,9 +29,12 @@ defmodule Ehos.Telemetry.SettingsTest do
                  end
   end
 
-  # What the node's environment gives, a store or none: a developer's shell may name one.
+  # What the node's environment gives, a store or none: a developer's shell may name one. The
+  # comparison is not printed, so a failure never shows the store's address in CI's log.
   test "answers what config/runtime.exs read from the environment, as the behaviour types them" do
-    assert [store: store(), timings: timings(), heartbeat: heartbeat()] ==
-             Ehos.Telemetry.from_env!(System.get_env())
+    read = [store: store(), timings: timings(), heartbeat: heartbeat()]
+    as_read? = read == Ehos.Telemetry.from_env!(System.get_env())
+
+    assert as_read?, "the settings differ from what from_env!/1 reads from the environment"
   end
 end

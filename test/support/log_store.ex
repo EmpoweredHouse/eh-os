@@ -1,7 +1,8 @@
 defmodule Ehos.LogStore do
   @moduledoc """
   The log store as the tests of what reads and follows the logs meet it (D-94, D-160): stubs of
-  `Ehos.Telemetry.StoreMock`. HTTP, the tenant's headers, the form and the bounds are
+  `Ehos.Telemetry.StoreMock`, and of the settings `Ehos.Telemetry.SettingsMock` gives a tail: where
+  the store is, the tail's timings and the API's heartbeat. HTTP, the tenant's headers, the form and the bounds are
   `Ehos.Telemetry.StoreImpl`'s own test's.
   """
 
@@ -37,6 +38,13 @@ defmodule Ehos.LogStore do
       %{lasts: lasts, check_every: check_every, answer_within: answer_within}
     end)
 
+    :ok
+  end
+
+  @doc "The telemetry's settings with the API's tail sending a heartbeat `every` milliseconds."
+  @spec stub_heartbeat(pos_integer()) :: :ok
+  def stub_heartbeat(every) do
+    Hammox.stub(SettingsMock, :heartbeat, fn -> every end)
     :ok
   end
 
