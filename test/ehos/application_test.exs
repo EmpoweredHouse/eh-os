@@ -24,7 +24,7 @@ defmodule Ehos.ApplicationTest do
     # #749: a server that serves records its four eyes as it starts; a node that does not, none.
     test "a server that serves records its four eyes; one that does not, none" do
       assert [{Task, recorder}] = Application.four_eyes_recorded(true)
-      assert recorder == (&Ehos.Promotions.record_at_start/0)
+      assert recorder == (&Ehos.Installation.record_four_eyes_at_start/0)
       assert Application.four_eyes_recorded(false) == []
     end
 

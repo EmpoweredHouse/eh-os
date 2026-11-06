@@ -307,10 +307,12 @@ defmodule Ehos.InstallationTest do
 
     test "is configured from EHOS_INSTALLATION, nothing said when it is unset, and refused otherwise" do
       nothing = %{name: nil, provider: nil, region: nil, size: nil}
-      assert Installation.from_env!(%{}) == [description: nothing, domain_records: :off]
+
+      assert Installation.from_env!(%{}) ==
+               [description: nothing, domain_records: :off, four_eyes: false]
 
       assert Installation.from_env!(%{"EHOS_INSTALLATION" => ~s({"name":"trial"})}) ==
-               [description: %{nothing | name: "trial"}, domain_records: :off]
+               [description: %{nothing | name: "trial"}, domain_records: :off, four_eyes: false]
 
       assert_raise ArgumentError,
                    "EHOS_INSTALLATION: the installation's description is not a JSON object",

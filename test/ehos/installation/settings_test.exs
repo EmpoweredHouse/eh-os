@@ -11,4 +11,11 @@ defmodule Ehos.Installation.SettingsTest do
   test "answers that the installer said nothing, as the behaviour types it" do
     assert description() == %{name: nil, provider: nil, region: nil, size: nil}
   end
+
+  # D-128: moved here from Ehos.Promotions.SettingsTest (#1249). This holds with
+  # EHOS_PROMOTION_FOUR_EYES unset, as in CI.
+  @tag evidence: "D-128"
+  test "answers four eyes off where the chart sets nothing, as the behaviour types it" do
+    assert four_eyes?() == false
+  end
 end

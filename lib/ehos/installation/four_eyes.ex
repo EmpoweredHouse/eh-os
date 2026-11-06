@@ -1,9 +1,9 @@
-defmodule Ehos.Promotions.FourEyes do
+defmodule Ehos.Installation.FourEyes do
   @moduledoc """
   Four eyes on promotions, the installation's setting (D-105, D-128): read from the environment
-  at boot, enforced through `Ehos.Promotions.Settings`, and recorded in the audit record when a
-  server starts with a value other than the last one recorded (#749). `Ehos.Promotions` holds the
-  API; each function here is documented there.
+  at boot, enforced through `Ehos.Installation.Settings`, and recorded in the audit record when a
+  server starts with a value other than the last one recorded (#749). `Ehos.Installation` holds
+  the API; each function here is documented there.
   """
 
   import Ecto.Query, only: [from: 2]
@@ -15,10 +15,10 @@ defmodule Ehos.Promotions.FourEyes do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Audit
-  alias Ehos.Promotions.Settings
+  alias Ehos.Installation.Settings
   alias Ehos.Repo
 
-  @doc "`Ehos.Promotions.from_env!/1`: the four eyes `config/runtime.exs` reads."
+  @doc "The four eyes `Ehos.Installation.from_env!/1` reads, `EHOS_PROMOTION_FOUR_EYES`."
   @spec from_env!(%{String.t() => String.t()}) :: keyword()
   def from_env!(env) do
     case env["EHOS_PROMOTION_FOUR_EYES"] do
@@ -36,11 +36,11 @@ defmodule Ehos.Promotions.FourEyes do
     end
   end
 
-  @doc "`Ehos.Promotions.four_eyes?/0`: whether four eyes holds."
+  @doc "`Ehos.Installation.four_eyes?/0`: whether four eyes holds."
   @spec four_eyes?() :: boolean()
   def four_eyes?, do: Settings.current().four_eyes?()
 
-  @doc "`Ehos.Promotions.record_setting/0`: records the installation's four eyes when it changed."
+  @doc "`Ehos.Installation.record_four_eyes/0`: records the four eyes when they changed."
   @spec record_setting() :: {:unchanged, boolean()} | {:changed, boolean(), boolean() | nil}
   def record_setting do
     {:ok, recorded} =
@@ -76,7 +76,7 @@ defmodule Ehos.Promotions.FourEyes do
     recorded
   end
 
-  @doc "`Ehos.Promotions.record_at_start/2`: `record_setting/0` as a server starts."
+  @doc "`Ehos.Installation.record_four_eyes_at_start/2`: `record_setting/0` as a server starts."
   @spec record_at_start(pos_integer(), non_neg_integer()) :: :ok | :gave_up
   def record_at_start(attempts, interval) do
     case record_setting() do
@@ -109,7 +109,7 @@ defmodule Ehos.Promotions.FourEyes do
   defp on_off(true), do: "on"
   defp on_off(false), do: "off"
 
-  @doc "`Ehos.Promotions.setting/0`: the installation's four eyes, and since when."
+  @doc "`Ehos.Installation.four_eyes/0`: the installation's four eyes, and since when."
   @spec setting() :: %{on: boolean(), since: DateTime.t() | nil}
   def setting do
     current = four_eyes?()

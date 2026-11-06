@@ -71,7 +71,6 @@ config :ehos, Ehos.Authority, bindings_lock: :per_connection
 # D-128: four eyes is off unless an installation turns it on. It is a mock, which Ehos.DataCase
 # stubs on, since the tests of promotion prove it on; those of an installation of one person stub
 # it off themselves.
-config :ehos, Ehos.Promotions.Settings, impl: Ehos.Promotions.SettingsMock
 
 # D-160: what the installation's chart says, and the build's commit, are mocks, which
 # Ehos.DataCase stubs with the real ones.

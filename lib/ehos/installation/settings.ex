@@ -27,6 +27,12 @@ defmodule Ehos.Installation.Settings do
   """
   @callback domain_records() :: Ehos.Installation.Domain.said()
 
+  @doc """
+  Whether four eyes holds on the installation's promotions, `EHOS_PROMOTION_FOUR_EYES` (D-105,
+  D-128): whether a promotion waits for someone other than its requester to approve it.
+  """
+  @callback four_eyes?() :: boolean()
+
   @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
 
   @doc "The implementation this build was compiled with."
@@ -46,4 +52,8 @@ defmodule Ehos.Installation.SettingsImpl do
   @impl true
   def domain_records,
     do: :ehos |> Application.fetch_env!(Ehos.Installation) |> Keyword.fetch!(:domain_records)
+
+  @impl true
+  def four_eyes?,
+    do: :ehos |> Application.fetch_env!(Ehos.Installation) |> Keyword.fetch!(:four_eyes)
 end
