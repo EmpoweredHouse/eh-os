@@ -16,9 +16,9 @@ defmodule Ehos.Promotions.WaitingMail do
 
   alias Ehos.Accounts.{Person, PersonNotifier, Scope}
   alias Ehos.Authority
+  alias Ehos.Deployments.Promotion
   alias Ehos.Mailer
   alias Ehos.Promotions
-  alias Ehos.Promotions.Promotion
   alias Ehos.Repo
 
   @approve "ehos.release.approve"

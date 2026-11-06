@@ -332,7 +332,7 @@ defmodule Ehos.Deployments.Reads do
   defp promoted(%Deployment{promotion: nil} = deployment, %Environment{type: :production}) do
     promotion =
       Repo.one(
-        from p in Ehos.Promotions.Promotion,
+        from p in Ehos.Deployments.Promotion,
           join: brought in assoc(p, :deployment),
           where:
             p.application_id == ^deployment.application_id and
