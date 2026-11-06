@@ -1,0 +1,159 @@
+suite: the company's DNS records, which the governance plane checks (D-162, #1282)
+templates:
+  - templates/governance.yaml
+  - templates/governance-egress.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.client.example
+  governance.ingress.tls.secretName: ehos-governance-tls
+  environments.ingress.tls: true
+  environments.caCertificate: "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+  publicCertificates.enabled: true
+  publicCertificates.console.acmeDNS.host: http://acme-dns.ehos-acme-dns.svc.cluster.local
+  publicCertificates.records.address: 203.0.113.10
+  publicCertificates.records.challenge: 4f2c._acme-dns.ehos.client.example
+  publicCertificates.records.consoleAccount: https://acme-v02.api.letsencrypt.org/acme/acct/1
+  publicCertificates.records.addressesAccount: https://acme-v02.api.letsencrypt.org/acme/acct/2
+tests:
+  - it: gives the governance plane the four values the installer gives
+    template: templates/governance.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_DOMAIN_RECORDS
+            value: '{"address":"203.0.113.10","addressesAccount":"https://acme-v02.api.letsencrypt.org/acme/acct/2","challenge":"4f2c._acme-dns.ehos.client.example","consoleAccount":"https://acme-v02.api.letsencrypt.org/acme/acct/1"}'
+
+  - it: gives an empty object when the installer gave none
+    template: templates/governance.yaml
+    set:
+      publicCertificates.records: null
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_DOMAIN_RECORDS
+            value: "{}"
+
+  - it: gives nothing without public certificates
+    template: templates/governance.yaml
+    set:
+      publicCertificates.enabled: false
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content:
+            name: EHOS_DOMAIN_RECORDS
+
+  - it: refuses some of the values without the others
+    template: templates/governance.yaml
+    set:
+      publicCertificates.records.challenge: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: "publicCertificates.records: give address, challenge, consoleAccount and addressesAccount, or none"
+
+  - it: refuses an address that is not IPv4
+    template: templates/governance.yaml
+    set:
+      publicCertificates.records.address: 2001:db8::10
+    asserts:
+      - failedTemplate:
+          errorMessage: publicCertificates.records.address must be an IPv4 address
+
+  - it: refuses an account that is not an https URL
+    template: templates/governance.yaml
+    set:
+      publicCertificates.records.consoleAccount: http://acme.example/acct/1
+    asserts:
+      - failedTemplate:
+          errorMessage: publicCertificates.records.consoleAccount must be an https URL
+
+  - it: lets the governance plane list the addresses' certificates, and nothing else there
+    template: templates/governance.yaml
+    documentSelector:
+      path: rules[0].apiGroups[0]
+      value: cert-manager.io
+    asserts:
+      - isKind:
+          of: Role
+      - equal:
+          path: metadata.namespace
+          value: ehos-addresses
+      - equal:
+          path: rules
+          value:
+            - apiGroups: ["cert-manager.io"]
+              resources: ["certificates"]
+              verbs: ["list"]
+
+  - it: binds the Role to the governance plane's account alone
+    template: templates/governance.yaml
+    documentSelector:
+      path: kind
+      value: RoleBinding
+      matchMany: true
+    asserts:
+      - equal:
+          path: subjects
+          value:
+            - kind: ServiceAccount
+              name: ehos-governance
+              namespace: ehos-system
+
+  - it: lets the governance plane reach port 53 of public addresses, with public certificates
+    template: templates/governance-egress.yaml
+    documentSelector:
+      path: metadata.name
+      value: ehos-governance-egress
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - ipBlock:
+                  cidr: 0.0.0.0/0
+                  except:
+                    - 0.0.0.0/8
+                    - 10.0.0.0/8
+                    - 100.64.0.0/10
+                    - 127.0.0.0/8
+                    - 169.254.0.0/16
+                    - 172.16.0.0/12
+                    - 192.0.0.0/24
+                    - 192.0.2.0/24
+                    - 192.168.0.0/16
+                    - 198.18.0.0/15
+                    - 198.51.100.0/24
+                    - 203.0.113.0/24
+                    - 224.0.0.0/3
+            ports:
+              - port: 53
+                protocol: UDP
+              - port: 53
+                protocol: TCP
+
+  - it: keeps D-125's rule without public certificates
+    template: templates/governance-egress.yaml
+    set:
+      publicCertificates.enabled: false
+    documentSelector:
+      path: metadata.name
+      value: ehos-governance-egress
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 6

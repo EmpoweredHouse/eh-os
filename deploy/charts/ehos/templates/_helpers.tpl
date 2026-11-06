@@ -804,6 +804,36 @@ A whole number of zero or more, given as a number or as its digits, as text: `va
 {{- end -}}
 
 {{/*
+D-162: the values of the company's DNS records, as the governance role reads them
+(`EHOS_DOMAIN_RECORDS`, Ehos.Installation.Domain.values_from_env/1): all four, or `{}` when none is
+given. The governance plane refuses to start on anything else; the chart refuses some of them.
+*/}}
+{{- define "ehos.domainRecords" -}}
+{{- $records := (.Values.publicCertificates | default dict).records | default dict -}}
+{{- $keys := list "address" "challenge" "consoleAccount" "addressesAccount" -}}
+{{- $given := dict -}}
+{{- range $key := $keys -}}
+{{- with (get $records $key) -}}
+{{- $_ := set $given $key (toString .) -}}
+{{- end -}}
+{{- end -}}
+{{- if and $given (ne (len $given) (len $keys)) -}}
+{{- fail "publicCertificates.records: give address, challenge, consoleAccount and addressesAccount, or none" -}}
+{{- end -}}
+{{- if $given -}}
+{{- if not (regexMatch `^(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(\.(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])){3}$` $given.address) -}}
+{{- fail "publicCertificates.records.address must be an IPv4 address" -}}
+{{- end -}}
+{{- range $key := list "consoleAccount" "addressesAccount" -}}
+{{- if not (regexMatch `^https://[^\s"';]+$` (get $given $key)) -}}
+{{- fail (printf "publicCertificates.records.%s must be an https URL" $key) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- toJson $given -}}
+{{- end -}}
+
+{{/*
 What the installation is (D-90), as the governance role reads it (`EHOS_INSTALLATION`,
 Ehos.Installation.settings/1): the fields given, the empty ones left out. `installation` is missing
 under `helm upgrade --reuse-values` from before it, which says nothing.
