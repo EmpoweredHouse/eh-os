@@ -21,7 +21,8 @@ defmodule Ehos.SignInSessions do
   alias Ehos.Repo
   alias Ehos.SignInSessions.{Code, EndedSession, RefreshToken, RevokedFamily}
 
-  # D-89: the client id of the terminal, `ehosctl`, whose sign-ins name no session at EHOS.
+  # D-89: the client id of the terminal, `ehosctl`, whose sign-ins name no session at EHOS; the
+  # one place it is written, which Ehos.SignIn.Client.terminal_id/0 answers.
   @terminal "ehosctl"
 
   @doc "The client id of the terminal (D-89), whose sign-ins no session at EHOS names."
@@ -60,7 +61,8 @@ defmodule Ehos.SignInSessions do
   Ends every sign-in of `client_id` for the person `subject`: its codes not yet exchanged are
   spent first, so one issued just before cannot start a sign-in after, then each refresh family is
   revoked. The terminal's sign-ins name no session (D-89), so a password changed or reset ends them
-  here, under `lock_terminals/2`, which the caller holds.
+  here, inside the caller's transaction, under `lock_terminals/2`, which the caller holds: a
+  terminal's code exchange then cannot make a new family between the two steps.
   """
   @spec end_subject(String.t(), String.t()) :: :ok
   def end_subject(client_id, subject) do
@@ -106,14 +108,7 @@ defmodule Ehos.SignInSessions do
 
   @doc "Takes the lock on the refresh family `family` for the transaction."
   @spec lock_family(String.t()) :: :ok
-  def lock_family(family) do
-    _ =
-      Repo.query!("SELECT pg_advisory_xact_lock(hashtext('sign_in_family'), hashtext($1))", [
-        family
-      ])
-
-    :ok
-  end
+  def lock_family(family), do: advisory_lock("sign_in_family", family, :exclusive)
 
   # D-64: every code not yet exchanged that the sessions `sids` were issued.
   defp spend_sessions(sids) do

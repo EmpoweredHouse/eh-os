@@ -33,9 +33,6 @@ defmodule Ehos.SignIn.Client do
 
   @sign_in ["authorization_code", "refresh_token"]
 
-  # D-89: the terminal's client.
-  @terminal "ehosctl"
-
   # D-66: a workload's sign-in's absolute and idle limits, in seconds, unless the installation sets
   # its own (D-113). D-89: the terminal's.
   @workload_limits %{absolute: 12 * 60 * 60, idle: 60 * 60}
@@ -79,7 +76,7 @@ defmodule Ehos.SignIn.Client do
   @spec terminal() :: t()
   def terminal do
     %__MODULE__{
-      client_id: @terminal,
+      client_id: terminal_id(),
       redirect_uri: nil,
       post_logout_redirect_uri: nil,
       jwks: %{"keys" => []},
