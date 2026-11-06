@@ -241,4 +241,15 @@ defmodule Ehos.Deployments.Checks do
       do: [{:database_kept, %{"need" => "database"}}],
       else: []
   end
+
+  # D-99: each secret the workload declares, resolved where it is deployed, or the deployment is
+  # refused, naming those that are not (as FM-28 refuses a need that cannot be bound).
+  @spec resolved_secrets(Application.t() | nil, Environment.t(), EhosYaml.t()) ::
+          {:ok, [map()]} | {:error, :secret_unresolved, [{:details, map()}]}
+  def resolved_secrets(application, environment, %EhosYaml{secrets: declared}) do
+    case Secrets.resolve(application, environment, declared, lock: true) do
+      {:ok, secrets} -> {:ok, secrets}
+      {:error, names} -> {:error, :secret_unresolved, details: %{"secrets" => names}}
+    end
+  end
 end

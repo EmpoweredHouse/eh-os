@@ -56,6 +56,8 @@ defmodule Ehos.Deployments do
     Preview,
     Reads,
     Realisation,
+    Refusal,
+    Rotation,
     Source
   }
 
@@ -67,12 +69,7 @@ defmodule Ehos.Deployments do
   alias Ehos.Secrets
   alias Ehos.Workloads
 
-  import Ecto.Query, only: [from: 2]
-
   @deploy "ehos.application.deploy"
-
-  # Literal in the queries, so that the partial indexes on these states serve every plan of them.
-  @in_force Deployment.in_force()
   @register "ehos.application.register"
 
   @typedoc """
@@ -231,42 +228,12 @@ defmodule Ehos.Deployments do
           | :repository_required
           | Ecto.Changeset.t()
 
-  @summaries %{
-    unbound: "the environment cannot bind what the manifest needs; its preview says why",
-    database_kept: "the application used a database in the environment, which stays bound",
-    name_taken: "an entry is named as another application's entry in the environment",
-    name_too_long: "an entry's name, <application>-<entry>, would be longer than 63 characters",
-    host_too_long: "a public entry's address would be longer than 253 characters",
-    object_taken: "the deployment's object, <application>-<environment>, is another's",
-    schema_taken: "the schema the application would get is another binding's",
-    binding_moved: "the application's binding moved while the deployment was decided",
-    changed: "the version in force changed after the preview",
-    forbidden: "the deployment needs a capability the deployer does not hold there",
-    not_found: "the environment was removed",
-    invalid_image: "the image is not named by digest",
-    promotion_required:
-      "production is reached only by promoting a candidate tried in an ephemeral environment",
-    not_its_environment:
-      "the environment is an ephemeral one that belongs to another application",
-    secret_unresolved:
-      "a secret the manifest declares has no value in the environment; its preview says which",
-    secrets_unavailable: "the secret store did not answer, and the manifest declares secrets",
-    no_room:
-      "the environment's quota has no room for what the deployment asks for; its preview says why",
-    build_not_found: "the application has no such build, or it was removed",
-    repository_required:
-      "builds of more than one repository match, so the request must name the repository"
-  }
-
   @doc """
   What a refusal of `deploy/5` says without its details, for the API and the console; the
   preview and the audit record say it with them.
   """
   @spec summary(refusal()) :: String.t()
-  def summary(reason) when is_map_key(@summaries, reason), do: @summaries[reason]
-  def summary(reasons) when is_list(reasons), do: "the manifest is refused"
-  def summary(%Ecto.Changeset{}), do: "the deployment could not be recorded"
-  def summary(reason), do: "the deployment was refused (#{inspect(reason)})"
+  defdelegate summary(reason), to: Refusal
 
   @doc """
   What a person states of where a deployment came from, its `commit` and `ref`, each optional, in
@@ -591,7 +558,7 @@ defmodule Ehos.Deployments do
          :ok <- first_refusal(Checks.kept(environment, known, runtime)),
          # D-143: before OpenBao is asked, so a deployment that cannot fit is refused at once.
          :ok <- Fit.roomy(environment, known, runtime),
-         {:ok, secrets} <- resolved_secrets(known, environment, runtime),
+         {:ok, secrets} <- Checks.resolved_secrets(known, environment, runtime),
          # D-132: a promotion's check of the readers there, under the environment's lock, so it
          # sees every deployment decided there before it.
          {:ok, checked} <- checked(Keyword.get(opts, :check), environment) do
@@ -660,10 +627,7 @@ defmodule Ehos.Deployments do
   environment's id.
   """
   @spec in_force_by_environment(Ecto.UUID.t()) :: %{Ecto.UUID.t() => Deployment.t()}
-  def in_force_by_environment(application_id) do
-    Repo.all(from d in in_force_query(application_id), distinct: d.environment_id)
-    |> Map.new(&{&1.environment_id, &1})
-  end
+  defdelegate in_force_by_environment(application_id), to: Reads
 
   @doc """
   The first deployment of each of an application's versions that a deployment carried, by the
@@ -671,29 +635,11 @@ defmodule Ehos.Deployments do
   `inserted_at` are read; every other field is nil.
   """
   @spec first_by_version(Ecto.UUID.t()) :: %{Ecto.UUID.t() => Deployment.t()}
-  def first_by_version(application_id) do
-    Repo.all(
-      from d in Deployment,
-        where: d.application_id == ^application_id,
-        distinct: d.manifest_version_id,
-        order_by: [asc: d.inserted_at, asc: d.id],
-        select:
-          struct(d, [:id, :manifest_version_id, :environment_id, :deployed_by_id, :inserted_at])
-    )
-    |> Map.new(&{&1.manifest_version_id, &1})
-  end
+  defdelegate first_by_version(application_id), to: Reads
 
   @doc "Gets deployments by id, each with its promotion (D-105)."
   @spec get_deployments([Ecto.UUID.t()]) :: %{Ecto.UUID.t() => Deployment.t()}
-  def get_deployments(ids) do
-    Repo.all(from d in Deployment, where: d.id in ^ids, preload: :promotion)
-    |> Map.new(&{&1.id, &1})
-  end
-
-  defp spec_hosts(spec) do
-    for host <- Enum.sort_by(spec["egress"] || [], &{&1["host"], &1["port"]}),
-        do: "#{host["host"]}:#{host["port"]}"
-  end
+  defdelegate get_deployments(ids), to: Reads
 
   @doc """
   Decides a production deployment from an approved promotion (D-105), inside the approval's
@@ -768,213 +714,14 @@ defmodule Ehos.Deployments do
   deployments made.
   """
   @spec rotate(Scope.t(), Ecto.UUID.t(), [Ecto.UUID.t()]) :: [Deployment.t()]
-  def rotate(%Scope{} = scope, application_id, environment_ids)
-      when is_binary(application_id) and is_list(environment_ids),
-      do: scope |> rotated_all(lagging(application_id, environment_ids)) |> realised_later()
+  defdelegate rotate(scope, application_id, environment_ids), to: Rotation
 
   @doc """
   `rotate/2` for every application, as the governance plane's own decision (`Scope.governance/0`):
   the poller's pass finishes what a setting's rotation did not (D-65, D-99).
   """
   @spec rotate_lagging() :: [Deployment.t()]
-  def rotate_lagging, do: Scope.governance() |> rotated_all(lagging(nil, nil)) |> realised_later()
-
-  defp rotated_all(scope, pairs) do
-    for {application_id, environment_id} <- pairs,
-        {:ok, %Deployment{} = deployment} <- [rotated(scope, application_id, environment_id)],
-        do: deployment
-  end
-
-  # Written after the decisions, off the caller's process, so a setting does not wait for the
-  # cluster; a deployment whose task died is written by the poller once it is pending_after old.
-  defp realised_later([]), do: []
-
-  defp realised_later(deployments) do
-    case Task.Supervisor.start_child(Ehos.Deployments.Rotations, fn ->
-           Enum.each(deployments, &Realisation.realised/1)
-         end) do
-      {:ok, _task} -> :ok
-      # At its bound: the poller writes them once they are pending_after old.
-      {:error, :max_children} -> :ok
-    end
-
-    deployments
-  end
-
-  # Each application and environment with a deployment in force given a secret unpinned at an older
-  # version than the secret's, or a template's default where the environment now has its own.
-  defp lagging(application_id, environment_ids) do
-    %{rows: rows} =
-      Repo.query!(
-        """
-        SELECT DISTINCT d.application_id, d.environment_id
-        FROM deployments d
-        CROSS JOIN LATERAL jsonb_array_elements(COALESCE(d.spec->'secrets', '[]'::jsonb)) r
-        WHERE d.state = ANY($1) AND ($2::uuid IS NULL OR d.application_id = $2)
-          AND ($3::uuid[] IS NULL OR d.environment_id = ANY($3))
-          AND r->>'pinned' = 'false'
-          AND (
-            EXISTS (SELECT 1 FROM secrets s
-                    WHERE s.path = r->>'path' AND s.current_version > (r->>'version')::int)
-            OR (r->>'path' LIKE 'templates/%' AND EXISTS (
-                SELECT 1 FROM secrets s
-                WHERE s.application_id = d.application_id
-                  AND s.environment_id = d.environment_id AND s.name = r->>'name'))
-          )
-        """,
-        [
-          Enum.map(@in_force, &Atom.to_string/1),
-          application_id && Ecto.UUID.dump!(application_id),
-          environment_ids && Enum.map(environment_ids, &Ecto.UUID.dump!/1)
-        ]
-      )
-
-    for [application_id, environment_id] <- rows,
-        do: {Ecto.UUID.load!(application_id), Ecto.UUID.load!(environment_id)}
-  end
-
-  # Asked first without a lock, so a pair with nothing to move takes none; then decided under a
-  # deployment's locks, asked again.
-  defp rotated(scope, application_id, environment_id) do
-    with %Deployment{} = latest <- latest_in_force(application_id, environment_id),
-         %Environment{} = environment <- Repo.get(Environment, environment_id),
-         {:ok, _spec} <- rotated_spec(latest, environment, lock: false) do
-      Repo.transact(fn -> rotated_locked(scope, latest, environment) end)
-    else
-      _nothing -> {:ok, nil}
-    end
-  end
-
-  defp rotated_locked(scope, latest, environment) do
-    with {:ok, environment} <- Locks.held(environment, latest.object),
-         %Deployment{} = latest <- latest_in_force(latest.application_id, environment.id),
-         {:ok, spec} <- rotated_spec(latest, environment, lock: true) do
-      rotation_decided(scope, latest, spec)
-    else
-      _nothing -> {:ok, nil}
-    end
-  end
-
-  # The spec of `latest` with its unpinned secrets resolved again, its pinned ones as they are, when
-  # that moves anything and its pair's latest deployment, in force or not, was not given it already.
-  defp rotated_spec(latest, environment, opts) do
-    application = %Application{id: latest.application_id}
-    {pinned, unpinned} = Enum.split_with(latest.spec["secrets"] || [], & &1["pinned"])
-    declared = for secret <- unpinned, do: %EhosYaml.Secret{name: secret["name"]}
-
-    with {:ok, resolved} <- Secrets.resolve(application, environment, declared, opts),
-         spec = Cluster.put_secrets(latest.spec, Enum.map(pinned, &kept_secret/1) ++ resolved),
-         true <- spec != latest.spec,
-         false <- tried?(latest, spec) do
-      {:ok, spec}
-    else
-      _nothing -> :unchanged
-    end
-  end
-
-  defp kept_secret(secret),
-    do: %{
-      name: secret["name"],
-      path: secret["path"],
-      version: secret["version"],
-      version_id: secret["versionId"],
-      pinned: true
-    }
-
-  # A rotation already decided with this spec that failed, or one superseded meanwhile, is not
-  # decided again: only a later setting, or a deployment, moves the pair on.
-  defp tried?(latest, spec) do
-    newest =
-      Repo.one(
-        from d in Deployment,
-          where:
-            d.application_id == ^latest.application_id and
-              d.environment_id == ^latest.environment_id,
-          order_by: [desc: d.inserted_at, desc: d.id],
-          limit: 1
-      )
-
-    newest.id != latest.id and
-      Map.delete(newest.spec || %{}, "deployment") == Map.delete(spec, "deployment")
-  end
-
-  defp rotation_decided(scope, latest, spec) do
-    # D-135 (#902): the hosts it puts in force again, as a deployment's record names them.
-    hosts = spec_hosts(spec)
-
-    entry = [
-      capability: "ehos.secret.manage",
-      scope: {:application, latest.application_id, latest.environment_id},
-      details:
-        if(hosts == [],
-          do: %{"replaces" => latest.id},
-          else: %{"replaces" => latest.id, "egress" => hosts}
-        )
-    ]
-
-    Audit.decide(scope, "deployment.rotate", entry, fn ->
-      deployment = rotation(latest, spec)
-      {:ok, deployment, details: %{"deployment_id" => deployment.id}}
-    end)
-  end
-
-  defp latest_in_force(application_id, environment_id) do
-    Repo.one(
-      from d in in_force_query(application_id),
-        where: d.environment_id == ^environment_id,
-        limit: 1
-    )
-  end
-
-  # An application's deployments that may be in force, newest first: the first of them in an
-  # environment is the one in force there (D-65).
-  defp in_force_query(application_id) do
-    from d in Deployment,
-      where: d.application_id == ^application_id and d.state in @in_force,
-      order_by: [desc: d.inserted_at, desc: d.id]
-  end
-
-  defp rotation(latest, spec) do
-    id = Ecto.UUID.generate()
-
-    deployment =
-      Repo.insert!(%Deployment{
-        id: id,
-        application_id: latest.application_id,
-        environment_id: latest.environment_id,
-        manifest_version_id: latest.manifest_version_id,
-        image: latest.image,
-        image_digest: latest.image_digest,
-        manifest_digest: latest.manifest_digest,
-        authority_digest: latest.authority_digest,
-        names: latest.names,
-        object: latest.object,
-        state: :pending,
-        spec: Map.put(spec, "deployment", id),
-        # D-123: the graph documents of the deployment it replaces, and the versions that one skipped.
-        graph_skipped_versions: latest.graph_skipped_versions,
-        # D-129: and where its image came from, which a rotation does not change.
-        source: latest.source,
-        build_id: latest.build_id,
-        # D-105, #559: the image is still the one its deployer put there, so a rotation keeps the
-        # deployer it replaces, whom four eyes compares an approver with, and the identity a
-        # pipeline deployed it through (D-110). Whoever set the secret is in `secret.set`'s record.
-        deployed_by_id: latest.deployed_by_id,
-        deployed_through_id: latest.deployed_through_id
-      })
-
-    :ok = Landscape.carry(latest, deployment)
-    deployment
-  end
-
-  # D-99: each secret the workload declares, resolved where it is deployed, or the deployment is
-  # refused, naming those that are not (as FM-28 refuses a need that cannot be bound).
-  defp resolved_secrets(application, environment, %EhosYaml{secrets: declared}) do
-    case Secrets.resolve(application, environment, declared, lock: true) do
-      {:ok, secrets} -> {:ok, secrets}
-      {:error, names} -> {:error, :secret_unresolved, details: %{"secrets" => names}}
-    end
-  end
+  defdelegate rotate_lagging, to: Rotation
 
   # D-98: an application is seeded in an ephemeral environment only, with the profile the
   # environment got from its template; never in production, whatever its manifest says.
