@@ -16,7 +16,7 @@ defmodule Ehos.Telemetry.Store do
   A behaviour, so the tests of what reads the logs say what the store answers
   (`Ehos.Telemetry.StoreMock`, D-160). The implementation is `Ehos.Telemetry.StoreImpl`, chosen at
   compile time with `config :ehos, Ehos.Telemetry.Store, impl: …`; the store's address and
-  password are `Ehos.Telemetry.Settings`'.
+  password are what `Ehos.Telemetry.Settings` answers.
   """
 
   alias Ehos.Telemetry.{Query, Settings}
@@ -121,9 +121,7 @@ defmodule Ehos.Telemetry.StoreImpl do
 
   require Logger
 
-  alias Ehos.Telemetry.Settings
-
-  alias Ehos.Telemetry.Store
+  alias Ehos.Telemetry.{Settings, Store}
 
   @connect_timeout 2_000
   @receive_timeout 10_000

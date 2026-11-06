@@ -32,7 +32,8 @@ defmodule EhosWeb.LogsLiveFollowTest do
     # The implementation itself, at the address given below: a tail that stays open is a real
     # server's (Ehos.TailingStore).
     stub_log_store_over_http()
-    mock_timings(5_000, 100, 300)
+    # A store that is there has a second to begin its answer, wherever the run is slow.
+    mock_timings(5_000, 100, 1_000)
 
     [%{"_time" => "2026-10-13T10:00:00Z", "_msg" => "a new line"}]
     |> Ehos.TailingStore.start!()

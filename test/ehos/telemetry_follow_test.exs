@@ -34,7 +34,8 @@ defmodule Ehos.TelemetryFollowTest do
     # The implementation itself, at the address each test gives: a tail that stays open is a real
     # server's (Ehos.TailingStore).
     stub_log_store_over_http()
-    mock_timings(1_500, 100, 300)
+    # A store that is there has a second to begin its answer, wherever the run is slow.
+    mock_timings(1_500, 100, 1_000)
 
     %{
       reader: Scope.for_person(reader),
@@ -120,7 +121,7 @@ defmodule Ehos.TelemetryFollowTest do
   test "ends sooner when what opened it ends sooner", c do
     store!([])
 
-    mock_timings(10_000, 100, 300)
+    mock_timings(10_000, 100, 1_000)
 
     {:ok, follower} =
       Telemetry.follow(c.reader, c.target, %{}, ends_at: System.os_time(:second) + 1)
@@ -173,7 +174,8 @@ defmodule Ehos.TelemetryFollowTest do
   end
 
   test "goes when the store never begins its answer, and its subscriber can tell", c do
-    store!([], stall: true, hold: 400)
+    mock_timings(1_500, 100, 300)
+    store!([], stall: true, hold: 1_500)
     {:ok, follower} = Telemetry.follow(c.reader, c.target, %{})
     ref = Process.monitor(follower)
 
