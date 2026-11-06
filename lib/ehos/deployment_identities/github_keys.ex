@@ -43,14 +43,14 @@ defmodule Ehos.DeploymentIdentities.GitHubKeys do
       [proxy: "proxy.example:3128"]
   """
   @spec from_env!(%{optional(String.t()) => String.t()}) :: [proxy: String.t() | nil]
-  def from_env!(env) do
-    case env["EHOS_EGRESS_PROXY"] do
-      nil ->
-        [proxy: nil]
+  def from_env!(env), do: [proxy: proxy!(env["EHOS_EGRESS_PROXY"])]
 
-      address ->
-        _options = proxy_options(address)
-        [proxy: address]
+  defp proxy!(nil), do: nil
+
+  defp proxy!(address) do
+    case parse(address) do
+      {:ok, _host, _port} -> address
+      :error -> raise ArgumentError, "EHOS_EGRESS_PROXY must be host:port"
     end
   end
 
@@ -60,19 +60,28 @@ defmodule Ehos.DeploymentIdentities.GitHubKeys do
   """
   @spec proxy_options(String.t()) :: keyword()
   def proxy_options(address) when is_binary(address) do
+    case parse(address) do
+      {:ok, host, port} ->
+        [
+          connect_options: [
+            proxy:
+              {:http, host, port,
+               [transport_opts: [timeout: @timeout_ms], tunnel_timeout: @timeout_ms]}
+          ]
+        ]
+
+      :error ->
+        raise ArgumentError, "the egress proxy must be host:port"
+    end
+  end
+
+  defp parse(address) do
     with [host, port] <- String.split(address, ":"),
          true <- host != "",
          {port, ""} when port in 1..65_535 <- Integer.parse(port) do
-      [
-        connect_options: [
-          proxy:
-            {:http, host, port,
-             [transport_opts: [timeout: @timeout_ms], tunnel_timeout: @timeout_ms]}
-        ]
-      ]
+      {:ok, host, port}
     else
-      _not_an_address ->
-        raise ArgumentError, "EHOS_EGRESS_PROXY must be host:port"
+      _not_an_address -> :error
     end
   end
 
@@ -132,8 +141,8 @@ defmodule Ehos.DeploymentIdentities.GitHubKeys do
     Process.flag(:trap_exit, true)
     clock = Keyword.get(opts, :clock, fn -> System.monotonic_time(:millisecond) end)
 
-    # Only the proxy's connection options (D-125): nothing a start is given replaces the network a
-    # fetch reaches.
+    # Only the proxy's connection options reach a fetch (D-125): a start may name the proxy it
+    # tunnels through, and nothing else of the request; TLS is still verified against GitHub.
     req_options =
       case Keyword.get_lazy(opts, :proxy, &configured_proxy/0) do
         nil -> []
