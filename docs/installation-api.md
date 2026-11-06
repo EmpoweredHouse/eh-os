@@ -115,3 +115,78 @@ Each is a 200: the reading says what it could not read, rather than refusing the
 | Status | `error` | When |
 | --- | --- | --- |
 | 403 | `forbidden` | None of the platform capabilities is held |
+
+## The DNS records of the installation's domain
+
+An installation with public certificates needs seven DNS records at the DNS provider of the
+company. These calls give each record, its state at the name servers of the company from the last
+check, and what to change. They also give each address of an application that has no certificate
+yet. The console's page **DNS records of the installation** shows the same, through the same
+function. EHOS checks the records each day; the second call checks them now.
+
+| Call | Needs | Answer |
+| --- | --- | --- |
+| `GET /api/v1/installation/domain` | One of the platform capabilities, held anywhere | 200, the reading below |
+| `POST /api/v1/installation/domain/check` | The same | 200, the reading after the check |
+
+A refused read is recorded as `installation.domain_read`, and a refused check as
+`installation.domain_check`. An allowed one is not recorded.
+
+```json
+{
+  "host": "ehos.client.example",
+  "public_certificates": true,
+  "known": true,
+  "zone": "client.example",
+  "servers": ["ns1.dns.example"],
+  "checked_at": "2026-11-06T10:00:00.000000Z",
+  "checked_by": "admin@client.example",
+  "error": null,
+  "records": [
+    {
+      "name": "ehos.client.example",
+      "type": "A",
+      "value": "203.0.113.10",
+      "purpose": "Sends the console's host to the server.",
+      "state": "other",
+      "found": ["198.51.100.7"],
+      "advice": "Your name servers give 198.51.100.7. Change the value to 203.0.113.10"
+    }
+  ],
+  "problems": [
+    {
+      "kind": "edge",
+      "name": "edge.ehos.client.example",
+      "found": ["198.51.100.7"],
+      "advice": "edge.ehos.client.example has a record of its own. …"
+    }
+  ],
+  "addresses": [
+    {
+      "name": "ledger.staging.ehos.client.example",
+      "reason": "Issuing",
+      "message": "Issuing certificate as Secret does not exist"
+    }
+  ]
+}
+```
+
+- `public_certificates` is false on an installation whose own CA signs its certificates. It then
+  has no records.
+- `known` is false when the installer gave EHOS no values. Run `ehosctl install` again with
+  `ehosctl` 0.37 or later.
+- `state` is `there`, `missing`, `other` (`found` holds what the name servers give), `cname` (the
+  name is a CNAME to `found`), or `unchecked` (no name server answered). `advice` is null for a
+  record that is there.
+- `kind` of a problem is `aaaa` (an `AAAA` record at the host or its wildcard), `caa` (another
+  `CAA` record beside the records of EHOS), or `edge` (a record at `edge.<host>`).
+- `checked_at` is null before the first check. `checked_by` is null for the daily check of EHOS.
+- `error` says why a name server gave no answer, or why EHOS found no name servers.
+- `addresses` is `"unavailable"` when EHOS cannot read the certificates.
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 403 | `forbidden` | None of the platform capabilities is held |
+| 409 | `not_public` | A check on an installation without public certificates |
+| 409 | `values_unknown` | A check when the installer gave EHOS no values |
+| 429 | `too_soon` | A check less than a minute after the last one. `retry_after` and the `Retry-After` header give the seconds to wait |

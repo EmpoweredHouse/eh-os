@@ -267,6 +267,20 @@ defmodule EhosWeb.InstallationDomainLiveTest do
            )
   end
 
+  test "opens from the Installation page", %{conn: conn} do
+    stub(Ehos.Installation.ClusterMock, :list, fn
+      :address_certificates -> {:ok, []}
+      _kind -> {:ok, []}
+    end)
+
+    mock_values(:off)
+    {:ok, view, _html} = live(conn, ~p"/installation")
+
+    # Not followed: the Installation page's reading of the cluster, in a task, can still hold a
+    # database connection of this test's sandbox when the page stops.
+    assert has_element?(view, "#domain-records-link[href='/installation/domain']", "DNS records")
+  end
+
   test "is refused without a platform capability", %{conn: conn} do
     assert {:error, {:redirect, %{to: "/"}}} =
              conn |> log_in_person(person_fixture()) |> live(~p"/installation/domain")
