@@ -32,7 +32,13 @@ defmodule Ehos.Deployments.Addresses do
   end
 
   # D-55: as the operator's Ingress names it, from the domain the chart sets for both.
-  @spec host(String.t(), String.t(), %{name: String.t()}, String.t()) :: String.t()
+  @spec host(
+          String.t(),
+          String.t(),
+          %{:name => String.t(), optional(atom()) => any()},
+          String.t() | nil
+        ) ::
+          String.t()
   def host(application, entry, environment, domain),
     do: "#{Ehos.Cluster.entry_name(application, entry)}.#{environment.name}.#{domain}"
 
