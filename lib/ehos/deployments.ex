@@ -28,7 +28,7 @@ defmodule Ehos.Deployments do
       Ehos.Secrets,
       Ehos.Workloads
     ],
-    exports: [Deployment, Poller, Source],
+    exports: [Deployment, Poller],
     dirty_xrefs: [
       Ehos.Landscape,
       Ehos.Mail.Agreements,
@@ -40,14 +40,15 @@ defmodule Ehos.Deployments do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
-  alias Ehos.Applications.{Application, EhosYaml, Manifest}
+  alias Ehos.Applications.{Application, EhosYaml, Manifest, ManifestVersion}
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Builds
-  alias Ehos.Builds.Build
+  alias Ehos.Builds.{Build, Source}
 
   alias Ehos.Deployments.{
     Addresses,
+    ApplicationOverview,
     Checks,
     Cluster,
     Deployment,
@@ -57,8 +58,7 @@ defmodule Ehos.Deployments do
     Reads,
     Realisation,
     Refusal,
-    Rotation,
-    Source
+    Rotation
   }
 
   alias Ehos.Environments
@@ -238,7 +238,7 @@ defmodule Ehos.Deployments do
 
   @doc """
   What a person states of where a deployment came from, its `commit` and `ref`, each optional, in
-  the form `Ehos.Deployments.Source.stated/2` checks (D-129), for `deploy/5`'s `stated:`.
+  the form `Ehos.Builds.Source.stated/2` checks (D-129), for `deploy/5`'s `stated:`.
   """
   @spec stated_source(term(), term()) ::
           {:ok, Source.stated()} | {:error, String.t(), String.t()}
@@ -1095,6 +1095,100 @@ defmodule Ehos.Deployments do
   @spec pages([{Ecto.UUID.t(), Ecto.UUID.t()}]) :: %{{Ecto.UUID.t(), Ecto.UUID.t()} => String.t()}
   defdelegate pages(pairs), to: Addresses
 
+  ## The application's overview
+
+  @typedoc """
+  How the version in force in an environment came there, from the audit record: by an activation
+  by hand before D-154, which stays until the next deployment there, or with a deployment, which a
+  promotion may have decided (D-105). `by` is who did it, and `at`
+  when. Without a record of either, `how` is nil, and `by` and `at` are what the version in force
+  says of who put it there and when.
+  """
+  @type put_in_force :: %{
+          how: :activation | :deployment | nil,
+          by: String.t() | nil,
+          at: DateTime.t(),
+          deployment: Deployment.t() | nil
+        }
+
+  @typedoc """
+  How a version arrived: submitted on its own (`ehosctl apps register`), or with a deployment, the
+  first that carried it, in `environment`. `by` is who submitted it or decided the deployment.
+  """
+  @type arrived :: %{
+          how: :submitted | :deployment,
+          by: String.t() | nil,
+          environment: String.t() | nil
+        }
+
+  @typedoc """
+  What the application's page shows of its versions and environments (`application_overview/2`).
+  """
+  @type application_overview :: %{
+          versions: [
+            %{
+              id: Ecto.UUID.t(),
+              version: ManifestVersion.t(),
+              roles: [Applications.described_role()],
+              egress: [String.t()],
+              latest: boolean(),
+              in_force_in: [String.t()],
+              deployed_in: [String.t()],
+              arrived: arrived(),
+              changes: map() | nil
+            }
+          ],
+          environments: [
+            %{
+              id: Ecto.UUID.t(),
+              environment: Environment.t(),
+              in_force: ManifestVersion.t() | nil,
+              put_in_force: put_in_force() | nil,
+              deployed: Deployment.t() | nil
+            }
+          ]
+        }
+
+  @doc """
+  Whether `scope` may read `application`'s overview, as `application_overview/2` asks: to know
+  whether a page offers it, without reading it.
+  """
+  @spec application_overview?(Scope.t() | nil, Application.t()) :: boolean()
+  defdelegate application_overview?(scope, application), to: ApplicationOverview, as: :overview?
+
+  @doc """
+  What the application's page shows, for someone who holds `ehos.application.register` for it or
+  in any of its environments: the environments where they hold it that may hold the application
+  (an ephemeral environment of another application never does, D-98), and its versions, newest
+  first.
+
+  Each environment has the version in force there, or nil; how it came to be in force
+  (`t:put_in_force/0`), or nil; and the deployment in force there, with the version it carries,
+  or nil. The two versions differ where a version activated by hand before D-154 is still in force,
+  or after a deployment that failed and left the one before it running: then the roles in force and
+  the running code may disagree.
+
+  Each version has its roles and their capabilities, and the hosts outside the installation it
+  lets the workload reach, `host:port` (D-135); whether it is the latest; the names of the
+  environments listed where it is in force and where it is deployed; how it arrived
+  (`t:arrived/0`); and what `Ehos.Applications.diff/2` finds from the version before it, or nil
+  for the first (#1129).
+  """
+  @spec application_overview(Scope.t() | nil, Application.t()) ::
+          {:ok, application_overview()} | {:error, :forbidden}
+  defdelegate application_overview(scope, application), to: ApplicationOverview, as: :overview
+
+  @doc """
+  The application named `name` with what its page shows of it (`application_overview/2`), for
+  EHOS's API (Stage 7, step 9, #340). An unknown name is `:no_application` only for someone who
+  holds `ehos.application.register` at the whole platform, and so could see every application, as
+  the application page tells it. Anyone else not allowed is refused, recorded as a refused
+  `manifest.read`, which an allowed read is not.
+  """
+  @spec application_versions(Scope.t() | nil, String.t()) ::
+          {:ok, Application.t(), application_overview()} | {:error, :forbidden | :no_application}
+  defdelegate application_versions(scope, name), to: ApplicationOverview, as: :versions
+
   @doc """
   The address of `application`'s entry `web` in `environment`, both by name (D-55): its own host,
   `https://<application>.<environment>.<installation domain>`, the domain being EHOS's issuer's
@@ -1103,6 +1197,28 @@ defmodule Ehos.Deployments do
   """
   @spec web_address(String.t(), String.t()) :: String.t()
   defdelegate web_address(application, environment), to: Addresses
+
+  @typedoc """
+  An application × environment where a role of the application is bound to the person, as the
+  terminal reads it (D-89): `t:Ehos.Credentials.bound_roles/0`, with the address it is renewed
+  for and called at, `web_address/2`.
+  """
+  @type bound_application :: %{
+          application: String.t(),
+          environment: String.t(),
+          audience: String.t(),
+          address: String.t(),
+          roles: [String.t()],
+          capabilities: [Applications.described()]
+        }
+
+  @doc """
+  The applications × environments where a role is bound to the signed-in person
+  (`Ehos.Credentials.bound_roles/1`), each with its address (D-89): what `ehosctl` lists and
+  renews a credential for. Three queries, whatever the number of entries.
+  """
+  @spec bound_applications(Scope.t() | nil) :: [bound_application()]
+  defdelegate bound_applications(scope), to: Addresses
 
   @doc """
   Subscribes the caller to the moves of the deployments of an application, `{:application, id}`,

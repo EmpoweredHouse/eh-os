@@ -55,8 +55,7 @@ defmodule Ehos.Mail do
       Ehos.Repo,
       Ehos.Workloads
     ],
-    exports: [Agreement, Agreements, IdempotencyKeys, Relay],
-    dirty_xrefs: [Ehos.SignIn.Prune]
+    exports: [Agreement, Agreements, IdempotencyKeys, Relay]
 
   import Ecto.Query, only: [from: 2]
   import Swoosh.Email, except: [from: 2]

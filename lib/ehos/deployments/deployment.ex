@@ -57,7 +57,7 @@ defmodule Ehos.Deployments.Deployment do
     # D-123: the versions of the graph format its documents were of that EHOS did not read, each
     # once; the documents it carried are in `Ehos.Landscape`.
     field :graph_skipped_versions, {:array, :integer}, default: []
-    # D-129: where it came from, `Ehos.Deployments.Source`; never what is approved or compared.
+    # D-129: where it came from, `Ehos.Builds.Source`; never what is approved or compared.
     field :source, :map
     # D-146: the build it was made from, which its promotion and its rotations keep; nil for one
     # made from files.

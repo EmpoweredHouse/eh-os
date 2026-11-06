@@ -61,6 +61,7 @@ defmodule Ehos.SignIn.Token do
   alias Ehos.DeploymentIdentities.Exchange
   alias Ehos.Deployments
   alias Ehos.Repo
+  alias Ehos.Repo.Prune
   alias Ehos.SignIn
   alias Ehos.SignIn.{Client, Clients, CodeStore, PersonExchange, RefreshStore}
   alias Ehos.Workloads
@@ -280,7 +281,7 @@ defmodule Ehos.SignIn.Token do
     kept = Clock.unix_now() - @assertion_kept_after_expiry_seconds
 
     _deleted =
-      SignIn.Prune.delete_before(SignIn.ClientAssertion, :expires_at, kept)
+      Prune.delete_before(SignIn.ClientAssertion, :expires_at, kept)
 
     :ok
   end

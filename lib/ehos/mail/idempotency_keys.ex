@@ -13,7 +13,7 @@ defmodule Ehos.Mail.IdempotencyKeys do
 
   alias Ehos.Mail.IdempotencyKey
   alias Ehos.Repo
-  alias Ehos.SignIn.Prune
+  alias Ehos.Repo.Prune
 
   @kept_seconds 24 * 60 * 60
   # D-140 bounds a call to 2 minutes; a call that began this long ago and never ended was abandoned,
