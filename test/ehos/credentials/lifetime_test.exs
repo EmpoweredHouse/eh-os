@@ -25,7 +25,8 @@ defmodule Ehos.Credentials.LifetimeTest do
     assert Credentials.check_lifetime(600, 900) == :ok
   end
 
-  test "the governance plane does not start when its maximum is shorter than its lifetime, and logs why" do
+  # start/2 is started(role, preflight(role)); a refusal is held here in its two halves.
+  test "a maximum shorter than the lifetime is refused, and a refused start is logged with why" do
     assert {:error, reason} =
              Ehos.Application.preflight(:governance,
                max_lifetime: 300,

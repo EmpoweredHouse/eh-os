@@ -2,9 +2,9 @@ defmodule Ehos.Credentials.Settings do
   @moduledoc """
   The credentials' settings: the issuer every credential names, EHOS's public URL (D-33), and the
   longest credential `/.well-known/ehos-issuer` publishes (D-44). `config/runtime.exs` sets the
-  issuer in a release from the console's address; `config/dev.exs`, `config/test.exs` and
-  `config/conformance.exs` set their own, and `config/config.exs` sets the maximum. No environment
-  variable sets either, so the configuration is the one place of each.
+  issuer in a release from the console's address (`PHX_HOST`, `PHX_URL_SCHEME`, `PHX_URL_PORT`);
+  `config/dev.exs`, `config/test.exs` and `config/conformance.exs` set their own; `config/config.exs`
+  sets the maximum, which no environment variable changes.
 
   A test that needs another issuer or maximum stubs `Ehos.Credentials.SettingsMock`;
   `Ehos.DataCase` stubs it with `Ehos.Credentials.SettingsImpl` for the rest (D-160). The
