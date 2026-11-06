@@ -75,6 +75,7 @@ defmodule Ehos do
       RateLimit,
       Secrets,
       Resources,
+      Review,
       Resources.Binding,
       Resources.Resource,
       SignIn,
