@@ -26,7 +26,9 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
   use ExUnit.Case, async: false
 
   import Ehos.ClusterCase
+  import Ehos.ClusterAcme, only: [configmap!: 3, curl: 4, ders: 1, openssl!: 1]
 
+  alias Ehos.ClusterAcme
   alias Ehos.Dev.Cluster
   alias EhosPlatform.PublicCertificates
 
@@ -46,14 +48,9 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
   @solver_policy ~r/ValidatingAdmissionPolicy 'ehos-acme-solver'/
 
   @acme_dns_namespace "ehos-acme-dns"
-  @pebble "ghcr.io/letsencrypt/pebble:2.10.1@sha256:ddf230642b1a584f519f32e347de1b05a6e4c1f6c35c1863b33effeab5f78199"
-  # Unbound 1.26.2, by the digest of its index of 21 October 2026.
-  @unbound "klutchell/unbound@sha256:50cbeb32b5838a829a7226b19cb151f9535bd7f9f3190f950780f452fe807478"
   @curl "curlimages/curl:8.22.0@sha256:58adaa4e8dca9c988bae2aba4ab3434a0bb2da16bbe3f92dec39ec7785166777"
   # cert-manager v1.21.2's, which the chart's policy holds the solver's pod to.
   @solver "quay.io/jetstack/cert-manager-acmesolver@sha256:699b40d622211ab7accad8a21b04c5fbaa1841ef7a12621e8de492dbe27b2503"
-
-  @pebble_host "pebble.#{@namespace}.svc.cluster.local"
 
   setup_all do
     dir = Path.join(System.tmp_dir!(), "ehos-acme-#{System.unique_integer([:positive])}")
@@ -71,17 +68,17 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
     end
 
     kubectl!(["create", "namespace", @namespace])
-    pebble_ca = pebble_listener_certificate!(dir)
+    pebble_ca = ClusterAcme.listener_certificate!(@namespace, dir)
     target = installer()
     # acme-dns's image is a private package, pulled with the credential ehos-system holds.
     :ok = PublicCertificates.pull_credential(target, nil)
     {:ok, challenge} = PublicCertificates.acme_dns(target)
     :ok = PublicCertificates.account_keys(target)
-    ips = services!(dir)
-    unbound!(ips, challenge, dir)
-    pebble!(ips, dir)
-    root = pebble_root!(dir)
-    coredns!(ips)
+    ips = ClusterAcme.services!(@namespace, dir)
+    ClusterAcme.unbound!(@namespace, ips, %{@host => challenge}, dir)
+    ClusterAcme.pebble!(@namespace, ips, dir)
+    root = ClusterAcme.root!(@namespace, dir)
+    ClusterAcme.coredns!("ehos-acme-test", [@host], ips)
     values = public_values(pebble_ca, root, dir)
 
     {:ok, _accounts} =
@@ -518,87 +515,6 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
     end)
   end
 
-  # Pebble's ACME directory over HTTPS, under a CA of the test's own, which the chart gives
-  # cert-manager as publicCertificates.caBundle.
-  defp pebble_listener_certificate!(dir) do
-    ca_key = Path.join(dir, "ca.key")
-    ca = Path.join(dir, "ca.crt")
-    key = Path.join(dir, "pebble.key")
-    csr = Path.join(dir, "pebble.csr")
-    cert = Path.join(dir, "pebble.crt")
-    ext = Path.join(dir, "pebble.ext")
-
-    openssl!(~w(ecparam -name prime256v1 -genkey -noout -out #{ca_key}))
-
-    openssl!(
-      ~w(req -x509 -new -key #{ca_key} -subj /CN=pebble-listener-ca -days 2 -out #{ca}) ++
-        ["-addext", "basicConstraints=critical,CA:TRUE"]
-    )
-
-    openssl!(~w(ecparam -name prime256v1 -genkey -noout -out #{key}))
-    openssl!(~w(req -new -key #{key} -subj /CN=#{@pebble_host} -out #{csr}))
-    File.write!(ext, "subjectAltName=DNS:#{@pebble_host}\n")
-
-    openssl!(
-      ~w(x509 -req -in #{csr} -CA #{ca} -CAkey #{ca_key} -CAcreateserial -days 2 -out #{cert}) ++
-        ["-extfile", ext]
-    )
-
-    kubectl!([
-      "-n",
-      @namespace,
-      "create",
-      "secret",
-      "generic",
-      "pebble-listener",
-      "--from-file=tls.crt=#{cert}",
-      "--from-file=tls.key=#{key}",
-      "--from-file=ca.crt=#{ca}"
-    ])
-
-    ca
-  end
-
-  defp openssl!(args) do
-    {output, status} = System.cmd("openssl", args, stderr_to_stdout: true)
-    assert status == 0, "openssl #{Enum.join(args, " ")} exited #{status}:\n#{output}"
-  end
-
-  # The Services first, since Unbound's zone and Pebble's resolver name their addresses.
-  defp services!(dir) do
-    for {name, ports} <- [
-          {"unbound",
-           [
-             %{"name" => "dns-udp", "port" => 53, "protocol" => "UDP"},
-             %{"name" => "dns-tcp", "port" => 53, "protocol" => "TCP"}
-           ]},
-          {"pebble",
-           [
-             %{"name" => "acme", "port" => 14_000, "protocol" => "TCP"},
-             %{"name" => "management", "port" => 15_000, "protocol" => "TCP"}
-           ]}
-        ] do
-      service = %{
-        "apiVersion" => "v1",
-        "kind" => "Service",
-        "metadata" => %{"name" => name, "namespace" => @namespace},
-        "spec" => %{"selector" => %{"app" => name}, "ports" => ports}
-      }
-
-      kubectl!(["apply", "-f", write!(service, dir)])
-    end
-
-    ip = fn namespace, name ->
-      kubectl!(["-n", namespace, "get", "service", name, "-o", "jsonpath={.spec.clusterIP}"])
-    end
-
-    %{
-      acme_dns: ip.(@acme_dns_namespace, "acme-dns"),
-      unbound: ip.(@namespace, "unbound"),
-      traefik: ip.("ehos-ingress", "traefik")
-    }
-  end
-
   # The installer as it runs against this cluster, for the console's host here.
   defp installer do
     %EhosPlatform.Install{
@@ -609,149 +525,6 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
     }
   end
 
-  # The company's records for this installation (D-158), the two A records pointing at Traefik,
-  # since inside the cluster that is where the server's address leads.
-  defp unbound!(ips, challenge, dir) do
-    zone = """
-    $ORIGIN #{@host}.
-    @ 3600 IN SOA ns.#{@host}. admin.#{@host}. 1 3600 600 86400 60
-    @ 3600 IN NS ns.#{@host}.
-    ns 60 IN A #{ips.unbound}
-    @ 60 IN A #{ips.traefik}
-    * 60 IN A #{ips.traefik}
-    _acme-dns 60 IN NS #{@host}.
-    _acme-challenge 60 IN CNAME #{challenge}.
-    """
-
-    config = """
-    server:
-      interface: 0.0.0.0
-      port: 53
-      do-daemonize: no
-      username: ""
-      chroot: ""
-      directory: "/"
-      use-syslog: no
-      logfile: ""
-      verbosity: 1
-      so-sndbuf: 0
-      access-control: 0.0.0.0/0 allow
-      do-ip6: no
-      qname-minimisation: no
-      module-config: "iterator"
-      local-zone: "localhost." nodefault
-      domain-insecure: "#{@host}."
-      cache-max-negative-ttl: 1
-    auth-zone:
-      name: "#{@host}."
-      zonefile: "/etc/unbound/company.zone"
-      for-downstream: no
-      for-upstream: yes
-      fallback-enabled: no
-    stub-zone:
-      name: "_acme-dns.#{@host}."
-      stub-addr: #{ips.acme_dns}
-    """
-
-    configmap!(@namespace, "unbound", %{"unbound.conf" => config, "company.zone" => zone})
-
-    deployment!(
-      "unbound",
-      %{
-        "image" => @unbound,
-        "args" => ["-d", "-c", "/etc/unbound/unbound.conf"],
-        "volumeMounts" => [%{"name" => "config", "mountPath" => "/etc/unbound"}]
-      },
-      [%{"name" => "config", "configMap" => %{"name" => "unbound"}}],
-      dir
-    )
-  end
-
-  defp pebble!(ips, dir) do
-    config = %{
-      "pebble" => %{
-        "listenAddress" => "0.0.0.0:14000",
-        "managementListenAddress" => "0.0.0.0:15000",
-        "certificate" => "/etc/pebble/tls.crt",
-        "privateKey" => "/etc/pebble/tls.key",
-        "httpPort" => 80,
-        "tlsPort" => 443,
-        "ocspResponderURL" => "",
-        "externalAccountBindingRequired" => false
-      }
-    }
-
-    configmap!(@namespace, "pebble", %{"pebble.json" => Jason.encode!(config)})
-
-    deployment!(
-      "pebble",
-      %{
-        "image" => @pebble,
-        "args" => ["-config", "/etc/pebble-config/pebble.json", "-dnsserver", "#{ips.unbound}:53"],
-        # No wait before a validation, and no nonce refused at random, so the test is not slowed
-        # by what Pebble does to exercise clients.
-        "env" => [
-          %{"name" => "PEBBLE_VA_NOSLEEP", "value" => "1"},
-          %{"name" => "PEBBLE_WFE_NONCEREJECT", "value" => "0"}
-        ],
-        "volumeMounts" => [
-          %{"name" => "tls", "mountPath" => "/etc/pebble", "readOnly" => true},
-          %{"name" => "config", "mountPath" => "/etc/pebble-config", "readOnly" => true}
-        ]
-      },
-      [
-        %{"name" => "tls", "secret" => %{"secretName" => "pebble-listener"}},
-        %{"name" => "config", "configMap" => %{"name" => "pebble"}}
-      ],
-      dir
-    )
-  end
-
-  # Pebble makes a new root each time it starts; this is the one its chains end at now.
-  defp pebble_root!(dir) do
-    secret = %{"ca.crt" => File.read!(Path.join(dir, "ca.crt"))}
-    configmap!(@namespace, "pebble-listener-ca", secret)
-
-    {0, root} =
-      curl(
-        @namespace,
-        "pebble-root",
-        nil,
-        [
-          "--cacert",
-          "/etc/ehos/ca.crt",
-          "https://#{@pebble_host}:15000/roots/0"
-        ],
-        "pebble-listener-ca"
-      )
-
-    File.write!(Path.join(dir, "pebble-root.pem"), root)
-    root
-  end
-
-  # The server's resolver, for the two names CoreDNS's rule leaves to it.
-  defp coredns!(ips) do
-    server = """
-    _acme-challenge.#{@host}:53 _acme-dns.#{@host}:53 {
-        forward . #{ips.unbound}
-    }
-    """
-
-    kubectl!([
-      "-n",
-      "kube-system",
-      "patch",
-      "configmap",
-      "coredns-custom",
-      "--type=merge",
-      "-p",
-      Jason.encode!(%{"data" => %{"ehos-acme-test.server" => server}})
-    ])
-
-    kubectl!(["-n", "kube-system", "rollout", "restart", "deployment/coredns"])
-    kubectl!(["-n", "kube-system", "rollout", "status", "deployment/coredns", "--timeout=2m"])
-  end
-
   # What the installer gives the chart with public certificates, against Pebble and with Pebble's
   # root as what workloads trust, over the values the release has.
   defp public_values(pebble_ca, root, dir) do
@@ -759,7 +532,7 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
     File.write!(root_file, root)
 
     PublicCertificates.chart_values(
-      server: "https://#{@pebble_host}:14000/dir",
+      server: ClusterAcme.directory(@namespace),
       ca_bundle: pebble_ca,
       solver_image: @solver
     ) ++
@@ -826,6 +599,8 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
     assert status == 0, "helm upgrade exited #{status}:\n#{output}"
   end
 
+  defp handshake(cacerts), do: ClusterAcme.handshake(@host, cacerts)
+
   defp console_issuer, do: secret_issuer(namespace(), @console_tls)
 
   defp secret_issuer(namespace, name) do
@@ -855,37 +630,6 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
     ]) == {"True", 0}
   end
 
-  # A handshake with this machine's port 443, verified against `cacerts`, a PEM or a file.
-  defp handshake(cacerts) do
-    trust =
-      if File.exists?(cacerts),
-        do: [cacertfile: String.to_charlist(cacerts)],
-        else: [cacerts: ders(cacerts)]
-
-    case :ssl.connect(
-           ~c"127.0.0.1",
-           cluster().https_port,
-           [
-             verify: :verify_peer,
-             server_name_indication: String.to_charlist(@host),
-             customize_hostname_check: [
-               match_fun: :public_key.pkix_verify_hostname_match_fun(:https)
-             ]
-           ] ++ trust,
-           10_000
-         ) do
-      {:ok, socket} ->
-        {:ok, certificate} = :ssl.peercert(socket)
-        :ssl.close(socket)
-        {:ok, certificate}
-
-      {:error, reason} ->
-        {:error, reason}
-    end
-  end
-
-  defp ders(pem), do: for({:Certificate, der, _} <- :public_key.pem_decode(pem), do: der)
-
   defp governance_pods do
     kubectl!([
       "-n",
@@ -898,124 +642,6 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
       "jsonpath={range .items[*]}{.metadata.uid}={.status.containerStatuses[0].restartCount} {end}"
     ])
     |> last_line()
-  end
-
-  defp configmap!(namespace, name, data) do
-    manifest = %{
-      "apiVersion" => "v1",
-      "kind" => "ConfigMap",
-      "metadata" => %{"name" => name, "namespace" => namespace},
-      "data" => data
-    }
-
-    path =
-      Path.join(
-        System.tmp_dir!(),
-        "#{namespace}-#{name}-#{System.unique_integer([:positive])}.json"
-      )
-
-    File.write!(path, Jason.encode!(manifest))
-    kubectl!(["apply", "-f", path])
-    File.rm(path)
-  end
-
-  defp deployment!(name, container, volumes, dir) do
-    manifest = %{
-      "apiVersion" => "apps/v1",
-      "kind" => "Deployment",
-      "metadata" => %{"name" => name, "namespace" => @namespace},
-      "spec" => %{
-        "selector" => %{"matchLabels" => %{"app" => name}},
-        "template" => %{
-          "metadata" => %{"labels" => %{"app" => name}},
-          "spec" => %{
-            "automountServiceAccountToken" => false,
-            "containers" => [Map.put(container, "name", name)],
-            "volumes" => volumes
-          }
-        }
-      }
-    }
-
-    kubectl!(["apply", "-f", write!(manifest, dir)])
-    kubectl!(["-n", @namespace, "rollout", "status", "deployment/#{name}", "--timeout=3m"])
-  end
-
-  # Runs curl once in a pod of `namespace`, with the ConfigMap `ca` at /etc/ehos, and returns its
-  # exit status and what it printed. A `host` under `*.localhost`, which curl would send to
-  # loopback itself (RFC 6761), is resolved by the pod's resolver first and curl sent there.
-  defp curl(namespace, name, host, args, ca \\ "ehos-ca") do
-    pod = "#{name}-#{System.unique_integer([:positive])}"
-
-    connect =
-      if host,
-        do:
-          "ip=$(getent hosts #{host} | cut -d ' ' -f 1); " <>
-            ~s(set -- --connect-to "#{host}:443:$ip:443" "$@";),
-        else: ""
-
-    manifest = %{
-      "apiVersion" => "v1",
-      "kind" => "Pod",
-      "metadata" => %{"name" => pod, "namespace" => namespace},
-      "spec" => %{
-        "restartPolicy" => "Never",
-        "automountServiceAccountToken" => false,
-        "securityContext" => %{
-          "runAsNonRoot" => true,
-          "runAsUser" => 100,
-          "seccompProfile" => %{"type" => "RuntimeDefault"}
-        },
-        "containers" => [
-          %{
-            "name" => "curl",
-            "image" => @curl,
-            "command" => [
-              "sh",
-              "-c",
-              connect <> ~S( exec curl --silent --show-error --fail --max-time 20 "$@"),
-              "probe" | args
-            ],
-            "securityContext" => %{
-              "allowPrivilegeEscalation" => false,
-              "readOnlyRootFilesystem" => true,
-              "capabilities" => %{"drop" => ["ALL"]}
-            },
-            "volumeMounts" => [%{"name" => "ca", "mountPath" => "/etc/ehos", "readOnly" => true}]
-          }
-        ],
-        "volumes" => [%{"name" => "ca", "configMap" => %{"name" => ca, "optional" => true}}]
-      }
-    }
-
-    path = Path.join(System.tmp_dir!(), "#{namespace}-#{pod}.json")
-    File.write!(path, Jason.encode!(manifest))
-    kubectl!(["apply", "-f", path])
-    File.rm(path)
-
-    kubectl!([
-      "-n",
-      namespace,
-      "wait",
-      "pod/#{pod}",
-      "--for=jsonpath={.status.containerStatuses[0].state.terminated.reason}",
-      "--timeout=3m"
-    ])
-
-    status =
-      kubectl!([
-        "-n",
-        namespace,
-        "get",
-        "pod",
-        pod,
-        "-o",
-        "jsonpath={.status.containerStatuses[0].state.terminated.exitCode}"
-      ])
-
-    output = kubectl!(["-n", namespace, "logs", pod])
-    kubectl(["-n", namespace, "delete", "pod", pod, "--wait=false"])
-    {String.to_integer(status), output}
   end
 
   # What every address's Ingress carries, as the chart gives it to the operator.

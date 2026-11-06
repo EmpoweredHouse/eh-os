@@ -11,6 +11,10 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- `docs/INSTALLING.md` says how an installation that runs with its own CA moves to public
+  certificates at a host of the company's own, with `ehosctl install --host <host>
+  --public-certificates`: what the two runs do, what a move refuses, and what pipelines and people
+  change after it.
 - An environment template keeps, for each application, role entries and a people agreement given
   in advance. A role entry names a person and a role of the application. A person who manages the
   role bindings of the application sets and removes role entries. A person who manages people for
