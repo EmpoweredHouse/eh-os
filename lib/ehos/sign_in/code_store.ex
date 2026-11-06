@@ -24,7 +24,8 @@ defmodule Ehos.SignIn.CodeStore do
 
   alias Ehos.Clock
   alias Ehos.Repo
-  alias Ehos.SignIn.{Code, Prune}
+  alias Ehos.Repo.Prune
+  alias Ehos.SignIn.Code
 
   @kept_after_expiry_seconds 600
 

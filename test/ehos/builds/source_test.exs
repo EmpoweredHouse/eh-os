@@ -1,4 +1,4 @@
-defmodule Ehos.Deployments.SourceTest do
+defmodule Ehos.Builds.SourceTest do
   # D-129 (#789): a pipeline's deployment is named by the exchange that issued its credential, and
   # only an exchange of the identity that deploys: a `jti` another identity's exchange names gives
   # no source, as a forged or colliding one would.
@@ -9,8 +9,8 @@ defmodule Ehos.Deployments.SourceTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
+  alias Ehos.Builds.Source
   alias Ehos.DeploymentIdentities
-  alias Ehos.Deployments.Source
 
   @moduletag evidence: "D-129"
 

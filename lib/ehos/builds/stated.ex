@@ -6,7 +6,7 @@ defmodule Ehos.Builds.Stated do
 
     * `commit` and `ref`, a person's alone: a pipeline's commit and ref are GitHub's token's, and
       one stated beside them is refused rather than kept. Their form is D-129's
-      (`Ehos.Deployments.Source.stated/2`): 40 or 64 lowercase hexadecimal characters; a ref name
+      (`Ehos.Builds.Source.stated/2`): 40 or 64 lowercase hexadecimal characters; a ref name
       in printable ASCII.
     * `title`, the commit's first line, and `author`, its author's name: text normalised to NFC, of
       1 to 256 code points, with no control character (Unicode's `Cc`) and no bidirectional
@@ -20,7 +20,7 @@ defmodule Ehos.Builds.Stated do
   here is refused too.
   """
 
-  alias Ehos.Deployments.Source
+  alias Ehos.Builds.Source
 
   @max_text 256
   @max_commits 100

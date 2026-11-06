@@ -37,12 +37,7 @@ defmodule Ehos.Credentials do
       Ehos.RoleBindings,
       Ehos.Workloads
     ],
-    exports: [Keys],
-    dirty_xrefs: [
-      Ehos.DeploymentIdentities.DeploymentIdentity,
-      Ehos.DeploymentIdentities.Exchange,
-      Ehos.Deployments
-    ]
+    exports: [Keys]
 
   import Ecto.Query, warn: false
 
@@ -54,8 +49,6 @@ defmodule Ehos.Credentials do
   alias Ehos.Authority.RoleBinding
   alias Ehos.Clock
   alias Ehos.Credentials.{Keys, Settings}
-  alias Ehos.DeploymentIdentities.{DeploymentIdentity, Exchange}
-  alias Ehos.Deployments
   alias Ehos.Environments
   alias Ehos.Environments.Environment
   alias Ehos.Repo
@@ -397,35 +390,41 @@ defmodule Ehos.Credentials do
   end
 
   @doc """
-  Issues the credential of an application's deployment identity acting for `person` (D-110):
-  D-33's for the audience `ehos`, ten minutes, its subject the identity, an empty `cap`, the
-  `client_id` `github-actions`, `ehos_on_behalf_of`, the person's id, and `ehos_github_id`, the
-  GitHub account whose run it was issued for, which each call checks is still linked, and, for a
-  pull request's run, `ehos_environment`, the one ephemeral environment it reaches (D-121). No
-  application accepts the audience `ehos` (FM-17). Not recorded here: the exchange that issues it
-  records it.
+  Issues the credential of an application's deployment identity, `identity_id`, acting for
+  `person` (D-110): D-33's for the audience `ehos`, ten minutes, its subject the identity, an empty
+  `cap`, the `client_id` the exchange names (`github-actions`), `ehos_on_behalf_of`, the person's
+  id, and `ehos_github_id`, the GitHub account whose run it was issued for, which each call checks
+  is still linked, and, for a pull request's run, `ehos_environment`, the one ephemeral
+  environment it reaches (D-121). No application accepts the audience `ehos` (FM-17). Not
+  recorded here: the exchange that issues it records it.
+
+  It checks nothing about `identity_id`: only `Ehos.DeploymentIdentities.Exchange` calls it, with
+  the id of the identity whose trust and link it has just checked.
   """
   @spec issue_for_deployment_identity(
-          DeploymentIdentity.t(),
+          Ecto.UUID.t(),
+          String.t(),
           Person.t(),
           pos_integer(),
           String.t() | nil
         ) :: issued()
   def issue_for_deployment_identity(
-        %DeploymentIdentity{} = identity,
+        identity_id,
+        client_id,
         %Person{} = person,
         github_id,
         reaches \\ nil
       )
-      when is_integer(github_id) and (is_binary(reaches) or is_nil(reaches)) do
+      when is_binary(identity_id) and is_binary(client_id) and is_integer(github_id) and
+             (is_binary(reaches) or is_nil(reaches)) do
     claims = %{
-      "client_id" => Exchange.client_id(),
+      "client_id" => client_id,
       "ehos_on_behalf_of" => person.id,
       "ehos_github_id" => github_id
     }
 
     sign(
-      identity,
+      %{id: identity_id},
       @ehos,
       [],
       if(reaches, do: Map.put(claims, "ehos_environment", reaches), else: claims)
@@ -657,27 +656,27 @@ defmodule Ehos.Credentials do
 
   @typedoc """
   An application × environment where a role of the application is bound to the person, as the
-  terminal reads it (D-89): its audience by name, the address it is renewed for and called at, the
-  roles bound there and what the version in force grants them, each capability described (D-73).
+  terminal reads it (D-89): its audience by name, the roles bound there and what the version in
+  force grants them, each capability described (D-73). The address it is renewed for and called
+  at is `Ehos.Deployments.bound_applications/1`'s.
   """
-  @type bound_application :: %{
+  @type bound_roles :: %{
           application: String.t(),
           environment: String.t(),
           audience: String.t(),
-          address: String.t(),
           roles: [String.t()],
           capabilities: [Applications.described()]
         }
 
   @doc """
   The applications × environments of `bound_audiences/1`, for the signed-in person, each described
-  as `t:bound_application/0`. A role the version in force no longer has is listed and grants
+  as `t:bound_roles/0`. A role the version in force no longer has is listed and grants
   nothing, and so does every role where no version is in force: the entry is there with no
   capabilities, and a credential for it is refused when asked for (FM-16). Three queries, whatever
   the number of entries.
   """
-  @spec bound_applications(Scope.t() | nil) :: [bound_application()]
-  def bound_applications(%Scope{person: %Person{id: person_id, disabled_at: nil}}) do
+  @spec bound_roles(Scope.t() | nil) :: [bound_roles()]
+  def bound_roles(%Scope{person: %Person{id: person_id, disabled_at: nil}}) do
     # In the order bound_audiences/1 gives, the database's, so the terminal and a renewal agree.
     bound =
       Repo.all(
@@ -706,14 +705,13 @@ defmodule Ehos.Credentials do
         application: application,
         environment: environment,
         audience: "#{application}/#{environment}",
-        address: Deployments.web_address(application, environment),
         roles: roles,
         capabilities: Enum.sort_by(capabilities, & &1.name)
       }
     end)
   end
 
-  def bound_applications(_scope), do: []
+  def bound_roles(_scope), do: []
 
   # The applications × environments where a role of the application is bound to the person, by
   # name and id, each once, in order: what the Credentials page offers, and what the terminal names.

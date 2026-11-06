@@ -1,9 +1,9 @@
-defmodule Ehos.Deployments.SourceCompareTest do
+defmodule Ehos.Builds.SourceCompareTest do
   # D-146 (#1012): GitHub's comparison of two deployments is built from the repository and the
   # commit GitHub's token named for each, never from what a person or a run stated.
   use ExUnit.Case, async: true
 
-  alias Ehos.Deployments.Source
+  alias Ehos.Builds.Source
 
   @moduletag evidence: "D-146"
 

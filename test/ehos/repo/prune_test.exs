@@ -1,10 +1,11 @@
-defmodule Ehos.SignIn.PruneTest do
+defmodule Ehos.Repo.PruneTest do
   # #162: sign-in's tables are pruned in batches, one bounded statement each, until a batch comes
   # back short, so a backlog larger than a batch is pruned whole in one pass.
   use Ehos.DataCase, async: true
 
   alias Attesto.Secret
-  alias Ehos.SignIn.{ClientAssertion, Code, CodeStore, Prune, RefreshToken}
+  alias Ehos.Repo.Prune
+  alias Ehos.SignIn.{ClientAssertion, Code, CodeStore, RefreshToken}
 
   @moduletag evidence: "D-64"
 
