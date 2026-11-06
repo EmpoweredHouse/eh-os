@@ -59,6 +59,8 @@ defmodule Ehos.Operator.WorkloadTest do
     end)
   end
 
+  setup {Ehos.SettingsStubs, :real}
+
   describe "the log collector (D-93)" do
     test "is where every container sends logs over OTLP/HTTP, and traces only when they go on" do
       collector = %{

@@ -17,18 +17,19 @@ defmodule Ehos.Application do
   @impl true
   def start(_type, _args) do
     role = Application.fetch_env!(:ehos, :role)
+    started(role, preflight(role))
+  end
 
-    case preflight(role) do
-      :ok ->
-        role
-        |> children()
-        |> Supervisor.start_link(strategy: :one_for_one, name: Ehos.Supervisor)
+  @doc false
+  # What a start does with `preflight/2`'s answer: the node's children, or the reason it does not
+  # start, said in a line of its own, not only inside the kernel's report of a failed start.
+  @spec started(Ehos.Role.t(), :ok | {:error, String.t()}) :: Supervisor.on_start()
+  def started(role, :ok),
+    do: role |> children() |> Supervisor.start_link(strategy: :one_for_one, name: Ehos.Supervisor)
 
-      {:error, reason} ->
-        # Said in a line of its own, not only inside the kernel's report of a failed start.
-        Logger.error("EHOS does not start: " <> reason)
-        {:error, reason}
-    end
+  def started(_role, {:error, reason}) do
+    Logger.error("EHOS does not start: " <> reason)
+    {:error, reason}
   end
 
   @doc """
@@ -36,15 +37,24 @@ defmodule Ehos.Application do
   credential it publishes covers the lifetime it issues (D-44), and that its issuer is HTTPS, or
   plain HTTP on a loopback host alone (#118); and, when it ends the console's TLS itself, that its
   certificate reads (D-117).
+
+  `credentials` is the credentials' configuration, `config :ehos, Ehos.Credentials`, read as the
+  node starts, directly rather than through `Ehos.Credentials.Settings`: the check runs before any
+  process a test could reach, and `Ehos.Credentials.SettingsImpl` reads the same key. A maximum or
+  an issuer left out is refused with its reason.
   """
-  @spec preflight(Ehos.Role.t()) :: :ok | {:error, String.t()}
-  def preflight(:governance) do
-    with :ok <- Ehos.Credentials.check_lifetime(),
-         :ok <- Ehos.Credentials.check_issuer(),
+  @spec preflight(Ehos.Role.t(), keyword()) :: :ok | {:error, String.t()}
+  def preflight(role, credentials \\ configured_credentials())
+
+  def preflight(:governance, credentials) do
+    with :ok <- Ehos.Credentials.check_lifetime(credentials[:max_lifetime]),
+         :ok <- Ehos.Credentials.check_issuer(credentials[:issuer]),
          do: check_tls()
   end
 
-  def preflight(:operator), do: :ok
+  def preflight(:operator, _credentials), do: :ok
+
+  defp configured_credentials, do: Application.get_env(:ehos, Ehos.Credentials, [])
 
   @doc """
   The processes a node starts in `role`.

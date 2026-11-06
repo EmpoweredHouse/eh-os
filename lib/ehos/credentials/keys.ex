@@ -27,15 +27,16 @@ defmodule Ehos.Credentials.Keys do
   @type t :: %__MODULE__{current: key(), all: [key(), ...]}
 
   @doc """
-  Loads the keys configured for `Ehos.Credentials`, and keeps them for `get/0`.
+  Loads the keys `opts` name as `keys:`, by default those configured for `Ehos.Credentials`
+  (`:generate` or `{:directory, path}`), and keeps them for `get/0`.
 
   Started as a child of the governance plane's supervisor, it returns `:ignore` once the keys are
   kept, and fails the start when they cannot be read: EHOS does not serve without a signing key.
   """
   @spec start_link(keyword()) :: :ignore
-  def start_link(_opts) do
+  def start_link(opts) do
     keys =
-      case Application.get_env(:ehos, Ehos.Credentials, [])[:keys] do
+      case Keyword.get_lazy(opts, :keys, &configured/0) do
         {:directory, nil} ->
           raise ArgumentError,
                 "SIGNING_KEYS_DIR is not set: the directory holding current.pem, the key EHOS " <>
@@ -54,6 +55,8 @@ defmodule Ehos.Credentials.Keys do
     :ok = put(keys)
     :ignore
   end
+
+  defp configured, do: :ehos |> Application.fetch_env!(Ehos.Credentials) |> Keyword.fetch!(:keys)
 
   @doc false
   @spec child_spec(keyword()) :: Supervisor.child_spec()

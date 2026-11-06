@@ -78,6 +78,9 @@ config :ehos, Ehos.Promotions.Settings, impl: Ehos.Promotions.SettingsMock
 config :ehos, Ehos.Installation.Settings, impl: Ehos.Installation.SettingsMock
 config :ehos, Ehos.Version.Settings, impl: Ehos.Version.SettingsMock
 
+# D-160: the credentials' settings are a mock, which Ehos.DataCase stubs with the real ones.
+config :ehos, Ehos.Credentials.Settings, impl: Ehos.Credentials.SettingsMock
+
 # Sign-in's clients come from a mock; a release derives them from deployments
 # (Ehos.SignIn.Clients).
 config :ehos, Ehos.SignIn.Clients, impl: Ehos.SignIn.ClientsMock

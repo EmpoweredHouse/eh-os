@@ -49,12 +49,7 @@ defmodule Ehos.DataCase do
     deployments_cluster_stub()
     rate_limit_stub()
     clock_stub()
-    mail_stub()
-    environments_stub()
-    sign_in_stub()
-    four_eyes_stub()
-    installation_stub()
-    version_stub()
+    Ehos.SettingsStubs.real()
   end
 
   # #1104: a module that sets the mocks global, or Req.Test shared, holds that mode for its test's
@@ -77,31 +72,6 @@ defmodule Ehos.DataCase do
       promotion_mail_sent(attempts - 1)
     end
   end
-
-  # D-160: the installation's mail settings and a relay that takes each message, unless a test
-  # expects mail off or refused.
-  defp mail_stub do
-    Hammox.stub_with(Ehos.Mailer.SettingsMock, Ehos.Mailer.SettingsImpl)
-    Hammox.stub_with(Ehos.Mailer.DeliveryMock, Ehos.Mailer.DeliveryImpl)
-  end
-
-  # D-160: the installation's caps and quotas, unless a test stubs others.
-  defp environments_stub,
-    do: Hammox.stub_with(Ehos.Environments.SettingsMock, Ehos.Environments.SettingsImpl)
-
-  # D-160: the installation's sign-in limits, unless a test stubs others.
-  defp sign_in_stub, do: Hammox.stub_with(Ehos.SignIn.SettingsMock, Ehos.SignIn.SettingsImpl)
-
-  # D-128: four eyes on, which the tests of promotion prove; a test of an installation of one person
-  # stubs it off.
-  defp four_eyes_stub, do: Hammox.stub(Ehos.Promotions.SettingsMock, :four_eyes?, fn -> true end)
-
-  # D-160: what the installation's chart says, unless a test stubs another description.
-  defp installation_stub,
-    do: Hammox.stub_with(Ehos.Installation.SettingsMock, Ehos.Installation.SettingsImpl)
-
-  # D-160: the build's commit, unless a test stubs another.
-  defp version_stub, do: Hammox.stub_with(Ehos.Version.SettingsMock, Ehos.Version.SettingsImpl)
 
   # D-160: the real time, unless a test says what time it is; it stubs the clock again then.
   defp clock_stub, do: Hammox.stub(Ehos.ClockMock, :utc_now, &Ehos.ClockImpl.utc_now/0)
