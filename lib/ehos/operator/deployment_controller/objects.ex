@@ -1,0 +1,72 @@
+defmodule Ehos.Operator.DeploymentController.Objects do
+  @moduledoc """
+  The calls to the Kubernetes API that every part of `Ehos.Operator.DeploymentController` makes,
+  each answering `:ok` or the condition's reason and message the pass stops at.
+  """
+
+  alias Ehos.Operator.{Binding, Kube}
+
+  @typedoc "Where a pass stops: the condition's reason, and its message."
+  @type error :: {:error, reason :: String.t(), message :: String.t()}
+
+  @typedoc "A step of a pass."
+  @type result :: :ok | error()
+
+  @doc "Applies `manifest` server-side; a failure is `reason`."
+  @spec applied(K8s.Conn.t(), map(), String.t()) :: result()
+  def applied(conn, manifest, reason) do
+    case Kube.current().apply(conn, manifest) do
+      :ok ->
+        :ok
+
+      {:error, error} ->
+        {:error, reason,
+         "#{manifest["kind"]} #{manifest["metadata"]["name"]}: #{describe(error)}"}
+    end
+  end
+
+  @doc "Deletes an object, which counts as done when it is already gone; a failure is `reason`."
+  @spec deleted(K8s.Conn.t(), String.t(), String.t(), String.t() | nil, String.t(), String.t()) ::
+          result()
+  def deleted(conn, api_version, kind, namespace, name, reason) do
+    case Kube.current().delete(conn, api_version, kind, namespace, name) do
+      result when result in [:ok, {:error, :not_found}] -> :ok
+      {:error, error} -> {:error, reason, "#{kind} #{name}: #{describe(error)}"}
+    end
+  end
+
+  @doc "The objects of a kind in `namespace` that carry `labels`; a failure is `reason`."
+  @spec listed(K8s.Conn.t(), String.t(), String.t(), String.t(), map(), String.t()) ::
+          {:ok, [map()]} | error()
+  def listed(conn, api_version, kind, namespace, labels, reason) do
+    case Kube.current().list(conn, api_version, kind, namespace, labels) do
+      {:ok, objects} -> {:ok, objects}
+      {:error, error} -> {:error, reason, "Listing #{kind} in #{namespace}: #{describe(error)}"}
+    end
+  end
+
+  @doc "Runs `fun` on each item in turn, stopping at the first that does not answer `:ok`."
+  @spec each(Enumerable.t(), (term() -> :ok | other)) :: :ok | other when other: term()
+  def each(items, fun) do
+    Enum.reduce_while(items, :ok, fn item, :ok ->
+      case fun.(item) do
+        :ok -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  @doc "Whether `object` carries the application label of `workload`'s application."
+  @spec ours?(map(), %{required(:application) => String.t(), optional(atom()) => term()}) ::
+          boolean()
+  def ours?(object, workload), do: application_of(object) == workload.application
+
+  @doc "The application `object`'s label names, or nil."
+  @spec application_of(map()) :: String.t() | nil
+  def application_of(object),
+    do: get_in(object, ["metadata", "labels", Binding.application_label()])
+
+  @doc "What a reason the API server gave says, for a message (`Ehos.Cluster.describe/1`)."
+  @spec describe(Kube.error()) :: String.t()
+  def describe(reason), do: Ehos.Cluster.describe(reason)
+end
