@@ -102,7 +102,7 @@ words, starting with "None:".
 | PATCH | /api/v1/people/:id | `ehosctl people rename` |
 | POST | /api/v1/people/:id/disable | `ehosctl people disable` |
 | POST | /api/v1/people/:id/enable | `ehosctl people enable` |
-| POST | /api/v1/people/:id/password-reset | `ehosctl people reset-password` (D-163, #1299) |
+| POST | /api/v1/people/:id/password-reset | `ehosctl people reset-password` (D-163, EmpoweredHouse/ehos-tools#844) |
 | DELETE | /api/v1/people/:id/terminals | `ehosctl people sign-out` |
 | GET | /api/v1/platform/logs | EmpoweredHouse/ehos-tools#223, `ehosctl logs --platform` |
 | GET | /api/v1/platform/logs/tail | EmpoweredHouse/ehos-tools#223, `ehosctl logs --platform --follow` |
