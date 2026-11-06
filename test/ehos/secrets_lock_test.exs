@@ -21,6 +21,7 @@ defmodule Ehos.SecretsLockTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
+  alias Ehos.Deployments
   alias Ehos.Environments
   alias Ehos.Secrets
 
@@ -64,7 +65,9 @@ defmodule Ehos.SecretsLockTest do
         _environment = environment_fixture(%{name: environment_name, type: "production"})
         {:ok, _version, :created} = Applications.submit_manifest(admin, manifest(name))
 
-        {:ok, _} = Secrets.set(admin, name, {:environment, environment_name}, "key", "value")
+        {:ok, _} =
+          Deployments.set_secret(admin, name, {:environment, environment_name}, "key", "value")
+
         admin
       end)
 
@@ -103,7 +106,7 @@ defmodule Ehos.SecretsLockTest do
 
     {delete, backend} =
       Ehos.Unboxed.async(fn ->
-        Secrets.delete(c.admin, c.name, {:environment, c.environment}, "key")
+        Deployments.delete_secret(c.admin, c.name, {:environment, c.environment}, "key")
       end)
 
     await_waiting_on_lock(delete, backend, "transactionid")

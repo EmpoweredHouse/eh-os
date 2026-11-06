@@ -629,7 +629,7 @@ defmodule EhosWeb.ApplicationLive do
   # an exit (a pool's checkout that timed out) or a throw is told as the store's failure, and its
   # kind alone is logged.
   defp set_secret(scope, application, where, name, value),
-    do: Secrets.set_guarded(scope, application.name, where, name, value)
+    do: Deployments.set_secret_guarded(scope, application.name, where, name, value)
 
   # #506: a form that carries a secret's value is handled whole inside this guard. A crash in the
   # handler after the setting, gathering the tab again say, would end the LiveView with the event,
@@ -884,7 +884,12 @@ defmodule EhosWeb.ApplicationLive do
     name = if is_binary(params["name"]), do: params["name"], else: ""
 
     socket =
-      case Secrets.delete(scope, application.name, {:environment, environment.name}, name) do
+      case Deployments.delete_secret(
+             scope,
+             application.name,
+             {:environment, environment.name},
+             name
+           ) do
         {:ok, _secret} ->
           put_flash(
             socket,
@@ -915,7 +920,7 @@ defmodule EhosWeb.ApplicationLive do
     {template, name} = {to_string(params["template"]), to_string(params["name"])}
 
     socket =
-      case Secrets.delete(scope, application.name, {:template, template}, name) do
+      case Deployments.delete_secret(scope, application.name, {:template, template}, name) do
         {:ok, _secret} ->
           put_flash(
             socket,

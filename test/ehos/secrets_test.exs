@@ -11,6 +11,7 @@ defmodule Ehos.SecretsTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
+  alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
   alias Ehos.Environments.Templates
   alias Ehos.Secrets
@@ -78,7 +79,7 @@ defmodule Ehos.SecretsTest do
       stub_openbao()
 
       assert {:ok, %{version: 1}} =
-               Secrets.set(
+               Deployments.set_secret(
                  c.admin,
                  c.application.name,
                  {:environment, c.production.name},
@@ -91,7 +92,7 @@ defmodule Ehos.SecretsTest do
 
       # Rotation is a new version; each is recorded with who set it.
       assert {:ok, %{version: 2}} =
-               Secrets.set(
+               Deployments.set_secret(
                  c.admin,
                  c.application.name,
                  {:environment, c.production.name},
@@ -116,7 +117,7 @@ defmodule Ehos.SecretsTest do
       stub_openbao()
 
       assert {:ok, %{version: 1, secret: secret}} =
-               Secrets.set(
+               Deployments.set_secret(
                  c.admin,
                  c.application.name,
                  {:template, "sandbox"},
@@ -133,7 +134,7 @@ defmodule Ehos.SecretsTest do
       stub_openbao()
 
       {:ok, _} =
-        Secrets.set(
+        Deployments.set_secret(
           c.admin,
           c.application.name,
           {:environment, c.production.name},
@@ -142,7 +143,7 @@ defmodule Ehos.SecretsTest do
         )
 
       {:ok, _} =
-        Secrets.set(
+        Deployments.set_secret(
           c.admin,
           c.application.name,
           {:environment, c.staging.name},
@@ -174,7 +175,7 @@ defmodule Ehos.SecretsTest do
             7
           ] do
         assert {:error, {:invalid, "name", _rule}} =
-                 Secrets.set(
+                 Deployments.set_secret(
                    c.admin,
                    c.application.name,
                    {:environment, c.production.name},
@@ -193,7 +194,7 @@ defmodule Ehos.SecretsTest do
 
       for value <- ["", String.duplicate("a", 65_537), 42, nil] do
         assert {:error, {:invalid, "value", _rule}} =
-                 Secrets.set(
+                 Deployments.set_secret(
                    c.admin,
                    c.application.name,
                    {:environment, c.production.name},
@@ -208,7 +209,7 @@ defmodule Ehos.SecretsTest do
       stub_openbao_unavailable()
 
       assert {:error, :secrets_unavailable} =
-               Secrets.set(
+               Deployments.set_secret(
                  c.admin,
                  c.application.name,
                  {:environment, c.production.name},
@@ -237,7 +238,7 @@ defmodule Ehos.SecretsTest do
         })
 
       assert {:error, :not_found} =
-               Secrets.set(
+               Deployments.set_secret(
                  c.admin,
                  c.application.name,
                  {:environment, theirs.name},
@@ -256,7 +257,7 @@ defmodule Ehos.SecretsTest do
       manager = person_with("ehos.application_administrator", at_app)
 
       assert {:ok, _} =
-               Secrets.set(
+               Deployments.set_secret(
                  manager,
                  c.application.name,
                  {:environment, c.production.name},
@@ -265,12 +266,18 @@ defmodule Ehos.SecretsTest do
                )
 
       assert {:ok, _} =
-               Secrets.set(manager, c.application.name, {:template, "sandbox"}, "key", @value)
+               Deployments.set_secret(
+                 manager,
+                 c.application.name,
+                 {:template, "sandbox"},
+                 "key",
+                 @value
+               )
 
       operator = person_with("ehos.platform_operator", :platform)
 
       assert {:error, :forbidden} =
-               Secrets.set(
+               Deployments.set_secret(
                  operator,
                  c.application.name,
                  {:environment, c.production.name},
@@ -293,7 +300,7 @@ defmodule Ehos.SecretsTest do
         )
 
       assert {:ok, _} =
-               Secrets.set(
+               Deployments.set_secret(
                  manager,
                  c.application.name,
                  {:environment, c.staging.name},
@@ -302,7 +309,7 @@ defmodule Ehos.SecretsTest do
                )
 
       assert {:error, :forbidden} =
-               Secrets.set(
+               Deployments.set_secret(
                  manager,
                  c.application.name,
                  {:environment, c.production.name},
@@ -311,14 +318,20 @@ defmodule Ehos.SecretsTest do
                )
 
       assert {:error, :forbidden} =
-               Secrets.set(manager, c.application.name, {:template, "sandbox"}, "key", @value)
+               Deployments.set_secret(
+                 manager,
+                 c.application.name,
+                 {:template, "sandbox"},
+                 "key",
+                 @value
+               )
     end
 
     test "a deployer lists the names and versions, never a value, and may not set or delete", c do
       stub_openbao()
 
       {:ok, _} =
-        Secrets.set(
+        Deployments.set_secret(
           c.admin,
           c.application.name,
           {:environment, c.production.name},
@@ -340,7 +353,7 @@ defmodule Ehos.SecretsTest do
       refute inspect(listed) =~ @value
 
       assert {:error, :forbidden} =
-               Secrets.delete(
+               Deployments.delete_secret(
                  deployer,
                  c.application.name,
                  {:environment, c.production.name},
@@ -371,10 +384,16 @@ defmodule Ehos.SecretsTest do
       stub_openbao()
 
       {:ok, _} =
-        Secrets.set(c.admin, c.application.name, {:environment, c.production.name}, "key", @value)
+        Deployments.set_secret(
+          c.admin,
+          c.application.name,
+          {:environment, c.production.name},
+          "key",
+          @value
+        )
 
       assert {:ok, %Secret{}} =
-               Secrets.delete(
+               Deployments.delete_secret(
                  c.admin,
                  c.application.name,
                  {:environment, c.production.name},
@@ -393,7 +412,13 @@ defmodule Ehos.SecretsTest do
       stub_openbao()
 
       {:ok, %{secret: secret}} =
-        Secrets.set(c.admin, c.application.name, {:environment, c.production.name}, "key", @value)
+        Deployments.set_secret(
+          c.admin,
+          c.application.name,
+          {:environment, c.production.name},
+          "key",
+          @value
+        )
 
       deployment =
         Repo.insert!(%Deployment{
@@ -415,7 +440,7 @@ defmodule Ehos.SecretsTest do
       deployment_id = deployment.id
 
       assert {:error, {:in_use, [^deployment_id]}} =
-               Secrets.delete(
+               Deployments.delete_secret(
                  c.admin,
                  c.application.name,
                  {:environment, c.production.name},
@@ -428,7 +453,7 @@ defmodule Ehos.SecretsTest do
       Repo.update!(Ecto.Changeset.change(deployment, state: :withdrawn))
 
       assert {:ok, _} =
-               Secrets.delete(
+               Deployments.delete_secret(
                  c.admin,
                  c.application.name,
                  {:environment, c.production.name},
@@ -438,7 +463,7 @@ defmodule Ehos.SecretsTest do
 
     test "of a secret that is none is not_found", c do
       assert {:error, :not_found} =
-               Secrets.delete(
+               Deployments.delete_secret(
                  c.admin,
                  c.application.name,
                  {:environment, c.production.name},
@@ -450,10 +475,15 @@ defmodule Ehos.SecretsTest do
   describe "what the review settled (#503)" do
     test "a template with defaults is not removed until they are deleted", c do
       stub_openbao()
-      {:ok, _} = Secrets.set(c.admin, c.application.name, {:template, "sandbox"}, "key", @value)
+
+      {:ok, _} =
+        Deployments.set_secret(c.admin, c.application.name, {:template, "sandbox"}, "key", @value)
 
       assert {:error, :in_use} = Templates.remove(c.admin, c.template)
-      {:ok, _} = Secrets.delete(c.admin, c.application.name, {:template, "sandbox"}, "key")
+
+      {:ok, _} =
+        Deployments.delete_secret(c.admin, c.application.name, {:template, "sandbox"}, "key")
+
       assert {:ok, _} = Templates.remove(c.admin, c.template)
     end
 
@@ -463,7 +493,7 @@ defmodule Ehos.SecretsTest do
       :ok = Secrets.queued([path])
 
       assert {:ok, %{version: 1}} =
-               Secrets.set(
+               Deployments.set_secret(
                  c.admin,
                  c.application.name,
                  {:environment, c.production.name},
@@ -478,7 +508,7 @@ defmodule Ehos.SecretsTest do
     test "a name libpq reads, or text that is not UTF-8, is refused", c do
       for {name, value} <- [{"pgpassword", @value}, {"key", <<0xFF>>}] do
         assert {:error, {:invalid, _field, _rule}} =
-                 Secrets.set(
+                 Deployments.set_secret(
                    c.admin,
                    c.application.name,
                    {:environment, c.production.name},
@@ -496,7 +526,13 @@ defmodule Ehos.SecretsTest do
       :ok = Secrets.queued([path])
 
       {:ok, _} =
-        Secrets.set(c.admin, c.application.name, {:environment, c.production.name}, "key", @value)
+        Deployments.set_secret(
+          c.admin,
+          c.application.name,
+          {:environment, c.production.name},
+          "key",
+          @value
+        )
 
       assert_received {:openbao, :delete, ^path}
       assert_received {:openbao, :write, ^path, @value}
@@ -508,12 +544,18 @@ defmodule Ehos.SecretsTest do
       stub_openbao()
 
       {:ok, _} =
-        Secrets.set(c.admin, c.application.name, {:environment, c.production.name}, "key", @value)
+        Deployments.set_secret(
+          c.admin,
+          c.application.name,
+          {:environment, c.production.name},
+          "key",
+          @value
+        )
 
       stub_openbao_unavailable()
 
       assert {:ok, %Secret{path: path}} =
-               Secrets.delete(
+               Deployments.delete_secret(
                  c.admin,
                  c.application.name,
                  {:environment, c.production.name},
@@ -527,7 +569,13 @@ defmodule Ehos.SecretsTest do
       stub_openbao()
 
       {:ok, %{secret: %{path: path}}} =
-        Secrets.set(c.admin, c.application.name, {:environment, c.production.name}, "key", @value)
+        Deployments.set_secret(
+          c.admin,
+          c.application.name,
+          {:environment, c.production.name},
+          "key",
+          @value
+        )
 
       :ok = Secrets.queued([path])
 
@@ -564,7 +612,7 @@ defmodule Ehos.SecretsTest do
       where = {:environment, c.production.name}
 
       for _ <- 1..12,
-          do: {:ok, _} = Secrets.set(c.admin, c.application.name, where, "key", @value)
+          do: {:ok, _} = Deployments.set_secret(c.admin, c.application.name, where, "key", @value)
 
       assert {:ok, [%{version: 12, versions: versions}]} =
                Secrets.list(c.admin, c.application.name, where)
@@ -574,7 +622,7 @@ defmodule Ehos.SecretsTest do
       # OpenBao numbers the next version 1012: the twelfth and those before it are gone there.
       mock_write_version(1012)
 
-      {:ok, _} = Secrets.set(c.admin, c.application.name, where, "key", @value)
+      {:ok, _} = Deployments.set_secret(c.admin, c.application.name, where, "key", @value)
 
       assert Repo.all(from v in Version, select: v.version, order_by: v.version) == [1012]
     end
