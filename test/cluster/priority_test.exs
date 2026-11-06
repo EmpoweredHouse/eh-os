@@ -37,9 +37,12 @@ defmodule Ehos.Cluster.PriorityTest do
     {start, _length} = :binary.match(output, "{")
     pods = output |> binary_part(start, byte_size(output) - start) |> Jason.decode!()
 
+    # A pod being deleted is left out: Ehos.Cluster.TelemetryTest's writer, for one, which it makes
+    # in ehos-system with no class and deletes without waiting, can still be terminating here.
     running =
       for pod <- pods["items"],
           pod["status"]["phase"] not in ["Succeeded", "Failed"],
+          pod["metadata"]["deletionTimestamp"] == nil,
           not Map.has_key?(pod["metadata"]["labels"] || %{}, "cnpg.io/cluster"),
           do: pod
 

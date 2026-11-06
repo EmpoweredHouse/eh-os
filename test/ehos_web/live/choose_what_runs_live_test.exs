@@ -338,7 +338,8 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     assert has_element?(deploy, "#deploy-refused")
   end
 
-  test "a wrong name sent for an environment the page offers no Remove for is in the flash", c do
+  # #1255: a removal names the environment the page showed; one it showed none for is refused.
+  test "a removal sent for an environment the page offers no Remove for is in the flash", c do
     {:ok, _} = ephemeral(c.deployer, "ledger-old")
     build = build!(c, %{})
 
@@ -353,7 +354,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
       "remove" => %{"confirm" => "ledger"}
     })
 
-    assert has_element?(deploy, "#flash-error", "Type the environment's name to remove it.")
+    assert has_element?(deploy, "#flash-error", "That environment no longer exists.")
     assert Environments.get_environment_by_name("ledger-old")
   end
 
@@ -576,6 +577,79 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     submit_new(deploy, "ledger-new")
     assert has_element?(deploy, "#at-count-row-#{uat.id}")
     refute has_element?(deploy, "#at-count-remove-#{uat.id}")
+  end
+
+  # #1255: a name is free again once its environment is removed; a list removes the one it showed.
+  test "the Environments list removes no environment made since under a name it showed", c do
+    {:ok, shown} = ephemeral(c.deployer, "ledger-old")
+    {:ok, view, _html} = live(log_in_person(c.conn, c.deployer), ~p"/environments")
+    view |> element("#environments-#{shown.id}-remove") |> render_click()
+
+    {:ok, _} = Environments.remove(c.admin, shown, "ledger-old")
+    {:ok, again} = ephemeral(c.deployer, "ledger-old")
+
+    view |> form("#remove-ledger-old", remove: %{confirm: "ledger-old"}) |> render_submit()
+
+    assert has_element?(view, "#flash-error", "That environment no longer exists.")
+    assert Environments.get_environment_by_name("ledger-old").id == again.id
+    # The list read again shows the new one, and the confirmation of the one gone closes.
+    assert has_element?(view, "#environments-#{again.id}-remove")
+    refute has_element?(view, "#remove-ledger-old")
+
+    # Nor does a Remove of the row shown before open a confirmation for the new one.
+    render_click(view, "choose_removal", %{"name" => "ledger-old", "id" => shown.id})
+    refute has_element?(view, "#remove-ledger-old")
+  end
+
+  test "the Environments list removes nothing by name once a reload closed the confirmation", c do
+    {:ok, shown} = ephemeral(c.deployer, "ledger-old")
+    {:ok, view, _html} = live(log_in_person(c.conn, c.deployer), ~p"/environments")
+    view |> element("#environments-#{shown.id}-remove") |> render_click()
+
+    {:ok, _} = Environments.remove(c.admin, shown, "ledger-old")
+    {:ok, again} = ephemeral(c.deployer, "ledger-old")
+
+    # The list reads itself again, and closes the confirmation of the one gone, while the
+    # person's removal is on its way.
+    send(view.pid, :refresh)
+    render_async(view)
+    refute has_element?(view, "#remove-ledger-old")
+
+    render_submit(view, "remove_environment", %{
+      "name" => "ledger-old",
+      "remove" => %{"confirm" => "ledger-old"}
+    })
+
+    assert has_element?(view, "#flash-error", "That environment no longer exists.")
+    assert Environments.get_environment_by_name("ledger-old").id == again.id
+  end
+
+  test "the deploy page removes no environment made since under a name the count showed", c do
+    mock_ephemeral(per_application: 1, per_installation: 6)
+    {:ok, shown} = ephemeral(c.deployer, "ledger-old")
+    build = build!(c, %{})
+
+    {:ok, deploy, _html} =
+      live(
+        log_in_person(c.conn, c.deployer),
+        ~p"/deploy?#{[application: "ledger", build: build.id]}"
+      )
+
+    submit_new(deploy, "ledger-new")
+    deploy |> element("#at-count-remove-#{shown.id}") |> render_click()
+
+    {:ok, _} = Environments.remove(c.admin, shown, "ledger-old")
+    {:ok, again} = ephemeral(c.deployer, "ledger-old")
+
+    deploy |> form("#remove-ledger-old", remove: %{confirm: "ledger-old"}) |> render_submit()
+
+    assert has_element?(
+             deploy,
+             "#flash-info",
+             "ledger-old no longer exists, so a place is free. Preview the deployment again."
+           )
+
+    assert Environments.get_environment_by_name("ledger-old").id == again.id
   end
 
   test "removes an ephemeral environment from the Environments list, by its name", c do

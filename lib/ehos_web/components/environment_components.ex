@@ -229,10 +229,16 @@ defmodule EhosWeb.EnvironmentComponents do
 
   @doc """
   **Remove** for the ephemeral environment `name` in a list (#1210): it sends `choose_removal`
-  with the name, and the page opens `removal/1` under its list, never in the row.
+  with the name, and with `environment_id` as `id` where given, and the page opens `removal/1` under its
+  list, never in the row.
   """
   attr :id, :string, required: true
   attr :name, :string, required: true
+
+  attr :environment_id, :string,
+    default: nil,
+    doc: "the id of the environment shown, sent beside its name where the page keeps no list"
+
   attr :class, :string, default: nil
   attr :label, :string, default: "Remove"
 
@@ -245,6 +251,7 @@ defmodule EhosWeb.EnvironmentComponents do
       class={@class}
       phx-click="choose_removal"
       phx-value-name={@name}
+      phx-value-id={@environment_id}
     >
       {@label}
     </.button>

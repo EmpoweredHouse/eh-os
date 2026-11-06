@@ -1238,7 +1238,7 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(builds: [], build_refs: [], build_ref: nil, build_targets: :none)
      |> assign(:builds_running, %{})
      |> assign(build_removable: MapSet.new(), build_removable_of: nil)
-     |> assign(removing: nil, removal_refused: nil)
+     |> assign(removing: nil, removing_id: nil, removal_refused: nil)
      |> stream_configure(:past, dom_id: &past_id/1)
      |> stream(:past, [])
      # The roles overview is read when its tab opens; here only whether it is the reader's.
@@ -1373,7 +1373,7 @@ defmodule EhosWeb.ApplicationLive do
       |> assign(:build_targets, build_targets(socket))
       |> assign(:builds_running, builds_running(socket))
       |> build_removable()
-      |> assign(removing: nil, removal_refused: nil)
+      |> assign(removing: nil, removing_id: nil, removal_refused: nil)
       # #688: a form's address is not the Builds tab's.
       |> unoffered(is_binary(params["set"]))
     else
@@ -1489,12 +1489,15 @@ defmodule EhosWeb.ApplicationLive do
       |> assign(:build_removable_of, nil)
       |> build_removable()
 
-    removing = socket.assigns.removing
-    # The refusal under its field stays while the same removal stays open.
-    if removing in socket.assigns.build_removable,
+    # The refusal under its field stays while the same removal stays open, of the environment the
+    # tab showed: one made since under its name is not it (#1255).
+    if still_offered?(socket),
       do: socket,
-      else: assign(socket, removing: nil, removal_refused: nil)
+      else: assign(socket, removing: nil, removing_id: nil, removal_refused: nil)
   end
+
+  defp still_offered?(%{assigns: %{removing: name, removing_id: id}} = socket),
+    do: name != nil and offered_id(socket, name) == id
 
   # #1221: the names of the application's ephemeral environments the reader may remove, as the
   # Environments page offers them.
@@ -1507,6 +1510,16 @@ defmodule EhosWeb.ApplicationLive do
       do: socket,
       else: assign(socket, build_removable: removable_names(socket), build_removable_of: ids)
   end
+
+  # The id of the tab of that name the Builds tab offers Remove for, or nil.
+  defp offered_id(socket, %{"name" => name}) when is_binary(name), do: offered_id(socket, name)
+
+  defp offered_id(%{assigns: %{tabs: tabs, build_removable: offered}}, name)
+       when is_binary(name) do
+    if name in offered, do: Enum.find_value(tabs, &(&1.name == name && &1.id))
+  end
+
+  defp offered_id(_socket, _params), do: nil
 
   defp removable_names(%{assigns: %{current_scope: scope, application: application, tabs: tabs}}) do
     ephemeral = Enum.filter(tabs, &(&1.application_id == application.id))
@@ -1907,8 +1920,7 @@ defmodule EhosWeb.ApplicationLive do
   # #1221: the typed removal of an environment a build runs in, opened under the builds, for one
   # the reader may remove; the removal itself is decided again, as on the Environments page.
   def handle_event("choose_removal", %{"name" => name}, socket) when is_binary(name),
-    do:
-      {:noreply, EnvironmentRemoval.choose(socket, name, name in socket.assigns.build_removable)}
+    do: {:noreply, EnvironmentRemoval.choose(socket, name, offered_id(socket, name))}
 
   # A crafted event, with no name or one that is not text, opens nothing.
   def handle_event(action, _params, socket) when action in ["choose_removal", "cancel_removal"],
@@ -1918,9 +1930,13 @@ defmodule EhosWeb.ApplicationLive do
   def handle_event("remove_environment", params, socket) do
     %{current_scope: scope, application: application, build_removable: offered} = socket.assigns
 
+    # The environment whose confirmation opened, while the tab still offers it; never one made
+    # since under its name (#1255).
+    shown = EnvironmentRemoval.shown(socket, params)
+
     removed =
-      if params["name"] in offered,
-        do: EnvironmentRemoval.remove(scope, params, &(&1.name in offered)),
+      if shown != nil and offered_id(socket, params) == shown,
+        do: EnvironmentRemoval.remove(scope, params, &(&1.name in offered), shown),
         else: {:refused, EhosWeb.EnvironmentsLive.refusal(:not_found)}
 
     case removed do
