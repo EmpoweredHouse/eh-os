@@ -25,7 +25,7 @@ its own when it starts.
 | 2 · The chart issues the console's and the addresses' certificates from ACME issuers | ☑ | [#1195](https://github.com/EmpoweredHouse/eh-os/issues/1195), [#1203](https://github.com/EmpoweredHouse/eh-os/pull/1203); ehos-tools [#809](https://github.com/EmpoweredHouse/ehos-tools/pull/809), [#811](https://github.com/EmpoweredHouse/ehos-tools/pull/811) (`ehos_platform` 0.13.0), [#812](https://github.com/EmpoweredHouse/ehos-tools/pull/812) |
 | 3 · The installer installs with public certificates | ☑ | [#1236](https://github.com/EmpoweredHouse/eh-os/issues/1236), [#1253](https://github.com/EmpoweredHouse/eh-os/pull/1253), [#1276](https://github.com/EmpoweredHouse/eh-os/pull/1276); ehos-tools [#824](https://github.com/EmpoweredHouse/ehos-tools/pull/824), [#828](https://github.com/EmpoweredHouse/ehos-tools/pull/828), [#830](https://github.com/EmpoweredHouse/ehos-tools/pull/830), [#831](https://github.com/EmpoweredHouse/ehos-tools/pull/831) (`ehos_platform` 0.14.0) |
 | 4 · The governance plane checks the company's records, and the console shows them on a page of their own | ◐ | [#1282](https://github.com/EmpoweredHouse/eh-os/issues/1282) |
-| 5 · An installation moves from sslip.io once | ☐ | |
+| 5 · An installation moves from sslip.io once | ◐ | [#1301](https://github.com/EmpoweredHouse/eh-os/issues/1301) |
 | 6 · The chart and the operator serve a mapped domain | ◐ | [#1250](https://github.com/EmpoweredHouse/eh-os/issues/1250) |
 | 7 · A person maps a domain in the console and through the API | ☐ | |
 | 8 · `ehosctl` | ☐ | |
