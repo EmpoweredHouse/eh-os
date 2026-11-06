@@ -34,12 +34,20 @@ expose it to whoever deploys.
 - **At a mapped domain.** In a production environment, a person with `ehos.domain.manage` can map
   one public entry to a DNS name of the company's own. The installation must have public
   certificates. The installation administrator allows whole DNS domains, and a name under one of them
-  can then be mapped, except a zone's apex and the console's host or a name under it. Once the mapping is active, the entry answers at that name alone, and its
+  can then be mapped, except the console's host or a name under it, which admission refuses too.
+  The governance plane also refuses a zone's apex, which admission does not know: it admits an
+  allowed domain itself. Once the mapping is active, the entry answers at that name alone, and its
   address under the environment's name has no route. Only the governance plane's list of where a
   sign-in may return holds sign-in to the mapped name, and nothing holds it against a compromised
   governance plane. The governance plane checks the company's DNS again from time to time, but
   whoever runs that DNS can answer the governance plane and the world differently
-  ([D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)). This is decided, not built.
+  ([D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)). The cluster's half is built: the chart's list of allowed
+  domains, admission that holds a mapped route and its certificate to them, and the operator, which
+  serves a mapping the deployment carries and withdraws the address under the environment's name
+  ([`operator-admission.yaml`](../../../deploy/charts/ehos/templates/operator-admission.yaml),
+  `test/cluster/mapped_domains_test.exs`). Nothing makes a mapping yet: the governance plane's
+  record of it, its DNS check and sign-in's mapped return address are not built
+  ([plan](../../plans/an-installation-at-the-company-s-domain.md)).
 - **Signing in** is offered only when the workload declares it, and only on a public entry for its
   pages ([D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md)).
 

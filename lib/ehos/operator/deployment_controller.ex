@@ -113,17 +113,24 @@ defmodule Ehos.Operator.DeploymentController do
            {:ok, workload} <- Workload.from_deployment(axn.resource),
            {:ok, namespace_uid} <- environment(axn.conn, workload.environment, settings),
            {:ok, workload} <- typed(axn.conn, workload),
+           {workload, refusal} = Workload.servable(workload, settings),
            {:ok, axn} <- data(axn, workload.binding, settings),
            {:ok, axn, source} <- rollout(axn, workload),
            {:ok, applied, source} <- source_workload(axn, workload, source),
            {:ok, client_key, move} <-
              applied_workload(axn, applied, settings, source, namespace_uid) do
-        axn = axn |> observed(applied, source) |> client_key(client_key)
+        axn =
+          axn
+          |> observed(applied, source)
+          |> client_key(client_key)
+          |> domains_reported(applied, settings, namespace_uid)
 
         # D-117, #828: after the rollout is observed, so a move that waits holds nothing back.
-        case move.() do
-          :ok -> {:ok, axn}
-          {:error, reason, message} -> {:error, axn, reason, message}
+        # D-155: a mapping left out is said once the rest is applied.
+        case {move.(), refusal} do
+          {:ok, :ok} -> {:ok, axn}
+          {:ok, {:error, reason, message}} -> {:error, axn, reason, message}
+          {{:error, reason, message}, _refusal} -> {:error, axn, reason, message}
         end
       else
         # Before the data was looked at: neither is ready, for the same reason.
@@ -246,8 +253,15 @@ defmodule Ehos.Operator.DeploymentController do
     with {:ok, restored} <- Workload.from_deployment(Map.put(axn.resource, "spec", spec)),
          {:ok, restored} <- typed(axn.conn, restored) do
       # D-135 (#902): only the hosts both specs name. One the stalled deployment dropped is refused
-      # at once; one it added, only once its rollout is available.
-      {:ok, %{restored | egress: Enum.filter(restored.egress, &(&1 in workload.egress))}, source}
+      # at once; one it added, only once its rollout is available. D-155 (#1250): the mappings are
+      # the governance plane's, not the deployment's: those of the spec, for each entry the
+      # restored one serves publicly too.
+      {:ok,
+       %{
+         restored
+         | egress: Enum.filter(restored.egress, &(&1 in workload.egress)),
+           domains: Enum.filter(workload.domains, &public_entry?(restored, &1.entry))
+       }, source}
     else
       # The environment could not be asked: this pass fails, and the next one asks again.
       {:error, "EnvironmentNotReady", _message} = error ->
@@ -268,6 +282,9 @@ defmodule Ehos.Operator.DeploymentController do
     do: {:ok, %{workload | egress: []}, :scaled_to_zero}
 
   defp source_workload(_axn, workload, source), do: {:ok, workload, source}
+
+  defp public_entry?(workload, entry),
+    do: Enum.any?(workload.serves, &(&1.name == entry and &1.public))
 
   # D-55, D-65: what the Deployment, as this pass left it, and its pods report goes into the
   # status, with the spec kept once it is available. When either cannot be read, this pass reports
@@ -302,9 +319,17 @@ defmodule Ehos.Operator.DeploymentController do
   # D-117: the addresses are in ehos-addresses; one an earlier version made in the environment's
   # namespace goes once its successor has its certificate: the move it returns, which the caller
   # runs once the rollout is observed (`moved/4`, #828).
+  # D-155 (#1250): each mapped domain's Ingress after its entry's address, and an entry's canonical
+  # Ingress withdrawn only after it, once the mapping is active; a mapping the spec no longer names
+  # goes with the stale addresses.
   defp workload(conn, resource, workload, settings, source, namespace_uid) do
     services = Workload.services(workload)
     addresses = Workload.addresses(workload, settings, namespace_uid)
+    mapped = Workload.mapped_ingresses(workload, settings, namespace_uid)
+
+    withdrawn =
+      for entry <- Workload.withdrawn_entries(workload, resource),
+          do: Workload.name(workload.application, %{name: entry})
 
     address_names =
       for {_host_label, service, _ingress} <- addresses, do: service["metadata"]["name"]
@@ -315,7 +340,9 @@ defmodule Ehos.Operator.DeploymentController do
     # this pass failing.
     with {:ok, found_services} <- managed(conn, workload, "v1", "Service"),
          {:ok, found_ingresses} <- managed(conn, workload, "networking.k8s.io/v1", "Ingress"),
-         {:ok, found_addresses} <- addressed(conn, workload),
+         {:ok, found_addresses, routed} <- addressed(conn, workload),
+         {:ok, found_mapped} <- mapped_found(conn, workload),
+         :ok <- each(mapped, &domain_free(conn, workload, found_mapped, &1)),
          :ok <-
            stale(
              conn,
@@ -327,13 +354,17 @@ defmodule Ehos.Operator.DeploymentController do
            ),
          :ok <- stale(conn, workload, "v1", "Service", found_services, object_names(services)),
          :ok <- stale_addresses(conn, workload, found_addresses, address_names),
+         :ok <- stale_mapped(conn, found_mapped, mapped),
          # An address's name is its host's, which its Service's is: the check covers both.
          :ok <- names_free(workload, "Service", found_services, object_names(services)),
          :ok <- secret_key_base(conn, workload),
          :ok <- secrets_written(conn, workload),
          {:ok, client_key} <- sign_in_key(conn, workload),
          :ok <- each(services, &applied(conn, &1, "ServiceNotApplied")),
-         :ok <- each(addresses, &address_applied(conn, &1)),
+         :ok <- each(addresses, &address_applied(conn, &1, withdrawn)),
+         :ok <-
+           each(mapped, fn {_mapping, ingress} -> applied(conn, ingress, "DomainNotApplied") end),
+         :ok <- each(withdrawn, &canonical_withdrawn(conn, addresses, routed, &1)),
          :ok <- ingress_rule(conn, workload, settings),
          :ok <- egress_proxy(conn, workload, settings),
          :ok <-
@@ -349,11 +380,208 @@ defmodule Ehos.Operator.DeploymentController do
          do: {:ok, client_key, fn -> moved(conn, workload, found_ingresses, addresses) end}
   end
 
-  # The Service first, so the route never names one that is not there.
-  defp address_applied(conn, {_host_label, service, ingress}) do
-    with :ok <- applied(conn, service, "AddressNotApplied"),
-         do: applied(conn, ingress, "AddressNotApplied")
+  # The Service first, so the route never names one that is not there. An address whose canonical
+  # route is withdrawn keeps its Service, which its mapped domain's route names (D-155).
+  defp address_applied(conn, {host_label, service, ingress}, withdrawn) do
+    with :ok <- applied(conn, service, "AddressNotApplied") do
+      if host_label in withdrawn, do: :ok, else: applied(conn, ingress, "AddressNotApplied")
+    end
   end
+
+  # D-155: the canonical route of an entry whose mapping is active, when this pass found it; its
+  # certificate and Secret go with it, by their owner references.
+  defp canonical_withdrawn(conn, addresses, routed, host_label) do
+    {_host_label, _service, %{"metadata" => %{"name" => name}}} =
+      List.keyfind(addresses, host_label, 0)
+
+    # Deleted once: a pass that found it gone writes nothing.
+    if name in routed, do: canonical_deleted(conn, name), else: :ok
+  end
+
+  defp canonical_deleted(conn, name) do
+    deleted(
+      conn,
+      "networking.k8s.io/v1",
+      "Ingress",
+      Workload.addresses_namespace(),
+      name,
+      "AddressNotWithdrawn"
+    )
+  end
+
+  # D-155 (#1250): this deployment's mapped domains' Ingresses, whichever environment of its name
+  # made them.
+  defp mapped_found(conn, workload) do
+    listed(
+      conn,
+      "networking.k8s.io/v1",
+      "Ingress",
+      Workload.addresses_namespace(),
+      Map.put(Workload.labels(workload), Workload.mapped_label(), "true"),
+      "DomainNotApplied"
+    )
+  end
+
+  # A domain whose Ingress another application or environment holds is refused, never taken over:
+  # the domain names the Ingress, so there is one to read, unless this deployment's own listing
+  # holds it.
+  defp domain_free(conn, workload, found, {mapping, _ingress}) do
+    if Enum.any?(found, &(&1["metadata"]["name"] == mapping.name)),
+      do: :ok,
+      else: domain_read(conn, workload, mapping)
+  end
+
+  # Not among this deployment's own: another's, or none.
+  defp domain_read(conn, workload, mapping) do
+    case Kube.current().get(
+           conn,
+           "networking.k8s.io/v1",
+           "Ingress",
+           Workload.addresses_namespace(),
+           mapping.name
+         ) do
+      {:ok, ingress} ->
+        if this_deployment?(ingress, workload),
+          do: :ok,
+          else:
+            {:error, "DomainTaken",
+             "#{mapping.name} is mapped to another application or environment, so " <>
+               "#{workload.application} in #{workload.environment} cannot have it."}
+
+      {:error, :not_found} ->
+        :ok
+
+      {:error, error} ->
+        {:error, "DomainNotApplied", "Ingress #{mapping.name}: #{describe(error)}"}
+    end
+  end
+
+  # A mapped domain's Ingress of this deployment that its spec no longer names, or whose labels
+  # differ from those it would be written with, which an address keeps: one an environment of the
+  # same name made before this one left, or one mapped to another entry before. Only the labels the
+  # operator writes count: one a webhook or a person adds would otherwise have it made again, and
+  # its certificate asked for again, on every pass. Its certificate and Secret go with it, by their
+  # owner references, and the spec's is made again.
+  defp stale_mapped(conn, found, mapped) do
+    wanted =
+      Map.new(mapped, fn {mapping, ingress} -> {mapping.name, ingress["metadata"]["labels"]} end)
+
+    found
+    |> Enum.reject(fn %{"metadata" => metadata} -> kept?(wanted, metadata) end)
+    |> each(
+      &deleted(
+        conn,
+        "networking.k8s.io/v1",
+        "Ingress",
+        Workload.addresses_namespace(),
+        &1["metadata"]["name"],
+        "DomainNotRemoved"
+      )
+    )
+  end
+
+  defp kept?(wanted, %{"name" => name} = metadata) do
+    case Map.fetch(wanted, name) do
+      {:ok, labels} -> Map.take(metadata["labels"] || %{}, Map.keys(labels)) == labels
+      :error -> false
+    end
+  end
+
+  defp this_deployment?(object, workload) do
+    labels = get_in(object, ["metadata", "labels"]) || %{}
+
+    ours?(object, workload) and
+      labels[Environment.environment_label()] == workload.environment
+  end
+
+  # D-155 (#1250): what the governance plane reads to move each mapping on: its certificate, as
+  # cert-manager reports it, and whether the entry's canonical address serves, is being certified,
+  # or is withdrawn. A certificate that cannot be read is reported unknown, and the pass goes on.
+  defp domains_reported(%Axn{} = axn, %Workload{domains: []}, _settings, _namespace_uid),
+    do: Axn.update_status(axn, &Map.delete(&1, "domains"))
+
+  defp domains_reported(%Axn{resource: resource, conn: conn} = axn, workload, settings, uid) do
+    withdrawn = Workload.withdrawn_entries(workload, resource)
+    addresses = Workload.addresses(workload, settings, uid)
+
+    reported =
+      for mapping <- workload.domains do
+        %{
+          "entry" => mapping.entry,
+          "name" => mapping.name,
+          "certificate" => certificate_state(conn, Workload.tls_secret_name(mapping.name)),
+          "canonical" => canonical_state(conn, workload, addresses, mapping, withdrawn)
+        }
+      end
+
+    Axn.update_status(axn, &Map.put(&1, "domains", reported))
+  end
+
+  defp canonical_state(conn, workload, addresses, mapping, withdrawn) do
+    host_label = Workload.name(workload.application, %{name: mapping.entry})
+
+    cond do
+      mapping.entry in withdrawn ->
+        "Withdrawn"
+
+      certified(conn, elem(List.keyfind(addresses, host_label, 0), 2)) == :ok ->
+        "Served"
+
+      true ->
+        "Issuing"
+    end
+  end
+
+  # The certificate's Ready condition, its expiry, and the issuances that failed, which cert-manager
+  # counts until one succeeds.
+  defp certificate_state(conn, name) do
+    case Kube.current().get(
+           conn,
+           "cert-manager.io/v1",
+           "Certificate",
+           Workload.addresses_namespace(),
+           name
+         ) do
+      {:ok, certificate} ->
+        certificate_reported(certificate)
+
+      {:error, :not_found} ->
+        %{
+          "ready" => "Unknown",
+          "reason" => "NotMade",
+          "message" => "cert-manager has not made the certificate yet."
+        }
+
+      {:error, error} ->
+        %{
+          "ready" => "Unknown",
+          "reason" => "NotRead",
+          "message" => bounded(describe(error), 32_768)
+        }
+    end
+  end
+
+  defp certificate_reported(certificate) do
+    status = certificate["status"] || %{}
+    ready = Enum.find(status["conditions"] || [], &(&1["type"] == "Ready")) || %{}
+
+    %{"ready" => ready["status"] || "Unknown"}
+    |> maybe_put("reason", bounded(ready["reason"], 256))
+    |> maybe_put("message", bounded(ready["message"], 32_768))
+    |> maybe_put("notAfter", status["notAfter"])
+    |> maybe_put("failedIssuanceAttempts", status["failedIssuanceAttempts"])
+    |> maybe_put("lastFailureTime", status["lastFailureTime"])
+  end
+
+  # As the status's schema bounds a text, in code points, as the API server counts them: one past
+  # it, and the API server refuses the whole status, conditions included.
+  defp bounded(text, most) when is_binary(text),
+    do: text |> String.codepoints() |> Enum.take(most) |> Enum.join()
+
+  defp bounded(_text, _most), do: nil
+
+  defp maybe_put(map, _key, nil), do: map
+  defp maybe_put(map, key, value), do: Map.put(map, key, value)
 
   # D-117 (#828): the address an earlier version made for an entry in the environment's namespace,
   # and its certificate, go once the entry's address in ehos-addresses has its own certificate, so
@@ -521,10 +749,15 @@ defmodule Ehos.Operator.DeploymentController do
     with {:ok, services} <- listed(conn, "v1", "Service", namespace, labels, "AddressNotApplied"),
          {:ok, ingresses} <-
            listed(conn, "networking.k8s.io/v1", "Ingress", namespace, labels, "AddressNotApplied") do
-      by_name = Map.new(services ++ ingresses, &{&1["metadata"]["name"], &1})
-      {:ok, Map.values(by_name)}
+      # A mapped domain's Ingress is not an address: stale_mapped/3 keeps those (D-155).
+      canonical = Enum.reject(ingresses, &mapped?/1)
+      by_name = Map.new(services ++ canonical, &{&1["metadata"]["name"], &1})
+      {:ok, Map.values(by_name), object_names(canonical)}
     end
   end
+
+  defp mapped?(object),
+    do: get_in(object, ["metadata", "labels", Workload.mapped_label()]) == "true"
 
   defp listed(conn, api_version, kind, namespace, labels, reason) do
     case Kube.current().list(conn, api_version, kind, namespace, labels) do

@@ -108,8 +108,11 @@ behind would point at an address the installation no longer serves.
 
 **The allowed domains.** The chart gains `environments.domains.allowed`, a list of DNS names the
 installation administrator sets at install (`client.example`), empty by default. The chart fails on
-a value that is not a lowercase A-label of at least two labels, that is on the Public Suffix List,
-or that is the console's host or under it. Here and below, a name is *under* an allowed domain when
+a value that is not a lowercase A-label of at least two labels, or that is the console's host or
+under it. A value on the Public Suffix List, such as `co.uk`, is refused by the installer when it
+sets the list, and by the governance plane, which maps nothing under it: both read the list from a
+library that the dependency updates keep current. Helm cannot fetch the list when it renders, and a
+copy kept in the chart would go stale. Here and below, a name is *under* an allowed domain when
 it is that domain or ends with `.` and that domain, on a label boundary. With the list empty,
 nothing can be mapped.
 
@@ -318,16 +321,16 @@ What must be written, since no test holds it yet:
   `CertificateSigningRequest` for its signer; and any of these from an account that is not
   cert-manager's. A second Ingress for a mapped domain is refused by Kubernetes, by its name;
 - the chart's tests fail a value of `environments.domains.allowed` that is not a lowercase A-label,
-  is a public suffix, or is the console's host or under it;
+  or is the console's host or under it;
 - a cluster test against a Pebble ACME server in the cluster, on an installation with public
   certificates (D-158), maps a domain, sees it reach *Active*,
   signs in and out at the domain, sees plain HTTP to it redirected
   to HTTPS with HSTS, sees the canonical host withdrawn, and removes the mapping, signing in at the
   canonical host again, with sign-in working through both rollouts; after removal a return address
   at the domain is refused;
-- the governance plane's tests refuse a domain outside the allowed ones, mapped twice, the console's
-  host or under it, a zone's apex, longer than 200 characters, or into an ephemeral environment, a
-  deployment that names a domain, and a person without `ehos.domain.manage`
+- the governance plane's tests refuse a domain outside the allowed ones, under an allowed one that
+  is a public suffix, mapped twice, the console's host or under it, a zone's apex, longer than 200
+  characters, or into an ephemeral environment, a deployment that names a domain, and a person without `ehos.domain.manage`
   ([FM-21](../TESTING.md#authority)); the mapped return address before *Switching*, and after two
   checks in a row disagree or six do not agree; one timeout of the name servers changes no state; a
   mapping goes back to *Waiting for DNS* when the check at *Switching* disagrees, and back to

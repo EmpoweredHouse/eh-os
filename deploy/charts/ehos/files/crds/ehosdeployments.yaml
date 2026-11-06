@@ -82,6 +82,33 @@ spec:
                   description: The governance plane's id for the decision this spec carries (D-65). The workload is built without it.
                   maxLength: 64
                   type: string
+                domains:
+                  description: "The domains of the company's own mapped to the workload's public entries (D-155), written by the governance plane from its record of each mapping."
+                  items:
+                    properties:
+                      entry:
+                        maxLength: 15
+                        pattern: ^[a-z](-?[a-z0-9])*$
+                        type: string
+                      name:
+                        maxLength: 200
+                        pattern: ^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.)+[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
+                        type: string
+                      removing:
+                        description: "The mapping is being removed: the entry's canonical address serves again."
+                        type: boolean
+                      switched:
+                        description: 'Sign-in returns to the domain, so the workload runs there: PHX_HOST is the domain when the entry is the one PHX_HOST names.'
+                        type: boolean
+                    required:
+                      - entry
+                      - name
+                    type: object
+                  maxItems: 16
+                  type: array
+                  x-kubernetes-list-map-keys:
+                    - entry
+                  x-kubernetes-list-type: map
                 egress:
                   description: The hosts outside the installation the manifest names (D-135), each reached over TLS on its port, through a proxy the operator gives the workload.
                   items:
@@ -288,6 +315,10 @@ spec:
                   rule: "!has(self.signIn) || (has(self.serves) && self.serves.exists(s, s.name == 'web' && s.public))"
                 - message: spec.signIn.applications names other applications, not its own.
                   rule: '!has(self.signIn) || !(self.application in self.signIn.applications)'
+                - message: Each of spec.domains is mapped to a public entry of spec.serves.
+                  rule: '!has(self.domains) || self.domains.all(d, has(self.serves) && self.serves.exists(s, s.name == d.entry && s.public))'
+                - message: Each domain of spec.domains is mapped once.
+                  rule: '!has(self.domains) || self.domains.all(d, self.domains.exists_one(e, e.name == d.name))'
                 - message: Each entry's name, <application> for web and <application>-<entry> otherwise, is at most 63 characters.
                   rule: "!has(self.serves) || self.serves.all(s, size(self.application) + (s.name == 'web' ? 0 : size(s.name) + 1) <= 63)"
             status:
@@ -361,6 +392,57 @@ spec:
                   description: "The spec's deployment: the decision the conditions describe (D-65)."
                   maxLength: 64
                   type: string
+                domains:
+                  description: "Each mapped domain as the operator last saw it (D-155): its certificate, and whether its entry's canonical address is Served, Issuing or Withdrawn."
+                  items:
+                    properties:
+                      canonical:
+                        enum:
+                          - Served
+                          - Issuing
+                          - Withdrawn
+                        type: string
+                      certificate:
+                        description: The domain's Certificate, as cert-manager reports it.
+                        properties:
+                          failedIssuanceAttempts:
+                            minimum: 0
+                            type: integer
+                          lastFailureTime:
+                            format: date-time
+                            type: string
+                          message:
+                            maxLength: 32768
+                            type: string
+                          notAfter:
+                            format: date-time
+                            type: string
+                          ready:
+                            enum:
+                              - 'True'
+                              - 'False'
+                              - Unknown
+                            type: string
+                          reason:
+                            maxLength: 256
+                            type: string
+                        required:
+                          - ready
+                        type: object
+                      entry:
+                        maxLength: 15
+                        type: string
+                      name:
+                        maxLength: 200
+                        type: string
+                    required:
+                      - entry
+                      - name
+                      - certificate
+                      - canonical
+                    type: object
+                  maxItems: 16
+                  type: array
                 grantsJob:
                   description: The grants Job that last succeeded for this binding (D-54).
                   type: string
@@ -412,6 +494,33 @@ spec:
                       description: The governance plane's id for the decision this spec carries (D-65). The workload is built without it.
                       maxLength: 64
                       type: string
+                    domains:
+                      description: "The domains of the company's own mapped to the workload's public entries (D-155), written by the governance plane from its record of each mapping."
+                      items:
+                        properties:
+                          entry:
+                            maxLength: 15
+                            pattern: ^[a-z](-?[a-z0-9])*$
+                            type: string
+                          name:
+                            maxLength: 200
+                            pattern: ^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.)+[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
+                            type: string
+                          removing:
+                            description: "The mapping is being removed: the entry's canonical address serves again."
+                            type: boolean
+                          switched:
+                            description: 'Sign-in returns to the domain, so the workload runs there: PHX_HOST is the domain when the entry is the one PHX_HOST names.'
+                            type: boolean
+                        required:
+                          - entry
+                          - name
+                        type: object
+                      maxItems: 16
+                      type: array
+                      x-kubernetes-list-map-keys:
+                        - entry
+                      x-kubernetes-list-type: map
                     egress:
                       description: The hosts outside the installation the manifest names (D-135), each reached over TLS on its port, through a proxy the operator gives the workload.
                       items:

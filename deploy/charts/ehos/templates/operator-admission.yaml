@@ -21,6 +21,9 @@ bounded by the roles in operator.yaml.
 governance plane's proxy's does. */ -}}
 {{- $private := (index (include "ehos.publicAddresses" . | fromYamlArray) 0).ipBlock.except -}}
 {{- $dns := (include "ehos.environmentSettings" . | fromJson).dns -}}
+{{- /* D-155 (#1250): a name under one of the company's domains a person may map an entry to, as
+a CEL string, so each backslash of the pattern is written twice; "" when none is allowed. */ -}}
+{{- $allowed := include "ehos.allowedDomainsPattern" . | replace "\\" "\\\\" -}}
 {{- /* D-117: an address's Ingress carries the installation's class as Traefik's annotation. */ -}}
 {{- $addressAnnotations := deepCopy $ingress.annotations -}}
 {{- if $ingress.className }}
@@ -65,6 +68,10 @@ spec:
       expression: >-
         variables.newLabels[?'ehos.empowered.house/environment'].orValue('').matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$')
           ? variables.newLabels['ehos.empowered.house/environment'] : ''
+    # D-155 (#1250): an Ingress labelled as a mapping serves a domain of the company's own, beside or
+    # in place of its entry's canonical address.
+    - name: mapped
+      expression: variables.newLabels[?'ehos.empowered.house/mapped'].orValue('') == 'true'
     # D-135 (#918): what a proxy's object in ehos-egress is labelled with, the one it was for a
     # deletion: its application and environment, each a DNS label. An object it writes again or
     # deletes was a proxy's already, and keeps the proxy it was made for: so the chart's own
@@ -195,11 +202,37 @@ spec:
     # the console's host or another application's, and it sends it to its own Service only, the
     # address's external name beside it, with the certificate named after it. D-117: it is written
     # only in ehos-addresses; one an earlier version made in an environment is only deleted (#828).
+    # D-155 (#1250): a mapping's Ingress claims its own name as its one host, so Kubernetes refuses a
+    # second route for a domain; the name is under a domain the installation administrator listed,
+    # never the console's host or under it, and is served over TLS alone, from ehos-tls-<its name>.
+    # Its backend is an address's ExternalName Service, by the form of its name: CEL cannot compute
+    # an address's name from the labels, and the API server does not hold which application a
+    # domain is mapped to, which the governance plane and the operator's code hold.
     - expression: >-
         request.resource.resource != 'ingresses' ||
         request.operation == 'DELETE' ||
         request.?subResource.orValue('') != '' ||
-        (request.namespace == {{ $addresses | squote }} &&
+        (variables.mapped &&
+         {{- if $allowed }}
+         request.namespace == {{ $addresses | squote }} &&
+         variables.hostLabel != '' && variables.environment != '' &&
+         !has(object.spec.defaultBackend) &&
+         object.spec.?rules.orValue([]).size() == 1 &&
+         object.spec.rules[0].?host.orValue('') == object.metadata.name &&
+         object.metadata.name.matches({{ $allowed | squote }}) &&
+         object.metadata.name != {{ $host | squote }} &&
+         !object.metadata.name.endsWith({{ printf ".%s" $host | squote }}) &&
+         object.spec.rules[0].?http.?paths.orValue([]).size() == 1 &&
+         object.spec.rules[0].http.paths[0].?backend.?service.?name.orValue('').matches('^ehos-address-[0-9a-f]{20}$') &&
+         !has(object.spec.rules[0].http.paths[0].backend.resource) &&
+         object.spec.?tls.orValue([]).size() == 1 &&
+         object.spec.tls[0].?hosts.orValue([]) == [object.metadata.name] &&
+         object.spec.tls[0].?secretName.orValue('') == 'ehos-tls-' + object.metadata.name
+         {{- else }}
+         false
+         {{- end }}) ||
+        (!variables.mapped &&
+         request.namespace == {{ $addresses | squote }} &&
          variables.hostLabel != '' && variables.environment != '' &&
          !has(object.spec.defaultBackend) &&
          object.spec.?rules.orValue([]).size() == 1 &&
@@ -213,7 +246,9 @@ spec:
            tls.?secretName.orValue('') == 'ehos-tls-' + object.metadata.name))
       message: >-
         An Ingress is written only in {{ $addresses }}, and names one host, <its host label>.<its
-        environment>.{{ $host }}, both from its labels, its own Service, and ehos-tls-<its name>.
+        environment>.{{ $host }}, both from its labels, its own Service, and ehos-tls-<its name>;
+        a mapping's names its own name, under environments.domains.allowed and not {{ $host }} or
+        under it, one address's Service, and TLS from ehos-tls-<its name>.
       reason: Forbidden
     # D-62, #64: an Ingress carries the installation's class and annotations and nothing else, so no
     # route picks another controller, another issuer, or a controller's option that widens it. D-117:

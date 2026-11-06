@@ -142,7 +142,8 @@ machine; on several it would cross the network
   company's records are at its name servers
   ([EmpoweredHouse/ehos-tools#828](https://github.com/EmpoweredHouse/ehos-tools/pull/828),
   [#1236](https://github.com/EmpoweredHouse/eh-os/issues/1236)); no server has run it yet. A move
-  from the derived name, the host a move goes to and mapped domains are not built
+  from the derived name, the host a move goes to and the record of a mapped domain are not built;
+  admission already holds the addresses' account to the allowed domains beside the addresses' names
   ([plan](../../plans/an-installation-at-the-company-s-domain.md)). That DNS server answers the internet on port 53, with no
   rate limit of its own, and every address the public authority signs, an ephemeral environment's
   included, is published in the Certificate Transparency logs ([D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md),

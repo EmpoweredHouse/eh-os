@@ -9,7 +9,8 @@ before the issuers, and the company's CAA records hold each account to its names
 A ClusterIssuer serves any namespace that names it, so the policies below say where each may
 issue, and for which names, whoever asks: the console's account for the console's host in
 ehos-system alone, the addresses' account for names of the form <label>.<label>.<host> in
-ehos-addresses alone, neither a wildcard, an address or a URI. What cert-manager may write in
+ehos-addresses alone, and, by D-155 (#1250), names under the company's domains a person may map
+an entry to, never the console's host or under it; neither a wildcard, an address or a URI. What cert-manager may write in
 ehos-addresses for the HTTP-01 solver, and what it may write there, is the second policy; who
 else may write there is addresses.yaml's.
 */ -}}
@@ -26,6 +27,13 @@ else may write there is addresses.yaml's.
 {{- $label := "[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?" -}}
 {{- /* In a CEL string, so each backslash of the pattern is written twice. */ -}}
 {{- $addressPattern := printf "^%s\\.%s\\.%s$" $label $label (regexQuoteMeta $host) | replace "\\" "\\\\" -}}
+{{- /* D-155 (#1250): a name under one of the company's domains a person may map an entry to, never
+the console's host or a name under it, as a CEL condition on `name`; false when none is allowed. */ -}}
+{{- $allowedPattern := include "ehos.allowedDomainsPattern" . | replace "\\" "\\\\" -}}
+{{- $mapped := "false" -}}
+{{- if $allowedPattern -}}
+{{- $mapped = printf "(name.matches(%s) && name != %s && !name.endsWith(%s))" ($allowedPattern | squote) ($host | squote) (printf ".%s" $host | squote) -}}
+{{- end -}}
 {{- $cluster := dict "solver" "acme.cert-manager.io/http01-solver" }}
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
@@ -161,10 +169,12 @@ spec:
          variables.names.size() > 0 &&
          (variables.issuer == {{ $console | squote }}
            ? variables.names.all(name, name == {{ $host | squote }})
-           : variables.names.all(name, name.matches({{ $addressPattern | squote }}))))
+           : variables.names.all(name, name.matches({{ $addressPattern | squote }}) ||
+               {{ $mapped }})))
       message: >-
         A certificate from {{ $console }} names {{ $host }} alone, and one from {{ $issuer }}
-        names <label>.<label>.{{ $host }} alone; each serves TLS only, and is no CA.
+        names <label>.<label>.{{ $host }} or a name under environments.domains.allowed, never
+        {{ $host }} or under it; each serves TLS only, and is no CA.
       reason: Forbidden
     - expression: >-
         request.resource.group != 'certificates.k8s.io' ||
@@ -273,13 +283,15 @@ spec:
          variables.annotations[?'nginx.ingress.kubernetes.io/whitelist-source-range'].orValue(
            '0.0.0.0/0,::/0') == '0.0.0.0/0,::/0' &&
          object.spec.?rules.orValue([]).size() == 1 &&
-         object.spec.rules[0].?host.orValue('').matches({{ $addressPattern | squote }}) &&
+         [object.spec.rules[0].?host.orValue('')].all(name,
+           name.matches({{ $addressPattern | squote }}) || {{ $mapped }}) &&
          object.spec.rules[0].?http.paths.orValue([]).size() == 1 &&
          object.spec.rules[0].http.paths[0].?path.orValue('').startsWith('/.well-known/acme-challenge/') &&
          object.spec.rules[0].http.paths[0].?backend.service.name.orValue('').startsWith('cm-acme-http-solver-'))
       message: >-
         An Ingress cert-manager makes in {{ $addresses }} is the HTTP-01 solver's: one host of the
-        form <label>.<label>.{{ $host }}, one path under /.well-known/acme-challenge/ to the
+        form <label>.<label>.{{ $host }} or under environments.domains.allowed, never {{ $host }}
+        or under it, one path under /.well-known/acme-challenge/ to the
         solver's Service, no TLS, and cert-manager's own annotations alone.
       reason: Forbidden
 ---

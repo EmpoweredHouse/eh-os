@@ -288,6 +288,7 @@ refuses rather than start an operator with no quota or network rules to apply.
       "domain" (include "ehos.host" .)
       "issuer" (include "ehos.issuer" .)
       "ingress" (include "ehos.applicationIngress" . | fromJson)
+      "domains" (dict "allowed" (include "ehos.allowedDomains" . | fromJsonArray))
       "ehosCa" (not (empty $environments.caCertificate))
       "signIn" (include "ehos.signInLimits" . | fromJson)
       "tmpSizeLimit" (include "ehos.tmpSizeLimit" .)
@@ -509,6 +510,56 @@ workload trusts what `environments.caCertificate` holds, the ACME server's roots
 {{- fail "publicCertificates.enabled needs environments.caCertificate: the ACME server's roots, which every workload verifies EHOS with" -}}
 {{- end -}}
 true
+{{- end -}}
+{{- end -}}
+
+{{/*
+D-155 (#1250): the company's domains a person may map an application's entry to,
+`environments.domains.allowed`, as a JSON list, each checked: a lowercase A-label of at least two
+labels and at most 200 characters, whose last label starts with a letter, so never an address; and
+never the console's host or a name under it. Whether one is a public suffix, which Helm has no list
+to tell, D-155 leaves to the installer and the governance plane, neither built yet. A list that is not empty needs public certificates, since only the ACME
+account certifies a domain of the company's own, and needs addresses on HTTPS alone, since a
+mapping's route carries an address's annotations.
+*/}}
+{{- define "ehos.allowedDomains" -}}
+{{- $allowed := ((.Values.environments | default dict).domains | default dict).allowed | default list -}}
+{{- if not (kindIs "slice" $allowed) -}}
+{{- fail "environments.domains.allowed must be a list of domains" -}}
+{{- end -}}
+{{- if $allowed -}}
+{{- if not (include "ehos.publicCertificates" .) -}}
+{{- fail "environments.domains.allowed needs publicCertificates.enabled: a mapped domain's certificate is the ACME account's (D-155)" -}}
+{{- end -}}
+{{- /* D-155's third driver: plain HTTP never serves a production application. Without httpsOnly an
+address's Ingress, and so a mapping's, which carries the same annotations, is served on port 80 too. */ -}}
+{{- if not (include "ehos.applicationHttpsOnly" .) -}}
+{{- fail "environments.domains.allowed needs environments.ingress.httpsOnly: a mapped domain answers on HTTPS alone (D-155)" -}}
+{{- end -}}
+{{- $host := include "ehos.host" . -}}
+{{- range $domain := $allowed -}}
+{{- if not (and (kindIs "string" $domain) (le (len $domain) 200) (regexMatch `^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.)+[a-z]([-a-z0-9]{0,61}[a-z0-9])?$` $domain)) -}}
+{{- fail (printf "environments.domains.allowed: %v is not a lowercase A-label of at least two labels and at most 200 characters, such as client.example" $domain) -}}
+{{- end -}}
+{{- if or (eq $domain $host) (hasSuffix (printf ".%s" $host) $domain) -}}
+{{- fail (printf "environments.domains.allowed: %s is the console's host or a name under it, %s, which no mapping may claim" $domain $host) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- toJson (uniq $allowed) -}}
+{{- end -}}
+
+{{/*
+D-155 (#1250): an RE2 pattern of a name under an allowed domain, the domain itself or any name
+under it on a label boundary, each label a lowercase DNS label; or "" when none is allowed.
+*/}}
+{{- define "ehos.allowedDomainsPattern" -}}
+{{- $quoted := list -}}
+{{- range (include "ehos.allowedDomains" . | fromJsonArray) -}}
+{{- $quoted = append $quoted (regexQuoteMeta .) -}}
+{{- end -}}
+{{- if $quoted -}}
+{{- printf "^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\\.)*(%s)$" (join "|" $quoted) -}}
 {{- end -}}
 {{- end -}}
 
