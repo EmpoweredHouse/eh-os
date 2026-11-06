@@ -850,6 +850,9 @@ defmodule Ehos.Cluster.TelemetryTest do
       "metadata" => %{"name" => pod, "labels" => labels},
       "spec" => %{
         "restartPolicy" => "Never",
+        # Gone at once when deleted: its `sleep` takes no SIGTERM, and later tests list the pods of
+        # ehos-system, where it runs.
+        "terminationGracePeriodSeconds" => 0,
         "automountServiceAccountToken" => false,
         "securityContext" => %{
           "runAsNonRoot" => true,
