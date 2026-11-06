@@ -26,6 +26,8 @@ GitHub (`docs/releases.md`).
   names the application. After the person signs in, someone who cannot open the console goes to
   their application: the one that invited them, or their only one. A person invited into the
   installation can continue without a password.
+- The log-in page sends at most 3 links in an hour to one person. EHOS refuses more and records the
+  refusal as `too_many_links`.
 - The server modules open port 53, over UDP and TCP, on a server with public certificates
   (`public_certificates`), so that Let's Encrypt can read the console's DNS-01 record from acme-dns.
   `ehosctl server up --public-certificates` sets it.

@@ -424,19 +424,31 @@ defmodule Ehos.AccountsTest do
                "login"
     end
 
+    test "mails three links in an hour, and refuses the fourth", %{person: person} do
+      for _link <- 1..3 do
+        assert Accounts.request_login_link(nil, person.email, &tokened/1) == {:ok, person}
+        assert_received {:email, _email}
+      end
+
+      assert Accounts.request_login_link(nil, person.email, &tokened/1) ==
+               {:error, :too_many_links}
+
+      refute_received {:email, _email}
+    end
+
     # D-163: anyone may ask, so a person's mailbox, and their live links, are bounded.
     test "counts each link by the person, at most three an hour", %{person: person} do
       key = "accounts:link_requests:#{person.id}"
       Ehos.RateLimits.stub_hits(%{key => {:deny, 1_000}})
 
       assert Accounts.request_login_link(nil, person.email, &tokened/1) ==
-               {:error, :too_many_requests}
+               {:error, :too_many_links}
 
       assert_received {:hit, ^key, 3_600_000, 3, 1}
       refute_received {:email, _email}
       assert Repo.all(from t in PersonToken, where: t.person_id == ^person.id) == []
 
-      assert [%{outcome: :refused, reason: "too_many_requests", subject_id: subject_id}] =
+      assert [%{outcome: :refused, reason: "too_many_links", subject_id: subject_id}] =
                Repo.all(
                  from e in Ehos.Audit.Event,
                    where: e.action == "session.link_request" and e.subject_id == ^person.id

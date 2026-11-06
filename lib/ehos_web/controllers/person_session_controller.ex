@@ -29,7 +29,7 @@ defmodule EhosWeb.PersonSessionController do
     case Accounts.accept_invitation(token, :no_password) do
       {:ok, accepted} -> joined(conn, accepted, person_params)
       {:error, :password_required} -> not_joined(conn, token, :password_required)
-      {:error, %Ecto.Changeset{}} -> not_joined(conn, token, :password_required)
+      {:error, %Ecto.Changeset{}} -> not_joined(conn, token, :failed)
       {:error, :not_found} -> refused_invitation(conn, token)
     end
   end
@@ -126,6 +126,12 @@ defmodule EhosWeb.PersonSessionController do
   defp not_joined(conn, token, :password_required) do
     conn
     |> put_flash(:error, "EHOS did not create your account. Set a password to create it.")
+    |> redirect(to: ~p"/people/log-in/#{token}")
+  end
+
+  defp not_joined(conn, token, :failed) do
+    conn
+    |> put_flash(:error, "EHOS did not create your account. Open the link again.")
     |> redirect(to: ~p"/people/log-in/#{token}")
   end
 

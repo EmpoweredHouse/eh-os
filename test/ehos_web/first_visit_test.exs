@@ -292,7 +292,7 @@ defmodule EhosWeb.FirstVisitTest do
       assert LazyHTML.attribute(links, "href") == [address]
     end
 
-    test "back in the sign-in an application started, not in the invitation's", c do
+    test "where the session returns to, not the invitation's application", c do
       {deployment, environment} = serving(c)
       {_person, token} = invited(deployment, environment)
 
@@ -305,6 +305,24 @@ defmodule EhosWeb.FirstVisitTest do
 
       assert redirected_to(conn) == "/people/settings"
       assert get_session(conn, :landing) == nil
+    end
+
+    test "not later, after a log-in that went elsewhere", c do
+      {deployment, environment} = serving(c)
+      person = person_fixture() |> set_password()
+      bind_role(person, "ledger.clerk", {:application, deployment.application_id, environment.id})
+      log_in = %{"person" => %{"email" => person.email, "password" => valid_person_password()}}
+
+      first = post(c.conn, ~p"/people/log-in", log_in)
+      assert get_session(first, :landing) == []
+
+      # Logged in again as themselves, which goes to their settings: the mark goes too.
+      again = first |> recycle() |> post(~p"/people/log-in", log_in)
+      assert redirected_to(again) == ~p"/people/settings"
+      assert get_session(again, :landing) == nil
+
+      home = again |> recycle() |> get(~p"/") |> html_response(200)
+      refute home =~ "http-equiv=\"refresh\""
     end
 
     test "on the list when they hold several, which does not name the console", c do

@@ -81,10 +81,11 @@ defmodule EhosWeb.PersonLive.Confirmation do
           class="mt-2"
         >
           <input type="hidden" name={@skip_form[:token].name} value={@skip_form[:token].value} />
+          <%!-- The choice the person made beside the password, kept for this form too. --%>
           <input
             type="hidden"
             name={@skip_form[:remember_me].name}
-            value={@skip_form[:remember_me].value}
+            value={to_string(@remember_me)}
           />
           <.button class="btn btn-secondary w-full">
             Continue without a password
@@ -199,7 +200,7 @@ defmodule EhosWeb.PersonLive.Confirmation do
       form: password_form(person, %{}, nil),
       remember_me: true,
       may_skip: Ehos.Authority.console?(person),
-      skip_form: to_form(%{"token" => token, "remember_me" => "true"}, as: "person"),
+      skip_form: to_form(%{"token" => token}, as: "person"),
       trigger_submit: false,
       signed_in_as: signed_in_as(socket.assigns.current_scope, person)
     )

@@ -15,7 +15,8 @@ defmodule EhosWeb.PageController do
   def home(conn, _params) do
     person = conn.assigns.current_scope && conn.assigns.current_scope.person
     landing = get_session(conn, :landing)
-    conn = delete_session(conn, :landing)
+    # Deleted only when set, so that a visit without one writes no cookie.
+    conn = if landing, do: delete_session(conn, :landing), else: conn
 
     if person && not Authority.console?(person),
       do: no_console(conn, landing),

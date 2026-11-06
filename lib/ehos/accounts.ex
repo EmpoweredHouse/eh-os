@@ -469,10 +469,11 @@ defmodule Ehos.Accounts do
   def accept_invitation(token, attrs) when is_map(attrs) do
     with {:ok, person, _row} <- invitation_unlocked(token),
          # Validated and hashed before the transaction, so no lock waits on bcrypt. The page asks
-         # for the password twice, so a request without the second is refused as a mismatch.
+         # for the password twice, so a request without the second is refused.
          {:ok, %Person{hashed_password: hashed}} <-
            person
-           |> Person.password_changeset(Map.put_new(attrs, "password_confirmation", ""))
+           |> Person.password_changeset(attrs)
+           |> Ecto.Changeset.validate_confirmation(:password, required: true)
            |> Ecto.Changeset.apply_action(:update) do
       Audit.decide(
         Scope.for_person(person),
@@ -1128,7 +1129,7 @@ defmodule Ehos.Accounts do
   @doc """
   Mails a sign-in link to whoever has `email`, as the login page asks, and records the request
   (D-46): allowed, naming the person, or refused as `:disabled` or, past three links an hour for
-  one person (D-163), as `:too_many_requests`, naming them too, or as `:unknown_email`, keeping
+  one person (D-163), as `:too_many_links`, naming them too, or as `:unknown_email`, keeping
   nothing of the address. The caller tells nobody which it was.
 
   Someone brought in through an application who has not joined is mailed an invitation link
@@ -1140,7 +1141,7 @@ defmodule Ehos.Accounts do
   """
   @spec request_login_link(Scope.t() | nil, term(), (String.t() -> String.t())) ::
           {:ok, Person.t()}
-          | {:error, :unknown_email | :disabled | :too_many_requests | :not_mailed}
+          | {:error, :unknown_email | :disabled | :too_many_links | :not_mailed}
   def request_login_link(scope, email, magic_link_url_fun)
       when is_function(magic_link_url_fun, 1) do
     decided =
@@ -1181,7 +1182,7 @@ defmodule Ehos.Accounts do
            1
          ) do
       {:allow, _count} -> {:ok, {person, requested_token!(person)}, subject_id: person.id}
-      {:deny, _retry_after_ms} -> {:error, :too_many_requests, subject_id: person.id}
+      {:deny, _retry_after_ms} -> {:error, :too_many_links, subject_id: person.id}
     end
   end
 
