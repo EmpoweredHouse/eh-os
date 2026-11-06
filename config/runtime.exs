@@ -86,8 +86,8 @@ config :ehos,
        Ehos.DeploymentIdentities.GitHubKeys,
        Ehos.DeploymentIdentities.GitHubKeys.from_env!(env)
 
-# #464, D-97: the log store the chart runs, when the installation keeps logs, and a live tail's
-# timings. The password is read at each reading, so a new one needs no restart.
+# #464: the log store the chart runs, when the installation keeps logs. The password is read at
+# each reading, so a new one needs no restart.
 config :ehos, Ehos.Telemetry, Ehos.Telemetry.from_env!(env)
 # D-90: what the installer said the installation is, shown on the Installation page.
 config :ehos, Ehos.Installation, Ehos.Installation.from_env!(env)

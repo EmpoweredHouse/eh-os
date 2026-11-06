@@ -479,4 +479,30 @@ defmodule Ehos.TelemetryTest do
       deployed_by_id: c.admin.person.id
     })
   end
+
+  describe "from_env!/1" do
+    doctest Ehos.Telemetry, only: [from_env!: 1]
+
+    test "reads the store from its address and its password's file" do
+      env = %{
+        "EHOS_TELEMETRY_STORE_URL" => "http://logs.ehos-system.svc:9428",
+        "EHOS_TELEMETRY_STORE_PASSWORD_FILE" => "/etc/ehos/telemetry/password"
+      }
+
+      assert Telemetry.from_env!(env) == [
+               store: %{
+                 url: "http://logs.ehos-system.svc:9428",
+                 password_file: "/etc/ehos/telemetry/password"
+               }
+             ]
+    end
+
+    test "refuses a store's address without its password's file, naming what is missing" do
+      assert_raise ArgumentError,
+                   "EHOS_TELEMETRY_STORE_PASSWORD_FILE is required when EHOS_TELEMETRY_STORE_URL is set",
+                   fn ->
+                     Telemetry.from_env!(%{"EHOS_TELEMETRY_STORE_URL" => "http://logs:9428"})
+                   end
+    end
+  end
 end

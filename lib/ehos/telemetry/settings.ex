@@ -1,8 +1,9 @@
 defmodule Ehos.Telemetry.Settings do
   @moduledoc """
-  The telemetry's settings, as `config/runtime.exs` sets them from `Ehos.Telemetry.from_env!/1`:
-  the log store this governance plane reads (#464), how long a live tail lasts and how often it
-  asks again whether it may (D-97), and how often the API's tail sends a heartbeat.
+  The telemetry's settings: the log store this governance plane reads (#464), as
+  `config/runtime.exs` sets it from `Ehos.Telemetry.from_env!/1`, and the constants a test changes:
+  how long a live tail lasts and how often it asks again whether it may (D-97), and how often the
+  API's tail sends a heartbeat.
 
   A test that needs other values stubs `Ehos.Telemetry.SettingsMock`; `Ehos.DataCase` stubs it with
   `Ehos.Telemetry.SettingsImpl` for the rest (D-160). `Ehos.Telemetry.follow/4` reads the tail's
@@ -40,18 +41,25 @@ defmodule Ehos.Telemetry.Settings do
 end
 
 defmodule Ehos.Telemetry.SettingsImpl do
-  @moduledoc "The telemetry's settings `config/runtime.exs` set, from `config :ehos, Ehos.Telemetry`."
+  @moduledoc """
+  The log store `config/runtime.exs` set, from `config :ehos, Ehos.Telemetry`; a tail lasts an
+  hour, asks again every 15 seconds whether it may and gives the store 10 seconds to begin its
+  answer; the API's tail sends a heartbeat every 15 seconds while no line comes.
+  """
 
   @behaviour Ehos.Telemetry.Settings
 
   @impl true
-  def store, do: fetch!(:store)
+  def store, do: :ehos |> Application.fetch_env!(Ehos.Telemetry) |> Keyword.fetch!(:store)
 
   @impl true
-  def timings, do: fetch!(:timings)
+  def timings,
+    do: %{
+      lasts: :timer.hours(1),
+      check_every: :timer.seconds(15),
+      answer_within: :timer.seconds(10)
+    }
 
   @impl true
-  def heartbeat, do: fetch!(:heartbeat)
-
-  defp fetch!(key), do: :ehos |> Application.fetch_env!(Ehos.Telemetry) |> Keyword.fetch!(key)
+  def heartbeat, do: :timer.seconds(15)
 end
