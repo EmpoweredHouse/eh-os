@@ -162,6 +162,23 @@ defmodule Ehos.Installation.Domain.CheckTest do
     assert run().problems == [%{kind: :aaaa, name: "*.#{@host}", found: ["2001:db8::10"]}]
   end
 
+  test "says a name server gave no answer when reading its answer fails, and checks on" do
+    DNSZone.stub(DNSZone.made(), second: DNSZone.made())
+    answer = DNSZone.answerer()
+
+    stub(Ehos.DNSMock, :query, fn
+      _name, _type, {192, 0, 2, 54} -> raise "a broken answer"
+      name, type, server -> answer.(name, type, server)
+    end)
+
+    result = run()
+
+    assert result.error ==
+             "The name server ns2.dns.example gave no answer: the answer could not be read."
+
+    assert Enum.uniq(Enum.map(result.records, & &1.state)) == [:there]
+  end
+
   test "says no zone holds a host of one label" do
     assert %{error: "No zone holds localhost."} =
              Check.run(Domain.records("localhost", DNSZone.values()), Ehos.DNSMock)

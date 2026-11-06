@@ -3,10 +3,9 @@ defmodule Ehos.Installation.Domain.Checker do
   Checks the company's DNS records once a day (D-158, D-162): every `interval` milliseconds,
   `Ehos.Installation.Domain.check_due/0`, which checks when the last check is a day old.
 
-  One runs on each governance node, and none is special: the last check is in the database, so a
-  node that finds it recent checks nothing, and two nodes that find it old at the same moment each
-  check once. On an installation without public certificates, or without the records' values, it
-  checks nothing.
+  One runs on each governance node, and none is special: a check is claimed in the database before
+  it runs, so of the nodes that find the last check a day old, one checks. On an installation
+  without public certificates, or without the records' values, it checks nothing.
 
   The first pass is at a random moment within `first_within` of its start, five minutes unless
   given, so a new installation is checked soon and nodes that start together do not ask at once;

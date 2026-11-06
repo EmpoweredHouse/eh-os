@@ -68,12 +68,16 @@ defmodule Ehos.DNSZone do
 
     silent = Keyword.get(opts, :silent, false)
 
-    Hammox.stub(Ehos.DNSMock, :query, fn name, type, server ->
-      answer(zone, servers, silent, name, type, server)
-    end)
+    answerer = fn name, type, server -> answer(zone, servers, silent, name, type, server) end
+    Process.put({__MODULE__, :answerer}, answerer)
+    Hammox.stub(Ehos.DNSMock, :query, answerer)
 
     :ok
   end
+
+  @doc "The function the last `stub/2` of this process answers with, for a test that wraps it."
+  @spec answerer() :: (String.t(), atom(), term() -> term())
+  def answerer, do: Process.get({__MODULE__, :answerer})
 
   # The node's resolver: the zone and its name servers, and nothing under the host.
   defp answer(zone, _servers, _silent, zone, :soa, :recursive),

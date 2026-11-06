@@ -162,8 +162,8 @@ defmodule Ehos.Installation.Domain do
         purpose: "Lets only the console's account get a certificate for the console's host.",
         without:
           "Without it, any certificate authority, and any Let's Encrypt account, can issue a " <>
-            "certificate for the console's host. The console still works. ehosctl install " <>
-            "does not install EHOS without it."
+            "certificate for the console's host. The console still works. A first ehosctl " <>
+            "install refuses to install EHOS without it; an upgrade only warns."
       },
       %{
         name: host,
@@ -172,8 +172,8 @@ defmodule Ehos.Installation.Domain do
         purpose: "Lets no account get a wildcard certificate for the console's host.",
         without:
           "Without it, the console's account can get a wildcard certificate, which covers " <>
-            "every application's address. Everything still works. ehosctl install does not " <>
-            "install EHOS without it."
+            "every application's address. Everything still works. A first ehosctl install " <>
+            "refuses to install EHOS without it; an upgrade only warns."
       },
       %{
         name: "*.#{host}",
@@ -182,9 +182,9 @@ defmodule Ehos.Installation.Domain do
         purpose:
           "Lets only the addresses' account get a certificate for an application's address.",
         without:
-          "Without it, any certificate authority, and any Let's Encrypt account, can issue a " <>
-            "certificate for an application's address. Each address still works. ehosctl " <>
-            "install does not install EHOS without it."
+          "Without it, Let's Encrypt follows the console's CAA record for each address, which " <>
+            "admits the console's account alone: no address gets a new certificate, and none " <>
+            "is renewed."
       }
     ]
   end
@@ -207,7 +207,8 @@ defmodule Ehos.Installation.Domain do
   Checks the records now, for `scope`, who may read them (`read/1`); a refusal is recorded as
   `installation.domain_check`. Refused with `:not_public` on an installation without public
   certificates, `:unknown` when the chart gave no values, and `{:too_soon, seconds}` when the last
-  check started less than a minute ago, with the seconds to wait, also while that check runs.
+  check started less than a minute ago, with the seconds to wait, also while that check runs or
+  after it failed.
   """
   @spec check_now(Scope.t() | nil) ::
           {:ok, t()}
@@ -215,7 +216,7 @@ defmodule Ehos.Installation.Domain do
   def check_now(scope) do
     with :ok <- Environments.may_read(scope, "installation.domain_check"),
          {:ok, values} <- known(),
-         :ok <- claimed(host(), @check_spacing_seconds) do
+         {:ok, _claim} <- claimed(host(), @check_spacing_seconds) do
       :ok = check(values, by(scope))
       {:ok, reading()}
     end
@@ -229,8 +230,8 @@ defmodule Ehos.Installation.Domain do
   @spec check_due() :: :checked | :not_due
   def check_due do
     with {:ok, values} <- known(),
-         :ok <- claimed(host(), @check_every_seconds) do
-      :ok = check(values, nil)
+         {:ok, claim} <- claimed(host(), @check_every_seconds) do
+      :ok = retried_within_the_hour(fn -> check(values, nil) end, host(), claim)
       :checked
     else
       _not_due -> :not_due
@@ -247,7 +248,8 @@ defmodule Ehos.Installation.Domain do
 
   # A check is claimed before it runs, in one statement, so that two that start together, from two
   # people or two governance nodes, run once: the claim is taken when no check of the host was
-  # claimed in the last `seconds`. A check claimed that never ended holds its claim as long.
+  # claimed in the last `seconds`. A check claimed that never ended holds its claim as long: a
+  # check is bounded well inside a minute (Ehos.DNS, Ehos.Installation.Domain.Check).
   defp claimed(host, seconds) do
     now = Ehos.Clock.current().utc_now()
     since = DateTime.add(now, -seconds)
@@ -257,7 +259,7 @@ defmodule Ehos.Installation.Domain do
              from(c in Checked, where: c.claimed_at <= ^since, update: [set: [claimed_at: ^now]]),
            conflict_target: :host
          ) do
-      {1, _rows} -> :ok
+      {1, _rows} -> {:ok, now}
       {0, _rows} -> {:error, {:too_soon, waited(host, now, seconds)}}
     end
   end
@@ -272,7 +274,7 @@ defmodule Ehos.Installation.Domain do
 
   defp check(values, by) do
     host = host()
-    result = checked_or_released(host, values)
+    result = host |> records(values) |> Check.run(Ehos.DNS.current())
 
     if result.error,
       do: Logger.warning("The DNS records of #{host} were not all checked: #{result.error}")
@@ -286,17 +288,21 @@ defmodule Ehos.Installation.Domain do
     :ok
   end
 
-  # A check that raises gives its claim back, so the next one, a day's included, runs at once.
-  defp checked_or_released(host, values) do
-    host |> records(values) |> Check.run(Ehos.DNS.current())
-  rescue
-    error ->
+  # The daily check, when it fails, leaves its claim as an hour old less than a day, so that the
+  # checker's next pass, an hour on, checks again; and only its own claim. A person's check keeps
+  # its claim, so that a check that fails still comes at most once a minute.
+  defp retried_within_the_hour(check, host, claim) do
+    check.()
+  catch
+    kind, reason ->
+      retry = DateTime.add(claim, -@check_every_seconds + 60 * 60)
+
       {_count, _rows} =
-        Repo.update_all(from(c in Checked, where: c.host == ^host),
-          set: [claimed_at: ~U[1970-01-01 00:00:00.000000Z]]
+        Repo.update_all(from(c in Checked, where: c.host == ^host and c.claimed_at == ^claim),
+          set: [claimed_at: retry]
         )
 
-      reraise error, __STACKTRACE__
+      :erlang.raise(kind, reason, __STACKTRACE__)
   end
 
   # The last check that ended: a claim alone is none.

@@ -91,8 +91,8 @@ installer as chart values; `list` on `Certificate`s in `ehos-addresses`.**
 - **The bounds.** A check is claimed in the database before it runs, so two never run at once and
   a person's check comes at most once a minute. Each question gets at most 5 seconds, its retries
   and a fall back to TCP included; the name servers, at most 8, are asked at once, so a check takes
-  a few seconds and at most about half a minute. What a name server gives is kept to 255
-  characters a value, with control characters replaced.
+  a few seconds and less than a minute. What a name server gives is kept to 16 records a section
+  and 255 characters a value, with control characters replaced.
 
 ### Consequences
 

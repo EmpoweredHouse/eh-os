@@ -122,8 +122,11 @@ defmodule Ehos.DNSImpl do
   defp rcode(5), do: :refused
   defp rcode(code), do: code
 
+  # At most so many records of a section: a reply over TCP can hold thousands, and each is shown.
+  @max_records 16
+
   defp records(list) do
-    for rr <- list,
+    for rr <- Enum.take(list, @max_records),
         type = :inet_dns.rr(rr, :type),
         data = data(type, :inet_dns.rr(rr, :data)),
         data != nil,
@@ -139,12 +142,12 @@ defmodule Ehos.DNSImpl do
   defp name(name), do: name |> shown() |> String.trim_trailing(".") |> String.downcase()
 
   # A server's text as EHOS shows and keeps it: at most so many characters, valid UTF-8, each
-  # control or format character, NUL among them, as `?`.
+  # invalid byte and each control or format character, NUL among them, as `?`.
   defp shown(text) do
-    text = text |> IO.iodata_to_binary() |> at_most(@max_data * 4)
-    text = if String.valid?(text), do: text, else: inspect(text)
-
     text
+    |> IO.iodata_to_binary()
+    |> at_most(@max_data * 4)
+    |> String.replace_invalid("?")
     |> String.replace(~r/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u, "?")
     |> String.slice(0, @max_data)
   end

@@ -113,7 +113,7 @@ defmodule EhosWeb.InstallationDomainLive do
           <.provider_note provider={@provider} zone={zone(@reading)} host={@reading.host} />
 
           <p
-            :if={is_nil(@reading.zone) and @provider != :other}
+            :if={is_nil(@reading.checked_at) and @provider != :other}
             id="zone-unknown"
             class="mb-4 text-sm text-fg-secondary"
           >
@@ -390,7 +390,13 @@ defmodule EhosWeb.InstallationDomainLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    {:ok, socket |> assign(:checking, false) |> read()}
+    case Domain.read(socket.assigns.current_scope) do
+      {:ok, reading} ->
+        {:ok, assign(socket, checking: false, reading: reading)}
+
+      {:error, :forbidden} ->
+        {:ok, socket |> put_flash(:error, refusal(:forbidden)) |> redirect(to: ~p"/")}
+    end
   end
 
   @impl true

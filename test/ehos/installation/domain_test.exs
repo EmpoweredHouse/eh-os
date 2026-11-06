@@ -179,15 +179,15 @@ defmodule Ehos.Installation.DomainTest do
       assert Domain.check_now(c.scope) == {:error, {:too_soon, 55}}
     end
 
-    test "gives its claim back when it raises, so the next check runs at once", c do
+    test "keeps its claim when it fails, so a failing check still comes at most once a minute",
+         c do
       mock_values(DNSZone.values(@host))
-      mock_certificates([])
+      now = ~U[2026-11-06 10:00:00.000000Z]
+      stub(Ehos.ClockMock, :utc_now, fn -> now end)
       stub(Ehos.DNSMock, :query, fn _name, _type, _server -> raise "the resolver failed" end)
 
       assert_raise RuntimeError, "the resolver failed", fn -> Domain.check_now(c.scope) end
-
-      DNSZone.stub(DNSZone.made(@host), host: @host)
-      assert {:ok, %{error: nil}} = Domain.check_now(c.scope)
+      assert Domain.check_now(c.scope) == {:error, {:too_soon, 60}}
     end
 
     test "reads a record whose value changed since the last check as not checked", c do
@@ -248,6 +248,22 @@ defmodule Ehos.Installation.DomainTest do
       assert Domain.check_due() == :not_due
 
       stub(Ehos.ClockMock, :utc_now, fn -> DateTime.add(now, 24, :hour) end)
+      assert Domain.check_due() == :checked
+    end
+
+    test "checks again within the hour when a daily check fails" do
+      mock_values(DNSZone.values(@host))
+      now = ~U[2026-11-06 10:00:00.000000Z]
+      stub(Ehos.ClockMock, :utc_now, fn -> now end)
+      stub(Ehos.DNSMock, :query, fn _name, _type, _server -> raise "the resolver failed" end)
+
+      assert_raise RuntimeError, "the resolver failed", fn -> Domain.check_due() end
+
+      DNSZone.stub(DNSZone.made(@host), host: @host)
+      stub(Ehos.ClockMock, :utc_now, fn -> DateTime.add(now, 59, :minute) end)
+      assert Domain.check_due() == :not_due
+
+      stub(Ehos.ClockMock, :utc_now, fn -> DateTime.add(now, 60, :minute) end)
       assert Domain.check_due() == :checked
     end
 

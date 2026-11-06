@@ -48,6 +48,19 @@ defmodule EhosWeb.InstallationDomainLiveTest do
            )
 
     assert has_element?(view, ~s(#record-4-value-other-copy[data-value='#{@console_caa}']))
+
+    assert has_element?(
+             view,
+             "#record-2-without",
+             "Without it, Let's Encrypt cannot read the console's challenge"
+           )
+
+    assert has_element?(
+             view,
+             "#record-6-without",
+             "no address gets a new certificate, and none is renewed."
+           )
+
     assert has_element?(view, "#record-0-state[data-state=unchecked]", "Not checked")
     assert has_element?(view, "#last-check", "EHOS has not checked the records yet.")
     assert has_element?(view, "#check-now", "Check records now")

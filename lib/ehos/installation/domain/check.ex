@@ -175,24 +175,25 @@ defmodule Ehos.Installation.Domain.Check do
 
   # The zone above says whether it delegates the host: a referral, or an answer when its servers
   # serve the host's zone too.
-  # Each of the zone's name servers is asked in turn until one answers.
+  # The zone's name servers are asked at once, and the first that answers says.
   defp delegated(dns, host, above, above_servers) do
-    case Enum.reduce_while(above_servers, nil, &referral(dns, host, &1, &2)) do
+    replies =
+      at_once(above_servers, fn {_name, address} ->
+        dns.query(host, :ns, address) |> answered()
+      end)
+
+    case Enum.find(replies, &match?({:ok, _reply}, &1)) do
       {:ok, reply} ->
         reply
         |> delegation_names(host)
         |> zone_of_host(dns, host, above, above_servers)
 
-      {:error, address, reason} ->
+      nil ->
+        {_name, address} = List.last(above_servers)
+        {:error, reason} = List.last(replies)
+
         {:error,
          "No name server of #{above} gave an answer, the last at #{:inet.ntoa(address)}: #{reason}."}
-    end
-  end
-
-  defp referral(dns, host, {_name, address}, _last) do
-    case dns.query(host, :ns, address) |> answered() do
-      {:ok, reply} -> {:halt, {:ok, reply}}
-      {:error, reason} -> {:cont, {:error, address, reason}}
     end
   end
 
@@ -396,11 +397,12 @@ defmodule Ehos.Installation.Domain.Check do
 
   defp show_caa({flags, tag, value}), do: ~s(#{flags} #{tag} "#{value}")
 
-  # Each item's result, in order, the items run at once; one that does not end in time is a server
-  # that gave no answer. `Ehos.DNS` bounds each question, so this bound is only a backstop.
+  # Each item's result, in order, the items run at once; one that does not end in time, or that
+  # fails, is a server that gave no answer, so a check never stops halfway. `Ehos.DNS` bounds each
+  # question, so the time bound is only a backstop.
   defp at_once(items, fun) do
     items
-    |> Task.async_stream(fun,
+    |> Task.async_stream(&contained(fun, &1),
       max_concurrency: max(length(items), 1),
       timeout: 30_000,
       on_timeout: :kill_task
@@ -409,5 +411,11 @@ defmodule Ehos.Installation.Domain.Check do
       {:ok, result} -> result
       {:exit, _reason} -> {:error, "no answer in time"}
     end)
+  end
+
+  defp contained(fun, item) do
+    fun.(item)
+  catch
+    _kind, _reason -> {:error, "the answer could not be read"}
   end
 end
