@@ -41,6 +41,8 @@ defmodule Ehos.Environments do
       Quotas,
       Template,
       TemplateBinding,
+      TemplatePeopleAgreement,
+      TemplateRoleEntry,
       Templates
     ],
     dirty_xrefs: [
@@ -217,7 +219,11 @@ defmodule Ehos.Environments do
   def create_ephemeral(scope, attrs) do
     attrs = Map.new(attrs, fn {key, value} -> {to_string(key), value} end)
     application = application_named(attrs["application"])
-    changeset = Environment.create_changeset(%Environment{}, Map.put(attrs, "type", "ephemeral"))
+
+    changeset =
+      %Environment{}
+      |> Environment.create_changeset(Map.put(attrs, "type", "ephemeral"))
+      |> Environment.template_entries_changeset(Map.take(attrs, ["template_entries"]))
 
     entry = [
       capability: @deploy,
@@ -230,6 +236,7 @@ defmodule Ehos.Environments do
           "template" => attrs["template"],
           "expires_in" => attrs["expires_in"]
         })
+        |> Map.merge(given(Map.take(attrs, ["template_entries"])))
     ]
 
     scope
@@ -266,7 +273,8 @@ defmodule Ehos.Environments do
              "expires_at" => DateTime.to_iso8601(expires_at),
              "bindings" => bound,
              "quota" => quota,
-             "seed_profile" => template.seed_profile
+             "seed_profile" => template.seed_profile,
+             "template_entries" => environment.template_entries
            })}
       end
     end)

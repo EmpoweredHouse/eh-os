@@ -1,6 +1,9 @@
 defmodule Ehos.Deployments.Refusal do
   @moduledoc false
 
+  # What a refusal of Ehos.Deployments says: in a sentence, with its details, or in a summary
+  # without them. Its callers name Ehos.Deployments.
+
   alias Ehos.Deployments.Addresses
 
   # What a refusal says, from its reason, its details and what it was about: the application's
@@ -45,4 +48,37 @@ defmodule Ehos.Deployments.Refusal do
     do: "#{about["environment"]} is an ephemeral environment of another application"
 
   def sentence(reason, _details, _about), do: "refused: #{reason}"
+
+  @summaries %{
+    unbound: "the environment cannot bind what the manifest needs; its preview says why",
+    database_kept: "the application used a database in the environment, which stays bound",
+    name_taken: "an entry is named as another application's entry in the environment",
+    name_too_long: "an entry's name, <application>-<entry>, would be longer than 63 characters",
+    host_too_long: "a public entry's address would be longer than 253 characters",
+    object_taken: "the deployment's object, <application>-<environment>, is another's",
+    schema_taken: "the schema the application would get is another binding's",
+    binding_moved: "the application's binding moved while the deployment was decided",
+    changed: "the version in force changed after the preview",
+    forbidden: "the deployment needs a capability the deployer does not hold there",
+    not_found: "the environment was removed",
+    invalid_image: "the image is not named by digest",
+    promotion_required:
+      "production is reached only by promoting a candidate tried in an ephemeral environment",
+    not_its_environment:
+      "the environment is an ephemeral one that belongs to another application",
+    secret_unresolved:
+      "a secret the manifest declares has no value in the environment; its preview says which",
+    secrets_unavailable: "the secret store did not answer, and the manifest declares secrets",
+    no_room:
+      "the environment's quota has no room for what the deployment asks for; its preview says why",
+    build_not_found: "the application has no such build, or it was removed",
+    repository_required:
+      "builds of more than one repository match, so the request must name the repository"
+  }
+
+  @spec summary(Ehos.Deployments.refusal()) :: String.t()
+  def summary(reason) when is_map_key(@summaries, reason), do: @summaries[reason]
+  def summary(reasons) when is_list(reasons), do: "the manifest is refused"
+  def summary(%Ecto.Changeset{}), do: "the deployment could not be recorded"
+  def summary(reason), do: "the deployment was refused (#{inspect(reason)})"
 end

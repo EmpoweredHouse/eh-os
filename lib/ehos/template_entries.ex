@@ -1,0 +1,453 @@
+defmodule Ehos.TemplateEntries do
+  @moduledoc """
+  What an environment template holds, per application, about who may use an ephemeral environment
+  made from it (D-161): role entries and a standing people agreement. Each is set by whoever could
+  give what it stands for, and each change is a decision, recorded allowed or refused (D-39).
+
+  - **A role entry** names a person and a role of the application, in its namespace
+    (`<application>.…`). A person who holds `ehos.role_binding.manage` over the application or the
+    whole platform sets and removes one; `ehos.environment.manage`, which manages the rest of a
+    template, is not enough. A platform role (`ehos.…`) is refused, and so is any principal that is
+    not an enabled person. A template holds at most 200 role entries for one application.
+  - **A standing people agreement** says that the application may read the people directory in an
+    environment made from the template. A person who holds `ehos.people.manage` at the whole
+    platform sets and withdraws it, as D-81's agreement is given.
+
+  Nothing here makes a role binding or an agreement in an environment: an environment gets them
+  when a version is first in force there (D-161, rules 3 to 6), and only one made with
+  `template_entries` true. A template that holds either is not removed
+  (`Ehos.Environments.Templates.remove/2`).
+
+  Each function takes the application and the template by their names, as EHOS's API names them.
+  A name that names nothing is told apart from a refusal only to someone who holds the capability
+  over what would contain it, as `Ehos.Secrets` tells it for a template's secret defaults.
+  """
+
+  use Boundary,
+    deps: [
+      Ehos.Accounts,
+      Ehos.Applications,
+      Ehos.Audit,
+      Ehos.Authority,
+      Ehos.Environments,
+      Ehos.Repo
+    ]
+
+  import Ecto.Query, warn: false
+
+  alias Ehos.Accounts
+  alias Ehos.Accounts.{Person, Principal, Scope}
+  alias Ehos.Applications
+  alias Ehos.Applications.{Application, Manifest}
+  alias Ehos.Audit
+  alias Ehos.Authority
+  alias Ehos.Environments.{Template, TemplatePeopleAgreement, TemplateRoleEntry, Templates}
+  alias Ehos.Repo
+
+  @bind "ehos.role_binding.manage"
+  @people "ehos.people.manage"
+  @max_role_entries 200
+
+  @typedoc "Why a change or a read was refused; each refusal is recorded."
+  @type refusal ::
+          :forbidden
+          | :not_found
+          | :platform_role
+          | :wrong_application
+          | :unknown_role
+          | :unknown_principal
+          | :already_set
+          | :too_many_entries
+          | :not_a_person
+
+  @typedoc "A role entry as it is listed: the entry, its person's address, and who set it."
+  @type listed :: %{entry: TemplateRoleEntry.t(), person: String.t(), set_by: String.t() | nil}
+
+  @typedoc "A standing people agreement as it is read: the agreement and who set it."
+  @type agreement :: %{agreement: TemplatePeopleAgreement.t(), agreed_by: String.t() | nil}
+
+  @doc "The most role entries a template holds for one application."
+  @spec max_role_entries() :: pos_integer()
+  def max_role_entries, do: @max_role_entries
+
+  @doc """
+  The role entries `template` holds for `application`, in the order of the role and then of when
+  each was set, for `scope`, who needs `ehos.role_binding.manage` over the application.
+  """
+  @spec role_entries(Scope.t() | nil, String.t(), String.t()) ::
+          {:ok, [listed()]} | {:error, :forbidden | :not_found}
+  def role_entries(scope, application, template) do
+    given = given(%{"application" => application, "template" => template})
+    action = "environment_template.read_entries"
+
+    with {:ok, app, template} <- found(scope, application, template, @bind, action, given),
+         :ok <- may(scope, @bind, {:application, app.id}, action, given) do
+      {:ok, list_role_entries(app, template)}
+    end
+  end
+
+  @doc """
+  Sets a role entry on `template` for `application`: `person_id`, a person's principal id, and
+  `role`, a role in the application's namespace, as a decision of `scope`, who needs
+  `ehos.role_binding.manage` over the application.
+
+  Refused, and recorded: `:platform_role` for a role of EHOS's own; `:wrong_application` for a role
+  of another application; `:unknown_role` for anything that is no role name;
+  `:unknown_principal` for an id that names no enabled person; `:already_set` when the template
+  holds that entry; `:too_many_entries` when it holds #{@max_role_entries} for the application.
+  """
+  @spec set_role_entry(Scope.t() | nil, String.t(), String.t(), term(), term()) ::
+          {:ok, TemplateRoleEntry.t()} | {:error, refusal()}
+  def set_role_entry(scope, application, template, person_id, role) do
+    action = "environment_template.set_role_entry"
+
+    given =
+      given(%{
+        "application" => application,
+        "template" => template,
+        "person" => person_id,
+        "role" => role
+      })
+
+    with {:ok, app, template} <- found(scope, application, template, @bind, action, given) do
+      entry = [capability: @bind, scope: {:application, app.id}, details: given]
+
+      decide(scope, action, entry, fn -> set_decided(scope, app, template, person_id, role) end)
+    end
+  end
+
+  defp set_decided(scope, app, template, person_id, role) do
+    with {:ok, setter} <- allowed(scope, @bind, {:application, app.id}),
+         :ok <- application_role(role, app),
+         {:ok, person} <- enabled_person(person_id),
+         {:ok, locked} <- lock_template(template),
+         :ok <- below_limit(locked, app),
+         {:ok, entry} <- insert_entry(locked, app, person, role, setter) do
+      {:ok, entry,
+       subject_id: person.id,
+       details: Map.merge(details(app, locked), %{"person" => person.id, "role" => role})}
+    end
+  end
+
+  @doc """
+  Removes the role entry `entry_id` from `template` for `application`, as a decision of `scope`,
+  who needs `ehos.role_binding.manage` over the application. An environment that already has the
+  role binding keeps it (D-161, rule 7). Refused, and recorded, as `:not_found` when the template
+  holds no such entry for the application.
+  """
+  @spec remove_role_entry(Scope.t() | nil, String.t(), String.t(), term()) ::
+          {:ok, TemplateRoleEntry.t()} | {:error, refusal()}
+  def remove_role_entry(scope, application, template, entry_id) do
+    action = "environment_template.remove_role_entry"
+
+    given =
+      given(%{"application" => application, "template" => template, "entry" => entry_id})
+
+    with {:ok, app, template} <- found(scope, application, template, @bind, action, given) do
+      entry = [capability: @bind, scope: {:application, app.id}, details: given]
+
+      decide(scope, action, entry, fn -> remove_decided(scope, app, template, entry_id) end)
+    end
+  end
+
+  defp remove_decided(scope, app, template, entry_id) do
+    with {:ok, _setter} <- allowed(scope, @bind, {:application, app.id}),
+         {:ok, locked} <- lock_template(template),
+         {:ok, entry} <- held_entry(locked, app, entry_id) do
+      {:ok, Repo.delete!(entry),
+       subject_id: entry.person_id,
+       details:
+         Map.merge(details(app, locked), %{"person" => entry.person_id, "role" => entry.role})}
+    end
+  end
+
+  @doc """
+  The standing people agreement `template` holds for `application`, or nil when it holds none, for
+  `scope`, who needs `ehos.people.manage` at the whole platform.
+  """
+  @spec people_agreement(Scope.t() | nil, String.t(), String.t()) ::
+          {:ok, agreement() | nil} | {:error, :forbidden | :not_found}
+  def people_agreement(scope, application, template) do
+    given = given(%{"application" => application, "template" => template})
+    action = "environment_template.read_entries"
+
+    with {:ok, app, template} <- found(scope, application, template, @people, action, given),
+         :ok <- may(scope, @people, :platform, action, given) do
+      {:ok, agreement_of(template, app)}
+    end
+  end
+
+  @doc """
+  Sets `template`'s standing people agreement for `application`, as a decision of `scope`, who
+  needs `ehos.people.manage` at the whole platform. One already set is set again without a change,
+  and recorded, as D-81's agreement is.
+  """
+  @spec agree_people(Scope.t() | nil, String.t(), String.t()) ::
+          {:ok, agreement()} | {:error, refusal()}
+  def agree_people(scope, application, template) do
+    action = "environment_template.agree_people"
+    given = given(%{"application" => application, "template" => template})
+
+    with {:ok, app, template} <- found(scope, application, template, @people, action, given) do
+      entry = [capability: @people, scope: {:application, app.id}, details: given]
+
+      decide(scope, action, entry, fn -> agree_decided(scope, app, template) end)
+    end
+  end
+
+  defp agree_decided(scope, app, template) do
+    with {:ok, setter} <- allowed(scope, @people, :platform),
+         {:ok, locked} <- lock_template(template) do
+      {:ok, locked |> agreed(app, setter) |> labelled(), details: details(app, locked)}
+    end
+  end
+
+  @doc """
+  Withdraws `template`'s standing people agreement for `application`, as a decision of `scope`, who
+  needs `ehos.people.manage` at the whole platform. An environment that already has the agreement
+  keeps it until a people manager withdraws it there (D-161, rule 7). Refused, and recorded, as
+  `:not_found` when the template holds none for the application.
+  """
+  @spec withdraw_people(Scope.t() | nil, String.t(), String.t()) ::
+          {:ok, agreement()} | {:error, refusal()}
+  def withdraw_people(scope, application, template) do
+    action = "environment_template.withdraw_people"
+    given = given(%{"application" => application, "template" => template})
+
+    with {:ok, app, template} <- found(scope, application, template, @people, action, given) do
+      entry = [capability: @people, scope: {:application, app.id}, details: given]
+
+      decide(scope, action, entry, fn -> withdraw_decided(scope, app, template) end)
+    end
+  end
+
+  defp withdraw_decided(scope, app, template) do
+    with {:ok, _setter} <- allowed(scope, @people, :platform),
+         {:ok, locked} <- lock_template(template),
+         %TemplatePeopleAgreement{} = agreement <- agreement(locked, app) || {:error, :not_found} do
+      {:ok, agreement |> Repo.delete!() |> labelled(), details: details(app, locked)}
+    end
+  end
+
+  # D-47: whoever decides keeps their own role bindings while their authority is relied on. A
+  # missing capability is recorded as one, as a refused read is, and told as `:forbidden`.
+  defp decide(scope, action, entry, decided) do
+    scope
+    |> Audit.decide(action, entry, fn ->
+      :ok = Authority.lock_bindings(:shared)
+      decided.()
+    end)
+    |> told()
+  end
+
+  defp told({:error, :missing_capability}), do: {:error, :forbidden}
+  defp told(result), do: result
+
+  defp agreement(template, app),
+    do: Repo.get_by(TemplatePeopleAgreement, template_id: template.id, application_id: app.id)
+
+  defp list_role_entries(app, template) do
+    entries =
+      Repo.all(
+        from e in TemplateRoleEntry,
+          where: e.template_id == ^template.id and e.application_id == ^app.id,
+          order_by: [e.role, e.inserted_at, e.id]
+      )
+
+    labels =
+      entries
+      |> Enum.flat_map(&[&1.person_id, &1.set_by_id])
+      |> Accounts.principal_labels()
+
+    for entry <- entries do
+      %{
+        entry: entry,
+        person: get_in(labels, [entry.person_id, :label]),
+        set_by: get_in(labels, [entry.set_by_id, :label])
+      }
+    end
+  end
+
+  defp agreement_of(template, app) do
+    case agreement(template, app) do
+      nil -> nil
+      agreement -> labelled(agreement)
+    end
+  end
+
+  defp labelled(agreement) do
+    labels = Accounts.principal_labels([agreement.agreed_by_id])
+    %{agreement: agreement, agreed_by: get_in(labels, [agreement.agreed_by_id, :label])}
+  end
+
+  # D-161, rule 1: a role of the application's own, never EHOS's, in the form a manifest may declare
+  # one. Whether a version declares it is asked when a version is in force, since a later one may
+  # add it.
+  defp application_role("ehos." <> _role, _app), do: {:error, :platform_role}
+
+  defp application_role(role, %Application{name: name}) when is_binary(role) do
+    cond do
+      Manifest.role_name?(role, name) -> :ok
+      String.starts_with?(role, name <> ".") -> {:error, :unknown_role}
+      String.contains?(role, ".") -> {:error, :wrong_application}
+      true -> {:error, :unknown_role}
+    end
+  end
+
+  defp application_role(_role, _app), do: {:error, :unknown_role}
+
+  # D-161, rule 1: a person, not an agent; #714: a disabled person is bound nothing.
+  defp enabled_person(id) do
+    with true <- uuid?(id),
+         %Principal{kind: :person} = principal <- Repo.get(Principal, id),
+         %Person{} = person <- Repo.get(Person, id),
+         false <- Person.disabled?(person) do
+      {:ok, principal}
+    else
+      _ -> {:error, :unknown_principal}
+    end
+  end
+
+  # Held until the decision commits, as `Ehos.Environments.Templates` locks it: a removal waits for
+  # the entry, and the count below is the template's own.
+  defp lock_template(%Template{id: id}) do
+    case Repo.one(from t in Templates.current(), where: t.id == ^id, lock: "FOR UPDATE") do
+      nil -> {:error, :not_found}
+      locked -> {:ok, locked}
+    end
+  end
+
+  defp below_limit(template, app) do
+    held =
+      Repo.aggregate(
+        from(e in TemplateRoleEntry,
+          where: e.template_id == ^template.id and e.application_id == ^app.id
+        ),
+        :count
+      )
+
+    if held < @max_role_entries,
+      do: :ok,
+      else: {:error, :too_many_entries, details: %{"limit" => @max_role_entries}}
+  end
+
+  defp insert_entry(template, app, person, role, setter) do
+    %TemplateRoleEntry{
+      template_id: template.id,
+      application_id: app.id,
+      person_id: person.id,
+      role: role,
+      set_by_id: setter.id
+    }
+    |> Ecto.Changeset.change()
+    |> Ecto.Changeset.unique_constraint(:role, name: :environment_template_role_entries_once)
+    |> Repo.insert()
+    |> case do
+      {:ok, entry} -> {:ok, entry}
+      {:error, %Ecto.Changeset{}} -> {:error, :already_set}
+    end
+  end
+
+  defp held_entry(template, app, entry_id) do
+    with true <- uuid?(entry_id),
+         %TemplateRoleEntry{} = entry <-
+           Repo.get_by(TemplateRoleEntry,
+             id: entry_id,
+             template_id: template.id,
+             application_id: app.id
+           ) do
+      {:ok, entry}
+    else
+      _ -> {:error, :not_found}
+    end
+  end
+
+  defp agreed(template, app, setter) do
+    case agreement(template, app) do
+      nil ->
+        Repo.insert!(%TemplatePeopleAgreement{
+          template_id: template.id,
+          application_id: app.id,
+          agreed_by_id: setter.id
+        })
+
+      agreement ->
+        agreement
+    end
+  end
+
+  # The application and the template, looked up by name. A name that is none is told only to
+  # someone who holds `capability` over what would contain it (D-82's way).
+  defp found(scope, application, template, capability, action, given)
+       when is_binary(application) and is_binary(template) do
+    app = Applications.get_application_by_name(application)
+
+    case {app, Repo.one(from t in Templates.current(), where: t.name == ^template)} do
+      {%Application{} = app, %Template{} = template} -> {:ok, app, template}
+      {app, _none} -> unknown(scope, app, capability, action, given)
+    end
+  end
+
+  defp found(scope, _application, _template, capability, action, given),
+    do: unknown(scope, nil, capability, action, given)
+
+  defp unknown(scope, app, capability, action, given) do
+    at = if app && capability == @bind, do: {:application, app.id}, else: :platform
+
+    if Authority.allowed?(principal(scope), capability, at) do
+      {:error, :not_found}
+    else
+      _ =
+        Audit.refused(scope, action, :missing_capability, capability: capability, details: given)
+
+      {:error, :forbidden}
+    end
+  end
+
+  defp may(scope, capability, at, action, given) do
+    if Authority.allowed?(principal(scope), capability, at) do
+      :ok
+    else
+      _ =
+        Audit.refused(scope, action, :missing_capability,
+          capability: capability,
+          scope: at,
+          details: given
+        )
+
+      {:error, :forbidden}
+    end
+  end
+
+  # D-161, rule 2: a person sets each, never an agent, since the person's authority is what is
+  # checked again when an environment takes it.
+  defp allowed(%Scope{person: %Person{} = person}, capability, at) do
+    if Authority.allowed?(person, capability, at),
+      do: {:ok, person},
+      else: {:error, :missing_capability}
+  end
+
+  defp allowed(%Scope{person: %{}}, _capability, _at), do: {:error, :not_a_person}
+  defp allowed(_scope, _capability, _at), do: {:error, :missing_capability}
+
+  defp principal(%Scope{person: person}), do: person
+  defp principal(_scope), do: nil
+
+  # Only the text form: Ecto.UUID.cast/1 also takes any 16 bytes as a UUID's raw form.
+  defp uuid?(id),
+    do: is_binary(id) and byte_size(id) == 36 and match?({:ok, _}, Ecto.UUID.cast(id))
+
+  defp details(app, template),
+    do: %{
+      "application" => app.name,
+      "template" => template.name,
+      "template_id" => template.id
+    }
+
+  # What the caller sent, as the record keeps it (D-46).
+  defp given(given) do
+    given
+    |> Map.reject(fn {_key, value} -> is_nil(value) end)
+    |> Map.new(fn {key, value} -> {key, Audit.given(value)} end)
+  end
+end

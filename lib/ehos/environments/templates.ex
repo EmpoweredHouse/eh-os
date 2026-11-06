@@ -20,7 +20,7 @@ defmodule Ehos.Environments.Templates do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Environments
-  alias Ehos.Environments.{Template, TemplateBinding}
+  alias Ehos.Environments.{Template, TemplateBinding, TemplatePeopleAgreement, TemplateRoleEntry}
   alias Ehos.Repo
   alias Ehos.Resources.Resource
 
@@ -155,7 +155,7 @@ defmodule Ehos.Environments.Templates do
     Audit.decide(scope, "environment_template.remove", entry, fn ->
       with :ok <- permitted(scope),
            %Template{} = locked <- lock_current(template.id),
-           :ok <- no_secrets(locked) do
+           :ok <- not_in_use(locked) do
         removed =
           locked
           |> Ecto.Changeset.change(removed_at: DateTime.utc_now(:second), default: false)
@@ -171,12 +171,39 @@ defmodule Ehos.Environments.Templates do
   end
 
   # #503: its applications' defaults are deleted first, by their own decisions: a template of the
-  # same name made later starts with none, and nobody else may delete them.
-  defp no_secrets(%Template{id: id}) do
-    if Repo.exists?(from s in Ehos.Secrets.Secret, where: s.template_id == ^id),
-      do: {:error, :in_use, details: %{"named_by" => ["secrets"]}},
-      else: :ok
+  # same name made later starts with none, and nobody else may delete them. D-161, rule 9: so are
+  # its role entries and standing people agreements, by whoever may set them.
+  defp not_in_use(%Template{id: id}) do
+    named_by =
+      for {name, query} <- [
+            {"secrets", from(s in Ehos.Secrets.Secret, where: s.template_id == ^id)},
+            {"role_entries", where(TemplateRoleEntry, template_id: ^id)},
+            {"people_agreements", where(TemplatePeopleAgreement, template_id: ^id)}
+          ],
+          Repo.exists?(query),
+          do: name
+
+    if named_by == [], do: :ok, else: {:error, :in_use, details: %{"named_by" => named_by}}
   end
+
+  @doc """
+  The ids of the templates that hold a role entry or a standing people agreement for any
+  application (D-161), which keep each from removal as `remove/2` refuses it, for the Templates
+  page: one query each.
+  """
+  @spec holding_entries() :: MapSet.t(Ecto.UUID.t())
+  def holding_entries do
+    entries = Repo.all(from e in TemplateRoleEntry, distinct: true, select: e.template_id)
+    agreed = Repo.all(from a in TemplatePeopleAgreement, distinct: true, select: a.template_id)
+    MapSet.new(entries ++ agreed)
+  end
+
+  @doc "Whether `template` holds a role entry or a standing people agreement (D-161)."
+  @spec holds_entries?(Template.t()) :: boolean()
+  def holds_entries?(%Template{id: id}),
+    do:
+      Repo.exists?(where(TemplateRoleEntry, template_id: ^id)) or
+        Repo.exists?(where(TemplatePeopleAgreement, template_id: ^id))
 
   @doc """
   Names `resource` as `template`'s default for its kind of need, in place of the one it named, as

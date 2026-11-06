@@ -111,6 +111,17 @@ defmodule Ehos.Audit do
     "environment_template.remove" => "Remove a template ephemeral environments are made from",
     "environment_template.bind" => "Name a template's default resource for a kind of need",
     "environment_template.unbind" => "Remove a template's default resource for a kind of need",
+    "environment_template.set_role_entry" =>
+      "Set a role entry on a template: a person and a role of an application (D-161)",
+    "environment_template.remove_role_entry" => "Remove a role entry from a template",
+    "environment_template.agree_people" =>
+      "Agree on a template that an application may read the company's people in the " <>
+        "environments made from it (D-161)",
+    "environment_template.withdraw_people" =>
+      "Withdraw a template's standing agreement that an application may read the company's people",
+    "environment_template.read_entries" =>
+      "List a template's role entries or its standing people agreement for an application " <>
+        "(recorded only when refused)",
     "resource.register" => "Register a data resource the chart installs",
     "resource.classify" => "Set whether a data resource serves production or non-production",
     "resource.bind" => "Bind a data resource in an environment",

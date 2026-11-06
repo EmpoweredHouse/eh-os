@@ -280,6 +280,33 @@ defmodule Ehos.Environments.EphemeralTest do
       assert event.details["bindings"] == [%{"kind" => "postgres", "resource" => "trials"}]
     end
 
+    @tag evidence: "D-161"
+    test "takes its template's role entries and people agreement, unless it is made without them",
+         c do
+      assert ephemeral!(c.deployer, "ledger-pr-1").template_entries
+
+      assert {:ok, %Environment{template_entries: false}} =
+               Environments.create_ephemeral(c.deployer, %{
+                 "name" => "ledger-pr-2",
+                 "application" => "ledger",
+                 "template" => "standard",
+                 "template_entries" => false
+               })
+
+      assert [_taken, %Event{details: %{"template_entries" => false}}] =
+               events("environment.create")
+
+      assert {:error, %Ecto.Changeset{} = changeset} =
+               Environments.create_ephemeral(c.deployer, %{
+                 "name" => "ledger-pr-3",
+                 "application" => "ledger",
+                 "template" => "standard",
+                 "template_entries" => "maybe"
+               })
+
+      assert errors_on(changeset) == %{template_entries: ["is invalid"]}
+    end
+
     test "a template's later change does not move what an environment was made with", c do
       environment = ephemeral!(c.deployer, "ledger-pr-1")
       template = Templates.get_template_by_name("standard")

@@ -55,7 +55,8 @@ defmodule EhosWeb.EnvironmentController do
   belongs to `application`, made from `template` and living `expires_in` seconds (D-98).
   """
   def create(conn, %{"type" => "ephemeral"} = params) do
-    attrs = Map.take(params, ["name", "application", "template", "expires_in"])
+    attrs =
+      Map.take(params, ["name", "application", "template", "expires_in", "template_entries"])
 
     case Environments.create_ephemeral(conn.assigns.current_scope, attrs) do
       {:ok, env} -> conn |> put_status(:created) |> json(%{environment: environment(env)})
@@ -201,7 +202,10 @@ defmodule EhosWeb.EnvironmentController do
       limits: env.limits,
       # D-98: the seed profile its template named when it was made; null when none, and for
       # production's, which is never seeded.
-      seed_profile: env.seed_profile
+      seed_profile: env.seed_profile,
+      # D-161: whether an ephemeral one takes its template's role entries and people agreement;
+      # null for production, which has no template.
+      template_entries: if(env.type == :ephemeral, do: env.template_entries)
     }
   end
 
