@@ -370,7 +370,8 @@ defmodule Ehos.DeploymentIdentities.Exchange do
           true ->
             issued =
               Credentials.issue_for_deployment_identity(
-                identity,
+                identity.id,
+                @client_id,
                 person,
                 claims.actor_id,
                 reaches

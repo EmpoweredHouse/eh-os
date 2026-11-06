@@ -72,7 +72,7 @@ defmodule Ehos.EnvironmentsOfApplicationTest do
           {c.office, c.own, c.theirs},
           {c.ledger, c.theirs, c.own}
         ] do
-      {:ok, %{environments: rows}} = Applications.overview(c.scope, application)
+      {:ok, %{environments: rows}} = Deployments.application_overview(c.scope, application)
       listed = Enum.map(rows, & &1.id)
 
       assert own.id in listed
@@ -133,7 +133,7 @@ defmodule Ehos.EnvironmentsOfApplicationTest do
     bind_role(registrar, "ehos.application_administrator", {:application, c.office.id})
     scope = Scope.for_person(registrar)
 
-    {:ok, %{environments: rows}} = Applications.overview(scope, c.office)
+    {:ok, %{environments: rows}} = Deployments.application_overview(scope, c.office)
     refute c.theirs.id in Enum.map(rows, & &1.id)
     refute c.theirs.id in ids(Deployments.visible_environments(scope, c.office))
   end
