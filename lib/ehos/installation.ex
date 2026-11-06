@@ -211,7 +211,7 @@ defmodule Ehos.Installation do
   defp same_commit(query, nil), do: where(query, [i], is_nil(i.commit))
   defp same_commit(query, commit), do: where(query, [i], i.commit == ^commit)
 
-  @doc "What the installer said the installation is, with the console's address: `Ehos.Console.description/0`."
+  @doc "What the installer said the installation is, with the console's address (`Ehos.Console`)."
   @spec description() :: description()
   defdelegate description, to: Ehos.Console
 
