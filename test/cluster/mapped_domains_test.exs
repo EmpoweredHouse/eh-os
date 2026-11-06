@@ -6,7 +6,7 @@ defmodule Ehos.Cluster.MappedDomainsTest do
   # under an allowed domain, never the console's host, a wildcard or another name.
   #
   # Admission needs no ACME server: the release is upgraded with public certificates against a
-  # directory that is not there, and rolled back to the revision it found when the module ends. The
+  # directory that is not there, without waiting for what can never be ready, and rolled back to the revision it found when the module ends. The
   # console's and the addresses' certificates then name ACME accounts that never register, so none
   # is issued: each keeps its Secret meanwhile, and the installation's CA issues them again after
   # the rollback, which the module waits for. Each request but one is a server-side dry run. The solver's pod
@@ -45,7 +45,9 @@ defmodule Ehos.Cluster.MappedDomainsTest do
     on_exit(fn -> restore(revision, dir) end)
 
     upgrade!()
-    %{dir: dir, annotations: address_annotations()}
+    annotations = address_annotations()
+    in_force!(annotations, dir)
+    %{dir: dir, annotations: annotations}
   end
 
   describe "a mapping's Ingress, from the operator" do
@@ -254,13 +256,33 @@ defmodule Ehos.Cluster.MappedDomainsTest do
         "--set",
         "governance.ingress.annotations.cert-manager\\.io/cluster-issuer=#{@console_issuer}",
         "--set",
-        "environments.ingress.annotations.cert-manager\\.io/cluster-issuer=#{@issuer}",
-        "--wait",
-        "--timeout",
-        "10m"
+        "environments.ingress.annotations.cert-manager\\.io/cluster-issuer=#{@issuer}"
       ])
 
     assert status == 0, "helm upgrade exited #{status}:\n#{output}"
+  end
+
+  # Not `helm --wait`, which waits for every resource to be ready, the two ACME issuers and the
+  # certificates that name them among them, which never are against a directory that is not there.
+  # What the tests need is the operator with the new settings, and the two rules they ask in force:
+  # a mapping's Ingress, which the rule before refused, admitted; a certificate for another domain,
+  # which no rule refused before, refused.
+  defp in_force!(annotations, dir) do
+    assert {_output, 0} =
+             kubectl([
+               "-n",
+               namespace(),
+               "rollout",
+               "status",
+               "deployment/ehos-operator",
+               "--timeout=5m"
+             ])
+
+    await("the mapped domain's admission rules were not in force", 120, fn ->
+      create_as(operator(), @addresses, mapped(@domain, annotations), dir) == :allowed and
+        admin_create(@addresses, certificate(["ledger.other.test"]), dir) ==
+          {:denied, "ehos-acme-issuers"}
+    end)
   end
 
   defp restore(revision, dir) do
