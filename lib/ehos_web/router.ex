@@ -310,6 +310,28 @@ defmodule EhosWeb.Router do
              SecretController,
              :delete
 
+      # D-161 (#1298): who an ephemeral environment made from a template gives the application's
+      # roles to, and whether it lets the application read the people directory.
+      get "/applications/:name/templates/:template/role-entries", TemplateEntryController, :index
+
+      post "/applications/:name/templates/:template/role-entries",
+           TemplateEntryController,
+           :create
+
+      delete "/applications/:name/templates/:template/role-entries/:id",
+             TemplateEntryController,
+             :delete
+
+      get "/applications/:name/templates/:template/people", TemplateEntryController, :people
+
+      post "/applications/:name/templates/:template/people",
+           TemplateEntryController,
+           :people_agree
+
+      delete "/applications/:name/templates/:template/people",
+             TemplateEntryController,
+             :people_withdraw
+
       # D-110 (#530): an application's trusts of GitHub repositories, each its deployment identity.
       get "/applications/:name/deployment-trusts", DeploymentTrustController, :index
       post "/applications/:name/deployment-trusts", DeploymentTrustController, :create

@@ -268,6 +268,41 @@ defmodule EhosWeb.TemplatesLiveTest do
     assert {:error, {:live_redirect, %{to: "/templates"}}} = live(viewer_conn, ~p"/templates/new")
   end
 
+  @tag evidence: "D-161"
+  test "a template that holds a role entry or a people agreement offers no removal it would refuse",
+       %{conn: conn, operator: operator} do
+    {:ok, entries} = Templates.create(operator, %{"name" => "entries"})
+    {:ok, agreed} = Templates.create(operator, %{"name" => "agreed"})
+    {:ok, free} = Templates.create(operator, %{"name" => "free"})
+    application = Repo.insert!(%Application{name: "held1298"})
+    person = person_fixture()
+
+    Repo.insert!(%Ehos.Environments.TemplateRoleEntry{
+      template_id: entries.id,
+      application_id: application.id,
+      person_id: person.id,
+      role: "held1298.reader",
+      set_by_id: operator.person.id
+    })
+
+    Repo.insert!(%Ehos.Environments.TemplatePeopleAgreement{
+      template_id: agreed.id,
+      application_id: application.id,
+      agreed_by_id: operator.person.id
+    })
+
+    {:ok, view, _html} = live(conn, ~p"/templates")
+
+    refute has_element?(view, "#templates-#{entries.id}-remove")
+    refute has_element?(view, "#templates-#{agreed.id}-remove")
+    assert has_element?(view, "#templates-#{free.id}-remove")
+
+    for {template, offered?} <- [{entries, false}, {agreed, false}, {free, true}] do
+      {:ok, page, _html} = live(conn, ~p"/templates/#{template.name}")
+      assert has_element?(page, "#template-remove") == offered?, "#{template.name}'s page"
+    end
+  end
+
   test "its old address leads to its page", %{conn: conn, operator: operator} do
     {:ok, _template} = Templates.create(operator, %{"name" => "standard"})
 

@@ -63,7 +63,9 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
                  "template" => "standard",
                  "expires_at" => expires_at,
                  # D-98: the profile its template names, copied when it was made.
-                 "seed_profile" => "demo"
+                 "seed_profile" => "demo",
+                 # D-161: it takes its template's role entries and people agreement by default.
+                 "template_entries" => true
                }
              } =
                c.conn
@@ -98,6 +100,32 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
                |> as(c.deployer)
                |> delete(~p"/api/v1/environments/ledger-pr-1", %{confirm: "ledger-pr-1"})
                |> json_response(200)
+    end
+
+    @tag evidence: "D-161"
+    test "makes an ephemeral environment that takes nothing from its template's role entries",
+         c do
+      assert %{"environment" => %{"name" => "ledger-pr-2", "template_entries" => false}} =
+               c.conn
+               |> as(c.deployer)
+               |> post(~p"/api/v1/environments", %{
+                 name: "ledger-pr-2",
+                 type: "ephemeral",
+                 application: "ledger",
+                 template_entries: false
+               })
+               |> json_response(201)
+
+      assert %{"error" => "invalid", "fields" => %{"template_entries" => [_]}} =
+               c.conn
+               |> as(c.deployer)
+               |> post(~p"/api/v1/environments", %{
+                 name: "ledger-pr-3",
+                 type: "ephemeral",
+                 application: "ledger",
+                 template_entries: "maybe"
+               })
+               |> json_response(422)
     end
 
     test "refuses an ephemeral environment without its application, or of another", c do

@@ -16,7 +16,7 @@ accepted on 5 November 2026 in [#1204](https://github.com/EmpoweredHouse/eh-os/p
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · The decision | ☑ | D-161, accepted on 5 November 2026, in [#1204](https://github.com/EmpoweredHouse/eh-os/pull/1204) |
-| 1 · An environment template holds role entries and a standing people agreement | ☐ | |
+| 1 · An environment template holds role entries and a standing people agreement | ◐ | [#1298](https://github.com/EmpoweredHouse/eh-os/issues/1298) |
 | 2 · An ephemeral environment gets the role bindings when a version is first in force | ☐ | |
 | 3 · An ephemeral environment gets the people agreement when a person deploys | ☐ | |
 | 4 · A role binding from an environment template is no rule to grant by | ☐ | |
@@ -24,7 +24,7 @@ accepted on 5 November 2026 in [#1204](https://github.com/EmpoweredHouse/eh-os/p
 | 6 · `ehosctl` end to end | ☐ | |
 | 7 · The architecture, the changelog and the release | ☐ | |
 
-**Current:** the plan is written; no step has started.
+**Current:** step 1 is in progress ([#1298](https://github.com/EmpoweredHouse/eh-os/issues/1298)).
 
 **Next:** step 1, which can start now. Steps 2 and 3 wait for the split of `Ehos.Deployments`
 (step 6 of [elixir-code-standards.md](elixir-code-standards.md):
