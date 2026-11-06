@@ -47,8 +47,7 @@ defmodule Ehos.Installation.DomainTest do
                purpose: "Sends the console's host to the server.",
                state: :unchecked,
                found: [],
-               advice:
-                 "EHOS did not get an answer about this record. Check again, or read why the check failed."
+               advice: nil
              }
 
       assert reading.addresses == []

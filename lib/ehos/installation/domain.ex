@@ -276,7 +276,7 @@ defmodule Ehos.Installation.Domain do
       checked_at: checked && checked.checked_at,
       checked_by: checked && checked.checked_by,
       error: result[:error],
-      records: record_readings(host, said, result[:records] || []),
+      records: record_readings(host, said, checked && (result[:records] || [])),
       problems: Enum.map(result[:problems] || [], &Map.put(&1, :advice, advice(&1, host))),
       addresses: addresses()
     }
@@ -284,6 +284,14 @@ defmodule Ehos.Installation.Domain do
 
   # Each record as the last check saw it: one whose name, type and value it did not check, as one
   # whose value changed since, is not checked yet.
+  # Before the first check, a record is not checked, and there is nothing to do about it yet.
+  defp record_readings(host, said, nil) when is_map(said),
+    do:
+      for(
+        record <- records(host, said),
+        do: Map.merge(record, %{state: :unchecked, found: [], advice: nil})
+      )
+
   defp record_readings(host, said, checked) when is_map(said) do
     for record <- records(host, said) do
       seen =
@@ -302,7 +310,7 @@ defmodule Ehos.Installation.Domain do
 
   @doc """
   What to do about a record that is not right, or a problem, as one sentence or two; `nil` for a
-  record that is there.
+  record that is there, or that no name server answered for, which the check's `error` explains.
   """
   @spec advice(map(), String.t()) :: String.t() | nil
   def advice(%{state: :there}, _host), do: nil
@@ -318,8 +326,8 @@ defmodule Ehos.Installation.Domain do
       "#{name} is a CNAME to #{Enum.join(found, ", ")}, and a CNAME can hold no other record. " <>
         "Remove the CNAME, then make this record."
 
-  def advice(%{state: :unchecked}, _host),
-    do: "EHOS did not get an answer about this record. Check again, or read why the check failed."
+  # The check's `error` says why no name server answered, once for every record.
+  def advice(%{state: :unchecked}, _host), do: nil
 
   def advice(%{kind: :aaaa, name: name, found: found}, _host),
     do:

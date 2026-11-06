@@ -112,6 +112,7 @@ defmodule EhosWeb.InstallationDomainLive do
             <:col :let={{record, index}} label="Name">
               <div class="flex items-center gap-2">
                 <.form_value
+                  wrap={false}
                   id={"record-#{index}-name-#{param(@provider)}"}
                   value={name_for(@provider, record.name, zone(@reading))}
                   label={"the name of the #{record.type} record at #{record.name}"}
@@ -121,10 +122,10 @@ defmodule EhosWeb.InstallationDomainLive do
             </:col>
             <:col :let={{record, index}} label="Value">
               <.form_value
-                :for={{field, value} <- value_for(@provider, record)}
+                :for={{field, shown, value} <- value_for(@provider, record)}
                 id={"record-#{index}-#{field}-#{param(@provider)}"}
                 value={value}
-                field={field}
+                field={shown}
                 label={"the #{field} of the #{record.type} record at #{record.name}"}
               />
               <span
@@ -294,15 +295,21 @@ defmodule EhosWeb.InstallationDomainLive do
   attr :id, :string, required: true
   attr :value, :string, required: true
   attr :label, :string, required: true
-  attr :field, :string, default: nil
+  attr :field, :string, default: nil, doc: "the field's label, when the value is one of several"
+  attr :wrap, :boolean, default: true, doc: "whether a long value may break, as a name may not"
 
   # A value to type at the provider, and a button that copies it (the colocated `.Copy` hook).
   defp form_value(assigns) do
     ~H"""
     <div :if={@value == ""} id={"#{@id}-text"} class="text-fg-tertiary">Leave it empty</div>
     <div :if={@value != ""} class="flex items-start gap-2">
-      <span :if={@field && @field != "value"} class="eh-eyebrow mt-1 shrink-0">{@field}</span>
-      <span id={"#{@id}-text"} class="font-mono break-all text-fg">{@value}</span>
+      <span :if={@field} class="eh-eyebrow mt-1 shrink-0">{@field}</span>
+      <span
+        id={"#{@id}-text"}
+        class={["font-mono text-fg", if(@wrap, do: "break-all", else: "whitespace-nowrap")]}
+      >
+        {@value}
+      </span>
       <button
         type="button"
         id={"#{@id}-copy"}
@@ -436,12 +443,18 @@ defmodule EhosWeb.InstallationDomainLive do
   defp name_for(_provider, name, zone), do: String.replace_suffix(name, "." <> zone, "")
 
   # The value as the provider takes it: Cloudflare takes a CAA record as its three fields.
+  # Each as its field, the label shown beside it, and its value.
   defp value_for(:cloudflare, %{type: "CAA", value: value}) do
     [flags, tag, quoted] = String.split(value, " ", parts: 3)
-    [{"flags", flags}, {"tag", tag}, {"value", String.trim(quoted, "\"")}]
+
+    [
+      {"flags", "flags", flags},
+      {"tag", "tag", tag},
+      {"value", "value", String.trim(quoted, "\"")}
+    ]
   end
 
-  defp value_for(_provider, %{value: value}), do: [{"value", value}]
+  defp value_for(_provider, %{value: value}), do: [{"value", nil, value}]
 
   defp state_label(:there), do: "Correct"
   defp state_label(:missing), do: "Missing"
