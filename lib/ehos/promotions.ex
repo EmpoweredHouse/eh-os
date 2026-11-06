@@ -185,7 +185,7 @@ defmodule Ehos.Promotions do
 
   @doc """
   The installation's four eyes, and since when it has held as it does: the time of the last
-  `installation.four_eyes` recorded (`record_setting/1`) when that record says the same and was a
+  `installation.four_eyes` recorded (`record_setting/0`) when that record says the same and was a
   change. `since` is `nil` when it says otherwise, when it was the first one recorded, which does
   not say since when it held, or when there is none.
   """
@@ -853,6 +853,49 @@ defmodule Ehos.Promotions do
     end
   end
 
+  @typedoc """
+  What an application's page and `GET /api/v1/applications/:name/promotions` show:
+
+  - `candidates`, each active deployment in an ephemeral environment of the application, with its
+    environment, image, digests, who deployed it and the addresses of its public entries;
+  - `production`, the production environments it may be promoted to;
+  - `promotions`, newest first, at most `limit`, each with who requested and who decided it;
+  - `waiting`, every promotion still requested, at most one per production environment, each with
+    who requested it and whether the version in force has moved past it (`stale`), so the console
+    leads to it however old it is (#649);
+  - `four_eyes`, whether the installation keeps deployers from approving.
+  """
+  @type overview :: %{
+          candidates: [map()],
+          production: [Environment.t()],
+          promotions: [map()],
+          waiting: [map()],
+          way: %{Ecto.UUID.t() => way()},
+          four_eyes: boolean()
+        }
+  @typedoc """
+  Where the application is on its way to one production environment (#802): the step its newest
+  attempt is at, and whether production runs a version a promotion brought.
+
+  The steps are `:deployed`, a deployment to one of its ephemeral environments not yet active;
+  `:candidate`, one active there; `:requested`, a promotion asked for; `:approved`, approved, its
+  production deployment still starting; and `:in_production`, production running a promoted
+  image and manifest, active, as a rotation of its secrets keeps them. `:none` is no step.
+
+  An attempt is newer than what production runs: a deployment decided after the candidate that
+  version was promoted from, of another image or manifest. A promotion asked for, or approved and
+  starting, is the newest attempt; one refused, withdrawn, or whose production deployment did not
+  start, is over. Whether production runs a version, and whether an approved one is starting
+  there, is told only to someone who acts in that environment, as a promotion's review tells
+  production's version (D-105); to anyone else `known` is false, and an approved promotion is
+  shown approved until a candidate decided after its own is the next attempt.
+  """
+  @type way :: %{
+          at: :none | :deployed | :candidate | :requested | :approved | :in_production,
+          in_production: boolean(),
+          known: boolean()
+        }
+
   @doc "The most promotions `overview/3` lists."
   @spec history_limit() :: pos_integer()
   defdelegate history_limit, to: Overview
@@ -863,7 +906,7 @@ defmodule Ehos.Promotions do
   A refusal is recorded as `promotion.read`; an allowed read is not.
   """
   @spec overview(Scope.t() | nil, String.t(), keyword()) ::
-          {:ok, Overview.overview()} | {:error, :forbidden | :not_found}
+          {:ok, overview()} | {:error, :forbidden | :not_found}
   defdelegate overview(scope, name, opts \\ []), to: Overview
 
   @doc """
@@ -891,6 +934,39 @@ defmodule Ehos.Promotions do
   @spec waiting(Scope.t() | nil, boolean()) :: [Promotion.t()]
   defdelegate waiting(scope, four_eyes?), to: Overview
 
+  @typedoc """
+  What an approver reads before deciding (D-105):
+
+  - `promotion`, with its application, environments and candidate;
+  - `in_force`, the digest of the version in force in production now, and `changed`, whether it
+    is no longer the one at the request, which refuses the approval;
+  - `compare`, GitHub's comparison of production's deployment in force when it was asked for, the
+    newest pending, starting or active, or what runs now if that one never ran, with the candidate,
+    `%{url: url, missing: []}`, or `%{url: nil, missing: reasons}`: `in_force` or `candidate` for
+    one that names no commit GitHub's token gave, `same_repository`, or `in_force_unknown` when EHOS
+    does not know that deployment; nil when nothing was in force (D-146);
+  - `authority`, `"unchanged"` or `"changed"` against it, or, once the promotion is decided,
+    against the version in force when it was asked for (`in_force_digest`), with `diff` and
+    `described` as `Ehos.Applications.review_named/4` shows them, and `register`, whether approving also
+    needs `ehos.application.register` there and whether the reader holds it (P-6);
+  - `refusals`, why production's deployment would be refused today, but for authority, the readers
+    it would break among them unless it breaks them on purpose (D-132);
+  - `breaks`, the readers a break on purpose breaks today, and `breaks_held`, whether the reader of
+    the review holds `ehos.release.approve` for each application it breaks;
+  - `readers_said`, what the check of the readers says without refusing;
+  - `four_eyes`, the installation's setting, and `self`, whether the reader deployed the candidate
+    or asked for the promotion;
+  - `approve?` and `withdraw?`, whether the reader may approve or refuse it, and withdraw it;
+  - `candidate_active`, whether the candidate still runs, and `addresses`, where to try it while it
+    does, as the overview lists them;
+  - `compute`, the CPU and memory the candidate's containers ask for, nil when it names none
+    (D-143); whether production has room for it is among `refusals`;
+  - `mail_relay`, of the hosts outside the installation it adds there, those that are the
+    installation's mail relay, as `Ehos.Mail.Relay` finds them while it waits for a decision
+    (D-141); empty to someone who does not act there and once it is decided.
+  """
+  @type review :: map()
+
   @doc """
   What deciding the promotion `id` would bind to, for someone who may read the application's
   promotions, as `overview/3` says; with `application_id`, only a promotion of that application.
@@ -899,7 +975,7 @@ defmodule Ehos.Promotions do
   there. Decides nothing and records nothing but a refusal (`promotion.read`).
   """
   @spec review(Scope.t() | nil, term(), Ecto.UUID.t() | nil) ::
-          {:ok, Review.review()} | {:error, :forbidden | :not_found}
+          {:ok, review()} | {:error, :forbidden | :not_found}
   defdelegate review(scope, id, application_id \\ nil), to: Review
 
   # #1015: production's deployment in force when it is asked for (D-65, `Deployment.in_force/0`,

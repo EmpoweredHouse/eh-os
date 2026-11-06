@@ -68,7 +68,10 @@ defmodule Ehos.Promotions.Lookup do
 
   # The production deployment is the requester's, who must still hold what deploying there needs:
   # their refusal, not the approver's.
-  @doc "The requester's scope, while they still hold `ehos.application.deploy` at `at`."
+  @doc """
+  The requester's scope, while they still hold `ehos.application.deploy` at `at`. Whoever holds it
+  acts as the requester: only an approval's deployment takes it, under the approval's checks.
+  """
   @spec requester(Promotion.t(), Authority.scope()) ::
           {:ok, Scope.t()} | {:error, :requester_cannot_deploy}
   def requester(%Promotion{requested_by_id: id}, at) do
@@ -82,7 +85,8 @@ defmodule Ehos.Promotions.Lookup do
 
   @doc """
   Whether `scope` may read the application's promotions: it holds `ehos.application.deploy`,
-  `ehos.application.register` or `ehos.release.approve` anywhere in it.
+  `ehos.application.register` or `ehos.release.approve` anywhere in it. It is the application's
+  check, not an environment's: what is told of one production environment needs a capability there.
   """
   @spec reads?(Scope.t() | nil, Application.t()) :: boolean()
   def reads?(scope, application) do

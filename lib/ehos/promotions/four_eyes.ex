@@ -78,7 +78,7 @@ defmodule Ehos.Promotions.FourEyes do
 
   @doc "`Ehos.Promotions.record_at_start/2`: `record_setting/0` as a server starts."
   @spec record_at_start(pos_integer(), non_neg_integer()) :: :ok | :gave_up
-  def record_at_start(attempts \\ 20, interval \\ 3_000) do
+  def record_at_start(attempts, interval) do
     case record_setting() do
       {:unchanged, current} ->
         Logger.info("Four eyes on promotions: #{on_off(current)}")

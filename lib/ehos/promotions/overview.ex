@@ -20,56 +20,13 @@ defmodule Ehos.Promotions.Overview do
   alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
   alias Ehos.Environments.Environment
+  alias Ehos.Promotions
   alias Ehos.Promotions.{FourEyes, Promotion}
   alias Ehos.Repo
 
   @deploy "ehos.application.deploy"
   @register "ehos.application.register"
   @approve "ehos.release.approve"
-
-  @typedoc """
-  What an application's page and `GET /api/v1/applications/:name/promotions` show:
-
-  - `candidates`, each active deployment in an ephemeral environment of the application, with its
-    environment, image, digests, who deployed it and the addresses of its public entries;
-  - `production`, the production environments it may be promoted to;
-  - `promotions`, newest first, at most `limit`, each with who requested and who decided it;
-  - `waiting`, every promotion still requested, at most one per production environment, each with
-    who requested it and whether the version in force has moved past it (`stale`), so the console
-    leads to it however old it is (#649);
-  - `four_eyes`, whether the installation keeps deployers from approving.
-  """
-  @type overview :: %{
-          candidates: [map()],
-          production: [Environment.t()],
-          promotions: [map()],
-          waiting: [map()],
-          way: %{Ecto.UUID.t() => way()},
-          four_eyes: boolean()
-        }
-
-  @typedoc """
-  Where the application is on its way to one production environment (#802): the step its newest
-  attempt is at, and whether production runs a version a promotion brought.
-
-  The steps are `:deployed`, a deployment to one of its ephemeral environments not yet active;
-  `:candidate`, one active there; `:requested`, a promotion asked for; `:approved`, approved, its
-  production deployment still starting; and `:in_production`, production running a promoted
-  image and manifest, active, as a rotation of its secrets keeps them. `:none` is no step.
-
-  An attempt is newer than what production runs: a deployment decided after the candidate that
-  version was promoted from, of another image or manifest. A promotion asked for, or approved and
-  starting, is the newest attempt; one refused, withdrawn, or whose production deployment did not
-  start, is over. Whether production runs a version, and whether an approved one is starting
-  there, is told only to someone who acts in that environment, as a promotion's review tells
-  production's version (D-105); to anyone else `known` is false, and an approved promotion is
-  shown approved until a candidate decided after its own is the next attempt.
-  """
-  @type way :: %{
-          at: :none | :deployed | :candidate | :requested | :approved | :in_production,
-          in_production: boolean(),
-          known: boolean()
-        }
 
   @history_limit 50
 
@@ -79,7 +36,7 @@ defmodule Ehos.Promotions.Overview do
 
   @doc "`Ehos.Promotions.overview/3`: the application's candidates and promotions."
   @spec overview(Scope.t() | nil, String.t(), keyword()) ::
-          {:ok, overview()} | {:error, :forbidden | :not_found}
+          {:ok, Promotions.overview()} | {:error, :forbidden | :not_found}
   def overview(scope, name, opts \\ []) when is_binary(name) do
     limit = Keyword.get(opts, :limit, @history_limit)
 
@@ -115,7 +72,10 @@ defmodule Ehos.Promotions.Overview do
   @spec waiting(Scope.t() | nil) :: [Promotion.t()]
   def waiting(scope), do: waiting(scope, FourEyes.four_eyes?())
 
-  @doc "`Ehos.Promotions.waiting/2`: `waiting/1` under four eyes answered on another process."
+  # `waiting/1` under the four eyes `four_eyes?/0` answered on another process: a promotion's mail
+  # (`Ehos.Promotions.WaitingMail`) works out whom to tell off the caller's process, where a test's
+  # settings do not reach. Nothing a person calls passes it.
+  @doc false
   @spec waiting(Scope.t() | nil, boolean()) :: [Promotion.t()]
   def waiting(%Scope{person: %Person{} = person}, four_eyes?) do
     case Authority.scopes(person, @approve) do

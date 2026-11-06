@@ -19,48 +19,16 @@ defmodule Ehos.Promotions.Review do
   alias Ehos.Deployments.{Deployment, Source}
   alias Ehos.Landscape.Readers, as: ReaderCheck
   alias Ehos.Mail.Relay, as: MailRelay
+  alias Ehos.Promotions
   alias Ehos.Promotions.{FourEyes, Promotion, Readers}
 
   @deploy "ehos.application.deploy"
   @register "ehos.application.register"
   @approve "ehos.release.approve"
 
-  @typedoc """
-  What an approver reads before deciding (D-105):
-
-  - `promotion`, with its application, environments and candidate;
-  - `in_force`, the digest of the version in force in production now, and `changed`, whether it
-    is no longer the one at the request, which refuses the approval;
-  - `compare`, GitHub's comparison of production's deployment in force when it was asked for, the
-    newest pending, starting or active, or what runs now if that one never ran, with the candidate,
-    `%{url: url, missing: []}`, or `%{url: nil, missing: reasons}`: `in_force` or `candidate` for
-    one that names no commit GitHub's token gave, `same_repository`, or `in_force_unknown` when EHOS
-    does not know that deployment; nil when nothing was in force (D-146);
-  - `authority`, `"unchanged"` or `"changed"` against it, or, once the promotion is decided,
-    against the version in force when it was asked for (`in_force_digest`), with `diff` and
-    `described` as `Ehos.Applications.review_named/4` shows them, and `register`, whether approving also
-    needs `ehos.application.register` there and whether the reader holds it (P-6);
-  - `refusals`, why production's deployment would be refused today, but for authority, the readers
-    it would break among them unless it breaks them on purpose (D-132);
-  - `breaks`, the readers a break on purpose breaks today, and `breaks_held`, whether the reader of
-    the review holds `ehos.release.approve` for each application it breaks;
-  - `readers_said`, what the check of the readers says without refusing;
-  - `four_eyes`, the installation's setting, and `self`, whether the reader deployed the candidate
-    or asked for the promotion;
-  - `approve?` and `withdraw?`, whether the reader may approve or refuse it, and withdraw it;
-  - `candidate_active`, whether the candidate still runs, and `addresses`, where to try it while it
-    does, as the overview lists them;
-  - `compute`, the CPU and memory the candidate's containers ask for, nil when it names none
-    (D-143); whether production has room for it is among `refusals`;
-  - `mail_relay`, of the hosts outside the installation it adds there, those that are the
-    installation's mail relay, as `Ehos.Mail.Relay` finds them while it waits for a decision
-    (D-141); empty to someone who does not act there and once it is decided.
-  """
-  @type review :: map()
-
   @doc "`Ehos.Promotions.review/3`: what deciding the promotion would bind to."
   @spec review(Scope.t() | nil, term(), Ecto.UUID.t() | nil) ::
-          {:ok, review()} | {:error, :forbidden | :not_found}
+          {:ok, Promotions.review()} | {:error, :forbidden | :not_found}
   def review(scope, id, application_id \\ nil)
 
   def review(scope, id, application_id) when is_binary(id) do
