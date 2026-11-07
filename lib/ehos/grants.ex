@@ -13,7 +13,8 @@ defmodule Ehos.Grants do
   **Granting** `role` to the person an email names:
 
   - the role is one of the version in force there (`:unknown_role`), and a role bound to the
-    granting person there has a rule naming it (`:beyond_rule`);
+    granting person there by hand has a rule naming it (`:beyond_rule`): a role binding made from
+    an environment template's role entry is no rule to grant by (D-161, rule 5);
   - the installation sends mail (`:mail_required`), since a sign-in link must never reach an
     application;
   - the person named is not disabled (`:person_disabled`);
@@ -237,7 +238,8 @@ defmodule Ehos.Grants do
         nil -> []
       end
 
-    held = RoleBindings.application_roles(granter, application.id, environment.id)
+    # D-161, rule 5: a role binding from an environment template is no rule to grant by.
+    held = RoleBindings.rule_roles(granter, application.id, environment.id)
 
     cond do
       not Enum.any?(roles, &(&1["name"] == role)) ->

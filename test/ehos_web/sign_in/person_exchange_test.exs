@@ -15,7 +15,9 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications.Application
   alias Ehos.Audit.Event
+  alias Ehos.Authority.RoleBinding
   alias Ehos.Credentials
+  alias Ehos.Environments.Templates
   alias Ehos.Repo
   alias Ehos.SignIn.{Client, ClientsMock}
   alias Ehos.Workloads
@@ -151,6 +153,37 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
 
       assert [%{reason: "no_grant_rule", actor_id: actor}] = rows(:refused)
       assert actor == context.clara.id
+    end
+
+    # D-161, rule 5: the exchange reads the rule only from roles bound by hand. Only an ephemeral
+    # environment gets a template's role binding; the read does not ask the environment's type, so
+    # the row is put in this test's production one.
+    @tag evidence: "D-161"
+    test "is refused, recorded, to a person whose granting role there came from an environment template",
+         context do
+      {:ok, template} =
+        Templates.create(context.admin, %{
+          "name" => "previews-#{System.unique_integer([:positive])}"
+        })
+
+      ada = person_fixture()
+
+      Repo.insert!(%RoleBinding{
+        principal_id: ada.id,
+        role: "office.accountant",
+        application_id: context.application.id,
+        environment_id: context.production.id,
+        granted_by_id: context.admin.person.id,
+        from_template_id: template.id
+      })
+
+      subject = subject_token(context, ada)
+
+      assert %{"error" => "invalid_grant"} =
+               context |> exchange_params(subject) |> token() |> json_response(400)
+
+      assert [%{reason: "no_grant_rule", actor_id: actor}] = rows(:refused)
+      assert actor == ada.id
     end
 
     test "is refused, recorded, to a person disabled since they signed in", context do

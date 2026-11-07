@@ -34,8 +34,11 @@ GitHub (`docs/releases.md`).
   the version does not have the role, if the person who set the entry no longer manages the role
   bindings of the application, or if the person of the entry is disabled or has not joined. The
   audit record names each role binding and each skipped entry with the reason. A later change to
-  the environment template does not change the role bindings of the environment. EHOS does not give
-  the people agreement to an environment yet.
+  the environment template does not change the role bindings of the environment. A role binding
+  from the environment template gives no right to grant or revoke roles through the application.
+  If a person who manages role bindings binds the same role by hand, the role binding gives that
+  right, and the audit record names the environment template. EHOS does not give the people
+  agreement to an environment yet.
 - `POST /api/v1/environments` takes `template_entries: false` for an ephemeral environment. The
   environment then gets neither the role entries nor the people agreement of its environment
   template. The environment keeps this choice, and the API shows it as `template_entries`.

@@ -12,7 +12,9 @@ defmodule Ehos.SignIn.PersonExchange do
   1. the subject token verifies for the client's own application and environment, and names the
      client as its `client_id`: a credential that client's sign-in got;
   2. its person exists and is not disabled;
-  3. the version in force there gives a role bound to the person there a grant rule, `may_grant`.
+  3. the version in force there gives a role bound to the person there by hand a grant rule,
+     `may_grant`: a role binding made from an environment template's role entry is no rule to
+     grant by (D-161, rule 5).
 
   The second and third are decided under D-47's lock, shared. The credential
   (`Ehos.Credentials.issue_for_grant/4`) names the person as `sub` and the workload as `act`, lives
@@ -233,9 +235,10 @@ defmodule Ehos.SignIn.PersonExchange do
     end
   end
 
-  # D-112: a role bound to the person there whose rule, in the version in force, names a role.
+  # D-112: a role bound to the person there whose rule, in the version in force, names a role;
+  # bound by hand, not from an environment template (D-161, rule 5).
   defp grants?(person, application_id, environment_id) do
-    held = RoleBindings.application_roles(person, application_id, environment_id)
+    held = RoleBindings.rule_roles(person, application_id, environment_id)
 
     case Applications.in_force_authority(application_id, environment_id) do
       %{"roles" => roles} ->

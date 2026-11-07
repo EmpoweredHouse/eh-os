@@ -19,7 +19,7 @@ accepted on 5 November 2026 in [#1204](https://github.com/EmpoweredHouse/eh-os/p
 | 1 · An environment template holds role entries and a standing people agreement | ☑ | [#1298](https://github.com/EmpoweredHouse/eh-os/issues/1298); [#1310](https://github.com/EmpoweredHouse/eh-os/pull/1310), [ehos-tools#836](https://github.com/EmpoweredHouse/ehos-tools/pull/836), [ehos-tools#835](https://github.com/EmpoweredHouse/ehos-tools/pull/835); follow-ups [#1304](https://github.com/EmpoweredHouse/eh-os/issues/1304), [ehos-tools#834](https://github.com/EmpoweredHouse/ehos-tools/issues/834) |
 | 2 · An ephemeral environment gets the role bindings when a version is first in force | ☑ | [#1332](https://github.com/EmpoweredHouse/eh-os/issues/1332); [#1340](https://github.com/EmpoweredHouse/eh-os/pull/1340); follow-up [#1338](https://github.com/EmpoweredHouse/eh-os/issues/1338) |
 | 3 · An ephemeral environment gets the people agreement when a person deploys | ☐ | |
-| 4 · A role binding from an environment template is no rule to grant by | ☐ | |
+| 4 · A role binding from an environment template is no rule to grant by | ◐ | [#1359](https://github.com/EmpoweredHouse/eh-os/issues/1359) |
 | 5 · The console | ☐ | |
 | 6 · `ehosctl` end to end | ☐ | |
 | 7 · The architecture, the changelog and the release | ☐ | |
@@ -110,12 +110,14 @@ on the agreement, including the race with a withdrawal.
 
 ### 4 · A role binding from an environment template is no rule to grant by
 
-A grant through the application that rests on a role binding with a template's origin is refused
-`beyond_rule`, as if the role binding were not there. Binding the same role by hand clears the
-origin, and the audit record says so. Depends on step 1, which adds the origin. Before it starts,
-check for open work in `Ehos.Grants` from the plan
-[people-brought-in-by-a-process.md](people-brought-in-by-a-process.md). Ends with the Confirmation
-test of D-161 on `beyond_rule`.
+`Ehos.Grants` reads the rule of a grant, and of a revocation, from the granting person's role
+bindings there that have no template's origin: one that rests only on a role binding from a
+template is refused `beyond_rule`. `Ehos.RoleBindings.bind/4`, asked to bind by hand a role that a
+template's role binding holds for the same principal and scope, clears the origin and sets the
+binder as `granted_by`, and its audit row names the template; today it refuses `already_bound`.
+`Ehos.Grants` has no open work in [people-brought-in-by-a-process.md](people-brought-in-by-a-process.md)
+(its step 7 is the release). Ends with the Confirmation test of D-161 on `beyond_rule`. Lands before
+any release.
 
 ### 5 · The console
 
