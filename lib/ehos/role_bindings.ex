@@ -37,6 +37,7 @@ defmodule Ehos.RoleBindings do
 
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, PersonToken, Scope}
+  alias Ehos.Agents
   alias Ehos.Agents.Agent
   alias Ehos.Applications
   alias Ehos.Applications.{Application, Manifest}
@@ -826,7 +827,7 @@ defmodule Ehos.RoleBindings do
       |> Enum.flat_map(&[&1.principal_id, &1.granted_by_id])
       |> Enum.reject(&is_nil/1)
       # Only people and agents are bound, and only a person grants (D-31).
-      |> then(&Map.merge(Accounts.labels(&1), Ehos.Agents.labels(&1)))
+      |> then(&Map.merge(Accounts.labels(&1), Agents.labels(&1)))
 
     in_force = in_force_for(bindings)
 

@@ -80,7 +80,7 @@ defmodule Ehos.Accounts.Scope do
   refuses it; the person is read by name, from `on_behalf_of`, where D-110 allows it.
   """
   @spec deployment_identity(DeploymentIdentity.t(), Person.t() | nil) :: t()
-  def deployment_identity(%{__struct__: _} = identity, person),
+  def deployment_identity(%{__struct__: _, application_id: _, reaches: _} = identity, person),
     do: %__MODULE__{deployment_identity: identity, on_behalf_of: person, via: :api}
 
   @doc """

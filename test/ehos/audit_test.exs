@@ -12,6 +12,7 @@ defmodule Ehos.AuditTest do
   alias Ehos.Audit
   alias Ehos.Audit.Event
   alias Ehos.Authority.RoleBinding
+  alias Ehos.Principals
   alias Ehos.Release
   alias Ehos.RoleBindings
 
@@ -632,15 +633,15 @@ defmodule Ehos.AuditTest do
       bind_role(reader, "ehos.application_administrator", {:application, version.application_id})
       {:error, :forbidden} = Agents.create_agent(nil, "a platform row")
 
-      {:ok, all} = Ehos.Principals.list_audit_events(c.admin)
-      {:ok, scoped} = Ehos.Principals.list_audit_events(Scope.for_person(reader))
+      {:ok, all} = Principals.list_audit_events(c.admin)
+      {:ok, scoped} = Principals.list_audit_events(Scope.for_person(reader))
 
       assert Enum.any?(all, &(&1.event.action == "agent.create"))
       assert scoped != []
       assert Enum.all?(scoped, &(&1.event.application_id == version.application_id))
       assert Enum.any?(all, &(&1.actor == c.administrator.email))
 
-      assert Ehos.Principals.list_audit_events(Scope.for_person(person_fixture())) ==
+      assert Principals.list_audit_events(Scope.for_person(person_fixture())) ==
                {:error, :forbidden}
     end
   end

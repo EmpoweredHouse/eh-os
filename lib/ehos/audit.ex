@@ -540,6 +540,10 @@ defmodule Ehos.Audit do
   the agents they own (D-82), as `Ehos.Principals.list_own_events/2` asks. A row where someone
   else acted on them is not theirs, so it is left out.
 
+  It checks nothing: whoever passes `actor_ids` decides whose rows are read, with no capability.
+  The console, EHOS's API and every other caller read through
+  `Ehos.Principals.list_own_events/2`, which passes the caller's own.
+
   Each actor is read on its own, newest first along the index `(actor_id, occurred_at, id)`, and
   the pages merged: one read across all of them could not use the index's order.
   """
