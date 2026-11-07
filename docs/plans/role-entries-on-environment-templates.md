@@ -18,7 +18,7 @@ accepted on 5 November 2026 in [#1204](https://github.com/EmpoweredHouse/eh-os/p
 | 0 · The decision | ☑ | D-161, accepted on 5 November 2026, in [#1204](https://github.com/EmpoweredHouse/eh-os/pull/1204) |
 | 1 · An environment template holds role entries and a standing people agreement | ☑ | [#1298](https://github.com/EmpoweredHouse/eh-os/issues/1298); [#1310](https://github.com/EmpoweredHouse/eh-os/pull/1310), [ehos-tools#836](https://github.com/EmpoweredHouse/ehos-tools/pull/836), [ehos-tools#835](https://github.com/EmpoweredHouse/ehos-tools/pull/835); follow-ups [#1304](https://github.com/EmpoweredHouse/eh-os/issues/1304), [ehos-tools#834](https://github.com/EmpoweredHouse/ehos-tools/issues/834) |
 | 2 · An ephemeral environment gets the role bindings when a version is first in force | ☑ | [#1332](https://github.com/EmpoweredHouse/eh-os/issues/1332); [#1340](https://github.com/EmpoweredHouse/eh-os/pull/1340); follow-up [#1338](https://github.com/EmpoweredHouse/eh-os/issues/1338) |
-| 3 · An ephemeral environment gets the people agreement when a person deploys | ☐ | |
+| 3 · An ephemeral environment gets the people agreement when a person deploys | ◐ | [#1361](https://github.com/EmpoweredHouse/eh-os/issues/1361) |
 | 4 · A role binding from an environment template is no rule to grant by | ☑ | [#1359](https://github.com/EmpoweredHouse/eh-os/issues/1359); [#1360](https://github.com/EmpoweredHouse/eh-os/pull/1360) |
 | 5 · The console | ☐ | |
 | 6 · `ehosctl` end to end | ☐ | |
@@ -99,15 +99,16 @@ race with an unbinding of a setter's authority.
 ### 3 · An ephemeral environment gets the people agreement when a person deploys
 
 When a person, not a deployment identity, puts in force a version that declares `needs.people` in
-an ephemeral environment that was not made without them, EHOS gives the template's agreement for
-that environment, under D-47's lock, after it checks again that the setter holds
+an ephemeral environment made with its template's entries, `Ehos.Deployments.deploy/5` gives the
+template's agreement for that environment after step 2's role bindings, in a transaction of its
+own: D-47's lock, then the environment's row, then a check that the setter still holds
 `ehos.people.manage` at the whole platform. It gives none where any people agreement of that
-application was withdrawn in that environment. A withdrawal becomes a mark on the agreement's row
-(`withdrawn_at`) instead of a deletion, so the lock reads it there, as the user decided on
-6 November 2026. An agreement from the template carries the template as its origin, and
-`reading?/2` refuses a read through it while the deployment in force was made by a pipeline.
-Depends on step 1 and on the split of `Ehos.Deployments`. Ends with the Confirmation tests of D-161
-on the agreement, including the race with a withdrawal.
+application exists there, given or withdrawn. A withdrawal becomes a mark on the agreement's row
+(`withdrawn_at`) instead of a deletion, as the user decided on 6 November 2026, and takes the
+environment's row shared, so it is seen or waits. An agreement from the template carries the
+template as its origin, and `reading?/2` refuses a read through it while the active deployment was
+made by a pipeline. Ends with the Confirmation tests of D-161 on the agreement, including the race
+with a withdrawal.
 
 ### 4 · A role binding from an environment template is no rule to grant by
 

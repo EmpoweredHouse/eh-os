@@ -1,0 +1,283 @@
+defmodule Ehos.TemplatePeopleAgreementTest do
+  # D-161, rules 6 and 7: when a person puts in force, in an ephemeral environment made from a
+  # template, a version that asks to read the people, the environment gets the template's standing
+  # agreement for its application, unless its setter lost ehos.people.manage or an agreement of the
+  # application there was withdrawn; it permits a read only while a person's deployment is active.
+  use Ehos.DataCase, async: true, group: :ledger_application
+
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.ResourcesFixtures
+  import Hammox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Audit.Event
+  alias Ehos.Authority.RoleBinding
+  alias Ehos.DeploymentIdentities
+  alias Ehos.DeploymentIdentities.DeploymentIdentity
+  alias Ehos.Deployments
+  alias Ehos.Deployments.ClusterMock
+  alias Ehos.EnvironmentLifecycle
+  alias Ehos.Environments
+  alias Ehos.Environments.Templates
+  alias Ehos.People.{Agreement, Agreements}
+  alias Ehos.RoleBindings
+  alias Ehos.TemplateEntries
+
+  @moduletag evidence: "D-161"
+
+  @v2 "test/support/fixtures/manifests/ledger.v2.json"
+  @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+  @later "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("b", 64)
+
+  setup :verify_on_exit!
+
+  setup do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    admin = Scope.for_person(administrator)
+
+    {:ok, version, _outcome} = Applications.submit_manifest(admin, manifest(true))
+
+    {:ok, template} =
+      Templates.create(admin, %{"name" => "previews-#{System.unique_integer([:positive])}"})
+
+    {:ok, _} =
+      Ehos.Resources.bind_template(admin, template, resource_fixture(serves: :non_production))
+
+    # A people manager, who sets the template's standing agreement.
+    setter = person_fixture()
+    bind_role(setter, "ehos.administrator")
+
+    {:ok, _standing} =
+      TemplateEntries.agree_people(Scope.for_person(setter), "ledger", template.name)
+
+    Environments.ClusterMock
+    |> stub(:environment_status, fn _name -> {:error, :not_found} end)
+    |> stub(:apply_environment, fn _environment -> :ok end)
+
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _spec -> :ok end)
+
+    %{
+      admin: admin,
+      application_id: version.application_id,
+      template: template,
+      setter: setter
+    }
+  end
+
+  # An ehos.manifest/v3 of ledger, asking to read the people when `people?`.
+  defp manifest(people?) do
+    @v2
+    |> File.read!()
+    |> Jason.decode!()
+    |> Map.merge(%{"schema" => "ehos.manifest/v3", "ehos_yaml" => "ehos.yaml/v3"})
+    |> then(&if(people?, do: put_in(&1, ["needs", "people"], "read"), else: &1))
+    |> Jason.encode!()
+  end
+
+  defp ephemeral(c, attrs \\ %{}) do
+    {:ok, environment} =
+      EnvironmentLifecycle.create_ephemeral(
+        c.admin,
+        Map.merge(
+          %{
+            "name" => "try-#{System.unique_integer([:positive])}",
+            "application" => "ledger",
+            "template" => c.template.name
+          },
+          attrs
+        )
+      )
+
+    environment
+  end
+
+  defp deploy(scope, environment, people?, image \\ @image) do
+    {:ok, deployment} = Deployments.deploy(scope, environment, image, manifest(people?))
+    deployment
+  end
+
+  # A pipeline of ledger, acting for the administrator.
+  defp pipeline(c) do
+    {:ok, trust} =
+      DeploymentIdentities.trust(c.admin, "ledger", %{
+        "repository" => "EmpoweredHouse/ledger",
+        "repository_owner_id" => 101,
+        "repository_id" => System.unique_integer([:positive]),
+        "refs" => ["refs/pull/*/merge"]
+      })
+
+    identity = %{Repo.get!(DeploymentIdentity, trust.id) | on_behalf_of: c.admin.person}
+    Scope.deployment_identity(identity, c.admin.person)
+  end
+
+  # The operator's status for a deployment, available and running its digest: the poller makes it
+  # active, and the one before it superseded.
+  defp activate(deployment) do
+    Deployments.reconcile(
+      %{
+        deployment.object => %{
+          "metadata" => %{"name" => deployment.object, "generation" => 1},
+          "spec" => deployment.spec,
+          "status" => %{
+            "deployment" => deployment.id,
+            "image" => deployment.image_digest,
+            "conditions" => [
+              %{"type" => "Available", "status" => "True", "reason" => "Available"},
+              %{"type" => "Progressing", "status" => "True", "reason" => "Done", "message" => "."}
+            ]
+          }
+        }
+      },
+      pending_after: 30_000
+    )
+  end
+
+  defp agreements(environment),
+    do:
+      Repo.all(
+        from g in Agreement,
+          where: g.environment_id == ^environment.id,
+          select: {g.agreed_by_id, g.from_template_id, g.withdrawn_at}
+      )
+
+  defp given(environment),
+    do:
+      Repo.all(
+        from e in Event,
+          where: e.action == "people.agree_from_template" and e.environment_id == ^environment.id,
+          select: {e.outcome, e.reason, e.actor_id, e.details}
+      )
+
+  defp details(c, environment),
+    do: %{
+      "application" => "ledger",
+      "environment" => environment.name,
+      "template" => c.template.name,
+      "template_id" => c.template.id,
+      "set_by" => c.setter.id
+    }
+
+  describe "a version that asks to read the people, put in force by a person" do
+    test "gets the template's agreement, agreed by its setter, and reads once it is active", c do
+      environment = ephemeral(c)
+      deployment = deploy(c.admin, environment, true)
+
+      assert agreements(environment) == [{c.setter.id, c.template.id, nil}]
+      assert given(environment) == [{:allowed, nil, c.admin.person.id, details(c, environment)}]
+
+      refute Agreements.reading?(c.application_id, environment.id)
+      activate(deployment)
+      assert Agreements.reading?(c.application_id, environment.id)
+    end
+
+    test "gets nothing before a version asks, and nothing again later", c do
+      environment = ephemeral(c)
+      deploy(c.admin, environment, false)
+
+      assert agreements(environment) == []
+      assert given(environment) == []
+
+      deploy(c.admin, environment, true)
+      deploy(c.admin, environment, true, @later)
+
+      assert agreements(environment) == [{c.setter.id, c.template.id, nil}]
+      assert length(given(environment)) == 1
+    end
+
+    test "gets nothing when the setter no longer manages people, and the refusal is recorded",
+         c do
+      [binding] =
+        Repo.all(
+          from b in RoleBinding,
+            where: b.principal_id == ^c.setter.id and b.role == "ehos.administrator"
+        )
+
+      {:ok, _} = RoleBindings.unbind(c.admin, binding.id)
+      environment = ephemeral(c)
+      deploy(c.admin, environment, true)
+
+      assert agreements(environment) == []
+
+      assert given(environment) == [
+               {:refused, "setter_lost_authority", c.admin.person.id, details(c, environment)}
+             ]
+    end
+
+    test "gets nothing in an environment made without its template's entries", c do
+      environment = ephemeral(c, %{"template_entries" => false})
+      deploy(c.admin, environment, true)
+
+      assert agreements(environment) == []
+      assert given(environment) == []
+    end
+  end
+
+  describe "a pipeline" do
+    test "putting the version in force gives nothing; a person's deployment then does", c do
+      environment = ephemeral(c)
+      deploy(pipeline(c), environment, true)
+
+      assert agreements(environment) == []
+      assert given(environment) == []
+
+      deploy(c.admin, environment, true, @later)
+      assert agreements(environment) == [{c.setter.id, c.template.id, nil}]
+    end
+
+    test "deployment active stops the reads through the template's agreement, until a person's is",
+         c do
+      environment = ephemeral(c)
+      activate(deploy(c.admin, environment, true))
+      assert Agreements.reading?(c.application_id, environment.id)
+
+      activate(deploy(pipeline(c), environment, true, @later))
+      refute Agreements.reading?(c.application_id, environment.id)
+
+      activate(deploy(c.admin, environment, true))
+      assert Agreements.reading?(c.application_id, environment.id)
+    end
+
+    test "deployment active leaves a people manager's own agreement reading", c do
+      environment = ephemeral(c, %{"template_entries" => false})
+      activate(deploy(c.admin, environment, true))
+      {:ok, _} = Agreements.agree(c.admin, c.application_id, environment.id)
+
+      activate(deploy(pipeline(c), environment, true, @later))
+      assert Agreements.reading?(c.application_id, environment.id)
+    end
+  end
+
+  describe "after a withdrawal" do
+    test "of the template's agreement, a later deployment by a person does not give it again",
+         c do
+      environment = ephemeral(c)
+      deploy(c.admin, environment, true)
+      {:ok, _} = Agreements.withdraw(c.admin, c.application_id, environment.id)
+
+      deploy(c.admin, environment, true, @later)
+
+      assert [{_by, template_id, %DateTime{}}] = agreements(environment)
+      assert template_id == c.template.id
+      assert length(given(environment)) == 1
+      refute Agreements.reading?(c.application_id, environment.id)
+    end
+
+    test "of one given by hand, a later deployment by a person does not give the template's", c do
+      environment = ephemeral(c)
+      deploy(pipeline(c), environment, true)
+      {:ok, _} = Agreements.agree(c.admin, c.application_id, environment.id)
+      {:ok, _} = Agreements.withdraw(c.admin, c.application_id, environment.id)
+
+      deploy(c.admin, environment, true, @later)
+
+      assert [{by, nil, %DateTime{}}] = agreements(environment)
+      assert by == c.admin.person.id
+      assert given(environment) == []
+    end
+  end
+end

@@ -340,10 +340,11 @@ defmodule Ehos.Deployments do
     end
   end
 
-  # D-161, rule 3: once the version is in force, in a transaction of its own that takes D-47's
-  # lock first, and before the cluster is written.
+  # D-161, rules 3 and 6: once the version is in force, each in a transaction of its own that takes
+  # D-47's lock first, and before the cluster is written.
   defp given_and_realised(scope, deployment) do
     {:ok, _bound} = TemplateEntries.give_role_bindings(scope, deployment.environment_id)
+    {:ok, _agreement} = TemplateEntries.give_people_agreement(scope, deployment)
     Realisation.realised(deployment)
   end
 
