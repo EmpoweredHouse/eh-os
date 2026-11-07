@@ -320,7 +320,7 @@ defmodule Ehos.Cluster.EnvironmentTest do
     {:ok, _result, _apps} =
       Ecto.Migrator.with_repo(Ehos.Repo, fn _repo ->
         environment = Ehos.Environments.get_environment_by_name("#{name}")
-        {:ok, _removed} = Ehos.Environments.remove(Ehos.Accounts.Scope.release(), environment, environment.name)
+        {:ok, _removed} = Ehos.EnvironmentLifecycle.remove(Ehos.Accounts.Scope.release(), environment, environment.name)
       end)
     """)
 

@@ -16,6 +16,7 @@ defmodule EhosWeb.EnvironmentController do
 
   import EhosWeb.APIRefusal, only: [refuse: 4, refuse: 5, refuse_changeset: 3]
 
+  alias Ehos.EnvironmentLifecycle
   alias Ehos.Environments
   alias Ehos.Environments.Environment
   alias Ehos.Resources
@@ -83,7 +84,7 @@ defmodule EhosWeb.EnvironmentController do
 
     with :ok <- Environments.may_read(scope, "environment.remove"),
          %Environment{} = env <- Environments.visible_named(scope, name),
-         {:ok, removed} <- Environments.remove(scope, env, params["confirm"]) do
+         {:ok, removed} <- EnvironmentLifecycle.remove(scope, env, params["confirm"]) do
       json(conn, %{environment: environment(removed)})
     else
       nil -> no_environment(conn)

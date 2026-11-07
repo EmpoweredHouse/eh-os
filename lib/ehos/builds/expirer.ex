@@ -8,7 +8,7 @@ defmodule Ehos.Builds.Expirer do
   node is removing it, and asks again whether it is still due, so two nodes share the work and
   remove a build once. While no governance node runs, nothing is removed.
 
-  It takes its `interval` (ten minutes) as a start option, as `Ehos.Environments.Expirer` does.
+  It takes its `interval` (ten minutes) as a start option, as `Ehos.EnvironmentLifecycle.Expirer` does.
   """
 
   use GenServer

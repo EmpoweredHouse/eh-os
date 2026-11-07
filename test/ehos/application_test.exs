@@ -40,7 +40,7 @@ defmodule Ehos.ApplicationTest do
 
       for process <- [
             Ehos.Deployments.Poller,
-            Ehos.Environments.Expirer,
+            Ehos.EnvironmentLifecycle.Expirer,
             Ehos.Builds.Expirer,
             Ehos.Installation.Domain.Checker,
             Ehos.SignIn.Pruner,

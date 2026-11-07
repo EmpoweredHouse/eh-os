@@ -738,11 +738,15 @@ defmodule Ehos.Deployments do
   defdelegate settle_teardowns(objects, listed_at \\ DateTime.utc_now()), to: Teardown
 
   @doc """
-  The `EhosDeployment` objects `objects` lists that are not being deleted, each with the deployment
-  its spec names: what a teardown's objects are found by (D-101), never their names.
+  Deletes each `EhosDeployment` object a deployment in the environment `environment_id` wrote,
+  once the decision that took the environment down has committed (D-100, D-101): whatever that
+  deployment's state, a failed one included, which nothing else would delete, and its finalizer
+  drops its data. An object is found by the deployment its spec names, never by its name. One the
+  cluster refuses, or a listing that fails, is logged and left to `settle_teardowns/2`. An
+  environment that is not removed keeps its objects: nothing is deleted.
   """
-  @spec by_deployment(%{String.t() => map()}) :: %{String.t() => Ecto.UUID.t()}
-  defdelegate by_deployment(objects), to: Teardown
+  @spec delete_environment_objects(Ecto.UUID.t()) :: :ok
+  defdelegate delete_environment_objects(environment_id), to: Teardown
 
   @doc """
   Withdraws every requested promotion of the candidates `candidate_ids`, which are no longer
