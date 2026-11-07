@@ -1,0 +1,180 @@
+defmodule Ehos.SignInSessions do
+  @moduledoc """
+  What sign-in keeps of the sign-ins it made, and what ends them (D-64, D-89): the sessions at
+  EHOS that ended (`EndedSession`), the authorization codes (`Code`), the refresh tokens
+  (`RefreshToken`) and the refresh families revoked (`RevokedFamily`), with the locks that order
+  ending one against using it.
+
+  It sits below `Ehos.Accounts`, which ends a person's sign-ins when their password, their e-mail
+  or their access changes, and `Ehos.SignIn`, the protocol, keeps its rows here through
+  `Ehos.SignIn.CodeStore` and `Ehos.SignIn.RefreshStore`. Every function here runs inside the
+  caller's transaction or opens its own, as its doc says; none checks who asks.
+  """
+
+  use Boundary,
+    deps: [Ehos.Clock, Ehos.Repo],
+    exports: [Code, EndedSession, RefreshToken, RevokedFamily]
+
+  import Ecto.Query, only: [from: 2]
+
+  alias Ehos.Clock
+  alias Ehos.Repo
+  alias Ehos.SignInSessions.{Code, EndedSession, RefreshToken, RevokedFamily}
+
+  # D-89: the client id of the terminal, `ehosctl`, whose sign-ins name no session at EHOS; the
+  # one place it is written, which Ehos.SignIn.Client.terminal_id/0 answers.
+  @terminal "ehosctl"
+
+  @doc "The client id of the terminal (D-89), whose sign-ins no session at EHOS names."
+  @spec terminal_client_id() :: String.t()
+  def terminal_client_id, do: @terminal
+
+  @doc """
+  Ends the sessions `sids` at once, as a password change or a disabling ends every one (D-64): in
+  one transaction, their locks taken in one order, so that two such ends cannot deadlock. Each is
+  kept as ended, its codes not yet exchanged are spent, and its refresh tokens deleted.
+  """
+  @spec end_sessions([String.t()]) :: :ok
+  def end_sessions(sids) when is_list(sids) do
+    case sids |> Enum.uniq() |> Enum.sort() do
+      [] -> :ok
+      sids -> ended(sids)
+    end
+  end
+
+  defp ended(sids) do
+    {:ok, :ok} =
+      Repo.transact(fn ->
+        Enum.each(sids, &lock_session(&1, :exclusive))
+        now = Clock.unix_now()
+        ended = for sid <- sids, do: %{sid: sid, ended_at: now}
+        _ = Repo.insert_all(EndedSession, ended, on_conflict: :nothing)
+        :ok = spend_sessions(sids)
+        :ok = delete_sessions(sids)
+        {:ok, :ok}
+      end)
+
+    :ok
+  end
+
+  @doc """
+  Ends every sign-in of `client_id` for the person `subject`: its codes not yet exchanged are
+  spent first, so one issued just before cannot start a sign-in after, then each refresh family is
+  revoked. The terminal's sign-ins name no session (D-89), so a password changed or reset ends them
+  here, inside the caller's transaction, under `lock_terminals/2`, which the caller holds: a
+  terminal's code exchange then cannot make a new family between the two steps.
+  """
+  @spec end_subject(String.t(), String.t()) :: :ok
+  def end_subject(client_id, subject) do
+    :ok = spend_subject(client_id, subject)
+    revoke_subject(client_id, subject)
+  end
+
+  @doc """
+  Whether the session `sid` has ended, asked inside the transaction that would issue something for
+  it, under the lock `end_sessions/1` takes, shared.
+  """
+  @spec session_ended?(String.t() | nil) :: boolean()
+  def session_ended?(sid) when is_binary(sid) do
+    :ok = lock_session(sid, :shared)
+    Repo.exists?(from e in EndedSession, where: e.sid == ^sid)
+  end
+
+  def session_ended?(nil), do: false
+
+  @doc """
+  Takes the lock on the person's terminal sign-ins for the transaction: exclusive while they are
+  signed out, shared while one is started (D-89).
+  """
+  @spec lock_terminals(Ecto.UUID.t(), :shared | :exclusive) :: :ok
+  def lock_terminals(person_id, mode), do: advisory_lock("sign_in_terminals", person_id, mode)
+
+  @doc """
+  Revokes the refresh family `family`: it is kept as revoked, so no token is inserted into it
+  again, and its tokens are deleted, in a transaction of its own under the family's lock.
+  """
+  @spec revoke_family(String.t()) :: :ok
+  def revoke_family(family) do
+    {:ok, :ok} =
+      Repo.transact(fn ->
+        :ok = lock_family(family)
+        _ = Repo.insert!(%RevokedFamily{family_id: family}, on_conflict: :nothing)
+        _ = Repo.delete_all(from t in RefreshToken, where: t.family_id == ^family)
+        {:ok, :ok}
+      end)
+
+    :ok
+  end
+
+  @doc "Takes the lock on the refresh family `family` for the transaction."
+  @spec lock_family(String.t()) :: :ok
+  def lock_family(family), do: advisory_lock("sign_in_family", family, :exclusive)
+
+  # D-64: every code not yet exchanged that the sessions `sids` were issued.
+  defp spend_sessions(sids) do
+    _ =
+      Repo.update_all(
+        from(c in Code, where: fragment("?->'claims'->>'sid'", c.data) in ^sids),
+        set: [data: nil]
+      )
+
+    :ok
+  end
+
+  defp spend_subject(client_id, subject) do
+    _ =
+      Repo.update_all(
+        from(c in Code,
+          where:
+            fragment("?->>'client_id'", c.data) == ^client_id and
+              fragment("?->>'subject'", c.data) == ^subject
+        ),
+        set: [data: nil]
+      )
+
+    :ok
+  end
+
+  defp revoke_subject(client_id, subject) do
+    families =
+      Repo.all(
+        from t in RefreshToken,
+          where:
+            fragment("?->>'client_id'", t.data) == ^client_id and
+              fragment("?->>'subject'", t.data) == ^subject,
+          distinct: true,
+          select: t.family_id
+      )
+
+    Enum.each(families, &(:ok = revoke_family(&1)))
+  end
+
+  # D-64: no family marker is kept: the session's own marker refuses any token issued for it later,
+  # and a rotation needs the parent this deletes.
+  defp delete_sessions(sids) do
+    _ =
+      Repo.delete_all(
+        from t in RefreshToken, where: fragment("?->'claims'->>'sid'", t.data) in ^sids
+      )
+
+    :ok
+  end
+
+  defp lock_session(sid, mode), do: advisory_lock("sign_in_sid", sid, mode)
+
+  # A transaction's advisory lock on `key` in `namespace`, exclusive or shared.
+  defp advisory_lock(namespace, key, :exclusive) do
+    _ = Repo.query!("SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))", [namespace, key])
+    :ok
+  end
+
+  defp advisory_lock(namespace, key, :shared) do
+    _ =
+      Repo.query!("SELECT pg_advisory_xact_lock_shared(hashtext($1), hashtext($2))", [
+        namespace,
+        key
+      ])
+
+    :ok
+  end
+end

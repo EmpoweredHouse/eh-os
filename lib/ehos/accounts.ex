@@ -12,6 +12,7 @@ defmodule Ehos.Accounts do
       Ehos.Mailer,
       Ehos.RateLimit,
       Ehos.Repo,
+      Ehos.SignInSessions,
       Ehos.Text,
       Ehos.Workloads
     ],
@@ -19,8 +20,7 @@ defmodule Ehos.Accounts do
     dirty_xrefs: [
       Ehos.Agents.Agent,
       Ehos.DeploymentIdentities,
-      Ehos.DeploymentIdentities.DeploymentIdentity,
-      Ehos.SignIn
+      Ehos.DeploymentIdentities.DeploymentIdentity
     ]
 
   import Ecto.Query, warn: false
@@ -30,6 +30,7 @@ defmodule Ehos.Accounts do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Authority.Principal
+  alias Ehos.SignInSessions
 
   @manage "ehos.people.manage"
   @hour_ms 60 * 60 * 1000
@@ -1138,6 +1139,33 @@ defmodule Ehos.Accounts do
     :ok
   end
 
+  @doc """
+  Ends every terminal sign-in of the person `person_id` (D-89), which no session at EHOS names:
+  what a password changed or reset ends, beside the sessions it ends. The person is marked
+  (`terminals_signed_out_at`), and the terminal's codes and refresh tokens for them end
+  (`Ehos.SignInSessions.end_subject/2`), in one transaction.
+  """
+  @spec sign_out_terminals(Ecto.UUID.t()) :: :ok
+  def sign_out_terminals(person_id) do
+    {:ok, :ok} =
+      Repo.transact(fn ->
+        # Exclusive against a terminal's code exchange, which holds it shared: one under way
+        # either commits its sign-in first, revoked below, or reads the mark set here and is
+        # refused (D-89), whichever way the signing-out came.
+        :ok = SignInSessions.lock_terminals(person_id, :exclusive)
+
+        _ =
+          Repo.update_all(from(p in Person, where: p.id == ^person_id),
+            set: [terminals_signed_out_at: Ehos.Clock.current().utc_now()]
+          )
+
+        :ok = SignInSessions.end_subject(SignInSessions.terminal_client_id(), person_id)
+        {:ok, :ok}
+      end)
+
+    :ok
+  end
+
   ## Token helper
 
   defp update_person_and_delete_all_tokens(changeset),
@@ -1156,11 +1184,11 @@ defmodule Ehos.Accounts do
         tokens_to_expire
         |> Enum.map(& &1.sign_in_sid)
         |> Enum.reject(&is_nil/1)
-        |> Ehos.SignIn.sign_out_all()
+        |> SignInSessions.end_sessions()
 
       # D-89: the terminal's sign-ins name no session, and end here too; the person is read again
       # with the mark that sets.
-      :ok = Ehos.SignIn.sign_out_terminals(person.id)
+      :ok = sign_out_terminals(person.id)
 
       {:ok, {Repo.reload!(person), tokens_to_expire}}
     end

@@ -413,7 +413,7 @@ defmodule Ehos.Resources do
 
   @doc """
   Names the resource called `name` as `template`'s default for its kind of need, as
-  `Ehos.Environments.Templates.bind/3` decides it, for the console's template forms and the API.
+  `bind_template/3` decides it, for the console's template forms and the API.
   With a `kind`, a resource of another kind is refused as `:other_kind`; a name no resource has is
   `:not_registered`. Neither of these is a decision, so neither is recorded: a caller checks first
   that `scope` may manage templates (`Ehos.Environments.Templates.may_manage/3`), so someone who
@@ -426,7 +426,27 @@ defmodule Ehos.Resources do
       when is_binary(name) do
     with {:ok, resource} <- registered(name),
          :ok <- of_kind(resource, kind),
-         do: Templates.bind(scope, template, resource)
+         do: bind_template(scope, template, resource)
+  end
+
+  @doc """
+  Names `resource` as `template`'s default for its kind of need, in place of the one it named, as
+  a decision of `scope`, who needs `ehos.environment.manage` (`Ehos.Environments.Templates.bind/4`).
+  Refused for a resource whose class is not set, and for one serving production (D-57).
+  """
+  @spec bind_template(Scope.t() | nil, Template.t(), Resource.t()) ::
+          {:ok, TemplateBinding.t()} | {:error, Templates.refusal()}
+  def bind_template(scope, %Template{} = template, %Resource{} = resource),
+    do: Templates.bind(scope, template, resource, &non_production/1)
+
+  # D-57: only what serves non-production, read again so a class set meanwhile is seen.
+  defp non_production(%Resource{id: id}) do
+    case Repo.get(Resource, id) do
+      %Resource{serves: :non_production} = resource -> {:ok, resource}
+      %Resource{serves: nil} -> {:error, :not_classified}
+      %Resource{serves: :production} -> {:error, :across_the_line}
+      nil -> {:error, :not_found}
+    end
   end
 
   defp registered(name) do

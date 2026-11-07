@@ -7,7 +7,7 @@ defmodule Ehos.SignIn.EndConsoleSessionTest do
 
   alias Ehos.Accounts
   alias Ehos.SignIn
-  alias Ehos.SignIn.EndedSession
+  alias Ehos.SignInSessions.EndedSession
 
   @moduletag evidence: "D-64"
 
