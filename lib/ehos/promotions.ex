@@ -56,6 +56,7 @@ defmodule Ehos.Promotions do
       Ehos.Landscape,
       Ehos.Mail,
       Ehos.Mailer,
+      Ehos.Principals,
       Ehos.Repo,
       Ehos.Secrets,
       Ehos.Text

@@ -19,7 +19,7 @@ defmodule EhosWeb.AuditController do
 
     with {:ok, limit, before} <- AuditRows.page(params),
          :ok <- Audit.may_read(scope),
-         {:ok, rows} <- Audit.list_events(scope, limit: limit, before: before) do
+         {:ok, rows} <- Ehos.Principals.list_audit_events(scope, limit: limit, before: before) do
       conn
       |> next_link(params, AuditRows.next(rows, limit))
       |> json(%{events: Enum.map(rows, &AuditRows.row/1)})

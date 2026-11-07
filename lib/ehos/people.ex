@@ -15,6 +15,7 @@ defmodule Ehos.People do
       Ehos.Authority,
       Ehos.Deployments,
       Ehos.Environments,
+      Ehos.Principals,
       Ehos.Repo,
       Ehos.Workloads
     ],

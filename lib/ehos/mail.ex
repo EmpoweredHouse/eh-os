@@ -50,6 +50,7 @@ defmodule Ehos.Mail do
       Ehos.Deployments,
       Ehos.Environments,
       Ehos.Mailer,
+      Ehos.Principals,
       Ehos.RateLimit,
       Ehos.Repo,
       Ehos.Workloads
