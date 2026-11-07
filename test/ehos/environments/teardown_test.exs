@@ -632,6 +632,26 @@ defmodule Ehos.Environments.TeardownTest do
     end
   end
 
+  describe "whether a deployment object names an environment" do
+    test "answers for any object naming it, deleting or not, and passes on a listing that failed" do
+      stub(Ehos.Deployments.ClusterMock, :deployment_objects, fn ->
+        {:ok,
+         %{
+           "office-pr-1" => %{
+             "metadata" => %{"deletionTimestamp" => "2026-11-07T00:00:00Z"},
+             "spec" => %{"environment" => "pr-1"}
+           }
+         }}
+      end)
+
+      assert Deployments.any_object_in("pr-1") == {:ok, true}
+      assert Deployments.any_object_in("pr-2") == {:ok, false}
+
+      stub(Ehos.Deployments.ClusterMock, :deployment_objects, fn -> {:error, :timeout} end)
+      assert Deployments.any_object_in("pr-1") == {:error, :timeout}
+    end
+  end
+
   describe "settling teardowns the cluster has not caught up with" do
     setup c do
       expect(ClusterMock, :delete_environment, fn _name -> :ok end)
