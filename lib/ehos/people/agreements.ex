@@ -84,8 +84,10 @@ defmodule Ehos.People.Agreements do
     person = scope && scope.person
 
     if Authority.allowed?(person, @deploy, at) or Authority.allowed?(person, @register, at) do
-      asking = from [d] in asking_query(), where: d.application_id == ^application.id
-      asking = from [d] in asking, where: d.environment_id == ^environment_id
+      asking =
+        from [d] in asking_query(), where: d.application_id == type(^application.id, :binary_id)
+
+      asking = from [d] in asking, where: d.environment_id == type(^environment_id, :binary_id)
       agreed = from [g] in agreements_query(), where: g.application_id == ^application.id
       agreed = from [g] in agreed, where: g.environment_id == ^environment_id
 
@@ -266,29 +268,36 @@ defmodule Ehos.People.Agreements do
   end
 
   # One given is kept as it is; one withdrawn is given again, by this person, with no template.
+  # `insert_all`, where the conflict's `where` decides: an insert that touches no row is no error.
   defp insert(scope, application, environment) do
     now = DateTime.utc_now()
 
-    Repo.insert!(
-      %Agreement{
-        application_id: application.id,
-        environment_id: environment.id,
-        agreed_by_id: scope.person.id
-      },
-      on_conflict:
-        from(g in Agreement,
-          where: not is_nil(g.withdrawn_at),
-          update: [
-            set: [
-              withdrawn_at: nil,
-              agreed_by_id: ^scope.person.id,
-              from_template_id: nil,
-              inserted_at: ^now
+    {_count, _} =
+      Repo.insert_all(
+        Agreement,
+        [
+          %{
+            id: Ecto.UUID.generate(),
+            application_id: application.id,
+            environment_id: environment.id,
+            agreed_by_id: scope.person.id,
+            inserted_at: now
+          }
+        ],
+        on_conflict:
+          from(g in Agreement,
+            where: not is_nil(g.withdrawn_at),
+            update: [
+              set: [
+                withdrawn_at: nil,
+                agreed_by_id: ^scope.person.id,
+                from_template_id: nil,
+                inserted_at: ^now
+              ]
             ]
-          ]
-        ),
-      conflict_target: [:application_id, :environment_id]
-    )
+          ),
+        conflict_target: [:application_id, :environment_id]
+      )
 
     agreement(application.id, environment.id)
   end

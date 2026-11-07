@@ -244,6 +244,30 @@ defmodule Ehos.People.AgreementsTest do
       assert [%{reason: "forbidden"}, %{outcome: :allowed}] = events("people.withdraw")
     end
 
+    # D-161, rule 6: the row stays, marked, so a later deployment reads that it was withdrawn.
+    @tag evidence: "D-161"
+    test "a withdrawal keeps the agreement marked, unlisted and refused again, and agreeing gives it again",
+         c do
+      c |> deploy(true) |> activate()
+      application = ledger()
+      {:ok, given} = Agreements.agree(c.admin, application.id, c.target.id)
+      {:ok, withdrawn} = Agreements.withdraw(c.admin, application.id, c.target.id)
+
+      assert {withdrawn.id, Repo.get!(Agreement, given.id).withdrawn_at} ==
+               {given.id, withdrawn.withdrawn_at}
+
+      assert %DateTime{} = withdrawn.withdrawn_at
+      assert {:ok, [%{asks: true, agreement: nil}]} = Agreements.requests(c.admin)
+
+      assert Agreements.withdraw(c.admin, application.id, c.target.id) == {:error, :not_found}
+
+      assert {:ok, %Agreement{id: id, withdrawn_at: nil, agreed_by_id: by}} =
+               Agreements.agree(c.admin, application.id, c.target.id)
+
+      assert {id, by} == {given.id, c.admin.person.id}
+      assert Agreements.reading?(application.id, c.target.id)
+    end
+
     test "stops when the environment is removed, and is not inherited by its successor", c do
       c |> deploy(true) |> activate()
       application = ledger()
