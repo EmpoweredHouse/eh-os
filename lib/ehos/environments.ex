@@ -47,7 +47,6 @@ defmodule Ehos.Environments do
     ],
     dirty_xrefs: [
       Ehos.Applications,
-      Ehos.Applications.Application,
       Ehos.Builds,
       Ehos.Builds.Build,
       Ehos.Deployments,
@@ -57,7 +56,6 @@ defmodule Ehos.Environments do
       Ehos.Promotions,
       Ehos.Resources,
       Ehos.Resources.Binding,
-      Ehos.Resources.Resource,
       Ehos.Secrets,
       Ehos.Secrets.Secret
     ]
@@ -84,11 +82,6 @@ defmodule Ehos.Environments do
   @manage Authority.capability!("ehos.environment.manage")
   @remove_production Authority.capability!("ehos.environment.remove_production")
   @deploy Authority.capability!("ehos.application.deploy")
-
-  # D-101: how long after a teardown a write of its deployment's object that passed its check
-  # before the teardown committed has landed: a write is answered or abandoned within
-  # `Ehos.Deployments.Cluster.timeout/0`, five seconds, and a minute leaves room for a slow node.
-  @writes_landed_after 60
 
   # An arbitrary key for PostgreSQL's advisory lock, "EHEP" in ASCII, under which the caps on
   # ephemeral environments are counted and a new one inserted, so two creations never both pass.
@@ -244,7 +237,7 @@ defmodule Ehos.Environments do
       now = DateTime.truncate(Ehos.Clock.current().utc_now(), :second)
 
       with {:ok, application} <- application_given(scope, attrs["application"], application),
-           :ok <- deploys(scope, application),
+           :ok <- deploys(scope, application.id),
            :ok <- named_for(scope, application, attrs["name"]),
            {:ok, template} <- template_named(attrs["template"]),
            {:ok, quota, limits} <- resources_from(template),
@@ -402,13 +395,13 @@ defmodule Ehos.Environments do
   defp named_for(_scope, _application, _name), do: :ok
 
   # A person, or a deployment identity, which Ehos.Authority allows only its own application (D-110).
-  defp deploys(scope, application) do
+  defp deploys(scope, application_id) do
     case Scope.principal(scope) do
       nil ->
         {:error, :forbidden}
 
       principal ->
-        if Authority.allowed?(principal, @deploy, {:application, application.id}),
+        if Authority.allowed?(principal, @deploy, {:application, application_id}),
           do: :ok,
           else: {:error, :forbidden}
     end
@@ -577,19 +570,15 @@ defmodule Ehos.Environments do
 
   defp owner(%Environment{application_id: nil}), do: {:error, :not_ephemeral}
 
-  defp owner(%Environment{application: %Ehos.Applications.Application{} = application}),
-    do: {:ok, application}
-
-  defp owner(%Environment{application_id: id}),
-    do: {:ok, Repo.get!(Ehos.Applications.Application, id)}
+  defp owner(%Environment{application_id: id}), do: {:ok, id}
 
   # D-98: a deployer of its application, reaching it; D-133: one of no application, its manager.
   defp may_extend(scope, %Environment{type: :ephemeral, application_id: nil}),
     do: permitted(scope)
 
   defp may_extend(scope, environment) do
-    with {:ok, application} <- owner(environment),
-         :ok <- deploys(scope, application),
+    with {:ok, application_id} <- owner(environment),
+         :ok <- deploys(scope, application_id),
          do: reached(scope, environment)
   end
 
@@ -605,11 +594,11 @@ defmodule Ehos.Environments do
   # D-100, D-101: in the removal's transaction, under the environment's row: every deployment that
   # may be in force there withdrawn, and what names the environment and means nothing without it
   # deleted. Its resource bindings stay, the environment removed, so no other binding takes their
-  # schemas' names while the operator drops them; `settle_teardowns/2` deletes them once no
-  # deployment object names their schemas. Nothing here touches a deployment's object: those are
-  # deleted once this commits (`deployment_objects_deleted/1`), as a deployment's are written once
-  # it commits, so data is never dropped for a decision that rolled back. Deployments wait for the
-  # row (they share it), and find the environment removed.
+  # schemas' names while the operator drops them; `Ehos.Deployments.settle_teardowns/2` deletes
+  # them once no deployment object names their schemas. Nothing here touches a deployment's object:
+  # those are deleted once this commits (`deployment_objects_deleted/1`), as a deployment's are
+  # written once it commits, so data is never dropped for a decision that rolled back. Deployments
+  # wait for the row (they share it), and find the environment removed.
   #
   # #503: its secrets go with it, their paths queued and their values deleted in OpenBao once this
   # commits (`Ehos.Secrets.purge/1`), as its objects are.
@@ -670,8 +659,8 @@ defmodule Ehos.Environments do
   # included, which nothing else would delete. An object is found by the deployment its spec names,
   # never by its name: `<application>-<environment>` is another pair's too (app `a-b` in `c`, app
   # `a` in `b-c`), and that one's live object may hold the name now. One the cluster refuses, or a
-  # listing that fails, is left to the poller's next pass (`settle_teardowns/2`); either way the
-  # decision stands.
+  # listing that fails, is left to the poller's next pass (`Ehos.Deployments.settle_teardowns/2`);
+  # either way the decision stands.
   defp deployment_objects_deleted(%Environment{id: id}) do
     ids = MapSet.new(Repo.all(from d in Deployment, where: d.environment_id == ^id, select: d.id))
 
@@ -681,7 +670,7 @@ defmodule Ehos.Environments do
           []
 
         {:ok, listed} ->
-          for {object, deployment} <- by_deployment(listed),
+          for {object, deployment} <- Ehos.Deployments.by_deployment(listed),
               MapSet.member?(ids, deployment),
               do: deployment_object_deleted(object)
 
@@ -706,70 +695,6 @@ defmodule Ehos.Environments do
             Ehos.Cluster.describe(reason)
         )
     end
-  end
-
-  @doc """
-  Finishes the teardowns the cluster has not caught up with (D-100, D-101), from the
-  `EhosDeployment` objects the poller listed: deletes each object, not being deleted, whose spec
-  names a deployment of a removed environment, as one the writer wrote after the teardown, or one
-  whose deletion was refused; and deletes the resource bindings of removed environments whose
-  schema no object names any more, which kept those names reserved while the operator dropped
-  them. Returns what it deleted.
-
-  An object is matched by the deployment its spec names, never by its name alone: an environment's
-  name comes back once it is removed, and the same application deployed in a new environment of
-  that name writes an object of the same name.
-
-  `listed_at` is when the objects were listed. A binding is released only for an environment
-  removed a minute or more before then: a write that passed its check before the teardown committed
-  has landed by then, so an object it wrote is in the listing, and its schema stays reserved.
-  """
-  @spec settle_teardowns(%{String.t() => map()}, DateTime.t()) :: %{
-          objects: [String.t()],
-          bindings: non_neg_integer()
-        }
-  def settle_teardowns(objects, listed_at \\ DateTime.utc_now()) when is_map(objects) do
-    live = by_deployment(objects)
-
-    torn_down =
-      Repo.all(
-        from d in Deployment,
-          join: e in assoc(d, :environment),
-          where: d.id in ^Map.values(live) and not is_nil(e.removed_at),
-          select: d.id
-      )
-      |> MapSet.new()
-
-    left =
-      for {name, id} <- live,
-          MapSet.member?(torn_down, id),
-          Ehos.Deployments.Cluster.current().delete_deployment(name) == :ok,
-          do: name
-
-    named =
-      for {_name, object} <- objects,
-          schema = get_in(object, ["spec", "data", "schema"]),
-          do: schema
-
-    {released, _} =
-      Repo.delete_all(
-        from b in Ehos.Resources.Binding,
-          join: e in assoc(b, :environment),
-          where: e.removed_at <= ^DateTime.add(listed_at, -@writes_landed_after, :second),
-          where: is_nil(b.schema) or b.schema not in ^named
-      )
-
-    %{objects: left, bindings: released}
-  end
-
-  # The objects not being deleted, each with the deployment its spec names: what a teardown's
-  # objects are found by (D-101), never their names.
-  defp by_deployment(objects) do
-    for {name, object} <- objects,
-        not is_map_key(object["metadata"] || %{}, "deletionTimestamp"),
-        {:ok, id} <- [Ecto.UUID.cast(get_in(object, ["spec", "deployment"]))],
-        into: %{},
-        do: {name, id}
   end
 
   @doc """
@@ -927,35 +852,14 @@ defmodule Ehos.Environments do
   defp removal_capability(%Environment{}), do: @deploy
 
   @doc """
-  The applications `scope`'s person may make ephemeral environments for, in the order of their
-  names: every application for one holding `ehos.application.deploy` on the whole platform, else
-  those they hold it on (D-98). A binding to one application in one environment makes none.
-  """
-  @spec ephemeral_applications(Scope.t() | nil) :: [Ehos.Applications.Application.t()]
-  def ephemeral_applications(%Scope{person: %{} = person}) do
-    held = Authority.scopes(person, @deploy)
-
-    query =
-      if :platform in held do
-        from(a in Ehos.Applications.Application)
-      else
-        ids = for {:application, id} <- held, do: id
-        from(a in Ehos.Applications.Application, where: a.id in ^ids)
-      end
-
-    Repo.all(from a in query, order_by: a.name)
-  end
-
-  def ephemeral_applications(_scope), do: []
-
-  @doc """
   Whether `scope` may make an ephemeral environment of `application` now (D-98, D-156): it may
   deploy the application, as `create_ephemeral/2` asks, and the installation has an environment
   template to make it from. The console offers making one only then.
   """
-  @spec makes_ephemeral?(Scope.t() | nil, Ehos.Applications.Application.t()) :: boolean()
-  def makes_ephemeral?(scope, %Ehos.Applications.Application{} = application),
-    do: deploys(scope, application) == :ok and Repo.exists?(Templates.current())
+  @spec makes_ephemeral?(Scope.t() | nil, %{:id => Ecto.UUID.t(), optional(atom()) => term()}) ::
+          boolean()
+  def makes_ephemeral?(scope, %{id: application_id}),
+    do: deploys(scope, application_id) == :ok and Repo.exists?(Templates.current())
 
   @doc """
   Whether `scope` may extend `environment`: an ephemeral one, by a deployer of its application, or
@@ -988,9 +892,9 @@ defmodule Ehos.Environments do
     do: permitted(scope)
 
   defp may_remove(scope, %Environment{type: :ephemeral} = environment) do
-    {:ok, application} = owner(environment)
+    {:ok, application_id} = owner(environment)
 
-    with :ok <- deploys(scope, application), do: reached(scope, environment)
+    with :ok <- deploys(scope, application_id), do: reached(scope, environment)
   end
 
   defp may_remove(_scope, _environment), do: {:error, :forbidden}

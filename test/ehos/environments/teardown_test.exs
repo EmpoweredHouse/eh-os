@@ -41,7 +41,9 @@ defmodule Ehos.Environments.TeardownTest do
     admin = Scope.for_person(administrator)
 
     {:ok, template} = Templates.create(admin, %{"name" => "standard", "default" => true})
-    {:ok, _} = Templates.bind(admin, template, resource_fixture(serves: :non_production))
+
+    {:ok, _} =
+      Ehos.Resources.bind_template(admin, template, resource_fixture(serves: :non_production))
 
     version = submit_manifest!(administrator)
     application = Repo.get!(Ehos.Applications.Application, version.application_id)
@@ -627,12 +629,12 @@ defmodule Ehos.Environments.TeardownTest do
         :ok
       end)
 
-      assert %{objects: [object], bindings: 0} = Environments.settle_teardowns(listed(c))
+      assert %{objects: [object], bindings: 0} = Deployments.settle_teardowns(listed(c))
       assert object == c.object
       assert_received {:deleted_deployment, ^object}
 
       deleting = listed(c, %{"deletionTimestamp" => "2026-10-14T10:00:00Z"})
-      assert %{objects: [], bindings: 0} = Environments.settle_teardowns(deleting)
+      assert %{objects: [], bindings: 0} = Deployments.settle_teardowns(deleting)
       refute_received {:deleted_deployment, _}
     end
 
@@ -640,7 +642,7 @@ defmodule Ehos.Environments.TeardownTest do
     # that name writes an object of the same name, which is never taken for the old one's.
     test "never deletes the object of a deployment in a new environment of the same name", c do
       # Once the old object is gone its binding is released, and the name and schema are free.
-      assert %{bindings: 1} = Environments.settle_teardowns(%{}, later())
+      assert %{bindings: 1} = Deployments.settle_teardowns(%{}, later())
       stub(Ehos.Deployments.ClusterMock, :deployment_objects, fn -> {:ok, %{}} end)
       {_again, _object} = populated!(c, "pr-10")
 
@@ -660,31 +662,31 @@ defmodule Ehos.Environments.TeardownTest do
       end)
 
       objects = put_in(listed(c), [c.object, "spec", "deployment"], active)
-      assert %{objects: []} = Environments.settle_teardowns(objects)
+      assert %{objects: []} = Deployments.settle_teardowns(objects)
       refute_received {:deleted_deployment, _}
     end
 
     test "keeps the resource binding while an object names its schema, and then deletes it", c do
       deleting = listed(c, %{"deletionTimestamp" => "2026-10-14T10:00:00Z"})
 
-      assert %{bindings: 0} = Environments.settle_teardowns(deleting, later())
+      assert %{bindings: 0} = Deployments.settle_teardowns(deleting, later())
       assert named(c.environment) == [Binding]
 
       # A listing made within a minute of the teardown may miss an object a write that passed its
       # check before the teardown is still making: the binding stays until a later listing.
-      assert %{bindings: 0} = Environments.settle_teardowns(%{})
+      assert %{bindings: 0} = Deployments.settle_teardowns(%{})
       assert named(c.environment) == [Binding]
 
-      assert %{objects: [], bindings: 1} = Environments.settle_teardowns(%{}, later())
+      assert %{objects: [], bindings: 1} = Deployments.settle_teardowns(%{}, later())
       assert named(c.environment) == []
     end
 
     test "never deletes a binding of an environment that is not removed", c do
       {kept, _object} = populated!(c, "pr-11")
 
-      assert %{bindings: 0} = Environments.settle_teardowns(listed(c), later())
+      assert %{bindings: 0} = Deployments.settle_teardowns(listed(c), later())
 
-      Environments.settle_teardowns(%{}, later())
+      Deployments.settle_teardowns(%{}, later())
       assert Binding in named(kept)
     end
   end

@@ -48,7 +48,9 @@ defmodule EhosWeb.PromotionControllerTest do
 
     name = "sandbox-#{System.unique_integer([:positive])}"
     {:ok, template} = Templates.create(admin, %{"name" => name})
-    {:ok, _} = Templates.bind(admin, template, resource_fixture(serves: :non_production))
+
+    {:ok, _} =
+      Ehos.Resources.bind_template(admin, template, resource_fixture(serves: :non_production))
 
     {:ok, ephemeral} =
       Environments.create_ephemeral(Scope.for_person(developer), %{

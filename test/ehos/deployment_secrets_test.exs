@@ -85,7 +85,8 @@ defmodule Ehos.DeploymentSecretsTest do
 
   # An ephemeral environment of ledger's, made from the template `template`.
   defp ephemeral(c, template, name) do
-    {:ok, _} = Templates.bind(c.admin, template, resource_fixture(serves: :non_production))
+    {:ok, _} =
+      Ehos.Resources.bind_template(c.admin, template, resource_fixture(serves: :non_production))
 
     Environments.ClusterMock
     |> stub(:environment_status, fn _name -> {:error, :not_found} end)

@@ -577,7 +577,7 @@ defmodule Ehos.DeploymentDecisionsTest do
       {:ok, template} = Templates.create(c.admin, Map.put(attrs, "name", name))
 
       {:ok, _} =
-        Templates.bind(
+        Ehos.Resources.bind_template(
           c.admin,
           template,
           resource_fixture(serves: :non_production)
