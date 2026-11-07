@@ -3,7 +3,8 @@ defmodule Ehos.People do
   The company's people as applications read them (D-80, D-81): a page of the people and one
   person, for a holder of `ehos.people.read` at the whole platform, or an application's workload
   while a people manager's agreement for it holds, asked at each call. `Ehos.People.Agreements`
-  holds the agreements. The people themselves, and the decisions about them, are
+  holds the agreements. An invitation from the console or the API starts here too, which gives the
+  inviter's check (D-47). The people themselves, and the other decisions about them, are
   `Ehos.Accounts`'.
   """
 
@@ -16,6 +17,7 @@ defmodule Ehos.People do
       Ehos.Deployments,
       Ehos.Environments,
       Ehos.Repo,
+      Ehos.RoleBindings,
       Ehos.Workloads
     ],
     exports: [Agreement, Agreements]
@@ -28,6 +30,7 @@ defmodule Ehos.People do
   alias Ehos.Authority
   alias Ehos.People.Agreements
   alias Ehos.Repo
+  alias Ehos.RoleBindings
   alias Ehos.Workloads.Workload
 
   @read "ehos.people.read"
@@ -93,6 +96,18 @@ defmodule Ehos.People do
       refuse_reading(scope, @read, id)
     end
   end
+
+  @doc """
+  Invites a person from the console or EHOS's API, for a caller who holds `ehos.people.manage`
+  (D-35): `Ehos.Accounts.invite_person/5`, with the check that a link handed to the inviter gives
+  them nothing they could not give themselves, `Ehos.RoleBindings.covers?/2` (D-47).
+  """
+  @spec invite_person(Scope.t() | nil, String.t(), (String.t() -> String.t()), keyword()) ::
+          {:ok, Person.t(), :mailed | {:link, String.t()} | :none}
+          | {:error,
+             :forbidden | :joined | :beyond_inviter | :disabled | :not_mailed | Ecto.Changeset.t()}
+  def invite_person(scope, email, magic_link_url_fun, opts \\ []),
+    do: Accounts.invite_person(scope, email, magic_link_url_fun, &RoleBindings.covers?/2, opts)
 
   # D-81: an application's workload reads what a holder of ehos.people.read does (D-80): it is
   # never listed the disabled, which needs ehos.people.manage, and reads one by id as a reader does;
