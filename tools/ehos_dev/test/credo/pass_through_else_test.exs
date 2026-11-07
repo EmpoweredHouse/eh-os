@@ -5,11 +5,6 @@ defmodule Ehos.Dev.Credo.PassThroughElseTest do
 
   alias Ehos.Dev.Credo.PassThroughElse
 
-  setup_all do
-    {:ok, _apps} = Application.ensure_all_started(:credo)
-    :ok
-  end
-
   test "fails an else whose every clause returns what it matched" do
     """
     defmodule Sample do

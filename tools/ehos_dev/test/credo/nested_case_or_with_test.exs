@@ -5,11 +5,6 @@ defmodule Ehos.Dev.Credo.NestedCaseOrWithTest do
 
   alias Ehos.Dev.Credo.NestedCaseOrWith
 
-  setup_all do
-    {:ok, _apps} = Application.ensure_all_started(:credo)
-    :ok
-  end
-
   test "fails a case inside a case, on the inner one's line" do
     """
     defmodule Sample do
