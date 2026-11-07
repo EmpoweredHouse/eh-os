@@ -1032,12 +1032,12 @@ defmodule Ehos.Accounts do
     if Person.disabled?(person), do: {:error, :disabled}, else: {:ok, person}
   end
 
-  # Conflicts with every update of the row, a disabling's, an enabling's and an email change's,
-  # but not with the key share that inserting a token takes, which the login page does.
   defp lock_person!(person_id), do: person_id |> lock_person_query() |> Repo.one!()
 
   defp lock_person(person_id), do: person_id |> lock_person_query() |> Repo.one()
 
+  # Conflicts with every update of the row, a disabling's, an enabling's and an email change's,
+  # but not with the key share that inserting a token takes, which the login page does.
   defp lock_person_query(person_id),
     do: from(p in Person, where: p.id == ^person_id, lock: "FOR NO KEY UPDATE")
 
@@ -1302,10 +1302,11 @@ defmodule Ehos.Accounts do
 
   @doc """
   Ends every sign-in link of the person `person_id` names, if they have not joined, and returns
-  how many it ended (D-47): one handed over, and one the log-in page mailed. Such a link was made
-  after a check of what the person held then, so a role bound to them since would reach them
-  through it. Their invitation link is kept: only the person holds it, and it signs nobody in
-  without its page (D-163). A person who has joined, and an id that is no person's, end nothing.
+  how many it ended (D-47): one handed over, and one the log-in page mailed to a person who may
+  open the console. Such a link was made after a check of what the person held then, so a role
+  bound to them since would reach them through it. Their invitation links are kept: only the
+  person holds them, and they sign nobody in without their page (D-163). A person who has joined,
+  and an id that is no person's, end nothing.
 
   It takes the person's row, then their tokens', as accepting an invitation does (#1322), so it
   runs inside the caller's transaction, which holds both until it commits.

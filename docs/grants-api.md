@@ -102,8 +102,9 @@ and the answer says `"delivery": "held"`. Both are counted on each node of the g
 role bound meanwhile by another decision is `already_bound` (409).
 
 If the grant binds a new role to a person who has not joined, EHOS ends each of their sign-in
-links: one handed over without mail, and one that the log-in page mailed. Such a link was made
-before the role was bound. Their invitation link stays, unless the grant mails a new one.
+links: one handed over without mail, and one that the log-in page mailed to a person who may open
+the console. Such a link was made before the role was bound. Their invitation links stay, unless
+the grant mails a new one.
 
 A new email registers a person, with the name given, who is mailed an invitation naming the person
 who granted. A person invited and not joined is mailed a new link, which ends their earlier ones,
