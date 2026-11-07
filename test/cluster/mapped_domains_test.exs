@@ -6,12 +6,13 @@ defmodule Ehos.Cluster.MappedDomainsTest do
   # under an allowed domain, never the console's host, a wildcard or another name.
   #
   # Admission needs no ACME server: the release is upgraded with public certificates against a
-  # directory that is not there, and rolled back to the revision it found when the module ends. The
-  # console's and the addresses' certificates then name ACME accounts that never register, so none
-  # is issued: each keeps its Secret meanwhile, and the installation's CA issues them again after
-  # the rollback, which the module waits for. Each request but one is a server-side dry run. The solver's pod
-  # and Service, and a signing request for the account's signer, are public_certificates_test.exs's,
-  # which no mapped domain changes.
+  # directory that is not there, waiting for its workloads but not for what can never be ready, and
+  # rolled back to the revision it found when the module ends. The console's and the addresses'
+  # certificates then name ACME accounts that never register, so none is issued: each keeps its
+  # Secret meanwhile, and the installation's CA issues them again after the rollback, which the
+  # module waits for. Each request but one is a server-side dry run. The solver's pod and Service,
+  # and a signing request for the account's signer, are public_certificates_test.exs's, which no
+  # mapped domain changes.
   #
   # Not `use Ehos.ClusterCase`, which tags the module `:cluster`: it runs in the Cluster job's
   # public-certificates step, after every other cluster test, as public_certificates_test.exs does.
@@ -44,8 +45,12 @@ defmodule Ehos.Cluster.MappedDomainsTest do
 
     on_exit(fn -> restore(revision, dir) end)
 
+    # A run stopped before its own on_exit leaves the one real route the tests make.
+    kubectl!(["-n", @addresses, "delete", "ingress", @domain, "--ignore-not-found"])
     upgrade!()
-    %{dir: dir, annotations: address_annotations()}
+    annotations = address_annotations()
+    in_force!(annotations, dir)
+    %{dir: dir, annotations: annotations}
   end
 
   describe "a mapping's Ingress, from the operator" do
@@ -255,7 +260,9 @@ defmodule Ehos.Cluster.MappedDomainsTest do
         "governance.ingress.annotations.cert-manager\\.io/cluster-issuer=#{@console_issuer}",
         "--set",
         "environments.ingress.annotations.cert-manager\\.io/cluster-issuer=#{@issuer}",
-        "--wait",
+        # Workloads, not custom resources: the console's Certificate and the two ACME ClusterIssuers
+        # are never ready against a directory that is not there, and `--wait` alone waits for them.
+        "--wait=legacy",
         "--timeout",
         "10m"
       ])
@@ -263,11 +270,39 @@ defmodule Ehos.Cluster.MappedDomainsTest do
     assert status == 0, "helm upgrade exited #{status}:\n#{output}"
   end
 
+  # Admission policies are not workloads, and the API server takes a moment to enforce a new one.
+  # The three rules the tests ask must each answer as only the new one does: a mapping's Ingress,
+  # which the rule before refused, admitted; a certificate and a challenge for another domain,
+  # which no rule refused before, refused. The last answers are in the failure, so an object a
+  # killed run left behind does not read as a rule not yet in force.
+  @in_force [:allowed, {:denied, "ehos-acme-issuers"}, {:denied, "ehos-acme-solver"}]
+
+  defp in_force!(annotations, dir) do
+    ask = fn ->
+      [
+        create_as(operator(), @addresses, mapped(@domain, annotations), dir),
+        admin_create(@addresses, certificate(["ledger.other.test"]), dir),
+        create_as(@cert_manager, @addresses, solver_ingress("ledger.other.test"), dir)
+      ]
+    end
+
+    answers =
+      Enum.reduce_while(1..60, nil, fn attempt, _answers ->
+        if attempt > 1, do: Process.sleep(2_000)
+        answers = ask.()
+        if answers == @in_force, do: {:halt, answers}, else: {:cont, answers}
+      end)
+
+    assert answers == @in_force,
+           "the mapped domain's admission rules were not in force within 2 minutes: " <>
+             inspect(answers)
+  end
+
   defp restore(revision, dir) do
     File.rm_rf!(dir)
 
     {output, status} =
-      helm(["rollback", "ehos", to_string(revision), "--wait", "--timeout", "10m"])
+      helm(["rollback", "ehos", to_string(revision), "--wait=legacy", "--timeout", "10m"])
 
     assert status == 0, "helm rollback to revision #{revision} exited #{status}:\n#{output}"
 
