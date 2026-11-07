@@ -132,6 +132,40 @@ defmodule EhosWeb.PeopleController do
   end
 
   @doc """
+  Has EHOS mail the person a link that sets a new password, as the people page does (D-163), and
+  answers `202` with the person and `"delivery": "mailed"`. The link goes to the person only:
+  without mail the reset is refused as `mail_required`.
+  """
+  def reset_password(conn, %{"id" => id}) do
+    scope = conn.assigns.current_scope
+
+    with {:ok, person} <- Accounts.person_to_manage(scope, "person.password_reset", id),
+         {:ok, person} <-
+           Accounts.reset_person_password(scope, person, &url(~p"/people/log-in/#{&1}")) do
+      conn |> put_status(:accepted) |> json(%{person: person(person), delivery: "mailed"})
+    else
+      {:error, reason} when reason in [:mail_required, :too_many_links, :not_mailed] ->
+        reset_refused(conn, reason)
+
+      {:error, :disabled} ->
+        refuse(conn, :conflict, :person_disabled, PeopleLive.reset_refusal(:disabled))
+
+      error ->
+        refused(conn, error)
+    end
+  end
+
+  defp reset_refused(conn, :mail_required),
+    do: refuse(conn, :conflict, :mail_required, PeopleLive.reset_refusal(:mail_required))
+
+  defp reset_refused(conn, :too_many_links),
+    do:
+      refuse(conn, :too_many_requests, :too_many_links, PeopleLive.reset_refusal(:too_many_links))
+
+  defp reset_refused(conn, :not_mailed),
+    do: refuse(conn, :bad_gateway, :not_mailed, PeopleLive.reset_refusal(:not_mailed))
+
+  @doc """
   Signs every terminal of the person out, as the people page does, recorded as `sign_in.revoke`
   (#375), and answers how many sign-ins it ended. It needs `ehos.people.manage` whoever is named,
   the caller included, and is refused without it before the id is read.

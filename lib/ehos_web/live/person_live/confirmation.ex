@@ -4,23 +4,21 @@ defmodule EhosWeb.PersonLive.Confirmation do
   alias Ehos.Accounts
 
   @impl true
-  def render(%{invitation: %{}} = assigns) do
+  def render(%{password_page: %{}} = assigns) do
     ~H"""
-    <%!-- D-163: an invitation link's page, bare: the person sets a password and creates their
-    account in one submission, and opening the page uses nothing. --%>
+    <%!-- D-163: the page of an invitation link or a reset link, bare: the person sets a password
+    in one submission, which signs them in, and opening the page uses nothing. --%>
     <Layouts.app flash={@flash} log_in={false}>
       <div class="mx-auto max-w-sm">
         <.header>
-          Create your account
-          <:subtitle>
-            {@invitation.invited} Set a password to create your account.
-          </:subtitle>
+          {@password_page.heading}
+          <:subtitle>{@password_page.subtitle}</:subtitle>
         </.header>
 
         <.notice :if={@signed_in_as} id="signs-out" class="mb-4 flex gap-3">
           <.icon name="hero-arrows-right-left" class="size-5 shrink-0 text-fg-tertiary" />
           <p>
-            You are signed in as {@signed_in_as}. If you create the account of {@person.email}, EHOS signs {@signed_in_as} out of EHOS and of all applications on this browser that use EHOS to
+            You are signed in as {@signed_in_as}. If you continue as {@person.email}, EHOS signs {@signed_in_as} out of EHOS and of all applications on this browser that use EHOS to
             sign in.
           </p>
         </.notice>
@@ -31,7 +29,7 @@ defmodule EhosWeb.PersonLive.Confirmation do
           method="post"
           phx-change="validate"
           phx-submit="join"
-          action={~p"/people/log-in?_action=joined"}
+          action={@password_page.action}
           phx-trigger-action={@trigger_submit}
         >
           <input type="hidden" name="person[token]" value={@token} />
@@ -66,8 +64,8 @@ defmodule EhosWeb.PersonLive.Confirmation do
             label="Stay signed in on this device"
             checked={@remember_me}
           />
-          <.button phx-disable-with="Creating..." class="btn btn-primary w-full">
-            Create account
+          <.button phx-disable-with="Saving..." class="btn btn-primary w-full">
+            {@password_page.button}
           </.button>
         </.form>
 
@@ -187,19 +185,48 @@ defmodule EhosWeb.PersonLive.Confirmation do
   def mount(%{"token" => token}, _session, socket) do
     case Accounts.get_invitation(token) do
       {person, target} -> {:ok, invitation(socket, token, person, target)}
-      nil -> mount_sign_in(token, socket)
+      nil -> mount_reset(token, socket)
     end
   end
 
   # D-163: the first visit of someone a mailed invitation brought in.
   defp invitation(socket, token, person, target) do
+    page = %{
+      heading: "Create your account",
+      subtitle: "#{invited(target)} Set a password to create your account.",
+      action: ~p"/people/log-in?_action=joined",
+      button: "Create account"
+    }
+
+    password_page(socket, page, token, person, Ehos.Authority.console?(person))
+  end
+
+  # D-163: a link that resets a forgotten password.
+  defp mount_reset(token, socket) do
+    case Accounts.get_password_reset(token) do
+      %Ehos.Accounts.Person{} = person ->
+        page = %{
+          heading: "Set a new password",
+          subtitle: "Set a new password for #{person.email}. Your old password works until then.",
+          action: ~p"/people/log-in?_action=reset",
+          button: "Set password"
+        }
+
+        {:ok, password_page(socket, page, token, person, false)}
+
+      nil ->
+        mount_sign_in(token, socket)
+    end
+  end
+
+  defp password_page(socket, page, token, person, may_skip) do
     assign(socket,
-      invitation: %{invited: invited(target)},
+      password_page: page,
       person: person,
       token: token,
       form: password_form(person, %{}, nil),
       remember_me: true,
-      may_skip: Ehos.Authority.console?(person),
+      may_skip: may_skip,
       skip_form: to_form(%{"token" => token}, as: "person"),
       trigger_submit: false,
       signed_in_as: signed_in_as(socket.assigns.current_scope, person)

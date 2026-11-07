@@ -14,6 +14,8 @@ defmodule Ehos.Accounts.PersonToken do
   # D-163: a mailed invitation is read late more often than a sign-in link; it signs nobody in until
   # its page is submitted with a password.
   @invitation_validity_in_days 7
+  # D-163: a reset is asked for when the person is there to use it.
+  @reset_validity_in_minutes 60
   @change_email_validity_in_days 7
   @session_validity_in_days 14
 
@@ -27,6 +29,10 @@ defmodule Ehos.Accounts.PersonToken do
   @doc "How long a mailed invitation link works: days after it was made (D-163)."
   @spec invitation_validity_in_days() :: pos_integer()
   def invitation_validity_in_days, do: @invitation_validity_in_days
+
+  @doc "How long a link that resets a password works: minutes after it was made (D-163)."
+  @spec reset_validity_in_minutes() :: pos_integer()
+  def reset_validity_in_minutes, do: @reset_validity_in_minutes
 
   @doc "How long a link that confirms a new address works: days after it was made."
   @spec change_email_validity_in_days() :: pos_integer()
@@ -166,6 +172,28 @@ defmodule Ehos.Accounts.PersonToken do
     end
   end
 
+  @doc """
+  The query for a valid reset token's person and row (D-163): within `reset_validity_in_minutes/0`,
+  sent to the person's present address, and they neither disabled nor yet to join, since someone
+  who has not joined is mailed an invitation instead. `:error` for a token that is not Base64.
+  """
+  @spec verify_reset_token_query(String.t()) :: {:ok, Ecto.Query.t()} | :error
+  def verify_reset_token_query(token) do
+    with {:ok, decoded_token} <- Base.url_decode64(token, padding: false) do
+      hashed_token = :crypto.hash(@hash_algorithm, decoded_token)
+
+      {:ok,
+       from(token in by_token_and_context_query(hashed_token, "reset"),
+         join: person in assoc(token, :person),
+         where: token.inserted_at > ago(^@reset_validity_in_minutes, "minute"),
+         where: token.sent_to == person.email,
+         where: is_nil(person.disabled_at),
+         where: not is_nil(person.confirmed_at),
+         select: {person, token}
+       )}
+    end
+  end
+
   defp build_hashed_token(person, context, sent_to) do
     token = :crypto.strong_rand_bytes(@rand_size)
     hashed_token = :crypto.hash(@hash_algorithm, token)
@@ -209,7 +237,7 @@ defmodule Ehos.Accounts.PersonToken do
   end
 
   @doc """
-  The query for the id of the person a sign-in or invitation link was sent to, whether or not it is
+  The query for the id of the person a sign-in, invitation or reset link was sent to, whether or not it is
   still valid: expired, or sent to an address they have since changed. A token that was used, or deleted
   when they were disabled, is not found.
   """
@@ -220,7 +248,7 @@ defmodule Ehos.Accounts.PersonToken do
 
       {:ok,
        from(t in PersonToken,
-         where: t.token == ^hashed_token and t.context in ["login", "invitation"],
+         where: t.token == ^hashed_token and t.context in ["login", "invitation", "reset"],
          select: t.person_id
        )}
     end

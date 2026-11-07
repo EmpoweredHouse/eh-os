@@ -34,6 +34,31 @@ defmodule EhosWeb.PersonSessionController do
     end
   end
 
+  # D-163: the page of a reset link posts here, with the new password.
+  def create(conn, %{"_action" => "reset", "person" => %{"token" => token} = person_params})
+      when is_binary(token) do
+    password = Map.take(person_params, ["password", "password_confirmation"])
+
+    case Accounts.reset_password(token, password) do
+      {:ok, {person, tokens_to_disconnect}} ->
+        PersonAuth.disconnect_sessions(tokens_to_disconnect)
+        _ = signed_in!(person, "reset")
+
+        conn
+        |> put_flash(:info, switched(conn, person, "You set a new password and signed in."))
+        |> PersonAuth.log_in_person(person, person_params)
+
+      {:error, %Ecto.Changeset{}} ->
+        conn
+        |> put_flash(:error, "EHOS did not set your password. Enter a valid password two times.")
+        |> redirect(to: ~p"/people/log-in/#{token}")
+
+      {:error, :not_found} ->
+        _ = PersonAuth.refused_link(token, "reset")
+        redirect(conn, to: ~p"/people/log-in?link=refused")
+    end
+  end
+
   def create(conn, %{"_action" => "confirmed"} = params) do
     create(conn, params, "You confirmed your account and signed in.")
   end

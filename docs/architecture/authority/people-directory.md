@@ -83,8 +83,6 @@ the applications they can open and their own settings, and neither credentials n
 After a sign-in, they are taken to their application, and get the bare page then only to choose
 between applications or to learn there is none, as they still do at any console address; a people manager can have EHOS mail a person a
 link that resets their password, through the console, the API and `ehosctl` ([D-163](../../adr/0163-an-invitation-and-a-password-reset-each-mail-a-link-of-their-own-that-sets-a-password-and-a-person-who-may-not-open-the-console-is-taken-to-their-application.md)).
-What runs today: they land as said, and there is no reset yet
-([#1299](https://github.com/EmpoweredHouse/eh-os/issues/1299)).
 What a person sees in the console follows from what they hold ([D-82](../../adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)). Everyone who may open it sees
 their own roles, credentials, activity and settings. The installation's environments and resources
 are shown only to those who hold a platform capability that registers or deploys an application,

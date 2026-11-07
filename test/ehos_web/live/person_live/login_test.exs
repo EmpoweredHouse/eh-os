@@ -27,6 +27,7 @@ defmodule EhosWeb.PersonLive.LoginTest do
         |> follow_redirect(conn, ~p"/people/log-in")
 
       assert html =~ "If EHOS knows this email address"
+      :ok = Ehos.DataCase.link_requests_done()
 
       assert Ehos.Repo.get_by!(Ehos.Accounts.PersonToken, person_id: person.id).context ==
                "login"

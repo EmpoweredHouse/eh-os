@@ -44,6 +44,8 @@ defmodule Ehos.DataCase do
     on_exit(fn -> Sandbox.stop_owner(pid) end)
     # Run before the owner stops: a promotion's mail reads the database off the test's process.
     on_exit(fn -> promotion_mail_sent(50) end)
+    # And the log-in page's requests (EhosWeb.LinkRequests), which do too.
+    on_exit(fn -> link_requests_done() end)
     Ehos.ApplicationGroups.watch(tags)
     on_exit(&mocks_private/0)
     deployments_cluster_stub()
@@ -64,6 +66,23 @@ defmodule Ehos.DataCase do
   # D-151: a request's mail works out whom to tell in a task of its own, through this test's
   # sandbox. Waited for, briefly, so it does not outlive the sandbox and crash; tasks of tests that
   # run beside this one are waited for too, within the same second.
+  @doc """
+  Waits, at most a second, until no request of the log-in page runs (`EhosWeb.LinkRequests`): the
+  page asks for a link after it answers, so a test waits for what it asked before it reads it.
+  """
+  @spec link_requests_done(non_neg_integer()) :: :ok
+  def link_requests_done(attempts \\ 50)
+  def link_requests_done(0), do: :ok
+
+  def link_requests_done(attempts) do
+    if Task.Supervisor.children(EhosWeb.LinkRequests) != [] do
+      Process.sleep(20)
+      link_requests_done(attempts - 1)
+    else
+      :ok
+    end
+  end
+
   defp promotion_mail_sent(0), do: :ok
 
   defp promotion_mail_sent(attempts) do
