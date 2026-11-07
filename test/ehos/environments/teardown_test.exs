@@ -22,8 +22,8 @@ defmodule Ehos.Environments.TeardownTest do
   alias Ehos.Deployments
   alias Ehos.Deployments.Cluster, as: DeploymentsCluster
   alias Ehos.Deployments.Deployment
-  alias Ehos.Environments
   alias Ehos.EnvironmentLifecycle.Expirer
+  alias Ehos.Environments
   alias Ehos.Environments.{ClusterMock, Environment, Ephemeral, Templates}
   alias Ehos.Resources.Binding
 
