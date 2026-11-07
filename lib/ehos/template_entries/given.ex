@@ -151,7 +151,7 @@ defmodule Ehos.TemplateEntries.Given do
   # D-161, rule 4: the setter's authority is the one that set the entry, over the application or
   # the whole platform; held by a person who is not disabled.
   defp setters(application_id) do
-    for {person, _scopes} <- Authority.people_holding(@bind, {:application, application_id}),
+    for {person, _scopes} <- Accounts.people_holding(@bind, {:application, application_id}),
         into: MapSet.new(),
         do: person.id
   end

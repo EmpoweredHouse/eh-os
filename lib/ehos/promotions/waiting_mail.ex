@@ -14,8 +14,8 @@ defmodule Ehos.Promotions.WaitingMail do
 
   require Logger
 
+  alias Ehos.Accounts
   alias Ehos.Accounts.{Person, PersonNotifier, Scope}
-  alias Ehos.Authority
   alias Ehos.Deployments.Promotion
   alias Ehos.Mailer
   alias Ehos.Promotions
@@ -97,7 +97,7 @@ defmodule Ehos.Promotions.WaitingMail do
     # Who may approve it and can be told, the requester among them unless four eyes leaves them
     # out. An address is confirmed when its person first signs in; an invitation's alone is not.
     approvers =
-      for {person, [nearest | _]} <- Authority.people_holding(@approve, at),
+      for {person, [nearest | _]} <- Accounts.people_holding(@approve, at),
           person.confirmed_at,
           waits_for?(person, promotion, four_eyes?),
           do: {person, nearest != :platform}
