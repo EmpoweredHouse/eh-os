@@ -13,7 +13,8 @@ defmodule EhosWeb.SignIn.EndSessionTest do
   alias Ehos.Applications.Application
   alias Ehos.Credentials
   alias Ehos.Repo
-  alias Ehos.SignIn.{Client, ClientsMock, RefreshToken}
+  alias Ehos.SignIn.{Client, ClientsMock}
+  alias Ehos.SignInSessions.RefreshToken
 
   @moduletag evidence: "D-64"
 
@@ -602,7 +603,7 @@ defmodule EhosWeb.SignIn.EndSessionTest do
     test "refuses a renewal under way when the session ended", context do
       {browser, ledger, _pages} = both(context)
       sid = Ehos.Accounts.session_sign_in_sid(get_session(browser, :person_token))
-      Repo.insert!(%Ehos.SignIn.EndedSession{sid: sid, ended_at: System.os_time(:second)})
+      Repo.insert!(%Ehos.SignInSessions.EndedSession{sid: sid, ended_at: System.os_time(:second)})
 
       assert %{"error" => "invalid_grant", "error_description" => "the session signed out"} =
                context.ledger |> renew(ledger) |> json_response(400)
@@ -647,7 +648,7 @@ defmodule EhosWeb.SignIn.EndSessionTest do
       # As if the sign-out committed after the exchange took its code: the session is marked
       # ended, the code still unspent.
       sid = Ehos.Accounts.session_sign_in_sid(get_session(browser, :person_token))
-      Repo.insert!(%Ehos.SignIn.EndedSession{sid: sid, ended_at: System.os_time(:second)})
+      Repo.insert!(%Ehos.SignInSessions.EndedSession{sid: sid, ended_at: System.os_time(:second)})
 
       exchange = %{
         "grant_type" => "authorization_code",
