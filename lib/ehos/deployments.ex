@@ -28,15 +28,10 @@ defmodule Ehos.Deployments do
       Ehos.Repo,
       Ehos.Resources,
       Ehos.Secrets,
+      Ehos.Text,
       Ehos.Workloads
     ],
-    exports: [Deployment, Poller],
-    dirty_xrefs: [
-      Ehos.Mail.Agreements,
-      Ehos.Promotions,
-      Ehos.Promotions.Promotion,
-      Ehos.SignIn.Agreements
-    ]
+    exports: [Deployment, Poller, Promotion]
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
@@ -56,10 +51,13 @@ defmodule Ehos.Deployments do
     LandscapeDrawing,
     Locks,
     Preview,
+    Promotion,
+    PromotionWithdrawal,
     Reads,
     Realisation,
     Refusal,
-    Rotation
+    Rotation,
+    Teardown
   }
 
   alias Ehos.Environments
@@ -85,7 +83,8 @@ defmodule Ehos.Deployments do
         }
 
   @typedoc """
-  What deploying a manifest to an environment would do:
+  What deploying a manifest to an environment would do, as far as the deployments themselves can
+  tell; `Ehos.Review.preview/3` adds what mail and sign-in say of it (`t:Ehos.Review.preview/0`):
 
   - `application`, the name the manifest gives, and `known`, whether EHOS has it already; a
     deployment of an unknown one creates it;
@@ -104,21 +103,17 @@ defmodule Ehos.Deployments do
     host is the installation's mail relay, by name or by an address it resolves to, which lets the
     application send as anyone in the company's domain where the relay admits the server by its
     address (D-141);
-  - `sign_in`, nil when the manifest declares no `sign_in`; otherwise whether the deployment adds
-    it (`adds`: no deployment in force there signs people in), and each other application it
-    names, whether no deployment in force there names it (`new`, `Ehos.SignIn.Agreements.named/2`)
-    and whether its side has agreed (`agreed`, D-70). One not agreed is deployed all the same, and its pages get
-    no credential for it until its side agrees;
+  - `sign_in_names`, the other applications the manifest's `sign_in` names, sorted, or nil when
+    it declares none (D-70): `Ehos.Review.preview/3` says what each is to the deployments in force
+    and to their agreements;
   - `people`, what the deployment changes of reading the people against the deployments in force
     there: `%{adds: true}` when it asks and none of them does, `%{adds: false}` when it asks as
     they do, `%{removes: true}` when it does not ask and one of them does, and nil when neither.
     The authority digest does not show it, so it is said here; the reading itself waits for a
     people manager (D-81);
   - `mail`, the mail the manifest asks to send, nil when it asks none: its level and the domains
-    where it receives the answers, sorted (D-140); and `mail_in_force`, what the deployments in
-    force there ask, the widest of them, nil when none does or the application is new, so the
-    review says what the deployment widens, narrows, adds or stops. Like `people`, the authority digest does not show it;
-    the sending waits for someone who holds `ehos.mail.manage` to agree;
+    where it receives the answers, sorted (D-140); `Ehos.Review.preview/3` adds what the
+    deployments in force there ask;
   - `compute`, the CPU and memory the manifest asks for, the keys it names, nil when it names
     none and its containers take the environment's defaults (D-143);
   - `room`, whether the environment has room for it, with one more pod for a rollout, and whose
@@ -138,15 +133,9 @@ defmodule Ehos.Deployments do
           register: %{needed: boolean(), held: boolean()},
           needs: [need()],
           egress: [%{host: String.t(), port: 1..65_535, mail_relay: boolean()}],
-          sign_in:
-            %{
-              adds: boolean(),
-              applications: [%{name: String.t(), new: boolean(), agreed: boolean()}]
-            }
-            | nil,
+          sign_in_names: [String.t()] | nil,
           people: %{adds: boolean()} | %{removes: true} | nil,
           mail: %{level: :internal | :external, reply_domains: [String.t()]} | nil,
-          mail_in_force: %{level: :internal | :external, reply_domains: [String.t()]} | nil,
           compute: %{cpu: String.t() | nil, memory: String.t() | nil} | nil,
           room: %{fits: boolean(), whose: String.t()},
           refusals: [String.t()]
@@ -160,6 +149,7 @@ defmodule Ehos.Deployments do
   Someone who holds it nowhere that could reach the environment is refused before the document is
   read, as a submission is (D-50). A document EHOS refuses gives its reasons, as a submission
   would. Only an `ehos.manifest/v2` or later can be deployed: a v1 says nothing about the workload.
+  The console and EHOS's API ask `Ehos.Review.preview/3`, which adds what mail and sign-in say.
   """
   @spec preview(Scope.t() | nil, Environment.t(), binary()) ::
           {:ok, preview()}
@@ -724,6 +714,46 @@ defmodule Ehos.Deployments do
   """
   @spec rotate_lagging() :: [Deployment.t()]
   defdelegate rotate_lagging, to: Rotation
+
+  @doc """
+  Finishes the teardowns the cluster has not caught up with (D-100, D-101), from the
+  `EhosDeployment` objects the poller listed: deletes each object, not being deleted, whose spec
+  names a deployment of a removed environment, as one the writer wrote after the teardown, or one
+  whose deletion was refused; and deletes the resource bindings of removed environments whose
+  schema no object names any more, which kept those names reserved while the operator dropped
+  them. Returns what it deleted.
+
+  An object is matched by the deployment its spec names, never by its name alone: an environment's
+  name comes back once it is removed, and the same application deployed in a new environment of
+  that name writes an object of the same name.
+
+  `listed_at` is when the objects were listed. A binding is released only for an environment
+  removed a minute or more before then: a write that passed its check before the teardown committed
+  has landed by then, so an object it wrote is in the listing, and its schema stays reserved.
+  """
+  @spec settle_teardowns(%{String.t() => map()}, DateTime.t()) :: %{
+          objects: [String.t()],
+          bindings: non_neg_integer()
+        }
+  defdelegate settle_teardowns(objects, listed_at \\ DateTime.utc_now()), to: Teardown
+
+  @doc """
+  The `EhosDeployment` objects `objects` lists that are not being deleted, each with the deployment
+  its spec names: what a teardown's objects are found by (D-101), never their names.
+  """
+  @spec by_deployment(%{String.t() => map()}) :: %{String.t() => Ecto.UUID.t()}
+  defdelegate by_deployment(objects), to: Teardown
+
+  @doc """
+  Withdraws every requested promotion of the candidates `candidate_ids`, which are no longer
+  active: superseded, or taken down with their environment (D-100, D-105). Call it inside the
+  transaction that moved them. Each withdrawal is recorded as `scope`'s, the governance plane's
+  when nobody made it. Returns the promotions withdrawn. `Ehos.Promotions` decides every other
+  move of a promotion.
+  """
+  @spec withdraw_with_candidates([Ecto.UUID.t()], Scope.t() | nil) :: [Promotion.t()]
+  defdelegate withdraw_with_candidates(candidate_ids, scope \\ Scope.governance()),
+    to: PromotionWithdrawal
 
   @typedoc """
   A secret set (`set_secret/5`, `set_secret_guarded/5`), and the deployments moved to its new

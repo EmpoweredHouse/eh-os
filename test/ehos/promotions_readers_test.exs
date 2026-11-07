@@ -12,10 +12,11 @@ defmodule Ehos.PromotionsReadersTest do
   alias Ehos.Audit
   alias Ehos.Audit.Event
   alias Ehos.Deployments.Deployment
+  alias Ehos.Deployments.Promotion
   alias Ehos.Landscape
   alias Ehos.Landscape.{GraphDocument, Names}
   alias Ehos.Promotions
-  alias Ehos.Promotions.{Promotion, Readers}
+  alias Ehos.Promotions.Readers
 
   @moduletag evidence: "FM-27"
 

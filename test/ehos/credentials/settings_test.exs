@@ -6,7 +6,7 @@ defmodule Ehos.Credentials.SettingsTest do
 
   @moduletag evidence: "D-44"
 
-  test "answers the issuer and the maximum the configuration set, as the behaviour types it" do
-    assert {issuer(), max_lifetime()} == {"https://ehos.test", 600}
+  test "answers the maximum the configuration set, as the behaviour types it" do
+    assert max_lifetime() == 600
   end
 end

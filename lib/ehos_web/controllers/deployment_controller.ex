@@ -36,7 +36,7 @@ defmodule EhosWeb.DeploymentController do
 
   `POST /api/v1/deployments/preview?environment=<name>`, with the same body and no image, nothing
   after its manifest read or checked, answers 200 with what deploying that manifest there would do, as the deploy page shows it before it is
-  confirmed (`Ehos.Deployments.preview/3`), and writes nothing; `refusals` says why the deployment
+  confirmed (`Ehos.Review.preview/3`), and writes nothing; `refusals` says why the deployment
   would be refused, empty when it would not. 403, refused and recorded as `deployment.preview` as
   the deploy page does, for a caller who holds `ehos.application.deploy` nowhere that reaches the
   environment, or not for that application there; 422 for a manifest EHOS refuses, with `reasons`,
@@ -73,6 +73,7 @@ defmodule EhosWeb.DeploymentController do
   alias Ehos.DeploymentIdentities.DeploymentIdentity
   alias Ehos.Deployments
   alias Ehos.Environments
+  alias Ehos.Review
   alias EhosWeb.DeployLive
 
   import EhosWeb.APIRefusal, only: [refuse: 4, refuse: 5]
@@ -141,7 +142,7 @@ defmodule EhosWeb.DeploymentController do
   def preview(conn, _params) do
     %{environment: environment, current_scope: scope} = conn.assigns
 
-    case Deployments.preview(scope, environment, conn.private.ehos_raw_body) do
+    case Review.preview(scope, environment, conn.private.ehos_raw_body) do
       {:ok, preview} -> json(conn, previewed(preview))
       {:error, reasons} when is_list(reasons) -> refuse_manifest(conn, reasons)
       {:error, :forbidden} -> respond({:error, :forbidden}, conn, environment)
@@ -268,7 +269,7 @@ defmodule EhosWeb.DeploymentController do
       {:error, :unprocessable_entity, :invalid,
        "A deployment's preview needs the parameter environment."}
 
-  # The preview as the deploy page reads it (`t:Ehos.Deployments.preview/0`), in JSON's terms: the
+  # The preview as the deploy page reads it (`t:Ehos.Review.preview/0`), in JSON's terms: the
   # environment by name, the diff's per-role lists as objects, as a version's review gives them,
   # and each need's binding as `bound` or `refused`.
   defp previewed(preview) do

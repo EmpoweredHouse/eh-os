@@ -13,8 +13,8 @@ defmodule Ehos.Promotions.Lookup do
   alias Ehos.Applications.{Application, Manifest, ManifestVersion}
   alias Ehos.Authority
   alias Ehos.Deployments.Deployment
+  alias Ehos.Deployments.Promotion
   alias Ehos.Environments.Environment
-  alias Ehos.Promotions.Promotion
   alias Ehos.Repo
 
   @deploy "ehos.application.deploy"
@@ -61,10 +61,9 @@ defmodule Ehos.Promotions.Lookup do
     {:ok, parsed}
   end
 
-  @doc "Where the promotion acts: its application in its production environment."
+  @doc "Where the promotion acts: `Ehos.Deployments.Promotion.scope/1`."
   @spec at(Promotion.t()) :: {:application, Ecto.UUID.t(), Ecto.UUID.t()}
-  def at(%Promotion{application_id: application_id, environment_id: environment_id}),
-    do: {:application, application_id, environment_id}
+  defdelegate at(promotion), to: Promotion, as: :scope
 
   # The production deployment is the requester's, who must still hold what deploying there needs:
   # their refusal, not the approver's.

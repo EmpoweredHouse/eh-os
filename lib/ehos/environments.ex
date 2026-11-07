@@ -53,8 +53,8 @@ defmodule Ehos.Environments do
       Ehos.Deployments,
       Ehos.Deployments.Cluster,
       Ehos.Deployments.Deployment,
+      Ehos.Deployments.Promotion,
       Ehos.Promotions,
-      Ehos.Promotions.Promotion,
       Ehos.Resources,
       Ehos.Resources.Binding,
       Ehos.Resources.Resource,
@@ -84,11 +84,6 @@ defmodule Ehos.Environments do
   @manage Authority.capability!("ehos.environment.manage")
   @remove_production Authority.capability!("ehos.environment.remove_production")
   @deploy Authority.capability!("ehos.application.deploy")
-
-  # D-101: how long after a teardown a write of its deployment's object that passed its check
-  # before the teardown committed has landed: a write is answered or abandoned within
-  # `Ehos.Deployments.Cluster.timeout/0`, five seconds, and a minute leaves room for a slow node.
-  @writes_landed_after 60
 
   # An arbitrary key for PostgreSQL's advisory lock, "EHEP" in ASCII, under which the caps on
   # ephemeral environments are counted and a new one inserted, so two creations never both pass.
@@ -605,11 +600,11 @@ defmodule Ehos.Environments do
   # D-100, D-101: in the removal's transaction, under the environment's row: every deployment that
   # may be in force there withdrawn, and what names the environment and means nothing without it
   # deleted. Its resource bindings stay, the environment removed, so no other binding takes their
-  # schemas' names while the operator drops them; `settle_teardowns/2` deletes them once no
-  # deployment object names their schemas. Nothing here touches a deployment's object: those are
-  # deleted once this commits (`deployment_objects_deleted/1`), as a deployment's are written once
-  # it commits, so data is never dropped for a decision that rolled back. Deployments wait for the
-  # row (they share it), and find the environment removed.
+  # schemas' names while the operator drops them; `Ehos.Deployments.settle_teardowns/2` deletes
+  # them once no deployment object names their schemas. Nothing here touches a deployment's object:
+  # those are deleted once this commits (`deployment_objects_deleted/1`), as a deployment's are
+  # written once it commits, so data is never dropped for a decision that rolled back. Deployments
+  # wait for the row (they share it), and find the environment removed.
   #
   # #503: its secrets go with it, their paths queued and their values deleted in OpenBao once this
   # commits (`Ehos.Secrets.purge/1`), as its objects are.
@@ -631,7 +626,7 @@ defmodule Ehos.Environments do
     withdrawn = Enum.map(rows, &elem(&1, 0))
 
     # D-105: a candidate taken down no longer is one, and its promotion is withdrawn with it.
-    promotions = Ehos.Promotions.withdraw_with_candidates(withdrawn)
+    promotions = Ehos.Deployments.withdraw_with_candidates(withdrawn)
 
     schemas =
       Repo.all(
@@ -670,8 +665,8 @@ defmodule Ehos.Environments do
   # included, which nothing else would delete. An object is found by the deployment its spec names,
   # never by its name: `<application>-<environment>` is another pair's too (app `a-b` in `c`, app
   # `a` in `b-c`), and that one's live object may hold the name now. One the cluster refuses, or a
-  # listing that fails, is left to the poller's next pass (`settle_teardowns/2`); either way the
-  # decision stands.
+  # listing that fails, is left to the poller's next pass (`Ehos.Deployments.settle_teardowns/2`);
+  # either way the decision stands.
   defp deployment_objects_deleted(%Environment{id: id}) do
     ids = MapSet.new(Repo.all(from d in Deployment, where: d.environment_id == ^id, select: d.id))
 
@@ -681,7 +676,7 @@ defmodule Ehos.Environments do
           []
 
         {:ok, listed} ->
-          for {object, deployment} <- by_deployment(listed),
+          for {object, deployment} <- Ehos.Deployments.by_deployment(listed),
               MapSet.member?(ids, deployment),
               do: deployment_object_deleted(object)
 
@@ -706,70 +701,6 @@ defmodule Ehos.Environments do
             Ehos.Cluster.describe(reason)
         )
     end
-  end
-
-  @doc """
-  Finishes the teardowns the cluster has not caught up with (D-100, D-101), from the
-  `EhosDeployment` objects the poller listed: deletes each object, not being deleted, whose spec
-  names a deployment of a removed environment, as one the writer wrote after the teardown, or one
-  whose deletion was refused; and deletes the resource bindings of removed environments whose
-  schema no object names any more, which kept those names reserved while the operator dropped
-  them. Returns what it deleted.
-
-  An object is matched by the deployment its spec names, never by its name alone: an environment's
-  name comes back once it is removed, and the same application deployed in a new environment of
-  that name writes an object of the same name.
-
-  `listed_at` is when the objects were listed. A binding is released only for an environment
-  removed a minute or more before then: a write that passed its check before the teardown committed
-  has landed by then, so an object it wrote is in the listing, and its schema stays reserved.
-  """
-  @spec settle_teardowns(%{String.t() => map()}, DateTime.t()) :: %{
-          objects: [String.t()],
-          bindings: non_neg_integer()
-        }
-  def settle_teardowns(objects, listed_at \\ DateTime.utc_now()) when is_map(objects) do
-    live = by_deployment(objects)
-
-    torn_down =
-      Repo.all(
-        from d in Deployment,
-          join: e in assoc(d, :environment),
-          where: d.id in ^Map.values(live) and not is_nil(e.removed_at),
-          select: d.id
-      )
-      |> MapSet.new()
-
-    left =
-      for {name, id} <- live,
-          MapSet.member?(torn_down, id),
-          Ehos.Deployments.Cluster.current().delete_deployment(name) == :ok,
-          do: name
-
-    named =
-      for {_name, object} <- objects,
-          schema = get_in(object, ["spec", "data", "schema"]),
-          do: schema
-
-    {released, _} =
-      Repo.delete_all(
-        from b in Ehos.Resources.Binding,
-          join: e in assoc(b, :environment),
-          where: e.removed_at <= ^DateTime.add(listed_at, -@writes_landed_after, :second),
-          where: is_nil(b.schema) or b.schema not in ^named
-      )
-
-    %{objects: left, bindings: released}
-  end
-
-  # The objects not being deleted, each with the deployment its spec names: what a teardown's
-  # objects are found by (D-101), never their names.
-  defp by_deployment(objects) do
-    for {name, object} <- objects,
-        not is_map_key(object["metadata"] || %{}, "deletionTimestamp"),
-        {:ok, id} <- [Ecto.UUID.cast(get_in(object, ["spec", "deployment"]))],
-        into: %{},
-        do: {name, id}
   end
 
   @doc """
@@ -1146,7 +1077,7 @@ defmodule Ehos.Environments do
             # D-58 says it, and D-100 checks it: a deployment that may be in force.
             deployments: from(d in Deployment, where: d.state in ^Deployment.in_force()),
             # D-105: a promotion waiting to reach it, withdrawn first.
-            promotions: from(p in Ehos.Promotions.Promotion, where: p.state == :requested)
+            promotions: from(p in Ehos.Deployments.Promotion, where: p.state == :requested)
           ],
           Repo.exists?(from r in query, where: r.environment_id == ^id),
           do: Atom.to_string(what)

@@ -6,7 +6,7 @@ defmodule EhosWeb.DeployLive do
 
   The person chooses one of the environments their `ehos.application.deploy` reaches, but
   production, names the
-  image and pastes or uploads the manifest. `Ehos.Deployments.preview/3` then shows what the
+  image and pastes or uploads the manifest. `Ehos.Review.preview/3` then shows what the
   deployment would do: the application, both digests, what its authority adds and takes away
   against the version in force, whether that also needs `ehos.application.register`, each need's
   binding, and every reason it would be refused. Only a preview with no refusals can be confirmed,
@@ -49,6 +49,7 @@ defmodule EhosWeb.DeployLive do
   alias Ehos.Environments.{Environment, Ephemeral, Templates}
   alias Ehos.Promotions
   alias Ehos.Resources
+  alias Ehos.Review
   alias EhosWeb.EnvironmentRemoval
   alias EhosWeb.EnvironmentsLive
   alias EhosWeb.Forms
@@ -1025,7 +1026,7 @@ defmodule EhosWeb.DeployLive do
     with {:environment, %{} = environment} <-
            {:environment, Enum.find(environments, &(&1.name == name))},
          {:image, true} <- {:image, Ehos.Cluster.pinned?(image)},
-         {:ok, preview} <- Deployments.preview(scope, environment, document) do
+         {:ok, preview} <- Review.preview(scope, environment, document) do
       socket
       |> assign(:refused, [])
       |> assign(:pending, %{

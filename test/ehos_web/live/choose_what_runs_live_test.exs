@@ -19,11 +19,10 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
   alias Ehos.Applications.Application
   alias Ehos.Audit.Event
   alias Ehos.Builds.Build
-  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Deployments.{ClusterMock, Deployment, Promotion}
   alias Ehos.Environments
   alias Ehos.Environments.{SettingsImpl, SettingsMock, Templates}
   alias Ehos.Landscape
-  alias Ehos.Promotions.Promotion
   alias Ehos.Repo
 
   @moduletag evidence: "D-156"

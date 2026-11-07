@@ -45,7 +45,7 @@ defmodule Ehos.Deployments.Poller do
     with {:ok, objects} <- Cluster.current().deployment_objects() do
       moved = Deployments.reconcile(objects, pending_after: Keyword.fetch!(opts, :pending_after))
       # D-100, D-101: and the teardowns the cluster has not caught up with.
-      _settled = Ehos.Environments.settle_teardowns(objects, listed_at)
+      _settled = Ehos.Deployments.settle_teardowns(objects, listed_at)
       # #503: and the secrets' values OpenBao did not take the deletion of.
       _purged = Ehos.Secrets.purge_pending()
       # D-99: and the deployments a secret's setting did not move to it.

@@ -275,67 +275,9 @@ defmodule Ehos.InstallationTest do
     end
   end
 
-  describe "description/0 and settings/1" do
-    test "an installation that says nothing has only the console's address" do
-      assert Installation.description() == %{
-               name: nil,
-               provider: nil,
-               region: nil,
-               size: nil,
-               console: "https://ehos.test"
-             }
-    end
-
-    test "reads what the chart gives" do
-      assert Installation.settings(
-               ~s({"name":"trial","provider":"oci","region":"eu-frankfurt-1","size":"4 OCPUs, 24 GB"})
-             ) ==
-               {:ok,
-                %{
-                  name: "trial",
-                  provider: "oci",
-                  region: "eu-frankfurt-1",
-                  size: "4 OCPUs, 24 GB"
-                }}
-
-      assert Installation.settings("{}") == {:ok, %{}}
-
-      # The chart's check, Go's [[:cntrl:]], is ASCII's; so is this one, or a value the chart
-      # accepted would stop the governance plane at boot (#349's review).
-      assert Installation.settings(~s({"size":"a\\u0085b"})) == {:ok, %{size: "a\u0085b"}}
-    end
-
-    test "is configured from EHOS_INSTALLATION, nothing said when it is unset, and refused otherwise" do
-      nothing = %{name: nil, provider: nil, region: nil, size: nil}
-
-      assert Installation.from_env!(%{}) ==
-               [description: nothing, domain_records: :off, four_eyes: false]
-
-      assert Installation.from_env!(%{"EHOS_INSTALLATION" => ~s({"name":"trial"})}) ==
-               [description: %{nothing | name: "trial"}, domain_records: :off, four_eyes: false]
-
-      assert_raise ArgumentError,
-                   "EHOS_INSTALLATION: the installation's description is not a JSON object",
-                   fn -> Installation.from_env!(%{"EHOS_INSTALLATION" => "[]"}) end
-    end
-
-    test "refuses what is not a description" do
-      assert {:error, "the installation's description is not a JSON object"} =
-               Installation.settings("[]")
-
-      assert {:error, "the installation's description has fields EHOS does not know: owner"} =
-               Installation.settings(~s({"name":"a","owner":"b"}))
-
-      for value <- [
-            ~s(""),
-            "1",
-            ~s("a\\nb"),
-            ~s("a\\u007fb"),
-            ~s("#{String.duplicate("a", 101)}")
-          ] do
-        assert {:error, "the installation's region is not a line of text" <> _} =
-                 Installation.settings(~s({"region":#{value}}))
-      end
+  describe "from_env!/1" do
+    test "reads the DNS records and four eyes; the description is Ehos.Console's" do
+      assert Installation.from_env!(%{}) == [domain_records: :off, four_eyes: false]
     end
   end
 

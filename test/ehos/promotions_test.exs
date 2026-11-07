@@ -16,12 +16,11 @@ defmodule Ehos.PromotionsTest do
   alias Ehos.Applications
   alias Ehos.Audit.Event
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Deployments.{ClusterMock, Deployment, Promotion}
   alias Ehos.Environments
   alias Ehos.Environments.Templates
   alias Ehos.Landscape
   alias Ehos.Promotions
-  alias Ehos.Promotions.Promotion
   alias Ehos.Resources.Binding
 
   @moduletag evidence: "D-105"
