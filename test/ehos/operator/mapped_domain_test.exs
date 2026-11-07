@@ -21,6 +21,7 @@ defmodule Ehos.Operator.MappedDomainTest do
   @canonical "ledger.production.ehos.localhost"
 
   setup :verify_on_exit!
+  setup {Ehos.SettingsStubs, :real}
 
   setup do
     {:ok, cluster} = Agent.start_link(fn -> %{} end)

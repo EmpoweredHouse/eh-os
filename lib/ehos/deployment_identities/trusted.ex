@@ -9,7 +9,8 @@ defmodule Ehos.DeploymentIdentities.Trusted do
   away, keeps the last set and is tried again in five seconds. Until the set has been read once,
   `trusted?/1` answers no, so an exchange is refused rather than asked of the database.
 
-  In the tests, where each test owns its rows, it is not started (`enabled: false`) and
+  In the tests, where each test owns its rows, the application does not start it
+  (`Ehos.Application`'s `starts`), so the node never marks its set as kept in memory and
   `trusted?/1` asks the database each time.
   """
 
@@ -31,15 +32,13 @@ defmodule Ehos.DeploymentIdentities.Trusted do
   def start_link(opts),
     do: GenServer.start_link(__MODULE__, opts, name: Keyword.get(opts, :name, __MODULE__))
 
-  @doc "Whether this node keeps the set in memory, or asks the database each time."
-  @spec enabled?() :: boolean()
-  def enabled?,
-    do: Keyword.get(Application.get_env(:ehos, __MODULE__, []), :enabled, true)
-
   @doc "Whether a trust in force names the repository `repository_id`."
   @spec trusted?(pos_integer(), atom()) :: boolean()
   def trusted?(repository_id, table \\ @table) when is_integer(repository_id) do
-    if enabled?() or table != @table,
+    # In memory where this node keeps the set, which its process said as it first started, so a
+    # restart in between still refuses (D-110); the database otherwise, as in the tests, whose rows
+    # are each test's own.
+    if table != @table or :persistent_term.get({__MODULE__, :kept}, false),
       do: in_memory?(table, repository_id),
       else: in_database?(repository_id)
   end
@@ -70,6 +69,8 @@ defmodule Ehos.DeploymentIdentities.Trusted do
   def init(opts) do
     table = Keyword.get(opts, :table, @table)
     _table = :ets.new(table, [:named_table, :protected, read_concurrency: true])
+    # Once per node: from now on its set is in memory, whether or not this process runs.
+    _ = if table == @table, do: :persistent_term.put({__MODULE__, :kept}, true)
     :ok = Phoenix.PubSub.subscribe(Ehos.PubSub, @topic)
 
     {:ok, %{table: table, read: Keyword.get(opts, :read, &trusted_ids/0), timer: nil},

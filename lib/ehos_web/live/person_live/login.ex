@@ -174,6 +174,13 @@ defmodule EhosWeb.PersonLive.Login do
           </.button>
         </.form>
 
+        <%!-- D-163: a forgotten password is set again from a link mailed to the address. --%>
+        <p :if={!@current_scope} class="text-center text-sm text-fg-secondary">
+          <.link id="forgot-password" navigate={~p"/people/reset-password"} class="underline">
+            Forgot your password?
+          </.link>
+        </p>
+
         <%!-- The bare page has no account menu: someone else's sign-in is left here instead. --%>
         <p :if={@current_scope && !@reauthenticate} class="text-center text-sm text-fg-secondary">
           Not {@current_scope.person.email}?
@@ -273,12 +280,12 @@ defmodule EhosWeb.PersonLive.Login do
       end
 
     if Mailer.enabled?() do
-      _ =
-        Accounts.request_login_link(
-          socket.assigns.current_scope,
-          email,
-          &url(~p"/people/log-in/#{&1}")
-        )
+      scope = socket.assigns.current_scope
+      url = &url(~p"/people/log-in/#{&1}")
+
+      # D-163, #1320: asked for apart from this page's process, so the time of the answer does not
+      # say whether the address is someone's.
+      :ok = EhosWeb.LinkRequests.start(fn -> Accounts.request_login_link(scope, email, url) end)
 
       info =
         "If EHOS knows this email address, it sends a sign-in link to it now."

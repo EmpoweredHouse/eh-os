@@ -3,7 +3,8 @@
 EHOS keeps the company's people
 ([D-80](adr/0080-ehos-s-api-lists-people-to-ehos-people-read-and-manages-them-for-ehos-people-manage.md)).
 Its API lists them to whoever may read them, and lets a people manager invite, rename, disable and
-enable them, with the same rules and the same audit record as the console.
+enable them, and reset their passwords, with the same rules and the same audit record as the
+console.
 
 ## Calling it
 
@@ -74,6 +75,7 @@ checked at each call. A withdrawal refuses the very next call, with a credential
 | `PATCH /api/v1/people/:id` | `ehos.people.manage` | 200 `{"person": ...}` |
 | `POST /api/v1/people/:id/disable` | `ehos.people.manage` | 200 `{"person": ...}` |
 | `POST /api/v1/people/:id/enable` | `ehos.people.manage` | 200 `{"person": ...}` |
+| `POST /api/v1/people/:id/password-reset` | `ehos.people.manage` | 202 `{"person": ..., "delivery": "mailed"}` |
 | `DELETE /api/v1/people/:id/terminals` | `ehos.people.manage` | 200 `{"signed_out": <count>}` |
 
 Both capabilities are held at the whole platform. Without the one a call needs, it is answered 403,
@@ -115,6 +117,18 @@ Disabling ends the person's sign-in at once and every credential they hold withi
 it keeps the person, whom the audit record still names. Nobody disables themselves (409, `self`),
 and the last administrator of the platform cannot be disabled (409, `last_administrator`).
 
+### Resetting a password
+
+EHOS mails the person a link that sets a new password
+([D-163](adr/0163-an-invitation-and-a-password-reset-each-mail-a-link-of-their-own-that-sets-a-password-and-a-person-who-may-not-open-the-console-is-taken-to-their-application.md)).
+The link works once, for 1 hour. Their password works until they set a new one. A person who has not
+joined gets an invitation link instead, which binds no role.
+
+The answer never holds the link. So without mail, EHOS refuses the reset (409, `mail_required`). EHOS
+also refuses it for a disabled person (409, `person_disabled`). After 3 resets of one person in an
+hour, EHOS refuses the next one (429, `too_many_links`). If the mail server does not take the mail,
+the answer is 502, `not_mailed`.
+
 ### Signing out their terminals
 
 Ends every sign-in of the person from a terminal (D-89), as the people page does: when a laptop is
@@ -130,7 +144,8 @@ is a decision about whoever the id was meant to name, as the rest of this call i
 
 ## What is recorded
 
-Every invitation, rename, disabling and enabling, and every signing out of their terminals
+Every invitation, rename, disabling and enabling, every reset of a password
+(`person.password_reset`), and every signing out of their terminals
 (`sign_in.revoke`), allowed or refused, and every refused read, with `via: api`. An allowed read is
 not recorded. A request that is not well formed is answered 422 and recorded nowhere.
 

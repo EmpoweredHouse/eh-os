@@ -56,6 +56,10 @@ config :ehos, Ehos.Health, impl: Ehos.HealthMock
 config :ehos, Ehos.Operator, manager: false
 config :ehos, Ehos.Operator.Kube, impl: Ehos.Operator.KubeMock
 
+# D-160: the operator's settings for environments are a mock, stubbed with the chart's defaults
+# (Ehos.SettingsStubs).
+config :ehos, Ehos.Operator.Settings, impl: Ehos.Operator.SettingsMock
+
 # The console's writes of EhosEnvironment objects go to a mock.
 config :ehos, Ehos.Environments.Cluster, impl: Ehos.Environments.ClusterMock
 config :ehos, Ehos.Deployments.Cluster, impl: Ehos.Deployments.ClusterMock
@@ -65,8 +69,13 @@ config :ehos, Ehos.Installation.Cluster, impl: Ehos.Installation.ClusterMock
 config :ehos, Ehos.Credentials, issuer: "https://ehos.test"
 
 # #553: one bindings lock per connection, since each test's sandboxed transaction sees no other's;
-# a test outside the sandbox sets it back (Ehos.Unboxed.global_bindings_lock/1).
+# a test outside the sandbox takes the installation's one lock again by stubbing
+# Ehos.Authority.LockScope (Ehos.Unboxed.global_bindings_lock/1).
 config :ehos, Ehos.Authority, bindings_lock: :per_connection
+config :ehos, Ehos.Authority.LockScope, impl: Ehos.Authority.LockScopeMock
+
+# D-160: the web layer's settings are a mock, which Ehos.DataCase stubs with the real ones.
+config :ehos, EhosWeb.Settings, impl: EhosWeb.SettingsMock
 
 # D-160: what the installation's chart says, and the build's commit, are mocks, which
 # Ehos.DataCase stubs with the real ones. D-128: four eyes, which the chart turns on, is stubbed
@@ -90,16 +99,22 @@ config :ehos, Ehos.Clock, impl: Ehos.ClockMock
 config :ehos, Ehos.DNS, impl: Ehos.DNSMock
 config :ehos, Ehos.RateLimit, impl: Ehos.RateLimitMock
 
-# Tests make the poller's passes themselves (Ehos.Deployments.Poller.pass/1).
-config :ehos, Ehos.Deployments.Poller, enabled: false
-
-# Tests take ephemeral environments down themselves (Ehos.EnvironmentLifecycle.expire_due/1).
-config :ehos, Ehos.EnvironmentLifecycle.Expirer, enabled: false
-config :ehos, Ehos.Builds.Expirer, enabled: false
-config :ehos, Ehos.Installation.Domain.Checker, enabled: false
-
-# Tests prune ended sign-in sessions themselves (Ehos.SignIn.prune_ended_sessions/0).
-config :ehos, Ehos.SignIn.Pruner, enabled: false
+# Tests make the poller's passes themselves (Ehos.Deployments.Poller.pass/1), take ephemeral
+# environments down themselves (Ehos.EnvironmentLifecycle.expire_due/1), check the DNS records themselves
+# (Ehos.Installation.Domain.Checker.pass/0), prune ended sign-in sessions themselves
+# (Ehos.SignIn.prune_ended_sessions/0), ask the database for the trusted repositories, whose rows
+# are each test's own, and flush the counters themselves.
+config :ehos, Ehos.Application,
+  starts: [
+    poller: false,
+    environment_expirer: false,
+    build_expirer: false,
+    domain_checker: false,
+    pruner: false,
+    trusted: false,
+    refusals_flush: false,
+    unrecorded_flush: false
+  ]
 
 # Print only warnings and errors during test
 config :logger, level: :warning
@@ -111,21 +126,15 @@ config :phoenix, :plug_init_mode, :runtime
 config :phoenix_live_view,
   enable_expensive_runtime_checks: true
 
-# D-99: OpenBao is a mock; its implementation's own test logs in with a token of the tests' own.
-config :ehos, Ehos.Cluster.SecretStore,
-  impl: Ehos.Cluster.SecretStoreMock,
-  url: "https://openbao.test:8200",
-  role: "ehos-governance",
-  token_file: Path.expand("../test/support/secrets-token", __DIR__)
+# D-99: OpenBao is a mock; its implementation's own test logs in with a token of the tests' own, at
+# an OpenBao it stubs the settings with (Ehos.OpenBao).
+config :ehos, Ehos.Cluster.SecretStore, impl: Ehos.Cluster.SecretStoreMock
+config :ehos, Ehos.Cluster.SecretStoreSettings, impl: Ehos.Cluster.SecretStoreSettingsMock
 
 # D-110: GitHub's OIDC keys are a mock's, which test/test_helper.exs serves for the run; the trusted
 # repositories are asked of the database, whose rows are each test's own, and refused exchanges are
 # written only when a test flushes them.
 config :ehos, Ehos.DeploymentIdentities.GitHubJWKS, impl: Ehos.DeploymentIdentities.GitHubJWKSMock
-
-config :ehos, Ehos.DeploymentIdentities.Trusted, enabled: false
-config :ehos, Ehos.DeploymentIdentities.Refusals, interval_ms: nil
-config :ehos, Ehos.Audit.Unrecorded, interval_ms: nil
 
 # #464: the log store is a mock; its implementation's own test reaches Req.Test's, at an address
 # and with a password it stubs the telemetry's settings with. D-160: those settings are a mock,

@@ -67,14 +67,15 @@ defmodule Ehos.Release do
   end
 
   @doc """
-  Registers the data resources the chart lists (`Ehos.Resources.register/1`), and prints what each
+  Registers the data resources the chart lists, `entries`, by default as `config/runtime.exs` read
+  them (`Ehos.Resources.register/1`), and prints what each
   one was. `bin/migrate` runs it after the migrations, so an installation's register follows its
   chart on every install and upgrade (D-54).
   """
-  @spec register_resources() :: :ok
-  def register_resources do
-    entries = :ehos |> Application.get_env(Ehos.Resources, []) |> Keyword.get(:entries, [])
-
+  @spec register_resources([map()]) :: :ok
+  def register_resources(
+        entries \\ :ehos |> Application.fetch_env!(Ehos.Resources) |> Keyword.fetch!(:entries)
+      ) do
     for {name, result} <- Ehos.Resources.register(entries) do
       Logger.info("Data resource #{name}: #{result}")
     end
@@ -373,13 +374,16 @@ defmodule Ehos.Release do
     # Many platforms require SSL when connecting to the database.
     {:ok, _started} = Application.ensure_all_started(:ssl)
     :ok = Application.ensure_loaded(@app)
-    governance!()
+    governance!(Application.fetch_env!(@app, :role))
   end
 
-  # In any other role runtime.exs configures no database, and the repository would try a default
-  # one and fail with an error about the connection rather than the role.
-  defp governance! do
-    case Application.fetch_env!(@app, :role) do
+  @doc false
+  # Every task here runs in the governance role alone: in any other runtime.exs configures no
+  # database, and the repository would try a default one and fail with an error about the
+  # connection rather than the role.
+  @spec governance!(Ehos.Role.t()) :: :ok
+  def governance!(role) do
+    case role do
       :governance ->
         :ok
 

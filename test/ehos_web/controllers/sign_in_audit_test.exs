@@ -12,9 +12,21 @@ defmodule EhosWeb.SignInAuditTest do
 
   @moduletag evidence: "FM-21"
 
+  # #1323: the refusals for an address nobody holds are recorded within one bound for the whole
+  # installation, which async tests share: these tests are let past it, so that they do not depend
+  # on how many such requests others made.
+  setup do
+    Ehos.RateLimits.stub_hits(%{"accounts:unknown_link_requests" => {:allow, 1}})
+  end
+
   defp sign_ins, do: Repo.all(from e in Event, where: e.action == "session.sign_in")
 
-  defp link_requests, do: Repo.all(from e in Event, where: e.action == "session.link_request")
+  # D-163, #1320: the page asks for the link in a task of its own, after it answers, so it is
+  # waited for before the rows are read.
+  defp link_requests do
+    :ok = Ehos.DataCase.link_requests_done()
+    Repo.all(from e in Event, where: e.action == "session.link_request")
+  end
 
   defp ask_for_link(conn, email) do
     {:ok, lv, _html} = live(conn, ~p"/people/log-in")

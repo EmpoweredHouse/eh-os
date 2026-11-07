@@ -2,10 +2,8 @@ defmodule Ehos.Operator.AddressMoveTest do
   # D-117, #828: a route an earlier version made in an environment's namespace goes once the
   # entry's address in ehos-addresses has its certificate, so the entry is served throughout, and
   # the deployment says why it waits until then.
-  #
-  # Not async: it changes the settings every other test reads from the application's environment,
-  # to an installation whose certificates cert-manager issues.
-  use ExUnit.Case, async: false
+  # The installation is one whose certificates cert-manager issues.
+  use ExUnit.Case, async: true
   use Bonny.Axn.Test
 
   import Hammox
@@ -18,23 +16,16 @@ defmodule Ehos.Operator.AddressMoveTest do
   @namespace_uid "6c1f0e3a-0000-4000-8000-000000000000"
 
   setup :verify_on_exit!
+  setup {Ehos.SettingsStubs, :real}
 
   setup do
-    config = Application.get_env(:ehos, Ehos.Operator)
-
     issued = %{
       "className" => "traefik",
       "annotations" => %{"cert-manager.io/cluster-issuer" => "ehos-local-ca"},
       "tls" => true
     }
 
-    Application.put_env(
-      :ehos,
-      Ehos.Operator,
-      Keyword.update!(config, :environment, &%{&1 | ingress: issued})
-    )
-
-    on_exit(fn -> Application.put_env(:ehos, Ehos.Operator, config) end)
+    mock_environment(ingress: issued)
 
     {:ok, cluster} = Agent.start_link(fn -> %{} end)
 
@@ -173,5 +164,11 @@ defmodule Ehos.Operator.AddressMoveTest do
     assert %{"status" => "True", "reason" => "Applied"} = ready(run(:reconcile))
     refute fetch(cluster, "Ingress", "ehos-env-production", "ledger")
     refute fetch(cluster, "Secret", "ehos-env-production", "ehos-tls-ledger")
+  end
+
+  # The chart's settings for environments, with `over` in place of what it names.
+  defp mock_environment(over) do
+    settings = struct!(Ehos.OperatorSettings.environment(), over)
+    stub(Ehos.Operator.SettingsMock, :environment, fn -> settings end)
   end
 end

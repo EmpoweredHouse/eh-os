@@ -55,14 +55,17 @@ defmodule Ehos.DeploymentPollerTest do
   end
 
   test "is started on a governance node when enabled, and not otherwise" do
-    previous = Application.get_env(:ehos, Poller)
-    on_exit(fn -> Application.put_env(:ehos, Poller, previous) end)
-
-    Application.put_env(:ehos, Poller, enabled: true)
-    assert Poller in Ehos.Application.children(:governance)
-
-    Application.put_env(:ehos, Poller, enabled: false)
-    refute Poller in Ehos.Application.children(:governance)
-    refute Poller in Ehos.Application.children(:operator)
+    assert Poller in Ehos.Application.children(governance(poller: true))
+    refute Poller in Ehos.Application.children(governance(poller: false))
+    refute Poller in Ehos.Application.children(%{governance([]) | role: :operator})
   end
+
+  defp governance(starts),
+    do: %{
+      role: :governance,
+      server?: false,
+      health_port: nil,
+      tls: nil,
+      starts: Ehos.Application.starts!(starts)
+    }
 end

@@ -152,6 +152,18 @@ defmodule Ehos.Accounts do
     end
   end
 
+  @doc """
+  The state of each person among `ids`, by id, in one read: an id that names no person is left out.
+  """
+  @spec states([Ecto.UUID.t()]) :: %{Ecto.UUID.t() => state()}
+  def states(ids) when is_list(ids),
+    do:
+      for(
+        person <- Repo.all(from p in Person, where: p.id in ^Enum.uniq(ids)),
+        into: %{},
+        do: {person.id, state(person)}
+      )
+
   @doc "A person's state as the people API names it (D-80)."
   @spec state(Person.t()) :: state()
   def state(%Person{disabled_at: %DateTime{}}), do: :disabled
@@ -297,19 +309,19 @@ defmodule Ehos.Accounts do
   @spec get_invitation(term()) ::
           {Person.t(), {Ecto.UUID.t(), Ecto.UUID.t()} | nil} | nil
   def get_invitation(token) do
-    case invitation_query(token) do
-      {:ok, query} -> query |> Repo.one() |> invitation_found()
-      :error -> nil
+    case link_row(:invitation, token) do
+      {person, row} -> {person, target(row)}
+      nil -> nil
     end
   end
 
-  defp invitation_found({person, token}), do: {person, target(token)}
-  defp invitation_found(nil), do: nil
-
-  defp invitation_query(token) when is_binary(token),
+  defp link_query(:invitation, token) when is_binary(token),
     do: PersonToken.verify_invitation_token_query(token)
 
-  defp invitation_query(_not_a_string), do: :error
+  defp link_query(:reset, token) when is_binary(token),
+    do: PersonToken.verify_reset_token_query(token)
+
+  defp link_query(_kind, _not_a_string), do: :error
 
   defp target(%PersonToken{application_id: application_id, environment_id: environment_id})
        when is_binary(application_id) and is_binary(environment_id),
@@ -333,7 +345,7 @@ defmodule Ehos.Accounts do
           | {:error, :not_found | :password_required | Ecto.Changeset.t()}
   def accept_invitation(token, :no_password) do
     Repo.transact(fn ->
-      with {:ok, person, row} <- invitation_locked(token),
+      with {:ok, person, row} <- link_locked(:invitation, token),
            :ok <- may_skip_password(person),
            {:ok, {person, expired}} <-
              person |> Person.confirm_changeset() |> update_and_expire_tokens() do
@@ -343,14 +355,8 @@ defmodule Ehos.Accounts do
   end
 
   def accept_invitation(token, attrs) when is_map(attrs) do
-    with {:ok, person, _row} <- invitation_unlocked(token),
-         # Validated and hashed before the transaction, so no lock waits on bcrypt. The page asks
-         # for the password twice, so a request without the second is refused.
-         {:ok, %Person{hashed_password: hashed}} <-
-           person
-           |> Person.password_changeset(attrs)
-           |> Ecto.Changeset.validate_confirmation(:password, required: true)
-           |> Ecto.Changeset.apply_action(:update) do
+    with {:ok, person, _row} <- link_unlocked(:invitation, token),
+         {:ok, hashed} <- new_password(person, attrs) do
       Audit.decide(
         Scope.for_person(person),
         "person.password_change",
@@ -365,7 +371,7 @@ defmodule Ehos.Accounts do
   def accept_invitation(_token, _attrs), do: {:error, :not_found}
 
   defp joined(token, hashed) do
-    with {:ok, person, row} <- invitation_locked(token),
+    with {:ok, person, row} <- link_locked(:invitation, token),
          {:ok, {person, expired}} <-
            person
            |> Person.confirm_changeset()
@@ -375,22 +381,35 @@ defmodule Ehos.Accounts do
     end
   end
 
-  defp invitation_unlocked(token) do
-    case get_invitation_row(token) do
+  # Validated and hashed before the transaction, so no lock waits on bcrypt. The page asks for the
+  # password twice, so a request without the second is refused.
+  defp new_password(person, attrs) do
+    changeset =
+      person
+      |> Person.password_changeset(attrs)
+      |> Ecto.Changeset.validate_confirmation(:password, required: true)
+
+    with {:ok, %Person{hashed_password: hashed}} <-
+           Ecto.Changeset.apply_action(changeset, :update),
+         do: {:ok, hashed}
+  end
+
+  defp link_unlocked(kind, token) do
+    case link_row(kind, token) do
       {person, row} -> {:ok, person, row}
       nil -> {:error, :not_found}
     end
   end
 
-  # Locked, so that two submissions of one link make one account: the second finds no token. The
+  # Locked, so that two submissions of one link use it once: the second finds no token. The
   # person's row first, then the token's, as disabling them takes them, and read again under both.
-  defp invitation_locked(token) do
-    with {:ok, person, row} <- invitation_unlocked(token),
-         :ok <- lock_invitation(person, row),
-         do: invitation_unlocked(token)
+  defp link_locked(kind, token) do
+    with {:ok, person, row} <- link_unlocked(kind, token),
+         :ok <- lock_link(person, row),
+         do: link_unlocked(kind, token)
   end
 
-  defp lock_invitation(person, row) do
+  defp lock_link(person, row) do
     _person = lock_person!(person.id)
 
     case Repo.one(from(t in PersonToken, where: t.id == ^row.id, lock: "FOR UPDATE")) do
@@ -399,12 +418,150 @@ defmodule Ehos.Accounts do
     end
   end
 
-  defp get_invitation_row(token) do
-    case invitation_query(token) do
+  defp link_row(kind, token) do
+    case link_query(kind, token) do
       {:ok, query} -> Repo.one(query)
       :error -> nil
     end
   end
+
+  ## Password reset
+
+  @doc """
+  Mails a link that resets the password of whoever has `email`, as the log-in page's "Forgot your
+  password?" asks (D-163), and records the request: allowed, naming the person, or refused as
+  `:disabled` or, past three an hour for one person, `:too_many_links`, naming them too, or as
+  `:unknown_email`, keeping nothing of the address. The caller tells nobody which it was. Each
+  refusal is recorded within a bound, as `request_login_link/3`'s are. Without mail it is refused
+  as `:mail_required`, and nothing is made or recorded.
+
+  The link lives `PersonToken.reset_validity_in_minutes/0` and ends no other link; the password
+  still signs in until a new one is set. Someone who has not joined is mailed an invitation link
+  instead, which binds nothing and names no application.
+  """
+  @spec request_password_reset(Scope.t() | nil, term(), (String.t() -> String.t())) ::
+          {:ok, Person.t()}
+          | {:error, :unknown_email | :disabled | :too_many_links | :mail_required | :not_mailed}
+  def request_password_reset(scope, email, url_fun) when is_function(url_fun, 1) do
+    with :ok <- mail_enabled(),
+         do:
+           request_link(scope, "session.reset_request", email, url_fun, {
+             "accounts:reset_requests",
+             &reset_token!/1
+           })
+  end
+
+  @doc """
+  Mails `person` a link that resets their password, for a caller who holds `ehos.people.manage`
+  (D-163), and records the decision. The link goes to the person only, never to the caller, so
+  without mail the reset is refused (`:mail_required`), as it is for a disabled person and, past
+  three an hour for one person, as `:too_many_links`. Their password still signs in until they set
+  a new one. Someone who has not joined is mailed an invitation link instead.
+
+  It is safe only while nobody but the person can change their address: a reset follows the
+  address, which `request_email_change/3` changes on the person's own scope alone.
+  """
+  @spec reset_person_password(Scope.t() | nil, Person.t(), (String.t() -> String.t())) ::
+          {:ok, Person.t()}
+          | {:error,
+             :forbidden | :mail_required | :disabled | :not_found | :too_many_links | :not_mailed}
+  def reset_person_password(scope, %Person{} = person, url_fun) when is_function(url_fun, 1) do
+    entry = [capability: @manage, subject_id: person.id]
+
+    decided =
+      Audit.decide(scope, "person.password_reset", entry, fn ->
+        # D-47: before the manager's own bindings are read. Shared, as a rename's is: it binds
+        # nothing, and is ordered still against a disabling or an enabling.
+        :ok = Authority.lock_bindings(:shared)
+
+        with :ok <- authorize_manager(scope),
+             :ok <- mail_enabled(),
+             {:ok, current} <- enabled_now(person.id),
+             do: manager_reset(current)
+      end)
+
+    # D-163: a reset's mail names the people manager, and an agent's says a people manager asked;
+    # an invitation's names the person who invites, or nobody.
+    with {:ok, {person, {kind, token}}} <- decided do
+      person
+      |> deliver_link(kind, url_fun.(token), inviter(scope) || :people_manager)
+      |> mailed(person)
+    end
+  end
+
+  defp mail_enabled, do: if(Ehos.Mailer.enabled?(), do: :ok, else: {:error, :mail_required})
+
+  defp enabled_now(person_id) do
+    case Repo.get(Person, person_id) do
+      %Person{disabled_at: nil} = person -> {:ok, person}
+      %Person{} -> {:error, :disabled}
+      nil -> {:error, :not_found}
+    end
+  end
+
+  # D-163: a people manager's resets have a limit of their own, apart from the log-in page's.
+  defp manager_reset(person) do
+    case link_hit("accounts:manager_resets:#{person.id}") do
+      {:allow, _count} -> {:ok, {person, reset_token!(person)}, subject_id: person.id}
+      {:deny, _retry_after_ms} -> {:error, :too_many_links, subject_id: person.id}
+    end
+  end
+
+  # D-163: someone who has not joined is mailed an invitation link instead, which binds nothing and
+  # names no application.
+  defp reset_token!(%Person{confirmed_at: nil} = person),
+    do: {:invitation, invitation_token!(person, nil)}
+
+  defp reset_token!(person) do
+    {encoded_token, person_token} = PersonToken.build_email_token(person, "reset")
+    Repo.insert!(person_token)
+    {:reset, encoded_token}
+  end
+
+  @doc """
+  The person a valid reset link `token` was mailed to, or `nil` (D-163). Looking it up uses
+  nothing.
+  """
+  @spec get_password_reset(term()) :: Person.t() | nil
+  def get_password_reset(token) do
+    case link_row(:reset, token) do
+      {person, _row} -> person
+      nil -> nil
+    end
+  end
+
+  @doc """
+  Sets the password `attrs` gives for the person the reset link `token` was mailed to (D-163): in
+  one transaction, with every link and session of theirs ended, recorded as their password change.
+  A password refused leaves the link unused, and the old password signs in until then.
+  """
+  @spec reset_password(term(), map()) ::
+          {:ok, {Person.t(), [PersonToken.t()]}} | {:error, :not_found | Ecto.Changeset.t()}
+  def reset_password(token, attrs) when is_map(attrs) do
+    with {:ok, person, _row} <- link_unlocked(:reset, token),
+         {:ok, hashed} <- new_password(person, attrs) do
+      Audit.decide(
+        Scope.for_person(person),
+        "person.password_change",
+        [subject_id: person.id],
+        fn -> reset(token, hashed) end
+      )
+    end
+  end
+
+  def reset_password(_token, _attrs), do: {:error, :not_found}
+
+  defp reset(token, hashed) do
+    with {:ok, person, _row} <- link_locked(:reset, token),
+         {:ok, {person, expired}} <-
+           person |> Ecto.Changeset.change(hashed_password: hashed) |> update_and_expire_tokens() do
+      {:ok, {person, expired}, details: %{"reset" => true}}
+    end
+  end
+
+  @doc "How long a link that resets a password works: minutes after it was made (D-163)."
+  @spec reset_validity_in_minutes() :: pos_integer()
+  defdelegate reset_validity_in_minutes, to: PersonToken
 
   defp may_skip_password(person),
     do: if(Authority.console?(person), do: :ok, else: {:error, :password_required})
@@ -782,7 +939,8 @@ defmodule Ehos.Accounts do
 
   @doc """
   Changes the scope's person's email address to the one a link mailed by
-  `request_email_change/3` was sent to, and deletes every such link they hold.
+  `request_email_change/3` was sent to, and deletes every such link they hold, and every sign-in,
+  invitation and reset link mailed to the old address (D-163).
 
   It is recorded, allowed or refused (D-46). A link that is not one, has expired, or was asked for
   from an address the person no longer has is refused as `:invalid_link`, and an address someone
@@ -797,7 +955,16 @@ defmodule Ehos.Accounts do
       with {:ok, query} <- PersonToken.verify_change_email_token_query(token, context),
            %PersonToken{sent_to: email} <- Repo.one(query),
            {:ok, person} <- Repo.update(Person.email_changeset(person, %{email: email})) do
-        Repo.delete_all(from(PersonToken, where: [person_id: ^person.id, context: ^context]))
+        # D-163: a link mailed to the old address ends too, so that one cannot work again if the
+        # address is changed back.
+        Repo.delete_all(
+          from(t in PersonToken,
+            where:
+              t.person_id == ^person.id and
+                (t.context == ^context or t.context in ["login", "invitation", "reset"])
+          )
+        )
+
         {:ok, person, []}
       else
         {:error, %Ecto.Changeset{} = changeset} -> {:error, changeset}
@@ -1019,7 +1186,9 @@ defmodule Ehos.Accounts do
   Mails a sign-in link to whoever has `email`, as the login page asks, and records the request
   (D-46): allowed, naming the person, or refused as `:disabled` or, past three links an hour for
   one person (D-163), as `:too_many_links`, naming them too, or as `:unknown_email`, keeping
-  nothing of the address. The caller tells nobody which it was.
+  nothing of the address. The caller tells nobody which it was. A refusal is recorded within a
+  bound (D-145): at most 60 a minute for addresses nobody holds, and 60 for one person; past it,
+  the request is refused unrecorded (#1323).
 
   Someone brought in through an application who has not joined is mailed an invitation link
   instead, which signs them in only with a password (D-163). No link this makes ends another.
@@ -1033,25 +1202,67 @@ defmodule Ehos.Accounts do
           | {:error, :unknown_email | :disabled | :too_many_links | :not_mailed}
   def request_login_link(scope, email, magic_link_url_fun)
       when is_function(magic_link_url_fun, 1) do
-    decided =
-      Audit.decide(scope, "session.link_request", [], fn ->
-        case person_for_link(email) do
-          nil -> {:error, :unknown_email}
-          %Person{disabled_at: %DateTime{}} = person -> {:error, :disabled, subject_id: person.id}
-          %Person{} = person -> requested(person)
-        end
-      end)
+    request_link(scope, "session.link_request", email, magic_link_url_fun, {
+      "accounts:link_requests",
+      &requested_token!/1
+    })
+  end
 
-    with {:ok, {person, {kind, token}}} <- decided do
-      person
-      |> deliver_requested(kind, magic_link_url_fun.(token))
-      |> mailed(person)
+  # The log-in page's requests, a sign-in link's and a reset's (D-163): each kind with its own
+  # limit for one person, `key`, and the link `token_fun` makes. The page is open to anyone, so a
+  # refusal is recorded within a bound (D-145): one for an address nobody holds at most 60 a minute
+  # for the installation, one naming a person at most 60 a minute for that person; past it, the
+  # request is refused unrecorded (#1323).
+  defp request_link(scope, action, email, url_fun, {key, token_fun}) do
+    case person_for_link(email) do
+      nil ->
+        refused_request(scope, action, :unknown_email, nil, "accounts:unknown_link_requests")
+
+      %Person{disabled_at: %DateTime{}} = person ->
+        refused_request(scope, action, :disabled, person.id, refused_key(person))
+
+      %Person{} = person ->
+        within_link_limit(scope, action, person, url_fun, {"#{key}:#{person.id}", token_fun})
     end
   end
 
-  # Read in the decision's transaction, but not locked: the login page is open to anyone, and a
-  # lock taken from there could hold off disabling the person. A link asked for while they are
-  # being disabled is refused while they are disabled, and deleted when they are re-enabled.
+  defp within_link_limit(scope, action, person, url_fun, {key, token_fun}) do
+    case link_hit(key) do
+      {:allow, _count} ->
+        link_requested(scope, action, person, url_fun, token_fun)
+
+      {:deny, _retry_after_ms} ->
+        refused_request(scope, action, :too_many_links, person.id, refused_key(person))
+    end
+  end
+
+  # A link asked for while the person is being disabled is refused while they are disabled, and
+  # deleted when they are re-enabled: nothing here is locked, since the page is open to anyone and
+  # a lock taken from there could hold off disabling the person.
+  defp link_requested(scope, action, person, url_fun, token_fun) do
+    decided =
+      Audit.decide(scope, action, [subject_id: person.id], fn -> {:ok, token_fun.(person), []} end)
+
+    with {:ok, {kind, token}} <- decided do
+      person |> deliver_link(kind, url_fun.(token), nil) |> mailed(person)
+    end
+  end
+
+  defp refused_request(scope, action, reason, subject_id, bound_key) do
+    _ =
+      if Audit.recordable?([bound_key]),
+        do: Audit.refused(scope, action, reason, subject_id: subject_id)
+
+    {:error, reason}
+  end
+
+  defp refused_key(person), do: "accounts:refused_link_requests:#{person.id}"
+
+  # D-163: at most `@link_requests_an_hour` links an hour for one person of each kind asked for, so
+  # that nobody can fill their mailbox; an invitation link, which someone who has not joined gets
+  # from any of them, counts against the kind asked for. Counted on each node.
+  defp link_hit(key), do: Ehos.RateLimit.current().hit(key, @hour_ms, @link_requests_an_hour, 1)
+
   defp person_for_link(email) when is_binary(email), do: get_person_by_email(email)
   defp person_for_link(_not_a_string), do: nil
 
@@ -1059,21 +1270,6 @@ defmodule Ehos.Accounts do
   # not the delivery, as an invitation's does.
   defp mailed({:ok, _email}, value), do: {:ok, value}
   defp mailed({:error, _reason}, _value), do: {:error, :not_mailed}
-
-  # D-163: at most `@link_requests_an_hour` links an hour for one person from the login page, which
-  # anyone may use, so that nobody can fill their mailbox, or keep many of their 7-day invitation
-  # links alive. Counted on each node, as every limit is.
-  defp requested(person) do
-    case Ehos.RateLimit.current().hit(
-           "accounts:link_requests:#{person.id}",
-           @hour_ms,
-           @link_requests_an_hour,
-           1
-         ) do
-      {:allow, _count} -> {:ok, {person, requested_token!(person)}, subject_id: person.id}
-      {:deny, _retry_after_ms} -> {:error, :too_many_links, subject_id: person.id}
-    end
-  end
 
   # D-163: a person brought in through an application who has not joined gets an invitation link
   # from the login page, which signs them in only with a password; it binds nothing and names no
@@ -1086,11 +1282,17 @@ defmodule Ehos.Accounts do
 
   defp requested_token!(person), do: {:sign_in, login_token!(person)}
 
-  defp deliver_requested(person, :invitation, url),
+  defp deliver_link(person, :sign_in, url, _requester),
+    do: PersonNotifier.deliver_login_instructions(person, url)
+
+  defp deliver_link(person, :invitation, url, %Person{} = requester),
+    do: PersonNotifier.deliver_invitation(person, url, requester)
+
+  defp deliver_link(person, :invitation, url, _requester),
     do: PersonNotifier.deliver_invitation(person, url, nil)
 
-  defp deliver_requested(person, :sign_in, url),
-    do: PersonNotifier.deliver_login_instructions(person, url)
+  defp deliver_link(person, :reset, url, requester),
+    do: PersonNotifier.deliver_password_reset(person, url, requester)
 
   # #446, D-163: an invitation ends the person's earlier sign-in and invitation links. The login
   # page's links end none: anyone may ask it for one, and would end the one the person was sent.

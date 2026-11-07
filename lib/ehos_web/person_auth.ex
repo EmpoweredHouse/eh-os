@@ -376,8 +376,8 @@ defmodule EhosWeb.PersonAuth do
   @doc """
   Records a magic link refused, whether it was opened or posted to sign in (D-39, D-46): as
   `invalid_link`, naming the person it was sent to while its token is kept, as an expired one's
-  is. Nothing names who presented it. `method` is `"invitation"` for an invitation link posted
-  with a password (D-163).
+  is. Nothing names who presented it. `method` is `"invitation"` or `"reset"` for an invitation
+  or reset link posted with a password (D-163).
   """
   @spec refused_link(term(), String.t()) :: Audit.Event.t()
   def refused_link(token, method \\ "magic_link") do

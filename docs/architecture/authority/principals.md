@@ -43,9 +43,8 @@ asks for, each come as a link of their own that sets a password ([D-163](../../a
 After it, a person who may not open the console is taken to their application, and sees a page of
 EHOS's only to choose between applications or to learn there is none. A link handed to someone
 other than the person, by an inviter without mail or by the command on the server, is a short
-sign-in link that sets no password. What runs today: the invitation and where a person lands after
-it, as said; a forgotten password has no reset yet
-([#1299](https://github.com/EmpoweredHouse/eh-os/issues/1299)).
+sign-in link that sets no password. A reset link goes only to the person, and their password signs
+in until they set a new one.
 
 The command on the server is not checked against anyone's role bindings ([D-47](../../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)). It works
 at any time and for anyone not disabled: for a person who has already joined, it prints a link that
@@ -91,7 +90,7 @@ people agrees, as the [people directory](people-directory.md) describes, and sen
 as a mail agreement allows ([mail an application sends](application-mail.md)). It cannot be
 disabled; its agreements are withdrawn instead. It also carries, for a minute, the credential
 of a person signed in to it, exchanged so that the person may grant or revoke a role their grant rule names
-([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)): EHOS checks the person's own role bindings and the rule, and what is granted is theirs. A role binding made from an environment template is no rule to grant by, once built, though it still gives its role's capabilities ([D-161](../../adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)); what runs makes no such role binding yet ([#1048](https://github.com/EmpoweredHouse/eh-os/issues/1048)).
+([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)): EHOS checks the person's own role bindings and the rule, and what is granted is theirs. A role binding made from an environment template is no rule to grant by, though it still gives its role's capabilities ([D-161](../../adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md), [#1359](https://github.com/EmpoweredHouse/eh-os/issues/1359)).
 
 ## A pipeline that deploys
 

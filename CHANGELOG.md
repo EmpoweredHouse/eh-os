@@ -11,6 +11,13 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- A person who forgot their password selects **Forgot your password?** on the log-in page. EHOS
+  mails them a link that works for 1 hour and sets a new password. Their old password works until
+  then. A people manager can have EHOS send the same link from the person's page, with
+  `POST /api/v1/people/:id/password-reset` or with `ehosctl people reset-password`
+  (EmpoweredHouse/ehos-tools#844). Without email, EHOS refuses the reset. The log-in page now
+  records the refusals of a request for a link within a bound, and makes the link after it
+  answers.
 - `docs/INSTALLING.md` says how an installation that runs with its own CA moves to public
   certificates at a host of the company's own, with `ehosctl install --host <host>
   --public-certificates`: what the two runs do, what a move refuses, and what pipelines and people
@@ -20,8 +27,18 @@ GitHub (`docs/releases.md`).
   role bindings of the application sets and removes role entries. A person who manages people for
   the whole platform sets and withdraws the people agreement. An application can have at most 200
   role entries on one environment template. EHOS refuses to remove an environment template that
-  holds role entries or a people agreement. EHOS does not give them to an environment yet. The API
-  has them under `/api/v1/applications/:name/templates/:template/role-entries` and `…/people`.
+  holds role entries or a people agreement. The API has them under
+  `/api/v1/applications/:name/templates/:template/role-entries` and `…/people`.
+- When a version is first in force in an ephemeral environment, the environment gets the role
+  entries of its environment template for its application as role bindings. EHOS skips an entry if
+  the version does not have the role, if the person who set the entry no longer manages the role
+  bindings of the application, or if the person of the entry is disabled or has not joined. The
+  audit record names each role binding and each skipped entry with the reason. A later change to
+  the environment template does not change the role bindings of the environment. A role binding
+  from the environment template gives no right to grant or revoke roles through the application.
+  If a person who manages role bindings binds the same role by hand, the role binding gives that
+  right, and the audit record names the environment template. EHOS does not give the people
+  agreement to an environment yet.
 - `POST /api/v1/environments` takes `template_entries: false` for an ephemeral environment. The
   environment then gets neither the role entries nor the people agreement of its environment
   template. The environment keeps this choice, and the API shows it as `template_entries`.

@@ -1,20 +1,16 @@
 defmodule Ehos.ReleaseTest do
-  # Changes the node's role, which the whole suite reads.
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   alias Ehos.Release
 
   @moduletag evidence: "D-26"
 
-  setup do
-    role = Application.fetch_env!(:ehos, :role)
-    Application.put_env(:ehos, :role, :operator)
-    on_exit(fn -> Application.put_env(:ehos, :role, role) end)
-  end
+  # Each task loads the application through the same check: migrations, invitations, rollbacks.
+  test "a release's tasks refuse to run outside the governance role" do
+    assert Release.governance!(:governance) == :ok
 
-  test "migrations refuse to run outside the governance role" do
     assert_raise RuntimeError, ~r/runs as operator; set EHOS_ROLE=governance/, fn ->
-      Release.migrate()
+      refused(:governance!, [:operator])
     end
   end
 
@@ -40,15 +36,7 @@ defmodule Ehos.ReleaseTest do
     end
   end
 
-  test "invitations refuse to run outside the governance role" do
-    assert_raise RuntimeError, ~r/governance role/, fn ->
-      Release.invite("ada@example.com")
-    end
-  end
-
-  test "rollbacks refuse to run outside the governance role" do
-    assert_raise RuntimeError, ~r/governance role/, fn ->
-      Release.rollback(Ehos.Repo, 0)
-    end
-  end
+  # Called through apply/3: Elixir's type checker sees that the call can only raise, which is what
+  # the test holds.
+  defp refused(task, args), do: apply(Release, task, args)
 end

@@ -194,6 +194,10 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
 
       assert secret_issuer(@addresses, "ehos-tls-#{name}") == @addresses_issuer
 
+      # The Certificate ready, Traefik serves its own default certificate for the host until it
+      # loads the Secret cert-manager wrote (#1348). The workload asks once that one is served.
+      assert {:ok, _certificate} = await_served(host, root)
+
       probe_ns = "ehos-acme-probe-#{System.unique_integer([:positive])}"
       kubectl!(["create", "namespace", probe_ns])
       on_exit(fn -> kubectl(["delete", "namespace", probe_ns, "--wait=false"]) end)
@@ -600,6 +604,24 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
   end
 
   defp handshake(cacerts), do: ClusterAcme.handshake(@host, cacerts)
+
+  # The handshake for `host` verified with `cacerts`, retried each second until it verifies or two
+  # minutes have passed; the last answer when none verified. The bound is a deadline, not a count of
+  # attempts: a handshake that stalls takes its own 10 s each time.
+  defp await_served(host, cacerts) do
+    await_served(host, cacerts, System.monotonic_time(:millisecond) + :timer.minutes(2))
+  end
+
+  defp await_served(host, cacerts, deadline) do
+    answer = ClusterAcme.handshake(host, cacerts)
+
+    if match?({:ok, _certificate}, answer) or System.monotonic_time(:millisecond) >= deadline do
+      answer
+    else
+      Process.sleep(1_000)
+      await_served(host, cacerts, deadline)
+    end
+  end
 
   defp console_issuer, do: secret_issuer(namespace(), @console_tls)
 

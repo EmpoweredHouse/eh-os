@@ -104,13 +104,11 @@ config :ehos, Ehos.Environments.Cluster,
 
 # D-65: not polled from source. The governance plane running in the local cluster polls the same
 # EhosDeployment objects from its own database, and a second poller, comparing them with this
-# one's, would write back what this database decided over what the cluster's did.
-config :ehos, Ehos.Deployments.Poller, enabled: false
-
-# D-98: not expired from source either, for the same reason: the cluster's governance plane does.
-config :ehos, Ehos.EnvironmentLifecycle.Expirer, enabled: false
-config :ehos, Ehos.Builds.Expirer, enabled: false
-config :ehos, Ehos.Installation.Domain.Checker, enabled: false
+# one's, would write back what this database decided over what the cluster's did. D-98: not expired
+# from source either, nor the DNS records checked (D-158), for the same reason: the cluster's
+# governance plane does.
+config :ehos, Ehos.Application,
+  starts: [poller: false, environment_expirer: false, build_expirer: false, domain_checker: false]
 
 # D-54: the data resource the chart installs by default in the local cluster, which
 # `mix ehos.resources.register` registers in the console running from source.

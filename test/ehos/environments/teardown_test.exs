@@ -598,7 +598,8 @@ defmodule Ehos.Environments.TeardownTest do
       )
 
       expect(ClusterMock, :delete_environment, fn "pr-8" -> :ok end)
-      refute Expirer.enabled?()
+      # The application starts none in tests: this one is the test's own.
+      refute Process.whereis(Expirer)
 
       start_supervised!({Expirer, name: :test_expirer, interval: 20})
 

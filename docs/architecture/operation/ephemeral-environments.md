@@ -117,12 +117,13 @@ there can leave the installation through a host the build names ([D-161](../../a
 
 ## Where what runs falls short
 
-- **An environment template gives its role entries and people agreement to no environment yet.**
-  It holds them, set through the API and `ehosctl`, and an environment keeps whether it was made
-  without them ([#1298](https://github.com/EmpoweredHouse/eh-os/issues/1298)). Each new ephemeral environment still needs its role bindings and people
-  agreement given by hand ([#1048](https://github.com/EmpoweredHouse/eh-os/issues/1048)). Once
-  it does, a people agreement from it does not allow reads while a deployment made by a
-  pipeline, not by a person, is in force.
+- **An environment template gives its people agreement to no environment yet.** It gives its role
+  entries, as role bindings, when a version is first in force
+  ([#1332](https://github.com/EmpoweredHouse/eh-os/issues/1332)). Each new ephemeral environment
+  still needs its people agreement given by hand
+  ([#1048](https://github.com/EmpoweredHouse/eh-os/issues/1048)). Once it does, a people agreement
+  from it does not allow reads while a deployment made by a pipeline, not by a person, is in
+  force.
 - **A real application cannot send a seed yet.** eh-os-contract's generator does not write the
   version of the application manifest that carries one
   ([EmpoweredHouse/eh-os-contract#306](https://github.com/EmpoweredHouse/eh-os-contract/issues/306)).

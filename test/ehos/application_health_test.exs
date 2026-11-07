@@ -1,32 +1,25 @@
 defmodule Ehos.ApplicationHealthTest do
-  # Changes the endpoint's configuration, which the whole suite reads.
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   @moduletag evidence: "D-26"
 
-  setup do
-    endpoint = Application.fetch_env!(:ehos, EhosWeb.Endpoint)
-    on_exit(fn -> Application.put_env(:ehos, EhosWeb.Endpoint, endpoint) end)
-    %{endpoint: endpoint}
-  end
-
   defp health_listener?(children), do: Enum.any?(children, &match?({Bandit, _}, &1))
 
-  test "the probes listen when the endpoint serves", %{endpoint: endpoint} do
-    Application.put_env(:ehos, EhosWeb.Endpoint, Keyword.put(endpoint, :server, true))
+  defp governance(server?, port),
+    do: %{Ehos.Application.settings() | role: :governance, server?: server?, health_port: port}
 
-    children = Ehos.Application.children(:governance)
+  test "the probes listen when the endpoint serves" do
+    children = Ehos.Application.children(governance(true, 4001))
 
     assert {Bandit, opts} = Enum.find(children, &match?({Bandit, _}, &1))
     assert opts[:plug] == EhosWeb.Health
     assert opts[:port] == 4001
   end
 
-  test "a node whose endpoint serves nothing does not take the probes' port", %{
-    endpoint: endpoint
-  } do
-    Application.put_env(:ehos, EhosWeb.Endpoint, Keyword.put(endpoint, :server, false))
+  test "a node whose endpoint serves nothing does not take the probes' port" do
+    refute health_listener?(Ehos.Application.children(governance(false, nil)))
 
-    refute health_listener?(Ehos.Application.children(:governance))
+    # The test suite's own: its endpoint serves nothing, so it reads no port either.
+    assert %{server?: false, health_port: nil} = Ehos.Application.settings()
   end
 end

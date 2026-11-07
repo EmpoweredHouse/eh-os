@@ -32,6 +32,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
   @instance_uid "5e55105e-0000-4000-8000-000000000000"
 
   setup :verify_on_exit!
+  setup {Ehos.SettingsStubs, :real}
 
   setup do
     # The chart's instance, as CloudNativePG reports it (D-149).
@@ -276,7 +277,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
   defp data_ready(result),
     do: Enum.find(status(result)["conditions"], &(&1["type"] == "DataReady"))
 
-  defp settings, do: Application.fetch_env!(:ehos, Ehos.Operator)[:environment]
+  defp settings, do: Ehos.OperatorSettings.environment()
 
   # What CloudNativePG does once the operator has written the roles and the schema.
   defp applied_by_cloudnativepg(cluster, generation \\ 1) do

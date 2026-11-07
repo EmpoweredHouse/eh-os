@@ -10,6 +10,9 @@ defmodule Ehos.Authority.RoleBinding do
   `granted_under`, the role of theirs whose rule named it, and `granted_through_id`, the
   application's workload it came through, which is never removed (`Ehos.Workloads`).
 
+  `from_template_id` is the environment template whose role entry made the binding, when an
+  ephemeral environment got it from there (D-161, rule 3), and nil for any other.
+
   `sign_in_links_ended` is not stored: `Ehos.RoleBindings.bind/4` sets it on the binding it returns
   to the number of sign-in links the binding ended, of someone who had not joined (D-47).
   """
@@ -18,7 +21,7 @@ defmodule Ehos.Authority.RoleBinding do
 
   alias Ehos.Applications.Application
   alias Ehos.Authority.Principal
-  alias Ehos.Environments.Environment
+  alias Ehos.Environments.{Environment, Template}
   alias Ehos.Workloads.Workload
 
   @type t :: %__MODULE__{}
@@ -33,6 +36,7 @@ defmodule Ehos.Authority.RoleBinding do
     belongs_to :granted_by, Principal
     field :granted_under, :string
     belongs_to :granted_through, Workload
+    belongs_to :from_template, Template
     field :sign_in_links_ended, :integer, virtual: true, default: 0
 
     timestamps(type: :utc_datetime, updated_at: false)

@@ -40,21 +40,21 @@ defmodule Ehos.Audit do
   import Ecto.Query, warn: false
 
   alias Ehos.Accounts.Scope
-  alias Ehos.Applications.Application
   alias Ehos.Audit.{Actor, Event, Unrecorded}
   alias Ehos.Authority
   alias Ehos.Authority.Principal
-  alias Ehos.Environments.Environment
   alias Ehos.Repo
 
   @actions %{
     "session.sign_in" => "Sign in to the console",
     "session.link_request" => "Ask for a sign-in link",
+    "session.reset_request" => "Ask for a link that resets one's password",
     "api.call" => "Call EHOS's API with a verified credential",
     "page.open" => "Open a console page that needs a capability",
     "person.email_change_request" => "Ask to change one's own email address",
     "person.email_change" => "Change one's own email address with the link mailed for it",
     "person.password_change" => "Change one's own password",
+    "person.password_reset" => "Have EHOS mail a person a link that resets their password",
     "person.invite" => "Invite a person",
     "person.rename" => "Change a person's name, one's own or someone else's",
     "person.read" => "Read the people (recorded only when refused, D-80)",
@@ -75,6 +75,8 @@ defmodule Ehos.Audit do
     "role_binding.read" => "Read the role bindings (recorded only when refused)",
     "role_binding.bind" => "Bind a role",
     "role_binding.unbind" => "Remove a role binding",
+    "role_binding.bind_from_template" =>
+      "Bind roles in an ephemeral environment from its environment template's role entries",
     "manifest.read" => "Read an application's versions (recorded only when refused)",
     "manifest.submit" => "Submit an application manifest",
     "manifest.review" => "Compare a manifest version with the one in force",
@@ -372,8 +374,10 @@ defmodule Ehos.Audit do
   defp ids(_platform), do: {nil, nil}
 
   defp existing_references(%Event{} = event) do
-    application_id = existing(Application, event.application_id)
-    environment_id = application_id && existing(Environment, event.environment_id)
+    # The row's foreign keys, asked by their tables: the applications and environments are kept by
+    # contexts above this one, which a row only names.
+    application_id = existing("applications", event.application_id)
+    environment_id = application_id && existing("environments", event.environment_id)
     subject_id = existing(Principal, event.subject_id)
 
     attempted =
@@ -421,19 +425,19 @@ defmodule Ehos.Audit do
 
   defp cut(other, max), do: other |> inspect(printable_limit: max, limit: 4) |> cut(max)
 
-  defp existing(_schema, nil), do: nil
+  defp existing(_source, nil), do: nil
 
   # Only the text form, as the console sends one: Ecto.UUID.cast/1 takes any 16 bytes as a UUID.
-  defp existing(schema, id) when byte_size(id) == 36 do
+  defp existing(source, id) when byte_size(id) == 36 do
     with {:ok, id} <- Ecto.UUID.cast(id),
-         true <- Repo.exists?(from r in schema, where: r.id == ^id) do
+         true <- Repo.exists?(from r in source, where: r.id == type(^id, Ecto.UUID)) do
       id
     else
       _ -> nil
     end
   end
 
-  defp existing(_schema, _id), do: nil
+  defp existing(_source, _id), do: nil
 
   defp insert!(%Event{} = event), do: Repo.insert!(%{event | details: bounded(event.details)})
 

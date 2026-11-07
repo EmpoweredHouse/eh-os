@@ -10,8 +10,8 @@ defmodule Ehos.Installation.Domain.Checker do
   The first pass is at a random moment within `first_within` of its start, five minutes unless
   given, so a new installation is checked soon and nodes that start together do not ask at once;
   then every `interval`, an hour unless given. Both are start options. Whether the governance plane
-  starts it is `config :ehos, Ehos.Installation.Domain.Checker, enabled: …`, which only development
-  and the tests turn off.
+  starts it is `Ehos.Application`'s `starts:`, which only development, the conformance build and the
+  tests turn off.
   """
 
   use GenServer
@@ -22,10 +22,6 @@ defmodule Ehos.Installation.Domain.Checker do
 
   @interval :timer.hours(1)
   @first_within :timer.minutes(5)
-
-  @doc "Whether the governance plane starts the checker on this node."
-  @spec enabled?() :: boolean()
-  def enabled?, do: :ehos |> Application.get_env(__MODULE__, []) |> Keyword.get(:enabled, true)
 
   @doc "Starts the checker. Options: `interval` and `first_within`, in milliseconds, and `name`."
   @spec start_link(keyword()) :: GenServer.on_start()

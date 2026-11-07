@@ -13,9 +13,9 @@ defmodule Ehos.TemplateEntries do
     environment made from the template. A person who holds `ehos.people.manage` at the whole
     platform sets and withdraws it, as D-81's agreement is given.
 
-  Nothing here makes a role binding or an agreement in an environment: an environment gets them
-  when a version is first in force there (D-161, rules 3 to 6), and only one made with
-  `template_entries` true. A template that holds either is not removed
+  An ephemeral environment made with `template_entries` true gets the role entries for its
+  application as role bindings when its first version is in force there (`give_role_bindings/2`,
+  D-161, rules 3 and 4). A template that holds either is not removed
   (`Ehos.Secrets.remove_template/2`).
 
   Each function takes the application and the template by their names, as EHOS's API names them.
@@ -31,7 +31,8 @@ defmodule Ehos.TemplateEntries do
       Ehos.Authority,
       Ehos.Environments,
       Ehos.Principals,
-      Ehos.Repo
+      Ehos.Repo,
+      Ehos.RoleBindings
     ]
 
   import Ecto.Query, warn: false
@@ -45,6 +46,7 @@ defmodule Ehos.TemplateEntries do
   alias Ehos.Environments.{Template, TemplatePeopleAgreement, TemplateRoleEntry, Templates}
   alias Ehos.Principals
   alias Ehos.Repo
+  alias Ehos.TemplateEntries.Given
 
   @bind "ehos.role_binding.manage"
   @people "ehos.people.manage"
@@ -67,6 +69,15 @@ defmodule Ehos.TemplateEntries do
 
   @typedoc "A standing people agreement as it is read: the agreement and who set it."
   @type agreement :: %{agreement: TemplatePeopleAgreement.t(), agreed_by: String.t() | nil}
+
+  @doc """
+  Gives the environment `environment_id` the role entries its template holds for its application,
+  as role bindings, once its first version is in force there, recorded as a decision of `scope`,
+  who put that version in force (`Ehos.TemplateEntries.Given`). Call it after that decision has
+  committed, outside any transaction: it takes D-47's lock first in a transaction of its own.
+  """
+  @spec give_role_bindings(Scope.t() | nil, Ecto.UUID.t()) :: {:ok, [Authority.RoleBinding.t()]}
+  defdelegate give_role_bindings(scope, environment_id), to: Given, as: :role_bindings
 
   @doc "The most role entries a template holds for one application."
   @spec max_role_entries() :: pos_integer()

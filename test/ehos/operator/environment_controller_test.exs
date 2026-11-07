@@ -16,6 +16,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
   @namespace_uid "6c1f0e3a-0000-4000-8000-000000000000"
 
   setup :verify_on_exit!
+  setup {Ehos.SettingsStubs, :real}
 
   defp environment(generation, opts \\ []) do
     metadata =

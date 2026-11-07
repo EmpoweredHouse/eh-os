@@ -13,6 +13,11 @@ defmodule Ehos.Cluster.SecretStoreTest do
 
   alias Ehos.Cluster.{SecretStore, SecretStoreImpl}
 
+  setup do
+    Ehos.SettingsStubs.real()
+    Ehos.OpenBao.stub_openbao_settings()
+  end
+
   @moduletag evidence: "D-99"
 
   defp openbao(answer) do

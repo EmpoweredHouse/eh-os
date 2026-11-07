@@ -381,6 +381,8 @@ defmodule EhosWeb.Router do
       patch "/:id", PeopleController, :update
       post "/:id/disable", PeopleController, :disable
       post "/:id/enable", PeopleController, :enable
+      # D-163: a link that sets a new password, mailed to the person only.
+      post "/:id/password-reset", PeopleController, :reset_password
       # P-4 (#375): every terminal of a person, signed out as the people page signs them out.
       delete "/:id/terminals", PeopleController, :sign_out_terminals
     end
@@ -538,6 +540,8 @@ defmodule EhosWeb.Router do
       live "/people/log-in", PersonLive.Login, :new
       live "/people/reauthenticate", PersonLive.Login, :reauthenticate
       live "/people/log-in/:token", PersonLive.Confirmation, :new
+      # D-163: "Forgot your password?", for anyone, signed in or not.
+      live "/people/reset-password", PersonLive.ForgotPassword, :new
     end
 
     post "/people/log-in", PersonSessionController, :create
