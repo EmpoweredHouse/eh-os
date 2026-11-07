@@ -4,9 +4,10 @@ defmodule Ehos.Dev.Credo.NestedCaseOrWith do
 
   Credo's `Refactor.Nesting` counts `if`, `fn` and `for` too, so at a depth of one it fails an
   `if` inside a branch or a `case` inside `Enum.map/2`, and at two it lets a `case` inside a
-  `case` through. This check counts only what rule 5 of `ehos-dev:elixir` names. A `def`, a
-  `defp`, a macro, a `quote` and an anonymous function each start a new body: a `case` inside
-  `fn` inside a `case` is not nested.
+  `case` through. This check counts only what rule 5 of `ehos-dev:elixir` names. A module, a
+  `def`, a `defp`, a macro, a `quote` and an anonymous function each start a new body: a `case`
+  inside `fn` inside a `case` is not nested. An `unquote` inside a `quote` goes back to the body
+  around the `quote`.
   """
 
   use Credo.Check,
@@ -32,8 +33,10 @@ defmodule Ehos.Dev.Credo.NestedCaseOrWith do
     ]
 
   @blocks [:case, :with]
-  @bodies [:fn, :def, :defp, :defmacro, :defmacrop, :quote]
-  @scopes @bodies ++ @blocks
+  @bodies [:fn, :defmodule, :def, :defp, :defmacro, :defmacrop, :quote]
+  @unquotes [:unquote, :unquote_splicing]
+  @openers @bodies ++ @unquotes
+  @scopes @openers ++ @blocks
 
   @doc false
   @impl Credo.Check
@@ -48,8 +51,9 @@ defmodule Ehos.Dev.Credo.NestedCaseOrWith do
     Enum.reverse(issues)
   end
 
-  defp enter({body, _meta, args} = ast, acc, _issue_meta) when body in @bodies and is_list(args),
-    do: {ast, %{acc | around: [body | acc.around]}}
+  defp enter({body, _meta, args} = ast, acc, _issue_meta)
+       when body in @openers and is_list(args),
+       do: {ast, %{acc | around: [body | acc.around]}}
 
   defp enter({block, meta, args} = ast, acc, issue_meta)
        when block in @blocks and is_list(args) do
@@ -69,6 +73,11 @@ defmodule Ehos.Dev.Credo.NestedCaseOrWith do
   defp leave(ast, acc), do: {ast, acc}
 
   defp inside_block?([block | _around]) when block in @blocks, do: true
+
+  defp inside_block?([unquote, :quote | around]) when unquote in @unquotes,
+    do: inside_block?(around)
+
+  defp inside_block?([unquote | around]) when unquote in @unquotes, do: inside_block?(around)
   defp inside_block?(_around), do: false
 
   defp issue_for(issue_meta, block, meta) do

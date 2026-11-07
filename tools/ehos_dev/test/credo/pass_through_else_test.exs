@@ -39,6 +39,7 @@ defmodule Ehos.Dev.Credo.PassThroughElseTest do
         else
           {:error, reason} when is_atom(reason) -> {:error, reason}
           refusal = {:refused, _detail} -> refusal
+          {:error, _code, _detail} = failure = other -> other
         end
       end
     end

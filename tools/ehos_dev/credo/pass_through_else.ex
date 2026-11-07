@@ -18,7 +18,7 @@ defmodule Ehos.Dev.Credo.PassThroughElse do
     explanations: [
       check: """
       A `with` returns the value of the first step that does not match. An `else` whose clauses
-      only return what they matched does the same, in more lines:
+      only return what they matched hides which step failed:
 
           with {:ok, item} <- fetch(id),
                :ok <- authorize(item, actor) do
@@ -68,7 +68,9 @@ defmodule Ehos.Dev.Credo.PassThroughElse do
   defp unguarded({:when, _meta, [pattern, _guard]}), do: pattern
   defp unguarded(pattern), do: pattern
 
-  defp returns?({:=, _meta, [left, right]}, body), do: same?(left, body) or same?(right, body)
+  defp returns?({:=, _meta, [left, right]}, body),
+    do: returns?(left, body) or returns?(right, body)
+
   defp returns?(pattern, body), do: same?(pattern, body)
 
   defp same?(left, right),
@@ -76,7 +78,9 @@ defmodule Ehos.Dev.Credo.PassThroughElse do
 
   defp issue_for(issue_meta, meta) do
     format_issue(issue_meta,
-      message: "`with … else` whose clauses only pass the value on: leave the `else` out.",
+      message:
+        "`with … else` whose clauses only pass the value on: leave the `else` out, once no step " <>
+          "can return a value that no clause matched.",
       trigger: "with",
       line_no: meta[:line]
     )

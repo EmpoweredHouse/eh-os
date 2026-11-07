@@ -115,6 +115,13 @@ defmodule Ehos.Dev.Credo.NestedCaseOrWithTest do
         _env -> def run(_x), do: 0
       end
 
+      case Code.ensure_loaded(Jason) do
+        {:module, _jason} ->
+          defmodule Encoder do
+            case Mix.env(), do: (_ -> :ok)
+          end
+      end
+
       defmacro sample(value) do
         case value do
           nil -> quote do: case(unquote(value), do: (_ -> :none))
@@ -126,5 +133,33 @@ defmodule Ehos.Dev.Credo.NestedCaseOrWithTest do
     |> to_source_file()
     |> run_check(NestedCaseOrWith)
     |> refute_issues()
+  end
+
+  test "fails a case in an unquote, or in a function defined inside a case, nested there" do
+    """
+    defmodule Sample do
+      defmacro sample(value) do
+        case value do
+          nil -> quote do: f(unquote(case value, do: (_ -> 1)))
+          _value -> value
+        end
+      end
+
+      case Mix.env() do
+        :test ->
+          def run(x) do
+            case x do
+              {:ok, y} -> with {:ok, z} <- y, do: z
+            end
+          end
+      end
+    end
+    """
+    |> to_source_file()
+    |> run_check(NestedCaseOrWith)
+    |> assert_issues(fn issues ->
+      assert issues |> Enum.map(&{&1.line_no, &1.trigger}) |> Enum.sort() ==
+               [{4, "case"}, {13, "with"}]
+    end)
   end
 end
