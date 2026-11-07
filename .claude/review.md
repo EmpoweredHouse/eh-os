@@ -102,7 +102,8 @@ Look for these on purpose; each one has already happened here.
   `Ehos.Resources.bind_template/3`, `Ehos.Secrets.remove_template/2`) is a finding, tests of the
   check itself excepted (#1249). So is a call of `Ehos.Environments.delete_object/1` from
   anywhere but `Ehos.EnvironmentLifecycle`'s decisions, which deletes an environment's namespace
-  with no decision of its own.
+  with no decision of its own, and a call of `Ehos.Audit.list_events_by/3` from anywhere but
+  `Ehos.Principals.list_own_events/2`, which reads anyone's rows with no capability.
 
 **TLS and the console's address**
 

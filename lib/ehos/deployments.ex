@@ -25,6 +25,7 @@ defmodule Ehos.Deployments do
       Ehos.Environments,
       Ehos.Landscape,
       Ehos.Mailer,
+      Ehos.Principals,
       Ehos.Repo,
       Ehos.Resources,
       Ehos.Secrets,

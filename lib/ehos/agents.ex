@@ -79,4 +79,26 @@ defmodule Ehos.Agents do
   end
 
   def list_agents(_scope), do: []
+
+  @doc "The ids of the agents `person_id` owns (D-37)."
+  @spec owned_ids(Ecto.UUID.t()) :: [Ecto.UUID.t()]
+  def owned_ids(person_id),
+    do: Repo.all(from a in Agent, where: a.owner_id == ^person_id, select: a.id)
+
+  @doc """
+  How each agent among `ids` is shown, by id: by its name and its owner's email. An id that names
+  no agent is left out; `Ehos.Principals.labels/1` labels every kind of principal.
+  """
+  @spec labels([Ecto.UUID.t()]) :: %{Ecto.UUID.t() => %{kind: :agent, label: String.t()}}
+  def labels(ids) do
+    for {id, name, owner} <-
+          Repo.all(
+            from a in Agent,
+              join: o in assoc(a, :owner),
+              where: a.id in ^Enum.uniq(ids),
+              select: {a.id, a.name, o.email}
+          ),
+        into: %{},
+        do: {id, %{kind: :agent, label: "#{name} (agent of #{owner})"}}
+  end
 end
