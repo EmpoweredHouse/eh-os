@@ -8,12 +8,15 @@ defmodule Ehos do
   code may name besides its root. The contexts are layered, so a context depends only on those
   below it, from `Ehos.Repo`, `Ehos.Clock`, `Ehos.Console`, `Ehos.SignInSessions`, `Ehos.Authority`
   and `Ehos.Audit` at the bottom to `Ehos.Promotions`, `Ehos.SignIn`, `Ehos.Review` and
-  `Ehos.EnvironmentLifecycle` at the top. A call or a struct that runs against that order
-  is listed in the context's `dirty_xrefs:`, which the compiler does not check and fails once the
-  reference is gone; each of them is moved to the context that answers its question (#1249).
-  `boundary` does not check a module named only as an alias, such as a schema in `belongs_to` or
-  a type in a `@spec`. The modules here, such as `Ehos.Release` and an `XImpl` named at this
-  level, may use what any context exports.
+  `Ehos.EnvironmentLifecycle` at the top, with `Ehos.Principals` above every kind of principal.
+  No context lists `dirty_xrefs:`, so a call or a struct that runs against that order does not
+  compile (#1249). A context that needs a fact of one above it asks through a protocol of its own,
+  which the context above implements (`Ehos.Audit.Actor`, `Ehos.Authority.Holder`,
+  `Ehos.Authority.Delegate`), or takes a function from the caller that gives it
+  (`Ehos.Secrets.delete/5`). `boundary` does not check a module named only as an alias, such as a
+  schema in `belongs_to` or a type in a `@spec`, nor one passed as a value: a query on a table of a
+  context above names the table, not its schema. The modules here, such as `Ehos.Release` and an
+  `XImpl` named at this level, may use what any context exports.
   """
 
   use Boundary,
