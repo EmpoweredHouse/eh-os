@@ -101,9 +101,9 @@ person; past that the role is still bound, no link is made, the last one sent st
 and the answer says `"delivery": "held"`. Both are counted on each node of the governance plane. A
 role bound meanwhile by another decision is `already_bound` (409).
 
-If the grant binds a new role to a person who has not joined, EHOS ends each sign-in link that
-was handed over to them without mail. Such a link was made before the role was bound, so it does
-not carry the role. A mailed invitation link stays: only the person holds it.
+If the grant binds a new role to a person who has not joined, EHOS ends each of their sign-in
+links: one handed over without mail, and one that the log-in page mailed. Such a link was made
+before the role was bound. Their invitation link stays, unless the grant mails a new one.
 
 A new email registers a person, with the name given, who is mailed an invitation naming the person
 who granted. A person invited and not joined is mailed a new link, which ends their earlier ones,

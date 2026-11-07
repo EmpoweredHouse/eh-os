@@ -1034,8 +1034,12 @@ defmodule Ehos.Accounts do
 
   # Conflicts with every update of the row, a disabling's, an enabling's and an email change's,
   # but not with the key share that inserting a token takes, which the login page does.
-  defp lock_person!(person_id),
-    do: Repo.one!(from p in Person, where: p.id == ^person_id, lock: "FOR NO KEY UPDATE")
+  defp lock_person!(person_id), do: person_id |> lock_person_query() |> Repo.one!()
+
+  defp lock_person(person_id), do: person_id |> lock_person_query() |> Repo.one()
+
+  defp lock_person_query(person_id),
+    do: from(p in Person, where: p.id == ^person_id, lock: "FOR NO KEY UPDATE")
 
   ## Session
 
@@ -1296,21 +1300,21 @@ defmodule Ehos.Accounts do
   defp deliver_link(person, :reset, url, requester),
     do: PersonNotifier.deliver_password_reset(person, url, requester)
 
-  # #446, D-163: an invitation ends the person's earlier sign-in and invitation links. The login
-  # page's links end none: anyone may ask it for one, and would end the one the person was sent.
   @doc """
-  Ends the sign-in links of the person `person_id` names, if they have not joined, and returns how
-  many it ended (D-47). A sign-in link of someone who has not joined was handed out after a check of
-  what they held then, so a role bound to them since would reach them through it. A mailed
-  invitation link is kept: only the person holds it (D-163). A person who has joined, and an id
-  that is no person's, end nothing.
+  Ends every sign-in link of the person `person_id` names, if they have not joined, and returns
+  how many it ended (D-47): one handed over, and one the log-in page mailed. Such a link was made
+  after a check of what the person held then, so a role bound to them since would reach them
+  through it. Their invitation link is kept: only the person holds it, and it signs nobody in
+  without its page (D-163). A person who has joined, and an id that is no person's, end nothing.
 
-  It takes the person's row, then their tokens', as accepting an invitation does (#1322); the
-  caller's decision holds both until it commits.
+  It takes the person's row, then their tokens', as accepting an invitation does (#1322), so it
+  runs inside the caller's transaction, which holds both until it commits.
   """
   @spec end_pending_sign_in_links(Ecto.UUID.t()) :: non_neg_integer()
   def end_pending_sign_in_links(person_id) do
-    case Repo.one(from p in Person, where: p.id == ^person_id, lock: "FOR NO KEY UPDATE") do
+    true = Repo.in_transaction?()
+
+    case lock_person(person_id) do
       %Person{confirmed_at: nil} ->
         {ended, _} =
           Repo.delete_all(
@@ -1324,6 +1328,8 @@ defmodule Ehos.Accounts do
     end
   end
 
+  # #446, D-163: an invitation ends the person's earlier sign-in and invitation links. The login
+  # page's links end none: anyone may ask it for one, and would end the one the person was sent.
   # #1322: the person's row first, then the tokens', as accepting an invitation takes them.
   defp end_links(person) do
     _person = lock_person!(person.id)

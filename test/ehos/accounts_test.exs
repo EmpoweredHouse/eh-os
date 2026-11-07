@@ -388,7 +388,8 @@ defmodule Ehos.AccountsTest do
       {first, _hashed} = generate_person_magic_link_token(person)
       {second, _hashed} = generate_person_magic_link_token(person)
 
-      assert Accounts.end_pending_sign_in_links(person.id) == 2
+      assert Repo.transact(fn -> {:ok, Accounts.end_pending_sign_in_links(person.id)} end) ==
+               {:ok, 2}
 
       assert {Accounts.get_person_by_magic_link_token(first),
               Accounts.get_person_by_magic_link_token(second)} == {nil, nil}
@@ -401,8 +402,17 @@ defmodule Ehos.AccountsTest do
       person = person_fixture()
       {link, _hashed} = generate_person_magic_link_token(person)
 
-      assert Accounts.end_pending_sign_in_links(person.id) == 0
+      assert Repo.transact(fn -> {:ok, Accounts.end_pending_sign_in_links(person.id)} end) ==
+               {:ok, 0}
+
       assert Accounts.get_person_by_magic_link_token(link).id == person.id
+    end
+
+    # #1322: the person's lock means something only inside the caller's transaction.
+    test "refuses to run outside a transaction" do
+      person = unconfirmed_person_fixture()
+
+      assert_raise MatchError, fn -> Accounts.end_pending_sign_in_links(person.id) end
     end
   end
 

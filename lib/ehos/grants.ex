@@ -136,7 +136,6 @@ defmodule Ehos.Grants do
                  "bound" => Atom.to_string(bound),
                  "delivery" => delivered(person, token)
                },
-               "sign_in_links_expired",
                ended
              )}
         end
@@ -348,8 +347,9 @@ defmodule Ehos.Grants do
   defp links_ended(person, :now), do: Accounts.end_pending_sign_in_links(person.id)
   defp links_ended(_person, :before), do: 0
 
-  defp with_links_ended(details, _key, 0), do: details
-  defp with_links_ended(details, key, ended), do: Map.put(details, key, ended)
+  # As `Ehos.RoleBindings` records it: the key only when a link was ended.
+  defp with_links_ended(details, 0), do: details
+  defp with_links_ended(details, ended), do: Map.put(details, "sign_in_links_expired", ended)
 
   # A person's binding only: a grant names people, and an agent's role is its owner's to give.
   defp binding(person_id, role, application, environment) do
