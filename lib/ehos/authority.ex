@@ -654,11 +654,13 @@ defmodule Ehos.Authority do
   # One lock for the installation. The test suite's sandbox keeps each test in a transaction of its
   # own until it ends, which no other test sees, so there it is one lock per connection
   # (`config/test.exs`): one lock would order tests that cannot affect each other, and deadlock two
-  # that each decide and then bind. A test outside the sandbox (`Ehos.Unboxed`) sets it back to the
-  # installation's one lock (#553). Only a build compiled so can switch it: a release whose
-  # run-time configuration sets it refuses to boot, and one set after boot is never read, so
-  # nothing at run time turns D-47 off.
+  # that each decide and then bind. A test outside the sandbox (`Ehos.Unboxed`) takes the
+  # installation's one lock again, through `Ehos.Authority.LockScope` (#553). Only a build compiled
+  # so asks it: a release whose run-time configuration sets the key refuses to boot, so nothing at
+  # run time turns D-47 off.
   if Elixir.Application.compile_env(:ehos, [__MODULE__, :bindings_lock]) == :per_connection do
+    alias Ehos.Authority.LockScope
+
     def lock_bindings(:exclusive) do
       _ =
         if per_connection?(),
@@ -680,8 +682,7 @@ defmodule Ehos.Authority do
       :ok
     end
 
-    defp per_connection?,
-      do: Elixir.Application.get_env(:ehos, __MODULE__, [])[:bindings_lock] == :per_connection
+    defp per_connection?, do: LockScope.current().per_connection?()
   else
     def lock_bindings(:exclusive) do
       _ = Repo.query!("SELECT pg_advisory_xact_lock($1)", [@bindings_lock])

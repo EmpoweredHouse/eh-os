@@ -67,6 +67,28 @@ defmodule Ehos.OpenBao do
   end
 
   @doc """
+  The settings with OpenBao at `url`, logged in to as `role` with the token in `token_file` and,
+  where it is given, a certificate held to `ca_file` (D-160): what `Ehos.Cluster.SecretStoreImpl`
+  reaches. By default the tests' own, `https://openbao.test:8200`.
+  """
+  @spec stub_openbao_settings(keyword()) :: :ok
+  def stub_openbao_settings(given \\ []) do
+    openbao =
+      Map.merge(
+        %{
+          url: "https://openbao.test:8200",
+          role: "ehos-governance",
+          ca_file: nil,
+          token_file: Path.expand("secrets-token", __DIR__)
+        },
+        Map.new(given)
+      )
+
+    Hammox.stub(Ehos.Cluster.SecretStoreSettingsMock, :openbao, fn -> openbao end)
+    :ok
+  end
+
+  @doc """
   The cluster's own OpenBao, reached through a port forward, its certificate verified for
   `hostname`, the name of its service: `Ehos.Cluster.SecretStoreImpl`, given the name at login.
   """

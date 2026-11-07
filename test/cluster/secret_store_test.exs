@@ -13,18 +13,12 @@ defmodule Ehos.Cluster.SecretStoreClusterTest do
   @moduletag :tmp_dir
   @openbao "ehos-openbao"
 
-  setup_all do
-    previous = Application.get_env(:ehos, SecretStore)
-    on_exit(fn -> Application.put_env(:ehos, SecretStore, previous) end)
-    :ok
-  end
-
   # As `account` would, from a pod whose mounted token is one `kubectl create token` makes here.
   defp as(account, dir, port, fun) do
     token = Path.join(dir, "#{account}.token")
     File.write!(token, token!(account))
 
-    Application.put_env(:ehos, SecretStore,
+    Ehos.OpenBao.stub_openbao_settings(
       url: "https://127.0.0.1:#{port}",
       role: "ehos-#{account}",
       ca_file: ca!(dir),

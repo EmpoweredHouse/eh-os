@@ -2,9 +2,7 @@ defmodule Ehos.Installation.ClusterTest do
   # D-90: the governance plane lists the nodes, the quotas and the metrics API, each with one
   # `list`, and narrows the quotas and pods to what the operator made, over HTTPS against a fake
   # API server.
-  #
-  # Not async: the connection is read from the application's environment, which the tests set.
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true, group: :kubernetes_api
   use Hammox.Protect, module: Ehos.Installation.ClusterImpl, behaviour: Ehos.Installation.Cluster
 
   import Ehos.FakeKubernetes, only: [respond: 3, status: 4]
@@ -16,14 +14,7 @@ defmodule Ehos.Installation.ClusterTest do
 
   defp serve(%{tmp_dir: dir}, handler, opts \\ []) do
     %{kubeconfig: path} = FakeKubernetes.start!(dir, handler, opts)
-    previous = Application.get_env(:ehos, Ehos.Environments.Cluster)
-    Application.put_env(:ehos, Ehos.Environments.Cluster, conn: {:kubeconfig, path, "fake"})
-
-    on_exit(fn ->
-      if previous,
-        do: Application.put_env(:ehos, Ehos.Environments.Cluster, previous),
-        else: Application.delete_env(:ehos, Ehos.Environments.Cluster)
-    end)
+    mock_conn({:kubeconfig, path, "fake"})
   end
 
   test "lists each kind once, cluster-wide, the quotas and pods by the operator's label",
@@ -71,13 +62,11 @@ defmodule Ehos.Installation.ClusterTest do
   end
 
   test "answers :not_configured without a connection" do
-    previous = Application.get_env(:ehos, Ehos.Environments.Cluster)
-    Application.delete_env(:ehos, Ehos.Environments.Cluster)
-
-    on_exit(fn ->
-      if previous, do: Application.put_env(:ehos, Ehos.Environments.Cluster, previous)
-    end)
+    mock_conn(nil)
 
     assert list(:nodes) == {:error, :not_configured}
   end
+
+  defp mock_conn(conn),
+    do: Hammox.stub(Ehos.Environments.SettingsMock, :cluster_conn, fn -> conn end)
 end

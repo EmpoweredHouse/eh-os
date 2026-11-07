@@ -7,14 +7,14 @@ defmodule Ehos.Operator.DeploymentController.Target do
   import Ehos.Operator.DeploymentController.Objects, only: [describe: 1]
 
   alias Ehos.Operator.DeploymentController.Objects
-  alias Ehos.Operator.{Environment, Kube, Workload}
+  alias Ehos.Operator.{Environment, Kube, Settings, Workload}
 
   @doc "The operator's settings for every environment (`Ehos.Operator.Environment`)."
   @spec settings() :: {:ok, Environment.t()} | Objects.error()
   def settings do
-    case Keyword.fetch(Application.get_env(:ehos, Ehos.Operator, []), :environment) do
-      {:ok, %Environment{} = settings} -> {:ok, settings}
-      _none -> {:error, "NotConfigured", "The operator has no settings for deployments."}
+    case Settings.current().environment() do
+      %Environment{} = settings -> {:ok, settings}
+      nil -> {:error, "NotConfigured", "The operator has no settings for deployments."}
     end
   end
 

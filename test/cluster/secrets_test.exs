@@ -36,8 +36,6 @@ defmodule Ehos.Cluster.SecretsTest do
       default: SecretStore.template_path(template, "probe", "smtp_password")
     }
 
-    previous = Application.get_env(:ehos, SecretStore)
-
     with_port_forward(namespace(), "service/#{@openbao}", 8200, fn port ->
       as_governance(dir, port, fn ->
         for {path, values} <- [
@@ -79,7 +77,6 @@ defmodule Ehos.Cluster.SecretsTest do
         end)
       end)
 
-      Application.put_env(:ehos, SecretStore, previous)
       File.rm_rf!(dir)
     end)
 
@@ -169,7 +166,7 @@ defmodule Ehos.Cluster.SecretsTest do
       |> last_line()
     )
 
-    Application.put_env(:ehos, SecretStore,
+    Ehos.OpenBao.stub_openbao_settings(
       url: "https://127.0.0.1:#{port}",
       role: "ehos-governance",
       ca_file: ca!(dir),

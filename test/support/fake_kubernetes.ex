@@ -9,6 +9,11 @@ defmodule Ehos.FakeKubernetes do
   The handler receives the `Plug.Conn`, with the body read into `conn.assigns.body` (decoded JSON,
   or `nil`), and answers with `respond/3`. Its certificate is self-signed, and the kubeconfig skips
   its verification: what is under test is what EHOS does with the answers.
+
+  A module that starts one is `async: true, group: :kubernetes_api`, so one such module runs at a
+  time. The `k8s` library opens each new connection in one process for the whole node, with two
+  TLS handshakes, and each server makes its own keys: modules that start servers at once compete
+  for that process and the CPU, and under `mix precommit`'s load a call passed its timeout.
   """
 
   @behaviour Plug

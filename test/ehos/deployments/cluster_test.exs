@@ -2,9 +2,7 @@ defmodule Ehos.Deployments.ClusterTest do
   # D-55, D-65: the governance plane writes EhosApplication and EhosDeployment objects in
   # ehos-system, reads a deployment's spec back, and lists them all, over HTTPS against a fake API
   # server.
-  #
-  # Not async: the connection is read from the application's environment, which the tests set.
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true, group: :kubernetes_api
   use Hammox.Protect, module: Ehos.Deployments.ClusterImpl, behaviour: Ehos.Deployments.Cluster
 
   import Ehos.FakeKubernetes, only: [respond: 3, status: 4]
@@ -23,14 +21,7 @@ defmodule Ehos.Deployments.ClusterTest do
 
   defp serve(%{tmp_dir: dir}, handler) do
     %{kubeconfig: path} = FakeKubernetes.start!(dir, handler)
-    previous = Application.get_env(:ehos, Ehos.Environments.Cluster)
-    Application.put_env(:ehos, Ehos.Environments.Cluster, conn: {:kubeconfig, path, "fake"})
-
-    on_exit(fn ->
-      if previous,
-        do: Application.put_env(:ehos, Ehos.Environments.Cluster, previous),
-        else: Application.delete_env(:ehos, Ehos.Environments.Cluster)
-    end)
+    mock_conn({:kubeconfig, path, "fake"})
   end
 
   defp deployment do
@@ -198,12 +189,7 @@ defmodule Ehos.Deployments.ClusterTest do
   end
 
   test "says so when no connection is configured" do
-    previous = Application.get_env(:ehos, Ehos.Environments.Cluster)
-    Application.delete_env(:ehos, Ehos.Environments.Cluster)
-
-    on_exit(fn ->
-      if previous, do: Application.put_env(:ehos, Ehos.Environments.Cluster, previous)
-    end)
+    mock_conn(nil)
 
     assert apply_application("ledger") == {:error, :not_configured}
   end
@@ -230,4 +216,7 @@ defmodule Ehos.Deployments.ClusterTest do
     serve(context, fn conn -> status(conn, 403, "Forbidden", "no") end)
     assert {:error, _reason} = delete_deployment("ledger-pr-1")
   end
+
+  defp mock_conn(conn),
+    do: Hammox.stub(Ehos.Environments.SettingsMock, :cluster_conn, fn -> conn end)
 end

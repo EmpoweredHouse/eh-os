@@ -1,16 +1,13 @@
 defmodule EhosWeb.EndpointTest do
-  # Changes the application's environment for ForceSSL, so not async.
-  use ExUnit.Case, async: false
+  # Not async: its mocks are global, since one test serves the endpoint over a real socket, whose
+  # connection's process is none the test started.
+  use EhosWeb.ConnCase, async: false
 
-  import Phoenix.ConnTest
-  import Plug.Conn, only: [get_resp_header: 2]
+  import Hammox, only: [set_mox_global: 1]
 
   alias EhosWeb.Endpoint
 
-  @endpoint Endpoint
-
-  # The sign-in page asks whether the installation sends mail, and names it.
-  setup {Ehos.SettingsStubs, :real}
+  setup :set_mox_global
 
   describe "HTTP/2" do
     # EEF-CVE-2026-105659: Bandit's HTTP/2 stack is not served, so an h2c client inside the cluster
@@ -86,8 +83,7 @@ defmodule EhosWeb.EndpointTest do
 
   describe "the endpoint" do
     test "redirects plain HTTP before anything else once the governance plane ends TLS" do
-      Application.put_env(:ehos, EhosWeb.Plugs.ForceSSL, enabled: true)
-      on_exit(fn -> Application.delete_env(:ehos, EhosWeb.Plugs.ForceSSL) end)
+      mock_force_ssl()
 
       conn = get(build_conn(), "/people/log-in")
 
@@ -98,8 +94,7 @@ defmodule EhosWeb.EndpointTest do
 
     # #847: the sockets, which Phoenix dispatches before any plug of the endpoint, are redirected too.
     test "redirects the LiveView socket's WebSocket and long-poll over plain HTTP, serving neither" do
-      Application.put_env(:ehos, EhosWeb.Plugs.ForceSSL, enabled: true)
-      on_exit(fn -> Application.delete_env(:ehos, EhosWeb.Plugs.ForceSSL) end)
+      mock_force_ssl()
 
       for {method, path, status} <- [
             {:get, "/live/websocket", 301},
@@ -209,4 +204,6 @@ defmodule EhosWeb.EndpointTest do
       end
     end
   end
+
+  defp mock_force_ssl, do: Hammox.stub(EhosWeb.SettingsMock, :force_ssl?, fn -> true end)
 end

@@ -10,7 +10,7 @@ defmodule Ehos.Environments.Cluster do
   `timeout/0`: they are made while a person waits, inside a decision's transaction.
   """
 
-  alias Ehos.Environments.Environment
+  alias Ehos.Environments.{Environment, Settings}
 
   @typedoc "What the operator reported about an environment."
   @type status :: %{
@@ -50,16 +50,16 @@ defmodule Ehos.Environments.Cluster do
   def current, do: @impl_module
 
   @doc """
-  The governance plane's connection to the Kubernetes API, as `config :ehos,
-  Ehos.Environments.Cluster, conn: …` names it, for every client of its own: environments,
+  The governance plane's connection to the Kubernetes API, as `Ehos.Environments.Settings` names
+  it, for every client of its own: environments,
   deployments and the installation's reading. Built for each call: from a service account it reads
   the token the kubelet renews.
   """
   @spec conn() :: {:ok, K8s.Conn.t()} | {:error, :not_configured | String.t()}
   def conn do
-    case Keyword.fetch(Application.get_env(:ehos, __MODULE__, []), :conn) do
-      {:ok, connection} -> Ehos.Cluster.connect(connection)
-      :error -> {:error, :not_configured}
+    case Settings.current().cluster_conn() do
+      nil -> {:error, :not_configured}
+      connection -> Ehos.Cluster.connect(connection)
     end
   end
 

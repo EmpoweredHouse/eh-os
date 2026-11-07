@@ -292,7 +292,8 @@ written.
   `ledger` manifests in `test/support/fixtures/manifests/`; `Ehos.ApplicationGroups` fails an async
   test that inserts either outside it, from its own process or one it started. A module of one group
   that needs the other's application too names it uniquely, with `rename_manifest/2` or
-  `rename_manifest_v2/2`.
+  `rename_manifest_v2/2`. A module that starts `Ehos.FakeKubernetes` joins
+  `group: :kubernetes_api`, as its moduledoc says why.
 - Mocks exist only at boundaries we own a behaviour for. We do not mock what we do not own; we wrap
   it in a behaviour first. Mocks are Hammox's, every one declared in `test/support/mocks.ex`, which
   is compiled before the tests, so a behaviour read at compile time finds its mock.

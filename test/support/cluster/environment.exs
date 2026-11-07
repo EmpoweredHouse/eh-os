@@ -163,6 +163,7 @@ candidate_environment_in = fn admin, manifest, suffix ->
   alias Ehos.Environments
   alias Ehos.Environments.Templates
   alias Ehos.Repo
+  alias Ehos.Resources
 
   trial = classified_trial.(admin)
 

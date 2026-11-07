@@ -15,12 +15,7 @@ defmodule Ehos.Operator.WorkloadTest do
   @uid "6c1f0e3a-0000-4000-8000-000000000000"
   @other_uid "9d2e1f4b-0000-4000-8000-000000000000"
 
-  defp settings(changes \\ %{}) do
-    :ehos
-    |> Application.fetch_env!(Ehos.Operator)
-    |> Keyword.fetch!(:environment)
-    |> Map.merge(changes)
-  end
+  defp settings(changes \\ %{}), do: Map.merge(Ehos.OperatorSettings.environment(), changes)
 
   defp spec(changes) do
     Map.merge(

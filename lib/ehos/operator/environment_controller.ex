@@ -22,7 +22,7 @@ defmodule Ehos.Operator.EnvironmentController do
   require Logger
 
   alias Bonny.Axn
-  alias Ehos.Operator.{Condition, Environment, Kube, Workload}
+  alias Ehos.Operator.{Condition, Environment, Kube, Settings, Workload}
 
   @finalizer "ehos.empowered.house/environment"
 
@@ -120,9 +120,9 @@ defmodule Ehos.Operator.EnvironmentController do
   end
 
   defp settings do
-    case Keyword.fetch(Application.get_env(:ehos, Ehos.Operator, []), :environment) do
-      {:ok, %Environment{} = settings} -> {:ok, settings}
-      _none -> {:error, "NotConfigured", "The operator has no settings for environments."}
+    case Settings.current().environment() do
+      %Environment{} = settings -> {:ok, settings}
+      nil -> {:error, "NotConfigured", "The operator has no settings for environments."}
     end
   end
 

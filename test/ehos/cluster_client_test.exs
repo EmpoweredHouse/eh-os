@@ -2,7 +2,7 @@ defmodule Ehos.ClusterClientTest do
   # EHOS's calls to the Kubernetes API, over HTTPS against a fake API server: every call answers in
   # time, the API server's reasons become ones a caller acts on, and nothing the client does can take
   # its caller down (D-55).
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: true, group: :kubernetes_api
 
   import Ehos.FakeKubernetes, only: [respond: 3, status: 4]
 

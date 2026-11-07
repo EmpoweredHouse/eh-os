@@ -17,8 +17,8 @@ defmodule Ehos.SignIn.Pruner do
   batches (`Ehos.Repo.Prune`), so a long backlog still shrinks. A store whose prune raises is
   logged, the stores after it are still pruned, and the next pass prunes it again.
 
-  Configured with `config :ehos, Ehos.SignIn.Pruner`: `enabled` (the governance plane starts it
-  when true), `interval` and `first_within`. Nothing else prunes these tables, the used client
+  It takes `interval` (15 minutes) and `first_within` (a minute) as start options; whether a
+  governance node starts it is `Ehos.Application`'s setting. Nothing else prunes these tables, the used client
   assertions included, which no token request deletes any more: while no node's pruner runs, all
   five grow.
   """
@@ -31,14 +31,10 @@ defmodule Ehos.SignIn.Pruner do
   alias Ehos.SignIn
   alias Ehos.SignIn.{CodeStore, RefreshStore, Token}
 
-  @defaults [enabled: true, interval: :timer.minutes(15), first_within: :timer.minutes(1)]
-
-  @doc "Whether the governance plane starts the pruner on this node."
-  @spec enabled?() :: boolean()
-  def enabled?, do: Keyword.fetch!(config(), :enabled)
+  @defaults [interval: :timer.minutes(15), first_within: :timer.minutes(1)]
 
   @doc """
-  Starts the pruner. `opts` override the configured `interval` and `first_within`, the bound on
+  Starts the pruner. `opts` may give another `interval` and `first_within`, the bound on
   the first pass's delay; `prunes` replaces what a pass prunes, a list of `{what, function}`, for
   tests.
   """
@@ -50,7 +46,7 @@ defmodule Ehos.SignIn.Pruner do
 
   @impl true
   def init(opts) do
-    opts = config() |> Keyword.merge(opts) |> Keyword.put_new_lazy(:prunes, &prunes/0)
+    opts = @defaults |> Keyword.merge(opts) |> Keyword.put_new_lazy(:prunes, &prunes/0)
 
     first =
       :rand.uniform(min(Keyword.fetch!(opts, :interval), Keyword.fetch!(opts, :first_within)))
@@ -92,6 +88,4 @@ defmodule Ehos.SignIn.Pruner do
     _timer = Process.send_after(self(), :pass, Keyword.fetch!(opts, :interval))
     opts
   end
-
-  defp config, do: Keyword.merge(@defaults, Application.get_env(:ehos, __MODULE__, []))
 end

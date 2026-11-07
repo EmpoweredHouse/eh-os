@@ -1,9 +1,7 @@
 defmodule Ehos.Operator.PullCredentialTest do
   # D-55: the installation's pull credential reaches the operator as a mounted file, which it
   # copies into every environment's namespace, and which every workload's pod names.
-  #
-  # Not async: it changes the settings every other test reads from the application's environment.
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
   use Bonny.Axn.Test
 
   import Hammox
@@ -17,20 +15,13 @@ defmodule Ehos.Operator.PullCredentialTest do
   @document ~s({"auths":{"ghcr.io":{"auth":"dXNlcjp0b2tlbg=="}}})
 
   setup :verify_on_exit!
+  setup {Ehos.SettingsStubs, :real}
 
   setup %{tmp_dir: dir} do
     path = Path.join(dir, ".dockerconfigjson")
     File.write!(path, @document)
 
-    config = Application.get_env(:ehos, Ehos.Operator)
-
-    Application.put_env(
-      :ehos,
-      Ehos.Operator,
-      Keyword.update!(config, :environment, &%{&1 | pull_credential: path})
-    )
-
-    on_exit(fn -> Application.put_env(:ehos, Ehos.Operator, config) end)
+    mock_environment(pull_credential: path)
     %{path: path}
   end
 
@@ -219,5 +210,11 @@ defmodule Ehos.Operator.PullCredentialTest do
 
     assert_received {:applied, %{"kind" => "Deployment"} = applied}
     assert applied["spec"]["template"]["spec"]["imagePullSecrets"] == [%{"name" => "ehos-pull"}]
+  end
+
+  # The chart's settings for environments, with `over` in place of what it names.
+  defp mock_environment(over) do
+    settings = struct!(Ehos.OperatorSettings.environment(), over)
+    stub(Ehos.Operator.SettingsMock, :environment, fn -> settings end)
   end
 end

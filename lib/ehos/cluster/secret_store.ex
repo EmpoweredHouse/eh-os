@@ -129,7 +129,7 @@ end
 
 defmodule Ehos.Cluster.SecretStoreImpl do
   @moduledoc """
-  OpenBao over HTTP, at the address, role and token file `config :ehos, Ehos.Cluster.SecretStore`
+  OpenBao over HTTP, at the address, role and token file `Ehos.Cluster.SecretStoreSettings`
   names. A request is bounded: two seconds to connect, five to answer, no retry.
 
   `session/1` takes, for a test, `plug:`, Req.Test's stand-in for OpenBao, and `hostname:`, the
@@ -140,6 +140,8 @@ defmodule Ehos.Cluster.SecretStoreImpl do
   @behaviour Ehos.Cluster.SecretStore
 
   require Logger
+
+  alias Ehos.Cluster.SecretStoreSettings
 
   @mount "ehos"
   @connect_timeout 2_000
@@ -190,20 +192,20 @@ defmodule Ehos.Cluster.SecretStoreImpl do
   @spec session(keyword()) :: {:ok, Ehos.Cluster.SecretStore.session()} | {:error, :unavailable}
   def session(opts \\ []) do
     opts = Keyword.validate!(opts, [:plug, :hostname])
-    logged_in(config(), opts)
+    logged_in(SecretStoreSettings.current().openbao(), opts)
   end
 
   # The token's path is the chart's, from the configuration, never a caller's.
   # sobelow_skip ["Traversal.FileModule"]
   defp logged_in(config, opts) do
-    with url when is_binary(url) <- config[:url],
-         {:ok, jwt} <- File.read(config[:token_file]),
-         request = base(url, config[:ca_file], opts),
+    with %{url: url} <- config,
+         {:ok, jwt} <- File.read(config.token_file),
+         request = base(url, config.ca_file, opts),
          {:ok, %Req.Response{status: 200, body: %{"auth" => %{"client_token" => token}}}}
          when is_binary(token) <-
            Req.post(request,
              url: "/auth/kubernetes/login",
-             json: %{role: config[:role], jwt: String.trim(jwt)}
+             json: %{role: config.role, jwt: String.trim(jwt)}
            ) do
       {:ok, Req.Request.put_header(request, "x-vault-token", token)}
     else
@@ -245,6 +247,4 @@ defmodule Ehos.Cluster.SecretStoreImpl do
     Logger.warning("OpenBao: #{step} failed: #{why}")
     {:error, :unavailable}
   end
-
-  defp config, do: Application.get_env(:ehos, Ehos.Cluster.SecretStore, [])
 end

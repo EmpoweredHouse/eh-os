@@ -15,13 +15,11 @@ defmodule Ehos.Unboxed do
 
   @doc """
   A setup callback for a module that uses this: role bindings' lock is the installation's one
-  again, as outside the test suite, until the test exits (`Ehos.Authority.lock_bindings/1`). Only
-  a test that is `async: false` may take it, since it changes the application's environment.
+  again, as outside the test suite, for this test and the processes it starts
+  (`Ehos.Authority.lock_bindings/1`, `Ehos.Authority.LockScope`).
   """
   def global_bindings_lock(_context) do
-    before = Application.get_env(:ehos, Ehos.Authority, [])
-    Application.put_env(:ehos, Ehos.Authority, Keyword.put(before, :bindings_lock, :global))
-    ExUnit.Callbacks.on_exit(fn -> Application.put_env(:ehos, Ehos.Authority, before) end)
+    Hammox.stub(Ehos.Authority.LockScopeMock, :per_connection?, fn -> false end)
     :ok
   end
 

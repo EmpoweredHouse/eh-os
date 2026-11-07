@@ -46,11 +46,18 @@ config :ehos, EhosWeb.Health, port: 4001
 config :ehos, Ehos.Health, impl: Ehos.HealthImpl
 config :ehos, Ehos.SignIn.Clients, impl: Ehos.SignIn.ClientsImpl
 config :ehos, Ehos.Installation.Cluster, impl: Ehos.Installation.ClusterImpl
-config :ehos, Ehos.Environments.Cluster, impl: Ehos.Environments.ClusterImpl
+# The governance plane reaches no Kubernetes API unless config/dev.exs or config/runtime.exs names
+# its connection.
+config :ehos, Ehos.Environments.Cluster, impl: Ehos.Environments.ClusterImpl, conn: nil
 config :ehos, Ehos.Deployments.Cluster, impl: Ehos.Deployments.ClusterImpl
 config :ehos, Ehos.Operator.Kube, impl: Ehos.Operator.KubeImpl
 config :ehos, Ehos.Clock, impl: Ehos.ClockImpl
-config :ehos, Ehos.Cluster.SecretStore, impl: Ehos.Cluster.SecretStoreImpl
+# D-54: no data resource unless config/dev.exs or the chart (config/runtime.exs) names one.
+config :ehos, Ehos.Resources, entries: []
+
+# D-99: no OpenBao unless config/runtime.exs names it.
+config :ehos, Ehos.Cluster.SecretStore, impl: Ehos.Cluster.SecretStoreImpl, openbao: nil
+config :ehos, Ehos.Cluster.SecretStoreSettings, impl: Ehos.Cluster.SecretStoreSettingsImpl
 config :ehos, Ehos.DeploymentIdentities.GitHubJWKS, impl: Ehos.DeploymentIdentities.GitHubJWKSImpl
 config :ehos, Ehos.DNS, impl: Ehos.DNSImpl
 config :ehos, Ehos.RateLimit, impl: Ehos.RateLimitImpl
@@ -64,6 +71,13 @@ config :ehos, Ehos.Console.Settings, impl: Ehos.Console.SettingsImpl
 config :ehos, Ehos.Version.Settings, impl: Ehos.Version.SettingsImpl
 config :ehos, Ehos.Credentials.Settings, impl: Ehos.Credentials.SettingsImpl
 config :ehos, Ehos.Telemetry.Settings, impl: Ehos.Telemetry.SettingsImpl
+config :ehos, Ehos.Operator.Settings, impl: Ehos.Operator.SettingsImpl
+config :ehos, Ehos.Authority.LockScope, impl: Ehos.Authority.LockScopeImpl
+config :ehos, EhosWeb.Settings, impl: EhosWeb.SettingsImpl
+
+# D-117: the console's TLS ends at a proxy in front unless config/runtime.exs says the release ends
+# it itself.
+config :ehos, EhosWeb.Plugs.ForceSSL, enabled: false
 
 # Configures the endpoint
 config :ehos, EhosWeb.Endpoint,

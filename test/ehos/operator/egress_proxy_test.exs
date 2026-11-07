@@ -27,7 +27,7 @@ defmodule Ehos.Operator.EgressProxyTest do
   defp chart_config(hosts),
     do: hosts |> chart() |> Enum.find(&(&1["kind"] == "ConfigMap")) |> Map.fetch!("data")
 
-  defp settings, do: Application.fetch_env!(:ehos, Ehos.Operator)[:environment]
+  defp settings, do: Ehos.OperatorSettings.environment()
 
   defp workload do
     {:ok, workload} =

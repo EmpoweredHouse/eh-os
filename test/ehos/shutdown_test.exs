@@ -8,7 +8,7 @@ defmodule Ehos.ShutdownTest do
 
     # A supervisor stops its children in reverse order: the database outlives the endpoint.
     children =
-      :governance
+      %{Ehos.Application.settings() | role: :governance}
       |> Ehos.Application.children()
       |> Enum.map(&Supervisor.child_spec(&1, []).id)
       |> Enum.filter(&(&1 in [Ehos.Repo, EhosWeb.Endpoint]))

@@ -1,7 +1,7 @@
 defmodule Ehos.Operator.KubeTest do
   # The operator's calls to the Kubernetes API, beyond bonny's, over HTTPS against a fake API
   # server, each held by Hammox to the types of `Ehos.Operator.Kube` (D-55, D-160).
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: true, group: :kubernetes_api
   use Hammox.Protect, module: Ehos.Operator.KubeImpl, behaviour: Ehos.Operator.Kube
 
   # The protected `apply/2` is the behaviour's, not Kernel's.

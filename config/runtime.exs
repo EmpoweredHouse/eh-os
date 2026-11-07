@@ -38,13 +38,15 @@ end
 # D-55: what the operator makes for every environment, from the chart. In the cluster it cannot
 # realise one without it, so its manager refuses to start and says why (Ehos.Operator.children/1);
 # any other command in the role, such as bin/migrate's refusal, still runs. Run by hand in
-# development, it reports each environment `NotConfigured` instead.
+# development, it has none, and reports each environment `NotConfigured` instead. Tests stub them
+# (Ehos.Operator.Settings).
 if config_env() != :test and role == :operator do
   case Ehos.Operator.Environment.from_env(env) do
     {:ok, settings} ->
       config :ehos, Ehos.Operator, environment: settings
 
     {:error, message} ->
+      config :ehos, Ehos.Operator, environment: nil
       if config_env() == :prod, do: config(:ehos, Ehos.Operator, environment_error: message)
   end
 end
@@ -54,10 +56,12 @@ end
 if config_env() == :prod do
   if url = System.get_env("EHOS_SECRETS_URL") do
     config :ehos, Ehos.Cluster.SecretStore,
-      url: url,
-      role: System.fetch_env!("EHOS_SECRETS_ROLE"),
-      ca_file: System.fetch_env!("EHOS_SECRETS_CA_FILE"),
-      token_file: System.fetch_env!("EHOS_SECRETS_TOKEN_FILE")
+      openbao: %{
+        url: url,
+        role: System.fetch_env!("EHOS_SECRETS_ROLE"),
+        ca_file: System.fetch_env!("EHOS_SECRETS_CA_FILE"),
+        token_file: System.fetch_env!("EHOS_SECRETS_TOKEN_FILE")
+      }
   end
 end
 
@@ -68,7 +72,8 @@ end
 # The governance plane's settings from the chart, each read by the module it is for, which says
 # what it takes and raises on a value it cannot read, so the governance role, its migrations
 # included, does not start on one. The chart gives them to that role alone
-# (`ehos.governanceEnv`); unset, each is its module's default.
+# (`ehos.governanceEnv`); unset, each is its module's default, but the data resources, which
+# config/config.exs (none) and config/dev.exs name.
 
 # D-54: the data resources the chart installs, which bin/migrate registers.
 config :ehos, Ehos.Resources, Ehos.Resources.from_env!(env)
