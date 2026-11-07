@@ -78,7 +78,7 @@ created = fn admin, name, application, template ->
   attributes = %{"name" => name, "application" => application, "template" => template}
 
   Enum.reduce_while(1..60, nil, fn _try, _ ->
-    case Environments.create_ephemeral(admin, attributes) do
+    case Ehos.EnvironmentLifecycle.create_ephemeral(admin, attributes) do
       {:ok, environment} ->
         {:halt, environment}
 
@@ -193,11 +193,13 @@ end
 
           production = served_by_shared.(admin, given.production)
 
-          {:ok, _narrowed} = Environments.set_quota(admin, production, %{"quota" => narrow})
+          {:ok, _narrowed} =
+            Ehos.EnvironmentLifecycle.set_quota(admin, production, %{"quota" => narrow})
+
           narrow_promotion = refusal.(approved.(admin, candidate, production))
 
           {:ok, %{environment: widened}} =
-            Environments.set_quota(admin, production, %{"quota" => wide})
+            Ehos.EnvironmentLifecycle.set_quota(admin, production, %{"quota" => wide})
 
           promoted =
             case approved.(admin, candidate, production) do

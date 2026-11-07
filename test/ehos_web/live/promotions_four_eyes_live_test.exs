@@ -49,7 +49,7 @@ defmodule EhosWeb.PromotionsFourEyesLiveTest do
       Ehos.Resources.bind_template(admin, created, resource_fixture(serves: :non_production))
 
     {:ok, ephemeral} =
-      Environments.create_ephemeral(admin, %{
+      Ehos.EnvironmentLifecycle.create_ephemeral(admin, %{
         "name" => "try-#{System.unique_integer([:positive])}",
         "application" => "ledger",
         "template" => template

@@ -692,7 +692,7 @@ defmodule EhosWeb.EnvironmentLive do
           "limits" => TemplateResources.given(given(params, "resources", "limits"))
         }
 
-    case Environments.set_quota(socket.assigns.current_scope, environment, attrs) do
+    case EnvironmentLifecycle.set_quota(socket.assigns.current_scope, environment, attrs) do
       {:ok, %{environment: updated, no_longer_fit: names}} ->
         {:noreply,
          socket

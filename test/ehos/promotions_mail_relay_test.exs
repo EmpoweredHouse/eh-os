@@ -58,7 +58,7 @@ defmodule Ehos.PromotionsMailRelayTest do
       Ehos.Resources.bind_template(admin, template, resource_fixture(serves: :non_production))
 
     {:ok, ephemeral} =
-      Environments.create_ephemeral(developer, %{
+      Ehos.EnvironmentLifecycle.create_ephemeral(developer, %{
         "name" => "try-#{System.unique_integer([:positive])}",
         "application" => "ledger",
         "template" => template.name

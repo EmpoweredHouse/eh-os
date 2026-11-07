@@ -58,7 +58,7 @@ defmodule EhosWeb.PromotionsLiveTest do
       Ehos.Resources.bind_template(admin, template, resource_fixture(serves: :non_production))
 
     {:ok, ephemeral} =
-      Environments.create_ephemeral(Scope.for_person(developer), %{
+      Ehos.EnvironmentLifecycle.create_ephemeral(Scope.for_person(developer), %{
         "name" => "try-#{System.unique_integer([:positive])}",
         "application" => "ledger",
         "template" => name
@@ -1126,7 +1126,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     bind_role(colleague, "ehos.application_administrator", {:application, theirs.application_id})
 
     {:ok, other} =
-      Environments.create_ephemeral(Scope.for_person(colleague), %{
+      Ehos.EnvironmentLifecycle.create_ephemeral(Scope.for_person(colleague), %{
         "name" => "next-#{System.unique_integer([:positive])}",
         "application" => "ledger",
         "template" => c.template

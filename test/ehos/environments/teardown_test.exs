@@ -69,7 +69,7 @@ defmodule Ehos.Environments.TeardownTest do
   # application's own binding, used, and agreements.
   defp populated!(c, name, attrs \\ %{}) do
     {:ok, environment} =
-      Environments.create_ephemeral(
+      Ehos.EnvironmentLifecycle.create_ephemeral(
         c.deployer,
         Map.merge(%{"name" => name, "application" => c.application.name}, attrs)
       )
@@ -310,7 +310,10 @@ defmodule Ehos.Environments.TeardownTest do
     # One the release command makes, with a deployment in force of each application given.
     defp shared!(name, versions, attrs \\ %{}) do
       {:ok, environment} =
-        Environments.create(Scope.release(), Map.merge(%{name: name, type: "ephemeral"}, attrs))
+        Ehos.EnvironmentLifecycle.create(
+          Scope.release(),
+          Map.merge(%{name: name, type: "ephemeral"}, attrs)
+        )
 
       for version <- versions do
         Repo.insert!(%Deployment{
@@ -741,7 +744,7 @@ defmodule Ehos.Environments.TeardownTest do
       end)
 
       assert {:error, :being_removed} =
-               Environments.create_ephemeral(c.deployer, %{
+               Ehos.EnvironmentLifecycle.create_ephemeral(c.deployer, %{
                  "name" => "pr-7",
                  "application" => c.application.name
                })
