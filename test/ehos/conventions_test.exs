@@ -227,6 +227,71 @@ defmodule Ehos.ConventionsTest do
            ]
   end
 
+  @tag :tmp_dir
+  test "names the rule of each way out, and of no call that reaches nothing",
+       %{tmp_dir: tmp_dir} do
+    # Only parsed, never compiled: nothing here runs.
+    path = Path.join(tmp_dir, "ways_out.ex")
+
+    File.write!(path, """
+    defmodule WaysOut do
+      alias K8s.Client
+      alias __MODULE__.Inner
+      import :os, only: [cmd: 1]
+
+      @a cmd(~c"true")
+      @b :gen_tcp.connect(~c"example.com", 80, [])
+      @c :ssl.connect(~c"example.com", 443, [])
+      @d :inet_gethost_native.gethostbyname(~c"example.com")
+      @e :inet.getaddr_tm(~c"example.com", :inet, 1000)
+      @f :httpc.request(~c"http://example.com")
+      @g :httpc.ssl_verify_host_options(true)
+      @h Swoosh.Mailer.deliver(nil, [])
+      @i :gen_smtp_client.send({}, [])
+      @j Finch.request(nil, nil)
+      @k Finch.Request.build(:get, "")
+      @l Mint.HTTP.connect(:https, "example.com", 443)
+      @m Client.Runner.Base.run(nil)
+      @n K8s.Discovery.resources(nil, nil)
+      @o K8s.Discovery.Driver.HTTP.versions(nil)
+      @p K8s.Discovery.Error.exception([])
+      @q Swoosh.Adapters.SMTP.deliver(nil, [])
+      @r Function.capture(System, :shell, 1)
+      @s Inner.run()
+    end
+    """)
+
+    assert Conventions.compile_time_calls(path) == [
+             {:dns, {:inet, :getaddr_tm}},
+             {:dns, {:inet_gethost_native, :gethostbyname}},
+             {:mail, {Swoosh.Adapters.SMTP, :deliver}},
+             {:mail, {Swoosh.Mailer, :deliver}},
+             {:mail, {:gen_smtp_client, :send}},
+             {:network, {Finch, :request}},
+             {:network, {Finch.Request, :build}},
+             {:network, {K8s.Client.Runner.Base, :run}},
+             {:network, {K8s.Discovery, :resources}},
+             {:network, {K8s.Discovery.Driver.HTTP, :versions}},
+             {:network, {Mint.HTTP, :connect}},
+             {:network, {:gen_tcp, :connect}},
+             {:network, {:httpc, :request}},
+             {:network, {:ssl, :connect}},
+             {:program, {System, :shell}},
+             {:program, {:os, :cmd}}
+           ]
+  end
+
+  test "refuses a module it cannot read, by name" do
+    assert_raise ArgumentError, "NoSuchModule has no beam on the code path", fn ->
+      Conventions.object_code(NoSuchModule)
+    end
+
+    # OTP's own modules keep no Elixir debug_info.
+    assert_raise ArgumentError, ":lists keeps no Elixir debug_info to read", fn ->
+      Conventions.lib_calls(:lists, Conventions.object_code(:lists))
+    end
+  end
+
   test "a finding the lists do not name, and an entry that finds nothing any more, both fail" do
     listed = %{
       {"lib/a.ex", :environment, {System, :get_env}} => "reason",
