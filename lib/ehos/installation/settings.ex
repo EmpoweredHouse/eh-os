@@ -1,8 +1,9 @@
 defmodule Ehos.Installation.Settings do
   @moduledoc """
   What the installation's chart says, as `config/runtime.exs` sets it from
-  `Ehos.Installation.from_env!/1`: what the installer said the installation is (D-90), the values
-  of the company's DNS records (D-162), and whether four eyes holds on promotions (D-128).
+  `Ehos.Installation.from_env!/1`: the values of the company's DNS records (D-162), and whether
+  four eyes holds on promotions (D-128). What the installer said the installation is (D-90) is
+  `Ehos.Console.Settings`'.
 
   A test that needs another value stubs `Ehos.Installation.SettingsMock`; `Ehos.DataCase` stubs it
   with `Ehos.Installation.SettingsImpl` for the rest, and four eyes on, since the tests of
@@ -10,17 +11,6 @@ defmodule Ehos.Installation.Settings do
   implementation is chosen at compile time with `config :ehos, Ehos.Installation.Settings,
   impl: …`.
   """
-
-  @typedoc "What the installer said: each field a line of text, or `nil` where it said nothing."
-  @type said :: %{
-          name: String.t() | nil,
-          provider: String.t() | nil,
-          region: String.t() | nil,
-          size: String.t() | nil
-        }
-
-  @doc "What the installer said the installation is, `EHOS_INSTALLATION`."
-  @callback description() :: said()
 
   @doc """
   The values of the company's DNS records that only the installer knows, `EHOS_DOMAIN_RECORDS`
@@ -45,10 +35,6 @@ defmodule Ehos.Installation.SettingsImpl do
   @moduledoc "What `config/runtime.exs` set, from `config :ehos, Ehos.Installation`."
 
   @behaviour Ehos.Installation.Settings
-
-  @impl true
-  def description,
-    do: :ehos |> Application.fetch_env!(Ehos.Installation) |> Keyword.fetch!(:description)
 
   @impl true
   def domain_records,

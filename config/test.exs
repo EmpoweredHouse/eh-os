@@ -73,6 +73,7 @@ config :ehos, Ehos.Authority, bindings_lock: :per_connection
 # on, since the tests of promotion prove it on; those of an installation of one person stub it off
 # themselves.
 config :ehos, Ehos.Installation.Settings, impl: Ehos.Installation.SettingsMock
+config :ehos, Ehos.Console.Settings, impl: Ehos.Console.SettingsMock
 config :ehos, Ehos.Version.Settings, impl: Ehos.Version.SettingsMock
 
 # D-160: the credentials' settings are a mock, which Ehos.DataCase stubs with the real ones.

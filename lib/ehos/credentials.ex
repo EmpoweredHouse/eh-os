@@ -32,6 +32,7 @@ defmodule Ehos.Credentials do
       Ehos.Audit,
       Ehos.Authority,
       Ehos.Clock,
+      Ehos.Console,
       Ehos.Environments,
       Ehos.Repo,
       Ehos.RoleBindings,
@@ -107,7 +108,7 @@ defmodule Ehos.Credentials do
 
   @doc "The issuer every credential names, EHOS's public URL."
   @spec issuer() :: String.t()
-  def issuer, do: Settings.current().issuer()
+  def issuer, do: Ehos.Console.url()
 
   @doc """
   The longest credential EHOS says it issues, in seconds, as `/.well-known/ehos-issuer` publishes

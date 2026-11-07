@@ -8,6 +8,7 @@ defmodule Ehos.Accounts do
       Ehos.Audit,
       Ehos.Authority,
       Ehos.Clock,
+      Ehos.Console,
       Ehos.Mailer,
       Ehos.RateLimit,
       Ehos.Repo,
@@ -19,7 +20,6 @@ defmodule Ehos.Accounts do
       Ehos.Agents.Agent,
       Ehos.DeploymentIdentities,
       Ehos.DeploymentIdentities.DeploymentIdentity,
-      Ehos.Installation,
       Ehos.SignIn
     ]
 

@@ -18,5 +18,5 @@ defmodule EhosWeb.SignIn.TokenIssuerTest do
   end
 
   defp mock_issuer(issuer),
-    do: Hammox.stub(Ehos.Credentials.SettingsMock, :issuer, fn -> issuer end)
+    do: Hammox.stub(Ehos.Console.SettingsMock, :url, fn -> issuer end)
 end

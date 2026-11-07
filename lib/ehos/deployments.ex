@@ -56,7 +56,8 @@ defmodule Ehos.Deployments do
     Reads,
     Realisation,
     Refusal,
-    Rotation
+    Rotation,
+    Teardown
   }
 
   alias Ehos.Environments
@@ -713,6 +714,35 @@ defmodule Ehos.Deployments do
   """
   @spec rotate_lagging() :: [Deployment.t()]
   defdelegate rotate_lagging, to: Rotation
+
+  @doc """
+  Finishes the teardowns the cluster has not caught up with (D-100, D-101), from the
+  `EhosDeployment` objects the poller listed: deletes each object, not being deleted, whose spec
+  names a deployment of a removed environment, as one the writer wrote after the teardown, or one
+  whose deletion was refused; and deletes the resource bindings of removed environments whose
+  schema no object names any more, which kept those names reserved while the operator dropped
+  them. Returns what it deleted.
+
+  An object is matched by the deployment its spec names, never by its name alone: an environment's
+  name comes back once it is removed, and the same application deployed in a new environment of
+  that name writes an object of the same name.
+
+  `listed_at` is when the objects were listed. A binding is released only for an environment
+  removed a minute or more before then: a write that passed its check before the teardown committed
+  has landed by then, so an object it wrote is in the listing, and its schema stays reserved.
+  """
+  @spec settle_teardowns(%{String.t() => map()}, DateTime.t()) :: %{
+          objects: [String.t()],
+          bindings: non_neg_integer()
+        }
+  defdelegate settle_teardowns(objects, listed_at \\ DateTime.utc_now()), to: Teardown
+
+  @doc """
+  The `EhosDeployment` objects `objects` lists that are not being deleted, each with the deployment
+  its spec names: what a teardown's objects are found by (D-101), never their names.
+  """
+  @spec by_deployment(%{String.t() => map()}) :: %{String.t() => Ecto.UUID.t()}
+  defdelegate by_deployment(objects), to: Teardown
 
   @doc """
   Withdraws every requested promotion of the candidates `candidate_ids`, which are no longer
