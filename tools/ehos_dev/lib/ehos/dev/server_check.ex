@@ -1255,8 +1255,7 @@ defmodule Ehos.Dev.ServerCheck do
     end
   end
 
-  # Made exclusively, empty, and closed to everyone else before the secret goes in; the same
-  # contents already there are kept.
+  # The same contents already there are kept.
   # sobelow_skip ["Traversal.FileModule"]
   defp write_private(path, contents) do
     case File.read(path) do
@@ -1275,6 +1274,7 @@ defmodule Ehos.Dev.ServerCheck do
     end
   end
 
+  # Made exclusively, empty, and closed to everyone else before the secret goes in.
   # sobelow_skip ["Traversal.FileModule"]
   defp write_new_private(path, contents) do
     with :ok <- File.write(path, "", [:exclusive]),
