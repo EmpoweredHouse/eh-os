@@ -37,7 +37,7 @@ defmodule Ehos.Environments.Environment do
     # D-98: an ephemeral environment's owner, template, maker and expiry.
     belongs_to :application, Ehos.Applications.Application
     belongs_to :template, Ehos.Environments.Template
-    belongs_to :created_by, Ehos.Accounts.Principal
+    belongs_to :created_by, Ehos.Authority.Principal
     field :expires_at, :utc_datetime
     # D-98: the quota and limits an ephemeral environment got when it was made, from its template
     # over the chart's. D-143: any other's own, set through EHOS, merged over the chart's; nil for
@@ -47,6 +47,9 @@ defmodule Ehos.Environments.Environment do
     # D-98: the seed profile an ephemeral environment's applications are seeded with, as its
     # template named it when it was made; nil when it named none, and for production.
     field :seed_profile, :string
+    # D-161, rule 8: whether an ephemeral environment takes its template's role entries and people
+    # agreement, chosen when it is made; true for production, which has no template.
+    field :template_entries, :boolean, default: true
 
     timestamps(type: :utc_datetime)
   end
@@ -71,6 +74,17 @@ defmodule Ehos.Environments.Environment do
     |> check_constraint(:name, name: :name_fits_a_namespace)
     |> check_constraint(:type, name: :production_is_nobodys)
     |> check_constraint(:application_id, name: :owned_is_ephemeral_and_expires)
+  end
+
+  @doc """
+  `changeset` of an ephemeral environment with whether it takes its template's role entries and
+  people agreement (D-161, rule 8): `template_entries` in `attrs`, true when it is not given.
+  """
+  @spec template_entries_changeset(Ecto.Changeset.t(), map()) :: Ecto.Changeset.t()
+  def template_entries_changeset(changeset, attrs) do
+    changeset
+    |> cast(attrs, [:template_entries])
+    |> validate_required([:template_entries])
   end
 
   @doc """

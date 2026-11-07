@@ -27,10 +27,9 @@ defmodule Ehos.BindingLockTest do
   alias Ehos.Applications
   alias Ehos.Credentials
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Deployments.{ClusterMock, Deployment, Promotion}
   alias Ehos.Environments.Templates
   alias Ehos.Promotions
-  alias Ehos.Promotions.Promotion
   alias Ehos.RoleBindings
   alias Ehos.Secrets
 
@@ -104,7 +103,7 @@ defmodule Ehos.BindingLockTest do
 
       production = environment_fixture(%{name: production, type: "production"})
       {:ok, _} = put_in_force(admin, version, staging)
-      {:ok, _} = Secrets.set(admin, name, {:environment, staging.name}, "key", "value")
+      {:ok, _} = Deployments.set_secret(admin, name, {:environment, staging.name}, "key", "value")
 
       # Who decides, with each binding a decision rests on.
       person = committed_person(people, person_fixture())
@@ -206,7 +205,13 @@ defmodule Ehos.BindingLockTest do
 
   test "a setting waits for the setter's binding being removed, and is refused", c do
     assert raced(c, c.administers, fn ->
-             Secrets.set(c.scope, c.name, {:environment, c.staging.name}, "key", "another")
+             Deployments.set_secret(
+               c.scope,
+               c.name,
+               {:environment, c.staging.name},
+               "key",
+               "another"
+             )
            end) == {:error, :forbidden}
 
     # Recorded as the check before the decision records it.
@@ -223,7 +228,7 @@ defmodule Ehos.BindingLockTest do
 
   test "a deletion waits for the deleter's binding being removed, and is refused", c do
     assert raced(c, c.administers, fn ->
-             Secrets.delete(c.scope, c.name, {:environment, c.staging.name}, "key")
+             Deployments.delete_secret(c.scope, c.name, {:environment, c.staging.name}, "key")
            end) == {:error, :forbidden}
 
     assert Ehos.Unboxed.run(fn ->

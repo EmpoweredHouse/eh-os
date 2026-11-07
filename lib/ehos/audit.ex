@@ -35,17 +35,15 @@ defmodule Ehos.Audit do
 
   use Boundary,
     deps: [Ehos.Authority, Ehos.RateLimit, Ehos.Repo, Ehos.Text],
-    exports: [Event, Unrecorded],
-    dirty_xrefs: [Ehos.Accounts, Ehos.Accounts.Person, Ehos.Accounts.Scope, Ehos.Agents.Agent]
+    exports: [Actor, Event, Unrecorded]
 
   import Ecto.Query, warn: false
 
-  alias Ehos.Accounts
-  alias Ehos.Accounts.{Person, Principal, Scope}
-  alias Ehos.Agents.Agent
+  alias Ehos.Accounts.Scope
   alias Ehos.Applications.Application
-  alias Ehos.Audit.{Event, Unrecorded}
+  alias Ehos.Audit.{Actor, Event, Unrecorded}
   alias Ehos.Authority
+  alias Ehos.Authority.Principal
   alias Ehos.Environments.Environment
   alias Ehos.Repo
 
@@ -64,6 +62,10 @@ defmodule Ehos.Audit do
     "resource.read" => "Read the resources (recorded only when refused, D-82)",
     "installation.read" =>
       "Read where the installation runs and what it uses (recorded only when refused, D-90)",
+    "installation.domain_read" =>
+      "Read the company's DNS records for the installation and their state (recorded only when refused, D-162)",
+    "installation.domain_check" =>
+      "Check the company's DNS records at its name servers now (recorded only when refused, D-162)",
     "installation.four_eyes" =>
       "Start a server with four eyes on promotions as the chart set it (recorded when it changes, D-128)",
     "audit.read" => "Read the audit record (recorded only when refused)",
@@ -107,6 +109,17 @@ defmodule Ehos.Audit do
     "environment_template.remove" => "Remove a template ephemeral environments are made from",
     "environment_template.bind" => "Name a template's default resource for a kind of need",
     "environment_template.unbind" => "Remove a template's default resource for a kind of need",
+    "environment_template.set_role_entry" =>
+      "Set a role entry on a template: a person and a role of an application (D-161)",
+    "environment_template.remove_role_entry" => "Remove a role entry from a template",
+    "environment_template.agree_people" =>
+      "Agree on a template that an application may read the company's people in the " <>
+        "environments made from it (D-161)",
+    "environment_template.withdraw_people" =>
+      "Withdraw a template's standing agreement that an application may read the company's people",
+    "environment_template.read_entries" =>
+      "List a template's role entries or its standing people agreement for an application " <>
+        "(recorded only when refused)",
     "resource.register" => "Register a data resource the chart installs",
     "resource.classify" => "Set whether a data resource serves production or non-production",
     "resource.bind" => "Bind a data resource in an environment",
@@ -333,8 +346,8 @@ defmodule Ehos.Audit do
     entry = acting_for(scope, entry)
 
     %Event{
-      actor_id: actor_id(scope),
-      via: (scope && scope.via) || :console,
+      actor_id: Actor.actor_id(scope),
+      via: Actor.via(scope),
       action: action,
       capability: Keyword.get(entry, :capability),
       outcome: outcome,
@@ -346,22 +359,13 @@ defmodule Ehos.Audit do
     }
   end
 
-  # D-110: a deployment identity's row names the person it acted for.
-  defp acting_for(%Scope{deployment_identity: %{}, on_behalf_of: %{id: id}}, entry),
-    do: Keyword.update(entry, :details, %{"on_behalf_of" => id}, &Map.put(&1, "on_behalf_of", id))
-
-  # D-112: a person's credential presented by a workload; the row names the workload beside them.
-  defp acting_for(%Scope{person: %{}, workload: %{id: id}}, entry),
-    do: Keyword.update(entry, :details, %{"workload" => id}, &Map.put(&1, "workload", id))
-
-  defp acting_for(_scope, entry), do: entry
-
-  # D-81: a workload acts as itself, with no person.
-  defp actor_id(%Scope{person: %{id: id}}), do: id
-  defp actor_id(%Scope{workload: %{id: id}}), do: id
-  # D-110: a deployment identity acts as itself; the person it acts for is in the row's details.
-  defp actor_id(%Scope{deployment_identity: %{id: id}}), do: id
-  defp actor_id(_scope), do: nil
+  # D-110, D-112: the row names whom the actor acted for, or the workload beside them.
+  defp acting_for(scope, entry) do
+    case Actor.details(scope) do
+      named when named == %{} -> entry
+      named -> Keyword.update(entry, :details, named, &Map.merge(&1, named))
+    end
+  end
 
   defp ids({:application, application_id, environment_id}), do: {application_id, environment_id}
   defp ids({:application, application_id}), do: {application_id, nil}
@@ -478,6 +482,12 @@ defmodule Ehos.Audit do
   @typedoc "A row as the record's screen shows it."
   @type listed :: %{event: Event.t(), actor: String.t() | nil, subject: String.t() | nil}
 
+  @typedoc """
+  How a list's principals are shown, by id: `Ehos.Principals.labels/1`, which a list is given,
+  since each kind of principal is labelled by a context above this one.
+  """
+  @type labels :: ([Ecto.UUID.t()] -> %{Ecto.UUID.t() => %{label: String.t()}})
+
   @doc """
   `:ok` when `scope` holds `ehos.audit.read` anywhere, which the Audit page checks in
   `EhosWeb.Authorize` before it lists anything; otherwise the refusal is recorded as a refused
@@ -496,11 +506,13 @@ defmodule Ehos.Audit do
 
   @doc """
   The newest rows inside the scopes where the caller holds `ehos.audit.read`, at most `limit`,
-  older than the row `before` names when given, as `{occurred_at, id}`. Rows without an
-  application, such as people's and sign-ins, belong to the whole platform.
+  older than the row `before` names when given, as `{occurred_at, id}`, each labelled by `labels`
+  (`Ehos.Principals.list_audit_events/2` gives it). Rows without an application, such as people's
+  and sign-ins, belong to the whole platform.
   """
-  @spec list_events(Scope.t() | nil, keyword()) :: {:ok, [listed()]} | {:error, :forbidden}
-  def list_events(scope, opts \\ []) do
+  @spec list_events(Scope.t() | nil, labels(), keyword()) ::
+          {:ok, [listed()]} | {:error, :forbidden}
+  def list_events(scope, labels, opts \\ []) when is_function(labels, 1) do
     case Authority.scopes(scope && scope.person, @read) do
       [] ->
         {:error, :forbidden}
@@ -518,37 +530,36 @@ defmodule Ehos.Audit do
            )
            |> older_than(Keyword.get(opts, :before))
          )
-         |> labelled()}
+         |> labelled(labels)}
     end
   end
 
   @doc """
-  The newest rows whose actor is the caller or an agent they own, at most `limit`, older than the
-  row `before` names when given (D-82): what was done in their name, allowed and refused, read
-  with no capability, in pages. A row where someone else acted on them is not theirs, so it is
-  left out.
+  The newest rows whose actor is one of `actor_ids`, at most `limit`, older than the row `before`
+  names when given, each labelled by `labels`: what was done in a person's name, by them and by
+  the agents they own (D-82), as `Ehos.Principals.list_own_events/2` asks. A row where someone
+  else acted on them is not theirs, so it is left out.
+
+  It checks nothing: whoever passes `actor_ids` decides whose rows are read, with no capability.
+  The console, EHOS's API and every other caller read through
+  `Ehos.Principals.list_own_events/2`, which passes the caller's own.
 
   Each actor is read on its own, newest first along the index `(actor_id, occurred_at, id)`, and
   the pages merged: one read across all of them could not use the index's order.
   """
-  @spec list_own_events(Scope.t() | nil, keyword()) :: [listed()]
-  def list_own_events(scope, opts \\ [])
-
-  def list_own_events(%Scope{person: %Person{id: person_id}}, opts) do
+  @spec list_events_by([Ecto.UUID.t()], labels(), keyword()) :: [listed()]
+  def list_events_by(actor_ids, labels, opts \\ []) when is_function(labels, 1) do
     limit = Keyword.get(opts, :limit, 200)
     before = Keyword.get(opts, :before)
-    agents = Repo.all(from a in Agent, where: a.owner_id == ^person_id, select: a.id)
 
-    [person_id | agents]
+    actor_ids
     |> Enum.flat_map(&own_page(&1, before, limit))
     # By the instant, not the struct: a DateTime's fields do not compare in time order.
     |> Enum.sort_by(&{DateTime.to_unix(&1.occurred_at, :microsecond), &1.id}, &>=/2)
     |> Enum.take(limit)
     |> Repo.preload([:application, :environment])
-    |> labelled()
+    |> labelled(labels)
   end
-
-  def list_own_events(_scope, _opts), do: []
 
   defp own_page(actor_id, before, limit) do
     Repo.all(
@@ -572,12 +583,12 @@ defmodule Ehos.Audit do
         fragment("(?, ?) < (?, ?)", e.occurred_at, e.id, ^occurred_at, type(^id, Ecto.UUID))
       )
 
-  defp labelled(events) do
+  defp labelled(events, labels) do
     labels =
       events
       |> Enum.flat_map(&[&1.actor_id, &1.subject_id])
       |> Enum.reject(&is_nil/1)
-      |> Accounts.principal_labels()
+      |> labels.()
 
     for event <- events do
       %{

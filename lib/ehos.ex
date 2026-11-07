@@ -6,8 +6,9 @@ defmodule Ehos do
   Each context is a boundary of its own inside this one: its `deps:` are the contexts it calls,
   besides `Ehos.Cluster`, which each inherits from here, and its `exports:` the modules other
   code may name besides its root. The contexts are layered, so a context depends only on those
-  below it, from `Ehos.Repo`, `Ehos.Clock`, `Ehos.Authority` and `Ehos.Audit` at the bottom to
-  `Ehos.Promotions` and `Ehos.SignIn` at the top. A call or a struct that runs against that order
+  below it, from `Ehos.Repo`, `Ehos.Clock`, `Ehos.Console`, `Ehos.SignInSessions`, `Ehos.Authority`
+  and `Ehos.Audit` at the bottom to `Ehos.Promotions`, `Ehos.SignIn`, `Ehos.Review` and
+  `Ehos.EnvironmentLifecycle` at the top. A call or a struct that runs against that order
   is listed in the context's `dirty_xrefs:`, which the compiler does not check and fails once the
   reference is gone; each of them is moved to the context that answers its question (#1249).
   `boundary` does not check a module named only as an alias, such as a schema in `belongs_to` or
@@ -20,7 +21,6 @@ defmodule Ehos do
     exports: [
       Accounts,
       Accounts.Person,
-      Accounts.Principal,
       Accounts.Scope,
       Agents,
       Agents.Agent,
@@ -34,6 +34,7 @@ defmodule Ehos do
       Audit,
       Audit.Event,
       Authority,
+      Authority.Principal,
       Builds,
       Builds.Build,
       Builds.Expirer,
@@ -47,31 +48,39 @@ defmodule Ehos do
       DeploymentIdentities.GitHubAccounts,
       Deployments,
       Deployments.Poller,
+      Deployments.Promotion,
+      EnvironmentLifecycle,
+      EnvironmentLifecycle.Expirer,
       Environments,
       Environments.Environment,
       Environments.Ephemeral,
-      Environments.Expirer,
       Environments.Quotas,
       Environments.Template,
       Environments.TemplateBinding,
+      Environments.TemplatePeopleAgreement,
+      Environments.TemplateRoleEntry,
       Environments.Templates,
       Grants,
       Health,
       Installation,
+      Installation.Domain,
+      Installation.Domain.Checker,
       Landscape,
       Mailer,
       Mail,
       Mail.Agreement,
       Mail.Agreements,
+      People,
       People.Agreement,
       People.Agreements,
+      Principals,
       Promotions,
-      Promotions.Promotion,
       RateLimit,
       Secrets,
       Resources,
       Resources.Binding,
       Resources.Resource,
+      Review,
       SignIn,
       SignIn.Agreement,
       SignIn.Agreements,
@@ -80,6 +89,7 @@ defmodule Ehos do
       SignIn.Pruner,
       SignIn.Terminals,
       Telemetry,
+      TemplateEntries,
       Role,
       RoleBindings,
       Text,

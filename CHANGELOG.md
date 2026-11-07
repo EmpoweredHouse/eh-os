@@ -11,6 +11,27 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- `docs/INSTALLING.md` says how an installation that runs with its own CA moves to public
+  certificates at a host of the company's own, with `ehosctl install --host <host>
+  --public-certificates`: what the two runs do, what a move refuses, and what pipelines and people
+  change after it.
+- An environment template keeps, for each application, role entries and a people agreement given
+  in advance. A role entry names a person and a role of the application. A person who manages the
+  role bindings of the application sets and removes role entries. A person who manages people for
+  the whole platform sets and withdraws the people agreement. An application can have at most 200
+  role entries on one environment template. EHOS refuses to remove an environment template that
+  holds role entries or a people agreement. EHOS does not give them to an environment yet. The API
+  has them under `/api/v1/applications/:name/templates/:template/role-entries` and `…/people`.
+- `POST /api/v1/environments` takes `template_entries: false` for an ephemeral environment. The
+  environment then gets neither the role entries nor the people agreement of its environment
+  template. The environment keeps this choice, and the API shows it as `template_entries`.
+- A person invited by mail gets a link that works for 7 days. The link opens a page where the
+  person sets a password and creates their account in one step. An invitation from an application
+  names the application. After the person signs in, someone who cannot open the console goes to
+  their application: the one that invited them, or their only one. A person invited into the
+  installation can continue without a password.
+- The log-in page sends at most 3 links in an hour to one person. EHOS refuses more and records the
+  refusal as `too_many_links`.
 - The server modules open port 53, over UDP and TCP, on a server with public certificates
   (`public_certificates`), so that Let's Encrypt can read the console's DNS-01 record from acme-dns.
   `ehosctl server up --public-certificates` sets it.
@@ -26,6 +47,18 @@ GitHub (`docs/releases.md`).
   beside the entry's address, `PHX_HOST` set to the domain once the mapping is switched, and the
   address withdrawn once that rollout is complete. It reports the certificate of each domain in the
   deployment's status.
+- The console has a page for the DNS records of an installation with public certificates, under
+  **Installation**, **DNS records**. It shows each of the seven records with its value, a button
+  that copies it, and what it is for. A tab for Route 53, Cloud DNS, Cloudflare, GoDaddy or
+  another DNS provider shows how that provider takes the name and the value. Beside each record is its state at
+  the name servers of the company from the last check, and what to change if it is not right. The
+  page also lists each address of an application that has no certificate yet. EHOS checks the
+  records each day, and **Check records now** checks them at once.
+  `GET /api/v1/installation/domain` and `POST /api/v1/installation/domain/check` give the same.
+- The chart takes `publicCertificates.records`, the values of the DNS records that the installer
+  printed, and gives them to the governance plane. With public certificates, the governance plane
+  can reach port 53 of public addresses to ask the name servers of the company, and can list the
+  certificates of the addresses.
 
 ### Changed
 

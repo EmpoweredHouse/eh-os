@@ -10,7 +10,8 @@ defmodule Ehos.Application do
   require Logger
 
   alias Ehos.Deployments.Poller
-  alias Ehos.Environments.Expirer
+  alias Ehos.EnvironmentLifecycle.Expirer
+  alias Ehos.Installation.Domain.Checker, as: DomainChecker
   alias Ehos.SignIn.Pruner
 
   @impl true
@@ -38,8 +39,9 @@ defmodule Ehos.Application do
   certificate reads (D-117).
 
   `credentials` is the credentials' configuration, `config :ehos, Ehos.Credentials`, read as the
-  node starts, directly rather than through `Ehos.Credentials.Settings`: the check runs before any
-  process a test could reach, and `Ehos.Credentials.SettingsImpl` reads the same key. A maximum or
+  node starts, directly rather than through a settings behaviour: the check runs before any
+  process a test could reach, and `Ehos.Credentials.SettingsImpl` (the maximum) and
+  `Ehos.Console.SettingsImpl` (the issuer) read the same keys. A maximum or
   an issuer left out is refused with its reason.
   """
   @spec preflight(Ehos.Role.t(), keyword()) :: :ok | {:error, String.t()}
@@ -97,7 +99,7 @@ defmodule Ehos.Application do
       [EhosWeb.Endpoint] ++
       health_server() ++
       four_eyes_recorded(Phoenix.Endpoint.server?(:ehos, EhosWeb.Endpoint)) ++
-      poller() ++ expirer() ++ build_expirer() ++ pruner()
+      poller() ++ expirer() ++ build_expirer() ++ pruner() ++ domain_checker()
   end
 
   def children(:operator), do: [Ehos.Operator]
@@ -157,7 +159,7 @@ defmodule Ehos.Application do
   # #749: the four eyes this server enforces, recorded once as it starts when the chart changed
   # them. Only a server that serves does, as the probes' listener: not `mix run`, nor the tests.
   # Temporary: one that gives up is not restarted, and the next start records them.
-  def four_eyes_recorded(true), do: [{Task, &Ehos.Promotions.record_at_start/0}]
+  def four_eyes_recorded(true), do: [{Task, &Ehos.Installation.record_four_eyes_at_start/0}]
   def four_eyes_recorded(false), do: []
 
   # D-65: one on each governance node, unless configured off, as tests and development are.
@@ -173,6 +175,11 @@ defmodule Ehos.Application do
   # D-146: one on each governance node, unless configured off, as tests and development are.
   defp build_expirer do
     if Ehos.Builds.Expirer.enabled?(), do: [Ehos.Builds.Expirer], else: []
+  end
+
+  # D-158, D-162: one on each governance node, unless configured off, as tests and development are.
+  defp domain_checker do
+    if DomainChecker.enabled?(), do: [DomainChecker], else: []
   end
 
   # #129: one on each governance node, unless configured off, as tests are.

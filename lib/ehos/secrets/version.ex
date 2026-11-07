@@ -6,7 +6,7 @@ defmodule Ehos.Secrets.Version do
 
   use Ecto.Schema
 
-  alias Ehos.Accounts.Principal
+  alias Ehos.Authority.Principal
   alias Ehos.Secrets.Secret
 
   @type t :: %__MODULE__{}

@@ -1,5 +1,5 @@
 defmodule Ehos.Repo do
-  use Boundary
+  use Boundary, exports: [Prune]
 
   use Ecto.Repo,
     otp_app: :ehos,

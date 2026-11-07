@@ -41,7 +41,8 @@ Each piece closes one path, and only together do they contain it:
   EHOS's objects are seen ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)).
 - **A way out narrowed**, built: its pods reach only what they use, and the internet only through
   a proxy that admits GitHub's token host, by name and by the name in its TLS
-  ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)), leaving the mail relay's port and DNS ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)).
+  ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)), leaving the mail relay's port and DNS ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)),
+  and with public certificates port 53 of every public address ([D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md)).
 
 ## What it would still leave
 

@@ -17,11 +17,10 @@ defmodule Ehos.PromotionReadersFixtures do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Deployments.{ClusterMock, Deployment, Promotion}
   alias Ehos.Environments
   alias Ehos.Environments.Templates
   alias Ehos.Promotions
-  alias Ehos.Promotions.Promotion
   alias Ehos.Repo
 
   @v2 "test/support/fixtures/manifests/ledger.v2.json"
@@ -67,7 +66,9 @@ defmodule Ehos.PromotionReadersFixtures do
     |> stub(:apply_environment, fn _environment -> :ok end)
 
     {:ok, template} = Templates.create(admin, %{"name" => "sandbox-#{n}"})
-    {:ok, _} = Templates.bind(admin, template, resource_fixture(serves: :non_production))
+
+    {:ok, _} =
+      Ehos.Resources.bind_template(admin, template, resource_fixture(serves: :non_production))
 
     %{
       admin: admin,
@@ -95,7 +96,7 @@ defmodule Ehos.PromotionReadersFixtures do
   @doc "A candidate of `application` carrying `documents`, active in an ephemeral environment."
   def candidate(c, application, documents) do
     {:ok, environment} =
-      Environments.create_ephemeral(c.developer, %{
+      Ehos.EnvironmentLifecycle.create_ephemeral(c.developer, %{
         "name" => "try-#{System.unique_integer([:positive])}",
         "application" => application.name,
         "template" => c.template.name

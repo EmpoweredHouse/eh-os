@@ -14,30 +14,33 @@ defmodule Ehos.Authority do
       {:application, application_id, environment_id}
 
   A binding at a scope holds at every scope inside it.
+
+  A principal is asked about through two protocols, each implemented by the context that owns the
+  principal's struct, so this module names no context above it: `Ehos.Authority.Holder` for one
+  that role bindings are bound to (a person, an agent), and `Ehos.Authority.Delegate` for one that
+  acts for a person (a deployment identity, D-110).
   """
 
   use Boundary,
     deps: [Ehos.Repo],
-    exports: [RoleBinding],
-    dirty_xrefs: [
-      Ehos.Accounts.Person,
-      Ehos.Agents.Agent,
-      Ehos.DeploymentIdentities.DeploymentIdentity,
-      Ehos.Environments.Environment
-    ]
+    exports: [Delegate, Holder, Principal, RoleBinding]
 
   import Ecto.Query, warn: false
 
-  alias Ehos.Accounts.{Person, Principal}
-  alias Ehos.Agents.Agent
+  alias Ehos.Authority.Delegate
+  alias Ehos.Authority.Holder
   alias Ehos.Authority.RoleBinding
-  alias Ehos.DeploymentIdentities.DeploymentIdentity
-  alias Ehos.Environments.Environment
   alias Ehos.Repo
 
   @type capability :: String.t()
   @type role :: String.t()
-  @type principal :: Person.t() | Agent.t() | Principal.t() | DeploymentIdentity.t()
+
+  @typedoc """
+  Whom a check asks about: a holder of role bindings (a person or an agent), or a delegate (a
+  deployment identity). A principal's row alone, `Ehos.Authority.Principal`, is neither, and is
+  not answered.
+  """
+  @type principal :: Holder.t() | Delegate.t()
   @type scope ::
           :platform
           | {:application, Ecto.UUID.t()}
@@ -240,10 +243,6 @@ defmodule Ehos.Authority do
   # D-110: all a deployment identity may ever be allowed.
   @identity_capabilities ["ehos.application.deploy", "ehos.application.register"]
 
-  defguardp is_principal(principal)
-            when is_struct(principal, Person) or is_struct(principal, Agent) or
-                   is_struct(principal, Principal)
-
   # An arbitrary key for PostgreSQL's advisory lock: "EHOS" in ASCII. Every change to role
   # bindings, and to who administers the platform, takes it (D-47).
   @bindings_lock 0x45484F53
@@ -320,14 +319,20 @@ defmodule Ehos.Authority do
     false
   end
 
-  def holds_any?(%Person{id: person_id}, capabilities),
-    do: Repo.exists?(granting(person_id, capabilities))
+  def holds_any?(principal, capabilities),
+    do: holds_any_as(Delegate.impl_for(principal), principal, capabilities)
 
-  def holds_any?(principal, capabilities) when is_principal(principal),
-    do: Enum.any?(capabilities, &(scopes(principal, &1) != []))
+  # A holder that no one owns, a person, is one query; an agent, and a delegate, are asked
+  # capability by capability.
+  defp holds_any_as(nil, holder, capabilities) do
+    case Holder.owner(holder) do
+      nil -> Repo.exists?(granting(holder, capabilities))
+      _owner -> Enum.any?(capabilities, &(scopes(holder, &1) != []))
+    end
+  end
 
-  def holds_any?(%DeploymentIdentity{} = identity, capabilities),
-    do: Enum.any?(capabilities, &(scopes(identity, &1) != []))
+  defp holds_any_as(_delegate, delegate, capabilities),
+    do: Enum.any?(capabilities, &(scopes(delegate, &1) != []))
 
   @doc """
   Whether `principal` may open the console and EHOS's API as themselves (D-131): whether they hold
@@ -345,8 +350,9 @@ defmodule Ehos.Authority do
   invitation into the installation does, in the invitation's own decision. The caller holds the
   bindings' lock (`lock_bindings/0`) in its transaction.
   """
-  @spec bind_member(Person.t()) :: {:bound, RoleBinding.t()} | :held
-  def bind_member(%Person{id: person_id}) do
+  @spec bind_member(%{:id => Ecto.UUID.t(), optional(atom()) => term()}) ::
+          {:bound, RoleBinding.t()} | :held
+  def bind_member(%{id: person_id}) do
     if Repo.exists?(
          from b in RoleBinding,
            where: b.principal_id == ^person_id and b.role == @member and is_nil(b.application_id)
@@ -394,65 +400,46 @@ defmodule Ehos.Authority do
     false
   end
 
-  # D-110: a deployment identity holds no role. It is allowed deploying, and registering the
+  def allowed?(principal, capability, scope),
+    do: allowed_as(Delegate.impl_for(principal), principal, capability, scope)
+
+  defp allowed_as(nil, holder, capability, scope) do
+    Repo.exists?(from b in granting(holder, capability), where: ^containing(scope)) and
+      within_owner?(holder, capability, scope)
+  end
+
+  # D-110: a delegate, a deployment identity, holds no role. It is allowed deploying, and registering the
   # authority a first deployment puts in force (D-52), on its own application, and in an
   # environment only an ephemeral one of it; never anything else, anywhere else; and only while the
   # person it acts for holds the same there.
-  def allowed?(%DeploymentIdentity{} = identity, capability, scope) do
+  defp allowed_as(_delegate, delegate, capability, scope) do
     capability!(capability) in @identity_capabilities and
-      identity_reaches?(identity, capability, scope) and
-      allowed?(identity.on_behalf_of, capability, scope)
-  end
-
-  def allowed?(%{id: principal_id} = principal, capability, scope) when is_principal(principal) do
-    Repo.exists?(from b in granting(principal_id, capability), where: ^containing(scope)) and
-      within_owner?(principal, capability, scope)
+      delegate_reaches?(delegate, capability, scope) and
+      allowed?(Delegate.acts_for(delegate), capability, scope)
   end
 
   @doc """
-  The person who owns `principal`, when it is an agent, or `nil` for a person (D-37). Only the
-  person's id is set: ask `allowed?/3` about them, which reads whether they are disabled.
+  The person who owns `principal`, when it is an agent, or `nil` for a person and a deployment
+  identity (D-37). Only the person's id is set: ask `allowed?/3` about them, which reads whether
+  they are disabled.
   """
-  @spec owner(principal() | nil) :: Person.t() | nil
-  def owner(%Agent{owner_id: owner_id}), do: %Person{id: owner_id}
-  def owner(%Person{}), do: nil
+  @spec owner(principal() | nil) :: Holder.t() | nil
   def owner(nil), do: nil
+  def owner(principal), do: owner_as(Delegate.impl_for(principal), principal)
 
-  def owner(%{id: principal_id}) do
-    case Repo.one(from a in Agent, where: a.id == ^principal_id, select: a.owner_id) do
-      nil -> nil
-      owner_id -> %Person{id: owner_id}
-    end
-  end
+  defp owner_as(nil, holder), do: Holder.owner(holder)
+  defp owner_as(_delegate, _principal), do: nil
 
   # Deploying at its application, to make an ephemeral environment of it (D-98); deploying and
-  # registering in an environment only when it is an ephemeral one of its application, not removed.
-  defp identity_reaches?(
-         %DeploymentIdentity{application_id: app},
-         "ehos.application.deploy",
-         {:application, app}
-       ),
-       do: true
+  # registering in an environment only when it is one that the delegate reaches: an ephemeral one
+  # of its application, not removed, and the one it is pinned to by name, if any (D-121).
+  defp delegate_reaches?(delegate, "ehos.application.deploy", {:application, app}),
+    do: Delegate.application_id(delegate) == app
 
-  defp identity_reaches?(
-         %DeploymentIdentity{application_id: app} = identity,
-         _capability,
-         {:application, app, env}
-       ) do
-    Repo.exists?(
-      from e in Environment,
-        where:
-          e.id == ^env and e.type == :ephemeral and e.application_id == ^app and
-            is_nil(e.removed_at),
-        where: ^pinned_to(identity)
-    )
-  end
+  defp delegate_reaches?(delegate, _capability, {:application, app, env}),
+    do: Delegate.application_id(delegate) == app and Delegate.reaches?(delegate, env)
 
-  defp identity_reaches?(_identity, _capability, _scope), do: false
-
-  # D-121: a pull request's credential reaches its own preview alone, by name.
-  defp pinned_to(%DeploymentIdentity{reaches: nil}), do: dynamic(true)
-  defp pinned_to(%DeploymentIdentity{reaches: name}), do: dynamic([e], e.name == ^name)
+  defp delegate_reaches?(_delegate, _capability, _scope), do: false
 
   defp within_owner?(principal, capability, scope) do
     case owner(principal) do
@@ -473,19 +460,31 @@ defmodule Ehos.Authority do
     []
   end
 
+  def scopes(principal, capability),
+    do: scopes_as(Delegate.impl_for(principal), principal, capability)
+
+  defp scopes_as(nil, holder, capability) do
+    Repo.all(
+      from b in granting(holder, capability),
+        distinct: true,
+        select: {b.application_id, b.environment_id}
+    )
+    |> Enum.map(fn {application_id, environment_id} ->
+      scope_of(application_id, environment_id)
+    end)
+    |> within_owner(holder, capability)
+  end
+
   # D-110: the ephemeral environments of its application where the person it acts for holds the
   # capability, each as its own scope, so no scope it holds contains production or another
-  # application; read in one query.
-  def scopes(%DeploymentIdentity{application_id: app} = identity, capability) do
+  # application.
+  defp scopes_as(_delegate, delegate, capability) do
     if capability!(capability) in @identity_capabilities do
-      held = scopes(identity.on_behalf_of, capability)
+      app = Delegate.application_id(delegate)
+      held = scopes(Delegate.acts_for(delegate), capability)
 
-      Repo.all(
-        from e in Environment,
-          where: e.application_id == ^app and e.type == :ephemeral and is_nil(e.removed_at),
-          where: ^pinned_to(identity),
-          select: e.id
-      )
+      delegate
+      |> Delegate.environment_ids()
       |> Enum.map(&{:application, app, &1})
       |> Enum.filter(fn scope -> Enum.any?(held, &contains?(&1, scope)) end)
     else
@@ -493,41 +492,29 @@ defmodule Ehos.Authority do
     end
   end
 
-  def scopes(%{id: principal_id} = principal, capability) when is_principal(principal) do
-    Repo.all(
-      from b in granting(principal_id, capability),
-        distinct: true,
-        select: {b.application_id, b.environment_id}
-    )
-    |> Enum.map(fn {application_id, environment_id} ->
-      scope_of(application_id, environment_id)
-    end)
-    |> within_owner(principal, capability)
-  end
-
   @doc """
-  The people who hold `capability` at `scope`, each with the scopes they hold it at that contain
-  `scope`, the nearest first: a binding on the whole platform, on the application or on the
-  environment itself. Neither agents nor disabled people: who may be asked to act there, as a
-  promotion's mail asks (D-151).
+  The principals bound a role that grants `capability` at `scope`, or at a scope that contains it,
+  each by id with the scopes of those role bindings, the nearest first: a binding on the whole
+  platform, on the application or on the environment itself. It reads role bindings alone, so it
+  keeps agents and disabled people: `Ehos.Accounts.people_holding/2` leaves them out.
   """
-  @spec people_holding(capability(), scope()) :: [{Person.t(), [scope()]}]
-  def people_holding(capability, scope) do
+  @spec holding(capability(), scope()) :: [{Ecto.UUID.t(), [scope()]}]
+  def holding(capability, scope) do
     roles = Map.fetch!(@roles_granting, capability!(capability))
 
     from(b in RoleBinding,
-      join: p in Person,
-      on: p.id == b.principal_id,
-      where: b.role in ^roles and is_nil(p.disabled_at),
+      where: b.role in ^roles,
       where: ^containing(scope),
       distinct: true,
-      select: {p, b.application_id, b.environment_id}
+      select: {b.principal_id, b.application_id, b.environment_id}
     )
     |> Repo.all()
-    |> Enum.group_by(&elem(&1, 0), fn {_person, application_id, environment_id} ->
+    |> Enum.group_by(&elem(&1, 0), fn {_principal_id, application_id, environment_id} ->
       scope_of(application_id, environment_id)
     end)
-    |> Enum.map(fn {person, scopes} -> {person, Enum.sort_by(scopes, &nearness/1, :desc)} end)
+    |> Enum.map(fn {principal_id, scopes} ->
+      {principal_id, Enum.sort_by(scopes, &nearness/1, :desc)}
+    end)
   end
 
   defp scope_of(nil, nil), do: :platform
@@ -574,24 +561,25 @@ defmodule Ehos.Authority do
   def contains?({:application, a, e}, {:application, a, e}), do: true
   def contains?(_outer, _inner), do: false
 
-  # The principal's bindings of a role that grants `capability`, or any of a list of them. A
-  # disabled person's are left out; an agent has no row in people, so theirs are kept.
-  defp granting(principal_id, capabilities) when is_list(capabilities) do
+  # The holder's bindings of a role that grants `capability`, or any of a list of them, narrowed
+  # by the holder's context to those that count: a disabled person's are left out.
+  defp granting(holder, capabilities) when is_list(capabilities) do
     roles =
       capabilities |> Enum.flat_map(&Map.fetch!(@roles_granting, capability!(&1))) |> Enum.uniq()
 
-    granting_roles(principal_id, roles)
+    granting_roles(holder, roles)
   end
 
-  defp granting(principal_id, capability),
-    do: granting_roles(principal_id, Map.fetch!(@roles_granting, capability!(capability)))
+  defp granting(holder, capability),
+    do: granting_roles(holder, Map.fetch!(@roles_granting, capability!(capability)))
 
-  defp granting_roles(principal_id, roles) do
-    from b in RoleBinding,
-      left_join: p in Person,
-      on: p.id == b.principal_id,
-      where: b.principal_id == ^principal_id and b.role in ^roles,
-      where: is_nil(p.disabled_at)
+  defp granting_roles(holder, roles) do
+    principal_id = Holder.id(holder)
+
+    Holder.counting(
+      holder,
+      from(b in RoleBinding, where: b.principal_id == ^principal_id and b.role in ^roles)
+    )
   end
 
   # The bindings whose scope contains `scope`: the whole platform always; the application for the
@@ -626,8 +614,9 @@ defmodule Ehos.Authority do
   bound in the console. The check and the binding hold an advisory lock, so two concurrent calls
   make one administrator.
   """
-  @spec bind_first_administrator(Person.t()) :: {:ok, :bound | :administrator_exists}
-  def bind_first_administrator(%Person{id: person_id}) do
+  @spec bind_first_administrator(%{:id => Ecto.UUID.t(), optional(atom()) => term()}) ::
+          {:ok, :bound | :administrator_exists}
+  def bind_first_administrator(%{id: person_id}) do
     Repo.transact(fn ->
       :ok = lock_bindings()
 
@@ -706,22 +695,11 @@ defmodule Ehos.Authority do
   end
 
   @doc """
-  Whether `principal` administers the whole platform and no other person who is not disabled
-  does. Removing that from them would leave nobody who can bind anything (D-37), so it is refused.
-
-  Take `lock_bindings/0` first, or the answer can be stale by the time it is acted on.
+  The role bindings of `ehos.administrator` at the whole platform, as a query on `RoleBinding`:
+  who administers the platform (D-37), for `Ehos.Accounts.last_platform_administrator?/1` to
+  narrow to the people who are not disabled.
   """
-  @spec last_platform_administrator?(principal()) :: boolean()
-  def last_platform_administrator?(%{id: principal_id}) do
-    platform_administrators =
-      from b in RoleBinding, where: b.role == @administrator and is_nil(b.application_id)
-
-    Repo.exists?(from b in platform_administrators, where: b.principal_id == ^principal_id) and
-      not Repo.exists?(
-        from b in platform_administrators,
-          join: p in Person,
-          on: p.id == b.principal_id,
-          where: b.principal_id != ^principal_id and is_nil(p.disabled_at)
-      )
-  end
+  @spec platform_administrators() :: Ecto.Query.t()
+  def platform_administrators,
+    do: from(b in RoleBinding, where: b.role == @administrator and is_nil(b.application_id))
 end

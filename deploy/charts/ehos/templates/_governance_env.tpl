@@ -75,6 +75,11 @@ the migrations and `runtime` for the server: only the database role differs (D-3
 {{- /* D-90: what the installation is, for its page. */}}
 - name: EHOS_INSTALLATION
   value: {{ include "ehos.installationSettings" . | quote }}
+{{- if include "ehos.publicCertificates" . }}
+{{- /* D-162: the values of the company's DNS records, which the governance plane checks. */}}
+- name: EHOS_DOMAIN_RECORDS
+  value: {{ include "ehos.domainRecords" . | quote }}
+{{- end }}
 {{- /* D-98: how long ephemeral environments live, and how many there may be. */}}
 - name: EHOS_EPHEMERAL
   value: {{ include "ehos.ephemeralSettings" . | quote }}

@@ -1,6 +1,6 @@
 defmodule EhosWeb.LandscapeControllerTest do
   # D-123, #791: GET /api/v1/environments/:name/landscape answers an environment's landscape for
-  # what the caller may see there, as Ehos.Landscape.of_environment/2 reads it.
+  # what the caller may see there, as Ehos.Deployments.landscape_of_environment/2 reads it.
   # #768: it makes many applications, ledger and billing among them, which other async tests
   # make too, and making one name at once deadlocks now and then; run alone, it adds to nobody's.
   use EhosWeb.ConnCase, async: false

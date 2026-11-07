@@ -27,8 +27,8 @@ defmodule Ehos.Deployments.Deployment do
 
   use Ecto.Schema
 
-  alias Ehos.Accounts.Principal
   alias Ehos.Applications.{Application, ManifestVersion}
+  alias Ehos.Authority.Principal
   alias Ehos.Builds.Build
   alias Ehos.Environments.Environment
 
@@ -57,7 +57,7 @@ defmodule Ehos.Deployments.Deployment do
     # D-123: the versions of the graph format its documents were of that EHOS did not read, each
     # once; the documents it carried are in `Ehos.Landscape`.
     field :graph_skipped_versions, {:array, :integer}, default: []
-    # D-129: where it came from, `Ehos.Deployments.Source`; never what is approved or compared.
+    # D-129: where it came from, `Ehos.Builds.Source`; never what is approved or compared.
     field :source, :map
     # D-146: the build it was made from, which its promotion and its rotations keep; nil for one
     # made from files.
@@ -67,7 +67,7 @@ defmodule Ehos.Deployments.Deployment do
     # A rotation keeps both of the deployment it replaces (#559).
     belongs_to :deployed_through, Principal
     # D-105: a production deployment decided from an approved promotion names it.
-    has_one :promotion, Ehos.Promotions.Promotion, foreign_key: :deployment_id
+    has_one :promotion, Ehos.Deployments.Promotion, foreign_key: :deployment_id
 
     # Set by the database's clock, which an audit event's time also comes from, so a deployment
     # and a refusal are ordered by one clock in an application's history.

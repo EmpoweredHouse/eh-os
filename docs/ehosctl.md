@@ -46,6 +46,12 @@ words, starting with "None:".
 | GET | /api/v1/applications/:name/templates/:template/secrets | `ehosctl secret list --template` |
 | PUT | /api/v1/applications/:name/templates/:template/secrets/:secret | `ehosctl secret set --template`, `secret rotate --template` |
 | DELETE | /api/v1/applications/:name/templates/:template/secrets/:secret | `ehosctl secret delete --template` |
+| GET | /api/v1/applications/:name/templates/:template/role-entries | `ehosctl env template role-entry list` (D-161, EmpoweredHouse/ehos-tools#836) |
+| POST | /api/v1/applications/:name/templates/:template/role-entries | `ehosctl env template role-entry set` (D-161, EmpoweredHouse/ehos-tools#836) |
+| DELETE | /api/v1/applications/:name/templates/:template/role-entries/:id | `ehosctl env template role-entry remove` (D-161, EmpoweredHouse/ehos-tools#836) |
+| GET | /api/v1/applications/:name/templates/:template/people | `ehosctl env template people show` (D-161, EmpoweredHouse/ehos-tools#836) |
+| POST | /api/v1/applications/:name/templates/:template/people | `ehosctl env template people agree` (D-161, EmpoweredHouse/ehos-tools#836) |
+| DELETE | /api/v1/applications/:name/templates/:template/people | `ehosctl env template people withdraw` (D-161, EmpoweredHouse/ehos-tools#836) |
 | GET | /api/v1/applications/:name/environments/:environment/sign-in | `ehosctl apps sign-in list` |
 | POST | /api/v1/applications/:name/environments/:environment/sign-in/:client | `ehosctl apps sign-in agree` |
 | DELETE | /api/v1/applications/:name/environments/:environment/sign-in/:client | `ehosctl apps sign-in withdraw` |
@@ -60,7 +66,7 @@ words, starting with "None:".
 | POST | /api/v1/deployments/preview | `ehosctl deploy --preview` |
 | POST | /api/v1/ehos-yaml/check | `ehosctl verify` |
 | GET | /api/v1/environments | `ehosctl env list` |
-| POST | /api/v1/environments | `ehosctl env create`; an ephemeral one with `--app`, `--template` and `--ttl` (D-98); `ehosctl deploy --build --create-env`; at the count, both list the environments that hold it, and `--json` gives them with the refusal's code (D-156, ehosctl 0.36.0, EmpoweredHouse/ehos-tools#780) |
+| POST | /api/v1/environments | `ehosctl env create`; an ephemeral one with `--app`, `--template` and `--ttl` (D-98); `ehosctl deploy --build --create-env`; at the count, both list the environments that hold it, and `--json` gives them with the refusal's code (D-156, ehosctl 0.36.0, EmpoweredHouse/ehos-tools#780); `--no-role-bindings` on both sends `template_entries: false` (D-161, EmpoweredHouse/ehos-tools#836) |
 | DELETE | /api/v1/environments/:name | `ehosctl env remove`, which sends as `confirm` the name typed when asked on a terminal, or given as `--confirm` (D-100) |
 | POST | /api/v1/environments/:name/extend | `ehosctl env extend` |
 | GET | /api/v1/environments/:name | `ehosctl env show`, `ehosctl env quota show` (D-143); `ehosctl deploy --build --create-env`, to find whether the environment exists (ehosctl 0.36.0) |
@@ -79,6 +85,8 @@ words, starting with "None:".
 | POST | /api/v1/environments/:name/bindings | `ehosctl env bind` |
 | DELETE | /api/v1/environments/:name/bindings/:id | `ehosctl env unbind` |
 | GET | /api/v1/installation | `ehosctl installation` |
+| GET | /api/v1/installation/domain | EmpoweredHouse/ehos-tools#832, `ehosctl installation domain`, step 8 of the plan "An installation at the company's domain" (D-162) |
+| POST | /api/v1/installation/domain/check | EmpoweredHouse/ehos-tools#832, `ehosctl installation domain --check` (D-162) |
 | GET | /api/v1/me/activity | `ehosctl activity` |
 | GET | /api/v1/me/agents | `ehosctl agents list` |
 | POST | /api/v1/me/agents | `ehosctl agents create` |
@@ -147,16 +155,23 @@ when an action has no row, a row names no action, or a route named here is not t
 | environment.expire | None: the governance plane's own decision when an ephemeral environment's expiry passes, which no person takes (D-100) |
 | environment.remove | `DELETE /api/v1/environments/:name` |
 | environment_quota.set | `PATCH /api/v1/environments/:name` (D-143) |
+| environment_template.agree_people | `POST /api/v1/applications/:name/templates/:template/people` (D-161) |
 | environment_template.bind | `POST /api/v1/environment-templates/:name/bindings` |
 | environment_template.create | `POST /api/v1/environment-templates` |
+| environment_template.read_entries | `GET /api/v1/applications/:name/templates/:template/role-entries`, `GET /api/v1/applications/:name/templates/:template/people`, recorded only when refused |
 | environment_template.remove | `DELETE /api/v1/environment-templates/:name` |
+| environment_template.remove_role_entry | `DELETE /api/v1/applications/:name/templates/:template/role-entries/:id` (D-161) |
+| environment_template.set_role_entry | `POST /api/v1/applications/:name/templates/:template/role-entries` (D-161) |
 | environment_template.unbind | `DELETE /api/v1/environment-templates/:name/bindings/:kind` |
 | environment_template.update | `PATCH /api/v1/environment-templates/:name` |
+| environment_template.withdraw_people | `DELETE /api/v1/applications/:name/templates/:template/people` (D-161) |
 | github_account.claim | `POST /api/v1/me/github-accounts` |
 | github_account.confirm | `POST /api/v1/github-accounts/:id/confirm` |
 | github_account.remove | `DELETE /api/v1/me/github-accounts/:id`, or `DELETE /api/v1/github-accounts/:id` by a people manager |
 | installation.four_eyes | None: the governance plane's server records it as it starts when the chart changed four eyes ([#749](https://github.com/EmpoweredHouse/eh-os/issues/749)); `GET /api/v1/installation` reads it |
 | installation.read | `GET /api/v1/installation` |
+| installation.domain_read | `GET /api/v1/installation/domain` |
+| installation.domain_check | `POST /api/v1/installation/domain/check` |
 | manifest.activate | None: nobody puts a version in force by hand since D-154; the action names the activations recorded before it |
 | manifest.read | `GET /api/v1/applications/:name/versions` |
 | manifest.review | `GET /api/v1/applications/:name/versions/:digest/review` |

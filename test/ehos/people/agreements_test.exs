@@ -10,14 +10,15 @@ defmodule Ehos.People.AgreementsTest do
   import Ehos.ResourcesFixtures
   import Hammox
 
-  alias Ehos.Accounts
-  alias Ehos.Accounts.{Principal, Scope}
+  alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Audit.Event
+  alias Ehos.Authority.Principal
   alias Ehos.Deployments
   alias Ehos.Deployments.ClusterMock
   alias Ehos.Environments.Environment
   alias Ehos.People.{Agreement, Agreements}
+  alias Ehos.Principals
   alias Ehos.RoleBindings
   alias Ehos.Workloads
   alias Ehos.Workloads.Workload
@@ -108,7 +109,7 @@ defmodule Ehos.People.AgreementsTest do
       deploy(c, true, @later)
       assert Repo.aggregate(Workload, :count) == 1
 
-      assert Accounts.principal_labels([id]) == %{
+      assert Principals.labels([id]) == %{
                id => %{kind: :workload, label: "ledger in #{c.target.name}"}
              }
     end

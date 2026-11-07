@@ -6,7 +6,7 @@ defmodule EhosWeb.DeployLive do
 
   The person chooses one of the environments their `ehos.application.deploy` reaches, but
   production, names the
-  image and pastes or uploads the manifest. `Ehos.Deployments.preview/3` then shows what the
+  image and pastes or uploads the manifest. `Ehos.Review.preview/3` then shows what the
   deployment would do: the application, both digests, what its authority adds and takes away
   against the version in force, whether that also needs `ehos.application.register`, each need's
   binding, and every reason it would be refused. Only a preview with no refusals can be confirmed,
@@ -22,12 +22,12 @@ defmodule EhosWeb.DeployLive do
 
   For a build, a person who may make an ephemeral environment of its application can choose a new
   one (D-156): its name and environment template, with the template's defaults. Previewing then
-  makes it (`Ehos.Environments.create_ephemeral/2`), and confirming deploys to it: two decisions,
-  each recorded, and the environment stays if the deployment is refused. At the count, the page
-  lists the environments that hold it, each with its Remove where the person may remove it. The
-  page says before a deployment confirms that it withdraws a promotion waiting for a candidate
-  there, and that a pull request's pipeline may deploy over, or remove, an environment named
-  `<application>-pr-<n>`.
+  makes it (`Ehos.EnvironmentLifecycle.create_ephemeral/2`), and confirming deploys to it: two
+  decisions, each recorded, and the environment stays if the deployment is refused. At the count,
+  the page lists the environments that hold it, each with its Remove where the person may remove
+  it. The page says before a deployment confirms that it withdraws a promotion waiting for a
+  candidate there, and that a pull request's pipeline may deploy over, or remove, an environment
+  named `<application>-pr-<n>`.
 
   As on `EhosWeb.EhosYamlLive`, pasting and uploading are two forms, so that choosing a file does
   not send the pasted text with it: a message over the websocket is at most 256 KiB, and a larger
@@ -45,10 +45,12 @@ defmodule EhosWeb.DeployLive do
   alias Ehos.Applications.EhosYaml.{Compute, Mail}
   alias Ehos.Builds
   alias Ehos.Deployments
+  alias Ehos.EnvironmentLifecycle
   alias Ehos.Environments
   alias Ehos.Environments.{Environment, Ephemeral, Templates}
   alias Ehos.Promotions
   alias Ehos.Resources
+  alias Ehos.Review
   alias EhosWeb.EnvironmentRemoval
   alias EhosWeb.EnvironmentsLive
   alias EhosWeb.Forms
@@ -852,7 +854,7 @@ defmodule EhosWeb.DeployLive do
       "template" => fields["template"]
     }
 
-    case Environments.create_ephemeral(socket.assigns.current_scope, attrs) do
+    case EnvironmentLifecycle.create_ephemeral(socket.assigns.current_scope, attrs) do
       {:ok, environment} ->
         socket
         |> update(:environments, &Enum.sort_by(&1 ++ [environment], fn e -> e.name end))
@@ -1025,7 +1027,7 @@ defmodule EhosWeb.DeployLive do
     with {:environment, %{} = environment} <-
            {:environment, Enum.find(environments, &(&1.name == name))},
          {:image, true} <- {:image, Ehos.Cluster.pinned?(image)},
-         {:ok, preview} <- Deployments.preview(scope, environment, document) do
+         {:ok, preview} <- Review.preview(scope, environment, document) do
       socket
       |> assign(:refused, [])
       |> assign(:pending, %{

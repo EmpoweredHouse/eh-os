@@ -18,6 +18,8 @@ defmodule Ehos.DeploymentIdentities.GitHubKeysTest do
     %{clock: clock, fetches: fetches}
   end
 
+  doctest GitHubKeys, only: [from_env!: 1]
+
   defp start(c, opts \\ []) do
     keys =
       start_supervised!(
@@ -110,9 +112,8 @@ defmodule Ehos.DeploymentIdentities.GitHubKeysTest do
       keys_fetched()
     end)
 
-    keys = start(c, req_options: options ++ [plug: {Req.Test, GitHubKeys}])
+    keys = start(c, proxy: "proxy.example:3128")
     assert {:ok, _} = GitHubKeys.key(kid(), keys)
-    # Only the proxy: no option it is given replaces the network a fetch reaches.
     assert_received {:fetched_with, ^options}
   end
 
@@ -132,11 +133,16 @@ defmodule Ehos.DeploymentIdentities.GitHubKeysTest do
            ] =
              GitHubKeys.proxy_options("t-egress-proxy.ehos-system.svc.cluster.local:3128")
 
+    # The refusal never repeats the value, which the environment gave.
     for address <- ["", "proxy", ":3128", "proxy:http", "proxy:0", "proxy:3128:1", "proxy:70000"] do
-      assert_raise ArgumentError, ~r/EHOS_EGRESS_PROXY must be host:port/, fn ->
-        GitHubKeys.proxy_options(address)
+      assert_raise ArgumentError, "EHOS_EGRESS_PROXY must be host:port", fn ->
+        GitHubKeys.from_env!(%{"EHOS_EGRESS_PROXY" => address})
       end
     end
+
+    # A proxy a start names, not the environment, is refused as such.
+    assert {:error, {%ArgumentError{message: "the egress proxy must be host:port"}, _stack}} =
+             GenServer.start(GitHubKeys, name: nil, proxy: "proxy")
   end
 
   # Each fetch answers what `answer` gives, and is counted.

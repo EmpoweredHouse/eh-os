@@ -16,6 +16,7 @@ defmodule EhosWeb.EnvironmentController do
 
   import EhosWeb.APIRefusal, only: [refuse: 4, refuse: 5, refuse_changeset: 3]
 
+  alias Ehos.EnvironmentLifecycle
   alias Ehos.Environments
   alias Ehos.Environments.Environment
   alias Ehos.Resources
@@ -55,9 +56,10 @@ defmodule EhosWeb.EnvironmentController do
   belongs to `application`, made from `template` and living `expires_in` seconds (D-98).
   """
   def create(conn, %{"type" => "ephemeral"} = params) do
-    attrs = Map.take(params, ["name", "application", "template", "expires_in"])
+    attrs =
+      Map.take(params, ["name", "application", "template", "expires_in", "template_entries"])
 
-    case Environments.create_ephemeral(conn.assigns.current_scope, attrs) do
+    case EnvironmentLifecycle.create_ephemeral(conn.assigns.current_scope, attrs) do
       {:ok, env} -> conn |> put_status(:created) |> json(%{environment: environment(env)})
       {:error, reason} -> environment_refused(conn, reason, attrs["name"])
     end
@@ -66,7 +68,7 @@ defmodule EhosWeb.EnvironmentController do
   def create(conn, params) do
     attrs = Map.take(params, ["name", "type"])
 
-    case Environments.create(conn.assigns.current_scope, attrs) do
+    case EnvironmentLifecycle.create(conn.assigns.current_scope, attrs) do
       {:ok, env} -> conn |> put_status(:created) |> json(%{environment: environment(env)})
       {:error, reason} -> environment_refused(conn, reason, attrs["name"])
     end
@@ -82,7 +84,7 @@ defmodule EhosWeb.EnvironmentController do
 
     with :ok <- Environments.may_read(scope, "environment.remove"),
          %Environment{} = env <- Environments.visible_named(scope, name),
-         {:ok, removed} <- Environments.remove(scope, env, params["confirm"]) do
+         {:ok, removed} <- EnvironmentLifecycle.remove(scope, env, params["confirm"]) do
       json(conn, %{environment: environment(removed)})
     else
       nil -> no_environment(conn)
@@ -116,7 +118,7 @@ defmodule EhosWeb.EnvironmentController do
     with :ok <- Environments.may_manage(scope, "environment_quota.set", %{"name" => name}),
          {:ok, env} <- environment_named(name),
          {:ok, %{environment: updated, no_longer_fit: names}} <-
-           Environments.set_quota(scope, env, attrs) do
+           EnvironmentLifecycle.set_quota(scope, env, attrs) do
       json(conn, %{environment: environment(updated), no_longer_fit: names})
     else
       {:error, :no_environment} -> no_environment(conn)
@@ -201,7 +203,10 @@ defmodule EhosWeb.EnvironmentController do
       limits: env.limits,
       # D-98: the seed profile its template named when it was made; null when none, and for
       # production's, which is never seeded.
-      seed_profile: env.seed_profile
+      seed_profile: env.seed_profile,
+      # D-161: whether an ephemeral one takes its template's role entries and people agreement;
+      # null for production, which has no template.
+      template_entries: if(env.type == :ephemeral, do: env.template_entries)
     }
   end
 

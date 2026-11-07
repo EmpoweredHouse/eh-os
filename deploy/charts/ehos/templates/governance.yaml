@@ -2,7 +2,8 @@
 The governance plane: the console and the API (D-23, D-26). It is the most exposed component, so it
 may write EHOS objects in ehos-system and nothing else, and not their status (D-55,
 docs/architecture/cross-cutting/governance-plane-trust.md). Beyond them it may only list nodes,
-quotas and the metrics API, to show what the installation uses (D-90).
+quotas and the metrics API, to show what the installation uses (D-90), and the certificates of the
+applications' addresses (D-162).
 */ -}}
 {{- $name := include "ehos.name" (dict "context" . "component" "governance") -}}
 {{- $namespace := include "ehos.namespace" . -}}
@@ -84,6 +85,39 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
   name: {{ $name }}-usage
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ $namespace }}
+---
+# D-162: the certificates of the applications' addresses, for the console's page of the
+# installation's domain, which lists those not ready. `list` and nothing else, on Certificates
+# alone: no Secret, no Order or Challenge.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}-addresses
+  namespace: {{ include "ehos.addressesNamespace" . }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: governance
+rules:
+  - apiGroups: ["cert-manager.io"]
+    resources: ["certificates"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}-addresses
+  namespace: {{ include "ehos.addressesNamespace" . }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: governance
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}-addresses
 subjects:
   - kind: ServiceAccount
     name: {{ $name }}

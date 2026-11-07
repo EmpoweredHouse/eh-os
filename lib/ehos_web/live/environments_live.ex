@@ -19,6 +19,8 @@ defmodule EhosWeb.EnvironmentsLive do
 
   import EhosWeb.EnvironmentComponents
 
+  alias Ehos.Applications
+  alias Ehos.EnvironmentLifecycle
   alias Ehos.Environments
   alias Ehos.Environments.{Environment, Ephemeral, Templates}
   alias Ehos.Resources
@@ -264,7 +266,7 @@ defmodule EhosWeb.EnvironmentsLive do
   defp offered(socket) do
     scope = socket.assigns.current_scope
     manage? = Environments.manage?(scope)
-    ephemeral_applications = Environments.ephemeral_applications(scope)
+    ephemeral_applications = Applications.ephemeral_applications(scope)
 
     types =
       if(manage?, do: [Production: "production"], else: []) ++
@@ -488,7 +490,7 @@ defmodule EhosWeb.EnvironmentsLive do
   defp the_one_shown(_environment, _shown), do: nil
 
   defp removed_named(scope, environment, params) do
-    case Environments.remove(scope, environment, confirmed(params)) do
+    case EnvironmentLifecycle.remove(scope, environment, confirmed(params)) do
       {:ok, removed} ->
         {:ok, removed}
 
@@ -542,7 +544,7 @@ defmodule EhosWeb.EnvironmentsLive do
 
   # D-98: an ephemeral environment from its application, template and hours; any other as before.
   defp create(scope, %{"type" => "ephemeral"} = params) do
-    Environments.create_ephemeral(scope, %{
+    EnvironmentLifecycle.create_ephemeral(scope, %{
       "name" => params["name"],
       "application" => params["application"],
       "template" => params["template"],
@@ -550,7 +552,7 @@ defmodule EhosWeb.EnvironmentsLive do
     })
   end
 
-  defp create(scope, params), do: Environments.create(scope, params)
+  defp create(scope, params), do: EnvironmentLifecycle.create(scope, params)
 
   # What the form chose for an ephemeral environment, over what it offers first (the default
   # template), keeping only text: a crafted request may send anything.
@@ -659,7 +661,7 @@ defmodule EhosWeb.EnvironmentsLive do
   @spec refusal(
           atom()
           | {:schema_too_long, [String.t()]}
-          | {:too_many_for_application | :too_many_ephemeral, Environments.at_count()}
+          | {:too_many_for_application | :too_many_ephemeral, EnvironmentLifecycle.at_count()}
         ) :: String.t()
   def refusal(:forbidden),
     do:

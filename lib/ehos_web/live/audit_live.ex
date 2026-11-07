@@ -10,7 +10,7 @@ defmodule EhosWeb.AuditLive do
 
   import EhosWeb.AuditComponents
 
-  alias Ehos.Audit
+  alias Ehos.Principals
 
   @impl true
   def render(assigns) do
@@ -43,7 +43,7 @@ defmodule EhosWeb.AuditLive do
   @impl true
   def mount(_params, _session, socket) do
     # EhosWeb.Authorize has let only someone who reads the record somewhere this far.
-    {:ok, events} = Audit.list_events(socket.assigns.current_scope, limit: @limit)
+    {:ok, events} = Principals.list_audit_events(socket.assigns.current_scope, limit: @limit)
 
     {:ok,
      socket

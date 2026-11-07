@@ -59,10 +59,11 @@ config :ehos, Ehos.Mailer.Settings, impl: Ehos.Mailer.SettingsImpl
 config :ehos, Ehos.Mailer.Delivery, impl: Ehos.Mailer.DeliveryImpl
 config :ehos, Ehos.Environments.Settings, impl: Ehos.Environments.SettingsImpl
 config :ehos, Ehos.SignIn.Settings, impl: Ehos.SignIn.SettingsImpl
-config :ehos, Ehos.Promotions.Settings, impl: Ehos.Promotions.SettingsImpl
 config :ehos, Ehos.Installation.Settings, impl: Ehos.Installation.SettingsImpl
+config :ehos, Ehos.Console.Settings, impl: Ehos.Console.SettingsImpl
 config :ehos, Ehos.Version.Settings, impl: Ehos.Version.SettingsImpl
 config :ehos, Ehos.Credentials.Settings, impl: Ehos.Credentials.SettingsImpl
+config :ehos, Ehos.Telemetry.Settings, impl: Ehos.Telemetry.SettingsImpl
 
 # Configures the endpoint
 config :ehos, EhosWeb.Endpoint,

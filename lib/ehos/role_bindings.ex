@@ -36,12 +36,14 @@ defmodule Ehos.RoleBindings do
   import Ecto.Query, warn: false
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{Person, PersonToken, Principal, Scope}
+  alias Ehos.Accounts.{Person, PersonToken, Scope}
+  alias Ehos.Agents
   alias Ehos.Agents.Agent
   alias Ehos.Applications
   alias Ehos.Applications.{Application, Manifest}
   alias Ehos.Audit
   alias Ehos.Authority
+  alias Ehos.Authority.Principal
   alias Ehos.Authority.RoleBinding
   alias Ehos.Environments
   alias Ehos.Environments.Environment
@@ -664,7 +666,7 @@ defmodule Ehos.RoleBindings do
 
     with :ok <- manages(binder, scope_of(binding)) do
       if binding.role == @administrator and is_nil(binding.application_id) and
-           Authority.last_platform_administrator?(%Principal{id: binding.principal_id}) do
+           Accounts.last_platform_administrator?(%Principal{id: binding.principal_id}) do
         {:error, :last_administrator}
       else
         # Another removal may have got here first; either way it is gone.
@@ -824,7 +826,8 @@ defmodule Ehos.RoleBindings do
       bindings
       |> Enum.flat_map(&[&1.principal_id, &1.granted_by_id])
       |> Enum.reject(&is_nil/1)
-      |> Accounts.principal_labels()
+      # Only people and agents are bound, and only a person grants (D-31).
+      |> then(&Map.merge(Accounts.labels(&1), Agents.labels(&1)))
 
     in_force = in_force_for(bindings)
 

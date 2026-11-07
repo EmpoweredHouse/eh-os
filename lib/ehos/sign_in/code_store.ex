@@ -24,7 +24,8 @@ defmodule Ehos.SignIn.CodeStore do
 
   alias Ehos.Clock
   alias Ehos.Repo
-  alias Ehos.SignIn.{Code, Prune}
+  alias Ehos.Repo.Prune
+  alias Ehos.SignInSessions.Code
 
   @kept_after_expiry_seconds 600
 
@@ -43,38 +44,6 @@ defmodule Ehos.SignIn.CodeStore do
     # on each other.
     kept = Clock.unix_now() - @kept_after_expiry_seconds
     _deleted = Prune.delete_before(Code, :expires_at, kept)
-    :ok
-  end
-
-  @doc "Spends every code not yet exchanged that the sessions `sids` were issued (D-64)."
-  @spec spend_sessions([String.t()]) :: :ok
-  def spend_sessions(sids) do
-    _ =
-      Repo.update_all(
-        from(c in Code, where: fragment("?->'claims'->>'sid'", c.data) in ^sids),
-        set: [data: nil]
-      )
-
-    :ok
-  end
-
-  @doc """
-  Spends every code not yet exchanged that was issued to `client_id` for the person `subject`, as
-  `spend_sessions/1` spends a session's: the terminal's codes name no session (D-89), so a password
-  changed spends them here.
-  """
-  @spec spend_subject(String.t(), String.t()) :: :ok
-  def spend_subject(client_id, subject) do
-    _ =
-      Repo.update_all(
-        from(c in Code,
-          where:
-            fragment("?->>'client_id'", c.data) == ^client_id and
-              fragment("?->>'subject'", c.data) == ^subject
-        ),
-        set: [data: nil]
-      )
-
     :ok
   end
 

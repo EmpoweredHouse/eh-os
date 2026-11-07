@@ -96,14 +96,21 @@ defmodule Ehos.Applications.Manifest.Role do
       do: {:may_grant, "names #{role}, which this manifest does not declare as a role"}
   end
 
+  @doc """
+  The form of a role's name in `application`'s namespace: `<application>.` and a lowercase letter,
+  then lowercase letters, digits and underscores. Its length is held apart, to `Strict.max_name/1`.
+  """
+  @spec name_format(String.t()) :: Regex.t()
+  def name_format(application),
+    do: ~r/\A#{Regex.escape(application <> ".")}[a-z][a-z0-9_]*\z/
+
   defp validate_name(changeset, nil), do: changeset
 
   defp validate_name(changeset, application) do
     namespace = application <> "."
-    format = ~r/\A#{Regex.escape(namespace)}[a-z][a-z0-9_]*\z/
 
     changeset
-    |> validate_format(:name, format,
+    |> validate_format(:name, name_format(application),
       message: "must be #{application}.<name>, in lowercase letters, digits and underscores"
     )
     # D-48: the part after the namespace is at most as long as a command.

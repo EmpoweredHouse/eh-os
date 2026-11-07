@@ -9,7 +9,7 @@ defmodule Ehos.Builds.Expirer do
   remove a build once. While no governance node runs, nothing is removed.
 
   Configured with `config :ehos, Ehos.Builds.Expirer`: `enabled` (the governance plane starts it
-  when true) and `interval`, as `Ehos.Environments.Expirer` is.
+  when true) and `interval`, as `Ehos.EnvironmentLifecycle.Expirer` is.
   """
 
   use GenServer

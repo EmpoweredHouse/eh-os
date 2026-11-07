@@ -1,0 +1,18 @@
+<%!-- D-163: someone who may not open the console goes on to their application. A navigation of its
+own, as the sign-in's continue page is: after a log-in form, a redirect to another origin is refused
+by the console's `form-action 'self'`. --%>
+<Layouts.app flash={@flash} log_in={false}>
+  <meta http-equiv="refresh" content={"0;url=" <> @address} />
+  <section id="application-continue" class="flex max-w-[64ch] flex-col gap-3">
+    <.header>Opening your application</.header>
+    <p class="text-[15px] leading-relaxed text-fg-secondary">
+      If the application does not open, <.link
+        id="application-continue-link"
+        href={@address}
+        class="text-fg underline"
+      >
+        open it here
+      </.link>.
+    </p>
+  </section>
+</Layouts.app>

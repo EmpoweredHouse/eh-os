@@ -4,13 +4,13 @@ defmodule Ehos.Promotions do
 
   A **candidate** is a deployment `active` in an ephemeral environment of its application (D-98).
   A **promotion** takes one candidate to one production environment, and is a record of its own,
-  `requested → approved | refused | withdrawn` (`Ehos.Promotions.Promotion`):
+  `requested → approved | refused | withdrawn` (`Ehos.Deployments.Promotion`):
 
   - `request/4`, by a person who holds `ehos.application.deploy` for the application in that
     production environment. Refused when the candidate is not one, the environment is not a
     production one, or production's decision would be refused today, but for the authority it
     needs (`Ehos.Deployments.refusals/3`), or when it would stop publishing a name another
-    application there subscribes to (D-132, `Ehos.Landscape.Readers`). With `break:` a reason, it
+    application there subscribes to (D-132, `Ehos.Promotions.ReaderCheck`). With `break:` a reason, it
     breaks those readers on purpose: it is made, keeps the reason and the applications it breaks,
     and waits only for someone who may approve their promotions too. It keeps the candidate's image
     and digests, and the version in force in production. One request waits per application there (#649):
@@ -37,6 +37,10 @@ defmodule Ehos.Promotions do
     stops being active withdraws its promotion (`withdraw_with_candidates/2`).
 
   Every decision, refused as well as allowed, is in the audit record (D-39), as `promotion.*`.
+
+  This module holds the API and the decisions. The reads are `Ehos.Promotions.Review` and
+  `Ehos.Promotions.Overview`, the four eyes setting is the installation's (`four_eyes?/0`), and
+  what both sides look up is `Ehos.Promotions.Lookup`. Callers outside call this module only.
   """
 
   use Boundary,
@@ -52,40 +56,33 @@ defmodule Ehos.Promotions do
       Ehos.Landscape,
       Ehos.Mail,
       Ehos.Mailer,
+      Ehos.Principals,
       Ehos.Repo,
       Ehos.Secrets,
       Ehos.Text
-    ],
-    exports: [Promotion]
+    ]
 
-  import Ecto.Query, only: [from: 2, dynamic: 2]
+  import Ecto.Query, only: [from: 2]
 
-  require Logger
+  import Ehos.Promotions.Lookup,
+    only: [application: 1, at: 1, parsed: 1, promotion: 1, requester: 2]
 
-  # #749: how long recording four eyes waits for its lock and its queries, at a server's start.
-  @record_timeout :timer.seconds(10)
-
-  alias Ehos.Accounts
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Applications
-  alias Ehos.Applications.{Application, Manifest, ManifestVersion, VersionInForce}
   alias Ehos.Applications.EhosYaml
   alias Ehos.Audit
   alias Ehos.Authority
-  alias Ehos.Builds
-  alias Ehos.Builds.Build
   alias Ehos.Deployments
-  alias Ehos.Deployments.{Deployment, Source}
+  alias Ehos.Deployments.Deployment
+  alias Ehos.Deployments.Promotion
   alias Ehos.Environments
   alias Ehos.Environments.Environment
-  alias Ehos.Landscape.Readers, as: ReaderCheck
-  alias Ehos.Mail.Relay, as: MailRelay
-  alias Ehos.Promotions.{Promotion, Readers, Settings, WaitingMail}
+  alias Ehos.Installation
+  alias Ehos.Promotions.{Overview, ReaderCheck, Readers, Review, WaitingMail}
   alias Ehos.Repo
   alias Ehos.Secrets
 
   @deploy "ehos.application.deploy"
-  @register "ehos.application.register"
   @approve "ehos.release.approve"
 
   @type refusal ::
@@ -144,159 +141,11 @@ defmodule Ehos.Promotions do
   def summary(reason), do: Deployments.summary(reason)
 
   @doc """
-  The configuration `config/runtime.exs` gives this module from the environment `env`
-  (`System.get_env/0`'s map): `four_eyes:` from `EHOS_PROMOTION_FOUR_EYES`, `"true"` or
-  `"false"`, and off when it is unset (D-128). Raises `ArgumentError` on anything else, so a
-  mistyped value is never taken for either.
-
-      iex> Ehos.Promotions.from_env!(%{"EHOS_PROMOTION_FOUR_EYES" => "true"})
-      [four_eyes: true]
-      iex> Ehos.Promotions.from_env!(%{"EHOS_PROMOTION_FOUR_EYES" => "false"})
-      [four_eyes: false]
-      iex> Ehos.Promotions.from_env!(%{})
-      [four_eyes: false]
-  """
-  @spec from_env!(%{String.t() => String.t()}) :: keyword()
-  def from_env!(env) do
-    case env["EHOS_PROMOTION_FOUR_EYES"] do
-      nil ->
-        [four_eyes: false]
-
-      "true" ->
-        [four_eyes: true]
-
-      "false" ->
-        [four_eyes: false]
-
-      _other ->
-        raise ArgumentError, "EHOS_PROMOTION_FOUR_EYES must be true or false"
-    end
-  end
-
-  @doc """
-  Whether four eyes holds: off unless the installation's chart turned it on
-  (`governance.promotion.fourEyes`, D-105, D-128). Nothing in the console or the API changes it.
+  Whether four eyes holds on promotions: the installation's setting
+  (`Ehos.Installation.four_eyes?/0`, D-105, D-128).
   """
   @spec four_eyes?() :: boolean()
-  def four_eyes?, do: Settings.current().four_eyes?()
-
-  @doc """
-  Records the installation's four eyes, `four_eyes?/0`, as `installation.four_eyes`, the
-  governance plane's own decision (`Scope.governance/0`), when it differs from the last one it
-  recorded, or none was (#749). The governance plane's server runs it as it starts
-  (`record_at_start/0`), with the setting it enforces, so a change the chart made between two
-  starts is in the audit record, with what it was; the first is recorded with `was` none. Two
-  servers starting at once record it once. While a rollout runs, servers before and after it
-  enforce each their own, and one that restarts then records what it enforces: the record follows
-  the servers, not the chart.
-  """
-  @spec record_setting() :: {:unchanged, boolean()} | {:changed, boolean(), boolean() | nil}
-  def record_setting do
-    {:ok, recorded} =
-      Repo.transact(
-        fn ->
-          _ =
-            Repo.query!(
-              "SELECT pg_advisory_xact_lock(hashtext('ehos.installation'), hashtext('four_eyes'))",
-              [],
-              timeout: @record_timeout
-            )
-
-          current = four_eyes?()
-
-          case last_setting() do
-            %Audit.Event{details: %{"four_eyes" => ^current}} ->
-              {:ok, {:unchanged, current}}
-
-            last ->
-              was = last && last.details["four_eyes"]
-
-              _recorded =
-                Audit.allowed!(Scope.governance(), "installation.four_eyes",
-                  details: %{"four_eyes" => current, "was" => was}
-                )
-
-              {:ok, {:changed, current, was}}
-          end
-        end,
-        timeout: @record_timeout
-      )
-
-    recorded
-  end
-
-  @doc """
-  `record_setting/0`, logged, tried `attempts` times `interval` ms apart while the database does
-  not answer, as a server that serves runs it as it starts (`Ehos.Application`): it runs beside
-  the endpoint, and nobody waits for it. Given up, it says so, and the next start records it.
-  """
-  @spec record_at_start(pos_integer(), non_neg_integer()) :: :ok | :gave_up
-  def record_at_start(attempts \\ 20, interval \\ 3_000) do
-    case record_setting() do
-      {:unchanged, current} ->
-        Logger.info("Four eyes on promotions: #{on_off(current)}")
-
-      {:changed, current, nil} ->
-        Logger.info("Four eyes on promotions: #{on_off(current)}, recorded for the first time")
-
-      {:changed, current, was} ->
-        Logger.info(
-          "Four eyes on promotions: #{on_off(current)}, recorded as changed from #{on_off(was)}"
-        )
-    end
-  rescue
-    exception in [DBConnection.ConnectionError, Postgrex.Error] ->
-      if attempts > 1 do
-        Process.sleep(interval)
-        record_at_start(attempts - 1, interval)
-      else
-        Logger.error(
-          "Four eyes on promotions were not recorded: #{Exception.message(exception)}. " <>
-            "The next start records them."
-        )
-
-        :gave_up
-      end
-  end
-
-  defp on_off(true), do: "on"
-  defp on_off(false), do: "off"
-
-  @doc """
-  The installation's four eyes, and since when it has held as it does: the time of the last
-  `installation.four_eyes` recorded (`record_setting/1`) when that record says the same and was a
-  change. `since` is `nil` when it says otherwise, when it was the first one recorded, which does
-  not say since when it held, or when there is none.
-  """
-  @spec setting() :: %{on: boolean(), since: DateTime.t() | nil}
-  def setting do
-    current = four_eyes?()
-
-    since =
-      case last_setting() do
-        %Audit.Event{details: %{"four_eyes" => ^current, "was" => was}, occurred_at: at}
-        when is_boolean(was) ->
-          at
-
-        _other ->
-          nil
-      end
-
-    %{on: current, since: since}
-  end
-
-  # Recorded by the governance plane only: no person's or workload's decision is one of these.
-  # priv/repo/migrations/20261020120000 indexes it.
-  defp last_setting do
-    Repo.one(
-      from e in Audit.Event,
-        where:
-          e.action == "installation.four_eyes" and e.outcome == :allowed and
-            e.via == :governance and is_nil(e.actor_id),
-        order_by: [desc: e.occurred_at, desc: e.id],
-        limit: 1
-    )
-  end
+  defdelegate four_eyes?, to: Installation
 
   @doc """
   Asks to promote the candidate `candidate_id` of the application `name` to the production
@@ -779,17 +628,6 @@ defmodule Ehos.Promotions do
   defp four_eyes(true, true), do: {:error, :self_approval}
   defp four_eyes(_four_eyes, _self_approved), do: :ok
 
-  # The production deployment is the requester's, who must still hold what deploying there needs:
-  # their refusal, not the approver's.
-  defp requester(%Promotion{requested_by_id: id}, at) do
-    with %Person{} = person <- Repo.get(Person, id),
-         true <- Authority.allowed?(person, @deploy, at) do
-      {:ok, Scope.for_person(person)}
-    else
-      _no_longer -> {:error, :requester_cannot_deploy}
-    end
-  end
-
   # The candidate is read under a share lock, so a teardown that would withdraw it waits for the
   # approval, or is seen by it.
   defp still_active(promotion) do
@@ -876,45 +714,10 @@ defmodule Ehos.Promotions do
   defp requester_or(%Scope{person: %{id: id}}, %Promotion{requested_by_id: id}), do: :ok
   defp requester_or(scope, promotion), do: allowed(scope, @deploy, at(promotion))
 
-  @doc """
-  Withdraws every requested promotion of the candidates `candidate_ids`, which are no longer
-  active: superseded, or taken down with their environment (D-100, D-105). Call it inside the
-  transaction that moved them. Each withdrawal is recorded as `scope`'s, the governance plane's
-  when nobody made it. Returns the promotions withdrawn.
-  """
+  @doc "`Ehos.Deployments.withdraw_with_candidates/2`, which the record's context holds."
   @spec withdraw_with_candidates([Ecto.UUID.t()], Scope.t() | nil) :: [Promotion.t()]
-  def withdraw_with_candidates(candidate_ids, scope \\ Scope.governance())
-
-  def withdraw_with_candidates([], _scope), do: []
-
-  def withdraw_with_candidates(candidate_ids, scope) do
-    now = DateTime.utc_now()
-
-    {_count, withdrawn} =
-      Repo.update_all(
-        from(p in Promotion,
-          where: p.candidate_id in ^candidate_ids and p.state == :requested,
-          select: p
-        ),
-        set: [
-          state: :withdrawn,
-          reason: "the candidate is no longer active",
-          decided_at: now,
-          updated_at: now
-        ]
-      )
-
-    for promotion <- withdrawn do
-      %Ehos.Audit.Event{} =
-        Audit.allowed!(scope, "promotion.withdraw",
-          capability: @deploy,
-          scope: at(promotion),
-          details: %{"promotion_id" => promotion.id, "reason" => promotion.reason}
-        )
-    end
-
-    withdrawn
-  end
+  defdelegate withdraw_with_candidates(candidate_ids, scope \\ Scope.governance()),
+    to: Deployments
 
   @doc """
   Subscribes the caller to the decisions on the promotions of the application `application_id`.
@@ -1014,11 +817,9 @@ defmodule Ehos.Promotions do
           known: boolean()
         }
 
-  @history_limit 50
-
   @doc "The most promotions `overview/3` lists."
   @spec history_limit() :: pos_integer()
-  def history_limit, do: @history_limit
+  defdelegate history_limit, to: Overview
 
   @doc """
   The application `name`'s candidates and promotions, for someone who holds
@@ -1027,24 +828,32 @@ defmodule Ehos.Promotions do
   """
   @spec overview(Scope.t() | nil, String.t(), keyword()) ::
           {:ok, overview()} | {:error, :forbidden | :not_found}
-  def overview(scope, name, opts \\ []) when is_binary(name) do
-    limit = Keyword.get(opts, :limit, @history_limit)
+  defdelegate overview(scope, name, opts \\ []), to: Overview
 
-    with {:ok, application} <- application(name) do
-      if reads?(scope, application) do
-        {:ok, read_overview(scope, application, limit)}
-      else
-        _ =
-          Audit.refused(scope, "promotion.read", :forbidden,
-            capability: @deploy,
-            scope: {:application, application.id},
-            details: %{"application" => application.name}
-          )
+  @doc """
+  Whether a promotion waits for a candidate of the application `application_id` in the
+  environment `environment_id`: one that a later deployment there withdraws once it is active
+  (D-105), which the deploy page says before a person confirms it.
+  """
+  @spec waiting_from?(Ecto.UUID.t(), Ecto.UUID.t()) :: boolean()
+  defdelegate waiting_from?(application_id, environment_id), to: Overview
 
-        {:error, :forbidden}
-      end
-    end
-  end
+  @doc """
+  The promotions waiting for an approval `scope` may give: requested, to a production environment
+  where it holds `ehos.release.approve` for the application, oldest first. With four eyes, not
+  those it asked for or whose candidate it deployed. One that puts another authority in force
+  there, an application's first among them, only where it holds `ehos.application.register` too
+  (D-52, D-119): it waits for someone who may give both.
+  """
+  @spec waiting(Scope.t() | nil) :: [Promotion.t()]
+  defdelegate waiting(scope), to: Overview
+
+  # `waiting/1` under the four eyes `four_eyes?/0` answered on another process: a promotion's mail
+  # (`Ehos.Promotions.WaitingMail`) works out whom to tell off the caller's process, where a test's
+  # settings do not reach. Nothing a person calls passes it.
+  @doc false
+  @spec waiting(Scope.t() | nil, boolean()) :: [Promotion.t()]
+  defdelegate waiting(scope, four_eyes?), to: Overview
 
   @typedoc """
   What an approver reads before deciding (D-105):
@@ -1074,7 +883,7 @@ defmodule Ehos.Promotions do
   - `compute`, the CPU and memory the candidate's containers ask for, nil when it names none
     (D-143); whether production has room for it is among `refusals`;
   - `mail_relay`, of the hosts outside the installation it adds there, those that are the
-    installation's mail relay, as `Ehos.Mail.Relay` finds them while it waits for a decision
+    installation's mail relay, as `Ehos.Mailer.Relay` finds them while it waits for a decision
     (D-141); empty to someone who does not act there and once it is decided.
   """
   @type review :: map()
@@ -1088,618 +897,7 @@ defmodule Ehos.Promotions do
   """
   @spec review(Scope.t() | nil, term(), Ecto.UUID.t() | nil) ::
           {:ok, review()} | {:error, :forbidden | :not_found}
-  def review(scope, id, application_id \\ nil)
-
-  def review(scope, id, application_id) when is_binary(id) do
-    with {:ok, promotion} <- promotion(id),
-         :ok <- of(promotion, application_id) do
-      if reads?(scope, promotion.application) do
-        {:ok, reviewed(scope, promotion)}
-      else
-        _ =
-          Audit.refused(scope, "promotion.read", :forbidden,
-            capability: @deploy,
-            scope: {:application, promotion.application_id},
-            details: %{"promotion_id" => promotion.id}
-          )
-
-        {:error, :forbidden}
-      end
-    end
-  end
-
-  def review(_scope, _id, _application_id), do: {:error, :not_found}
-
-  # A page about one application reviews only its promotions.
-  defp of(_promotion, nil), do: :ok
-  defp of(%Promotion{application_id: id}, id), do: :ok
-  defp of(_promotion, _application_id), do: {:error, :not_found}
-
-  defp reviewed(scope, promotion) do
-    at = at(promotion)
-    person = scope && scope.person
-    approve? = Authority.allowed?(person, @approve, at)
-
-    # Production's version, its authority against the candidate's and why it would refuse: told
-    # only to someone who acts there, as a request and a preview tell them (D-105).
-    there? =
-      approve? or Authority.allowed?(person, @deploy, at) or
-        Authority.allowed?(person, @register, at)
-
-    self =
-      person != nil and
-        person.id in [promotion.candidate.deployed_by_id, promotion.requested_by_id]
-
-    %{
-      promotion: promotion,
-      there?: there?,
-      four_eyes: four_eyes?(),
-      self: self,
-      approve?: approve?,
-      # Whether the candidate runs is the application's, which its overview lists to every reader.
-      candidate_active: promotion.candidate.state == :active,
-      # #764: where to try it, beside the decision, as the overview lists it while it runs.
-      addresses: candidate_addresses(promotion),
-      # D-143: what its containers ask for, as the candidate's spec carries it.
-      compute: compute(promotion.candidate),
-      withdraw?:
-        person != nil and
-          (person.id == promotion.requested_by_id or Authority.allowed?(person, @deploy, at))
-    }
-    |> Map.merge(if there?, do: production_side(scope, promotion, at), else: unseen())
-    |> approvable()
-  end
-
-  defp compute(%{spec: %{"compute" => %{} = compute}}),
-    do: %EhosYaml.Compute{cpu: compute["cpu"], memory: compute["memory"]}
-
-  defp compute(_candidate), do: nil
-
-  defp candidate_addresses(%Promotion{candidate: %{state: :active} = candidate} = promotion),
-    do:
-      Deployments.addresses_of(
-        %{candidate | manifest_version: promotion.manifest_version},
-        promotion.application,
-        candidate.environment
-      )
-
-  defp candidate_addresses(_promotion), do: []
-
-  defp unseen do
-    %{
-      in_force: nil,
-      changed: false,
-      compare: nil,
-      changes: nil,
-      authority: nil,
-      diff: nil,
-      described: nil,
-      register: %{needed: false, held: false},
-      refusals: [],
-      readers_said: [],
-      breaks: [],
-      breaks_held: false,
-      requester_can_deploy: nil,
-      mail_relay: []
-    }
-  end
-
-  # The added hosts are `host:port`; a DNS name holds no colon, so the colon splits them.
-  defp relay_added(_added, false = _requested?), do: []
-
-  defp relay_added(added, true = _requested?) do
-    added
-    |> Enum.map(fn hostport ->
-      [host, port] = String.split(hostport, ":", parts: 2)
-      %{host: host, port: String.to_integer(port)}
-    end)
-    |> MailRelay.mark()
-    |> Enum.filter(& &1.mail_relay)
-    |> Enum.map(&"#{&1.host}:#{&1.port}")
-  end
-
-  defp production_side(scope, promotion, at) do
-    person = person_of(scope)
-    application = promotion.application
-    environment = promotion.environment
-    in_force = Applications.version_in_force(application, environment)
-    requested? = promotion.state == :requested
-    # #689: what a decision changes is told against the version in force when it was asked for;
-    # once approved, the one in force now is the promoted version itself.
-    asked = if requested?, do: in_force, else: in_force_when_asked(promotion)
-    from = asked && ManifestVersion.authority(asked)
-    to = ManifestVersion.authority(promotion.manifest_version)
-    authority = Applications.authority_change(asked, promotion.authority_digest)
-
-    readers = readers_side(scope, promotion, requested?)
-
-    refusals =
-      if requested? do
-        {:ok, parsed} = parsed(promotion.manifest_version)
-        Deployments.refusals(environment, application, parsed) ++ readers.refused
-      else
-        []
-      end
-
-    diff = Applications.diff(from, to)
-    # Only a deployment moves the version in force in production, another promotion's (D-154): a
-    # request it overtook is told so.
-    changed? = requested? and (in_force && in_force.digest) != promotion.in_force_digest
-    {compare, changes} = compare(promotion, requested?, changed?)
-
-    %{
-      in_force: in_force && in_force.digest,
-      changed: changed?,
-      compare: compare,
-      changes: changes,
-      authority: authority,
-      diff: diff,
-      # D-141: of the hosts it adds there, those that are the installation's mail relay, looked up
-      # while it waits for a decision, so a review that refreshes does not ask again once decided.
-      mail_relay: relay_added(diff.egress_added, requested?),
-      described: Applications.described_diff(from, to),
-      # Whether approving needs it: false once the promotion is decided.
-      register: %{
-        needed: requested? and authority == "changed",
-        held: Authority.allowed?(person, @register, at)
-      },
-      refusals: refusals,
-      readers_said: readers.said,
-      breaks: readers.breaks,
-      breaks_held: readers.held,
-      # Asked only of a promotion that waits: nil once it is decided.
-      requester_can_deploy: requested? && match?({:ok, _}, requester(promotion, at))
-    }
-  end
-
-  # D-132: the readers it would break and what the check cannot tell, worked out now for this
-  # reader of the promotion while it waits: refused unless it breaks them on purpose, and then
-  # whether the reader of the review may approve that.
-  defp readers_side(scope, %Promotion{environment: environment} = promotion, requested?) do
-    readers =
-      if requested?,
-        do: ReaderCheck.check(environment.id, promotion.application, promotion.candidate),
-        else: ReaderCheck.none()
-
-    # A break on purpose breaks the readers it named when it was asked for; any other it would
-    # break refuses it, as its approval does.
-    {asked, unasked} =
-      if promotion.break_reason,
-        do: Enum.split_with(readers.broken, &(&1.reader.id in promotion.breaks_readers)),
-        else: {[], readers.broken}
-
-    %{said: said} = Readers.told(scope, environment, readers)
-
-    %{
-      refused: Readers.refusals(scope, environment, %{readers | broken: unasked}),
-      breaks: Readers.refusals(scope, environment, %{readers | broken: asked}),
-      said: said,
-      held: Readers.approves_each?(scope, environment, Readers.broken_readers(readers))
-    }
-  end
-
-  defp person_of(%Scope{person: person}), do: person
-  defp person_of(_scope), do: nil
-
-  # D-146, #1012: GitHub's comparison of production's deployment with the candidate, from the
-  # commits GitHub's token named for each, or what is missing to make it. Nil when nothing ran in
-  # production to compare with.
-  # With it, the commits between the two as the candidate's build stated them (`changes/2`), or nil.
-  defp compare(promotion, requested?, changed?) do
-    case in_force_deployment(promotion, requested?, changed?) do
-      :none ->
-        {nil, nil}
-
-      :unknown ->
-        # Whether the candidate names a commit is told as well: it lacks one whatever ran.
-        {:error, missing} = Source.compare(nil, promotion.candidate.source)
-
-        {%{
-           url: nil,
-           missing: ["in_force_unknown" | if(:to in missing, do: ["candidate"], else: [])]
-         }, nil}
-
-      in_force ->
-        case Source.compare(in_force.source, promotion.candidate.source) do
-          {:ok, url} ->
-            {%{url: url, missing: []}, changes(in_force.source, promotion.candidate)}
-
-          {:error, missing} ->
-            {%{url: nil, missing: Enum.map(missing, &missing/1)}, nil}
-        end
-    end
-  end
-
-  # D-146: once the link above is made, the candidate's commit and the commits its build stated
-  # before it, down to the one production runs, each titled as the run stated it, newest first; nil
-  # when production's commit is not among them, or the candidate was made from no pipeline's
-  # build. Empty when the candidate runs production's commit.
-  #
-  # The commits are in the order the run stated them, newest first along first parents (D-146), so
-  # on a branch merged by pull requests each is one pull request's merge; each commit once.
-  defp changes(%{"commit" => running}, %Deployment{build: %Build{run_id: run_id} = build})
-       when is_integer(run_id) do
-    stated = build.stated || %{}
-
-    listed =
-      ([%{commit: build.commit, title: stated["title"]}] ++
-         for(
-           %{"commit" => commit} = before <- stated["commits"] || [],
-           do: %{commit: commit, title: before["title"]}
-         ))
-      |> Enum.uniq_by(& &1.commit)
-
-    case Enum.find_index(listed, &(&1.commit == running)) do
-      nil -> nil
-      index -> Enum.take(listed, index)
-    end
-  end
-
-  # A candidate read without its build would read as one made from files: refused rather than told.
-  defp changes(_running, %Deployment{build: %Ecto.Association.NotLoaded{}, build_id: id})
-       when is_binary(id),
-       do: raise(ArgumentError, "a promotion is reviewed with its candidate's build preloaded")
-
-  defp changes(_running, _candidate), do: nil
-
-  # The deployment kept when it was asked for. While none is kept, the one running now, but only
-  # while it waits and production has not moved since: once approved, that is its own deployment,
-  # the candidate compared with itself. `:unknown` when one ran then that is not known now.
-  # #1015: one kept while pending or starting that then failed, or was withdrawn, never ran: while
-  # the promotion waits and production has not moved, what runs now; once decided, unknown.
-  defp in_force_deployment(
-         %Promotion{in_force_deployment: %Deployment{state: state}} = promotion,
-         requested?,
-         changed?
-       )
-       when state in [:failed, :withdrawn] do
-    (requested? and not changed? and running(promotion.application, promotion.environment)) ||
-      :unknown
-  end
-
-  defp in_force_deployment(
-         %Promotion{in_force_deployment: %Deployment{} = kept},
-         _requested?,
-         _changed?
-       ),
-       do: kept
-
-  # A kept one read without its preload would fall to what runs now: refused rather than told.
-  defp in_force_deployment(
-         %Promotion{
-           in_force_deployment: %Ecto.Association.NotLoaded{},
-           in_force_deployment_id: id
-         },
-         _requested?,
-         _changed?
-       )
-       when is_binary(id),
-       do: raise(ArgumentError, "a promotion is reviewed with its in-force deployment preloaded")
-
-  defp in_force_deployment(%Promotion{in_force_digest: nil} = promotion, requested?, changed?) do
-    running =
-      requested? and not changed? and running(promotion.application, promotion.environment)
-
-    running || :none
-  end
-
-  defp in_force_deployment(promotion, true = _requested?, false = _changed?),
-    do: running(promotion.application, promotion.environment) || :unknown
-
-  defp in_force_deployment(_promotion, _requested?, _changed?), do: :unknown
-
-  defp missing(:from), do: "in_force"
-  defp missing(:to), do: "candidate"
-  defp missing(:repository), do: "same_repository"
-
-  defp in_force_when_asked(%Promotion{in_force_digest: nil}), do: nil
-
-  defp in_force_when_asked(%Promotion{in_force_digest: digest, application: application}),
-    do: Applications.get_version_by_digest(application, digest)
-
-  # Whether an approval by the reader would be taken today, as `approved/4` decides it: the
-  # button is offered only then.
-  defp approvable(review) do
-    checks = [
-      review.there? and review.approve?,
-      review.promotion.state == :requested,
-      not (review.self and review.four_eyes),
-      review.breaks == [] or review.breaks_held,
-      not review.changed and review.refusals == [],
-      review.requester_can_deploy == true and review.candidate_active,
-      not review.register.needed or review.register.held
-    ]
-
-    Map.put(review, :approvable?, Enum.all?(checks))
-  end
-
-  @doc """
-  Whether a promotion waits for a candidate of the application `application_id` in the
-  environment `environment_id`: one that a later deployment there withdraws once it is active
-  (D-105), which the deploy page says before a person confirms it.
-  """
-  @spec waiting_from?(Ecto.UUID.t(), Ecto.UUID.t()) :: boolean()
-  def waiting_from?(application_id, environment_id) do
-    Repo.exists?(
-      from p in Promotion,
-        join: d in assoc(p, :candidate),
-        where:
-          p.state == :requested and p.application_id == ^application_id and
-            d.application_id == ^application_id and d.environment_id == ^environment_id
-    )
-  end
-
-  @doc """
-  The promotions waiting for an approval `scope` may give: requested, to a production environment
-  where it holds `ehos.release.approve` for the application, oldest first. With four eyes, not
-  those it asked for or whose candidate it deployed. One that puts another authority in force
-  there, an application's first among them, only where it holds `ehos.application.register` too
-  (D-52, D-119): it waits for someone who may give both.
-  """
-  @spec waiting(Scope.t() | nil) :: [Promotion.t()]
-  def waiting(scope), do: waiting(scope, four_eyes?())
-
-  # `waiting/1` under the four eyes `four_eyes?/0` answered on another process: a promotion's mail
-  # (`Ehos.Promotions.WaitingMail`) works out whom to tell off the caller's process, where a test's
-  # settings do not reach. Nothing a person calls passes it.
-  @doc false
-  @spec waiting(Scope.t() | nil, boolean()) :: [Promotion.t()]
-  def waiting(%Scope{person: %Person{} = person}, four_eyes?) do
-    case Authority.scopes(person, @approve) do
-      [] ->
-        []
-
-      held ->
-        query =
-          from p in Promotion,
-            join: d in assoc(p, :candidate),
-            as: :candidate,
-            where: p.state == :requested,
-            where: ^Enum.reduce(held, false, &reached/2),
-            order_by: [asc: p.inserted_at],
-            preload: [:application, :environment, candidate: :environment]
-
-        promotions = query |> without_own(person, four_eyes?) |> Repo.all()
-        in_force = in_force_of(promotions)
-        registers = Authority.scopes(person, @register)
-
-        Enum.filter(
-          promotions,
-          &(may_put_in_force?(&1, in_force, registers) and breaks_held?(&1, held))
-        )
-    end
-  end
-
-  def waiting(_scope, _four_eyes?), do: []
-
-  # D-52, D-119: approving a promotion that changes the authority in force there is also
-  # registering it, as `approvable/1` decides for the review. What is in force, and where the
-  # person registers, are each read once for the whole list.
-  defp may_put_in_force?(promotion, in_force, registers) do
-    current = in_force[{promotion.application_id, promotion.environment_id}]
-
-    Applications.authority_change(current, promotion.authority_digest) == "unchanged" or
-      Enum.any?(registers, &Authority.contains?(&1, at(promotion)))
-  end
-
-  # D-132: a break on purpose waits only for someone who may approve the promotions of every
-  # application it broke when it was requested; its approval checks again under the lock.
-  defp breaks_held?(%Promotion{breaks_readers: []}, _held), do: true
-
-  defp breaks_held?(%Promotion{breaks_readers: ids, environment_id: environment_id}, held),
-    do:
-      Enum.all?(ids, fn id ->
-        Enum.any?(held, &Authority.contains?(&1, {:application, id, environment_id}))
-      end)
-
-  defp in_force_of([]), do: %{}
-
-  defp in_force_of(promotions) do
-    pairs = promotions |> Enum.map(&{&1.application_id, &1.environment_id}) |> Enum.uniq()
-
-    condition =
-      Enum.reduce(pairs, false, fn {application_id, environment_id}, conditions ->
-        dynamic(
-          [f],
-          ^conditions or
-            (f.application_id == ^application_id and f.environment_id == ^environment_id)
-        )
-      end)
-
-    Repo.all(
-      from f in VersionInForce,
-        join: v in assoc(f, :manifest_version),
-        where: ^condition,
-        select: {{f.application_id, f.environment_id}, v}
-    )
-    |> Map.new()
-  end
-
-  # Each scope the approval is held at, as a condition on a promotion.
-  defp reached(:platform, _conditions), do: true
-
-  defp reached({:application, id}, conditions),
-    do: dynamic([p], ^conditions or p.application_id == ^id)
-
-  defp reached({:application, id, environment_id}, conditions),
-    do:
-      dynamic(
-        [p],
-        ^conditions or (p.application_id == ^id and p.environment_id == ^environment_id)
-      )
-
-  defp without_own(query, person, true),
-    do:
-      from([p, candidate: d] in query,
-        where: p.requested_by_id != ^person.id and d.deployed_by_id != ^person.id
-      )
-
-  defp without_own(query, _person, false), do: query
-
-  defp reads?(scope, application) do
-    principal = scope && scope.person
-
-    Enum.any?([@deploy, @register, @approve], fn capability ->
-      principal
-      |> Authority.scopes(capability)
-      |> Enum.any?(&within?(&1, application))
-    end)
-  end
-
-  defp within?(:platform, _application), do: true
-  defp within?({:application, id}, %Application{id: id}), do: true
-  defp within?({:application, id, _environment_id}, %Application{id: id}), do: true
-  defp within?(_scope, _application), do: false
-
-  defp read_overview(scope, application, limit) do
-    candidates =
-      Repo.all(
-        from d in Deployment,
-          join: e in assoc(d, :environment),
-          where:
-            d.application_id == ^application.id and d.state == :active and
-              e.type == :ephemeral and e.application_id == ^application.id and
-              is_nil(e.removed_at),
-          order_by: [desc: d.inserted_at],
-          # D-146: and the build each was made from, without its manifest or stated commits.
-          preload: [:manifest_version, environment: e, build: ^Builds.shown()]
-      )
-
-    promotions =
-      Repo.all(
-        from p in Promotion,
-          where: p.application_id == ^application.id,
-          order_by: [desc: p.inserted_at, desc: p.id],
-          limit: ^limit,
-          preload: [:environment, candidate: :environment]
-      )
-
-    waiting =
-      Repo.all(
-        from p in Promotion,
-          where: p.application_id == ^application.id and p.state == :requested,
-          preload: [:environment]
-      )
-
-    production =
-      Repo.all(
-        from e in Environment,
-          where: e.type == :production and is_nil(e.removed_at),
-          order_by: e.name
-      )
-
-    labels =
-      candidates
-      |> Enum.map(& &1.deployed_by_id)
-      |> Enum.concat(Enum.flat_map(promotions, &[&1.requested_by_id, &1.decided_by_id]))
-      |> Enum.concat(Enum.map(waiting, & &1.requested_by_id))
-      |> Enum.reject(&is_nil/1)
-      |> Accounts.principal_labels()
-
-    %{
-      candidates:
-        for candidate <- candidates do
-          %{
-            deployment: candidate,
-            environment: candidate.environment,
-            by: label(labels, candidate.deployed_by_id),
-            addresses: Deployments.addresses_of(candidate, application, candidate.environment)
-          }
-        end,
-      production: production,
-      promotions:
-        for promotion <- promotions do
-          %{
-            promotion: promotion,
-            requested_by: label(labels, promotion.requested_by_id),
-            decided_by: label(labels, promotion.decided_by_id)
-          }
-        end,
-      waiting: Enum.map(waiting, &waiting_one(application, &1, labels)),
-      way: way(scope, application, production, candidates),
-      four_eyes: four_eyes?()
-    }
-  end
-
-  # #802: one step of the way per production environment, from the candidates the page reads,
-  # and for each environment its newest promotion, the deployment active there and the promotion
-  # that brought its version, read for someone who acts there.
-  defp way(scope, application, production, candidates) do
-    person = scope && scope.person
-    latest = latest_promotions(application, production)
-    starting = starting(application)
-
-    Map.new(production, fn environment ->
-      at = {:application, application.id, environment.id}
-      known? = Enum.any?([@approve, @deploy, @register], &Authority.allowed?(person, &1, at))
-      running = if known?, do: running(application, environment)
-      brought = running && promotion_of(running)
-
-      # What an attempt is newer than: the candidate behind the version production runs, which a
-      # rotation there keeps, else that version; to someone who may not see it, the candidate of
-      # the newest promotion, approved.
-      since =
-        cond do
-          brought ->
-            brought.candidate
-
-          running ->
-            running
-
-          not known? and match?(%Promotion{state: :approved}, latest[environment.id]) ->
-            latest[environment.id].candidate
-
-          true ->
-            nil
-        end
-
-      step =
-        way_at(
-          {latest[environment.id], known?},
-          Enum.filter(candidates, &newer?(&1, since)),
-          Enum.filter(starting, &newer?(&1, since)),
-          brought != nil
-        )
-
-      {environment.id, %{at: step, in_production: brought != nil, known: known?}}
-    end)
-  end
-
-  defp way_at({%Promotion{state: :requested}, _known?}, _candidates, _starting, _promoted?),
-    do: :requested
-
-  # Approved, to someone who may not see production's side, until a newer candidate is the next
-  # attempt.
-  defp way_at({%Promotion{state: :approved}, false}, [_ | _], _starting, _promoted?),
-    do: :candidate
-
-  defp way_at({%Promotion{state: :approved}, false}, [], _starting, _promoted?), do: :approved
-
-  # Approved and starting there.
-  defp way_at({%Promotion{state: :approved} = latest, true}, candidates, starting, promoted?) do
-    if latest.deployment && latest.deployment.state in [:pending, :activating],
-      do: :approved,
-      else: way_at({nil, true}, candidates, starting, promoted?)
-  end
-
-  defp way_at(_over, [_ | _], _starting, _promoted?), do: :candidate
-  defp way_at(_over, [], [_ | _], _promoted?), do: :deployed
-  defp way_at(_over, [], [], true), do: :in_production
-  defp way_at(_over, [], [], false), do: :none
-
-  # Each production environment's newest promotion, with the deployment its approval made.
-  defp latest_promotions(application, production) do
-    ids = Enum.map(production, & &1.id)
-
-    Repo.all(
-      from p in Promotion,
-        where: p.application_id == ^application.id and p.environment_id in ^ids,
-        order_by: [asc: p.environment_id, desc: p.inserted_at, desc: p.id],
-        distinct: p.environment_id,
-        preload: [:deployment, :candidate]
-    )
-    |> Map.new(&{&1.environment_id, &1})
-  end
+  defdelegate review(scope, id, application_id \\ nil), to: Review
 
   # #1015: production's deployment in force when it is asked for (D-65, `Deployment.in_force/0`,
   # written out for the partial index): one a promotion approved just before may be pending or
@@ -1715,92 +913,6 @@ defmodule Ehos.Promotions do
         limit: 1,
         select: d.id
     )
-  end
-
-  # What production runs: its newest deployment that is active. A rotation still starting has not
-  # replaced it yet.
-  defp running(application, environment) do
-    Repo.one(
-      from d in Deployment,
-        where:
-          d.application_id == ^application.id and d.environment_id == ^environment.id and
-            d.state == :active,
-        order_by: [desc: d.inserted_at, desc: d.id],
-        limit: 1
-    )
-  end
-
-  # The approved promotion there that brought what runs: of its image and manifest, which a
-  # rotation keeps, whose own deployment ran, with its candidate.
-  defp promotion_of(running) do
-    Repo.one(
-      from p in Promotion,
-        join: brought in assoc(p, :deployment),
-        where:
-          p.application_id == ^running.application_id and
-            p.environment_id == ^running.environment_id and p.state == :approved and
-            p.image_digest == ^running.image_digest and
-            p.manifest_digest == ^running.manifest_digest and
-            brought.state not in [:failed, :withdrawn],
-        order_by: [desc: p.inserted_at, desc: p.id],
-        limit: 1,
-        preload: :candidate
-    )
-  end
-
-  # Deployments the application's live ephemeral environments are starting.
-  defp starting(application) do
-    environments =
-      from e in Environment,
-        where:
-          e.type == :ephemeral and e.application_id == ^application.id and is_nil(e.removed_at),
-        select: e.id
-
-    Repo.all(
-      from d in Deployment,
-        where:
-          d.environment_id in subquery(environments) and
-            d.application_id == ^application.id and d.state in [:pending, :activating]
-    )
-  end
-
-  # Decided after `since`, in EHOS's order (the moment, then the id), and of another image or
-  # manifest.
-  defp newer?(_deployment, nil), do: true
-
-  defp newer?(deployment, since),
-    do:
-      {DateTime.to_unix(deployment.inserted_at, :microsecond), deployment.id} >
-        {DateTime.to_unix(since.inserted_at, :microsecond), since.id} and
-        (deployment.image_digest != since.image_digest or
-           deployment.manifest_digest != since.manifest_digest)
-
-  # #649: a waiting request, and whether the version in force has moved past it since, with
-  # another promotion's deployment (D-154).
-  defp waiting_one(application, promotion, labels) do
-    in_force = Applications.version_in_force(application, promotion.environment)
-
-    %{
-      promotion: promotion,
-      requested_by: label(labels, promotion.requested_by_id),
-      stale: (in_force && in_force.digest) != promotion.in_force_digest
-    }
-  end
-
-  defp label(_labels, nil), do: nil
-
-  defp label(labels, id) do
-    case labels do
-      %{^id => %{label: label}} -> label
-      _unknown -> nil
-    end
-  end
-
-  defp application(name) do
-    case Applications.get_application_by_name(name) do
-      %Application{} = application -> {:ok, application}
-      nil -> {:error, :not_found}
-    end
   end
 
   defp environment(name) do
@@ -1856,33 +968,6 @@ defmodule Ehos.Promotions do
   defp production(%Environment{type: :production}), do: :ok
   defp production(%Environment{}), do: {:error, :not_production}
 
-  defp promotion(id) do
-    with {:ok, id} <- Ecto.UUID.cast(id),
-         %Promotion{} = promotion <-
-           Repo.one(
-             from p in Promotion,
-               where: p.id == ^id,
-               preload: [
-                 :application,
-                 :environment,
-                 :manifest_version,
-                 :in_force_deployment,
-                 candidate: [:environment, build: :registered_by_person]
-               ]
-           ) do
-      {:ok, promotion}
-    else
-      _none -> {:error, :not_found}
-    end
-  end
-
-  # FM-26: what is decided is the candidate's manifest as it was kept, whose digest is the one the
-  # promotion names.
-  defp parsed(%ManifestVersion{canonical: canonical, digest: digest}) do
-    {:ok, %{digest: ^digest} = parsed} = Manifest.parse(canonical)
-    {:ok, parsed}
-  end
-
   # FM-29: as a deployment, a production deployment that declares a secret is decided only while
   # OpenBao answers, asked before the transaction opens.
   defp secrets_available(
@@ -1928,9 +1013,6 @@ defmodule Ehos.Promotions do
       do: :ok,
       else: {:error, :forbidden, details: %{"needs" => capability}}
   end
-
-  defp at(%Promotion{application_id: application_id, environment_id: environment_id}),
-    do: {:application, application_id, environment_id}
 
   defp entry(promotion, capability) do
     [

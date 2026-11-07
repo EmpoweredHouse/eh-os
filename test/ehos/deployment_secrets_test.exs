@@ -68,7 +68,9 @@ defmodule Ehos.DeploymentSecretsTest do
     do: Deployments.deploy(scope, environment, @image, Jason.encode!(document))
 
   defp set(c, where, name, times \\ 1) do
-    for _ <- 1..times, do: {:ok, _} = Secrets.set(c.admin, "ledger", where, name, @value)
+    for _ <- 1..times,
+        do: {:ok, _} = Deployments.set_secret(c.admin, "ledger", where, name, @value)
+
     :ok
   end
 
@@ -83,14 +85,15 @@ defmodule Ehos.DeploymentSecretsTest do
 
   # An ephemeral environment of ledger's, made from the template `template`.
   defp ephemeral(c, template, name) do
-    {:ok, _} = Templates.bind(c.admin, template, resource_fixture(serves: :non_production))
+    {:ok, _} =
+      Ehos.Resources.bind_template(c.admin, template, resource_fixture(serves: :non_production))
 
     Environments.ClusterMock
     |> stub(:environment_status, fn _name -> {:error, :not_found} end)
     |> stub(:apply_environment, fn _environment -> :ok end)
 
     {:ok, environment} =
-      Environments.create_ephemeral(c.admin, %{
+      Ehos.EnvironmentLifecycle.create_ephemeral(c.admin, %{
         "name" => name,
         "application" => "ledger",
         "template" => template.name
@@ -225,7 +228,12 @@ defmodule Ehos.DeploymentSecretsTest do
                deploy(c.admin, c.target, declaring([%{"name" => "api_key"}]))
 
       assert {:error, {:in_use, [id]}} =
-               Secrets.delete(c.admin, "ledger", {:environment, c.target.name}, "api_key")
+               Deployments.delete_secret(
+                 c.admin,
+                 "ledger",
+                 {:environment, c.target.name},
+                 "api_key"
+               )
 
       assert id == deployment.id
     end
@@ -292,7 +300,7 @@ defmodule Ehos.DeploymentSecretsTest do
       assert_received {:deployment, _first}
 
       assert {:ok, %{version: 2, rotated: [rotated]}} =
-               Secrets.set(
+               Deployments.set_secret(
                  c.admin,
                  "ledger",
                  {:environment, c.target.name},
@@ -337,7 +345,7 @@ defmodule Ehos.DeploymentSecretsTest do
       Repo.update_all(from(d in Deployment, where: d.id == ^first.id), set: [build_id: build.id])
 
       assert {:ok, %{rotated: [rotated]}} =
-               Secrets.set(
+               Deployments.set_secret(
                  c.admin,
                  "ledger",
                  {:environment, c.target.name},
@@ -367,7 +375,7 @@ defmodule Ehos.DeploymentSecretsTest do
       assert_received {:deployment, _first}
 
       assert {:ok, %{rotated: [rotated]}} =
-               Secrets.set(
+               Deployments.set_secret(
                  c.admin,
                  "ledger",
                  {:environment, c.target.name},
@@ -394,7 +402,7 @@ defmodule Ehos.DeploymentSecretsTest do
       assert_received {:deployment, _first}
 
       assert {:ok, %{rotated: [rotated]}} =
-               Secrets.set(
+               Deployments.set_secret(
                  c.admin,
                  "ledger",
                  {:environment, c.target.name},
@@ -423,7 +431,7 @@ defmodule Ehos.DeploymentSecretsTest do
       assert_received {:deployment, _first}
 
       assert {:ok, %{rotated: [rotated]}} =
-               Secrets.set(
+               Deployments.set_secret(
                  c.admin,
                  "ledger",
                  {:environment, c.target.name},
@@ -444,7 +452,7 @@ defmodule Ehos.DeploymentSecretsTest do
         deploy(c.admin, c.target, declaring([%{"name" => "smtp_password", "version" => 1}]))
 
       assert {:ok, %{version: 2, rotated: []}} =
-               Secrets.set(
+               Deployments.set_secret(
                  c.admin,
                  "ledger",
                  {:environment, c.target.name},
@@ -463,7 +471,13 @@ defmodule Ehos.DeploymentSecretsTest do
       {:ok, _first} = deploy(c.admin, environment, declaring([%{"name" => "smtp_password"}]))
 
       assert {:ok, %{rotated: [rotated]}} =
-               Secrets.set(c.admin, "ledger", {:template, "sandbox"}, "smtp_password", @value)
+               Deployments.set_secret(
+                 c.admin,
+                 "ledger",
+                 {:template, "sandbox"},
+                 "smtp_password",
+                 @value
+               )
 
       assert rotated.environment_id == environment.id
 
@@ -481,7 +495,7 @@ defmodule Ehos.DeploymentSecretsTest do
       {:ok, _first} = deploy(c.admin, environment, declaring([%{"name" => "smtp_password"}]))
 
       assert {:ok, %{rotated: [rotated]}} =
-               Secrets.set(
+               Deployments.set_secret(
                  c.admin,
                  "ledger",
                  {:environment, "ledger-pr-3"},
@@ -516,7 +530,7 @@ defmodule Ehos.DeploymentSecretsTest do
       end)
 
       assert {:ok, %{rotated: [rotated]}} =
-               Secrets.set(
+               Deployments.set_secret(
                  c.admin,
                  "ledger",
                  {:environment, c.target.name},
@@ -551,7 +565,7 @@ defmodule Ehos.DeploymentSecretsTest do
       |> Repo.update!()
 
       assert {:ok, %{rotated: [rotated]}} =
-               Secrets.set(
+               Deployments.set_secret(
                  c.admin,
                  "ledger",
                  {:environment, c.target.name},
@@ -609,7 +623,7 @@ defmodule Ehos.DeploymentSecretsTest do
       |> stub(:deployment_spec, fn _name -> {:error, :not_found} end)
 
       assert {:ok, %{rotated: [rotated]}} =
-               Secrets.set(
+               Deployments.set_secret(
                  c.admin,
                  "ledger",
                  {:environment, c.target.name},
@@ -647,7 +661,7 @@ defmodule Ehos.DeploymentSecretsTest do
       secret |> Ecto.Changeset.change(current_version: 2) |> Repo.update!()
 
       assert {:ok, %{rotated: []}} =
-               Secrets.set(
+               Deployments.set_secret(
                  c.admin,
                  "ledger",
                  {:environment, staging.name},
@@ -683,7 +697,7 @@ defmodule Ehos.DeploymentSecretsTest do
       )
 
       assert {:ok, %{rotated: [rotated]}} =
-               Secrets.set(
+               Deployments.set_secret(
                  c.admin,
                  "ledger",
                  {:environment, c.target.name},

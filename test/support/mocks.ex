@@ -17,10 +17,11 @@ Hammox.defmock(Ehos.Mailer.SettingsMock, for: Ehos.Mailer.Settings)
 Hammox.defmock(Ehos.Mailer.DeliveryMock, for: Ehos.Mailer.Delivery)
 Hammox.defmock(Ehos.Environments.SettingsMock, for: Ehos.Environments.Settings)
 Hammox.defmock(Ehos.SignIn.SettingsMock, for: Ehos.SignIn.Settings)
-Hammox.defmock(Ehos.Promotions.SettingsMock, for: Ehos.Promotions.Settings)
 Hammox.defmock(Ehos.Installation.SettingsMock, for: Ehos.Installation.Settings)
+Hammox.defmock(Ehos.Console.SettingsMock, for: Ehos.Console.Settings)
 Hammox.defmock(Ehos.Version.SettingsMock, for: Ehos.Version.Settings)
 Hammox.defmock(Ehos.Credentials.SettingsMock, for: Ehos.Credentials.Settings)
+Hammox.defmock(Ehos.Telemetry.SettingsMock, for: Ehos.Telemetry.Settings)
 
 Hammox.defmock(Ehos.DeploymentIdentities.GitHubJWKSMock,
   for: Ehos.DeploymentIdentities.GitHubJWKS

@@ -55,7 +55,9 @@ defmodule EhosWeb.BuildVersionsLiveTest do
 
     template = "sandbox-#{System.unique_integer([:positive])}"
     {:ok, created} = Templates.create(admin, %{"name" => template})
-    {:ok, _} = Templates.bind(admin, created, resource_fixture(serves: :non_production))
+
+    {:ok, _} =
+      Ehos.Resources.bind_template(admin, created, resource_fixture(serves: :non_production))
 
     c = %{
       developer: developer,
@@ -129,7 +131,7 @@ defmodule EhosWeb.BuildVersionsLiveTest do
       )
 
     {:ok, environment} =
-      Environments.create_ephemeral(Scope.for_person(c.developer), %{
+      Ehos.EnvironmentLifecycle.create_ephemeral(Scope.for_person(c.developer), %{
         "name" => "try-#{System.unique_integer([:positive])}",
         "application" => "ledger",
         "template" => c.template

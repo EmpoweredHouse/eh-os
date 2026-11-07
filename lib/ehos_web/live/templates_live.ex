@@ -118,7 +118,7 @@ defmodule EhosWeb.TemplatesLive do
         </:subtitle>
         <:actions>
           <.button
-            :if={@manage? and @secrets.listed == [] and @secrets.others == 0}
+            :if={@manage? and @secrets.listed == [] and @secrets.others == 0 and not @holds_entries?}
             id="template-remove"
             variant="danger"
             phx-click="remove"
@@ -407,7 +407,10 @@ defmodule EhosWeb.TemplatesLive do
               Make default
             </.button>
             <.button
-              :if={not Map.has_key?(@in_use, template.id)}
+              :if={
+                not Map.has_key?(@in_use, template.id) and
+                  not MapSet.member?(@holding_entries, template.id)
+              }
               id={"#{id}-remove"}
               variant="danger"
               class="btn-sm"
@@ -519,7 +522,7 @@ defmodule EhosWeb.TemplatesLive do
 
   def handle_event("remove", params, socket) do
     with_template(socket, "environment_template.remove", params, fn template ->
-      case Templates.remove(socket.assigns.current_scope, template) do
+      case Secrets.remove_template(socket.assigns.current_scope, template) do
         {:ok, removed} when socket.assigns.live_action == :show ->
           {:noreply,
            socket
@@ -807,6 +810,7 @@ defmodule EhosWeb.TemplatesLive do
         |> assign(:template, template)
         |> assign(:limits_fields, limits_fields(socket.assigns, template))
         |> assign(:secrets, Secrets.on_template(socket.assigns.current_scope, template))
+        |> assign(:holds_entries?, Templates.holds_entries?(template))
         |> assign(
           :general_form,
           form_of(:general_form, %{"seed_profile" => template.seed_profile}, [])
@@ -819,6 +823,7 @@ defmodule EhosWeb.TemplatesLive do
   defp load_page(socket) do
     socket
     |> assign(:in_use, Secrets.applications_by_template())
+    |> assign(:holding_entries, Templates.holding_entries())
     |> stream(:templates, Templates.list_templates(), reset: true)
   end
 
@@ -857,8 +862,9 @@ defmodule EhosWeb.TemplatesLive do
 
   def refusal(:in_use),
     do:
-      "Applications still have values of their secrets for this environment template, so EHOS " <>
-        "did not remove it. A person who manages the secrets of each application deletes them first."
+      "This environment template still holds values of secrets, role entries or people " <>
+        "agreements of applications, so EHOS did not remove it. A person who manages each of " <>
+        "them for the application removes them first."
 
   # D-98: a quota or limits above the ceiling, or a seed profile that is not a word, said as the
   # field's own reason.

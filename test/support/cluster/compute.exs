@@ -68,7 +68,7 @@ wide = %{"requests.memory" => "3Gi"}
 removed = fn admin, name ->
   case Environments.get_environment_by_name(name) do
     nil -> :none
-    environment -> Environments.remove(admin, environment, environment.name)
+    environment -> Ehos.EnvironmentLifecycle.remove(admin, environment, environment.name)
   end
 end
 
@@ -78,7 +78,7 @@ created = fn admin, name, application, template ->
   attributes = %{"name" => name, "application" => application, "template" => template}
 
   Enum.reduce_while(1..60, nil, fn _try, _ ->
-    case Environments.create_ephemeral(admin, attributes) do
+    case Ehos.EnvironmentLifecycle.create_ephemeral(admin, attributes) do
       {:ok, environment} ->
         {:halt, environment}
 
@@ -100,7 +100,7 @@ template_named = fn admin, name, trial ->
         {:error, reason} -> raise "the template #{name} was refused: #{inspect(reason)}"
       end
 
-  {:ok, _binding} = Templates.bind(admin, template, trial)
+  {:ok, _binding} = Ehos.Resources.bind_template(admin, template, trial)
   template
 end
 
@@ -143,7 +143,7 @@ end
               leftover.application_id == application.id,
               name =~ ~r/\Aledger-(small|compute)-[0-9]+\z/,
               DateTime.before?(leftover.inserted_at, started_before) do
-            Environments.remove(admin, leftover, leftover.name)
+            Ehos.EnvironmentLifecycle.remove(admin, leftover, leftover.name)
           end
 
           trial = classified_trial.(admin)
@@ -193,11 +193,13 @@ end
 
           production = served_by_shared.(admin, given.production)
 
-          {:ok, _narrowed} = Environments.set_quota(admin, production, %{"quota" => narrow})
+          {:ok, _narrowed} =
+            Ehos.EnvironmentLifecycle.set_quota(admin, production, %{"quota" => narrow})
+
           narrow_promotion = refusal.(approved.(admin, candidate, production))
 
           {:ok, %{environment: widened}} =
-            Environments.set_quota(admin, production, %{"quota" => wide})
+            Ehos.EnvironmentLifecycle.set_quota(admin, production, %{"quota" => wide})
 
           promoted =
             case approved.(admin, candidate, production) do

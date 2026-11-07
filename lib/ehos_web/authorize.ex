@@ -98,8 +98,8 @@ defmodule EhosWeb.Authorize do
 
   @doc false
   # D-131: the console itself, for whoever holds `ehos.console.use`. Anyone else is sent to the
-  # home page, which says the account has no console, in no console's words; the refusal is
-  # recorded as any page's is.
+  # home page, which lists the applications they may open, in no console's words (D-163); the
+  # refusal is recorded as any page's is.
   def on_mount(:console, _params, _session, socket) do
     if Authority.console?(person(socket)) do
       {:cont, socket}

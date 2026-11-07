@@ -10,9 +10,10 @@ set:
 tests:
   # D-26 and docs/architecture/cross-cutting/governance-plane-trust.md: the governance plane may write EHOS objects and nothing else.
   - it: grants only EHOS objects, never pods, secrets, network policies or namespaces
+    # The Role in ehos-system; the one in ehos-addresses lists certificates (domain_records_test).
     documentSelector:
-      path: kind
-      value: Role
+      path: rules[0].apiGroups[0]
+      value: ehos.empowered.house
     asserts:
       - lengthEqual:
           path: rules
@@ -499,8 +500,8 @@ tests:
 
   - it: cannot write the status the operator owns
     documentSelector:
-      path: kind
-      value: Role
+      path: rules[0].apiGroups[0]
+      value: ehos.empowered.house
     asserts:
       - notContains:
           path: rules[0].resources

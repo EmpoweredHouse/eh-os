@@ -8,6 +8,7 @@ defmodule Ehos.ApplicationsTest do
   alias Ehos.Applications
   alias Ehos.Applications.{Application, Manifest, ManifestVersion}
   alias Ehos.Audit.Event
+  alias Ehos.Deployments
 
   @moduletag evidence: "D-32"
 
@@ -173,7 +174,7 @@ defmodule Ehos.ApplicationsTest do
     end
   end
 
-  describe "review_named/4 and overview/2" do
+  describe "review_named/4 and Deployments.application_overview/2" do
     test "compare against what is in force now, and name nothing that does not exist", %{
       scope: scope
     } do
@@ -204,7 +205,7 @@ defmodule Ehos.ApplicationsTest do
                 versions: [%{roles: [%{name: "office.accountant", capabilities: [_ | _]}]}],
                 environments: [row]
               }} =
-               Applications.overview(scope, application)
+               Deployments.application_overview(scope, application)
 
       assert row.in_force.id == version.id
     end
@@ -215,11 +216,11 @@ defmodule Ehos.ApplicationsTest do
       application = Applications.get_application_by_name("office")
       stranger = Scope.for_person(person_fixture())
 
-      assert {:error, :forbidden} = Applications.overview(stranger, application)
+      assert {:error, :forbidden} = Deployments.application_overview(stranger, application)
       # Asked without reading it, the same answer.
-      refute Applications.overview?(stranger, application)
-      refute Applications.overview?(nil, application)
-      assert Applications.overview?(scope, application)
+      refute Deployments.application_overview?(stranger, application)
+      refute Deployments.application_overview?(nil, application)
+      assert Deployments.application_overview?(scope, application)
 
       assert {:error, :forbidden} =
                Applications.review_named(
@@ -317,6 +318,34 @@ defmodule Ehos.ApplicationsTest do
 
       assert {:error, :forbidden} =
                Applications.list_applications(Scope.for_person(person_fixture()))
+    end
+  end
+
+  describe "ephemeral_applications/1" do
+    @describetag evidence: "D-98"
+
+    test "names every application for a deployer at the whole platform, else those they deploy, by name",
+         %{scope: scope} do
+      submit_manifest!(scope.person)
+      payroll = submit_manifest!(scope.person, other_application())
+
+      assert Enum.map(Applications.ephemeral_applications(scope), & &1.name) == [
+               "office",
+               "payroll1"
+             ]
+
+      owner = person_fixture()
+      bind_role(owner, "ehos.application_administrator", {:application, payroll.application_id})
+
+      assert [%Application{name: "payroll1"}] =
+               Applications.ephemeral_applications(Scope.for_person(owner))
+    end
+
+    test "names none for someone who deploys nothing, and for no person", %{scope: scope} do
+      submit_manifest!(scope.person)
+
+      assert Applications.ephemeral_applications(Scope.for_person(person_fixture())) == []
+      assert Applications.ephemeral_applications(nil) == []
     end
   end
 

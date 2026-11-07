@@ -44,10 +44,12 @@ defmodule EhosWeb.PromotionsFourEyesLiveTest do
 
     template = "sandbox-#{System.unique_integer([:positive])}"
     {:ok, created} = Templates.create(admin, %{"name" => template})
-    {:ok, _} = Templates.bind(admin, created, resource_fixture(serves: :non_production))
+
+    {:ok, _} =
+      Ehos.Resources.bind_template(admin, created, resource_fixture(serves: :non_production))
 
     {:ok, ephemeral} =
-      Environments.create_ephemeral(admin, %{
+      Ehos.EnvironmentLifecycle.create_ephemeral(admin, %{
         "name" => "try-#{System.unique_integer([:positive])}",
         "application" => "ledger",
         "template" => template
@@ -77,5 +79,5 @@ defmodule EhosWeb.PromotionsFourEyesLiveTest do
     assert has_element?(view, "#four-eyes-off")
   end
 
-  defp mock_four_eyes(on?), do: stub(Ehos.Promotions.SettingsMock, :four_eyes?, fn -> on? end)
+  defp mock_four_eyes(on?), do: stub(Ehos.Installation.SettingsMock, :four_eyes?, fn -> on? end)
 end

@@ -23,6 +23,7 @@ defmodule EhosWeb.PeopleLive do
   alias Ehos.Accounts.Person
   alias Ehos.Authority
   alias Ehos.DeploymentIdentities.GitHubAccounts
+  alias Ehos.People
   alias Ehos.People.Agreements
   alias Ehos.SignIn.Terminals
   alias EhosWeb.Forms
@@ -351,7 +352,7 @@ defmodule EhosWeb.PeopleLive do
     scope = socket.assigns.current_scope
     socket = assign(socket, :invitation_link, nil)
 
-    case Accounts.invite_person(scope, email, &url(~p"/people/log-in/#{&1}"), name: name) do
+    case People.invite_person(scope, email, &url(~p"/people/log-in/#{&1}"), name: name) do
       {:ok, person, :mailed} ->
         {:noreply,
          socket

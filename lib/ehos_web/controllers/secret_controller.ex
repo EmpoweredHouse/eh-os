@@ -22,6 +22,7 @@ defmodule EhosWeb.SecretController do
 
   import EhosWeb.APIRefusal, only: [refuse: 4, refuse: 5]
 
+  alias Ehos.Deployments
   alias Ehos.Secrets
   alias EhosWeb.ApplicationLive
 
@@ -67,7 +68,7 @@ defmodule EhosWeb.SecretController do
       value = conn.body_params["value"]
 
       # Guarded: a crash inside it is answered 503, and its report never carries the value (#506).
-      case Secrets.set_guarded(
+      case Deployments.set_secret_guarded(
              conn.assigns.current_scope,
              application,
              where(params),
@@ -88,7 +89,7 @@ defmodule EhosWeb.SecretController do
 
   @doc false
   def delete(conn, %{"name" => application, "secret" => name} = params) do
-    case Secrets.delete(conn.assigns.current_scope, application, where(params), name) do
+    case Deployments.delete_secret(conn.assigns.current_scope, application, where(params), name) do
       {:ok, secret} ->
         json(conn, %{secret: %{name: secret.name, version: secret.current_version}})
 
@@ -112,8 +113,8 @@ defmodule EhosWeb.SecretController do
     }
   end
 
-  # The application page's sentences (EhosWeb.ApplicationLive), but for a name that names nothing,
-  # where the page asks for a reload.
+  # The application page's sentences (EhosWeb.ApplicationLive.Secrets), but for a name that names
+  # nothing, where the page asks for a reload.
   defp refused(conn, :forbidden, params),
     do: refuse(conn, :forbidden, :forbidden, said(:forbidden, params))
 
@@ -148,7 +149,13 @@ defmodule EhosWeb.SecretController do
   defp refused(conn, _reason, params), do: refused(conn, :secrets_unavailable, params)
 
   defp said(reason, params),
-    do: ApplicationLive.secret_refusal(reason, params["secret"], params["name"], where(params))
+    do:
+      ApplicationLive.Secrets.secret_refusal(
+        reason,
+        params["secret"],
+        params["name"],
+        where(params)
+      )
 
   # A template's secrets are the application's, so its capability is held on the application.
   defp seen(%{"environment" => environment}, _application), do: "in environment #{environment}"

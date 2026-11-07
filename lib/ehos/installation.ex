@@ -15,8 +15,18 @@ defmodule Ehos.Installation do
   """
 
   use Boundary,
-    deps: [Ehos.Credentials, Ehos.Environments, Ehos.Repo, Ehos.Version],
-    dirty_xrefs: [Ehos.Promotions]
+    deps: [
+      Ehos.Accounts,
+      Ehos.Audit,
+      Ehos.Clock,
+      Ehos.Console,
+      Ehos.Credentials,
+      Ehos.DNS,
+      Ehos.Environments,
+      Ehos.Repo,
+      Ehos.Version
+    ],
+    exports: [Domain, Domain.Checker]
 
   import Ecto.Query
 
@@ -26,8 +36,9 @@ defmodule Ehos.Installation do
   alias Ehos.Cluster.Quantity
   alias Ehos.Environments
   alias Ehos.Installation.Cluster
+  alias Ehos.Installation.Domain
+  alias Ehos.Installation.FourEyes
   alias Ehos.Installation.Installed
-  alias Ehos.Installation.Settings
   alias Ehos.Repo
 
   @environment_label Ehos.Cluster.environment_label()
@@ -44,23 +55,8 @@ defmodule Ehos.Installation do
   # Kubernetes takes `cpu` and `memory` in a quota for `requests.cpu` and `requests.memory`.
   @quota_shorthands %{"cpu" => "requests.cpu", "memory" => "requests.memory"}
 
-  @fields %{"name" => :name, "provider" => :provider, "region" => :region, "size" => :size}
-
-  # What the chart may say of the installation, in code points: a name is a DNS label, the rest a
-  # provider's own words, such as `eu-frankfurt-1` or `VM.Standard.A1.Flex, 4 OCPUs, 24 GB`.
-  @max_field_length 100
-
-  # What an installation made by hand says: nothing.
-  @nothing_said %{name: nil, provider: nil, region: nil, size: nil}
-
   @typedoc "What the installer said the installation is, and the console's address."
-  @type description :: %{
-          name: String.t() | nil,
-          provider: String.t() | nil,
-          region: String.t() | nil,
-          size: String.t() | nil,
-          console: String.t()
-        }
+  @type description :: Ehos.Console.description()
 
   @typedoc """
   The EHOS that runs: its version, the commit it was built from (`nil` when its image did not say),
@@ -126,15 +122,48 @@ defmodule Ehos.Installation do
     end
   end
 
-  @typedoc "Whether four eyes holds on promotions, and since when (`Ehos.Promotions.setting/0`)."
+  @typedoc "Whether four eyes holds on promotions, and since when (`four_eyes/0`)."
   @type four_eyes :: %{on: boolean(), since: DateTime.t() | nil}
 
   @doc """
   Whether four eyes holds on the installation's promotions as the chart set it (D-128), and since
-  when, as the audit record says (#749): part of the reading, and shown before it is read.
+  when it has held as it does, as the audit record says (#749): part of the reading, and shown
+  before it is read. `since` is the time of the last `installation.four_eyes` recorded
+  (`record_four_eyes/0`) when that record says the same and was a change, and `nil` when it says
+  otherwise, when it was the first one recorded, which does not say since when it held, or when
+  there is none.
   """
   @spec four_eyes() :: four_eyes()
-  def four_eyes, do: Ehos.Promotions.setting()
+  defdelegate four_eyes, to: FourEyes
+
+  @doc """
+  Whether four eyes holds: off unless the installation's chart turned it on
+  (`governance.promotion.fourEyes`, D-105, D-128). Nothing in the console or the API changes it.
+  `Ehos.Promotions` asks it of every promotion.
+  """
+  @spec four_eyes?() :: boolean()
+  defdelegate four_eyes?, to: FourEyes
+
+  @doc """
+  Records the installation's four eyes, `four_eyes?/0`, as `installation.four_eyes`, the
+  governance plane's own decision (`Scope.governance/0`), when it differs from the last one it
+  recorded, or none was (#749). The governance plane's server runs it as it starts
+  (`record_four_eyes_at_start/0`), with the setting it enforces, so a change the chart made between
+  two starts is in the audit record, with what it was; the first is recorded with `was` none. Two
+  servers starting at once record it once. While a rollout runs, servers before and after it
+  enforce each their own, and one that restarts then records what it enforces: the record follows
+  the servers, not the chart.
+  """
+  @spec record_four_eyes() :: {:unchanged, boolean()} | {:changed, boolean(), boolean() | nil}
+  defdelegate record_four_eyes, to: FourEyes
+
+  @doc """
+  `record_four_eyes/0`, logged, tried `attempts` times `interval` ms apart while the database does
+  not answer, as a server that serves runs it as it starts (`Ehos.Application`): it runs beside
+  the endpoint, and nobody waits for it. Given up, it says so, and the next start records it.
+  """
+  @spec record_four_eyes_at_start(pos_integer(), non_neg_integer()) :: :ok | :gave_up
+  defdelegate record_four_eyes_at_start(attempts \\ 20, interval \\ 3_000), to: FourEyes
 
   @doc """
   The EHOS that runs, and when it was installed here: when `record_installed/0` first recorded its
@@ -182,86 +211,41 @@ defmodule Ehos.Installation do
   defp same_commit(query, nil), do: where(query, [i], is_nil(i.commit))
   defp same_commit(query, commit), do: where(query, [i], i.commit == ^commit)
 
-  @doc """
-  What the chart said the installation is (`EHOS_INSTALLATION`), with the console's address.
-  Every field but the address may be missing: an installation made by hand says nothing.
-  """
+  @doc "What the installer said the installation is, with the console's address (`Ehos.Console`)."
   @spec description() :: description()
-  def description,
-    do: Map.put(Settings.current().description(), :console, Ehos.Credentials.issuer())
+  defdelegate description, to: Ehos.Console
 
-  @doc """
-  The name a person knows the installation by: the name the installer gave it, or its console's
-  host when it was given none. The console, its tab and EHOS's messages show it, so a person with
-  several installations can tell them apart.
-  """
+  @doc "The name a person knows the installation by: `Ehos.Console.display_name/0`."
   @spec display_name() :: String.t()
-  def display_name do
-    case description() do
-      %{name: name} when is_binary(name) -> name
-      %{console: console} -> host(URI.parse(console), console)
-    end
-  end
-
-  defp host(%URI{host: host}, _console) when is_binary(host), do: host
-  defp host(_uri, console), do: console
+  defdelegate display_name, to: Ehos.Console
 
   @doc """
   The configuration `config/runtime.exs` gives this module from the environment `env`
-  (`System.get_env/0`'s map): `description:` from `EHOS_INSTALLATION`, each field it leaves out
-  `nil`, and nothing said when it is unset. Raises `ArgumentError` on a description `settings/1`
-  refuses.
+  (`System.get_env/0`'s map): `domain_records:` from `EHOS_DOMAIN_RECORDS`
+  (`Ehos.Installation.Domain.values_from_env/1`), and `four_eyes:` from
+  `EHOS_PROMOTION_FOUR_EYES`, `"true"` or `"false"`, and off when it is unset (D-128). Raises
+  `ArgumentError` on values that are not the records', or four eyes that are neither, so a
+  mistyped value is never taken for either. What the installer said the installation is,
+  `EHOS_INSTALLATION`, is `Ehos.Console.from_env!/1`'s.
 
       iex> Ehos.Installation.from_env!(%{})
-      [description: %{name: nil, provider: nil, region: nil, size: nil}]
+      [domain_records: :off, four_eyes: false]
+      iex> Ehos.Installation.from_env!(%{"EHOS_PROMOTION_FOUR_EYES" => "true"})[:four_eyes]
+      true
   """
-  @spec from_env!(%{optional(String.t()) => String.t()}) :: [description: Settings.said()]
+  @spec from_env!(%{optional(String.t()) => String.t()}) :: [
+          domain_records: Domain.said(),
+          four_eyes: boolean()
+        ]
   def from_env!(env) do
-    case settings(env["EHOS_INSTALLATION"] || "{}") do
-      {:ok, said} -> [description: Map.merge(@nothing_said, said)]
-      {:error, message} -> raise ArgumentError, "EHOS_INSTALLATION: #{message}"
+    [domain_records: domain_records!(env), four_eyes: FourEyes.from_env!(env)]
+  end
+
+  defp domain_records!(env) do
+    case Domain.values_from_env(env["EHOS_DOMAIN_RECORDS"]) do
+      {:ok, said} -> said
+      {:error, message} -> raise ArgumentError, "EHOS_DOMAIN_RECORDS: #{message}"
     end
-  end
-
-  @doc """
-  The description the chart gives, `EHOS_INSTALLATION`: a JSON object whose fields `name`,
-  `provider`, `region` and `size` are each missing or a line of text of at most
-  #{@max_field_length} characters. Read when the governance plane starts, which refuses to start
-  on anything else, as it does on a list of data resources it cannot read.
-  """
-  @spec settings(String.t()) :: {:ok, map()} | {:error, String.t()}
-  def settings(json) when is_binary(json) do
-    case Jason.decode(json) do
-      {:ok, object} when is_map(object) -> fields(object)
-      _not_an_object -> {:error, "the installation's description is not a JSON object"}
-    end
-  end
-
-  defp fields(object) do
-    case Map.keys(object) -- Map.keys(@fields) do
-      [] ->
-        Enum.reduce_while(object, {:ok, %{}}, &field/2)
-
-      unknown ->
-        {:error,
-         "the installation's description has fields EHOS does not know: " <>
-           Enum.join(Enum.sort(unknown), ", ")}
-    end
-  end
-
-  defp field({key, value}, {:ok, fields}) do
-    if text?(value),
-      do: {:cont, {:ok, Map.put(fields, Map.fetch!(@fields, key), value)}},
-      else:
-        {:halt,
-         {:error,
-          "the installation's #{key} is not a line of text of at most " <>
-            "#{@max_field_length} characters"}}
-  end
-
-  defp text?(value) do
-    is_binary(value) and value != "" and String.valid?(value) and
-      String.length(value) <= @max_field_length and not String.match?(value, ~r/[\x00-\x1f\x7f]/)
   end
 
   # The four lists at once, whatever the node's schedulers: each waits at most the cluster's

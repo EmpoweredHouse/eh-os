@@ -577,7 +577,7 @@ defmodule Ehos.DeploymentDecisionsTest do
       {:ok, template} = Templates.create(c.admin, Map.put(attrs, "name", name))
 
       {:ok, _} =
-        Templates.bind(
+        Ehos.Resources.bind_template(
           c.admin,
           template,
           resource_fixture(serves: :non_production)
@@ -588,7 +588,7 @@ defmodule Ehos.DeploymentDecisionsTest do
       |> stub(:apply_environment, fn _environment -> :ok end)
 
       {:ok, environment} =
-        Environments.create_ephemeral(c.admin, %{
+        Ehos.EnvironmentLifecycle.create_ephemeral(c.admin, %{
           "name" => "ledger-#{name}",
           "application" => "ledger",
           "template" => name

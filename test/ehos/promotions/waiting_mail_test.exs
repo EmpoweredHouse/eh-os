@@ -49,10 +49,12 @@ defmodule Ehos.Promotions.WaitingMailTest do
 
     name = "sandbox-#{System.unique_integer([:positive])}"
     {:ok, template} = Templates.create(admin, %{"name" => name})
-    {:ok, _} = Templates.bind(admin, template, resource_fixture(serves: :non_production))
+
+    {:ok, _} =
+      Ehos.Resources.bind_template(admin, template, resource_fixture(serves: :non_production))
 
     {:ok, ephemeral} =
-      Environments.create_ephemeral(Scope.for_person(developer), %{
+      Ehos.EnvironmentLifecycle.create_ephemeral(Scope.for_person(developer), %{
         "name" => "try-#{System.unique_integer([:positive])}",
         "application" => "ledger",
         "template" => name
@@ -107,7 +109,7 @@ defmodule Ehos.Promotions.WaitingMailTest do
   # The mail works out whom to tell after the request returned, and four eyes is read before, on
   # the requesting process: a second read, in the task, finds no expectation and mails nobody.
   test "four eyes is read once, as the mail starts, not while it is sent", c do
-    expect(Ehos.Promotions.SettingsMock, :four_eyes?, 1, fn -> true end)
+    expect(Ehos.Installation.SettingsMock, :four_eyes?, 1, fn -> true end)
     request(c, c.developer)
 
     assert_receive {:email, email}, 2_000
@@ -169,5 +171,5 @@ defmodule Ehos.Promotions.WaitingMailTest do
              Phoenix.Router.route_info(EhosWeb.Router, "GET", path, "localhost")
   end
 
-  defp mock_four_eyes(on?), do: stub(Ehos.Promotions.SettingsMock, :four_eyes?, fn -> on? end)
+  defp mock_four_eyes(on?), do: stub(Ehos.Installation.SettingsMock, :four_eyes?, fn -> on? end)
 end

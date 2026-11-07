@@ -1,0 +1,131 @@
+defmodule Ehos.Deployments.Teardown do
+  @moduledoc false
+
+  # An environment's teardown in the cluster (D-100, D-101): the deployment objects a removal
+  # deletes once it commits (Ehos.EnvironmentLifecycle), and what the poller finishes that the
+  # cluster has not caught up with, the objects and the resource bindings that kept their names
+  # reserved. Its callers name Ehos.Deployments, where each function is documented.
+
+  import Ecto.Query, only: [from: 2]
+
+  require Logger
+
+  alias Ehos.Deployments.{Cluster, Deployment}
+  alias Ehos.Repo
+  alias Ehos.Resources.Binding
+
+  # D-101: how long after a teardown a write of its deployment's object that passed its check
+  # before the teardown committed has landed: a write is answered or abandoned within
+  # `Ehos.Deployments.Cluster.timeout/0`, five seconds, and a minute leaves room for a slow node.
+  @writes_landed_after 60
+
+  @spec settle_teardowns(%{String.t() => map()}, DateTime.t()) :: %{
+          objects: [String.t()],
+          bindings: non_neg_integer()
+        }
+  def settle_teardowns(objects, listed_at) when is_map(objects) do
+    live = by_deployment(objects)
+
+    torn_down =
+      Repo.all(
+        from d in Deployment,
+          join: e in assoc(d, :environment),
+          where: d.id in ^Map.values(live) and not is_nil(e.removed_at),
+          select: d.id
+      )
+      |> MapSet.new()
+
+    left =
+      for {name, id} <- live,
+          MapSet.member?(torn_down, id),
+          Cluster.current().delete_deployment(name) == :ok,
+          do: name
+
+    named =
+      for {_name, object} <- objects,
+          schema = get_in(object, ["spec", "data", "schema"]),
+          do: schema
+
+    {released, _} =
+      Repo.delete_all(
+        from b in Binding,
+          join: e in assoc(b, :environment),
+          where: e.removed_at <= ^DateTime.add(listed_at, -@writes_landed_after, :second),
+          where: is_nil(b.schema) or b.schema not in ^named
+      )
+
+    %{objects: left, bindings: released}
+  end
+
+  # D-101: the objects not being deleted, each with the deployment its spec names: what a
+  # teardown's objects are found by, never their names.
+  defp by_deployment(objects) do
+    for {name, object} <- objects,
+        not is_map_key(object["metadata"] || %{}, "deletionTimestamp"),
+        {:ok, id} <- [Ecto.UUID.cast(get_in(object, ["spec", "deployment"]))],
+        into: %{},
+        do: {name, id}
+  end
+
+  # D-100, D-101: once the teardown has committed, each object one of its deployments wrote is
+  # deleted, whose finalizer drops its data: whatever that deployment's state, a failed one
+  # included, which nothing else would delete. An object is found by the deployment its spec names,
+  # never by its name: `<application>-<environment>` is another pair's too (app `a-b` in `c`, app
+  # `a` in `b-c`), and that one's live object may hold the name now. One the cluster refuses, or a
+  # listing that fails, is left to the poller's next pass (`settle_teardowns/2`); either way the
+  # decision stands. Only a removed environment's: whoever calls it, a live one's data is kept.
+  @spec delete_environment_objects(Ecto.UUID.t()) :: :ok
+  def delete_environment_objects(id) do
+    ids =
+      MapSet.new(
+        Repo.all(
+          from d in Deployment,
+            join: e in assoc(d, :environment),
+            where: d.environment_id == ^id and not is_nil(e.removed_at),
+            select: d.id
+        )
+      )
+
+    _deleted =
+      case MapSet.size(ids) > 0 && Cluster.current().deployment_objects() do
+        false ->
+          []
+
+        {:ok, listed} ->
+          for {object, deployment} <- by_deployment(listed),
+              MapSet.member?(ids, deployment),
+              do: deployment_object_deleted(object)
+
+        {:error, reason} ->
+          Logger.warning(
+            "The deployment objects were not listed, and are on the next pass: " <>
+              Ehos.Cluster.describe(reason)
+          )
+      end
+
+    :ok
+  end
+
+  defp deployment_object_deleted(object) do
+    case Cluster.current().delete_deployment(object) do
+      :ok ->
+        :ok
+
+      {:error, reason} ->
+        Logger.warning(
+          "The deployment object #{object} was not deleted, and is on the next pass: " <>
+            Ehos.Cluster.describe(reason)
+        )
+    end
+  end
+
+  @spec any_object_in(String.t()) :: {:ok, boolean()} | {:error, Ehos.Cluster.error()}
+  def any_object_in(environment_name) do
+    with {:ok, objects} <- Cluster.current().deployment_objects() do
+      {:ok,
+       Enum.any?(objects, fn {_name, object} ->
+         object["spec"]["environment"] == environment_name
+       end)}
+    end
+  end
+end

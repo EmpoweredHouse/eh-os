@@ -33,24 +33,56 @@ defmodule Ehos.DeploymentIdentities.GitHubKeys do
   end
 
   @doc """
+  The configuration `config/runtime.exs` gives this module from the environment `env`
+  (`System.get_env/0`'s map): `proxy:`, the egress proxy `EHOS_EGRESS_PROXY` names (D-125), or
+  `nil` when it names none. Raises `ArgumentError` when it is not `host:port`, without the value.
+
+      iex> Ehos.DeploymentIdentities.GitHubKeys.from_env!(%{})
+      [proxy: nil]
+      iex> Ehos.DeploymentIdentities.GitHubKeys.from_env!(%{"EHOS_EGRESS_PROXY" => "proxy.example:3128"})
+      [proxy: "proxy.example:3128"]
+  """
+  @spec from_env!(%{optional(String.t()) => String.t()}) :: [proxy: String.t() | nil]
+  def from_env!(env), do: [proxy: proxy!(env["EHOS_EGRESS_PROXY"])]
+
+  defp proxy!(nil), do: nil
+
+  defp proxy!(address) do
+    case parse(address) do
+      {:ok, _host, _port} -> address
+      :error -> raise ArgumentError, "EHOS_EGRESS_PROXY must be host:port"
+    end
+  end
+
+  @doc """
   The request options that send the fetch through the proxy at `address`, `host:port` (D-125): a
-  `CONNECT` tunnel to GitHub, inside which TLS is still verified against GitHub's name.
+  `CONNECT` tunnel to GitHub, inside which TLS is still verified against GitHub's name. Raises
+  `ArgumentError`, without the value, when `address` is not `host:port`.
   """
   @spec proxy_options(String.t()) :: keyword()
   def proxy_options(address) when is_binary(address) do
+    case parse(address) do
+      {:ok, host, port} ->
+        [
+          connect_options: [
+            proxy:
+              {:http, host, port,
+               [transport_opts: [timeout: @timeout_ms], tunnel_timeout: @timeout_ms]}
+          ]
+        ]
+
+      :error ->
+        raise ArgumentError, "the egress proxy must be host:port"
+    end
+  end
+
+  defp parse(address) do
     with [host, port] <- String.split(address, ":"),
          true <- host != "",
          {port, ""} when port in 1..65_535 <- Integer.parse(port) do
-      [
-        connect_options: [
-          proxy:
-            {:http, host, port,
-             [transport_opts: [timeout: @timeout_ms], tunnel_timeout: @timeout_ms]}
-        ]
-      ]
+      {:ok, host, port}
     else
-      _not_an_address ->
-        raise ArgumentError, "EHOS_EGRESS_PROXY must be host:port, not #{inspect(address)}"
+      _not_an_address -> :error
     end
   end
 
@@ -110,12 +142,13 @@ defmodule Ehos.DeploymentIdentities.GitHubKeys do
     Process.flag(:trap_exit, true)
     clock = Keyword.get(opts, :clock, fn -> System.monotonic_time(:millisecond) end)
 
-    # Only the proxy's connection options (D-125): nothing from configuration replaces the
-    # network a fetch reaches.
+    # Only the proxy's connection options reach a fetch (D-125): a start may name the proxy it
+    # tunnels through, and nothing else of the request; TLS is still verified against GitHub.
     req_options =
-      opts
-      |> Keyword.get_lazy(:req_options, fn -> Keyword.get(config(), :req_options, []) end)
-      |> Keyword.take([:connect_options])
+      case Keyword.get_lazy(opts, :proxy, &configured_proxy/0) do
+        nil -> []
+        address -> proxy_options(address)
+      end
 
     {:ok, %{set: nil, now: clock, req_options: req_options}}
   end
@@ -174,5 +207,6 @@ defmodule Ehos.DeploymentIdentities.GitHubKeys do
     end
   end
 
-  defp config, do: Application.get_env(:ehos, __MODULE__, [])
+  defp configured_proxy,
+    do: :ehos |> Application.fetch_env!(__MODULE__) |> Keyword.fetch!(:proxy)
 end

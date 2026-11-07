@@ -50,8 +50,9 @@ config :ehos, Ehos.Conformance, dir: dir, clients_file: Path.join(dir, "clients.
 
 # Nothing is deployed: the clients are the suite's, and no operator runs.
 config :ehos, Ehos.Deployments.Poller, enabled: false
-config :ehos, Ehos.Environments.Expirer, enabled: false
+config :ehos, Ehos.EnvironmentLifecycle.Expirer, enabled: false
 config :ehos, Ehos.Builds.Expirer, enabled: false
+config :ehos, Ehos.Installation.Domain.Checker, enabled: false
 
 config :logger, :default_formatter, format: "[$level] $message\n"
 config :logger, level: :info

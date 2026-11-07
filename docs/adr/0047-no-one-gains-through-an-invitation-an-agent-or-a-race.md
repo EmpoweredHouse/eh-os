@@ -7,6 +7,8 @@ consulted: [Stage 4's evidence record and its review, the three known gaps from 
 
 # D-47 · Nobody gains authority through an invitation link, an agent or a race: a link is handed over only to someone who could have bound what it carries, an agent holds only what its owner holds when it is used, and every change to bindings takes one lock
 
+*Extended by [D-163](0163-an-invitation-and-a-password-reset-each-mail-a-link-of-their-own-that-sets-a-password-and-a-person-who-may-not-open-the-console-is-taken-to-their-application.md) (accepted, 6 November 2026):* a link handed over is always a 15-minute sign-in link, and a role bound to someone who has not joined ends those, not a mailed invitation link, which only the person holds; a people manager's reset of a password is mailed to the person only, and refused without mail.
+
 *Accepted by Emil on 28 September 2026, and confirmed the same day with the changes its pre-PR
 review made: links end on a binding, the lock covers disabling, re-enabling and the release command,
 and what stays latent is named.*

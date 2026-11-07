@@ -1,0 +1,500 @@
+defmodule Ehos.Deployments.Reads do
+  @moduledoc false
+
+  # The read side of Ehos.Deployments: the environments, landscapes and deployments a scope may
+  # see, and an application's history in an environment. Its callers name Ehos.Deployments.
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Applications.Application
+  alias Ehos.Audit
+  alias Ehos.Audit.Event
+  alias Ehos.Authority
+  alias Ehos.Builds
+  alias Ehos.Deployments.{Addresses, Deployment, Refusal}
+  alias Ehos.Environments
+  alias Ehos.Environments.Environment
+  alias Ehos.Principals
+  alias Ehos.Repo
+  alias Ehos.Secrets
+
+  import Ecto.Query, only: [from: 2]
+
+  @deploy "ehos.application.deploy"
+  @register "ehos.application.register"
+
+  # Literal in the queries, so that the partial indexes on these states serve every plan of them.
+  @in_force Deployment.in_force()
+
+  # The reasons the decision records, as Refusal.sentence/3 knows them; the record keeps them as text.
+  @recorded ~w(forbidden unbound name_too_long host_too_long name_taken object_taken
+               database_kept schema_taken binding_moved changed not_found no_room)a
+            |> Map.new(&{Atom.to_string(&1), &1})
+
+  # How many deployments, and how many refusals, an application's page shows in an environment.
+  @history_limit 50
+
+  @spec visible_environments(Scope.t() | nil, Application.t()) :: [Environment.t()]
+  def visible_environments(scope, %Application{id: id}) do
+    held = held(scope)
+
+    for environment <- Environments.list_environments(),
+        visible?(held, environment, id),
+        do: environment
+  end
+
+  @spec visible_applications(Scope.t() | nil | {:held, [Authority.scope()]}, Environment.t(), [
+          Ecto.UUID.t()
+        ]) :: [Ecto.UUID.t()]
+  def visible_applications({:held, held}, %Environment{} = environment, application_ids),
+    do: Enum.filter(application_ids, &visible?(held, environment, &1))
+
+  def visible_applications(scope, environment, application_ids),
+    do: visible_applications({:held, held(scope)}, environment, application_ids)
+
+  @spec landscape_environment(Scope.t() | nil, String.t()) ::
+          {:ok, Environment.t(), [Authority.scope()]} | {:error, :not_found | :forbidden}
+  def landscape_environment(scope, name) when is_binary(name) do
+    given = %{"environment" => Audit.given(name)}
+    held = held(scope)
+
+    with %Environment{} = environment <- Environments.visible_named(scope, name),
+         true <- Enum.any?(held, &reads_in?(&1, environment)) do
+      {:ok, environment, held}
+    else
+      _none -> unknown(scope, held, nil, given)
+    end
+  end
+
+  @spec graph_deployment(Scope.t() | nil, String.t(), String.t()) ::
+          {:ok, Deployment.t(), Deployment.t() | nil} | {:error, :not_found}
+  def graph_deployment(scope, name, id) when is_binary(name) and is_binary(id) do
+    held = held(scope)
+
+    with {:ok, uuid} <- Ecto.UUID.cast(id),
+         %Deployment{} = deployment <-
+           Repo.one(
+             from d in Deployment,
+               join: a in assoc(d, :application),
+               join: e in subquery(Environments.current()),
+               on: e.id == d.environment_id,
+               where: d.id == ^uuid and a.name == ^name,
+               preload: [:application, :environment]
+           ) do
+      if visible?(held, deployment.environment, deployment.application_id) do
+        {:ok, deployment, later_active(deployment)}
+      else
+        given = %{"application" => Audit.given(name), "deployment" => Audit.given(id)}
+        _ = refuse_read(scope, given, scope: {:application, deployment.application_id})
+        {:error, :not_found}
+      end
+    else
+      _none -> {:error, :not_found}
+    end
+  end
+
+  # The application's latest `active` deployment in the environment, as the landscape draws it,
+  # when it is another than `deployment` and decided after it.
+  defp later_active(%Deployment{} = deployment) do
+    Repo.one(
+      from d in Deployment,
+        where:
+          d.application_id == ^deployment.application_id and
+            d.environment_id == ^deployment.environment_id and d.state == :active and
+            d.id != ^deployment.id and d.inserted_at > ^deployment.inserted_at,
+        order_by: [desc: d.inserted_at, desc: d.id],
+        limit: 1
+    )
+  end
+
+  @spec reads_landscape?(Scope.t() | nil, Environment.t()) :: boolean()
+  def reads_landscape?(scope, %Environment{} = environment),
+    do: Enum.any?(held(scope), &reads_in?(&1, environment))
+
+  @spec landscape_environments(Scope.t() | nil) :: [Environment.t()]
+  def landscape_environments(scope), do: readable_landscapes(held(scope))
+
+  @spec listed_landscapes(Scope.t() | nil) :: {:ok, [Environment.t()]} | {:error, :forbidden}
+  def listed_landscapes(scope) do
+    case held(scope) do
+      [] ->
+        _ = refuse_read(scope, %{}, [])
+        {:error, :forbidden}
+
+      held ->
+        {:ok, readable_landscapes(held)}
+    end
+  end
+
+  defp readable_landscapes(held) do
+    for environment <- Environments.list_environments(),
+        Enum.any?(held, &reads_in?(&1, environment)),
+        do: environment
+  end
+
+  # Whether a scope holds some application there: the whole platform, an application whose
+  # environment it may be, or one there.
+  defp reads_in?(:platform, _environment), do: true
+
+  defp reads_in?({:application, id}, environment),
+    do: Environments.of_application?(environment, id)
+
+  defp reads_in?(
+         {:application, id, environment_id},
+         %Environment{id: environment_id} = environment
+       ),
+       do: Environments.of_application?(environment, id)
+
+  defp reads_in?(_scope, _environment), do: false
+
+  defp visible?(held, environment, id),
+    do:
+      Environments.of_application?(environment, id) and
+        Enum.any?(held, &Authority.contains?(&1, {:application, id, environment.id}))
+
+  defp held(scope),
+    do: Enum.flat_map([@deploy, @register], &Authority.scopes(Scope.principal(scope), &1))
+
+  @spec history(Scope.t() | nil, Application.t(), Environment.t(), [{:limit, pos_integer()}]) ::
+          {:ok, Ehos.Deployments.history()} | {:error, :forbidden}
+  def history(scope, %Application{} = application, %Environment{} = environment, opts \\ []) do
+    at = {:application, application.id, environment.id}
+    limit = Keyword.get(opts, :limit, @history_limit)
+
+    if reads_history?(scope, at) do
+      # #802: the names of the secrets a deployment changed, to someone who may list them.
+      names? = Secrets.listable?(scope, application, environment)
+      {:ok, read_history(application, environment, limit, names?)}
+    else
+      {:error, :forbidden}
+    end
+  end
+
+  # D-110: a deployment identity reads only where it may deploy, its application's ephemeral
+  # environments, as Ehos.Authority decides, not wherever the person it acts for may.
+  defp reads_history?(%Scope{deployment_identity: %{}} = scope, at),
+    do: Authority.allowed?(Scope.principal(scope), @deploy, at)
+
+  defp reads_history?(scope, at), do: Enum.any?(held(scope), &Authority.contains?(&1, at))
+
+  @spec history_limit() :: pos_integer()
+  def history_limit, do: @history_limit
+
+  @spec history_named(Scope.t() | nil, String.t(), String.t(), [{:limit, pos_integer()}]) ::
+          {:ok, Ehos.Deployments.history()} | {:error, :forbidden | :not_found}
+  def history_named(scope, name, environment_name, opts \\ [])
+      when is_binary(name) and is_binary(environment_name) do
+    given = %{"application" => Audit.given(name), "environment" => Audit.given(environment_name)}
+
+    application = Applications.get_application_by_name(name)
+
+    # D-98, #654: another application's ephemeral environment is none of this one's.
+    with %Application{} <- application,
+         %Environment{} = environment <- Environments.visible_named(scope, environment_name),
+         true <- Environments.of_application?(environment, application.id) do
+      with {:error, :forbidden} = refused <- history(scope, application, environment, opts) do
+        _ = refuse_read(scope, given, scope: {:application, application.id, environment.id})
+        refused
+      end
+    else
+      _none -> unknown(scope, application, given)
+    end
+  end
+
+  # A name that is none: told to someone who could read whatever it named, and otherwise refused,
+  # for the application when it is one, or with the names alone.
+  # D-110: to a pipeline, any environment not its own is none.
+  defp unknown(scope, application, given), do: unknown(scope, held(scope), application, given)
+
+  defp unknown(%Scope{deployment_identity: %{}}, _held, _application, _given),
+    do: {:error, :not_found}
+
+  defp unknown(scope, held, application, given) do
+    {at, entry} =
+      if application,
+        do: {{:application, application.id}, [scope: {:application, application.id}]},
+        else: {:platform, []}
+
+    if Enum.any?(held, &Authority.contains?(&1, at)) do
+      {:error, :not_found}
+    else
+      _ = refuse_read(scope, given, entry)
+      {:error, :forbidden}
+    end
+  end
+
+  # As `manifest.read` is: only a refused read is recorded, with what the caller gave.
+  defp refuse_read(scope, given, entry),
+    do:
+      Audit.refused(
+        scope,
+        "deployment.read",
+        :missing_capability,
+        Keyword.merge([capability: @deploy, details: given], entry)
+      )
+
+  defp read_history(application, environment, limit, names?) do
+    ours = from d in Deployment, where: d.application_id == ^application.id
+
+    ours =
+      from d in ours,
+        where: d.environment_id == ^environment.id,
+        order_by: [desc: d.inserted_at, desc: d.id]
+
+    in_force =
+      Repo.one(
+        from d in ours,
+          where: d.state in @in_force,
+          limit: 1,
+          # D-146: and the build it was made from, without its manifest or stated commits.
+          preload: [:manifest_version, :promotion, build: ^Builds.shown()]
+      )
+
+    deployments =
+      Repo.all(
+        from d in ours,
+          where: d.id != ^((in_force && in_force.id) || Ecto.UUID.generate()),
+          limit: ^limit,
+          preload: [:promotion, build: ^Builds.shown()]
+      )
+
+    nexts = nexts([in_force | deployments], names?)
+    in_force = in_force && promoted(in_force, environment)
+
+    refused = refused(application, environment, limit)
+
+    labels =
+      [in_force | deployments]
+      |> Enum.reject(&is_nil/1)
+      |> Enum.map(& &1.deployed_by_id)
+      |> Enum.concat(for event <- refused, event.actor_id, do: event.actor_id)
+      |> Principals.labels()
+
+    about = %{"application" => application.name, "environment" => environment.name}
+
+    before =
+      Enum.map(deployments, &Map.put(listed(&1, labels), :next, nexts[&1.id])) ++
+        Enum.map(refused, &listed_refusal(&1, labels, about))
+
+    %{
+      in_force: in_force && listed(in_force, labels),
+      addresses: Addresses.addresses(in_force, application, environment),
+      # Both times come from the database's clock; an id settles the same microsecond.
+      before: Enum.sort_by(before, &{DateTime.to_unix(&1.at, :microsecond), listed_id(&1)}, :desc)
+    }
+  end
+
+  defp listed_id(%{deployment: %Deployment{id: id}}), do: id
+  defp listed_id(%{id: id}), do: id
+
+  # #802: each deployment read, by id, to the one after it among those read, in EHOS's order: by
+  # the moment each was decided, then by id. One superseded names the first after it that did not
+  # fail and was not withdrawn, which took its place; any other, the one decided next. The newest
+  # read has none.
+  defp nexts(deployments, names?) do
+    sorted =
+      deployments
+      |> Enum.reject(&is_nil/1)
+      |> Enum.sort_by(&{DateTime.to_unix(&1.inserted_at, :microsecond), &1.id})
+
+    sorted
+    |> Enum.with_index()
+    |> Enum.flat_map(fn {older, index} ->
+      later = Enum.drop(sorted, index + 1)
+
+      case next_of(older, later) do
+        nil ->
+          []
+
+        newer ->
+          [
+            {older.id,
+             %{
+               id: newer.id,
+               at: newer.inserted_at,
+               state: newer.state,
+               changes: changes(older, newer, names?)
+             }}
+          ]
+      end
+    end)
+    |> Map.new()
+  end
+
+  defp next_of(%Deployment{state: :superseded}, later),
+    do: Enum.find(later, &(&1.state not in [:failed, :withdrawn])) || List.first(later)
+
+  defp next_of(_older, later), do: List.first(later)
+
+  # D-105, #802: a rotation of production's secrets keeps the promoted image and manifest, and no
+  # promotion names the deployment it made: the approved promotion of that version whose own
+  # deployment ran brought it, not one approved again whose deployment failed.
+  defp promoted(%Deployment{promotion: nil} = deployment, %Environment{type: :production}) do
+    promotion =
+      Repo.one(
+        from p in Ehos.Deployments.Promotion,
+          join: brought in assoc(p, :deployment),
+          where:
+            p.application_id == ^deployment.application_id and
+              p.environment_id == ^deployment.environment_id and p.state == :approved and
+              p.image_digest == ^deployment.image_digest and
+              p.manifest_digest == ^deployment.manifest_digest and
+              brought.state not in [:failed, :withdrawn],
+          order_by: [desc: p.inserted_at, desc: p.id],
+          limit: 1
+      )
+
+    %{deployment | promotion: promotion}
+  end
+
+  defp promoted(deployment, _environment), do: deployment
+
+  # The secrets by name to someone who may list them (`Secrets.listable?/3`); to anyone else, that
+  # secrets changed and not which.
+  defp changes(older, newer, names?) do
+    secrets =
+      case changed_secrets(older.spec, newer.spec) do
+        [] -> false
+        names when names? -> {:secrets, names}
+        _names -> {:secrets, []}
+      end
+
+    Enum.reject(
+      [
+        older.image_digest != newer.image_digest && :image,
+        older.manifest_digest != newer.manifest_digest && :manifest,
+        secrets
+      ],
+      &(&1 == false)
+    )
+  end
+
+  # D-99: a secret's version, or where it is read from, as the deployment was given it; one given
+  # to only one of the two changed too.
+  defp changed_secrets(older, newer) do
+    {before, now} = {given_secrets(older), given_secrets(newer)}
+
+    (Map.keys(before) ++ Map.keys(now))
+    |> Enum.uniq()
+    |> Enum.filter(&(before[&1] != now[&1]))
+    |> Enum.sort()
+  end
+
+  defp given_secrets(%{"secrets" => secrets}) when is_list(secrets),
+    do: Map.new(secrets, &{&1["name"], Map.take(&1, ~w(path version versionId))})
+
+  defp given_secrets(_spec), do: %{}
+
+  # D-39: what the decision refused once it knew the application. An environment of the same name
+  # removed before this one was created is not this one.
+  defp refused(application, environment, limit) do
+    Repo.all(
+      from e in Event,
+        where:
+          e.action == "deployment.deploy" and e.outcome == :refused and
+            fragment("(?->>'application')", e.details) == ^application.name and
+            fragment("(?->>'environment')", e.details) == ^environment.name and
+            e.occurred_at >= ^environment.inserted_at,
+        order_by: [desc: e.occurred_at, desc: e.id],
+        limit: ^limit
+    )
+  end
+
+  defp listed(deployment, labels),
+    do: %{
+      kind: :deployment,
+      at: deployment.inserted_at,
+      deployment: deployment,
+      by: label(labels, deployment.deployed_by_id)
+    }
+
+  defp listed_refusal(event, labels, about) do
+    why =
+      case Map.fetch(@recorded, event.reason) do
+        {:ok, reason} -> Refusal.sentence(reason, event.details, about)
+        :error -> "refused: #{event.reason}"
+      end
+
+    %{
+      kind: :refused,
+      at: event.occurred_at,
+      id: event.id,
+      image: text(event.details["image"]),
+      digest: text(event.details["digest"]),
+      by: label(labels, event.actor_id),
+      why: why
+    }
+  end
+
+  defp text(value) when is_binary(value), do: value
+  defp text(_value), do: nil
+
+  defp label(labels, id) do
+    case Map.fetch(labels, id) do
+      {:ok, %{label: label}} -> label
+      :error -> nil
+    end
+  end
+
+  @spec deployed(Scope.t() | nil, Environment.t()) :: [
+          %{application: Application.t(), deployment: Deployment.t()}
+        ]
+  def deployed(scope, %Environment{id: environment_id}) do
+    case held(scope) do
+      [] ->
+        []
+
+      held ->
+        Repo.all(
+          from d in Deployment,
+            join: a in assoc(d, :application),
+            where: d.environment_id == ^environment_id and d.state in @in_force,
+            distinct: d.application_id,
+            order_by: [asc: d.application_id, desc: d.inserted_at, desc: d.id],
+            preload: [application: a]
+        )
+        |> Enum.filter(fn deployment ->
+          Enum.any?(
+            held,
+            &Authority.contains?(&1, {:application, deployment.application_id, environment_id})
+          )
+        end)
+        |> Enum.map(&%{application: &1.application, deployment: &1})
+        |> Enum.sort_by(& &1.application.name)
+    end
+  end
+
+  @spec in_force_by_environment(Ecto.UUID.t()) :: %{Ecto.UUID.t() => Deployment.t()}
+  def in_force_by_environment(application_id) do
+    Repo.all(from d in in_force_query(application_id), distinct: d.environment_id)
+    |> Map.new(&{&1.environment_id, &1})
+  end
+
+  @spec first_by_version(Ecto.UUID.t()) :: %{Ecto.UUID.t() => Deployment.t()}
+  def first_by_version(application_id) do
+    Repo.all(
+      from d in Deployment,
+        where: d.application_id == ^application_id,
+        distinct: d.manifest_version_id,
+        order_by: [asc: d.inserted_at, asc: d.id],
+        select:
+          struct(d, [:id, :manifest_version_id, :environment_id, :deployed_by_id, :inserted_at])
+    )
+    |> Map.new(&{&1.manifest_version_id, &1})
+  end
+
+  @spec get_deployments([Ecto.UUID.t()]) :: %{Ecto.UUID.t() => Deployment.t()}
+  def get_deployments(ids) do
+    Repo.all(from d in Deployment, where: d.id in ^ids, preload: :promotion)
+    |> Map.new(&{&1.id, &1})
+  end
+
+  # An application's deployments that may be in force, newest first: the first of them in an
+  # environment is the one in force there (D-65).
+  @spec in_force_query(Ecto.UUID.t()) :: Ecto.Query.t()
+  def in_force_query(application_id) do
+    from d in Deployment,
+      where: d.application_id == ^application_id and d.state in @in_force,
+      order_by: [desc: d.inserted_at, desc: d.id]
+  end
+end

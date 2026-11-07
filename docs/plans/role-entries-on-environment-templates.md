@@ -1,0 +1,137 @@
+# Role entries on environment templates
+
+## Status / handoff
+
+Updated at the end of every session. A new session starts here, then reads the step it is on.
+
+A step's row holds its state (☐ / ◐ / ☑), its issue and its pull requests. The reasons, decisions
+and evidence go on the step's issue, and those that span the plan on
+[#1048](https://github.com/EmpoweredHouse/eh-os/issues/1048), the issue D-161 was decided under
+(`CONTRIBUTING.md`, "Where the work is recorded"). Everything this plan opens goes under the
+[Role entries on environment templates milestone](https://github.com/EmpoweredHouse/eh-os/milestone/25).
+The plan runs beside the stages, as the user decided on 6 November 2026. It builds
+[D-161](../adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md),
+accepted on 5 November 2026 in [#1204](https://github.com/EmpoweredHouse/eh-os/pull/1204).
+
+| Step | State | Issue and pull requests |
+| --- | --- | --- |
+| 0 · The decision | ☑ | D-161, accepted on 5 November 2026, in [#1204](https://github.com/EmpoweredHouse/eh-os/pull/1204) |
+| 1 · An environment template holds role entries and a standing people agreement | ☑ | [#1298](https://github.com/EmpoweredHouse/eh-os/issues/1298); [#1310](https://github.com/EmpoweredHouse/eh-os/pull/1310), [ehos-tools#836](https://github.com/EmpoweredHouse/ehos-tools/pull/836), [ehos-tools#835](https://github.com/EmpoweredHouse/ehos-tools/pull/835); follow-ups [#1304](https://github.com/EmpoweredHouse/eh-os/issues/1304), [ehos-tools#834](https://github.com/EmpoweredHouse/ehos-tools/issues/834) |
+| 2 · An ephemeral environment gets the role bindings when a version is first in force | ☐ | |
+| 3 · An ephemeral environment gets the people agreement when a person deploys | ☐ | |
+| 4 · A role binding from an environment template is no rule to grant by | ☐ | |
+| 5 · The console | ☐ | |
+| 6 · `ehosctl` end to end | ☐ | |
+| 7 · The architecture, the changelog and the release | ☐ | |
+
+**Current:** step 1 is done, on 6 November 2026, in no release yet. An environment template keeps
+role entries and a people agreement for each application, through the API and `ehosctl`, and gives
+them to no environment yet.
+
+**Next:** steps 2, 3 and 4 can start. The split of `Ehos.Deployments` and the operator in
+[elixir-code-standards.md](elixir-code-standards.md) that steps 2 and 3 waited for merged on 6 November
+2026. Step 3 keeps step 1's lock order: D-47's lock before a template's row
+([#1298](https://github.com/EmpoweredHouse/eh-os/issues/1298)).
+
+## Context
+
+An application role is bound in one application × environment, and an application reads the people
+directory only where a people manager agreed for that environment (D-81). An ephemeral environment
+starts with neither, and it is made again often: a preview after eight hours without a push
+(D-156), a hand-made environment after a day, any environment whose data must be reset (D-100). On a
+pilot application with 19 human roles the same people bind the same roles and give the same
+agreement every few days ([#1048](https://github.com/EmpoweredHouse/eh-os/issues/1048)). D-161 moves
+that list onto the environment template, set once by whoever could give it, and checked again when
+an environment uses it.
+
+What is there to build on:
+
+- `Ehos.Environments.Templates` and `Ehos.Environments.TemplateBinding`: what a template holds, who
+  manages it (`ehos.environment.manage`), and its removal, already refused while secret defaults
+  hold it (D-103, #503).
+- `Ehos.Environments.create_ephemeral/2` and its private `bind_from/2`, which copy the template's
+  resource bindings when an environment is made (D-98).
+- `Ehos.RoleBindings` and `Ehos.Authority.RoleBinding`: who may bind (`ehos.role_binding.manage`),
+  the check that a role is declared by the version in force (D-32), and D-47's lock
+  (`Ehos.Authority.lock_bindings/1`).
+- `Ehos.Grants` and the `granted_under` column of a role binding, which D-112's grants rest on and
+  refuse `beyond_rule` without.
+- `Ehos.People.Agreements` (`agree/3`, `withdraw/3`, `reading?/2`) and the deployment's
+  `deployed_by` identity (D-110), which tells a pipeline's deployment from a person's.
+
+New code follows D-160: a collaborator or a setting a test replaces is a behaviour, mocked with
+Hammox.
+
+## Steps
+
+### 1 · An environment template holds role entries and a standing people agreement
+
+Two tables on the environment template, per application: role entries (a person and a role in the
+application's namespace; a platform role and an agent are refused; at most 200 per application,
+`too_many_entries` past it) and a standing people agreement. A person who holds
+`ehos.role_binding.manage` over the application or the whole platform sets and removes a role
+entry; `ehos.environment.manage` is not enough. A person who holds `ehos.people.manage` at the whole
+platform sets and withdraws the agreement. Each change is a decision in the audit record, with its
+setter on the row. A template that holds either is refused removal, as with secret defaults. An
+environment keeps, from its creation, whether it was made without them (rule 8), and the API's
+create request takes that choice. The API routes, and in ehos-tools in the same session
+`ehosctl`'s commands to list, set and remove entries and the agreement and `--no-role-bindings` on
+`ehosctl env create` and `ehosctl deploy --create-env`, with their rows in `docs/ehosctl.md`.
+Depends on nothing. Ends with the Confirmation tests of D-161 on who may set
+an entry or the agreement, on the limit and on removal.
+
+### 2 · An ephemeral environment gets the role bindings when a version is first in force
+
+When a version is first put in force in an ephemeral environment that was not made without them,
+EHOS makes the template's role entries for that application into role bindings, as the template
+stands then. A transaction of its own takes D-47's lock first and calls nothing outside the
+database. It reads each setter's authority and each person's state once for all entries, skips and
+records an undeclared role, a setter who lost the authority, and a person who is disabled or has not
+joined, and writes the rows in one statement. Each role binding carries the template as its origin.
+A mark on the environment makes it happen once. Depends on step 1 and on the split of
+`Ehos.Deployments`. Ends with the Confirmation tests of D-161 on the role bindings, including the
+race with an unbinding of a setter's authority.
+
+### 3 · An ephemeral environment gets the people agreement when a person deploys
+
+When a person, not a deployment identity, puts in force a version that declares `needs.people` in
+an ephemeral environment that was not made without them, EHOS gives the template's agreement for
+that environment, under D-47's lock, after it checks again that the setter holds
+`ehos.people.manage` at the whole platform. It gives none where any people agreement of that
+application was withdrawn in that environment. A withdrawal becomes a mark on the agreement's row
+(`withdrawn_at`) instead of a deletion, so the lock reads it there, as the user decided on
+6 November 2026. An agreement from the template carries the template as its origin, and
+`reading?/2` refuses a read through it while the deployment in force was made by a pipeline.
+Depends on step 1 and on the split of `Ehos.Deployments`. Ends with the Confirmation tests of D-161
+on the agreement, including the race with a withdrawal.
+
+### 4 · A role binding from an environment template is no rule to grant by
+
+A grant through the application that rests on a role binding with a template's origin is refused
+`beyond_rule`, as if the role binding were not there. Binding the same role by hand clears the
+origin, and the audit record says so. Depends on step 1, which adds the origin. Before it starts,
+check for open work in `Ehos.Grants` from the plan
+[people-brought-in-by-a-process.md](people-brought-in-by-a-process.md). Ends with the Confirmation
+test of D-161 on `beyond_rule`.
+
+### 5 · The console
+
+The environment template's page lists, sets and removes role entries and the standing agreement for
+whoever may. Each place in the console that makes an ephemeral environment has a checkbox to make it
+without them. The application's role bindings and its agreement show their origin. Depends on steps
+1 to 3. Ends with LiveView tests for each control.
+
+### 6 · `ehosctl` end to end
+
+The last two Confirmation tests of D-161, through `ehosctl`: an environment made with
+`--no-role-bindings`, by `env create` or by `deploy --create-env`, gets no role binding and no
+people agreement from the template, however often a person deploys there; the same person and
+version without the flag get both. The flag itself comes with step 1. Depends on steps 2 and 3.
+
+### 7 · The architecture, the changelog and the release
+
+The architecture pages and `docs/architecture/maturity.yml` cite the merged pull requests as built,
+and EHOS and `ehosctl` are released when the user asks. Each step's pull request already carries
+its line in `CHANGELOG.md` and its change to `docs/architecture/`; this step checks that together
+they say what a person who makes or uses an ephemeral environment now gets. Depends on steps 1
+to 6.

@@ -18,7 +18,8 @@ defmodule EhosWeb.SignIn.TokenTest do
   alias Ehos.Credentials
   alias Ehos.Repo
   alias Ehos.SignIn
-  alias Ehos.SignIn.{Client, ClientAssertion, ClientsMock, Code, RefreshToken}
+  alias Ehos.SignIn.{Client, ClientAssertion, ClientsMock}
+  alias Ehos.SignInSessions.{Code, RefreshToken}
   alias EhosWeb.Plugs.TokenBody
 
   @moduletag evidence: "D-64"
@@ -443,9 +444,15 @@ defmodule EhosWeb.SignIn.TokenTest do
 
     test "a code from a sign-in past the absolute limit is refused", context do
       code = code(context)
-      %Ehos.SignIn.Code{data: data} = Repo.get(Ehos.SignIn.Code, Secret.hash(code))
+
+      %Ehos.SignInSessions.Code{data: data} =
+        Repo.get(Ehos.SignInSessions.Code, Secret.hash(code))
+
       past = System.os_time(:second) - 12 * 3600
-      Repo.update_all(Ehos.SignIn.Code, set: [data: put_in(data, ["claims", "auth_time"], past)])
+
+      Repo.update_all(Ehos.SignInSessions.Code,
+        set: [data: put_in(data, ["claims", "auth_time"], past)]
+      )
 
       assert %{"error" => "invalid_grant"} = context |> exchange(code) |> json_response(400)
     end

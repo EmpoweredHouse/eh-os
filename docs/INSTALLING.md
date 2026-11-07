@@ -353,7 +353,8 @@ pipeline as `EHOSCTL_CA_FILE`.
   changed, it shows a warning and continues.
 - `install` refuses a host under sslip.io, and a registered domain such as `client.example`.
   Give a host under your domain.
-- `install` refuses an installation that runs with its own CA. Install on a new server.
+- An installation that runs with its own CA moves to public certificates with the same command:
+  [Move an installation to public certificates](#move-an-installation-to-public-certificates).
 - Every address of an application, ephemeral environments included, is in the public
   Certificate Transparency logs within minutes, where anyone can read it.
 - Let's Encrypt issues at most 50 certificates in a week for one registered domain, shared with
@@ -379,6 +380,11 @@ the host `ehos.client.example` in the zone `client.example`, on a server at `203
 
 Copy `<id>` and the two account URIs from what `install` printed. Use a short TTL, such as
 300 seconds, until `install` finds every record.
+
+After the install, the console shows the same records under **Installation**, **DNS records**, with
+a button that copies each value and a tab for each provider below. EHOS checks the records at your
+name servers each day. If a record changes, the page shows its state and what to change. Select
+**Check records now** to check them at once.
 
 Do not make other records under the host. A record of its own, such as `edge.ehos.client.example`,
 replaces the wildcard for that name: `install` refuses a record at `edge.<host>`, and warns of the
@@ -424,6 +430,16 @@ with `@` for the host and `*` for its wildcard. Turn off Universal SSL only if n
 site in the zone needs its certificates: Cloudflare then removes them, and those sites stop
 taking new HTTPS connections.
 
+#### GoDaddy
+
+1. In your Domain Portfolio, open `client.example`, then **DNS**.
+2. Select **Add New Record** for each record. In **Name**, type the part before the zone: `ehos`,
+   `*.ehos`, `_acme-dns.ehos`, `_acme-challenge.ehos`. GoDaddy adds `.client.example`.
+3. Type the value of an `A`, `NS` or `CNAME` record as `install` printed it, without the trailing
+   dot of a name.
+4. For a `CAA` record, paste the value as `install` printed it into **CAA RDATA**. GoDaddy fills
+   in the flag, the tag, the domain and the parameters from it.
+
 #### Another DNS provider
 
 - **The name.** If the provider adds the zone to the name, type the part before the zone, such as
@@ -438,6 +454,69 @@ taking new HTTPS connections.
   zone sends the host there; make the seven records in the new zone. Or move the DNS of the domain.
 - **No `NS` record under the zone.** acme-dns cannot answer for the console without it. Move the
   DNS of the domain to a provider that takes it, such as the three above.
+
+### Move an installation to public certificates
+
+An installation that runs at `ehos.<a-b-c-d>.sslip.io` with its own CA can move to a host of your
+company's own, under certificates from Let's Encrypt. It keeps its applications, environments and
+people. Do the move one time, before your company's people use the installation. It needs
+`ehosctl` 0.37 and EHOS 0.27 or later.
+
+The move has these consequences:
+
+- Each person must sign in again at the new host, because EHOS names the new host in each
+  credential that it issues.
+- Each application rolls out one time, with the new address of EHOS. Its code does not change.
+- Links to the old host stop. Each address of an application moves under the new host.
+- EHOS removes the CA of the installation and its key.
+
+Before you start:
+
+- Remove each domain that is mapped to an application. `install` refuses the move while one is
+  mapped.
+- Remove ephemeral environments that you do not need. Let's Encrypt issues at most 50
+  certificates in a week for one registered domain, and each address needs one. `install` refuses
+  the move above that limit. Your company's other certificates under that domain count too.
+- Make sure port 53 of the server is open: `ehosctl server up --public-certificates`.
+
+1. Run `install` with the new host. It installs acme-dns, makes the two Let's Encrypt accounts,
+   prints the seven records, and stops. EHOS continues to answer at the old host.
+
+   ```bash
+   GHCR_TOKEN="$(security find-generic-password -s ehos-ghcr-token -w)" \
+     ehosctl install --host ehos.client.example --public-certificates
+   ```
+
+2. Make the seven records, as [the section above](#make-the-dns-records-for-public-certificates)
+   says.
+3. Run the same command again. `install` checks the records, then asks Let's Encrypt for the
+   certificate of the console at the new host. EHOS continues to answer at the old host while it
+   waits, for at most 10 minutes.
+4. When the certificate is issued, `install` moves EHOS to the new host and removes the old CA.
+   Then it waits for at most 15 minutes for the certificates of the addresses.
+
+The result: the console answers at `https://ehos.client.example` with no warning. `install` lists
+each address that does not have its certificate yet. cert-manager continues to ask for it.
+
+If Let's Encrypt does not issue the certificate of the console in 10 minutes, `install` stops and
+says why. Nothing that people use changes: EHOS answers at the old host with its own CA. Correct
+the records, then run the command again.
+
+After the move, do these steps in this order:
+
+1. Give each pipeline the new address and the new CA file in one edit. Set `EHOSCTL_URL` to
+   `https://ehos.client.example`. Set `EHOSCTL_CA_FILE` to the contents of `~/.ehos/trial/ca.crt`,
+   which now holds Let's Encrypt's roots.
+2. Remove the old CA from each device that trusts it. The CA no longer signs anything, and its key
+   is gone.
+3. Tell your company's people the new address of the console and of each application.
+
+If the installation runs with its own CA at a host of your company's own already, give that host.
+The move is the same, but the host does not change, so nobody signs in again and the links keep
+their addresses. Give each pipeline the new `EHOSCTL_CA_FILE`: the old CA no longer verifies
+the console.
+
+A move from public certificates to another host is not possible yet.
 
 ## 4 · Invite the first person
 
@@ -970,8 +1049,9 @@ it was making, which the console then shows. If even that is lost, every resourc
 
 Each is an issue, and none of it is needed for a trial:
 
-- **A move to a client's domain** of an installation that runs on sslip.io or its own CA (#248):
-  [public certificates](#install-with-public-certificates) are for a new server only.
+- **A move from public certificates to another host**, or back to sslip.io: `install` moves an
+  installation only from its own CA ([Move an installation to public
+  certificates](#move-an-installation-to-public-certificates)).
 - **Backups** of the databases to object storage (#249), and of OpenBao's snapshots, which are taken
   by hand above.
 - **Shared state**: only the workstation that ran `up` can change the server (#251).

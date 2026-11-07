@@ -1,0 +1,407 @@
+defmodule Ehos.Deployments.Realisation do
+  @moduledoc false
+
+  # The cluster's side of Ehos.Deployments: writing a decided deployment's objects, and moving it
+  # as the operator's status says (D-55, D-65). Its callers name Ehos.Deployments.
+
+  alias Ehos.Deployments.{Cluster, Deployment, Locks}
+  alias Ehos.Repo
+
+  import Ecto.Query, only: [from: 2]
+
+  require Logger
+
+  # Literal in the queries, so that the partial indexes on these states serve every plan of them.
+  @in_force Deployment.in_force()
+
+  # After the decision: the objects, then the state they leave the deployment in, under the
+  # object's lock, so a deployment's objects are never written after a later one's. One a later
+  # deployment was decided before is superseded, and its objects not written. The cluster's answer
+  # is kept as the failure, as the operator's status will be (D-55). A deployment whose writer dies
+  # before this stays pending, and the poller does it (D-65): whichever of the two takes the lock
+  # second finds the deployment moved, and leaves it.
+  @spec realised(Deployment.t()) ::
+          {:ok, Deployment.t()} | {:error, {:cluster_refused | :superseded, Deployment.t()}}
+  def realised(deployment) do
+    case realised_once(deployment) do
+      {:moved, result} ->
+        :ok = broadcast([moved_by(result)])
+        result
+
+      {:already, moved} ->
+        as_moved(moved)
+    end
+  end
+
+  # Under the object's lock: `{:moved, result}` when this call moved the deployment, or
+  # `{:already, deployment}` as another left it.
+  defp realised_once(deployment) do
+    {:ok, realised} =
+      Repo.transact(fn ->
+        _locked = Locks.locked(deployment.object)
+
+        with %Deployment{state: :pending} = pending <- Repo.reload!(deployment),
+             {:error, {:superseded, nil}} <- realise(pending) do
+          {:ok, {:already, Repo.reload!(deployment)}}
+        else
+          %Deployment{} = moved -> {:ok, {:already, moved}}
+          {:withdrawn, withdrawn} -> {:ok, {:already, withdrawn}}
+          result -> {:ok, {:moved, result}}
+        end
+      end)
+
+    realised
+  end
+
+  # A later deployment there that becomes active supersedes this one without its lock
+  # (superseded_before/1), so that move may find it superseded already: nil. The other moves
+  # cannot: no later deployment there can be decided while the lock is held, and none was.
+  defp realise(deployment) do
+    if later?(deployment) do
+      {:error, {:superseded, moved(deployment, :pending, :superseded, nil)}}
+    else
+      written_and_moved(deployment)
+    end
+  end
+
+  defp as_moved(%Deployment{state: :failed} = failed), do: {:error, {:cluster_refused, failed}}
+  defp as_moved(%Deployment{state: :superseded} = gone), do: {:error, {:superseded, gone}}
+  defp as_moved(deployment), do: {:ok, deployment}
+
+  defp moved_by({:ok, deployment}), do: deployment
+  defp moved_by({:error, {_reason, deployment}}), do: deployment
+
+  defp later?(%Deployment{} = deployment) do
+    Repo.exists?(
+      from d in Deployment,
+        where:
+          d.application_id == ^deployment.application_id and
+            d.environment_id == ^deployment.environment_id and
+            d.inserted_at > ^deployment.inserted_at
+    )
+  end
+
+  defp written_and_moved(deployment) do
+    case written(deployment.spec) do
+      :ok ->
+        moved_unless_withdrawn(deployment, :activating, nil, &{:ok, &1})
+
+      {:error, reason} ->
+        failure = Ehos.Cluster.describe(reason)
+        moved_unless_withdrawn(deployment, :failed, failure, &{:error, {:cluster_refused, &1}})
+    end
+  end
+
+  # D-100: an environment's teardown withdraws a pending deployment without its object's lock, which
+  # it could not take after the environment's row without deadlocking a deployment there. So the
+  # move after the write may find it withdrawn: `{:withdrawn, deployment}`, which
+  # `realised_once/1` answers as one another call moved, neither broadcast nor reported as this
+  # call's move. Its object is deleted by `Ehos.Environments` after the teardown, or by the
+  # poller's next pass.
+  defp moved_unless_withdrawn(deployment, to, failure, answer) do
+    case moved(deployment, :pending, to, failure) do
+      nil ->
+        case Repo.reload!(deployment) do
+          %Deployment{state: :withdrawn} = withdrawn -> {:withdrawn, withdrawn}
+          _other -> raise("#{deployment.id} was moved under its lock")
+        end
+
+      moved ->
+        answer.(moved)
+    end
+  end
+
+  # The column holds 1024 code points, as PostgreSQL counts them, and no NUL.
+  @max_failure_length 1024
+
+  # D-65: a move is made only from the state it was seen in, so of two nodes that see the same
+  # status, or a writer and the poller, one moves the deployment, and the other gets nil.
+  defp moved(deployment, from, to, failure) do
+    query =
+      from d in Deployment,
+        where: d.id == ^deployment.id and d.state == ^from,
+        select: d
+
+    case Repo.update_all(query,
+           set: [state: to, failure: failure && storable(failure), updated_at: DateTime.utc_now()]
+         ) do
+      {1, [moved]} -> moved
+      {0, []} -> nil
+    end
+  end
+
+  defp storable(text) do
+    text = if String.valid?(text), do: text, else: inspect(text)
+
+    text
+    |> String.replace(<<0>>, "\uFFFD")
+    |> String.codepoints()
+    |> Enum.take(@max_failure_length)
+    |> Enum.join()
+  end
+
+  # A write that timed out may have been made all the same: the object says whether it was.
+  defp written(%{"application" => application, "environment" => environment} = spec) do
+    with :ok <- Cluster.current().apply_application(application) do
+      spec
+      |> Cluster.current().apply_deployment()
+      |> confirmed(Cluster.name(application, environment), spec)
+    end
+  end
+
+  defp confirmed({:error, :timeout} = timeout, name, spec) do
+    if Cluster.current().deployment_spec(name) == {:ok, spec},
+      do: :ok,
+      else: timeout
+  end
+
+  defp confirmed(result, _name, _spec), do: result
+
+  @spec subscribe({:application | :environment, Ecto.UUID.t()}) :: :ok | {:error, term()}
+  def subscribe({kind, id}) when kind in [:application, :environment] and is_binary(id),
+    do: Phoenix.PubSub.subscribe(Ehos.PubSub, topic(kind, id))
+
+  defp topic(kind, id), do: "deployments:#{kind}:#{id}"
+
+  defp broadcast(moved) do
+    _sent =
+      for %Deployment{} = deployment <- moved,
+          topic <- [
+            topic(:application, deployment.application_id),
+            topic(:environment, deployment.environment_id)
+          ] do
+        Phoenix.PubSub.broadcast(Ehos.PubSub, topic, {Ehos.Deployments, :moved, deployment})
+      end
+
+    :ok
+  end
+
+  @spec reconcile(%{String.t() => map()}, keyword()) :: [Deployment.t()]
+  def reconcile(objects, opts \\ []) when is_map(objects) do
+    now = Keyword.get_lazy(opts, :now, &DateTime.utc_now/0)
+    pending_after = Keyword.fetch!(opts, :pending_after)
+
+    Repo.all(
+      from d in Deployment,
+        join: e in assoc(d, :environment),
+        where: d.state in @in_force and is_nil(e.removed_at) and not is_nil(d.spec),
+        order_by: [asc: d.environment_id, asc: d.application_id, desc: d.inserted_at, desc: d.id]
+    )
+    |> Enum.chunk_by(&{&1.environment_id, &1.application_id})
+    |> Enum.flat_map(&compared_pair(&1, objects, now, pending_after))
+  end
+
+  # One application's deployments in one environment, the latest first. What one comparison
+  # raises is logged, and the others are made all the same: what moved before it is broadcast.
+  defp compared_pair([latest | _earlier] = deployments, objects, now, pending_after) do
+    object = objects[latest.object]
+
+    moved =
+      for deployment <- deployments,
+          moved <- guarded(latest, fn -> compared(deployment, object, now, pending_after) end),
+          do: moved
+
+    # Once one has moved, the one in force may be another: it is put right on the next pass.
+    _put_right = if moved == [], do: guarded(latest, fn -> put_right(latest, object) end)
+    _kept = guarded(latest, fn -> kept_client_key(deployments, object) end)
+
+    # One message for the pair, as soon as it has moved: a page reads it again whatever moved.
+    :ok = broadcast(Enum.take(moved, 1))
+    moved
+  end
+
+  defp guarded(deployment, compare) do
+    compare.()
+  rescue
+    error ->
+      Logger.error(
+        "the deployments of #{deployment.object} could not be compared with it: " <>
+          Exception.message(error)
+      )
+
+      []
+  end
+
+  # D-64, D-68: the client key belongs to the workload, one Secret per application and environment,
+  # so what the operator reports, a key or none, is kept in the row of every deployment in force
+  # there: the one a stalled rollout's restore keeps serving included, whose status names the
+  # stalled one (D-65). Only a status about a deployment of this application and environment, in
+  # any state, is taken: an object another's name collides with is never trusted for this client
+  # (decisions refuse such a name, `object_taken`). Not a move: nothing is broadcast, and nothing
+  # is written while every row holds the key already. A missing object changes nothing. Two nodes
+  # passing at once may write an older key for one interval; the next pass puts it right.
+  defp kept_client_key([latest | _] = deployments, object) do
+    status = (object && object["status"]) || %{}
+    about = status["deployment"]
+    key = client_key(status["clientKey"])
+
+    if is_binary(about) and Enum.any?(deployments, &(&1.client_key != key)) and
+         ours?(deployments, latest, about) do
+      ids = Enum.map(deployments, & &1.id)
+
+      _ =
+        Repo.update_all(
+          from(d in Deployment,
+            where: d.id in ^ids and fragment("? IS DISTINCT FROM ?", d.client_key, ^key)
+          ),
+          set: [client_key: key]
+        )
+    end
+
+    :ok
+  end
+
+  defp ours?(deployments, latest, about) do
+    Enum.any?(deployments, &(&1.id == about)) or
+      (match?({:ok, _uuid}, Ecto.UUID.cast(about)) and
+         Repo.exists?(
+           from d in Deployment,
+             where:
+               d.id == ^about and d.application_id == ^latest.application_id and
+                 d.environment_id == ^latest.environment_id
+         ))
+  end
+
+  # D-68's public key, and nothing else of what the status holds: the CRD admits no other, and a
+  # status written before it did is held to it here.
+  @client_key_members ~w(alg crv kid kty use x)
+  defp client_key(%{"kty" => "OKP", "crv" => "Ed25519", "alg" => "Ed25519", "use" => "sig"} = key) do
+    key = Map.take(key, @client_key_members)
+
+    if Enum.all?(~w(x kid), &(is_binary(key[&1]) and key[&1] =~ ~r/\A[A-Za-z0-9_-]{43}\z/)),
+      do: key
+  end
+
+  defp client_key(_key), do: nil
+
+  defp compared(%Deployment{state: :pending} = deployment, _object, now, pending_after) do
+    if DateTime.diff(now, deployment.inserted_at, :millisecond) > pending_after,
+      do: lost_writer(deployment),
+      else: []
+  end
+
+  defp compared(%Deployment{state: :activating, id: id} = deployment, object, _now, _after) do
+    status = (object && object["status"]) || %{}
+
+    if status["deployment"] == id do
+      progressing = condition(status, "Progressing")
+      available = condition(status, "Available")
+
+      cond do
+        # Only a stall the operator acts on, which it records (D-65, D-67). Progressing is False for
+        # other reasons too: a ReplicaSet refused for a while by a quota, which Kubernetes retries,
+        # or a restart of a spec that was available already, which nothing puts back.
+        progressing["status"] == "False" and stalled?(object) ->
+          failure = "#{progressing["reason"]}: #{progressing["message"]}"
+          List.wrap(failed(deployment, failure))
+
+        available["status"] == "True" and status["image"] == deployment.image_digest ->
+          activated(deployment)
+
+        true ->
+          []
+      end
+    else
+      []
+    end
+  end
+
+  defp compared(_active, _object, _now, _pending_after), do: []
+
+  defp condition(status, type) do
+    Enum.find(List.wrap(status["conditions"]), %{}, &(is_map(&1) and &1["type"] == type))
+  end
+
+  defp failed(deployment, failure), do: moved(deployment, :activating, :failed, failure)
+
+  defp activated(deployment) do
+    {:ok, moved} =
+      Repo.transact(fn ->
+        case moved(deployment, :activating, :active, nil) do
+          nil ->
+            {:ok, []}
+
+          active ->
+            superseded = superseded_before(active)
+            # D-105: a candidate superseded no longer is one, and its promotion is withdrawn.
+            _withdrawn = Ehos.Deployments.withdraw_with_candidates(Enum.map(superseded, & &1.id))
+            {:ok, [active | superseded]}
+        end
+      end)
+
+    moved
+  end
+
+  defp superseded_before(%Deployment{} = active) do
+    {_count, superseded} =
+      Repo.update_all(
+        from(d in Deployment,
+          where:
+            d.application_id == ^active.application_id and
+              d.environment_id == ^active.environment_id and d.state in @in_force and
+              d.inserted_at < ^active.inserted_at,
+          select: d
+        ),
+        set: [state: :superseded, updated_at: DateTime.utc_now()]
+      )
+
+    superseded
+  end
+
+  # The decision's own writer takes the same lock, and whichever is second finds it moved.
+  defp lost_writer(deployment) do
+    case realised_once(deployment) do
+      {:moved, result} -> [moved_by(result)]
+      {:already, _moved} -> []
+    end
+  end
+
+  # A write that timed out may land after a later one's, and put the older spec back; or a write
+  # that timed out, its deployment failed for it, may land after all. The one in force is written
+  # again, under the object's lock, once it is still the one in force there. An object whose
+  # current generation the operator recorded stalled is left alone: the operator put the last
+  # available spec back, or scaled the workload to zero when that spec cannot be put back, as one
+  # with other data cannot (D-65), and writing over it from here would undo that.
+  defp put_right(%Deployment{state: state} = deployment, %{} = object)
+       when state in [:activating, :active] do
+    with true <- get_in(object, ["spec", "deployment"]) != deployment.id,
+         false <- stalled?(object),
+         {:ok, {:error, reason}} <- Repo.transact(fn -> written_again(deployment) end) do
+      Logger.warning(
+        "#{deployment.object} carries another deployment's spec, and #{deployment.id}'s " <>
+          "could not be written again: #{Ehos.Cluster.describe(reason)}"
+      )
+    else
+      _put_right_or_left -> :ok
+    end
+  end
+
+  defp put_right(_deployment, _object), do: :ok
+
+  # D-67: the operator records the generation whose rollout stalled, and acts on that one (D-65).
+  defp stalled?(object) do
+    generation = get_in(object, ["metadata", "generation"])
+    generation != nil and get_in(object, ["status", "stalled"]) == generation
+  end
+
+  defp written_again(deployment) do
+    _locked = Locks.locked(deployment.object)
+    {:ok, if(in_force?(deployment), do: written(deployment.spec), else: :ok)}
+  end
+
+  defp in_force?(%Deployment{} = deployment) do
+    latest =
+      Repo.one(
+        from d in Deployment,
+          where:
+            d.application_id == ^deployment.application_id and
+              d.environment_id == ^deployment.environment_id and
+              d.state in @in_force,
+          order_by: [desc: d.inserted_at, desc: d.id],
+          limit: 1,
+          select: d.id
+      )
+
+    latest == deployment.id
+  end
+end

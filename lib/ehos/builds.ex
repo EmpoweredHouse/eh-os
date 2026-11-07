@@ -20,7 +20,7 @@ defmodule Ehos.Builds do
   and for this application, and the graph documents as `Ehos.Landscape.read/2` reads them.
 
   A pipeline's build takes GitHub's token's fields from the exchange that issued its credential
-  (`Ehos.Deployments.Source.token/2`), never from the request: the repository, by id and name,
+  (`Ehos.Builds.Source.token/2`), never from the request: the repository, by id and name,
   ref, commit, event, workflow, run and attempt. One build is kept per run attempt of a
   repository: registering it again gives the build kept when the image's and `bundle.json`'s
   digests are the same, whoever won a race to register it, and is refused as
@@ -42,13 +42,14 @@ defmodule Ehos.Builds do
       Ehos.Applications,
       Ehos.Audit,
       Ehos.Authority,
+      Ehos.Bundle,
       Ehos.Clock,
+      Ehos.Landscape,
       Ehos.RateLimit,
       Ehos.Repo,
       Ehos.Text
     ],
-    exports: [Build, Expirer],
-    dirty_xrefs: [Ehos.Bundle, Ehos.Deployments.Source, Ehos.Landscape]
+    exports: [Build, Expirer, Source]
 
   import Ecto.Query
 
@@ -58,9 +59,8 @@ defmodule Ehos.Builds do
   alias Ehos.Audit
   alias Ehos.Audit.Unrecorded
   alias Ehos.Authority
-  alias Ehos.Builds.{Build, Stated}
+  alias Ehos.Builds.{Build, Source, Stated}
   alias Ehos.Bundle
-  alias Ehos.Deployments.Source
   alias Ehos.Landscape
   alias Ehos.Repo
 

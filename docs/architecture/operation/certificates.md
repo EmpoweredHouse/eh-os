@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-10.md), interim ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-30](../../adr/0030-distribution-chart-waits-and-encrypts.md), [D-45](../../adr/0045-local-cluster-serves-ehos-over-tls.md), [D-59](../../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md), [D-61](../../adr/0061-no-channel-binding-until-postgrex-has-it.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md), [D-79](../../adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md), [D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), [D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md), [D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md)
+**Records:** [D-30](../../adr/0030-distribution-chart-waits-and-encrypts.md), [D-45](../../adr/0045-local-cluster-serves-ehos-over-tls.md), [D-59](../../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md), [D-61](../../adr/0061-no-channel-binding-until-postgrex-has-it.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md), [D-79](../../adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md), [D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), [D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md), [D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md), [D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md)
 
 **Known gaps:** [G-19](../../ADR.md#g-19)
 
@@ -141,14 +141,27 @@ machine; on several it would cross the network
   a new installation, with the DNS server it proves the console's address through, once the
   company's records are at its name servers
   ([EmpoweredHouse/ehos-tools#828](https://github.com/EmpoweredHouse/ehos-tools/pull/828),
-  [#1236](https://github.com/EmpoweredHouse/eh-os/issues/1236)); no server has run it yet. A move
-  from the derived name, the host a move goes to and the record of a mapped domain are not built;
-  admission already holds the addresses' account to the allowed domains beside the addresses' names
+  [#1236](https://github.com/EmpoweredHouse/eh-os/issues/1236)); no server has run it yet. The
+  governance plane checks the same records at the company's name servers each day and when a
+  person asks, and the console shows each with its state and what to change, so a record removed
+  is seen before a renewal fails; how it reaches those name servers and the addresses'
+  certificates is [D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md)'s
+  ([#1282](https://github.com/EmpoweredHouse/eh-os/issues/1282)). The installer also moves an
+  installation that runs under its own authority to the public one at a host of the company's own:
+  it makes the two accounts with the policy that holds them to their names before them, has the
+  console's certificate for the new host issued while the old host is served, and only then
+  changes the host and removes the installation's authority, its key and, last, the policy that
+  admitted it ([EmpoweredHouse/ehos-tools#838](https://github.com/EmpoweredHouse/ehos-tools/pull/838)).
+  A test against Let's Encrypt's test server moves an installation so, and sees a move whose
+  console certificate is never issued leave the old host served
+  ([#1301](https://github.com/EmpoweredHouse/eh-os/issues/1301)). The record of a mapped domain is
+  not built; admission already holds the addresses' account to the
+  allowed domains beside the addresses' names
   ([plan](../../plans/an-installation-at-the-company-s-domain.md)). That DNS server answers the internet on port 53, with no
   rate limit of its own, and every address the public authority signs, an ephemeral environment's
   included, is published in the Certificate Transparency logs ([D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md),
   [D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)). An installation on that derived name keeps its own
-  authority after they are built: it is a trial.
+  authority until the installer moves it: it is a trial.
 - **No channel binding** until the database driver EHOS and its applications use supports it
   ([D-61](../../adr/0061-no-channel-binding-until-postgrex-has-it.md)).
 

@@ -27,6 +27,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
 
   import Ecto.Query
 
+  alias Ehos.Accounts
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Audit
   alias Ehos.Audit.Event
@@ -430,7 +431,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
   # No other person, not disabled, holds `ehos.people.manage`, so nobody else could confirm.
   defp only_manager?(%Scope{person: %Person{id: id}}) do
     @manage
-    |> Authority.people_holding(:platform)
+    |> Accounts.people_holding(:platform)
     |> Enum.all?(fn {person, _scopes} -> person.id == id end)
   end
 

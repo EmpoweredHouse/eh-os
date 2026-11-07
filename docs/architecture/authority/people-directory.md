@@ -66,8 +66,8 @@ environment opted out, when the person who gave it in advance no longer manages 
 whole platform, or after a people manager withdrew a people agreement there. A people agreement given this way
 permits a read only while the deployment in force was made by a person, not by a pipeline; a people
 agreement that a people manager gives by hand for that environment does not have this limit ([D-161](../../adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)). What runs
-does neither yet: no people agreement comes from a template, and a read does not check who deployed
-([#1048](https://github.com/EmpoweredHouse/eh-os/issues/1048)).
+keeps a people agreement given in advance on an environment template ([#1298](https://github.com/EmpoweredHouse/eh-os/issues/1298)), but gives it to no
+environment yet, and a read does not check who deployed ([#1048](https://github.com/EmpoweredHouse/eh-os/issues/1048)).
 
 A withdrawn people agreement refuses the next read. Of EHOS's API, the workload principal reaches
 only the directory's reads and the description the API gives of itself.
@@ -80,6 +80,11 @@ Opening the console at all needs `ehos.console.use` ([D-131](../../adr/0131-open
 the installation binds `ehos.member`, which holds it, and every other EHOS capability implies it. A
 person a process brought in through an application (D-112) holds neither: they get a bare page with
 the applications they can open and their own settings, and neither credentials nor `ehosctl login`.
+After a sign-in, they are taken to their application, and get the bare page then only to choose
+between applications or to learn there is none, as they still do at any console address; a people manager can have EHOS mail a person a
+link that resets their password, through the console, the API and `ehosctl` ([D-163](../../adr/0163-an-invitation-and-a-password-reset-each-mail-a-link-of-their-own-that-sets-a-password-and-a-person-who-may-not-open-the-console-is-taken-to-their-application.md)).
+What runs today: they land as said, and there is no reset yet
+([#1299](https://github.com/EmpoweredHouse/eh-os/issues/1299)).
 What a person sees in the console follows from what they hold ([D-82](../../adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)). Everyone who may open it sees
 their own roles, credentials, activity and settings. The installation's environments and resources
 are shown only to those who hold a platform capability that registers or deploys an application,

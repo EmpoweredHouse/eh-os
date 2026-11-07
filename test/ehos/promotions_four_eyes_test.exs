@@ -14,53 +14,52 @@ defmodule Ehos.PromotionsFourEyesTest do
   alias Ehos.Audit.Event
   alias Ehos.Deployments
   alias Ehos.Deployments.ClusterMock
+  alias Ehos.Deployments.Promotion
   alias Ehos.Environments
   alias Ehos.Environments.Templates
+  alias Ehos.Installation
   alias Ehos.Promotions
-  alias Ehos.Promotions.Promotion
 
   @moduletag evidence: "D-105"
 
-  doctest Ehos.Promotions, only: [from_env!: 1]
-
   test "four eyes is configured from EHOS_PROMOTION_FOUR_EYES, and a mistyped value refused" do
-    assert Promotions.from_env!(%{"EHOS_PROMOTION_FOUR_EYES" => "true"}) == [four_eyes: true]
+    assert Installation.from_env!(%{"EHOS_PROMOTION_FOUR_EYES" => "true"})[:four_eyes] == true
 
     assert_raise ArgumentError,
                  "EHOS_PROMOTION_FOUR_EYES must be true or false",
                  fn ->
-                   Promotions.from_env!(%{"EHOS_PROMOTION_FOUR_EYES" => "no"})
+                   Installation.from_env!(%{"EHOS_PROMOTION_FOUR_EYES" => "no"})
                  end
   end
 
   # D-128: a server given no setting runs without four eyes.
   @tag evidence: "D-128"
   test "four eyes is off when nothing turns it on" do
-    assert Promotions.from_env!(%{}) == [four_eyes: false]
+    assert Installation.from_env!(%{})[:four_eyes] == false
   end
 
   # #749: a server records the four eyes it enforces as it starts, when it differs from the last
   # one recorded, with what it was; the installation says since when it holds once a change is.
   @tag evidence: "D-128"
   test "a change of four eyes is recorded at the start that finds it, and only then" do
-    assert Promotions.setting() == %{on: false, since: nil}
+    assert Installation.four_eyes() == %{on: false, since: nil}
 
-    assert Promotions.record_at_start() == :ok
-    assert Promotions.record_at_start() == :ok
+    assert Installation.record_four_eyes_at_start() == :ok
+    assert Installation.record_four_eyes_at_start() == :ok
     assert [first] = settings_recorded()
     assert first.via == :governance and is_nil(first.actor_id)
     assert first.details == %{"four_eyes" => false, "was" => nil}
     # The first one says what it was then, not since when.
-    assert Promotions.setting() == %{on: false, since: nil}
+    assert Installation.four_eyes() == %{on: false, since: nil}
 
     mock_four_eyes(true)
-    assert Promotions.setting() == %{on: true, since: nil}
-    assert Promotions.record_setting() == {:changed, true, false}
-    assert Promotions.record_setting() == {:unchanged, true}
+    assert Installation.four_eyes() == %{on: true, since: nil}
+    assert Installation.record_four_eyes() == {:changed, true, false}
+    assert Installation.record_four_eyes() == {:unchanged, true}
 
     assert [^first, second] = settings_recorded()
     assert second.details == %{"four_eyes" => true, "was" => false}
-    assert Promotions.setting() == %{on: true, since: second.occurred_at}
+    assert Installation.four_eyes() == %{on: true, since: second.occurred_at}
   end
 
   # #749: only the governance plane's own record is read back; one made otherwise, as a release
@@ -71,8 +70,8 @@ defmodule Ehos.PromotionsFourEyesTest do
       details: %{"four_eyes" => false, "was" => true}
     )
 
-    assert Promotions.setting() == %{on: false, since: nil}
-    assert Promotions.record_setting() == {:changed, false, nil}
+    assert Installation.four_eyes() == %{on: false, since: nil}
+    assert Installation.record_four_eyes() == {:changed, false, nil}
   end
 
   defp settings_recorded do
@@ -106,10 +105,12 @@ defmodule Ehos.PromotionsFourEyesTest do
     {:ok, _version, :created} = Applications.submit_manifest(admin, File.read!(@v2))
 
     {:ok, template} = Templates.create(admin, %{"name" => "solo"})
-    {:ok, _} = Templates.bind(admin, template, resource_fixture(serves: :non_production))
+
+    {:ok, _} =
+      Ehos.Resources.bind_template(admin, template, resource_fixture(serves: :non_production))
 
     {:ok, ephemeral} =
-      Environments.create_ephemeral(admin, %{
+      Ehos.EnvironmentLifecycle.create_ephemeral(admin, %{
         "name" => "solo-try",
         "application" => "ledger",
         "template" => "solo"
@@ -137,5 +138,5 @@ defmodule Ehos.PromotionsFourEyesTest do
              )
   end
 
-  defp mock_four_eyes(on?), do: stub(Ehos.Promotions.SettingsMock, :four_eyes?, fn -> on? end)
+  defp mock_four_eyes(on?), do: stub(Ehos.Installation.SettingsMock, :four_eyes?, fn -> on? end)
 end

@@ -75,7 +75,7 @@ given = Map.new(binding())
                   # production runs on, and the installation keeps room for six (D-98).
                   candidates = Environments.get_environment_by_name("#{name}-signin")
 
-                  case Environments.remove(admin, candidates, candidates.name) do
+                  case Ehos.EnvironmentLifecycle.remove(admin, candidates, candidates.name) do
                     {:ok, _removed} -> :ok
                     {:error, reason} -> raise "#{name}-signin was not removed: #{inspect(reason)}"
                   end
@@ -95,7 +95,7 @@ given = Map.new(binding())
 
         "person" ->
           invited = fn ->
-            case Accounts.invite_person(admin, given.email, & &1) do
+            case Ehos.People.invite_person(admin, given.email, & &1) do
               {:ok, person, {:link, token}} -> {person, token}
               {:ok, _person, other} -> raise "the invitation was delivered as #{inspect(other)}"
               {:error, reason} -> raise "the invitation was refused: #{inspect(reason)}"

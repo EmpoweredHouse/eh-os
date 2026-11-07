@@ -45,24 +45,25 @@ defmodule Ehos.Accounts.PersonNotifier do
   defp kind(_reason), do: "refused"
 
   @doc """
-  Mails `person` an invitation whose link, `url`, signs them in for the first time. It names
-  `inviter`, the person who invited them, when there is one.
+  Mails `person` an invitation whose link, `url`, opens the page where they set a password and
+  create their account (D-163). It names `inviter`, the person who invited them, when there is
+  one, and `application`, the name of the application that brought them in, when one did.
   """
-  @spec deliver_invitation(Person.t(), String.t(), Person.t() | nil) ::
+  @spec deliver_invitation(Person.t(), String.t(), Person.t() | nil, String.t() | nil) ::
           {:ok, Swoosh.Email.t()} | {:error, term()}
-  def deliver_invitation(%Person{} = person, url, inviter) do
-    deliver(person.email, invitation(person, url, inviter))
+  def deliver_invitation(%Person{} = person, url, inviter, application \\ nil) do
+    deliver(person.email, invitation(person, url, inviter, application))
   end
 
   @doc """
-  Mails `person` a link, `url`, that signs them in: an invitation, naming nobody, while they have
-  never signed in, and a sign-in link after.
+  Mails `person` a sign-in link, `url`: an invitation, naming nobody, while they have never signed
+  in, and a sign-in link after. Either works for the minutes a sign-in link lives.
   """
   @spec deliver_login_instructions(Person.t(), String.t()) ::
           {:ok, Swoosh.Email.t()} | {:error, term()}
   def deliver_login_instructions(%Person{} = person, url) do
     case person do
-      %Person{confirmed_at: nil} -> deliver_invitation(person, url, nil)
+      %Person{confirmed_at: nil} -> deliver(person.email, first_sign_in(person, url))
       _ -> deliver(person.email, sign_in(person, url))
     end
   end
@@ -90,19 +91,50 @@ defmodule Ehos.Accounts.PersonNotifier do
     deliver(person.email, promotion_waiting(promotion, url))
   end
 
-  @spec invitation(Person.t(), String.t(), Person.t() | nil) :: Message.t()
-  defp invitation(person, url, inviter) do
+  # D-163: an invitation link, which lives days and sets a password. Brought in through an
+  # application, the person reads its name, not the installation's.
+  @spec invitation(Person.t(), String.t(), Person.t() | nil, String.t() | nil) :: Message.t()
+  defp invitation(person, url, inviter, application) do
     {%{context: installation} = base, console} = base()
-    minutes = PersonToken.magic_link_validity_in_minutes()
+    days = PersonToken.invitation_validity_in_days()
+    to = application || installation
 
     invited =
       case inviter do
-        %Person{} ->
-          "#{Person.display_name(inviter)} invited you to #{installation}, an installation of EHOS."
-
-        nil ->
-          "You are invited to #{installation}, an installation of EHOS."
+        %Person{} -> "#{Person.display_name(inviter)} invited you to #{to}."
+        nil -> "You are invited to #{to}."
       end
+
+    Map.merge(base, %{
+      subject: "Your invitation to #{to}",
+      preview: "Create your account within #{days} days, with the link inside.",
+      label: "Invitation",
+      heading: "You are invited to #{to}",
+      body: [
+        {:paragraph, invited},
+        {:paragraph,
+         "Open the link below to create your account for #{person.email}. " <>
+           "You set a password there, and you use it to sign in next time."},
+        action("Create your account", url),
+        {:notice,
+         [
+           "This link works once, within #{days} days. Do not forward it: " <>
+             "whoever opens it can create your account.",
+           "If it has expired, ask for a new one on the sign-in page: #{console}#{@log_in_path}",
+           "If you did not expect this invitation, ignore this message."
+         ]}
+      ]
+    })
+  end
+
+  # A sign-in link for someone who has not joined: an invitation into the installation whose link
+  # signs them in, as the login page sends them one.
+  @spec first_sign_in(Person.t(), String.t()) :: Message.t()
+  defp first_sign_in(person, url) do
+    {%{context: installation} = base, console} = base()
+    minutes = PersonToken.magic_link_validity_in_minutes()
+
+    invited = "You are invited to #{installation}, an installation of EHOS."
 
     Map.merge(base, %{
       subject: "Your invitation to #{installation}",
@@ -210,8 +242,8 @@ defmodule Ehos.Accounts.PersonNotifier do
   # What every message has: EHOS's name, the installation beside it, and who sent it; and the
   # console's address.
   defp base do
-    %{console: console} = Ehos.Installation.description()
-    installation = Ehos.Installation.display_name()
+    %{console: console} = Ehos.Console.description()
+    installation = Ehos.Console.display_name()
 
     {%{
        brand: "EHOS",

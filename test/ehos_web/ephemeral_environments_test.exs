@@ -63,7 +63,9 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
                  "template" => "standard",
                  "expires_at" => expires_at,
                  # D-98: the profile its template names, copied when it was made.
-                 "seed_profile" => "demo"
+                 "seed_profile" => "demo",
+                 # D-161: it takes its template's role entries and people agreement by default.
+                 "template_entries" => true
                }
              } =
                c.conn
@@ -98,6 +100,32 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
                |> as(c.deployer)
                |> delete(~p"/api/v1/environments/ledger-pr-1", %{confirm: "ledger-pr-1"})
                |> json_response(200)
+    end
+
+    @tag evidence: "D-161"
+    test "makes an ephemeral environment that takes nothing from its template's role entries",
+         c do
+      assert %{"environment" => %{"name" => "ledger-pr-2", "template_entries" => false}} =
+               c.conn
+               |> as(c.deployer)
+               |> post(~p"/api/v1/environments", %{
+                 name: "ledger-pr-2",
+                 type: "ephemeral",
+                 application: "ledger",
+                 template_entries: false
+               })
+               |> json_response(201)
+
+      assert %{"error" => "invalid", "fields" => %{"template_entries" => [_]}} =
+               c.conn
+               |> as(c.deployer)
+               |> post(~p"/api/v1/environments", %{
+                 name: "ledger-pr-3",
+                 type: "ephemeral",
+                 application: "ledger",
+                 template_entries: "maybe"
+               })
+               |> json_response(422)
     end
 
     test "refuses an ephemeral environment without its application, or of another", c do
@@ -141,7 +169,7 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
       mock_ephemeral(per_application: 1, per_installation: 6)
 
       {:ok, held} =
-        Environments.create_ephemeral(Scope.for_person(c.deployer), %{
+        Ehos.EnvironmentLifecycle.create_ephemeral(Scope.for_person(c.deployer), %{
           "name" => "ledger-pr-1",
           "application" => "ledger"
         })
@@ -178,7 +206,7 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
       mock_ephemeral(per_application: 1, per_installation: 6)
 
       {:ok, held} =
-        Environments.create_ephemeral(Scope.for_person(c.deployer), %{
+        Ehos.EnvironmentLifecycle.create_ephemeral(Scope.for_person(c.deployer), %{
           "name" => "ledger-pr-1",
           "application" => "ledger"
         })
@@ -214,7 +242,7 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
       bind_role(c.deployer, "ehos.application_administrator", {:application, office.id})
 
       {:ok, held} =
-        Environments.create_ephemeral(Scope.for_person(c.deployer), %{
+        Ehos.EnvironmentLifecycle.create_ephemeral(Scope.for_person(c.deployer), %{
           "name" => "office-pr-1",
           "application" => office.name
         })
@@ -381,7 +409,7 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
     test "the list opens the typed removal under it, for an environment the person may remove",
          c do
       {:ok, environment} =
-        Environments.create_ephemeral(Scope.for_person(c.deployer), %{
+        Ehos.EnvironmentLifecycle.create_ephemeral(Scope.for_person(c.deployer), %{
           "name" => "ledger-pr-5",
           "application" => "ledger"
         })
@@ -428,7 +456,7 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
     # Its typed removal goes once the environment does, removed elsewhere while it was open.
     test "the list's typed removal closes once the environment is gone", c do
       {:ok, environment} =
-        Environments.create_ephemeral(Scope.for_person(c.deployer), %{
+        Ehos.EnvironmentLifecycle.create_ephemeral(Scope.for_person(c.deployer), %{
           "name" => "ledger-pr-6",
           "application" => "ledger"
         })
@@ -438,7 +466,7 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
       assert has_element?(view, "#removing #remove-ledger-pr-6")
 
       {:ok, _removed} =
-        Environments.remove(Scope.for_person(c.deployer), environment, "ledger-pr-6")
+        Ehos.EnvironmentLifecycle.remove(Scope.for_person(c.deployer), environment, "ledger-pr-6")
 
       view |> form("#remove-ledger-pr-6", remove: %{confirm: "ledger-pr-6"}) |> render_submit()
       assert has_element?(view, "#flash-error")
@@ -447,7 +475,7 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
 
     test "a crafted removal or extension is refused, not a crash", c do
       {:ok, _} =
-        Environments.create_ephemeral(Scope.for_person(c.deployer), %{
+        Ehos.EnvironmentLifecycle.create_ephemeral(Scope.for_person(c.deployer), %{
           "name" => "ledger-pr-4",
           "application" => "ledger"
         })

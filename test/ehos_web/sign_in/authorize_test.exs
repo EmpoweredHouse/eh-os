@@ -15,7 +15,8 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
   alias Ehos.Audit.Event
   alias Ehos.Credentials
   alias Ehos.Repo
-  alias Ehos.SignIn.{Client, Clients, ClientsMock, Code, CodeStore}
+  alias Ehos.SignIn.{Client, Clients, ClientsMock, CodeStore}
+  alias Ehos.SignInSessions.Code
 
   @moduletag evidence: "D-64"
 

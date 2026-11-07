@@ -5,6 +5,7 @@ defmodule Ehos.AccountsTest do
 
   import Ehos.AccountsFixtures
   alias Ehos.Accounts.{Person, PersonToken, Scope}
+  alias Ehos.People
 
   describe "get_person_by_email/1" do
     test "does not return the person if the email does not exist" do
@@ -394,13 +395,75 @@ defmodule Ehos.AccountsTest do
       %{person: unconfirmed_person_fixture()}
     end
 
-    test "mails the person a link that signs them in", %{person: person} do
+    test "mails a person who has joined a link that signs them in" do
+      person = person_fixture()
       {:ok, _person} = Accounts.request_login_link(nil, person.email, &tokened/1)
 
       assert person_token = Repo.get_by(PersonToken, token: :crypto.hash(:sha256, sent_token()))
       assert person_token.person_id == person.id
       assert person_token.sent_to == person.email
       assert person_token.context == "login"
+    end
+
+    # D-163: no link signs them in without a password, and this one names no application.
+    test "mails someone brought in through an application, who has not joined, an invitation link",
+         %{person: person} do
+      {:ok, _person} = Accounts.request_login_link(nil, person.email, &tokened/1)
+
+      assert person_token = Repo.get_by(PersonToken, token: :crypto.hash(:sha256, sent_token()))
+      assert person_token.person_id == person.id
+      assert person_token.context == "invitation"
+      assert {person_token.application_id, person_token.environment_id} == {nil, nil}
+    end
+
+    test "mails someone invited into the installation, who has not joined, a sign-in link",
+         %{person: person} do
+      Ehos.AuthorityFixtures.bind_role(person, "ehos.member")
+      {:ok, _person} = Accounts.request_login_link(nil, person.email, &tokened/1)
+
+      assert Repo.get_by(PersonToken, token: :crypto.hash(:sha256, sent_token())).context ==
+               "login"
+    end
+
+    test "mails three links in an hour, and refuses the fourth", %{person: person} do
+      for _link <- 1..3 do
+        assert Accounts.request_login_link(nil, person.email, &tokened/1) == {:ok, person}
+        assert_received {:email, _email}
+      end
+
+      assert Accounts.request_login_link(nil, person.email, &tokened/1) ==
+               {:error, :too_many_links}
+
+      refute_received {:email, _email}
+    end
+
+    # D-163: anyone may ask, so a person's mailbox, and their live links, are bounded.
+    test "counts each link by the person, at most three an hour", %{person: person} do
+      key = "accounts:link_requests:#{person.id}"
+      Ehos.RateLimits.stub_hits(%{key => {:deny, 1_000}})
+
+      assert Accounts.request_login_link(nil, person.email, &tokened/1) ==
+               {:error, :too_many_links}
+
+      assert_received {:hit, ^key, 3_600_000, 3, 1}
+      refute_received {:email, _email}
+      assert Repo.all(from t in PersonToken, where: t.person_id == ^person.id) == []
+
+      assert [%{outcome: :refused, reason: "too_many_links", subject_id: subject_id}] =
+               Repo.all(
+                 from e in Ehos.Audit.Event,
+                   where: e.action == "session.link_request" and e.subject_id == ^person.id
+               )
+
+      assert subject_id == person.id
+    end
+
+    # D-163: anyone may ask for a link, so it must not take away the one the person was sent.
+    test "ends no invitation link the person was sent", %{person: person} do
+      {:ok, _person, invitation} = Accounts.invite_person_by_mail(person.email, nil)
+      {:ok, _person} = Accounts.request_login_link(nil, person.email, &tokened/1)
+
+      assert Accounts.get_invitation(invitation) == {Repo.get!(Person, person.id), nil}
     end
 
     # D-36: the sender is configured, not the generated contact@example.com.
@@ -573,7 +636,7 @@ defmodule Ehos.AccountsTest do
     end
   end
 
-  describe "invite_person/4 with a name" do
+  describe "People.invite_person/4 with a name" do
     @describetag evidence: "D-80"
 
     test "gives the invited person the name, and an invalid one invites nobody" do
@@ -583,12 +646,12 @@ defmodule Ehos.AccountsTest do
       email = unique_person_email()
 
       assert {:ok, %Person{name: "Ada"}, _delivery} =
-               Accounts.invite_person(scope, email, &tokened/1, name: "Ada")
+               People.invite_person(scope, email, &tokened/1, name: "Ada")
 
       other = unique_person_email()
 
       assert {:error, %Ecto.Changeset{}} =
-               Accounts.invite_person(scope, other, &tokened/1, name: "Ada\u0000")
+               People.invite_person(scope, other, &tokened/1, name: "Ada\u0000")
 
       refute Accounts.get_person_by_email(other)
     end
@@ -599,16 +662,16 @@ defmodule Ehos.AccountsTest do
       scope = Scope.for_person(manager)
       email = unique_person_email()
 
-      {:ok, _, _} = Accounts.invite_person(scope, email, &tokened/1, name: "Ada")
-      {:ok, _, _} = Accounts.invite_person(scope, email, &tokened/1, name: "")
-      {:ok, _, _} = Accounts.invite_person(scope, email, &tokened/1, name: "   ")
-      {:ok, _, _} = Accounts.invite_person(scope, email, &tokened/1)
+      {:ok, _, _} = People.invite_person(scope, email, &tokened/1, name: "Ada")
+      {:ok, _, _} = People.invite_person(scope, email, &tokened/1, name: "")
+      {:ok, _, _} = People.invite_person(scope, email, &tokened/1, name: "   ")
+      {:ok, _, _} = People.invite_person(scope, email, &tokened/1)
 
       assert Accounts.get_person_by_email(email).name == "Ada"
     end
   end
 
-  describe "invite_person/4 by mail" do
+  describe "People.invite_person/4 by mail" do
     @describetag evidence: "D-122"
 
     test "names the person who invited, and the invited person's address, in both parts" do
@@ -617,7 +680,7 @@ defmodule Ehos.AccountsTest do
       Ehos.AuthorityFixtures.bind_role(manager, "ehos.administrator")
       email = unique_person_email()
 
-      {:ok, _, :mailed} = Accounts.invite_person(Scope.for_person(manager), email, &tokened/1)
+      {:ok, _, :mailed} = People.invite_person(Scope.for_person(manager), email, &tokened/1)
 
       assert_received {:email, %Swoosh.Email{to: [{"", ^email}]} = sent}
 
@@ -628,7 +691,7 @@ defmodule Ehos.AccountsTest do
     end
   end
 
-  describe "invite_person/4 and the console" do
+  describe "People.invite_person/4 and the console" do
     @describetag evidence: "D-131"
 
     test "binds ehos.member to the person invited, once, and records it" do
@@ -637,8 +700,8 @@ defmodule Ehos.AccountsTest do
       scope = Scope.for_person(manager)
       email = unique_person_email()
 
-      {:ok, person, _} = Accounts.invite_person(scope, email, &tokened/1)
-      {:ok, _, _} = Accounts.invite_person(scope, email, &tokened/1)
+      {:ok, person, _} = People.invite_person(scope, email, &tokened/1)
+      {:ok, _, _} = People.invite_person(scope, email, &tokened/1)
 
       assert Ehos.Authority.console?(person)
 
@@ -663,7 +726,7 @@ defmodule Ehos.AccountsTest do
     end
   end
 
-  describe "invite_person/4 again" do
+  describe "People.invite_person/4 again" do
     @describetag evidence: "D-35"
 
     # #446: inviting again is how a link that someone else may have seen is taken away.
@@ -673,15 +736,13 @@ defmodule Ehos.AccountsTest do
       scope = Scope.for_person(manager)
       email = unique_person_email()
 
-      {:ok, _, :mailed} = Accounts.invite_person(scope, email, &tokened/1)
+      {:ok, _, :mailed} = People.invite_person(scope, email, &tokened/1)
       first = Base.url_encode64(sent_token(), padding: false)
-      {:ok, _, :mailed} = Accounts.invite_person(scope, email, &tokened/1)
+      {:ok, _, :mailed} = People.invite_person(scope, email, &tokened/1)
       second = Base.url_encode64(sent_token(), padding: false)
 
-      assert {:error, :not_found} = Accounts.login_person_by_magic_link(first)
-
-      assert {:ok, {%Person{email: ^email}, _expired}} =
-               Accounts.login_person_by_magic_link(second)
+      assert Accounts.get_invitation(first) == nil
+      assert {%Person{email: ^email}, nil} = Accounts.get_invitation(second)
     end
 
     test "without a link, as the API invites, still takes the earlier link away" do
@@ -690,14 +751,58 @@ defmodule Ehos.AccountsTest do
       scope = Scope.for_person(manager)
       email = unique_person_email()
 
-      {:ok, _, :mailed} = Accounts.invite_person(scope, email, &tokened/1)
+      {:ok, _, :mailed} = People.invite_person(scope, email, &tokened/1)
       first = Base.url_encode64(sent_token(), padding: false)
 
       mock_mail_disabled()
 
-      {:ok, _, :none} = Accounts.invite_person(scope, email, &tokened/1, hand_link: false)
+      # D-163: the mailed link is an invitation link, so it is looked up as one.
+      assert {%Person{email: ^email}, nil} = Accounts.get_invitation(first)
 
-      assert {:error, :not_found} = Accounts.login_person_by_magic_link(first)
+      {:ok, _, :none} = People.invite_person(scope, email, &tokened/1, hand_link: false)
+
+      assert Accounts.get_invitation(first) == nil
+    end
+  end
+
+  describe "invite_person/5 and the inviter's check" do
+    @describetag evidence: "D-47"
+
+    # #1249: the check comes from the caller, Ehos.People; asked only for a link handed over, with
+    # the inviter and the invitee, inside the decision, and refused as :beyond_inviter, recorded.
+    test "asks its check for a link alone, and refuses and records what it refuses" do
+      manager = person_fixture()
+      Ehos.AuthorityFixtures.bind_role(manager, "ehos.administrator")
+      scope = Scope.for_person(manager)
+      test = self()
+
+      refusing = fn inviter, invitee ->
+        send(test, {:asked, inviter.id, invitee.email, Repo.in_transaction?()})
+        false
+      end
+
+      {:ok, _, :mailed} =
+        Accounts.invite_person(scope, unique_person_email(), &tokened/1, refusing, [])
+
+      refute_received {:asked, _, _, _}
+
+      mock_mail_disabled()
+      email = unique_person_email()
+
+      assert {:error, :beyond_inviter} =
+               Accounts.invite_person(scope, email, &tokened/1, refusing, [])
+
+      manager_id = manager.id
+      assert_received {:asked, ^manager_id, ^email, true}
+
+      assert [%{reason: "beyond_inviter"}] =
+               Repo.all(
+                 from e in Ehos.Audit.Event,
+                   where: e.action == "person.invite" and e.outcome == :refused
+               )
+
+      # The refusal rolls the invitation back, the person it registered included.
+      assert Accounts.get_person_by_email(email) == nil
     end
   end
 

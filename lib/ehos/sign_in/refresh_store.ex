@@ -28,7 +28,10 @@ defmodule Ehos.SignIn.RefreshStore do
 
   alias Ehos.Clock
   alias Ehos.Repo
-  alias Ehos.SignIn.{Client, Prune, RefreshToken, RevokedFamily}
+  alias Ehos.Repo.Prune
+  alias Ehos.SignIn.Client
+  alias Ehos.SignInSessions
+  alias Ehos.SignInSessions.{RefreshToken, RevokedFamily}
 
   # What attesto keeps of a refresh token's grant (Attesto.RefreshStore, *Record contract*), by
   # the names JSON stores them under. Read back by this list alone, so no other key becomes an atom.
@@ -61,41 +64,6 @@ defmodule Ehos.SignIn.RefreshStore do
               (fragment("?->>'client_id' IS DISTINCT FROM ?", t.data, ^terminal) and
                  t.expires_at < ^workload_kept)
           )
-      )
-
-    :ok
-  end
-
-  @doc """
-  Revokes every sign-in of `client_id` for the person `subject`: each family, as `revoke_family/1`
-  does. The terminal's sign-ins name no session (D-89), so a password changed or reset ends them
-  here rather than through the sessions it ends.
-  """
-  @spec revoke_subject(String.t(), String.t()) :: :ok
-  def revoke_subject(client_id, subject) do
-    families =
-      Repo.all(
-        from t in RefreshToken,
-          where:
-            fragment("?->>'client_id'", t.data) == ^client_id and
-              fragment("?->>'subject'", t.data) == ^subject,
-          distinct: true,
-          select: t.family_id
-      )
-
-    Enum.each(families, &(:ok = revoke_family(&1)))
-  end
-
-  @doc """
-  Deletes every refresh token the sessions `sids` signed in to, whichever its client (D-64). No
-  family marker is kept: the session's own marker (`Ehos.SignIn.sign_out/1`) refuses any token
-  issued for it later, and a rotation needs the parent this deletes.
-  """
-  @spec delete_sessions([String.t()]) :: :ok
-  def delete_sessions(sids) do
-    _ =
-      Repo.delete_all(
-        from t in RefreshToken, where: fragment("?->'claims'->>'sid'", t.data) in ^sids
       )
 
     :ok
@@ -166,14 +134,7 @@ defmodule Ehos.SignIn.RefreshStore do
   end
 
   @impl true
-  def revoke_family(family) do
-    transact(fn ->
-      lock_family(family)
-      _ = Repo.insert!(%RevokedFamily{family_id: family}, on_conflict: :nothing)
-      _ = Repo.delete_all(from t in RefreshToken, where: t.family_id == ^family)
-      :ok
-    end)
-  end
+  def revoke_family(family), do: SignInSessions.revoke_family(family)
 
   defp consume_and_insert!(parent, child, successor, now) do
     {1, _} =
@@ -231,14 +192,7 @@ defmodule Ehos.SignIn.RefreshStore do
 
   defp revoked?(family), do: Repo.exists?(from f in RevokedFamily, where: f.family_id == ^family)
 
-  defp lock_family(family) do
-    _ =
-      Repo.query!("SELECT pg_advisory_xact_lock(hashtext('sign_in_family'), hashtext($1))", [
-        family
-      ])
-
-    :ok
-  end
+  defp lock_family(family), do: SignInSessions.lock_family(family)
 
   defp now, do: Clock.unix_now()
 

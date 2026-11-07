@@ -287,6 +287,9 @@ defmodule EhosWeb.Router do
 
       get "/audit", AuditController, :index
       get "/installation", InstallationController, :show
+      # D-158, D-162 (#1282): the company's DNS records for the installation, and a check now.
+      get "/installation/domain", InstallationDomainController, :show
+      post "/installation/domain/check", InstallationDomainController, :check
 
       # #503 (D-99, D-103): an application's secrets in an environment, and its templates'
       # defaults; never a value back.
@@ -306,6 +309,28 @@ defmodule EhosWeb.Router do
       delete "/applications/:name/templates/:template/secrets/:secret",
              SecretController,
              :delete
+
+      # D-161 (#1298): who an ephemeral environment made from a template gives the application's
+      # roles to, and whether it lets the application read the people directory.
+      get "/applications/:name/templates/:template/role-entries", TemplateEntryController, :index
+
+      post "/applications/:name/templates/:template/role-entries",
+           TemplateEntryController,
+           :create
+
+      delete "/applications/:name/templates/:template/role-entries/:id",
+             TemplateEntryController,
+             :delete
+
+      get "/applications/:name/templates/:template/people", TemplateEntryController, :people
+
+      post "/applications/:name/templates/:template/people",
+           TemplateEntryController,
+           :people_agree
+
+      delete "/applications/:name/templates/:template/people",
+             TemplateEntryController,
+             :people_withdraw
 
       # D-110 (#530): an application's trusts of GitHub repositories, each its deployment identity.
       get "/applications/:name/deployment-trusts", DeploymentTrustController, :index
@@ -483,6 +508,8 @@ defmodule EhosWeb.Router do
       live "/templates/:name/edit", TemplatesLive, :edit
       live "/resources", ResourcesLive, :index
       live "/installation", InstallationLive, :index
+      # D-158, D-162 (#1282): the company's DNS records for the installation's domain.
+      live "/installation/domain", InstallationDomainLive, :index
       live "/bindings", BindingsLive, :index
       live "/bindings/:principal", BindingsLive, :principal
       live "/me", MyRolesLive, :index

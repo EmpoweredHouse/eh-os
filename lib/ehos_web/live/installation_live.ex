@@ -37,6 +37,12 @@ defmodule EhosWeb.InstallationLive do
             Installation and upgrade
           </.docs_link>
         </:subtitle>
+        <%!-- D-158, D-162 (#1282): the company's DNS records, checked at its name servers. --%>
+        <:actions>
+          <.button id="domain-records-link" navigate={~p"/installation/domain"}>
+            DNS records
+          </.button>
+        </:actions>
       </.header>
 
       <.list>

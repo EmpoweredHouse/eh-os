@@ -6,12 +6,13 @@ defmodule Ehos.DeploymentIdentitiesTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
 
-  alias Ehos.Accounts
-  alias Ehos.Accounts.{Principal, Scope}
+  alias Ehos.Accounts.Scope
   alias Ehos.Applications.Application
   alias Ehos.Audit.Event
+  alias Ehos.Authority.Principal
   alias Ehos.DeploymentIdentities
   alias Ehos.DeploymentIdentities.DeploymentIdentity
+  alias Ehos.Principals
   alias Ehos.RoleBindings
 
   @moduletag evidence: "D-110"
@@ -383,7 +384,7 @@ defmodule Ehos.DeploymentIdentitiesTest do
       assert %{
                kind: :deployment_identity,
                label: "GitHub Actions in EmpoweredHouse/ledger for " <> ^name
-             } = Accounts.principal_labels([trust.id])[trust.id]
+             } = Principals.labels([trust.id])[trust.id]
     end
   end
 end

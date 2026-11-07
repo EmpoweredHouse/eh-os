@@ -11,9 +11,9 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
+  alias Ehos.Deployments
   alias Ehos.Environments.Templates
   alias Ehos.Repo
-  alias Ehos.Secrets
 
   @moduletag evidence: "D-103"
   @moduletag :capture_log
@@ -76,7 +76,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
 
   test "a deployer sees the list but no form and no delete button", c do
     {:ok, _} =
-      Secrets.set(
+      Deployments.set_secret(
         Scope.for_person(c.administrator),
         "office",
         {:environment, "staging"},
@@ -117,7 +117,11 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     Hammox.stub(Ehos.Environments.ClusterMock, :delete_environment, fn "staging" -> :ok end)
 
     {:ok, _} =
-      Ehos.Environments.remove(Scope.for_person(c.administrator), c.environment, "staging")
+      Ehos.EnvironmentLifecycle.remove(
+        Scope.for_person(c.administrator),
+        c.environment,
+        "staging"
+      )
 
     deployer = person_fixture()
     bind_role(deployer, "ehos.platform_operator", {:application, c.application.id})

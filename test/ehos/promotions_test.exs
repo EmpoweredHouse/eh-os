@@ -16,12 +16,11 @@ defmodule Ehos.PromotionsTest do
   alias Ehos.Applications
   alias Ehos.Audit.Event
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Deployments.{ClusterMock, Deployment, Promotion}
   alias Ehos.Environments
   alias Ehos.Environments.Templates
   alias Ehos.Landscape
   alias Ehos.Promotions
-  alias Ehos.Promotions.Promotion
   alias Ehos.Resources.Binding
 
   @moduletag evidence: "D-105"
@@ -66,7 +65,8 @@ defmodule Ehos.PromotionsTest do
     {:ok, template} =
       Templates.create(admin, %{"name" => "sandbox-#{System.unique_integer([:positive])}"})
 
-    {:ok, _} = Templates.bind(admin, template, resource_fixture(serves: :non_production))
+    {:ok, _} =
+      Ehos.Resources.bind_template(admin, template, resource_fixture(serves: :non_production))
 
     c = %{
       admin: admin,
@@ -84,7 +84,7 @@ defmodule Ehos.PromotionsTest do
 
   defp ephemeral(c, name) do
     {:ok, environment} =
-      Environments.create_ephemeral(c.developer, %{
+      Ehos.EnvironmentLifecycle.create_ephemeral(c.developer, %{
         "name" => name,
         "application" => "ledger",
         "template" => c.template.name
@@ -588,7 +588,8 @@ defmodule Ehos.PromotionsTest do
     end
 
     test "keeps production from being removed while it waits", c do
-      assert {:error, :in_use} = Environments.remove(c.admin, c.production, c.production.name)
+      assert {:error, :in_use} =
+               Ehos.EnvironmentLifecycle.remove(c.admin, c.production, c.production.name)
 
       assert [%Event{details: %{"named_by" => named_by}}] =
                events("environment.remove", :refused)
@@ -801,7 +802,8 @@ defmodule Ehos.PromotionsTest do
       stub(ClusterMock, :deployment_objects, fn -> {:ok, %{}} end)
       stub(ClusterMock, :delete_deployment, fn _name -> :ok end)
 
-      assert {:ok, _removed} = Environments.remove(c.developer, c.ephemeral, c.ephemeral.name)
+      assert {:ok, _removed} =
+               Ehos.EnvironmentLifecycle.remove(c.developer, c.ephemeral, c.ephemeral.name)
 
       assert %Promotion{state: :withdrawn, reason: "the candidate is no longer active"} =
                Repo.reload!(promotion)
@@ -820,7 +822,8 @@ defmodule Ehos.PromotionsTest do
       stub(ClusterMock, :deployment_objects, fn -> {:ok, %{}} end)
       stub(ClusterMock, :delete_deployment, fn _name -> :ok end)
 
-      assert {:ok, _removed} = Environments.remove(c.developer, environment, environment.name)
+      assert {:ok, _removed} =
+               Ehos.EnvironmentLifecycle.remove(c.developer, environment, environment.name)
 
       assert [%{domain: "ledger"}] = Landscape.documents(documented)
       assert Repo.reload!(documented).graph_skipped_versions == [2]
@@ -834,7 +837,7 @@ defmodule Ehos.PromotionsTest do
       {:ok, _} = put_in_force(c.admin, v4, c.production)
 
       for where <- [{:environment, c.ephemeral.name}, {:environment, c.production.name}],
-          do: {:ok, _} = Ehos.Secrets.set(c.admin, "ledger", where, "api_key", "a-value")
+          do: {:ok, _} = Deployments.set_secret(c.admin, "ledger", where, "api_key", "a-value")
 
       {:ok, deployment} =
         Deployments.deploy(c.developer, c.ephemeral, @later, Jason.encode!(declaring()))
@@ -859,7 +862,7 @@ defmodule Ehos.PromotionsTest do
       {:ok, _} = put_in_force(c.admin, v4, c.production)
 
       for where <- [{:environment, c.ephemeral.name}, {:environment, c.production.name}],
-          do: {:ok, _} = Ehos.Secrets.set(c.admin, "ledger", where, "api_key", "a-value")
+          do: {:ok, _} = Deployments.set_secret(c.admin, "ledger", where, "api_key", "a-value")
 
       # A deploys the candidate.
       {:ok, deployment} =
@@ -873,7 +876,7 @@ defmodule Ehos.PromotionsTest do
       bind_role(setter, "ehos.application_administrator", {:application, c.application.id})
 
       assert {:ok, %{rotated: [rotated]}} =
-               Ehos.Secrets.set(
+               Deployments.set_secret(
                  Scope.for_person(setter),
                  "ledger",
                  {:environment, c.ephemeral.name},
@@ -907,7 +910,7 @@ defmodule Ehos.PromotionsTest do
       {:ok, _} = put_in_force(c.admin, v4, c.production)
 
       for where <- [{:environment, c.ephemeral.name}, {:environment, c.production.name}],
-          do: {:ok, _} = Ehos.Secrets.set(c.admin, "ledger", where, "api_key", "a-value")
+          do: {:ok, _} = Deployments.set_secret(c.admin, "ledger", where, "api_key", "a-value")
 
       {:ok, deployment} =
         Deployments.deploy(c.developer, c.ephemeral, @later, Jason.encode!(declaring()))
