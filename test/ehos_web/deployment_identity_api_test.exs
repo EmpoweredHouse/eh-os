@@ -397,7 +397,7 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
       other = Repo.get!(Ehos.Applications.Application, other.application_id)
 
       {:ok, others} =
-        Environments.create_ephemeral(c.admin, %{
+        Ehos.EnvironmentLifecycle.create_ephemeral(c.admin, %{
           "name" => "other-pr-1",
           "application" => other.name,
           "template" => c.template
@@ -671,7 +671,7 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
     test "a pull request's credential extends and removes no other preview, however it is given one",
          c do
       {:ok, colleagues} =
-        Environments.create_ephemeral(c.admin, %{
+        Ehos.EnvironmentLifecycle.create_ephemeral(c.admin, %{
           "name" => "#{c.application.name}-pr-8",
           "application" => c.application.name,
           "template" => c.template

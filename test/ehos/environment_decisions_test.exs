@@ -48,7 +48,10 @@ defmodule Ehos.EnvironmentDecisionsTest do
       written(self())
 
       assert {:ok, %Environment{name: "production-eu", type: :production} = environment} =
-               Environments.create(operator, %{"name" => "production-eu", "type" => "production"})
+               Ehos.EnvironmentLifecycle.create(operator, %{
+                 "name" => "production-eu",
+                 "type" => "production"
+               })
 
       assert_received {:applied, "production-eu", :production}
       assert Environments.get_environment_by_name("production-eu").id == environment.id
@@ -73,7 +76,7 @@ defmodule Ehos.EnvironmentDecisionsTest do
 
       for name <- ["production-eu", "production-us"] do
         assert {:ok, %Environment{type: :production}} =
-                 Environments.create(operator, %{name: name, type: :production})
+                 Ehos.EnvironmentLifecycle.create(operator, %{name: name, type: :production})
       end
 
       assert [%{outcome: :allowed}, %{outcome: :allowed}] = events("environment.create")
@@ -84,7 +87,10 @@ defmodule Ehos.EnvironmentDecisionsTest do
       bind_role(person, "ehos.application_administrator")
 
       assert {:error, :forbidden} =
-               Environments.create(Scope.for_person(person), %{name: "uat", type: "ephemeral"})
+               Ehos.EnvironmentLifecycle.create(Scope.for_person(person), %{
+                 name: "uat",
+                 type: "ephemeral"
+               })
 
       assert Environments.get_environment_by_name("uat") == nil
       assert [%{outcome: :refused, reason: "forbidden"} = event] = events("environment.create")
@@ -92,7 +98,9 @@ defmodule Ehos.EnvironmentDecisionsTest do
     end
 
     test "is refused when nobody is signed in" do
-      assert {:error, :forbidden} = Environments.create(nil, %{name: "uat", type: "ephemeral"})
+      assert {:error, :forbidden} =
+               Ehos.EnvironmentLifecycle.create(nil, %{name: "uat", type: "ephemeral"})
+
       assert [%{outcome: :refused, actor_id: nil}] = events("environment.create")
     end
 
@@ -107,7 +115,7 @@ defmodule Ehos.EnvironmentDecisionsTest do
             {String.duplicate("a", 55), "should be at most 54 character(s)"}
           ] do
         assert {:error, changeset} =
-                 Environments.create(operator, %{name: name, type: "production"})
+                 Ehos.EnvironmentLifecycle.create(operator, %{name: name, type: "production"})
 
         assert Enum.any?(errors_on(changeset).name, &(&1 =~ message))
       end
@@ -130,7 +138,7 @@ defmodule Ehos.EnvironmentDecisionsTest do
       end)
 
       assert {:error, :being_removed} =
-               Environments.create(operator, %{name: "staging", type: "production"})
+               Ehos.EnvironmentLifecycle.create(operator, %{name: "staging", type: "production"})
 
       assert Environments.get_environment_by_name("staging") == nil
       assert [%{outcome: :refused, reason: "being_removed"}] = events("environment.create")
@@ -152,7 +160,7 @@ defmodule Ehos.EnvironmentDecisionsTest do
       written(self())
 
       assert {:ok, _environment} =
-               Environments.create(operator, %{name: "staging", type: "production"})
+               Ehos.EnvironmentLifecycle.create(operator, %{name: "staging", type: "production"})
 
       assert_received {:applied, "staging", :production}
     end
@@ -164,7 +172,7 @@ defmodule Ehos.EnvironmentDecisionsTest do
       expect(ClusterMock, :apply_environment, fn _environment -> {:error, :timeout} end)
 
       assert {:error, :cluster_refused} =
-               Environments.create(operator, %{name: "staging", type: "production"})
+               Ehos.EnvironmentLifecycle.create(operator, %{name: "staging", type: "production"})
 
       assert Environments.get_environment_by_name("staging") == nil
 
@@ -178,7 +186,7 @@ defmodule Ehos.EnvironmentDecisionsTest do
       end)
 
       assert {:error, :cluster_refused} =
-               Environments.create(operator, %{name: "staging", type: "production"})
+               Ehos.EnvironmentLifecycle.create(operator, %{name: "staging", type: "production"})
     end
 
     test "that timed out is decided by whether the object was written", %{operator: operator} do
@@ -205,7 +213,7 @@ defmodule Ehos.EnvironmentDecisionsTest do
       expect(ClusterMock, :apply_environment, fn _environment -> {:error, :timeout} end)
 
       assert {:ok, _environment} =
-               Environments.create(operator, %{name: "staging", type: "production"})
+               Ehos.EnvironmentLifecycle.create(operator, %{name: "staging", type: "production"})
 
       assert [%{outcome: :allowed}] = events("environment.create")
     end
@@ -236,7 +244,7 @@ defmodule Ehos.EnvironmentDecisionsTest do
       expect(ClusterMock, :apply_environment, fn _environment -> {:error, :timeout} end)
 
       assert {:error, :cluster_refused} =
-               Environments.create(operator, %{name: "staging", type: "production"})
+               Ehos.EnvironmentLifecycle.create(operator, %{name: "staging", type: "production"})
     end
 
     test "by the release command needs no signed-in person" do
@@ -244,7 +252,10 @@ defmodule Ehos.EnvironmentDecisionsTest do
       written(self())
 
       assert {:ok, _environment} =
-               Environments.create(Scope.release(), %{name: "production", type: "production"})
+               Ehos.EnvironmentLifecycle.create(Scope.release(), %{
+                 name: "production",
+                 type: "production"
+               })
 
       assert [%{outcome: :allowed, via: :release, actor_id: nil}] = events("environment.create")
     end
@@ -268,7 +279,7 @@ defmodule Ehos.EnvironmentDecisionsTest do
       name = String.duplicate("e", 12)
 
       assert {:error, :schema_too_long} =
-               Environments.create(c.operator, %{name: name, type: "production"})
+               Ehos.EnvironmentLifecycle.create(c.operator, %{name: name, type: "production"})
 
       assert Environments.get_environment_by_name(name) == nil
 
@@ -284,7 +295,7 @@ defmodule Ehos.EnvironmentDecisionsTest do
       written(self())
 
       assert {:ok, %Environment{}} =
-               Environments.create(c.operator, %{
+               Ehos.EnvironmentLifecycle.create(c.operator, %{
                  name: String.duplicate("e", 11),
                  type: "production"
                })
@@ -321,7 +332,9 @@ defmodule Ehos.EnvironmentDecisionsTest do
       no_object(["review-8"])
       written(self())
 
-      assert {:ok, again} = Environments.create(operator, %{name: "review-8", type: "production"})
+      assert {:ok, again} =
+               Ehos.EnvironmentLifecycle.create(operator, %{name: "review-8", type: "production"})
+
       assert again.id != environment.id
       assert Environments.get_environment_by_name("review-8").id == again.id
     end

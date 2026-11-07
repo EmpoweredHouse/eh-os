@@ -544,7 +544,7 @@ defmodule EhosWeb.EnvironmentsLive do
 
   # D-98: an ephemeral environment from its application, template and hours; any other as before.
   defp create(scope, %{"type" => "ephemeral"} = params) do
-    Environments.create_ephemeral(scope, %{
+    EnvironmentLifecycle.create_ephemeral(scope, %{
       "name" => params["name"],
       "application" => params["application"],
       "template" => params["template"],
@@ -552,7 +552,7 @@ defmodule EhosWeb.EnvironmentsLive do
     })
   end
 
-  defp create(scope, params), do: Environments.create(scope, params)
+  defp create(scope, params), do: EnvironmentLifecycle.create(scope, params)
 
   # What the form chose for an ephemeral environment, over what it offers first (the default
   # template), keeping only text: a crafted request may send anything.
@@ -661,7 +661,7 @@ defmodule EhosWeb.EnvironmentsLive do
   @spec refusal(
           atom()
           | {:schema_too_long, [String.t()]}
-          | {:too_many_for_application | :too_many_ephemeral, Environments.at_count()}
+          | {:too_many_for_application | :too_many_ephemeral, EnvironmentLifecycle.at_count()}
         ) :: String.t()
   def refusal(:forbidden),
     do:

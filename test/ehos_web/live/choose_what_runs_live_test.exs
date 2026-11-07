@@ -365,7 +365,10 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     other = Repo.insert!(%Application{name: "other"})
 
     {:ok, theirs} =
-      Environments.create_ephemeral(c.admin, %{"name" => "other-1", "application" => other.name})
+      Ehos.EnvironmentLifecycle.create_ephemeral(c.admin, %{
+        "name" => "other-1",
+        "application" => other.name
+      })
 
     build = build!(c, %{})
 
@@ -538,7 +541,10 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
        c do
     mock_ephemeral(per_application: 6, per_installation: 2)
     {:ok, _} = ephemeral(c.deployer, "ledger-old")
-    {:ok, uat} = Environments.create(Scope.release(), %{name: "uat", type: "ephemeral"})
+
+    {:ok, uat} =
+      Ehos.EnvironmentLifecycle.create(Scope.release(), %{name: "uat", type: "ephemeral"})
+
     build = build!(c, %{})
 
     {:ok, deploy, _html} =
@@ -659,7 +665,8 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
 
     # D-133: one of no application is removed on its own page, which says whose deployments go;
     # the list leads there.
-    {:ok, uat} = Environments.create(Scope.release(), %{name: "uat", type: "ephemeral"})
+    {:ok, uat} =
+      Ehos.EnvironmentLifecycle.create(Scope.release(), %{name: "uat", type: "ephemeral"})
 
     {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/environments")
 
@@ -734,7 +741,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
 
   defp ephemeral(person, name),
     do:
-      Environments.create_ephemeral(Scope.for_person(person), %{
+      Ehos.EnvironmentLifecycle.create_ephemeral(Scope.for_person(person), %{
         "name" => name,
         "application" => "ledger"
       })

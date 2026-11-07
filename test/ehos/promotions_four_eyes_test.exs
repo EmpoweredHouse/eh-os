@@ -110,7 +110,7 @@ defmodule Ehos.PromotionsFourEyesTest do
       Ehos.Resources.bind_template(admin, template, resource_fixture(serves: :non_production))
 
     {:ok, ephemeral} =
-      Environments.create_ephemeral(admin, %{
+      Ehos.EnvironmentLifecycle.create_ephemeral(admin, %{
         "name" => "solo-try",
         "application" => "ledger",
         "template" => "solo"

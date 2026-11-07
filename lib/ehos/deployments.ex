@@ -750,6 +750,14 @@ defmodule Ehos.Deployments do
   defdelegate delete_environment_objects(environment_id), to: Teardown
 
   @doc """
+  Whether any `EhosDeployment` object names the environment `environment_name`, deleting or not:
+  a name comes back for a new environment only once none does (D-58, D-100), so nothing of the
+  environment that had it is left.
+  """
+  @spec any_object_in(String.t()) :: {:ok, boolean()} | {:error, Ehos.Cluster.error()}
+  defdelegate any_object_in(environment_name), to: Teardown
+
+  @doc """
   Withdraws every requested promotion of the candidates `candidate_ids`, which are no longer
   active: superseded, or taken down with their environment (D-100, D-105). Call it inside the
   transaction that moved them. Each withdrawal is recorded as `scope`'s, the governance plane's

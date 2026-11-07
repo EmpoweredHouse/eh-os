@@ -118,4 +118,14 @@ defmodule Ehos.Deployments.Teardown do
         )
     end
   end
+
+  @spec any_object_in(String.t()) :: {:ok, boolean()} | {:error, Ehos.Cluster.error()}
+  def any_object_in(environment_name) do
+    with {:ok, objects} <- Cluster.current().deployment_objects() do
+      {:ok,
+       Enum.any?(objects, fn {_name, object} ->
+         object["spec"]["environment"] == environment_name
+       end)}
+    end
+  end
 end

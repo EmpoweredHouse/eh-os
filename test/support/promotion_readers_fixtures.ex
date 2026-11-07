@@ -96,7 +96,7 @@ defmodule Ehos.PromotionReadersFixtures do
   @doc "A candidate of `application` carrying `documents`, active in an ephemeral environment."
   def candidate(c, application, documents) do
     {:ok, environment} =
-      Environments.create_ephemeral(c.developer, %{
+      Ehos.EnvironmentLifecycle.create_ephemeral(c.developer, %{
         "name" => "try-#{System.unique_integer([:positive])}",
         "application" => application.name,
         "template" => c.template.name

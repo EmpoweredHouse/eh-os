@@ -15,7 +15,7 @@ defmodule Ehos.EnvironmentQuotaTest do
   alias Ehos.Audit.Event
   alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
-  alias Ehos.Environments
+  alias Ehos.EnvironmentLifecycle
   alias Ehos.Environments.{ClusterMock, Environment, SettingsImpl, SettingsMock}
   alias Ehos.Environments.Quotas
 
@@ -51,7 +51,7 @@ defmodule Ehos.EnvironmentQuotaTest do
 
   test "is set, changed and cleared, each recorded with what it was and what it became", c do
     assert {:ok, %{environment: set, no_longer_fit: []}} =
-             Environments.set_quota(c.admin, c.production, %{
+             EnvironmentLifecycle.set_quota(c.admin, c.production, %{
                "quota" => %{"requests.memory" => "2Gi", "pods" => 10}
              })
 
@@ -61,13 +61,16 @@ defmodule Ehos.EnvironmentQuotaTest do
     limits = [%{"type" => "Container", "default" => %{"memory" => "1Gi"}}]
 
     assert {:ok, %{environment: changed}} =
-             Environments.set_quota(c.admin, set, %{limits: limits})
+             EnvironmentLifecycle.set_quota(c.admin, set, %{limits: limits})
 
     assert changed.quota == set.quota
     assert changed.limits == limits
 
     assert {:ok, %{environment: cleared}} =
-             Environments.set_quota(c.admin, changed, %{"quota" => nil, "limits" => []})
+             EnvironmentLifecycle.set_quota(c.admin, changed, %{
+               "quota" => nil,
+               "limits" => []
+             })
 
     assert cleared.quota == nil and cleared.limits == nil
     assert_received {:applied, %Environment{quota: nil, limits: nil}}
@@ -85,7 +88,9 @@ defmodule Ehos.EnvironmentQuotaTest do
     someone = Scope.for_person(person_fixture())
 
     assert {:error, :forbidden} =
-             Environments.set_quota(someone, c.production, %{"quota" => %{"pods" => "1"}})
+             EnvironmentLifecycle.set_quota(someone, c.production, %{
+               "quota" => %{"pods" => "1"}
+             })
 
     assert [%Event{reason: "forbidden"}] = events(:refused)
     assert Repo.reload!(c.production).quota == nil
@@ -94,14 +99,14 @@ defmodule Ehos.EnvironmentQuotaTest do
 
   test "is refused above the ceiling, naming the key", c do
     assert {:error, %Ecto.Changeset{} = changeset} =
-             Environments.set_quota(c.admin, c.production, %{
+             EnvironmentLifecycle.set_quota(c.admin, c.production, %{
                "quota" => %{"requests.memory" => "16Gi"}
              })
 
     assert errors_on(changeset).quota == ["requests.memory is more than the ceiling's 4Gi"]
 
     assert {:error, %Ecto.Changeset{} = changeset} =
-             Environments.set_quota(c.admin, c.production, %{
+             EnvironmentLifecycle.set_quota(c.admin, c.production, %{
                "quota" => %{"requests.storage" => "1Ti"}
              })
 
@@ -114,7 +119,7 @@ defmodule Ehos.EnvironmentQuotaTest do
     mock_quotas(ceiling: Map.put(Quotas.settings().quota, "requests.memory", "16Gi"))
 
     assert {:ok, %{environment: %{quota: %{"requests.memory" => "16Gi"}}}} =
-             Environments.set_quota(c.admin, c.production, %{
+             EnvironmentLifecycle.set_quota(c.admin, c.production, %{
                "quota" => %{"requests.memory" => "16Gi"}
              })
   end
@@ -128,7 +133,7 @@ defmodule Ehos.EnvironmentQuotaTest do
           {[%{"type" => "Pod"}], "holds items of type Container only"}
         ] do
       assert {:error, %Ecto.Changeset{} = changeset} =
-               Environments.set_quota(c.admin, c.production, %{"limits" => limits})
+               EnvironmentLifecycle.set_quota(c.admin, c.production, %{"limits" => limits})
 
       assert errors_on(changeset).limits == [why]
     end
@@ -138,7 +143,9 @@ defmodule Ehos.EnvironmentQuotaTest do
     ephemeral = environment_fixture()
 
     assert {:error, :ephemeral} =
-             Environments.set_quota(c.admin, ephemeral, %{"quota" => %{"pods" => "1"}})
+             EnvironmentLifecycle.set_quota(c.admin, ephemeral, %{
+               "quota" => %{"pods" => "1"}
+             })
 
     assert [%Event{reason: "ephemeral"}] = events(:refused)
   end
@@ -148,7 +155,9 @@ defmodule Ehos.EnvironmentQuotaTest do
     expect(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
 
     assert {:error, :cluster_refused} =
-             Environments.set_quota(c.admin, c.production, %{"quota" => %{"pods" => "5"}})
+             EnvironmentLifecycle.set_quota(c.admin, c.production, %{
+               "quota" => %{"pods" => "5"}
+             })
 
     assert Repo.reload!(c.production).quota == nil
   end
@@ -172,12 +181,12 @@ defmodule Ehos.EnvironmentQuotaTest do
     )
 
     assert {:ok, %{no_longer_fit: []}} =
-             Environments.set_quota(c.admin, c.production, %{
+             EnvironmentLifecycle.set_quota(c.admin, c.production, %{
                "quota" => %{"requests.memory" => "1Gi"}
              })
 
     assert {:ok, %{environment: narrowed, no_longer_fit: ["ledger"]}} =
-             Environments.set_quota(c.admin, Repo.reload!(c.production), %{
+             EnvironmentLifecycle.set_quota(c.admin, Repo.reload!(c.production), %{
                "quota" => %{"requests.memory" => "512Mi"}
              })
 

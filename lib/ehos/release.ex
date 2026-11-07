@@ -299,7 +299,7 @@ defmodule Ehos.Release do
       expires_in: seconds(hours)
     }
 
-    case Environments.create(Scope.release(), attrs) do
+    case Ehos.EnvironmentLifecycle.create(Scope.release(), attrs) do
       {:ok, %{expires_at: %DateTime{} = expires_at} = environment} ->
         IO.puts(
           "Created the #{environment.type} environment #{environment.name}, " <>

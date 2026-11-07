@@ -588,7 +588,7 @@ defmodule Ehos.DeploymentDecisionsTest do
       |> stub(:apply_environment, fn _environment -> :ok end)
 
       {:ok, environment} =
-        Environments.create_ephemeral(c.admin, %{
+        Ehos.EnvironmentLifecycle.create_ephemeral(c.admin, %{
           "name" => "ledger-#{name}",
           "application" => "ledger",
           "template" => name
