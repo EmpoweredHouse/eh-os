@@ -10,13 +10,17 @@ defmodule Ehos.Conventions do
   string that names a function is not code. Its code that runs while it compiles (a module
   attribute's expression, an `if` around a `def`), of which `debug_info` keeps only the result, is
   read from its source, as is a test's file, since most of them compile to no file at all. In a
-  source, the file's `alias` lines are resolved, a call through an `import` of the module is seen,
-  and `apply/3` with a module and a function written out counts as their call.
+  source, the file's `alias` lines are resolved, a call or capture through an `import` (its
+  `only:` and `except:` too) of a module whose function is a way out or a test setting is seen,
+  and `apply/3` or `Function.capture/3` with a module and a function written out counts as their
+  call.
 
   It follows the shape of ehos-tools' `EhosTools.ConventionsCase` (T-20), with eh-os's ways out: a
   program, the network, DNS, the process environment and mail. It reads the calls eh-os's code
-  writes: a library that reaches outside from inside one of its own functions, such as
-  `K8s.Conn.from_service_account/0` reading the environment, is seen by the call into it. An
+  writes, so a library reaches outside only through the functions named here, such as
+  `K8s.Conn.from_service_account/0` reading the environment. Bonny is not among them: the
+  operator hands it a connection and its controllers' steps, and its own requests go through
+  `Ehos.Operator.Kube` (#1362). An
   alias in a source is taken file-wide, not per module; `apply/3` with a module in a variable, and
   a call through a module held in a variable, are not seen. The clock and randomness stay a
   reviewer's question, since only a reader can tell where a test must say what they return.
@@ -110,7 +114,27 @@ defmodule Ehos.Conventions do
   def test_setting_calls(path) do
     ast = source(path)
 
-    for call <- calls(ast, resolver(ast)), call in @test_settings, do: {:test_setting, call}
+    found =
+      for call <- calls(ast, resolver(ast)),
+          setting = setting(call),
+          setting in @test_settings,
+          uniq: true,
+          do: {:test_setting, setting}
+
+    Enum.sort(found)
+  end
+
+  # An alias of a module named `Application` or `System` in a narrower scope than the call, such
+  # as `Ehos.Applications.Application` in a `describe`, takes Elixir's for this file-wide
+  # resolution; neither of eh-os's own has a `put_env` or a `delete_env`.
+  defp setting({module, function}) do
+    name = Atom.to_string(module)
+
+    cond do
+      String.ends_with?(name, ".Application") -> {Application, function}
+      String.ends_with?(name, ".System") -> {System, function}
+      true -> {module, function}
+    end
   end
 
   @doc """
@@ -203,18 +227,31 @@ defmodule Ehos.Conventions do
   defp called({:apply, _, [module, function, _args]}, resolve),
     do: called_by_name(resolve.(module), function)
 
-  defp called({{:., _, [callee, function]}, _, _}, resolve) when is_atom(function) do
-    case resolve.(callee) do
-      {:shell, Mix} -> [{Mix.Shell, function}]
-      module when is_atom(module) -> [{module, function}]
-      _not_a_module -> []
-    end
-  end
+  defp called({{:., _, [callee, function]}, _, args}, resolve) when is_atom(function),
+    do: callee |> resolve.() |> remote(function, args, resolve)
+
+  defp called({:&, _, [{:/, _, [{function, _, context}, _arity]}]}, resolve)
+       when is_atom(function) and is_atom(context),
+       do: List.wrap(resolve.({:imported, function}))
 
   defp called({function, _, args}, resolve) when is_atom(function) and is_list(args),
     do: List.wrap(resolve.({:imported, function}))
 
   defp called(_node, _resolve), do: []
+
+  # `Kernel.apply/3` and `Function.capture/3` written out call the module and function they name.
+  defp remote(Kernel, :apply, [module, function, _args], resolve),
+    do: called_by_name(resolve.(module), function)
+
+  defp remote(Function, :capture, [module, function, _arity], resolve),
+    do: called_by_name(resolve.(module), function)
+
+  defp remote({:shell, Mix}, function, _args, _resolve), do: [{Mix.Shell, function}]
+
+  defp remote(module, function, _args, _resolve) when is_atom(module) and not is_nil(module),
+    do: [{module, function}]
+
+  defp remote(_callee, _function, _args, _resolve), do: []
 
   defp called_by_name(module, function) when is_atom(module) and is_atom(function),
     do: [{module, function}]
@@ -227,8 +264,8 @@ defmodule Ehos.Conventions do
   defp expanded(callee), do: callee
 
   # In a source a callee is an alias, resolved by the file's `alias` lines, or an Erlang module;
-  # a local call is the call of the module the file imports that defines it, among those whose
-  # functions a test must not call.
+  # a local call is the call of a module the file imports, when that module's function is a way
+  # out or a test setting.
   defp resolver(ast) do
     aliases = aliases(ast)
     imported = imports(ast, aliases)
@@ -241,7 +278,7 @@ defmodule Ehos.Conventions do
         {:shell, Mix}
 
       {:imported, function} ->
-        Enum.find_value(imported, &if({&1, function} in @test_settings, do: {&1, function}))
+        Enum.find_value(imported, &imported(&1, function))
 
       module when is_atom(module) ->
         module
@@ -250,6 +287,14 @@ defmodule Ehos.Conventions do
         nil
     end
   end
+
+  defp imported({module, only, except}, function) do
+    call = {module, function}
+    named? = (only == :all or function in only) and function not in except
+    if named? and way_out_or_setting?(call), do: call
+  end
+
+  defp way_out_or_setting?(call), do: call in @test_settings or rule(call, nil) != nil
 
   defp concat(nil, parts, _rest), do: Module.concat(parts)
   defp concat(module, _parts, []), do: module
@@ -272,7 +317,9 @@ defmodule Ehos.Conventions do
   defp alias_of(target, options) do
     case {target, Keyword.get(options, :as)} do
       {{{:., _, [{:__aliases__, _, base}, :{}]}, _, children}, nil} ->
+        # `alias __MODULE__.{A, B}` names no module this file can resolve.
         for {:__aliases__, _, rest} <- children,
+            Enum.all?(base ++ rest, &is_atom/1),
             into: %{},
             do: {List.last(rest), Module.concat(base ++ rest)}
 
@@ -292,15 +339,19 @@ defmodule Ehos.Conventions do
     end
   end
 
-  # Every module the file imports, resolved by its aliases.
+  # Every module the file imports, resolved by its aliases, with the names its `only:` and
+  # `except:` give.
   defp imports(ast, aliases) do
     {_ast, imported} =
       Macro.prewalk(ast, [], fn
-        {:import, _, [{:__aliases__, _, [head | rest] = parts} | _options]} = node, imported ->
-          {node, [concat(Map.get(aliases, head), parts, rest) | imported]}
+        {:import, _, [{:__aliases__, _, [head | rest] = parts} | options]} = node, imported ->
+          if Enum.all?(parts, &is_atom/1),
+            do:
+              {node, [import_of(concat(Map.get(aliases, head), parts, rest), options) | imported]},
+            else: {node, imported}
 
-        {:import, _, [erlang | _options]} = node, imported when is_atom(erlang) ->
-          {node, [erlang | imported]}
+        {:import, _, [erlang | options]} = node, imported when is_atom(erlang) ->
+          {node, [import_of(erlang, options) | imported]}
 
         node, imported ->
           {node, imported}
@@ -309,10 +360,25 @@ defmodule Ehos.Conventions do
     imported
   end
 
+  defp import_of(module, options) do
+    options = List.flatten(options)
+    {module, names(options, :only, :all), names(options, :except, [])}
+  end
+
+  defp names(options, key, default) do
+    case Keyword.get(options, key, default) do
+      names when is_list(names) -> Keyword.keys(names)
+      _functions_or_macros -> default
+    end
+  end
+
   # A module's body with what does not run while it compiles taken out: its functions, read from
-  # the beam; its typespecs, which are types; and its `quote`s, code for later.
-  defp compile_time({kind, _, _}) when kind in [:def, :defp, :defmacro, :defmacrop, :quote],
-    do: nil
+  # the beam; its typespecs, which are types; its `quote`s and anonymous functions, code for
+  # later. A def-like macro's body (a `Plug.Router` route) is still read, and a call there that
+  # breaks a rule is also its function's, which the beam names alike.
+  defp compile_time({kind, _, _})
+       when kind in [:def, :defp, :defmacro, :defmacrop, :quote, :fn],
+       do: nil
 
   defp compile_time({:@, _, [{name, _, [_type]}]})
        when name in [:type, :typep, :opaque, :spec, :callback, :macrocallback],
@@ -360,7 +426,11 @@ defmodule Ehos.Conventions do
   @mailer Ehos.Mailer
 
   defp rule(call, _caller) when call in @programs, do: :program
-  defp rule({Mix.Shell, :cmd}, _caller), do: :program
+
+  defp rule({shell, :cmd}, _caller)
+       when shell in [Mix.Shell, Mix.Shell.IO, Mix.Shell.Quiet, Mix.Shell.Process],
+       do: :program
+
   defp rule(call, _caller) when call in @environment, do: :environment
   defp rule(call, _caller) when call in @connections, do: :network
   defp rule({:inet_res, _function}, _caller), do: :dns
@@ -385,10 +455,13 @@ defmodule Ehos.Conventions do
   # mail past the mailer.
   defp library_rule("Elixir.Req"), do: :network
   defp library_rule("Elixir.Req." <> _rest), do: :network
-  defp library_rule("Elixir.Finch" <> _rest), do: :network
+  defp library_rule("Elixir.Finch"), do: :network
+  defp library_rule("Elixir.Finch." <> _rest), do: :network
   defp library_rule("Elixir.Mint." <> _rest), do: :network
   defp library_rule("Elixir.K8s.Client.Runner." <> _rest), do: :network
-  defp library_rule("Elixir.K8s.Discovery" <> _rest), do: :network
+  defp library_rule("Elixir.K8s.Discovery"), do: :network
+  defp library_rule("Elixir.K8s.Discovery.Error"), do: nil
+  defp library_rule("Elixir.K8s.Discovery." <> _rest), do: :network
   defp library_rule("Elixir.Swoosh.Adapters." <> _rest), do: :mail
   defp library_rule(_callee), do: nil
 end

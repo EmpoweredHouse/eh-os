@@ -77,28 +77,27 @@ defmodule Ehos.ConventionsTest do
           rule in @lib_rules,
           do: {path, rule, call}
 
-    paths = lib |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
+    # A file whose every module is a behaviour's implementation may reach a way out anyway.
+    paths =
+      for {path, modules} <- Enum.group_by(lib, &elem(&1, 1), &elem(&1, 0)),
+          not Enum.all?(modules, &Conventions.implementation?/1),
+          do: path
 
-    while_compiling =
-      paths
-      |> Task.async_stream(&{&1, Conventions.compile_time_calls(&1)}, timeout: :infinity)
-      |> Enum.flat_map(fn {:ok, {path, calls}} ->
-        for {rule, call} <- calls, rule in @lib_rules, do: {path, rule, call}
-      end)
-
-    assert_listed(in_functions ++ while_compiling, @lib_rules)
+    assert_listed(in_functions ++ while_compiling(paths, @lib_rules), @lib_rules)
   end
 
   test "no module of the web layer calls Ehos.Repo or runs SQL", %{lib: lib} do
     assert Enum.any?(lib, fn {_module, path, _calls} -> web?(path) end)
 
-    found =
+    in_functions =
       for {_module, path, calls} <- lib,
           web?(path),
           {:repo, call} <- calls,
           do: {path, :repo, call}
 
-    assert_listed(found, [:repo])
+    paths = lib |> Enum.map(&elem(&1, 1)) |> Enum.filter(&web?/1) |> Enum.uniq()
+
+    assert_listed(in_functions ++ while_compiling(paths, [:repo]), [:repo])
   end
 
   test "no test changes the application's or the process's environment" do
@@ -138,6 +137,7 @@ defmodule Ehos.ConventionsTest do
         def run, do: Enum.map(["true"], &S.cmd(&1, []))
         def shell, do: Mix.shell().cmd("true")
         def home, do: get_env("HOME")
+        # credo:disable-for-next-line Credo.Check.Refactor.Apply
         def fetch(url), do: apply(Req, :get!, [url])
         def resolve(name), do: :inet_res.lookup(name, :in, :a)
         def mail(email), do: Ehos.Mailer.deliver(email)
@@ -145,8 +145,8 @@ defmodule Ehos.ConventionsTest do
       end
 
     calls = Conventions.lib_calls(module, beam)
-    :code.purge(module)
     :code.delete(module)
+    :code.purge(module)
 
     assert calls == [
              {:dns, {:inet_res, :lookup}},
@@ -160,20 +160,24 @@ defmodule Ehos.ConventionsTest do
   end
 
   @tag :tmp_dir
-  test "sees a way out that runs while a module compiles, through an alias, and none in a " <>
-         "function, a type or a quote",
+  test "sees a way out that runs while a module compiles, through an alias or an import, and " <>
+         "none in a function, a type or a quote",
        %{tmp_dir: tmp_dir} do
     path = Path.join(tmp_dir, "compiled.ex")
 
     File.write!(path, """
     defmodule Compiled do
       alias :os, as: OS
+      alias __MODULE__.{Inner, Other}
+      import __MODULE__.Helpers
+      import System, only: [cmd: 2]
       @type response :: Req.Response.t()
       @user OS.getenv(~c"USER")
       @ast quote(do: System.cmd("true", []))
       @said "System.cmd(\\"git\\", [])"
 
       if System.get_env("CI"), do: def(ci?, do: true)
+      @git cmd("git", ["rev-parse", "HEAD"])
 
       def home, do: System.fetch_env!("HOME")
     end
@@ -181,31 +185,44 @@ defmodule Ehos.ConventionsTest do
 
     assert Conventions.compile_time_calls(path) == [
              {:environment, {System, :get_env}},
-             {:environment, {:os, :getenv}}
+             {:environment, {:os, :getenv}},
+             {:program, {System, :cmd}}
            ]
   end
 
   @tag :tmp_dir
-  test "sees a test change the environment through a capture, an alias, an import or apply",
+  test "sees a test change the environment through a capture, an alias, an import or apply, " <>
+         "and through Application where another module took its name",
        %{tmp_dir: tmp_dir} do
     path = Path.join(tmp_dir, "setting_test.exs")
 
     File.write!(path, """
     alias Application, as: A
-    import System, only: [put_env: 2]
+    import System, only: [put_env: 2, delete_env: 1]
+    import Application, except: [put_env: 3]
     Enum.each(["HOME"], &System.delete_env/1)
+    Enum.each(["PATH"], &delete_env/1)
+    put_env(:ehos, :role, :operator)
     A.put_env(:ehos, :role, :operator)
     put_env("HOME", "/tmp")
     apply(:os, :putenv, [~c"HOME", ~c"/tmp"])
+    Kernel.apply(:application, :set_env, [:ehos, :role, :operator])
+
+    describe "a scope that aliases EHOS's own Application" do
+      alias Ehos.Applications.Application
+      Application.delete_env(:ehos, :role)
+    end
     Application.get_env(:ehos, :role)
     """)
 
     assert Conventions.may_change_a_setting?(path)
 
     assert Conventions.test_setting_calls(path) == [
+             {:test_setting, {Application, :delete_env}},
              {:test_setting, {Application, :put_env}},
              {:test_setting, {System, :delete_env}},
              {:test_setting, {System, :put_env}},
+             {:test_setting, {:application, :set_env}},
              {:test_setting, {:os, :putenv}}
            ]
   end
@@ -244,6 +261,15 @@ defmodule Ehos.ConventionsTest do
     assert stale == [],
            "These are listed and no longer break their rule; take them off the list:\n" <>
              Enum.join(stale, "\n")
+  end
+
+  # The calls of `rules` that run while the modules of `paths` compile.
+  defp while_compiling(paths, rules) do
+    paths
+    |> Task.async_stream(&{&1, Conventions.compile_time_calls(&1)}, timeout: :infinity)
+    |> Enum.flat_map(fn {:ok, {path, calls}} ->
+      for {rule, call} <- calls, rule in rules, do: {path, rule, call}
+    end)
   end
 
   defp listed, do: Map.merge(@before_the_rule, @allowed)
