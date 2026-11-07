@@ -370,7 +370,7 @@ defmodule EhosWeb.ResourcesLiveTest do
       trial = resource_fixture(name: "test-db", serves: :non_production)
 
       {:ok, view, _html} = live(conn, ~p"/environments/review-p?#{[set: "default"]}")
-      {:ok, _} = Environments.remove(operator, environment, "review-p")
+      {:ok, _} = Ehos.EnvironmentLifecycle.remove(operator, environment, "review-p")
 
       view
       |> form("#default-resource-form", default: %{resource: trial.id})

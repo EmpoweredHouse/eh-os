@@ -409,7 +409,7 @@ defmodule Ehos.Environments.EphemeralTest do
 
       # A removed one no longer counts, and takes its template's default with it.
       ledger_1 = Environments.get_environment_by_name("ledger-1")
-      {:ok, _} = Environments.remove(c.deployer, ledger_1, "ledger-1")
+      {:ok, _} = Ehos.EnvironmentLifecycle.remove(c.deployer, ledger_1, "ledger-1")
       assert %Environment{} = ephemeral!(c.deployer, "ledger-3")
     end
 
@@ -607,13 +607,13 @@ defmodule Ehos.Environments.EphemeralTest do
       environment = ephemeral!(c.deployer, "ledger-pr-1")
 
       assert {:error, :confirmation_required} =
-               Environments.remove(c.deployer, environment, nil)
+               Ehos.EnvironmentLifecycle.remove(c.deployer, environment, nil)
 
       assert {:error, :confirmation_required} =
-               Environments.remove(c.deployer, environment, "ledger-pr-2")
+               Ehos.EnvironmentLifecycle.remove(c.deployer, environment, "ledger-pr-2")
 
       assert {:ok, %Environment{removed_at: %DateTime{}}} =
-               Environments.remove(c.deployer, environment, "ledger-pr-1")
+               Ehos.EnvironmentLifecycle.remove(c.deployer, environment, "ledger-pr-1")
 
       assert [
                %{outcome: :refused, reason: "confirmation_required"},
@@ -641,11 +641,11 @@ defmodule Ehos.Environments.EphemeralTest do
       bind_role(operator, "ehos.platform_operator")
 
       assert {:error, :forbidden} =
-               Environments.remove(Scope.for_person(operator), production, "eu")
+               Ehos.EnvironmentLifecycle.remove(Scope.for_person(operator), production, "eu")
 
       assert Environments.remove?(c.admin, production)
       refute Environments.remove?(Scope.for_person(operator), production)
-      assert {:ok, _removed} = Environments.remove(c.admin, production, "eu")
+      assert {:ok, _removed} = Ehos.EnvironmentLifecycle.remove(c.admin, production, "eu")
 
       assert [
                %{reason: "forbidden", capability: "ehos.environment.remove_production"},
@@ -672,7 +672,7 @@ defmodule Ehos.Environments.EphemeralTest do
         deployed_by_id: c.admin.person.id
       })
 
-      assert {:error, :in_use} = Environments.remove(c.admin, production, "eu")
+      assert {:error, :in_use} = Ehos.EnvironmentLifecycle.remove(c.admin, production, "eu")
 
       assert [%{details: %{"named_by" => ["deployments"]}}] = events("environment.remove")
     end

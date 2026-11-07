@@ -7,7 +7,8 @@ defmodule Ehos do
   besides `Ehos.Cluster`, which each inherits from here, and its `exports:` the modules other
   code may name besides its root. The contexts are layered, so a context depends only on those
   below it, from `Ehos.Repo`, `Ehos.Clock`, `Ehos.Console`, `Ehos.SignInSessions`, `Ehos.Authority`
-  and `Ehos.Audit` at the bottom to `Ehos.Promotions`, `Ehos.SignIn` and `Ehos.Review` at the top. A call or a struct that runs against that order
+  and `Ehos.Audit` at the bottom to `Ehos.Promotions`, `Ehos.SignIn`, `Ehos.Review` and
+  `Ehos.EnvironmentLifecycle` at the top. A call or a struct that runs against that order
   is listed in the context's `dirty_xrefs:`, which the compiler does not check and fails once the
   reference is gone; each of them is moved to the context that answers its question (#1249).
   `boundary` does not check a module named only as an alias, such as a schema in `belongs_to` or
@@ -48,10 +49,11 @@ defmodule Ehos do
       Deployments,
       Deployments.Poller,
       Deployments.Promotion,
+      EnvironmentLifecycle,
+      EnvironmentLifecycle.Expirer,
       Environments,
       Environments.Environment,
       Environments.Ephemeral,
-      Environments.Expirer,
       Environments.Quotas,
       Environments.Template,
       Environments.TemplateBinding,

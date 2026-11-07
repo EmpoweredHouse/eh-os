@@ -20,6 +20,7 @@ defmodule EhosWeb.EnvironmentsLive do
   import EhosWeb.EnvironmentComponents
 
   alias Ehos.Applications
+  alias Ehos.EnvironmentLifecycle
   alias Ehos.Environments
   alias Ehos.Environments.{Environment, Ephemeral, Templates}
   alias Ehos.Resources
@@ -489,7 +490,7 @@ defmodule EhosWeb.EnvironmentsLive do
   defp the_one_shown(_environment, _shown), do: nil
 
   defp removed_named(scope, environment, params) do
-    case Environments.remove(scope, environment, confirmed(params)) do
+    case EnvironmentLifecycle.remove(scope, environment, confirmed(params)) do
       {:ok, removed} ->
         {:ok, removed}
 

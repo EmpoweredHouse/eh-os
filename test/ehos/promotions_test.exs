@@ -588,7 +588,8 @@ defmodule Ehos.PromotionsTest do
     end
 
     test "keeps production from being removed while it waits", c do
-      assert {:error, :in_use} = Environments.remove(c.admin, c.production, c.production.name)
+      assert {:error, :in_use} =
+               Ehos.EnvironmentLifecycle.remove(c.admin, c.production, c.production.name)
 
       assert [%Event{details: %{"named_by" => named_by}}] =
                events("environment.remove", :refused)
@@ -801,7 +802,8 @@ defmodule Ehos.PromotionsTest do
       stub(ClusterMock, :deployment_objects, fn -> {:ok, %{}} end)
       stub(ClusterMock, :delete_deployment, fn _name -> :ok end)
 
-      assert {:ok, _removed} = Environments.remove(c.developer, c.ephemeral, c.ephemeral.name)
+      assert {:ok, _removed} =
+               Ehos.EnvironmentLifecycle.remove(c.developer, c.ephemeral, c.ephemeral.name)
 
       assert %Promotion{state: :withdrawn, reason: "the candidate is no longer active"} =
                Repo.reload!(promotion)
@@ -820,7 +822,8 @@ defmodule Ehos.PromotionsTest do
       stub(ClusterMock, :deployment_objects, fn -> {:ok, %{}} end)
       stub(ClusterMock, :delete_deployment, fn _name -> :ok end)
 
-      assert {:ok, _removed} = Environments.remove(c.developer, environment, environment.name)
+      assert {:ok, _removed} =
+               Ehos.EnvironmentLifecycle.remove(c.developer, environment, environment.name)
 
       assert [%{domain: "ledger"}] = Landscape.documents(documented)
       assert Repo.reload!(documented).graph_skipped_versions == [2]
