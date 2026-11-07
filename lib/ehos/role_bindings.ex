@@ -92,6 +92,11 @@ defmodule Ehos.RoleBindings do
   @doc """
   Binds `role` to the principal `principal_id` at `binding_scope`, for a binder who may. The id
   and the scope come from the console, so either may name nothing.
+
+  Where an environment template's role entry made the same role binding, it is taken over: its
+  origin is cleared, the binder becomes who granted it, and the audit row names the template, so
+  it is a rule to grant by from now on (D-161, rule 5). Bound already by hand, it is refused
+  `:already_bound`.
   """
   @spec bind(Scope.t() | nil, String.t(), String.t(), Authority.scope()) ::
           {:ok, RoleBinding.t()} | {:error, refusal()}
@@ -221,24 +226,58 @@ defmodule Ehos.RoleBindings do
          :ok <- within_owner(principal, kind, capabilities, binding_scope, in_force) do
       {application_id, environment_id} = ids(binding_scope)
 
-      %RoleBinding{
-        principal_id: principal.id,
-        role: role,
-        application_id: application_id,
-        environment_id: environment_id,
-        granted_by_id: binder.id
-      }
-      |> Ecto.Changeset.change()
-      # PostgreSQL cut the index's name to 63 characters, so it is matched by its start.
-      |> Ecto.Changeset.unique_constraint(:role,
-        name: :role_bindings_principal_id_role_application_id_environment_id,
-        match: :prefix
-      )
-      |> Repo.insert()
-      |> case do
-        {:ok, binding} -> ended(binding, expire_pending_links(principal))
-        {:error, %Ecto.Changeset{}} -> {:error, :already_bound}
-      end
+      principal.id
+      |> from_template(role, application_id, environment_id)
+      |> by_hand(binder, principal, role, {application_id, environment_id})
+    end
+  end
+
+  # D-161, rule 5: the role binding a template's role entry made for the same principal, role and
+  # environment, which a binding by hand takes over. Only an environment has one.
+  defp from_template(_principal_id, _role, _application_id, nil), do: nil
+
+  defp from_template(principal_id, role, application_id, environment_id) do
+    Repo.one(
+      from b in RoleBinding,
+        where:
+          b.principal_id == ^principal_id and b.role == ^role and
+            b.application_id == ^application_id and b.environment_id == ^environment_id and
+            not is_nil(b.from_template_id),
+        preload: :from_template
+    )
+  end
+
+  # Bound by hand over a template's role binding: its origin is cleared and the binder becomes
+  # who granted it, so it counts as a rule to grant by from now on, and the template is recorded.
+  # Its person had joined when it was made, so no sign-in link of theirs is pending.
+  defp by_hand(%RoleBinding{from_template: template} = binding, binder, _principal, _role, _ids) do
+    binding =
+      binding
+      |> Ecto.Changeset.change(from_template_id: nil, granted_by_id: binder.id)
+      |> Repo.update!()
+
+    {:ok, %{binding | from_template: nil},
+     details: %{"cleared_template" => template.name, "cleared_template_id" => template.id}}
+  end
+
+  defp by_hand(nil, binder, principal, role, {application_id, environment_id}) do
+    %RoleBinding{
+      principal_id: principal.id,
+      role: role,
+      application_id: application_id,
+      environment_id: environment_id,
+      granted_by_id: binder.id
+    }
+    |> Ecto.Changeset.change()
+    # PostgreSQL cut the index's name to 63 characters, so it is matched by its start.
+    |> Ecto.Changeset.unique_constraint(:role,
+      name: :role_bindings_principal_id_role_application_id_environment_id,
+      match: :prefix
+    )
+    |> Repo.insert()
+    |> case do
+      {:ok, binding} -> ended(binding, expire_pending_links(principal))
+      {:error, %Ecto.Changeset{}} -> {:error, :already_bound}
     end
   end
 
@@ -564,6 +603,22 @@ defmodule Ehos.RoleBindings do
     Repo.all(
       from b in held_application_roles([principal_id]),
         where: b.application_id == ^application_id and b.environment_id == ^environment_id,
+        order_by: b.role,
+        select: b.role
+    )
+  end
+
+  @doc """
+  The application's roles bound to `person` in the environment that may be a rule to grant by
+  (D-112): those bound by hand, leaving out each role binding made from an environment template's
+  role entry (D-161, rule 5), sorted. A disabled person has none.
+  """
+  @spec rule_roles(Person.t(), Ecto.UUID.t(), Ecto.UUID.t()) :: [String.t()]
+  def rule_roles(%Person{id: person_id}, application_id, environment_id) do
+    Repo.all(
+      from b in held_application_roles([person_id]),
+        where: b.application_id == ^application_id and b.environment_id == ^environment_id,
+        where: is_nil(b.from_template_id),
         order_by: b.role,
         select: b.role
     )

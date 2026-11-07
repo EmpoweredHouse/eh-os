@@ -124,9 +124,6 @@ there can leave the installation through a host the build names ([D-161](../../a
   ([#1048](https://github.com/EmpoweredHouse/eh-os/issues/1048)). Once it does, a people agreement
   from it does not allow reads while a deployment made by a pipeline, not by a person, is in
   force.
-- **A role binding made from an environment template still counts as a rule to grant by.** A
-  person bound through an environment template can grant roles through the application in that
-  environment until it does not ([#1048](https://github.com/EmpoweredHouse/eh-os/issues/1048)).
 - **A real application cannot send a seed yet.** eh-os-contract's generator does not write the
   version of the application manifest that carries one
   ([EmpoweredHouse/eh-os-contract#306](https://github.com/EmpoweredHouse/eh-os-contract/issues/306)).
