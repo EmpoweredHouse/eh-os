@@ -66,6 +66,7 @@ defmodule Ehos.RoleBindings do
           | :platform_only
           | :production_only
           | :not_its_environment
+          | :not_found
 
   @typedoc """
   A binding as the console lists it: `gone?` when the version in force no longer has its role, and
@@ -249,15 +250,21 @@ defmodule Ehos.RoleBindings do
 
   # Bound by hand over a template's role binding: its origin is cleared and the binder becomes
   # who granted it, so it counts as a rule to grant by from now on, and the template is recorded.
-  # Its person had joined when it was made, so no sign-in link of theirs is pending.
+  # Its person had joined when it was made, so no sign-in link of theirs is pending. Updated where
+  # it still has its origin: a row gone since it was read is refused, not raised.
   defp by_hand(%RoleBinding{from_template: template} = binding, binder, _principal, _role, _ids) do
-    binding =
-      binding
-      |> Ecto.Changeset.change(from_template_id: nil, granted_by_id: binder.id)
-      |> Repo.update!()
-
-    {:ok, %{binding | from_template: nil},
-     details: %{"cleared_template" => template.name, "cleared_template_id" => template.id}}
+    Repo.update_all(
+      from(b in RoleBinding, where: b.id == ^binding.id and not is_nil(b.from_template_id)),
+      set: [from_template_id: nil, granted_by_id: binder.id]
+    )
+    |> taken_over(
+      %{binding | from_template_id: nil, from_template: nil, granted_by_id: binder.id},
+      %{
+        "cleared_template" => template.name,
+        "cleared_template_id" => template.id,
+        "cleared_set_by" => binding.granted_by_id
+      }
+    )
   end
 
   defp by_hand(nil, binder, principal, role, {application_id, environment_id}) do
@@ -280,6 +287,9 @@ defmodule Ehos.RoleBindings do
       {:error, %Ecto.Changeset{}} -> {:error, :already_bound}
     end
   end
+
+  defp taken_over({1, _}, binding, details), do: {:ok, binding, details: details}
+  defp taken_over({0, _}, _binding, _details), do: {:error, :not_found}
 
   # D-47: a sign-in link of someone who has not joined was given out after a check of what they
   # held then: without mail to whoever invited them. A role bound since would reach its holder

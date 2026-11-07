@@ -96,11 +96,12 @@ defmodule Ehos.TemplateRoleBindingsGrantTest do
         {:application, c.environment.application_id, c.environment.id}
       )
 
-  defp refused(action),
+  defp refused(action, application_id),
     do:
       Repo.all(
         from e in Event,
-          where: e.action == ^action and e.outcome == :refused,
+          where:
+            e.action == ^action and e.outcome == :refused and e.application_id == ^application_id,
           select: e.reason
       )
 
@@ -108,7 +109,7 @@ defmodule Ehos.TemplateRoleBindingsGrantTest do
     client = person_fixture()
 
     assert grant(c, client) == {:error, :beyond_rule}
-    assert refused("role_binding.grant") == ["beyond_rule"]
+    assert refused("role_binding.grant", c.environment.application_id) == ["beyond_rule"]
     refute Repo.exists?(from b in RoleBinding, where: b.principal_id == ^client.id)
   end
 
@@ -122,29 +123,61 @@ defmodule Ehos.TemplateRoleBindingsGrantTest do
     )
 
     assert Grants.revoke(c.presented, client.id, "#{c.name}.client") == {:error, :beyond_rule}
-    assert refused("role_binding.revoke") == ["beyond_rule"]
+    assert refused("role_binding.revoke", c.environment.application_id) == ["beyond_rule"]
   end
 
   test "binding the same role by hand clears the origin, records the template, and the role is a rule again",
        c do
-    assert {:ok, binding} = by_hand(c)
+    assert by_hand(c) ==
+             {:ok,
+              %{
+                c.from_template
+                | from_template_id: nil,
+                  from_template: nil,
+                  granted_by_id: c.admin.person.id
+              }}
 
-    assert {binding.id, binding.from_template_id, binding.granted_by_id} ==
-             {c.from_template.id, nil, c.admin.person.id}
+    assert %RoleBinding{from_template_id: nil, granted_by_id: granted_by} =
+             Repo.get!(RoleBinding, c.from_template.id)
 
-    assert %RoleBinding{from_template_id: nil} = Repo.get!(RoleBinding, c.from_template.id)
+    assert granted_by == c.admin.person.id
 
     [event] =
-      Repo.all(from e in Event, where: e.action == "role_binding.bind" and e.outcome == :allowed)
+      Repo.all(
+        from e in Event,
+          where:
+            e.action == "role_binding.bind" and e.outcome == :allowed and
+              e.environment_id == ^c.environment.id
+      )
 
-    assert Map.take(event.details, ["role", "cleared_template", "cleared_template_id"]) == %{
+    assert event.details == %{
              "role" => "#{c.name}.accountant",
              "cleared_template" => c.template.name,
-             "cleared_template_id" => c.template.id
+             "cleared_template_id" => c.template.id,
+             "cleared_set_by" => c.from_template.granted_by_id
            }
 
     client = person_fixture()
     assert {:ok, %{bound: :now}} = grant(c, client)
+  end
+
+  test "a grant through the application to a person who holds the role from the template keeps its origin",
+       c do
+    {:ok, _cleared} = by_hand(c)
+    client = person_fixture()
+
+    {:ok, [held]} =
+      Repo.transact(fn ->
+        {:ok,
+         RoleBindings.bind_from_template(c.environment, [
+           {client.id, "#{c.name}.client", c.admin.person.id}
+         ])}
+      end)
+
+    assert {:ok, %{bound: :before, binding: binding}} = grant(c, client)
+    assert binding == held
+    assert %RoleBinding{from_template_id: template_id} = Repo.get!(RoleBinding, held.id)
+    assert template_id == c.template.id
   end
 
   test "binding by hand a role held by hand already is refused already_bound", c do
