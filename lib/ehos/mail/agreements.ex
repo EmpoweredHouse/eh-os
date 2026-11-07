@@ -313,7 +313,7 @@ defmodule Ehos.Mail.Agreements do
   @doc """
   What the deployments of `application` in force in `environment` ask of mail, the widest of
   them, or nil when none asks: what a deployment's review compares its own request with, and what
-  an agreement may cover. It checks no authority: its caller has, as `Ehos.Deployments.preview/3`
+  an agreement may cover. It checks no authority: its caller has, as `Ehos.Review.preview/3`
   has checked `ehos.application.deploy`.
   """
   @spec asked(Application.t(), Environment.t()) :: reach() | nil

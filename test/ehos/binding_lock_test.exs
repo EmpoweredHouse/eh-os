@@ -27,10 +27,9 @@ defmodule Ehos.BindingLockTest do
   alias Ehos.Applications
   alias Ehos.Credentials
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Deployments.{ClusterMock, Deployment, Promotion}
   alias Ehos.Environments.Templates
   alias Ehos.Promotions
-  alias Ehos.Promotions.Promotion
   alias Ehos.RoleBindings
   alias Ehos.Secrets
 

@@ -11,10 +11,8 @@ defmodule Ehos.Deployments.Preview do
   alias Ehos.Authority
   alias Ehos.Deployments.{Checks, Deployment, Fit, Refusal}
   alias Ehos.Environments.Environment
-  alias Ehos.Mail.Agreements, as: MailAgreements
   alias Ehos.Mailer.Relay, as: MailRelay
   alias Ehos.Repo
-  alias Ehos.SignIn.Agreements
 
   import Ecto.Query, only: [from: 2]
 
@@ -90,9 +88,8 @@ defmodule Ehos.Deployments.Preview do
         |> Checks.sorted_egress()
         |> Enum.map(&Map.from_struct/1)
         |> MailRelay.mark(),
-      sign_in: sign_in(environment, application, runtime),
+      sign_in_names: sign_in_names(runtime),
       people: people(environment, application, runtime),
-      mail_in_force: application && MailAgreements.asked(application, environment),
       mail:
         runtime.mail &&
           %{Map.from_struct(runtime.mail) | reply_domains: Enum.sort(runtime.mail.reply_domains)},
@@ -145,22 +142,12 @@ defmodule Ehos.Deployments.Preview do
     refusals(environment, application, parsed, needs, room)
   end
 
-  # D-70: what the deployment adds to sign-in, against the deployment in force there, which the
-  # authority digest does not show: sign_in is not part of a manifest's authority.
-  defp sign_in(_environment, _application, %EhosYaml{sign_in: nil}), do: nil
+  # D-70: the other applications the manifest's sign_in names, sorted, or nil when it declares
+  # none; Ehos.Review says what each is to the deployments in force and to their agreements.
+  defp sign_in_names(%EhosYaml{sign_in: nil}), do: nil
 
-  defp sign_in(environment, application, %EhosYaml{sign_in: %EhosYaml.SignIn{applications: names}}) do
-    before = application && Agreements.named(application, environment)
-    agreed = if application, do: Agreements.agreed(application.id, environment.id), else: []
-
-    %{
-      adds: before == nil,
-      applications:
-        for name <- Enum.sort(names) do
-          %{name: name, new: before == nil or name not in before, agreed: name in agreed}
-        end
-    }
-  end
+  defp sign_in_names(%EhosYaml{sign_in: %EhosYaml.SignIn{applications: names}}),
+    do: Enum.sort(names)
 
   # D-81: what the deployment asks of the people, against the deployment in force there, which the
   # authority digest does not show: needs.people is not part of a manifest's authority.
