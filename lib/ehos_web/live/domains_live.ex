@@ -1,0 +1,329 @@
+defmodule EhosWeb.DomainsLive do
+  @moduledoc """
+  The domains of the company's own mapped to applications (D-155; #1371), at `/domains`: each
+  mapping with what it is mapped to, its state, who added it and when, and a form that maps a
+  domain to the public entry of an application in a production environment. Each mapping links to
+  its page (`EhosWeb.DomainLive`), which shows the DNS record to make.
+
+  It needs `ehos.domain.manage` at the platform. `GET` and `POST /api/v1/domains` do the same, from
+  the same functions (`Ehos.Domains`), which check and record each decision.
+  """
+
+  use EhosWeb, :live_view
+  use EhosWeb.Authorize, "ehos.domain.manage"
+
+  alias Ehos.Domains
+  alias EhosWeb.Forms
+
+  @types %{domain: :string, target: :string, entry: :string}
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
+      <.header>
+        Domains
+        <:subtitle>
+          A domain of your company can show a production application in place of its own address.
+          Your company makes one DNS record for each domain. Then EHOS gets a certificate for the
+          domain from Let's Encrypt.
+          <.docs_link path={guide()}>Map a domain to an application</.docs_link>
+        </:subtitle>
+      </.header>
+
+      <.notice :if={@blocked} id="mapping-blocked" kind={:error}>{refusal(@blocked)}</.notice>
+
+      <.section :if={is_nil(@blocked)} id="map-domain" title="Map a domain">
+        <:description>
+          The domain must be under a domain that the installation allows: <span
+            id="allowed-domains"
+            class="font-mono"
+          >{Enum.join(@allowed, ", ")}</span>.
+          The application must have a deployment in a production environment.
+        </:description>
+
+        <.form
+          for={@form}
+          id="map-form"
+          phx-change="draft"
+          phx-submit="map"
+          class="max-w-2xl space-y-2"
+        >
+          <.input
+            field={@form[:domain]}
+            type="text"
+            label="Domain"
+            placeholder={"ledger.#{List.first(@allowed)}"}
+            autocomplete="off"
+            required
+          />
+          <.input
+            field={@form[:target]}
+            type="select"
+            label="Application"
+            options={targets(@choices)}
+            prompt="Choose an application and its environment"
+            required
+          />
+          <.input
+            :if={length(entries(@choices, @form[:target].value)) > 1}
+            field={@form[:entry]}
+            type="select"
+            label="Entry"
+            options={entries(@choices, @form[:target].value)}
+          />
+          <.notice :if={named_by(@choices, @form) != []} id="named-by">
+            The deployments of {Enum.join(named_by(@choices, @form), ", ")} in this environment get
+            credentials for this application at its own address. After the mapping, that address
+            does not answer, and their calls to it fail.
+          </.notice>
+          <.button id="map-submit" variant="primary">Map domain</.button>
+        </.form>
+      </.section>
+
+      <.section id="mappings" title="Mapped domains">
+        <:description>
+          Each domain that shows an application. Open a domain to see its DNS record and its
+          state.
+        </:description>
+        <.table id="domains" rows={@streams.domains} row_id={fn {id, _mapping} -> id end}>
+          <:col :let={{_id, mapping}} label="Domain">
+            <.link navigate={~p"/domains/#{mapping.name}"} class="font-mono underline">
+              {mapping.name}
+            </.link>
+          </:col>
+          <:col :let={{_id, mapping}} label="Mapped to">
+            {mapping.application} in {mapping.environment}
+            <span :if={mapping.entry != "web"} class="text-fg-tertiary">
+              (entry {mapping.entry})
+            </span>
+          </:col>
+          <:col :let={{_id, mapping}} label="State">
+            <.badge kind={state_kind(mapping.state)}>{state_label(mapping.state)}</.badge>
+          </:col>
+          <:col :let={{_id, mapping}} label="Added by">{mapping.mapped_by || "Unknown"}</:col>
+          <:col :let={{_id, mapping}} label="Added">
+            {Calendar.strftime(mapping.mapped_at, "%Y-%m-%d %H:%M UTC")}
+          </:col>
+          <:empty>
+            <span id="no-domains">
+              No mapped domains. A domain shows here when a person maps it to an application.
+            </span>
+          </:empty>
+        </.table>
+      </.section>
+    </Layouts.app>
+    """
+  end
+
+  @impl true
+  def mount(_params, _session, socket) do
+    scope = socket.assigns.current_scope
+
+    with {:ok, mappings} <- Domains.list(scope),
+         {:ok, choices} <- Domains.choices(scope) do
+      {blocked, allowed} = allowed()
+
+      {:ok,
+       socket
+       |> assign(choices: choices, allowed: allowed, blocked: blocked, form: map_form(%{}))
+       |> stream(:domains, mappings, dom_id: &dom_id/1)}
+    else
+      {:error, :forbidden} ->
+        {:ok, socket |> put_flash(:error, refusal(:forbidden)) |> redirect(to: ~p"/")}
+    end
+  end
+
+  # The domains a person may map under, or why none can be mapped now.
+  defp allowed do
+    case Domains.allowed() do
+      {:ok, allowed} -> {nil, allowed}
+      {:error, reason} -> {reason, []}
+    end
+  end
+
+  @impl true
+  def handle_event("draft", params, socket),
+    do: {:noreply, assign(socket, :form, map_form(given(params)))}
+
+  def handle_event("map", params, socket) do
+    given = given(params)
+    {application, environment} = target(given["target"])
+
+    asked = %{
+      "domain" => given["domain"],
+      "application" => application,
+      "environment" => environment,
+      "entry" => entry(socket.assigns.choices, given)
+    }
+
+    case Domains.map(socket.assigns.current_scope, asked) do
+      {:ok, mapping} ->
+        {:noreply,
+         socket
+         |> put_flash(:info, "You mapped #{mapping.name}. Make its DNS record now.")
+         |> push_navigate(to: ~p"/domains/#{mapping.name}")}
+
+      {:error, reason} ->
+        {:noreply, refused(socket, given, reason)}
+    end
+  end
+
+  defp refused(socket, given, reason) do
+    case field(reason) do
+      nil -> socket |> assign(:form, map_form(given)) |> put_flash(:error, refusal(reason))
+      field -> assign(socket, :form, map_form(given, [{field, refusal(reason)}]))
+    end
+  end
+
+  defp field(reason)
+       when reason in [:invalid, :not_allowed, :public_suffix, :console_host, :apex, :taken],
+       do: :domain
+
+  defp field(reason) when reason in [:not_found, :not_production], do: :target
+  defp field(reason) when reason in [:not_public_entry, :entry_taken], do: :entry
+  defp field(_reason), do: nil
+
+  # Only the form's own fields, as strings: a crafted event can send anything.
+  defp given(%{"mapping" => %{} = mapping}),
+    do:
+      for(
+        {key, value} <- mapping,
+        key in ["domain", "target", "entry"],
+        is_binary(value),
+        into: %{},
+        do: {key, value}
+      )
+
+  defp given(_params), do: %{}
+
+  defp map_form(params, errors \\ []),
+    do: Forms.form(@types, params, as: :mapping, errors: errors)
+
+  # A target is "<application>/<environment>", as the select offers it.
+  defp target(value) when is_binary(value) do
+    case String.split(value, "/") do
+      [application, environment] -> {application, environment}
+      _other -> {nil, nil}
+    end
+  end
+
+  defp target(_value), do: {nil, nil}
+
+  defp targets(choices),
+    do:
+      for(
+        c <- choices,
+        do: {"#{c.application} in #{c.environment}", "#{c.application}/#{c.environment}"}
+      )
+
+  defp choice(choices, value) do
+    {application, environment} = target(value)
+    Enum.find(choices, &(&1.application == application and &1.environment == environment))
+  end
+
+  defp entries(choices, value) do
+    case choice(choices, value) do
+      nil -> []
+      choice -> choice.entries
+    end
+  end
+
+  # The entry chosen; with one public entry, that one; `web` when the application has it.
+  defp entry(choices, given) do
+    case {given["entry"], entries(choices, given["target"])} do
+      {entry, _entries} when is_binary(entry) and entry != "" -> entry
+      {_none, [only]} -> only
+      {_none, _entries} -> "web"
+    end
+  end
+
+  defp named_by(choices, form) do
+    given = %{"target" => form[:target].value, "entry" => form[:entry].value}
+
+    case choice(choices, given["target"]) do
+      %{named_by: named_by} -> if entry(choices, given) == "web", do: named_by, else: []
+      nil -> []
+    end
+  end
+
+  defp dom_id(mapping), do: "domain-#{String.replace(mapping.name, ".", "-")}"
+
+  @doc false
+  def guide, do: "INSTALLING.md#map-a-domain-to-an-application"
+
+  @doc "The label of a mapping's state, as the console shows it."
+  @spec state_label(Ehos.Domains.Mapping.state()) :: String.t()
+  def state_label(:waiting_for_dns), do: "Waiting for DNS"
+  def state_label(:issuing), do: "Issuing"
+  def state_label(:switching), do: "Switching"
+  def state_label(:active), do: "Active"
+  def state_label(:failed), do: "Failed"
+  def state_label(:lost), do: "Lost"
+
+  @doc "The kind of badge a mapping's state shows as."
+  @spec state_kind(Ehos.Domains.Mapping.state()) :: atom()
+  def state_kind(:active), do: :accent
+  def state_kind(state) when state in [:failed, :lost], do: :error
+  def state_kind(_state), do: :neutral
+
+  @doc """
+  What the console says of a refused mapping, removal or reading, which EHOS's API says too
+  (`EhosWeb.DomainController`).
+  """
+  @spec refusal(term()) :: String.t()
+  def refusal(:forbidden),
+    do:
+      "Mapping a domain needs ehos.domain.manage. Ask an administrator of EHOS for the role " <>
+        "ehos.administrator."
+
+  def refusal(:not_public),
+    do:
+      "This installation has no public certificates, so it cannot map a domain. Install EHOS " <>
+        "with public certificates first."
+
+  def refusal(:values_unknown),
+    do:
+      "EHOS does not know the address of the server, so it cannot check a DNS record. Run " <>
+        "ehosctl install again, with ehosctl 0.37 or later."
+
+  def refusal(:none_allowed),
+    do:
+      "The installation allows no domains. Run ehosctl install with the domains of your company " <>
+        "that EHOS may map."
+
+  def refusal(:invalid),
+    do:
+      "This is not a domain name. Type a name of at least two labels, such as ledger.client.example."
+
+  def refusal(:not_allowed),
+    do: "The installation does not allow this domain. Use a name under an allowed domain."
+
+  def refusal(:public_suffix),
+    do:
+      "This domain is a public suffix, or is under one that the installation allows. Anyone can " <>
+        "register a name under a public suffix, so EHOS does not map it."
+
+  def refusal(:console_host),
+    do: "This domain is the host of the console or under it. Use another domain."
+
+  def refusal(:apex),
+    do:
+      "This domain is the apex of a DNS zone, which cannot hold a CNAME record. Use a name under " <>
+        "it, such as ledger.client.example."
+
+  def refusal(:not_found), do: "EHOS does not know this application, environment or domain."
+
+  def refusal(:not_production),
+    do: "This environment is ephemeral. Map a domain only in a production environment."
+
+  def refusal(:not_public_entry),
+    do:
+      "The deployment of this application in this environment has no such public entry. Deploy " <>
+        "it first, or choose another entry."
+
+  def refusal(:taken), do: "This domain is mapped already. Remove its mapping first."
+
+  def refusal(:entry_taken),
+    do: "This entry has a mapped domain already. Remove that mapping first."
+end

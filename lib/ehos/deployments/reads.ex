@@ -489,6 +489,49 @@ defmodule Ehos.Deployments.Reads do
     |> Map.new(&{&1.id, &1})
   end
 
+  # D-155: the public entries of each application's deployment in force in each production
+  # environment not removed, the newest in force deciding, as `in_force_by_environment/1`'s.
+  @spec public_entries_in_production() :: [
+          %{application: Application.t(), environment: Environment.t(), entries: [String.t()]}
+        ]
+  def public_entries_in_production do
+    Repo.all(
+      from d in Deployment,
+        join: a in assoc(d, :application),
+        join: e in assoc(d, :environment),
+        where: d.state in @in_force and e.type == :production and is_nil(e.removed_at),
+        distinct: [d.application_id, d.environment_id],
+        order_by: [d.application_id, d.environment_id, desc: d.inserted_at, desc: d.id],
+        select: {a, e, d.spec}
+    )
+    |> Enum.map(fn {application, environment, spec} ->
+      %{application: application, environment: environment, entries: public_entries(spec)}
+    end)
+    |> Enum.reject(&(&1.entries == []))
+    |> Enum.sort_by(&{&1.application.name, &1.environment.name})
+  end
+
+  defp public_entries(%{"serves" => serves}) when is_list(serves),
+    do: for(%{"name" => name, "public" => true} <- serves, do: name)
+
+  defp public_entries(_spec), do: []
+
+  # D-155: the applications whose deployment in force in the environment names `name` in its
+  # `signIn`, so they are given its canonical address (D-68), sorted.
+  @spec naming_in_sign_in(Ecto.UUID.t(), String.t()) :: [String.t()]
+  def naming_in_sign_in(environment_id, name) do
+    Repo.all(
+      from d in Deployment,
+        join: a in assoc(d, :application),
+        where:
+          d.environment_id == ^environment_id and d.state in @in_force and
+            fragment("?->'signIn'->'applications' \\? ?", d.spec, ^name),
+        distinct: true,
+        select: a.name
+    )
+    |> Enum.sort()
+  end
+
   # An application's deployments that may be in force, newest first: the first of them in an
   # environment is the one in force there (D-65).
   @spec in_force_query(Ecto.UUID.t()) :: Ecto.Query.t()

@@ -1,0 +1,368 @@
+defmodule Ehos.DomainsTest do
+  # D-155 (#1371): a person who holds ehos.domain.manage maps a domain of the company to the public
+  # entry of an application in a production environment; EHOS refuses what D-155 refuses, records
+  # each decision, shows the DNS record to make, and moves a mapping to Issuing once its DNS agrees.
+  use Ehos.DataCase, async: true
+
+  import Ecto.Query
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.DomainsFixtures
+  import Hammox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Audit.Event
+  alias Ehos.DNSZone
+  alias Ehos.Domains
+  alias Ehos.Domains.Mapping
+
+  @moduletag evidence: "D-155"
+  @moduletag :capture_log
+
+  # The tests' issuer is https://ehos.test; the server's address is DNSZone's.
+  @host "ehos.test"
+  @edge "edge.ehos.test"
+  @address "203.0.113.10"
+
+  setup :verify_on_exit!
+
+  setup do
+    public_installation()
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    production = production_fixture()
+    application = deployed!(administrator, production)
+
+    %{
+      admin: Scope.for_person(administrator),
+      administrator: administrator,
+      production: production,
+      application: application,
+      domain: "#{application.name}.client.example"
+    }
+  end
+
+  doctest Ehos.Domains
+  doctest Ehos.Domains.Name
+
+  defp params(c, more \\ %{}) do
+    Map.merge(
+      %{
+        "domain" => c.domain,
+        "application" => c.application.name,
+        "environment" => c.production.name
+      },
+      more
+    )
+  end
+
+  defp zone(records \\ %{}), do: DNSZone.stub(records, host: @host, zones: ["client.example"])
+
+  # The domain as the company makes it: a CNAME to edge.<host>, which leads to the server.
+  defp made(domain), do: %{{domain, :cname} => [@edge], {@edge, :a} => [@address]}
+
+  describe "map/2" do
+    test "maps a domain to the entry web, waiting for DNS, and records who did it", c do
+      zone()
+
+      assert {:ok, mapping} = Domains.map(c.admin, params(c, %{"domain" => " #{c.domain}. "}))
+
+      assert %{
+               name: name,
+               application: application,
+               environment: environment,
+               entry: "web",
+               state: :waiting_for_dns,
+               mapped_by: by,
+               record: record,
+               check: nil,
+               checked_at: nil,
+               named_by: []
+             } = mapping
+
+      assert {name, application, environment} ==
+               {c.domain, c.application.name, c.production.name}
+
+      assert by == c.administrator.email
+      assert record == %{name: c.domain, type: "CNAME", value: "edge.ehos.test."}
+
+      assert [%Event{outcome: :allowed, details: details}] = events("domain.map")
+
+      assert details == %{
+               "domain" => c.domain,
+               "application" => c.application.name,
+               "environment" => c.production.name,
+               "entry" => "web"
+             }
+    end
+
+    test "keeps a Unicode domain as its A-label", c do
+      zone()
+
+      assert {:ok, %{name: "xn--ksigi-l0a.client.example"}} =
+               Domains.map(c.admin, params(c, %{"domain" => "Księgi.client.example"}))
+    end
+
+    @tag evidence: "FM-21"
+    test "refuses a person without ehos.domain.manage, and records it", c do
+      operator = person_fixture()
+      bind_role(operator, "ehos.platform_operator")
+
+      assert Domains.map(Scope.for_person(operator), params(c)) == {:error, :forbidden}
+      assert [%Event{outcome: :refused, reason: "forbidden"}] = events("domain.map")
+      refute Repo.exists?(Mapping)
+    end
+
+    test "refuses a domain outside the allowed ones, on a public suffix, or the console's host",
+         c do
+      zone()
+      public_installation(["client.example", "co.uk"])
+
+      for {domain, reason} <- [
+            {"ledger.other.example", :not_allowed},
+            {"ledger.co.uk", :public_suffix},
+            {"example", :invalid},
+            {String.duplicate("a", 63) <> "." <> String.duplicate("b.", 70) <> "client.example",
+             :invalid}
+          ] do
+        assert Domains.map(c.admin, params(c, %{"domain" => domain})) == {:error, reason},
+               domain
+      end
+
+      refute Repo.exists?(Mapping)
+    end
+
+    test "refuses the console's host or a name under it, even under an allowed domain", c do
+      zone()
+      public_installation(["test"])
+
+      assert Domains.map(c.admin, params(c, %{"domain" => "a.ehos.test"})) ==
+               {:error, :console_host}
+    end
+
+    test "refuses a domain longer than 200 characters", c do
+      zone()
+
+      long =
+        String.duplicate("a", 60) <>
+          "." <>
+          String.duplicate("b", 60) <>
+          "." <>
+          String.duplicate("c", 60) <> "." <> String.duplicate("d", 10) <> ".client.example"
+
+      assert String.length(long) > 200
+      assert Domains.map(c.admin, params(c, %{"domain" => long})) == {:error, :invalid}
+    end
+
+    test "refuses a zone's apex", c do
+      apex = "shop#{System.unique_integer([:positive])}.client.example"
+      zone(%{{apex, :ns} => ["ns1.dns.example"]})
+
+      assert Domains.map(c.admin, params(c, %{"domain" => apex})) == {:error, :apex}
+    end
+
+    test "refuses a domain mapped twice, and an entry mapped twice", c do
+      zone()
+      assert {:ok, _mapping} = Domains.map(c.admin, params(c))
+
+      assert Domains.map(c.admin, params(c)) == {:error, :taken}
+
+      assert Domains.map(c.admin, params(c, %{"domain" => "other.#{c.domain}"})) ==
+               {:error, :entry_taken}
+    end
+
+    test "refuses an ephemeral environment", c do
+      zone()
+      preview = environment_fixture()
+
+      assert Domains.map(c.admin, params(c, %{"environment" => preview.name})) ==
+               {:error, :not_production}
+    end
+
+    test "refuses an entry that is not public, or an application with no deployment there", c do
+      zone()
+      other = production_fixture()
+
+      assert Domains.map(c.admin, params(c, %{"entry" => "admin"})) ==
+               {:error, :not_public_entry}
+
+      assert Domains.map(c.admin, params(c, %{"environment" => other.name})) ==
+               {:error, :not_public_entry}
+
+      assert Domains.map(c.admin, params(c, %{"application" => "nobody"})) ==
+               {:error, :not_found}
+    end
+
+    test "refuses every mapping without public certificates or the values of the records", c do
+      zone()
+      stub(Ehos.Installation.SettingsMock, :domain_records, fn -> :off end)
+      assert Domains.map(c.admin, params(c)) == {:error, :not_public}
+
+      stub(Ehos.Installation.SettingsMock, :domain_records, fn -> :unknown end)
+      assert Domains.map(c.admin, params(c)) == {:error, :values_unknown}
+    end
+
+    test "names the applications that call this one at its canonical address", c do
+      zone()
+      caller = deployed!(c.administrator, c.production, sign_in: [c.application.name])
+
+      assert {:ok, %{named_by: named_by}} = Domains.map(c.admin, params(c))
+      assert named_by == [caller.name]
+    end
+  end
+
+  describe "a deployment" do
+    test "cannot name a domain: the manifest has no field for one", c do
+      document =
+        "test/support/fixtures/manifests/ledger.v2.json"
+        |> File.read!()
+        |> Jason.decode!()
+        |> rename_manifest_v2("named#{System.unique_integer([:positive])}")
+        |> Map.put("domains", [c.domain])
+        |> Jason.encode!()
+
+      assert {:error, _invalid} = Ehos.Applications.submit_manifest(c.admin, document)
+    end
+  end
+
+  describe "list/1, get/2 and choices/1" do
+    test "list each mapping, and what a domain may be mapped to", c do
+      zone()
+      {:ok, mapping} = Domains.map(c.admin, params(c))
+
+      assert {:ok, listed} = Domains.list(c.admin)
+      assert mapping in listed
+      assert Domains.get(c.admin, String.upcase(c.domain)) == {:ok, mapping}
+      assert Domains.get(c.admin, "nothing.client.example") == {:error, :not_found}
+
+      assert {:ok, choices} = Domains.choices(c.admin)
+
+      assert %{
+               application: c.application.name,
+               environment: c.production.name,
+               entries: ["web"],
+               named_by: []
+             } in choices
+    end
+
+    @tag evidence: "FM-21"
+    test "refuse a person without ehos.domain.manage, and record it" do
+      scope = Scope.for_person(platform_viewer_fixture())
+
+      assert Domains.list(scope) == {:error, :forbidden}
+      assert Domains.get(scope, "a.client.example") == {:error, :forbidden}
+      assert Domains.choices(scope) == {:error, :forbidden}
+      assert length(events("domain.read")) == 3
+    end
+  end
+
+  describe "remove/2" do
+    test "removes a mapping and records it", c do
+      zone()
+      {:ok, _mapping} = Domains.map(c.admin, params(c))
+
+      assert {:ok, %{name: name}} = Domains.remove(c.admin, c.domain)
+      assert name == c.domain
+      refute Repo.exists?(Mapping)
+      assert [%Event{outcome: :allowed}] = events("domain.remove")
+    end
+
+    @tag evidence: "FM-21"
+    test "refuses a person without ehos.domain.manage, and a domain not mapped", c do
+      zone()
+      {:ok, _mapping} = Domains.map(c.admin, params(c))
+      scope = Scope.for_person(platform_viewer_fixture())
+
+      assert Domains.remove(scope, c.domain) == {:error, :forbidden}
+      assert Domains.remove(c.admin, "nothing.client.example") == {:error, :not_found}
+      assert Repo.exists?(Mapping)
+    end
+  end
+
+  describe "check_due/1" do
+    setup c do
+      zone()
+      {:ok, _mapping} = Domains.map(c.admin, params(c))
+      due!(c.domain)
+      :ok
+    end
+
+    test "moves a mapping to Issuing once its CNAME leads to the server", c do
+      zone(made(c.domain))
+
+      assert Domains.check_due() == 1
+
+      assert {:ok, %{state: :issuing, check: check}} = Domains.get(c.admin, c.domain)
+      assert check == %{outcome: :agrees, reason: nil, found: [], error: nil}
+    end
+
+    test "keeps it waiting, and says why, when the record is missing or elsewhere", c do
+      for {records, reason, found} <- [
+            {%{}, :missing, []},
+            {%{{c.domain, :cname} => ["elsewhere.example"]}, :other_target,
+             ["elsewhere.example"]},
+            {%{{c.domain, :a} => ["198.51.100.1"]}, :not_cname, ["198.51.100.1"]},
+            {%{{c.domain, :cname} => [@edge], {@edge, :a} => ["198.51.100.1"]}, :edge_address,
+             ["198.51.100.1"]},
+            {Map.put(made(c.domain), {@edge, :aaaa}, ["2001:db8::1"]), :aaaa, ["2001:db8::1"]}
+          ] do
+        zone(records)
+        due!(c.domain)
+
+        assert Domains.check_due() == 1
+
+        assert {:ok, %{state: :waiting_for_dns, check: check}} = Domains.get(c.admin, c.domain)
+        assert check == %{outcome: :disagrees, reason: reason, found: found, error: nil}
+      end
+    end
+
+    test "waits twice as long after each check that does not agree, at most an hour", c do
+      now = DateTime.utc_now()
+
+      waits =
+        for _check <- 1..8 do
+          due!(c.domain)
+          1 = Domains.check_due()
+          mapping = Repo.get_by!(Mapping, name: c.domain)
+          DateTime.diff(mapping.next_check_at, now, :second)
+        end
+
+      assert Enum.map(waits, &round_to_minutes/1) == [1, 2, 4, 8, 16, 32, 60, 60]
+    end
+
+    test "an unknown answer of the name servers changes no state", c do
+      DNSZone.stub(made(c.domain), host: @host, zones: ["client.example"], silent: true)
+
+      assert Domains.check_due() == 1
+
+      assert {:ok, %{state: :waiting_for_dns, check: %{outcome: :unknown, reason: :no_answer}}} =
+               Domains.get(c.admin, c.domain)
+    end
+
+    test "checks nothing that is not due, and nothing without public certificates", c do
+      zone(made(c.domain))
+      stub(Ehos.Installation.SettingsMock, :domain_records, fn -> :off end)
+      assert Domains.check_due() == 0
+
+      public_installation()
+
+      {1, _rows} =
+        Repo.update_all(Mapping, set: [next_check_at: DateTime.add(DateTime.utc_now(), 60)])
+
+      assert Domains.check_due() == 0
+      assert {:ok, %{state: :waiting_for_dns}} = Domains.get(c.admin, c.domain)
+    end
+  end
+
+  defp due!(domain) do
+    {1, _rows} =
+      Repo.update_all(from(m in Mapping, where: m.name == ^domain),
+        set: [next_check_at: DateTime.add(DateTime.utc_now(), -1)]
+      )
+  end
+
+  defp round_to_minutes(seconds), do: round(seconds / 60)
+
+  defp events(action),
+    do: Repo.all(from e in Event, where: e.action == ^action, order_by: e.occurred_at)
+end

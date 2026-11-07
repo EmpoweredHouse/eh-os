@@ -101,7 +101,8 @@ config :ehos, Ehos.RateLimit, impl: Ehos.RateLimitMock
 
 # Tests make the poller's passes themselves (Ehos.Deployments.Poller.pass/1), take ephemeral
 # environments down themselves (Ehos.EnvironmentLifecycle.expire_due/1), check the DNS records themselves
-# (Ehos.Installation.Domain.Checker.pass/0), prune ended sign-in sessions themselves
+# (Ehos.Installation.Domain.Checker.pass/0) and the mapped domains themselves
+# (Ehos.Domains.Checker.pass/0), prune ended sign-in sessions themselves
 # (Ehos.SignIn.prune_ended_sessions/0), ask the database for the trusted repositories, whose rows
 # are each test's own, and flush the counters themselves.
 config :ehos, Ehos.Application,
@@ -110,6 +111,7 @@ config :ehos, Ehos.Application,
     environment_expirer: false,
     build_expirer: false,
     domain_checker: false,
+    mapping_checker: false,
     pruner: false,
     trusted: false,
     refusals_flush: false,

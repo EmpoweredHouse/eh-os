@@ -632,6 +632,24 @@ defmodule Ehos.Deployments do
   defdelegate in_force_by_environment(application_id), to: Reads
 
   @doc """
+  The public entries of each application's deployment in force in each production environment
+  not removed, sorted by the application's and the environment's name; an application with no
+  public entry there is left out. What a domain may be mapped to (D-155).
+  """
+  @spec public_entries_in_production() :: [
+          %{application: Application.t(), environment: Environment.t(), entries: [String.t()]}
+        ]
+  defdelegate public_entries_in_production, to: Reads
+
+  @doc """
+  The names of the applications whose deployment in force in the environment `environment_id`
+  names the application `name` in its `signIn`, sorted: those given its canonical address (D-68),
+  whose calls there stop once its entry `web` is mapped (D-155).
+  """
+  @spec naming_in_sign_in(Ecto.UUID.t(), String.t()) :: [String.t()]
+  defdelegate naming_in_sign_in(environment_id, name), to: Reads
+
+  @doc """
   The first deployment of each of an application's versions that a deployment carried, by the
   version's id. Only its `id`, `manifest_version_id`, `environment_id`, `deployed_by_id` and
   `inserted_at` are read; every other field is nil.

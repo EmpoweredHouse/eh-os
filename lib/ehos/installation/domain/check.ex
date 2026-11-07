@@ -99,8 +99,14 @@ defmodule Ehos.Installation.Domain.Check do
     Enum.find(states, hd(states), &(&1.state != :there))
   end
 
-  # The zone that holds the host and the IPv4 address of each of its name servers.
-  defp name_servers(dns, host) do
+  @doc """
+  The zone that holds `host`, and the name and IPv4 address of each of its name servers, at most
+  eight, found through the node's resolver: the closest zone above with an `SOA` record, or `host`
+  itself when that zone delegates it. A mapped domain's check asks the same (`Ehos.Domains.Check`).
+  """
+  @spec name_servers(module(), String.t()) ::
+          {:ok, String.t(), [{String.t(), :inet.ip4_address()}]} | {:error, String.t()}
+  def name_servers(dns, host) do
     with {:ok, parent} <- parent(host),
          {:ok, above} <- zone(dns, parent),
          {:ok, above_servers} <- addressed(dns, above, ns_names(dns, above)) do
@@ -374,11 +380,15 @@ defmodule Ehos.Installation.Domain.Check do
     for %{type: ^type, name: ^name, data: data} <- reply.answers, do: data
   end
 
-  # An answer is one with no error, or one saying the name is not there; a server that refused or
-  # failed did not say what the zone holds.
-  defp answered({:ok, %{rcode: rcode}} = reply) when rcode in [:noerror, :nxdomain], do: reply
-  defp answered({:ok, %{rcode: rcode}}), do: {:error, "it answered #{rcode}"}
-  defp answered({:error, _reason} = error), do: error
+  @doc """
+  A reply that says what the zone holds: one with no error, or one saying the name is not there.
+  A server that refused or failed did not say, and its reply is an error with why.
+  """
+  @spec answered({:ok, Ehos.DNS.reply()} | {:error, String.t()}) ::
+          {:ok, Ehos.DNS.reply()} | {:error, String.t()}
+  def answered({:ok, %{rcode: rcode}} = reply) when rcode in [:noerror, :nxdomain], do: reply
+  def answered({:ok, %{rcode: rcode}}), do: {:error, "it answered #{rcode}"}
+  def answered({:error, _reason} = error), do: error
 
   defp trim(value), do: value |> String.trim_trailing(".") |> String.downcase()
 
@@ -397,10 +407,14 @@ defmodule Ehos.Installation.Domain.Check do
 
   defp show_caa({flags, tag, value}), do: ~s(#{flags} #{tag} "#{value}")
 
-  # Each item's result, in order, the items run at once; one that does not end in time, or that
-  # fails, is a server that gave no answer, so a check never stops halfway. `Ehos.DNS` bounds each
-  # question, so the time bound is only a backstop.
-  defp at_once(items, fun) do
+  @doc """
+  Each item's result of `fun`, in order, the items run at once; one that does not end in time, or
+  that fails, is `{:error, reason}`, a server that gave no answer, so a check never stops halfway.
+  `Ehos.DNS` bounds each question, so the time bound is only a backstop.
+  """
+  @spec at_once([item], (item -> result)) :: [result | {:error, String.t()}]
+        when item: term(), result: term()
+  def at_once(items, fun) do
     items
     |> Task.async_stream(&contained(fun, &1),
       max_concurrency: max(length(items), 1),

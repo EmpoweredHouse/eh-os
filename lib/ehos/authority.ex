@@ -126,6 +126,14 @@ defmodule Ehos.Authority do
       description: "Make, change and withdraw the mail agreement of an application.",
       stage: 16
     },
+    # D-155: which application a domain of the company's own sends its people to, and so every
+    # sign-in there. Only the administrator holds it, within the domains the installation allows.
+    # The plan that builds it runs beside the stages, after Stage 16.
+    %{
+      name: "ehos.domain.manage",
+      description: "Map a domain of the company to an application, and remove the mapping.",
+      stage: 16
+    },
     # D-131: the console itself, which a person a process brought in through an application never
     # opens. Every other capability implies it.
     %{

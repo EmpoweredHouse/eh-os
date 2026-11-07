@@ -16,6 +16,8 @@ defmodule EhosWeb.InstallationDomainLive do
   use EhosWeb, :live_view
   use EhosWeb.Authorize, capability: :platform_capabilities, scope: :anywhere
 
+  import EhosWeb.DNSComponents, only: [dns_value: 1]
+
   alias Ehos.Installation.Domain
 
   @guide "INSTALLING.md#make-the-dns-records-for-public-certificates"
@@ -130,7 +132,7 @@ defmodule EhosWeb.InstallationDomainLive do
           >
             <:col :let={{record, index}} label="Name">
               <div class="flex items-center gap-2">
-                <.form_value
+                <.dns_value
                   wrap={false}
                   id={"record-#{index}-name-#{param(@provider)}"}
                   value={name_for(@provider, record.name, zone(@reading))}
@@ -140,7 +142,7 @@ defmodule EhosWeb.InstallationDomainLive do
               <span class="eh-record mt-1 block text-fg-tertiary">{record.type}</span>
             </:col>
             <:col :let={{record, index}} label="Value">
-              <.form_value
+              <.dns_value
                 :for={{field, shown, value} <- value_for(@provider, record)}
                 id={"record-#{index}-#{field}-#{param(@provider)}"}
                 value={value}
@@ -334,57 +336,6 @@ defmodule EhosWeb.InstallationDomainLive do
         a zone of its own at another provider.
       </li>
     </ul>
-    """
-  end
-
-  attr :id, :string, required: true
-  attr :value, :string, required: true
-  attr :label, :string, required: true
-  attr :field, :string, default: nil, doc: "the field's label, when the value is one of several"
-  attr :wrap, :boolean, default: true, doc: "whether a long value may break, as a name may not"
-
-  # A value to type at the provider, and a button that copies it (the colocated `.Copy` hook).
-  defp form_value(assigns) do
-    ~H"""
-    <div :if={@value == ""} id={"#{@id}-text"} class="text-fg-tertiary">Leave it empty</div>
-    <div :if={@value != ""} class="flex items-start gap-2">
-      <span :if={@field} class="eh-eyebrow mt-1 shrink-0">{@field}</span>
-      <span
-        id={"#{@id}-text"}
-        class={["font-mono text-fg", if(@wrap, do: "break-all", else: "whitespace-nowrap")]}
-      >
-        {@value}
-      </span>
-      <button
-        type="button"
-        id={"#{@id}-copy"}
-        phx-hook=".Copy"
-        phx-update="ignore"
-        data-value={@value}
-        aria-label={"Copy #{@label}"}
-        title="Copy"
-        class="shrink-0 rounded-sm px-1 text-fg-tertiary transition-colors duration-200 ease-eh hover:text-fg"
-      >
-        <.icon name="hero-clipboard-document" class="size-4" />
-      </button>
-    </div>
-    <script :type={Phoenix.LiveView.ColocatedHook} name=".Copy">
-      // #1282: copies the value beside the button, and says so on the button for 2 seconds.
-      export default {
-        mounted() {
-          this.el.addEventListener("click", () => {
-            navigator.clipboard.writeText(this.el.dataset.value).then(() => {
-              this.el.setAttribute("title", "Copied")
-              this.el.dataset.copied = "true"
-              setTimeout(() => {
-                this.el.setAttribute("title", "Copy")
-                delete this.el.dataset.copied
-              }, 2000)
-            })
-          })
-        }
-      }
-    </script>
     """
   end
 

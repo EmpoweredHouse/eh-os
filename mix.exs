@@ -135,6 +135,12 @@ defmodule Ehos.MixProject do
       # The SMTP adapter's transport (D-36).
       {:gen_smtp, "~> 1.3"},
       {:req, "~> 0.5"},
+      # D-155 (#1371): a mapped domain under a public suffix is refused, from the Public Suffix List
+      # with its private section, which each release of the library carries and Dependabot updates.
+      # The same library ehos_platform's installer refuses one with.
+      {:public_sufx, "~> 0.7"},
+      # D-155: a domain is kept as its IDNA A-label; already a dependency of public_sufx.
+      {:idna, "~> 7.1"},
       # D-80: the people API is rate-limited per principal, in memory on each node.
       {:hammer, "~> 7.5"},
       {:telemetry_metrics, "~> 1.0"},

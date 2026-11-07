@@ -14,7 +14,7 @@ defmodule Ehos.Application do
   alias Ehos.Installation.Domain.Checker, as: DomainChecker
   alias Ehos.SignIn.Pruner
 
-  # D-65, D-98, D-146, D-158, #129, D-110, D-145: the processes a governance node starts beside the ones
+  # D-65, D-98, D-146, D-158, D-155, #129, D-110, D-145: the processes a governance node starts beside the ones
   # it always does, each on in a release. config/dev.exs, config/conformance.exs and
   # config/test.exs turn some off with `config :ehos, Ehos.Application, starts: [...]`, so EHOS run
   # from source does not poll or expire what the cluster's governance plane owns, and a test runs a
@@ -24,6 +24,7 @@ defmodule Ehos.Application do
     environment_expirer: true,
     build_expirer: true,
     domain_checker: true,
+    mapping_checker: true,
     pruner: true,
     trusted: true,
     refusals_flush: true,
@@ -36,6 +37,7 @@ defmodule Ehos.Application do
           environment_expirer: boolean(),
           build_expirer: boolean(),
           domain_checker: boolean(),
+          mapping_checker: boolean(),
           pruner: boolean(),
           trusted: boolean(),
           refusals_flush: boolean(),
@@ -185,7 +187,8 @@ defmodule Ehos.Application do
       started_if(settings.starts.environment_expirer, Expirer) ++
       started_if(settings.starts.build_expirer, Ehos.Builds.Expirer) ++
       started_if(settings.starts.pruner, Pruner) ++
-      started_if(settings.starts.domain_checker, DomainChecker)
+      started_if(settings.starts.domain_checker, DomainChecker) ++
+      started_if(settings.starts.mapping_checker, Ehos.Domains.Checker)
   end
 
   def children(%{role: :operator}), do: [Ehos.Operator]

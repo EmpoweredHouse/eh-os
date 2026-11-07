@@ -277,7 +277,22 @@ defmodule Ehos.InstallationTest do
 
   describe "from_env!/1" do
     test "reads the DNS records and four eyes; the description is Ehos.Console's" do
-      assert Installation.from_env!(%{}) == [domain_records: :off, four_eyes: false]
+      assert Installation.from_env!(%{}) ==
+               [domain_records: :off, allowed_domains: [], four_eyes: false]
+    end
+
+    test "reads the domains a person may map, once each" do
+      env = %{"EHOS_DOMAINS_ALLOWED" => ~s(["client.example","other.example","client.example"])}
+
+      assert Installation.from_env!(env)[:allowed_domains] == ["client.example", "other.example"]
+    end
+
+    test "refuses allowed domains that are not lowercase A-labels of two labels, and not a list" do
+      for json <- [~s(["Client.example"]), ~s(["example"]), ~s(["client.example."]), ~s("x"), "{"] do
+        assert_raise ArgumentError, ~r/EHOS_DOMAINS_ALLOWED/, fn ->
+          Installation.from_env!(%{"EHOS_DOMAINS_ALLOWED" => json})
+        end
+      end
     end
   end
 
