@@ -59,7 +59,7 @@ defmodule EhosWeb.EnvironmentController do
     attrs =
       Map.take(params, ["name", "application", "template", "expires_in", "template_entries"])
 
-    case Environments.create_ephemeral(conn.assigns.current_scope, attrs) do
+    case EnvironmentLifecycle.create_ephemeral(conn.assigns.current_scope, attrs) do
       {:ok, env} -> conn |> put_status(:created) |> json(%{environment: environment(env)})
       {:error, reason} -> environment_refused(conn, reason, attrs["name"])
     end
@@ -68,7 +68,7 @@ defmodule EhosWeb.EnvironmentController do
   def create(conn, params) do
     attrs = Map.take(params, ["name", "type"])
 
-    case Environments.create(conn.assigns.current_scope, attrs) do
+    case EnvironmentLifecycle.create(conn.assigns.current_scope, attrs) do
       {:ok, env} -> conn |> put_status(:created) |> json(%{environment: environment(env)})
       {:error, reason} -> environment_refused(conn, reason, attrs["name"])
     end
@@ -118,7 +118,7 @@ defmodule EhosWeb.EnvironmentController do
     with :ok <- Environments.may_manage(scope, "environment_quota.set", %{"name" => name}),
          {:ok, env} <- environment_named(name),
          {:ok, %{environment: updated, no_longer_fit: names}} <-
-           Environments.set_quota(scope, env, attrs) do
+           EnvironmentLifecycle.set_quota(scope, env, attrs) do
       json(conn, %{environment: environment(updated), no_longer_fit: names})
     else
       {:error, :no_environment} -> no_environment(conn)

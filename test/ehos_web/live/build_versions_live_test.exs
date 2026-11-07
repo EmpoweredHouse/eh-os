@@ -131,7 +131,7 @@ defmodule EhosWeb.BuildVersionsLiveTest do
       )
 
     {:ok, environment} =
-      Environments.create_ephemeral(Scope.for_person(c.developer), %{
+      Ehos.EnvironmentLifecycle.create_ephemeral(Scope.for_person(c.developer), %{
         "name" => "try-#{System.unique_integer([:positive])}",
         "application" => "ledger",
         "template" => c.template

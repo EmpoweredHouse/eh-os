@@ -93,7 +93,7 @@ defmodule Ehos.DeploymentSecretsTest do
     |> stub(:apply_environment, fn _environment -> :ok end)
 
     {:ok, environment} =
-      Environments.create_ephemeral(c.admin, %{
+      Ehos.EnvironmentLifecycle.create_ephemeral(c.admin, %{
         "name" => name,
         "application" => "ledger",
         "template" => template.name

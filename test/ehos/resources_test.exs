@@ -421,7 +421,7 @@ defmodule Ehos.ResourcesTest do
       resource = resource_fixture()
       {:ok, _binding} = Resources.bind_application(c.operator, c.home, application, resource)
 
-      # Made past the check that creating it through Environments.create/2 would have run.
+      # Made past the check that creating it through Ehos.EnvironmentLifecycle.create/2 would have run.
       environment_fixture(%{type: "production", name: String.duplicate("e", 31)})
       other = environment_fixture(%{type: "production", name: "q"})
 
