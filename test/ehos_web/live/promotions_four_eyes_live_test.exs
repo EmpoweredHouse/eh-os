@@ -44,10 +44,12 @@ defmodule EhosWeb.PromotionsFourEyesLiveTest do
 
     template = "sandbox-#{System.unique_integer([:positive])}"
     {:ok, created} = Templates.create(admin, %{"name" => template})
-    {:ok, _} = Templates.bind(admin, created, resource_fixture(serves: :non_production))
+
+    {:ok, _} =
+      Ehos.Resources.bind_template(admin, created, resource_fixture(serves: :non_production))
 
     {:ok, ephemeral} =
-      Environments.create_ephemeral(admin, %{
+      Ehos.EnvironmentLifecycle.create_ephemeral(admin, %{
         "name" => "try-#{System.unique_integer([:positive])}",
         "application" => "ledger",
         "template" => template

@@ -48,10 +48,12 @@ defmodule EhosWeb.PromotionControllerTest do
 
     name = "sandbox-#{System.unique_integer([:positive])}"
     {:ok, template} = Templates.create(admin, %{"name" => name})
-    {:ok, _} = Templates.bind(admin, template, resource_fixture(serves: :non_production))
+
+    {:ok, _} =
+      Ehos.Resources.bind_template(admin, template, resource_fixture(serves: :non_production))
 
     {:ok, ephemeral} =
-      Environments.create_ephemeral(Scope.for_person(developer), %{
+      Ehos.EnvironmentLifecycle.create_ephemeral(Scope.for_person(developer), %{
         "name" => "try-#{System.unique_integer([:positive])}",
         "application" => "ledger",
         "template" => name
@@ -195,7 +197,7 @@ defmodule EhosWeb.PromotionControllerTest do
              json_response(replacing.(theirs), 201)
 
     assert mine != theirs
-    assert Repo.get!(Ehos.Promotions.Promotion, theirs).state == :withdrawn
+    assert Repo.get!(Ehos.Deployments.Promotion, theirs).state == :withdrawn
   end
 
   test "a request needs its candidate and its environment", c do

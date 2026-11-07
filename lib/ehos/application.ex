@@ -10,7 +10,7 @@ defmodule Ehos.Application do
   require Logger
 
   alias Ehos.Deployments.Poller
-  alias Ehos.Environments.Expirer
+  alias Ehos.EnvironmentLifecycle.Expirer
   alias Ehos.Installation.Domain.Checker, as: DomainChecker
   alias Ehos.SignIn.Pruner
 
@@ -39,8 +39,9 @@ defmodule Ehos.Application do
   certificate reads (D-117).
 
   `credentials` is the credentials' configuration, `config :ehos, Ehos.Credentials`, read as the
-  node starts, directly rather than through `Ehos.Credentials.Settings`: the check runs before any
-  process a test could reach, and `Ehos.Credentials.SettingsImpl` reads the same key. A maximum or
+  node starts, directly rather than through a settings behaviour: the check runs before any
+  process a test could reach, and `Ehos.Credentials.SettingsImpl` (the maximum) and
+  `Ehos.Console.SettingsImpl` (the issuer) read the same keys. A maximum or
   an issuer left out is refused with its reason.
   """
   @spec preflight(Ehos.Role.t(), keyword()) :: :ok | {:error, String.t()}

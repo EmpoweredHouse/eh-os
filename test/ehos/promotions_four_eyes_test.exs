@@ -14,11 +14,11 @@ defmodule Ehos.PromotionsFourEyesTest do
   alias Ehos.Audit.Event
   alias Ehos.Deployments
   alias Ehos.Deployments.ClusterMock
+  alias Ehos.Deployments.Promotion
   alias Ehos.Environments
   alias Ehos.Environments.Templates
   alias Ehos.Installation
   alias Ehos.Promotions
-  alias Ehos.Promotions.Promotion
 
   @moduletag evidence: "D-105"
 
@@ -105,10 +105,12 @@ defmodule Ehos.PromotionsFourEyesTest do
     {:ok, _version, :created} = Applications.submit_manifest(admin, File.read!(@v2))
 
     {:ok, template} = Templates.create(admin, %{"name" => "solo"})
-    {:ok, _} = Templates.bind(admin, template, resource_fixture(serves: :non_production))
+
+    {:ok, _} =
+      Ehos.Resources.bind_template(admin, template, resource_fixture(serves: :non_production))
 
     {:ok, ephemeral} =
-      Environments.create_ephemeral(admin, %{
+      Ehos.EnvironmentLifecycle.create_ephemeral(admin, %{
         "name" => "solo-try",
         "application" => "ledger",
         "template" => "solo"

@@ -25,7 +25,7 @@ defmodule Ehos.SignIn.TerminalsTest do
   defp unexchanged_code(person) do
     hash = "code-#{System.unique_integer([:positive])}"
 
-    Repo.insert!(%Ehos.SignIn.Code{
+    Repo.insert!(%Ehos.SignInSessions.Code{
       code_hash: hash,
       data: %{"client_id" => "ehosctl", "subject" => person.id},
       expires_at: System.os_time(:second) + 60
@@ -83,7 +83,7 @@ defmodule Ehos.SignIn.TerminalsTest do
     hash = unexchanged_code(grace)
 
     assert {:ok, 0} = Terminals.revoke_all(Scope.for_person(manager), grace.id)
-    assert %{data: nil} = Repo.get!(Ehos.SignIn.Code, hash)
+    assert %{data: nil} = Repo.get!(Ehos.SignInSessions.Code, hash)
     assert [%Event{outcome: :allowed, details: %{"count" => 0}}] = revocations()
   end
 
@@ -106,7 +106,8 @@ defmodule Ehos.SignIn.TerminalsTest do
     rotated = sign_in(grace)
     kept = sign_in(grace)
 
-    Repo.update_all(from(t in Ehos.SignIn.RefreshToken, where: t.family_id == ^expired.family_id),
+    Repo.update_all(
+      from(t in Ehos.SignInSessions.RefreshToken, where: t.family_id == ^expired.family_id),
       set: [expires_at: System.os_time(:second) - 1]
     )
 
@@ -118,7 +119,7 @@ defmodule Ehos.SignIn.TerminalsTest do
         rotation_grace_seconds: 0
       )
 
-    Repo.delete!(Repo.get!(Ehos.SignIn.RefreshToken, Secret.hash(child.token)))
+    Repo.delete!(Repo.get!(Ehos.SignInSessions.RefreshToken, Secret.hash(child.token)))
 
     assert [%{id: id}] = Terminals.list(scope, grace.id)
     assert id == kept.family_id
@@ -145,7 +146,7 @@ defmodule Ehos.SignIn.TerminalsTest do
     hash = unexchanged_code(grace)
 
     assert {:ok, _count} = Terminals.revoke_all(Scope.for_person(manager), grace.id)
-    assert %{data: nil} = Repo.get!(Ehos.SignIn.Code, hash)
+    assert %{data: nil} = Repo.get!(Ehos.SignInSessions.Code, hash)
     # And marks when, so a code being redeemed meanwhile is refused at its exchange.
     assert %{terminals_signed_out_at: %DateTime{}} = Repo.reload!(grace)
   end

@@ -15,11 +15,10 @@ defmodule EhosWeb.PromotionsLiveTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Deployments.{ClusterMock, Deployment, Promotion}
   alias Ehos.Environments
   alias Ehos.Environments.Templates
   alias Ehos.Promotions
-  alias Ehos.Promotions.Promotion
   alias Ehos.Repo
 
   @moduletag evidence: "D-105"
@@ -54,10 +53,12 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     name = "sandbox-#{System.unique_integer([:positive])}"
     {:ok, template} = Templates.create(admin, %{"name" => name})
-    {:ok, _} = Templates.bind(admin, template, resource_fixture(serves: :non_production))
+
+    {:ok, _} =
+      Ehos.Resources.bind_template(admin, template, resource_fixture(serves: :non_production))
 
     {:ok, ephemeral} =
-      Environments.create_ephemeral(Scope.for_person(developer), %{
+      Ehos.EnvironmentLifecycle.create_ephemeral(Scope.for_person(developer), %{
         "name" => "try-#{System.unique_integer([:positive])}",
         "application" => "ledger",
         "template" => name
@@ -1125,7 +1126,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     bind_role(colleague, "ehos.application_administrator", {:application, theirs.application_id})
 
     {:ok, other} =
-      Environments.create_ephemeral(Scope.for_person(colleague), %{
+      Ehos.EnvironmentLifecycle.create_ephemeral(Scope.for_person(colleague), %{
         "name" => "next-#{System.unique_integer([:positive])}",
         "application" => "ledger",
         "template" => c.template
@@ -1223,7 +1224,11 @@ defmodule EhosWeb.PromotionsLiveTest do
     assert has_element?(view, "#promotion-#{promotion.id}", "requested")
 
     {:ok, _removed} =
-      Environments.remove(Scope.for_person(c.developer), c.ephemeral, c.ephemeral.name)
+      Ehos.EnvironmentLifecycle.remove(
+        Scope.for_person(c.developer),
+        c.ephemeral,
+        c.ephemeral.name
+      )
 
     assert has_element?(view, "#promotion-#{promotion.id}", "withdrawn")
   end

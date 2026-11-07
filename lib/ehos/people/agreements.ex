@@ -23,7 +23,6 @@ defmodule Ehos.People.Agreements do
 
   import Ecto.Query, only: [from: 2]
 
-  alias Ehos.Accounts
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Applications.Application
@@ -33,6 +32,7 @@ defmodule Ehos.People.Agreements do
   alias Ehos.Environments
   alias Ehos.Environments.Environment
   alias Ehos.People.Agreement
+  alias Ehos.Principals
   alias Ehos.Repo
   alias Ehos.Workloads
 
@@ -116,7 +116,7 @@ defmodule Ehos.People.Agreements do
     agreements = Repo.all(agreements)
 
     labels =
-      agreements |> Enum.map(fn {_pair, g} -> g.agreed_by_id end) |> Accounts.principal_labels()
+      agreements |> Enum.map(fn {_pair, g} -> g.agreed_by_id end) |> Principals.labels()
 
     agreed = Map.new(agreements, fn {{a, e}, g} -> {{a.id, e.id}, {{a, e}, g}} end)
 

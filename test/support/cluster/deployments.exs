@@ -83,7 +83,7 @@ end
             Jason.encode!(%{removed: false})
 
           there ->
-            case Environments.remove(Scope.release(), there, nil) do
+            case Ehos.EnvironmentLifecycle.remove(Scope.release(), there, nil) do
               {:ok, _removed} -> Jason.encode!(%{removed: true})
               refused -> raise "#{given.environment} was not removed: #{inspect(refused)}"
             end
@@ -99,7 +99,10 @@ end
             nil ->
               # D-98: one that belongs to no application, as only the release command makes.
               {:ok, created} =
-                Environments.create(Scope.release(), %{name: given.environment, type: "ephemeral"})
+                Ehos.EnvironmentLifecycle.create(Scope.release(), %{
+                  name: given.environment,
+                  type: "ephemeral"
+                })
 
               created
 

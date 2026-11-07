@@ -8,21 +8,15 @@ defmodule Ehos.Accounts do
       Ehos.Audit,
       Ehos.Authority,
       Ehos.Clock,
+      Ehos.Console,
       Ehos.Mailer,
       Ehos.RateLimit,
       Ehos.Repo,
+      Ehos.SignInSessions,
       Ehos.Text,
       Ehos.Workloads
     ],
-    exports: [Person, PersonNotifier, PersonToken, Scope],
-    dirty_xrefs: [
-      Ehos.Agents.Agent,
-      Ehos.DeploymentIdentities,
-      Ehos.DeploymentIdentities.DeploymentIdentity,
-      Ehos.Installation,
-      Ehos.RoleBindings,
-      Ehos.SignIn
-    ]
+    exports: [Person, PersonNotifier, PersonToken, Scope]
 
   import Ecto.Query, warn: false
   alias Ehos.Repo
@@ -31,7 +25,7 @@ defmodule Ehos.Accounts do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Authority.Principal
-  alias Ehos.RoleBindings
+  alias Ehos.SignInSessions
 
   @manage "ehos.people.manage"
   @hour_ms 60 * 60 * 1000
@@ -177,51 +171,15 @@ defmodule Ehos.Accounts do
   def state(%Person{}), do: :invited
 
   @doc """
-  How each principal is shown, by id: a person by their email, an agent by its name and its
-  owner's email, a workload by its application and environment (D-81), and a deployment identity
-  by its repository and application (D-110). An id that names nobody is left out.
+  How each person among `ids` is shown, by id: by their email. An id that names no person is left
+  out; `Ehos.Principals.labels/1` labels every kind of principal.
   """
-  @spec principal_labels([Ecto.UUID.t()]) :: %{
-          Ecto.UUID.t() => %{
-            kind: :person | :agent | :workload | :deployment_identity,
-            label: String.t()
-          }
-        }
-  def principal_labels(ids) do
-    ids = Enum.uniq(ids)
-
-    people =
-      for {id, email} <- Repo.all(from p in Person, where: p.id in ^ids, select: {p.id, p.email}),
-          into: %{},
-          do: {id, %{kind: :person, label: email}}
-
-    agents =
-      for {id, name, owner} <-
-            Repo.all(
-              from a in Ehos.Agents.Agent,
-                join: o in assoc(a, :owner),
-                where: a.id in ^ids,
-                select: {a.id, a.name, o.email}
-            ),
-          into: %{},
-          do: {id, %{kind: :agent, label: "#{name} (agent of #{owner})"}}
-
-    # Only the ids neither a person's nor an agent's are looked up among workloads.
-    rest = Enum.reject(ids, &(is_nil(&1) or Map.has_key?(people, &1) or Map.has_key?(agents, &1)))
-
-    workloads =
-      for {id, label} <- if(rest == [], do: [], else: Ehos.Workloads.labels(rest)),
-          into: %{},
-          do: {id, %{kind: :workload, label: label}}
-
-    rest = Enum.reject(rest, &Map.has_key?(workloads, &1))
-
-    identities =
-      for {id, label} <- if(rest == [], do: [], else: Ehos.DeploymentIdentities.labels(rest)),
-          into: %{},
-          do: {id, %{kind: :deployment_identity, label: label}}
-
-    people |> Map.merge(agents) |> Map.merge(workloads) |> Map.merge(identities)
+  @spec labels([Ecto.UUID.t()]) :: %{Ecto.UUID.t() => %{kind: :person, label: String.t()}}
+  def labels(ids) do
+    for {id, email} <-
+          Repo.all(from p in Person, where: p.id in ^Enum.uniq(ids), select: {p.id, p.email}),
+        into: %{},
+        do: {id, %{kind: :person, label: email}}
   end
 
   ## Person registration
@@ -264,7 +222,7 @@ defmodule Ehos.Accounts do
   A disabled person is not invited: they are re-enabled first, by someone who holds
   `ehos.people.manage`.
 
-  Nothing is recorded and nothing is mailed: this is the step that `invite_person/3` and the
+  Nothing is recorded and nothing is mailed: this is the step that `invite_person/5` and the
   release command's `Ehos.Release.print_invitation/1` each take inside a decision that records it
   (D-39). It is public because the release command is another module.
   """
@@ -436,6 +394,12 @@ defmodule Ehos.Accounts do
   by a caller who could have bound each of their bindings themselves, so the link gives the caller
   nothing they could not give themselves (D-47); otherwise it is refused as `:beyond_inviter`.
 
+  `covers` is that check: whether the inviter could have bound each of the invitee's bindings, as
+  `Ehos.RoleBindings.covers?/2` answers it, asked inside the invitation's decision, under the
+  bindings' lock. The console and EHOS's API invite through `Ehos.People.invite_person/4`, which
+  gives it; a caller of this function must pass `Ehos.RoleBindings.covers?/2` as well, or the
+  rule is not held.
+
   `name:` gives the person a name (D-80), which an invitation again also replaces. `hand_link:
   false`, which the API passes, invites without mail and hands no link to anyone (`:none`): a
   sign-in link goes only into the console, never into another system's responses and logs (D-80).
@@ -444,12 +408,18 @@ defmodule Ehos.Accounts do
   `hand_link: false` included,
   which then leaves them none until they are given another.
   """
-  @spec invite_person(Scope.t() | nil, String.t(), (String.t() -> String.t()), keyword()) ::
+  @spec invite_person(
+          Scope.t() | nil,
+          String.t(),
+          (String.t() -> String.t()),
+          (Ehos.Authority.principal() | nil, Person.t() -> boolean()),
+          keyword()
+        ) ::
           {:ok, Person.t(), :mailed | {:link, String.t()} | :none}
           | {:error,
              :forbidden | :joined | :beyond_inviter | :disabled | :not_mailed | Ecto.Changeset.t()}
-  def invite_person(scope, email, magic_link_url_fun, opts \\ [])
-      when is_binary(email) and is_function(magic_link_url_fun, 1) do
+  def invite_person(scope, email, magic_link_url_fun, covers, opts)
+      when is_binary(email) and is_function(magic_link_url_fun, 1) and is_function(covers, 2) do
     delivery =
       cond do
         Ehos.Mailer.enabled?() -> "mail"
@@ -468,7 +438,7 @@ defmodule Ehos.Accounts do
              :ok <- not_joined(email),
              {:ok, person, url} <- invitation(delivery, email, magic_link_url_fun),
              {:ok, person} <- named(person, Keyword.get(opts, :name)),
-             :ok <- within_inviter(delivery, scope, person) do
+             :ok <- within_inviter(delivery, scope, person, covers) do
           :ok = bind_member(scope, person)
           {:ok, {person, url}, subject_id: person.id, details: %{"email" => person.email}}
         end
@@ -563,10 +533,11 @@ defmodule Ehos.Accounts do
 
   # D-47: a link handed to the inviter carries everything the invitee holds. A refusal here rolls
   # the invitation's token back with the decision.
-  defp within_inviter(delivery, _scope, _invitee) when delivery in ["mail", "none"], do: :ok
+  defp within_inviter(delivery, _scope, _invitee, _covers) when delivery in ["mail", "none"],
+    do: :ok
 
-  defp within_inviter("link", %Scope{person: inviter}, invitee) do
-    if RoleBindings.covers?(inviter, invitee),
+  defp within_inviter("link", %Scope{person: inviter}, invitee, covers) do
+    if covers.(inviter, invitee),
       do: :ok,
       else: {:error, :beyond_inviter, subject_id: invitee.id}
   end
@@ -1139,6 +1110,33 @@ defmodule Ehos.Accounts do
     :ok
   end
 
+  @doc """
+  Ends every terminal sign-in of the person `person_id` (D-89), which no session at EHOS names:
+  what a password changed or reset ends, beside the sessions it ends. The person is marked
+  (`terminals_signed_out_at`), and the terminal's codes and refresh tokens for them end
+  (`Ehos.SignInSessions.end_subject/2`), in one transaction.
+  """
+  @spec sign_out_terminals(Ecto.UUID.t()) :: :ok
+  def sign_out_terminals(person_id) do
+    {:ok, :ok} =
+      Repo.transact(fn ->
+        # Exclusive against a terminal's code exchange, which holds it shared: one under way
+        # either commits its sign-in first, revoked below, or reads the mark set here and is
+        # refused (D-89), whichever way the signing-out came.
+        :ok = SignInSessions.lock_terminals(person_id, :exclusive)
+
+        _ =
+          Repo.update_all(from(p in Person, where: p.id == ^person_id),
+            set: [terminals_signed_out_at: Ehos.Clock.current().utc_now()]
+          )
+
+        :ok = SignInSessions.end_subject(SignInSessions.terminal_client_id(), person_id)
+        {:ok, :ok}
+      end)
+
+    :ok
+  end
+
   ## Token helper
 
   defp update_person_and_delete_all_tokens(changeset),
@@ -1157,11 +1155,11 @@ defmodule Ehos.Accounts do
         tokens_to_expire
         |> Enum.map(& &1.sign_in_sid)
         |> Enum.reject(&is_nil/1)
-        |> Ehos.SignIn.sign_out_all()
+        |> SignInSessions.end_sessions()
 
       # D-89: the terminal's sign-ins name no session, and end here too; the person is read again
       # with the mark that sets.
-      :ok = Ehos.SignIn.sign_out_terminals(person.id)
+      :ok = sign_out_terminals(person.id)
 
       {:ok, {Repo.reload!(person), tokens_to_expire}}
     end

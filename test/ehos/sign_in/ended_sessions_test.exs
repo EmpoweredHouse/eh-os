@@ -6,7 +6,7 @@ defmodule Ehos.SignIn.EndedSessionsTest do
   import Ecto.Query
 
   alias Ehos.SignIn
-  alias Ehos.SignIn.EndedSession
+  alias Ehos.SignInSessions.EndedSession
 
   @moduletag evidence: "D-64"
 

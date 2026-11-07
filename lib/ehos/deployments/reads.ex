@@ -4,7 +4,6 @@ defmodule Ehos.Deployments.Reads do
   # The read side of Ehos.Deployments: the environments, landscapes and deployments a scope may
   # see, and an application's history in an environment. Its callers name Ehos.Deployments.
 
-  alias Ehos.Accounts
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Applications.Application
@@ -15,6 +14,7 @@ defmodule Ehos.Deployments.Reads do
   alias Ehos.Deployments.{Addresses, Deployment, Refusal}
   alias Ehos.Environments
   alias Ehos.Environments.Environment
+  alias Ehos.Principals
   alias Ehos.Repo
   alias Ehos.Secrets
 
@@ -268,7 +268,7 @@ defmodule Ehos.Deployments.Reads do
       |> Enum.reject(&is_nil/1)
       |> Enum.map(& &1.deployed_by_id)
       |> Enum.concat(for event <- refused, event.actor_id, do: event.actor_id)
-      |> Accounts.principal_labels()
+      |> Principals.labels()
 
     about = %{"application" => application.name, "environment" => environment.name}
 
@@ -332,7 +332,7 @@ defmodule Ehos.Deployments.Reads do
   defp promoted(%Deployment{promotion: nil} = deployment, %Environment{type: :production}) do
     promotion =
       Repo.one(
-        from p in Ehos.Promotions.Promotion,
+        from p in Ehos.Deployments.Promotion,
           join: brought in assoc(p, :deployment),
           where:
             p.application_id == ^deployment.application_id and

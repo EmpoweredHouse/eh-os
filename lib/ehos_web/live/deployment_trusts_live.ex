@@ -19,9 +19,9 @@ defmodule EhosWeb.DeploymentTrustsLive do
     capability: ["ehos.role_binding.manage", "ehos.application.deploy"],
     scope: :within_application
 
-  alias Ehos.Accounts
   alias Ehos.DeploymentIdentities
   alias Ehos.DeploymentIdentities.DeploymentIdentity
+  alias Ehos.Principals
 
   @impl true
   def render(assigns) do
@@ -296,7 +296,7 @@ defmodule EhosWeb.DeploymentTrustsLive do
     labels =
       trusts
       |> Enum.map(& &1.created_by_id)
-      |> Accounts.principal_labels()
+      |> Principals.labels()
       |> Map.new(fn {id, %{label: label}} -> {id, label} end)
 
     socket

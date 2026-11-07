@@ -9,6 +9,7 @@ defmodule Ehos.Accounts.DisablePersonTest do
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Authority
+  alias Ehos.People
   alias Ehos.Release
 
   @moduletag evidence: "D-31"
@@ -75,7 +76,7 @@ defmodule Ehos.Accounts.DisablePersonTest do
       assert Accounts.invite_person(person.email) == {:error, :disabled}
 
       assert {:error, :disabled} =
-               Accounts.invite_person(
+               People.invite_person(
                  scope,
                  person.email,
                  &"https://ehos.test/people/log-in/#{&1}"
@@ -181,7 +182,7 @@ defmodule Ehos.Accounts.DisablePersonTest do
       forget_sent_email()
 
       assert {:ok, person, :mailed} =
-               Accounts.invite_person(scope, email, &"http://ehos/people/log-in/#{&1}")
+               People.invite_person(scope, email, &"http://ehos/people/log-in/#{&1}")
 
       assert person.email == email
       assert_email_sent(to: [{"", email}])
@@ -192,7 +193,7 @@ defmodule Ehos.Accounts.DisablePersonTest do
       bind_role(operator, "ehos.platform_operator")
       email = unique_person_email()
 
-      assert Accounts.invite_person(
+      assert People.invite_person(
                Scope.for_person(operator),
                email,
                &"https://ehos.test/people/log-in/#{&1}"
@@ -206,7 +207,7 @@ defmodule Ehos.Accounts.DisablePersonTest do
       joined = person_fixture()
       tokens_before = Repo.aggregate(Ehos.Accounts.PersonToken, :count)
 
-      assert Accounts.invite_person(scope, joined.email, &"https://ehos.test/people/log-in/#{&1}") ==
+      assert People.invite_person(scope, joined.email, &"https://ehos.test/people/log-in/#{&1}") ==
                {:error, :joined}
 
       assert Repo.aggregate(Ehos.Accounts.PersonToken, :count) == tokens_before
@@ -216,7 +217,7 @@ defmodule Ehos.Accounts.DisablePersonTest do
       invited = unconfirmed_person_fixture()
 
       assert {:ok, person, :mailed} =
-               Accounts.invite_person(
+               People.invite_person(
                  scope,
                  invited.email,
                  &"https://ehos.test/people/log-in/#{&1}"
@@ -227,7 +228,7 @@ defmodule Ehos.Accounts.DisablePersonTest do
 
     test "returns the reasons an address is refused", %{scope: scope} do
       assert {:error, %Ecto.Changeset{} = changeset} =
-               Accounts.invite_person(
+               People.invite_person(
                  scope,
                  "not an address",
                  &"https://ehos.test/people/log-in/#{&1}"

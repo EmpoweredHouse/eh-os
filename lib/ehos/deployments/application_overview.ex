@@ -7,7 +7,6 @@ defmodule Ehos.Deployments.ApplicationOverview do
 
   import Ecto.Query, only: [from: 2]
 
-  alias Ehos.Accounts
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Applications.{Application, ManifestVersion, VersionInForce}
@@ -15,6 +14,7 @@ defmodule Ehos.Deployments.ApplicationOverview do
   alias Ehos.Authority
   alias Ehos.Environments
   alias Ehos.Environments.Environment
+  alias Ehos.Principals
   alias Ehos.Repo
 
   @register "ehos.application.register"
@@ -51,7 +51,7 @@ defmodule Ehos.Deployments.ApplicationOverview do
       arrived = arrivals(held, application_id, listed)
 
       labels =
-        Accounts.principal_labels(
+        Principals.labels(
           for({_e, %{activated_by_id: id}, _d} <- environments, do: id) ++
             for({_id, {_how, event, deployment}} <- put, do: decided_by(event, deployment)) ++
             arrived_ids(arrived, versions)

@@ -70,7 +70,9 @@ served_by_shared = fn admin, name ->
   environment =
     case Environments.get_environment_by_name(name) do
       nil ->
-        {:ok, created} = Environments.create(admin, %{name: name, type: "production"})
+        {:ok, created} =
+          Ehos.EnvironmentLifecycle.create(admin, %{name: name, type: "production"})
+
         created
 
       %{type: :production} = existing ->
@@ -132,7 +134,9 @@ served_by_trial = fn admin, name ->
     case Environments.get_environment_by_name(name) do
       nil ->
         # D-98: one that belongs to no application, as only the release command makes.
-        {:ok, created} = Environments.create(Scope.release(), %{name: name, type: "ephemeral"})
+        {:ok, created} =
+          Ehos.EnvironmentLifecycle.create(Scope.release(), %{name: name, type: "ephemeral"})
+
         created
 
       %{type: :ephemeral, application_id: nil} = existing ->
@@ -169,7 +173,7 @@ candidate_environment_in = fn admin, manifest, suffix ->
         {:error, reason} -> raise "the template candidates was refused: #{inspect(reason)}"
       end
 
-  {:ok, _binding} = Templates.bind(admin, template, trial)
+  {:ok, _binding} = Resources.bind_template(admin, template, trial)
 
   {:ok, version, _created_or_known} = Applications.submit_manifest(admin, manifest)
   application = Repo.get!(Applications.Application, version.application_id)
@@ -190,7 +194,7 @@ candidate_environment_in = fn admin, manifest, suffix ->
         # One removed by a run just before, as browser_sign_in.exs removes its own, is refused
         # until the operator has deleted its namespace: waited for, up to two minutes.
         Enum.reduce_while(1..60, nil, fn _try, _ ->
-          case Environments.create_ephemeral(admin, attributes) do
+          case Ehos.EnvironmentLifecycle.create_ephemeral(admin, attributes) do
             {:ok, created} ->
               {:halt, created}
 

@@ -14,7 +14,8 @@ defmodule EhosWeb.SignIn.TokenLimitsTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications.Application
   alias Ehos.Repo
-  alias Ehos.SignIn.{Client, ClientsMock, RefreshToken, SettingsMock}
+  alias Ehos.SignIn.{Client, ClientsMock, SettingsMock}
+  alias Ehos.SignInSessions.RefreshToken
 
   @moduletag evidence: "D-113"
 

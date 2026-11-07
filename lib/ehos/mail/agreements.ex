@@ -25,7 +25,6 @@ defmodule Ehos.Mail.Agreements do
 
   import Ecto.Query, only: [from: 2]
 
-  alias Ehos.Accounts
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Applications.Application
@@ -35,6 +34,7 @@ defmodule Ehos.Mail.Agreements do
   alias Ehos.Environments
   alias Ehos.Environments.Environment
   alias Ehos.Mail.Agreement
+  alias Ehos.Principals
   alias Ehos.Repo
   alias Ehos.Workloads
 
@@ -132,7 +132,7 @@ defmodule Ehos.Mail.Agreements do
     agreements = Repo.all(agreements)
 
     labels =
-      agreements |> Enum.map(fn {_pair, g} -> g.agreed_by_id end) |> Accounts.principal_labels()
+      agreements |> Enum.map(fn {_pair, g} -> g.agreed_by_id end) |> Principals.labels()
 
     agreed = Map.new(agreements, fn {{a, e}, g} -> {{a.id, e.id}, {{a, e}, g}} end)
 
@@ -313,7 +313,7 @@ defmodule Ehos.Mail.Agreements do
   @doc """
   What the deployments of `application` in force in `environment` ask of mail, the widest of
   them, or nil when none asks: what a deployment's review compares its own request with, and what
-  an agreement may cover. It checks no authority: its caller has, as `Ehos.Deployments.preview/3`
+  an agreement may cover. It checks no authority: its caller has, as `Ehos.Review.preview/3`
   has checked `ehos.application.deploy`.
   """
   @spec asked(Application.t(), Environment.t()) :: reach() | nil

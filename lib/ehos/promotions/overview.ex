@@ -10,7 +10,6 @@ defmodule Ehos.Promotions.Overview do
   import Ecto.Query, only: [from: 2, dynamic: 2]
   import Ehos.Promotions.Lookup, only: [application: 1, at: 1, reads?: 2, running: 2]
 
-  alias Ehos.Accounts
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Applications
   alias Ehos.Applications.VersionInForce
@@ -19,9 +18,10 @@ defmodule Ehos.Promotions.Overview do
   alias Ehos.Builds
   alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
+  alias Ehos.Deployments.Promotion
   alias Ehos.Environments.Environment
+  alias Ehos.Principals
   alias Ehos.Promotions
-  alias Ehos.Promotions.Promotion
   alias Ehos.Repo
 
   @deploy "ehos.application.deploy"
@@ -212,7 +212,7 @@ defmodule Ehos.Promotions.Overview do
       |> Enum.concat(Enum.flat_map(promotions, &[&1.requested_by_id, &1.decided_by_id]))
       |> Enum.concat(Enum.map(waiting, & &1.requested_by_id))
       |> Enum.reject(&is_nil/1)
-      |> Accounts.principal_labels()
+      |> Principals.labels()
 
     %{
       candidates:

@@ -95,6 +95,17 @@ Nothing beyond the procedure.
 
 Look for these on purpose; each one has already happened here.
 
+- A function that takes its check as an argument (`Ehos.Secrets.delete/5`,
+  `Ehos.Accounts.invite_person/5`, `Ehos.Environments.Templates.bind/4` and `remove/3`) holds its
+  rule only as well as its caller does: a call of one from anywhere but the function its doc names
+  as the way in (`Ehos.Deployments.delete_secret/4`, `Ehos.People.invite_person/4`,
+  `Ehos.Resources.bind_template/3`, `Ehos.Secrets.remove_template/2`) is a finding, tests of the
+  check itself excepted (#1249). So is a call of `Ehos.Environments.written/1` or
+  `delete_object/1` from anywhere but `Ehos.EnvironmentLifecycle`'s decisions, which writes or
+  deletes an environment's namespace with no decision of its own, and a call of
+  `Ehos.Audit.list_events_by/3` from anywhere but `Ehos.Principals.list_own_events/2`, which reads
+  anyone's rows with no capability.
+
 **TLS and the console's address**
 
 - TLS on the Ingress does not close plain HTTP: Traefik serves an Ingress on port 80 as well.

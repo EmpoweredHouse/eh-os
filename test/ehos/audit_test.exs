@@ -12,6 +12,8 @@ defmodule Ehos.AuditTest do
   alias Ehos.Audit
   alias Ehos.Audit.Event
   alias Ehos.Authority.RoleBinding
+  alias Ehos.People
+  alias Ehos.Principals
   alias Ehos.Release
   alias Ehos.RoleBindings
 
@@ -199,9 +201,9 @@ defmodule Ehos.AuditTest do
       bind_role(operator, "ehos.platform_operator")
 
       {:error, :forbidden} =
-        Accounts.invite_person(Scope.for_person(operator), "x@example.com", & &1)
+        People.invite_person(Scope.for_person(operator), "x@example.com", & &1)
 
-      {:error, :joined} = Accounts.invite_person(c.admin, operator.email, & &1)
+      {:error, :joined} = People.invite_person(c.admin, operator.email, & &1)
 
       assert ["forbidden", "joined"] ==
                for(e <- events("person.invite"), e.outcome == :refused, do: e.reason)
@@ -477,7 +479,7 @@ defmodule Ehos.AuditTest do
     test "as an address invited is at most 160 code points, however few graphemes", c do
       address = "a" <> long("\u0301") <> "@example.com"
 
-      assert {:error, %Ecto.Changeset{}} = Accounts.invite_person(c.admin, address, & &1)
+      assert {:error, %Ecto.Changeset{}} = People.invite_person(c.admin, address, & &1)
 
       assert %Event{reason: "invalid", details: %{"delivery" => delivery} = details} =
                latest("person.invite")
@@ -632,15 +634,16 @@ defmodule Ehos.AuditTest do
       bind_role(reader, "ehos.application_administrator", {:application, version.application_id})
       {:error, :forbidden} = Agents.create_agent(nil, "a platform row")
 
-      {:ok, all} = Audit.list_events(c.admin)
-      {:ok, scoped} = Audit.list_events(Scope.for_person(reader))
+      {:ok, all} = Principals.list_audit_events(c.admin)
+      {:ok, scoped} = Principals.list_audit_events(Scope.for_person(reader))
 
       assert Enum.any?(all, &(&1.event.action == "agent.create"))
       assert scoped != []
       assert Enum.all?(scoped, &(&1.event.application_id == version.application_id))
       assert Enum.any?(all, &(&1.actor == c.administrator.email))
 
-      assert Audit.list_events(Scope.for_person(person_fixture())) == {:error, :forbidden}
+      assert Principals.list_audit_events(Scope.for_person(person_fixture())) ==
+               {:error, :forbidden}
     end
   end
 end

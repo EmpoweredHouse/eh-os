@@ -74,7 +74,7 @@ defmodule EhosWeb.EnvironmentTemplateController do
 
     with :ok <- Templates.may_manage(scope, "environment_template.remove", %{"name" => name}),
          {:ok, found} <- template_named(name),
-         {:ok, removed} <- Templates.remove(scope, found) do
+         {:ok, removed} <- Secrets.remove_template(scope, found) do
       json(conn, %{template: %{name: removed.name}})
     else
       {:error, reason} -> refused(conn, reason)

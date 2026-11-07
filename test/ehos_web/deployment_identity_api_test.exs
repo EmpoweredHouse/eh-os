@@ -57,7 +57,9 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
 
     template = "sandbox-#{System.unique_integer([:positive])}"
     {:ok, created} = Templates.create(admin, %{"name" => template})
-    {:ok, _} = Templates.bind(admin, created, resource_fixture(serves: :non_production))
+
+    {:ok, _} =
+      Ehos.Resources.bind_template(admin, created, resource_fixture(serves: :non_production))
 
     repository_id = System.unique_integer([:positive])
     actor_id = System.unique_integer([:positive])
@@ -395,7 +397,7 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
       other = Repo.get!(Ehos.Applications.Application, other.application_id)
 
       {:ok, others} =
-        Environments.create_ephemeral(c.admin, %{
+        Ehos.EnvironmentLifecycle.create_ephemeral(c.admin, %{
           "name" => "other-pr-1",
           "application" => other.name,
           "template" => c.template
@@ -669,7 +671,7 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
     test "a pull request's credential extends and removes no other preview, however it is given one",
          c do
       {:ok, colleagues} =
-        Environments.create_ephemeral(c.admin, %{
+        Ehos.EnvironmentLifecycle.create_ephemeral(c.admin, %{
           "name" => "#{c.application.name}-pr-8",
           "application" => c.application.name,
           "template" => c.template
@@ -679,7 +681,10 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
         Scope.deployment_identity(%{c.identity | reaches: "#{c.application.name}-pr-7"}, c.grace)
 
       assert Environments.extend(pinned, colleagues, 3600) == {:error, :not_found}
-      assert Environments.remove(pinned, colleagues, colleagues.name) == {:error, :not_found}
+
+      assert Ehos.EnvironmentLifecycle.remove(pinned, colleagues, colleagues.name) ==
+               {:error, :not_found}
+
       assert Repo.reload!(colleagues).removed_at == nil
 
       refute Authority.allowed?(

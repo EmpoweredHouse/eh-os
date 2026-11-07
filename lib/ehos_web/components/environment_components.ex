@@ -67,15 +67,15 @@ defmodule EhosWeb.EnvironmentComponents do
 
   @doc """
   The ephemeral environments that hold a count, from a refusal of
-  `Ehos.Environments.create_ephemeral/2` (D-156): each name, linked to its page, its application,
-  the build it runs, short and linked to its application's builds, and when it expires. Each one in
-  `removable` has **Remove**, which sends `choose_removal` with its name: at the end of its row, or
-  under its name on a narrow screen, so it is never out of sight (#1210). Each one in
-  `on_own_page` has **Remove** in the same places, leading to its own page (D-133). The inner block
-  goes under the table, where the typed confirmation opens.
+  `Ehos.EnvironmentLifecycle.create_ephemeral/2` (D-156): each name, linked to its page, its
+  application, the build it runs, short and linked to its application's builds, and when it
+  expires. Each one in `removable` has **Remove**, which sends `choose_removal` with its name: at
+  the end of its row, or under its name on a narrow screen, so it is never out of sight (#1210).
+  Each one in `on_own_page` has **Remove** in the same places, leading to its own page (D-133).
+  The inner block goes under the table, where the typed confirmation opens.
   """
   attr :id, :string, required: true
-  attr :at_count, :map, required: true, doc: "an `Ehos.Environments.at_count/0`"
+  attr :at_count, :map, required: true, doc: "an `Ehos.EnvironmentLifecycle.at_count/0`"
 
   attr :removable, :any,
     default: MapSet.new(),

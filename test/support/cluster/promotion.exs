@@ -165,11 +165,11 @@ end
                 Environments.list_environments(),
               leftover.application_id == application.id,
               DateTime.before?(leftover.inserted_at, started_before) do
-            Environments.remove(admin, leftover, leftover.name)
+            Ehos.EnvironmentLifecycle.remove(admin, leftover, leftover.name)
           end
 
           environment =
-            case Environments.create_ephemeral(admin, %{
+            case Ehos.EnvironmentLifecycle.create_ephemeral(admin, %{
                    "name" => given.ephemeral,
                    "application" => application.name,
                    "template" => "candidates"
@@ -215,7 +215,7 @@ end
               %{removed: false}
 
             %Environment{} = environment ->
-              case Environments.remove(admin, environment, given.ephemeral) do
+              case Ehos.EnvironmentLifecycle.remove(admin, environment, given.ephemeral) do
                 {:ok, _removed} -> %{removed: true}
                 {:error, reason} -> %{refused: inspect(reason)}
               end

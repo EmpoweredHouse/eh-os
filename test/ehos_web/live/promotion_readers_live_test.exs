@@ -8,7 +8,7 @@ defmodule EhosWeb.PromotionReadersLiveTest do
   import Hammox
   import Phoenix.LiveViewTest
 
-  alias Ehos.Promotions.Promotion
+  alias Ehos.Deployments.Promotion
   alias Ehos.Repo
 
   @moduletag evidence: "FM-27"

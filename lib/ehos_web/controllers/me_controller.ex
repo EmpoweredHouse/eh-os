@@ -16,8 +16,8 @@ defmodule EhosWeb.MeController do
   import EhosWeb.APIRefusal, only: [refuse: 4, refuse_changeset: 3, sentence: 1]
 
   alias Ehos.Agents
-  alias Ehos.Audit
   alias Ehos.Deployments
+  alias Ehos.Principals
   alias Ehos.RoleBindings
   alias Ehos.SignIn.Terminals
   alias EhosWeb.AuditRows
@@ -50,7 +50,10 @@ defmodule EhosWeb.MeController do
     case AuditRows.page(params) do
       {:ok, limit, before} ->
         rows =
-          Audit.list_own_events(conn.assigns.current_scope, limit: limit, before: before)
+          Principals.list_own_events(conn.assigns.current_scope,
+            limit: limit,
+            before: before
+          )
 
         conn
         |> next_link(params, AuditRows.next(rows, limit))

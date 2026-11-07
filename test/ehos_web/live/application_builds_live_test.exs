@@ -244,7 +244,9 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     view |> element("#remove-build-#{build.id}-#{c.try.name}") |> render_click()
 
     # Meanwhile it is removed, and another of its name made.
-    {:ok, _} = Ehos.Environments.remove(Scope.for_person(c.administrator), c.try, c.try.name)
+    {:ok, _} =
+      Ehos.EnvironmentLifecycle.remove(Scope.for_person(c.administrator), c.try, c.try.name)
+
     again = ephemeral!(c.administrator, c.application, c.try.name)
 
     view |> form("#remove-#{c.try.name}", remove: %{confirm: c.try.name}) |> render_submit()
@@ -344,7 +346,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     view |> element("#remove-build-#{build.id}-#{c.try.name}") |> render_click()
 
     {:ok, _removed} =
-      Ehos.Environments.remove(Scope.for_person(c.administrator), c.try, c.try.name)
+      Ehos.EnvironmentLifecycle.remove(Scope.for_person(c.administrator), c.try, c.try.name)
 
     view |> form("#remove-#{c.try.name}", remove: %{confirm: c.try.name}) |> render_submit()
 

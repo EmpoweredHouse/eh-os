@@ -48,9 +48,11 @@ defmodule Ehos.SignIn do
       Ehos.Grants,
       Ehos.Installation,
       Ehos.Mail,
+      Ehos.Principals,
       Ehos.RateLimit,
       Ehos.Repo,
       Ehos.RoleBindings,
+      Ehos.SignInSessions,
       Ehos.Workloads
     ],
     exports: [Agreement, Agreements, Client, Clients, Pruner, Terminals]
@@ -68,20 +70,17 @@ defmodule Ehos.SignIn do
   alias Ehos.Credentials
   alias Ehos.DeploymentIdentities.Exchange
   alias Ehos.Grants
-  alias Ehos.Repo
   alias Ehos.Repo.Prune
+  alias Ehos.SignInSessions
+  alias Ehos.SignInSessions.EndedSession
 
   alias Ehos.SignIn.{
     Client,
     Clients,
     CodeStore,
-    EndedSession,
     Keystore,
-    RefreshStore,
     Token
   }
-
-  import Ecto.Query, only: [from: 2]
 
   # RFC 6749 §4.1.2 recommends at most ten minutes; a browser returns within seconds.
   @code_ttl_seconds 60
@@ -347,64 +346,24 @@ defmodule Ehos.SignIn do
 
   @doc """
   `sign_out/1` for several sessions at once, as a password change or a disabling ends every one:
-  in one transaction, their locks taken in one order, so that two such ends cannot deadlock.
+  `Ehos.SignInSessions.end_sessions/1`.
   """
   @spec sign_out_all([String.t()]) :: :ok
-  def sign_out_all(sids) when is_list(sids) do
-    case sids |> Enum.uniq() |> Enum.sort() do
-      [] -> :ok
-      sids -> end_sessions(sids)
-    end
-  end
+  defdelegate sign_out_all(sids), to: SignInSessions, as: :end_sessions
 
   @doc """
   Ends every terminal sign-in of the person `person_id` (D-89), which no session at EHOS names:
-  what a password changed or reset ends, beside the sessions it ends.
+  `Ehos.Accounts.sign_out_terminals/1`, which marks the person.
   """
   @spec sign_out_terminals(Ecto.UUID.t()) :: :ok
-  def sign_out_terminals(person_id) do
-    {:ok, :ok} =
-      Repo.transact(fn ->
-        # Exclusive against a terminal's code exchange, which holds it shared: one under way
-        # either commits its sign-in first, revoked below, or reads the mark set here and is
-        # refused (D-89), whichever way the signing-out came.
-        :ok = lock_terminals(person_id, :exclusive)
-
-        _ =
-          Repo.update_all(from(p in Person, where: p.id == ^person_id),
-            set: [terminals_signed_out_at: Clock.current().utc_now()]
-          )
-
-        # Its codes first, so one issued just before cannot start a sign-in after.
-        :ok = CodeStore.spend_subject(Client.terminal_id(), person_id)
-        :ok = RefreshStore.revoke_subject(Client.terminal_id(), person_id)
-        {:ok, :ok}
-      end)
-
-    :ok
-  end
+  defdelegate sign_out_terminals(person_id), to: Accounts
 
   @doc """
   Takes the lock on the person's terminal sign-ins for the transaction: exclusive while they are
   signed out, shared while one is started (D-89).
   """
   @spec lock_terminals(Ecto.UUID.t(), :shared | :exclusive) :: :ok
-  def lock_terminals(person_id, mode), do: advisory_lock("sign_in_terminals", person_id, mode)
-
-  defp end_sessions(sids) do
-    {:ok, :ok} =
-      Repo.transact(fn ->
-        Enum.each(sids, &lock_session(&1, :exclusive))
-        now = Clock.unix_now()
-        ended = for sid <- sids, do: %{sid: sid, ended_at: now}
-        _ = Repo.insert_all(EndedSession, ended, on_conflict: :nothing)
-        :ok = CodeStore.spend_sessions(sids)
-        :ok = RefreshStore.delete_sessions(sids)
-        {:ok, :ok}
-      end)
-
-    :ok
-  end
+  defdelegate lock_terminals(person_id, mode), to: SignInSessions
 
   @doc """
   Forgets the sessions that ended longer ago than a sign-in can live, rows another holds left be.
@@ -419,33 +378,10 @@ defmodule Ehos.SignIn do
 
   @doc """
   Whether the session `sid` has ended, asked inside the transaction that would issue something for
-  it, under the lock `sign_out/1` takes, shared.
+  it: `Ehos.SignInSessions.session_ended?/1`.
   """
   @spec session_ended?(String.t() | nil) :: boolean()
-  def session_ended?(sid) when is_binary(sid) do
-    :ok = lock_session(sid, :shared)
-    Repo.exists?(from e in EndedSession, where: e.sid == ^sid)
-  end
-
-  def session_ended?(nil), do: false
-
-  defp lock_session(sid, mode), do: advisory_lock("sign_in_sid", sid, mode)
-
-  # A transaction's advisory lock on `key` in `namespace`, exclusive or shared.
-  defp advisory_lock(namespace, key, :exclusive) do
-    _ = Repo.query!("SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))", [namespace, key])
-    :ok
-  end
-
-  defp advisory_lock(namespace, key, :shared) do
-    _ =
-      Repo.query!("SELECT pg_advisory_xact_lock_shared(hashtext($1), hashtext($2))", [
-        namespace,
-        key
-      ])
-
-    :ok
-  end
+  defdelegate session_ended?(sid), to: SignInSessions
 
   defp end_session_request(params) do
     with {:ok, request} <-

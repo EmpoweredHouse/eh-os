@@ -9,13 +9,14 @@ defmodule Ehos.PromotionsReadersTest do
   import Ehos.PromotionReadersFixtures
   import Hammox
 
-  alias Ehos.Audit
   alias Ehos.Audit.Event
   alias Ehos.Deployments.Deployment
+  alias Ehos.Deployments.Promotion
   alias Ehos.Landscape
   alias Ehos.Landscape.{GraphDocument, Names}
+  alias Ehos.Principals
   alias Ehos.Promotions
-  alias Ehos.Promotions.{Promotion, Readers}
+  alias Ehos.Promotions.Readers
 
   @moduletag evidence: "FM-27"
 
@@ -64,7 +65,7 @@ defmodule Ehos.PromotionsReadersTest do
       assert reason =~ @hidden
       refute reason =~ c.office.name
 
-      [own] = Audit.list_own_events(c.stranger)
+      [own] = Principals.list_own_events(c.stranger)
       text = inspect(own)
       refute text =~ c.office.name
       refute text =~ c.office.id
