@@ -101,6 +101,10 @@ person; past that the role is still bound, no link is made, the last one sent st
 and the answer says `"delivery": "held"`. Both are counted on each node of the governance plane. A
 role bound meanwhile by another decision is `already_bound` (409).
 
+If the grant binds a new role to a person who has not joined, EHOS ends each sign-in link that
+was handed over to them without mail. Such a link was made before the role was bound, so it does
+not carry the role. A mailed invitation link stays: only the person holds it.
+
 A new email registers a person, with the name given, who is mailed an invitation naming the person
 who granted. A person invited and not joined is mailed a new link, which ends their earlier ones,
 and keeps their name. A person who has joined is mailed nothing, `"delivery": "none"`, and signs in as before. The role is then bound there, `granted_by`
@@ -132,7 +136,8 @@ person stays a people manager's.
 Each grant and revocation, and each refusal, is a `role_binding.grant` or `role_binding.revoke`
 row in the application's and environment's scope: the person who granted as its actor, the person
 granted as its subject, and in its details the workload, the role and the rule it was made under,
-the role of the granting person whose rule names it.
+the role of the granting person whose rule names it. A grant that ended sign-in links says how many,
+as `sign_in_links_expired`.
 
 ## What the credential may call
 

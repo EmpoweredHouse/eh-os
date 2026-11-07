@@ -381,6 +381,31 @@ defmodule Ehos.AccountsTest do
     end
   end
 
+  describe "end_pending_sign_in_links/1" do
+    test "ends the sign-in links of a person who has not joined, and keeps their invitation link" do
+      person = unconfirmed_person_fixture()
+      {:ok, ^person, invitation} = Accounts.invite_person_by_mail(person.email, nil)
+      {first, _hashed} = generate_person_magic_link_token(person)
+      {second, _hashed} = generate_person_magic_link_token(person)
+
+      assert Accounts.end_pending_sign_in_links(person.id) == 2
+
+      assert {Accounts.get_person_by_magic_link_token(first),
+              Accounts.get_person_by_magic_link_token(second)} == {nil, nil}
+
+      assert {%Person{id: id}, nil} = Accounts.get_invitation(invitation)
+      assert id == person.id
+    end
+
+    test "ends nothing of a person who has joined" do
+      person = person_fixture()
+      {link, _hashed} = generate_person_magic_link_token(person)
+
+      assert Accounts.end_pending_sign_in_links(person.id) == 0
+      assert Accounts.get_person_by_magic_link_token(link).id == person.id
+    end
+  end
+
   describe "delete_person_session_token/1" do
     test "deletes the token" do
       person = person_fixture()

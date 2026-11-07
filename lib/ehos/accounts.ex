@@ -315,6 +315,9 @@ defmodule Ehos.Accounts do
     end
   end
 
+  defp link_query(:sign_in, token) when is_binary(token),
+    do: PersonToken.verify_magic_link_token_query(token)
+
   defp link_query(:invitation, token) when is_binary(token),
     do: PersonToken.verify_invitation_token_query(token)
 
@@ -1151,13 +1154,15 @@ defmodule Ehos.Accounts do
   def login_person_by_magic_link(token) when not is_binary(token), do: {:error, :not_found}
 
   def login_person_by_magic_link(token) do
-    found =
-      case PersonToken.verify_magic_link_token_query(token) do
-        {:ok, query} -> Repo.one(query)
-        :error -> nil
-      end
+    Repo.transact(fn ->
+      with {:ok, person, row} <- link_locked(:sign_in, token), do: logged_in(person, row)
+    end)
+  end
 
-    case found do
+  # #1322: under the person's lock and the token's, as accepting an invitation takes them, so a
+  # link that a password set meanwhile ended signs nobody in.
+  defp logged_in(person, row) do
+    case {person, row} do
       # Prevent session fixation attacks by disallowing magic links for unconfirmed users with password
       {%Person{confirmed_at: nil, hashed_password: hash}, _token} when not is_nil(hash) ->
         raise """
@@ -1171,14 +1176,11 @@ defmodule Ehos.Accounts do
       {%Person{confirmed_at: nil} = person, _token} ->
         person
         |> Person.confirm_changeset()
-        |> update_person_and_delete_all_tokens()
+        |> update_and_expire_tokens()
 
       {person, token} ->
         Repo.delete!(token)
         {:ok, {person, []}}
-
-      nil ->
-        {:error, :not_found}
     end
   end
 
@@ -1296,7 +1298,36 @@ defmodule Ehos.Accounts do
 
   # #446, D-163: an invitation ends the person's earlier sign-in and invitation links. The login
   # page's links end none: anyone may ask it for one, and would end the one the person was sent.
+  @doc """
+  Ends the sign-in links of the person `person_id` names, if they have not joined, and returns how
+  many it ended (D-47). A sign-in link of someone who has not joined was handed out after a check of
+  what they held then, so a role bound to them since would reach them through it. A mailed
+  invitation link is kept: only the person holds it (D-163). A person who has joined, and an id
+  that is no person's, end nothing.
+
+  It takes the person's row, then their tokens', as accepting an invitation does (#1322); the
+  caller's decision holds both until it commits.
+  """
+  @spec end_pending_sign_in_links(Ecto.UUID.t()) :: non_neg_integer()
+  def end_pending_sign_in_links(person_id) do
+    case Repo.one(from p in Person, where: p.id == ^person_id, lock: "FOR NO KEY UPDATE") do
+      %Person{confirmed_at: nil} ->
+        {ended, _} =
+          Repo.delete_all(
+            from t in PersonToken, where: t.person_id == ^person_id and t.context == "login"
+          )
+
+        ended
+
+      _joined_or_nobody ->
+        0
+    end
+  end
+
+  # #1322: the person's row first, then the tokens', as accepting an invitation takes them.
   defp end_links(person) do
+    _person = lock_person!(person.id)
+
     Repo.delete_all(
       from(t in PersonToken,
         where: t.person_id == ^person.id and t.context in ["login", "invitation"]
@@ -1369,9 +1400,6 @@ defmodule Ehos.Accounts do
   end
 
   ## Token helper
-
-  defp update_person_and_delete_all_tokens(changeset),
-    do: Repo.transact(fn -> update_and_expire_tokens(changeset) end)
 
   # Without a transaction of its own, for a decision's: a refusal returned from one nested in
   # `Audit.decide/4` would abort the outer one and lose its reason.

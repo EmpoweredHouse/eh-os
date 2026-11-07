@@ -123,16 +123,22 @@ defmodule Ehos.Grants do
              {:ok, person} <- named(person, how, params["name"]),
              {:ok, binding, bound} <-
                bound(person, role, {application, environment}, {granter, rule, workload}),
+             ended = links_ended(person, bound),
              {:ok, person, token} <- link(person, workload) do
           {:ok, {person, binding, bound, token, application.name},
            subject_id: person.id,
-           details: %{
-             "role" => role,
-             "rule" => rule,
-             "email" => person.email,
-             "bound" => Atom.to_string(bound),
-             "delivery" => delivered(person, token)
-           }}
+           details:
+             with_links_ended(
+               %{
+                 "role" => role,
+                 "rule" => rule,
+                 "email" => person.email,
+                 "bound" => Atom.to_string(bound),
+                 "delivery" => delivered(person, token)
+               },
+               "sign_in_links_expired",
+               ended
+             )}
         end
       end)
 
@@ -336,6 +342,14 @@ defmodule Ehos.Grants do
         end
     end
   end
+
+  # D-47, #1319: a role bound now ends the sign-in links of a person who has not joined, as a role
+  # binding made in the console does, also when no new link is made past the hourly limit.
+  defp links_ended(person, :now), do: Accounts.end_pending_sign_in_links(person.id)
+  defp links_ended(_person, :before), do: 0
+
+  defp with_links_ended(details, _key, 0), do: details
+  defp with_links_ended(details, key, ended), do: Map.put(details, key, ended)
 
   # A person's binding only: a grant names people, and an agent's role is its owner's to give.
   defp binding(person_id, role, application, environment) do
