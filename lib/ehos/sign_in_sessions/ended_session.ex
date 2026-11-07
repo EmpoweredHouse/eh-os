@@ -1,4 +1,4 @@
-defmodule Ehos.SignIn.EndedSession do
+defmodule Ehos.SignInSessions.EndedSession do
   @moduledoc """
   A browser's session at EHOS that has ended (D-64, *Signing out*): kept for as long as a sign-in
   can live, so that a code exchange or a renewal under way when it ended is refused when it

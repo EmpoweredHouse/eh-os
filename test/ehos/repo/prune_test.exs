@@ -5,7 +5,8 @@ defmodule Ehos.Repo.PruneTest do
 
   alias Attesto.Secret
   alias Ehos.Repo.Prune
-  alias Ehos.SignIn.{ClientAssertion, Code, CodeStore, RefreshToken}
+  alias Ehos.SignIn.{ClientAssertion, CodeStore}
+  alias Ehos.SignInSessions.{Code, RefreshToken}
 
   @moduletag evidence: "D-64"
 
