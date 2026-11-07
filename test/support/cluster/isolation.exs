@@ -82,7 +82,7 @@ given = Map.new(binding())
             for environment <- leftovers,
                 match?(
                   {:error, _refused},
-                  Environments.remove(admin, environment, environment.name)
+                  Ehos.EnvironmentLifecycle.remove(admin, environment, environment.name)
                 ),
                 do: environment.name
 
@@ -137,7 +137,7 @@ given = Map.new(binding())
               %{removed: false}
 
             environment ->
-              case Environments.remove(admin, environment, given.ephemeral) do
+              case Ehos.EnvironmentLifecycle.remove(admin, environment, given.ephemeral) do
                 {:ok, _removed} -> %{removed: true}
                 {:error, reason} -> %{refused: inspect(reason)}
               end

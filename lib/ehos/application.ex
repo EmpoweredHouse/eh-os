@@ -10,7 +10,7 @@ defmodule Ehos.Application do
   require Logger
 
   alias Ehos.Deployments.Poller
-  alias Ehos.Environments.Expirer
+  alias Ehos.EnvironmentLifecycle.Expirer
   alias Ehos.Installation.Domain.Checker, as: DomainChecker
   alias Ehos.SignIn.Pruner
 

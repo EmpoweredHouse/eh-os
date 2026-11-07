@@ -300,7 +300,7 @@ defmodule Ehos.EnvironmentDecisionsTest do
       expect(ClusterMock, :delete_environment, fn "review-7" -> :ok end)
 
       assert {:ok, %Environment{removed_at: %DateTime{}}} =
-               Environments.remove(operator, environment, environment.name)
+               Ehos.EnvironmentLifecycle.remove(operator, environment, environment.name)
 
       assert Environments.get_environment_by_name("review-7") == nil
       assert Environments.get_environment(environment.id) == nil
@@ -316,7 +316,7 @@ defmodule Ehos.EnvironmentDecisionsTest do
     test "frees its name once its object is gone", %{operator: operator} do
       environment = environment_fixture(%{name: "review-8"})
       stub(ClusterMock, :delete_environment, fn _name -> :ok end)
-      {:ok, _removed} = Environments.remove(operator, environment, environment.name)
+      {:ok, _removed} = Ehos.EnvironmentLifecycle.remove(operator, environment, environment.name)
 
       no_object(["review-8"])
       written(self())
@@ -338,7 +338,9 @@ defmodule Ehos.EnvironmentDecisionsTest do
         {:application, version.application_id, environment.id}
       )
 
-      assert {:error, :in_use} = Environments.remove(remover, environment, environment.name)
+      assert {:error, :in_use} =
+               Ehos.EnvironmentLifecycle.remove(remover, environment, environment.name)
+
       assert Environments.get_environment(environment.id)
 
       assert [%{outcome: :refused, reason: "in_use", details: %{"named_by" => ["role_bindings"]}}] =
@@ -350,7 +352,8 @@ defmodule Ehos.EnvironmentDecisionsTest do
       admin = admin()
       {:ok, _in_force} = put_in_force(admin, submit_manifest!(admin.person), environment)
 
-      assert {:error, :in_use} = Environments.remove(admin, environment, environment.name)
+      assert {:error, :in_use} =
+               Ehos.EnvironmentLifecycle.remove(admin, environment, environment.name)
 
       assert [%{details: %{"named_by" => ["versions_in_force"]}}] = events("environment.remove")
     end
@@ -360,7 +363,8 @@ defmodule Ehos.EnvironmentDecisionsTest do
       environment = environment_fixture(%{type: "production"})
       default_binding_fixture(environment, resource_fixture(serves: :production))
 
-      assert {:error, :in_use} = Environments.remove(admin(), environment, environment.name)
+      assert {:error, :in_use} =
+               Ehos.EnvironmentLifecycle.remove(admin(), environment, environment.name)
 
       assert [%{details: %{"named_by" => ["resource_bindings"]}}] = events("environment.remove")
     end
@@ -372,12 +376,17 @@ defmodule Ehos.EnvironmentDecisionsTest do
       person = person_fixture()
 
       assert {:error, :forbidden} =
-               Environments.remove(Scope.for_person(person), environment, environment.name)
+               Ehos.EnvironmentLifecycle.remove(
+                 Scope.for_person(person),
+                 environment,
+                 environment.name
+               )
 
       stub(ClusterMock, :delete_environment, fn _name -> :ok end)
-      {:ok, _removed} = Environments.remove(operator, environment, environment.name)
+      {:ok, _removed} = Ehos.EnvironmentLifecycle.remove(operator, environment, environment.name)
 
-      assert {:error, :not_found} = Environments.remove(operator, environment, environment.name)
+      assert {:error, :not_found} =
+               Ehos.EnvironmentLifecycle.remove(operator, environment, environment.name)
 
       assert [
                %{outcome: :refused, reason: "forbidden"},
@@ -418,8 +427,11 @@ defmodule Ehos.EnvironmentDecisionsTest do
            }}
       end)
 
-      assert {:ok, _removed} = Environments.remove(operator, going, going.name)
-      assert {:error, :cluster_refused} = Environments.remove(operator, staying, staying.name)
+      assert {:ok, _removed} = Ehos.EnvironmentLifecycle.remove(operator, going, going.name)
+
+      assert {:error, :cluster_refused} =
+               Ehos.EnvironmentLifecycle.remove(operator, staying, staying.name)
+
       refute Repo.get!(Environment, staying.id).removed_at
     end
 
@@ -433,7 +445,7 @@ defmodule Ehos.EnvironmentDecisionsTest do
       end)
 
       assert {:error, :cluster_refused} =
-               Environments.remove(operator, environment, environment.name)
+               Ehos.EnvironmentLifecycle.remove(operator, environment, environment.name)
 
       refute Repo.get!(Environment, environment.id).removed_at
     end
@@ -445,7 +457,7 @@ defmodule Ehos.EnvironmentDecisionsTest do
       stub(ClusterMock, :delete_environment, fn _name -> :ok end)
       admin = admin()
       version = submit_manifest!(admin.person)
-      {:ok, _removed} = Environments.remove(operator, environment, environment.name)
+      {:ok, _removed} = Ehos.EnvironmentLifecycle.remove(operator, environment, environment.name)
 
       refute Enum.any?(Ehos.RoleBindings.scope_options(admin), fn {_label, scope} ->
                match?({:application, _, id} when id == environment.id, scope)

@@ -68,7 +68,7 @@ wide = %{"requests.memory" => "3Gi"}
 removed = fn admin, name ->
   case Environments.get_environment_by_name(name) do
     nil -> :none
-    environment -> Environments.remove(admin, environment, environment.name)
+    environment -> Ehos.EnvironmentLifecycle.remove(admin, environment, environment.name)
   end
 end
 
@@ -143,7 +143,7 @@ end
               leftover.application_id == application.id,
               name =~ ~r/\Aledger-(small|compute)-[0-9]+\z/,
               DateTime.before?(leftover.inserted_at, started_before) do
-            Environments.remove(admin, leftover, leftover.name)
+            Ehos.EnvironmentLifecycle.remove(admin, leftover, leftover.name)
           end
 
           trial = classified_trial.(admin)

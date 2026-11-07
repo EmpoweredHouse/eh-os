@@ -94,7 +94,7 @@ config :ehos, Ehos.RateLimit, impl: Ehos.RateLimitMock
 config :ehos, Ehos.Deployments.Poller, enabled: false
 
 # Tests take ephemeral environments down themselves (Ehos.Environments.expire_due/1).
-config :ehos, Ehos.Environments.Expirer, enabled: false
+config :ehos, Ehos.EnvironmentLifecycle.Expirer, enabled: false
 config :ehos, Ehos.Builds.Expirer, enabled: false
 config :ehos, Ehos.Installation.Domain.Checker, enabled: false
 

@@ -1,12 +1,14 @@
 defmodule Ehos.Deployments.Teardown do
   @moduledoc false
 
-  # What the poller finishes of an environment's teardown that the cluster has not caught up with
-  # (D-100, D-101): the deployment objects of removed environments, and the resource bindings that
-  # kept their names reserved. Its callers name Ehos.Deployments, where each function is
-  # documented.
+  # An environment's teardown in the cluster (D-100, D-101): the deployment objects a removal
+  # deletes once it commits (Ehos.EnvironmentLifecycle), and what the poller finishes that the
+  # cluster has not caught up with, the objects and the resource bindings that kept their names
+  # reserved. Its callers name Ehos.Deployments, where each function is documented.
 
   import Ecto.Query, only: [from: 2]
+
+  require Logger
 
   alias Ehos.Deployments.{Cluster, Deployment}
   alias Ehos.Repo
@@ -55,12 +57,57 @@ defmodule Ehos.Deployments.Teardown do
     %{objects: left, bindings: released}
   end
 
-  @spec by_deployment(%{String.t() => map()}) :: %{String.t() => Ecto.UUID.t()}
-  def by_deployment(objects) do
+  # D-101: the objects not being deleted, each with the deployment its spec names: what a
+  # teardown's objects are found by, never their names.
+  defp by_deployment(objects) do
     for {name, object} <- objects,
         not is_map_key(object["metadata"] || %{}, "deletionTimestamp"),
         {:ok, id} <- [Ecto.UUID.cast(get_in(object, ["spec", "deployment"]))],
         into: %{},
         do: {name, id}
+  end
+
+  # D-100, D-101: once the teardown has committed, each object one of its deployments wrote is
+  # deleted, whose finalizer drops its data: whatever that deployment's state, a failed one
+  # included, which nothing else would delete. An object is found by the deployment its spec names,
+  # never by its name: `<application>-<environment>` is another pair's too (app `a-b` in `c`, app
+  # `a` in `b-c`), and that one's live object may hold the name now. One the cluster refuses, or a
+  # listing that fails, is left to the poller's next pass (`settle_teardowns/2`); either way the
+  # decision stands.
+  @spec delete_environment_objects(Ecto.UUID.t()) :: :ok
+  def delete_environment_objects(id) do
+    ids = MapSet.new(Repo.all(from d in Deployment, where: d.environment_id == ^id, select: d.id))
+
+    _deleted =
+      case MapSet.size(ids) > 0 && Cluster.current().deployment_objects() do
+        false ->
+          []
+
+        {:ok, listed} ->
+          for {object, deployment} <- by_deployment(listed),
+              MapSet.member?(ids, deployment),
+              do: deployment_object_deleted(object)
+
+        {:error, reason} ->
+          Logger.warning(
+            "The deployment objects were not listed, and are on the next pass: " <>
+              Ehos.Cluster.describe(reason)
+          )
+      end
+
+    :ok
+  end
+
+  defp deployment_object_deleted(object) do
+    case Cluster.current().delete_deployment(object) do
+      :ok ->
+        :ok
+
+      {:error, reason} ->
+        Logger.warning(
+          "The deployment object #{object} was not deleted, and is on the next pass: " <>
+            Ehos.Cluster.describe(reason)
+        )
+    end
   end
 end

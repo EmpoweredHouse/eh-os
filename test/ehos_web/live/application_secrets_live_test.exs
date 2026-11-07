@@ -117,7 +117,11 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     Hammox.stub(Ehos.Environments.ClusterMock, :delete_environment, fn "staging" -> :ok end)
 
     {:ok, _} =
-      Ehos.Environments.remove(Scope.for_person(c.administrator), c.environment, "staging")
+      Ehos.EnvironmentLifecycle.remove(
+        Scope.for_person(c.administrator),
+        c.environment,
+        "staging"
+      )
 
     deployer = person_fixture()
     bind_role(deployer, "ehos.platform_operator", {:application, c.application.id})
