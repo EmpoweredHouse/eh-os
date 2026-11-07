@@ -1,4 +1,4 @@
-defmodule Ehos.SignIn.RefreshToken do
+defmodule Ehos.SignInSessions.RefreshToken do
   @moduledoc """
   A refresh token, as `Ehos.SignIn.RefreshStore` keeps it: by its hash, in its sign-in's family,
   with the grant it renews, and, once rotated, the tombstone of its successor.

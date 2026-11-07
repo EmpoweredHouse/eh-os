@@ -12,7 +12,8 @@ defmodule Ehos.SignIn.PrunerTest do
 
   alias Attesto.{AuthorizationCode, RefreshToken, Secret}
   alias Ehos.SignIn
-  alias Ehos.SignIn.{ClientAssertion, Code, CodeStore, EndedSession, Pruner, RefreshStore}
+  alias Ehos.SignIn.{ClientAssertion, CodeStore, Pruner, RefreshStore}
+  alias Ehos.SignInSessions.{Code, EndedSession}
 
   @moduletag evidence: "D-64"
 
