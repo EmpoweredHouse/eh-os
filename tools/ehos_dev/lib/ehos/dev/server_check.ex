@@ -315,18 +315,22 @@ defmodule Ehos.Dev.ServerCheck do
         {"EHOSCTL_RELEASE_TOKEN", nil}
       ]
 
-      case runner.run_env(binary, args, env) do
-        {output, 0} ->
-          {:ok, output}
+      ehosctl_output(runner, binary, args, env)
+    end
+  end
 
-        {output, status} when is_integer(status) ->
-          {:error,
-           "`ehosctl #{Enum.join(args, " ")}` failed with exit status #{status}:\n" <>
-             redact(output)}
+  defp ehosctl_output(runner, binary, args, env) do
+    case runner.run_env(binary, args, env) do
+      {output, 0} ->
+        {:ok, output}
 
-        {:error, :not_found} ->
-          {:error, "#{binary} is not there to run"}
-      end
+      {output, status} when is_integer(status) ->
+        {:error,
+         "`ehosctl #{Enum.join(args, " ")}` failed with exit status #{status}:\n" <>
+           redact(output)}
+
+      {:error, :not_found} ->
+        {:error, "#{binary} is not there to run"}
     end
   end
 
@@ -494,29 +498,33 @@ defmodule Ehos.Dev.ServerCheck do
     with {:ok, replicas} <-
            kubectl_value(ctx, ["get", "-o", "jsonpath={.spec.replicas}" | @governance]),
          {:ok, selector} <- governance_selector(ctx) do
-      checked =
-        with :ok <- scale_governance(ctx, 0),
-             :ok <- governance_pods_gone(ctx, selector),
-             :ok <- console_unavailable(ctx),
-             do: ledger_decides(ctx)
+      checked_and_restored(ctx, replicas, selector)
+    end
+  end
 
-      restored =
-        with :ok <- scale_governance(ctx, replicas),
-             do: kubectl_ok(ctx, ["rollout", "status", "--timeout=5m" | @governance], :unbounded)
+  defp checked_and_restored(ctx, replicas, selector) do
+    checked =
+      with :ok <- scale_governance(ctx, 0),
+           :ok <- governance_pods_gone(ctx, selector),
+           :ok <- console_unavailable(ctx),
+           do: ledger_decides(ctx)
 
-      case {checked, restored} do
-        {{:ok, detail}, :ok} ->
-          {:ok, detail, ctx}
+    restored =
+      with :ok <- scale_governance(ctx, replicas),
+           do: kubectl_ok(ctx, ["rollout", "status", "--timeout=5m" | @governance], :unbounded)
 
-        {{:ok, _detail}, {:error, back}} ->
-          {:error, "EHOS did not come back: " <> back}
+    case {checked, restored} do
+      {{:ok, detail}, :ok} ->
+        {:ok, detail, ctx}
 
-        {{:error, message}, :ok} ->
-          {:error, message}
+      {{:ok, _detail}, {:error, back}} ->
+        {:error, "EHOS did not come back: " <> back}
 
-        {{:error, message}, {:error, back}} ->
-          {:error, message <> "\nEHOS did not come back: " <> back}
-      end
+      {{:error, message}, :ok} ->
+        {:error, message}
+
+      {{:error, message}, {:error, back}} ->
+        {:error, message <> "\nEHOS did not come back: " <> back}
     end
   end
 
@@ -529,12 +537,16 @@ defmodule Ehos.Dev.ServerCheck do
   defp governance_selector(ctx) do
     with {:ok, json} <-
            kubectl_value(ctx, ["get", "-o", "jsonpath={.spec.selector}" | @governance]) do
-      with {:ok, %{} = selector} <- Jason.decode(json),
-           {:ok, [_one | _more] = requirements} <- requirements(selector) do
-        {:ok, Enum.join(requirements, ",")}
-      else
-        _other -> {:error, "The governance Deployment's selector is not one: #{inspect(json)}"}
-      end
+      selector_requirements(json)
+    end
+  end
+
+  defp selector_requirements(json) do
+    with {:ok, %{} = selector} <- Jason.decode(json),
+         {:ok, [_one | _more] = requirements} <- requirements(selector) do
+      {:ok, Enum.join(requirements, ",")}
+    else
+      _other -> {:error, "The governance Deployment's selector is not one: #{inspect(json)}"}
     end
   end
 
@@ -585,13 +597,17 @@ defmodule Ehos.Dev.ServerCheck do
            await(ctx, "EHOS's address still answered", 30, 1_000, fn ->
              match?({:error, _}, console(ctx, :get, "/"))
            end) do
-      case console(ctx, :post, "/api/v1/deployments?environment=#{@environment}") do
-        {:error, _} ->
-          :ok
+      deployment_unanswered(ctx)
+    end
+  end
 
-        result ->
-          {:error, "A deployment through the API was answered: " <> describe(result)}
-      end
+  defp deployment_unanswered(ctx) do
+    case console(ctx, :post, "/api/v1/deployments?environment=#{@environment}") do
+      {:error, _} ->
+        :ok
+
+      result ->
+        {:error, "A deployment through the API was answered: " <> describe(result)}
     end
   end
 
@@ -1112,13 +1128,17 @@ defmodule Ehos.Dev.ServerCheck do
         {:error, "`ehosctl upgrade --to #{from}` was not refused"}
 
       {:error, message} ->
-        with true <-
-               message =~ "is older" || {:error, "The downgrade failed otherwise:\n" <> message},
-             {:ok, running} <- running(ctx),
-             true <- running == ctx.opts[:upgrade_to] || {:error, "EHOS #{running} runs after it"} do
-          {:ok, "Refused: " <> (message |> String.split("\n") |> Enum.at(1, "") |> String.trim()),
-           ctx}
-        end
+        downgrade_refused(ctx, message)
+    end
+  end
+
+  defp downgrade_refused(ctx, message) do
+    with true <-
+           message =~ "is older" || {:error, "The downgrade failed otherwise:\n" <> message},
+         {:ok, running} <- running(ctx),
+         true <- running == ctx.opts[:upgrade_to] || {:error, "EHOS #{running} runs after it"} do
+      {:ok, "Refused: " <> (message |> String.split("\n") |> Enum.at(1, "") |> String.trim()),
+       ctx}
     end
   end
 
@@ -1209,16 +1229,20 @@ defmodule Ehos.Dev.ServerCheck do
     args = ["-t", "ed25519", "-N", "", "-q", "-C", "ehos-server-check", "-f", path]
 
     with :ok <- private_dir(Path.dirname(path)) do
-      case runner.run("ssh-keygen", args) do
-        {_output, 0} ->
-          {:ok, path}
+      generated_key(path, runner, args)
+    end
+  end
 
-        {:error, :not_found} ->
-          {:error, "`ssh-keygen` is not installed"}
+  defp generated_key(path, runner, args) do
+    case runner.run("ssh-keygen", args) do
+      {_output, 0} ->
+        {:ok, path}
 
-        {output, status} ->
-          {:error, "`ssh-keygen` failed with exit status #{status}:\n" <> output}
-      end
+      {:error, :not_found} ->
+        {:error, "`ssh-keygen` is not installed"}
+
+      {output, status} ->
+        {:error, "`ssh-keygen` failed with exit status #{status}:\n" <> output}
     end
   end
 
@@ -1244,16 +1268,21 @@ defmodule Ehos.Dev.ServerCheck do
          "#{path} exists and differs from the one the secrets give; it was not overwritten"}
 
       {:error, :enoent} ->
-        with :ok <- File.write(path, "", [:exclusive]),
-             :ok <- File.chmod(path, 0o600),
-             :ok <- File.write(path, contents) do
-          :ok
-        else
-          {:error, reason} -> {:error, "#{path} cannot be written: #{:file.format_error(reason)}"}
-        end
+        write_new_private(path, contents)
 
       {:error, reason} ->
         {:error, "#{path} cannot be read: #{:file.format_error(reason)}"}
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp write_new_private(path, contents) do
+    with :ok <- File.write(path, "", [:exclusive]),
+         :ok <- File.chmod(path, 0o600),
+         :ok <- File.write(path, contents) do
+      :ok
+    else
+      {:error, reason} -> {:error, "#{path} cannot be written: #{:file.format_error(reason)}"}
     end
   end
 
@@ -1358,13 +1387,17 @@ defmodule Ehos.Dev.ServerCheck do
   defp kubectl_value(ctx, args) do
     case kubectl_run(ctx, args) do
       {output, 0} ->
-        case output |> String.split("\n", trim: true) |> List.last() do
-          nil -> {:error, "`kubectl #{Enum.join(args, " ")}` printed nothing"}
-          value -> {:ok, String.trim(value)}
-        end
+        last_line(output, args)
 
       result ->
         kubectl_failed(result)
+    end
+  end
+
+  defp last_line(output, args) do
+    case output |> String.split("\n", trim: true) |> List.last() do
+      nil -> {:error, "`kubectl #{Enum.join(args, " ")}` printed nothing"}
+      value -> {:ok, String.trim(value)}
     end
   end
 

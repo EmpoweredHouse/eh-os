@@ -608,11 +608,15 @@ defmodule Ehos.Dev.Maturity do
   defp fill(page, name, region) do
     case File.read(page) do
       {:ok, text} ->
-        with {:ok, written} <- fill_text(text, page, name, region), do: {:ok, text, written}
+        text_and_written(text, page, name, region)
 
       {:error, _reason} ->
         {:error, ["#{page} does not exist"]}
     end
+  end
+
+  defp text_and_written(text, page, name, region) do
+    with {:ok, written} <- fill_text(text, page, name, region), do: {:ok, text, written}
   end
 
   defp fill_text(text, page, name, region) do

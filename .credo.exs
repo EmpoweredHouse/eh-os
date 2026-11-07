@@ -248,13 +248,7 @@
                  "test/support/cluster/people_directory.exs",
                  "test/support/cluster/promotion.exs",
                  "test/support/cluster_case.ex",
-                 "test/support/ehosctl.ex",
-                 # tools/ehos_dev/
-                 "lib/ehos/dev/chart.ex",
-                 "lib/ehos/dev/cluster.ex",
-                 "lib/ehos/dev/maturity.ex",
-                 "lib/ehos/dev/server_check.ex",
-                 "lib/mix/tasks/ehos.server.check.ex"
+                 "test/support/ehosctl.ex"
                ]
              }
            ]},

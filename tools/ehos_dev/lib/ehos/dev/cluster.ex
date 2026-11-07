@@ -248,16 +248,20 @@ defmodule Ehos.Dev.Cluster do
         {:ok, nil}
 
       version ->
-        env = Keyword.get(opts, :env, &System.get_env/1)
-        release_token = present(env.("EHOS_RELEASE_TOKEN")) || github_token
-
-        # ehos_platform 0.10.0's Traefik reads no route an EHOS before 0.17.0 keeps (#846), so
-        # such a release is refused here, before anything is installed.
-        with {:ok, credential} <- ghcr_credential(env),
-             {:ok, release} <- find_release(version, release_token, opts),
-             :ok <- EhosPlatform.Install.traefik_serves(%{"version" => release.version}),
-             do: {:ok, {release, credential}}
+        release_and_credential(version, opts, github_token)
     end
+  end
+
+  defp release_and_credential(version, opts, github_token) do
+    env = Keyword.get(opts, :env, &System.get_env/1)
+    release_token = present(env.("EHOS_RELEASE_TOKEN")) || github_token
+
+    # ehos_platform 0.10.0's Traefik reads no route an EHOS before 0.17.0 keeps (#846), so
+    # such a release is refused here, before anything is installed.
+    with {:ok, credential} <- ghcr_credential(env),
+         {:ok, release} <- find_release(version, release_token, opts),
+         :ok <- EhosPlatform.Install.traefik_serves(%{"version" => release.version}),
+         do: {:ok, {release, credential}}
   end
 
   defp find_release(version, token, opts) do
@@ -764,11 +768,14 @@ defmodule Ehos.Dev.Cluster do
     with :ok <-
            run(runner, "docker", ["build", "--tag", tag | secrets ++ build_args] ++ [context]) do
       progress.("Pushing it to the cluster's registry")
+      pushed_digest(runner, tag)
+    end
+  end
 
-      case runner.run("docker", ["push", tag]) do
-        {output, 0} -> digest(output)
-        result -> failure("docker", result)
-      end
+  defp pushed_digest(runner, tag) do
+    case runner.run("docker", ["push", tag]) do
+      {output, 0} -> digest(output)
+      result -> failure("docker", result)
     end
   end
 
@@ -833,17 +840,21 @@ defmodule Ehos.Dev.Cluster do
 
     case Enum.find(running, &(kubernetes_version(&1) == :error)) do
       nil ->
-        case Enum.find(
-               running,
-               &(Version.compare(elem(kubernetes_version(&1), 1), pinned) == :lt)
-             ) do
-          nil -> :ok
-          older -> {:error, older_k3s(cluster, older)}
-        end
+        none_older(cluster, running, pinned)
 
       unread ->
         {:error,
          "A node of the cluster #{cluster.name} runs k3s #{inspect(unread)}, which is not a release"}
+    end
+  end
+
+  defp none_older(cluster, running, pinned) do
+    case Enum.find(
+           running,
+           &(Version.compare(elem(kubernetes_version(&1), 1), pinned) == :lt)
+         ) do
+      nil -> :ok
+      older -> {:error, older_k3s(cluster, older)}
     end
   end
 
@@ -865,13 +876,17 @@ defmodule Ehos.Dev.Cluster do
   defp require_https(cluster, runner) do
     case runner.run("k3d", ["cluster", "get", cluster.name, "--output", "json"]) do
       {output, 0} ->
-        case published_ports(output) do
-          {:ok, ports} -> require_port(cluster, ports)
-          :error -> {:error, "`k3d cluster get` did not describe a load balancer:\n" <> output}
-        end
+        require_published_port(cluster, output)
 
       result ->
         failure("k3d", result)
+    end
+  end
+
+  defp require_published_port(cluster, output) do
+    case published_ports(output) do
+      {:ok, ports} -> require_port(cluster, ports)
+      :error -> {:error, "`k3d cluster get` did not describe a load balancer:\n" <> output}
     end
   end
 

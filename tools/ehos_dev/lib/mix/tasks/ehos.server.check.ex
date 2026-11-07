@@ -155,16 +155,15 @@ defmodule Mix.Tasks.Ehos.Server.Check do
       summary = ServerCheck.summary(steps, Keyword.take(opts, [:version, :upgrade_to, :provider]))
       Mix.shell().info(summary)
       write_summary(options[:summary] || System.get_env("GITHUB_STEP_SUMMARY"), summary)
-
-      case outcome do
-        :ok ->
-          :ok
-
-        :error ->
-          failed = Enum.find(steps, &(&1.outcome == :failed))
-          {:error, "#{failed.title} failed:\n#{failed.detail}"}
-      end
+      check_result(outcome, steps)
     end
+  end
+
+  defp check_result(:ok, _steps), do: :ok
+
+  defp check_result(:error, steps) do
+    failed = Enum.find(steps, &(&1.outcome == :failed))
+    {:error, "#{failed.title} failed:\n#{failed.detail}"}
   end
 
   # Each version named is a release of EHOS that names an image and a chart, read before a
