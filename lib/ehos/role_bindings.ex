@@ -666,7 +666,7 @@ defmodule Ehos.RoleBindings do
 
     with :ok <- manages(binder, scope_of(binding)) do
       if binding.role == @administrator and is_nil(binding.application_id) and
-           Authority.last_platform_administrator?(%Principal{id: binding.principal_id}) do
+           Accounts.last_platform_administrator?(%Principal{id: binding.principal_id}) do
         {:error, :last_administrator}
       else
         # Another removal may have got here first; either way it is gone.

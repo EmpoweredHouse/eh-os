@@ -170,6 +170,47 @@ defmodule Ehos.Accounts do
         do: {id, %{kind: :person, label: email}}
   end
 
+  @doc """
+  The people who hold `capability` at `scope`, each with the scopes they hold it at that contain
+  `scope`, the nearest first, as `Ehos.Authority.holding/2` reads them. Neither agents nor disabled
+  people: who may be asked to act there, as a promotion's mail asks (D-151).
+  """
+  @spec people_holding(Authority.capability(), Authority.scope()) ::
+          [{Person.t(), [Authority.scope()]}]
+  def people_holding(capability, scope) do
+    holding = Authority.holding(capability, scope)
+    ids = Enum.map(holding, &elem(&1, 0))
+
+    people =
+      Map.new(
+        Repo.all(from p in Person, where: p.id in ^ids and is_nil(p.disabled_at)),
+        &{&1.id, &1}
+      )
+
+    for {id, scopes} <- holding, Map.has_key?(people, id), do: {Map.fetch!(people, id), scopes}
+  end
+
+  @doc """
+  Whether `principal` administers the whole platform and no other person who is not disabled
+  does. Removing that from them would leave nobody who can bind anything (D-37), so it is refused.
+
+  Take `Ehos.Authority.lock_bindings/0` first, or the answer can be stale by the time it is acted
+  on.
+  """
+  @spec last_platform_administrator?(%{:id => Ecto.UUID.t(), optional(atom()) => term()}) ::
+          boolean()
+  def last_platform_administrator?(%{id: principal_id}) do
+    platform_administrators = Authority.platform_administrators()
+
+    Repo.exists?(from b in platform_administrators, where: b.principal_id == ^principal_id) and
+      not Repo.exists?(
+        from b in platform_administrators,
+          join: p in Person,
+          on: p.id == b.principal_id,
+          where: b.principal_id != ^principal_id and is_nil(p.disabled_at)
+      )
+  end
+
   ## Person registration
 
   @doc """
@@ -611,7 +652,7 @@ defmodule Ehos.Accounts do
       Person.disabled?(person) ->
         {:ok, {person, []}, true}
 
-      Authority.last_platform_administrator?(person) ->
+      last_platform_administrator?(person) ->
         {:error, :last_administrator}
 
       true ->

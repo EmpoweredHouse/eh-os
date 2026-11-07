@@ -916,6 +916,25 @@ defmodule Ehos.Environments do
   def visible_named(_scope, _name), do: nil
 
   @doc """
+  The ids of the ephemeral environments of the application `application_id` that are not removed,
+  ordered by name: what a deployment identity of it reaches (D-110). With a `name`, only the one
+  of them named so, which a pull request's credential is pinned to (D-121).
+  """
+  @spec ephemeral_ids(Ecto.UUID.t(), String.t() | nil) :: [Ecto.UUID.t()]
+  def ephemeral_ids(application_id, name) do
+    from(e in current(),
+      where: e.application_id == ^application_id and e.type == :ephemeral,
+      order_by: e.name,
+      select: e.id
+    )
+    |> named(name)
+    |> Repo.all()
+  end
+
+  defp named(query, nil), do: query
+  defp named(query, name), do: from(e in query, where: e.name == ^name)
+
+  @doc """
   `:ok` when `scope` holds one of D-82's platform capabilities anywhere, which open the platform's
   environments and resources (`EhosWeb.Authorize`'s `:platform_capabilities`); otherwise the refusal
   is recorded as `action`, naming the capabilities, and `{:error, :forbidden}`.
