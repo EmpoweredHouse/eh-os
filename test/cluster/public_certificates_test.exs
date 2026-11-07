@@ -605,17 +605,23 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
 
   defp handshake(cacerts), do: ClusterAcme.handshake(@host, cacerts)
 
-  # The handshake for `host` verified with `cacerts`, retried each second for two minutes; the
-  # last answer when none verified.
+  # The handshake for `host` verified with `cacerts`, retried each second until it verifies or two
+  # minutes have passed; the last answer when none verified. The bound is a deadline, not a count of
+  # attempts: a handshake that stalls takes its own 10 s each time.
   defp await_served(host, cacerts) do
-    Enum.reduce_while(1..120, nil, fn attempt, _last ->
-      if attempt > 1, do: Process.sleep(1_000)
-      served(ClusterAcme.handshake(host, cacerts))
-    end)
+    await_served(host, cacerts, System.monotonic_time(:millisecond) + :timer.minutes(2))
   end
 
-  defp served({:ok, _certificate} = answer), do: {:halt, answer}
-  defp served({:error, _reason} = answer), do: {:cont, answer}
+  defp await_served(host, cacerts, deadline) do
+    answer = ClusterAcme.handshake(host, cacerts)
+
+    if match?({:ok, _certificate}, answer) or System.monotonic_time(:millisecond) >= deadline do
+      answer
+    else
+      Process.sleep(1_000)
+      await_served(host, cacerts, deadline)
+    end
+  end
 
   defp console_issuer, do: secret_issuer(namespace(), @console_tls)
 
