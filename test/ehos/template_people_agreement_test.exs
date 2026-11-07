@@ -24,6 +24,7 @@ defmodule Ehos.TemplatePeopleAgreementTest do
   alias Ehos.People.{Agreement, Agreements}
   alias Ehos.RoleBindings
   alias Ehos.TemplateEntries
+  alias Ehos.Workloads
 
   @moduletag evidence: "D-161"
 
@@ -150,7 +151,7 @@ defmodule Ehos.TemplatePeopleAgreementTest do
       Repo.all(
         from e in Event,
           where: e.action == "people.agree_from_template" and e.environment_id == ^environment.id,
-          select: {e.outcome, e.reason, e.actor_id, e.details}
+          select: {e.outcome, e.reason, e.actor_id, e.subject_id, e.details}
       )
 
   defp details(c, environment),
@@ -168,7 +169,11 @@ defmodule Ehos.TemplatePeopleAgreementTest do
       deployment = deploy(c.admin, environment, true)
 
       assert agreements(environment) == [{c.setter.id, c.template.id, nil}]
-      assert given(environment) == [{:allowed, nil, c.admin.person.id, details(c, environment)}]
+      workload = Workloads.get(c.application_id, environment.id)
+
+      assert given(environment) == [
+               {:allowed, nil, c.admin.person.id, workload.id, details(c, environment)}
+             ]
 
       refute Agreements.reading?(c.application_id, environment.id)
       activate(deployment)
@@ -186,7 +191,7 @@ defmodule Ehos.TemplatePeopleAgreementTest do
       deploy(c.admin, environment, true, @later)
 
       assert agreements(environment) == [{c.setter.id, c.template.id, nil}]
-      assert length(given(environment)) == 1
+      assert [{:allowed, nil, _actor, _workload, _details}] = given(environment)
     end
 
     test "gets nothing when the setter no longer manages people, and the refusal is recorded",
@@ -204,7 +209,8 @@ defmodule Ehos.TemplatePeopleAgreementTest do
       assert agreements(environment) == []
 
       assert given(environment) == [
-               {:refused, "setter_lost_authority", c.admin.person.id, details(c, environment)}
+               {:refused, "setter_lost_authority", c.admin.person.id, nil,
+                details(c, environment)}
              ]
     end
 
@@ -242,10 +248,33 @@ defmodule Ehos.TemplatePeopleAgreementTest do
       assert Agreements.reading?(c.application_id, environment.id)
     end
 
+    test "deployment on its way stops the reads through the template's agreement already", c do
+      environment = ephemeral(c)
+      activate(deploy(c.admin, environment, true))
+
+      # Its pods start as the same workload while the person's deployment is still the active one.
+      _rolling = deploy(pipeline(c), environment, true, @later)
+      refute Agreements.reading?(c.application_id, environment.id)
+    end
+
     test "deployment active leaves a people manager's own agreement reading", c do
       environment = ephemeral(c, %{"template_entries" => false})
       activate(deploy(c.admin, environment, true))
       {:ok, _} = Agreements.agree(c.admin, c.application_id, environment.id)
+
+      activate(deploy(pipeline(c), environment, true, @later))
+      assert Agreements.reading?(c.application_id, environment.id)
+    end
+  end
+
+  describe "a people manager agreeing by hand" do
+    test "over the template's agreement makes it their own, which a pipeline does not stop", c do
+      environment = ephemeral(c)
+      activate(deploy(c.admin, environment, true))
+
+      {:ok, agreement} = Agreements.agree(c.admin, c.application_id, environment.id)
+      assert {agreement.agreed_by_id, agreement.from_template_id} == {c.admin.person.id, nil}
+      assert agreements(environment) == [{c.admin.person.id, nil, nil}]
 
       activate(deploy(pipeline(c), environment, true, @later))
       assert Agreements.reading?(c.application_id, environment.id)
@@ -261,9 +290,9 @@ defmodule Ehos.TemplatePeopleAgreementTest do
 
       deploy(c.admin, environment, true, @later)
 
-      assert [{_by, template_id, %DateTime{}}] = agreements(environment)
-      assert template_id == c.template.id
-      assert length(given(environment)) == 1
+      assert [{by, template_id, %DateTime{}}] = agreements(environment)
+      assert {by, template_id} == {c.setter.id, c.template.id}
+      assert [{:allowed, nil, _actor, _workload, _details}] = given(environment)
       refute Agreements.reading?(c.application_id, environment.id)
     end
 

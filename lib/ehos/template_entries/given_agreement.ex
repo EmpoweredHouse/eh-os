@@ -25,13 +25,14 @@ defmodule Ehos.TemplateEntries.GivenAgreement do
   import Ecto.Query, warn: false
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.Scope
+  alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Environments
   alias Ehos.Environments.{Environment, Template, TemplatePeopleAgreement}
   alias Ehos.People.{Agreement, Agreements}
   alias Ehos.Repo
+  alias Ehos.Workloads
 
   @typedoc "What is read of the deployment, an `Ehos.Deployments.Deployment` that was decided."
   @type deployment :: %{
@@ -57,7 +58,8 @@ defmodule Ehos.TemplateEntries.GivenAgreement do
       else: {:ok, nil}
   end
 
-  defp wanted?(%Scope{person: %{id: _}, deployment_identity: nil}, %{
+  # A person: not an agent, which a scope can also carry, nor a deployment identity.
+  defp wanted?(%Scope{person: %Person{}, deployment_identity: nil}, %{
          deployed_through_id: nil,
          spec: %{"people" => "read"},
          application_id: application_id,
@@ -132,6 +134,7 @@ defmodule Ehos.TemplateEntries.GivenAgreement do
       Audit.allowed!(scope, @action,
         capability: @manage,
         scope: {:application, environment.application_id, environment.id},
+        subject_id: workload_id(environment),
         details: details(environment, template, set_by_id)
       )
 
@@ -147,6 +150,14 @@ defmodule Ehos.TemplateEntries.GivenAgreement do
       )
 
     {:ok, nil}
+  end
+
+  # The workload the agreement is for, so its record shows it, as a people manager's agreement does.
+  defp workload_id(environment) do
+    case Workloads.get(environment.application_id, environment.id) do
+      nil -> nil
+      workload -> workload.id
+    end
   end
 
   defp details(environment, %Template{} = template, set_by_id) do

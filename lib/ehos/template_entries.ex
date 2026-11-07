@@ -33,7 +33,8 @@ defmodule Ehos.TemplateEntries do
       Ehos.People,
       Ehos.Principals,
       Ehos.Repo,
-      Ehos.RoleBindings
+      Ehos.RoleBindings,
+      Ehos.Workloads
     ]
 
   import Ecto.Query, warn: false

@@ -268,6 +268,21 @@ defmodule Ehos.People.AgreementsTest do
       assert Agreements.reading?(application.id, c.target.id)
     end
 
+    # Its states are literal in Ehos.People.Agreements' queries, which name the table: held here to
+    # the ones Ehos.Deployments.Deployment says are in force.
+    test "a request is seen from each state a deployment is in force in, and from no other", c do
+      deployment = deploy(c, true)
+
+      for state <- Ehos.Deployments.Deployment.in_force() ++ [:failed, :superseded, :withdrawn] do
+        Repo.update_all(from(d in Ehos.Deployments.Deployment, where: d.id == ^deployment.id),
+          set: [state: state]
+        )
+
+        assert {state, match?({:ok, [%{asks: true}]}, Agreements.requests(c.admin))} ==
+                 {state, state in Ehos.Deployments.Deployment.in_force()}
+      end
+    end
+
     test "stops when the environment is removed, and is not inherited by its successor", c do
       c |> deploy(true) |> activate()
       application = ledger()

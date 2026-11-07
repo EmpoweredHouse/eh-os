@@ -28,8 +28,9 @@ differs from the target.
 - **What the record names is kept.** Deployments, promotions, versions of an application manifest
   and removed environments keep their rows, so the audit record never names something that is gone
   ([D-58](../../adr/0058-a-removed-environment-keeps-its-row-and-frees-its-name.md)). Role bindings,
-  sign-in agreements, people agreements, resource bindings and secrets are deleted when they end;
-  the decision to end them stays in the record.
+  sign-in agreements, resource bindings and secrets are deleted when they end; the decision to end
+  them stays in the record. A withdrawn people agreement keeps its row, marked, until its
+  environment is removed ([#1361](https://github.com/EmpoweredHouse/eh-os/issues/1361)).
 
 ## A contract version
 
