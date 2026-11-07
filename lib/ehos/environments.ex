@@ -600,11 +600,11 @@ defmodule Ehos.Environments do
   # D-100, D-101: in the removal's transaction, under the environment's row: every deployment that
   # may be in force there withdrawn, and what names the environment and means nothing without it
   # deleted. Its resource bindings stay, the environment removed, so no other binding takes their
-  # schemas' names while the operator drops them; `settle_teardowns/2` deletes them once no
-  # deployment object names their schemas. Nothing here touches a deployment's object: those are
-  # deleted once this commits (`deployment_objects_deleted/1`), as a deployment's are written once
-  # it commits, so data is never dropped for a decision that rolled back. Deployments wait for the
-  # row (they share it), and find the environment removed.
+  # schemas' names while the operator drops them; `Ehos.Deployments.settle_teardowns/2` deletes
+  # them once no deployment object names their schemas. Nothing here touches a deployment's object:
+  # those are deleted once this commits (`deployment_objects_deleted/1`), as a deployment's are
+  # written once it commits, so data is never dropped for a decision that rolled back. Deployments
+  # wait for the row (they share it), and find the environment removed.
   #
   # #503: its secrets go with it, their paths queued and their values deleted in OpenBao once this
   # commits (`Ehos.Secrets.purge/1`), as its objects are.
@@ -665,8 +665,8 @@ defmodule Ehos.Environments do
   # included, which nothing else would delete. An object is found by the deployment its spec names,
   # never by its name: `<application>-<environment>` is another pair's too (app `a-b` in `c`, app
   # `a` in `b-c`), and that one's live object may hold the name now. One the cluster refuses, or a
-  # listing that fails, is left to the poller's next pass (`settle_teardowns/2`); either way the
-  # decision stands.
+  # listing that fails, is left to the poller's next pass (`Ehos.Deployments.settle_teardowns/2`);
+  # either way the decision stands.
   defp deployment_objects_deleted(%Environment{id: id}) do
     ids = MapSet.new(Repo.all(from d in Deployment, where: d.environment_id == ^id, select: d.id))
 
