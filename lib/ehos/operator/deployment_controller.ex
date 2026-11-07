@@ -116,11 +116,7 @@ defmodule Ehos.Operator.DeploymentController do
 
         # D-117, #828: after the rollout is observed, so a move that waits holds nothing back.
         # D-155: a mapping left out is said once the rest is applied.
-        case {move.(), refusal} do
-          {:ok, :ok} -> {:ok, axn}
-          {:ok, {:error, reason, message}} -> {:error, axn, reason, message}
-          {{:error, reason, message}, _refusal} -> {:error, axn, reason, message}
-        end
+        outcome(axn, move.(), refusal)
       else
         # Before the data was looked at: neither is ready, for the same reason.
         {:error, reason, message} ->
@@ -153,6 +149,10 @@ defmodule Ehos.Operator.DeploymentController do
   end
 
   def handle_event(%Axn{action: :delete} = axn, _opts), do: axn
+
+  defp outcome(axn, :ok, :ok), do: {:ok, axn}
+  defp outcome(axn, :ok, {:error, reason, message}), do: {:error, axn, reason, message}
+  defp outcome(axn, {:error, reason, message}, _refusal), do: {:error, axn, reason, message}
 
   defp hold(%Axn{resource: resource} = axn) do
     finalizers = List.wrap(resource["metadata"]["finalizers"])
@@ -195,20 +195,24 @@ defmodule Ehos.Operator.DeploymentController do
   # D-65: what the Deployment says before this pass applies anything. A rollout of the current
   # spec that it reports stalled is recorded, and the spec that was last available is applied in
   # its place from now on, or, with none, the spec's Deployment with no replica.
-  defp rollout(%Axn{resource: resource} = axn, workload) do
+  defp rollout(axn, workload) do
     case deployment(axn.conn, workload) do
       {:ok, current} ->
-        case Rollout.next(resource, current) do
-          {:stalled, source} ->
-            Logger.warning("Deployment #{resource["metadata"]["name"]}: its rollout stalled")
-            {:ok, Axn.update_status(axn, &Rollout.stall(&1, resource)), source}
-
-          {:ok, source} ->
-            {:ok, axn, source}
-        end
+        next_rollout(axn, current)
 
       {:error, reason} ->
         {:error, axn, "DeploymentNotRead", describe(reason)}
+    end
+  end
+
+  defp next_rollout(%Axn{resource: resource} = axn, current) do
+    case Rollout.next(resource, current) do
+      {:stalled, source} ->
+        Logger.warning("Deployment #{resource["metadata"]["name"]}: its rollout stalled")
+        {:ok, Axn.update_status(axn, &Rollout.stall(&1, resource)), source}
+
+      {:ok, source} ->
+        {:ok, axn, source}
     end
   end
 
@@ -293,10 +297,7 @@ defmodule Ehos.Operator.DeploymentController do
   defp remove(%Axn{resource: resource, conn: conn} = axn) do
     result =
       with :ok <- Removal.reclaimed(conn, resource) do
-        case Removal.removal(resource) do
-          {:ok, workload, named} -> Removal.removed(conn, workload, named)
-          :none -> :ok
-        end
+        removed_workload(conn, resource)
       end
 
     case result do
@@ -310,19 +311,30 @@ defmodule Ehos.Operator.DeploymentController do
       {:error, reason, message} ->
         Logger.warning("Deployment #{resource["metadata"]["name"]}: #{message}")
         held = condition(axn, "Removed", "False", reason, message)
-        written = put_in(resource["status"], held.status)
+        written_hold(conn, resource, held)
+    end
+  end
 
-        case Kube.current().apply_status(conn, written) do
-          :ok ->
-            held
+  defp removed_workload(conn, resource) do
+    case Removal.removal(resource) do
+      {:ok, workload, named} -> Removal.removed(conn, workload, named)
+      :none -> :ok
+    end
+  end
 
-          {:error, error} ->
-            Logger.warning(
-              "Writing #{resource["metadata"]["name"]}'s hold to its status: #{describe(error)}"
-            )
+  defp written_hold(conn, resource, held) do
+    written = put_in(resource["status"], held.status)
 
-            held
-        end
+    case Kube.current().apply_status(conn, written) do
+      :ok ->
+        held
+
+      {:error, error} ->
+        Logger.warning(
+          "Writing #{resource["metadata"]["name"]}'s hold to its status: #{describe(error)}"
+        )
+
+        held
     end
   end
 

@@ -299,26 +299,30 @@ defmodule Ehos.Operator.DeploymentController.Addresses do
 
     case spec do
       %{"tls" => [%{"secretName" => secret} | _]} when issuer? ->
-        case Kube.current().get(
-               conn,
-               "cert-manager.io/v1",
-               "Certificate",
-               Workload.addresses_namespace(),
-               secret
-             ) do
-          {:ok, certificate} ->
-            ready(certificate, spec)
-
-          {:error, :not_found} ->
-            {:error, "AddressNotMoved",
-             not_moved(spec, "cert-manager has not made its certificate yet")}
-
-          {:error, reason} ->
-            {:error, "AddressNotMoved", not_moved(spec, describe(reason))}
-        end
+        certificate_ready(conn, secret, spec)
 
       _uncertified ->
         :ok
+    end
+  end
+
+  defp certificate_ready(conn, secret, spec) do
+    case Kube.current().get(
+           conn,
+           "cert-manager.io/v1",
+           "Certificate",
+           Workload.addresses_namespace(),
+           secret
+         ) do
+      {:ok, certificate} ->
+        ready(certificate, spec)
+
+      {:error, :not_found} ->
+        {:error, "AddressNotMoved",
+         not_moved(spec, "cert-manager has not made its certificate yet")}
+
+      {:error, reason} ->
+        {:error, "AddressNotMoved", not_moved(spec, describe(reason))}
     end
   end
 

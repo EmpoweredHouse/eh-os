@@ -190,13 +190,17 @@ defmodule Ehos.Operator.DeploymentController.Removal do
 
     case pods_of(conn, namespace, selectors) do
       {:ok, pods} ->
-        case Enum.reject(pods, &(ended?(&1) or of_a_job?(&1))) do
-          [] -> :ok
-          left -> stopping(workload, pods_left(left, namespace))
-        end
+        pods_stopped(workload, namespace, pods)
 
       {:error, reason} ->
         not_stopped(workload, "Pod", reason)
+    end
+  end
+
+  defp pods_stopped(workload, namespace, pods) do
+    case Enum.reject(pods, &(ended?(&1) or of_a_job?(&1))) do
+      [] -> :ok
+      left -> stopping(workload, pods_left(left, namespace))
     end
   end
 
@@ -399,10 +403,14 @@ defmodule Ehos.Operator.DeploymentController.Removal do
         :ok
 
       kept ->
-        case Kube.current().merge(conn, database, %{"spec" => %{"schemas" => kept}}) do
-          :ok -> :ok
-          {:error, reason} -> {:error, "NotReclaimed", "Database #{name}: #{describe(reason)}"}
-        end
+        schemas_merged(conn, database, kept, name)
+    end
+  end
+
+  defp schemas_merged(conn, database, kept, name) do
+    case Kube.current().merge(conn, database, %{"spec" => %{"schemas" => kept}}) do
+      :ok -> :ok
+      {:error, reason} -> {:error, "NotReclaimed", "Database #{name}: #{describe(reason)}"}
     end
   end
 
@@ -418,16 +426,18 @@ defmodule Ehos.Operator.DeploymentController.Removal do
         {:error, "Reclaiming", "CloudNativePG is dropping the role of DatabaseRole #{name}."}
 
       {:ok, object} ->
-        with :ok <- reclaim_policy_delete(conn, object, name),
-             :ok <-
-               deleted(conn, "postgresql.cnpg.io/v1", "DatabaseRole", @data, name, "NotReclaimed"),
-             do:
-               {:error, "Reclaiming",
-                "DatabaseRole #{name} is deleted; its role is dropped next."}
+        role_deleted(conn, object, name)
 
       error ->
         error
     end
+  end
+
+  defp role_deleted(conn, object, name) do
+    with :ok <- reclaim_policy_delete(conn, object, name),
+         :ok <-
+           deleted(conn, "postgresql.cnpg.io/v1", "DatabaseRole", @data, name, "NotReclaimed"),
+         do: {:error, "Reclaiming", "DatabaseRole #{name} is deleted; its role is dropped next."}
   end
 
   defp reclaim_policy_delete(
@@ -460,13 +470,17 @@ defmodule Ehos.Operator.DeploymentController.Removal do
         {:ok, workload, workload_names(workload) ++ binding_names(workload.binding)}
 
       {:error, _reason, _message} ->
-        case Workload.names(resource) do
-          {:ok, names} ->
-            {:ok, names, application_names(names) ++ binding_names(valid_binding(resource))}
+        names_removal(resource)
+    end
+  end
 
-          :error ->
-            :none
-        end
+  defp names_removal(resource) do
+    case Workload.names(resource) do
+      {:ok, names} ->
+        {:ok, names, application_names(names) ++ binding_names(valid_binding(resource))}
+
+      :error ->
+        :none
     end
   end
 
