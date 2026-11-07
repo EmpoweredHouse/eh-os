@@ -40,11 +40,9 @@ defmodule Ehos.Audit do
   import Ecto.Query, warn: false
 
   alias Ehos.Accounts.Scope
-  alias Ehos.Applications.Application
   alias Ehos.Audit.{Actor, Event, Unrecorded}
   alias Ehos.Authority
   alias Ehos.Authority.Principal
-  alias Ehos.Environments.Environment
   alias Ehos.Repo
 
   @actions %{
@@ -376,8 +374,10 @@ defmodule Ehos.Audit do
   defp ids(_platform), do: {nil, nil}
 
   defp existing_references(%Event{} = event) do
-    application_id = existing(Application, event.application_id)
-    environment_id = application_id && existing(Environment, event.environment_id)
+    # The row's foreign keys, asked by their tables: the applications and environments are kept by
+    # contexts above this one, which a row only names.
+    application_id = existing("applications", event.application_id)
+    environment_id = application_id && existing("environments", event.environment_id)
     subject_id = existing(Principal, event.subject_id)
 
     attempted =
@@ -425,19 +425,19 @@ defmodule Ehos.Audit do
 
   defp cut(other, max), do: other |> inspect(printable_limit: max, limit: 4) |> cut(max)
 
-  defp existing(_schema, nil), do: nil
+  defp existing(_source, nil), do: nil
 
   # Only the text form, as the console sends one: Ecto.UUID.cast/1 takes any 16 bytes as a UUID.
-  defp existing(schema, id) when byte_size(id) == 36 do
+  defp existing(source, id) when byte_size(id) == 36 do
     with {:ok, id} <- Ecto.UUID.cast(id),
-         true <- Repo.exists?(from r in schema, where: r.id == ^id) do
+         true <- Repo.exists?(from r in source, where: r.id == type(^id, Ecto.UUID)) do
       id
     else
       _ -> nil
     end
   end
 
-  defp existing(_schema, _id), do: nil
+  defp existing(_source, _id), do: nil
 
   defp insert!(%Event{} = event), do: Repo.insert!(%{event | details: bounded(event.details)})
 

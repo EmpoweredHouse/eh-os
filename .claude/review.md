@@ -95,6 +95,11 @@ Nothing beyond the procedure.
 
 Look for these on purpose; each one has already happened here.
 
+- A rename that reaches `test/support/cluster/*.exs` or `test/cluster/` is checked by the Cluster
+  job alone: `mix precommit` neither compiles nor runs those scripts. Their aliases are often
+  local to one function, so a short name that another function aliases is undefined in this one
+  (#1350 left `Resources.bind_template/3` so, and every Cluster run failed on it).
+
 - A function that takes its check as an argument (`Ehos.Secrets.delete/5`,
   `Ehos.Accounts.invite_person/5`, `Ehos.Environments.Templates.bind/4` and `remove/3`) holds its
   rule only as well as its caller does: a call of one from anywhere but the function its doc names
