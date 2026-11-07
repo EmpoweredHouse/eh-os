@@ -11,6 +11,16 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- An administrator maps a domain of the company, such as `ledger.client.example`, to a public
+  entry of an application in a production environment, on the console's new **Domains** page or
+  with `GET`, `POST` and `DELETE` on `/api/v1/domains`. EHOS refuses a domain outside the chart's
+  `environments.domains.allowed`, a public suffix, the console's host, a zone's apex, and a domain
+  or an entry mapped already. The page of a domain shows the CNAME record to make, with a guide per
+  DNS provider, and what to change. EHOS checks the record at the name servers of the domain until
+  it is correct. The application does not answer at the domain yet. The new capability
+  `ehos.domain.manage` is granted by `ehos.administrator` alone, and EHOS records each mapping and
+  removal.
+
 - A person who forgot their password selects **Forgot your password?** on the log-in page. EHOS
   mails them a link that works for 1 hour and sets a new password. Their old password works until
   then. A people manager can have EHOS send the same link from the person's page, with

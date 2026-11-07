@@ -87,6 +87,10 @@ words, starting with "None:".
 | GET | /api/v1/installation | `ehosctl installation` |
 | GET | /api/v1/installation/domain | EmpoweredHouse/ehos-tools#832, `ehosctl installation domain`, step 8 of the plan "An installation at the company's domain" (D-162) |
 | POST | /api/v1/installation/domain/check | EmpoweredHouse/ehos-tools#832, `ehosctl installation domain --check` (D-162) |
+| GET | /api/v1/domains | EmpoweredHouse/ehos-tools#853, `ehosctl domains`, and `ehosctl install` before it moves an installation (D-155) |
+| POST | /api/v1/domains | EmpoweredHouse/ehos-tools#853, `ehosctl domains map` (D-155) |
+| GET | /api/v1/domains/:name | EmpoweredHouse/ehos-tools#853, `ehosctl domains show` (D-155) |
+| DELETE | /api/v1/domains/:name | EmpoweredHouse/ehos-tools#853, `ehosctl domains remove` (D-155) |
 | GET | /api/v1/me/activity | `ehosctl activity` |
 | GET | /api/v1/me/agents | `ehosctl agents list` |
 | POST | /api/v1/me/agents | `ehosctl agents create` |
@@ -166,6 +170,9 @@ when an action has no row, a row names no action, or a route named here is not t
 | environment_template.unbind | `DELETE /api/v1/environment-templates/:name/bindings/:kind` |
 | environment_template.update | `PATCH /api/v1/environment-templates/:name` |
 | environment_template.withdraw_people | `DELETE /api/v1/applications/:name/templates/:template/people` (D-161) |
+| domain.map | `POST /api/v1/domains` (D-155) |
+| domain.read | `GET /api/v1/domains`, `GET /api/v1/domains/:name`, recorded only when refused |
+| domain.remove | `DELETE /api/v1/domains/:name` (D-155) |
 | github_account.claim | `POST /api/v1/me/github-accounts` |
 | github_account.confirm | `POST /api/v1/github-accounts/:id/confirm` |
 | github_account.remove | `DELETE /api/v1/me/github-accounts/:id`, or `DELETE /api/v1/github-accounts/:id` by a people manager |

@@ -26,7 +26,8 @@ what it logs, and never reads its database or decides its calls.
 - **It is reached by name, not by place.** Each public entry has one address under its environment,
   with its own certificate ([D-55](../adr/0055-operator-realises-environments-and-deployments.md), [D-62](../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)).
   In a production environment, a public entry can instead answer at a mapped domain. The cluster
-  serves one, but nothing makes a mapping yet ([reachability](application/reachability.md)).
+  serves one, and a person makes one in the console, but the governance plane does not give it to
+  the cluster yet ([reachability](application/reachability.md)).
 
 ## What it does not protect against
 
