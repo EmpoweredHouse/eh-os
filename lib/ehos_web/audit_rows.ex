@@ -14,8 +14,9 @@ defmodule EhosWeb.AuditRows do
   @max_limit 500
 
   @doc """
-  The page `params` ask for, `limit` and `after`, as `list_events/2` and `list_own_events/2` take
-  them, or the reason a parameter is refused, as the fragment of a sentence.
+  The page `params` ask for, `limit` and `after`, as `Ehos.Principals.list_audit_events/2` and
+  `list_own_events/2` take them, or the reason a parameter is refused, as the fragment of a
+  sentence.
   """
   @spec page(map()) ::
           {:ok, pos_integer(), {DateTime.t(), Ecto.UUID.t()} | nil} | {:error, String.t()}

@@ -48,6 +48,7 @@ defmodule Ehos.SignIn do
       Ehos.Grants,
       Ehos.Installation,
       Ehos.Mail,
+      Ehos.Principals,
       Ehos.RateLimit,
       Ehos.Repo,
       Ehos.RoleBindings,

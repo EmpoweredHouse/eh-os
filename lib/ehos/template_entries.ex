@@ -30,12 +30,12 @@ defmodule Ehos.TemplateEntries do
       Ehos.Audit,
       Ehos.Authority,
       Ehos.Environments,
+      Ehos.Principals,
       Ehos.Repo
     ]
 
   import Ecto.Query, warn: false
 
-  alias Ehos.Accounts
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Applications
   alias Ehos.Applications.{Application, Manifest}
@@ -43,6 +43,7 @@ defmodule Ehos.TemplateEntries do
   alias Ehos.Authority
   alias Ehos.Authority.Principal
   alias Ehos.Environments.{Template, TemplatePeopleAgreement, TemplateRoleEntry, Templates}
+  alias Ehos.Principals
   alias Ehos.Repo
 
   @bind "ehos.role_binding.manage"
@@ -258,7 +259,7 @@ defmodule Ehos.TemplateEntries do
     labels =
       entries
       |> Enum.flat_map(&[&1.person_id, &1.set_by_id])
-      |> Accounts.principal_labels()
+      |> Principals.labels()
 
     for entry <- entries do
       %{
@@ -277,7 +278,7 @@ defmodule Ehos.TemplateEntries do
   end
 
   defp labelled(agreement) do
-    labels = Accounts.principal_labels([agreement.agreed_by_id])
+    labels = Principals.labels([agreement.agreed_by_id])
     %{agreement: agreement, agreed_by: get_in(labels, [agreement.agreed_by_id, :label])}
   end
 

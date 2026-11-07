@@ -21,7 +21,6 @@ defmodule Ehos.SignIn.Agreements do
 
   import Ecto.Query, only: [from: 2]
 
-  alias Ehos.Accounts
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Applications.Application
@@ -30,6 +29,7 @@ defmodule Ehos.SignIn.Agreements do
   alias Ehos.Deployments.Deployment
   alias Ehos.Environments
   alias Ehos.Environments.Environment
+  alias Ehos.Principals
   alias Ehos.Repo
   alias Ehos.SignIn.Agreement
 
@@ -81,7 +81,7 @@ defmodule Ehos.SignIn.Agreements do
       )
 
     labels =
-      agreements |> Enum.map(fn {_name, g} -> g.agreed_by_id end) |> Accounts.principal_labels()
+      agreements |> Enum.map(fn {_name, g} -> g.agreed_by_id end) |> Principals.labels()
 
     agreed = Map.new(agreements)
 

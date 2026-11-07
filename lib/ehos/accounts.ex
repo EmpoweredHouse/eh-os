@@ -16,12 +16,7 @@ defmodule Ehos.Accounts do
       Ehos.Text,
       Ehos.Workloads
     ],
-    exports: [Person, PersonNotifier, PersonToken, Scope],
-    dirty_xrefs: [
-      Ehos.Agents.Agent,
-      Ehos.DeploymentIdentities,
-      Ehos.DeploymentIdentities.DeploymentIdentity
-    ]
+    exports: [Person, PersonNotifier, PersonToken, Scope]
 
   import Ecto.Query, warn: false
   alias Ehos.Repo
@@ -164,51 +159,15 @@ defmodule Ehos.Accounts do
   def state(%Person{}), do: :invited
 
   @doc """
-  How each principal is shown, by id: a person by their email, an agent by its name and its
-  owner's email, a workload by its application and environment (D-81), and a deployment identity
-  by its repository and application (D-110). An id that names nobody is left out.
+  How each person among `ids` is shown, by id: by their email. An id that names no person is left
+  out; `Ehos.Principals.labels/1` labels every kind of principal.
   """
-  @spec principal_labels([Ecto.UUID.t()]) :: %{
-          Ecto.UUID.t() => %{
-            kind: :person | :agent | :workload | :deployment_identity,
-            label: String.t()
-          }
-        }
-  def principal_labels(ids) do
-    ids = Enum.uniq(ids)
-
-    people =
-      for {id, email} <- Repo.all(from p in Person, where: p.id in ^ids, select: {p.id, p.email}),
-          into: %{},
-          do: {id, %{kind: :person, label: email}}
-
-    agents =
-      for {id, name, owner} <-
-            Repo.all(
-              from a in Ehos.Agents.Agent,
-                join: o in assoc(a, :owner),
-                where: a.id in ^ids,
-                select: {a.id, a.name, o.email}
-            ),
-          into: %{},
-          do: {id, %{kind: :agent, label: "#{name} (agent of #{owner})"}}
-
-    # Only the ids neither a person's nor an agent's are looked up among workloads.
-    rest = Enum.reject(ids, &(is_nil(&1) or Map.has_key?(people, &1) or Map.has_key?(agents, &1)))
-
-    workloads =
-      for {id, label} <- if(rest == [], do: [], else: Ehos.Workloads.labels(rest)),
-          into: %{},
-          do: {id, %{kind: :workload, label: label}}
-
-    rest = Enum.reject(rest, &Map.has_key?(workloads, &1))
-
-    identities =
-      for {id, label} <- if(rest == [], do: [], else: Ehos.DeploymentIdentities.labels(rest)),
-          into: %{},
-          do: {id, %{kind: :deployment_identity, label: label}}
-
-    people |> Map.merge(agents) |> Map.merge(workloads) |> Map.merge(identities)
+  @spec labels([Ecto.UUID.t()]) :: %{Ecto.UUID.t() => %{kind: :person, label: String.t()}}
+  def labels(ids) do
+    for {id, email} <-
+          Repo.all(from p in Person, where: p.id in ^Enum.uniq(ids), select: {p.id, p.email}),
+        into: %{},
+        do: {id, %{kind: :person, label: email}}
   end
 
   ## Person registration

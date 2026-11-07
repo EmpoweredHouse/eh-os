@@ -9,7 +9,7 @@ defmodule EhosWeb.MyActivityLive do
 
   import EhosWeb.AuditComponents
 
-  alias Ehos.Audit
+  alias Ehos.Principals
 
   @page 100
 
@@ -47,7 +47,8 @@ defmodule EhosWeb.MyActivityLive do
 
   # A page, and where the next one starts: none after a page shorter than a full one.
   defp page(socket, before) do
-    events = Audit.list_own_events(socket.assigns.current_scope, limit: @page, before: before)
+    events =
+      Principals.list_own_events(socket.assigns.current_scope, limit: @page, before: before)
 
     next =
       case List.last(events) do
