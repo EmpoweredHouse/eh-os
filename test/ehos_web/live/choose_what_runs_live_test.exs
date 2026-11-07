@@ -52,7 +52,9 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
 
     # What ledger needs in an ephemeral environment, given by the template it is made from.
     {:ok, template} = Templates.create(admin, %{"name" => "standard", "default" => true})
-    {:ok, _} = Templates.bind(admin, template, resource_fixture(serves: :non_production))
+
+    {:ok, _} =
+      Ehos.Resources.bind_template(admin, template, resource_fixture(serves: :non_production))
 
     deployer = person_fixture()
     bind_role(deployer, "ehos.application_administrator", {:application, application.id})
@@ -523,7 +525,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
 
   test "the Builds tab offers no deployment where no environment template exists", c do
     build = build!(c, %{})
-    {:ok, _} = Templates.remove(c.admin, Templates.get_template_by_name("standard"))
+    {:ok, _} = Ehos.Secrets.remove_template(c.admin, Templates.get_template_by_name("standard"))
 
     {:ok, view, _html} =
       live(log_in_person(c.conn, c.deployer), ~p"/applications/ledger?#{[tab: "builds"]}")

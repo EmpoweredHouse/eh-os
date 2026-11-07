@@ -54,7 +54,8 @@ defmodule Ehos.PromotionsMailRelayTest do
     {:ok, template} =
       Templates.create(admin, %{"name" => "sandbox-#{System.unique_integer([:positive])}"})
 
-    {:ok, _} = Templates.bind(admin, template, resource_fixture(serves: :non_production))
+    {:ok, _} =
+      Ehos.Resources.bind_template(admin, template, resource_fixture(serves: :non_production))
 
     {:ok, ephemeral} =
       Environments.create_ephemeral(developer, %{

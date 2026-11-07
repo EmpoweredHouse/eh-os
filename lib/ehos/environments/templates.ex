@@ -22,7 +22,6 @@ defmodule Ehos.Environments.Templates do
   alias Ehos.Environments
   alias Ehos.Environments.{Template, TemplateBinding, TemplatePeopleAgreement, TemplateRoleEntry}
   alias Ehos.Repo
-  alias Ehos.Resources.Resource
 
   @manage Authority.capability!("ehos.environment.manage")
 
@@ -36,6 +35,16 @@ defmodule Ehos.Environments.Templates do
           | :no_binding
           | :in_use
           | Ecto.Changeset.t()
+
+  @typedoc """
+  A resource a template may name: `Ehos.Resources.Resource`, which this context does not name.
+  """
+  @type resource :: %{
+          :id => Ecto.UUID.t(),
+          :name => String.t(),
+          :kind => String.t(),
+          optional(atom()) => term()
+        }
 
   @doc "The templates that are not removed, as a query to build on."
   @spec current() :: Ecto.Query.t()
@@ -147,15 +156,20 @@ defmodule Ehos.Environments.Templates do
   Removes `template`, as a decision of `scope`, who needs `ehos.environment.manage`: its row is kept
   with `removed_at`, no longer the default, and its name is free again. Environments made from it
   keep what they were made with.
+
+  Refused as `:in_use` while anything names it. `held_by` gives what of another context names a
+  template's id, and is asked inside the removal, under the template's lock. The console, EHOS's
+  API and every other caller remove through `Ehos.Secrets.remove_template/2`, which gives it.
   """
-  @spec remove(Scope.t() | nil, Template.t()) :: {:ok, Template.t()} | {:error, refusal()}
-  def remove(scope, %Template{} = template) do
+  @spec remove(Scope.t() | nil, Template.t(), (Ecto.UUID.t() -> [String.t()])) ::
+          {:ok, Template.t()} | {:error, refusal()}
+  def remove(scope, %Template{} = template, held_by) when is_function(held_by, 1) do
     entry = [capability: @manage, details: details(template)]
 
     Audit.decide(scope, "environment_template.remove", entry, fn ->
       with :ok <- permitted(scope),
            %Template{} = locked <- lock_current(template.id),
-           :ok <- not_in_use(locked) do
+           :ok <- not_in_use(locked, held_by) do
         removed =
           locked
           |> Ecto.Changeset.change(removed_at: DateTime.utc_now(:second), default: false)
@@ -173,22 +187,22 @@ defmodule Ehos.Environments.Templates do
   # #503: its applications' defaults are deleted first, by their own decisions: a template of the
   # same name made later starts with none, and nobody else may delete them. D-161, rule 9: so are
   # its role entries and standing people agreements, by whoever may set them.
-  defp not_in_use(%Template{id: id}) do
+  defp not_in_use(%Template{id: id}, held_by) do
     named_by =
-      for {name, query} <- [
-            {"secrets", from(s in Ehos.Secrets.Secret, where: s.template_id == ^id)},
-            {"role_entries", where(TemplateRoleEntry, template_id: ^id)},
-            {"people_agreements", where(TemplatePeopleAgreement, template_id: ^id)}
-          ],
-          Repo.exists?(query),
-          do: name
+      held_by.(id) ++
+        for {name, query} <- [
+              {"role_entries", where(TemplateRoleEntry, template_id: ^id)},
+              {"people_agreements", where(TemplatePeopleAgreement, template_id: ^id)}
+            ],
+            Repo.exists?(query),
+            do: name
 
     if named_by == [], do: :ok, else: {:error, :in_use, details: %{"named_by" => named_by}}
   end
 
   @doc """
   The ids of the templates that hold a role entry or a standing people agreement for any
-  application (D-161), which keep each from removal as `remove/2` refuses it, for the Templates
+  application (D-161), which keep each from removal as `remove/3` refuses it, for the Templates
   page: one query each.
   """
   @spec holding_entries() :: MapSet.t(Ecto.UUID.t())
@@ -207,12 +221,21 @@ defmodule Ehos.Environments.Templates do
 
   @doc """
   Names `resource` as `template`'s default for its kind of need, in place of the one it named, as
-  a decision of `scope`, who needs `ehos.environment.manage`. Refused for a resource whose class is
-  not set, and for one serving production (D-57).
+  a decision of `scope`, who needs `ehos.environment.manage`.
+
+  `checked` reads the resource again and refuses one the template may not name, and is asked
+  inside the decision, under the template's lock. The console, EHOS's API and every other caller
+  bind through `Ehos.Resources.bind_template/3`, which gives D-57's check: refused for a resource
+  whose class is not set, and for one serving production.
   """
-  @spec bind(Scope.t() | nil, Template.t(), Resource.t()) ::
-          {:ok, TemplateBinding.t()} | {:error, refusal()}
-  def bind(scope, %Template{} = template, %Resource{} = resource) do
+  @spec bind(
+          Scope.t() | nil,
+          Template.t(),
+          resource(),
+          (resource() -> {:ok, resource()} | {:error, refusal()})
+        ) :: {:ok, TemplateBinding.t()} | {:error, refusal()}
+  def bind(scope, %Template{} = template, %{id: _, name: _, kind: _} = resource, checked)
+      when is_function(checked, 1) do
     entry = [
       capability: @manage,
       details:
@@ -222,7 +245,7 @@ defmodule Ehos.Environments.Templates do
     Audit.decide(scope, "environment_template.bind", entry, fn ->
       with :ok <- permitted(scope),
            %Template{} = locked <- lock_current(template.id),
-           {:ok, resource} <- non_production(resource) do
+           {:ok, resource} <- checked.(resource) do
         put_binding(locked, resource)
       else
         nil -> {:error, :not_found}
@@ -324,16 +347,6 @@ defmodule Ehos.Environments.Templates do
   end
 
   defp default_race(result), do: result
-
-  # D-57: only what serves non-production, read again so a class set meanwhile is seen.
-  defp non_production(%Resource{id: id}) do
-    case Repo.get(Resource, id) do
-      %Resource{serves: :non_production} = resource -> {:ok, resource}
-      %Resource{serves: nil} -> {:error, :not_classified}
-      %Resource{serves: :production} -> {:error, :across_the_line}
-      nil -> {:error, :not_found}
-    end
-  end
 
   defp with_bindings(template),
     do: Repo.preload(template, [bindings: bindings_preload()[:bindings]], force: true)

@@ -321,6 +321,34 @@ defmodule Ehos.ApplicationsTest do
     end
   end
 
+  describe "ephemeral_applications/1" do
+    @describetag evidence: "D-98"
+
+    test "names every application for a deployer at the whole platform, else those they deploy, by name",
+         %{scope: scope} do
+      submit_manifest!(scope.person)
+      payroll = submit_manifest!(scope.person, other_application())
+
+      assert Enum.map(Applications.ephemeral_applications(scope), & &1.name) == [
+               "office",
+               "payroll1"
+             ]
+
+      owner = person_fixture()
+      bind_role(owner, "ehos.application_administrator", {:application, payroll.application_id})
+
+      assert [%Application{name: "payroll1"}] =
+               Applications.ephemeral_applications(Scope.for_person(owner))
+    end
+
+    test "names none for someone who deploys nothing, and for no person", %{scope: scope} do
+      submit_manifest!(scope.person)
+
+      assert Applications.ephemeral_applications(Scope.for_person(person_fixture())) == []
+      assert Applications.ephemeral_applications(nil) == []
+    end
+  end
+
   describe "diff/2" do
     test "against nothing in force, everything is added" do
       document = manifest_fixture()
