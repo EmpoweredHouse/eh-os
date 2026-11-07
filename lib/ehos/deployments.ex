@@ -742,7 +742,8 @@ defmodule Ehos.Deployments do
   once the decision that took the environment down has committed (D-100, D-101): whatever that
   deployment's state, a failed one included, which nothing else would delete, and its finalizer
   drops its data. An object is found by the deployment its spec names, never by its name. One the
-  cluster refuses, or a listing that fails, is logged and left to `settle_teardowns/2`.
+  cluster refuses, or a listing that fails, is logged and left to `settle_teardowns/2`. An
+  environment that is not removed keeps its objects: nothing is deleted.
   """
   @spec delete_environment_objects(Ecto.UUID.t()) :: :ok
   defdelegate delete_environment_objects(environment_id), to: Teardown

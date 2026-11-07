@@ -22,6 +22,7 @@ defmodule Ehos.Environments.TeardownTest do
   alias Ehos.Deployments
   alias Ehos.Deployments.Cluster, as: DeploymentsCluster
   alias Ehos.Deployments.Deployment
+  alias Ehos.EnvironmentLifecycle
   alias Ehos.EnvironmentLifecycle.Expirer
   alias Ehos.Environments
   alias Ehos.Environments.{ClusterMock, Environment, Ephemeral, Templates}
@@ -172,7 +173,7 @@ defmodule Ehos.Environments.TeardownTest do
       end)
 
       assert {:ok, %Environment{removed_at: %DateTime{}}} =
-               Ehos.EnvironmentLifecycle.remove(c.deployer, environment, "pr-1")
+               EnvironmentLifecycle.remove(c.deployer, environment, "pr-1")
 
       assert_received :deleted_environment
       assert_received {:deleted_deployment, ^object}
@@ -220,7 +221,7 @@ defmodule Ehos.Environments.TeardownTest do
       end)
 
       assert {:ok, %Environment{}} =
-               Ehos.EnvironmentLifecycle.remove(c.deployer, environment, "pr-12")
+               EnvironmentLifecycle.remove(c.deployer, environment, "pr-12")
 
       assert_received {:deleted_deployment, ^object}
     end
@@ -239,7 +240,7 @@ defmodule Ehos.Environments.TeardownTest do
       end)
 
       assert {:ok, %Environment{}} =
-               Ehos.EnvironmentLifecycle.remove(c.deployer, environment, "pr-13")
+               EnvironmentLifecycle.remove(c.deployer, environment, "pr-13")
     end
 
     test "leaves its objects to the next pass when they cannot be listed", c do
@@ -255,7 +256,7 @@ defmodule Ehos.Environments.TeardownTest do
       log =
         ExUnit.CaptureLog.capture_log(fn ->
           assert {:ok, %Environment{}} =
-                   Ehos.EnvironmentLifecycle.remove(c.deployer, environment, "pr-15")
+                   EnvironmentLifecycle.remove(c.deployer, environment, "pr-15")
         end)
 
       assert log =~ "The deployment objects were not listed"
@@ -267,7 +268,7 @@ defmodule Ehos.Environments.TeardownTest do
       expect(ClusterMock, :delete_environment, fn "pr-2" -> {:error, :forbidden} end)
 
       assert {:error, :cluster_refused} =
-               Ehos.EnvironmentLifecycle.remove(c.deployer, environment, "pr-2")
+               EnvironmentLifecycle.remove(c.deployer, environment, "pr-2")
 
       assert Environments.get_environment_by_name("pr-2")
       assert length(named(environment)) == 5
@@ -288,7 +289,7 @@ defmodule Ehos.Environments.TeardownTest do
       log =
         ExUnit.CaptureLog.capture_log(fn ->
           assert {:ok, %Environment{}} =
-                   Ehos.EnvironmentLifecycle.remove(c.deployer, environment, "pr-9")
+                   EnvironmentLifecycle.remove(c.deployer, environment, "pr-9")
         end)
 
       assert log =~ "The deployment object #{object} was not deleted"
@@ -299,7 +300,7 @@ defmodule Ehos.Environments.TeardownTest do
       production = environment_fixture(%{type: "production", name: "eu"})
       {:ok, _} = put_in_force(c.admin, c.version, production)
 
-      assert {:error, :in_use} = Ehos.EnvironmentLifecycle.remove(c.admin, production, "eu")
+      assert {:error, :in_use} = EnvironmentLifecycle.remove(c.admin, production, "eu")
     end
   end
 
@@ -350,7 +351,7 @@ defmodule Ehos.Environments.TeardownTest do
       refute Environments.remove?(c.deployer, environment)
 
       assert {:error, :forbidden} =
-               Ehos.EnvironmentLifecycle.remove(c.deployer, environment, "uat")
+               EnvironmentLifecycle.remove(c.deployer, environment, "uat")
 
       assert states(environment) == [:active, :active]
 
@@ -359,7 +360,7 @@ defmodule Ehos.Environments.TeardownTest do
       assert Environments.remove?(operator, environment)
 
       assert {:ok, %Environment{removed_at: %DateTime{}}} =
-               Ehos.EnvironmentLifecycle.remove(operator, environment, "uat")
+               EnvironmentLifecycle.remove(operator, environment, "uat")
 
       assert states(environment) == [:withdrawn, :withdrawn]
 
@@ -387,7 +388,7 @@ defmodule Ehos.Environments.TeardownTest do
       expect(ClusterMock, :delete_environment, fn "uat" -> :ok end)
 
       assert [{"uat", {:ok, %Environment{}}}] =
-               Ehos.EnvironmentLifecycle.expire_due(DateTime.add(environment.expires_at, 60))
+               EnvironmentLifecycle.expire_due(DateTime.add(environment.expires_at, 60))
 
       assert states(environment) == [:withdrawn]
 
@@ -415,7 +416,7 @@ defmodule Ehos.Environments.TeardownTest do
 
       assert ["staging", "uat"] =
                far
-               |> Ehos.EnvironmentLifecycle.expire_due()
+               |> EnvironmentLifecycle.expire_due()
                |> Enum.map(&elem(&1, 0))
                |> Enum.sort()
 
@@ -444,7 +445,7 @@ defmodule Ehos.Environments.TeardownTest do
           "value"
         )
 
-      assert {:ok, _removed} = Ehos.EnvironmentLifecycle.remove(c.deployer, environment, "pr-3")
+      assert {:ok, _removed} = EnvironmentLifecycle.remove(c.deployer, environment, "pr-3")
 
       path = "environments/pr-3/#{c.application.name}/key"
       assert_received {:openbao, :delete, ^path}
@@ -468,7 +469,7 @@ defmodule Ehos.Environments.TeardownTest do
           "value"
         )
 
-      assert {:ok, _removed} = Ehos.EnvironmentLifecycle.remove(c.deployer, environment, "pr-4")
+      assert {:ok, _removed} = EnvironmentLifecycle.remove(c.deployer, environment, "pr-4")
       assert Repo.all(Ehos.Secrets.Secret) == []
       path = "environments/pr-4/#{c.application.name}/key"
       assert [%Ehos.Secrets.Deletion{path: ^path}] = Repo.all(Ehos.Secrets.Deletion)
@@ -497,7 +498,7 @@ defmodule Ehos.Environments.TeardownTest do
           "value"
         )
 
-      assert {:ok, _removed} = Ehos.EnvironmentLifecycle.remove(c.deployer, environment, "pr-6")
+      assert {:ok, _removed} = EnvironmentLifecycle.remove(c.deployer, environment, "pr-6")
 
       path = "environments/pr-6/#{c.application.name}/key"
       assert_received {:openbao, :delete, ^path}
@@ -512,13 +513,13 @@ defmodule Ehos.Environments.TeardownTest do
       {:ok, _} =
         Deployments.set_secret(c.admin, c.application.name, {:environment, "eu"}, "key", "v")
 
-      assert {:error, :in_use} = Ehos.EnvironmentLifecycle.remove(c.admin, production, "eu")
+      assert {:error, :in_use} = EnvironmentLifecycle.remove(c.admin, production, "eu")
 
       {:ok, _} =
         Deployments.delete_secret(c.admin, c.application.name, {:environment, "eu"}, "key")
 
       stub(ClusterMock, :delete_environment, fn "eu" -> :ok end)
-      assert {:ok, _} = Ehos.EnvironmentLifecycle.remove(c.admin, production, "eu")
+      assert {:ok, _} = EnvironmentLifecycle.remove(c.admin, production, "eu")
     end
   end
 
@@ -530,7 +531,7 @@ defmodule Ehos.Environments.TeardownTest do
       expect(ClusterMock, :delete_environment, fn "pr-3" -> :ok end)
 
       later = DateTime.add(due.expires_at, 60)
-      assert [{"pr-3", {:ok, %Environment{}}}] = Ehos.EnvironmentLifecycle.expire_due(later)
+      assert [{"pr-3", {:ok, %Environment{}}}] = EnvironmentLifecycle.expire_due(later)
 
       assert Environments.get_environment_by_name("pr-3") == nil
       assert Environments.get_environment_by_name("pr-4")
@@ -547,7 +548,7 @@ defmodule Ehos.Environments.TeardownTest do
 
       # Asked about a moment before its expiry, as a pass that read it before an extension is.
       assert {:error, :extended} =
-               Ehos.EnvironmentLifecycle.expire(
+               EnvironmentLifecycle.expire(
                  environment,
                  DateTime.add(environment.expires_at, -1)
                )
@@ -555,10 +556,10 @@ defmodule Ehos.Environments.TeardownTest do
       assert Environments.get_environment_by_name("pr-5")
 
       expect(ClusterMock, :delete_environment, fn "pr-5" -> :ok end)
-      {:ok, _} = Ehos.EnvironmentLifecycle.remove(c.deployer, environment, "pr-5")
+      {:ok, _} = EnvironmentLifecycle.remove(c.deployer, environment, "pr-5")
 
       assert {:error, :not_found} =
-               Ehos.EnvironmentLifecycle.expire(
+               EnvironmentLifecycle.expire(
                  environment,
                  DateTime.add(environment.expires_at, 60)
                )
@@ -605,6 +606,29 @@ defmodule Ehos.Environments.TeardownTest do
     end
   end
 
+  describe "deleting an environment's deployment objects" do
+    test "deletes a removed environment's, and nothing of one that is not removed", c do
+      {environment, object} = populated!(c, "pr-9")
+      listing(environment, object)
+      test = self()
+
+      stub(Ehos.Deployments.ClusterMock, :delete_deployment, fn name ->
+        send(test, {:deleted_deployment, name})
+        :ok
+      end)
+
+      assert Deployments.delete_environment_objects(environment.id) == :ok
+      refute_received {:deleted_deployment, _name}
+
+      Repo.update_all(from(e in Environment, where: e.id == ^environment.id),
+        set: [removed_at: DateTime.utc_now(:second)]
+      )
+
+      assert Deployments.delete_environment_objects(environment.id) == :ok
+      assert_received {:deleted_deployment, ^object}
+    end
+  end
+
   describe "settling teardowns the cluster has not caught up with" do
     setup c do
       expect(ClusterMock, :delete_environment, fn _name -> :ok end)
@@ -612,7 +636,7 @@ defmodule Ehos.Environments.TeardownTest do
       {environment, object} = populated!(c, "pr-10")
 
       ExUnit.CaptureLog.capture_log(fn ->
-        {:ok, _} = Ehos.EnvironmentLifecycle.remove(c.deployer, environment, "pr-10")
+        {:ok, _} = EnvironmentLifecycle.remove(c.deployer, environment, "pr-10")
       end)
 
       withdrawn =

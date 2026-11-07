@@ -756,7 +756,8 @@ defmodule Ehos.Environments do
   @doc """
   Deletes the object of the environment `name`, as the step of a decision that removes it (D-58,
   D-100): `:ok` once the cluster holds it deleting or gone, which a timed-out call is asked again
-  for, else the refusal the decision records.
+  for, else the refusal the decision records. Nothing here records it: its callers are the
+  decisions `Ehos.EnvironmentLifecycle.remove/3` and `expire/2`.
   """
   @spec delete_object(String.t()) :: :ok | {:error, :cluster_refused, [details: map()]}
   def delete_object(name) do

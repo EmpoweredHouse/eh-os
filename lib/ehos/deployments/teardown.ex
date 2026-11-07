@@ -73,10 +73,18 @@ defmodule Ehos.Deployments.Teardown do
   # never by its name: `<application>-<environment>` is another pair's too (app `a-b` in `c`, app
   # `a` in `b-c`), and that one's live object may hold the name now. One the cluster refuses, or a
   # listing that fails, is left to the poller's next pass (`settle_teardowns/2`); either way the
-  # decision stands.
+  # decision stands. Only a removed environment's: whoever calls it, a live one's data is kept.
   @spec delete_environment_objects(Ecto.UUID.t()) :: :ok
   def delete_environment_objects(id) do
-    ids = MapSet.new(Repo.all(from d in Deployment, where: d.environment_id == ^id, select: d.id))
+    ids =
+      MapSet.new(
+        Repo.all(
+          from d in Deployment,
+            join: e in assoc(d, :environment),
+            where: d.environment_id == ^id and not is_nil(e.removed_at),
+            select: d.id
+        )
+      )
 
     _deleted =
       case MapSet.size(ids) > 0 && Cluster.current().deployment_objects() do

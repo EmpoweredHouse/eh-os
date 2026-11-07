@@ -225,7 +225,7 @@ defmodule Ehos.EnvironmentLifecycle do
   # deleted. Its resource bindings stay, the environment removed, so no other binding takes their
   # schemas' names while the operator drops them; `Ehos.Deployments.settle_teardowns/2` deletes
   # them once no deployment object names their schemas. Nothing here touches a deployment's object:
-  # those are deleted once this commits (`deployment_objects_deleted/1`), as a deployment's are
+  # those are deleted once this commits (`Ehos.Deployments.delete_environment_objects/1`), as a deployment's are
   # written once it commits, so data is never dropped for a decision that rolled back. Deployments
   # wait for the row (they share it), and find the environment removed.
   #
