@@ -1,4 +1,4 @@
 [
   import_deps: [:boundary],
-  inputs: ["*.exs", "{lib,test}/**/*.{ex,exs}"]
+  inputs: ["*.exs", "{credo,lib,test}/**/*.{ex,exs}"]
 ]

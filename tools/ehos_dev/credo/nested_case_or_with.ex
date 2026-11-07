@@ -4,8 +4,9 @@ defmodule Ehos.Dev.Credo.NestedCaseOrWith do
 
   Credo's `Refactor.Nesting` counts `if`, `fn` and `for` too, so at a depth of one it fails an
   `if` inside a branch or a `case` inside `Enum.map/2`, and at two it lets a `case` inside a
-  `case` through. This check counts only what rule 5 of `ehos-dev:elixir` names. An anonymous
-  function starts a new body: a `case` inside `fn` inside a `case` is not nested.
+  `case` through. This check counts only what rule 5 of `ehos-dev:elixir` names. A `def`, a
+  `defp`, a macro, a `quote` and an anonymous function each start a new body: a `case` inside
+  `fn` inside a `case` is not nested.
   """
 
   use Credo.Check,
@@ -31,6 +32,8 @@ defmodule Ehos.Dev.Credo.NestedCaseOrWith do
     ]
 
   @blocks [:case, :with]
+  @bodies [:fn, :def, :defp, :defmacro, :defmacrop, :quote]
+  @scopes @bodies ++ @blocks
 
   @doc false
   @impl Credo.Check
@@ -45,10 +48,11 @@ defmodule Ehos.Dev.Credo.NestedCaseOrWith do
     Enum.reverse(issues)
   end
 
-  defp enter({:fn, _meta, _clauses} = ast, acc, _issue_meta),
-    do: {ast, %{acc | around: [:fn | acc.around]}}
+  defp enter({body, _meta, args} = ast, acc, _issue_meta) when body in @bodies and is_list(args),
+    do: {ast, %{acc | around: [body | acc.around]}}
 
-  defp enter({block, meta, args} = ast, acc, issue_meta) when block in @blocks and is_list(args) do
+  defp enter({block, meta, args} = ast, acc, issue_meta)
+       when block in @blocks and is_list(args) do
     issues =
       if inside_block?(acc.around),
         do: [issue_for(issue_meta, block, meta) | acc.issues],
@@ -59,9 +63,7 @@ defmodule Ehos.Dev.Credo.NestedCaseOrWith do
 
   defp enter(ast, acc, _issue_meta), do: {ast, acc}
 
-  defp leave({:fn, _meta, _clauses} = ast, acc), do: {ast, %{acc | around: tl(acc.around)}}
-
-  defp leave({block, _meta, args} = ast, acc) when block in @blocks and is_list(args),
+  defp leave({op, _meta, args} = ast, acc) when op in @scopes and is_list(args),
     do: {ast, %{acc | around: tl(acc.around)}}
 
   defp leave(ast, acc), do: {ast, acc}

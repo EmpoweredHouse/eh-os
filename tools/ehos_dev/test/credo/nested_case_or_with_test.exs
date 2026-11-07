@@ -106,4 +106,25 @@ defmodule Ehos.Dev.Credo.NestedCaseOrWithTest do
     |> run_check(NestedCaseOrWith)
     |> refute_issues()
   end
+
+  test "passes a function or a quote defined inside a case, each a body of its own" do
+    """
+    defmodule Sample do
+      case Mix.env() do
+        :test -> def run(x), do: case(x, do: (_ -> 1))
+        _env -> def run(_x), do: 0
+      end
+
+      defmacro sample(value) do
+        case value do
+          nil -> quote do: case(unquote(value), do: (_ -> :none))
+          _value -> value
+        end
+      end
+    end
+    """
+    |> to_source_file()
+    |> run_check(NestedCaseOrWith)
+    |> refute_issues()
+  end
 end

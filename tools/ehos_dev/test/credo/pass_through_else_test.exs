@@ -30,6 +30,24 @@ defmodule Ehos.Dev.Credo.PassThroughElseTest do
     |> assert_issue(fn issue -> assert {issue.line_no, issue.trigger} == {3, "with"} end)
   end
 
+  test "fails an else whose clauses pass on behind a guard or a match on either side" do
+    """
+    defmodule Sample do
+      def run(id) do
+        with {:ok, item} <- fetch(id) do
+          item
+        else
+          {:error, reason} when is_atom(reason) -> {:error, reason}
+          refusal = {:refused, _detail} -> refusal
+        end
+      end
+    end
+    """
+    |> to_source_file()
+    |> run_check(PassThroughElse)
+    |> assert_issue(fn issue -> assert issue.line_no == 3 end)
+  end
+
   test "passes an else that translates an error, even beside a clause that passes one on" do
     """
     defmodule Sample do

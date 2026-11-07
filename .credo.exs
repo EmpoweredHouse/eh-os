@@ -31,7 +31,9 @@
           "apps/*/lib/",
           "apps/*/src/",
           "apps/*/test/",
-          "apps/*/web/"
+          "apps/*/web/",
+          # eh-os's own checks, as credo sees them from tools/ehos_dev, which reads this file too.
+          "credo/"
         ],
         excluded: [~r"/_build/", ~r"/deps/", ~r"/node_modules/"]
       },

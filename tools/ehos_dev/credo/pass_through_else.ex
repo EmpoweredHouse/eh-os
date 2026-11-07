@@ -2,9 +2,14 @@ defmodule Ehos.Dev.Credo.PassThroughElse do
   @moduledoc """
   Fails a `with … else` whose every clause hands its value on unchanged (#1363).
 
-  Such an `else` says nothing a `with` without one does not, and hides which step failed. A clause
-  that passes a value on beside clauses that translate one stays: once an `else` exists, a value no
-  clause matches raises `WithClauseError`, so that clause is not redundant.
+  Such an `else` hides which step failed and says what a `with` without one says, with one
+  difference: a value that no clause matches raises `WithClauseError` today, and is returned once
+  the `else` goes. Rule 5 of `ehos-dev:elixir` takes that: each step answers its own failure, and
+  the function's `@spec` says what it returns. Where the `else` was the only thing standing between
+  an unexpected value and the caller, the step that can return it is fixed instead.
+
+  A clause that passes a value on beside clauses that translate one stays: there the `else` is
+  needed, and removing the clause would turn a value it returned into a `WithClauseError`.
   """
 
   use Credo.Check,
@@ -22,7 +27,8 @@ defmodule Ehos.Dev.Credo.PassThroughElse do
             {:error, reason} -> {:error, reason}
           end
 
-      Leave the `else` out.
+      Leave the `else` out. Check first what each step can return: a value no clause matched
+      raised `WithClauseError`, and without the `else` it goes back to the caller.
       """
     ]
 
@@ -56,15 +62,17 @@ defmodule Ehos.Dev.Credo.PassThroughElse do
 
   defp pass_through_else?(_last_step), do: false
 
-  defp passes_on?({:->, _meta, [[{:=, _match, [left, right]}], body]}),
-    do: same?(left, body) or same?(right, body)
-
-  defp passes_on?({:->, _meta, [[pattern], body]}), do: same?(pattern, body)
+  defp passes_on?({:->, _meta, [[pattern], body]}), do: returns?(unguarded(pattern), body)
   defp passes_on?(_clause), do: false
 
-  defp same?(left, right), do: without_meta(left) == without_meta(right)
+  defp unguarded({:when, _meta, [pattern, _guard]}), do: pattern
+  defp unguarded(pattern), do: pattern
 
-  defp without_meta(ast), do: Macro.prewalk(ast, &Macro.update_meta(&1, fn _meta -> [] end))
+  defp returns?({:=, _meta, [left, right]}, body), do: same?(left, body) or same?(right, body)
+  defp returns?(pattern, body), do: same?(pattern, body)
+
+  defp same?(left, right),
+    do: Credo.Code.remove_metadata(left) == Credo.Code.remove_metadata(right)
 
   defp issue_for(issue_meta, meta) do
     format_issue(issue_meta,
