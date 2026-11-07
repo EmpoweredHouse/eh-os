@@ -68,7 +68,7 @@ defmodule EhosWeb.PeopleController do
          {:ok, email} <- given_text(params, "email", required: true),
          {:ok, name} <- given_text(params, "name") do
       conn.assigns.current_scope
-      |> Accounts.invite_person(email, &url(~p"/people/log-in/#{&1}"),
+      |> People.invite_person(email, &url(~p"/people/log-in/#{&1}"),
         name: name,
         hand_link: false
       )

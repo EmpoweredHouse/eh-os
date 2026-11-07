@@ -95,7 +95,7 @@ given = Map.new(binding())
 
         "person" ->
           invited = fn ->
-            case Accounts.invite_person(admin, given.email, & &1) do
+            case Ehos.People.invite_person(admin, given.email, & &1) do
               {:ok, person, {:link, token}} -> {person, token}
               {:ok, _person, other} -> raise "the invitation was delivered as #{inspect(other)}"
               {:error, reason} -> raise "the invitation was refused: #{inspect(reason)}"

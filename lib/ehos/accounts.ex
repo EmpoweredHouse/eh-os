@@ -20,8 +20,7 @@ defmodule Ehos.Accounts do
     dirty_xrefs: [
       Ehos.Agents.Agent,
       Ehos.DeploymentIdentities,
-      Ehos.DeploymentIdentities.DeploymentIdentity,
-      Ehos.RoleBindings
+      Ehos.DeploymentIdentities.DeploymentIdentity
     ]
 
   import Ecto.Query, warn: false
@@ -31,7 +30,6 @@ defmodule Ehos.Accounts do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Authority.Principal
-  alias Ehos.RoleBindings
   alias Ehos.SignInSessions
 
   @manage "ehos.people.manage"
@@ -253,7 +251,7 @@ defmodule Ehos.Accounts do
   A disabled person is not invited: they are re-enabled first, by someone who holds
   `ehos.people.manage`.
 
-  Nothing is recorded and nothing is mailed: this is the step that `invite_person/3` and the
+  Nothing is recorded and nothing is mailed: this is the step that `invite_person/5` and the
   release command's `Ehos.Release.print_invitation/1` each take inside a decision that records it
   (D-39). It is public because the release command is another module.
   """
@@ -425,6 +423,12 @@ defmodule Ehos.Accounts do
   by a caller who could have bound each of their bindings themselves, so the link gives the caller
   nothing they could not give themselves (D-47); otherwise it is refused as `:beyond_inviter`.
 
+  `covers` is that check: whether the inviter could have bound each of the invitee's bindings, as
+  `Ehos.RoleBindings.covers?/2` answers it, asked inside the invitation's decision, under the
+  bindings' lock. The console and EHOS's API invite through `Ehos.People.invite_person/4`, which
+  gives it; a caller of this function must pass `Ehos.RoleBindings.covers?/2` as well, or the
+  rule is not held.
+
   `name:` gives the person a name (D-80), which an invitation again also replaces. `hand_link:
   false`, which the API passes, invites without mail and hands no link to anyone (`:none`): a
   sign-in link goes only into the console, never into another system's responses and logs (D-80).
@@ -433,12 +437,18 @@ defmodule Ehos.Accounts do
   `hand_link: false` included,
   which then leaves them none until they are given another.
   """
-  @spec invite_person(Scope.t() | nil, String.t(), (String.t() -> String.t()), keyword()) ::
+  @spec invite_person(
+          Scope.t() | nil,
+          String.t(),
+          (String.t() -> String.t()),
+          (Ehos.Authority.principal() | nil, Person.t() -> boolean()),
+          keyword()
+        ) ::
           {:ok, Person.t(), :mailed | {:link, String.t()} | :none}
           | {:error,
              :forbidden | :joined | :beyond_inviter | :disabled | :not_mailed | Ecto.Changeset.t()}
-  def invite_person(scope, email, magic_link_url_fun, opts \\ [])
-      when is_binary(email) and is_function(magic_link_url_fun, 1) do
+  def invite_person(scope, email, magic_link_url_fun, covers, opts)
+      when is_binary(email) and is_function(magic_link_url_fun, 1) and is_function(covers, 2) do
     delivery =
       cond do
         Ehos.Mailer.enabled?() -> "mail"
@@ -457,7 +467,7 @@ defmodule Ehos.Accounts do
              :ok <- not_joined(email),
              {:ok, person, url} <- invitation(delivery, email, magic_link_url_fun),
              {:ok, person} <- named(person, Keyword.get(opts, :name)),
-             :ok <- within_inviter(delivery, scope, person) do
+             :ok <- within_inviter(delivery, scope, person, covers) do
           :ok = bind_member(scope, person)
           {:ok, {person, url}, subject_id: person.id, details: %{"email" => person.email}}
         end
@@ -552,10 +562,11 @@ defmodule Ehos.Accounts do
 
   # D-47: a link handed to the inviter carries everything the invitee holds. A refusal here rolls
   # the invitation's token back with the decision.
-  defp within_inviter(delivery, _scope, _invitee) when delivery in ["mail", "none"], do: :ok
+  defp within_inviter(delivery, _scope, _invitee, _covers) when delivery in ["mail", "none"],
+    do: :ok
 
-  defp within_inviter("link", %Scope{person: inviter}, invitee) do
-    if RoleBindings.covers?(inviter, invitee),
+  defp within_inviter("link", %Scope{person: inviter}, invitee, covers) do
+    if covers.(inviter, invitee),
       do: :ok,
       else: {:error, :beyond_inviter, subject_id: invitee.id}
   end
