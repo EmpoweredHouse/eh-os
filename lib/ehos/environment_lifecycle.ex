@@ -3,14 +3,15 @@ defmodule Ehos.EnvironmentLifecycle do
   The decisions that make an environment and end it (D-58, D-98, D-100): its creation, from a
   template for an ephemeral one under the installation's caps; the quota of one that is not
   ephemeral (D-143); its removal, as a decision of a person or the release command; and an
-  ephemeral environment's expiry, as the governance plane's own. An
-  ephemeral environment is taken down whole: what is deployed there withdrawn, what names it
-  deleted, its deployments' objects and its secrets deleted once the decision commits, and their
-  promotions told of. Any other is refused while anything names it.
+  ephemeral environment's expiry, as the governance plane's own. An ephemeral environment is taken
+  down whole: what is deployed there withdrawn, what names it deleted, its deployments' objects and
+  its secrets deleted once the decision commits, and their promotions told of. Any other is
+  refused while anything names it.
 
   Above every context its decisions reach, so it may ask them: `Ehos.Environments` keeps the
-  environment's record, who may remove it and its object in the cluster; `Ehos.Deployments`,
-  `Ehos.Secrets`, `Ehos.Resources` and `Ehos.Promotions` what names it. The schemas of
+  environment's record, who may decide and its object in the cluster; `Ehos.Applications` the
+  application an ephemeral one belongs to; `Ehos.Builds` the build each environment at a cap runs;
+  `Ehos.Deployments`, `Ehos.Secrets`, `Ehos.Resources` and `Ehos.Promotions` what names it. The schemas of
   `Ehos.SignIn`, `Ehos.People` and `Ehos.Mail` it deletes rows of are named in its `deps:` too,
   which `boundary` does not check for a schema named in a list.
   """

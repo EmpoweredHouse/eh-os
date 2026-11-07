@@ -85,7 +85,7 @@ defmodule Ehos.Environments do
   environments is shown (D-156): a pull request's credential reads only its own preview, and any
   other deployment identity none, so a pipeline learns no other run's names (D-121). A person or
   an agent reads them all once they hold a platform capability (D-82), as the Environments page
-  lists them.
+  lists them. It is the filter of a count only: `list/1` reads by other rules.
   """
   @spec readable(Scope.t() | nil, Ecto.Queryable.t()) :: Ecto.Query.t()
   def readable(%Scope{deployment_identity: %{application_id: app, reaches: pinned}}, query)
@@ -290,7 +290,8 @@ defmodule Ehos.Environments do
   Writes `environment`'s object, as the step of a decision that creates or changes it: `:ok`
   once the cluster holds it, else the refusal the decision records. A write that timed out may
   have been made all the same: the object says whether it was, so the decision records what the
-  cluster holds rather than what the call answered.
+  cluster holds rather than what the call answered. Nothing here records it: its callers are the
+  decisions of `Ehos.EnvironmentLifecycle` and this context's `write_objects/0`.
   """
   @spec written(Environment.t()) :: :ok | {:error, :cluster_refused, [details: map()]}
   def written(environment) do
