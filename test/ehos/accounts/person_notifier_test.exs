@@ -220,7 +220,7 @@ defmodule Ehos.Accounts.PersonNotifierTest do
   # The installer named the installation `name`, or said nothing.
   defp mock_description(name),
     do:
-      Hammox.stub(Ehos.Installation.SettingsMock, :description, fn ->
+      Hammox.stub(Ehos.Console.SettingsMock, :description, fn ->
         %{name: name, provider: nil, region: nil, size: nil}
       end)
 end
