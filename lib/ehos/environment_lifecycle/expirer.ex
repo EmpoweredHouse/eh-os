@@ -1,8 +1,8 @@
-defmodule Ehos.Environments.Expirer do
+defmodule Ehos.EnvironmentLifecycle.Expirer do
   @moduledoc """
   Takes down ephemeral environments past their expiry (D-98, D-100): every `interval`
-  milliseconds, `Ehos.Environments.expire_due/1`, each environment its own decision, recorded as
-  `environment.expire` and made by the governance plane itself.
+  milliseconds, `Ehos.EnvironmentLifecycle.expire_due/1`, each environment its own decision,
+  recorded as `environment.expire` and made by the governance plane itself.
 
   One runs on each governance node, and none is special: each decision locks its environment's row
   and asks again whether it is still due, so two nodes take one down once, and one extended
@@ -12,15 +12,15 @@ defmodule Ehos.Environments.Expirer do
   A pass rather than a job scheduled for each expiry: the expiry is in the row, an extension only
   changes it, and a pass cannot lose one (D-98).
 
-  Configured with `config :ehos, Ehos.Environments.Expirer`: `enabled` (the governance plane
-  starts it when true) and `interval`.
+  Configured with `config :ehos, Ehos.EnvironmentLifecycle.Expirer`: `enabled` (the governance
+  plane starts it when true) and `interval`.
   """
 
   use GenServer
 
   require Logger
 
-  alias Ehos.Environments
+  alias Ehos.EnvironmentLifecycle
 
   @defaults [enabled: true, interval: :timer.minutes(1)]
 
@@ -41,7 +41,7 @@ defmodule Ehos.Environments.Expirer do
   """
   @spec pass() :: [{String.t(), term()}]
   def pass do
-    results = Environments.expire_due()
+    results = EnvironmentLifecycle.expire_due()
 
     for {name, {:error, reason}} <- results do
       Logger.warning("The ephemeral environment #{name} was not taken down: #{inspect(reason)}")

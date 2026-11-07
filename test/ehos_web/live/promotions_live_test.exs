@@ -1224,7 +1224,11 @@ defmodule EhosWeb.PromotionsLiveTest do
     assert has_element?(view, "#promotion-#{promotion.id}", "requested")
 
     {:ok, _removed} =
-      Environments.remove(Scope.for_person(c.developer), c.ephemeral, c.ephemeral.name)
+      Ehos.EnvironmentLifecycle.remove(
+        Scope.for_person(c.developer),
+        c.ephemeral,
+        c.ephemeral.name
+      )
 
     assert has_element?(view, "#promotion-#{promotion.id}", "withdrawn")
   end

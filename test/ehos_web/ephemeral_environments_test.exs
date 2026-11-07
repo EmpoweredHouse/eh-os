@@ -466,7 +466,7 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
       assert has_element?(view, "#removing #remove-ledger-pr-6")
 
       {:ok, _removed} =
-        Environments.remove(Scope.for_person(c.deployer), environment, "ledger-pr-6")
+        Ehos.EnvironmentLifecycle.remove(Scope.for_person(c.deployer), environment, "ledger-pr-6")
 
       view |> form("#remove-ledger-pr-6", remove: %{confirm: "ledger-pr-6"}) |> render_submit()
       assert has_element?(view, "#flash-error")

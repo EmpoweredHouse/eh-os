@@ -681,7 +681,10 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
         Scope.deployment_identity(%{c.identity | reaches: "#{c.application.name}-pr-7"}, c.grace)
 
       assert Environments.extend(pinned, colleagues, 3600) == {:error, :not_found}
-      assert Environments.remove(pinned, colleagues, colleagues.name) == {:error, :not_found}
+
+      assert Ehos.EnvironmentLifecycle.remove(pinned, colleagues, colleagues.name) ==
+               {:error, :not_found}
+
       assert Repo.reload!(colleagues).removed_at == nil
 
       refute Authority.allowed?(

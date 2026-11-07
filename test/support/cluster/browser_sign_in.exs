@@ -75,7 +75,7 @@ given = Map.new(binding())
                   # production runs on, and the installation keeps room for six (D-98).
                   candidates = Environments.get_environment_by_name("#{name}-signin")
 
-                  case Environments.remove(admin, candidates, candidates.name) do
+                  case Ehos.EnvironmentLifecycle.remove(admin, candidates, candidates.name) do
                     {:ok, _removed} -> :ok
                     {:error, reason} -> raise "#{name}-signin was not removed: #{inspect(reason)}"
                   end

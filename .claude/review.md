@@ -100,7 +100,9 @@ Look for these on purpose; each one has already happened here.
   rule only as well as its caller does: a call of one from anywhere but the function its doc names
   as the way in (`Ehos.Deployments.delete_secret/4`, `Ehos.People.invite_person/4`,
   `Ehos.Resources.bind_template/3`, `Ehos.Secrets.remove_template/2`) is a finding, tests of the
-  check itself excepted (#1249).
+  check itself excepted (#1249). So is a call of `Ehos.Environments.delete_object/1` from
+  anywhere but `Ehos.EnvironmentLifecycle`'s decisions, which deletes an environment's namespace
+  with no decision of its own.
 
 **TLS and the console's address**
 

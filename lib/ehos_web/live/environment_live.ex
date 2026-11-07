@@ -26,6 +26,7 @@ defmodule EhosWeb.EnvironmentLive do
   import EhosWeb.QuotaComponents
 
   alias Ehos.Deployments
+  alias Ehos.EnvironmentLifecycle
   alias Ehos.Environments
   alias Ehos.Environments.{Ephemeral, Quotas}
   alias Ehos.Resources
@@ -618,7 +619,7 @@ defmodule EhosWeb.EnvironmentLive do
     environment = socket.assigns.environment
     confirm = field(params, "remove", "confirm")
 
-    case Environments.remove(socket.assigns.current_scope, environment, confirm) do
+    case EnvironmentLifecycle.remove(socket.assigns.current_scope, environment, confirm) do
       {:ok, _removed} ->
         {:noreply,
          socket

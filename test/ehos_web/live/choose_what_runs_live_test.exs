@@ -246,7 +246,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     assert has_element?(deploy, "option[value='ledger-old']")
 
     # Someone else removes it while the page shows the count.
-    {:ok, _} = Environments.remove(c.admin, held, "ledger-old")
+    {:ok, _} = Ehos.EnvironmentLifecycle.remove(c.admin, held, "ledger-old")
 
     deploy |> element("#at-count-remove-#{held.id}") |> render_click()
     deploy |> form("#remove-ledger-old", remove: %{confirm: "ledger-old"}) |> render_submit()
@@ -278,7 +278,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
       )
 
     submit_new(deploy, "ledger-new")
-    {:ok, _} = Environments.remove(c.admin, one, "ledger-one")
+    {:ok, _} = Ehos.EnvironmentLifecycle.remove(c.admin, one, "ledger-one")
 
     deploy |> element("#at-count-remove-#{two.id}") |> render_click()
     deploy |> form("#remove-ledger-two", remove: %{confirm: "ledger-two"}) |> render_submit()
@@ -301,7 +301,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
       )
 
     submit_new(deploy, "ledger-new")
-    {:ok, _} = Environments.remove(c.admin, one, "ledger-one")
+    {:ok, _} = Ehos.EnvironmentLifecycle.remove(c.admin, one, "ledger-one")
 
     # Refused by the cluster, which still holds ledger-two.
     expect(Environments.ClusterMock, :delete_environment, fn "ledger-two" ->
@@ -586,7 +586,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     {:ok, view, _html} = live(log_in_person(c.conn, c.deployer), ~p"/environments")
     view |> element("#environments-#{shown.id}-remove") |> render_click()
 
-    {:ok, _} = Environments.remove(c.admin, shown, "ledger-old")
+    {:ok, _} = Ehos.EnvironmentLifecycle.remove(c.admin, shown, "ledger-old")
     {:ok, again} = ephemeral(c.deployer, "ledger-old")
 
     view |> form("#remove-ledger-old", remove: %{confirm: "ledger-old"}) |> render_submit()
@@ -607,7 +607,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     {:ok, view, _html} = live(log_in_person(c.conn, c.deployer), ~p"/environments")
     view |> element("#environments-#{shown.id}-remove") |> render_click()
 
-    {:ok, _} = Environments.remove(c.admin, shown, "ledger-old")
+    {:ok, _} = Ehos.EnvironmentLifecycle.remove(c.admin, shown, "ledger-old")
     {:ok, again} = ephemeral(c.deployer, "ledger-old")
 
     # The list reads itself again, and closes the confirmation of the one gone, while the
@@ -639,7 +639,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     submit_new(deploy, "ledger-new")
     deploy |> element("#at-count-remove-#{shown.id}") |> render_click()
 
-    {:ok, _} = Environments.remove(c.admin, shown, "ledger-old")
+    {:ok, _} = Ehos.EnvironmentLifecycle.remove(c.admin, shown, "ledger-old")
     {:ok, again} = ephemeral(c.deployer, "ledger-old")
 
     deploy |> form("#remove-ledger-old", remove: %{confirm: "ledger-old"}) |> render_submit()

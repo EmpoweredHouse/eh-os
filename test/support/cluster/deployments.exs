@@ -83,7 +83,7 @@ end
             Jason.encode!(%{removed: false})
 
           there ->
-            case Environments.remove(Scope.release(), there, nil) do
+            case Ehos.EnvironmentLifecycle.remove(Scope.release(), there, nil) do
               {:ok, _removed} -> Jason.encode!(%{removed: true})
               refused -> raise "#{given.environment} was not removed: #{inspect(refused)}"
             end
