@@ -197,18 +197,10 @@ defmodule Ehos.People.Agreements do
     end)
   end
 
-  # Marked where it is still given: two withdrawals hold the environment's row only shared, so the
-  # second finds it withdrawn, and is refused as one with no agreement.
-  defp withdrawn(%Agreement{id: id} = agreement) do
-    now = DateTime.utc_now()
-
-    case Repo.update_all(from(g in Agreement, where: g.id == ^id and is_nil(g.withdrawn_at)),
-           set: [withdrawn_at: now]
-         ) do
-      {1, _} -> {:ok, %{agreement | withdrawn_at: now}}
-      {0, _} -> {:error, :not_found}
-    end
-  end
+  # Marked, not deleted. Two withdrawals take the application's row one after the other, so the
+  # second reads it withdrawn already, and is refused as one with no agreement.
+  defp withdrawn(agreement),
+    do: {:ok, Repo.update!(Ecto.Changeset.change(agreement, withdrawn_at: DateTime.utc_now()))}
 
   # The decision, under the environment's shared lock, which its removal waits for (D-58), and the
   # application's row, which a deployment of it takes, in the order a deployment takes them: an
@@ -380,9 +372,10 @@ defmodule Ehos.People.Agreements do
   @doc """
   Whether the workload of `application_id` in `environment_id` may read the people now (D-81): an
   agreement is given and not withdrawn, the environment is not removed, and the application's
-  active deployment there asks; for an agreement from an environment template, no deployment in
-  force there, active or on its way, was made through a deployment identity (D-161, rule 6). Asked at each of its calls, so a withdrawal refuses the next one. Anything but an id
-  in its text form is false.
+  active deployment there asks. For an agreement from an environment template, no deployment
+  through a deployment identity is in force there, active or on its way, nor failed since the
+  active one, whose pods may still run as the same workload (D-161, rule 6). Asked at each of its
+  calls, so a withdrawal refuses the next one. Anything but an id in its text form is false.
   """
   @spec reading?(term(), term()) :: boolean()
   def reading?(application_id, environment_id) do
@@ -395,6 +388,7 @@ defmodule Ehos.People.Agreements do
         as: :agreement,
         join: e in assoc(g, :environment),
         join: d in "deployments",
+        as: :active,
         on: d.application_id == g.application_id and d.environment_id == g.environment_id,
         where:
           g.application_id == ^application_id and g.environment_id == ^environment_id and
@@ -404,14 +398,18 @@ defmodule Ehos.People.Agreements do
     )
   end
 
-  # D-161, rule 6: a deployment through a deployment identity in force there, active or on its way:
-  # its pods run as the same workload while it rolls out, so a template's agreement reads nothing.
+  # D-161, rule 6: a deployment through a deployment identity in force there, active or on its way,
+  # or failed after the active one was decided: its pods run as the same workload while it rolls
+  # out, and while the operator takes them down again, so a template's agreement reads nothing.
   defp pipeline_in_force do
     from d in "deployments",
       where:
         d.application_id == parent_as(:agreement).application_id and
-          d.environment_id == parent_as(:agreement).environment_id and d.state in @in_force and
+          d.environment_id == parent_as(:agreement).environment_id and
           not is_nil(d.deployed_through_id),
+      where:
+        d.state in @in_force or
+          (d.state == "failed" and d.inserted_at > parent_as(:active).inserted_at),
       select: 1
   end
 end

@@ -18,6 +18,7 @@ defmodule Ehos.TemplatePeopleAgreementTest do
   alias Ehos.DeploymentIdentities.DeploymentIdentity
   alias Ehos.Deployments
   alias Ehos.Deployments.ClusterMock
+  alias Ehos.Deployments.Deployment
   alias Ehos.EnvironmentLifecycle
   alias Ehos.Environments
   alias Ehos.Environments.Templates
@@ -255,6 +256,20 @@ defmodule Ehos.TemplatePeopleAgreementTest do
       # Its pods start as the same workload while the person's deployment is still the active one.
       _rolling = deploy(pipeline(c), environment, true, @later)
       refute Agreements.reading?(c.application_id, environment.id)
+    end
+
+    test "deployment that failed after the active one stops the reads until a person's is active",
+         c do
+      environment = ephemeral(c)
+      activate(deploy(c.admin, environment, true))
+
+      # The operator puts the active one back, and takes the failed one's pods down after.
+      failed = deploy(pipeline(c), environment, true, @later)
+      Repo.update_all(from(d in Deployment, where: d.id == ^failed.id), set: [state: :failed])
+      refute Agreements.reading?(c.application_id, environment.id)
+
+      activate(deploy(c.admin, environment, true))
+      assert Agreements.reading?(c.application_id, environment.id)
     end
 
     test "deployment active leaves a people manager's own agreement reading", c do

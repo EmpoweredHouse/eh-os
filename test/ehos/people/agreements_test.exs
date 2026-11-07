@@ -16,6 +16,7 @@ defmodule Ehos.People.AgreementsTest do
   alias Ehos.Authority.Principal
   alias Ehos.Deployments
   alias Ehos.Deployments.ClusterMock
+  alias Ehos.Deployments.Deployment
   alias Ehos.Environments.Environment
   alias Ehos.People.{Agreement, Agreements}
   alias Ehos.Principals
@@ -273,13 +274,13 @@ defmodule Ehos.People.AgreementsTest do
     test "a request is seen from each state a deployment is in force in, and from no other", c do
       deployment = deploy(c, true)
 
-      for state <- Ehos.Deployments.Deployment.in_force() ++ [:failed, :superseded, :withdrawn] do
-        Repo.update_all(from(d in Ehos.Deployments.Deployment, where: d.id == ^deployment.id),
+      for state <- Deployment.in_force() ++ [:failed, :superseded, :withdrawn] do
+        Repo.update_all(from(d in Deployment, where: d.id == ^deployment.id),
           set: [state: state]
         )
 
         assert {state, match?({:ok, [%{asks: true}]}, Agreements.requests(c.admin))} ==
-                 {state, state in Ehos.Deployments.Deployment.in_force()}
+                 {state, state in Deployment.in_force()}
       end
     end
 
