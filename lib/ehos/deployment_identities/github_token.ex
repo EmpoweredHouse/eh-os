@@ -77,17 +77,19 @@ defmodule Ehos.DeploymentIdentities.GitHubToken do
   def verify(token, now \\ System.os_time(:second), keys \\ GitHubKeys)
 
   def verify(token, now, keys) when is_binary(token) and byte_size(token) <= @max_token_bytes do
-    with {:ok, header, payload} <- peeked(token) do
-      kid = kid(header)
-
-      case checked(header, payload, token, now, kid, keys) do
-        {:ok, claims} -> {:ok, claims}
-        {:error, reason} -> {:error, reason, kid}
-      end
-    end
+    with {:ok, header, payload} <- peeked(token), do: verified(header, payload, token, now, keys)
   end
 
   def verify(_token, _now, _keys), do: {:error, :malformed, nil}
+
+  defp verified(header, payload, token, now, keys) do
+    kid = kid(header)
+
+    case checked(header, payload, token, now, kid, keys) do
+      {:ok, claims} -> {:ok, claims}
+      {:error, reason} -> {:error, reason, kid}
+    end
+  end
 
   defp peeked(token) do
     with [_, _, _] <- String.split(token, "."),
