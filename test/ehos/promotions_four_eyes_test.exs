@@ -105,7 +105,9 @@ defmodule Ehos.PromotionsFourEyesTest do
     {:ok, _version, :created} = Applications.submit_manifest(admin, File.read!(@v2))
 
     {:ok, template} = Templates.create(admin, %{"name" => "solo"})
-    {:ok, _} = Templates.bind(admin, template, resource_fixture(serves: :non_production))
+
+    {:ok, _} =
+      Ehos.Resources.bind_template(admin, template, resource_fixture(serves: :non_production))
 
     {:ok, ephemeral} =
       Environments.create_ephemeral(admin, %{

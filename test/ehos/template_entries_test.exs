@@ -386,7 +386,7 @@ defmodule Ehos.TemplateEntriesTest do
 
       {:ok, _agreement} = TemplateEntries.agree_people(administrator, app, template.name)
 
-      assert Templates.remove(administrator, template) == {:error, :in_use}
+      assert Ehos.Secrets.remove_template(administrator, template) == {:error, :in_use}
 
       assert [%Event{reason: "in_use", details: %{"named_by" => named_by}}] =
                Repo.all(
@@ -401,7 +401,7 @@ defmodule Ehos.TemplateEntriesTest do
       {:ok, _removed} = TemplateEntries.remove_role_entry(binder, app, template.name, entry.id)
       {:ok, _withdrawn} = TemplateEntries.withdraw_people(administrator, app, template.name)
 
-      assert {:ok, _removed} = Templates.remove(administrator, template)
+      assert {:ok, _removed} = Ehos.Secrets.remove_template(administrator, template)
     end
   end
 

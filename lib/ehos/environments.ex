@@ -47,7 +47,6 @@ defmodule Ehos.Environments do
     ],
     dirty_xrefs: [
       Ehos.Applications,
-      Ehos.Applications.Application,
       Ehos.Builds,
       Ehos.Builds.Build,
       Ehos.Deployments,
@@ -57,7 +56,6 @@ defmodule Ehos.Environments do
       Ehos.Promotions,
       Ehos.Resources,
       Ehos.Resources.Binding,
-      Ehos.Resources.Resource,
       Ehos.Secrets,
       Ehos.Secrets.Secret
     ]
@@ -244,7 +242,7 @@ defmodule Ehos.Environments do
       now = DateTime.truncate(Ehos.Clock.current().utc_now(), :second)
 
       with {:ok, application} <- application_given(scope, attrs["application"], application),
-           :ok <- deploys(scope, application),
+           :ok <- deploys(scope, application.id),
            :ok <- named_for(scope, application, attrs["name"]),
            {:ok, template} <- template_named(attrs["template"]),
            {:ok, quota, limits} <- resources_from(template),
@@ -402,13 +400,13 @@ defmodule Ehos.Environments do
   defp named_for(_scope, _application, _name), do: :ok
 
   # A person, or a deployment identity, which Ehos.Authority allows only its own application (D-110).
-  defp deploys(scope, application) do
+  defp deploys(scope, application_id) do
     case Scope.principal(scope) do
       nil ->
         {:error, :forbidden}
 
       principal ->
-        if Authority.allowed?(principal, @deploy, {:application, application.id}),
+        if Authority.allowed?(principal, @deploy, {:application, application_id}),
           do: :ok,
           else: {:error, :forbidden}
     end
@@ -577,19 +575,15 @@ defmodule Ehos.Environments do
 
   defp owner(%Environment{application_id: nil}), do: {:error, :not_ephemeral}
 
-  defp owner(%Environment{application: %Ehos.Applications.Application{} = application}),
-    do: {:ok, application}
-
-  defp owner(%Environment{application_id: id}),
-    do: {:ok, Repo.get!(Ehos.Applications.Application, id)}
+  defp owner(%Environment{application_id: id}), do: {:ok, id}
 
   # D-98: a deployer of its application, reaching it; D-133: one of no application, its manager.
   defp may_extend(scope, %Environment{type: :ephemeral, application_id: nil}),
     do: permitted(scope)
 
   defp may_extend(scope, environment) do
-    with {:ok, application} <- owner(environment),
-         :ok <- deploys(scope, application),
+    with {:ok, application_id} <- owner(environment),
+         :ok <- deploys(scope, application_id),
          do: reached(scope, environment)
   end
 
@@ -927,35 +921,14 @@ defmodule Ehos.Environments do
   defp removal_capability(%Environment{}), do: @deploy
 
   @doc """
-  The applications `scope`'s person may make ephemeral environments for, in the order of their
-  names: every application for one holding `ehos.application.deploy` on the whole platform, else
-  those they hold it on (D-98). A binding to one application in one environment makes none.
-  """
-  @spec ephemeral_applications(Scope.t() | nil) :: [Ehos.Applications.Application.t()]
-  def ephemeral_applications(%Scope{person: %{} = person}) do
-    held = Authority.scopes(person, @deploy)
-
-    query =
-      if :platform in held do
-        from(a in Ehos.Applications.Application)
-      else
-        ids = for {:application, id} <- held, do: id
-        from(a in Ehos.Applications.Application, where: a.id in ^ids)
-      end
-
-    Repo.all(from a in query, order_by: a.name)
-  end
-
-  def ephemeral_applications(_scope), do: []
-
-  @doc """
   Whether `scope` may make an ephemeral environment of `application` now (D-98, D-156): it may
   deploy the application, as `create_ephemeral/2` asks, and the installation has an environment
   template to make it from. The console offers making one only then.
   """
-  @spec makes_ephemeral?(Scope.t() | nil, Ehos.Applications.Application.t()) :: boolean()
-  def makes_ephemeral?(scope, %Ehos.Applications.Application{} = application),
-    do: deploys(scope, application) == :ok and Repo.exists?(Templates.current())
+  @spec makes_ephemeral?(Scope.t() | nil, %{:id => Ecto.UUID.t(), optional(atom()) => term()}) ::
+          boolean()
+  def makes_ephemeral?(scope, %{id: application_id}),
+    do: deploys(scope, application_id) == :ok and Repo.exists?(Templates.current())
 
   @doc """
   Whether `scope` may extend `environment`: an ephemeral one, by a deployer of its application, or
@@ -988,9 +961,9 @@ defmodule Ehos.Environments do
     do: permitted(scope)
 
   defp may_remove(scope, %Environment{type: :ephemeral} = environment) do
-    {:ok, application} = owner(environment)
+    {:ok, application_id} = owner(environment)
 
-    with :ok <- deploys(scope, application), do: reached(scope, environment)
+    with :ok <- deploys(scope, application_id), do: reached(scope, environment)
   end
 
   defp may_remove(_scope, _environment), do: {:error, :forbidden}

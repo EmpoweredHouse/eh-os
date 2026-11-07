@@ -45,6 +45,7 @@ defmodule Ehos.Applications do
   alias Ehos.Repo
 
   @register "ehos.application.register"
+  @deploy Authority.capability!("ehos.application.deploy")
 
   @doc "The largest manifest accepted, in bytes (D-38)."
   @spec max_manifest_bytes() :: pos_integer()
@@ -538,6 +539,28 @@ defmodule Ehos.Applications do
       {:ok, Repo.all(from a in Application, order_by: a.name)}
     end
   end
+
+  @doc """
+  The applications `scope`'s person may make ephemeral environments for, in the order of their
+  names: every application for one holding `ehos.application.deploy` on the whole platform, else
+  those they hold it on (D-98). A binding to one application in one environment makes none.
+  """
+  @spec ephemeral_applications(Scope.t() | nil) :: [Application.t()]
+  def ephemeral_applications(%Scope{person: %{} = person}) do
+    held = Authority.scopes(person, @deploy)
+
+    query =
+      if :platform in held do
+        from(a in Application)
+      else
+        ids = for {:application, id} <- held, do: id
+        from(a in Application, where: a.id in ^ids)
+      end
+
+    Repo.all(from a in query, order_by: a.name)
+  end
+
+  def ephemeral_applications(_scope), do: []
 
   @doc """
   Locks the application's row, by its id or its name, until the transaction ends, and returns it,

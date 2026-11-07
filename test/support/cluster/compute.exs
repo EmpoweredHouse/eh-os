@@ -100,7 +100,7 @@ template_named = fn admin, name, trial ->
         {:error, reason} -> raise "the template #{name} was refused: #{inspect(reason)}"
       end
 
-  {:ok, _binding} = Templates.bind(admin, template, trial)
+  {:ok, _binding} = Ehos.Resources.bind_template(admin, template, trial)
   template
 end
 

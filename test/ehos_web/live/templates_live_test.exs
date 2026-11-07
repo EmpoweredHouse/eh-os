@@ -315,7 +315,7 @@ defmodule EhosWeb.TemplatesLiveTest do
     {:ok, template} = Templates.create(operator, %{"name" => "standard"})
     {:ok, page, _html} = live(conn, ~p"/templates/standard")
 
-    {:ok, _template} = Templates.remove(operator, template)
+    {:ok, _template} = Ehos.Secrets.remove_template(operator, template)
 
     {:ok, list, _html} =
       page
