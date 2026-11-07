@@ -17,8 +17,10 @@ defmodule Ehos.TemplateRoleBindingsTest do
   alias Ehos.Authority.RoleBinding
   alias Ehos.Deployments
   alias Ehos.Deployments.ClusterMock
+  alias Ehos.EnvironmentLifecycle
   alias Ehos.Environments
   alias Ehos.Environments.{Environment, Templates}
+  alias Ehos.Resources
   alias Ehos.RoleBindings
   alias Ehos.TemplateEntries
 
@@ -39,7 +41,7 @@ defmodule Ehos.TemplateRoleBindingsTest do
     {:ok, template} =
       Templates.create(admin, %{"name" => "previews-#{System.unique_integer([:positive])}"})
 
-    {:ok, _} = Templates.bind(admin, template, resource_fixture(serves: :non_production))
+    {:ok, _} = Resources.bind_template(admin, template, resource_fixture(serves: :non_production))
 
     binder = person_fixture()
     bind_role(binder, "ehos.application_administrator", {:application, version.application_id})
@@ -62,7 +64,7 @@ defmodule Ehos.TemplateRoleBindingsTest do
 
   defp ephemeral(c, attrs \\ %{}) do
     {:ok, environment} =
-      Environments.create_ephemeral(
+      EnvironmentLifecycle.create_ephemeral(
         c.admin,
         Map.merge(
           %{
