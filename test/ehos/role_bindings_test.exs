@@ -670,12 +670,7 @@ defmodule Ehos.RoleBindingsTest do
       {:ok, _} = Accounts.disable_person(c.admin, owner)
 
       refute Authority.allowed?(agent, "ehos.environment.manage", :platform)
-
-      refute Authority.allowed?(
-               %Ehos.Authority.Principal{id: agent.id},
-               "ehos.audit.read",
-               :platform
-             )
+      refute Authority.allowed?(agent, "ehos.audit.read", :platform)
     end
 
     @tag evidence: "D-47"

@@ -244,11 +244,24 @@ defmodule Ehos.AuthorityTest do
     end
 
     @tag evidence: "D-37"
-    test "a person and their principal are the same principal" do
+    test "a person's role bindings name the principal that shares their id" do
       person = person_fixture()
       bind_role(person, "ehos.administrator")
 
-      assert Authority.allowed?(Repo.get!(Principal, person.id), "ehos.audit.read", :platform)
+      assert %Principal{kind: :person} = Repo.get!(Principal, person.id)
+      assert Authority.allowed?(person, "ehos.audit.read", :platform)
+    end
+
+    test "a principal's row alone is neither a person nor an agent, and is not answered" do
+      person = person_fixture()
+      bind_role(person, "ehos.administrator")
+      principal = Repo.get!(Principal, person.id)
+
+      assert_raise Protocol.UndefinedError, fn ->
+        Authority.allowed?(principal, "ehos.audit.read", :platform)
+      end
+
+      assert_raise Protocol.UndefinedError, fn -> Authority.owner(principal) end
     end
 
     test "a capability outside the catalogue, or something that is not a scope, raises" do
