@@ -155,18 +155,7 @@ defmodule Ehos.Telemetry do
 
     case {application, environment} do
       {%Application{} = application, %Environment{} = environment} ->
-        at = {:application, application.id, environment.id}
-
-        with :ok <- may_read(scope, at, given),
-             {:ok, query} <-
-               checked(scope, at, given, application_query(application, environment, params)) do
-          stream = %{
-            "ehos.application" => application.name,
-            "ehos.environment" => environment.name
-          }
-
-          {:ok, %{at: at, given: given, tenant: :applications, stream: stream, query: query}}
-        end
+        application_prepared(scope, {application, environment}, given, params)
 
       {application, _none} ->
         unknown(scope, application, given)
@@ -178,6 +167,21 @@ defmodule Ehos.Telemetry do
          {:ok, query} <- checked(scope, :platform, %{}, platform_query(params)) do
       {:ok,
        %{at: :platform, given: %{}, tenant: :platform, stream: @platform_stream, query: query}}
+    end
+  end
+
+  defp application_prepared(scope, {application, environment}, given, params) do
+    at = {:application, application.id, environment.id}
+
+    with :ok <- may_read(scope, at, given),
+         {:ok, query} <-
+           checked(scope, at, given, application_query(application, environment, params)) do
+      stream = %{
+        "ehos.application" => application.name,
+        "ehos.environment" => environment.name
+      }
+
+      {:ok, %{at: at, given: given, tenant: :applications, stream: stream, query: query}}
     end
   end
 

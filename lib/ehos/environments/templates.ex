@@ -64,10 +64,14 @@ defmodule Ehos.Environments.Templates do
           {:ok, Template.t()} | {:error, :forbidden | :not_found}
   def fetch(scope, name) when is_binary(name) do
     with :ok <- Environments.may_read(scope, "environment.read") do
-      case get_template_by_name(name) do
-        nil -> {:error, :not_found}
-        template -> {:ok, template}
-      end
+      template_found(name)
+    end
+  end
+
+  defp template_found(name) do
+    case get_template_by_name(name) do
+      nil -> {:error, :not_found}
+      template -> {:ok, template}
     end
   end
 

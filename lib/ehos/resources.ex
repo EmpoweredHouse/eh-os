@@ -262,10 +262,14 @@ defmodule Ehos.Resources do
         []
 
       json ->
-        case settings(json) do
-          {:ok, entries} -> [entries: entries]
-          {:error, message} -> raise ArgumentError, "EHOS_DATA_RESOURCES: #{message}"
-        end
+        [entries: entries!(json)]
+    end
+  end
+
+  defp entries!(json) do
+    case settings(json) do
+      {:ok, entries} -> entries
+      {:error, message} -> raise ArgumentError, "EHOS_DATA_RESOURCES: #{message}"
     end
   end
 
