@@ -26,22 +26,18 @@ its own when it starts.
 | 3 · The installer installs with public certificates | ☑ | [#1236](https://github.com/EmpoweredHouse/eh-os/issues/1236), [#1253](https://github.com/EmpoweredHouse/eh-os/pull/1253), [#1276](https://github.com/EmpoweredHouse/eh-os/pull/1276); ehos-tools [#824](https://github.com/EmpoweredHouse/ehos-tools/pull/824), [#828](https://github.com/EmpoweredHouse/ehos-tools/pull/828), [#830](https://github.com/EmpoweredHouse/ehos-tools/pull/830), [#831](https://github.com/EmpoweredHouse/ehos-tools/pull/831) (`ehos_platform` 0.14.0) |
 | 4 · The governance plane checks the company's records, and the console shows them on a page of their own | ☑ | [#1282](https://github.com/EmpoweredHouse/eh-os/issues/1282), [#1293](https://github.com/EmpoweredHouse/eh-os/pull/1293); ehos-tools [#833](https://github.com/EmpoweredHouse/ehos-tools/pull/833) |
 | 5 · An installation moves from sslip.io once | ☑ | [#1301](https://github.com/EmpoweredHouse/eh-os/issues/1301), [#1312](https://github.com/EmpoweredHouse/eh-os/pull/1312), [#1337](https://github.com/EmpoweredHouse/eh-os/pull/1337); ehos-tools [#838](https://github.com/EmpoweredHouse/ehos-tools/pull/838), [#842](https://github.com/EmpoweredHouse/ehos-tools/pull/842) (`ehos_platform` 0.15.0) |
-| 6 · The chart and the operator serve a mapped domain | ◐ | [#1250](https://github.com/EmpoweredHouse/eh-os/issues/1250) |
+| 6 · The chart and the operator serve a mapped domain | ☑ | [#1250](https://github.com/EmpoweredHouse/eh-os/issues/1250), [#1258](https://github.com/EmpoweredHouse/eh-os/pull/1258), [#1280](https://github.com/EmpoweredHouse/eh-os/pull/1280), [#1296](https://github.com/EmpoweredHouse/eh-os/pull/1296), [#1358](https://github.com/EmpoweredHouse/eh-os/pull/1358) |
 | 7 · A person maps a domain in the console and through the API | ☐ | |
 | 8 · `ehosctl` | ☐ | |
 | 9 · On a server: an installation moved to the company's domain, an application mapped | ☐ | |
 
-**Current:** step 5 is done
-([#1301](https://github.com/EmpoweredHouse/eh-os/issues/1301)): `ehosctl install --host <host>
---public-certificates` moves an installation that runs under its own CA to public certificates at
-the company's host, and CI's Cluster job moves one to Pebble's at another host. It reaches people
-with `ehosctl` 0.37, not released yet. Step 6
-([#1250](https://github.com/EmpoweredHouse/eh-os/issues/1250)) waits for
-[#1296](https://github.com/EmpoweredHouse/eh-os/pull/1296); the public-certificates step of the
-Cluster job also fails on [#1348](https://github.com/EmpoweredHouse/eh-os/issues/1348), a race in
-the address-certificate test. Step 7 starts once step 6 is done.
+**Current:** step 6 is done
+([#1250](https://github.com/EmpoweredHouse/eh-os/issues/1250)): the chart and the operator serve an
+application at a domain the installation allows, and CI's Cluster job runs the mapped domains'
+tests with public certificates. Step 7 is next.
 
-**Next:** steps 4 and 6, then step 5, the move from sslip.io.
+**Next:** step 7, a person maps a domain in the console and through the API; then step 8,
+`ehosctl`; then step 9, on a server.
 
 ## Context
 
