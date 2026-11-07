@@ -173,7 +173,7 @@ candidate_environment_in = fn admin, manifest, suffix ->
         {:error, reason} -> raise "the template candidates was refused: #{inspect(reason)}"
       end
 
-  {:ok, _binding} = Resources.bind_template(admin, template, trial)
+  {:ok, _binding} = Ehos.Resources.bind_template(admin, template, trial)
 
   {:ok, version, _created_or_known} = Applications.submit_manifest(admin, manifest)
   application = Repo.get!(Applications.Application, version.application_id)
