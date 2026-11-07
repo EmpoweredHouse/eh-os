@@ -202,7 +202,7 @@ defmodule Ehos.Environments.Templates do
 
   @doc """
   The ids of the templates that hold a role entry or a standing people agreement for any
-  application (D-161), which keep each from removal as `remove/2` refuses it, for the Templates
+  application (D-161), which keep each from removal as `remove/3` refuses it, for the Templates
   page: one query each.
   """
   @spec holding_entries() :: MapSet.t(Ecto.UUID.t())

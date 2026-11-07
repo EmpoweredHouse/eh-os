@@ -16,7 +16,7 @@ defmodule Ehos.TemplateEntries do
   Nothing here makes a role binding or an agreement in an environment: an environment gets them
   when a version is first in force there (D-161, rules 3 to 6), and only one made with
   `template_entries` true. A template that holds either is not removed
-  (`Ehos.Environments.Templates.remove/2`).
+  (`Ehos.Secrets.remove_template/2`).
 
   Each function takes the application and the template by their names, as EHOS's API names them.
   A name that names nothing is told apart from a refusal only to someone who holds the capability

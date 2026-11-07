@@ -294,16 +294,17 @@ defmodule Ehos.Environments.TemplatesTest do
         {:error, :across_the_line}
       end
 
+      resource_id = resource.id
+
       assert {:error, :across_the_line} = Templates.bind(operator, template, resource, refusing)
-      assert_received {:checked, id, true}
-      assert id == resource.id
+      assert_received {:checked, ^resource_id, true}
       assert Templates.get_template_by_name("standard").bindings == []
 
       assert [%{outcome: :refused, reason: "across_the_line"}] =
                events("environment_template.bind")
     end
 
-    test "remove/3 asks held_by with the template's id in its transaction, and names what it gives first",
+    test "remove/3 asks held_by with the template's id in its transaction, and records what it names",
          %{operator: operator} do
       template = template!(operator, %{"name" => "standard"})
       test_pid = self()
@@ -313,9 +314,10 @@ defmodule Ehos.Environments.TemplatesTest do
         ["secrets"]
       end
 
+      template_id = template.id
+
       assert {:error, :in_use} = Templates.remove(operator, template, held_by)
-      assert_received {:held_by, id, true}
-      assert id == template.id
+      assert_received {:held_by, ^template_id, true}
       assert Templates.get_template_by_name("standard")
 
       assert [%{reason: "in_use"} = event] = events("environment_template.remove")
