@@ -11,4 +11,10 @@ defimpl Ehos.Authority.Delegate, for: Ehos.DeploymentIdentities.DeploymentIdenti
   # D-121: a pull request's credential reaches its own preview alone, by name.
   def environment_ids(%DeploymentIdentity{application_id: application_id, reaches: reaches}),
     do: Environments.ephemeral_ids(application_id, reaches)
+
+  def reaches?(
+        %DeploymentIdentity{application_id: application_id, reaches: reaches},
+        environment_id
+      ),
+      do: Environments.ephemeral_id?(application_id, reaches, environment_id)
 end

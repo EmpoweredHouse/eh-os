@@ -23,4 +23,11 @@ defprotocol Ehos.Authority.Delegate do
   """
   @spec environment_ids(t()) :: [Ecto.UUID.t()]
   def environment_ids(delegate)
+
+  @doc """
+  Whether the delegate reaches the environment `environment_id`, as `environment_ids/1` would name
+  it, asked of that one environment.
+  """
+  @spec reaches?(t(), Ecto.UUID.t()) :: boolean()
+  def reaches?(delegate, environment_id)
 end

@@ -931,6 +931,21 @@ defmodule Ehos.Environments do
     |> Repo.all()
   end
 
+  @doc """
+  Whether the environment `environment_id` is one of `ephemeral_ids/2`'s, asked of it alone in one
+  query: an ephemeral environment of the application `application_id`, not removed, and named
+  `name` when one is given (D-110, D-121).
+  """
+  @spec ephemeral_id?(Ecto.UUID.t(), String.t() | nil, Ecto.UUID.t()) :: boolean()
+  def ephemeral_id?(application_id, name, environment_id) do
+    from(e in current(),
+      where:
+        e.id == ^environment_id and e.application_id == ^application_id and e.type == :ephemeral
+    )
+    |> named(name)
+    |> Repo.exists?()
+  end
+
   defp named(query, nil), do: query
   defp named(query, name), do: from(e in query, where: e.name == ^name)
 

@@ -41,6 +41,18 @@ defmodule Ehos.Environments.EphemeralIdsTest do
     end
   end
 
+  test "ephemeral_id?/3 answers as ephemeral_ids/2 names, for one environment, in any case", c do
+    [first, second] = c.own
+
+    assert Environments.ephemeral_id?(c.application.id, nil, first.id)
+    assert Environments.ephemeral_id?(c.application.id, nil, String.upcase(first.id))
+    refute Environments.ephemeral_id?(c.application.id, second.name, first.id)
+
+    for environment <- [c.removed, c.production, c.theirs] do
+      refute Environments.ephemeral_id?(c.application.id, nil, environment.id)
+    end
+  end
+
   defp of(environment, application, set \\ []) do
     template = Repo.insert!(%Template{name: "t-#{System.unique_integer([:positive])}"})
 

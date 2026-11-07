@@ -437,7 +437,7 @@ defmodule Ehos.Authority do
     do: Delegate.application_id(delegate) == app
 
   defp delegate_reaches?(delegate, _capability, {:application, app, env}),
-    do: Delegate.application_id(delegate) == app and env in Delegate.environment_ids(delegate)
+    do: Delegate.application_id(delegate) == app and Delegate.reaches?(delegate, env)
 
   defp delegate_reaches?(_delegate, _capability, _scope), do: false
 
