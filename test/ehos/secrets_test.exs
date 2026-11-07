@@ -546,12 +546,12 @@ defmodule Ehos.SecretsTest do
       {:ok, _} =
         Deployments.set_secret(c.admin, c.application.name, {:template, "sandbox"}, "key", @value)
 
-      assert {:error, :in_use} = Templates.remove(c.admin, c.template)
+      assert {:error, :in_use} = Secrets.remove_template(c.admin, c.template)
 
       {:ok, _} =
         Deployments.delete_secret(c.admin, c.application.name, {:template, "sandbox"}, "key")
 
-      assert {:ok, _} = Templates.remove(c.admin, c.template)
+      assert {:ok, _} = Secrets.remove_template(c.admin, c.template)
     end
 
     test "setting a path still queued for deletion deletes its old values first", c do

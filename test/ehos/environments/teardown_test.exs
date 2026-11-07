@@ -41,7 +41,9 @@ defmodule Ehos.Environments.TeardownTest do
     admin = Scope.for_person(administrator)
 
     {:ok, template} = Templates.create(admin, %{"name" => "standard", "default" => true})
-    {:ok, _} = Templates.bind(admin, template, resource_fixture(serves: :non_production))
+
+    {:ok, _} =
+      Ehos.Resources.bind_template(admin, template, resource_fixture(serves: :non_production))
 
     version = submit_manifest!(administrator)
     application = Repo.get!(Ehos.Applications.Application, version.application_id)

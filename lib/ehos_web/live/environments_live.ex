@@ -19,6 +19,7 @@ defmodule EhosWeb.EnvironmentsLive do
 
   import EhosWeb.EnvironmentComponents
 
+  alias Ehos.Applications
   alias Ehos.Environments
   alias Ehos.Environments.{Environment, Ephemeral, Templates}
   alias Ehos.Resources
@@ -264,7 +265,7 @@ defmodule EhosWeb.EnvironmentsLive do
   defp offered(socket) do
     scope = socket.assigns.current_scope
     manage? = Environments.manage?(scope)
-    ephemeral_applications = Environments.ephemeral_applications(scope)
+    ephemeral_applications = Applications.ephemeral_applications(scope)
 
     types =
       if(manage?, do: [Production: "production"], else: []) ++

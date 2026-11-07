@@ -43,7 +43,7 @@ defmodule Ehos.Environments.EphemeralTest do
 
     {:ok, template} = Templates.create(admin, %{"name" => "standard", "default" => true})
     resource = resource_fixture(name: "trials", serves: :non_production)
-    {:ok, _} = Templates.bind(admin, template, resource)
+    {:ok, _} = Resources.bind_template(admin, template, resource)
 
     ledger = Repo.insert!(%Application{name: "ledger"})
     other = Repo.insert!(%Application{name: "other"})
@@ -310,7 +310,9 @@ defmodule Ehos.Environments.EphemeralTest do
     test "a template's later change does not move what an environment was made with", c do
       environment = ephemeral!(c.deployer, "ledger-pr-1")
       template = Templates.get_template_by_name("standard")
-      {:ok, _} = Templates.bind(c.admin, template, resource_fixture(serves: :non_production))
+
+      {:ok, _} =
+        Resources.bind_template(c.admin, template, resource_fixture(serves: :non_production))
 
       assert [%{resource_id: resource_id}] = Resources.bindings(environment)
       assert resource_id == c.resource.id
@@ -346,7 +348,7 @@ defmodule Ehos.Environments.EphemeralTest do
     end
 
     test "is refused without a template, and past the longest life", c do
-      {:ok, _} = Templates.remove(c.admin, Templates.get_template_by_name("standard"))
+      {:ok, _} = Ehos.Secrets.remove_template(c.admin, Templates.get_template_by_name("standard"))
 
       assert {:error, :no_template} =
                Environments.create_ephemeral(c.deployer, %{
@@ -473,7 +475,7 @@ defmodule Ehos.Environments.EphemeralTest do
           ]
         })
 
-      {:ok, _} = Templates.bind(c.admin, large, c.resource)
+      {:ok, _} = Resources.bind_template(c.admin, large, c.resource)
       environment = ephemeral!(c.deployer, "ledger-pr-9", %{"template" => "large"})
 
       assert environment.quota == %{
@@ -512,7 +514,7 @@ defmodule Ehos.Environments.EphemeralTest do
 
     test "are refused, and recorded, from a template above a ceiling lowered since", c do
       {:ok, large} = Templates.create(c.admin, %{"name" => "large", "quota" => %{"pods" => "10"}})
-      {:ok, _} = Templates.bind(c.admin, large, c.resource)
+      {:ok, _} = Resources.bind_template(c.admin, large, c.resource)
 
       mock_ephemeral(%{
         ceiling: %{

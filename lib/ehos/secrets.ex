@@ -263,6 +263,22 @@ defmodule Ehos.Secrets do
   end
 
   @doc """
+  Removes `template`, as `Ehos.Environments.Templates.remove/3` decides it: refused as `:in_use`
+  while a secret is its application's default there, which is deleted first by its own decision
+  (#503).
+  """
+  @spec remove_template(Scope.t() | nil, Template.t()) ::
+          {:ok, Template.t()} | {:error, Templates.refusal()}
+  def remove_template(scope, %Template{} = template),
+    do: Templates.remove(scope, template, &template_secrets/1)
+
+  defp template_secrets(template_id) do
+    if Repo.exists?(from s in Secret, where: s.template_id == ^template_id),
+      do: ["secrets"],
+      else: []
+  end
+
+  @doc """
   Deletes `name` for `application` `where`, with every version, in EHOS and in OpenBao. Refused
   while a deployment that may be in force resolves to it, pinned or not (D-103): `using` gives
   the ids of those deployments for a secret's path, and is asked inside the deletion, under the

@@ -522,7 +522,7 @@ defmodule EhosWeb.TemplatesLive do
 
   def handle_event("remove", params, socket) do
     with_template(socket, "environment_template.remove", params, fn template ->
-      case Templates.remove(socket.assigns.current_scope, template) do
+      case Secrets.remove_template(socket.assigns.current_scope, template) do
         {:ok, removed} when socket.assigns.live_action == :show ->
           {:noreply,
            socket

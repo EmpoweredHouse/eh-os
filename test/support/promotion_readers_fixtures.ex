@@ -66,7 +66,9 @@ defmodule Ehos.PromotionReadersFixtures do
     |> stub(:apply_environment, fn _environment -> :ok end)
 
     {:ok, template} = Templates.create(admin, %{"name" => "sandbox-#{n}"})
-    {:ok, _} = Templates.bind(admin, template, resource_fixture(serves: :non_production))
+
+    {:ok, _} =
+      Ehos.Resources.bind_template(admin, template, resource_fixture(serves: :non_production))
 
     %{
       admin: admin,
