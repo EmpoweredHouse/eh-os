@@ -20,8 +20,15 @@ GitHub (`docs/releases.md`).
   role bindings of the application sets and removes role entries. A person who manages people for
   the whole platform sets and withdraws the people agreement. An application can have at most 200
   role entries on one environment template. EHOS refuses to remove an environment template that
-  holds role entries or a people agreement. EHOS does not give them to an environment yet. The API
-  has them under `/api/v1/applications/:name/templates/:template/role-entries` and `…/people`.
+  holds role entries or a people agreement. The API has them under
+  `/api/v1/applications/:name/templates/:template/role-entries` and `…/people`.
+- When a version is first in force in an ephemeral environment, the environment gets the role
+  entries of its environment template for its application as role bindings. EHOS skips an entry if
+  the version does not have the role, if the person who set the entry no longer manages the role
+  bindings of the application, or if the person of the entry is disabled or has not joined. The
+  audit record names each role binding and each skipped entry with the reason. A later change to
+  the environment template does not change the role bindings of the environment. EHOS does not give
+  the people agreement to an environment yet.
 - `POST /api/v1/environments` takes `template_entries: false` for an ephemeral environment. The
   environment then gets neither the role entries nor the people agreement of its environment
   template. The environment keeps this choice, and the API shows it as `template_entries`.

@@ -17,7 +17,7 @@ accepted on 5 November 2026 in [#1204](https://github.com/EmpoweredHouse/eh-os/p
 | --- | --- | --- |
 | 0 · The decision | ☑ | D-161, accepted on 5 November 2026, in [#1204](https://github.com/EmpoweredHouse/eh-os/pull/1204) |
 | 1 · An environment template holds role entries and a standing people agreement | ☑ | [#1298](https://github.com/EmpoweredHouse/eh-os/issues/1298); [#1310](https://github.com/EmpoweredHouse/eh-os/pull/1310), [ehos-tools#836](https://github.com/EmpoweredHouse/ehos-tools/pull/836), [ehos-tools#835](https://github.com/EmpoweredHouse/ehos-tools/pull/835); follow-ups [#1304](https://github.com/EmpoweredHouse/eh-os/issues/1304), [ehos-tools#834](https://github.com/EmpoweredHouse/ehos-tools/issues/834) |
-| 2 · An ephemeral environment gets the role bindings when a version is first in force | ☐ | |
+| 2 · An ephemeral environment gets the role bindings when a version is first in force | ◐ | [#1332](https://github.com/EmpoweredHouse/eh-os/issues/1332) |
 | 3 · An ephemeral environment gets the people agreement when a person deploys | ☐ | |
 | 4 · A role binding from an environment template is no rule to grant by | ☐ | |
 | 5 · The console | ☐ | |
@@ -88,7 +88,9 @@ stands then. A transaction of its own takes D-47's lock first and calls nothing 
 database. It reads each setter's authority and each person's state once for all entries, skips and
 records an undeclared role, a setter who lost the authority, and a person who is disabled or has not
 joined, and writes the rows in one statement. Each role binding carries the template as its origin.
-A mark on the environment makes it happen once. Depends on step 1 and on the split of
+A mark on the environment makes it happen once. It runs once `Ehos.Deployments.deploy/5` has
+committed its decision, before the cluster is written, and takes the environment's row after D-47's
+lock, as step 1 takes the template's. Depends on step 1 and on the split of
 `Ehos.Deployments`. Ends with the Confirmation tests of D-161 on the role bindings, including the
 race with an unbinding of a setter's authority.
 

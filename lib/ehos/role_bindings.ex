@@ -616,6 +616,54 @@ defmodule Ehos.RoleBindings do
   defp could_bind?(holder, %RoleBinding{}, _capabilities, scope),
     do: Authority.allowed?(holder, @manage, scope)
 
+  @doc """
+  Writes in one statement the role bindings an ephemeral environment gets from its environment
+  template's role entries (D-161, rule 3): for each `{person_id, role, set_by_id}`, the role bound
+  to the person in `environment`, made by the entry's setter, with the template as its origin.
+  A person who holds that role there already keeps their binding, and it is not returned.
+
+  For `Ehos.TemplateEntries` alone, inside its decision, which holds D-47's lock and has checked
+  each entry: it checks nothing but that it runs in a transaction, in an ephemeral environment made
+  from a template. The people have all joined, so no sign-in link is ended (D-47).
+  """
+  @spec bind_from_template(Environment.t(), [{Ecto.UUID.t(), String.t(), Ecto.UUID.t()}]) ::
+          [RoleBinding.t()]
+  def bind_from_template(%Environment{type: :ephemeral}, []), do: []
+
+  def bind_from_template(
+        %Environment{type: :ephemeral, template_id: template_id} = environment,
+        entries
+      )
+      when is_binary(template_id) do
+    # Only inside a decision, which took D-47's lock first: never a write of its own.
+    true = Repo.in_transaction?()
+    now = DateTime.utc_now(:second)
+
+    rows =
+      for {person_id, role, set_by_id} <- entries do
+        %{
+          id: Ecto.UUID.generate(),
+          principal_id: person_id,
+          role: role,
+          application_id: environment.application_id,
+          environment_id: environment.id,
+          granted_by_id: set_by_id,
+          from_template_id: environment.template_id,
+          inserted_at: now
+        }
+      end
+
+    {_count, bound} =
+      Repo.insert_all(RoleBinding, rows,
+        on_conflict: :nothing,
+        conflict_target: [:principal_id, :role, :application_id, :environment_id],
+        returning: true
+      )
+
+    # Ecto types what `returning:` gives as nil or any terms; with `true` it is the rows written.
+    Enum.map(bound, fn %RoleBinding{} = binding -> binding end)
+  end
+
   ## Unbinding
 
   @doc """

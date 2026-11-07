@@ -50,6 +50,9 @@ defmodule Ehos.Environments.Environment do
     # D-161, rule 8: whether an ephemeral environment takes its template's role entries and people
     # agreement, chosen when it is made; true for production, which has no template.
     field :template_entries, :boolean, default: true
+    # D-161, rule 3: when it got its template's role entries as role bindings, once its first
+    # version was in force; nil until then, and always for production.
+    field :template_role_bindings_at, :utc_datetime
 
     timestamps(type: :utc_datetime)
   end

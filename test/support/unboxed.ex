@@ -133,6 +133,12 @@ defmodule Ehos.Unboxed do
   def remove_environment(name), do: removed("environments", "name = $1", [name])
 
   @doc """
+  Removes the environment template named `name` and every row that names it, the environments
+  made from it among them, as `remove_application/1` does.
+  """
+  def remove_template(name), do: removed("environment_templates", "name = $1", [name])
+
+  @doc """
   Removes sign-in's rows for the client `client_id`: its refresh tokens, its client assertions,
   its codes, spent ones found by whom they were for among `person_ids`, and the audit record's
   rows that name the client.
