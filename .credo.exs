@@ -43,7 +43,7 @@
       # If you create your own checks, you must specify the source files for
       # them here, so they can be loaded by Credo before running the analysis.
       #
-      requires: [],
+      requires: [Path.expand("tools/ehos_dev/credo", __DIR__)],
       #
       # If you want to enforce a style guide and need a more traditional linting
       # experience, you can change `strict` to `true` below:
@@ -163,7 +163,100 @@
           {Credo.Check.Warning.UnusedRegexOperation, []},
           {Credo.Check.Warning.UnusedStringOperation, []},
           {Credo.Check.Warning.UnusedTupleOperation, []},
-          {Credo.Check.Warning.WrongTestFilename, []}
+          {Credo.Check.Warning.WrongTestFilename, []},
+
+          #
+          ## eh-os's own checks, in tools/ehos_dev/credo/ (#1363)
+          #
+          # The files that still nest one when it was turned on; each pull request of #1363 that
+          # flattens an area takes its files off, and #1369 the tests'. The developer tools' paths
+          # are as credo sees them from tools/ehos_dev.
+          {Ehos.Dev.Credo.NestedCaseOrWith,
+           [
+             files: %{
+               excluded: [
+                 # lib/
+                 "lib/ehos/accounts.ex",
+                 "lib/ehos/applications/ehos_yaml.ex",
+                 "lib/ehos/applications/ehos_yaml/v2.ex",
+                 "lib/ehos/applications/ehos_yaml/v3.ex",
+                 "lib/ehos/applications/ehos_yaml/v4.ex",
+                 "lib/ehos/applications/ehos_yaml/v5.ex",
+                 "lib/ehos/applications/ehos_yaml/v6.ex",
+                 "lib/ehos/applications/ehos_yaml/v7.ex",
+                 "lib/ehos/builds.ex",
+                 "lib/ehos/cluster/room.ex",
+                 "lib/ehos/credentials.ex",
+                 "lib/ehos/credentials/keys.ex",
+                 "lib/ehos/deployment_identities/exchange.ex",
+                 "lib/ehos/deployment_identities/github_accounts.ex",
+                 "lib/ehos/deployment_identities/github_jwks.ex",
+                 "lib/ehos/deployment_identities/github_token.ex",
+                 "lib/ehos/deployments.ex",
+                 "lib/ehos/deployments/application_overview.ex",
+                 "lib/ehos/deployments/reads.ex",
+                 "lib/ehos/deployments/realisation.ex",
+                 "lib/ehos/environment_lifecycle.ex",
+                 "lib/ehos/environments.ex",
+                 "lib/ehos/environments/quotas.ex",
+                 "lib/ehos/environments/templates.ex",
+                 "lib/ehos/grants.ex",
+                 "lib/ehos/mail.ex",
+                 "lib/ehos/operator/deployment_controller.ex",
+                 "lib/ehos/operator/deployment_controller/addresses.ex",
+                 "lib/ehos/operator/deployment_controller/apply.ex",
+                 "lib/ehos/operator/deployment_controller/data.ex",
+                 "lib/ehos/operator/deployment_controller/egress.ex",
+                 "lib/ehos/operator/deployment_controller/removal.ex",
+                 "lib/ehos/operator/deployment_controller/secrets.ex",
+                 "lib/ehos/operator/environment.ex",
+                 "lib/ehos/operator/environment_controller.ex",
+                 "lib/ehos/promotions.ex",
+                 "lib/ehos/promotions/review.ex",
+                 "lib/ehos/release.ex",
+                 "lib/ehos/resources.ex",
+                 "lib/ehos/role_bindings.ex",
+                 "lib/ehos/sign_in/client.ex",
+                 "lib/ehos/sign_in/code_store.ex",
+                 "lib/ehos/sign_in/person_exchange.ex",
+                 "lib/ehos/sign_in/token.ex",
+                 "lib/ehos/telemetry.ex",
+                 "lib/ehos_web/controllers/promotion_controller.ex",
+                 "lib/ehos_web/live/application_live.ex",
+                 "lib/ehos_web/live/applications_live.ex",
+                 "lib/ehos_web/live/bindings_live.ex",
+                 "lib/ehos_web/live/deploy_live.ex",
+                 "lib/ehos_web/live/ehos_yaml_live.ex",
+                 "lib/ehos_web/live/environment_live.ex",
+                 "lib/ehos_web/live/logs_live.ex",
+                 "lib/ehos_web/live/resources_live.ex",
+                 "lib/ehos_web/plugs/deployment_parts.ex",
+                 "lib/ehos_web/tls_transport.ex",
+                 "lib/mix/tasks/ehos.release.file.ex",
+                 # test/
+                 "test/cluster/ehosctl_test.exs",
+                 "test/cluster/local_ca_test.exs",
+                 "test/support/cluster/browser_sign_in.exs",
+                 "test/support/cluster/compute.exs",
+                 "test/support/cluster/deployments.exs",
+                 "test/support/cluster/ehosctl.exs",
+                 "test/support/cluster/environment.exs",
+                 "test/support/cluster/isolation.exs",
+                 "test/support/cluster/landscape.exs",
+                 "test/support/cluster/people_directory.exs",
+                 "test/support/cluster/promotion.exs",
+                 "test/support/cluster_case.ex",
+                 "test/support/ehosctl.ex",
+                 # tools/ehos_dev/
+                 "lib/ehos/dev/chart.ex",
+                 "lib/ehos/dev/cluster.ex",
+                 "lib/ehos/dev/maturity.ex",
+                 "lib/ehos/dev/server_check.ex",
+                 "lib/mix/tasks/ehos.server.check.ex"
+               ]
+             }
+           ]},
+          {Ehos.Dev.Credo.PassThroughElse, []}
         ],
         disabled: [
           #

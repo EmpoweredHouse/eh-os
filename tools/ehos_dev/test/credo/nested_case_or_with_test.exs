@@ -1,0 +1,109 @@
+Code.require_file("../../credo/nested_case_or_with.ex", __DIR__)
+
+defmodule Ehos.Dev.Credo.NestedCaseOrWithTest do
+  use Credo.Test.Case
+
+  alias Ehos.Dev.Credo.NestedCaseOrWith
+
+  setup_all do
+    {:ok, _apps} = Application.ensure_all_started(:credo)
+    :ok
+  end
+
+  test "fails a case inside a case, on the inner one's line" do
+    """
+    defmodule Sample do
+      def run(id, actor) do
+        case fetch(id) do
+          {:ok, item} ->
+            case authorize(item, actor) do
+              :ok -> {:ok, item}
+              error -> error
+            end
+
+          error ->
+            error
+        end
+      end
+    end
+    """
+    |> to_source_file()
+    |> run_check(NestedCaseOrWith)
+    |> assert_issue(fn issue ->
+      assert {issue.line_no, issue.trigger} == {5, "case"}
+    end)
+  end
+
+  test "fails a with inside a case, and a case inside a with's else" do
+    """
+    defmodule Sample do
+      def run(input) do
+        case input do
+          {:ok, id} ->
+            with {:ok, item} <- fetch(id), do: item
+
+          other ->
+            other
+        end
+      end
+
+      def other(id) do
+        with {:ok, item} <- fetch(id) do
+          item
+        else
+          reason -> case reason, do: (_ -> :error)
+        end
+      end
+    end
+    """
+    |> to_source_file()
+    |> run_check(NestedCaseOrWith)
+    |> assert_issues(fn issues ->
+      assert issues |> Enum.map(&{&1.line_no, &1.trigger}) |> Enum.sort() ==
+               [{5, "with"}, {16, "case"}]
+    end)
+  end
+
+  test "fails a case inside an if inside a case" do
+    """
+    defmodule Sample do
+      def run(input, flag) do
+        case input do
+          {:ok, value} ->
+            if flag do
+              case value, do: (_ -> :ok)
+            end
+        end
+      end
+    end
+    """
+    |> to_source_file()
+    |> run_check(NestedCaseOrWith)
+    |> assert_issue(fn issue -> assert issue.line_no == 6 end)
+  end
+
+  test "passes a case inside an anonymous function inside a case, and cases one after another" do
+    """
+    defmodule Sample do
+      def run(input) do
+        case input do
+          {:ok, items} -> Enum.map(items, fn item -> case item, do: (_ -> :ok) end)
+          error -> error
+        end
+      end
+
+      def flat(id, actor) do
+        item =
+          case fetch(id) do
+            {:ok, item} -> item
+          end
+
+        with :ok <- authorize(item, actor), do: if(item, do: :ok)
+      end
+    end
+    """
+    |> to_source_file()
+    |> run_check(NestedCaseOrWith)
+    |> refute_issues()
+  end
+end
