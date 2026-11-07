@@ -160,10 +160,10 @@ defmodule Ehos.Accounts.DisablePersonTest do
     } do
       other = person_fixture()
       bind_role(other, "ehos.administrator")
-      refute Authority.last_platform_administrator?(administrator)
+      refute Accounts.last_platform_administrator?(administrator)
 
       disable!(scope, other)
-      assert Authority.last_platform_administrator?(administrator)
+      assert Accounts.last_platform_administrator?(administrator)
     end
 
     test "is not someone who administers only one application", %{administrator: administrator} do
@@ -171,8 +171,8 @@ defmodule Ehos.Accounts.DisablePersonTest do
       other = person_fixture()
       bind_role(other, "ehos.administrator", {:application, application_id})
 
-      assert Authority.last_platform_administrator?(administrator)
-      refute Authority.last_platform_administrator?(other)
+      assert Accounts.last_platform_administrator?(administrator)
+      refute Accounts.last_platform_administrator?(other)
     end
   end
 

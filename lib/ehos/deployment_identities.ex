@@ -23,6 +23,7 @@ defmodule Ehos.DeploymentIdentities do
       Ehos.Audit,
       Ehos.Authority,
       Ehos.Credentials,
+      Ehos.Environments,
       Ehos.RateLimit,
       Ehos.Repo
     ],
