@@ -155,7 +155,9 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
       assert actor == context.clara.id
     end
 
-    # D-161, rule 5: the exchange reads the rule only from roles bound by hand.
+    # D-161, rule 5: the exchange reads the rule only from roles bound by hand. Only an ephemeral
+    # environment gets a template's role binding; the read does not ask the environment's type, so
+    # the row is put in this test's production one.
     @tag evidence: "D-161"
     test "is refused, recorded, to a person whose granting role there came from an environment template",
          context do
