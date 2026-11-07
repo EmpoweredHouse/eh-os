@@ -16,7 +16,7 @@ defmodule Ehos.Environments.AtCountTest do
   alias Ehos.DeploymentIdentities
   alias Ehos.DeploymentIdentities.DeploymentIdentity
   alias Ehos.Deployments.Deployment
-  alias Ehos.Environments
+  alias Ehos.EnvironmentLifecycle
   alias Ehos.Environments.{ClusterMock, Environment, SettingsImpl, SettingsMock, Templates}
 
   @moduletag evidence: "D-156"
@@ -68,7 +68,7 @@ defmodule Ehos.Environments.AtCountTest do
     deployment!(c, two, older, :withdrawn)
 
     assert {:error, {:too_many_for_application, %{cap: 3, environments: held, more: 0}}} =
-             Environments.create_ephemeral(c.deployer, %{
+             EnvironmentLifecycle.create_ephemeral(c.deployer, %{
                "name" => "office-pr-13",
                "application" => c.office.name
              })
@@ -108,7 +108,7 @@ defmodule Ehos.Environments.AtCountTest do
         do: ephemeral!(c.deployer, c.office, "office-#{String.pad_leading("#{n}", 2, "0")}")
 
     assert {:error, {:too_many_for_application, %{environments: held, more: 1}}} =
-             Environments.create_ephemeral(c.deployer, %{
+             EnvironmentLifecycle.create_ephemeral(c.deployer, %{
                "name" => "office-22",
                "application" => c.office.name
              })
@@ -124,12 +124,14 @@ defmodule Ehos.Environments.AtCountTest do
     deployment!(c, office, build!(c, %{}), :active)
     ephemeral!(c.stranger, c.other, "other-pr-1")
     # D-133: an environment of no application holds office's build, read as office's.
-    {:ok, uat} = Environments.create(Scope.release(), %{name: "uat", type: "ephemeral"})
+    {:ok, uat} =
+      EnvironmentLifecycle.create(Scope.release(), %{name: "uat", type: "ephemeral"})
+
     deployment!(c, uat, build!(c, %{"title" => "Rooms by floor"}), :active)
 
     # The stranger deploys only other, so reads every environment (D-82) but not office's builds.
     assert {:error, {:too_many_ephemeral, %{cap: 3, environments: held}}} =
-             Environments.create_ephemeral(c.stranger, %{
+             EnvironmentLifecycle.create_ephemeral(c.stranger, %{
                "name" => "other-pr-2",
                "application" => c.other.name
              })
@@ -141,7 +143,7 @@ defmodule Ehos.Environments.AtCountTest do
            ]
 
     assert {:error, {:too_many_ephemeral, %{environments: held}}} =
-             Environments.create_ephemeral(c.deployer, %{
+             EnvironmentLifecycle.create_ephemeral(c.deployer, %{
                "name" => "office-pr-2",
                "application" => c.office.name
              })
@@ -162,14 +164,14 @@ defmodule Ehos.Environments.AtCountTest do
     pinned = Scope.deployment_identity(%{identity | reaches: "office-pr-2"}, c.deployer.person)
 
     assert {:error, {:too_many_for_application, %{cap: 2, environments: [], more: 0}}} =
-             Environments.create_ephemeral(pipeline, %{
+             EnvironmentLifecycle.create_ephemeral(pipeline, %{
                "name" => "office-pr-3",
                "application" => c.office.name
              })
 
     # Its own preview, by name and expiry alone: the build stays with the people who read builds.
     assert {:error, {:too_many_for_application, %{environments: [held], more: 0}}} =
-             Environments.create_ephemeral(pinned, %{
+             EnvironmentLifecycle.create_ephemeral(pinned, %{
                "name" => "office-pr-2",
                "application" => c.office.name
              })
@@ -181,13 +183,13 @@ defmodule Ehos.Environments.AtCountTest do
     ephemeral!(c.stranger, c.other, "other-pr-1")
 
     assert {:error, {:too_many_ephemeral, %{cap: 3, environments: [], more: 0}}} =
-             Environments.create_ephemeral(pipeline, %{
+             EnvironmentLifecycle.create_ephemeral(pipeline, %{
                "name" => "office-pr-3",
                "application" => c.office.name
              })
 
     assert {:error, {:too_many_ephemeral, %{environments: [%{environment: own}]}}} =
-             Environments.create_ephemeral(pinned, %{
+             EnvironmentLifecycle.create_ephemeral(pinned, %{
                "name" => "office-pr-2",
                "application" => c.office.name
              })
@@ -213,13 +215,13 @@ defmodule Ehos.Environments.AtCountTest do
     pinned = Scope.deployment_identity(%{identity | reaches: "office-pr-2"}, c.deployer.person)
 
     {:error, {:too_many_for_application, _}} =
-      Environments.create_ephemeral(pipeline, %{
+      EnvironmentLifecycle.create_ephemeral(pipeline, %{
         "name" => "office-pr-3",
         "application" => c.office.name
       })
 
     {:error, {:too_many_for_application, _}} =
-      Environments.create_ephemeral(pinned, %{
+      EnvironmentLifecycle.create_ephemeral(pinned, %{
         "name" => "office-pr-2",
         "application" => c.office.name
       })
@@ -265,7 +267,10 @@ defmodule Ehos.Environments.AtCountTest do
 
   defp ephemeral!(scope, application, name) do
     {:ok, environment} =
-      Environments.create_ephemeral(scope, %{"name" => name, "application" => application.name})
+      EnvironmentLifecycle.create_ephemeral(scope, %{
+        "name" => name,
+        "application" => application.name
+      })
 
     environment
   end

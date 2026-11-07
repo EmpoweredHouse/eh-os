@@ -99,7 +99,10 @@ end
             nil ->
               # D-98: one that belongs to no application, as only the release command makes.
               {:ok, created} =
-                Environments.create(Scope.release(), %{name: given.environment, type: "ephemeral"})
+                Ehos.EnvironmentLifecycle.create(Scope.release(), %{
+                  name: given.environment,
+                  type: "ephemeral"
+                })
 
               created
 

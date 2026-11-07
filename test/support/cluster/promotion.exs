@@ -169,7 +169,7 @@ end
           end
 
           environment =
-            case Environments.create_ephemeral(admin, %{
+            case Ehos.EnvironmentLifecycle.create_ephemeral(admin, %{
                    "name" => given.ephemeral,
                    "application" => application.name,
                    "template" => "candidates"

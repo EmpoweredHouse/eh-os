@@ -94,7 +94,7 @@ given = Map.new(binding())
               end
 
           ephemeral =
-            case Environments.create_ephemeral(admin, %{
+            case Ehos.EnvironmentLifecycle.create_ephemeral(admin, %{
                    "name" => given.ephemeral,
                    "application" => "ledger",
                    "template" => template.name

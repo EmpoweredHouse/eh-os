@@ -54,7 +54,7 @@ defmodule Ehos.Promotions.WaitingMailTest do
       Ehos.Resources.bind_template(admin, template, resource_fixture(serves: :non_production))
 
     {:ok, ephemeral} =
-      Environments.create_ephemeral(Scope.for_person(developer), %{
+      Ehos.EnvironmentLifecycle.create_ephemeral(Scope.for_person(developer), %{
         "name" => "try-#{System.unique_integer([:positive])}",
         "application" => "ledger",
         "template" => name

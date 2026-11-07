@@ -25,8 +25,8 @@ defmodule Ehos.Resources do
   what keeps two applications, `a-b` in `c` and `a` in `b-c`, from sharing `ehos_a_b_c`.
 
   An environment is checked from the other side: `too_long_in/1` names the applications with a
-  binding of their own whose schema would not fit in it, which `Ehos.Environments.create/2` refuses
-  (D-63).
+  binding of their own whose schema would not fit in it, which
+  `Ehos.EnvironmentLifecycle.create/2` refuses (D-63).
   """
 
   use Boundary,

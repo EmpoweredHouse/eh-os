@@ -84,7 +84,7 @@ defmodule Ehos.PromotionsTest do
 
   defp ephemeral(c, name) do
     {:ok, environment} =
-      Environments.create_ephemeral(c.developer, %{
+      Ehos.EnvironmentLifecycle.create_ephemeral(c.developer, %{
         "name" => name,
         "application" => "ledger",
         "template" => c.template.name

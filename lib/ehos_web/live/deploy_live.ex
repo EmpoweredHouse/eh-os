@@ -22,12 +22,12 @@ defmodule EhosWeb.DeployLive do
 
   For a build, a person who may make an ephemeral environment of its application can choose a new
   one (D-156): its name and environment template, with the template's defaults. Previewing then
-  makes it (`Ehos.Environments.create_ephemeral/2`), and confirming deploys to it: two decisions,
-  each recorded, and the environment stays if the deployment is refused. At the count, the page
-  lists the environments that hold it, each with its Remove where the person may remove it. The
-  page says before a deployment confirms that it withdraws a promotion waiting for a candidate
-  there, and that a pull request's pipeline may deploy over, or remove, an environment named
-  `<application>-pr-<n>`.
+  makes it (`Ehos.EnvironmentLifecycle.create_ephemeral/2`), and confirming deploys to it: two
+  decisions, each recorded, and the environment stays if the deployment is refused. At the count,
+  the page lists the environments that hold it, each with its Remove where the person may remove
+  it. The page says before a deployment confirms that it withdraws a promotion waiting for a
+  candidate there, and that a pull request's pipeline may deploy over, or remove, an environment
+  named `<application>-pr-<n>`.
 
   As on `EhosWeb.EhosYamlLive`, pasting and uploading are two forms, so that choosing a file does
   not send the pasted text with it: a message over the websocket is at most 256 KiB, and a larger
@@ -45,6 +45,7 @@ defmodule EhosWeb.DeployLive do
   alias Ehos.Applications.EhosYaml.{Compute, Mail}
   alias Ehos.Builds
   alias Ehos.Deployments
+  alias Ehos.EnvironmentLifecycle
   alias Ehos.Environments
   alias Ehos.Environments.{Environment, Ephemeral, Templates}
   alias Ehos.Promotions
@@ -853,7 +854,7 @@ defmodule EhosWeb.DeployLive do
       "template" => fields["template"]
     }
 
-    case Environments.create_ephemeral(socket.assigns.current_scope, attrs) do
+    case EnvironmentLifecycle.create_ephemeral(socket.assigns.current_scope, attrs) do
       {:ok, environment} ->
         socket
         |> update(:environments, &Enum.sort_by(&1 ++ [environment], fn e -> e.name end))
