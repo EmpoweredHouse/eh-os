@@ -428,10 +428,17 @@ defmodule Ehos.Installation.Domain.Check do
   end
 
   # The records of `type` that `name` itself owns: a CNAME there brings its target's along.
-  defp values(answers, name, type, asked \\ nil) do
-    reply = Map.fetch!(answers, {name, asked || type})
-    for %{type: ^type, name: ^name, data: data} <- reply.answers, do: data
-  end
+  defp values(answers, name, type, asked \\ nil),
+    do: answers |> Map.fetch!({name, asked || type}) |> owned(name, type)
+
+  @doc """
+  The data of the records of `type` in `reply` that `name` itself owns: a CNAME at `name` brings
+  its target's records along, and they are left out. A mapped domain's check reads replies the
+  same way.
+  """
+  @spec owned(Ehos.DNS.reply(), String.t(), atom()) :: [term()]
+  def owned(reply, name, type),
+    do: for(%{type: ^type, name: ^name, data: data} <- reply.answers, do: data)
 
   @doc """
   A reply that says what the zone holds: one with no error, or one saying the name is not there.

@@ -14,7 +14,7 @@ defmodule Ehos.DomainsTest do
   alias Ehos.Audit.Event
   alias Ehos.DNSZone
   alias Ehos.Domains
-  alias Ehos.Domains.Mapping
+  alias Ehos.Domains.{Check, Mapping}
 
   @moduletag evidence: "D-155"
   @moduletag :capture_log
@@ -159,6 +159,20 @@ defmodule Ehos.DomainsTest do
       zone(%{{apex, :ns} => ["ns1.dns.example"]})
 
       assert Domains.map(c.admin, params(c, %{"domain" => apex})) == {:error, :apex}
+    end
+
+    test "says whether a domain is a zone's apex only within its deadline" do
+      apex = "shop#{System.unique_integer([:positive])}.client.example"
+      zone(%{{apex, :ns} => ["ns1.dns.example"]})
+      answerer = DNSZone.answerer()
+
+      stub(Ehos.DNSMock, :query, fn name, type, server ->
+        Process.sleep(20)
+        answerer.(name, type, server)
+      end)
+
+      assert Check.apex(apex, "client.example", Ehos.DNSMock, deadline: 10) == :unknown
+      assert Check.apex(apex, "client.example", Ehos.DNSMock) == true
     end
 
     test "asks the names closest to a domain first, eight at once, and stops at its zone", c do

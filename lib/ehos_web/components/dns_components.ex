@@ -20,6 +20,7 @@ defmodule EhosWeb.DNSComponents do
   A value to type at the DNS provider, and a button that copies it (the colocated `.Copy` hook);
   an empty value says to leave the field empty.
   """
+  @spec dns_value(map()) :: Phoenix.LiveView.Rendered.t()
   def dns_value(assigns) do
     ~H"""
     <div :if={@value == ""} id={"#{@id}-text"} class="text-fg-tertiary">Leave it empty</div>

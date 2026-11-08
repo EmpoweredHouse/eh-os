@@ -33,6 +33,8 @@ defmodule EhosWeb.DomainsLive do
 
       <.notice :if={@blocked} id="mapping-blocked" kind={:error}>{refusal(@blocked)}</.notice>
 
+      <.notice :if={is_nil(@blocked)} id="not-served-yet">{not_served_yet()}</.notice>
+
       <.section :if={is_nil(@blocked)} id="map-domain" title="Map a domain">
         <:description>
           The domain must be under a domain that the installation allows: <span
@@ -74,8 +76,8 @@ defmodule EhosWeb.DomainsLive do
           />
           <.notice :if={named_by(@choices, @form) != []} id="named-by">
             The deployments of {Enum.join(named_by(@choices, @form), ", ")} in this environment get
-            credentials for this application at its own address. After the mapping, that address
-            does not answer, and their calls to it fail.
+            credentials for this application at its own address. When the domain shows the
+            application, that address stops answering, and their calls to it fail.
           </.notice>
           <.button id="map-submit" variant="primary">Map domain</.button>
         </.form>
@@ -263,6 +265,14 @@ defmodule EhosWeb.DomainsLive do
 
   @doc false
   def guide, do: "INSTALLING.md#map-a-domain-to-an-application"
+
+  @doc "What a mapping does not do yet, said on the list and on each domain's page."
+  @spec not_served_yet() :: String.t()
+  def not_served_yet,
+    do:
+      "A mapped domain does not show the application yet. EHOS checks the DNS record and stops " <>
+        "at Issuing, and the application keeps its own address. Do not move a domain that " <>
+        "people use now."
 
   @doc "The label of a mapping's state, as the console shows it."
   @spec state_label(Ehos.Domains.Mapping.state()) :: String.t()

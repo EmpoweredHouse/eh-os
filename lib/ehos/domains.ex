@@ -235,23 +235,30 @@ defmodule Ehos.Domains do
   @spec map(Scope.t() | nil, map()) :: {:ok, reading()} | {:error, refusal()}
   def map(scope, params) when is_map(params) do
     asked = asked(params)
-    # Asked before the decision's transaction, which holds the environment's and the application's
-    # rows: the name servers can take seconds to answer.
-    apex? = apex?(scope, params)
+    # The refusals that need no row, and the apex question, come before the decision's
+    # transaction, which holds the environment's and the application's rows: the name servers can
+    # take seconds to answer.
+    named = named(scope, params)
+    apex? = apex?(named)
 
     Audit.decide(
       scope,
       "domain.map",
       [capability: @manage, scope: :platform, details: asked],
-      fn -> mapped(scope, params, apex?) end
+      fn -> mapped(scope, params, named, apex?) end
     )
   end
 
-  defp mapped(scope, params, apex?) do
+  defp named(scope, params) do
     with :ok <- allowed(scope),
          {:ok, _values} <- known(),
          {:ok, name} <- Name.normal(params["domain"]),
          :ok <- Name.mappable(name, Settings.current().allowed_domains(), Domain.host()),
+         do: {:ok, name}
+  end
+
+  defp mapped(scope, params, named, apex?) do
+    with {:ok, name} <- named,
          :ok <- if(apex?, do: {:error, :apex}, else: :ok),
          {:ok, application, environment} <- target(params),
          {:ok, entry} <- public_entry(application, environment, params["entry"] || "web"),
@@ -333,20 +340,16 @@ defmodule Ehos.Domains do
     end
   end
 
-  # D-155: an apex cannot be a CNAME. Asked only for someone who may map, and a name that may be
-  # mapped. A domain whose name servers do not answer now is mapped, and its check says why it
-  # waits.
-  defp apex?(scope, params) do
-    with true <- allowed?(scope),
-         {:ok, _values} <- known(),
-         {:ok, name} <- Name.normal(params["domain"]),
-         :ok <- Name.mappable(name, Settings.current().allowed_domains(), Domain.host()),
-         within when is_binary(within) <- within(name) do
-      Check.apex(name, within, Ehos.DNS.current()) == true
-    else
-      _not_asked -> false
+  # D-155: an apex cannot be a CNAME. Asked only for a name `named/2` let through. A domain whose
+  # name servers do not answer in time is mapped, and its check says why it waits.
+  defp apex?({:ok, name}) do
+    case within(name) do
+      nil -> false
+      within -> Check.apex(name, within, Ehos.DNS.current()) == true
     end
   end
+
+  defp apex?({:error, _refusal}), do: false
 
   # The closest allowed domain `name` is under, or nil.
   defp within(name) do

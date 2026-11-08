@@ -76,16 +76,22 @@ defmodule Ehos.Domains.Check do
     end
   end
 
+  # A person waits for the answer while they map a domain, and `ehosctl` with them: each DNS
+  # question has its own limit, but a deep name asks many in turn.
+  @apex_deadline :timer.seconds(10)
+
   @doc """
   Whether `name`, under the allowed domain `within`, is a zone's apex, as far as DNS answers:
-  `:unknown` when it does not.
+  `:unknown` when it does not, or not within `deadline:` milliseconds (10 seconds unless given).
   """
-  @spec apex(String.t(), String.t(), module()) :: boolean() | :unknown
-  def apex(name, within, dns) do
-    case servers(dns, name, within: within) do
-      {:ok, ^name, _servers} -> true
-      {:ok, _zone, _servers} -> false
-      {:no_answer, _reason} -> :unknown
+  @spec apex(String.t(), String.t(), module(), keyword()) :: boolean() | :unknown
+  def apex(name, within, dns, opts \\ []) do
+    task = Task.async(fn -> servers(dns, name, within: within) end)
+
+    case Task.yield(task, Keyword.get(opts, :deadline, @apex_deadline)) || Task.shutdown(task) do
+      {:ok, {:ok, ^name, _servers}} -> true
+      {:ok, {:ok, _zone, _servers}} -> false
+      _no_answer -> :unknown
     end
   end
 
@@ -135,8 +141,7 @@ defmodule Ehos.Domains.Check do
     end
   end
 
-  defp owned(reply, name, type),
-    do: Enum.uniq(for %{type: ^type, name: ^name, data: data} <- reply.answers, do: data)
+  defp owned(reply, name, type), do: reply |> Records.owned(name, type) |> Enum.uniq()
 
   defp outcome(:ok), do: %{outcome: :agrees, reason: nil, found: [], error: nil}
 

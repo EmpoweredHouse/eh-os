@@ -100,6 +100,8 @@ defmodule Ehos.Domains.Name do
       {:error, :console_host}
       iex> Ehos.Domains.Name.mappable("ledger.co.uk", ["co.uk"], "ehos.client.example")
       {:error, :public_suffix}
+      iex> Ehos.Domains.Name.mappable("bucket.s3.amazonaws.com", ["amazonaws.com"], "ehos.client.example")
+      {:error, :public_suffix}
   """
   @spec mappable(String.t(), [String.t()], String.t()) :: :ok | {:error, refusal()}
   def mappable(name, allowed, host) do
@@ -111,9 +113,11 @@ defmodule Ehos.Domains.Name do
     end
   end
 
-  # The name itself, or any allowed domain it is under, on the list.
+  # A public suffix at the name, at an allowed domain it is under, or between the two: a name below
+  # one belongs to whoever registers it there. The name's own suffix is the longest on its way up,
+  # so it is at or below the allowed domain whenever any suffix is.
   defp public_suffix?(name, allowed) do
-    PublicSufx.public_suffix?(name) or
-      Enum.any?(allowed, &(under?(name, &1) and PublicSufx.public_suffix?(&1)))
+    suffix = PublicSufx.public_suffix(name)
+    is_binary(suffix) and Enum.any?(allowed, &(under?(name, &1) and under?(suffix, &1)))
   end
 end

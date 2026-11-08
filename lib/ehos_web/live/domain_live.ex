@@ -33,7 +33,7 @@ defmodule EhosWeb.DomainLive do
       <.header>
         <span class="font-mono">{@mapping.name}</span>
         <:subtitle>
-          This domain shows {@mapping.application} in {@mapping.environment}<span :if={
+          This domain is mapped to {@mapping.application} in {@mapping.environment}<span :if={
             @mapping.entry != "web"
           }>, entry {@mapping.entry}</span>. {@mapping.mapped_by || "A person"} added it on {Calendar.strftime(
             @mapping.mapped_at,
@@ -46,17 +46,19 @@ defmodule EhosWeb.DomainLive do
             id="remove-mapping"
             variant="danger"
             phx-click="remove"
-            data-confirm={"Remove the mapping of #{@mapping.name}? The domain stops showing #{@mapping.application}. You can map it again later."}
+            data-confirm={"Remove the mapping of #{@mapping.name}? EHOS stops checking its DNS record. You can map it again later."}
           >
             Remove mapping
           </.button>
         </:actions>
       </.header>
 
+      <.notice id="not-served-yet">{DomainsLive.not_served_yet()}</.notice>
+
       <.section id="state" title="State">
         <:description>
           A mapping waits for its DNS record, then for its certificate. Then the application
-          answers at the domain.
+          answers at the domain. EHOS does not ask for the certificate yet.
         </:description>
         <p id="mapping-state" data-state={@mapping.state} class="flex items-center gap-2">
           <.badge kind={DomainsLive.state_kind(@mapping.state)}>
@@ -74,8 +76,7 @@ defmodule EhosWeb.DomainLive do
 
       <.notice :if={@mapping.named_by != []} id="named-by">
         The deployments of {Enum.join(@mapping.named_by, ", ")} in {@mapping.environment} get
-        credentials for {@mapping.application} at its own address. While this domain is mapped,
-        that address does not answer, and their calls to it fail.
+        credentials for {@mapping.application} at its own address. When this domain shows {@mapping.application}, that address stops answering, and their calls to it fail.
       </.notice>
 
       <.section id="record" title="DNS record">
@@ -272,7 +273,7 @@ defmodule EhosWeb.DomainLive do
         Calendar.strftime(mapping.next_check_at, "%H:%M UTC") <> "."
 
   defp state_sentence(%{state: :issuing}),
-    do: "The DNS record is correct. EHOS waits for the certificate of the domain."
+    do: "The DNS record is correct. EHOS does not ask for the certificate of a mapped domain yet."
 
   defp state_sentence(%{state: :switching}),
     do: "The certificate is ready. EHOS moves the application to the domain."

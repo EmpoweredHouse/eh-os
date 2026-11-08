@@ -266,7 +266,7 @@ defmodule Ehos.Installation do
   defp allowed_domains!(json) do
     case Jason.decode(json) do
       {:ok, domains} when is_list(domains) ->
-        if Enum.all?(domains, &allowed_domain?/1),
+        if Enum.all?(domains, &domain_name?/1),
           do: Enum.uniq(domains),
           else: raise(ArgumentError, "EHOS_DOMAINS_ALLOWED: a domain is not a lowercase A-label")
 
@@ -274,8 +274,6 @@ defmodule Ehos.Installation do
         raise ArgumentError, "EHOS_DOMAINS_ALLOWED: not a JSON list of domains"
     end
   end
-
-  defp allowed_domain?(domain), do: domain_name?(domain)
 
   @doc """
   Whether `name` is a DNS name as the chart's `environments.domains.allowed` and a mapped domain
