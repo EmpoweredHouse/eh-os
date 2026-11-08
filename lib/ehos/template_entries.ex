@@ -120,7 +120,11 @@ defmodule Ehos.TemplateEntries do
   """
   @type on_template :: %{
           listed: [
-            %{application: Application.t(), role_entries: non_neg_integer(), agreement?: boolean()}
+            %{
+              application: Application.t(),
+              role_entries: non_neg_integer(),
+              agreement?: boolean()
+            }
           ],
           others: non_neg_integer()
         }

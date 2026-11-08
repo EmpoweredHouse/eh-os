@@ -575,7 +575,8 @@ defmodule EhosWeb.EnvironmentsLive do
   # template), keeping only text: a crafted request may send anything.
   defp chosen_ephemeral(socket, params) do
     given =
-      for {key, value} <- Map.take(params, ["application", "template", "hours", "template_entries"]),
+      for {key, value} <-
+            Map.take(params, ["application", "template", "hours", "template_entries"]),
           is_binary(value),
           into: %{},
           do: {key, value}
