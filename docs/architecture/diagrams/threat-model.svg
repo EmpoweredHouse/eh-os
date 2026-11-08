@@ -174,7 +174,7 @@
   <text class="keyt" x="60" y="732">A pipeline registers builds with a deployment identity.</text>
   <circle class="badge" cx="46" cy="752" r="6"/>
   <text class="badget" x="46" y="755" text-anchor="middle">5</text>
-  <text class="keyt" x="60" y="756">A workload reaches others in its environment and the browser, with no guard.</text>
+  <text class="keyt" x="60" y="756">A workload reaches others in its environment; pages set others' cookies. No guard.</text>
   <circle class="badge" cx="46" cy="776" r="6"/>
   <text class="badget" x="46" y="779" text-anchor="middle">6</text>
   <text class="keyt" x="60" y="780">Network rules and no token guard EHOS's stores and the cluster.</text>
