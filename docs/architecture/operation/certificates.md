@@ -155,7 +155,8 @@ machine; on several it would cross the network
   A test against Let's Encrypt's test server moves an installation so, and sees a move whose
   console certificate is never issued leave the old host served
   ([#1301](https://github.com/EmpoweredHouse/eh-os/issues/1301)). The record of a mapped domain is
-  not built; admission already holds the addresses' account to the
+  built, but the governance plane does not give a mapping to the cluster yet
+  ([#1371](https://github.com/EmpoweredHouse/eh-os/issues/1371)); admission already holds the addresses' account to the
   allowed domains beside the addresses' names
   ([plan](../../plans/an-installation-at-the-company-s-domain.md)). That DNS server answers the internet on port 53, with no
   rate limit of its own, and every address the public authority signs, an ephemeral environment's

@@ -52,12 +52,16 @@ defmodule Ehos.DNSZone do
     * `host`, `ehos.client.example` unless given;
     * `second`, the records `ns2.dns.example` (192.0.2.54) serves, a second name server of the
       zone; none unless given;
-    * `silent`, `true` when no name server answers, or the name of the one that does not.
+    * `silent`, `true` when no name server answers, or the name of the one that does not;
+    * `zones`, more zones its name servers serve, such as a mapped domain's (#1371); none unless
+      given.
   """
   @spec stub(map(), keyword()) :: :ok
   def stub(records, opts \\ []) do
     [_label, zone] =
       opts |> Keyword.get(:host, "ehos.client.example") |> String.split(".", parts: 2)
+
+    zones = [zone | Keyword.get(opts, :zones, [])]
 
     servers =
       [{"ns1.dns.example", {192, 0, 2, 53}, records}] ++
@@ -68,7 +72,7 @@ defmodule Ehos.DNSZone do
 
     silent = Keyword.get(opts, :silent, false)
 
-    answerer = fn name, type, server -> answer(zone, servers, silent, name, type, server) end
+    answerer = fn name, type, server -> answer(zones, servers, silent, name, type, server) end
     Process.put({__MODULE__, :answerer}, answerer)
     Hammox.stub(Ehos.DNSMock, :query, answerer)
 
@@ -79,31 +83,33 @@ defmodule Ehos.DNSZone do
   @spec answerer() :: (String.t(), atom(), term() -> term())
   def answerer, do: Process.get({__MODULE__, :answerer})
 
-  # The node's resolver: the zone and its name servers, and nothing under the host.
-  defp answer(zone, _servers, _silent, zone, :soa, :recursive),
-    do: reply([%{name: zone, type: :soa, data: "ns1.dns.example"}])
+  # The node's resolver: the zones and their name servers, and nothing under the host.
+  defp answer(zones, servers, _silent, name, type, :recursive),
+    do: resolved(name in zones, servers, name, type)
 
-  defp answer(zone, servers, _silent, zone, :ns, :recursive),
-    do: reply(for {name, _ip, _records} <- servers, do: %{name: zone, type: :ns, data: name})
-
-  defp answer(_zone, servers, _silent, name, :a, :recursive)
-       when name in ["ns1.dns.example", "ns2.dns.example"],
-       do:
-         reply(
-           for {^name, ip, _records} <- servers,
-               do: %{name: name, type: :a, data: ip |> :inet.ntoa() |> to_string()}
-         )
-
-  defp answer(_zone, _servers, _silent, _name, _type, :recursive),
-    do: {:ok, %{rcode: :nxdomain, answers: [], authority: []}}
-
-  defp answer(_zone, servers, silent, name, type, ip) do
+  defp answer(_zones, servers, silent, name, type, ip) do
     {server, ^ip, records} = List.keyfind(servers, ip, 1)
 
     if silent in [true, server],
       do: {:error, "no answer (:timeout)"},
       else: served(records, name, type)
   end
+
+  defp resolved(true, _servers, zone, :soa),
+    do: reply([%{name: zone, type: :soa, data: "ns1.dns.example"}])
+
+  defp resolved(true, servers, zone, :ns),
+    do: reply(for {name, _ip, _records} <- servers, do: %{name: zone, type: :ns, data: name})
+
+  defp resolved(_zone?, servers, name, :a) when name in ["ns1.dns.example", "ns2.dns.example"],
+    do:
+      reply(
+        for {^name, ip, _records} <- servers,
+            do: %{name: name, type: :a, data: ip |> :inet.ntoa() |> to_string()}
+      )
+
+  defp resolved(_zone?, _servers, _name, _type),
+    do: {:ok, %{rcode: :nxdomain, answers: [], authority: []}}
 
   # An NS record under the zone is a delegation: the name server gives it as a referral, in the
   # authority section.

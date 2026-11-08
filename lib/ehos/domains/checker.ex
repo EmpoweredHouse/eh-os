@@ -1,0 +1,58 @@
+defmodule Ehos.Domains.Checker do
+  @moduledoc """
+  Checks the DNS of the mapped domains whose check is due (D-155): every `interval` milliseconds,
+  `Ehos.Domains.check_due/1`, which waits longer after each check that does not agree.
+
+  One runs on each governance node, and none is special: each check is claimed in the database
+  before it runs, so a mapping is checked by one node at a time.
+
+  The first pass is at a random moment within `first_within` of its start, so nodes that start
+  together do not ask at once; then every `interval`, thirty seconds unless given. Both are start
+  options, as is `name`. Whether the governance plane starts it is `Ehos.Application`'s `starts:`,
+  which only development, the conformance build and the tests turn off.
+  """
+
+  use GenServer
+
+  require Logger
+
+  alias Ehos.Domains
+
+  @interval :timer.seconds(30)
+  @first_within :timer.seconds(30)
+
+  @doc "Starts the checker. Options: `interval` and `first_within`, in milliseconds, and `name`."
+  @spec start_link(keyword()) :: GenServer.on_start()
+  def start_link(opts \\ []) do
+    {name, opts} = Keyword.pop(opts, :name, __MODULE__)
+    GenServer.start_link(__MODULE__, opts, name: name)
+  end
+
+  @doc """
+  One pass, as the checker makes it every interval: how many mappings it checked, or `:failed`
+  when the pass raised, which is logged; the next pass checks again.
+  """
+  @spec pass() :: non_neg_integer() | :failed
+  def pass do
+    Domains.check_due()
+  rescue
+    error ->
+      Logger.error("The mapped domains were not checked: #{Exception.message(error)}")
+      :failed
+  end
+
+  @impl true
+  def init(opts) do
+    interval = Keyword.get(opts, :interval, @interval)
+    first_within = Keyword.get(opts, :first_within, @first_within)
+    _timer = Process.send_after(self(), :pass, :rand.uniform(max(first_within, 1)))
+    {:ok, interval}
+  end
+
+  @impl true
+  def handle_info(:pass, interval) do
+    _result = pass()
+    _timer = Process.send_after(self(), :pass, interval)
+    {:noreply, interval}
+  end
+end

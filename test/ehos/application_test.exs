@@ -34,7 +34,7 @@ defmodule Ehos.ApplicationTest do
 
     # D-65, D-98, D-146, D-158, #129, D-110, D-145: in a release each of them starts, and each
     # counter writes on its own timer.
-    test "a release's governance node starts the poller, the expirers, the DNS check, the pruner, the trusted repositories and the counters" do
+    test "a release's governance node starts the poller, the expirers, the DNS checks, the pruner, the trusted repositories and the counters" do
       children = Application.children(release(:governance))
       modules = modules(children)
 
@@ -43,6 +43,7 @@ defmodule Ehos.ApplicationTest do
             Ehos.EnvironmentLifecycle.Expirer,
             Ehos.Builds.Expirer,
             Ehos.Installation.Domain.Checker,
+            Ehos.Domains.Checker,
             Ehos.SignIn.Pruner,
             Ehos.DeploymentIdentities.Trusted
           ],
