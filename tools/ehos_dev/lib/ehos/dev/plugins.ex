@@ -24,8 +24,10 @@ defmodule Ehos.Dev.Plugins do
   @plugins ["plugin", "list", "--json"]
 
   # `claude` answers these in about a second; one that waits on a prompt would hold the session's
-  # start for the hook's whole timeout. `run_bounded/3` kills it then.
-  @timeout 20_000
+  # start, or the gate, which runs within a hook's timeout and is let through when it passes it.
+  # Two calls at most take 20 seconds together; `run_bounded/3` kills a `claude` that does not
+  # answer.
+  @timeout 10_000
 
   @name ~r/\A[A-Za-z0-9][A-Za-z0-9._-]*\z/
   @plugin_id ~r/\A[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9._-]*\z/
@@ -148,6 +150,8 @@ defmodule Ehos.Dev.Plugins do
       {:error, :timeout} ->
         {:error, "`claude #{Enum.join(args, " ")}` did not answer in time"}
 
+      # Its output is not printed: the message reaches an assistant as commands, and only plain
+      # values go in it (`plain/1`). `claude plugin list` run by hand shows the error.
       {_output, status} ->
         {:error, "`claude #{Enum.join(args, " ")}` failed with status #{status}"}
     end

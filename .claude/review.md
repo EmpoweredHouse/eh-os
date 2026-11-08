@@ -22,9 +22,12 @@ them.
 
 The gate and `mix ehos.review record` also refuse when this machine has an older tag of a pinned
 marketplace than `.claude/settings.json` pins. They also refuse when a plugin that the tag names
-has an older version. The gate reads the pins of the session's working tree. A later tag passes,
-with a note. Run `mix ehos.review plugins` to see what the machine has and the commands that move
-it to the pinned tag. A `SessionStart` hook runs the same check when a session starts.
+has an older version. The gate reads the pins of the project that the session started in. A
+later tag passes, with a note. Run `mix ehos.review plugins` to see what the machine has and the
+commands that move it to the pinned tag. A `SessionStart` hook runs the same check when a session
+starts. The check reads what the machine has, not what a session loaded: a session that started
+before the machine moved keeps the older skills, and the gate does not see it. Restart such a
+session before its review.
 
 ## Documentation alone
 

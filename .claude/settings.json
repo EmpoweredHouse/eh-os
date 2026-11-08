@@ -19,7 +19,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cd \"$CLAUDE_PROJECT_DIR\" && { mix compile >/dev/null 2>&1; mix ehos.review plugins 2>&1; }; exit 0",
+            "command": "cd \"$CLAUDE_PROJECT_DIR/tools/ehos_dev\" && mix ehos.review plugins 2>&1; exit 0",
             "timeout": 120,
             "statusMessage": "Checking that this machine holds the pinned plugins"
           }

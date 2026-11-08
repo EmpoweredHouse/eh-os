@@ -141,8 +141,7 @@ defmodule Ehos.Dev.ReviewTest do
       pin_marketplace!(repo)
       mock_held("ehos-dev-v0.11.0")
 
-      assert {:error, "This machine has the marketplace ehos-tools at ehos-dev-v0.11.0" <> _} =
-               Review.record(dir: repo, runner: CommandRunnerMock)
+      assert Review.record(dir: repo, runner: CommandRunnerMock) == {:error, older()}
 
       assert {:error, _unreviewed} = Review.check(dir: repo)
     end
@@ -156,8 +155,10 @@ defmodule Ehos.Dev.ReviewTest do
 
       mock_held("ehos-dev-v0.11.0")
 
-      assert {:error, "This machine has the marketplace ehos-tools at ehos-dev-v0.11.0" <> _} =
-               Review.gate(hook(repo, "gh pr create --fill"), runner: CommandRunnerMock)
+      assert Review.gate(hook(repo, "gh pr create --fill"),
+               runner: CommandRunnerMock,
+               project: repo
+             ) == {:error, older()}
     end
 
     test "opens a pull request while the machine holds a later tag, which is a note", %{
@@ -171,25 +172,28 @@ defmodule Ehos.Dev.ReviewTest do
       mock_held("ehos-dev-v0.13.0")
       mock_installed()
 
-      assert Review.gate(hook(repo, "gh pr create --fill"), runner: CommandRunnerMock) == :ok
+      assert Review.gate(hook(repo, "gh pr create --fill"),
+               runner: CommandRunnerMock,
+               project: repo
+             ) == :ok
     end
 
-    test "reads the pins of the session's tree, not of the tree the command changes into", %{
+    test "reads the pins of the session's project, not of the directory the session is in", %{
       repo: repo,
       tmp_dir: tmp_dir
     } do
-      pin_marketplace!(repo)
-      mock_held("ehos-dev-v0.12.0")
-      mock_installed()
       {:ok, _message} = Review.record(dir: repo, runner: CommandRunnerMock)
 
-      session = Path.join(tmp_dir, "session")
-      File.mkdir_p!(session)
-      git!(session, ["init", "--quiet", "--initial-branch=main"])
+      project = Path.join(tmp_dir, "project")
+      File.mkdir_p!(project)
+      git!(project, ["init", "--quiet", "--initial-branch=main"])
+      pin_marketplace!(project)
+      mock_held("ehos-dev-v0.11.0")
 
-      assert Review.gate(hook(session, "cd #{repo} && gh pr create --fill"),
-               runner: CommandRunnerMock
-             ) == :ok
+      assert Review.gate(hook(repo, "gh pr create --fill"),
+               runner: CommandRunnerMock,
+               project: project
+             ) == {:error, older()}
     end
 
     test "reads the pins at the top of the working tree, from any directory in it", %{repo: repo} do
@@ -227,6 +231,18 @@ defmodule Ehos.Dev.ReviewTest do
 
     refute File.exists?(stale)
     assert length(File.ls!(marks)) == 2
+  end
+
+  defp older do
+    "This machine has the marketplace ehos-tools at ehos-dev-v0.11.0, and this repository " <>
+      "pins it at ehos-dev-v0.12.0 from EmpoweredHouse/ehos-tools. Claude Code loads the " <>
+      "plugins of the tag the machine has. To move the machine to the pinned tag:\n\n" <>
+      "1. In a directory outside every checkout, run " <>
+      "`claude plugin marketplace remove ehos-tools`. In a checkout, this command also " <>
+      "deletes the marketplace from the checkout's `.claude/settings.json`.\n" <>
+      "2. Run `claude plugin marketplace add EmpoweredHouse/ehos-tools#ehos-dev-v0.12.0`.\n" <>
+      "3. In this checkout, run `claude plugin install ehos-dev@ehos-tools --scope project`.\n" <>
+      "4. Restart Claude Code."
   end
 
   defp pin_marketplace!(repo) do

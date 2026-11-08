@@ -13,8 +13,10 @@ defmodule Ehos.Dev.Review do
   commit, amend or rebase leaves the new `HEAD` unmarked, so a review always covers what is sent.
 
   Both `record/1` and the gate refuse, too, while this machine holds older Claude Code plugins
-  than the working tree's `.claude/settings.json` pins (`Ehos.Dev.Plugins.check/2`, ehos-tools
-  T-22): the reviews ran with older skills than the ones the repository asks for.
+  than the repository's `.claude/settings.json` pins (`Ehos.Dev.Plugins.check/2`, ehos-tools
+  T-22): the reviews would run with older skills than the ones the repository asks for. The check
+  reads what the machine holds, not what a session loaded: a session that started before the
+  machine moved keeps its older skills, and passes.
   """
 
   alias Ehos.Dev.Plugins
@@ -83,12 +85,17 @@ defmodule Ehos.Dev.Review do
 
   A command that does not open a pull request passes. One that does passes only when the working
   tree it runs in has its `HEAD` marked as reviewed, and this machine holds the plugins that the
-  `.claude/settings.json` of the session's working tree pins, or later ones (`plugins/1`). The
-  gate reads the session's tree, not one the command changes into, whose settings the session
-  never trusted. Anything the gate cannot understand is refused
-  rather than let through: the hook exists to stop unreviewed pull requests, not to guess.
+  `.claude/settings.json` of the session's project pins, or later ones (`plugins/1`). The pins
+  come from the project the session started in, which the hook runs in, not from the session's
+  current directory or the one the command changes into: the session trusted that project's
+  settings, and the message the check prints reaches an assistant as commands. Anything the gate
+  cannot understand is refused rather than let through: the hook exists to stop unreviewed pull
+  requests, not to guess.
 
-  Same options as `record/1`, except `:dir`, which comes from the input.
+  Same options as `record/1`, except `:dir`, which comes from the input, and:
+
+    * `:project` — the session's project, whose pins are read. Defaults to the eh-os checkout,
+      `Ehos.Dev.root/0`, which the hook changes into.
   """
   @spec gate(String.t(), keyword()) :: :ok | {:error, String.t()}
   def gate(json, opts \\ []) do
@@ -101,7 +108,7 @@ defmodule Ehos.Dev.Review do
   defp check_hook_dir(input, opts) do
     with {:ok, dir} <- hook_dir(input),
          :ok <- check(Keyword.put(opts, :dir, dir)),
-         {:ok, _notes} <- plugins(Keyword.put(opts, :dir, input["cwd"])) do
+         {:ok, _notes} <- plugins(project_options(opts)) do
       :ok
     end
   end
@@ -119,14 +126,24 @@ defmodule Ehos.Dev.Review do
   @spec plugins(keyword()) :: {:ok, [String.t()]} | {:error, String.t()}
   def plugins(opts \\ []) do
     {runner, dir} = options(opts)
-    runner |> top(dir) |> Plugins.check(runner: runner)
+    with {:ok, top} <- top(runner, dir), do: Plugins.check(top, runner: runner)
   end
 
+  defp project_options(opts) do
+    Keyword.put(opts, :dir, Keyword.get_lazy(opts, :project, &Ehos.Dev.root/0))
+  end
+
+  # Outside a git repository the settings are in `dir` itself; any other failure of git is
+  # reported, so the check is never skipped for a reason nobody sees.
   defp top(runner, dir) do
     case git(runner, dir, ["rev-parse", "--show-toplevel"]) do
-      {:ok, root} -> root
-      {:error, _message} -> dir
+      {:ok, root} -> {:ok, root}
+      {:error, message} -> outside_git(message, dir)
     end
+  end
+
+  defp outside_git(message, dir) do
+    if message =~ "not a git repository", do: {:ok, dir}, else: {:error, message}
   end
 
   @doc """

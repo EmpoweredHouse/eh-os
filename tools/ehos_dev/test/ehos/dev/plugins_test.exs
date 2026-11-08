@@ -61,7 +61,7 @@ defmodule Ehos.Dev.PluginsTest do
 
     expect(CommandRunnerMock, :run_bounded, fn "claude",
                                                ["plugin", "marketplace", "list", "--json"],
-                                               20_000 ->
+                                               10_000 ->
       {"Warning: a newer version of Claude Code is available\n" <> Jason.encode!([@held]), 0}
     end)
 
@@ -93,17 +93,7 @@ defmodule Ehos.Dev.PluginsTest do
     mock_marketplaces([%{@held | "ref" => "ehos-dev-v0.11.0"}])
 
     assert Plugins.check(dir, runner: CommandRunnerMock) ==
-             {:error,
-              "This machine has the marketplace ehos-tools at ehos-dev-v0.11.0, and this " <>
-                "repository pins it at ehos-dev-v0.12.0 from EmpoweredHouse/ehos-tools. Claude " <>
-                "Code loads the plugins of the tag the machine has. To move the machine to the " <>
-                "pinned tag:\n\n" <>
-                "1. In a directory outside every checkout, run " <>
-                "`claude plugin marketplace remove ehos-tools`. In a checkout, this command also " <>
-                "deletes the marketplace from the checkout's `.claude/settings.json`.\n" <>
-                "2. Run `claude plugin marketplace add EmpoweredHouse/ehos-tools#ehos-dev-v0.12.0`.\n" <>
-                "3. In this checkout, run #{@install}.\n" <>
-                "4. Restart Claude Code."}
+             {:error, behind("at ehos-dev-v0.11.0")}
   end
 
   test "refuses a machine that holds the marketplace from another repository, or at a branch", %{
@@ -111,15 +101,14 @@ defmodule Ehos.Dev.PluginsTest do
   } do
     write_settings!(dir, @settings)
 
-    for held <- [
-          %{@held | "repo" => "someone/ehos-tools"},
-          %{@held | "ref" => "main"},
-          Map.delete(@held, "ref")
+    for {held, at} <- [
+          {%{@held | "repo" => "someone/ehos-tools"}, "at ehos-dev-v0.12.0"},
+          {%{@held | "ref" => "main"}, "at main"},
+          {Map.delete(@held, "ref"), "at its default branch"}
         ] do
       mock_marketplaces([held])
 
-      assert {:error, "This machine has the marketplace ehos-tools at " <> _} =
-               Plugins.check(dir, runner: CommandRunnerMock),
+      assert Plugins.check(dir, runner: CommandRunnerMock) == {:error, behind(at)},
              inspect(held)
     end
   end
@@ -179,13 +168,18 @@ defmodule Ehos.Dev.PluginsTest do
     mock_marketplaces([%{@held | "ref" => "ehos-dev-v0.13.0-rc.1"}])
     mock_plugins(installed(dir, "0.13.0-rc.1"))
 
-    assert {:ok, ["This machine has the marketplace ehos-tools at ehos-dev-v0.13.0-rc.1," <> _]} =
-             Plugins.check(dir, runner: CommandRunnerMock)
+    assert Plugins.check(dir, runner: CommandRunnerMock) ==
+             {:ok,
+              [
+                "This machine has the marketplace ehos-tools at ehos-dev-v0.13.0-rc.1, a later " <>
+                  "tag than ehos-dev-v0.12.0, which this repository pins. Its sessions load the " <>
+                  "plugins of ehos-dev-v0.13.0-rc.1."
+              ]}
 
     mock_marketplaces([%{@held | "ref" => "ehos-dev-v01.0.0"}])
 
-    assert {:error, "This machine has the marketplace ehos-tools at ehos-dev-v01.0.0, and" <> _} =
-             Plugins.check(dir, runner: CommandRunnerMock)
+    assert Plugins.check(dir, runner: CommandRunnerMock) ==
+             {:error, behind("at ehos-dev-v01.0.0")}
   end
 
   test "passes a repository without settings, or that pins no marketplace, without asking claude",
@@ -207,19 +201,19 @@ defmodule Ehos.Dev.PluginsTest do
   test "passes where claude is not installed, as in CI", %{tmp_dir: dir} do
     write_settings!(dir, @settings)
 
-    expect(CommandRunnerMock, :run_bounded, fn "claude", _args, 20_000 -> {:error, :not_found} end)
+    expect(CommandRunnerMock, :run_bounded, fn "claude", _args, 10_000 -> {:error, :not_found} end)
 
     assert Plugins.check(dir, runner: CommandRunnerMock) == {:ok, []}
   end
 
   test "refuses when claude fails or does not answer", %{tmp_dir: dir} do
     write_settings!(dir, @settings)
-    expect(CommandRunnerMock, :run_bounded, fn "claude", _args, 20_000 -> {"boom", 1} end)
+    expect(CommandRunnerMock, :run_bounded, fn "claude", _args, 10_000 -> {"boom", 1} end)
 
     assert Plugins.check(dir, runner: CommandRunnerMock) ==
              {:error, "`claude plugin marketplace list --json` failed with status 1"}
 
-    expect(CommandRunnerMock, :run_bounded, fn "claude", _args, 20_000 -> {:error, :timeout} end)
+    expect(CommandRunnerMock, :run_bounded, fn "claude", _args, 10_000 -> {:error, :timeout} end)
 
     assert Plugins.check(dir, runner: CommandRunnerMock) ==
              {:error, "`claude plugin marketplace list --json` did not answer in time"}
@@ -228,7 +222,7 @@ defmodule Ehos.Dev.PluginsTest do
   test "refuses an answer whose shape it cannot read, rather than passing it", %{tmp_dir: dir} do
     write_settings!(dir, @settings)
 
-    expect(CommandRunnerMock, :run_bounded, fn "claude", _args, 20_000 ->
+    expect(CommandRunnerMock, :run_bounded, fn "claude", _args, 10_000 ->
       {~s({"marketplaces": []}), 0}
     end)
 
@@ -303,16 +297,30 @@ defmodule Ehos.Dev.PluginsTest do
     File.write!(Path.join([dir, ".claude", "settings.json"]), Jason.encode!(settings))
   end
 
+  # The refusal for a machine that holds the marketplace `at` another tag, or elsewhere.
+  defp behind(at) do
+    "This machine has the marketplace ehos-tools #{at}, and this " <>
+      "repository pins it at ehos-dev-v0.12.0 from EmpoweredHouse/ehos-tools. Claude " <>
+      "Code loads the plugins of the tag the machine has. To move the machine to the " <>
+      "pinned tag:\n\n" <>
+      "1. In a directory outside every checkout, run " <>
+      "`claude plugin marketplace remove ehos-tools`. In a checkout, this command also " <>
+      "deletes the marketplace from the checkout's `.claude/settings.json`.\n" <>
+      "2. Run `claude plugin marketplace add EmpoweredHouse/ehos-tools#ehos-dev-v0.12.0`.\n" <>
+      "3. In this checkout, run #{@install}.\n" <>
+      "4. Restart Claude Code."
+  end
+
   defp mock_marketplaces(held) do
     expect(CommandRunnerMock, :run_bounded, fn "claude",
                                                ["plugin", "marketplace", "list", "--json"],
-                                               20_000 ->
+                                               10_000 ->
       {Jason.encode!(held), 0}
     end)
   end
 
   defp mock_plugins(installed) do
-    expect(CommandRunnerMock, :run_bounded, fn "claude", ["plugin", "list", "--json"], 20_000 ->
+    expect(CommandRunnerMock, :run_bounded, fn "claude", ["plugin", "list", "--json"], 10_000 ->
       {Jason.encode!(installed), 0}
     end)
   end
