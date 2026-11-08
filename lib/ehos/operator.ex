@@ -22,6 +22,8 @@ defmodule Ehos.Operator do
   use Boundary, top_level?: true, deps: [Ehos.Cluster]
   use Supervisor
 
+  alias Ehos.Cluster.Client
+
   @doc "Starts the operator's supervision tree."
   @spec start_link(keyword()) :: Supervisor.on_start()
   def start_link(opts) do
@@ -63,7 +65,7 @@ defmodule Ehos.Operator do
   end
 
   defp connect!(connection) do
-    case Ehos.Cluster.Client.current().connect(connection) do
+    case Client.current().connect(connection) do
       {:ok, conn} -> conn
       {:error, message} -> raise message
     end

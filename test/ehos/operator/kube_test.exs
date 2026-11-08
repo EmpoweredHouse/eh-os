@@ -9,6 +9,7 @@ defmodule Ehos.Operator.KubeTest do
   import Ehos.FakeKubernetes, only: [respond: 3, status: 4]
   import Plug.Conn, only: [get_req_header: 2]
 
+  alias Ehos.Cluster.ClientImpl
   alias Ehos.FakeKubernetes
 
   @moduletag :tmp_dir
@@ -175,7 +176,7 @@ defmodule Ehos.Operator.KubeTest do
 
   defp connect(%{tmp_dir: dir}, handler) do
     %{kubeconfig: path} = FakeKubernetes.start!(dir, handler)
-    {:ok, conn} = Ehos.Cluster.ClientImpl.connect({:kubeconfig, path, "fake"})
+    {:ok, conn} = ClientImpl.connect({:kubeconfig, path, "fake"})
     conn
   end
 end
