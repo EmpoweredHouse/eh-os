@@ -34,9 +34,11 @@ defmodule Ehos.Telemetry.Store do
 
   @typedoc """
   A tail the store opened with `c:tail/4`. Only the store reads its messages, with
-  `c:read_tail/2`, and cancels it, with `c:cancel_tail/1`.
+  `c:read_tail/2`, and cancels it, with `c:cancel_tail/1`; a caller holds it and looks no further.
   """
-  @opaque tail :: Req.Response.t()
+  # Not @opaque: the implementation, a module of its own, builds it and hands it to Req, which an
+  # opaque type allows only in this module.
+  @type tail :: Req.Response.t()
 
   @typedoc """
   A part of a tail's reply: data as it comes, which need not end where a line does, `:done` when
