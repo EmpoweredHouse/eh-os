@@ -4,11 +4,12 @@ defmodule Ehos.Applications.Manifest.V2 do
   has extended with what the application's contracts offer (D-52). Every key of that `ehos.yaml`
   but `schema` is at the same path, and `ehos_yaml` names the version it was written in.
 
-  The versions differ only in the `ehos.yaml` versions they take, so that a manifest EHOS accepted
-  keeps the meaning it had when a later `ehos.yaml` arrives: v2 takes `ehos.yaml/v1` and `/v2`, v3
-  also `/v3` (`needs.people`), v4 also `/v4` (`needs.database.seed` and `needs.secrets`), v5 the
-  same as v4, v6 also `/v5` (`needs.egress`), v7 also `/v6` (`needs.mail`), and v8 also `/v7`
-  (`needs.compute`). From v5 on, a role may say which of the manifest's other roles it may grant.
+  The versions differ in the `ehos.yaml` versions they take, so that a manifest EHOS accepted keeps
+  the meaning it had when a later `ehos.yaml` arrives: v2 takes `ehos.yaml/v1` and `/v2`, v3 also
+  `/v3` (`needs.people`), v4 also `/v4` (`needs.database.seed` and `needs.secrets`), v5 the same
+  as v4, v6 also `/v5` (`needs.egress`), v7 also `/v6` (`needs.mail`), and v8 also `/v7`
+  (`needs.compute`). v5 adds one thing beside them, which every later version keeps: a role may
+  say which of the manifest's other roles it may grant.
 
   `offers` is validated as v1's capabilities and roles are, except that a capability may be a
   query or a recording. `needs`, `serves`, `health` and, from `ehos.yaml/v2`, `sign_in` are

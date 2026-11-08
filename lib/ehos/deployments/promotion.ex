@@ -6,7 +6,7 @@ defmodule Ehos.Deployments.Promotion do
   promotion keeps what its approval binds to: the candidate's image, by digest, its manifest
   version and both of that manifest's digests, and `in_force_digest`, the digest of the version in
   force in production when it was requested, or nil for none. `in_force_deployment` is
-  production's deployment in force then, the newest pending, starting or active, which its review
+  production's deployment in force then, the newest pending, activating or active, which its review
   compares the candidate with; nil when no deployment was in force, and for a promotion asked for
   before it was kept.
 

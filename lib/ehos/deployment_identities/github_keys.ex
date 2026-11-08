@@ -4,7 +4,7 @@ defmodule Ehos.DeploymentIdentities.GitHubKeys do
 
   They come from one fixed address, never discovered, so a changed discovery document cannot point
   elsewhere. Each governance node fetches them itself, one fetch at a time: TLS verified, no
-  redirect, five seconds at most in all and a body of at most 64 KiB, through the egress proxy
+  redirect, five seconds at most to connect and five to answer, a body of at most 64 KiB, through the egress proxy
   when one is configured (D-125). Only RSA keys for signing are kept, and one that does not read as
   a key is left out.
 

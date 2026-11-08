@@ -1,7 +1,7 @@
 defmodule Ehos.Deployments.Deployment do
   @moduledoc """
   A deployment: one application's image, by digest, with the manifest it was deployed with, in one
-  environment, decided by a person (D-52).
+  environment, decided by a person, a pipeline or the governance plane (D-52).
 
   Its state follows D-53's lifecycle: `pending` from the decision until the governance plane has
   written its `EhosDeployment`, `activating` from then until the operator's status confirms it

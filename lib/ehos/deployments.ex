@@ -5,7 +5,8 @@ defmodule Ehos.Deployments do
   `preview/3` is the check before a person confirms a deployment: what the manifest's authority
   adds or takes away in that environment, which of its needs binds to what, and why the
   deployment would be refused. It decides nothing, so it changes nothing, and a preview allowed is
-  not recorded; one refused for want of `ehos.application.deploy` is.
+  not recorded; one refused for want of `ehos.application.deploy`, or in production, where only a
+  promotion deploys (`:promotion_required`), is.
 
   `deploy/5` is the decision: in one transaction it keeps the manifest as a version, puts it in
   force, binds each need and records the deployment `pending` with both digests; or it refuses and
