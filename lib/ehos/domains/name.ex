@@ -35,6 +35,8 @@ defmodule Ehos.Domains.Name do
       {:error, :invalid}
       iex> Ehos.Domains.Name.normal("..client.example")
       {:error, :invalid}
+      iex> Ehos.Domains.Name.normal("\u3002ledger.client.example")
+      {:error, :invalid}
   """
   @spec normal(term()) :: {:ok, String.t()} | {:error, :invalid}
   def normal(given) when is_binary(given) and byte_size(given) <= @max_length * 4 do
@@ -49,13 +51,17 @@ defmodule Ehos.Domains.Name do
 
   defp a_label(""), do: :error
 
-  # IDNA drops an empty label, so `..ledger.client.example` would become another name.
-  defp a_label("." <> _rest), do: :error
+  # IDNA drops an empty label, so `..ledger.client.example` would become another name; UTS #46
+  # maps these to a dot too.
+  @dots ["\u3002", "\uFF0E", "\uFF61"]
 
   defp a_label(name) do
-    if String.valid?(name) and not String.contains?(name, ".."),
-      do: name |> String.to_charlist() |> :idna.encode(uts46: true) |> to_string(),
-      else: :error
+    dotted = if String.valid?(name), do: String.replace(name, @dots, "."), else: ""
+
+    if dotted != "" and not String.starts_with?(dotted, ".") and
+         not String.contains?(dotted, ".."),
+       do: name |> String.to_charlist() |> :idna.encode(uts46: true) |> to_string(),
+       else: :error
   catch
     # idna raises or exits on a label it cannot map; that is a name that is not one.
     _kind, _reason -> :error

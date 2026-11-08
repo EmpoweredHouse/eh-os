@@ -549,9 +549,9 @@ defmodule Ehos.EnvironmentLifecycle do
   An ephemeral environment is taken down whole (D-100, D-133): every deployment there that may be
   in force is withdrawn, whichever application it is of, and what names the environment is
   removed with it. Any other is refused while anything names it: a role binding, a version in
-  force, a resource binding, a secret, a deployment that may be in force or a mapped domain (D-155),
-  each removed first by its own decision. Refused too when it is already removed, without the confirmation, and when the
-  API server refuses the deletion or cannot be reached.
+  force, a resource binding, a secret, a deployment that may be in force or a mapped domain
+  (D-155), each removed first by its own decision. Refused too when it is already removed, without
+  the confirmation, and when the API server refuses the deletion or cannot be reached.
   """
   @spec remove(Scope.t() | nil, Environment.t(), term()) ::
           {:ok, Environment.t()} | {:error, refusal()}

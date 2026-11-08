@@ -105,8 +105,9 @@ defmodule Ehos.Installation.Domain.Check do
   itself when that zone delegates it. A mapped domain's check asks the same (`Ehos.Domains.Check`).
 
   With `within:`, a domain `host` is under, the zone is looked for at that domain and the names
-  between it and `host` only, eight asked at once, closest first, so it never asks above the
-  domain. Without it, or with `nil`, the zones above are asked one at a time.
+  between it and `host` first, eight asked at once, closest first; only when none of them is a
+  zone, as when the domain is a name inside its zone, are the zones above it asked, one at a time.
+  Without it, or with `nil`, the zones above `host` are asked one at a time.
   """
   @spec name_servers(module(), String.t(), keyword()) ::
           {:ok, String.t(), [{String.t(), :inet.ip4_address()}]} | {:error, String.t()}
@@ -130,15 +131,24 @@ defmodule Ehos.Installation.Domain.Check do
   defp zone_of(dns, name, nil), do: zone(dns, name)
 
   # The closest of `name` and the names above it, up to `within`, with an SOA record of its own:
-  # asked eight at once, closest first, so a name of many labels sends no burst of questions.
-  # Above `within` nothing is asked.
+  # asked eight at once, closest first, so a name of many labels sends no burst of questions. An
+  # allowed domain need not be a zone: when none of them is, the zones above are walked.
   @zone_questions_at_once 8
 
   defp zone_of(dns, name, within) do
     name
     |> up_to(within)
     |> Enum.chunk_every(@zone_questions_at_once)
-    |> Enum.find_value(&zone_in(dns, &1)) || none(name)
+    |> Enum.find_value(&zone_in(dns, &1)) || zone_above_all(dns, name, within)
+  end
+
+  defp zone_above_all(dns, name, within) do
+    top = name |> up_to(within) |> List.last()
+
+    case parent(top) do
+      {:ok, above} -> zone(dns, above)
+      {:error, _none} -> none(name)
+    end
   end
 
   defp zone_in(dns, candidates) do

@@ -338,7 +338,9 @@ defmodule Ehos.Domains do
   # waits.
   defp apex?(scope, params) do
     with true <- allowed?(scope),
+         {:ok, _values} <- known(),
          {:ok, name} <- Name.normal(params["domain"]),
+         :ok <- Name.mappable(name, Settings.current().allowed_domains(), Domain.host()),
          within when is_binary(within) <- within(name) do
       Check.apex(name, within, Ehos.DNS.current()) == true
     else

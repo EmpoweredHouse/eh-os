@@ -66,7 +66,7 @@ defmodule EhosWeb.DomainsLive do
             required
           />
           <.input
-            :if={length(entries(@choices, @form[:target].value)) > 1}
+            :if={entry_select?(@choices, @form[:target].value)}
             field={@form[:entry]}
             type="select"
             label="Entry"
@@ -179,7 +179,7 @@ defmodule EhosWeb.DomainsLive do
   end
 
   defp shown_field(:entry, choices, given),
-    do: if(length(entries(choices, given["target"])) > 1, do: :entry)
+    do: if(entry_select?(choices, given["target"]), do: :entry)
 
   defp shown_field(field, _choices, _given), do: field
 
@@ -228,6 +228,9 @@ defmodule EhosWeb.DomainsLive do
     {application, environment} = target(value)
     Enum.find(choices, &(&1.application == application and &1.environment == environment))
   end
+
+  # Whether the form shows the entry: only an application with more than one public entry.
+  defp entry_select?(choices, target), do: length(entries(choices, target)) > 1
 
   defp entries(choices, value) do
     case choice(choices, value) do

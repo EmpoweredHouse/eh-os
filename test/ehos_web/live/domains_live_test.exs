@@ -205,6 +205,40 @@ defmodule EhosWeb.DomainsLiveTest do
     assert DomainLive.advice(%{mapping | state: :issuing} |> Map.put(:check, nil)) == nil
   end
 
+  test "gives each DNS provider its note, and says each state", c do
+    {:ok, _mapping} =
+      Domains.map(c.admin, %{
+        "domain" => c.domain,
+        "application" => c.application.name,
+        "environment" => c.production.name
+      })
+
+    {:ok, page, _html} = live(c.conn, ~p"/domains/#{c.domain}")
+
+    for {provider, says} <- [
+          {"route53", "Route 53 adds the zone."},
+          {"cloud-dns", "Keep the trailing dot."},
+          {"cloudflare", "DNS only"},
+          {"godaddy", "GoDaddy adds the domain."},
+          {"other", "turn it off for this record"}
+        ] do
+      page |> element("#provider-#{provider}") |> render_click()
+      assert has_element?(page, "#provider-note", says), provider
+    end
+
+    for {state, says} <- [
+          issuing: "EHOS waits for the certificate of the domain.",
+          switching: "EHOS moves the application to the domain.",
+          active: "answers at this domain.",
+          failed: "Let's Encrypt gave no certificate for the domain.",
+          lost: "The DNS record of the domain changed."
+        ] do
+      Ehos.Repo.update_all(Mapping, set: [state: state])
+      {:ok, page, _html} = live(c.conn, ~p"/domains/#{c.domain}")
+      assert has_element?(page, "#mapping-state", says), Atom.to_string(state)
+    end
+  end
+
   test "goes back to the list for a domain that is not mapped", c do
     assert {:error, {:redirect, %{to: "/domains"}}} =
              live(c.conn, ~p"/domains/nothing.client.example")

@@ -161,25 +161,6 @@ defmodule Ehos.DomainsTest do
       assert Domains.map(c.admin, params(c, %{"domain" => apex})) == {:error, :apex}
     end
 
-    test "looks for a domain's zone at the allowed domain and below it only", c do
-      # A zone above the allowed domain is never asked: the walk stops at client.example.
-      DNSZone.stub(%{}, host: @host, zones: ["example"])
-      answerer = DNSZone.answerer()
-      test = self()
-
-      stub(Ehos.DNSMock, :query, fn name, type, server ->
-        if type == :soa, do: send(test, {:soa, name})
-        answerer.(name, type, server)
-      end)
-
-      deep = "a.b.c.d.e.f.g.h.#{c.domain}"
-      assert {:ok, %{name: ^deep}} = Domains.map(c.admin, params(c, %{"domain" => deep}))
-
-      asked = collected_soa()
-      assert "client.example" in asked
-      assert Enum.all?(asked, &String.ends_with?(&1, "client.example"))
-    end
-
     test "asks the names closest to a domain first, eight at once, and stops at its zone", c do
       deep = "a.b.c.d.e.f.g.h.#{c.domain}"
       DNSZone.stub(%{}, host: @host, zones: ["client.example", "g.h.#{c.domain}"])
@@ -410,6 +391,22 @@ defmodule Ehos.DomainsTest do
         end
 
       assert Enum.map(waits, &round_to_minutes/1) == [2, 4, 8, 16, 32, 60, 60, 60]
+    end
+
+    test "finds the zone above an allowed domain that is a name inside its zone", c do
+      public_installation(["apps.client.example"])
+      other = deployed!(c.administrator, c.production)
+      domain = "#{other.name}.apps.client.example"
+      zone()
+
+      {:ok, _mapping} =
+        Domains.map(c.admin, params(c, %{"domain" => domain, "application" => other.name}))
+
+      due!(domain)
+      zone(made(domain))
+
+      Domains.check_due()
+      assert {:ok, %{state: :issuing}} = Domains.get(c.admin, domain)
     end
 
     test "checks a domain no longer under an allowed one at the zone above it", c do
