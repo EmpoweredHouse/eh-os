@@ -400,3 +400,8 @@ concepts:
     records: [D-94, D-104]
     plans: [stage-8-environments-and-promotion.md]
     gaps: [G-21]
+  threat-model:
+    area: cross-cutting
+    title: The threat model
+    badge: planned
+    records: [D-164]
