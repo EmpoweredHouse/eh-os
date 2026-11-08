@@ -16,6 +16,7 @@ defmodule Ehos.MixProject do
       compilers: [:boundary, :phoenix_live_view] ++ Mix.compilers(),
       listeners: [Phoenix.CodeReloader],
       dialyzer: dialyzer(),
+      docs: docs(),
       test_coverage: test_coverage(),
       # test/apps holds applications of their own, which the cluster tests build into images; their
       # dependencies' tests are not ours.
@@ -42,6 +43,24 @@ defmodule Ehos.MixProject do
       preferred_envs: [check: :test, precommit: :test, "ehos.conformance": :conformance]
     ]
   end
+
+  # The code's reference, which `mix check` builds with its warnings as failures, so a doc that
+  # names a module or a function that is gone fails (#1405). The test build compiles test/support
+  # too, which is not EHOS's code; its mocks stay named in the docs of the behaviours they stand
+  # for, as plain code rather than links.
+  defp docs do
+    [
+      main: "Ehos",
+      source_url: "https://github.com/EmpoweredHouse/eh-os",
+      filter_modules: fn _module, metadata -> product_source?(metadata) end,
+      skip_code_autolink_to: &String.match?(&1, ~r/Mock(\.|$)/)
+    ]
+  end
+
+  defp product_source?(%{source_path: path}),
+    do: path |> to_string() |> Path.relative_to(__DIR__) |> String.starts_with?("lib/")
+
+  defp product_source?(_metadata), do: false
 
   defp dialyzer do
     [
@@ -101,6 +120,7 @@ defmodule Ehos.MixProject do
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
       {:sobelow, "~> 0.14", only: [:dev, :test], runtime: false},
       {:mix_audit, "~> 2.1", only: [:dev, :test], runtime: false},
+      {:ex_doc, "~> 0.40.4", only: [:dev, :test], runtime: false},
       {:boundary, "~> 0.11", runtime: false},
       {:phoenix_live_dashboard, "~> 0.8.3"},
       {:esbuild, "~> 0.10", runtime: Mix.env() == :dev},

@@ -178,7 +178,13 @@ change under `docs/architecture/` is reviewed like code ([.claude/review.md](.cl
 - Compile with warnings as errors. A warning is a failure, not a note.
 - Module boundaries are declared with the `boundary` library and checked at compile time.
 - Every public module has a `@moduledoc`; every public function has a `@doc` and a `@spec`.
-  Internal modules say `@moduledoc false` deliberately.
+  Internal modules say `@moduledoc false` deliberately. Credo's `Readability.Specs` holds the
+  specs of `lib/`, and `mix docs --warnings-as-errors` fails a doc that names a module or a
+  function that is gone, private or hidden.
+- A `@moduledoc` starts with what the module does for its caller. It cites one or two decision
+  records at most, the ones that define what the module does, and no issue. The rest of the reason
+  stays in the records and the issues, which `git blame` reaches from the line; a comment beside
+  the code it explains may still name the issue that showed it (#1405).
 - A collaborator or a setting a test replaces is a behaviour `X`, each `@callback` with a `@doc`,
   and its implementation `XImpl` in the same file; callers name `X`
   ([D-160](docs/adr/0160-eh-os-s-code-is-behaviour-driven-as-ehos-tools-is-a-collaborator-or-a-setting-a-test-replaces-is-a-behaviour-mocked-with-hammox.md)).
