@@ -13,8 +13,11 @@ defmodule Ehos.People.Agreements do
   - `status/3` says, for the application's environment tab, whether it asks there and is agreed;
   - `agree/3` records an agreement, for someone who holds `ehos.people.manage` at the platform,
     and only to a request a deployment in force makes;
-  - `withdraw/3` removes one, for the same people. It takes effect at the workload's next call,
-    since `reading?/2` is asked at each one (D-81).
+  - `withdraw/3` withdraws one, for the same people, and keeps its row marked withdrawn. It takes
+    effect at the workload's next call, since `reading?/2` is asked at each one (D-81);
+  - `give_from_template/3` records the agreement an ephemeral environment gets from its
+    environment template (D-161, rule 6), and `any?/2` says whether one was given or withdrawn
+    there, which keeps the template's from coming back.
 
   An agreement is keyed by the application's and the environment's ids, so an environment created
   again under a removed one's name inherits none. Each agreement and withdrawal is a decision in
@@ -28,7 +31,6 @@ defmodule Ehos.People.Agreements do
   alias Ehos.Applications.Application
   alias Ehos.Audit
   alias Ehos.Authority
-  alias Ehos.Deployments.Deployment
   alias Ehos.Environments
   alias Ehos.Environments.Environment
   alias Ehos.People.Agreement
@@ -40,8 +42,11 @@ defmodule Ehos.People.Agreements do
   @deploy "ehos.application.deploy"
   @register "ehos.application.register"
 
-  # Literal in the queries, as in Ehos.Deployments, for the partial indexes on these states.
-  @in_force Deployment.in_force()
+  # `Ehos.Deployments` is a context above this one, which gives the agreement an ephemeral
+  # environment gets from its template: its table is named here, not its schema. The states in
+  # force, as `Ehos.Deployments.Deployment.in_force/0` names them, are literal in the queries for
+  # the partial indexes on them.
+  @in_force ["pending", "activating", "active"]
 
   @typedoc """
   An application asking to read the people in an environment, or agreed to: whether a deployment
@@ -79,8 +84,10 @@ defmodule Ehos.People.Agreements do
     person = scope && scope.person
 
     if Authority.allowed?(person, @deploy, at) or Authority.allowed?(person, @register, at) do
-      asking = from [d] in asking_query(), where: d.application_id == ^application.id
-      asking = from [d] in asking, where: d.environment_id == ^environment_id
+      asking =
+        from [d] in asking_query(), where: d.application_id == type(^application.id, :binary_id)
+
+      asking = from [d] in asking, where: d.environment_id == type(^environment_id, :binary_id)
       agreed = from [g] in agreements_query(), where: g.application_id == ^application.id
       agreed = from [g] in agreed, where: g.environment_id == ^environment_id
 
@@ -93,9 +100,11 @@ defmodule Ehos.People.Agreements do
   # D-81: an application asks while a deployment of it in force there asks: the active one, or one
   # on its way to replace it, so a request is seen from the deployment's decision.
   defp asking_query do
-    from d in Deployment,
-      join: a in assoc(d, :application),
-      join: e in assoc(d, :environment),
+    from d in "deployments",
+      join: a in Application,
+      on: a.id == d.application_id,
+      join: e in Environment,
+      on: e.id == d.environment_id,
       where:
         d.state in @in_force and is_nil(e.removed_at) and
           fragment("?->>'people' = 'read'", d.spec),
@@ -106,7 +115,7 @@ defmodule Ehos.People.Agreements do
     from g in Agreement,
       join: a in assoc(g, :application),
       join: e in assoc(g, :environment),
-      where: is_nil(e.removed_at),
+      where: is_nil(e.removed_at) and is_nil(g.withdrawn_at),
       select: {{a, e}, g}
   end
 
@@ -183,11 +192,15 @@ defmodule Ehos.People.Agreements do
           {:error, :not_found}
 
         agreement ->
-          Repo.delete!(agreement)
-          {:ok, agreement}
+          withdrawn(agreement)
       end
     end)
   end
+
+  # Marked, not deleted. Two withdrawals take the application's row one after the other, so the
+  # second reads it withdrawn already, and is refused as one with no agreement.
+  defp withdrawn(agreement),
+    do: {:ok, Repo.update!(Ecto.Changeset.change(agreement, withdrawn_at: DateTime.utc_now()))}
 
   # The decision, under the environment's shared lock, which its removal waits for (D-58), and the
   # application's row, which a deployment of it takes, in the order a deployment takes them: an
@@ -251,35 +264,118 @@ defmodule Ehos.People.Agreements do
 
   defp requested?(application, environment) do
     Repo.exists?(
-      from d in Deployment,
+      from d in "deployments",
         where:
-          d.application_id == ^application.id and d.environment_id == ^environment.id and
+          d.application_id == type(^application.id, :binary_id) and
+            d.environment_id == type(^environment.id, :binary_id) and
             d.state in @in_force and fragment("?->>'people' = 'read'", d.spec)
     )
   end
 
+  # One given by hand is kept as it is; one withdrawn, or given from an environment template, is
+  # given again by this person, with no template, so it reads whoever deploys (D-161, rule 6).
+  # `insert_all`, where the conflict's `where` decides: an insert that touches no row is no error.
   defp insert(scope, application, environment) do
-    Repo.insert!(
-      %Agreement{
-        application_id: application.id,
-        environment_id: environment.id,
-        agreed_by_id: scope.person.id
-      },
-      on_conflict: :nothing,
-      conflict_target: [:application_id, :environment_id]
-    )
+    now = DateTime.utc_now()
+
+    {_count, _} =
+      Repo.insert_all(
+        Agreement,
+        [
+          %{
+            id: Ecto.UUID.generate(),
+            application_id: application.id,
+            environment_id: environment.id,
+            agreed_by_id: scope.person.id,
+            inserted_at: now
+          }
+        ],
+        on_conflict:
+          from(g in Agreement,
+            where: not is_nil(g.withdrawn_at) or not is_nil(g.from_template_id),
+            update: [
+              set: [
+                withdrawn_at: nil,
+                agreed_by_id: ^scope.person.id,
+                from_template_id: nil,
+                inserted_at: ^now
+              ]
+            ]
+          ),
+        conflict_target: [:application_id, :environment_id]
+      )
 
     agreement(application.id, environment.id)
   end
 
   defp agreement(application_id, environment_id),
-    do: Repo.get_by(Agreement, application_id: application_id, environment_id: environment_id)
+    do:
+      Repo.one(
+        from g in Agreement,
+          where:
+            g.application_id == ^application_id and g.environment_id == ^environment_id and
+              is_nil(g.withdrawn_at)
+      )
+
+  @doc """
+  Whether an agreement for the application `application_id` in the environment `environment_id` was
+  ever given and is kept, whether it is given now or was withdrawn (D-161, rule 6).
+  """
+  @spec any?(Ecto.UUID.t(), Ecto.UUID.t()) :: boolean()
+  def any?(application_id, environment_id),
+    do:
+      Repo.exists?(
+        from g in Agreement,
+          where: g.application_id == ^application_id and g.environment_id == ^environment_id
+      )
+
+  @doc """
+  Records the agreement an ephemeral environment gets from its environment template's standing
+  agreement for its application (D-161, rule 6): agreed by `set_by_id`, who set it, with the
+  template as its origin. Nothing is recorded where any agreement of the application is kept there,
+  given or withdrawn. It checks no authority: `Ehos.TemplateEntries.GivenAgreement` is its one
+  caller, which decides it in its transaction, under D-47's lock and the environment's row, after
+  it checks the setter's authority, and records it in the audit record.
+  """
+  @spec give_from_template(Environment.t(), Ecto.UUID.t(), Ecto.UUID.t()) :: Agreement.t() | nil
+  def give_from_template(
+        %Environment{type: :ephemeral, application_id: application_id, template_id: template_id} =
+          environment,
+        template_id,
+        set_by_id
+      )
+      when is_binary(application_id) and is_binary(template_id) do
+    true = Repo.in_transaction?()
+
+    # An insert, not an update, decides against a row made since it was read: none is touched.
+    {_count, given} =
+      Repo.insert_all(
+        Agreement,
+        [
+          %{
+            id: Ecto.UUID.generate(),
+            application_id: application_id,
+            environment_id: environment.id,
+            agreed_by_id: set_by_id,
+            from_template_id: template_id,
+            inserted_at: DateTime.utc_now()
+          }
+        ],
+        on_conflict: :nothing,
+        conflict_target: [:application_id, :environment_id],
+        returning: true
+      )
+
+    List.first(given)
+  end
 
   @doc """
   Whether the workload of `application_id` in `environment_id` may read the people now (D-81): an
-  agreement is given, the environment is not removed, and the application's active deployment
-  there asks. Asked at each of its calls, so a withdrawal refuses the next one. Anything but an id
-  in its text form is false.
+  agreement is given and not withdrawn, the environment is not removed, and the application's
+  active deployment there asks. For an agreement from an environment template, no deployment
+  through a deployment identity is in force there, active or on its way, nor failed since the
+  active one, whose pods may still run as the same workload (D-161, rule 6). Asked at each of its
+  calls, so a withdrawal refuses the next one. Anything but an id in its text form is false.
   """
   @spec reading?(term(), term()) :: boolean()
   def reading?(application_id, environment_id) do
@@ -289,13 +385,31 @@ defmodule Ehos.People.Agreements do
   defp reading_now?(application_id, environment_id) do
     Repo.exists?(
       from g in Agreement,
+        as: :agreement,
         join: e in assoc(g, :environment),
-        join: d in Deployment,
+        join: d in "deployments",
+        as: :active,
         on: d.application_id == g.application_id and d.environment_id == g.environment_id,
         where:
           g.application_id == ^application_id and g.environment_id == ^environment_id and
-            is_nil(e.removed_at) and d.state == :active and
-            fragment("?->>'people' = 'read'", d.spec)
+            is_nil(g.withdrawn_at) and is_nil(e.removed_at) and d.state == "active" and
+            fragment("?->>'people' = 'read'", d.spec),
+        where: is_nil(g.from_template_id) or not exists(pipeline_in_force())
     )
+  end
+
+  # D-161, rule 6: a deployment through a deployment identity in force there, active or on its way,
+  # or failed after the active one was decided: its pods run as the same workload while it rolls
+  # out, and while the operator takes them down again, so a template's agreement reads nothing.
+  defp pipeline_in_force do
+    from d in "deployments",
+      where:
+        d.application_id == parent_as(:agreement).application_id and
+          d.environment_id == parent_as(:agreement).environment_id and
+          not is_nil(d.deployed_through_id),
+      where:
+        d.state in @in_force or
+          (d.state == "failed" and d.inserted_at > parent_as(:active).inserted_at),
+      select: 1
   end
 end

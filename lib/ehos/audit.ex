@@ -141,6 +141,9 @@ defmodule Ehos.Audit do
     "people.agree" => "Agree that an application may read the company's people in an environment",
     "people.withdraw" =>
       "Withdraw an agreement that an application may read the company's people",
+    "people.agree_from_template" =>
+      "Agree that an application may read the company's people in an ephemeral environment, " <>
+        "from its environment template's standing agreement",
     "mail.agree" =>
       "Agree how far an application may send mail through EHOS in an environment, or change it",
     "mail.withdraw" => "Withdraw an agreement that an application may send mail through EHOS",

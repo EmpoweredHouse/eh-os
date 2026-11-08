@@ -450,6 +450,29 @@ defmodule EhosWeb.GrantAPITest do
       assert held.id == hd(tokens).id
     end
 
+    test "a role granted past the limit of links ends the sign-in link handed out before it",
+         context do
+      credential = exchanged(context, context.grace)
+      email = "handed-#{System.unique_integer([:positive])}@client.example"
+      body = %{"email" => email, "role" => "office.client"}
+
+      credential |> grant(body) |> json_response(201)
+      for _again <- 2..3, do: credential |> grant(body) |> json_response(200)
+      person = Accounts.get_person_by_email(email)
+      credential |> revoke(person.id, "office.client") |> json_response(200)
+
+      # A link the console hands over when it cannot mail: given out without the role.
+      {:ok, _person, handed} = Accounts.invite_person(email)
+
+      assert %{"delivery" => "held", "role_binding" => %{"bound" => "now"}} =
+               credential |> grant(body) |> json_response(201)
+
+      assert Accounts.get_person_by_magic_link_token(handed) == nil
+
+      assert %{details: %{"bound" => "now", "sign_in_links_expired" => 1}} =
+               List.last(rows("role_binding.grant", :allowed))
+    end
+
     test "a relay that refuses answers not_mailed and keeps the binding, and asking again mails",
          context do
       credential = exchanged(context, context.grace)

@@ -381,6 +381,41 @@ defmodule Ehos.AccountsTest do
     end
   end
 
+  describe "end_pending_sign_in_links/1" do
+    test "ends the sign-in links of a person who has not joined, and keeps their invitation link" do
+      person = unconfirmed_person_fixture()
+      {:ok, ^person, invitation} = Accounts.invite_person_by_mail(person.email, nil)
+      {first, _hashed} = generate_person_magic_link_token(person)
+      {second, _hashed} = generate_person_magic_link_token(person)
+
+      assert Repo.transact(fn -> {:ok, Accounts.end_pending_sign_in_links(person.id)} end) ==
+               {:ok, 2}
+
+      assert {Accounts.get_person_by_magic_link_token(first),
+              Accounts.get_person_by_magic_link_token(second)} == {nil, nil}
+
+      assert {%Person{id: id}, nil} = Accounts.get_invitation(invitation)
+      assert id == person.id
+    end
+
+    test "ends nothing of a person who has joined" do
+      person = person_fixture()
+      {link, _hashed} = generate_person_magic_link_token(person)
+
+      assert Repo.transact(fn -> {:ok, Accounts.end_pending_sign_in_links(person.id)} end) ==
+               {:ok, 0}
+
+      assert Accounts.get_person_by_magic_link_token(link).id == person.id
+    end
+
+    # #1322: the person's lock means something only inside the caller's transaction.
+    test "refuses to run outside a transaction" do
+      person = unconfirmed_person_fixture()
+
+      assert_raise MatchError, fn -> Accounts.end_pending_sign_in_links(person.id) end
+    end
+  end
+
   describe "delete_person_session_token/1" do
     test "deletes the token" do
       person = person_fixture()

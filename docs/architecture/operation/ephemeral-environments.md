@@ -87,6 +87,8 @@ It gets neither if the person who made the environment opted out, with `--no-rol
 console or the API. It does not get the people agreement if the person who gave it in advance no
 longer manages people for the whole platform, or if a people agreement for that application was
 withdrawn there before. The opt-out and a withdrawal both hold for every later deployment there.
+A people agreement from the environment template permits a read only while the deployment in
+force there was made by a person, not by a pipeline ([#1332](https://github.com/EmpoweredHouse/eh-os/issues/1332), [#1361](https://github.com/EmpoweredHouse/eh-os/issues/1361)).
 
 An environment template whose applications have
 secret defaults, role entries or a people agreement cannot be removed, and a removed one keeps its
@@ -117,13 +119,6 @@ there can leave the installation through a host the build names ([D-161](../../a
 
 ## Where what runs falls short
 
-- **An environment template gives its people agreement to no environment yet.** It gives its role
-  entries, as role bindings, when a version is first in force
-  ([#1332](https://github.com/EmpoweredHouse/eh-os/issues/1332)). Each new ephemeral environment
-  still needs its people agreement given by hand
-  ([#1048](https://github.com/EmpoweredHouse/eh-os/issues/1048)). Once it does, a people agreement
-  from it does not allow reads while a deployment made by a pipeline, not by a person, is in
-  force.
 - **A real application cannot send a seed yet.** eh-os-contract's generator does not write the
   version of the application manifest that carries one
   ([EmpoweredHouse/eh-os-contract#306](https://github.com/EmpoweredHouse/eh-os-contract/issues/306)).
