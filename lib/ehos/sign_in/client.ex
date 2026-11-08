@@ -5,9 +5,13 @@ defmodule Ehos.SignIn.Client do
   `needs.people: read` (D-81) or `needs.mail` (D-140), or both.
 
   - `client_id` is `<application>/<environment>` (`Ehos.Operator.Workload.client_id/1`);
-  - `redirect_uri` is the one address a sign-in returns to, `https://<address EHOS assigned the
-    workload>/auth/ehos/callback`, compared as an exact string;
-  - `post_logout_redirect_uri` is where a sign-out returns, derived from the same address;
+  - `redirect_uri` is the address a sign-in returns to, `https://<the host the workload's pages
+    are at>/auth/ehos/callback`, compared as an exact string: the address EHOS assigned the
+    workload, or the domain mapped to it once that mapping is *Active* (D-155);
+  - `post_logout_redirect_uri` is where a sign-out returns, derived from the same host;
+  - `other_redirect_uris` and `other_post_logout_redirect_uris` are the addresses a sign-in and a
+    sign-out may return to as well, while a mapping moves the workload between two hosts: the
+    mapped domain's at *Switching* and while a removal rolls it back (D-155). Empty otherwise;
   - `jwks` holds the public key the client signs its assertions with (`private_key_jwt`);
   - `own` is the audience of the workload's own application, `<application>/<environment>`, or
     `nil` for a workload that is no application's;
@@ -39,12 +43,21 @@ defmodule Ehos.SignIn.Client do
   @terminal_limits %{absolute: 7 * 24 * 60 * 60, idle: 3 * 24 * 60 * 60}
 
   @enforce_keys [:client_id, :redirect_uri, :post_logout_redirect_uri, :jwks, :own, :resources]
-  defstruct @enforce_keys ++ [grant_types: @sign_in, workload: nil, kind: :workload]
+  defstruct @enforce_keys ++
+              [
+                other_redirect_uris: [],
+                other_post_logout_redirect_uris: [],
+                grant_types: @sign_in,
+                workload: nil,
+                kind: :workload
+              ]
 
   @type t :: %__MODULE__{
           client_id: String.t(),
           redirect_uri: String.t() | nil,
           post_logout_redirect_uri: String.t() | nil,
+          other_redirect_uris: [String.t()],
+          other_post_logout_redirect_uris: [String.t()],
           jwks: map(),
           own: String.t() | nil,
           resources: %{optional(String.t()) => String.t()},
@@ -206,6 +219,20 @@ defmodule Ehos.SignIn.Client do
   @doc "Whether the client signs people in: its deployment declares `sign_in` (D-69)."
   @spec signs_in?(t()) :: boolean()
   def signs_in?(%__MODULE__{grant_types: grant_types}), do: "authorization_code" in grant_types
+
+  @doc "Every address a sign-in of `client` may return to: `redirect_uri` first, then the others."
+  @spec redirect_uris(t()) :: [String.t()]
+  def redirect_uris(%__MODULE__{redirect_uri: nil}), do: []
+
+  def redirect_uris(%__MODULE__{redirect_uri: uri, other_redirect_uris: others}),
+    do: [uri | others]
+
+  @doc "Every address a sign-out of `client` may return to: `post_logout_redirect_uri` first."
+  @spec post_logout_redirect_uris(t()) :: [String.t()]
+  def post_logout_redirect_uris(%__MODULE__{post_logout_redirect_uri: nil}), do: []
+
+  def post_logout_redirect_uris(%__MODULE__{post_logout_redirect_uri: uri} = client),
+    do: [uri | client.other_post_logout_redirect_uris]
 
   @doc """
   Whether the client's workload calls EHOS's API as itself: it asks to read the people (D-81) or to

@@ -4,7 +4,7 @@ defmodule Ehos.Deployments.Realisation do
   # The cluster's side of Ehos.Deployments: writing a decided deployment's objects, and moving it
   # as the operator's status says (D-55, D-65). Its callers name Ehos.Deployments.
 
-  alias Ehos.Deployments.{Cluster, Deployment, Locks}
+  alias Ehos.Deployments.{Cluster, Deployment, Locks, Serving}
   alias Ehos.Repo
 
   import Ecto.Query, only: [from: 2]
@@ -82,7 +82,7 @@ defmodule Ehos.Deployments.Realisation do
   end
 
   defp written_and_moved(deployment) do
-    case written(deployment.spec) do
+    case written(deployment) do
       :ok ->
         moved_unless_withdrawn(deployment, :activating, nil, &{:ok, &1})
 
@@ -141,8 +141,13 @@ defmodule Ehos.Deployments.Realisation do
     |> Enum.join()
   end
 
-  # A write that timed out may have been made all the same: the object says whether it was.
-  defp written(%{"application" => application, "environment" => environment} = spec) do
+  # A write that timed out may have been made all the same: the object says whether it was. The
+  # recorded spec is written with the mapped domains served there (D-155), which the decision does
+  # not hold.
+  defp written(%Deployment{} = deployment) do
+    %{"application" => application, "environment" => environment} =
+      spec = Serving.with_domains(deployment.spec, deployment)
+
     with :ok <- Cluster.current().apply_application(application) do
       spec
       |> Cluster.current().apply_deployment()
@@ -205,6 +210,7 @@ defmodule Ehos.Deployments.Realisation do
     # Once one has moved, the one in force may be another: it is put right on the next pass.
     _put_right = if moved == [], do: guarded(latest, fn -> put_right(latest, object) end)
     _kept = guarded(latest, fn -> kept_client_key(deployments, object) end)
+    _observed = guarded(latest, fn -> Serving.observed(latest, object) end)
 
     # One message for the pair, as soon as it has moved: a page reads it again whatever moved.
     :ok = broadcast(Enum.take(moved, 1))
@@ -362,15 +368,16 @@ defmodule Ehos.Deployments.Realisation do
   # again, under the object's lock, once it is still the one in force there. An object whose
   # current generation the operator recorded stalled is left alone: the operator put the last
   # available spec back, or scaled the workload to zero when that spec cannot be put back, as one
-  # with other data cannot (D-65), and writing over it from here would undo that.
+  # with other data cannot (D-65), and writing over it from here would undo that. So is one whose
+  # mapped domains are not those served there now (D-155): a mapping moved on since it was written.
   defp put_right(%Deployment{state: state} = deployment, %{} = object)
        when state in [:activating, :active] do
-    with true <- get_in(object, ["spec", "deployment"]) != deployment.id,
+    with false <- carries?(object, deployment),
          false <- stalled?(object),
          {:ok, {:error, reason}} <- Repo.transact(fn -> written_again(deployment) end) do
       Logger.warning(
-        "#{deployment.object} carries another deployment's spec, and #{deployment.id}'s " <>
-          "could not be written again: #{Ehos.Cluster.describe(reason)}"
+        "#{deployment.object} does not carry #{deployment.id}'s spec with its mapped domains, " <>
+          "and it could not be written again: #{Ehos.Cluster.describe(reason)}"
       )
     else
       _put_right_or_left -> :ok
@@ -378,6 +385,13 @@ defmodule Ehos.Deployments.Realisation do
   end
 
   defp put_right(_deployment, _object), do: :ok
+
+  defp carries?(object, deployment) do
+    spec = object["spec"] || %{}
+
+    spec["deployment"] == deployment.id and
+      spec["domains"] == Serving.with_domains(deployment.spec, deployment)["domains"]
+  end
 
   # D-67: the operator records the generation whose rollout stalled, and acts on that one (D-65).
   defp stalled?(object) do
@@ -387,7 +401,7 @@ defmodule Ehos.Deployments.Realisation do
 
   defp written_again(deployment) do
     _locked = Locks.locked(deployment.object)
-    {:ok, if(in_force?(deployment), do: written(deployment.spec), else: :ok)}
+    {:ok, if(in_force?(deployment), do: written(deployment), else: :ok)}
   end
 
   defp in_force?(%Deployment{} = deployment) do

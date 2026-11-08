@@ -46,8 +46,12 @@ defmodule Ehos.SignIn.ClientsImpl do
 
   A client that signs people in has:
 
-  - `redirect_uri` is `https://<application>.<environment>.<installation domain>/auth/ehos/callback`
-    and `post_logout_redirect_uri` the same host's root, each exactly (D-64, D-68);
+  - `redirect_uri` is `/auth/ehos/callback` at the address of the entry `PHX_HOST` names (`web`,
+    `https://<application>.<environment>.<installation domain>`, when it serves publicly), and
+    `post_logout_redirect_uri` the same host's root,
+    each exactly (D-64, D-68); once a domain mapped to that entry is *Active*, they are on the
+    domain, and while the mapping moves the workload between the two, the other host's are in
+    `other_redirect_uris` and `other_post_logout_redirect_uris` (D-155);
   - `jwks` holds the one public key the operator reported;
   - `own` is the application's audience, `<application>/<environment>`;
   - `resources` maps its own address, `https://<host>`, to that audience, and the address of each
@@ -70,6 +74,7 @@ defmodule Ehos.SignIn.ClientsImpl do
 
   alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
+  alias Ehos.Domains
   alias Ehos.Repo
   alias Ehos.SignIn.{Agreements, Client}
 
@@ -126,20 +131,29 @@ defmodule Ehos.SignIn.ClientsImpl do
     }
 
     if is_map(deployment.spec["signIn"]),
-      do: signing_in(client, application, environment, agreed(deployment)),
+      do: signing_in(client, deployment, application, environment, agreed(deployment)),
       else: client
   end
 
-  defp signing_in(%Client{} = client, application, environment, others) do
+  # D-155: a sign-in returns to the host of the entry PHX_HOST names, and to the domain mapped to
+  # it as `Ehos.Domains.return_hosts/4` says; the entry `web`'s address names the application.
+  defp signing_in(%Client{} = client, deployment, application, environment, others) do
     address = Deployments.web_address(application, environment)
+    entry = deployment.spec |> Deployments.public_entries() |> Deployments.host_entry() || "web"
+    canonical = Deployments.entry_address(application, environment, entry)
+
+    {host, other_hosts} =
+      Domains.return_hosts(deployment.application_id, deployment.environment_id, entry, canonical)
 
     resources =
       Map.new(others, &{Deployments.web_address(&1, environment), "#{&1}/#{environment}"})
 
     %Client{
       client
-      | redirect_uri: address <> "/auth/ehos/callback",
-        post_logout_redirect_uri: address <> "/",
+      | redirect_uri: host <> "/auth/ehos/callback",
+        post_logout_redirect_uri: host <> "/",
+        other_redirect_uris: Enum.map(other_hosts, &(&1 <> "/auth/ehos/callback")),
+        other_post_logout_redirect_uris: Enum.map(other_hosts, &(&1 <> "/")),
         resources: Map.put(resources, address, client.own),
         grant_types: Client.sign_in_grants() ++ client.grant_types
     }

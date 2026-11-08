@@ -44,7 +44,6 @@ defmodule EhosWeb.DomainsLiveTest do
     {:ok, view, _html} = live(c.conn, ~p"/domains")
 
     assert has_element?(view, "#allowed-domains", "client.example")
-    assert has_element?(view, "#not-served-yet", "does not show the application yet")
     assert has_element?(view, "#no-domains")
 
     target = "#{c.application.name}/#{c.production.name}"
@@ -59,7 +58,6 @@ defmodule EhosWeb.DomainsLiveTest do
     {:ok, page, _html} = live(c.conn, to)
 
     assert has_element?(page, "#mapping-state[data-state=waiting_for_dns]")
-    assert has_element?(page, "#not-served-yet", "stops at Issuing")
     assert has_element?(page, "#record-name-other-copy[data-value='#{c.domain}']")
     assert has_element?(page, "#record-value-other-copy[data-value='edge.ehos.test.']")
     assert has_element?(page, "#record-type", "CNAME")
@@ -250,7 +248,7 @@ defmodule EhosWeb.DomainsLiveTest do
     end
 
     for {state, says} <- [
-          issuing: "EHOS does not ask for the certificate of a mapped domain yet.",
+          issuing: "EHOS waits for the certificate of the domain.",
           switching: "EHOS moves the application to the domain.",
           active: "answers at this domain.",
           failed: "Let's Encrypt gave no certificate for the domain.",

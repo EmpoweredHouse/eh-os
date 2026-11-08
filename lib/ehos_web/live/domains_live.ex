@@ -33,8 +33,6 @@ defmodule EhosWeb.DomainsLive do
 
       <.notice :if={@blocked} id="mapping-blocked" kind={:error}>{refusal(@blocked)}</.notice>
 
-      <.notice :if={is_nil(@blocked)} id="not-served-yet">{not_served_yet()}</.notice>
-
       <.section :if={is_nil(@blocked)} id="map-domain" title="Map a domain">
         <:description>
           The domain must be under a domain that the installation allows: <span
@@ -101,7 +99,7 @@ defmodule EhosWeb.DomainsLive do
             </span>
           </:col>
           <:col :let={{_id, mapping}} label="State">
-            <.badge kind={state_kind(mapping.state)}>{state_label(mapping.state)}</.badge>
+            <.badge kind={state_kind(shown(mapping))}>{state_label(shown(mapping))}</.badge>
           </:col>
           <:col :let={{_id, mapping}} label="Added by">{mapping.mapped_by || "Unknown"}</:col>
           <:col :let={{_id, mapping}} label="Added">
@@ -266,25 +264,24 @@ defmodule EhosWeb.DomainsLive do
   @doc false
   def guide, do: "INSTALLING.md#map-a-domain-to-an-application"
 
-  @doc "What a mapping does not do yet, said on the list and on each domain's page."
-  @spec not_served_yet() :: String.t()
-  def not_served_yet,
-    do:
-      "A mapped domain does not show the application yet. EHOS checks the DNS record and stops " <>
-        "at Issuing, and the application keeps its own address. Do not move a domain that " <>
-        "people use now."
+  @doc "The state a mapping shows: `:removing` while it is removed, its own state otherwise."
+  @spec shown(%{state: Ehos.Domains.Mapping.state(), removing: boolean()}) ::
+          Ehos.Domains.Mapping.state() | :removing
+  def shown(%{removing: true}), do: :removing
+  def shown(%{state: state}), do: state
 
   @doc "The label of a mapping's state, as the console shows it."
-  @spec state_label(Ehos.Domains.Mapping.state()) :: String.t()
+  @spec state_label(Ehos.Domains.Mapping.state() | :removing) :: String.t()
   def state_label(:waiting_for_dns), do: "Waiting for DNS"
   def state_label(:issuing), do: "Issuing"
   def state_label(:switching), do: "Switching"
   def state_label(:active), do: "Active"
   def state_label(:failed), do: "Failed"
   def state_label(:lost), do: "Lost"
+  def state_label(:removing), do: "Removing"
 
   @doc "The kind of badge a mapping's state shows as."
-  @spec state_kind(Ehos.Domains.Mapping.state()) :: atom()
+  @spec state_kind(Ehos.Domains.Mapping.state() | :removing) :: atom()
   def state_kind(:active), do: :accent
   def state_kind(state) when state in [:failed, :lost], do: :error
   def state_kind(_state), do: :neutral
