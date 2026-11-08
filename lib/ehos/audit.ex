@@ -147,6 +147,10 @@ defmodule Ehos.Audit do
     "mail.agree" =>
       "Agree how far an application may send mail through EHOS in an environment, or change it",
     "mail.withdraw" => "Withdraw an agreement that an application may send mail through EHOS",
+    "domain.read" =>
+      "Read the domains mapped to applications (recorded only when refused, D-155)",
+    "domain.map" => "Map a domain of the company to an application's entry (D-155)",
+    "domain.remove" => "Remove a domain's mapping to an application (D-155)",
     "mail.send" => "Send mail through EHOS, as an application's workload",
     "deployment_identity.trust" =>
       "Trust GitHub Actions in a repository to deploy an application's candidates",

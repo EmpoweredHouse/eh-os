@@ -99,10 +99,21 @@ defmodule Ehos.Installation.Domain.Check do
     Enum.find(states, hd(states), &(&1.state != :there))
   end
 
-  # The zone that holds the host and the IPv4 address of each of its name servers.
-  defp name_servers(dns, host) do
+  @doc """
+  The zone that holds `host`, and the name and IPv4 address of each of its name servers, at most
+  eight, found through the node's resolver: the closest zone above with an `SOA` record, or `host`
+  itself when that zone delegates it. A mapped domain's check asks the same (`Ehos.Domains.Check`).
+
+  With `within:`, a domain `host` is under, the zone is looked for at that domain and the names
+  between it and `host` first, eight asked at once, closest first; only when none of them is a
+  zone, as when the domain is a name inside its zone, are the zones above it asked, one at a time.
+  Without it, or with `nil`, the zones above `host` are asked one at a time.
+  """
+  @spec name_servers(module(), String.t(), keyword()) ::
+          {:ok, String.t(), [{String.t(), :inet.ip4_address()}]} | {:error, String.t()}
+  def name_servers(dns, host, opts \\ []) do
     with {:ok, parent} <- parent(host),
-         {:ok, above} <- zone(dns, parent),
+         {:ok, above} <- zone_of(dns, parent, Keyword.get(opts, :within)),
          {:ok, above_servers} <- addressed(dns, above, ns_names(dns, above)) do
       delegated(dns, host, above, above_servers)
     end
@@ -116,6 +127,54 @@ defmodule Ehos.Installation.Domain.Check do
   end
 
   defp none(name), do: {:error, "No zone holds #{name}."}
+
+  defp zone_of(dns, name, nil), do: zone(dns, name)
+
+  # The closest of `name` and the names above it, up to `within`, with an SOA record of its own:
+  # asked eight at once, closest first, so a name of many labels sends no burst of questions. An
+  # allowed domain need not be a zone: when none of them is, the zones above are walked.
+  @zone_questions_at_once 8
+
+  defp zone_of(dns, name, within) do
+    name
+    |> up_to(within)
+    |> Enum.chunk_every(@zone_questions_at_once)
+    |> Enum.find_value(&zone_in(dns, &1)) || zone_above_all(dns, name, within)
+  end
+
+  defp zone_above_all(dns, name, within) do
+    top = name |> up_to(within) |> List.last()
+
+    case parent(top) do
+      {:ok, above} -> zone(dns, above)
+      {:error, _none} -> none(name)
+    end
+  end
+
+  defp zone_in(dns, candidates) do
+    replies = at_once(candidates, &(dns.query(&1, :soa, :recursive) |> answered()))
+
+    candidates
+    |> Enum.zip(replies)
+    |> Enum.find_value(fn
+      {candidate, {:ok, %{answers: answers}}} ->
+        if Enum.any?(answers, &match?(%{type: :soa, name: ^candidate}, &1)), do: {:ok, candidate}
+
+      {candidate, {:error, reason}} ->
+        {:error, "The name servers of #{candidate} could not be found: #{reason}."}
+    end)
+  end
+
+  # `name` and each name above it, closest first, up to `within`; `name` alone when it is not under
+  # `within`.
+  defp up_to(name, within) do
+    labels = String.split(name, ".")
+    floor = length(String.split(within, "."))
+
+    if name == within or String.ends_with?(name, "." <> within),
+      do: for(n <- length(labels)..floor//-1, do: labels |> Enum.take(-n) |> Enum.join(".")),
+      else: [name]
+  end
 
   # The closest name at or above `name` with an SOA record of its own, through the resolver.
   defp zone(dns, name) do
@@ -369,16 +428,27 @@ defmodule Ehos.Installation.Domain.Check do
   end
 
   # The records of `type` that `name` itself owns: a CNAME there brings its target's along.
-  defp values(answers, name, type, asked \\ nil) do
-    reply = Map.fetch!(answers, {name, asked || type})
-    for %{type: ^type, name: ^name, data: data} <- reply.answers, do: data
-  end
+  defp values(answers, name, type, asked \\ nil),
+    do: answers |> Map.fetch!({name, asked || type}) |> owned(name, type)
 
-  # An answer is one with no error, or one saying the name is not there; a server that refused or
-  # failed did not say what the zone holds.
-  defp answered({:ok, %{rcode: rcode}} = reply) when rcode in [:noerror, :nxdomain], do: reply
-  defp answered({:ok, %{rcode: rcode}}), do: {:error, "it answered #{rcode}"}
-  defp answered({:error, _reason} = error), do: error
+  @doc """
+  The data of the records of `type` in `reply` that `name` itself owns: a CNAME at `name` brings
+  its target's records along, and they are left out. A mapped domain's check reads replies the
+  same way.
+  """
+  @spec owned(Ehos.DNS.reply(), String.t(), atom()) :: [term()]
+  def owned(reply, name, type),
+    do: for(%{type: ^type, name: ^name, data: data} <- reply.answers, do: data)
+
+  @doc """
+  A reply that says what the zone holds: one with no error, or one saying the name is not there.
+  A server that refused or failed did not say, and its reply is an error with why.
+  """
+  @spec answered({:ok, Ehos.DNS.reply()} | {:error, String.t()}) ::
+          {:ok, Ehos.DNS.reply()} | {:error, String.t()}
+  def answered({:ok, %{rcode: rcode}} = reply) when rcode in [:noerror, :nxdomain], do: reply
+  def answered({:ok, %{rcode: rcode}}), do: {:error, "it answered #{rcode}"}
+  def answered({:error, _reason} = error), do: error
 
   defp trim(value), do: value |> String.trim_trailing(".") |> String.downcase()
 
@@ -397,10 +467,14 @@ defmodule Ehos.Installation.Domain.Check do
 
   defp show_caa({flags, tag, value}), do: ~s(#{flags} #{tag} "#{value}")
 
-  # Each item's result, in order, the items run at once; one that does not end in time, or that
-  # fails, is a server that gave no answer, so a check never stops halfway. `Ehos.DNS` bounds each
-  # question, so the time bound is only a backstop.
-  defp at_once(items, fun) do
+  @doc """
+  Each item's result of `fun`, in order, the items run at once; one that does not end in time, or
+  that fails, is `{:error, reason}`, a server that gave no answer, so a check never stops halfway.
+  `Ehos.DNS` bounds each question, so the time bound is only a backstop.
+  """
+  @spec at_once([item], (item -> result)) :: [result | {:error, String.t()}]
+        when item: term(), result: term()
+  def at_once(items, fun) do
     items
     |> Task.async_stream(&contained(fun, &1),
       max_concurrency: max(length(items), 1),

@@ -50,6 +50,8 @@ defmodule Ehos do
       DeploymentIdentities.GitHubAccount,
       DeploymentIdentities.GitHubAccounts,
       Deployments,
+      Domains,
+      Domains.Checker,
       Deployments.Poller,
       Deployments.Promotion,
       EnvironmentLifecycle,

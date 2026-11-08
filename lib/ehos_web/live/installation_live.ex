@@ -42,6 +42,10 @@ defmodule EhosWeb.InstallationLive do
           <.button id="domain-records-link" navigate={~p"/installation/domain"}>
             DNS records
           </.button>
+          <%!-- D-155 (#1371): the domains of the company mapped to applications. --%>
+          <.button :if={@maps_domains?} id="domains-link" navigate={~p"/domains"}>
+            Domains
+          </.button>
         </:actions>
       </.header>
 
@@ -291,6 +295,7 @@ defmodule EhosWeb.InstallationLive do
      |> assign(:description, Installation.description())
      |> assign(:ehos, Installation.ehos())
      |> assign(:four_eyes, Installation.four_eyes())
+     |> assign(:maps_domains?, Ehos.Domains.manages?(socket.assigns.current_scope))
      # `_` is in no name of a node, an environment or an application, so it parts a row's id from
      # the names in it and from its cells' ids: no two rows or cells share one.
      |> stream_configure(:nodes, dom_id: &"node_#{&1.name}")

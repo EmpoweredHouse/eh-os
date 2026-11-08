@@ -26,7 +26,7 @@ defmodule Ehos.Installation do
       Ehos.Repo,
       Ehos.Version
     ],
-    exports: [Domain, Domain.Checker]
+    exports: [Domain, Domain.Check, Domain.Checker, Settings]
 
   import Ecto.Query
 
@@ -222,23 +222,32 @@ defmodule Ehos.Installation do
   @doc """
   The configuration `config/runtime.exs` gives this module from the environment `env`
   (`System.get_env/0`'s map): `domain_records:` from `EHOS_DOMAIN_RECORDS`
-  (`Ehos.Installation.Domain.values_from_env/1`), and `four_eyes:` from
-  `EHOS_PROMOTION_FOUR_EYES`, `"true"` or `"false"`, and off when it is unset (D-128). Raises
-  `ArgumentError` on values that are not the records', or four eyes that are neither, so a
-  mistyped value is never taken for either. What the installer said the installation is,
-  `EHOS_INSTALLATION`, is `Ehos.Console.from_env!/1`'s.
+  (`Ehos.Installation.Domain.values_from_env/1`); `allowed_domains:` from `EHOS_DOMAINS_ALLOWED`,
+  a JSON list of the domains a person may map (D-155), empty when it is unset; and `four_eyes:`
+  from `EHOS_PROMOTION_FOUR_EYES`, `"true"` or `"false"`, and off when it is unset (D-128). Raises
+  `ArgumentError` on values that are not the records', domains that are not lowercase A-labels of
+  at least two labels, or four eyes that are neither, so a mistyped value is never taken for
+  another. What the installer said the installation is, `EHOS_INSTALLATION`, is
+  `Ehos.Console.from_env!/1`'s.
 
       iex> Ehos.Installation.from_env!(%{})
-      [domain_records: :off, four_eyes: false]
+      [domain_records: :off, allowed_domains: [], four_eyes: false]
       iex> Ehos.Installation.from_env!(%{"EHOS_PROMOTION_FOUR_EYES" => "true"})[:four_eyes]
       true
+      iex> Ehos.Installation.from_env!(%{"EHOS_DOMAINS_ALLOWED" => ~s(["client.example"])})[:allowed_domains]
+      ["client.example"]
   """
   @spec from_env!(%{optional(String.t()) => String.t()}) :: [
           domain_records: Domain.said(),
+          allowed_domains: [String.t()],
           four_eyes: boolean()
         ]
   def from_env!(env) do
-    [domain_records: domain_records!(env), four_eyes: FourEyes.from_env!(env)]
+    [
+      domain_records: domain_records!(env),
+      allowed_domains: allowed_domains!(env["EHOS_DOMAINS_ALLOWED"]),
+      four_eyes: FourEyes.from_env!(env)
+    ]
   end
 
   defp domain_records!(env) do
@@ -247,6 +256,38 @@ defmodule Ehos.Installation do
       {:error, message} -> raise ArgumentError, "EHOS_DOMAIN_RECORDS: #{message}"
     end
   end
+
+  # The chart's own check (`ehos.allowedDomains`): lowercase A-labels, at least two labels, at
+  # most 200 characters, the last label starting with a letter.
+  @allowed_domain ~r/\A([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.)+[a-z]([-a-z0-9]{0,61}[a-z0-9])?\z/
+
+  defp allowed_domains!(nil), do: []
+
+  defp allowed_domains!(json) do
+    case Jason.decode(json) do
+      {:ok, domains} when is_list(domains) ->
+        if Enum.all?(domains, &domain_name?/1),
+          do: Enum.uniq(domains),
+          else: raise(ArgumentError, "EHOS_DOMAINS_ALLOWED: a domain is not a lowercase A-label")
+
+      _other ->
+        raise ArgumentError, "EHOS_DOMAINS_ALLOWED: not a JSON list of domains"
+    end
+  end
+
+  @doc """
+  Whether `name` is a DNS name as the chart's `environments.domains.allowed` and a mapped domain
+  take one (D-155): lowercase A-labels, at least two, at most 200 characters, the last label
+  starting with a letter, so never an address.
+
+      iex> Ehos.Installation.domain_name?("ledger.client.example")
+      true
+      iex> Ehos.Installation.domain_name?("Client.example")
+      false
+  """
+  @spec domain_name?(term()) :: boolean()
+  def domain_name?(name),
+    do: is_binary(name) and byte_size(name) <= 200 and Regex.match?(@allowed_domain, name)
 
   # The four lists at once, whatever the node's schedulers: each waits at most the cluster's
   # timeout, so a reading does too.

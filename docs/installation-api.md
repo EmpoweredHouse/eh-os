@@ -194,3 +194,89 @@ A refused read is recorded as `installation.domain_read`, and a refused check as
 | 409 | `not_public` | A check on an installation without public certificates |
 | 409 | `values_unknown` | A check when the installer gave EHOS no values |
 | 429 | `too_soon` | A check less than a minute after the last one started, also while it runs. `retry_after` and the `Retry-After` header give the seconds to wait |
+
+## The domains mapped to applications
+
+A domain of the company can show a production application in place of its own address, such as
+`ledger.client.example` in place of `ledger.production.ehos.client.example`. These calls list the
+mapped domains, map one, show one, and remove a mapping. The console's **Domains** page does the
+same, through the same functions. Each call needs `ehos.domain.manage` at the whole platform,
+which only `ehos.administrator` grants.
+
+| Call | Answer |
+| --- | --- |
+| `GET /api/v1/domains` | 200, `{"domains": [mapping]}`, in the order of the domain |
+| `POST /api/v1/domains` | 201, the new mapping |
+| `GET /api/v1/domains/:name` | 200, the mapping of the domain `name` |
+| `DELETE /api/v1/domains/:name` | 200, the mapping as it was before EHOS removed it |
+
+The body of `POST` names the domain and what it shows:
+
+```json
+{"domain": "ledger.client.example", "application": "ledger", "environment": "production", "entry": "web"}
+```
+
+- `domain` is a name under a domain that the installation allows (`environments.domains.allowed`
+  of the chart). EHOS keeps it in lowercase, as its IDNA A-label, with no trailing dot.
+- `entry` is a public entry of the deployment of the application in that environment. It is `web`
+  if the body does not give it.
+- The environment must be a production environment.
+
+A mapping:
+
+```json
+{
+  "name": "ledger.client.example",
+  "application": "ledger",
+  "environment": "production",
+  "entry": "web",
+  "state": "waiting_for_dns",
+  "mapped_by": "admin@client.example",
+  "mapped_at": "2026-11-08T10:00:00.000000Z",
+  "record": {"name": "ledger.client.example", "type": "CNAME", "value": "edge.ehos.client.example."},
+  "check": {"outcome": "disagrees", "reason": "other_target", "found": ["old.example"], "error": null},
+  "checked_at": "2026-11-08T10:01:00.000000Z",
+  "next_check_at": "2026-11-08T10:03:00.000000Z",
+  "named_by": ["billing"]
+}
+```
+
+- `record` is the DNS record that the company makes at its DNS provider.
+- `state` is `waiting_for_dns` until the record is correct, then `issuing` while EHOS waits for
+  the certificate of the domain. The states `switching`, `active`, `failed` and `lost` follow.
+- `check` is the last check of the record at the name servers of the domain, or null before the
+  first check. `outcome` is `agrees`, `disagrees` or `unknown`. `reason` says why a check does not
+  agree, and `found` gives what the name servers gave.
+- EHOS checks a waiting domain 1 minute after the mapping. After each check that does not agree,
+  it waits two times longer, at most 1 hour. `next_check_at` gives the time of the next check.
+- `named_by` lists the applications whose deployments in that environment get credentials for this
+  application at its own address. While the entry `web` is mapped, that address does not answer.
+
+| `reason` | What the name servers give |
+| --- | --- |
+| `missing` | No record at the domain |
+| `other_target` | A CNAME to another name, in `found` |
+| `not_cname` | Records of the domain itself in place of the CNAME, in `found` |
+| `edge_address` | An address of `edge.<host>` that is not the address of the server, in `found` |
+| `aaaa` | An `AAAA` record at `edge.<host>`, in `found` |
+| `apex` | The domain is the apex of a zone, which cannot hold a CNAME |
+| `no_answer` | No answer from a name server; `error` says why |
+
+Each mapping and removal is recorded as `domain.map` or `domain.remove`, allowed or refused. A
+refused read is recorded as `domain.read`.
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 403 | `forbidden` | `ehos.domain.manage` is not held at the whole platform |
+| 404 | `not_found` | No such application, environment or mapped domain, or the body names none |
+| 409 | `not_public` | The installation has no public certificates |
+| 409 | `values_unknown` | The installer gave EHOS no values of the DNS records |
+| 409 | `taken` | The domain is mapped already |
+| 409 | `entry_taken` | The entry has a mapped domain already |
+| 422 | `invalid` | The domain is not a domain name of at least two labels and at most 200 characters |
+| 422 | `not_allowed` | The domain is under no domain that the installation allows |
+| 422 | `public_suffix` | The domain is a public suffix, or is under an allowed domain that is one |
+| 422 | `console_host` | The domain is the host of the console or a name under it |
+| 422 | `apex` | The domain is the apex of a zone |
+| 422 | `not_production` | The environment is ephemeral |
+| 422 | `not_public_entry` | The deployment there has no such public entry, or there is no deployment |

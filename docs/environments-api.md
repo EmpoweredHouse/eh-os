@@ -155,7 +155,7 @@ default is refused as 409 `default_taken`; trying again takes the place from it.
 | --- | --- | --- |
 | 403 | `forbidden` | The capability the table above names is not held |
 | 404 | `not_found`, `no_application`, `no_template` | No environment, resource, application, template or binding of that name or id; `no_template` also when none is named and the installation has no default |
-| 409 | `in_use` | Removing a production environment something still names: deployments, role bindings, versions, resource bindings; an ephemeral one is taken down whole instead |
+| 409 | `in_use` | Removing a production environment something still names: deployments, role bindings, versions, resource bindings, secrets, mapped domains; an ephemeral one is taken down whole instead |
 | 409 | `too_many_for_application`, `too_many_ephemeral` | The application, or the installation, has as many ephemeral environments as the installation allows. The body names them: [At the count](#at-the-count) |
 | 409 | `template_above_ceiling` | The template's quota or limits are more than the installation's ceiling now allows (the chart lowered it after the template was set); the decision's record names the template and why. Change the template first |
 | 409 | `being_removed` | The cluster still removes an environment of that name. Try again later |

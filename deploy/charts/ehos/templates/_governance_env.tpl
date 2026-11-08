@@ -79,6 +79,9 @@ the migrations and `runtime` for the server: only the database role differs (D-3
 {{- /* D-162: the values of the company's DNS records, which the governance plane checks. */}}
 - name: EHOS_DOMAIN_RECORDS
   value: {{ include "ehos.domainRecords" . | quote }}
+{{- /* D-155 (#1371): the company's domains a person may map an application's entry to. */}}
+- name: EHOS_DOMAINS_ALLOWED
+  value: {{ include "ehos.allowedDomains" . | quote }}
 {{- end }}
 {{- /* D-98: how long ephemeral environments live, and how many there may be. */}}
 - name: EHOS_EPHEMERAL
