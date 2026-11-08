@@ -339,8 +339,10 @@ defmodule Ehos.Operator.WorkloadTest do
       end
 
       for mail <- [%{}, %{"level" => "everyone"}, "internal"] do
-        assert {:error, "InvalidSpec", _message} =
-                 Workload.from_deployment(%{"spec" => spec(%{"mail" => mail})})
+        assert Workload.from_deployment(%{"spec" => spec(%{"mail" => mail})}) ==
+                 {:error, "InvalidSpec",
+                  "The deployment's mail names no level, internal or external."},
+               inspect(mail)
       end
     end
 

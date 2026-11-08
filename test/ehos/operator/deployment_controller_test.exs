@@ -422,7 +422,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert %{"reason" => "Granting"} = data_ready(run(:reconcile, deployment()))
 
       unschedulable_pod(cluster, grants)
-      mock_pods_unlisted()
+      mock_only_pods_unlisted()
       assert %{"reason" => "Granting"} = data_ready(run(:reconcile, deployment()))
     end
 
@@ -3020,7 +3020,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     do: stub(KubeMock, :list, fn _conn, _api, _kind, _ns, _labels -> answer end)
 
   # Pods cannot be listed, and nothing else is listed.
-  defp mock_pods_unlisted do
+  defp mock_only_pods_unlisted do
     stub(KubeMock, :list, fn _conn, "v1", "Pod", _namespace, _labels -> {:error, :timeout} end)
   end
 
