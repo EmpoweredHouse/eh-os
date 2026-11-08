@@ -107,12 +107,13 @@ defmodule Ehos.Domains do
     * `:forbidden` — the caller does not hold `ehos.domain.manage` at the platform;
     * `:not_public` — the installation has no public certificates;
     * `:values_unknown` — the installation's chart has not the values of its DNS records;
-    * `:invalid` — not a domain name, or a field missing (`Ehos.Domains.Name`);
+    * `:invalid` — not a domain name (`Ehos.Domains.Name`);
     * `:not_allowed`, `:public_suffix`, `:console_host` — `Ehos.Domains.Name.mappable/3`;
     * `:apex` — the domain is a zone's apex, which can hold no `CNAME`;
-    * `:not_found` — no such application, environment or mapping;
+    * `:not_found` — no such application, environment or mapping, or none named;
     * `:not_production` — the environment is ephemeral;
-    * `:not_public_entry` — the application's deployment in force there has no such public entry;
+    * `:not_public_entry` — the application's deployment in force there has no such public entry,
+      or the entry is not text;
     * `:taken` — the domain is mapped already;
     * `:entry_taken` — the entry has a mapped domain already.
   """
@@ -217,6 +218,14 @@ defmodule Ehos.Domains do
   defp allowed?(scope), do: Authority.allowed?(scope && scope.person, @manage, :platform)
 
   @doc """
+  Whether a domain is mapped in the environment `environment_id`: its removal waits for the
+  mapping's (`Ehos.EnvironmentLifecycle`). It checks no authority.
+  """
+  @spec mapped_in?(Ecto.UUID.t()) :: boolean()
+  def mapped_in?(environment_id),
+    do: Repo.exists?(from m in Mapping, where: m.environment_id == ^environment_id)
+
+  @doc """
   Maps, as a decision of `scope`, the domain `"domain"` to the entry `"entry"` (`web` unless
   given) of the application `"application"` in the production environment `"environment"`, each
   by name, from `params`. The mapping waits for DNS; its first check is a minute on.
@@ -291,7 +300,7 @@ defmodule Ehos.Domains do
     end
   end
 
-  defp target(_params), do: {:error, :invalid}
+  defp target(_params), do: {:error, :not_found}
 
   defp production(%Environment{type: :production}), do: :ok
   defp production(%Environment{}), do: {:error, :not_production}
@@ -302,7 +311,7 @@ defmodule Ehos.Domains do
       else: {:error, :not_public_entry}
   end
 
-  defp public_entry(_application, _environment, _entry), do: {:error, :invalid}
+  defp public_entry(_application, _environment, _entry), do: {:error, :not_public_entry}
 
   defp free(name, application, environment, entry) do
     cond do
@@ -492,7 +501,9 @@ defmodule Ehos.Domains do
   end
 
   defp waited(now, disagreed) do
-    seconds = min(@first_wait_seconds * Integer.pow(2, min(disagreed, 12)), @longest_wait_seconds)
+    seconds =
+      min(@first_wait_seconds * Integer.pow(2, min(disagreed + 1, 12)), @longest_wait_seconds)
+
     DateTime.add(now, seconds)
   end
 

@@ -30,7 +30,7 @@ defmodule Ehos.InstallationTest do
 
   defp reading_of(environments, name), do: Enum.find(environments, &(&1.name == name))
 
-  doctest Ehos.Installation, only: [from_env!: 1]
+  doctest Ehos.Installation, only: [from_env!: 1, domain_name?: 1]
 
   describe "read/1" do
     test "gives each node's capacity and use, and each environment's quota and use", c do

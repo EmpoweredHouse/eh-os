@@ -78,6 +78,24 @@ defmodule EhosWeb.DomainsLiveTest do
     refute Ehos.Repo.exists?(Mapping)
   end
 
+  test "says in the flash a refusal of the entry, which the form does not show", c do
+    {:ok, _mapping} =
+      Domains.map(c.admin, %{
+        "domain" => c.domain,
+        "application" => c.application.name,
+        "environment" => c.production.name
+      })
+
+    {:ok, view, _html} = live(c.conn, ~p"/domains")
+    target = "#{c.application.name}/#{c.production.name}"
+
+    view
+    |> form("#map-form", mapping: %{domain: "other.#{c.domain}", target: target})
+    |> render_submit()
+
+    assert render(view) =~ "This entry has a mapped domain already."
+  end
+
   test "warns before the mapping that the applications calling this one lose its address", c do
     caller = deployed!(c.administrator, c.production, sign_in: [c.application.name])
     {:ok, view, _html} = live(c.conn, ~p"/domains")

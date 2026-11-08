@@ -533,16 +533,17 @@ defmodule Ehos.Deployments.Reads do
   def naming_in_sign_in([]), do: %{}
 
   def naming_in_sign_in(environment_ids) do
+    # The newest deployment in force of each application decides, as in public_entries_in_production/1.
     Repo.all(
       from d in Deployment,
         join: a in assoc(d, :application),
-        where:
-          d.environment_id in ^Enum.uniq(environment_ids) and d.state in @in_force and
-            fragment("jsonb_typeof(?->'signIn'->'applications') = 'array'", d.spec),
+        where: d.environment_id in ^Enum.uniq(environment_ids) and d.state in @in_force,
+        distinct: [d.application_id, d.environment_id],
+        order_by: [d.application_id, d.environment_id, desc: d.inserted_at, desc: d.id],
         select: {d.environment_id, a.name, d.spec["signIn"]["applications"]}
     )
     |> Enum.flat_map(fn {environment_id, naming, named} ->
-      for name <- named, is_binary(name), do: {{environment_id, name}, naming}
+      for name <- List.wrap(named), is_binary(name), do: {{environment_id, name}, naming}
     end)
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
     |> Map.new(fn {key, naming} -> {key, naming |> Enum.uniq() |> Enum.sort()} end)

@@ -12,10 +12,6 @@ defmodule Ehos.Domains.Name do
 
   @max_length 200
 
-  # A label as DNS takes it in a host name: letters, digits and hyphens, at most 63, never a hyphen
-  # first or last. The last label starts with a letter, so a name is never an IPv4 address.
-  @name ~r/\A([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.)+[a-z]([-a-z0-9]{0,61}[a-z0-9])?\z/
-
   @typedoc """
   Why a name may not be mapped: `:invalid`, not a domain name of at least two labels and at most
   200 characters; `:not_allowed`, under none of the allowed domains; `:public_suffix`, a public
@@ -65,10 +61,9 @@ defmodule Ehos.Domains.Name do
     _kind, _reason -> :error
   end
 
+  # The installation's own rule for a DNS name, which its allowed domains follow too.
   defp checked(name) when is_binary(name) do
-    if String.length(name) <= @max_length and Regex.match?(@name, name),
-      do: {:ok, name},
-      else: {:error, :invalid}
+    if Ehos.Installation.domain_name?(name), do: {:ok, name}, else: {:error, :invalid}
   end
 
   defp checked(:error), do: {:error, :invalid}

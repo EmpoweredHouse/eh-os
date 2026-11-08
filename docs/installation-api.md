@@ -268,12 +268,12 @@ refused read is recorded as `domain.read`.
 | Status | `error` | When |
 | --- | --- | --- |
 | 403 | `forbidden` | `ehos.domain.manage` is not held at the whole platform |
-| 404 | `not_found` | No such application, environment or mapped domain |
+| 404 | `not_found` | No such application, environment or mapped domain, or the body names none |
 | 409 | `not_public` | The installation has no public certificates |
 | 409 | `values_unknown` | The installer gave EHOS no values of the DNS records |
 | 409 | `taken` | The domain is mapped already |
 | 409 | `entry_taken` | The entry has a mapped domain already |
-| 422 | `invalid` | The domain is not a domain name of at least two labels and at most 200 characters, or a field is missing |
+| 422 | `invalid` | The domain is not a domain name of at least two labels and at most 200 characters |
 | 422 | `not_allowed` | The domain is under no domain that the installation allows |
 | 422 | `public_suffix` | The domain is a public suffix, or is under an allowed domain that is one |
 | 422 | `console_host` | The domain is the host of the console or a name under it |

@@ -221,6 +221,51 @@ defmodule Ehos.DomainsTest do
       assert Domains.map(c.admin, params(c)) == {:error, :values_unknown}
     end
 
+    test "refuses a request that names no application or environment, as not found", c do
+      zone()
+
+      assert Domains.map(c.admin, Map.delete(params(c), "application")) == {:error, :not_found}
+      assert Domains.map(c.admin, params(c, %{"entry" => 7})) == {:error, :not_public_entry}
+    end
+
+    test "names only the applications whose newest deployment there names this one", c do
+      zone()
+      caller = deployed!(c.administrator, c.production, sign_in: [c.application.name])
+
+      # The caller's newer deployment, still on its way, names it no more.
+      newer =
+        Repo.one!(
+          from d in Ehos.Deployments.Deployment,
+            where: d.application_id == ^caller.id and d.environment_id == ^c.production.id
+        )
+
+      Repo.insert!(%{
+        newer
+        | id: nil,
+          state: :pending,
+          spec: %{"serves" => newer.spec["serves"]},
+          inserted_at: nil
+      })
+
+      assert {:ok, %{named_by: []}} = Domains.map(c.admin, params(c))
+    end
+
+    test "keeps the environment from being removed while a domain is mapped there", c do
+      zone()
+      {:ok, _mapping} = Domains.map(c.admin, params(c))
+
+      Repo.update_all(
+        from(d in Ehos.Deployments.Deployment, where: d.environment_id == ^c.production.id),
+        set: [state: :withdrawn]
+      )
+
+      assert Ehos.EnvironmentLifecycle.remove(c.admin, c.production, c.production.name) ==
+               {:error, :in_use}
+
+      assert [%Event{details: %{"named_by" => ["domain_mappings"]}}] =
+               events("environment.remove")
+    end
+
     test "names the applications that call this one at its canonical address", c do
       zone()
       caller = deployed!(c.administrator, c.production, sign_in: [c.application.name])
@@ -346,7 +391,7 @@ defmodule Ehos.DomainsTest do
           DateTime.diff(mapping.next_check_at, now, :second)
         end
 
-      assert Enum.map(waits, &round_to_minutes/1) == [1, 2, 4, 8, 16, 32, 60, 60]
+      assert Enum.map(waits, &round_to_minutes/1) == [2, 4, 8, 16, 32, 60, 60, 60]
     end
 
     test "an unknown answer of the name servers changes no state", c do

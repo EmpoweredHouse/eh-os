@@ -169,12 +169,19 @@ defmodule EhosWeb.DomainsLive do
     end
   end
 
+  # A refusal of a field the form does not show, as the entry of an application with one, is said
+  # in the flash.
   defp refused(socket, given, reason) do
-    case field(reason) do
+    case shown_field(field(reason), socket.assigns.choices, given) do
       nil -> socket |> assign(:form, map_form(given)) |> put_flash(:error, refusal(reason))
       field -> assign(socket, :form, map_form(given, [{field, refusal(reason)}]))
     end
   end
+
+  defp shown_field(:entry, choices, given),
+    do: if(length(entries(choices, given["target"])) > 1, do: :entry)
+
+  defp shown_field(field, _choices, _given), do: field
 
   defp field(reason)
        when reason in [:invalid, :not_allowed, :public_suffix, :console_host, :apex, :taken],
@@ -229,12 +236,12 @@ defmodule EhosWeb.DomainsLive do
     end
   end
 
-  # The entry chosen; with one public entry, that one; `web` when the application has it.
+  # The entry chosen; before a choice, the first, which the select shows; `web` with none.
   defp entry(choices, given) do
     case {given["entry"], entries(choices, given["target"])} do
       {entry, _entries} when is_binary(entry) and entry != "" -> entry
-      {_none, [only]} -> only
-      {_none, _entries} -> "web"
+      {_none, [first | _rest]} -> first
+      {_none, []} -> "web"
     end
   end
 
@@ -289,8 +296,8 @@ defmodule EhosWeb.DomainsLive do
 
   def refusal(:none_allowed),
     do:
-      "The installation allows no domains. Run ehosctl install with the domains of your company " <>
-        "that EHOS may map."
+      "The installation allows no domains. Set the domains of your company that EHOS may map in " <>
+        "the chart value environments.domains.allowed."
 
   def refusal(:invalid),
     do:
@@ -312,7 +319,8 @@ defmodule EhosWeb.DomainsLive do
       "This domain is the apex of a DNS zone, which cannot hold a CNAME record. Use a name under " <>
         "it, such as ledger.client.example."
 
-  def refusal(:not_found), do: "EHOS does not know this application, environment or domain."
+  def refusal(:not_found),
+    do: "EHOS does not know this application, environment or domain. Choose one that EHOS lists."
 
   def refusal(:not_production),
     do: "This environment is ephemeral. Map a domain only in a production environment."

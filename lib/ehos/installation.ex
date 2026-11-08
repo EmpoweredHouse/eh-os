@@ -275,8 +275,21 @@ defmodule Ehos.Installation do
     end
   end
 
-  defp allowed_domain?(domain),
-    do: is_binary(domain) and byte_size(domain) <= 200 and Regex.match?(@allowed_domain, domain)
+  defp allowed_domain?(domain), do: domain_name?(domain)
+
+  @doc """
+  Whether `name` is a DNS name as the chart's `environments.domains.allowed` and a mapped domain
+  take one (D-155): lowercase A-labels, at least two, at most 200 characters, the last label
+  starting with a letter, so never an address.
+
+      iex> Ehos.Installation.domain_name?("ledger.client.example")
+      true
+      iex> Ehos.Installation.domain_name?("Client.example")
+      false
+  """
+  @spec domain_name?(term()) :: boolean()
+  def domain_name?(name),
+    do: is_binary(name) and byte_size(name) <= 200 and Regex.match?(@allowed_domain, name)
 
   # The four lists at once, whatever the node's schedulers: each waits at most the cluster's
   # timeout, so a reading does too.
