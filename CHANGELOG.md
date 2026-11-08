@@ -9,6 +9,8 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-11-08
+
 ### Added
 
 - A person who forgot their password selects **Forgot your password?** on the log-in page. EHOS
