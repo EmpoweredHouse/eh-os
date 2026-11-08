@@ -36,9 +36,10 @@ defmodule Ehos.Domains.Checker do
   """
   @spec pass() :: non_neg_integer() | :failed
   def pass do
-    checked = guarded("checked", &Domains.check_due/0)
-    moved = guarded("moved on", &Domains.advance/0)
-    if :failed in [checked, moved], do: :failed, else: checked + moved
+    case {guarded("checked", &Domains.check_due/0), guarded("moved on", &Domains.advance/0)} do
+      {checked, moved} when is_integer(checked) and is_integer(moved) -> checked + moved
+      _failed -> :failed
+    end
   end
 
   # Each half runs whatever the other raised: a check that fails never stops the moves.
