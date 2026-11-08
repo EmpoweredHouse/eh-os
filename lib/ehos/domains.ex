@@ -577,13 +577,20 @@ defmodule Ehos.Domains do
     host = Deployments.host_entry(entries)
 
     for mapping <- mappings,
-        change = Progress.next(mapping, served, entry(mapping.entry, host, entries), now),
+        change = Progress.next(mapping, served, entry(mapping, host, entries, served), now),
         change != :none,
         do: moved?(mapping, change)
   end
 
-  defp entry(host, host, _entries), do: :host
-  defp entry(entry, _host, entries), do: if(entry in entries, do: :other, else: :gone)
+  # An entry the deployment in force no longer serves publicly is gone only once the workload no
+  # longer runs with its domain either: a deployment that drops it may still be rolling out.
+  defp entry(%Mapping{entry: host}, host, _entries, _served), do: :host
+
+  defp entry(mapping, _host, entries, served) do
+    if mapping.entry in entries or Enum.any?(served.available, &(&1["name"] == mapping.name)),
+      do: :other,
+      else: :gone
+  end
 
   defp moved?(mapping, change) do
     {:ok, moved?} =
@@ -620,10 +627,7 @@ defmodule Ehos.Domains do
   # Under a lock of the application and environment until the transaction ends, so that two moves
   # there at once write the domains one after the other, the second reading the first's.
   defp serve(application_id, environment_id) do
-    %{num_rows: 1} =
-      Repo.query!("SELECT pg_advisory_xact_lock(hashtext($1))", [
-        "served_domains:#{application_id}:#{environment_id}"
-      ])
+    :ok = Deployments.lock_served_domains(application_id, environment_id)
 
     domains =
       Repo.all(

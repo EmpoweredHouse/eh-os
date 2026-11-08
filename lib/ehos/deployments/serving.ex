@@ -61,6 +61,21 @@ defmodule Ehos.Deployments.Serving do
     :ok
   end
 
+  @doc """
+  Holds the mapped domains of `application_id` in `environment_id` until the transaction it runs
+  in ends, so that two writers there, `serve/3`'s caller and `observed/2`, write one after the
+  other, the second reading the first's.
+  """
+  @spec lock(Ecto.UUID.t(), Ecto.UUID.t()) :: :ok
+  def lock(application_id, environment_id) do
+    %{num_rows: 1} =
+      Repo.query!("SELECT pg_advisory_xact_lock(hashtext($1))", [
+        "served_domains:#{application_id}:#{environment_id}"
+      ])
+
+    :ok
+  end
+
   @doc "What `serve/3` set there, and what `observed/2` kept: empty lists for neither."
   @spec served(Ecto.UUID.t(), Ecto.UUID.t()) :: served()
   def served(application_id, environment_id) do
@@ -100,6 +115,19 @@ defmodule Ehos.Deployments.Serving do
   def observed(_deployment, nil), do: :ok
 
   def observed(%Deployment{} = deployment, object) do
+    case served(deployment.application_id, deployment.environment_id) do
+      # Nothing served there, nor kept: the common case, which needs no lock.
+      %{domains: [], reported: [], available: []} ->
+        :ok
+
+      _served ->
+        {:ok, :ok} = Repo.transact(fn -> {:ok, kept_observed(deployment, object)} end)
+        :ok
+    end
+  end
+
+  defp kept_observed(deployment, object) do
+    :ok = lock(deployment.application_id, deployment.environment_id)
     status = object["status"] || %{}
     domains = served(deployment.application_id, deployment.environment_id).domains
     reported = kept(status["domains"], domains)

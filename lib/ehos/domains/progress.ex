@@ -84,10 +84,17 @@ defmodule Ehos.Domains.Progress do
     report = report(served, mapping)
 
     cond do
-      failed?(report) -> {:update, state: :failed, failure: failure(report)}
-      certified?(report, now) and entry == :host -> {:update, state: :switching, next_check_at: now}
-      certified?(report, now) and entry == :other -> {:update, state: :active}
-      true -> :none
+      failed?(report) ->
+        {:update, state: :failed, failure: failure(report)}
+
+      certified?(report, now) and entry == :host ->
+        {:update, state: :switching, next_check_at: now}
+
+      certified?(report, now) and entry == :other ->
+        {:update, state: :active}
+
+      true ->
+        :none
     end
   end
 
@@ -109,6 +116,7 @@ defmodule Ehos.Domains.Progress do
     Two checks in a row that disagree, or six that do not agree, make it *Lost*, an unknown one
     not breaking a row of disagreements; two that agree, with the certificate ready and unexpired,
     make a lost one *Active* again, or *Switching* while the mark it carries has not rolled out.
+    A lost one being removed stays *Lost*, so its removal never accepts the domain again.
   """
   @spec checked(Mapping.t(), :agrees | :disagrees | :unknown, served(), DateTime.t()) ::
           keyword()
@@ -157,6 +165,8 @@ defmodule Ehos.Domains.Progress do
   # while it has not, so that sign-in returns to both until the workload is at the domain.
   defp served_state(%Mapping{state: :lost} = mapping, counters, served, now) do
     cond do
+      # D-155: a removal never starts to accept the domain again.
+      not is_nil(mapping.removal) -> :lost
       counters.agreed < @agreements_to_recover -> :lost
       not certified?(report(served, mapping), now) -> :lost
       mapping.switched and not marked?(served, mapping) -> :switching
@@ -207,7 +217,8 @@ defmodule Ehos.Domains.Progress do
   end
 
   defp marked?(served, mapping),
-    do: Enum.any?(available(served, mapping), &(&1["switched"] == true and &1["removing"] != true))
+    do:
+      Enum.any?(available(served, mapping), &(&1["switched"] == true and &1["removing"] != true))
 
   defp available(served, mapping),
     do:

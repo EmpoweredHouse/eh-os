@@ -11,9 +11,9 @@ defmodule Ehos.SignIn.ClientsTest do
   import Hammox
 
   alias Ehos.Accounts.Scope
+  alias Ehos.Authority.Principal
   alias Ehos.Credentials
   alias Ehos.Deployments
-  alias Ehos.Authority.Principal
   alias Ehos.Deployments.{ClusterMock, Deployment}
   alias Ehos.Domains.Mapping
   alias Ehos.Environments.Environment

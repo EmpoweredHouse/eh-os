@@ -192,6 +192,17 @@ defmodule Ehos.Domains.ProgressTest do
       assert Progress.accepted(struct!(rollback, changes)) == :canonical
     end
 
+    test "keeps a lost one being removed Lost, whatever its checks say" do
+      lost = mapping(state: :lost, switched: true, agreed: 1, removal: :canonical)
+      mark = [spec_domain(%{"switched" => true})]
+      ready = served([report(%{"ready" => "True"})], mark)
+
+      changes = Progress.checked(lost, :agrees, ready, @now)
+
+      assert changes[:state] == :lost
+      assert Progress.accepted(struct!(lost, changes)) == :canonical
+    end
+
     test "makes a lost one Switching again while the mark it carries has not rolled out" do
       lost = mapping(state: :lost, switched: true, agreed: 1)
       certificate = %{"ready" => "True"}

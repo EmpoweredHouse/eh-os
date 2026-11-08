@@ -679,6 +679,13 @@ defmodule Ehos.Deployments do
   defdelegate serve_domains(application_id, environment_id, domains), to: Serving, as: :serve
 
   @doc """
+  Holds, until the transaction it runs in ends, the mapped domains of `application_id` in
+  `environment_id`, as `Ehos.Deployments.Serving.lock/2` does.
+  """
+  @spec lock_served_domains(Ecto.UUID.t(), Ecto.UUID.t()) :: :ok
+  defdelegate lock_served_domains(application_id, environment_id), to: Serving, as: :lock
+
+  @doc """
   The mapped domains served there and what the operator last reported of them, as
   `Ehos.Deployments.Serving.served/2` gives them.
   """

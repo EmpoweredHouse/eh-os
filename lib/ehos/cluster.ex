@@ -216,7 +216,6 @@ defmodule Ehos.Cluster do
   @spec host_entry([String.t()]) :: String.t() | nil
   def host_entry(entries), do: if("web" in entries, do: "web", else: List.first(entries))
 
-
   @doc "The custom resource definitions for every EHOS kind, in a stable order."
   @spec crds() :: [CRD.t()]
   def crds do

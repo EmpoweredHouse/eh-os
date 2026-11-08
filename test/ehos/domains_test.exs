@@ -12,9 +12,9 @@ defmodule Ehos.DomainsTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
-  alias Ehos.DNSZone
   alias Ehos.Deployments
   alias Ehos.Deployments.ServedDomains
+  alias Ehos.DNSZone
   alias Ehos.Domains
   alias Ehos.Domains.{Check, Checker, Mapping}
 
@@ -569,6 +569,25 @@ defmodule Ehos.DomainsTest do
       assert {:ok, %{removing: false}} = Domains.remove(c.admin, c.domain)
       refute Repo.exists?(Mapping)
       assert served(c) == %{domains: [], reported: [], available: []}
+    end
+
+    test "finishes the removal of a mapping whose entry no longer serves, once it no longer runs",
+         c do
+      active!(c)
+
+      {1, _rows} =
+        Repo.update_all(from(m in Mapping, where: m.name == ^c.domain), set: [entry: "api"])
+
+      {:ok, %{removing: true}} = Domains.remove(c.admin, c.domain)
+
+      running = %{"entry" => "api", "name" => c.domain, "switched" => true, "removing" => false}
+      reported!(c, [], [running])
+      assert Domains.advance() == 0
+      assert Repo.exists?(Mapping)
+
+      reported!(c, [], [])
+      assert Domains.advance() == 1
+      refute Repo.exists?(Mapping)
     end
 
     test "keeps checking the DNS of a removal, and stops sign-in there once it is lost", c do
