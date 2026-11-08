@@ -135,18 +135,22 @@ defmodule EhosWeb.PromotionController do
     with {:ok, candidate} <- given(params, "candidate"),
          {:ok, environment} <- given(params, "environment"),
          {:ok, replace} <- replace(params) do
-      case Promotions.request(conn.assigns.current_scope, name, candidate, environment,
-             replace: replace,
-             break: params["break"]
-           ) do
-        {:ok, promotion} ->
-          conn |> put_status(:created) |> json(%{promotion: promotion(promotion)})
-
-        {:error, reason} ->
-          refused(conn, reason)
-      end
+      requested(conn, name, candidate, environment, replace, params["break"])
     else
       {:error, field} -> missing(conn, field)
+    end
+  end
+
+  defp requested(conn, name, candidate, environment, replace, break) do
+    case Promotions.request(conn.assigns.current_scope, name, candidate, environment,
+           replace: replace,
+           break: break
+         ) do
+      {:ok, promotion} ->
+        conn |> put_status(:created) |> json(%{promotion: promotion(promotion)})
+
+      {:error, reason} ->
+        refused(conn, reason)
     end
   end
 
@@ -195,8 +199,12 @@ defmodule EhosWeb.PromotionController do
   defp replace(params) do
     case params["replace"] do
       nil -> {:ok, nil}
-      given -> with :error <- Ecto.UUID.cast(given), do: {:error, :replace}
+      given -> promotion_id(given)
     end
+  end
+
+  defp promotion_id(given) do
+    with :error <- Ecto.UUID.cast(given), do: {:error, :replace}
   end
 
   defp missing(conn, :replace),

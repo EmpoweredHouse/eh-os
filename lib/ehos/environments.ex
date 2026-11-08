@@ -433,10 +433,14 @@ defmodule Ehos.Environments do
           {:ok, Environment.t()} | {:error, :forbidden | :not_found}
   def fetch(scope, name) when is_binary(name) do
     with :ok <- may_read(scope, "environment.read") do
-      case visible_named(scope, name) do
-        nil -> {:error, :not_found}
-        environment -> {:ok, environment}
-      end
+      visible_found(scope, name)
+    end
+  end
+
+  defp visible_found(scope, name) do
+    case visible_named(scope, name) do
+      nil -> {:error, :not_found}
+      environment -> {:ok, environment}
     end
   end
 

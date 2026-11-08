@@ -241,13 +241,17 @@ defmodule Ehos.Promotions.Review do
          }, nil}
 
       in_force ->
-        case Source.compare(in_force.source, promotion.candidate.source) do
-          {:ok, url} ->
-            {%{url: url, missing: []}, changes(in_force.source, promotion.candidate)}
+        compared(in_force, promotion)
+    end
+  end
 
-          {:error, missing} ->
-            {%{url: nil, missing: Enum.map(missing, &missing/1)}, nil}
-        end
+  defp compared(in_force, promotion) do
+    case Source.compare(in_force.source, promotion.candidate.source) do
+      {:ok, url} ->
+        {%{url: url, missing: []}, changes(in_force.source, promotion.candidate)}
+
+      {:error, missing} ->
+        {%{url: nil, missing: Enum.map(missing, &missing/1)}, nil}
     end
   end
 

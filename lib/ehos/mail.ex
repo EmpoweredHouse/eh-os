@@ -798,16 +798,7 @@ defmodule Ehos.Mail do
   defp zip_refusal(data, from) when from < byte_size(data) do
     case :binary.match(data, "PK\x03\x04", scope: {from, byte_size(data) - from}) do
       {at, _length} ->
-        case zip_entry(data, at) do
-          :encrypted ->
-            "is an archive with an encrypted file, which no one on the way can look into"
-
-          :program ->
-            "is an archive holding an executable or a script, which EHOS does not send"
-
-          {:fine, next} ->
-            zip_refusal(data, next)
-        end
+        entry_refusal(data, at)
 
       :nomatch ->
         nil
@@ -815,6 +806,19 @@ defmodule Ehos.Mail do
   end
 
   defp zip_refusal(_data, _from), do: nil
+
+  defp entry_refusal(data, at) do
+    case zip_entry(data, at) do
+      :encrypted ->
+        "is an archive with an encrypted file, which no one on the way can look into"
+
+      :program ->
+        "is an archive holding an executable or a script, which EHOS does not send"
+
+      {:fine, next} ->
+        zip_refusal(data, next)
+    end
+  end
 
   defp zip_entry(data, at) do
     case data do
@@ -1000,29 +1004,33 @@ defmodule Ehos.Mail do
         {:error, "not tried: the relay took the call's time"}
 
       left ->
-        task =
-          Task.async(fn ->
-            try do
-              Delivery.current().deliver(email)
-            rescue
-              exception -> {:error, {:raised, exception.__struct__}}
-            catch
-              kind, _reason -> {:error, kind}
-            end
-          end)
+        sent_within(email, left)
+    end
+  end
 
-        case Task.yield(task, min(left, @send_timeout_ms)) || Task.shutdown(task, :brutal_kill) do
-          {:ok, {:ok, receipt}} ->
-            {:ok, receipt}
-
-          {:ok, {:error, reason}} ->
-            Logger.error("could not send an application's mail: #{kind(reason)}")
-            {:error, "the relay did not take it"}
-
-          _late ->
-            Logger.error("could not send an application's mail: the relay did not answer in time")
-            {:error, "the relay did not answer in time"}
+  defp sent_within(email, left) do
+    task =
+      Task.async(fn ->
+        try do
+          Delivery.current().deliver(email)
+        rescue
+          exception -> {:error, {:raised, exception.__struct__}}
+        catch
+          kind, _reason -> {:error, kind}
         end
+      end)
+
+    case Task.yield(task, min(left, @send_timeout_ms)) || Task.shutdown(task, :brutal_kill) do
+      {:ok, {:ok, receipt}} ->
+        {:ok, receipt}
+
+      {:ok, {:error, reason}} ->
+        Logger.error("could not send an application's mail: #{kind(reason)}")
+        {:error, "the relay did not take it"}
+
+      _late ->
+        Logger.error("could not send an application's mail: the relay did not answer in time")
+        {:error, "the relay did not answer in time"}
     end
   end
 

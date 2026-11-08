@@ -245,25 +245,29 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
            Repo.one(from e in unlinked_runs(person), where: e.id == ^exchange) ||
              {:error, :not_claimable},
          %{} = run <- run(event) || {:error, :not_claimable} do
-      %GitHubAccount{
-        person_id: person.id,
-        github_id: run.github_id,
-        login: run.login,
-        claimed_at: DateTime.utc_now(:second),
-        exchange_id: event.id
-      }
-      |> Ecto.Changeset.change()
-      |> Ecto.Changeset.unique_constraint(:github_id, name: :github_accounts_claimed_index)
-      |> Repo.insert()
-      |> case do
-        {:ok, account} ->
-          {:ok, account,
-           subject_id: person.id, details: %{"github_id" => run.github_id, "login" => run.login}}
+      inserted_claim(person, event, run)
+    end
+  end
 
-        # The same person claimed the same account a moment before.
-        {:error, _changeset} ->
-          {:error, :not_claimable}
-      end
+  defp inserted_claim(person, event, run) do
+    %GitHubAccount{
+      person_id: person.id,
+      github_id: run.github_id,
+      login: run.login,
+      claimed_at: DateTime.utc_now(:second),
+      exchange_id: event.id
+    }
+    |> Ecto.Changeset.change()
+    |> Ecto.Changeset.unique_constraint(:github_id, name: :github_accounts_claimed_index)
+    |> Repo.insert()
+    |> case do
+      {:ok, account} ->
+        {:ok, account,
+         subject_id: person.id, details: %{"github_id" => run.github_id, "login" => run.login}}
+
+      # The same person claimed the same account a moment before.
+      {:error, _changeset} ->
+        {:error, :not_claimable}
     end
   end
 
@@ -278,27 +282,31 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
          {:ok, self?} <- own(account, scope),
          :ok <- if(bot?(account.login), do: {:error, :changed}, else: :ok),
          :ok <- free(account) do
-      account
-      |> Ecto.Changeset.change(
-        confirmed_at: DateTime.utc_now(:second),
-        confirmed_by_id: scope.person.id
-      )
-      |> Ecto.Changeset.unique_constraint(:github_id, name: :github_accounts_linked_index)
-      |> Repo.update()
-      |> case do
-        {:ok, account} ->
-          {:ok, account,
-           subject_id: account.person_id,
-           details: %{
-             "github_id" => account.github_id,
-             "login" => account.login,
-             "self_confirmed" => self?
-           }}
+      updated_confirmation(account, scope, self?)
+    end
+  end
 
-        # Another confirmation of the same account committed first.
-        {:error, _changeset} ->
-          {:error, :already_linked}
-      end
+  defp updated_confirmation(account, scope, self?) do
+    account
+    |> Ecto.Changeset.change(
+      confirmed_at: DateTime.utc_now(:second),
+      confirmed_by_id: scope.person.id
+    )
+    |> Ecto.Changeset.unique_constraint(:github_id, name: :github_accounts_linked_index)
+    |> Repo.update()
+    |> case do
+      {:ok, account} ->
+        {:ok, account,
+         subject_id: account.person_id,
+         details: %{
+           "github_id" => account.github_id,
+           "login" => account.login,
+           "self_confirmed" => self?
+         }}
+
+      # Another confirmation of the same account committed first.
+      {:error, _changeset} ->
+        {:error, :already_linked}
     end
   end
 

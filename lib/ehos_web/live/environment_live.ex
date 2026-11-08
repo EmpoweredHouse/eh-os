@@ -799,30 +799,34 @@ defmodule EhosWeb.EnvironmentLive do
          )}
 
       resource ->
-        case bind.(resource) do
-          {:ok, _binding} ->
-            {:noreply,
-             socket
-             |> put_flash(:info, "#{done} #{resource.name}.")
-             |> push_patch(to: ~p"/environments/#{socket.assigns.environment.name}")}
+        bound(socket, refused, bind, resource, done)
+    end
+  end
 
-          # The environment removed meanwhile, or the resource: its page is no longer there.
-          {:error, :not_found} ->
-            {:noreply,
-             socket
-             |> put_flash(:error, ResourcesLive.refusal(:not_found))
-             |> push_navigate(to: ~p"/environments")}
+  defp bound(socket, refused, bind, resource, done) do
+    case bind.(resource) do
+      {:ok, _binding} ->
+        {:noreply,
+         socket
+         |> put_flash(:info, "#{done} #{resource.name}.")
+         |> push_patch(to: ~p"/environments/#{socket.assigns.environment.name}")}
 
-          # The form stays, with the reason under the resource, while it may still change what it
-          # sets: not once the capability is gone, nor once the default is used.
-          {:error, reason} ->
-            socket =
-              socket
-              |> assign(:manage_resources?, Resources.manage?(socket.assigns.current_scope))
-              |> load_bindings()
+      # The environment removed meanwhile, or the resource: its page is no longer there.
+      {:error, :not_found} ->
+        {:noreply,
+         socket
+         |> put_flash(:error, ResourcesLive.refusal(:not_found))
+         |> push_navigate(to: ~p"/environments")}
 
-            {:noreply, refused_resource(socket, refused, ResourcesLive.refusal(reason))}
-        end
+      # The form stays, with the reason under the resource, while it may still change what it
+      # sets: not once the capability is gone, nor once the default is used.
+      {:error, reason} ->
+        socket =
+          socket
+          |> assign(:manage_resources?, Resources.manage?(socket.assigns.current_scope))
+          |> load_bindings()
+
+        {:noreply, refused_resource(socket, refused, ResourcesLive.refusal(reason))}
     end
   end
 

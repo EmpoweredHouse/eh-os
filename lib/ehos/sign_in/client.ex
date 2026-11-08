@@ -123,17 +123,21 @@ defmodule Ehos.SignIn.Client do
         [workload_limits: @workload_limits]
 
       {absolute, idle} when is_binary(absolute) and is_binary(idle) ->
-        case workload_limits(absolute, idle) do
-          {:ok, limits} ->
-            [workload_limits: limits]
-
-          {:error, message} ->
-            raise ArgumentError, "EHOS_SIGN_IN_ABSOLUTE, EHOS_SIGN_IN_IDLE: #{message}"
-        end
+        [workload_limits: workload_limits!(absolute, idle)]
 
       _one ->
         raise ArgumentError,
               "EHOS_SIGN_IN_ABSOLUTE and EHOS_SIGN_IN_IDLE are set together or not at all"
+    end
+  end
+
+  defp workload_limits!(absolute, idle) do
+    case workload_limits(absolute, idle) do
+      {:ok, limits} ->
+        limits
+
+      {:error, message} ->
+        raise ArgumentError, "EHOS_SIGN_IN_ABSOLUTE, EHOS_SIGN_IN_IDLE: #{message}"
     end
   end
 

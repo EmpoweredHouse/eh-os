@@ -30,9 +30,11 @@ defmodule Ehos.TemplateEntries do
       Ehos.Audit,
       Ehos.Authority,
       Ehos.Environments,
+      Ehos.People,
       Ehos.Principals,
       Ehos.Repo,
-      Ehos.RoleBindings
+      Ehos.RoleBindings,
+      Ehos.Workloads
     ]
 
   import Ecto.Query, warn: false
@@ -46,7 +48,7 @@ defmodule Ehos.TemplateEntries do
   alias Ehos.Environments.{Template, TemplatePeopleAgreement, TemplateRoleEntry, Templates}
   alias Ehos.Principals
   alias Ehos.Repo
-  alias Ehos.TemplateEntries.Given
+  alias Ehos.TemplateEntries.{Given, GivenAgreement}
 
   @bind "ehos.role_binding.manage"
   @people "ehos.people.manage"
@@ -78,6 +80,17 @@ defmodule Ehos.TemplateEntries do
   """
   @spec give_role_bindings(Scope.t() | nil, Ecto.UUID.t()) :: {:ok, [Authority.RoleBinding.t()]}
   defdelegate give_role_bindings(scope, environment_id), to: Given, as: :role_bindings
+
+  @doc """
+  Gives the environment of `deployment` its template's standing people agreement for its
+  application, when a person, not a deployment identity, put in force there a version that asks to
+  read the people, recorded as a decision of `scope` (`Ehos.TemplateEntries.GivenAgreement`). Call
+  it after that decision has committed, outside any transaction: it takes D-47's lock first in a
+  transaction of its own.
+  """
+  @spec give_people_agreement(Scope.t() | nil, GivenAgreement.deployment()) ::
+          {:ok, Ehos.People.Agreement.t() | nil}
+  defdelegate give_people_agreement(scope, deployment), to: GivenAgreement, as: :people_agreement
 
   @doc "The most role entries a template holds for one application."
   @spec max_role_entries() :: pos_integer()

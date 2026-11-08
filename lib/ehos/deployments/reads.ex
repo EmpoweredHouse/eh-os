@@ -192,12 +192,16 @@ defmodule Ehos.Deployments.Reads do
     with %Application{} <- application,
          %Environment{} = environment <- Environments.visible_named(scope, environment_name),
          true <- Environments.of_application?(environment, application.id) do
-      with {:error, :forbidden} = refused <- history(scope, application, environment, opts) do
-        _ = refuse_read(scope, given, scope: {:application, application.id, environment.id})
-        refused
-      end
+      history_or_refused(scope, application, environment, opts, given)
     else
       _none -> unknown(scope, application, given)
+    end
+  end
+
+  defp history_or_refused(scope, application, environment, opts, given) do
+    with {:error, :forbidden} = refused <- history(scope, application, environment, opts) do
+      _ = refuse_read(scope, given, scope: {:application, application.id, environment.id})
+      refused
     end
   end
 

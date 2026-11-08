@@ -157,15 +157,7 @@ defmodule Ehos.SignIn.Token do
        when is_binary(presented) do
     case RefreshStore.get(Secret.hash(presented)) do
       {:ok, %{family_id: family}} ->
-        case Ehos.RateLimit.current().hit(
-               "token:ehosctl:#{family}",
-               @token_window_ms,
-               @terminal_renewal_limit,
-               1
-             ) do
-          {:allow, _count} -> :ok
-          {:deny, _retry_after_ms} -> {:error, 429, "slow_down", "too many token requests"}
-        end
+        family_within_rate(family)
 
       :error ->
         :ok
@@ -173,6 +165,18 @@ defmodule Ehos.SignIn.Token do
   end
 
   defp terminal_within_rate(_client, _params), do: :ok
+
+  defp family_within_rate(family) do
+    case Ehos.RateLimit.current().hit(
+           "token:ehosctl:#{family}",
+           @token_window_ms,
+           @terminal_renewal_limit,
+           1
+         ) do
+      {:allow, _count} -> :ok
+      {:deny, _retry_after_ms} -> {:error, 429, "slow_down", "too many token requests"}
+    end
+  end
 
   @grant_types ["authorization_code", "refresh_token", "client_credentials"]
 

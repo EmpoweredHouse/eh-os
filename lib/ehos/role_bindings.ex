@@ -36,7 +36,7 @@ defmodule Ehos.RoleBindings do
   import Ecto.Query, warn: false
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{Person, PersonToken, Scope}
+  alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Agents
   alias Ehos.Agents.Agent
   alias Ehos.Applications
@@ -155,14 +155,16 @@ defmodule Ehos.RoleBindings do
          # D-98, #654: by name, another application's preview is no environment of this one's,
          # refused as a name that is none, so naming one tells nothing of whether it exists.
          true <- is_nil(environment) or Environments.of_application?(environment, application_id) do
-      case environment do
-        nil -> {:ok, {:application, application_id}}
-        %Environment{id: environment_id} -> {:ok, {:application, application_id, environment_id}}
-      end
+      application_scope(application_id, environment)
     else
       _nothing -> unknown_scope(scope, given)
     end
   end
+
+  defp application_scope(application_id, nil), do: {:ok, {:application, application_id}}
+
+  defp application_scope(application_id, %Environment{id: environment_id}),
+    do: {:ok, {:application, application_id, environment_id}}
 
   defp named_environment(nil), do: {:ok, nil}
 
@@ -251,8 +253,9 @@ defmodule Ehos.RoleBindings do
   # Bound by hand over a template's role binding: its origin is cleared and the binder becomes
   # who granted it, so it counts as a rule to grant by from now on, and the template is recorded.
   # Its person had joined when it was made, so no sign-in link of theirs is pending. Updated where
-  # it still has its origin: every path that deletes it takes D-47's lock, which this decision
-  # holds, so a row gone since it was read is not expected; it is refused, not raised, all the same.
+  # it still has its origin: an unbinding takes D-47's lock, which this decision holds, but the
+  # removal of the environment deletes it under the environment's row alone, so a row gone since it
+  # was read is refused, not raised.
   defp by_hand(%RoleBinding{from_template: template} = binding, binder, _principal, _role, _ids) do
     Repo.update_all(
       from(b in RoleBinding, where: b.id == ^binding.id and not is_nil(b.from_template_id)),
@@ -292,22 +295,11 @@ defmodule Ehos.RoleBindings do
   defp taken_over({1, _}, binding, details), do: {:ok, binding, details: details}
   defp taken_over({0, _}, _binding, _details), do: {:error, :not_found}
 
-  # D-47: a sign-in link of someone who has not joined was given out after a check of what they
-  # held then: without mail to whoever invited them. A role bound since would reach its holder
-  # through the link, so the links go. With mail the person asks the login page for a new one;
-  # without it they are invited again. Ended whatever the mail setting is now, since it can differ
-  # from the one the link was given out under.
-  defp expire_pending_links(%Principal{kind: :person, id: person_id}) do
-    {expired, _} =
-      Repo.delete_all(
-        from t in PersonToken,
-          join: p in Person,
-          on: p.id == t.person_id,
-          where: t.person_id == ^person_id and t.context == "login" and is_nil(p.confirmed_at)
-      )
-
-    expired
-  end
+  # D-47: a role bound to someone who has not joined would reach them through a sign-in link handed
+  # out before. Ended whatever the mail setting is now, since it can differ from the one the link
+  # was handed out under.
+  defp expire_pending_links(%Principal{kind: :person, id: person_id}),
+    do: Accounts.end_pending_sign_in_links(person_id)
 
   defp expire_pending_links(_agent), do: 0
 
@@ -366,18 +358,18 @@ defmodule Ehos.RoleBindings do
   defp fetch_principal(id) do
     with true <- uuid?(id),
          %Principal{} = principal <- Repo.get(Principal, id) do
-      case principal.kind do
-        :person -> enabled(principal)
-        :agent -> enabled_owner(Repo.get!(Agent, id))
-        # D-81: a workload holds only a people manager's agreement, never a role.
-        :workload -> {:error, :unknown_principal}
-        # D-110: a deployment identity's reach is fixed by its kind; no administrator widens it.
-        :deployment_identity -> {:error, :unknown_principal}
-      end
+      bindable(principal)
     else
       _ -> {:error, :unknown_principal}
     end
   end
+
+  defp bindable(%Principal{kind: :person} = principal), do: enabled(principal)
+  defp bindable(%Principal{kind: :agent, id: id}), do: enabled_owner(Repo.get!(Agent, id))
+  # D-81: a workload holds only a people manager's agreement, never a role.
+  defp bindable(%Principal{kind: :workload}), do: {:error, :unknown_principal}
+  # D-110: a deployment identity's reach is fixed by its kind; no administrator widens it.
+  defp bindable(%Principal{kind: :deployment_identity}), do: {:error, :unknown_principal}
 
   # #714: a disabled person holds nothing, and is bound nothing that would come into force once
   # they are enabled again; refused as no one, with no refusal of its own.

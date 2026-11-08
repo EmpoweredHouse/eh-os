@@ -182,6 +182,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | mail.withdraw | `DELETE /api/v1/applications/:name/environments/:environment/mail` |
 | mail.send | `POST /api/v1/mail` |
 | people.agree | `POST /api/v1/applications/:name/environments/:environment/people` |
+| people.agree_from_template | None of its own: the consequence of `POST /api/v1/deployments` by a person, of a version that asks to read people, in an ephemeral environment (D-161) |
 | people.withdraw | `DELETE /api/v1/applications/:name/environments/:environment/people` |
 | person.disable | `POST /api/v1/people/:id/disable` |
 | person.email_change | None: an address changes by the link mailed to it, opened in the browser |

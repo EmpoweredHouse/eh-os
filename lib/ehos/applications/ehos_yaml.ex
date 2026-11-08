@@ -152,12 +152,13 @@ defmodule Ehos.Applications.EhosYaml do
 
   def validate(text) when is_binary(text) do
     case Yaml.decode(text) do
-      {:ok, data, lines} ->
-        with {:error, errors} <- dispatch(data), do: {:error, finish(errors, lines)}
-
-      {:error, errors} ->
-        {:error, finish(errors, %{})}
+      {:ok, data, lines} -> read_decoded(data, lines)
+      {:error, errors} -> {:error, finish(errors, %{})}
     end
+  end
+
+  defp read_decoded(data, lines) do
+    with {:error, errors} <- dispatch(data), do: {:error, finish(errors, lines)}
   end
 
   @doc """

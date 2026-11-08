@@ -43,10 +43,7 @@ defmodule Ehos.Credentials.Keys do
                   "signs credentials with (D-33)"
 
         {:directory, directory} ->
-          case load(directory) do
-            {:ok, keys} -> keys
-            {:error, reason} -> raise ArgumentError, "cannot load the signing keys: #{reason}"
-          end
+          loaded!(directory)
 
         _generate ->
           generate()
@@ -54,6 +51,13 @@ defmodule Ehos.Credentials.Keys do
 
     :ok = put(keys)
     :ignore
+  end
+
+  defp loaded!(directory) do
+    case load(directory) do
+      {:ok, keys} -> keys
+      {:error, reason} -> raise ArgumentError, "cannot load the signing keys: #{reason}"
+    end
   end
 
   defp configured, do: :ehos |> Application.fetch_env!(Ehos.Credentials) |> Keyword.fetch!(:keys)
@@ -75,13 +79,16 @@ defmodule Ehos.Credentials.Keys do
 
     with {:ok, current} <- read(current, required: true),
          {:ok, previous} <- read(previous, required: false) do
-      case previous do
-        nil -> {:ok, %__MODULE__{current: current, all: [current]}}
-        %{kid: kid} when kid == current.kid -> {:error, "previous.pem is current.pem"}
-        previous -> {:ok, %__MODULE__{current: current, all: [current, previous]}}
-      end
+      key_set(current, previous)
     end
   end
+
+  defp key_set(current, nil), do: {:ok, %__MODULE__{current: current, all: [current]}}
+
+  defp key_set(%{kid: kid}, %{kid: kid}), do: {:error, "previous.pem is current.pem"}
+
+  defp key_set(current, previous),
+    do: {:ok, %__MODULE__{current: current, all: [current, previous]}}
 
   # The path is the chart's mount (SIGNING_KEYS_DIR), never a request's input.
   # sobelow_skip ["Traversal.FileModule"]

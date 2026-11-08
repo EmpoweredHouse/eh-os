@@ -111,6 +111,10 @@ defmodule EhosWeb.PasswordResetTest do
              |> form("#reset_request_form", person: %{"email" => c.person.email})
              |> render_submit() =~
                "If EHOS knows this email address, it sends the link to it now."
+
+      # The page's task reads this test's stubs, so it ends before the test does.
+      :ok = Ehos.DataCase.link_requests_done()
+      refute_received {:email, _email}
     end
 
     test "asks for nothing when an event is sent without mail", c do
