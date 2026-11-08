@@ -1,8 +1,8 @@
 defmodule EhosWeb.SystemSettingsLive do
   @moduledoc """
   Shows and keeps the settings of the console in this browser, apart from the account's
-  (`EhosWeb.PersonLive.Settings`): for now the colour theme, which `priv/static/js/theme.js` keeps
-  in `localStorage`, so it follows the browser rather than the person. It needs no capability; as
+  (`EhosWeb.PersonLive.Settings`): the colour theme, which `priv/static/js/theme.js` keeps in
+  `localStorage`, so it follows the browser rather than the person. It needs no capability; as
   on the account's settings, someone who may not open the console gets it bare (D-131).
   """
 
