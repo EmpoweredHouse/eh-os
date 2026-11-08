@@ -1,14 +1,14 @@
 defmodule EhosWeb.LandscapeController do
   @moduledoc """
-  `GET /api/v1/environments/:name/landscape`: the environment's landscape, the picture of its
-  applications as one system, joined from the graph documents each application's latest `active`
-  deployment there carried, for the applications the caller may see there (D-123, #791,
-  `Ehos.Deployments.landscape_of_environment/2`). Nothing is joined ahead of the read, kept after it, or
-  recorded.
+  `GET /api/v1/environments/:name/landscape`: answers the environment's landscape, the picture of
+  its applications as one system, joined from the graph documents each application's latest
+  `active` deployment there carried, for the applications the caller may see there (D-123,
+  `Ehos.Deployments.landscape_of_environment/2`). Nothing is joined ahead of the read, kept after
+  it, or recorded.
 
   | Status | When |
   | --- | --- |
-  | 200 | `environment`; `landscape`, the document `eh_os_contract_graph`'s canvas draws, whose `nodes.application` are the applications whose `active` deployment carried no document EHOS reads, each a box nothing describes (#1078); `deployments`, the deployment each drawn application's box comes from, by application, whose documents `GET /api/v1/applications/:name/deployments/:id/graph` lists (D-134); and `beside`, what the picture leaves out or does not say: `no_active_deployment`; `no_documents`, the applications whose `active` deployment carried no documents, drawn as boxes nothing describes and named here for `ehosctl`; `unread_versions` (each application with the versions of the format EHOS did not read); `hidden_applications`, how many applications with an `active` deployment there the caller may not see, none of them named, of those D-98 lets the environment hold (D-137); and `quiet_domains`, always empty, since every domain has a box (#900), kept for `ehosctl` 0.23.0 and earlier, which require it |
+  | 200 | `environment`; `landscape`, the document `eh_os_contract_graph`'s canvas draws, whose `nodes.application` are the applications whose `active` deployment carried no document EHOS reads, each a box nothing describes; `deployments`, the deployment each drawn application's box comes from, by application, whose documents `GET /api/v1/applications/:name/deployments/:id/graph` lists; and `beside`, what the picture leaves out or does not say: `no_active_deployment`; `no_documents`, the applications whose `active` deployment carried no documents, drawn as boxes nothing describes and named here for `ehosctl`; `unread_versions` (each application with the versions of the format EHOS did not read); `hidden_applications`, how many applications with an `active` deployment there the caller may not see, none of them named, of those the environment's template lets it hold; and `quiet_domains`, always empty, since every domain has a box, kept for `ehosctl` 0.23.0 and earlier, which require it |
   | 403 | The caller may see no application there, or names no environment and holds `ehos.application.deploy` and `ehos.application.register` nowhere at the whole platform; recorded as `deployment.read`, so a name is not learned by asking |
   | 404 | No environment has that name, to a caller who holds either at the whole platform |
 
@@ -17,7 +17,7 @@ defmodule EhosWeb.LandscapeController do
 
   `GET /api/v1/landscape/environments`: the environments whose landscape the caller may read, as
   the console's landscape page offers them, for `ehosctl landscape` without `--env`
-  (ehos-tools#546, `Ehos.Deployments.listed_landscapes/1`).
+  (`Ehos.Deployments.listed_landscapes/1`).
 
   | Status | When |
   | --- | --- |
@@ -32,9 +32,10 @@ defmodule EhosWeb.LandscapeController do
 
   import EhosWeb.APIRefusal, only: [refuse: 4]
 
-  @doc false
-  # ehos-tools#546: the environments whose landscape the caller may read, by name, as the console's
-  # landscape page offers them.
+  @doc """
+  `GET /api/v1/landscape/environments`: the environments whose landscape the caller may read.
+  """
+  @spec environments(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def environments(conn, _params) do
     case Deployments.listed_landscapes(conn.assigns.current_scope) do
       {:ok, environments} ->
@@ -47,7 +48,8 @@ defmodule EhosWeb.LandscapeController do
     end
   end
 
-  @doc false
+  @doc "`GET /api/v1/environments/:name/landscape`: the environment's landscape."
+  @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def show(conn, %{"name" => name}) do
     case Deployments.landscape_environment(conn.assigns.current_scope, name) do
       {:error, :not_found} ->

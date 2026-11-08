@@ -1,24 +1,23 @@
 defmodule EhosWeb.DeploymentController do
   @moduledoc """
-  `POST /api/v1/deployments?environment=<name>&image=<repository>@sha256:<digest>`: deploys an image,
-  by digest, with its application manifest, to an environment, as the console's deploy page does
-  (D-52, D-53). The body is the manifest, an `ehos.manifest/v2` or later, read as it was sent, as a
-  submission's is; the caller is authenticated by `EhosWeb.Plugs.APIAuth`, and
+  `POST /api/v1/deployments?environment=<name>&image=<repository>@sha256:<digest>`: deploys an
+  image, by digest, with its application manifest, to an environment, as the console's deploy page
+  does (D-52, D-53). The body is the manifest, an `ehos.manifest/v2` or later, read as it was
+  sent, as a submission's is; the caller is authenticated by `EhosWeb.Plugs.APIAuth`, and
   `Ehos.Deployments.deploy/5` authorizes, decides and records.
 
-  With the application's graph documents (D-123, #785), the body is `multipart/form-data`: first a
-  part named `manifest`, its bytes as they are, then a part named `graph` for each domain's
-  document and, since D-134, each contract's and process module's, each read under its own limit
-  and all of them under one limit in all, once the caller is authenticated
-  (`EhosWeb.Plugs.DeploymentParts`), the parameters checked, the environment found, and the caller
-  known to hold `ehos.application.deploy` somewhere that reaches it: until then no part is read,
-  and a refusal of a multipart body closes the connection rather than read the rest (#786). A document refused refuses the deployment, recorded, and is
-  answered as a refused manifest is, with `reasons`; the deployment keeps those it read
-  (`Ehos.Landscape`).
+  With the application's graph documents, the body is `multipart/form-data`: first a part named
+  `manifest`, its bytes as they are, then a part named `graph` for each domain's, contract's and
+  process module's document, each read under its own limit and all of them under one limit in all,
+  once the caller is authenticated (`EhosWeb.Plugs.DeploymentParts`), the parameters checked, the
+  environment found, and the caller known to hold `ehos.application.deploy` somewhere that reaches
+  it: until then no part is read, and a refusal of a multipart body closes the connection rather
+  than read the rest. A document refused refuses the deployment, recorded, and is answered as a
+  refused manifest is, with `reasons`; the deployment keeps those it read (`Ehos.Landscape`).
 
   `POST /api/v1/deployments?environment=<name>&application=<name>&build=<id | commit | latest>`,
   with `ref=` for `latest` and `repository=<owner/name>` where builds of more than one match, and no
-  body, deploys a build its application registered (D-146, `Ehos.Deployments.deploy_build/5`): 404
+  body, deploys a build its application registered (`Ehos.Deployments.deploy_build/5`): 404
   `build_not_found` for none, 422 `repository_required` for builds of several repositories, and 422
   `invalid` for a body, an `image`, a stated `commit` or a stray `ref` beside it, refused before a
   part is read. Every other answer is the table's.
@@ -26,9 +25,9 @@ defmodule EhosWeb.DeploymentController do
   | Status | When |
   | --- | --- |
   | 201 | The deployment was decided, its objects are written, and it is `activating` |
-  | 403 | The caller does not hold `ehos.application.deploy` there, or `ehos.application.register` as well for a manifest that puts another authority in force (D-52) |
+  | 403 | The caller does not hold `ehos.application.deploy` there, or `ehos.application.register` as well for a manifest that puts another authority in force |
   | 404 | No environment has that name, or it was removed while the deployment was decided |
-  | 409 | `promotion_required`: the environment is a production one, which only a promotion reaches (D-105, `POST /api/v1/applications/:name/promotions`); or the environment cannot take it: a need it cannot bind (FM-28), a database the application used there and the manifest drops, a name another application's is there, a name or a host too long, a schema another binding holds, a binding that moved meanwhile, or `no_room`, the environment's quota or limits having no room for what it asks for (D-143); or a later deployment of the application there was decided first, and this one is `superseded` |
+  | 409 | `promotion_required`: the environment is a production one, which only a promotion reaches (`POST /api/v1/applications/:name/promotions`); or the environment cannot take it: a need it cannot bind, a database the application used there and the manifest drops, a name another application's is there, a name or a host too long, a schema another binding holds, a binding that moved meanwhile, or `no_room`, the environment's quota or limits having no room for what it asks for; or a later deployment of the application there was decided first, and this one is `superseded` |
   | 413 | The body is larger than a manifest may be (`EhosWeb.Plugs.RawBody`), or a part of a multipart body larger than a manifest or a graph document may be, its graph documents larger than they may be in all, or a part's headers larger than theirs (`EhosWeb.Plugs.DeploymentParts`) |
   | 422 | The environment or the image is missing, the image is not pinned by digest, the manifest or a graph document is refused, with `reasons` as a submission's, or a multipart body does not start with its one `manifest` part, holds a part of another name, or ends before its last part does |
   | 429 | `too_many_calls`: another of the caller's deployments or build registrations reading its parts on this node (`EhosWeb.PartsReaders`), with `retry-after`, not recorded |
@@ -40,12 +39,12 @@ defmodule EhosWeb.DeploymentController do
   would be refused, empty when it would not. 403, refused and recorded as `deployment.preview` as
   the deploy page does, for a caller who holds `ehos.application.deploy` nowhere that reaches the
   environment, or not for that application there; 422 for a manifest EHOS refuses, with `reasons`,
-  and 404 for a name no environment has, neither of them a decision recorded (P-4, #373); 409
+  and 404 for a name no environment has, neither of them a decision recorded; 409
   `promotion_required`, recorded as `deployment.preview`, for a production environment, which only
-  a promotion reaches (D-105).
+  a promotion reaches.
 
   `GET /api/v1/applications/:name/environments/:environment/deployments` answers 200 with what the
-  application's page shows of the environment (`Ehos.Deployments.history_named/4`, #413): the
+  application's page shows of the environment (`Ehos.Deployments.history_named/4`): the
   deployment in force, with its state, the addresses of its public entries, and the deployments and
   refusals before it, newest first, each with why it failed or was refused, at most `limit` of each
   (1 to 50, 50 when not given; 422 otherwise). 403, recorded as `deployment.read`, for a caller who
@@ -55,7 +54,7 @@ defmodule EhosWeb.DeploymentController do
   read is not recorded. `docs/deployments-api.md` describes it.
 
   A refusal answers `{"error", "message"}`: `docs/refusals.md`'s code, and the sentence the deploy
-  page says, with `failure` where the page says "its page" (#335). A refused manifest adds its
+  page says, with `failure` where the page says "its page". A refused manifest adds its
   `reasons`; a 502 and a 409 `superseded` add the deployment, as a 201 has it.
 
   Every refusal is recorded, with why, but a 413, a missing parameter, a multipart body
@@ -99,7 +98,11 @@ defmodule EhosWeb.DeploymentController do
   def call(conn, :create), do: EhosWeb.PartsReaders.read(conn, fn -> super(conn, :create) end)
   def call(conn, action), do: super(conn, action)
 
-  @doc false
+  @doc """
+  `POST /api/v1/deployments`: deploys an image with its manifest, or a registered build, to an
+  environment.
+  """
+  @spec create(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def create(%{assigns: %{build: {name, selector}}} = conn, _params) do
     %{environment: environment, current_scope: scope} = conn.assigns
 
@@ -138,7 +141,11 @@ defmodule EhosWeb.DeploymentController do
     end
   end
 
-  @doc false
+  @doc """
+  `POST /api/v1/deployments/preview`: what deploying the manifest to the environment would do,
+  written nowhere.
+  """
+  @spec preview(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def preview(conn, _params) do
     %{environment: environment, current_scope: scope} = conn.assigns
 
@@ -151,7 +158,11 @@ defmodule EhosWeb.DeploymentController do
     end
   end
 
-  @doc false
+  @doc """
+  `GET /api/v1/applications/:name/environments/:environment/deployments`: the deployment in force
+  there and those before it.
+  """
+  @spec history(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def history(conn, %{"name" => name, "environment" => environment} = params) do
     case history_limit(params["limit"]) do
       {:ok, limit} -> read_history(conn, name, environment, limit)

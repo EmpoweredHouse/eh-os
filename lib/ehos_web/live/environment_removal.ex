@@ -1,15 +1,15 @@
 defmodule EhosWeb.EnvironmentRemoval do
   @moduledoc """
-  The typed removal of an ephemeral environment from a list (D-156, #1210), as the Environments
+  Removes an ephemeral environment from a list, typed by its name (D-156), as the Environments
   list, the deploy page at the count and an application's Builds tab offer it: **Remove** opens
-  the confirmation under the list, **Cancel** closes it, and the removal is decided by its name, as
-  on the environment's own page (D-100). Each page says what it offers; what follows a removal is
-  the page's own.
+  the confirmation under the list, **Cancel** closes it, and the removal is decided by its name,
+  as on the environment's own page (D-100). Each page says what it offers; what follows a removal
+  is the page's own.
 
   A page keeps three assigns: `removing`, the name whose confirmation is open, `removing_id`, the
   id of the environment the page showed under that name, and `removal_refused`, a wrong name typed
   for it, said under its field. A name is free again once its environment is removed, so a removal
-  removes the environment the page showed, never another made since under its name (#1255).
+  removes the environment the page showed, never another made since under its name.
   """
 
   import Phoenix.Component, only: [assign: 2]

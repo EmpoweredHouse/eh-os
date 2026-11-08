@@ -1,6 +1,7 @@
 defmodule EhosWeb.PromotionController do
   @moduledoc """
-  An application's candidates and their promotions to production through EHOS's API (D-105), for a
+  Lists an application's candidates and asks for, reviews and decides their promotions to
+  production through EHOS's API (D-105), for a
   caller `EhosWeb.Plugs.APIAuth` has authenticated, by the same functions as the console's
   (`Ehos.Promotions`):
 
@@ -11,15 +12,15 @@ defmodule EhosWeb.PromotionController do
   - `POST /api/v1/applications/:name/promotions` with `{"candidate": <deployment id>,
     "environment": <production environment>}` asks for a promotion: 201. Someone else's request
     waiting there is withdrawn only when `"replace"` names it; otherwise 409 `already_requested`,
-    with the one waiting as `waiting` (#649). The same person asking again for the same candidate
+    with the one waiting as `waiting`. The same person asking again for the same candidate
     gets the request already waiting. One that would stop publishing a name another application
     there subscribes to is refused, 409 `would_be_refused`, unless `"break"` gives a reason for
-    breaking those readers on purpose (D-132);
+    breaking those readers on purpose;
   - `GET /api/v1/promotions` lists the promotions waiting for the caller's approval, as the
     console's Promotions page does (`Ehos.Promotions.waiting/1`);
   - `GET /api/v1/promotions/:id` is its review, as the console shows it before an approval
     (`Ehos.Promotions.review/3`): production's side, its version, the link to what the candidate
-    changes there (`compare`, D-146) and the commits between (`changes`), the authority against
+    changes there (`compare`) and the commits between (`changes`), the authority against
     it and its refusals, what the check
     of the readers there says (`readers_said`) and, for a break on purpose, the readers it breaks (`breaks`) and whether the caller may approve that
     (`breaks_held`), only to a caller who acts there; 403, recorded as `promotion.read`, to one who
@@ -48,7 +49,10 @@ defmodule EhosWeb.PromotionController do
   alias Ehos.Applications
   alias Ehos.Promotions
 
-  @doc false
+  @doc """
+  `GET /api/v1/applications/:name/promotions`: the application's candidates and their promotions.
+  """
+  @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def index(conn, %{"name" => name}) do
     case Promotions.overview(conn.assigns.current_scope, name) do
       {:ok, overview} -> json(conn, overview(overview))
@@ -56,7 +60,8 @@ defmodule EhosWeb.PromotionController do
     end
   end
 
-  @doc false
+  @doc "`GET /api/v1/promotions`: the promotions waiting for the caller's approval."
+  @spec waiting(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def waiting(conn, _params) do
     waiting = Promotions.waiting(conn.assigns.current_scope)
 
@@ -74,7 +79,8 @@ defmodule EhosWeb.PromotionController do
     })
   end
 
-  @doc false
+  @doc "`GET /api/v1/promotions/:id`: a promotion's review."
+  @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def show(conn, %{"id" => id}) do
     case Promotions.review(conn.assigns.current_scope, id) do
       {:ok, review} -> json(conn, reviewed(review))
@@ -130,7 +136,10 @@ defmodule EhosWeb.PromotionController do
     }
   end
 
-  @doc false
+  @doc """
+  `POST /api/v1/applications/:name/promotions`: asks for a promotion of a candidate to production.
+  """
+  @spec create(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def create(conn, %{"name" => name} = params) do
     with {:ok, candidate} <- given(params, "candidate"),
          {:ok, environment} <- given(params, "environment"),
@@ -154,7 +163,8 @@ defmodule EhosWeb.PromotionController do
     end
   end
 
-  @doc false
+  @doc "`POST /api/v1/promotions/:id/approve`: approves a promotion and deploys to production."
+  @spec approve(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def approve(conn, %{"id" => id}) do
     case Promotions.approve(conn.assigns.current_scope, id) do
       {:ok, promotion} ->
@@ -172,7 +182,8 @@ defmodule EhosWeb.PromotionController do
     end
   end
 
-  @doc false
+  @doc "`POST /api/v1/promotions/:id/refuse`: refuses a promotion, with a reason."
+  @spec refuse(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def refuse(conn, %{"id" => id} = params) do
     case Promotions.refuse(conn.assigns.current_scope, id, params["reason"]) do
       {:ok, promotion} -> json(conn, %{promotion: promotion(promotion)})
@@ -180,7 +191,8 @@ defmodule EhosWeb.PromotionController do
     end
   end
 
-  @doc false
+  @doc "`POST /api/v1/promotions/:id/withdraw`: withdraws a promotion."
+  @spec withdraw(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def withdraw(conn, %{"id" => id}) do
     case Promotions.withdraw(conn.assigns.current_scope, id) do
       {:ok, promotion} -> json(conn, %{promotion: promotion(promotion)})

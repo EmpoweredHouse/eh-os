@@ -1,4 +1,8 @@
 defmodule EhosWeb.Endpoint do
+  @moduledoc """
+  Takes every HTTP request of the console and the API: it serves the static files and the
+  LiveView socket, reads the session and the body, and hands the rest to `EhosWeb.Router`.
+  """
   use Phoenix.Endpoint, otp_app: :ehos
 
   # #847: after `use Phoenix.Endpoint`, so a request over plain HTTP is only redirected, before

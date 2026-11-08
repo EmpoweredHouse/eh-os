@@ -1,9 +1,9 @@
 defmodule EhosWeb.EnvironmentTemplateController do
   @moduledoc """
-  The templates ephemeral environments are made from (D-98), through EHOS's API, for a caller
-  `EhosWeb.Plugs.APIAuth` has authenticated. Each call goes through the function the Templates page
-  calls, which authorizes, decides and records, so the API is never wider than the console;
-  `docs/environments-api.md` describes each one.
+  Lists, creates and changes the templates ephemeral environments are made from (D-98), through
+  EHOS's API, for a caller `EhosWeb.Plugs.APIAuth` has authenticated. Each call goes through the
+  function the Templates page calls, which authorizes, decides and records, so the API is never
+  wider than the console; `docs/environments-api.md` describes each one.
 
   A template is named by its name, and its default resource by the kind of need it is for. A
   change asks for its capability before it looks up any name the caller gave, as
@@ -20,7 +20,8 @@ defmodule EhosWeb.EnvironmentTemplateController do
   alias Ehos.Secrets
   alias EhosWeb.TemplatesLive
 
-  @doc false
+  @doc "`GET /api/v1/environment-templates`: the environment templates."
+  @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def index(conn, _params) do
     case Templates.list(conn.assigns.current_scope) do
       {:ok, templates} ->
@@ -32,7 +33,8 @@ defmodule EhosWeb.EnvironmentTemplateController do
     end
   end
 
-  @doc false
+  @doc "`GET /api/v1/environment-templates/:name`: one environment template."
+  @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def show(conn, %{"name" => name}) do
     case Templates.fetch(conn.assigns.current_scope, name) do
       {:ok, found} -> json(conn, %{template: template(conn, found)})
@@ -41,7 +43,8 @@ defmodule EhosWeb.EnvironmentTemplateController do
     end
   end
 
-  @doc false
+  @doc "`POST /api/v1/environment-templates`: creates an environment template."
+  @spec create(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def create(conn, params) do
     attrs = Map.take(params, ["name", "seed_profile", "default", "quota", "limits"])
 
@@ -54,7 +57,8 @@ defmodule EhosWeb.EnvironmentTemplateController do
     end
   end
 
-  @doc false
+  @doc "`PATCH /api/v1/environment-templates/:name`: changes an environment template."
+  @spec update(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def update(conn, %{"name" => name} = params) do
     scope = conn.assigns.current_scope
     attrs = Map.take(params, ["seed_profile", "default", "quota", "limits"])
@@ -68,7 +72,8 @@ defmodule EhosWeb.EnvironmentTemplateController do
     end
   end
 
-  @doc false
+  @doc "`DELETE /api/v1/environment-templates/:name`: removes an environment template."
+  @spec delete(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def delete(conn, %{"name" => name}) do
     scope = conn.assigns.current_scope
 
@@ -82,6 +87,7 @@ defmodule EhosWeb.EnvironmentTemplateController do
   end
 
   @doc "Names a resource as the template's default for the resource's kind of need."
+  @spec bind(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def bind(conn, %{"name" => name} = params) do
     scope = conn.assigns.current_scope
     given = Map.merge(Map.take(params, ["resource"]), %{"template" => name})
@@ -95,7 +101,11 @@ defmodule EhosWeb.EnvironmentTemplateController do
     end
   end
 
-  @doc false
+  @doc """
+  `DELETE /api/v1/environment-templates/:name/bindings/:kind`: removes the template's default
+  resource for a kind of need.
+  """
+  @spec unbind(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def unbind(conn, %{"name" => name, "kind" => kind}) do
     scope = conn.assigns.current_scope
     given = %{"template" => name, "kind" => kind}

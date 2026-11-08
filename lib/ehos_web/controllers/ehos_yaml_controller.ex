@@ -1,9 +1,9 @@
 defmodule EhosWeb.EhosYamlController do
   @moduledoc """
-  `POST /api/v1/ehos-yaml/check`: checks an `ehos.yaml`, or an application manifest, as the console's
-  checking page does, and records nothing (D-51). CI calls it, and `ehosctl` will. The body is the
-  document; any valid credential for EHOS's API may call it (`EhosWeb.Plugs.APIAuth`), because it
-  decides nothing.
+  `POST /api/v1/ehos-yaml/check`: checks an `ehos.yaml`, or an application manifest, as the
+  console's checking page does, and records nothing (D-51). CI calls it, and `ehosctl` will. The
+  body is the document; any valid credential for EHOS's API may call it (`EhosWeb.Plugs.APIAuth`),
+  because it decides nothing.
 
   | Status | When |
   | --- | --- |
@@ -18,7 +18,10 @@ defmodule EhosWeb.EhosYamlController do
   alias Ehos.Applications
   alias Ehos.Applications.EhosYaml
 
-  @doc false
+  @doc """
+  `POST /api/v1/ehos-yaml/check`: checks an `ehos.yaml` and answers what EHOS says of it.
+  """
+  @spec check(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def check(conn, _params) do
     case Applications.check_document(conn.private.ehos_raw_body) do
       {:ok, {:ehos_yaml, model}} ->

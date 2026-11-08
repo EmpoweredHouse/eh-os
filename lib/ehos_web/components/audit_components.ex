@@ -1,7 +1,7 @@
 defmodule EhosWeb.AuditComponents do
   @moduledoc """
-  How rows of the audit record are shown (D-39), on the record's page and on a person's own
-  activity (D-82).
+  Shows rows of the audit record (D-39), on the record's page and on a person's own activity
+  (D-82).
 
   A row's details are open under it, the width of the table, on a click on the row: a column of
   JSON beside six others was too narrow to read. They are shown as indented JSON, its keys, strings
@@ -16,11 +16,12 @@ defmodule EhosWeb.AuditComponents do
 
   alias Phoenix.LiveView.JS
 
-  @doc "The rows of a stream of `Ehos.Audit.listed/0`, newest first, appended to only."
+  @doc "The rows of a stream of `t:Ehos.Audit.listed/0`, newest first, appended to only."
   attr :id, :string, required: true
   attr :rows, :any, required: true, doc: "a stream of listed rows"
   slot :empty, required: true, doc: "what the table says when it has no rows"
 
+  @spec audit_table(map()) :: Phoenix.LiveView.Rendered.t()
   def audit_table(assigns) do
     assigns =
       assign(assigns, th_class: table_head_class(), td_class: [table_cell_class(), "align-top"])

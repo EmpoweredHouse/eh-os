@@ -1,4 +1,8 @@
 defmodule EhosWeb.Router do
+  @moduledoc """
+  Routes every request of the console, of sign-in's OpenID Connect endpoints and of EHOS's API to
+  its controller or LiveView, through the pipeline that authenticates and limits it.
+  """
   use EhosWeb, :router
 
   import EhosWeb.PersonAuth

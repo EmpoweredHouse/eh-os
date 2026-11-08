@@ -1,4 +1,8 @@
 defmodule EhosWeb.PersonLive.Login do
+  @moduledoc """
+  Shows the log-in page: a person signs in with their password, or asks for a sign-in link by
+  mail. It is the page a visitor gets, whoever the browser is signed in as.
+  """
   use EhosWeb, :live_view
 
   alias Ehos.Accounts

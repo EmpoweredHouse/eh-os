@@ -10,7 +10,8 @@ defmodule EhosWeb.IssuerController do
 
   alias Ehos.Credentials
 
-  @doc false
+  @doc "`GET /.well-known/ehos-issuer`: the issuer of EHOS's credentials."
+  @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def show(conn, _params) do
     conn
     # Fetched with the JWKS, so cached as the JWKS is: never answered from before a change.
