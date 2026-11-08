@@ -43,13 +43,11 @@ defmodule Ehos.PromotionsMailRelayTest do
     developer = Scope.for_person(person_fixture())
     bind_role(developer.person, "ehos.application_administrator", {:application, application.id})
 
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _spec -> :ok end)
+    mock_apply_application_ok()
+    mock_apply_deployment_ok()
 
-    Environments.ClusterMock
-    |> stub(:environment_status, fn _name -> {:error, :not_found} end)
-    |> stub(:apply_environment, fn _environment -> :ok end)
+    mock_environment_status_not_found()
+    mock_apply_environment_ok()
 
     {:ok, template} =
       Templates.create(admin, %{"name" => "sandbox-#{System.unique_integer([:positive])}"})
@@ -119,4 +117,15 @@ defmodule Ehos.PromotionsMailRelayTest do
   defp mock_answers, do: stub(Ehos.DNSMock, :answers, fn _name, _type, _timeout_ms -> [] end)
 
   defp mock_relay(host), do: Hammox.stub(Ehos.Mailer.SettingsMock, :relay, fn -> host end)
+
+  defp mock_apply_application_ok, do: stub(ClusterMock, :apply_application, fn _name -> :ok end)
+
+  defp mock_apply_deployment_ok,
+    do: stub(ClusterMock, :apply_deployment, fn _deployment -> :ok end)
+
+  defp mock_environment_status_not_found,
+    do: stub(Environments.ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
+
+  defp mock_apply_environment_ok,
+    do: stub(Environments.ClusterMock, :apply_environment, fn _environment -> :ok end)
 end

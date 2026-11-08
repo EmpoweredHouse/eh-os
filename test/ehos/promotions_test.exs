@@ -49,18 +49,10 @@ defmodule Ehos.PromotionsTest do
     owner = person_fixture()
     bind_role(owner, "ehos.process_owner", {:application, application.id})
 
-    test = self()
-
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn spec ->
-      send(test, {:written, spec})
-      :ok
-    end)
-
-    Environments.ClusterMock
-    |> stub(:environment_status, fn _name -> {:error, :not_found} end)
-    |> stub(:apply_environment, fn _environment -> :ok end)
+    mock_apply_application_ok()
+    mock_apply_deployment_reported()
+    mock_environment_status_not_found()
+    mock_apply_environment_ok()
 
     {:ok, template} =
       Templates.create(admin, %{"name" => "sandbox-#{System.unique_integer([:positive])}"})
@@ -588,8 +580,8 @@ defmodule Ehos.PromotionsTest do
     end
 
     test "keeps production from being removed while it waits", c do
-      assert {:error, :in_use} =
-               Ehos.EnvironmentLifecycle.remove(c.admin, c.production, c.production.name)
+      assert Ehos.EnvironmentLifecycle.remove(c.admin, c.production, c.production.name) ==
+               {:error, :in_use}
 
       assert [%Event{details: %{"named_by" => named_by}}] =
                events("environment.remove", :refused)
@@ -798,9 +790,9 @@ defmodule Ehos.PromotionsTest do
     test "withdraws the promotions of its candidates, in its teardown (D-100)", c do
       promotion = requested!(c)
 
-      stub(Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
-      stub(ClusterMock, :deployment_objects, fn -> {:ok, %{}} end)
-      stub(ClusterMock, :delete_deployment, fn _name -> :ok end)
+      mock_delete_environment_ok()
+      mock_deployment_objects_none()
+      mock_delete_deployment_ok()
 
       assert {:ok, _removed} =
                Ehos.EnvironmentLifecycle.remove(c.developer, c.ephemeral, c.ephemeral.name)
@@ -818,9 +810,9 @@ defmodule Ehos.PromotionsTest do
       environment = ephemeral(c, "graph-#{System.unique_integer([:positive])}")
       documented = candidate(c, environment, @later, graph_documents())
 
-      stub(Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
-      stub(ClusterMock, :deployment_objects, fn -> {:ok, %{}} end)
-      stub(ClusterMock, :delete_deployment, fn _name -> :ok end)
+      mock_delete_environment_ok()
+      mock_deployment_objects_none()
+      mock_delete_deployment_ok()
 
       assert {:ok, _removed} =
                Ehos.EnvironmentLifecycle.remove(c.developer, environment, environment.name)
@@ -925,11 +917,10 @@ defmodule Ehos.PromotionsTest do
       assert Promotions.approve(c.owner, promotion.id) == {:error, :secrets_unavailable}
       assert state(promotion) == :requested
 
-      assert [:forbidden, :secrets_unavailable] =
-               "promotion.approve"
-               |> events(:refused)
-               |> Enum.map(&String.to_existing_atom(&1.reason))
-               |> Enum.sort()
+      assert "promotion.approve"
+             |> events(:refused)
+             |> Enum.map(&String.to_existing_atom(&1.reason))
+             |> Enum.sort() == [:forbidden, :secrets_unavailable]
     end
   end
 
@@ -1109,7 +1100,7 @@ defmodule Ehos.PromotionsTest do
         {:application, c.application.id}
       )
 
-      expect(ClusterMock, :apply_deployment, fn _spec -> {:error, :forbidden} end)
+      mock_apply_deployment_forbidden()
 
       assert {:ok, %Promotion{state: :approved, deployment: %Deployment{state: :failed}}} =
                Promotions.approve(c.owner, c.promotion.id)
@@ -1389,4 +1380,33 @@ defmodule Ehos.PromotionsTest do
         limit: 1
     )
   end
+
+  defp mock_apply_application_ok,
+    do: stub(ClusterMock, :apply_application, fn _name -> :ok end)
+
+  defp mock_apply_deployment_reported do
+    test = self()
+
+    stub(ClusterMock, :apply_deployment, fn spec ->
+      send(test, {:written, spec})
+      :ok
+    end)
+  end
+
+  defp mock_apply_deployment_forbidden,
+    do: expect(ClusterMock, :apply_deployment, fn _spec -> {:error, :forbidden} end)
+
+  defp mock_deployment_objects_none,
+    do: stub(ClusterMock, :deployment_objects, fn -> {:ok, %{}} end)
+
+  defp mock_delete_deployment_ok, do: stub(ClusterMock, :delete_deployment, fn _name -> :ok end)
+
+  defp mock_environment_status_not_found,
+    do: stub(Environments.ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
+
+  defp mock_apply_environment_ok,
+    do: stub(Environments.ClusterMock, :apply_environment, fn _environment -> :ok end)
+
+  defp mock_delete_environment_ok,
+    do: stub(Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
 end

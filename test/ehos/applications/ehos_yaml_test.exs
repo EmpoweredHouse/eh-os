@@ -282,7 +282,7 @@ defmodule Ehos.Applications.EhosYamlTest do
     end
   end
 
-  describe "read/1, for a document already decoded" do
+  describe "reading a document already decoded" do
     test "reads it by the version it names" do
       assert {:ok, %EhosYaml{health: %Health{port: 4001}}} =
                EhosYaml.read(%{
@@ -543,7 +543,7 @@ defmodule Ehos.Applications.EhosYamlTest do
       %{model: model}
     end
 
-    test "to_map/1 is the model as JSON, defaults applied", %{model: model} do
+    test "the model as JSON has its defaults applied", %{model: model} do
       assert EhosYaml.to_map(model) == %{
                "schema" => "ehos.yaml/v3",
                "application" => nil,
@@ -576,7 +576,7 @@ defmodule Ehos.Applications.EhosYamlTest do
              )
     end
 
-    test "every key of every version's needs is one to_map/1 shows" do
+    test "every key of every version's needs is one the model as JSON shows" do
       for version <- EhosYaml.versions() do
         {:ok, schema} = EhosYaml.schema(version)
         keys = schema |> get_in(["properties", "needs", "properties"]) |> Map.keys()

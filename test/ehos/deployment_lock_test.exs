@@ -66,9 +66,8 @@ defmodule Ehos.DeploymentLockTest do
         {admin, environment, grown_version}
       end)
 
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _deployment -> :ok end)
+    mock_apply_application_ok()
+    mock_apply_deployment_ok()
 
     %{admin: admin, environment: environment, first: first, grown: grown_version, name: name}
   end
@@ -85,7 +84,7 @@ defmodule Ehos.DeploymentLockTest do
         deployment
       end)
 
-    assert :ok = remove_application(c.name)
+    assert remove_application(c.name) == :ok
 
     Ehos.Unboxed.run(fn ->
       refute Repo.exists?(
@@ -114,7 +113,7 @@ defmodule Ehos.DeploymentLockTest do
         {deployment.application_id, trust.id}
       end)
 
-    assert :ok = remove_application(c.name)
+    assert remove_application(c.name) == :ok
 
     Ehos.Unboxed.run(fn ->
       refute Repo.exists?(
@@ -272,4 +271,9 @@ defmodule Ehos.DeploymentLockTest do
       | "name" => rename.(role["name"]),
         "capabilities" => Enum.map(role["capabilities"], rename)
     }
+
+  defp mock_apply_application_ok, do: stub(ClusterMock, :apply_application, fn _name -> :ok end)
+
+  defp mock_apply_deployment_ok,
+    do: stub(ClusterMock, :apply_deployment, fn _deployment -> :ok end)
 end

@@ -23,7 +23,7 @@ defmodule Ehos.ApplicationTest do
       starts: Application.starts!([])
     }
 
-  describe "children/1" do
+  describe "what each role starts" do
     test "the governance plane owns the database and the web endpoint, and no operator" do
       children = modules(Application.children(release(:governance)))
 

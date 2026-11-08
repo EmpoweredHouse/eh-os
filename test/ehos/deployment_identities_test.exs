@@ -45,7 +45,7 @@ defmodule Ehos.DeploymentIdentitiesTest do
 
   defp rows(action), do: Repo.all(from e in Event, where: e.action == ^action, order_by: e.id)
 
-  describe "trust/3" do
+  describe "trusting a repository" do
     test "an application's administrator trusts a repository, which becomes a principal of its own",
          %{application: application, name: name} do
       scope = person_with(["ehos.application_administrator"], application)
@@ -75,7 +75,7 @@ defmodule Ehos.DeploymentIdentitiesTest do
          %{application: application, name: name} do
       scope = person_with(["ehos.platform_operator"], application)
 
-      assert {:error, :forbidden} = DeploymentIdentities.trust(scope, name, @trust)
+      assert DeploymentIdentities.trust(scope, name, @trust) == {:error, :forbidden}
       assert Repo.aggregate(DeploymentIdentity, :count) == 0
 
       assert [row] = rows("deployment_identity.trust")
@@ -97,24 +97,23 @@ defmodule Ehos.DeploymentIdentitiesTest do
         {:application, application.id, environment.id}
       )
 
-      assert {:error, :forbidden} =
-               DeploymentIdentities.trust(
-                 Scope.for_person(administrator_of_one_environment),
-                 name,
-                 @trust
-               )
+      assert DeploymentIdentities.trust(
+               Scope.for_person(administrator_of_one_environment),
+               name,
+               @trust
+             ) == {:error, :forbidden}
     end
 
     test "nobody but a person sets a trust", %{name: name} do
-      assert {:error, :forbidden} = DeploymentIdentities.trust(Scope.release(), name, @trust)
-      assert {:error, :forbidden} = DeploymentIdentities.trust(nil, name, @trust)
+      assert DeploymentIdentities.trust(Scope.release(), name, @trust) == {:error, :forbidden}
+      assert DeploymentIdentities.trust(nil, name, @trust) == {:error, :forbidden}
     end
 
     test "an unknown application is told apart only to someone who could see it", %{admin: admin} do
-      assert {:error, :not_found} = DeploymentIdentities.trust(admin, "nothing", @trust)
+      assert DeploymentIdentities.trust(admin, "nothing", @trust) == {:error, :not_found}
 
       stranger = Scope.for_person(person_fixture())
-      assert {:error, :forbidden} = DeploymentIdentities.trust(stranger, "nothing", @trust)
+      assert DeploymentIdentities.trust(stranger, "nothing", @trust) == {:error, :forbidden}
     end
 
     test "a repository is trusted once per application while the trust holds", %{
@@ -227,8 +226,8 @@ defmodule Ehos.DeploymentIdentitiesTest do
                  DeploymentIdentities.trust(admin, name, %{@trust | "repository_id" => id})
       end
 
-      assert {:error, :too_many_trusts} =
-               DeploymentIdentities.trust(admin, name, %{@trust | "repository_id" => 51})
+      assert DeploymentIdentities.trust(admin, name, %{@trust | "repository_id" => 51}) ==
+               {:error, :too_many_trusts}
 
       assert [%Event{reason: "too_many_trusts"}] =
                Enum.filter(rows("deployment_identity.trust"), &(&1.outcome == :refused))
@@ -239,7 +238,7 @@ defmodule Ehos.DeploymentIdentitiesTest do
     end
   end
 
-  describe "warnings/1" do
+  describe "a trust's warnings" do
     test "a trust that accepts pull requests, or tags that need no protection, is warned of" do
       assert DeploymentIdentity.warnings(%DeploymentIdentity{
                refs: ["refs/pull/*/merge", "refs/tags/*"],
@@ -271,7 +270,7 @@ defmodule Ehos.DeploymentIdentitiesTest do
     end
   end
 
-  describe "untrust/3" do
+  describe "removing a trust" do
     test "removing a trust keeps its row and its principal, and is recorded", %{
       admin: admin,
       name: name,
@@ -289,7 +288,7 @@ defmodule Ehos.DeploymentIdentitiesTest do
       assert row.subject_id == trust.id
       assert row.application_id == application.id
 
-      assert {:error, :not_found} = DeploymentIdentities.untrust(admin, name, trust.id)
+      assert DeploymentIdentities.untrust(admin, name, trust.id) == {:error, :not_found}
     end
 
     test "a trust is removed only through its own application", %{admin: admin, name: name} do
@@ -297,8 +296,8 @@ defmodule Ehos.DeploymentIdentitiesTest do
       other = submit_manifest!(admin.person, rename_manifest(manifest_fixture(), "other4"))
       other = Repo.get!(Application, other.application_id)
 
-      assert {:error, :not_found} = DeploymentIdentities.untrust(admin, other.name, trust.id)
-      assert {:error, :not_found} = DeploymentIdentities.untrust(admin, name, "not-an-id")
+      assert DeploymentIdentities.untrust(admin, other.name, trust.id) == {:error, :not_found}
+      assert DeploymentIdentities.untrust(admin, name, "not-an-id") == {:error, :not_found}
       assert is_nil(Repo.get!(DeploymentIdentity, trust.id).removed_at)
     end
 
@@ -310,13 +309,13 @@ defmodule Ehos.DeploymentIdentitiesTest do
       {:ok, trust} = DeploymentIdentities.trust(admin, name, @trust)
       developer = person_with(["ehos.platform_operator"], application)
 
-      assert {:error, :forbidden} = DeploymentIdentities.untrust(developer, name, trust.id)
+      assert DeploymentIdentities.untrust(developer, name, trust.id) == {:error, :forbidden}
       assert is_nil(Repo.get!(DeploymentIdentity, trust.id).removed_at)
       assert [%Event{outcome: :refused}] = rows("deployment_identity.untrust")
     end
   end
 
-  describe "list/3" do
+  describe "an application's trusts" do
     test "whoever may deploy the application sees its trusts in force, newest first", %{
       admin: admin,
       name: name,
@@ -365,7 +364,7 @@ defmodule Ehos.DeploymentIdentitiesTest do
 
     test "someone with no role on the application is refused, recorded", %{name: name} do
       stranger = Scope.for_person(person_fixture())
-      assert {:error, :forbidden} = DeploymentIdentities.list(stranger, name)
+      assert DeploymentIdentities.list(stranger, name) == {:error, :forbidden}
       assert [%Event{outcome: :refused}] = rows("deployment_identity.read")
     end
   end
@@ -374,8 +373,8 @@ defmodule Ehos.DeploymentIdentitiesTest do
     test "no role can be bound to a deployment identity", %{admin: admin, name: name} do
       {:ok, trust} = DeploymentIdentities.trust(admin, name, @trust)
 
-      assert {:error, :unknown_principal} =
-               RoleBindings.bind(admin, trust.id, "ehos.platform_operator", :platform)
+      assert RoleBindings.bind(admin, trust.id, "ehos.platform_operator", :platform) ==
+               {:error, :unknown_principal}
     end
 
     test "it is shown by its repository and its application", %{admin: admin, name: name} do

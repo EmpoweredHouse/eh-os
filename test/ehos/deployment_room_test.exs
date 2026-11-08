@@ -33,9 +33,8 @@ defmodule Ehos.DeploymentRoomTest do
     environment = environment_fixture()
     default_binding_fixture(environment, resource_fixture(serves: :non_production))
 
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _deployment -> :ok end)
+    mock_apply_application_ok()
+    mock_apply_deployment_ok()
 
     %{admin: Scope.for_person(administrator), environment: environment}
   end
@@ -237,4 +236,9 @@ defmodule Ehos.DeploymentRoomTest do
       Hammox.stub(SettingsMock, :quotas, fn ->
         Map.merge(SettingsImpl.quotas(), Map.new(over))
       end)
+
+  defp mock_apply_application_ok, do: stub(ClusterMock, :apply_application, fn _name -> :ok end)
+
+  defp mock_apply_deployment_ok,
+    do: stub(ClusterMock, :apply_deployment, fn _deployment -> :ok end)
 end

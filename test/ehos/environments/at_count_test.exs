@@ -26,8 +26,8 @@ defmodule Ehos.Environments.AtCountTest do
   setup :verify_on_exit!
 
   setup do
-    stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
-    stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
+    mock_environment_status_not_found()
+    mock_apply_environment_ok()
 
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
@@ -331,4 +331,10 @@ defmodule Ehos.Environments.AtCountTest do
       Hammox.stub(SettingsMock, :ephemeral, fn ->
         Map.merge(SettingsImpl.ephemeral(), Map.new(over))
       end)
+
+  defp mock_environment_status_not_found,
+    do: stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
+
+  defp mock_apply_environment_ok,
+    do: stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
 end

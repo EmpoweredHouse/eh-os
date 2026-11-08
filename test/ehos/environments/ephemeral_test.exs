@@ -33,9 +33,9 @@ defmodule Ehos.Environments.EphemeralTest do
   setup :verify_on_exit!
 
   setup do
-    stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
-    stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
-    stub(ClusterMock, :delete_environment, fn _name -> :ok end)
+    mock_environment_status_not_found()
+    mock_apply_environment_ok()
+    mock_delete_environment_ok()
 
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
@@ -174,7 +174,7 @@ defmodule Ehos.Environments.EphemeralTest do
              }
 
       assert {:ok, %{"pods" => "6"}} = Ephemeral.quota(nil)
-      assert {:error, "pods is more than the ceiling's 20"} = Ephemeral.quota(%{"pods" => "21"})
+      assert Ephemeral.quota(%{"pods" => "21"}) == {:error, "pods is more than the ceiling's 20"}
     end
 
     # #586: what an environment's spec copies is frozen there, so a key only the ceiling names is
@@ -229,31 +229,31 @@ defmodule Ehos.Environments.EphemeralTest do
               ]} = Ephemeral.limits(mine, quota)
 
       own = [put_in(hd(mine), ["default", "ephemeral-storage"], "512Mi")]
-      assert {:ok, ^own} = Ephemeral.limits(own, quota)
+      assert Ephemeral.limits(own, quota) == {:ok, own}
 
-      assert {:error, _} =
-               Ephemeral.limits(
-                 [
-                   %{
-                     "type" => "Container",
-                     "defaultRequest" => %{"cpu" => "100m", "memory" => "128Mi"},
-                     "default" => %{"memory" => "256Mi"},
-                     "max" => %{"memory" => "4Gi"}
-                   }
-                 ],
-                 quota
-               )
+      assert Ephemeral.limits(
+               [
+                 %{
+                   "type" => "Container",
+                   "defaultRequest" => %{"cpu" => "100m", "memory" => "128Mi"},
+                   "default" => %{"memory" => "256Mi"},
+                   "max" => %{"memory" => "4Gi"}
+                 }
+               ],
+               quota
+             ) ==
+               {:error, "a container's max.memory is more than the quota's limits.memory, 2Gi"}
     end
 
     test "an expiry is the default without one, and refused past the maximum or below a minute" do
       now = ~U[2026-10-13 12:00:00Z]
 
-      assert {:ok, ~U[2026-10-14 12:00:00Z]} = Ephemeral.expires_at(now)
-      assert {:ok, ~U[2026-10-13 13:00:00Z]} = Ephemeral.expires_at(now, 3600)
+      assert Ephemeral.expires_at(now) == {:ok, ~U[2026-10-14 12:00:00Z]}
+      assert Ephemeral.expires_at(now, 3600) == {:ok, ~U[2026-10-13 13:00:00Z]}
       assert {:ok, _} = Ephemeral.expires_at(now, 168 * 3600)
-      assert {:error, :expiry_too_long} = Ephemeral.expires_at(now, 168 * 3600 + 1)
-      assert {:error, :invalid_expiry} = Ephemeral.expires_at(now, 59)
-      assert {:error, :invalid_expiry} = Ephemeral.expires_at(now, "3600")
+      assert Ephemeral.expires_at(now, 168 * 3600 + 1) == {:error, :expiry_too_long}
+      assert Ephemeral.expires_at(now, 59) == {:error, :invalid_expiry}
+      assert Ephemeral.expires_at(now, "3600") == {:error, :invalid_expiry}
     end
   end
 
@@ -319,52 +319,51 @@ defmodule Ehos.Environments.EphemeralTest do
     end
 
     test "is refused, and recorded, for an application the person may not deploy", c do
-      assert {:error, :forbidden} =
-               Ehos.EnvironmentLifecycle.create_ephemeral(c.deployer, %{
-                 "name" => "other-pr-1",
-                 "application" => "other"
-               })
+      assert Ehos.EnvironmentLifecycle.create_ephemeral(c.deployer, %{
+               "name" => "other-pr-1",
+               "application" => "other"
+             }) == {:error, :forbidden}
 
       # Whether a name is an application's is not learnt by asking: the same refusal.
-      assert {:error, :forbidden} =
-               Ehos.EnvironmentLifecycle.create_ephemeral(c.deployer, %{
-                 "name" => "x-pr-1",
-                 "application" => "nothing"
-               })
+      assert Ehos.EnvironmentLifecycle.create_ephemeral(c.deployer, %{
+               "name" => "x-pr-1",
+               "application" => "nothing"
+             }) == {:error, :forbidden}
 
-      assert {:error, :no_application} =
-               Ehos.EnvironmentLifecycle.create_ephemeral(c.admin, %{
-                 "name" => "x-pr-1",
-                 "application" => "nothing"
-               })
+      assert Ehos.EnvironmentLifecycle.create_ephemeral(c.admin, %{
+               "name" => "x-pr-1",
+               "application" => "nothing"
+             }) == {:error, :no_application}
 
-      assert {:error, :application_required} =
-               Ehos.EnvironmentLifecycle.create_ephemeral(c.deployer, %{"name" => "x-pr-1"})
+      assert Ehos.EnvironmentLifecycle.create_ephemeral(c.deployer, %{"name" => "x-pr-1"}) ==
+               {:error, :application_required}
 
       assert Environments.get_environment_by_name("other-pr-1") == nil
 
-      assert ["forbidden", "forbidden", "no_application", "application_required"] =
-               Enum.map(events("environment.create"), & &1.reason)
+      assert Enum.map(events("environment.create"), & &1.reason) == [
+               "forbidden",
+               "forbidden",
+               "no_application",
+               "application_required"
+             ]
     end
 
     test "is refused without a template, and past the longest life", c do
       {:ok, _} = Ehos.Secrets.remove_template(c.admin, Templates.get_template_by_name("standard"))
 
-      assert {:error, :no_template} =
-               Ehos.EnvironmentLifecycle.create_ephemeral(c.deployer, %{
-                 "name" => "ledger-pr-1",
-                 "application" => "ledger"
-               })
+      assert Ehos.EnvironmentLifecycle.create_ephemeral(c.deployer, %{
+               "name" => "ledger-pr-1",
+               "application" => "ledger"
+             }) == {:error, :no_template}
 
       {:ok, _} = Templates.create(c.admin, %{"name" => "plain"})
 
-      assert {:error, :expiry_too_long} =
-               Ehos.EnvironmentLifecycle.create_ephemeral(c.deployer, %{
-                 "name" => "ledger-pr-1",
-                 "application" => "ledger",
-                 "template" => "plain",
-                 "expires_in" => 8 * 24 * 3600
-               })
+      assert Ehos.EnvironmentLifecycle.create_ephemeral(c.deployer, %{
+               "name" => "ledger-pr-1",
+               "application" => "ledger",
+               "template" => "plain",
+               "expires_in" => 8 * 24 * 3600
+             }) == {:error, :expiry_too_long}
 
       assert %Environment{} =
                ephemeral!(c.deployer, "ledger-pr-1", %{
@@ -415,15 +414,14 @@ defmodule Ehos.Environments.EphemeralTest do
       assert %Environment{} = ephemeral!(c.deployer, "ledger-3")
     end
 
-    test "is not made by create/2, but by the release command" do
+    test "is not made by creating an environment, but by the release command" do
       operator = person_fixture()
       bind_role(operator, "ehos.platform_operator")
 
-      assert {:error, :application_required} =
-               Ehos.EnvironmentLifecycle.create(Scope.for_person(operator), %{
-                 name: "uat",
-                 type: "ephemeral"
-               })
+      assert Ehos.EnvironmentLifecycle.create(Scope.for_person(operator), %{
+               name: "uat",
+               type: "ephemeral"
+             }) == {:error, :application_required}
 
       assert {:ok, %Environment{type: :ephemeral, application_id: nil}} =
                Ehos.EnvironmentLifecycle.create(Scope.release(), %{name: "uat", type: "ephemeral"})
@@ -431,19 +429,17 @@ defmodule Ehos.Environments.EphemeralTest do
 
     @tag evidence: "D-133"
     test "by the release command, expires within the longest life, and production never does" do
-      assert {:error, :expiry_too_long} =
-               Ehos.EnvironmentLifecycle.create(Scope.release(), %{
-                 name: "uat",
-                 type: "ephemeral",
-                 expires_in: 169 * 3600
-               })
+      assert Ehos.EnvironmentLifecycle.create(Scope.release(), %{
+               name: "uat",
+               type: "ephemeral",
+               expires_in: 169 * 3600
+             }) == {:error, :expiry_too_long}
 
-      assert {:error, :not_ephemeral} =
-               Ehos.EnvironmentLifecycle.create(Scope.release(), %{
-                 name: "eu",
-                 type: "production",
-                 expires_in: 3600
-               })
+      assert Ehos.EnvironmentLifecycle.create(Scope.release(), %{
+               name: "eu",
+               type: "production",
+               expires_in: 3600
+             }) == {:error, :not_ephemeral}
 
       assert {:ok, %Environment{expires_at: nil}} =
                Ehos.EnvironmentLifecycle.create(Scope.release(), %{name: "eu", type: "production"})
@@ -532,12 +528,11 @@ defmodule Ehos.Environments.EphemeralTest do
         }
       })
 
-      assert {:error, :template_above_ceiling} =
-               Ehos.EnvironmentLifecycle.create_ephemeral(c.deployer, %{
-                 "name" => "ledger-pr-11",
-                 "application" => "ledger",
-                 "template" => "large"
-               })
+      assert Ehos.EnvironmentLifecycle.create_ephemeral(c.deployer, %{
+               "name" => "ledger-pr-11",
+               "application" => "ledger",
+               "template" => "large"
+             }) == {:error, :template_above_ceiling}
 
       assert [%{outcome: :refused, reason: "template_above_ceiling", details: details}] =
                events("environment.create")
@@ -567,14 +562,14 @@ defmodule Ehos.Environments.EphemeralTest do
       stranger = person_fixture()
       bind_role(stranger, "ehos.application_administrator", {:application, c.other.id})
 
-      assert {:error, :expiry_too_long} =
-               Environments.extend(c.deployer, environment, 169 * 3600)
+      assert Environments.extend(c.deployer, environment, 169 * 3600) ==
+               {:error, :expiry_too_long}
 
-      assert {:error, :forbidden} =
-               Environments.extend(Scope.for_person(stranger), environment, 3600)
+      assert Environments.extend(Scope.for_person(stranger), environment, 3600) ==
+               {:error, :forbidden}
 
       production = environment_fixture(%{type: "production"})
-      assert {:error, :not_ephemeral} = Environments.extend(c.admin, production, 3600)
+      assert Environments.extend(c.admin, production, 3600) == {:error, :not_ephemeral}
     end
 
     @tag evidence: "D-133"
@@ -589,7 +584,7 @@ defmodule Ehos.Environments.EphemeralTest do
       operator = Scope.for_person(operator)
 
       refute Environments.extend?(c.deployer, uat)
-      assert {:error, :forbidden} = Environments.extend(c.deployer, uat, 3600)
+      assert Environments.extend(c.deployer, uat, 3600) == {:error, :forbidden}
 
       assert Environments.extend?(operator, uat)
       assert {:ok, extended} = Environments.extend(operator, uat, 72 * 3600)
@@ -613,11 +608,11 @@ defmodule Ehos.Environments.EphemeralTest do
     test "an ephemeral one, by a deployer of its application, once its name is typed", c do
       environment = ephemeral!(c.deployer, "ledger-pr-1")
 
-      assert {:error, :confirmation_required} =
-               Ehos.EnvironmentLifecycle.remove(c.deployer, environment, nil)
+      assert Ehos.EnvironmentLifecycle.remove(c.deployer, environment, nil) ==
+               {:error, :confirmation_required}
 
-      assert {:error, :confirmation_required} =
-               Ehos.EnvironmentLifecycle.remove(c.deployer, environment, "ledger-pr-2")
+      assert Ehos.EnvironmentLifecycle.remove(c.deployer, environment, "ledger-pr-2") ==
+               {:error, :confirmation_required}
 
       assert {:ok, %Environment{removed_at: %DateTime{}}} =
                Ehos.EnvironmentLifecycle.remove(c.deployer, environment, "ledger-pr-1")
@@ -647,8 +642,8 @@ defmodule Ehos.Environments.EphemeralTest do
       operator = person_fixture()
       bind_role(operator, "ehos.platform_operator")
 
-      assert {:error, :forbidden} =
-               Ehos.EnvironmentLifecycle.remove(Scope.for_person(operator), production, "eu")
+      assert Ehos.EnvironmentLifecycle.remove(Scope.for_person(operator), production, "eu") ==
+               {:error, :forbidden}
 
       assert Environments.remove?(c.admin, production)
       refute Environments.remove?(Scope.for_person(operator), production)
@@ -679,7 +674,7 @@ defmodule Ehos.Environments.EphemeralTest do
         deployed_by_id: c.admin.person.id
       })
 
-      assert {:error, :in_use} = Ehos.EnvironmentLifecycle.remove(c.admin, production, "eu")
+      assert Ehos.EnvironmentLifecycle.remove(c.admin, production, "eu") == {:error, :in_use}
 
       assert [%{details: %{"named_by" => ["deployments"]}}] = events("environment.remove")
     end
@@ -691,4 +686,13 @@ defmodule Ehos.Environments.EphemeralTest do
       Hammox.stub(SettingsMock, :ephemeral, fn ->
         Map.merge(SettingsImpl.ephemeral(), Map.new(over))
       end)
+
+  defp mock_environment_status_not_found,
+    do: stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
+
+  defp mock_apply_environment_ok,
+    do: stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
+
+  defp mock_delete_environment_ok,
+    do: stub(ClusterMock, :delete_environment, fn _name -> :ok end)
 end

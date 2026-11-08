@@ -90,10 +90,10 @@ defmodule Ehos.PromotionsFourEyesTest do
   setup do
     mock_four_eyes(false)
 
-    stub(ClusterMock, :apply_application, fn _name -> :ok end)
-    stub(ClusterMock, :apply_deployment, fn _spec -> :ok end)
-    stub(Environments.ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
-    stub(Environments.ClusterMock, :apply_environment, fn _environment -> :ok end)
+    mock_apply_application_ok()
+    mock_apply_deployment_ok()
+    mock_environment_status_not_found()
+    mock_apply_environment_ok()
 
     # One person who administers the installation, as in a company of one.
     administrator = person_fixture()
@@ -139,4 +139,15 @@ defmodule Ehos.PromotionsFourEyesTest do
   end
 
   defp mock_four_eyes(on?), do: stub(Ehos.Installation.SettingsMock, :four_eyes?, fn -> on? end)
+
+  defp mock_apply_application_ok,
+    do: stub(ClusterMock, :apply_application, fn _name -> :ok end)
+
+  defp mock_apply_deployment_ok, do: stub(ClusterMock, :apply_deployment, fn _spec -> :ok end)
+
+  defp mock_environment_status_not_found,
+    do: stub(Environments.ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
+
+  defp mock_apply_environment_ok,
+    do: stub(Environments.ClusterMock, :apply_environment, fn _environment -> :ok end)
 end

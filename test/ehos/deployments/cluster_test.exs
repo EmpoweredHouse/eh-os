@@ -214,7 +214,7 @@ defmodule Ehos.Deployments.ClusterTest do
 
   test "a deletion the API server refuses is its error", context do
     serve(context, fn conn -> status(conn, 403, "Forbidden", "no") end)
-    assert {:error, _reason} = delete_deployment("ledger-pr-1")
+    assert delete_deployment("ledger-pr-1") == {:error, {:forbidden, "no"}}
   end
 
   defp mock_conn(conn),
