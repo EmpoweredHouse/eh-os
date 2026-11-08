@@ -20,10 +20,6 @@ defmodule Ehos.ConventionsTest do
   # Each call written before a rule, with the issue that moves it. An entry leaves the list when
   # its area moves, and the list is empty once those issues are closed.
   @before_the_rule %{
-    {"lib/ehos/cluster.ex", :network, {K8s.Client, :run}} =>
-      "Sends the governance plane's Kubernetes requests for the three cluster implementations (#1364).",
-    {"lib/ehos/cluster.ex", :environment, {K8s.Conn, :from_service_account}} =>
-      "Builds the in-cluster connection, which reads the Kubernetes service's address (#1364).",
     {"lib/ehos/operator/grants.ex", :environment, {System, :get_env}} =>
       "`run/0`, the operator's database grants job, reads the process environment itself (#1365).",
     {"lib/ehos/operator/reclaim.ex", :environment, {System, :get_env}} =>

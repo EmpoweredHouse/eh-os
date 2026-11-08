@@ -65,6 +65,10 @@ config :ehos, Ehos.Environments.Cluster, impl: Ehos.Environments.ClusterMock
 config :ehos, Ehos.Deployments.Cluster, impl: Ehos.Deployments.ClusterMock
 config :ehos, Ehos.Installation.Cluster, impl: Ehos.Installation.ClusterMock
 
+# D-160: the Kubernetes client too; the tests of what sends through it against a fake API server
+# stub it with Ehos.Cluster.ClientImpl.
+config :ehos, Ehos.Cluster.Client, impl: Ehos.Cluster.ClientMock
+
 # attesto requires an https issuer (RFC 8414 §2), as a release has; tests never reach it.
 config :ehos, Ehos.Credentials, issuer: "https://ehos.test"
 

@@ -63,7 +63,7 @@ defmodule Ehos.Operator do
   end
 
   defp connect!(connection) do
-    case Ehos.Cluster.connect(connection) do
+    case Ehos.Cluster.Client.current().connect(connection) do
       {:ok, conn} -> conn
       {:error, message} -> raise message
     end

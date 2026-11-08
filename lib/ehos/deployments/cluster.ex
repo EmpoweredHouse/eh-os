@@ -303,7 +303,7 @@ defmodule Ehos.Deployments.ClusterImpl do
 
   defp run(operation) do
     with {:ok, conn} <- EnvironmentsCluster.conn() do
-      Ehos.Cluster.run(conn, operation, Cluster.timeout())
+      Ehos.Cluster.Client.current().run(conn, operation, Cluster.timeout())
     end
   end
 end

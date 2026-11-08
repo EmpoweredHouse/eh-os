@@ -15,6 +15,12 @@ defmodule Ehos.Deployments.ClusterTest do
   @moduletag :tmp_dir
   @moduletag evidence: "D-55"
 
+  # The fake API server is reached through the Kubernetes client itself.
+  setup do
+    Hammox.stub_with(Ehos.Cluster.ClientMock, Ehos.Cluster.ClientImpl)
+    :ok
+  end
+
   @group "/apis/ehos.empowered.house/v1alpha1/namespaces/ehos-system"
   @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
   @id "0b6b3a52-8d47-4d7e-a0a5-3c1d2b4e5f60"

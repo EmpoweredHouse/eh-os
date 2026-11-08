@@ -14,6 +14,12 @@ defmodule Ehos.Environments.ClusterTest do
   @moduletag :tmp_dir
   @moduletag evidence: "D-55"
 
+  # The fake API server is reached through the Kubernetes client itself.
+  setup do
+    Hammox.stub_with(Ehos.Cluster.ClientMock, Ehos.Cluster.ClientImpl)
+    :ok
+  end
+
   @path "/apis/ehos.empowered.house/v1alpha1/namespaces/ehos-system/ehosenvironments"
 
   defp serve(%{tmp_dir: dir}, handler) do
