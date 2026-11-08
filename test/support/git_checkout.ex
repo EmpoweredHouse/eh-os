@@ -8,7 +8,7 @@ defmodule Ehos.GitCheckout do
   @spec init!(Path.t()) :: Path.t()
   def init!(repository) do
     File.mkdir_p!(repository)
-    git!(repository, ["init", "--quiet"])
+    _ = git!(repository, ["init", "--quiet"])
     repository
   end
 
@@ -21,8 +21,8 @@ defmodule Ehos.GitCheckout do
       File.write!(path, body)
     end
 
-    git!(repository, ["add", "--all"])
-    git!(repository, ["commit", "--quiet", "--allow-empty", "--message", "a change"])
+    _ = git!(repository, ["add", "--all"])
+    _ = git!(repository, ["commit", "--quiet", "--allow-empty", "--message", "a change"])
     git!(repository, ["rev-parse", "HEAD"])
   end
 
