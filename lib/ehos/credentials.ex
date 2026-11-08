@@ -19,10 +19,13 @@ defmodule Ehos.Credentials do
     minute at most, never past the credential exchanged, and EHOS's API admits it only on the
     routes that grant a role under a rule.
 
-  Issuance is a decision and is in the audit record. It issues for the signed-in person
-  only; an agent holds no credential. A credential for an application ×
-  environment where no role bound to the caller grants a capability is refused (FM-16), and EHOS
-  never issues one with an empty `cap`.
+  It issues for the signed-in person (`issue/2`), for a person through a sign-in client
+  (`issue_for_client/4`), for a workload (`issue_for_workload/2`), for a deployment identity
+  (`issue_for_deployment_identity/5`) and for a person through a workload (`issue_for_grant/4`);
+  an agent holds no credential. `issue/2` and `issue_for_client/4` are decisions in the audit
+  record. `issue/2` refuses a credential for an application × environment where no role bound to
+  the person grants a capability (FM-16); sign-in checks the same with `capable?/2` before it calls
+  `issue_for_client/4`.
   """
 
   use Boundary,

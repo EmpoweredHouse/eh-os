@@ -1,8 +1,9 @@
 defmodule Ehos.Accounts.Scope do
   @moduledoc """
   Who is calling a context function, and how the call came: the person or the principal acting, and
-  the way the request reached EHOS. Every context function that decides takes a scope first, checks
-  what it holds against it, and records it in the audit record as the actor.
+  the way the request reached EHOS. A context function that decides takes a scope first, checks what
+  it holds against it, and records it in the audit record as the actor; a few take their check from
+  the caller instead, and their docs say so.
 
   `for_person/1` makes a person's scope for the console; the other constructors make the scope of a
   call to EHOS's API, of a workload, of a deployment identity, of the release command and of the
