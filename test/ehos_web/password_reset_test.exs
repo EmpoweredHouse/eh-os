@@ -412,6 +412,8 @@ defmodule EhosWeb.PasswordResetTest do
                c.person,
                &"https://x/#{&1}"
              ) == {:ok, Repo.get!(Person, c.person.id)}
+
+      assert_received {:email, %Swoosh.Email{}}
     end
 
     test "answers 502 when the mail server refuses the mail", c do

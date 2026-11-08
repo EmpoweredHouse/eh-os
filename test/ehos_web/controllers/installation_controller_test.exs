@@ -104,7 +104,11 @@ defmodule EhosWeb.InstallationControllerTest do
     mock_list(%{nodes: {:error, :timeout}})
 
     assert c.conn |> as(c.operator) |> get(~p"/api/v1/installation") |> json_response(200) == %{
-             "ehos" => %{"commit" => nil, "installed_at" => nil, "version" => "0.27.0"},
+             "ehos" => %{
+               "commit" => nil,
+               "installed_at" => nil,
+               "version" => Ehos.Version.version()
+             },
              "environments" => [],
              "four_eyes" => %{"on" => true, "since" => nil},
              "installation" => %{
