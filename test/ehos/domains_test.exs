@@ -180,6 +180,24 @@ defmodule Ehos.DomainsTest do
       assert Enum.all?(asked, &String.ends_with?(&1, "client.example"))
     end
 
+    test "asks the names closest to a domain first, eight at once, and stops at its zone", c do
+      deep = "a.b.c.d.e.f.g.h.#{c.domain}"
+      DNSZone.stub(%{}, host: @host, zones: ["client.example", "g.h.#{c.domain}"])
+      answerer = DNSZone.answerer()
+      test = self()
+
+      stub(Ehos.DNSMock, :query, fn name, type, server ->
+        if type == :soa, do: send(test, {:soa, name})
+        answerer.(name, type, server)
+      end)
+
+      assert {:ok, %{name: ^deep}} = Domains.map(c.admin, params(c, %{"domain" => deep}))
+
+      asked = collected_soa()
+      assert "g.h.#{c.domain}" in asked
+      refute "client.example" in asked
+    end
+
     test "refuses a domain mapped twice, and an entry mapped twice", c do
       zone()
       assert {:ok, _mapping} = Domains.map(c.admin, params(c))
@@ -392,6 +410,23 @@ defmodule Ehos.DomainsTest do
         end
 
       assert Enum.map(waits, &round_to_minutes/1) == [2, 4, 8, 16, 32, 60, 60, 60]
+    end
+
+    test "checks a domain no longer under an allowed one at the zone above it", c do
+      # A second mapping two labels under the zone, of another entry, due too.
+      deeper = "www.#{c.domain}"
+      other = deployed!(c.administrator, c.production)
+      zone()
+
+      {:ok, _mapping} =
+        Domains.map(c.admin, params(c, %{"domain" => deeper, "application" => other.name}))
+
+      due!(deeper)
+      zone(made(deeper))
+      public_installation(["other.example"])
+
+      Domains.check_due()
+      assert {:ok, %{state: :issuing}} = Domains.get(c.admin, deeper)
     end
 
     test "an unknown answer of the name servers changes no state", c do

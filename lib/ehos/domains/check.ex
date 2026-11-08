@@ -57,10 +57,10 @@ defmodule Ehos.Domains.Check do
   def edge(host, dns), do: {host, servers(dns, host, [])}
 
   @doc """
-  Checks `name`, under the allowed domain `within`, against `edge`, which `edge/2` gave, and the
+  Checks `name`, under the allowed domain `within` (`nil` when it is under none now), against `edge`, which `edge/2` gave, and the
   server's IPv4 address `address`, with `dns`.
   """
-  @spec run(String.t(), String.t(), edge(), String.t(), module()) :: t()
+  @spec run(String.t(), String.t() | nil, edge(), String.t(), module()) :: t()
   def run(name, within, {host, edge_servers}, address, dns) do
     edge = "edge.#{host}"
 

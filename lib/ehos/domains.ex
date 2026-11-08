@@ -451,8 +451,8 @@ defmodule Ehos.Domains do
         false
 
       mapping ->
-        within = within(mapping.name) || mapping.name
-        result = Check.run(mapping.name, within, edge, values.address, dns)
+        # A domain no longer under an allowed one is looked for above it, as any name is.
+        result = Check.run(mapping.name, within(mapping.name), edge, values.address, dns)
         :ok = recorded(mapping, result)
         true
     end

@@ -105,8 +105,8 @@ defmodule Ehos.Installation.Domain.Check do
   itself when that zone delegates it. A mapped domain's check asks the same (`Ehos.Domains.Check`).
 
   With `within:`, a domain `host` is under, the zone is looked for at that domain and the names
-  between it and `host` only, all asked at once, so a name of many labels costs one question's time
-  and never asks above the domain.
+  between it and `host` only, eight asked at once, closest first, so it never asks above the
+  domain. Without it, or with `nil`, the zones above are asked one at a time.
   """
   @spec name_servers(module(), String.t(), keyword()) ::
           {:ok, String.t(), [{String.t(), :inet.ip4_address()}]} | {:error, String.t()}
@@ -130,9 +130,18 @@ defmodule Ehos.Installation.Domain.Check do
   defp zone_of(dns, name, nil), do: zone(dns, name)
 
   # The closest of `name` and the names above it, up to `within`, with an SOA record of its own:
-  # all asked at once. Above `within` nothing is asked.
+  # asked eight at once, closest first, so a name of many labels sends no burst of questions.
+  # Above `within` nothing is asked.
+  @zone_questions_at_once 8
+
   defp zone_of(dns, name, within) do
-    candidates = up_to(name, within)
+    name
+    |> up_to(within)
+    |> Enum.chunk_every(@zone_questions_at_once)
+    |> Enum.find_value(&zone_in(dns, &1)) || none(name)
+  end
+
+  defp zone_in(dns, candidates) do
     replies = at_once(candidates, &(dns.query(&1, :soa, :recursive) |> answered()))
 
     candidates
@@ -143,7 +152,7 @@ defmodule Ehos.Installation.Domain.Check do
 
       {candidate, {:error, reason}} ->
         {:error, "The name servers of #{candidate} could not be found: #{reason}."}
-    end) || none(name)
+    end)
   end
 
   # `name` and each name above it, closest first, up to `within`; `name` alone when it is not under
