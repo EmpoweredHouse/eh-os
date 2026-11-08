@@ -105,6 +105,13 @@ defmodule Ehos.Installation.DomainTest do
       assert {:ok, %{addresses: :unavailable}} = Domain.read(c.scope)
     end
 
+    test "does not list the addresses' certificates when asked without them", c do
+      mock_values(:off)
+      expect(Ehos.Installation.ClusterMock, :list, 0, fn :address_certificates -> {:ok, []} end)
+
+      assert {:ok, %{addresses: :unlisted}} = Domain.read(c.scope, addresses: false)
+    end
+
     test "refuses someone without a platform capability, recorded" do
       assert Domain.read(Scope.for_person(person_fixture())) == {:error, :forbidden}
       assert refused("installation.domain_read") == 1

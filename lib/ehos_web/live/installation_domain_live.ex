@@ -10,7 +10,8 @@ defmodule EhosWeb.InstallationDomainLive do
 
   Whoever may open the Installation page may open it. The provider's tab is in the address,
   `?provider=route53`, `cloud-dns`, `cloudflare`, `godaddy` or `other`, the default. A check runs in a task,
-  so the page answers while EHOS asks the name servers.
+  so the page answers while EHOS asks the name servers. The addresses' certificates are listed
+  once a view, in a task once the page is connected: the first render shows the records alone.
   """
 
   use EhosWeb, :live_view
@@ -210,9 +211,7 @@ defmodule EhosWeb.InstallationDomainLive do
           <:col :let={{address, _index}} label="Message">{address.message}</:col>
           <:empty>
             <span id="no-addresses">
-              {if @reading.addresses == :unavailable,
-                do: "EHOS cannot read the certificates of the addresses now.",
-                else: "Each address of an application has its certificate."}
+              {addresses_empty(@reading.addresses)}
             </span>
           </:empty>
         </.table>
@@ -341,9 +340,9 @@ defmodule EhosWeb.InstallationDomainLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    case Domain.read(socket.assigns.current_scope) do
+    case Domain.read(socket.assigns.current_scope, addresses: false) do
       {:ok, reading} ->
-        {:ok, assign(socket, checking: false, reading: reading)}
+        {:ok, socket |> assign(checking: false, reading: reading) |> list_addresses()}
 
       {:error, :forbidden} ->
         {:ok, socket |> put_flash(:error, refusal(:forbidden)) |> redirect(to: ~p"/")}
@@ -374,6 +373,23 @@ defmodule EhosWeb.InstallationDomainLive do
   end
 
   @impl true
+  def handle_async(
+        :addresses,
+        {:ok, {:ok, %{addresses: addresses}}},
+        %{assigns: %{reading: %{addresses: :unlisted}}} = socket
+      ),
+      do: {:noreply, addresses(socket, addresses)}
+
+  # A check that ended first listed them with its reading, later than this list.
+  def handle_async(:addresses, {:ok, {:ok, _reading}}, socket), do: {:noreply, socket}
+
+  # A person whose right went while the page is open, or a list that stopped: the page says EHOS
+  # cannot read them.
+  def handle_async(:addresses, _failed, %{assigns: %{reading: %{addresses: :unlisted}}} = socket),
+    do: {:noreply, addresses(socket, :unavailable)}
+
+  def handle_async(:addresses, _failed, socket), do: {:noreply, socket}
+
   def handle_async(:check, {:ok, {:ok, %{error: nil} = reading}}, socket) do
     {:noreply,
      socket
@@ -398,6 +414,19 @@ defmodule EhosWeb.InstallationDomainLive do
      |> assign(:checking, false)
      |> put_flash(:error, "EHOS could not check the DNS records. Check them again.")}
   end
+
+  # Once a view: the first render, which is not connected, shows the page without them.
+  defp list_addresses(socket) do
+    if connected?(socket) do
+      scope = socket.assigns.current_scope
+      start_async(socket, :addresses, fn -> Domain.read(scope) end)
+    else
+      socket
+    end
+  end
+
+  defp addresses(socket, addresses),
+    do: update(socket, :reading, &%{&1 | addresses: addresses})
 
   # A person whose right went while the page is open keeps what the page showed.
   defp read(socket) do
@@ -473,6 +502,13 @@ defmodule EhosWeb.InstallationDomainLive do
     do: [{"value", nil, String.trim_trailing(value, ".")}]
 
   defp value_for(_provider, %{value: value}), do: [{"value", nil, value}]
+
+  defp addresses_empty(:unlisted), do: "EHOS lists the certificates of the addresses."
+
+  defp addresses_empty(:unavailable),
+    do: "EHOS cannot read the certificates of the addresses now."
+
+  defp addresses_empty(_none), do: "Each address of an application has its certificate."
 
   defp state_label(:there), do: "Correct"
   defp state_label(:missing), do: "Missing"

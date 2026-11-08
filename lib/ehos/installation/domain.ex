@@ -82,7 +82,7 @@ defmodule Ehos.Installation.Domain do
   A reading. `public_certificates` says whether the installation has them, `known` whether the
   chart gave the values; without both, `records` is empty. `checked_at` is `nil` before the first
   check, and `checked_by` `nil` for EHOS's own check. `addresses` is `:unavailable` when the
-  cluster could not be read.
+  cluster could not be read, and `:unlisted` when the reading was asked for without them.
   """
   @type t :: %{
           host: String.t(),
@@ -95,7 +95,7 @@ defmodule Ehos.Installation.Domain do
           error: String.t() | nil,
           records: [record_reading()],
           problems: [%{kind: atom(), name: String.t(), found: [String.t()], advice: String.t()}],
-          addresses: [address()] | :unavailable
+          addresses: [address()] | :unavailable | :unlisted
         }
 
   @doc """
@@ -195,12 +195,14 @@ defmodule Ehos.Installation.Domain do
   @doc """
   The installation's domain as the last check saw it, for `scope`, who must hold one of D-82's
   platform capabilities anywhere, as for the Installation page; otherwise the refusal is recorded
-  as `installation.domain_read`. The addresses' certificates are listed now.
+  as `installation.domain_read`. The addresses' certificates are listed now, one list of the
+  cluster, unless `addresses: false` asks for the reading without them: the console's page shows
+  its first render so, and lists them once, when it is connected.
   """
-  @spec read(Scope.t() | nil) :: {:ok, t()} | {:error, :forbidden}
-  def read(scope) do
+  @spec read(Scope.t() | nil, [{:addresses, boolean()}]) :: {:ok, t()} | {:error, :forbidden}
+  def read(scope, opts \\ []) do
     with :ok <- Environments.may_read(scope, "installation.domain_read"),
-         do: {:ok, reading()}
+         do: {:ok, reading(Keyword.get(opts, :addresses, true))}
   end
 
   @doc """
@@ -218,7 +220,7 @@ defmodule Ehos.Installation.Domain do
          {:ok, values} <- known(),
          {:ok, _claim} <- claimed(host(), @check_spacing_seconds) do
       :ok = check(values, by(scope))
-      {:ok, reading()}
+      {:ok, reading(true)}
     end
   end
 
@@ -318,7 +320,7 @@ defmodule Ehos.Installation.Domain do
     end
   end
 
-  defp reading do
+  defp reading(addresses?) do
     host = host()
     said = Settings.current().domain_records()
     # A check means something only for the values the chart gives now.
@@ -336,7 +338,7 @@ defmodule Ehos.Installation.Domain do
       error: result[:error],
       records: record_readings(host, said, checked && (result[:records] || [])),
       problems: Enum.map(result[:problems] || [], &Map.put(&1, :advice, advice(&1, host))),
-      addresses: addresses()
+      addresses: addresses(addresses?)
     }
   end
 
@@ -404,7 +406,9 @@ defmodule Ehos.Installation.Domain do
         "*.#{host} must answer for it. Remove each record at #{name}."
 
   # The addresses' certificates that are not ready (D-162): cert-manager's Ready condition.
-  defp addresses do
+  defp addresses(false), do: :unlisted
+
+  defp addresses(true) do
     case Cluster.current().list(:address_certificates) do
       {:ok, certificates} ->
         certificates
