@@ -485,12 +485,7 @@ defmodule Ehos.EnvironmentLifecycle do
   defp expiring(changeset, expires_in) do
     case {Ecto.Changeset.get_field(changeset, :type), expires_in} do
       {:ephemeral, _} ->
-        with {:ok, expires_at} <-
-               Ephemeral.expires_at(
-                 DateTime.truncate(Ehos.Clock.current().utc_now(), :second),
-                 expires_in
-               ),
-             do: {:ok, Ecto.Changeset.put_change(changeset, :expires_at, expires_at)}
+        with_expiry(changeset, expires_in)
 
       {_type, nil} ->
         {:ok, changeset}
@@ -498,6 +493,15 @@ defmodule Ehos.EnvironmentLifecycle do
       {_type, _given} ->
         {:error, :not_ephemeral}
     end
+  end
+
+  defp with_expiry(changeset, expires_in) do
+    with {:ok, expires_at} <-
+           Ephemeral.expires_at(
+             DateTime.truncate(Ehos.Clock.current().utc_now(), :second),
+             expires_in
+           ),
+         do: {:ok, Ecto.Changeset.put_change(changeset, :expires_at, expires_at)}
   end
 
   # D-63: refused while an application with a binding of its own would get a schema here that

@@ -180,13 +180,17 @@ defmodule Ehos.SignIn.PersonExchange do
   defp named_person(%{"sub" => id}, workload, entry) do
     case Ecto.UUID.cast(id) do
       {:ok, id} ->
-        case Accounts.get_person(id) do
-          %Person{} = person -> {:ok, person}
-          nil -> refused(Scope.workload(workload), :unknown_principal, entry)
-        end
+        existing_person(id, workload, entry)
 
       :error ->
         refused(Scope.workload(workload), :unknown_principal, entry)
+    end
+  end
+
+  defp existing_person(id, workload, entry) do
+    case Accounts.get_person(id) do
+      %Person{} = person -> {:ok, person}
+      nil -> refused(Scope.workload(workload), :unknown_principal, entry)
     end
   end
 

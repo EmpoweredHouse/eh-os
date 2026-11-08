@@ -155,14 +155,16 @@ defmodule Ehos.RoleBindings do
          # D-98, #654: by name, another application's preview is no environment of this one's,
          # refused as a name that is none, so naming one tells nothing of whether it exists.
          true <- is_nil(environment) or Environments.of_application?(environment, application_id) do
-      case environment do
-        nil -> {:ok, {:application, application_id}}
-        %Environment{id: environment_id} -> {:ok, {:application, application_id, environment_id}}
-      end
+      application_scope(application_id, environment)
     else
       _nothing -> unknown_scope(scope, given)
     end
   end
+
+  defp application_scope(application_id, nil), do: {:ok, {:application, application_id}}
+
+  defp application_scope(application_id, %Environment{id: environment_id}),
+    do: {:ok, {:application, application_id, environment_id}}
 
   defp named_environment(nil), do: {:ok, nil}
 
@@ -366,18 +368,18 @@ defmodule Ehos.RoleBindings do
   defp fetch_principal(id) do
     with true <- uuid?(id),
          %Principal{} = principal <- Repo.get(Principal, id) do
-      case principal.kind do
-        :person -> enabled(principal)
-        :agent -> enabled_owner(Repo.get!(Agent, id))
-        # D-81: a workload holds only a people manager's agreement, never a role.
-        :workload -> {:error, :unknown_principal}
-        # D-110: a deployment identity's reach is fixed by its kind; no administrator widens it.
-        :deployment_identity -> {:error, :unknown_principal}
-      end
+      bindable(principal)
     else
       _ -> {:error, :unknown_principal}
     end
   end
+
+  defp bindable(%Principal{kind: :person} = principal), do: enabled(principal)
+  defp bindable(%Principal{kind: :agent, id: id}), do: enabled_owner(Repo.get!(Agent, id))
+  # D-81: a workload holds only a people manager's agreement, never a role.
+  defp bindable(%Principal{kind: :workload}), do: {:error, :unknown_principal}
+  # D-110: a deployment identity's reach is fixed by its kind; no administrator widens it.
+  defp bindable(%Principal{kind: :deployment_identity}), do: {:error, :unknown_principal}
 
   # #714: a disabled person holds nothing, and is bound nothing that would come into force once
   # they are enabled again; refused as no one, with no refusal of its own.

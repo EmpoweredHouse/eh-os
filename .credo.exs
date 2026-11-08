@@ -178,17 +178,6 @@
              files: %{
                excluded: [
                  # lib/
-                 "lib/ehos/accounts.ex",
-                 "lib/ehos/builds.ex",
-                 "lib/ehos/cluster/room.ex",
-                 "lib/ehos/credentials.ex",
-                 "lib/ehos/credentials/keys.ex",
-                 "lib/ehos/environment_lifecycle.ex",
-                 "lib/ehos/environments.ex",
-                 "lib/ehos/environments/quotas.ex",
-                 "lib/ehos/environments/templates.ex",
-                 "lib/ehos/grants.ex",
-                 "lib/ehos/mail.ex",
                  "lib/ehos/operator/deployment_controller.ex",
                  "lib/ehos/operator/deployment_controller/addresses.ex",
                  "lib/ehos/operator/deployment_controller/apply.ex",
@@ -198,15 +187,6 @@
                  "lib/ehos/operator/deployment_controller/secrets.ex",
                  "lib/ehos/operator/environment.ex",
                  "lib/ehos/operator/environment_controller.ex",
-                 "lib/ehos/release.ex",
-                 "lib/ehos/resources.ex",
-                 "lib/ehos/role_bindings.ex",
-                 "lib/ehos/sign_in/client.ex",
-                 "lib/ehos/sign_in/code_store.ex",
-                 "lib/ehos/sign_in/person_exchange.ex",
-                 "lib/ehos/sign_in/token.ex",
-                 "lib/ehos/telemetry.ex",
-                 "lib/mix/tasks/ehos.release.file.ex",
                  # test/
                  "test/cluster/ehosctl_test.exs",
                  "test/cluster/local_ca_test.exs",
