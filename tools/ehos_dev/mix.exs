@@ -47,7 +47,7 @@ defmodule EhosDev.MixProject do
   defp test_coverage do
     [
       summary: [threshold: 90],
-      ignore_modules: [Ehos.Dev.ClockMock, Ehos.Dev.CommandRunnerMock]
+      ignore_modules: [Ehos.Dev.ClockMock, Ehos.Dev.CommandRunnerMock, Ehos.Dev.EnvironmentMock]
     ]
   end
 
