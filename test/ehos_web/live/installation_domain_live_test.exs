@@ -348,6 +348,23 @@ defmodule EhosWeb.InstallationDomainLiveTest do
            )
   end
 
+  test "says EHOS cannot read the addresses' certificates when their list stops", %{conn: conn} do
+    mock_values(:off)
+
+    stub(Ehos.Installation.ClusterMock, :list, fn :address_certificates ->
+      raise "the list stopped"
+    end)
+
+    {:ok, view, _html} = live(conn, ~p"/installation/domain")
+    render_async(view)
+
+    assert has_element?(
+             view,
+             "#no-addresses",
+             "EHOS cannot read the certificates of the addresses now."
+           )
+  end
+
   test "opens from the Installation page", %{conn: conn} do
     stub(Ehos.Installation.ClusterMock, :list, fn
       :address_certificates -> {:ok, []}

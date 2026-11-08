@@ -196,13 +196,24 @@ defmodule Ehos.Installation.Domain do
   The installation's domain as the last check saw it, for `scope`, who must hold one of D-82's
   platform capabilities anywhere, as for the Installation page; otherwise the refusal is recorded
   as `installation.domain_read`. The addresses' certificates are listed now, one list of the
-  cluster, unless `addresses: false` asks for the reading without them: the console's page shows
-  its first render so, and lists them once, when it is connected.
+  cluster, unless `addresses: false` asks for the reading without them, as the console's page does
+  for its first render (`addresses/1`).
   """
   @spec read(Scope.t() | nil, [{:addresses, boolean()}]) :: {:ok, t()} | {:error, :forbidden}
   def read(scope, opts \\ []) do
     with :ok <- Environments.may_read(scope, "installation.domain_read"),
          do: {:ok, reading(Keyword.get(opts, :addresses, true))}
+  end
+
+  @doc """
+  The application addresses whose certificate is not ready, listed now, for `scope`, who may read
+  the domain as for `read/1`: what `read/1` gives as `addresses`. The console's page lists them so
+  once it is connected, after a first render without them.
+  """
+  @spec addresses(Scope.t() | nil) :: {:ok, [address()] | :unavailable} | {:error, :forbidden}
+  def addresses(scope) do
+    with :ok <- Environments.may_read(scope, "installation.domain_read"),
+         do: {:ok, listed_addresses(true)}
   end
 
   @doc """
@@ -338,7 +349,7 @@ defmodule Ehos.Installation.Domain do
       error: result[:error],
       records: record_readings(host, said, checked && (result[:records] || [])),
       problems: Enum.map(result[:problems] || [], &Map.put(&1, :advice, advice(&1, host))),
-      addresses: addresses(addresses?)
+      addresses: listed_addresses(addresses?)
     }
   end
 
@@ -406,9 +417,9 @@ defmodule Ehos.Installation.Domain do
         "*.#{host} must answer for it. Remove each record at #{name}."
 
   # The addresses' certificates that are not ready (D-162): cert-manager's Ready condition.
-  defp addresses(false), do: :unlisted
+  defp listed_addresses(false), do: :unlisted
 
-  defp addresses(true) do
+  defp listed_addresses(true) do
     case Cluster.current().list(:address_certificates) do
       {:ok, certificates} ->
         certificates

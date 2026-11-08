@@ -112,6 +112,12 @@ defmodule Ehos.Installation.DomainTest do
       assert {:ok, %{addresses: :unlisted}} = Domain.read(c.scope, addresses: false)
     end
 
+    test "lists the addresses alone, for someone who may read the domain", c do
+      mock_certificates([])
+      assert Domain.addresses(c.scope) == {:ok, []}
+      assert Domain.addresses(Scope.for_person(person_fixture())) == {:error, :forbidden}
+    end
+
     test "refuses someone without a platform capability, recorded" do
       assert Domain.read(Scope.for_person(person_fixture())) == {:error, :forbidden}
       assert refused("installation.domain_read") == 1

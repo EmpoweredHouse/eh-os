@@ -375,13 +375,13 @@ defmodule EhosWeb.InstallationDomainLive do
   @impl true
   def handle_async(
         :addresses,
-        {:ok, {:ok, %{addresses: addresses}}},
+        {:ok, {:ok, addresses}},
         %{assigns: %{reading: %{addresses: :unlisted}}} = socket
       ),
       do: {:noreply, addresses(socket, addresses)}
 
   # A check that ended first listed them with its reading, later than this list.
-  def handle_async(:addresses, {:ok, {:ok, _reading}}, socket), do: {:noreply, socket}
+  def handle_async(:addresses, {:ok, {:ok, _addresses}}, socket), do: {:noreply, socket}
 
   # A person whose right went while the page is open, or a list that stopped: the page says EHOS
   # cannot read them.
@@ -419,7 +419,7 @@ defmodule EhosWeb.InstallationDomainLive do
   defp list_addresses(socket) do
     if connected?(socket) do
       scope = socket.assigns.current_scope
-      start_async(socket, :addresses, fn -> Domain.read(scope) end)
+      start_async(socket, :addresses, fn -> Domain.addresses(scope) end)
     else
       socket
     end
