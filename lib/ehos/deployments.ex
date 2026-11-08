@@ -336,9 +336,14 @@ defmodule Ehos.Deployments do
           decided(scope, environment, image, parsed, Keyword.put(opts, :graph, graph))
         end)
 
-      with {:ok, deployment} <- decided, do: given_and_realised(scope, deployment)
+      given_and_realised_once_decided(scope, decided)
     end
   end
+
+  defp given_and_realised_once_decided(scope, {:ok, deployment}),
+    do: given_and_realised(scope, deployment)
+
+  defp given_and_realised_once_decided(_scope, refused), do: refused
 
   # D-161, rules 3 and 6: once the version is in force, each in a transaction of its own that takes
   # D-47's lock first, and before the cluster is written.
@@ -564,41 +569,39 @@ defmodule Ehos.Deployments do
          {:ok, secrets} <- Checks.resolved_secrets(known, environment, runtime),
          # D-132: a promotion's check of the readers there, under the environment's lock, so it
          # sees every deployment decided there before it.
-         {:ok, checked} <- checked(Keyword.get(opts, :check), environment) do
-      version = Applications.record_version(scope, parsed)
-      application = version.application
+         {:ok, checked} <- checked(Keyword.get(opts, :check), environment),
+         version = Applications.record_version(scope, parsed),
+         application = version.application,
+         :ok <- created_as_previewed(known, application, environment, opts),
+         {:ok, activation} <- Applications.put_version_in_force(scope, version, environment),
+         {:ok, data} <- claimed(environment, application, bound) do
+      objects = %{
+        application: name,
+        environment: environment.name,
+        image: image,
+        runtime: runtime,
+        data: data,
+        seed: seeded(environment),
+        secrets: secrets
+      }
 
-      with :ok <- created_as_previewed(known, application, environment, opts),
-           {:ok, activation} <- Applications.put_version_in_force(scope, version, environment),
-           {:ok, data} <- claimed(environment, application, bound) do
-        objects = %{
-          application: name,
-          environment: environment.name,
-          image: image,
-          runtime: runtime,
-          data: data,
-          seed: seeded(environment),
-          secrets: secrets
-        }
+      deployment =
+        recorded(
+          scope,
+          {application, environment, version},
+          Checks.entry_names(name, runtime),
+          objects,
+          opts
+        )
 
-        deployment =
-          recorded(
-            scope,
-            {application, environment, version},
-            Checks.entry_names(name, runtime),
-            objects,
-            opts
-          )
-
-        {:ok, deployment,
-         scope: {:application, application.id, environment.id},
-         details:
-           Map.merge(checked, %{
-             "deployment_id" => deployment.id,
-             "activation" => activation,
-             "data" => data && %{"resource" => data.resource, "schema" => data.schema}
-           })}
-      end
+      {:ok, deployment,
+       scope: {:application, application.id, environment.id},
+       details:
+         Map.merge(checked, %{
+           "deployment_id" => deployment.id,
+           "activation" => activation,
+           "data" => data && %{"resource" => data.resource, "schema" => data.schema}
+         })}
     end
   end
 

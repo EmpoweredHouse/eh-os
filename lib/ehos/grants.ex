@@ -143,8 +143,7 @@ defmodule Ehos.Grants do
         {:ok, %{person: person, binding: binding, bound: bound, delivery: delivery}}
 
       {:ok, {person, binding, bound, token, application}} ->
-        with {:ok, person} <- mail(person, url_fun.(token), scope.person, application),
-             do: {:ok, %{person: person, binding: binding, bound: bound, delivery: :mailed}}
+        mailed({person, binding, bound}, url_fun.(token), scope.person, application)
 
       {:error, _reason} = refused ->
         refused
@@ -152,6 +151,11 @@ defmodule Ehos.Grants do
   end
 
   def grant(scope, _params, _url_fun), do: refused_outright(scope, "role_binding.grant")
+
+  defp mailed({person, binding, bound}, url, granter, application) do
+    with {:ok, person} <- mail(person, url, granter, application),
+         do: {:ok, %{person: person, binding: binding, bound: bound, delivery: :mailed}}
+  end
 
   @doc """
   Who last granted `person` a role in the application and environment named through an application
@@ -272,17 +276,21 @@ defmodule Ehos.Grants do
         {:error, :person_disabled, subject_id: person.id}
 
       nil ->
-        with true <- Person.email_changeset(%Person{}, %{email: email}).valid? || :invalid_email,
-             :ok <- within("grants:new_people:#{workload.id}", @day_ms, @new_people_a_day) do
-          registered(email)
-        else
-          :invalid_email -> {:error, :invalid_email}
-          refused -> refused
-        end
+        new_person(email, workload)
     end
   end
 
   defp person_for(_email, _workload), do: {:error, :invalid_email}
+
+  defp new_person(email, workload) do
+    with true <- Person.email_changeset(%Person{}, %{email: email}).valid? || :invalid_email,
+         :ok <- within("grants:new_people:#{workload.id}", @day_ms, @new_people_a_day) do
+      registered(email)
+    else
+      :invalid_email -> {:error, :invalid_email}
+      refused -> refused
+    end
+  end
 
   # The address was checked before anything is written: a failed insert ends the decision's
   # transaction. Another invitation registering the same address takes the same lock.
@@ -314,26 +322,30 @@ defmodule Ehos.Grants do
         {:ok, binding, :before}
 
       nil ->
-        %RoleBinding{
-          principal_id: person.id,
-          role: role,
-          application_id: application.id,
-          environment_id: environment.id,
-          granted_by_id: granter.id,
-          granted_under: rule,
-          granted_through_id: workload.id
-        }
-        |> Ecto.Changeset.change()
-        # As `Ehos.RoleBindings` matches it: PostgreSQL cut the index's name to 63 characters.
-        |> Ecto.Changeset.unique_constraint(:role,
-          name: :role_bindings_principal_id_role_application_id_environment_id,
-          match: :prefix
-        )
-        |> Repo.insert()
-        |> case do
-          {:ok, binding} -> {:ok, binding, :now}
-          {:error, %Ecto.Changeset{}} -> {:error, :already_bound}
-        end
+        new_binding(person, role, {application, environment}, {granter, rule, workload})
+    end
+  end
+
+  defp new_binding(person, role, {application, environment}, {granter, rule, workload}) do
+    %RoleBinding{
+      principal_id: person.id,
+      role: role,
+      application_id: application.id,
+      environment_id: environment.id,
+      granted_by_id: granter.id,
+      granted_under: rule,
+      granted_through_id: workload.id
+    }
+    |> Ecto.Changeset.change()
+    # As `Ehos.RoleBindings` matches it: PostgreSQL cut the index's name to 63 characters.
+    |> Ecto.Changeset.unique_constraint(:role,
+      name: :role_bindings_principal_id_role_application_id_environment_id,
+      match: :prefix
+    )
+    |> Repo.insert()
+    |> case do
+      {:ok, binding} -> {:ok, binding, :now}
+      {:error, %Ecto.Changeset{}} -> {:error, :already_bound}
     end
   end
 

@@ -751,13 +751,17 @@ defmodule Ehos.Credentials do
   defp key_for(token, %Keys{all: all}) do
     case Joken.peek_header(token) do
       {:ok, %{"alg" => @alg, "kid" => kid}} ->
-        case Enum.find(all, &(&1.kid == kid)) do
-          %{signer: signer} -> {:ok, signer}
-          nil -> {:error, :unknown_key}
-        end
+        signer_named(all, kid)
 
       _other ->
         {:error, :malformed}
+    end
+  end
+
+  defp signer_named(all, kid) do
+    case Enum.find(all, &(&1.kid == kid)) do
+      %{signer: signer} -> {:ok, signer}
+      nil -> {:error, :unknown_key}
     end
   end
 

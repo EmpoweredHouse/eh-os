@@ -85,12 +85,12 @@ defmodule EhosWeb.LogsLive do
         {:noreply, push_patch(socket, to: logs_path(application, first, filters))}
 
       {name, _environments} ->
-        case Enum.find(environments, &(&1.name == name)) do
-          nil -> {:noreply, close(socket)}
-          environment -> {:noreply, open(socket, environment, filters)}
-        end
+        {:noreply, shown(socket, Enum.find(environments, &(&1.name == name)), filters)}
     end
   end
+
+  defp shown(socket, nil, _filters), do: close(socket)
+  defp shown(socket, environment, filters), do: open(socket, environment, filters)
 
   defp close(socket) do
     socket

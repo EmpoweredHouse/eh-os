@@ -488,10 +488,14 @@ defmodule Ehos.Builds do
   def get(scope, name, id) when is_binary(name) and is_binary(id) do
     with {:ok, application} <- application(name),
          :ok <- readable(scope, application) do
-      case deployable(application, {:id, id}) do
-        {:ok, build} -> {:ok, build}
-        {:error, :build_not_found} -> {:error, :not_found}
-      end
+      build_by_id(application, id)
+    end
+  end
+
+  defp build_by_id(application, id) do
+    case deployable(application, {:id, id}) do
+      {:ok, build} -> {:ok, build}
+      {:error, :build_not_found} -> {:error, :not_found}
     end
   end
 
@@ -619,11 +623,15 @@ defmodule Ehos.Builds do
         one(from b in newest, where: b.repository_id == subquery(named(application, repository)))
 
       nil ->
-        case Repo.all(from b in query, distinct: true, select: b.repository_id, limit: 2) do
-          [] -> {:error, :build_not_found}
-          [_one] -> one(newest)
-          [_one, _other] -> {:error, :repository_required}
-        end
+        newest_in_sole_repository(query, newest)
+    end
+  end
+
+  defp newest_in_sole_repository(query, newest) do
+    case Repo.all(from b in query, distinct: true, select: b.repository_id, limit: 2) do
+      [] -> {:error, :build_not_found}
+      [_one] -> one(newest)
+      [_one, _other] -> {:error, :repository_required}
     end
   end
 

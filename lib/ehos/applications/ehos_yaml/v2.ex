@@ -34,13 +34,15 @@ defmodule Ehos.Applications.EhosYaml.V2 do
 
   @spec read(term()) :: {:ok, EhosYaml.t()} | {:error, [Schema.error()]}
   def read(data) do
-    with {:ok, valid} <- Schema.validate(data, @root, @schema, @words) do
-      model = model(valid, @version)
+    with {:ok, valid} <- Schema.validate(data, @root, @schema, @words), do: checked(valid)
+  end
 
-      case beside_the_schema(valid, model) do
-        [] -> {:ok, model}
-        errors -> {:error, errors}
-      end
+  defp checked(valid) do
+    model = model(valid, @version)
+
+    case beside_the_schema(valid, model) do
+      [] -> {:ok, model}
+      errors -> {:error, errors}
     end
   end
 

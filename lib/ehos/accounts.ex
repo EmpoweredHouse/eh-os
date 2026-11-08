@@ -129,10 +129,14 @@ defmodule Ehos.Accounts do
           {:ok, Person.t()} | {:error, :forbidden | :not_found}
   def person_to_manage(scope, action, id) do
     with :ok <- may_manage_people(scope, action, id) do
-      case get_person(id) do
-        %Person{} = person -> {:ok, person}
-        nil -> {:error, :not_found}
-      end
+      person_found(id)
+    end
+  end
+
+  defp person_found(id) do
+    case get_person(id) do
+      %Person{} = person -> {:ok, person}
+      nil -> {:error, :not_found}
     end
   end
 
