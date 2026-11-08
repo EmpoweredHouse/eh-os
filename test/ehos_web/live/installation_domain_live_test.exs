@@ -28,7 +28,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
   test "shows each record with its value, a button that copies it and what it is for", %{
     conn: conn
   } do
-    mock_values(DNSZone.values(@host))
+    mock_domain_records(DNSZone.values(@host))
 
     {:ok, view, _html} = live(conn, ~p"/installation/domain")
 
@@ -68,7 +68,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
 
   describe "the provider tabs" do
     setup do
-      mock_values(DNSZone.values(@host))
+      mock_domain_records(DNSZone.values(@host))
       :ok
     end
 
@@ -134,7 +134,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
       conn: conn,
       person: person
     } do
-      mock_values(DNSZone.values(@host))
+      mock_domain_records(DNSZone.values(@host))
       DNSZone.stub(DNSZone.made(@host), host: @host)
 
       {:ok, view, _html} = live(conn, ~p"/installation/domain")
@@ -152,7 +152,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
     end
 
     test "says, for each record that is not right, what to change", %{conn: conn} do
-      mock_values(DNSZone.values(@host))
+      mock_domain_records(DNSZone.values(@host))
 
       DNSZone.stub(
         DNSZone.made(@host)
@@ -191,7 +191,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
     end
 
     test "lists a record to remove", %{conn: conn} do
-      mock_values(DNSZone.values(@host))
+      mock_domain_records(DNSZone.values(@host))
       DNSZone.stub(Map.put(DNSZone.made(@host), {@host, :aaaa}, ["2001:db8::10"]), host: @host)
 
       {:ok, view, _html} = live(conn, ~p"/installation/domain")
@@ -206,7 +206,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
     end
 
     test "says why nothing was checked when the name server gives no answer", %{conn: conn} do
-      mock_values(DNSZone.values(@host))
+      mock_domain_records(DNSZone.values(@host))
       DNSZone.stub(DNSZone.made(@host), host: @host, silent: true)
 
       {:ok, view, _html} = live(conn, ~p"/installation/domain")
@@ -225,7 +225,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
     end
 
     test "is refused again within a minute, with the seconds to wait", %{conn: conn} do
-      mock_values(DNSZone.values(@host))
+      mock_domain_records(DNSZone.values(@host))
       DNSZone.stub(DNSZone.made(@host), host: @host)
       now = ~U[2026-11-06 10:00:00.000000Z]
       mock_utc_now(now)
@@ -244,7 +244,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
   end
 
   test "says an installation without public certificates needs no records", %{conn: conn} do
-    mock_values(:off)
+    mock_domain_records(:off)
 
     {:ok, view, _html} = live(conn, ~p"/installation/domain")
 
@@ -254,7 +254,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
   end
 
   test "says how to give the values when EHOS does not know them", %{conn: conn} do
-    mock_values(:unknown)
+    mock_domain_records(:unknown)
 
     {:ok, view, _html} = live(conn, ~p"/installation/domain")
 
@@ -263,7 +263,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
   end
 
   test "lists each address whose certificate is not issued yet", %{conn: conn} do
-    mock_values(:off)
+    mock_domain_records(:off)
 
     mock_certificates([
       %{
@@ -289,7 +289,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
   end
 
   test "says each address has its certificate", %{conn: conn} do
-    mock_values(:off)
+    mock_domain_records(:off)
 
     {:ok, view, _html} = live(conn, ~p"/installation/domain")
 
@@ -303,7 +303,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
   test "opens from the Installation page", %{conn: conn} do
     mock_list_nothing()
 
-    mock_values(:off)
+    mock_domain_records(:off)
     {:ok, view, _html} = live(conn, ~p"/installation")
 
     # Not followed: the Installation page's reading of the cluster, in a task, can still hold a
@@ -316,7 +316,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
              conn |> log_in_person(person_fixture()) |> live(~p"/installation/domain")
   end
 
-  defp mock_values(said),
+  defp mock_domain_records(said),
     do: stub(Ehos.Installation.SettingsMock, :domain_records, fn -> said end)
 
   defp mock_certificates(certificates),

@@ -28,7 +28,7 @@ defmodule EhosWeb.InstallationDomainControllerTest do
   end
 
   test "checks the records now and gives each with its state", c do
-    mock_values(DNSZone.values(@host))
+    mock_domain_records(DNSZone.values(@host))
     DNSZone.stub(%{DNSZone.made(@host) | {@host, :a} => ["198.51.100.7"]}, host: @host)
 
     reading =
@@ -69,7 +69,7 @@ defmodule EhosWeb.InstallationDomainControllerTest do
   end
 
   test "refuses a check within a minute of the last, with when to ask again", c do
-    mock_values(DNSZone.values(@host))
+    mock_domain_records(DNSZone.values(@host))
     DNSZone.stub(DNSZone.made(@host), host: @host)
 
     c.conn |> as(c.operator) |> post(~p"/api/v1/installation/domain/check") |> json_response(200)
@@ -80,7 +80,7 @@ defmodule EhosWeb.InstallationDomainControllerTest do
   end
 
   test "refuses a check on an installation without public certificates", c do
-    mock_values(:off)
+    mock_domain_records(:off)
 
     assert c.conn
            |> as(c.operator)
@@ -94,7 +94,7 @@ defmodule EhosWeb.InstallationDomainControllerTest do
   end
 
   test "refuses a check when the chart gave no values", c do
-    mock_values(:unknown)
+    mock_domain_records(:unknown)
 
     assert c.conn
            |> as(c.operator)
@@ -121,7 +121,7 @@ defmodule EhosWeb.InstallationDomainControllerTest do
     end
   end
 
-  defp mock_values(said),
+  defp mock_domain_records(said),
     do: stub(Ehos.Installation.SettingsMock, :domain_records, fn -> said end)
 
   defp mock_list_address_certificates(certificates),
