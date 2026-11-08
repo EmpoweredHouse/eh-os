@@ -99,13 +99,17 @@ defmodule EhosWeb.TLSTransport do
   defp client(socket) do
     case Process.get({__MODULE__, :client}) do
       nil ->
-        with {:ok, client} <- proxy_header(socket, deadline()) do
-          Process.put({__MODULE__, :client}, client)
-          {:ok, client}
-        end
+        proxied_client(socket)
 
       client ->
         {:ok, client}
+    end
+  end
+
+  defp proxied_client(socket) do
+    with {:ok, client} <- proxy_header(socket, deadline()) do
+      Process.put({__MODULE__, :client}, client)
+      {:ok, client}
     end
   end
 
