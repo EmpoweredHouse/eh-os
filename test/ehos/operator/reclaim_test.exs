@@ -14,7 +14,7 @@ defmodule Ehos.Operator.ReclaimTest do
 
   setup :verify_on_exit!
 
-  test "run/0 reads the Job's variables from its environment, and connects with none missing" do
+  test "run/0 reads the Job's variables through JobEnvironment, and stops before connecting without PGHOST" do
     mock_variables(%{})
 
     error = assert_raise KeyError, &Reclaim.run/0
