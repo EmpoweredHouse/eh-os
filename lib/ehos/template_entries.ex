@@ -116,9 +116,9 @@ defmodule Ehos.TemplateEntries do
 
   @typedoc """
   The applications for which `template` holds role entries or a standing people agreement, as its
-  page lists them: those the reader may set either for, by name, each with how many role entries it
-  holds there and whether it holds the agreement, each nil where the reader may not set it; and how
-  many others.
+  page lists them: those holding something the reader may set, by name, each with how many role
+  entries it holds there and whether it holds the agreement, each nil where the reader may not set
+  it; and how many others.
   """
   @type on_template :: %{
           listed: [
@@ -186,10 +186,10 @@ defmodule Ehos.TemplateEntries do
 
   @doc """
   The applications for which `template` holds role entries or a standing people agreement, in the
-  order of their name: each one `scope` may set either for, with what of it they may set, and how
-  many others, which are not named (D-82). A count of role entries is shown only to whoever may set
-  them for the application, and the agreement only to a people manager, as the application's page
-  shows them.
+  order of their name: each one for which `scope` may see something it holds, with what of it they
+  may set, and how many others, which are not named (D-82). A count of role entries is shown only to
+  whoever may set them for the application, and the agreement only to a people manager, as the
+  application's page shows them; an application is listed only for what the reader may see.
   """
   @spec on_template(Scope.t() | nil, Template.t()) :: on_template()
   def on_template(scope, %Template{id: id}) do
@@ -220,6 +220,8 @@ defmodule Ehos.TemplateEntries do
 
     shown = shown_to(scope, holding)
 
+    # Listed only for what the reader may see that the template holds: a row for whatever else
+    # would tell them what is hidden from them.
     {listed, others} =
       holding
       |> Enum.map(fn app ->
@@ -231,7 +233,7 @@ defmodule Ehos.TemplateEntries do
           agreement?: if(people?, do: MapSet.member?(agreed_ids, app.id))
         }
       end)
-      |> Enum.split_with(&(&1.role_entries != nil or &1.agreement? != nil))
+      |> Enum.split_with(&(&1.role_entries not in [nil, 0] or &1.agreement? == true))
 
     %{listed: listed, others: length(others)}
   end

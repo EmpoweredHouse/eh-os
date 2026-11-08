@@ -353,9 +353,15 @@ defmodule EhosWeb.TemplatesLive do
                 {held.application.name}
               </.link>
             </:col>
-            <:col :let={held} label="Role entries">{held.role_entries}</:col>
+            <:col :let={held} label="Role entries">
+              <span id={"template-entries-count-#{held.application.name}"}>
+                {held.role_entries}
+              </span>
+            </:col>
             <:col :let={held} label="Standing people agreement">
-              {agreement_said(held.agreement?)}
+              <span id={"template-entries-agreed-#{held.application.name}"}>
+                {agreement_said(held.agreement?)}
+              </span>
             </:col>
           </.table>
           <p :if={@entries.others > 0} id="template-entries-others" class="text-sm">
@@ -840,8 +846,8 @@ defmodule EhosWeb.TemplatesLive do
     also = if listed == [], do: "", else: "also "
     have = if others == 1, do: "has", else: "have"
 
-    "#{applications(others)} #{also}#{have} role entries or a standing people agreement here. " <>
-      "You cannot set them."
+    "#{applications(others)} #{also}#{have} role entries or a standing people agreement here " <>
+      "that you cannot see."
   end
 
   # The resources a template may name, read with the templates so a class set meanwhile is seen.

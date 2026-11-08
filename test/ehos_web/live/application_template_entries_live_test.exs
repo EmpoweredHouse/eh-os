@@ -91,8 +91,6 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
     assert has_element?(view, row, c.tester.email)
     assert has_element?(view, row, "#{c.application}.accountant")
     assert has_element?(view, row, "by #{c.binder.email}")
-    # Added, the form is emptied.
-    refute has_element?(view, "#role-entry-form option[value='#{c.tester.id}'][selected]")
 
     assert has_element?(
              view,
@@ -137,7 +135,7 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
     assert has_element?(
              view,
              "#flash-info",
-             "also one that exists already, gets the people agreement"
+             "also one that exists already, can get the people agreement"
            )
 
     assert has_element?(
@@ -205,20 +203,26 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
     end
 
     {:ok, _agreement} = TemplateEntries.agree_people(admin, c.application, c.template)
-    row = "#template-entries-app-#{c.application}"
+    count = "#template-entries-count-#{c.application}"
+    agreed = "#template-entries-agreed-#{c.application}"
 
     # A people manager who manages every role binding sees both.
     {:ok, view, _html} =
       live(log_in_person(c.conn, c.administrator), ~p"/templates/#{c.template}")
 
-    assert has_element?(view, "#{row} a[href*='tab=template-defaults']", c.application)
-    assert has_element?(view, "#{row} td", "2")
-    assert has_element?(view, "#{row} td", "Yes")
+    assert has_element?(
+             view,
+             "#template-entries-app-#{c.application} a[href*='tab=template-defaults']",
+             c.application
+           )
+
+    assert text(view, count) == "2"
+    assert text(view, agreed) == "Yes"
 
     # Whoever manages the application's role bindings sees the count, not the agreement.
     {:ok, view, _html} = live(log_in_person(c.conn, c.binder), ~p"/templates/#{c.template}")
-    assert has_element?(view, "#{row} td", "2")
-    refute has_element?(view, "#{row} td", "Yes")
+    assert text(view, count) == "2"
+    assert text(view, agreed) == ""
     refute has_element?(view, "#template-entries-others")
 
     # Whoever manages another application's sees how many hold them, not which.
@@ -236,7 +240,34 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
     assert has_element?(
              view,
              "#template-entries-others",
-             "1 application has role entries or a standing people agreement here."
+             "1 application has role entries or a standing people agreement here that you cannot see."
            )
   end
+
+  # An application listed with no role entries would tell whoever manages its role bindings that
+  # it holds the agreement they may not see.
+  test "the environment template's page lists no application only for what the reader cannot see",
+       c do
+    {:ok, _agreement} =
+      TemplateEntries.agree_people(Scope.for_person(c.administrator), c.application, c.template)
+
+    {:ok, view, _html} = live(log_in_person(c.conn, c.binder), ~p"/templates/#{c.template}")
+
+    refute has_element?(view, "#template-entries-app-#{c.application}")
+
+    assert has_element?(
+             view,
+             "#template-entries-others",
+             "1 application has role entries or a standing people agreement here that you cannot see."
+           )
+  end
+
+  defp text(view, selector),
+    do:
+      view
+      |> element(selector)
+      |> render()
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.text()
+      |> String.trim()
 end

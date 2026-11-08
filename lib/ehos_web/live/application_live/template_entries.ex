@@ -44,7 +44,12 @@ defmodule EhosWeb.ApplicationLive.TemplateEntries do
         <span :if={@entries.people?}>
           When a person deploys a version that asks to read the people to such an environment, EHOS gives the people agreement there. EHOS does not give it if a people agreement for {@application.name} was withdrawn there before, or if the person who gave the standing people agreement no longer manages people. While a deployment by a pipeline is in force there, the application cannot read the people through it.
         </span>
-        A change here does not change an ephemeral environment that had a version in force already, or that has a people agreement already.
+        <span :if={@entries.entries?}>
+          A change to a role entry does not change an ephemeral environment that had a version in force already.
+        </span>
+        <span :if={@entries.people?}>
+          A change to the standing people agreement does not change an ephemeral environment that has a people agreement already, or that had one before.
+        </span>
       </:description>
 
       <p :if={@entries.templates == []} id="no-template-entries" class="text-sm text-fg-tertiary">
@@ -206,7 +211,7 @@ defmodule EhosWeb.ApplicationLive.TemplateEntries do
   @doc """
   Decides one of the tab's events, `set_role_entry`, `remove_role_entry`,
   `agree_template_people` or `withdraw_template_people`, says what came of it, and reads what the
-  templates hold again. A role entry refused keeps what the form held; one added empties it.
+  templates hold again. A role entry refused is shown again with what the form held.
   """
   @spec entry_event(Phoenix.LiveView.Socket.t(), String.t(), map()) ::
           Phoenix.LiveView.Socket.t()
@@ -258,7 +263,7 @@ defmodule EhosWeb.ApplicationLive.TemplateEntries do
     do:
       "You added the role entry #{entry.role} to the environment template #{template}. An " <>
         "ephemeral environment made from it gets this role binding when its first version is " <>
-        "in force there."
+        "in force there, unless EHOS skips the entry then."
 
   defp done_said("remove_role_entry", entry, _application, template),
     do:
@@ -268,8 +273,8 @@ defmodule EhosWeb.ApplicationLive.TemplateEntries do
   defp done_said("agree_template_people", _agreement, application, template),
     do:
       "You gave the standing people agreement of #{application} on the environment template " <>
-        "#{template}. An ephemeral environment made from it, also one that exists already, gets " <>
-        "the people agreement when a person deploys a version that asks to read the people."
+        "#{template}. An ephemeral environment made from it, also one that exists already, can " <>
+        "get the people agreement when a person deploys a version that asks to read the people."
 
   defp done_said("withdraw_template_people", _agreement, application, template),
     do:
