@@ -1,10 +1,10 @@
 defmodule Ehos.Operator.DeploymentController.Removal do
   @moduledoc """
-  What the operator does for a deleted deployment before `Ehos.Operator.DeploymentController`
-  releases its finalizer. Where its spec asks its data dropped and its environment is ephemeral,
-  its workload stops and its data is dropped (D-100, D-101, #642, #652). Then what the operator
-  made for it goes, in the environment's namespace, in `ehos-addresses` and in `ehos-egress`; what
-  holds data in `ehos-data` stays (D-54).
+  Takes down what the operator made for a deleted deployment, before
+  `Ehos.Operator.DeploymentController` releases its finalizer. Where its spec asks its data dropped
+  and its environment is ephemeral, its workload stops and its data is dropped first (D-100). Then
+  what the operator made for it goes, in the environment's namespace, in `ehos-addresses` and in
+  `ehos-egress`; what holds data in `ehos-data` stays (D-54).
   """
 
   require Logger

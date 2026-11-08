@@ -1,7 +1,8 @@
 defmodule Ehos.Operator.DeploymentController.Target do
   @moduledoc """
-  Where a deployment goes: the operator's settings, its environment's namespace, which must be the
-  operator's and hold its copy of the pull credential, and its environment's type (D-98, D-143).
+  Finds where a deployment goes: the operator's settings, its environment's namespace, which must
+  be the operator's and hold its copy of the pull credential, and its environment's type (D-98,
+  D-143).
   """
 
   import Ehos.Operator.DeploymentController.Objects, only: [describe: 1]
