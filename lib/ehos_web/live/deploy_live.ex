@@ -21,7 +21,9 @@ defmodule EhosWeb.DeployLive do
   id (`Ehos.Deployments.deploy_build/5`), with the same `in_force:`.
 
   For a build, a person who may make an ephemeral environment of its application can choose a new
-  one (D-156): its name and environment template, with the template's defaults. Previewing then
+  one (D-156): its name and environment template, with the template's defaults, and whether it
+  takes the role bindings and people agreement the template holds for the application (D-161,
+  rule 8). Previewing then
   makes it (`Ehos.EnvironmentLifecycle.create_ephemeral/2`), and confirming deploys to it: two
   decisions, each recorded, and the environment stays if the deployment is refused. At the count,
   the page lists the environments that hold it, each with its Remove where the person may remove
@@ -124,6 +126,15 @@ defmodule EhosWeb.DeployLive do
             label="Environment template"
             options={@new.templates}
           />
+          <.input
+            field={@form[:template_entries]}
+            type="checkbox"
+            label="Give the role bindings and the people agreement of the environment template"
+          />
+          <p id="deploy-template-entries-help" class="-mt-1 text-[13px] text-fg-secondary">
+            If you clear this, the environment never gets the role bindings or the people agreement
+            that the environment template holds for the application. You cannot change this later.
+          </p>
         <% end %>
         <.notice
           :if={@build && pull_request_environment?(elem(@build, 0), target(@form))}
@@ -489,7 +500,8 @@ defmodule EhosWeb.DeployLive do
              "image" => "",
              "manifest" => "",
              "new_name" => suggested_name(name, build),
-             "template" => new.default
+             "template" => new.default,
+             "template_entries" => "true"
            })
          )
          |> assign(:build, {name, build})}
@@ -543,7 +555,8 @@ defmodule EhosWeb.DeployLive do
     image: :string,
     manifest: :string,
     new_name: :string,
-    template: :string
+    template: :string,
+    template_entries: :string
   }
 
   defp deploy_form(params, errors \\ []),
@@ -821,10 +834,10 @@ defmodule EhosWeb.DeployLive do
         _other -> %{}
       end
 
-    for key <- ~w(environment image manifest new_name template), into: %{} do
+    for key <- ~w(environment image manifest new_name template template_entries), into: %{} do
       case given[key] do
         value when is_binary(value) -> {key, value}
-        nil when key in ~w(new_name template) -> {key, held[key] || ""}
+        nil when key in ~w(new_name template template_entries) -> {key, held[key] || ""}
         _other -> {key, ""}
       end
     end
@@ -846,7 +859,8 @@ defmodule EhosWeb.DeployLive do
     attrs = %{
       "name" => String.trim(fields["new_name"]),
       "application" => name,
-      "template" => fields["template"]
+      "template" => fields["template"],
+      "template_entries" => fields["template_entries"] != "false"
     }
 
     case EnvironmentLifecycle.create_ephemeral(socket.assigns.current_scope, attrs) do

@@ -317,6 +317,55 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       refute has_element?(view, "#environment-form")
     end
 
+    # D-161, rule 8: the box, ticked at first, makes it without the template's role bindings and
+    # people agreement when it is cleared.
+    test "makes an ephemeral environment without the template's entries when the box is cleared",
+         %{conn: conn} do
+      statuses({:ok, %{}})
+      stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
+      stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
+      admin = admin()
+      submit_manifest!(admin)
+      template = "previews-#{System.unique_integer([:positive])}"
+
+      {:ok, _template} =
+        Ehos.Environments.Templates.create(Scope.for_person(admin), %{"name" => template})
+
+      {:ok, view, _html} = live(conn, ~p"/environments?new")
+      render_change(view, "validate", %{"environment" => %{"type" => "ephemeral"}})
+      assert has_element?(view, "#environment-template-entries[checked]")
+
+      view
+      |> form("#environment-form",
+        environment: %{
+          name: "office-bare",
+          type: "ephemeral",
+          application: "office",
+          template: template,
+          template_entries: "false"
+        }
+      )
+      |> render_submit()
+
+      assert Environments.get_environment_by_name("office-bare").template_entries == false
+
+      {:ok, view, _html} = live(conn, ~p"/environments?new")
+      render_change(view, "validate", %{"environment" => %{"type" => "ephemeral"}})
+
+      view
+      |> form("#environment-form",
+        environment: %{
+          name: "office-full",
+          type: "ephemeral",
+          application: "office",
+          template: template
+        }
+      )
+      |> render_submit()
+
+      assert Environments.get_environment_by_name("office-full").template_entries == true
+    end
+
     # #699: refused one type for a right gone meanwhile, the form opens afresh with the other.
     test "opens the form again with the type still offered once creating one is refused", %{
       conn: conn

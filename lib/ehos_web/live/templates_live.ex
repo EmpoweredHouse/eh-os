@@ -2,7 +2,8 @@ defmodule EhosWeb.TemplatesLive do
   @moduledoc """
   The templates ephemeral environments are made from (D-98): each one's default resource for a
   kind of need, its seed profile, its quota and limits over the installation's, which one is the
-  installation's default, and which applications keep secret defaults on it (#986).
+  installation's default, which applications keep secret defaults on it (#986), and which hold
+  role entries or a standing people agreement there (D-161).
 
   `/templates` lists them; `/templates/new` creates one, with its resources; `/templates/:name` is
   one template, read and changed in place, section by section. `/templates/:name/edit`, its old
@@ -13,7 +14,8 @@ defmodule EhosWeb.TemplatesLive do
   holders, `/templates/new` sends anyone else back to the list, and `Ehos.Environments.Templates`
   checks it again. Only resources serving non-production are offered, and the decision refuses
   any other (D-57). Which applications keep secret defaults on a template is shown as the
-  secrets' own permission lets each be seen (D-103).
+  secrets' own permission lets each be seen (D-103); which hold role entries or a standing people
+  agreement, to whoever may set them for the application, and how many others do.
   """
 
   use EhosWeb, :live_view
@@ -27,6 +29,7 @@ defmodule EhosWeb.TemplatesLive do
   alias Ehos.Environments.{Ephemeral, Template, Templates}
   alias Ehos.Resources
   alias Ehos.Secrets
+  alias Ehos.TemplateEntries
   alias EhosWeb.Forms
   alias EhosWeb.ResourcesLive
   alias EhosWeb.TemplateResources
@@ -322,6 +325,46 @@ defmodule EhosWeb.TemplatesLive do
             class="text-sm text-fg-tertiary"
           >
             No application has a value of its secrets for this environment template.
+          </p>
+        </.section>
+
+        <.section id="template-entries" title="Role entries and people agreements">
+          <:description>
+            Applications can have role entries and a standing people agreement here. An ephemeral
+            environment made from this environment template binds the roles of the role entries
+            and gets the people agreement. A person who manages the role bindings of an application,
+            or a people manager, sets them on the page of the application. You cannot remove this
+            environment template while an application has a role entry or a standing people
+            agreement here.
+          </:description>
+          <.table
+            :if={@entries.listed != []}
+            id="template-entry-applications"
+            rows={@entries.listed}
+            row_id={&"template-entries-app-#{&1.application.name}"}
+          >
+            <:col :let={held} label="Application">
+              <.link
+                navigate={~p"/applications/#{held.application.name}?#{[tab: "template-defaults"]}"}
+                class="font-mono underline"
+              >
+                {held.application.name}
+              </.link>
+            </:col>
+            <:col :let={held} label="Role entries">{held.role_entries}</:col>
+            <:col :let={held} label="Standing people agreement">
+              {if held.agreement?, do: "Yes", else: "No"}
+            </:col>
+          </.table>
+          <p :if={@entries.others > 0} id="template-entries-others" class="text-sm">
+            {entries_others_said(@entries)}
+          </p>
+          <p
+            :if={@entries.listed == [] and @entries.others == 0}
+            id="template-entries-none"
+            class="text-sm text-fg-tertiary"
+          >
+            No application has a role entry or a standing people agreement on this environment template.
           </p>
         </.section>
       </div>
@@ -785,6 +828,15 @@ defmodule EhosWeb.TemplatesLive do
     "#{applications(others)} #{also}#{have} values here. You cannot see their secrets."
   end
 
+  # The applications with role entries or an agreement here that the reader cannot set them for.
+  defp entries_others_said(%{listed: listed, others: others}) do
+    also = if listed == [], do: "", else: "also "
+    have = if others == 1, do: "has", else: "have"
+
+    "#{applications(others)} #{also}#{have} role entries or a standing people agreement here. " <>
+      "You cannot set them."
+  end
+
   # The resources a template may name, read with the templates so a class set meanwhile is seen.
   defp load(socket) do
     bindable =
@@ -810,6 +862,7 @@ defmodule EhosWeb.TemplatesLive do
         |> assign(:template, template)
         |> assign(:limits_fields, limits_fields(socket.assigns, template))
         |> assign(:secrets, Secrets.on_template(socket.assigns.current_scope, template))
+        |> assign(:entries, TemplateEntries.on_template(socket.assigns.current_scope, template))
         |> assign(:holds_entries?, Templates.holds_entries?(template))
         |> assign(
           :general_form,

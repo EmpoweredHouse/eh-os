@@ -48,6 +48,7 @@ defmodule Ehos.TemplateEntries do
   alias Ehos.Environments.{Template, TemplatePeopleAgreement, TemplateRoleEntry, Templates}
   alias Ehos.Principals
   alias Ehos.Repo
+  alias Ehos.RoleBindings
   alias Ehos.TemplateEntries.{Given, GivenAgreement}
 
   @bind "ehos.role_binding.manage"
@@ -91,6 +92,136 @@ defmodule Ehos.TemplateEntries do
   @spec give_people_agreement(Scope.t() | nil, GivenAgreement.deployment()) ::
           {:ok, Ehos.People.Agreement.t() | nil}
   defdelegate give_people_agreement(scope, deployment), to: GivenAgreement, as: :people_agreement
+
+  @typedoc """
+  What an application's page shows of one environment template: its role entries, or nil for a
+  reader who may not see them, and its standing people agreement, or nil when it holds none or the
+  reader may not see it.
+  """
+  @type on_application_template :: %{
+          template: Template.t(),
+          role_entries: [listed()] | nil,
+          agreement: agreement() | nil
+        }
+
+  @typedoc """
+  What `on_application/2` gives: whether the reader may set role entries (`entries?`) and the
+  standing people agreement (`people?`), and each environment template, in the order of its name.
+  """
+  @type on_application :: %{
+          entries?: boolean(),
+          people?: boolean(),
+          templates: [on_application_template()]
+        }
+
+  @typedoc """
+  The applications for which `template` holds role entries or a standing people agreement, as its
+  page lists them: those the reader may set either for, by name, and how many others.
+  """
+  @type on_template :: %{
+          listed: [
+            %{application: Application.t(), role_entries: non_neg_integer(), agreement?: boolean()}
+          ],
+          others: non_neg_integer()
+        }
+
+  @doc """
+  What each environment template holds for `application`, for the console: the role entries for a
+  reader who holds `ehos.role_binding.manage` over the application, and the standing people
+  agreement for one who holds `ehos.people.manage` at the whole platform. Nil for a reader who holds
+  neither. Three queries, however many templates there are.
+  """
+  @spec on_application(Scope.t() | nil, Application.t()) :: on_application() | nil
+  def on_application(scope, %Application{} = app) do
+    entries? = Authority.allowed?(principal(scope), @bind, {:application, app.id})
+    people? = Authority.allowed?(principal(scope), @people, :platform)
+
+    if entries? or people? do
+      entries =
+        if entries?,
+          do: app |> list_role_entries(nil) |> Enum.group_by(& &1.entry.template_id),
+          else: %{}
+
+      agreements = if people?, do: agreements_of(app), else: %{}
+
+      %{
+        entries?: entries?,
+        people?: people?,
+        templates:
+          for template <- Templates.list_templates() do
+            %{
+              template: template,
+              role_entries: if(entries?, do: Map.get(entries, template.id, [])),
+              agreement: Map.get(agreements, template.id)
+            }
+          end
+      }
+    end
+  end
+
+  @doc """
+  The applications for which `template` holds role entries or a standing people agreement, in the
+  order of their name: each one `scope` may set either for, with how many role entries it holds and
+  whether it holds the agreement, and how many others, which are not named (D-82).
+  """
+  @spec on_template(Scope.t() | nil, Template.t()) :: on_template()
+  def on_template(scope, %Template{id: id}) do
+    entries =
+      Repo.all(
+        from e in TemplateRoleEntry,
+          where: e.template_id == ^id,
+          group_by: e.application_id,
+          select: {e.application_id, count(e.id)}
+      )
+      |> Map.new()
+
+    agreed =
+      Repo.all(from g in TemplatePeopleAgreement, where: g.template_id == ^id)
+      |> MapSet.new(& &1.application_id)
+
+    holding =
+      Repo.all(
+        from a in Application,
+          where: a.id in ^Enum.uniq(Map.keys(entries) ++ MapSet.to_list(agreed)),
+          order_by: a.name
+      )
+
+    {listed, others} = Enum.split_with(holding, settable_by(scope, holding))
+
+    %{
+      listed:
+        for app <- listed do
+          %{
+            application: app,
+            role_entries: Map.get(entries, app.id, 0),
+            agreement?: MapSet.member?(agreed, app.id)
+          }
+        end,
+      others: length(others)
+    }
+  end
+
+  # Whether the reader may set role entries or the standing people agreement for an application:
+  # their grants read once, and not at all when the template holds nothing, as most do not.
+  defp settable_by(_scope, []), do: fn _app -> false end
+
+  defp settable_by(scope, _holding) do
+    person = principal(scope)
+
+    if Authority.allowed?(person, @people, :platform) do
+      fn _app -> true end
+    else
+      held = Authority.scopes(person, @bind)
+      fn app -> Enum.any?(held, &Authority.contains?(&1, {:application, app.id})) end
+    end
+  end
+
+  @doc """
+  The people a role entry may name, for a reader who holds `ehos.role_binding.manage` somewhere:
+  each enabled person's address and id, in the order of the address (D-161, rule 1).
+  """
+  @spec person_options(Scope.t() | nil) :: [{String.t(), Ecto.UUID.t()}]
+  def person_options(scope), do: RoleBindings.person_options(scope)
 
   @doc "The most role entries a template holds for one application."
   @spec max_role_entries() :: pos_integer()
@@ -272,11 +403,13 @@ defmodule Ehos.TemplateEntries do
   defp agreement(template, app),
     do: Repo.get_by(TemplatePeopleAgreement, template_id: template.id, application_id: app.id)
 
+  # Of one template, or of every template when it is nil.
   defp list_role_entries(app, template) do
     entries =
       Repo.all(
         from e in TemplateRoleEntry,
-          where: e.template_id == ^template.id and e.application_id == ^app.id,
+          where: e.application_id == ^app.id,
+          where: ^if(template, do: dynamic([e], e.template_id == ^template.id), else: true),
           order_by: [e.role, e.inserted_at, e.id]
       )
 
@@ -292,6 +425,16 @@ defmodule Ehos.TemplateEntries do
         set_by: get_in(labels, [entry.set_by_id, :label])
       }
     end
+  end
+
+  defp agreements_of(app) do
+    agreements = Repo.all(from g in TemplatePeopleAgreement, where: g.application_id == ^app.id)
+    labels = agreements |> Enum.map(& &1.agreed_by_id) |> Principals.labels()
+
+    Map.new(agreements, fn agreement ->
+      {agreement.template_id,
+       %{agreement: agreement, agreed_by: get_in(labels, [agreement.agreed_by_id, :label])}}
+    end)
   end
 
   defp agreement_of(template, app) do

@@ -8,8 +8,9 @@ defmodule EhosWeb.EnvironmentsLive do
   bindings, credentials and deployments name them; nobody else does (D-82). Creating a production
   environment needs `ehos.environment.manage` on the whole platform; an ephemeral one belongs to an
   application, is made from a template and expires, and needs `ehos.application.deploy` on that
-  application (D-98). The form offers each to those who may make it, and `Ehos.Environments`
-  checks again. What the operator reported is read from the
+  application (D-98), and is made with the role bindings and people agreement its template holds
+  for the application unless the form's box is cleared (D-161, rule 8). The form offers each to
+  those who may make it, and `Ehos.Environments` checks again. What the operator reported is read from the
   cluster once the page is connected and every few seconds while it is open, in a task, so a slow
   cluster never holds the page up.
   """
@@ -188,6 +189,21 @@ defmodule EhosWeb.EnvironmentsLive do
             <p id="environment-hours-help" class="-mt-1 mb-3 text-[13px] text-fg-tertiary">
               EHOS removes the environment when it expires.
               Format: whole hours, from 1 to {@settings.max_hours}.
+            </p>
+            <.input
+              name="environment[template_entries]"
+              id="environment-template-entries"
+              type="checkbox"
+              value={@chosen["template_entries"] || "true"}
+              label="Give the role bindings and the people agreement of the environment template"
+            />
+            <p
+              id="environment-template-entries-help"
+              class="-mt-1 mb-3 text-[13px] text-fg-tertiary"
+            >
+              If you clear this, the environment never gets the role bindings or the people
+              agreement that the environment template holds for the application. You cannot change
+              this later.
             </p>
           <% end %>
           <.input
@@ -548,7 +564,8 @@ defmodule EhosWeb.EnvironmentsLive do
       "name" => params["name"],
       "application" => params["application"],
       "template" => params["template"],
-      "expires_in" => Ephemeral.seconds_from_hours(params["hours"])
+      "expires_in" => Ephemeral.seconds_from_hours(params["hours"]),
+      "template_entries" => params["template_entries"] != "false"
     })
   end
 
@@ -558,7 +575,7 @@ defmodule EhosWeb.EnvironmentsLive do
   # template), keeping only text: a crafted request may send anything.
   defp chosen_ephemeral(socket, params) do
     given =
-      for {key, value} <- Map.take(params, ["application", "template", "hours"]),
+      for {key, value} <- Map.take(params, ["application", "template", "hours", "template_entries"]),
           is_binary(value),
           into: %{},
           do: {key, value}

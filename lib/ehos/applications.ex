@@ -614,6 +614,17 @@ defmodule Ehos.Applications do
     )
   end
 
+  @doc "The application's newest version, or nil when it has none."
+  @spec latest_version(Application.t()) :: ManifestVersion.t() | nil
+  def latest_version(%Application{id: id}) do
+    Repo.one(
+      from v in ManifestVersion,
+        where: v.application_id == ^id,
+        order_by: [desc: v.inserted_at, desc: v.id],
+        limit: 1
+    )
+  end
+
   @doc "Gets one of the application's versions by id, or nil when it is not the application's."
   @spec get_version(Application.t(), term()) :: ManifestVersion.t() | nil
   def get_version(%Application{id: application_id}, id) do
