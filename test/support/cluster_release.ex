@@ -62,6 +62,10 @@ defmodule Ehos.ClusterRelease do
   @spec render!([String.t()], Path.t()) :: String.t()
   def render!(values, dir) do
     reused = Path.join(dir, "values-#{System.unique_integer([:positive])}.json")
+    # The values can hold a credential, and `dir` may be readable by others: the file is the
+    # owner's alone before anything is written to it.
+    File.touch!(reused)
+    File.chmod!(reused, 0o600)
     File.write!(reused, Jason.encode!(values()))
 
     {output, status} = helm(["template", "ehos", @chart, "-f", reused] ++ values)
