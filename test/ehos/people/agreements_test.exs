@@ -16,6 +16,7 @@ defmodule Ehos.People.AgreementsTest do
   alias Ehos.Authority.Principal
   alias Ehos.Deployments
   alias Ehos.Deployments.ClusterMock
+  alias Ehos.Deployments.Deployment
   alias Ehos.Environments.Environment
   alias Ehos.People.{Agreement, Agreements}
   alias Ehos.Principals
@@ -242,6 +243,45 @@ defmodule Ehos.People.AgreementsTest do
       refute Agreements.reading?(application.id, c.target.id)
 
       assert [%{reason: "forbidden"}, %{outcome: :allowed}] = events("people.withdraw")
+    end
+
+    # D-161, rule 6: the row stays, marked, so a later deployment reads that it was withdrawn.
+    @tag evidence: "D-161"
+    test "a withdrawal keeps the agreement marked, unlisted and refused again, and agreeing gives it again",
+         c do
+      c |> deploy(true) |> activate()
+      application = ledger()
+      {:ok, given} = Agreements.agree(c.admin, application.id, c.target.id)
+      {:ok, withdrawn} = Agreements.withdraw(c.admin, application.id, c.target.id)
+
+      assert {withdrawn.id, Repo.get!(Agreement, given.id).withdrawn_at} ==
+               {given.id, withdrawn.withdrawn_at}
+
+      assert %DateTime{} = withdrawn.withdrawn_at
+      assert {:ok, [%{asks: true, agreement: nil}]} = Agreements.requests(c.admin)
+
+      assert Agreements.withdraw(c.admin, application.id, c.target.id) == {:error, :not_found}
+
+      assert {:ok, %Agreement{id: id, withdrawn_at: nil, agreed_by_id: by}} =
+               Agreements.agree(c.admin, application.id, c.target.id)
+
+      assert {id, by} == {given.id, c.admin.person.id}
+      assert Agreements.reading?(application.id, c.target.id)
+    end
+
+    # Its states are literal in Ehos.People.Agreements' queries, which name the table: held here to
+    # the ones Ehos.Deployments.Deployment says are in force.
+    test "a request is seen from each state a deployment is in force in, and from no other", c do
+      deployment = deploy(c, true)
+
+      for state <- Deployment.in_force() ++ [:failed, :superseded, :withdrawn] do
+        Repo.update_all(from(d in Deployment, where: d.id == ^deployment.id),
+          set: [state: state]
+        )
+
+        assert {state, match?({:ok, [%{asks: true}]}, Agreements.requests(c.admin))} ==
+                 {state, state in Deployment.in_force()}
+      end
     end
 
     test "stops when the environment is removed, and is not inherited by its successor", c do

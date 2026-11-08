@@ -115,7 +115,9 @@ Look for these on purpose; each one has already happened here.
   `delete_object/1` from anywhere but `Ehos.EnvironmentLifecycle`'s decisions, which writes or
   deletes an environment's namespace with no decision of its own, and a call of
   `Ehos.Audit.list_events_by/3` from anywhere but `Ehos.Principals.list_own_events/2`, which reads
-  anyone's rows with no capability.
+  anyone's rows with no capability. So is a call of `Ehos.RoleBindings.bind_from_template/2` or
+  `Ehos.People.Agreements.give_from_template/3` from anywhere but `Ehos.TemplateEntries.Given` and
+  `GivenAgreement`, which check the setter's authority under D-47's lock before they write.
 
 **TLS and the console's address**
 

@@ -29,8 +29,10 @@ state is kept, who writes and reads it, and what is lost with what.
 
 What a deployment ran, its image digest, its manifest's digests and the decision that allowed it, is
 kept on its row for good, and so is each promotion's approval. A role binding, a sign-in agreement,
-a people agreement, a resource binding or a secret is deleted when it ends; what remains of it is
-the decision in the audit record ([the things with a lifecycle](lifecycles.md)).
+a resource binding or a secret is deleted when it ends; what remains of it is the decision in the
+audit record ([the things with a lifecycle](lifecycles.md)). A people agreement that is withdrawn
+keeps its row, marked, until its environment is removed, so an environment template does not give
+it there again ([#1361](https://github.com/EmpoweredHouse/eh-os/issues/1361)).
 
 ## What an application keeps
 

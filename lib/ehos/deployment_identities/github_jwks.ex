@@ -61,19 +61,23 @@ defmodule Ehos.DeploymentIdentities.GitHubJWKSImpl do
 
     case Req.get(options) do
       {:ok, %Req.Response{status: 200, body: body} = response} when is_binary(body) ->
-        case Jason.decode(body) do
-          {:ok, %{"keys" => keys}} when is_list(keys) ->
-            {:ok, signing_keys(keys), max_age(response)}
-
-          _not_a_set ->
-            {:error, :not_a_key_set}
-        end
+        key_set(body, response)
 
       {:ok, %Req.Response{status: status}} ->
         {:error, {:status, status}}
 
       {:error, exception} ->
         {:error, exception}
+    end
+  end
+
+  defp key_set(body, response) do
+    case Jason.decode(body) do
+      {:ok, %{"keys" => keys}} when is_list(keys) ->
+        {:ok, signing_keys(keys), max_age(response)}
+
+      _not_a_set ->
+        {:error, :not_a_key_set}
     end
   end
 

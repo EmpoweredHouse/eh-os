@@ -31,7 +31,9 @@
           "apps/*/lib/",
           "apps/*/src/",
           "apps/*/test/",
-          "apps/*/web/"
+          "apps/*/web/",
+          # eh-os's own checks, as credo sees them from tools/ehos_dev, which reads this file too.
+          "credo/"
         ],
         excluded: [~r"/_build/", ~r"/deps/", ~r"/node_modules/"]
       },
@@ -43,7 +45,7 @@
       # If you create your own checks, you must specify the source files for
       # them here, so they can be loaded by Credo before running the analysis.
       #
-      requires: [],
+      requires: [Path.expand("tools/ehos_dev/credo", __DIR__)],
       #
       # If you want to enforce a style guide and need a more traditional linting
       # experience, you can change `strict` to `true` below:
@@ -163,7 +165,52 @@
           {Credo.Check.Warning.UnusedRegexOperation, []},
           {Credo.Check.Warning.UnusedStringOperation, []},
           {Credo.Check.Warning.UnusedTupleOperation, []},
-          {Credo.Check.Warning.WrongTestFilename, []}
+          {Credo.Check.Warning.WrongTestFilename, []},
+
+          #
+          ## eh-os's own checks, in tools/ehos_dev/credo/ (#1363)
+          #
+          # The files that still nest one when it was turned on; each pull request of #1363 that
+          # flattens an area takes its files off, and #1369 the tests'. The developer tools' paths
+          # are as credo sees them from tools/ehos_dev.
+          {Ehos.Dev.Credo.NestedCaseOrWith,
+           [
+             files: %{
+               excluded: [
+                 # lib/
+                 "lib/ehos/operator/deployment_controller.ex",
+                 "lib/ehos/operator/deployment_controller/addresses.ex",
+                 "lib/ehos/operator/deployment_controller/apply.ex",
+                 "lib/ehos/operator/deployment_controller/data.ex",
+                 "lib/ehos/operator/deployment_controller/egress.ex",
+                 "lib/ehos/operator/deployment_controller/removal.ex",
+                 "lib/ehos/operator/deployment_controller/secrets.ex",
+                 "lib/ehos/operator/environment.ex",
+                 "lib/ehos/operator/environment_controller.ex",
+                 # test/
+                 "test/cluster/ehosctl_test.exs",
+                 "test/cluster/local_ca_test.exs",
+                 "test/support/cluster/browser_sign_in.exs",
+                 "test/support/cluster/compute.exs",
+                 "test/support/cluster/deployments.exs",
+                 "test/support/cluster/ehosctl.exs",
+                 "test/support/cluster/environment.exs",
+                 "test/support/cluster/isolation.exs",
+                 "test/support/cluster/landscape.exs",
+                 "test/support/cluster/people_directory.exs",
+                 "test/support/cluster/promotion.exs",
+                 "test/support/cluster_case.ex",
+                 "test/support/ehosctl.ex",
+                 # tools/ehos_dev/
+                 "lib/ehos/dev/chart.ex",
+                 "lib/ehos/dev/cluster.ex",
+                 "lib/ehos/dev/maturity.ex",
+                 "lib/ehos/dev/server_check.ex",
+                 "lib/mix/tasks/ehos.server.check.ex"
+               ]
+             }
+           ]},
+          {Ehos.Dev.Credo.PassThroughElse, []}
         ],
         disabled: [
           #

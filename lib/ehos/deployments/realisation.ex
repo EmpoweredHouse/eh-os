@@ -100,14 +100,15 @@ defmodule Ehos.Deployments.Realisation do
   # poller's next pass.
   defp moved_unless_withdrawn(deployment, to, failure, answer) do
     case moved(deployment, :pending, to, failure) do
-      nil ->
-        case Repo.reload!(deployment) do
-          %Deployment{state: :withdrawn} = withdrawn -> {:withdrawn, withdrawn}
-          _other -> raise("#{deployment.id} was moved under its lock")
-        end
+      nil -> withdrawn!(deployment)
+      moved -> answer.(moved)
+    end
+  end
 
-      moved ->
-        answer.(moved)
+  defp withdrawn!(deployment) do
+    case Repo.reload!(deployment) do
+      %Deployment{state: :withdrawn} = withdrawn -> {:withdrawn, withdrawn}
+      _other -> raise("#{deployment.id} was moved under its lock")
     end
   end
 

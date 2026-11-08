@@ -14,7 +14,6 @@ defmodule Ehos.People do
       Ehos.Applications,
       Ehos.Audit,
       Ehos.Authority,
-      Ehos.Deployments,
       Ehos.Environments,
       Ehos.Principals,
       Ehos.Repo,

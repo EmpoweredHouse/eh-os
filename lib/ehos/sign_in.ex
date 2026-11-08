@@ -505,9 +505,6 @@ defmodule Ehos.SignIn do
          :ok <- supported(request),
          {:ok, sets} <- granted_set(scope, client, request) do
       decide(scope, client, request, sets, {sid, signed_in_for})
-    else
-      {:redirect, _url} = redirect -> redirect
-      {:refused, _refusal} = refused -> refused
     end
   end
 

@@ -303,14 +303,7 @@ defmodule Ehos.Deployments.ApplicationOverview do
 
     case Applications.named(scope, name) do
       {:ok, application} ->
-        case overview(scope, application) do
-          {:ok, overview} ->
-            {:ok, application, overview}
-
-          {:error, :forbidden} = refused ->
-            _ = refuse_read(scope, given, scope: {:application, application.id})
-            refused
-        end
+        versions_of(scope, application, given)
 
       {:error, :forbidden} = refused ->
         _ = refuse_read(scope, given, [])
@@ -318,6 +311,17 @@ defmodule Ehos.Deployments.ApplicationOverview do
 
       {:error, :no_application} = nothing ->
         nothing
+    end
+  end
+
+  defp versions_of(scope, application, given) do
+    case overview(scope, application) do
+      {:ok, overview} ->
+        {:ok, application, overview}
+
+      {:error, :forbidden} = refused ->
+        _ = refuse_read(scope, given, scope: {:application, application.id})
+        refused
     end
   end
 
