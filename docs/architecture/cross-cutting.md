@@ -34,8 +34,8 @@ internet can reach. This area answers them by linking the areas, not by repeatin
   boundary](cross-cutting/governance-plane-trust.md)).
 - **Each trust boundary, from the attacker's side.** What EHOS protects, who could attack it, and
   for each boundary what crosses it, what guards it and which test shows the guard holds, or that
-  none does. Keeping it and auditing against it are planned
-  ([the threat model](cross-cutting/threat-model.md)).
+  none does. A change that touches a boundary is reviewed against its row, and the whole model is
+  audited on a schedule ([the threat model](cross-cutting/threat-model.md)).
 
 ## What it does not protect against
 
@@ -67,7 +67,7 @@ internet can reach. This area answers them by linking the areas, not by repeatin
 | [What must stay replaceable](cross-cutting/replaceable-seams.md) | Decided |
 | [The governance plane's trust boundary](cross-cutting/governance-plane-trust.md) | Built |
 | [Containing a compromised governance plane](cross-cutting/governance-plane-containment.md) | Idea |
-| [The threat model](cross-cutting/threat-model.md) | Planned |
+| [The threat model](cross-cutting/threat-model.md) | Decided |
 
 <!-- /generated -->
 

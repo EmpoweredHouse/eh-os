@@ -45,6 +45,12 @@ certificates (TLS, redirects, sizes, name constraints), what is served over plai
 cookies, personal data at rest, unbounded work or growth, work repeated per request, missing
 indexes.
 
+The trust boundaries of [the threat model](../docs/architecture/cross-cutting/threat-model.md)
+(D-164): a change that touches a boundary there is read against its row. Each guard still holds, the
+code or test the row cites still shows it, and nothing new crosses the boundary unguarded. A guard
+the change weakens is a finding even with no full path to harm. When what crosses a boundary, or
+what guards it, changes, its row changes in the same pull request.
+
 ## The checks
 
 `mix precommit`. Raise the coverage floor in `mix.exs` to the new measured value, rounded down;

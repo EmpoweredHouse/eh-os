@@ -2,9 +2,9 @@
 
 <!-- generated: concept threat-model -->
 
-**Maturity:** [Planned](../../adr/0164-eh-os-keeps-a-threat-model-in-its-architecture-reviews-a-change-that-touches-a-trust-boundary-against-it-and-audits-the-whole-system-against-it-on-a-schedule.md) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Decided](../../adr/0164-eh-os-keeps-a-threat-model-in-its-architecture-reviews-a-change-that-touches-a-trust-boundary-against-it-and-audits-the-whole-system-against-it-on-a-schedule.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-164](../../adr/0164-eh-os-keeps-a-threat-model-in-its-architecture-reviews-a-change-that-touches-a-trust-boundary-against-it-and-audits-the-whole-system-against-it-on-a-schedule.md) (proposed)
+**Records:** [D-164](../../adr/0164-eh-os-keeps-a-threat-model-in-its-architecture-reviews-a-change-that-touches-a-trust-boundary-against-it-and-audits-the-whole-system-against-it-on-a-schedule.md)
 
 <!-- /generated -->
 
@@ -14,10 +14,13 @@ or says "not verified". The other pages of this area describe each boundary from
 this page starts from the attacker and links them. The words in it are in the
 [glossary](../glossary.md).
 
-Keeping it, reviewing a change against it and auditing the whole system against it on a schedule
-are planned, in [D-164](../../adr/0164-eh-os-keeps-a-threat-model-in-its-architecture-reviews-a-change-that-touches-a-trust-boundary-against-it-and-audits-the-whole-system-against-it-on-a-schedule.md),
-proposed. Today the security review reads one change at a time, and this page is its first draft,
-written on 8 November 2026.
+A change that alters a boundary changes its row in the same pull request. The review of a change
+that touches a boundary reads it against its row, and a guard the change weakens is a finding. An
+audit reads the whole model against each kind of attacker when a stage closes and at least every
+8 weeks, and files each finding as an issue ([D-164](../../adr/0164-eh-os-keeps-a-threat-model-in-its-architecture-reviews-a-change-that-touches-a-trust-boundary-against-it-and-audits-the-whole-system-against-it-on-a-schedule.md)).
+In eh-os the review reads the rows today; the shared review method and the audit's procedure are
+not written yet ([ehos-tools#855](https://github.com/EmpoweredHouse/ehos-tools/issues/855)). The
+first draft of this page is from 8 November 2026, and no audit has run yet.
 
 ## What EHOS protects
 

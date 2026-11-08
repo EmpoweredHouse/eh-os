@@ -403,5 +403,5 @@ concepts:
   threat-model:
     area: cross-cutting
     title: The threat model
-    badge: planned
+    badge: decided
     records: [D-164]

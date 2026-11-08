@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-08
-decision-makers: []
+decision-makers: [Emil]
 ---
 
 # D-164 · EHOS keeps a threat model in its architecture, reviews a change that touches a trust boundary against it, and audits the whole system against it on a schedule
@@ -77,7 +77,7 @@ excluded.
   privilege) as the list of what can go wrong at a boundary. It looks for a path through two or more
   boundaries, a guard whose evidence is gone, and a "not verified" guard that a test can now try. It
   runs when a stage closes, for the boundaries the stage changed, and on the whole model at least
-  every eight weeks. Each finding is an issue under the Hardening milestone, labelled `security`, a label made when this record is accepted (the issues of the first draft are labelled `follow-up`); the
+  every eight weeks. Each finding is an issue under the Hardening milestone, labelled `security`; the
   audit changes the page's marks in a pull request of its own, and opens the issue for the next
   audit. A skill in `ehos-dev` holds the procedure, so that each repository runs it the same way
   ([#855](https://github.com/EmpoweredHouse/ehos-tools/issues/855)).
@@ -140,7 +140,7 @@ excluded.
 
 ## More information
 
-No issue holds the discussion: the question came from the user in a session on 8 November 2026,
+Accepted by Emil on 8 November 2026. No issue holds the discussion: the question came from the user in a session on 8 November 2026,
 whether the security review finds weaknesses of the architecture, and the answer was that it reads
 one change only. The pull request that proposes this record lists the weaknesses found while the
 threat model was drafted.
