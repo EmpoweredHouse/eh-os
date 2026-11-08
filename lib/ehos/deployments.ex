@@ -7,7 +7,7 @@ defmodule Ehos.Deployments do
   deployment would be refused. It decides nothing, so it changes nothing, and a preview allowed is
   not recorded; one refused for want of `ehos.application.deploy` is.
 
-  `deploy/4` is the decision: in one transaction it keeps the manifest as a version, puts it in
+  `deploy/5` is the decision: in one transaction it keeps the manifest as a version, puts it in
   force, binds each need and records the deployment `pending` with both digests; or it refuses and
   records why, and nothing reaches the cluster (FM-28). Once it has committed, the `EhosApplication`
   and `EhosDeployment` objects the operator realises are written, and the deployment is
