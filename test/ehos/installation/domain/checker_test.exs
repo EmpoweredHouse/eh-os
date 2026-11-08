@@ -14,7 +14,7 @@ defmodule Ehos.Installation.Domain.CheckerTest do
   setup :verify_on_exit!
 
   test "checks the records on its pass" do
-    mock_values(DNSZone.values("ehos.test"))
+    mock_domain_records(DNSZone.values("ehos.test"))
     DNSZone.stub(DNSZone.made("ehos.test"), host: "ehos.test")
     mock_now_told(self())
 
@@ -40,7 +40,7 @@ defmodule Ehos.Installation.Domain.CheckerTest do
   end
 
   test "a pass that raises says so and leaves the next pass to check" do
-    mock_values_fail()
+    mock_domain_records_raising()
 
     assert Checker.pass() == :failed
   end
@@ -53,10 +53,10 @@ defmodule Ehos.Installation.Domain.CheckerTest do
     end
   end
 
-  defp mock_values(said),
+  defp mock_domain_records(said),
     do: stub(Ehos.Installation.SettingsMock, :domain_records, fn -> said end)
 
-  defp mock_values_fail,
+  defp mock_domain_records_raising,
     do:
       stub(Ehos.Installation.SettingsMock, :domain_records, fn ->
         raise "the settings are gone"

@@ -64,7 +64,7 @@ defmodule Ehos.Domains.CheckerTest do
   end
 
   test "a pass that raises says so and leaves the next pass to check" do
-    mock_values_fail()
+    mock_domain_records_raising()
 
     assert Checker.pass() == :failed
   end
@@ -77,7 +77,7 @@ defmodule Ehos.Domains.CheckerTest do
     end
   end
 
-  defp mock_values_fail,
+  defp mock_domain_records_raising,
     do:
       stub(Ehos.Installation.SettingsMock, :domain_records, fn ->
         raise "the settings are gone"

@@ -31,7 +31,7 @@ defmodule Ehos.Installation.DomainTest do
 
   describe "read/1" do
     test "gives each record with its value and purpose, not checked before a first check", c do
-      mock_values(DNSZone.values(@host))
+      mock_domain_records(DNSZone.values(@host))
       mock_certificates([])
 
       assert {:ok, reading} = Domain.read(c.scope)
@@ -55,7 +55,7 @@ defmodule Ehos.Installation.DomainTest do
     end
 
     test "says an installation without public certificates has no records", c do
-      mock_values(:off)
+      mock_domain_records(:off)
       mock_certificates([])
 
       assert {:ok, %{public_certificates: false, known: false, records: []}} =
@@ -63,14 +63,14 @@ defmodule Ehos.Installation.DomainTest do
     end
 
     test "says the values are not known when the chart gave none", c do
-      mock_values(:unknown)
+      mock_domain_records(:unknown)
       mock_certificates([])
 
       assert {:ok, %{public_certificates: true, known: false, records: []}} = Domain.read(c.scope)
     end
 
     test "lists each address whose certificate is not ready, with cert-manager's reason", c do
-      mock_values(DNSZone.values(@host))
+      mock_domain_records(DNSZone.values(@host))
 
       mock_certificates([
         certificate("web.production.#{@host}", "True", "Ready", "Certificate is up to date"),
@@ -96,7 +96,7 @@ defmodule Ehos.Installation.DomainTest do
     end
 
     test "says the addresses are unavailable when the cluster cannot be read", c do
-      mock_values(:off)
+      mock_domain_records(:off)
 
       mock_certificates_unreadable()
 
@@ -111,7 +111,7 @@ defmodule Ehos.Installation.DomainTest do
 
   describe "check_now/1" do
     test "checks every record and keeps who asked", c do
-      mock_values(DNSZone.values(@host))
+      mock_domain_records(DNSZone.values(@host))
       mock_certificates([])
       DNSZone.stub(DNSZone.made(@host), host: @host)
 
@@ -125,7 +125,7 @@ defmodule Ehos.Installation.DomainTest do
     end
 
     test "says what to change for a record with another value", c do
-      mock_values(DNSZone.values(@host))
+      mock_domain_records(DNSZone.values(@host))
       mock_certificates([])
       DNSZone.stub(%{DNSZone.made(@host) | {@host, :a} => ["198.51.100.7"]}, host: @host)
 
@@ -137,7 +137,7 @@ defmodule Ehos.Installation.DomainTest do
     end
 
     test "says what to remove at edge.<host>", c do
-      mock_values(DNSZone.values(@host))
+      mock_domain_records(DNSZone.values(@host))
       mock_certificates([])
 
       DNSZone.stub(%{DNSZone.made(@host) | {"edge.#{@host}", :a} => ["198.51.100.7"]},
@@ -152,7 +152,7 @@ defmodule Ehos.Installation.DomainTest do
     end
 
     test "refuses a second check within a minute, with the seconds to wait", c do
-      mock_values(DNSZone.values(@host))
+      mock_domain_records(DNSZone.values(@host))
       mock_certificates([])
       DNSZone.stub(DNSZone.made(@host), host: @host)
       now = ~U[2026-11-06 10:00:00.000000Z]
@@ -168,7 +168,7 @@ defmodule Ehos.Installation.DomainTest do
     end
 
     test "refuses a check while another one runs", c do
-      mock_values(DNSZone.values(@host))
+      mock_domain_records(DNSZone.values(@host))
       mock_no_query()
       now = ~U[2026-11-06 10:00:00.000000Z]
       mock_now(now)
@@ -179,7 +179,7 @@ defmodule Ehos.Installation.DomainTest do
 
     test "keeps its claim when it fails, so a failing check still comes at most once a minute",
          c do
-      mock_values(DNSZone.values(@host))
+      mock_domain_records(DNSZone.values(@host))
       now = ~U[2026-11-06 10:00:00.000000Z]
       mock_now(now)
       mock_query_fails()
@@ -189,12 +189,12 @@ defmodule Ehos.Installation.DomainTest do
     end
 
     test "reads a record whose value changed since the last check as not checked", c do
-      mock_values(DNSZone.values(@host))
+      mock_domain_records(DNSZone.values(@host))
       mock_certificates([])
       DNSZone.stub(DNSZone.made(@host), host: @host)
       assert {:ok, _reading} = Domain.check_now(c.scope)
 
-      mock_values(%{DNSZone.values(@host) | address: "198.51.100.7"})
+      mock_domain_records(%{DNSZone.values(@host) | address: "198.51.100.7"})
 
       assert {:ok, %{records: records}} = Domain.read(c.scope)
 
@@ -203,12 +203,12 @@ defmodule Ehos.Installation.DomainTest do
     end
 
     test "shows nothing of the last check once the values are not known", c do
-      mock_values(DNSZone.values(@host))
+      mock_domain_records(DNSZone.values(@host))
       mock_certificates([])
       DNSZone.stub(Map.put(DNSZone.made(@host), {@host, :aaaa}, ["2001:db8::10"]), host: @host)
       assert {:ok, %{problems: [_aaaa]}} = Domain.check_now(c.scope)
 
-      mock_values(:unknown)
+      mock_domain_records(:unknown)
 
       assert {:ok, reading} = Domain.read(c.scope)
 
@@ -217,10 +217,10 @@ defmodule Ehos.Installation.DomainTest do
     end
 
     test "refuses without public certificates, and without the values", c do
-      mock_values(:off)
+      mock_domain_records(:off)
       assert Domain.check_now(c.scope) == {:error, :not_public}
 
-      mock_values(:unknown)
+      mock_domain_records(:unknown)
       assert Domain.check_now(c.scope) == {:error, :unknown}
     end
 
@@ -234,7 +234,7 @@ defmodule Ehos.Installation.DomainTest do
 
   describe "check_due/0" do
     test "checks when there is no check, then not until a day has passed" do
-      mock_values(DNSZone.values(@host))
+      mock_domain_records(DNSZone.values(@host))
       DNSZone.stub(DNSZone.made(@host), host: @host)
       now = ~U[2026-11-06 10:00:00.000000Z]
       mock_now(now)
@@ -250,7 +250,7 @@ defmodule Ehos.Installation.DomainTest do
     end
 
     test "checks again within the hour when a daily check fails" do
-      mock_values(DNSZone.values(@host))
+      mock_domain_records(DNSZone.values(@host))
       now = ~U[2026-11-06 10:00:00.000000Z]
       mock_now(now)
       mock_query_fails()
@@ -266,11 +266,11 @@ defmodule Ehos.Installation.DomainTest do
     end
 
     test "checks nothing on an installation without public certificates, or without the values" do
-      mock_values(:unknown)
+      mock_domain_records(:unknown)
       mock_no_query()
       assert Domain.check_due() == :not_due
 
-      mock_values(:off)
+      mock_domain_records(:off)
       mock_no_query()
 
       assert Domain.check_due() == :not_due
@@ -325,7 +325,7 @@ defmodule Ehos.Installation.DomainTest do
     }
   end
 
-  defp mock_values(said),
+  defp mock_domain_records(said),
     do: stub(Ehos.Installation.SettingsMock, :domain_records, fn -> said end)
 
   defp mock_certificates(certificates),

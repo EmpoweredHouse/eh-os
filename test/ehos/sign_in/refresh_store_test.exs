@@ -60,6 +60,8 @@ defmodule Ehos.SignIn.RefreshStoreTest do
     {:ok, rotated} = rotate(issued.token)
 
     assert rotate(issued.token) == {:error, :reuse_detected}
+
+    # Revoking the family deletes its rows (Ehos.SignInSessions.revoke_family/1): the child is unknown.
     assert rotate(rotated.token) == {:error, :invalid_grant}
     assert Repo.get(RevokedFamily, issued.family_id)
 

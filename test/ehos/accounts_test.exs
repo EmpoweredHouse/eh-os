@@ -19,18 +19,18 @@ defmodule Ehos.AccountsTest do
   end
 
   describe "get_person_by_email_and_password/2" do
-    test "signs in the person with their address and password" do
+    test "finds the person by their address and password" do
       %{id: id} = person = person_fixture() |> set_password()
 
       assert %Person{id: ^id} =
                Accounts.get_person_by_email_and_password(person.email, valid_person_password())
     end
 
-    test "signs in nobody at an address no one has" do
+    test "finds nobody at an address no one has" do
       refute Accounts.get_person_by_email_and_password("unknown@example.com", "hello world!")
     end
 
-    test "signs in nobody with a wrong password" do
+    test "finds nobody with a wrong password" do
       person = person_fixture() |> set_password()
       refute Accounts.get_person_by_email_and_password(person.email, "invalid")
     end

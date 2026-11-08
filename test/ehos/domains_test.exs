@@ -219,10 +219,10 @@ defmodule Ehos.DomainsTest do
 
     test "refuses every mapping without public certificates or the values of the records", c do
       zone()
-      mock_values(:off)
+      mock_domain_records(:off)
       assert Domains.map(c.admin, params(c)) == {:error, :not_public}
 
-      mock_values(:unknown)
+      mock_domain_records(:unknown)
       assert Domains.map(c.admin, params(c)) == {:error, :values_unknown}
     end
 
@@ -444,7 +444,7 @@ defmodule Ehos.DomainsTest do
 
     test "checks nothing that is not due, and nothing without public certificates", c do
       zone(made(c.domain))
-      mock_values(:off)
+      mock_domain_records(:off)
       assert Domains.check_due() == 0
 
       public_installation()
@@ -477,7 +477,7 @@ defmodule Ehos.DomainsTest do
   defp events(action),
     do: Repo.all(from e in Event, where: e.action == ^action, order_by: e.occurred_at)
 
-  defp mock_values(said),
+  defp mock_domain_records(said),
     do: stub(Ehos.Installation.SettingsMock, :domain_records, fn -> said end)
 
   defp mock_slow_query(answerer) do

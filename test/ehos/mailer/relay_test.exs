@@ -88,12 +88,12 @@ defmodule Ehos.Mailer.RelayTest do
 
   defp mark(hosts, opts \\ []), do: Relay.mark(hosts, Keyword.merge([relay: @relay], opts))
 
-  # The relay at 192.0.2.10; `alias.example.org` a name of the application's own pointing there;
-  # `chain.example.org` an alias whose chain names the relay, answered from another address of the
-  # relay's pool. Each name is resolved within the relay's bound of a second and a half.
   defp mock_no_answers,
     do: expect(Ehos.DNSMock, :answers, 0, fn _name, _type, _timeout_ms -> [] end)
 
+  # The relay at 192.0.2.10; `alias.example.org` a name of the application's own pointing there;
+  # `chain.example.org` an alias whose chain names the relay, answered from another address of the
+  # relay's pool. Each name is resolved within the relay's bound of a second and a half.
   defp mock_answers do
     stub(Ehos.DNSMock, :answers, fn
       "smtp-relay.example.com", :a, 1_500 -> [{192, 0, 2, 10}]
