@@ -9,6 +9,16 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Added
+
+- A mapped domain shows its application. Once the DNS record is correct, EHOS gives the domain to
+  the cluster, and Let's Encrypt issues its certificate. EHOS then moves the application to the
+  domain and its sign-in with it, and the application's own address stops. A mapping of another
+  public entry keeps the entry's own address. The console and `/api/v1/domains` show each state:
+  **Switching**, **Active**, **Failed** with cert-manager's reason, **Lost** when the DNS record
+  of an active domain changes, and **Removing** while EHOS moves the application back to its own
+  address before the mapping goes.
+
 ## [0.27.0] - 2026-11-08
 
 ### Added

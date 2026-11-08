@@ -208,7 +208,7 @@ which only `ehos.administrator` grants.
 | `GET /api/v1/domains` | 200, `{"domains": [mapping]}`, in the order of the domain |
 | `POST /api/v1/domains` | 201, the new mapping |
 | `GET /api/v1/domains/:name` | 200, the mapping of the domain `name` |
-| `DELETE /api/v1/domains/:name` | 200, the mapping as it was before EHOS removed it |
+| `DELETE /api/v1/domains/:name` | 200, the mapping: as it was before EHOS removed it, or with `removing` true while EHOS removes it in steps |
 
 The body of `POST` names the domain and what it shows:
 
@@ -231,6 +231,8 @@ A mapping:
   "environment": "production",
   "entry": "web",
   "state": "waiting_for_dns",
+  "removing": false,
+  "failure": null,
   "mapped_by": "admin@client.example",
   "mapped_at": "2026-11-08T10:00:00.000000Z",
   "record": {"name": "ledger.client.example", "type": "CNAME", "value": "edge.ehos.client.example."},
@@ -242,15 +244,24 @@ A mapping:
 ```
 
 - `record` is the DNS record that the company makes at its DNS provider.
-- `state` is `waiting_for_dns` until the record is correct, then `issuing` while EHOS waits for
-  the certificate of the domain. The states `switching`, `active`, `failed` and `lost` follow.
+- `state` is `waiting_for_dns` until the record is correct, then `issuing` while Let's Encrypt
+  issues the certificate of the domain. It is `switching` while EHOS moves the application to the
+  domain, and `active` when the application answers there. A mapping of another entry than the one
+  the application's sign-in uses goes from `issuing` to `active`.
+- `failed` means Let's Encrypt issued no certificate, and `failure` gives cert-manager's reason.
+- `lost` means two checks in a row found another record at an active domain, or six checks in a row
+  did not agree. EHOS then stops sign-ins at the domain until two checks in a row agree.
+- `removing` is true while EHOS moves the application back to its own address before the mapping
+  goes. A mapping that never moved the application goes at once.
 - `check` is the last check of the record at the name servers of the domain, or null before the
   first check. `outcome` is `agrees`, `disagrees` or `unknown`. `reason` says why a check does not
   agree, and `found` gives what the name servers gave.
 - EHOS checks a waiting domain 1 minute after the mapping. After each check that does not agree,
-  it waits two times longer, at most 1 hour. `next_check_at` gives the time of the next check.
+  it waits two times longer, at most 1 hour. It checks an active domain every hour.
+  `next_check_at` gives the time of the next check.
 - `named_by` lists the applications whose deployments in that environment get credentials for this
-  application at its own address. While the entry `web` is mapped, that address does not answer.
+  application at its own address. While the mapping of the entry `web` is active, that address does
+  not answer.
 
 | `reason` | What the name servers give |
 | --- | --- |
