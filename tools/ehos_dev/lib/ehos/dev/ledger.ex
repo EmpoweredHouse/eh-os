@@ -1,6 +1,6 @@
 defmodule Ehos.Dev.Ledger do
   @moduledoc """
-  Deploys the application Stage 4's closing test runs beside EHOS on the local cluster: `ledger`,
+  Deploys the application the closing tests run beside EHOS on the local cluster: `ledger`,
   built on `ehos-contract` with `eh_os_contract_auth`, from `test/apps/ledger`.
 
   `deploy/1` builds its image, pushes it to the cluster's registry, and applies

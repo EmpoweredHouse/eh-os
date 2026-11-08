@@ -1,7 +1,7 @@
 defmodule Ehos.Dev.Ehosctl do
   @moduledoc """
   Fetches the `ehosctl` release eh-os's tooling runs, pinned: the server check drives it as an
-  installation administrator does (D-85, D-109), and Stage 7's closing test as a developer does
+  installation administrator does (D-85, D-109), and the tests of `ehosctl` as a developer does
   (`Ehos.Ehosctl`).
 
   `binary/2` is the release's binary for this machine, `ehosctl_<os>_<arch>` of the ehos-tools

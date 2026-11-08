@@ -37,8 +37,8 @@ defmodule EhosDev.MixProject do
   defp docs do
     [
       main: "Ehos.Dev",
-      # HTML alone, as eh-os's: the reference is a check here, and a Markdown copy in doc/ would
-      # be one more tree for `mix ehos.docs.check` to read.
+      # HTML alone, as eh-os's: the reference is a check, not a download, and a Markdown copy in
+      # doc/ would be one more tree for `mix ehos.docs.check` to read.
       formatters: ["html"],
       source_url: "https://github.com/EmpoweredHouse/eh-os",
       source_url_pattern:
