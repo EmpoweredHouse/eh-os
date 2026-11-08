@@ -44,38 +44,53 @@ defmodule Ehos.Domains.Check do
           error: String.t() | nil
         }
 
-  @doc """
-  Checks `name` against the console's host `host` and the server's IPv4 address `address`, with
-  `dns`.
+  @typedoc """
+  The console's host and the name servers of the zone that holds it, as `edge/2` finds them once
+  for many checks, or why they were not found.
   """
-  @spec run(String.t(), String.t(), String.t(), module()) :: t()
-  def run(name, host, address, dns) do
+  @type edge ::
+          {String.t(),
+           {:ok, String.t(), [{String.t(), :inet.ip4_address()}]} | {:no_answer, String.t()}}
+
+  @doc "The console's host `host` and the name servers that hold `edge.<host>`, found with `dns`."
+  @spec edge(String.t(), module()) :: edge()
+  def edge(host, dns), do: {host, servers(dns, host, [])}
+
+  @doc """
+  Checks `name`, under the allowed domain `within`, against `edge`, which `edge/2` gave, and the
+  server's IPv4 address `address`, with `dns`.
+  """
+  @spec run(String.t(), String.t(), edge(), String.t(), module()) :: t()
+  def run(name, within, {host, edge_servers}, address, dns) do
     edge = "edge.#{host}"
 
-    with {:ok, zone, servers} <- servers(dns, name),
+    with {:ok, zone, servers} <- servers(dns, name, within: within),
          :ok <- not_apex(zone, name),
          :ok <- at_servers(servers, &domain(dns, name, edge, &1)),
-         {:ok, _zone, edge_servers} <- servers(dns, host) do
-      edge_servers
-      |> at_servers(&edge(dns, edge, address, &1))
+         {:ok, _zone, servers} <- edge_servers do
+      servers
+      |> at_servers(&edge_answer(dns, edge, address, &1))
       |> outcome()
     else
       result -> outcome(result)
     end
   end
 
-  @doc "Whether `name` is a zone's apex, as far as DNS answers: `:unknown` when it does not."
-  @spec apex(String.t(), module()) :: boolean() | :unknown
-  def apex(name, dns) do
-    case servers(dns, name) do
+  @doc """
+  Whether `name`, under the allowed domain `within`, is a zone's apex, as far as DNS answers:
+  `:unknown` when it does not.
+  """
+  @spec apex(String.t(), String.t(), module()) :: boolean() | :unknown
+  def apex(name, within, dns) do
+    case servers(dns, name, within: within) do
       {:ok, ^name, _servers} -> true
       {:ok, _zone, _servers} -> false
       {:no_answer, _reason} -> :unknown
     end
   end
 
-  defp servers(dns, name) do
-    case Records.name_servers(dns, name) do
+  defp servers(dns, name, opts) do
+    case Records.name_servers(dns, name, opts) do
       {:ok, zone, servers} -> {:ok, zone, servers}
       {:error, reason} -> {:no_answer, reason}
     end
@@ -103,7 +118,7 @@ defmodule Ehos.Domains.Check do
   defp domain_state([], own, _edge), do: {:disagrees, :not_cname, own}
   defp domain_state(targets, _a, _edge), do: {:disagrees, :other_target, targets}
 
-  defp edge(dns, edge, address, {server, ip}) do
+  defp edge_answer(dns, edge, address, {server, ip}) do
     with {:ok, a} <- asked(dns, edge, :a, ip, server),
          {:ok, aaaa} <- asked(dns, edge, :aaaa, ip, server),
          do: edge_state(owned(a, edge, :a), owned(aaaa, edge, :aaaa), address)

@@ -639,15 +639,29 @@ defmodule Ehos.Deployments do
   @spec public_entries_in_production() :: [
           %{application: Application.t(), environment: Environment.t(), entries: [String.t()]}
         ]
-  defdelegate public_entries_in_production, to: Reads
+  def public_entries_in_production, do: Reads.public_entries_in_production(:all)
 
   @doc """
-  The names of the applications whose deployment in force in the environment `environment_id`
-  names the application `name` in its `signIn`, sorted: those given its canonical address (D-68),
-  whose calls there stop once its entry `web` is mapped (D-155).
+  The public entries of the deployment in force of the application `application_id` in the
+  production environment `environment_id`, as `public_entries_in_production/0` gives them, or
+  `[]`.
   """
-  @spec naming_in_sign_in(Ecto.UUID.t(), String.t()) :: [String.t()]
-  defdelegate naming_in_sign_in(environment_id, name), to: Reads
+  @spec public_entries_in_production(Ecto.UUID.t(), Ecto.UUID.t()) :: [String.t()]
+  def public_entries_in_production(application_id, environment_id) do
+    case Reads.public_entries_in_production({application_id, environment_id}) do
+      [%{entries: entries}] -> entries
+      [] -> []
+    end
+  end
+
+  @doc """
+  In each of the environments `environment_ids`, the names of the applications whose deployment
+  in force there names another application in its `signIn`, by `{environment_id, name named}`,
+  sorted: those given its canonical address (D-68), whose calls there stop once its entry `web` is
+  mapped (D-155). One query for them all.
+  """
+  @spec naming_in_sign_in([Ecto.UUID.t()]) :: %{{Ecto.UUID.t(), String.t()} => [String.t()]}
+  defdelegate naming_in_sign_in(environment_ids), to: Reads
 
   @doc """
   The first deployment of each of an application's versions that a deployment carried, by the

@@ -490,20 +490,22 @@ defmodule Ehos.Deployments.Reads do
   end
 
   # D-155: the public entries of each application's deployment in force in each production
-  # environment not removed, the newest in force deciding, as `in_force_by_environment/1`'s.
-  @spec public_entries_in_production() :: [
+  # environment not removed, the newest in force deciding, as `in_force_by_environment/1`'s; or of
+  # one application in one environment.
+  @spec public_entries_in_production(:all | {Ecto.UUID.t(), Ecto.UUID.t()}) :: [
           %{application: Application.t(), environment: Environment.t(), entries: [String.t()]}
         ]
-  def public_entries_in_production do
-    Repo.all(
-      from d in Deployment,
-        join: a in assoc(d, :application),
-        join: e in assoc(d, :environment),
-        where: d.state in @in_force and e.type == :production and is_nil(e.removed_at),
-        distinct: [d.application_id, d.environment_id],
-        order_by: [d.application_id, d.environment_id, desc: d.inserted_at, desc: d.id],
-        select: {a, e, d.spec}
+  def public_entries_in_production(which) do
+    from(d in Deployment,
+      join: a in assoc(d, :application),
+      join: e in assoc(d, :environment),
+      where: d.state in @in_force and e.type == :production and is_nil(e.removed_at),
+      distinct: [d.application_id, d.environment_id],
+      order_by: [d.application_id, d.environment_id, desc: d.inserted_at, desc: d.id],
+      select: {a, e, d.spec}
     )
+    |> only(which)
+    |> Repo.all()
     |> Enum.map(fn {application, environment, spec} ->
       %{application: application, environment: environment, entries: public_entries(spec)}
     end)
@@ -511,25 +513,39 @@ defmodule Ehos.Deployments.Reads do
     |> Enum.sort_by(&{&1.application.name, &1.environment.name})
   end
 
+  defp only(query, :all), do: query
+
+  defp only(query, {application_id, environment_id}),
+    do:
+      from([d] in query,
+        where: d.application_id == ^application_id and d.environment_id == ^environment_id
+      )
+
   defp public_entries(%{"serves" => serves}) when is_list(serves),
     do: for(%{"name" => name, "public" => true} <- serves, do: name)
 
   defp public_entries(_spec), do: []
 
-  # D-155: the applications whose deployment in force in the environment names `name` in its
-  # `signIn`, so they are given its canonical address (D-68), sorted.
-  @spec naming_in_sign_in(Ecto.UUID.t(), String.t()) :: [String.t()]
-  def naming_in_sign_in(environment_id, name) do
+  # D-155: in each of the environments, the applications whose deployment in force there names
+  # another in its `signIn`, so they are given its canonical address (D-68): by environment and
+  # name named, sorted. One query for them all.
+  @spec naming_in_sign_in([Ecto.UUID.t()]) :: %{{Ecto.UUID.t(), String.t()} => [String.t()]}
+  def naming_in_sign_in([]), do: %{}
+
+  def naming_in_sign_in(environment_ids) do
     Repo.all(
       from d in Deployment,
         join: a in assoc(d, :application),
         where:
-          d.environment_id == ^environment_id and d.state in @in_force and
-            fragment("?->'signIn'->'applications' \\? ?", d.spec, ^name),
-        distinct: true,
-        select: a.name
+          d.environment_id in ^Enum.uniq(environment_ids) and d.state in @in_force and
+            fragment("jsonb_typeof(?->'signIn'->'applications') = 'array'", d.spec),
+        select: {d.environment_id, a.name, d.spec["signIn"]["applications"]}
     )
-    |> Enum.sort()
+    |> Enum.flat_map(fn {environment_id, naming, named} ->
+      for name <- named, is_binary(name), do: {{environment_id, name}, naming}
+    end)
+    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+    |> Map.new(fn {key, naming} -> {key, naming |> Enum.uniq() |> Enum.sort()} end)
   end
 
   # An application's deployments that may be in force, newest first: the first of them in an

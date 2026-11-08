@@ -37,6 +37,8 @@ defmodule Ehos.Domains.Name do
       {:error, :invalid}
       iex> Ehos.Domains.Name.normal("*.client.example")
       {:error, :invalid}
+      iex> Ehos.Domains.Name.normal("..client.example")
+      {:error, :invalid}
   """
   @spec normal(term()) :: {:ok, String.t()} | {:error, :invalid}
   def normal(given) when is_binary(given) and byte_size(given) <= @max_length * 4 do
@@ -51,8 +53,11 @@ defmodule Ehos.Domains.Name do
 
   defp a_label(""), do: :error
 
+  # IDNA drops an empty label, so `..ledger.client.example` would become another name.
+  defp a_label("." <> _rest), do: :error
+
   defp a_label(name) do
-    if String.valid?(name),
+    if String.valid?(name) and not String.contains?(name, ".."),
       do: name |> String.to_charlist() |> :idna.encode(uts46: true) |> to_string(),
       else: :error
   catch

@@ -169,13 +169,16 @@ defmodule Ehos.Domains do
   @spec choices(Scope.t() | nil) :: {:ok, [choice()]} | {:error, :forbidden}
   def choices(scope) do
     with :ok <- may_read(scope) do
+      choices = Deployments.public_entries_in_production()
+      naming = choices |> Enum.map(& &1.environment.id) |> Deployments.naming_in_sign_in()
+
       {:ok,
-       for choice <- Deployments.public_entries_in_production() do
+       for choice <- choices do
          %{
            application: choice.application.name,
            environment: choice.environment.name,
            entries: choice.entries,
-           named_by: Deployments.naming_in_sign_in(choice.environment.id, choice.application.name)
+           named_by: Map.get(naming, {choice.environment.id, choice.application.name}, [])
          }
        end}
     end
@@ -223,6 +226,9 @@ defmodule Ehos.Domains do
   @spec map(Scope.t() | nil, map()) :: {:ok, reading()} | {:error, refusal()}
   def map(scope, params) when is_map(params) do
     asked = asked(params)
+    # Asked before the decision's transaction, which holds the environment's and the application's
+    # rows: the name servers can take seconds to answer.
+    apex? = apex?(scope, params)
 
     Audit.decide(
       scope,
@@ -233,11 +239,11 @@ defmodule Ehos.Domains do
              {:ok, _values} <- known(),
              {:ok, name} <- Name.normal(params["domain"]),
              :ok <- Name.mappable(name, Settings.current().allowed_domains(), Domain.host()),
+             :ok <- if(apex?, do: {:error, :apex}, else: :ok),
              {:ok, application, environment} <- target(params),
              {:ok, entry} <- public_entry(application, environment, params["entry"] || "web"),
              :ok <- free(name, application, environment, entry),
-             :ok <- not_apex(name) do
-          mapping = insert!(scope, name, application, environment, entry)
+             {:ok, mapping} <- inserted(scope, name, application, environment, entry) do
           [reading] = readings([mapping])
           {:ok, reading, details: details(reading)}
         end
@@ -291,13 +297,7 @@ defmodule Ehos.Domains do
   defp production(%Environment{}), do: {:error, :not_production}
 
   defp public_entry(application, environment, entry) when is_binary(entry) do
-    choice =
-      Enum.find(
-        Deployments.public_entries_in_production(),
-        &(&1.application.id == application.id and &1.environment.id == environment.id)
-      )
-
-    if choice && entry in choice.entries,
+    if entry in Deployments.public_entries_in_production(application.id, environment.id),
       do: {:ok, entry},
       else: {:error, :not_public_entry}
   end
@@ -322,13 +322,29 @@ defmodule Ehos.Domains do
     end
   end
 
-  # D-155: an apex cannot be a CNAME. A domain whose name servers do not answer now is mapped, and
-  # its check says why it waits.
-  defp not_apex(name) do
-    if Check.apex(name, Ehos.DNS.current()) == true, do: {:error, :apex}, else: :ok
+  # D-155: an apex cannot be a CNAME. Asked only for someone who may map, and a name that may be
+  # mapped. A domain whose name servers do not answer now is mapped, and its check says why it
+  # waits.
+  defp apex?(scope, params) do
+    with true <- allowed?(scope),
+         {:ok, name} <- Name.normal(params["domain"]),
+         within when is_binary(within) <- within(name) do
+      Check.apex(name, within, Ehos.DNS.current()) == true
+    else
+      _not_asked -> false
+    end
   end
 
-  defp insert!(scope, name, application, environment, entry) do
+  # The closest allowed domain `name` is under, or nil.
+  defp within(name) do
+    Settings.current().allowed_domains()
+    |> Enum.filter(&Name.under?(name, &1))
+    |> Enum.max_by(&String.length/1, fn -> nil end)
+  end
+
+  # A mapping made at the same moment for the same domain or entry is refused by its unique index,
+  # as `free/4` refuses one made before.
+  defp inserted(scope, name, application, environment, entry) do
     now = Ehos.Clock.current().utc_now()
 
     %Mapping{
@@ -341,10 +357,16 @@ defmodule Ehos.Domains do
       next_check_at: DateTime.add(now, @first_wait_seconds)
     }
     |> Ecto.Changeset.change()
-    |> Ecto.Changeset.unique_constraint(:name)
-    |> Ecto.Changeset.unique_constraint([:application_id, :environment_id, :entry])
-    |> Repo.insert!()
-    |> Repo.preload([:application, :environment])
+    |> Ecto.Changeset.unique_constraint(:name, name: :domain_mappings_name_index)
+    |> Ecto.Changeset.unique_constraint(:entry,
+      name: :domain_mappings_application_id_environment_id_entry_index
+    )
+    |> Repo.insert()
+    |> case do
+      {:ok, mapping} -> {:ok, Repo.preload(mapping, [:application, :environment])}
+      {:error, %Ecto.Changeset{errors: [name: _taken]}} -> {:error, :taken}
+      {:error, %Ecto.Changeset{errors: [entry: _taken]}} -> {:error, :entry_taken}
+    end
   end
 
   @doc """
@@ -383,8 +405,20 @@ defmodule Ehos.Domains do
   @spec check_due(module()) :: non_neg_integer()
   def check_due(dns \\ Ehos.DNS.current()) do
     case known() do
-      {:ok, values} -> due() |> Enum.count(&checked?(&1, values, dns))
+      {:ok, values} -> values |> due_checks(dns) |> Enum.count(& &1)
       {:error, _reason} -> 0
+    end
+  end
+
+  # The name servers of `edge.<host>` are found once for the whole pass.
+  defp due_checks(values, dns) do
+    case due() do
+      [] ->
+        []
+
+      ids ->
+        edge = Check.edge(Domain.host(), dns)
+        Enum.map(ids, &checked?(&1, values, edge, dns))
     end
   end
 
@@ -400,13 +434,14 @@ defmodule Ehos.Domains do
     )
   end
 
-  defp checked?(id, values, dns) do
+  defp checked?(id, values, edge, dns) do
     case claimed(id) do
       nil ->
         false
 
       mapping ->
-        result = Check.run(mapping.name, Domain.host(), values.address, dns)
+        within = within(mapping.name) || mapping.name
+        result = Check.run(mapping.name, within, edge, values.address, dns)
         :ok = recorded(mapping, result)
         true
     end
@@ -465,6 +500,12 @@ defmodule Ehos.Domains do
     labels = mappings |> Enum.map(& &1.mapped_by_id) |> Principals.labels()
     host = Domain.host()
 
+    naming =
+      mappings
+      |> Enum.filter(&(&1.entry == "web"))
+      |> Enum.map(& &1.environment_id)
+      |> Deployments.naming_in_sign_in()
+
     for mapping <- mappings do
       %{
         name: mapping.name,
@@ -480,7 +521,7 @@ defmodule Ehos.Domains do
         next_check_at: mapping.next_check_at,
         named_by:
           if(mapping.entry == "web",
-            do: Deployments.naming_in_sign_in(mapping.environment_id, mapping.application.name),
+            do: Map.get(naming, {mapping.environment_id, mapping.application.name}, []),
             else: []
           )
       }

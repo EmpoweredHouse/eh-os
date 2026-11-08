@@ -103,12 +103,16 @@ defmodule Ehos.Installation.Domain.Check do
   The zone that holds `host`, and the name and IPv4 address of each of its name servers, at most
   eight, found through the node's resolver: the closest zone above with an `SOA` record, or `host`
   itself when that zone delegates it. A mapped domain's check asks the same (`Ehos.Domains.Check`).
+
+  With `within:`, a domain `host` is under, the zone is looked for at that domain and the names
+  between it and `host` only, all asked at once, so a name of many labels costs one question's time
+  and never asks above the domain.
   """
-  @spec name_servers(module(), String.t()) ::
+  @spec name_servers(module(), String.t(), keyword()) ::
           {:ok, String.t(), [{String.t(), :inet.ip4_address()}]} | {:error, String.t()}
-  def name_servers(dns, host) do
+  def name_servers(dns, host, opts \\ []) do
     with {:ok, parent} <- parent(host),
-         {:ok, above} <- zone(dns, parent),
+         {:ok, above} <- zone_of(dns, parent, Keyword.get(opts, :within)),
          {:ok, above_servers} <- addressed(dns, above, ns_names(dns, above)) do
       delegated(dns, host, above, above_servers)
     end
@@ -122,6 +126,36 @@ defmodule Ehos.Installation.Domain.Check do
   end
 
   defp none(name), do: {:error, "No zone holds #{name}."}
+
+  defp zone_of(dns, name, nil), do: zone(dns, name)
+
+  # The closest of `name` and the names above it, up to `within`, with an SOA record of its own:
+  # all asked at once. Above `within` nothing is asked.
+  defp zone_of(dns, name, within) do
+    candidates = up_to(name, within)
+    replies = at_once(candidates, &(dns.query(&1, :soa, :recursive) |> answered()))
+
+    candidates
+    |> Enum.zip(replies)
+    |> Enum.find_value(fn
+      {candidate, {:ok, %{answers: answers}}} ->
+        if Enum.any?(answers, &match?(%{type: :soa, name: ^candidate}, &1)), do: {:ok, candidate}
+
+      {candidate, {:error, reason}} ->
+        {:error, "The name servers of #{candidate} could not be found: #{reason}."}
+    end) || none(name)
+  end
+
+  # `name` and each name above it, closest first, up to `within`; `name` alone when it is not under
+  # `within`.
+  defp up_to(name, within) do
+    labels = String.split(name, ".")
+    floor = length(String.split(within, "."))
+
+    if name == within or String.ends_with?(name, "." <> within),
+      do: for(n <- length(labels)..floor//-1, do: labels |> Enum.take(-n) |> Enum.join(".")),
+      else: [name]
+  end
 
   # The closest name at or above `name` with an SOA record of its own, through the resolver.
   defp zone(dns, name) do

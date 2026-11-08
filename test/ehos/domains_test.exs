@@ -161,6 +161,25 @@ defmodule Ehos.DomainsTest do
       assert Domains.map(c.admin, params(c, %{"domain" => apex})) == {:error, :apex}
     end
 
+    test "looks for a domain's zone at the allowed domain and below it only", c do
+      # A zone above the allowed domain is never asked: the walk stops at client.example.
+      DNSZone.stub(%{}, host: @host, zones: ["example"])
+      answerer = DNSZone.answerer()
+      test = self()
+
+      stub(Ehos.DNSMock, :query, fn name, type, server ->
+        if type == :soa, do: send(test, {:soa, name})
+        answerer.(name, type, server)
+      end)
+
+      deep = "a.b.c.d.e.f.g.h.#{c.domain}"
+      assert {:ok, %{name: ^deep}} = Domains.map(c.admin, params(c, %{"domain" => deep}))
+
+      asked = collected_soa()
+      assert "client.example" in asked
+      assert Enum.all?(asked, &String.ends_with?(&1, "client.example"))
+    end
+
     test "refuses a domain mapped twice, and an entry mapped twice", c do
       zone()
       assert {:ok, _mapping} = Domains.map(c.admin, params(c))
@@ -359,6 +378,14 @@ defmodule Ehos.DomainsTest do
       Repo.update_all(from(m in Mapping, where: m.name == ^domain),
         set: [next_check_at: DateTime.add(DateTime.utc_now(), -1)]
       )
+  end
+
+  defp collected_soa(asked \\ []) do
+    receive do
+      {:soa, name} -> collected_soa([name | asked])
+    after
+      0 -> asked
+    end
   end
 
   defp round_to_minutes(seconds), do: round(seconds / 60)

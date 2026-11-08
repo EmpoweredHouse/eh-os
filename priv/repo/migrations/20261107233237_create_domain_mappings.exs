@@ -36,7 +36,8 @@ defmodule Ehos.Repo.Migrations.CreateDomainMappings do
 
     create unique_index(:domain_mappings, [:name])
     create unique_index(:domain_mappings, [:application_id, :environment_id, :entry])
-    create index(:domain_mappings, [:next_check_at])
+    # The checker's pass asks for the mappings waiting for DNS whose check is due.
+    create index(:domain_mappings, [:next_check_at], where: "state = 'waiting_for_dns'")
 
     create constraint(:domain_mappings, :state_is_known,
              check:

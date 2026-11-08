@@ -133,6 +133,64 @@ defmodule EhosWeb.DomainsLiveTest do
     refute has_element?(view, "#map-form")
   end
 
+  test "says each state and each refusal in a sentence of its own" do
+    states = Ehos.Domains.Mapping.states()
+    labels = Enum.map(states, &EhosWeb.DomainsLive.state_label/1)
+    assert length(Enum.uniq(labels)) == length(states)
+
+    reasons =
+      ~w(forbidden not_public values_unknown none_allowed invalid not_allowed public_suffix
+         console_host apex not_found not_production not_public_entry taken entry_taken)a
+
+    sentences = Enum.map(reasons, &EhosWeb.DomainsLive.refusal/1)
+    assert length(Enum.uniq(sentences)) == length(reasons)
+    assert Enum.all?(sentences, &String.ends_with?(&1, "."))
+  end
+
+  test "says what to change for each reason a check does not agree" do
+    mapping = %{
+      name: "ledger.client.example",
+      state: :waiting_for_dns,
+      record: %{value: "edge.ehos.test."}
+    }
+
+    advice = fn check -> EhosWeb.DomainLive.advice(Map.put(mapping, :check, check)) end
+
+    assert advice.(%{outcome: :disagrees, reason: :missing, found: []}) ==
+             "The name servers give no record at ledger.client.example. Make the CNAME record below."
+
+    assert advice.(%{outcome: :disagrees, reason: :not_cname, found: ["198.51.100.1"]}) ==
+             "ledger.client.example has records of its own: 198.51.100.1. Remove them, then " <>
+               "make the CNAME record below."
+
+    assert advice.(%{outcome: :disagrees, reason: :edge_address, found: []}) ==
+             "edge.ehos.test leads to no address, not to the server of EHOS. Check the DNS " <>
+               "records of the installation."
+
+    assert advice.(%{outcome: :disagrees, reason: :aaaa, found: ["2001:db8::1"]}) ==
+             "edge.ehos.test has an AAAA record (2001:db8::1). The server answers on its IPv4 " <>
+               "address only. Remove the AAAA record."
+
+    assert advice.(%{outcome: :disagrees, reason: :apex, found: []}) ==
+             "ledger.client.example is the apex of a DNS zone, which cannot hold a CNAME " <>
+               "record. Remove the mapping."
+
+    assert advice.(%{
+             outcome: :unknown,
+             reason: :no_answer,
+             error: "The name server ns1 gave no answer."
+           }) ==
+             "The name server ns1 gave no answer. EHOS checks again later."
+
+    assert advice.(%{outcome: :agrees, reason: nil, found: []}) == nil
+    assert EhosWeb.DomainLive.advice(%{mapping | state: :issuing} |> Map.put(:check, nil)) == nil
+  end
+
+  test "goes back to the list for a domain that is not mapped", c do
+    assert {:error, {:redirect, %{to: "/domains"}}} =
+             live(c.conn, ~p"/domains/nothing.client.example")
+  end
+
   @tag evidence: "FM-21"
   test "sends a person without ehos.domain.manage away", %{conn: conn} do
     conn = log_in_person(conn, platform_viewer_fixture())
