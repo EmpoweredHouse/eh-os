@@ -18,22 +18,22 @@ accepted on 5 November 2026 in [#1204](https://github.com/EmpoweredHouse/eh-os/p
 | 0 · The decision | ☑ | D-161, accepted on 5 November 2026, in [#1204](https://github.com/EmpoweredHouse/eh-os/pull/1204) |
 | 1 · An environment template holds role entries and a standing people agreement | ☑ | [#1298](https://github.com/EmpoweredHouse/eh-os/issues/1298); [#1310](https://github.com/EmpoweredHouse/eh-os/pull/1310), [ehos-tools#836](https://github.com/EmpoweredHouse/ehos-tools/pull/836), [ehos-tools#835](https://github.com/EmpoweredHouse/ehos-tools/pull/835); follow-ups [#1304](https://github.com/EmpoweredHouse/eh-os/issues/1304), [ehos-tools#834](https://github.com/EmpoweredHouse/ehos-tools/issues/834) |
 | 2 · An ephemeral environment gets the role bindings when a version is first in force | ☑ | [#1332](https://github.com/EmpoweredHouse/eh-os/issues/1332); [#1340](https://github.com/EmpoweredHouse/eh-os/pull/1340); follow-up [#1338](https://github.com/EmpoweredHouse/eh-os/issues/1338) |
-| 3 · An ephemeral environment gets the people agreement when a person deploys | ◐ | [#1361](https://github.com/EmpoweredHouse/eh-os/issues/1361) |
+| 3 · An ephemeral environment gets the people agreement when a person deploys | ☑ | [#1361](https://github.com/EmpoweredHouse/eh-os/issues/1361); [#1377](https://github.com/EmpoweredHouse/eh-os/pull/1377) |
 | 4 · A role binding from an environment template is no rule to grant by | ☑ | [#1359](https://github.com/EmpoweredHouse/eh-os/issues/1359); [#1360](https://github.com/EmpoweredHouse/eh-os/pull/1360) |
 | 5 · The console | ☐ | |
 | 6 · `ehosctl` end to end | ☐ | |
 | 7 · The architecture, the changelog and the release | ☐ | |
 
-**Current:** steps 2 and 4 are done, on 7 November 2026, in no release yet. A new ephemeral
+**Current:** steps 2, 3 and 4 are done, by 8 November 2026, in no release yet. A new ephemeral
 environment made with its template's entries gets the role entries for its application as role
-bindings when its first version is in force there. Such a role binding gives its role's
-capabilities and no rule to grant by, until a person who manages role bindings there binds the same
-role by hand.
+bindings when its first version is in force there, and the template's people agreement when a person
+deploys a version that asks to read people. Such a role binding gives its role's capabilities and no
+rule to grant by. Such a people agreement reads only while no deployment by a pipeline is in force
+there, and a withdrawal keeps its row, marked, so the agreement is not given again.
 
-**Next:** step 3, the people agreement. It keeps the lock order of steps 1 and 2: D-47's lock
-before a template's or an environment's row
-([#1298](https://github.com/EmpoweredHouse/eh-os/issues/1298),
-[#1332](https://github.com/EmpoweredHouse/eh-os/issues/1332)). Steps 5 and 6 wait for it.
+**Next:** step 5, the console, and step 6, `ehosctl` end to end. Neither waits for the other.
+Step 5 also shows the origin of a people agreement, and that a pipeline's deployment stops its reads
+([#1361](https://github.com/EmpoweredHouse/eh-os/issues/1361)).
 
 ## Context
 
