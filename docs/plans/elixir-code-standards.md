@@ -27,7 +27,7 @@ both accepted by the user on 5 November 2026 in [#1201](https://github.com/Empow
 | 8 · Flat control flow | ☐ | |
 | 9 · Documentation in the code | ☐ | |
 | 10 · Tests that read as scenarios, and properties where examples miss cases | ☐ | |
-| 11 · A test holds the rules | ☐ | |
+| 11 · A test holds the rules | ◐ | [#1362](https://github.com/EmpoweredHouse/eh-os/issues/1362); [#1376](https://github.com/EmpoweredHouse/eh-os/pull/1376); follow-ups [#1364](https://github.com/EmpoweredHouse/eh-os/issues/1364), [#1365](https://github.com/EmpoweredHouse/eh-os/issues/1365), [#1366](https://github.com/EmpoweredHouse/eh-os/issues/1366), [#1367](https://github.com/EmpoweredHouse/eh-os/issues/1367), [#1368](https://github.com/EmpoweredHouse/eh-os/issues/1368) |
 
 **Current:** steps 0 to 7 are done. Step 5 ended with no test changing `Application` or process
 environment outside `test/support/cluster/`; step 6 with no context listing `dirty_xrefs:`, after
@@ -35,8 +35,10 @@ the user chose the new contexts `Ehos.Review`, `Ehos.EnvironmentLifecycle` and
 `Ehos.SignInSessions`, the `Promotion` schema in `Ehos.Deployments`, and protocols for what
 `Ehos.Authority` and `Ehos.Audit` ask of a principal, with each context labelling its own (#1249). Step 7 keeps `Repo.transact/2` where
 its text says `Ecto.Multi`: under OTP 28 Dialyzer refuses every call into `Ecto.Multi` (#1215).
+Step 11's conventions test runs in `mix check` (#1362); its list of files written before a rule
+holds 11 calls in 7 files, and each of #1364 to #1368 takes its own off.
 
-**Next:** steps 8, 9, 10 and 11, each through its own issue. Step 9 needs the user's rule for how
+**Next:** steps 8, 9 and 10, each through its own issue, and step 11's follow-ups. Step 9 needs the user's rule for how
 many records and issues a `@moduledoc` cites; step 10 needs the user's yes or no on `stream_data`.
 
 ## Context
@@ -269,5 +271,8 @@ already holds that nothing under `lib/` calls `Ehos.Dev`. The test has two lists
 first excludes the path `test/support/cluster/` for good, with its reason: those scripts run in a
 release rather than in the test's VM. The second names each file written before a rule, with the
 rule it breaks; a file leaves it when its area moves, a file not on it fails, and the list is empty
-at the end. Depends on steps 2 to 6. Ends with the test in `mix check`
-and the plan's evidence on its issue.
+at the end. The first list also excludes `test/apps/`, the applications a cluster test deploys,
+which are not EHOS's tests. A third list holds the one exception the user allowed in #1260, which
+stays: `take_release_token/0` of `test/support/ehosctl.ex` deletes `EHOSCTL_RELEASE_TOKEN`.
+Depends on steps 2 to 6. Ends with the test in `mix check`, the second list empty, and the plan's
+evidence on its issue.
