@@ -2,6 +2,7 @@ defmodule Mix.Tasks.Ehos.Release.FileTest do
   # Replaces the Mix shell, which is global.
   use ExUnit.Case, async: false
 
+  import Ehos.GitCheckout
   import Hammox
 
   alias Ehos.Version.HistoryMock
@@ -19,9 +20,7 @@ defmodule Mix.Tasks.Ehos.Release.FileTest do
     Mix.shell(Mix.Shell.Process)
     on_exit(fn -> Mix.shell(Mix.Shell.IO) end)
 
-    repository = Path.join(dir, "repository")
-    File.mkdir_p!(repository)
-    git!(repository, ["init", "--quiet"])
+    repository = init!(Path.join(dir, "repository"))
 
     modules =
       for provider <- ReleaseFile.providers(), into: %{} do
@@ -262,37 +261,6 @@ defmodule Mix.Tasks.Ehos.Release.FileTest do
   defp archive!(repository, commit, path) do
     git!(repository, ["archive", "--format=tar.gz", "--output", path, commit, "deploy/tofu"])
     path
-  end
-
-  defp commit!(repository, files) do
-    for {path, body} <- files do
-      path = Path.join(repository, path)
-      File.mkdir_p!(Path.dirname(path))
-      File.write!(path, body)
-    end
-
-    git!(repository, ["add", "--all"])
-    git!(repository, ["commit", "--quiet", "--allow-empty", "--message", "a change"])
-    git!(repository, ["rev-parse", "HEAD"])
-  end
-
-  # The user's own git configuration is left out: no signing, no hooks, a fixed author.
-  defp git!(repository, args) do
-    config = [
-      "-c",
-      "user.name=EHOS",
-      "-c",
-      "user.email=ehos@example.com",
-      "-c",
-      "commit.gpgsign=false",
-      "-c",
-      "tag.gpgsign=false",
-      "-c",
-      "core.hooksPath=/dev/null"
-    ]
-
-    {output, 0} = System.cmd("git", ["-C", repository | config ++ args], stderr_to_stdout: true)
-    String.trim(output)
   end
 
   defp mock_tags_before(repository, commit, tags) do

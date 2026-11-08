@@ -18,11 +18,12 @@ defmodule Mix.Tasks.Ehos.Release.File do
   refused unless it holds every provider's module and the cloud-init template, and nothing outside
   `deploy/tofu/`, and named by its file name and SHA-256.
 
-  `migrates` is read from git, through `Ehos.Version.History`: `true` when `priv/repo/migrations` differs between the commit and the
-  previous release, the highest of the `--released` tags in the commit's history other than the
-  commit's own, and `true` when there is none, since a first release creates the database. Only
-  releases that were published count: an upgrade passes over a tag whose release stopped as if it
-  were not there, so its migrations count towards the next release.
+  `migrates` is read from git, through `Ehos.Version.History`: `true` when `priv/repo/migrations`
+  differs between the commit and the previous release, the highest of the `--released` tags in the
+  commit's history other than the commit's own, and `true` when there is none, since a first
+  release creates the database. Only releases that were published count: an upgrade passes over a
+  tag whose release stopped as if it were not there, so its migrations count towards the next
+  release.
 
   ## Options
 
