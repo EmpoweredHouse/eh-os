@@ -201,7 +201,7 @@ defmodule Ehos.Operator.GrantsTest do
     assert options[:connect_timeout] == 10_000
   end
 
-  describe "run/2" do
+  describe "the grants Job" do
     # Outside the sandbox, as the Job connects: the test database has no TLS, so the connection
     # the Job would make is changed only in that.
     @describetag :tmp_dir

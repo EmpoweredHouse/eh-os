@@ -47,20 +47,10 @@ defmodule Ehos.Operator.PullCredentialTest do
 
   defp ready(result), do: Enum.find(status(result)["conditions"], &(&1["type"] == "Ready"))
 
-  defp realised(test, pull_copy \\ {:error, :not_found}) do
-    KubeMock
-    |> stub(:get, fn _conn, "v1", "Secret", "ehos-env-production", "ehos-pull" -> pull_copy end)
-    |> stub(:create, fn _conn, _manifest -> :ok end)
-    |> stub(:apply, fn _conn, manifest ->
-      send(test, {:applied, manifest})
-      :ok
-    end)
-  end
-
   test "an environment gets the file's credential as ehos-pull, read again on every pass", %{
     path: path
   } do
-    realised(self())
+    mock_realised(self())
 
     assert %{"status" => "True"} = ready(run(EnvironmentController, environment()))
 
@@ -78,14 +68,14 @@ defmodule Ehos.Operator.PullCredentialTest do
   end
 
   test "the operator's own copy is written again, so a rotated credential reaches it" do
-    realised(self(), {:ok, Environment.pull_secret("production", "{}")})
+    mock_realised(self(), {:ok, Environment.pull_secret("production", "{}")})
 
     assert %{"status" => "True"} = ready(run(EnvironmentController, environment()))
     assert_received {:applied, %{"kind" => "Secret", "metadata" => %{"name" => "ehos-pull"}}}
   end
 
   test "a copy that cannot be read is said so, and nothing is written" do
-    realised(self(), {:error, :timeout})
+    mock_realised(self(), {:error, :timeout})
 
     assert %{"reason" => "PullCredentialNotApplied"} =
              ready(run(EnvironmentController, environment()))
@@ -94,7 +84,7 @@ defmodule Ehos.Operator.PullCredentialTest do
   end
 
   test "a Secret of that name the operator did not make is left as it is, and said so" do
-    realised(self(), {:ok, %{"metadata" => %{"name" => "ehos-pull", "labels" => %{}}}})
+    mock_realised(self(), {:ok, %{"metadata" => %{"name" => "ehos-pull", "labels" => %{}}}})
 
     assert %{"reason" => "PullCredentialNotApplied", "message" => message} =
              ready(run(EnvironmentController, environment()))
@@ -106,7 +96,7 @@ defmodule Ehos.Operator.PullCredentialTest do
   test "a file that is gone or is no credential leaves the environment not ready, saying so", %{
     path: path
   } do
-    realised(self())
+    mock_realised(self())
 
     File.write!(path, ~s({"not":"auths"}))
 
@@ -152,28 +142,7 @@ defmodule Ehos.Operator.PullCredentialTest do
           {{:error, :timeout},
            "ehos-pull in ehos-env-production: the Kubernetes API did not answer"}
         ] do
-      test = self()
-
-      KubeMock
-      |> stub(:get, fn
-        _conn, "v1", "Namespace", nil, name ->
-          {:ok, Environment.namespace(String.replace_prefix(name, "ehos-env-", ""))}
-
-        _conn, "v1", "Secret", "ehos-env-production", "ehos-pull" ->
-          copy
-
-        _conn, _api, _kind, _namespace, _name ->
-          {:error, :not_found}
-      end)
-      |> stub(:put_finalizers, fn _conn, _object, _finalizers -> :ok end)
-      |> stub(:create, fn _conn, manifest ->
-        send(test, {:created, manifest})
-        :ok
-      end)
-      |> stub(:apply, fn _conn, manifest ->
-        send(test, {:applied, manifest})
-        :ok
-      end)
+      mock_environment_holding(copy, self())
 
       assert %{"reason" => "EnvironmentNotReady", "message" => message} =
                ready(run(DeploymentController, ledger_deployment()))
@@ -185,26 +154,8 @@ defmodule Ehos.Operator.PullCredentialTest do
   end
 
   test "a workload's pod names it" do
-    test = self()
-
-    KubeMock
-    |> stub(:get, fn
-      _conn, "v1", "Namespace", nil, name ->
-        {:ok, Environment.namespace(String.replace_prefix(name, "ehos-env-", ""))}
-
-      _conn, "v1", "Secret", "ehos-env-production", "ehos-pull" ->
-        {:ok, Environment.pull_secret("production", "{}")}
-
-      _conn, _api, _kind, _namespace, _name ->
-        {:error, :not_found}
-    end)
-    |> stub(:put_finalizers, fn _conn, _object, _finalizers -> :ok end)
-    |> stub(:create, fn _conn, _manifest -> :ok end)
-    |> stub(:list, fn _conn, _api, _kind, _namespace, _labels -> {:ok, []} end)
-    |> stub(:apply, fn _conn, manifest ->
-      send(test, {:applied, manifest})
-      :ok
-    end)
+    mock_environment_holding({:ok, Environment.pull_secret("production", "{}")}, self())
+    mock_list_nothing()
 
     run(DeploymentController, ledger_deployment())
 
@@ -217,4 +168,43 @@ defmodule Ehos.Operator.PullCredentialTest do
     settings = struct!(Ehos.OperatorSettings.environment(), over)
     stub(Ehos.Operator.SettingsMock, :environment, fn -> settings end)
   end
+
+  # Every write succeeds and is sent to `test` as applied; the namespace holds `pull_copy`.
+  defp mock_realised(test, pull_copy \\ {:error, :not_found}) do
+    KubeMock
+    |> stub(:get, fn _conn, "v1", "Secret", "ehos-env-production", "ehos-pull" -> pull_copy end)
+    |> stub(:create, fn _conn, _manifest -> :ok end)
+    |> stub(:apply, fn _conn, manifest ->
+      send(test, {:applied, manifest})
+      :ok
+    end)
+  end
+
+  # Every environment's namespace is there, production's holding `copy` as its pull credential;
+  # every write succeeds and is sent to `test`.
+  defp mock_environment_holding(copy, test) do
+    KubeMock
+    |> stub(:get, fn
+      _conn, "v1", "Namespace", nil, name ->
+        {:ok, Environment.namespace(String.replace_prefix(name, "ehos-env-", ""))}
+
+      _conn, "v1", "Secret", "ehos-env-production", "ehos-pull" ->
+        copy
+
+      _conn, _api, _kind, _namespace, _name ->
+        {:error, :not_found}
+    end)
+    |> stub(:put_finalizers, fn _conn, _object, _finalizers -> :ok end)
+    |> stub(:create, fn _conn, manifest ->
+      send(test, {:created, manifest})
+      :ok
+    end)
+    |> stub(:apply, fn _conn, manifest ->
+      send(test, {:applied, manifest})
+      :ok
+    end)
+  end
+
+  defp mock_list_nothing,
+    do: stub(KubeMock, :list, fn _conn, _api, _kind, _namespace, _labels -> {:ok, []} end)
 end

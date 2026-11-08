@@ -41,58 +41,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         %{{"Cluster", "ehos-data", "shared"} => instance(18)}
       end)
 
-    test = self()
-
-    stub(KubeMock, :get, fn _conn, _api, kind, namespace, name ->
-      case Agent.get(cluster, &Map.get(&1, {kind, namespace, name})) do
-        nil -> {:error, :not_found}
-        object -> {:ok, object}
-      end
-    end)
-
-    stub(KubeMock, :create, fn _conn, manifest ->
-      send(test, {:wrote, :create, key(manifest)})
-      Agent.get_and_update(cluster, &created(&1, manifest))
-    end)
-
-    stub(KubeMock, :apply, fn _conn, manifest ->
-      send(test, {:wrote, :apply, key(manifest)})
-
-      Agent.update(
-        cluster,
-        &Map.update(&1, key(manifest), stored(manifest), fn old -> deep_merge(old, manifest) end)
-      )
-    end)
-
-    stub(KubeMock, :merge, fn _conn, object, changes ->
-      send(test, {:wrote, :merge, key(object)})
-      merged(cluster, object, changes)
-    end)
-
-    # As Kube.list/5 answers: an empty selector is refused, never every object.
-    stub(KubeMock, :list, fn
-      _conn, _api, _kind, _namespace, labels when labels == %{} ->
-        {:error, {:invalid, "a list names at least one label"}}
-
-      _conn, _api, kind, namespace, labels ->
-        {:ok, listed(cluster, kind, namespace, labels)}
-    end)
-
-    stub(KubeMock, :delete, fn _conn, _api, kind, namespace, name ->
-      send(test, {:wrote, :delete, {kind, namespace, name}})
-      remove(cluster, kind, namespace, name)
-    end)
-
-    stub(KubeMock, :put_finalizers, fn _conn, _object, finalizers ->
-      send(test, {:finalizers, finalizers})
-      :ok
-    end)
-
-    stub(KubeMock, :apply_status, fn _conn, object ->
-      send(test, {:status_applied, object["metadata"]["name"], object["status"]})
-      :ok
-    end)
-
+    mock_cluster(cluster, self())
     put(cluster, put_in(Environment.namespace("production"), ["metadata", "uid"], @namespace_uid))
     %{cluster: cluster}
   end
@@ -142,49 +91,6 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
   defp pending?(copy),
     do: get_in(copy, ["metadata", "annotations", "ehos.empowered.house/pending"]) == "true"
-
-  # The app role's Secret in ehos-data refuses the given call; the copy's merge is the confirmation.
-  defp failing_on(cluster, :delete) do
-    working(cluster)
-
-    stub(KubeMock, :delete, fn
-      _conn, _api, "Secret", "ehos-data", @app_secret -> {:error, :timeout}
-      _conn, _api, kind, namespace, name -> remove(cluster, kind, namespace, name)
-    end)
-  end
-
-  defp failing_on(cluster, :create) do
-    working(cluster)
-
-    stub(KubeMock, :create, fn
-      _conn, %{"metadata" => %{"namespace" => "ehos-data", "name" => @app_secret}} ->
-        {:error, :timeout}
-
-      _conn, manifest ->
-        Agent.get_and_update(cluster, &created(&1, manifest))
-    end)
-  end
-
-  defp failing_on(cluster, :merge) do
-    working(cluster)
-
-    stub(KubeMock, :merge, fn
-      _conn, %{"kind" => "Secret"}, _changes -> {:error, :timeout}
-      _conn, object, changes -> merged(cluster, object, changes)
-    end)
-  end
-
-  defp working(cluster) do
-    stub(KubeMock, :create, fn _conn, manifest ->
-      Agent.get_and_update(cluster, &created(&1, manifest))
-    end)
-
-    stub(KubeMock, :delete, fn _conn, _api, kind, namespace, name ->
-      remove(cluster, kind, namespace, name)
-    end)
-
-    stub(KubeMock, :merge, fn _conn, object, changes -> merged(cluster, object, changes) end)
-  end
 
   defp merged(cluster, object, changes) do
     Agent.get_and_update(cluster, fn state ->
@@ -457,26 +363,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       {key, value} = {Binding.sessions_mark(), @instance_uid}
       run(:add, deployment())
       applied_by_cloudnativepg(cluster)
-      reads = :counters.new(1, [])
-
-      stub(KubeMock, :get, fn _conn, _api, kind, namespace, name ->
-        object = Agent.get(cluster, &Map.get(&1, {kind, namespace, name}))
-
-        object =
-          if kind == "Database" do
-            :counters.add(reads, 1, 1)
-
-            # The schema's read and this pass's write of the object see it unmarked; then the other
-            # pass's mark lands.
-            if :counters.get(reads, 1) > 2,
-              do: put_in(object, ["metadata", "annotations"], %{key => value}),
-              else: object
-          else
-            object
-          end
-
-        if object, do: {:ok, object}, else: {:error, :not_found}
-      end)
+      mock_database_marked_after_two_reads(cluster, %{key => value})
 
       run(:reconcile, deployment())
       refute fetch(cluster, "DatabaseRole", "ehos-data", "shared-ehos-sessions")
@@ -535,7 +422,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert %{"reason" => "Granting"} = data_ready(run(:reconcile, deployment()))
 
       unschedulable_pod(cluster, grants)
-      stub(KubeMock, :list, fn _conn, "v1", "Pod", _namespace, _labels -> {:error, :timeout} end)
+      mock_pods_unlisted()
       assert %{"reason" => "Granting"} = data_ready(run(:reconcile, deployment()))
     end
 
@@ -571,7 +458,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         &put_in(&1, ["status"], %{"ready" => 1})
       )
 
-      stub(KubeMock, :list, fn _conn, "v1", "Pod", _namespace, _labels -> flunk("listed") end)
+      mock_pods_not_listed()
       assert %{"reason" => "Granting"} = data_ready(run(:reconcile, deployment()))
     end
 
@@ -684,13 +571,13 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       for failing <- [:delete, :create, :merge] do
         Agent.update(cluster, &Map.delete(&1, {"Secret", "ehos-env-production", @app_secret}))
-        failing_on(cluster, failing)
+        mock_app_secret_failing(cluster, failing)
 
         assert %{"reason" => "PasswordNotWritten"} = data_ready(run(:reconcile, deployment()))
         copy = fetch(cluster, "Secret", "ehos-env-production", @app_secret)
         assert pending?(copy)
 
-        working(cluster)
+        mock_writes(cluster)
         assert data_ready(run(:reconcile, deployment()))["reason"] != "PasswordNotWritten"
 
         data = fetch(cluster, "Secret", "ehos-data", @app_secret)
@@ -712,17 +599,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       Agent.update(cluster, &Map.delete(&1, {"Secret", "ehos-env-production", @app_secret}))
       theirs = Base.encode64(String.duplicate("t", 43))
 
-      stub(KubeMock, :create, fn _conn, manifest ->
-        result = Agent.get_and_update(cluster, &created(&1, manifest))
-
-        if key(manifest) == {"Secret", "ehos-env-production", @app_secret} do
-          update(cluster, "Secret", "ehos-env-production", @app_secret, fn copy ->
-            put_in(copy, ["data", "password"], theirs)
-          end)
-        end
-
-        result
-      end)
+      mock_copy_replaced_on_create(cluster, theirs)
 
       run(:reconcile, deployment())
 
@@ -799,16 +676,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       run(:add, deployment())
       flush_writes()
 
-      stub(KubeMock, :get, fn
-        _conn, _api, "Database", _namespace, _name ->
-          {:error, :timeout}
-
-        _conn, _api, kind, namespace, name ->
-          case fetch(cluster, kind, namespace, name) do
-            nil -> {:error, :not_found}
-            object -> {:ok, object}
-          end
-      end)
+      mock_get_of(cluster, "Database", {:error, :timeout})
 
       assert %{"reason" => "SchemaNotAdded"} = data_ready(run(:reconcile, deployment()))
       assert_received {:wrote, :apply, {"DatabaseRole", "ehos-data", _name}}
@@ -867,16 +735,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     test "an EhosEnvironment that cannot be read fails the pass, and writes nothing", %{
       cluster: cluster
     } do
-      stub(KubeMock, :get, fn
-        _conn, _api, "EhosEnvironment", _namespace, _name ->
-          {:error, :timeout}
-
-        _conn, _api, kind, namespace, name ->
-          case Agent.get(cluster, &Map.get(&1, {kind, namespace, name})) do
-            nil -> {:error, :not_found}
-            object -> {:ok, object}
-          end
-      end)
+      mock_get_of(cluster, "EhosEnvironment", {:error, :timeout})
 
       result = ExUnit.CaptureLog.with_log(fn -> run(:add, deployment()) end) |> elem(0)
 
@@ -1319,9 +1178,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       run(:add, put_in(deployment(data: false), ["spec", "serves"], two))
 
-      stub(KubeMock, :apply, fn _conn, manifest ->
-        if manifest["kind"] == "Deployment", do: {:error, :timeout}, else: :ok
-      end)
+      mock_apply_of("Deployment", {:error, :timeout})
 
       assert %{"reason" => "DeploymentNotApplied"} = ready(run(:modify, deployment(data: false)))
       refute fetch(cluster, "Ingress", "ehos-addresses", address("ledger-admin"))
@@ -1336,9 +1193,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       run(:reconcile, deployment())
       job_succeeded(cluster)
 
-      stub(KubeMock, :apply, fn _conn, manifest ->
-        if manifest["kind"] == "Deployment", do: {:error, {:invalid, "no"}}, else: :ok
-      end)
+      mock_apply_of("Deployment", {:error, {:invalid, "no"}})
 
       result = run(:reconcile, deployment())
 
@@ -1348,9 +1203,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     end
 
     test "that the API refuses stops at its step, and says which", %{cluster: cluster} do
-      stub(KubeMock, :apply, fn _conn, manifest ->
-        if manifest["kind"] == "Deployment", do: {:error, {:invalid, "no"}}, else: :ok
-      end)
+      mock_apply_of("Deployment", {:error, {:invalid, "no"}})
 
       assert %{"status" => "False", "reason" => "DeploymentNotApplied", "message" => message} =
                ready(run(:add, deployment(data: false)))
@@ -1562,13 +1415,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       replicas = fetch(cluster, "Deployment", "ehos-env-production", "ledger")["spec"]["replicas"]
 
       # Where the environment cannot be asked, the pass fails and changes nothing: the next asks.
-      asked = cluster
-
-      stub(KubeMock, :get, fn _conn, _api, kind, namespace, name ->
-        if kind == "EhosEnvironment",
-          do: {:error, :timeout},
-          else: Agent.get(asked, &Map.get(&1, {kind, namespace, name})) |> found()
-      end)
+      mock_get_of(cluster, "EhosEnvironment", {:error, :timeout})
 
       assert %{"status" => "False", "reason" => "EnvironmentNotReady"} =
                ready(run(:reconcile, current))
@@ -1576,9 +1423,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert fetch(cluster, "Deployment", "ehos-env-production", "ledger")["spec"]["replicas"] ==
                replicas
 
-      stub(KubeMock, :get, fn _conn, _api, kind, namespace, name ->
-        Agent.get(asked, &Map.get(&1, {kind, namespace, name})) |> found()
-      end)
+      mock_get(cluster)
 
       run(:reconcile, current)
 
@@ -1587,19 +1432,13 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert applied_image(cluster) == @new
     end
 
-    defp found(nil), do: {:error, :not_found}
-    defp found(object), do: {:ok, object}
-
     test "whose pods cannot be listed keeps what the last pass reported", %{cluster: cluster} do
       first = run(:add, generation(1, @old))
       rolled_out(cluster, "1", :complete)
       serving_pod(cluster, @old)
       available = run(:reconcile, generation(1, @old, status(first)))
 
-      stub(KubeMock, :list, fn
-        _conn, "v1", "Pod", _namespace, _labels -> {:error, :timeout}
-        _conn, _api, kind, namespace, labels -> {:ok, listed(cluster, kind, namespace, labels)}
-      end)
+      mock_pods_unlisted(cluster)
 
       again = run(:reconcile, generation(1, @old, status(available)))
 
@@ -1610,16 +1449,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     test "a Deployment that cannot be read stops the pass, and says so", %{cluster: cluster} do
       run(:add, generation(1, @old))
 
-      stub(KubeMock, :get, fn
-        _conn, "apps/v1", "Deployment", _namespace, _name ->
-          {:error, :timeout}
-
-        _conn, _api, kind, namespace, name ->
-          case fetch(cluster, kind, namespace, name) do
-            nil -> {:error, :not_found}
-            object -> {:ok, object}
-          end
-      end)
+      mock_get_of(cluster, "Deployment", {:error, :timeout})
 
       assert %{"status" => "False", "reason" => "DeploymentNotRead"} =
                ready(run(:reconcile, generation(1, @old)))
@@ -2102,16 +1932,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       granted(cluster, reclaiming: true)
       environment_object(cluster, "ephemeral")
 
-      stub(KubeMock, :get, fn
-        _conn, "apps/v1", "Deployment", _namespace, _name ->
-          {:error, :timeout}
-
-        _conn, _api, kind, namespace, name ->
-          case fetch(cluster, kind, namespace, name) do
-            nil -> {:error, :not_found}
-            object -> {:ok, object}
-          end
-      end)
+      mock_get_of(cluster, "Deployment", {:error, :timeout})
 
       assert reclaim_pass() =~ "Stopping the workload ledger (Deployment)"
       assert_held(cluster)
@@ -2122,10 +1943,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       environment_object(cluster, "ephemeral")
       scaled_down(cluster)
 
-      stub(KubeMock, :list, fn
-        _conn, "v1", "Pod", _namespace, _labels -> {:error, :timeout}
-        _conn, _api, kind, namespace, labels -> {:ok, listed(cluster, kind, namespace, labels)}
-      end)
+      mock_pods_unlisted(cluster)
 
       assert reclaim_pass() =~ "Stopping the workload ledger (Pod)"
       assert_held(cluster)
@@ -2135,17 +1953,8 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       granted(cluster, reclaiming: true)
       environment_object(cluster, "ephemeral")
       scaled_down(cluster)
-      test = self()
-
-      stub(KubeMock, :merge, fn _conn, object, changes ->
-        send(test, {:merged, object["kind"], changes})
-        :ok
-      end)
-
-      stub(KubeMock, :delete, fn _conn, _api, kind, _namespace, name ->
-        send(test, {:deleted, kind, name})
-        :ok
-      end)
+      mock_merge_reported(self())
+      mock_delete_reported(self())
 
       reclaim_job_status_or_create(cluster)
       run(:reconcile, deployment(deleting: true) |> reclaiming())
@@ -2271,7 +2080,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     } do
       granted(cluster, reclaiming: true)
       environment_object(cluster, "ephemeral")
-      stub(KubeMock, :list, fn _conn, _api, _kind, _ns, _labels -> {:error, :timeout} end)
+      mock_every_list({:error, :timeout})
 
       log =
         ExUnit.CaptureLog.capture_log(fn ->
@@ -2402,7 +2211,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       assert message =~ "being deleted"
 
-      stub(KubeMock, :get, fn _conn, _api, "Namespace", _ns, _name -> {:error, :timeout} end)
+      mock_namespace_unreadable()
       assert %{"reason" => "EnvironmentNotReady"} = data_ready(run(:add, deployment()))
     end
 
@@ -2437,62 +2246,37 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     end
 
     test "a write the API refuses stops at its step, and says which", %{cluster: cluster} do
-      stub(KubeMock, :create, fn _conn, _manifest -> {:error, {:forbidden, "denied"}} end)
+      mock_every_create({:error, {:forbidden, "denied"}})
       assert %{"reason" => "PasswordNotWritten"} = data_ready(run(:add, deployment()))
 
-      stub(KubeMock, :get, fn _conn, _api, kind, namespace, name ->
-        case {kind, Agent.get(cluster, &Map.get(&1, {kind, namespace, name}))} do
-          {"Secret", _any} -> {:error, :timeout}
-          {_kind, nil} -> {:error, :not_found}
-          {_kind, object} -> {:ok, object}
-        end
-      end)
+      mock_get_of(cluster, "Secret", {:error, :timeout})
 
       assert %{"reason" => "PasswordNotWritten"} = data_ready(run(:add, deployment()))
     end
 
     test "a role, a schema or the network rule the API refuses stops there", %{cluster: cluster} do
-      stub(KubeMock, :apply, fn _conn, _manifest -> {:error, {:invalid, "no"}} end)
+      mock_every_apply({:error, {:invalid, "no"}})
       assert %{"reason" => "RoleNotApplied"} = data_ready(run(:add, deployment()))
 
-      stub(KubeMock, :apply, fn _conn, manifest ->
-        if manifest["kind"] == "NetworkPolicy", do: {:error, :timeout}, else: :ok
-      end)
+      mock_apply_of("NetworkPolicy", {:error, :timeout})
 
       put(cluster, Binding.database("shared", []))
 
-      stub(KubeMock, :merge, fn _conn, _object, _changes -> {:error, :conflict} end)
+      mock_every_merge({:error, :conflict})
       assert %{"reason" => "SchemaNotAdded"} = data_ready(run(:add, deployment()))
 
-      stub(KubeMock, :merge, fn _conn, _object, _changes -> :ok end)
+      mock_every_merge(:ok)
       assert %{"reason" => "NetworkPolicyNotApplied"} = data_ready(run(:add, deployment()))
     end
 
     test "a Database that cannot be read or made, or a grants Job that cannot, stops there", %{
       cluster: cluster
     } do
-      get = fn kind, result ->
-        stub(KubeMock, :get, fn _conn, _api, k, namespace, name ->
-          if k == kind,
-            do: result,
-            else:
-              (case Agent.get(cluster, &Map.get(&1, {k, namespace, name})) do
-                 nil -> {:error, :not_found}
-                 object -> {:ok, object}
-               end)
-        end)
-      end
-
-      get.("Database", {:error, :timeout})
+      mock_get_of(cluster, "Database", {:error, :timeout})
       assert %{"reason" => "SchemaNotAdded"} = data_ready(run(:add, deployment()))
 
-      get.("Database", {:error, :not_found})
-
-      stub(KubeMock, :create, fn _conn, manifest ->
-        if manifest["kind"] == "Database",
-          do: {:error, :timeout},
-          else: Agent.get_and_update(cluster, &created(&1, manifest))
-      end)
+      mock_get_of(cluster, "Database", {:error, :not_found})
+      mock_create_of(cluster, "Database", {:error, :timeout})
 
       assert %{"reason" => "SchemaNotAdded"} = data_ready(run(:add, deployment()))
     end
@@ -2504,11 +2288,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       applied_by_cloudnativepg(cluster)
       name = Binding.job_name(@binding, settings())
 
-      stub(KubeMock, :create, fn _conn, manifest ->
-        if manifest["kind"] == "Job",
-          do: {:error, {:forbidden, "no"}},
-          else: {:error, :already_exists}
-      end)
+      mock_job_not_created()
 
       assert %{"reason" => "GrantsNotStarted"} = data_ready(run(:reconcile, deployment()))
 
@@ -2528,7 +2308,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     end
 
     test "a finalizer that cannot be added is said so" do
-      stub(KubeMock, :put_finalizers, fn _conn, _object, _finalizers -> {:error, :conflict} end)
+      mock_every_put_finalizers({:error, :conflict})
 
       assert %{"reason" => "FinalizerNotAdded"} =
                data_ready(run(:add, deployment(finalizers: [])))
@@ -2538,7 +2318,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       cluster: cluster
     } do
       run(:add, deployment())
-      stub(KubeMock, :delete, fn _conn, _api, _kind, _ns, _name -> {:error, :timeout} end)
+      mock_every_delete({:error, :timeout})
 
       run(:modify, deployment(deleting: true))
       refute_received {:finalizers, []}
@@ -2658,7 +2438,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     end
 
     test "a deletion whose objects cannot be listed keeps the finalizer, and says so" do
-      stub(KubeMock, :list, fn _conn, _api, _kind, _ns, _labels -> {:error, :timeout} end)
+      mock_every_list({:error, :timeout})
 
       log =
         ExUnit.CaptureLog.capture_log(fn -> run(:modify, deployment(deleting: true)) end)
@@ -2671,7 +2451,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       run(:modify, deployment(deleting: true, finalizers: []))
       refute_received {:finalizers, _any}
 
-      stub(KubeMock, :put_finalizers, fn _conn, _object, _finalizers -> {:error, :timeout} end)
+      mock_every_put_finalizers({:error, :timeout})
       run(:modify, deployment(deleting: true, data: false))
     end
   end
@@ -2771,20 +2551,9 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     end
 
     test "a pass that finds the copy made by another stops before ehos-data", %{cluster: cluster} do
-      test = self()
-
-      stub(KubeMock, :get, fn _conn, _api, kind, namespace, name ->
-        case Agent.get(cluster, &Map.get(&1, {kind, namespace, name})) do
-          nil -> {:error, :not_found}
-          object -> {:ok, object}
-        end
-      end)
-
+      mock_get(cluster)
       # Another pass writes the copy between this one's read and its create.
-      stub(KubeMock, :create, fn _conn, %{"kind" => "Secret"} = manifest ->
-        send(test, {:created, manifest["metadata"]["namespace"]})
-        {:error, :already_exists}
-      end)
+      mock_copy_made_by_another(self())
 
       assert %{"reason" => "PasswordNotWritten"} = data_ready(run(:add, deployment()))
       assert_received {:created, "ehos-env-production"}
@@ -3029,4 +2798,245 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       refute fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-egress-ledger")
     end
   end
+
+  # An in-memory cluster: `test` receives each write, the finalizers set, and each status applied.
+  defp mock_cluster(cluster, test) do
+    mock_get(cluster)
+
+    stub(KubeMock, :create, fn _conn, manifest ->
+      send(test, {:wrote, :create, key(manifest)})
+      Agent.get_and_update(cluster, &created(&1, manifest))
+    end)
+
+    stub(KubeMock, :apply, fn _conn, manifest ->
+      send(test, {:wrote, :apply, key(manifest)})
+
+      Agent.update(
+        cluster,
+        &Map.update(&1, key(manifest), stored(manifest), fn old -> deep_merge(old, manifest) end)
+      )
+    end)
+
+    stub(KubeMock, :merge, fn _conn, object, changes ->
+      send(test, {:wrote, :merge, key(object)})
+      merged(cluster, object, changes)
+    end)
+
+    # As Kube.list/5 answers: an empty selector is refused, never every object.
+    stub(KubeMock, :list, fn
+      _conn, _api, _kind, _namespace, labels when labels == %{} ->
+        {:error, {:invalid, "a list names at least one label"}}
+
+      _conn, _api, kind, namespace, labels ->
+        {:ok, listed(cluster, kind, namespace, labels)}
+    end)
+
+    stub(KubeMock, :delete, fn _conn, _api, kind, namespace, name ->
+      send(test, {:wrote, :delete, {kind, namespace, name}})
+      remove(cluster, kind, namespace, name)
+    end)
+
+    stub(KubeMock, :put_finalizers, fn _conn, _object, finalizers ->
+      send(test, {:finalizers, finalizers})
+      :ok
+    end)
+
+    stub(KubeMock, :apply_status, fn _conn, object ->
+      send(test, {:status_applied, object["metadata"]["name"], object["status"]})
+      :ok
+    end)
+  end
+
+  defp mock_get(cluster) do
+    stub(KubeMock, :get, fn _conn, _api, kind, namespace, name ->
+      case Agent.get(cluster, &Map.get(&1, {kind, namespace, name})) do
+        nil -> {:error, :not_found}
+        object -> {:ok, object}
+      end
+    end)
+  end
+
+  # Reading an object of `kind` answers `answer`; any other is read from the cluster.
+  defp mock_get_of(cluster, kind, answer) do
+    stub(KubeMock, :get, fn _conn, _api, k, namespace, name ->
+      if k == kind, do: answer, else: found(fetch(cluster, k, namespace, name))
+    end)
+  end
+
+  defp found(nil), do: {:error, :not_found}
+  defp found(object), do: {:ok, object}
+
+  defp mock_namespace_unreadable do
+    stub(KubeMock, :get, fn _conn, _api, "Namespace", _ns, _name -> {:error, :timeout} end)
+  end
+
+  # D-150: the schema's read and this pass's write of the Database see it unmarked; from the third
+  # read on, the other pass's mark, `annotations`, has landed.
+  defp mock_database_marked_after_two_reads(cluster, annotations) do
+    reads = :counters.new(1, [])
+
+    stub(KubeMock, :get, fn _conn, _api, kind, namespace, name ->
+      object = fetch(cluster, kind, namespace, name)
+
+      if kind == "Database" do
+        :counters.add(reads, 1, 1)
+        found(marked_after_two_reads(object, :counters.get(reads, 1), annotations))
+      else
+        found(object)
+      end
+    end)
+  end
+
+  defp marked_after_two_reads(object, reads, annotations) when reads > 2,
+    do: put_in(object, ["metadata", "annotations"], annotations)
+
+  defp marked_after_two_reads(object, _reads, _annotations), do: object
+
+  # Writes succeed in the cluster, none of them reported.
+  defp mock_writes(cluster) do
+    stub(KubeMock, :create, fn _conn, manifest ->
+      Agent.get_and_update(cluster, &created(&1, manifest))
+    end)
+
+    stub(KubeMock, :delete, fn _conn, _api, kind, namespace, name ->
+      remove(cluster, kind, namespace, name)
+    end)
+
+    stub(KubeMock, :merge, fn _conn, object, changes -> merged(cluster, object, changes) end)
+  end
+
+  # The app role's Secret in ehos-data refuses the given call; the copy's merge is the confirmation.
+  defp mock_app_secret_failing(cluster, :delete) do
+    mock_writes(cluster)
+
+    stub(KubeMock, :delete, fn
+      _conn, _api, "Secret", "ehos-data", @app_secret -> {:error, :timeout}
+      _conn, _api, kind, namespace, name -> remove(cluster, kind, namespace, name)
+    end)
+  end
+
+  defp mock_app_secret_failing(cluster, :create) do
+    mock_writes(cluster)
+
+    stub(KubeMock, :create, fn
+      _conn, %{"metadata" => %{"namespace" => "ehos-data", "name" => @app_secret}} ->
+        {:error, :timeout}
+
+      _conn, manifest ->
+        Agent.get_and_update(cluster, &created(&1, manifest))
+    end)
+  end
+
+  defp mock_app_secret_failing(cluster, :merge) do
+    mock_writes(cluster)
+
+    stub(KubeMock, :merge, fn
+      _conn, %{"kind" => "Secret"}, _changes -> {:error, :timeout}
+      _conn, object, changes -> merged(cluster, object, changes)
+    end)
+  end
+
+  # Another pass replaces the password's copy right after this one creates it, with `theirs`.
+  defp mock_copy_replaced_on_create(cluster, theirs) do
+    stub(KubeMock, :create, fn _conn, manifest ->
+      result = Agent.get_and_update(cluster, &created(&1, manifest))
+
+      if key(manifest) == {"Secret", "ehos-env-production", @app_secret},
+        do:
+          update(
+            cluster,
+            "Secret",
+            "ehos-env-production",
+            @app_secret,
+            &put_in(&1, ["data", "password"], theirs)
+          )
+
+      result
+    end)
+  end
+
+  # Every Secret is made by another pass first; `test` receives the namespace of each create.
+  defp mock_copy_made_by_another(test) do
+    stub(KubeMock, :create, fn _conn, %{"kind" => "Secret"} = manifest ->
+      send(test, {:created, manifest["metadata"]["namespace"]})
+      {:error, :already_exists}
+    end)
+  end
+
+  # Making an object of `kind` answers `answer`; any other is made in the cluster.
+  defp mock_create_of(cluster, kind, answer) do
+    stub(KubeMock, :create, fn _conn, manifest ->
+      if manifest["kind"] == kind,
+        do: answer,
+        else: Agent.get_and_update(cluster, &created(&1, manifest))
+    end)
+  end
+
+  # The grants Job is refused, and every other object is there already.
+  defp mock_job_not_created do
+    stub(KubeMock, :create, fn _conn, manifest ->
+      if manifest["kind"] == "Job",
+        do: {:error, {:forbidden, "no"}},
+        else: {:error, :already_exists}
+    end)
+  end
+
+  defp mock_every_create(answer),
+    do: stub(KubeMock, :create, fn _conn, _manifest -> answer end)
+
+  # Applying an object of `kind` answers `answer`; any other succeeds, and is not kept.
+  defp mock_apply_of(kind, answer) do
+    stub(KubeMock, :apply, fn _conn, manifest ->
+      if manifest["kind"] == kind, do: answer, else: :ok
+    end)
+  end
+
+  defp mock_every_apply(answer),
+    do: stub(KubeMock, :apply, fn _conn, _manifest -> answer end)
+
+  defp mock_every_merge(answer),
+    do: stub(KubeMock, :merge, fn _conn, _object, _changes -> answer end)
+
+  # Every merge succeeds, and `test` receives its kind and changes.
+  defp mock_merge_reported(test) do
+    stub(KubeMock, :merge, fn _conn, object, changes ->
+      send(test, {:merged, object["kind"], changes})
+      :ok
+    end)
+  end
+
+  defp mock_every_delete(answer),
+    do: stub(KubeMock, :delete, fn _conn, _api, _kind, _ns, _name -> answer end)
+
+  # Every deletion succeeds, and `test` receives its kind and name.
+  defp mock_delete_reported(test) do
+    stub(KubeMock, :delete, fn _conn, _api, kind, _namespace, name ->
+      send(test, {:deleted, kind, name})
+      :ok
+    end)
+  end
+
+  defp mock_every_list(answer),
+    do: stub(KubeMock, :list, fn _conn, _api, _kind, _ns, _labels -> answer end)
+
+  # Pods cannot be listed, and nothing else is listed.
+  defp mock_pods_unlisted do
+    stub(KubeMock, :list, fn _conn, "v1", "Pod", _namespace, _labels -> {:error, :timeout} end)
+  end
+
+  # Pods cannot be listed; anything else is listed from the cluster.
+  defp mock_pods_unlisted(cluster) do
+    stub(KubeMock, :list, fn
+      _conn, "v1", "Pod", _namespace, _labels -> {:error, :timeout}
+      _conn, _api, kind, namespace, labels -> {:ok, listed(cluster, kind, namespace, labels)}
+    end)
+  end
+
+  # A list of pods fails the test.
+  defp mock_pods_not_listed do
+    stub(KubeMock, :list, fn _conn, "v1", "Pod", _namespace, _labels -> flunk("listed") end)
+  end
+
+  defp mock_every_put_finalizers(answer),
+    do: stub(KubeMock, :put_finalizers, fn _conn, _object, _finalizers -> answer end)
 end
