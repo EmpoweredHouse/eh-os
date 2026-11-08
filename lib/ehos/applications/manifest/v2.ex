@@ -1,21 +1,21 @@
 defmodule Ehos.Applications.Manifest.V2 do
   @moduledoc """
-  An application manifest `ehos.manifest/v2` to `v8`: an `ehos.yaml` that
-  `eh-os-contract` has extended with what the application's contracts offer (D-52). Every key of
-  that `ehos.yaml` but `schema` is at the same path, and `ehos_yaml` names the version it was
-  written in. They differ only there: v2's `ehos_yaml` is `ehos.yaml/v1` or `/v2`, v3's may also
-  be `ehos.yaml/v3`, with `needs.people` (D-81), and v4's `ehos.yaml/v4`, with
-  `needs.database.seed` (D-98) and `needs.secrets` (D-99), so that a manifest EHOS accepted keeps the meaning it had when a
-  later `ehos.yaml` arrives. v5 takes the `ehos.yaml` versions v4 does, and is the first in which
-  a role may say which of the manifest's other roles it may grant (D-112); v6's `ehos_yaml` may
-  also be `ehos.yaml/v5`, with `needs.egress` (D-135), v7's `ehos.yaml/v6`, with `needs.mail`
-  (D-140), and v8's `ehos.yaml/v7`, with `needs.compute` (D-143).
+  Reads an application manifest `ehos.manifest/v2` to `v8`: an `ehos.yaml` that `eh-os-contract`
+  has extended with what the application's contracts offer (D-52). Every key of that `ehos.yaml`
+  but `schema` is at the same path, and `ehos_yaml` names the version it was written in.
 
-  `offers` is validated as v1's capabilities and roles are, except that a capability may be a query or a recording (D-73). `needs`, `serves`, `health` and, from
-  `ehos.yaml/v2`, `sign_in` are validated as an `ehos.yaml` of the version `ehos_yaml` names, by
+  The versions differ only in the `ehos.yaml` versions they take, so that a manifest EHOS accepted
+  keeps the meaning it had when a later `ehos.yaml` arrives: v2 takes `ehos.yaml/v1` and `/v2`, v3
+  also `/v3` (`needs.people`), v4 also `/v4` (`needs.database.seed` and `needs.secrets`), v5 the
+  same as v4, v6 also `/v5` (`needs.egress`), v7 also `/v6` (`needs.mail`), and v8 also `/v7`
+  (`needs.compute`). From v5 on, a role may say which of the manifest's other roles it may grant.
+
+  `offers` is validated as v1's capabilities and roles are, except that a capability may be a
+  query or a recording. `needs`, `serves`, `health` and, from `ehos.yaml/v2`, `sign_in` are
+  validated as an `ehos.yaml` of the version `ehos_yaml` names, by
   `Ehos.Applications.EhosYaml.read/1`, and the manifest keeps them as written beside what EHOS
   reads from them, defaults applied, in `runtime`. `sign_in.applications` names other applications
-  only, never the manifest's own (D-69).
+  only, never the manifest's own.
   """
 
   use Ecto.Schema

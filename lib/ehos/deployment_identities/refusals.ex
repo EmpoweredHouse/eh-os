@@ -25,6 +25,7 @@ defmodule Ehos.DeploymentIdentities.Refusals do
   @max_bytes 255
 
   @doc false
+  @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
   @doc """
