@@ -53,6 +53,9 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
   setup_all do
     dir = Path.join(System.tmp_dir!(), "ehos-acme-#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)
+    # It holds the release's values, which can hold a credential, and the listener CA's key; and
+    # chmod refuses a directory another user made first under this name.
+    File.chmod!(dir, 0o700)
     revision = ClusterRelease.revision()
 
     on_exit(fn -> restore(revision, dir) end)
