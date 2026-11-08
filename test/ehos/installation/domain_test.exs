@@ -116,6 +116,7 @@ defmodule Ehos.Installation.DomainTest do
       mock_certificates([])
       assert Domain.addresses(c.scope) == {:ok, []}
       assert Domain.addresses(Scope.for_person(person_fixture())) == {:error, :forbidden}
+      assert refused("installation.domain_read") == 1
     end
 
     test "refuses someone without a platform capability, recorded" do

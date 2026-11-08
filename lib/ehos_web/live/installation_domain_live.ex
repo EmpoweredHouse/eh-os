@@ -6,7 +6,8 @@ defmodule EhosWeb.InstallationDomainLive do
   name and the value; each record's state from the last check and, for one that is not right, what
   to change; each application address still without a certificate; and a button that checks now.
   `GET /api/v1/installation/domain` gives the same, from the same function,
-  `Ehos.Installation.Domain.read/1`.
+  `Ehos.Installation.Domain.read/1`; the page lists the addresses through
+  `Ehos.Installation.Domain.addresses/1`, which lists them as `read/1` does.
 
   Whoever may open the Installation page may open it. The provider's tab is in the address,
   `?provider=route53`, `cloud-dns`, `cloudflare`, `godaddy` or `other`, the default. A check runs in a task,

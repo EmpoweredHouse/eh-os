@@ -5,9 +5,10 @@ defmodule Ehos.Installation.Domain do
   last check, and the application addresses still without a certificate.
 
   `read/1` is the one function the console's page for the domain and
-  `GET /api/v1/installation/domain` call, so both show the same; `check_now/1` checks at once, for a
-  person, at most once a minute; `check_due/0` checks once a day, for
-  `Ehos.Installation.Domain.Checker`. The check itself is `Ehos.Installation.Domain.Check`, which
+  `GET /api/v1/installation/domain` call, so both show the same; the page lists the addresses
+  through `addresses/1`, with the same check and the same list, once it is connected.
+  `check_now/1` checks at once, for a person, at most once a minute; `check_due/0` checks once a
+  day, for `Ehos.Installation.Domain.Checker`. The check itself is `Ehos.Installation.Domain.Check`, which
   asks the questions ehos-tools' installer asks.
 
   The records' values come from the installer, through the chart's `publicCertificates.records`,
@@ -207,7 +208,7 @@ defmodule Ehos.Installation.Domain do
 
   @doc """
   The application addresses whose certificate is not ready, listed now, for `scope`, who may read
-  the domain as for `read/1`: what `read/1` gives as `addresses`. The console's page lists them so
+  the domain as for `read/1`, and as `read/1` lists them. The console's page lists them so
   once it is connected, after a first render without them.
   """
   @spec addresses(Scope.t() | nil) :: {:ok, [address()] | :unavailable} | {:error, :forbidden}
