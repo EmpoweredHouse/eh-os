@@ -4,11 +4,22 @@ defmodule Ehos.Operator.ReclaimTest do
   # the connection the Job would make is changed only in that.
   use ExUnit.Case, async: true
 
+  import Hammox
+
   alias Ehos.Operator.Reclaim
 
   @moduletag evidence: "D-100"
 
   doctest Reclaim
+
+  setup :verify_on_exit!
+
+  test "run/0 reads the Job's variables from its environment, and connects with none missing" do
+    mock_variables(%{})
+
+    error = assert_raise KeyError, &Reclaim.run/0
+    assert error.key == "PGHOST"
+  end
 
   test "only the schema's own owner drops it" do
     for {schema, owner} <- [
@@ -83,4 +94,7 @@ defmodule Ehos.Operator.ReclaimTest do
 
     Postgrex.query!(admin, "DROP ROLE #{owner}", [])
   end
+
+  defp mock_variables(variables),
+    do: expect(Ehos.Operator.JobEnvironmentMock, :variables, fn -> variables end)
 end

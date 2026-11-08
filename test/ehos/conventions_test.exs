@@ -24,10 +24,6 @@ defmodule Ehos.ConventionsTest do
       "Sends the governance plane's Kubernetes requests for the three cluster implementations (#1364).",
     {"lib/ehos/cluster.ex", :environment, {K8s.Conn, :from_service_account}} =>
       "Builds the in-cluster connection, which reads the Kubernetes service's address (#1364).",
-    {"lib/ehos/operator/grants.ex", :environment, {System, :get_env}} =>
-      "`run/0`, the operator's database grants job, reads the process environment itself (#1365).",
-    {"lib/ehos/operator/reclaim.ex", :environment, {System, :get_env}} =>
-      "`run/0`, the operator's reclaim job, reads the process environment itself (#1365).",
     {"lib/ehos/telemetry/follower.ex", :network, {Req, :parse_message}} =>
       "Reads the log store's streamed response, which `Ehos.Telemetry.StoreImpl` started (#1366).",
     {"lib/ehos/telemetry/follower.ex", :network, {Req, :cancel_async_response}} =>

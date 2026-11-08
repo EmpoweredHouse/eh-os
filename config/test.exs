@@ -52,9 +52,11 @@ config :swoosh, :api_client, false
 config :ehos, Ehos.Health, impl: Ehos.HealthMock
 
 # Tests exercise the operator's controllers directly; no manager talks to a cluster, and their
-# calls to the API go to Ehos.Operator.KubeMock.
+# calls to the API go to Ehos.Operator.KubeMock. The database jobs read their variables from
+# Ehos.Operator.JobEnvironmentMock.
 config :ehos, Ehos.Operator, manager: false
 config :ehos, Ehos.Operator.Kube, impl: Ehos.Operator.KubeMock
+config :ehos, Ehos.Operator.JobEnvironment, impl: Ehos.Operator.JobEnvironmentMock
 
 # D-160: the operator's settings for environments are a mock, stubbed with the chart's defaults
 # (Ehos.SettingsStubs).
