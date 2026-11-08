@@ -89,6 +89,12 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
+- A role that an application grants to a person who has not joined now ends each of their
+  sign-in links, as a role binding made in the console does, also when the grant mails no new
+  invitation link. Their invitation links stay, unless the grant mails a new one.
+- A person who sets their password while a people manager invites them again no longer makes one
+  of the two fail with an error. A sign-in link that setting the password ended no longer signs
+  the person in.
 - If an ephemeral environment that a list shows is removed and another is made under its name,
   **Remove** in that list no longer removes the new one. The removal is refused, and the new
   environment stays.

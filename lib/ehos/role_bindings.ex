@@ -36,7 +36,7 @@ defmodule Ehos.RoleBindings do
   import Ecto.Query, warn: false
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{Person, PersonToken, Scope}
+  alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Agents
   alias Ehos.Agents.Agent
   alias Ehos.Applications
@@ -294,22 +294,11 @@ defmodule Ehos.RoleBindings do
   defp taken_over({1, _}, binding, details), do: {:ok, binding, details: details}
   defp taken_over({0, _}, _binding, _details), do: {:error, :not_found}
 
-  # D-47: a sign-in link of someone who has not joined was given out after a check of what they
-  # held then: without mail to whoever invited them. A role bound since would reach its holder
-  # through the link, so the links go. With mail the person asks the login page for a new one;
-  # without it they are invited again. Ended whatever the mail setting is now, since it can differ
-  # from the one the link was given out under.
-  defp expire_pending_links(%Principal{kind: :person, id: person_id}) do
-    {expired, _} =
-      Repo.delete_all(
-        from t in PersonToken,
-          join: p in Person,
-          on: p.id == t.person_id,
-          where: t.person_id == ^person_id and t.context == "login" and is_nil(p.confirmed_at)
-      )
-
-    expired
-  end
+  # D-47: a role bound to someone who has not joined would reach them through a sign-in link handed
+  # out before. Ended whatever the mail setting is now, since it can differ from the one the link
+  # was handed out under.
+  defp expire_pending_links(%Principal{kind: :person, id: person_id}),
+    do: Accounts.end_pending_sign_in_links(person_id)
 
   defp expire_pending_links(_agent), do: 0
 
