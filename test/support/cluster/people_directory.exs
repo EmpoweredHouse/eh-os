@@ -43,6 +43,28 @@ given = Map.new(binding())
 {:ok, _pubsub} =
   Supervisor.start_link([{Phoenix.PubSub, name: Ehos.PubSub}], strategy: :one_for_one)
 
+deployed = fn admin, environment ->
+  case promoted.(admin, environment, given.image, given.manifest) do
+    {:ok, deployment} -> deployment
+    {:error, reason} -> raise "the deployment was refused: #{inspect(reason)}"
+  end
+end
+
+agreed = fn admin ->
+  case Agreements.agree(admin, given.application_id, given.environment_id) do
+    {:ok, agreement} -> %{agreed: agreement.id}
+    {:error, reason} -> raise "the agreement was refused: #{inspect(reason)}"
+  end
+end
+
+# Refused when there is no agreement to withdraw, as at the start of a run.
+withdrawn = fn admin ->
+  case Agreements.withdraw(admin, given.application_id, given.environment_id) do
+    {:ok, agreement} -> %{withdrawn: agreement.id}
+    {:error, reason} -> %{refused: inspect(reason)}
+  end
+end
+
 {:ok, printed, _apps} =
   Ecto.Migrator.with_repo(Repo, fn _repo ->
     admin = Scope.for_person(administrator.())
@@ -52,11 +74,7 @@ given = Map.new(binding())
         "deploy" ->
           environment = served_by_shared.(admin, given.environment)
 
-          deployment =
-            case promoted.(admin, environment, given.image, given.manifest) do
-              {:ok, deployment} -> deployment
-              {:error, reason} -> raise "the deployment was refused: #{inspect(reason)}"
-            end
+          deployment = deployed.(admin, environment)
 
           %{
             deployment: Map.take(deployment, [:id, :state, :object]),
@@ -83,17 +101,10 @@ given = Map.new(binding())
           %{sign_in: "/people/log-in/" <> token}
 
         "agree" ->
-          case Agreements.agree(admin, given.application_id, given.environment_id) do
-            {:ok, agreement} -> %{agreed: agreement.id}
-            {:error, reason} -> raise "the agreement was refused: #{inspect(reason)}"
-          end
+          agreed.(admin)
 
         "withdraw" ->
-          # Refused when there is no agreement to withdraw, as at the start of a run.
-          case Agreements.withdraw(admin, given.application_id, given.environment_id) do
-            {:ok, agreement} -> %{withdrawn: agreement.id}
-            {:error, reason} -> %{refused: inspect(reason)}
-          end
+          withdrawn.(admin)
 
         "refusals" ->
           Repo.all(

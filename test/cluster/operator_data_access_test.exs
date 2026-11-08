@@ -30,8 +30,8 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
     refute can_i?(operator, "watch", "secrets", @data)
     assert can_i?(operator, "create", "secrets", @data)
 
-    assert :allowed =
-             create_as(operator, @data, password("ehos-role-ehos-billing-production-app"), dir)
+    assert create_as(operator, @data, password("ehos-role-ehos-billing-production-app"), dir) ==
+             :allowed
 
     # CloudNativePG's own Secrets, the client CA's key among them, are out of its reach.
     assert {:denied, @writes} = create_as(operator, @data, password("shared-ca"), dir)
@@ -45,7 +45,7 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
     # D-116: the managing role's password is created once and never replaced (#1073). The one
     # deleted is the test's, made as the operator writes it, for an instance that does not exist.
     sessions = "ehos-sessions-cluster-test-#{System.unique_integer([:positive])}"
-    assert :allowed = create_as(operator, @data, password(sessions), dir)
+    assert create_as(operator, @data, password(sessions), dir) == :allowed
 
     assert {_output, 0} = kubectl(["-n", @data, "create", "-f", write!(password(sessions), dir)])
     on_exit(fn -> kubectl(["-n", @data, "delete", "secret", sessions, "--wait=false"]) end)
@@ -60,8 +60,8 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
     operator: operator,
     tmp_dir: dir
   } do
-    assert :allowed = create_as(operator, @data, role("ehos_billing_production_app"), dir)
-    assert :allowed = create_as(operator, @data, role("ehos_billing_production_owner"), dir)
+    assert create_as(operator, @data, role("ehos_billing_production_app"), dir) == :allowed
+    assert create_as(operator, @data, role("ehos_billing_production_owner"), dir) == :allowed
 
     for {why, answer} <-
           [
@@ -113,7 +113,7 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
     instance = "cluster-test-#{System.unique_integer([:positive])}"
     sessions = Binding.sessions_role(instance)
 
-    assert :allowed = create_as(operator, @data, sessions, dir)
+    assert create_as(operator, @data, sessions, dir) == :allowed
 
     # D-150: its object is deleted once CloudNativePG has made the role, which it keeps; another
     # object naming ehos_sessions is not, nor one that would drop the role. Made by the test, for a
@@ -136,19 +136,16 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
       end)
     end
 
-    assert :allowed = delete_as(operator, sessions)
+    assert delete_as(operator, sessions) == :allowed
     assert {:denied, @writes} = delete_as(operator, misnamed)
     assert {:denied, @writes} = delete_as(operator, dropped)
 
-    assert :allowed =
-             create_as(
-               operator,
-               @data,
-               role("ehos_billing_production_app", %{
-                 "inRoles" => ["pg_use_reserved_connections"]
-               }),
-               dir
-             )
+    assert create_as(
+             operator,
+             @data,
+             role("ehos_billing_production_app", %{"inRoles" => ["pg_use_reserved_connections"]}),
+             dir
+           ) == :allowed
 
     for {why, answer} <-
           [
@@ -223,7 +220,7 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
     labelled = %{"metadata" => %{"labels" => %{key => value}}}
     unlabelled = %{"metadata" => %{"labels" => %{key => nil}}}
 
-    assert :allowed = patch_as(operator, reclaimed, dropped)
+    assert patch_as(operator, reclaimed, dropped) == :allowed
     assert {:denied, @writes} = patch_as(operator, kept, dropped)
     assert {:denied, @writes} = patch_as(operator, kept, Map.merge(dropped, labelled))
     assert {:denied, @writes} = patch_as(operator, kept, labelled)
@@ -241,12 +238,12 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
                  [reclaimed["metadata"]["name"], "--type=merge", "-p", Jason.encode!(dropped)]
              )
 
-    assert :allowed = delete_as(operator, reclaimed)
+    assert delete_as(operator, reclaimed) == :allowed
   end
 
   test "writes only apps, never asks a schema dropped, and changes none it keeps",
        %{operator: operator, tmp_dir: dir} do
-    assert :allowed = create_as(operator, @data, database(["ehos_billing_production"]), dir)
+    assert create_as(operator, @data, database(["ehos_billing_production"]), dir) == :allowed
 
     for {why, answer} <-
           [
@@ -305,9 +302,9 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
         %{"name" => "ehos_a_x", "owner" => "ehos_b_x_owner"}
       ])
 
-    assert :allowed = replace_as(operator, added, dir)
+    assert replace_as(operator, added, dir) == :allowed
     assert {:denied, @writes} = replace_as(operator, changed, dir)
-    assert :allowed = replace_as(operator, removed, dir)
+    assert replace_as(operator, removed, dir) == :allowed
 
     # A database is never deleted; a role is, once its schema is dropped (D-100).
     refute can_i?(operator, "delete", "databases.postgresql.cnpg.io", @data)

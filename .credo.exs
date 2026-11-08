@@ -170,31 +170,7 @@
           #
           ## eh-os's own checks, in tools/ehos_dev/credo/ (#1363)
           #
-          # The files that still nest one when it was turned on; each pull request of #1363 that
-          # flattens an area takes its files off, and #1369 the tests'. The developer tools' paths
-          # are as credo sees them from tools/ehos_dev.
-          {Ehos.Dev.Credo.NestedCaseOrWith,
-           [
-             files: %{
-               excluded: [
-                 # lib/
-                 # test/
-                 "test/cluster/ehosctl_test.exs",
-                 "test/cluster/local_ca_test.exs",
-                 "test/support/cluster/browser_sign_in.exs",
-                 "test/support/cluster/compute.exs",
-                 "test/support/cluster/deployments.exs",
-                 "test/support/cluster/ehosctl.exs",
-                 "test/support/cluster/environment.exs",
-                 "test/support/cluster/isolation.exs",
-                 "test/support/cluster/landscape.exs",
-                 "test/support/cluster/people_directory.exs",
-                 "test/support/cluster/promotion.exs",
-                 "test/support/cluster_case.ex",
-                 "test/support/ehosctl.ex"
-               ]
-             }
-           ]},
+          {Ehos.Dev.Credo.NestedCaseOrWith, []},
           {Ehos.Dev.Credo.PassThroughElse, []}
         ],
         disabled: [

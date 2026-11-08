@@ -85,14 +85,16 @@ defmodule Ehos.Cluster.LocalCaTest do
   # As the cluster's administrator, whom only an admission policy can refuse.
   defp admitted(namespace, manifest, dir) do
     case kubectl(["-n", namespace, "create", "--dry-run=server", "-f", write!(manifest, dir)]) do
-      {_output, 0} ->
-        :allowed
+      {_output, 0} -> :allowed
+      {output, _status} -> refusal(output)
+    end
+  end
 
-      {output, _status} ->
-        case Regex.run(~r/ValidatingAdmissionPolicy '([^']+)' with binding/, output) do
-          [_match, policy] -> {:denied, policy}
-          nil -> {:error, output}
-        end
+  # The admission policy that refused, or what refused otherwise.
+  defp refusal(output) do
+    case Regex.run(~r/ValidatingAdmissionPolicy '([^']+)' with binding/, output) do
+      [_match, policy] -> {:denied, policy}
+      nil -> {:error, output}
     end
   end
 

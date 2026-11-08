@@ -290,14 +290,8 @@ defmodule Ehos.Cluster.EhosctlTest do
     lines_of = fn args ->
       await("ehosctl logs #{Enum.join(args, " ")} printed no line", 120, fn ->
         case read.(terminals.developer, args) do
-          {0, output} ->
-            case json(output)["lines"] do
-              [_ | _] = lines -> lines
-              [] -> nil
-            end
-
-          {status, output} ->
-            flunk("ehosctl logs exited #{status}:\n#{shown(output)}")
+          {0, output} -> some_lines(output)
+          {status, output} -> flunk("ehosctl logs exited #{status}:\n#{shown(output)}")
         end
       end)
     end
@@ -394,5 +388,13 @@ defmodule Ehos.Cluster.EhosctlTest do
   defp by_surface(refusals) do
     {Enum.filter(refusals, &(&1["via"] == "api")),
      Enum.filter(refusals, &(&1["via"] == "console"))}
+  end
+
+  # The lines `ehosctl logs --json` printed, or nil while there are none yet.
+  defp some_lines(output) do
+    case json(output)["lines"] do
+      [_ | _] = lines -> lines
+      [] -> nil
+    end
   end
 end

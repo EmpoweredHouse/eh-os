@@ -124,6 +124,29 @@ deployment = fn d ->
   Map.take(d, [:id, :state, :image, :manifest_digest, :environment_id, :object])
 end
 
+# The candidate deployed in `large`, active; a refusal raises with the reasons it recorded.
+deployed_in_large = fn admin, in_large, since ->
+  case Deployments.deploy(admin, in_large, given.image, given.manifest) do
+    {:ok, made} ->
+      active.(made)
+
+    {:error, reason} ->
+      why =
+        for %{outcome: :refused, details: %{"environment" => ^large} = details} <-
+              recorded.("deployment.deploy", since),
+            do: details
+
+      raise "the candidate was refused: #{inspect(reason)}, #{inspect(why)}"
+  end
+end
+
+approved_active = fn admin, candidate, production ->
+  case approved.(admin, candidate, production) do
+    {:ok, made} -> active.(made)
+    {:error, reason} -> raise "the promotion was refused: #{inspect(reason)}"
+  end
+end
+
 {:ok, printed, _apps} =
   Ecto.Migrator.with_repo(Repo, fn _repo ->
     admin = Scope.for_person(administrator.())
@@ -177,19 +200,7 @@ end
           {:ok, template} = Templates.update(admin, template, %{"quota" => template_quota})
           in_large = created.(admin, large, application.name, template.name)
 
-          candidate =
-            case Deployments.deploy(admin, in_large, given.image, given.manifest) do
-              {:ok, made} ->
-                active.(made)
-
-              {:error, reason} ->
-                why =
-                  for %{outcome: :refused, details: %{"environment" => ^large} = details} <-
-                        recorded.("deployment.deploy", since),
-                      do: details
-
-                raise "the candidate was refused: #{inspect(reason)}, #{inspect(why)}"
-            end
+          candidate = deployed_in_large.(admin, in_large, since)
 
           production = served_by_shared.(admin, given.production)
 
@@ -201,11 +212,7 @@ end
           {:ok, %{environment: widened}} =
             Ehos.EnvironmentLifecycle.set_quota(admin, production, %{"quota" => wide})
 
-          promoted =
-            case approved.(admin, candidate, production) do
-              {:ok, made} -> active.(made)
-              {:error, reason} -> raise "the promotion was refused: #{inspect(reason)}"
-            end
+          promoted = approved_active.(admin, candidate, production)
 
           %{
             template_quota: template.quota,
