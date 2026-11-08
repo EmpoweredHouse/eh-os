@@ -77,7 +77,7 @@ excluded.
   privilege) as the list of what can go wrong at a boundary. It looks for a path through two or more
   boundaries, a guard whose evidence is gone, and a "not verified" guard that a test can now try. It
   runs when a stage closes, for the boundaries the stage changed, and on the whole model at least
-  every eight weeks. Each finding is an issue labelled `security` under the Hardening milestone; the
+  every eight weeks. Each finding is an issue under the Hardening milestone, labelled `security`, a label made when this record is accepted (the issues of the first draft are labelled `follow-up`); the
   audit changes the page's marks in a pull request of its own, and opens the issue for the next
   audit. A skill in `ehos-dev` holds the procedure, so that each repository runs it the same way
   ([#855](https://github.com/EmpoweredHouse/ehos-tools/issues/855)).

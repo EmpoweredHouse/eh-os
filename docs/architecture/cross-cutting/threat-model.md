@@ -29,8 +29,8 @@ written on 8 November 2026.
   ([secrets](../operation/secrets.md)).
 - **Who may do what**: role bindings, people and their passwords, and the audit record, in EHOS's
   database ([roles and capabilities](../authority/roles-and-capabilities.md)).
-- **What runs in production**: which image, under which manifest, reached only by a promotion the
-  process owner approves ([promotion](../operation/promotion.md)).
+- **What runs in production**: which image, under which manifest, reached only by a promotion that the
+  process owner, or an administrator, approves ([promotion](../operation/promotion.md)).
 - **The logs** of every application and of EHOS
   ([logs and telemetry](../operation/logs-and-telemetry.md)).
 - **What installs EHOS**: its image, its chart and its server modules. The code of `ehosctl` and of
@@ -59,15 +59,15 @@ or earlier.
 
 | Boundary | What crosses | Guard | Shown by | Open |
 | --- | --- | --- | --- | --- |
-| Internet to the console | A session cookie, forms, LiveView sockets | CSRF protection and a CSP in the browser pipeline; each page names a capability on mount (`EhosWeb.Authorize`) | `test/ehos_web/authorize_test.exs`, "every console page names a capability"; `console_access_test.exs` | [#632](https://github.com/EmpoweredHouse/eh-os/issues/632), [#1386](https://github.com/EmpoweredHouse/eh-os/issues/1386) |
-| Internet to the log-in and the mailed links | An email address and a password, a link's token | A link lasts an hour and is used once; 3 links an hour per person | `password_reset_test.exs` | Not verified for passwords: nothing limits guesses ([#1385](https://github.com/EmpoweredHouse/eh-os/issues/1385)) |
-| A person or `ehosctl` to EHOS's API | A credential for EHOS's audience, JSON | `EhosWeb.Plugs.APIAuth`, then the context's own check; a rate limit per route | `me_controller_test.exs`, "a credential for another audience is not accepted" | [#1388](https://github.com/EmpoweredHouse/eh-os/issues/1388): two routes with no limit |
+| Internet to the console | A session cookie, forms, LiveView sockets | CSRF protection and a CSP in the browser pipeline; each page names a capability on mount (`EhosWeb.Authorize`) | `test/ehos_web/authorize_test.exs`, "every console page names a capability"; `console_access_test.exs`. Not verified for CSRF and the CSP | [#632](https://github.com/EmpoweredHouse/eh-os/issues/632), [#1386](https://github.com/EmpoweredHouse/eh-os/issues/1386) |
+| Internet to the log-in and the mailed links | An email address and a password, a link's token | A link is used once and expires, a sign-in link after 15 minutes and an invitation after 7 days; at most 3 reset links an hour per person | `password_reset_test.exs`, for reset links | Not verified for passwords: nothing limits guesses ([#1385](https://github.com/EmpoweredHouse/eh-os/issues/1385)) |
+| A person or `ehosctl` to EHOS's API | A credential for EHOS's audience, JSON | `EhosWeb.Plugs.APIAuth`, then the context's own check; a rate limit per group of routes | `me_controller_test.exs`, "a credential for another audience is not accepted" | [#1388](https://github.com/EmpoweredHouse/eh-os/issues/1388): two routes with no limit |
 | An application to EHOS's sign-in | A code, a signed client assertion, a credential per application | Exact redirect URI, PKCE, nonce, the granted set ([application sign-in](../authority/application-sign-in.md)) | `test/ehos_web/sign_in/authorize_test.exs`, `token_test.exs` | |
 | A credential to an application | A signed token for one audience, 10 minutes | The application verifies it alone, against EHOS's keys ([where a permission stops something](../authority/enforcement-points.md)) | `test/cluster/closing_test.exs`, `test/cluster/isolation_test.exs` | [#579](https://github.com/EmpoweredHouse/eh-os/issues/579): the key is readable by the cluster's controllers |
-| An application to the people directory and mail | Its own credential, an agreement checked on each call | `APIAuth` admits a workload on these routes only | `workload_people_api_test.exs`, `workload_mail_api_test.exs` | [#1048](https://github.com/EmpoweredHouse/eh-os/issues/1048) |
+| An application to the people directory and mail | Its own credential; a people agreement or a mail agreement, checked on each call | `APIAuth` admits a workload on these routes and on the API's discovery document only | `workload_people_api_test.exs`, `workload_mail_api_test.exs` | |
 | An application granting for a person | The person's credential, exchanged for a one-minute one | The grant rule of the version in force | `sign_in/person_exchange_test.exs`, `grant_api_test.exs` | [#1387](https://github.com/EmpoweredHouse/eh-os/issues/1387): nothing ties the exchange to the person's action |
-| A pipeline to EHOS | GitHub's token, exchanged for a credential that reaches only ephemeral environments | The trust names the repository by GitHub's ids, the ref, the workflow ([deployment identity](../operation/deployment-identity.md)) | `deployment_identities/exchange_test.exs`, `deployment_identity_api_test.exs` | [#563](https://github.com/EmpoweredHouse/eh-os/issues/563) |
-| One application's pages to another's, in the browser | Cookies set for the installation's host | None | Not verified | [#1389](https://github.com/EmpoweredHouse/eh-os/issues/1389) |
+| A pipeline to EHOS | GitHub's token, exchanged for a credential that deploys only to ephemeral environments and registers builds | The trust names the repository by GitHub's ids, the ref, the workflow ([deployment identity](../operation/deployment-identity.md)) | `deployment_identities/exchange_test.exs`, `deployment_identity_api_test.exs` | [#563](https://github.com/EmpoweredHouse/eh-os/issues/563); [#1088](https://github.com/EmpoweredHouse/eh-os/issues/1088): a ref the trust accepts registers any digest, which a person can deploy as the latest build of that ref ([builds](../operation/builds.md)) |
+| One application's pages to another's, in the browser | Cookies set for the installation's host | None | Not verified | [#1389](https://github.com/EmpoweredHouse/eh-os/issues/1389), [ehos-tools#856](https://github.com/EmpoweredHouse/ehos-tools/issues/856) |
 
 ### Inside the cluster
 
@@ -89,9 +89,9 @@ or earlier.
 | --- | --- | --- | --- | --- |
 | A pull request to CI | Its code and workflows, run with the repository's secrets | No forks; tokens minted read-only for an hour; actions pinned by commit | `.github/workflows/ci.yml`, zizmor and actionlint in CI | [#1394](https://github.com/EmpoweredHouse/eh-os/issues/1394): the App's key reaches a branch |
 | A dependency to the build | Hex packages, actions, base images, Helm | The lock, digests, `deps.audit`, `hex.audit`, Trivy | `mix check`; the Docker and Helm pins | [#116](https://github.com/EmpoweredHouse/eh-os/issues/116) |
-| A commit to a release | The image, the chart, the server modules, by digest | Only an administrator tags; a tag never moves; the release job checks the tag's commit | `test/release_workflow_test.exs` | [#1393](https://github.com/EmpoweredHouse/eh-os/issues/1393): no review is required; [#360](https://github.com/EmpoweredHouse/eh-os/issues/360) |
+| A commit to a release | The image, the chart, the server modules, by digest | Only an administrator tags and a tag never moves, by the repository's rulesets; the release job checks the tag's commit (`.github/workflows/release.yml`) | Not verified: no test reads the rulesets or the commit check | [#1393](https://github.com/EmpoweredHouse/eh-os/issues/1393): no review is required; [#360](https://github.com/EmpoweredHouse/eh-os/issues/360) |
 | A release to an installation | `release.json` and what it names | The installer checks each digest's form and each module's checksum ([installation](../platform/installation-and-upgrade.md)) | Not verified against a changed release ([#1392](https://github.com/EmpoweredHouse/eh-os/issues/1392)) | [#1392](https://github.com/EmpoweredHouse/eh-os/issues/1392) |
-| The application template to every application | Installer code on a person's machine, and CI workflows that hold a deployment identity | Its tags never move; the lock pins the commit ([the application template](../platform/application-template.md)) | Not verified | |
+| The application template to every application | Installer code on a person's machine, and CI workflows that hold a deployment identity | Its tags never move; the lock pins the commit ([the application template](../platform/application-template.md)) | Not verified | [#1393](https://github.com/EmpoweredHouse/eh-os/issues/1393), [#1392](https://github.com/EmpoweredHouse/eh-os/issues/1392): the same holds for ehos-tools |
 | Text a session reads to an agent that may merge | Release notes, issues, comments, logs | One hook, which checks that a review was recorded | Not verified | [#1395](https://github.com/EmpoweredHouse/eh-os/issues/1395) |
 | The installation administrator | The cloud's, the server's and the cluster's own access | None inside EHOS, by design ([`ehosctl`'s planes](../platform/ehosctl-planes.md)) | Not applicable | [#579](https://github.com/EmpoweredHouse/eh-os/issues/579) |
 
@@ -110,7 +110,7 @@ drafted, three such paths were found:
    reaches the other repositories ([#1394](https://github.com/EmpoweredHouse/eh-os/issues/1394)).
 3. **One application to another's people.** An application plants a cookie for another
    application ([#1389](https://github.com/EmpoweredHouse/eh-os/issues/1389)). A compromised one
-   grants roles for anyone signed in to it
+   grants roles, within its grant rule, for anyone signed in to it whose roles carry that rule
    ([#1387](https://github.com/EmpoweredHouse/eh-os/issues/1387)). No proxy line shows what it
    sent out ([#1390](https://github.com/EmpoweredHouse/eh-os/issues/1390)).
 
