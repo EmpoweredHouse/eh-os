@@ -25,13 +25,26 @@ defmodule Mix.Tasks.Ehos.Ehosctl.Fetch do
   use Boundary, classify_to: Ehos.Dev
 
   alias Ehos.Dev.Ehosctl
+  alias Ehos.Dev.EnvironmentImpl
 
   @impl Mix.Task
-  def run(args) do
-    {opts, _rest} = OptionParser.parse!(args, strict: [dir: :string])
-    dir = opts |> Keyword.get(:dir, Ehosctl.dir()) |> Path.expand()
+  def run(args), do: run(args, [])
 
-    case Ehosctl.binary(dir, System.get_env("EHOSCTL_RELEASE_TOKEN")) do
+  @doc """
+  Runs the task with `args`, as `run/1` does.
+
+  ## Options
+
+    * `:environment` — the `Ehos.Dev.Environment` the token is read from. Defaults to
+      `Ehos.Dev.EnvironmentImpl`; for tests.
+  """
+  @spec run([String.t()], keyword()) :: :ok
+  def run(args, opts) do
+    environment = Keyword.get(opts, :environment, EnvironmentImpl)
+    {switches, _rest} = OptionParser.parse!(args, strict: [dir: :string])
+    dir = switches |> Keyword.get(:dir, Ehosctl.dir()) |> Path.expand()
+
+    case Ehosctl.binary(dir, environment.get("EHOSCTL_RELEASE_TOKEN")) do
       {:ok, path} ->
         Mix.shell().info(path)
 

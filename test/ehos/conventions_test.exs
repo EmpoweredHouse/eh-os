@@ -33,18 +33,7 @@ defmodule Ehos.ConventionsTest do
     {"lib/ehos/telemetry/follower.ex", :network, {Req, :cancel_async_response}} =>
       "Cancels the log store's streamed response when the follower stops (#1366).",
     {"lib/mix/tasks/ehos.release.file.ex", :program, {System, :cmd}} =>
-      "Runs `git` to find the previous release and whether its migrations changed (#1367).",
-    {"tools/ehos_dev/test/mix/tasks/ehos.server.check_test.exs", :test_setting,
-     {System, :put_env}} =>
-      "Sets and restores the OCI variables `mix ehos.server.check` reads (#1368).",
-    {"tools/ehos_dev/test/mix/tasks/ehos.server.check_test.exs", :test_setting,
-     {System, :delete_env}} => "Clears the OCI variables `mix ehos.server.check` reads (#1368).",
-    {"tools/ehos_dev/test/mix/tasks/ehos.ehosctl.fetch_test.exs", :test_setting,
-     {System, :put_env}} =>
-      "Restores `EHOSCTL_RELEASE_TOKEN` after `mix ehos.ehosctl.fetch` (#1368).",
-    {"tools/ehos_dev/test/mix/tasks/ehos.ehosctl.fetch_test.exs", :test_setting,
-     {System, :delete_env}} =>
-      "Clears `EHOSCTL_RELEASE_TOKEN` around `mix ehos.ehosctl.fetch` (#1368)."
+      "Runs `git` to find the previous release and whether its migrations changed (#1367)."
   }
 
   # What the user allowed for good, apart from the calls written before a rule.
