@@ -18,9 +18,9 @@ A change that alters a boundary changes its row in the same pull request. The re
 that touches a boundary reads it against its row, and a guard the change weakens is a finding. An
 audit reads the whole model against each kind of attacker when a stage closes and at least every
 8 weeks, and files each finding as an issue ([D-164](../../adr/0164-eh-os-keeps-a-threat-model-in-its-architecture-reviews-a-change-that-touches-a-trust-boundary-against-it-and-audits-the-whole-system-against-it-on-a-schedule.md)).
-In eh-os the review reads the rows today; the shared review method and the audit's procedure are
-not written yet ([ehos-tools#855](https://github.com/EmpoweredHouse/ehos-tools/issues/855)). The
-first draft of this page is from 8 November 2026, and no audit has run yet.
+The review of a change in eh-os reads the rows. The shared review method and the procedure of the
+audit are not written yet ([ehos-tools#855](https://github.com/EmpoweredHouse/ehos-tools/issues/855)).
+No audit has run yet.
 
 ## What EHOS protects
 

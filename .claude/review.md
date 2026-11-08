@@ -47,9 +47,9 @@ indexes.
 
 The trust boundaries of [the threat model](../docs/architecture/cross-cutting/threat-model.md)
 (D-164): a change that touches a boundary there is read against its row. Each guard still holds, the
-code or test the row cites still shows it, and nothing new crosses the boundary unguarded. A guard
-the change weakens is a finding even with no full path to harm. When what crosses a boundary, or
-what guards it, changes, its row changes in the same pull request.
+code or test the row cites still shows it, and the change adds nothing that crosses the boundary.
+A guard the change weakens is a finding even with no full path to harm. A change that alters a
+boundary, or what crosses it, changes its row in the same pull request.
 
 ## The checks
 

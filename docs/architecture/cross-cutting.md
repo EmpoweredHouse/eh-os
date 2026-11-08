@@ -34,8 +34,8 @@ internet can reach. This area answers them by linking the areas, not by repeatin
   boundary](cross-cutting/governance-plane-trust.md)).
 - **Each trust boundary, from the attacker's side.** What EHOS protects, who could attack it, and
   for each boundary what crosses it, what guards it and which test shows the guard holds, or that
-  none does. A change that touches a boundary is reviewed against its row, and the whole model is
-  audited on a schedule ([the threat model](cross-cutting/threat-model.md)).
+  none does. A change that touches a boundary is reviewed against its row. An audit of the whole
+  model on a schedule waits for its procedure ([the threat model](cross-cutting/threat-model.md)).
 
 ## What it does not protect against
 
