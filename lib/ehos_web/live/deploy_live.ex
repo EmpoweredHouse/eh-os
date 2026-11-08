@@ -730,12 +730,7 @@ defmodule EhosWeb.DeployLive do
         config = socket.assigns.uploads.manifest
         refused = Enum.filter(pending, &(upload_errors(config, &1) != []))
 
-        message =
-          case Enum.flat_map(refused, &upload_errors(config, &1)) do
-            [] -> "The upload of the file is not complete. Preview it again in a moment."
-            [error | _] -> upload_error(error) <> ". EHOS did not read the file."
-          end
-
+        message = unread_upload(Enum.flat_map(refused, &upload_errors(config, &1)))
         socket = Enum.reduce(refused, socket, &cancel_upload(&2, :manifest, &1.ref))
         {:noreply, refused(socket, [message])}
 
@@ -1171,6 +1166,11 @@ defmodule EhosWeb.DeployLive do
 
   def refusal(reason, _environment),
     do: "EHOS refused the deployment: #{Deployments.summary(reason)}."
+
+  defp unread_upload([]),
+    do: "The upload of the file is not complete. Preview it again in a moment."
+
+  defp unread_upload([error | _]), do: upload_error(error) <> ". EHOS did not read the file."
 
   defp upload_error(:too_large),
     do: "The manifest is larger than #{div(Applications.max_manifest_bytes(), 1_048_576)} MiB"

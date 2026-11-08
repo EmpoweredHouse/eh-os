@@ -157,19 +157,9 @@ defmodule EhosWeb.ApplicationsLive do
   defp submit(socket, document) do
     case Applications.submit_manifest(socket.assigns.current_scope, document) do
       {:ok, %{application: application} = version, outcome} ->
-        message =
-          case outcome do
-            :created ->
-              "EHOS recorded the version #{version.digest} of #{application.name}."
-
-            :known ->
-              "#{application.name} already has the version #{version.digest}. " <>
-                "EHOS changed nothing."
-          end
-
         {:noreply,
          socket
-         |> put_flash(:info, message)
+         |> put_flash(:info, submitted(outcome, application, version))
          # The version it recorded is on the Roles tab, not the Builds tab the page opens on.
          |> push_navigate(to: ~p"/applications/#{application.name}?#{[tab: "roles"]}")}
 
@@ -180,6 +170,14 @@ defmodule EhosWeb.ApplicationsLive do
         {:noreply, assign(socket, :refusals, refusals)}
     end
   end
+
+  defp submitted(:created, application, version),
+    do: "EHOS recorded the version #{version.digest} of #{application.name}."
+
+  defp submitted(:known, application, version),
+    do:
+      "#{application.name} already has the version #{version.digest}. " <>
+        "EHOS changed nothing."
 
   @doc """
   The sentence for a refused submission: the page's, and EHOS's API's for the same reason

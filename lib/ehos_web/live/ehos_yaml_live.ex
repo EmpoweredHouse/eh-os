@@ -265,12 +265,7 @@ defmodule EhosWeb.EhosYamlLive do
         config = socket.assigns.uploads.document
         refused = Enum.filter(pending, &(upload_errors(config, &1) != []))
 
-        message =
-          case Enum.flat_map(refused, &upload_errors(config, &1)) do
-            [] -> "The upload of the file is not complete. Wait a moment and check it again."
-            [error | _] -> upload_error(error) <> ". EHOS did not check it."
-          end
-
+        message = unchecked_upload(Enum.flat_map(refused, &upload_errors(config, &1)))
         socket = Enum.reduce(refused, socket, &cancel_upload(&2, :document, &1.ref))
         {:noreply, show_result(socket, {:empty, message})}
 
@@ -391,6 +386,11 @@ defmodule EhosWeb.EhosYamlLive do
 
     "#{database.engine}#{version}; #{migrate}#{seed}"
   end
+
+  defp unchecked_upload([]),
+    do: "The upload of the file is not complete. Wait a moment and check it again."
+
+  defp unchecked_upload([error | _]), do: upload_error(error) <> ". EHOS did not check it."
 
   defp upload_error(:too_large),
     do: "The file is larger than #{div(Applications.max_manifest_bytes(), 1_048_576)} MiB"

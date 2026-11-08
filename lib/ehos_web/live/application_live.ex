@@ -393,23 +393,7 @@ defmodule EhosWeb.ApplicationLive do
   def handle_params(%{"tab" => "template-defaults"} = params, _uri, socket) do
     case socket.assigns do
       %{defaults: defaults} when is_list(defaults) ->
-        socket =
-          case socket.assigns.gathered do
-            :defaults -> assign(socket, :gathered, nil)
-            _other -> gathering(socket, &assign_defaults/1)
-          end
-
-        # Read again, they may no longer be the person's to manage.
-        case socket.assigns.defaults do
-          defaults when is_list(defaults) ->
-            {:noreply,
-             socket
-             |> assign(tab: :defaults, environment: nil, logs?: false)
-             |> setting(params)}
-
-          nil ->
-            {:noreply, back_to(socket, ~p"/applications/#{socket.assigns.application.name}")}
-        end
+        {:noreply, defaults_tab(socket, params)}
 
       _none ->
         {:noreply, push_patch(socket, to: ~p"/applications/#{socket.assigns.application.name}")}
@@ -456,6 +440,25 @@ defmodule EhosWeb.ApplicationLive do
          socket
          |> assign(tab: nil, environment: nil, logs?: false, gathered: nil)
          |> setting(params)}
+    end
+  end
+
+  defp defaults_tab(socket, params) do
+    socket =
+      case socket.assigns.gathered do
+        :defaults -> assign(socket, :gathered, nil)
+        _other -> gathering(socket, &assign_defaults/1)
+      end
+
+    # Read again, they may no longer be the person's to manage.
+    case socket.assigns.defaults do
+      defaults when is_list(defaults) ->
+        socket
+        |> assign(tab: :defaults, environment: nil, logs?: false)
+        |> setting(params)
+
+      nil ->
+        back_to(socket, ~p"/applications/#{socket.assigns.application.name}")
     end
   end
 
