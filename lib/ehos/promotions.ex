@@ -188,15 +188,19 @@ defmodule Ehos.Promotions do
       # Who asks, and for what, before production's refusals are worked out, let alone told.
       checked = may_request(scope, application, environment, candidate, at)
 
-      with :ok <- checked(scope, "promotion.request", entry, checked),
-           do:
-             refused_or_decided(
-               scope,
-               entry,
-               {application, environment, candidate, parsed, at},
-               %{replace: replace, break: break}
-             )
+      requested_once_checked(
+        scope,
+        entry,
+        checked,
+        {application, environment, candidate, parsed, at},
+        %{replace: replace, break: break}
+      )
     end
+  end
+
+  defp requested_once_checked(scope, entry, checked, it, asked) do
+    with :ok <- checked(scope, "promotion.request", entry, checked),
+         do: refused_or_decided(scope, entry, it, asked)
   end
 
   defp break_reason(nil), do: :ok
@@ -280,23 +284,37 @@ defmodule Ehos.Promotions do
       # decision, it is the one waiting now, which may have replaced the one that refused; one
       # decided meanwhile leaves none, and the request is made again, once.
       {:error, :already_requested} ->
-        case {waiting_there(application, environment), again?} do
-          {[waiting | _], _again?} -> {:error, {:already_requested, waiting.id}}
-          {[], false} -> decide_request(scope, entry, it, asked, true)
-          {[], true} -> {:error, {:already_requested, nil}}
-        end
+        already_requested(scope, entry, it, asked, again?)
 
       # Production changed between the two checks; when it changed back, the record has the reasons.
       {:error, :would_be_refused} ->
-        readers = ReaderCheck.check(environment.id, application, candidate)
-
-        case refusals(scope, environment, application, parsed, readers, asked.break) do
-          [] -> {:error, :would_be_refused}
-          refusals -> {:error, {:would_be_refused, refusals}}
-        end
+        still_refused(scope, it, asked)
 
       decided ->
         decided
+    end
+  end
+
+  defp already_requested(
+         scope,
+         entry,
+         {application, environment, _candidate, _parsed, _at} = it,
+         asked,
+         again?
+       ) do
+    case {waiting_there(application, environment), again?} do
+      {[waiting | _], _again?} -> {:error, {:already_requested, waiting.id}}
+      {[], false} -> decide_request(scope, entry, it, asked, true)
+      {[], true} -> {:error, {:already_requested, nil}}
+    end
+  end
+
+  defp still_refused(scope, {application, environment, candidate, parsed, _at}, asked) do
+    readers = ReaderCheck.check(environment.id, application, candidate)
+
+    case refusals(scope, environment, application, parsed, readers, asked.break) do
+      [] -> {:error, :would_be_refused}
+      refusals -> {:error, {:would_be_refused, refusals}}
     end
   end
 
@@ -340,29 +358,32 @@ defmodule Ehos.Promotions do
          {:ok, candidate} <- candidate(application, candidate.id, :locked),
          readers = ReaderCheck.check(environment.id, application, candidate),
          :ok <- would_be_allowed(scope, environment, application, parsed, readers, asked.break) do
-      in_force = Applications.version_in_force(application, environment)
-      waiting = waiting_there(application, environment)
+      same_or_replacing(scope, {application, environment, candidate}, readers, asked)
+    end
+  end
 
-      asked = Map.put(asked, :readers, readers)
+  defp same_or_replacing(scope, {application, environment, candidate}, readers, asked) do
+    in_force = Applications.version_in_force(application, environment)
+    waiting = waiting_there(application, environment)
 
-      case Enum.find(
-             waiting,
-             &(again?(&1, scope, candidate, in_force && in_force.digest) and
-                 same_break?(&1, asked))
-           ) do
-        %Promotion{} = same ->
-          {:ok, {:waiting, same},
-           details: %{"promotion_id" => same.id, "already_waiting" => true}}
+    asked = Map.put(asked, :readers, readers)
 
-        nil ->
-          replacing(
-            scope,
-            {application, environment, candidate},
-            waiting,
-            in_force,
-            asked
-          )
-      end
+    case Enum.find(
+           waiting,
+           &(again?(&1, scope, candidate, in_force && in_force.digest) and
+               same_break?(&1, asked))
+         ) do
+      %Promotion{} = same ->
+        {:ok, {:waiting, same}, details: %{"promotion_id" => same.id, "already_waiting" => true}}
+
+      nil ->
+        replacing(
+          scope,
+          {application, environment, candidate},
+          waiting,
+          in_force,
+          asked
+        )
     end
   end
 
@@ -502,21 +523,25 @@ defmodule Ehos.Promotions do
           approved(scope, promotion, parsed, at)
         end)
 
-      case decided do
-        {:ok, {approved, deployment}} ->
-          {_result, deployment} = moved(Deployments.realise_promoted(deployment))
-          told({:ok, %{approved | deployment: deployment}})
+      approval_outcome(scope, promotion, decided)
+    end
+  end
 
-        # Nobody decided it: the candidate went, so the governance plane withdraws it.
-        {:error, :candidate_gone} ->
-          withdrawn_gone(promotion)
+  defp approval_outcome(scope, promotion, decided) do
+    case decided do
+      {:ok, {approved, deployment}} ->
+        {_result, deployment} = moved(Deployments.realise_promoted(deployment))
+        told({:ok, %{approved | deployment: deployment}})
 
-        {:error, :would_be_refused} ->
-          breaks_readers(scope, promotion)
+      # Nobody decided it: the candidate went, so the governance plane withdraws it.
+      {:error, :candidate_gone} ->
+        withdrawn_gone(promotion)
 
-        refused ->
-          refused
-      end
+      {:error, :would_be_refused} ->
+        breaks_readers(scope, promotion)
+
+      refused ->
+        refused
     end
   end
 
