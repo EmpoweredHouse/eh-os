@@ -143,6 +143,27 @@ defmodule EhosWeb.DomainsLiveTest do
     refute Ehos.Repo.exists?(Mapping)
   end
 
+  test "lists two domains whose names differ only in a dot and a hyphen", c do
+    other = deployed!(c.administrator, c.production)
+
+    for {domain, application} <- [
+          {"a-b.client.example", c.application},
+          {"a.b.client.example", other}
+        ] do
+      {:ok, _mapping} =
+        Domains.map(c.admin, %{
+          "domain" => domain,
+          "application" => application.name,
+          "environment" => c.production.name
+        })
+    end
+
+    {:ok, list, _html} = live(c.conn, ~p"/domains")
+
+    assert has_element?(list, "#domains a", "a-b.client.example")
+    assert has_element?(list, "#domains a", "a.b.client.example")
+  end
+
   test "says why no domain can be mapped on an installation without public certificates", c do
     stub(Ehos.Installation.SettingsMock, :domain_records, fn -> :off end)
 

@@ -525,6 +525,10 @@ example, your company's people open `ledger.client.example` in place of
 `ledger.production.ehos.client.example`. The installation needs public certificates, and the
 installation administrator lists the domains of the company that EHOS may map.
 
+> **A mapped domain does not show the application yet.** EHOS checks the record and stops at
+> **Issuing**: it does not give the mapping to the cluster yet. Do not move a domain that people
+> use now to EHOS. Its service stops until EHOS serves mapped domains.
+
 1. Set the domains in the chart's `environments.domains.allowed`, for example `client.example`.
    EHOS then maps names under them only. `ehosctl install` does not take this list yet.
 2. In the console, open **Installation**, then **Domains**. This needs the role

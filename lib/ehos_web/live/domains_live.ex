@@ -257,7 +257,9 @@ defmodule EhosWeb.DomainsLive do
     end
   end
 
-  defp dom_id(mapping), do: "domain-#{String.replace(mapping.name, ".", "-")}"
+  # A normal name is unique and holds only characters an HTML id may hold, so it is the id as it is:
+  # replacing its dots would give `a-b.client.example` and `a.b.client.example` one row.
+  defp dom_id(mapping), do: "domain-#{mapping.name}"
 
   @doc false
   def guide, do: "INSTALLING.md#map-a-domain-to-an-application"

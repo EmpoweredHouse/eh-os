@@ -19,7 +19,8 @@ GitHub (`docs/releases.md`).
   DNS provider, and what to change. EHOS checks the record at the name servers of the domain until
   it is correct. The application does not answer at the domain yet. The new capability
   `ehos.domain.manage` is granted by `ehos.administrator` alone, and EHOS records each mapping and
-  removal.
+  removal. EHOS refuses to remove a production environment that has a mapped domain: remove the
+  mapping first.
 
 - A person who forgot their password selects **Forgot your password?** on the log-in page. EHOS
   mails them a link that works for 1 hour and sets a new password. Their old password works until
@@ -68,8 +69,7 @@ GitHub (`docs/releases.md`).
   host or under it. The list needs `publicCertificates.enabled` and
   `environments.ingress.httpsOnly`. Plain HTTP to each allowed domain is redirected to HTTPS.
   Admission policies refuse a route, a certificate or an HTTP-01 challenge for a domain of the
-  company's own that is not on the list. A person cannot map a domain yet: the console and EHOS's
-  API will make mappings.
+  company's own that is not on the list.
 - The operator serves a domain that the `EhosDeployment` maps to a public entry: a route of its own
   beside the entry's address, `PHX_HOST` set to the domain once the mapping is switched, and the
   address withdrawn once that rollout is complete. It reports the certificate of each domain in the
