@@ -58,8 +58,11 @@ defmodule Ehos.MixProject do
     [
       summary: [threshold: 94],
       ignore_modules: [
+        # Support of the cluster tests, which run only against a cluster, in CI's Cluster job.
+        Ehos.ClusterAcme,
         Ehos.ClusterBrowser,
         Ehos.ClusterCase,
+        Ehos.ClusterRelease,
         Ehos.DataCase,
         Ehos.Ehosctl,
         Ehos.ExitingHTTPProvider,
