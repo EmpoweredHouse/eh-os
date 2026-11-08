@@ -4,7 +4,7 @@ defmodule Ehos.Resources do
   (D-54, D-57).
 
   A resource is registered from the chart's list when EHOS is installed or upgraded
-  (`register/1`, run by `bin/migrate`): in Stage 5, each managed PostgreSQL instance in `ehos-data`.
+  (`register/1`, run by `bin/migrate`): each managed PostgreSQL instance in `ehos-data`.
   A person holding `ehos.resource.manage` then sets, once, whether it serves production
   environments or non-production ones (`classify/3`), and a resource whose class is not set is
   bound nowhere.
@@ -22,7 +22,7 @@ defmodule Ehos.Resources do
 
   `resolve/4` answers which resource, and which schema, a deployment's need would get. An
   application served by the environment's default has no binding of its own until its first
-  deployment, which inserts it with the schema's name (step 6): the unique index on that name is
+  deployment, which inserts it with the schema's name: the unique index on that name is
   what keeps two applications, `a-b` in `c` and `a` in `b-c`, from sharing `ehos_a_b_c`.
 
   An environment is checked from the other side: `too_long_in/1` names the applications with a
@@ -55,7 +55,7 @@ defmodule Ehos.Resources do
 
   @manage Authority.capability!("ehos.resource.manage")
 
-  # The kinds of resource there are, and the providers of each. Stage 5 has one of each.
+  # The kinds of resource there are, and the providers of each.
   @kinds %{"postgres" => ["cloudnativepg"]}
 
   # A CloudNativePG Cluster's name, which its Services and pods extend.

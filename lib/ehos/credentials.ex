@@ -19,8 +19,8 @@ defmodule Ehos.Credentials do
     minute at most, never past the credential exchanged, and EHOS's API admits it only on the
     routes that grant a role under a rule.
 
-  Issuance is a decision and is in the audit record. In Stage 4 it always issues for the
-  signed-in person; agents have no credentials yet. A credential for an application ×
+  Issuance is a decision and is in the audit record. It issues for the signed-in person
+  only; an agent holds no credential. A credential for an application ×
   environment where no role bound to the caller grants a capability is refused (FM-16), and EHOS
   never issues one with an empty `cap`.
   """
