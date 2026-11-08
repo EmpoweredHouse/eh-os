@@ -1092,7 +1092,13 @@ defmodule Ehos.RoleBindings do
   @spec person_options(Scope.t() | nil) :: [{String.t(), Ecto.UUID.t()}]
   def person_options(scope) do
     if manages_anywhere?(scope),
-      do: for(%{kind: :person} = person <- list_principals(), do: {person.email, person.id}),
+      do:
+        Repo.all(
+          from p in Person,
+            where: is_nil(p.disabled_at),
+            order_by: p.email,
+            select: {p.email, p.id}
+        ),
       else: []
   end
 

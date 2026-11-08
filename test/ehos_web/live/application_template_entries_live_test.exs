@@ -47,6 +47,18 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
         ~p"/applications/#{c.application}?tab=template-defaults"
       )
 
+  defp add_entry(view, c, person \\ nil) do
+    view
+    |> form("#role-entry-form",
+      role_entry: %{
+        template: c.template,
+        person: (person || c.tester).id,
+        role: "#{c.application}.accountant"
+      }
+    )
+    |> render_submit()
+  end
+
   test "a person who manages its role bindings adds a role entry, sees who set it, and removes it",
        c do
     {:ok, view, _html} = tab(c, c.binder)
@@ -56,18 +68,15 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
     # The roles offered are the application's, the people only people.
     assert has_element?(
              view,
-             "#role-entry-role-#{c.template} option[value='#{c.application}.accountant']"
+             "#role-entry-form option[value='#{c.application}.accountant']"
            )
 
-    assert has_element?(view, "#role-entry-person-#{c.template} option[value='#{c.tester.id}']")
+    assert has_element?(view, "#role-entry-form option[value='#{c.tester.id}']")
+    assert has_element?(view, "#role-entry-form option[value='#{c.template}']")
     # A standing people agreement is a people manager's, not shown to them.
     refute has_element?(view, "#template-people-#{c.template}")
 
-    view
-    |> form("#role-entry-form-#{c.template}",
-      role_entry: %{person: c.tester.id, role: "#{c.application}.accountant"}
-    )
-    |> render_submit()
+    add_entry(view, c)
 
     assert has_element?(
              view,
@@ -82,6 +91,8 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
     assert has_element?(view, row, c.tester.email)
     assert has_element?(view, row, "#{c.application}.accountant")
     assert has_element?(view, row, "by #{c.binder.email}")
+    # Added, the form is emptied.
+    refute has_element?(view, "#role-entry-form option[value='#{c.tester.id}'][selected]")
 
     assert has_element?(
              view,
@@ -97,6 +108,21 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
              {:ok, []}
   end
 
+  test "a role entry refused as set already keeps what the form held", c do
+    {:ok, view, _html} = tab(c, c.binder)
+
+    add_entry(view, c)
+    add_entry(view, c)
+
+    assert has_element?(view, "#flash-error", "already holds this role entry")
+    assert has_element?(view, "#role-entry-form option[value='#{c.tester.id}'][selected]")
+
+    assert has_element?(
+             view,
+             "#role-entry-form option[value='#{c.application}.accountant'][selected]"
+           )
+  end
+
   test "a people manager gives the standing people agreement and withdraws it", c do
     {:ok, view, _html} = tab(c, c.administrator)
 
@@ -108,7 +134,11 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
 
     view |> element("#give-template-people-#{c.template}") |> render_click()
 
-    assert has_element?(view, "#flash-info", "You gave the standing people agreement")
+    assert has_element?(
+             view,
+             "#flash-info",
+             "also one that exists already, gets the people agreement"
+           )
 
     assert has_element?(
              view,
@@ -133,20 +163,18 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
            ) == {:ok, nil}
   end
 
-  test "a role entry refused once the person no longer manages the role bindings is said", c do
+  test "a person who loses the right meanwhile is refused and leaves the tab", c do
     {:ok, view, _html} = tab(c, c.binder)
 
     Ehos.Repo.delete_all(Ehos.Authority.RoleBinding)
     bind_role(c.binder, "ehos.registrar", {:application, c.application_id})
 
-    view
-    |> form("#role-entry-form-#{c.template}",
-      role_entry: %{person: c.tester.id, role: "#{c.application}.accountant"}
-    )
-    |> render_submit()
+    add_entry(view, c)
 
     assert has_element?(view, "#flash-error", "It needs ehos.role_binding.manage over")
-    refute has_element?(view, "#role-entry-form-#{c.template}")
+    assert_patch(view, ~p"/applications/#{c.application}")
+    refute has_element?(view, "#tab-template-defaults")
+    refute has_element?(view, "#template-entries")
   end
 
   test "a person who only deploys the application has no environment templates' tab", c do
@@ -161,32 +189,47 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
     refute has_element?(view, "#template-entries")
   end
 
-  test "the environment template's page lists the applications that hold entries there", c do
+  test "the environment template's page shows each reader what they may set, and counts the rest",
+       c do
     admin = Scope.for_person(c.administrator)
 
-    {:ok, _entry} =
-      TemplateEntries.set_role_entry(
-        admin,
-        c.application,
-        c.template,
-        c.tester.id,
-        "#{c.application}.accountant"
-      )
+    for person <- [c.tester, person_fixture()] do
+      {:ok, _entry} =
+        TemplateEntries.set_role_entry(
+          admin,
+          c.application,
+          c.template,
+          person.id,
+          "#{c.application}.accountant"
+        )
+    end
 
     {:ok, _agreement} = TemplateEntries.agree_people(admin, c.application, c.template)
-
-    {:ok, view, _html} = live(log_in_person(c.conn, c.binder), ~p"/templates/#{c.template}")
-
     row = "#template-entries-app-#{c.application}"
+
+    # A people manager who manages every role binding sees both.
+    {:ok, view, _html} =
+      live(log_in_person(c.conn, c.administrator), ~p"/templates/#{c.template}")
+
     assert has_element?(view, "#{row} a[href*='tab=template-defaults']", c.application)
-    assert has_element?(view, row, "Yes")
+    assert has_element?(view, "#{row} td", "2")
+    assert has_element?(view, "#{row} td", "Yes")
+
+    # Whoever manages the application's role bindings sees the count, not the agreement.
+    {:ok, view, _html} = live(log_in_person(c.conn, c.binder), ~p"/templates/#{c.template}")
+    assert has_element?(view, "#{row} td", "2")
+    refute has_element?(view, "#{row} td", "Yes")
     refute has_element?(view, "#template-entries-others")
 
-    # Someone who may set them for no application sees how many hold them, not which.
-    operator = person_fixture()
-    bind_role(operator, "ehos.platform_operator")
+    # Whoever manages another application's sees how many hold them, not which.
+    other = person_fixture()
 
-    {:ok, view, _html} = live(log_in_person(c.conn, operator), ~p"/templates/#{c.template}")
+    other_app =
+      submit_manifest!(c.administrator, rename_manifest(manifest_fixture(), "#{c.application}x"))
+
+    bind_role(other, "ehos.application_administrator", {:application, other_app.application_id})
+
+    {:ok, view, _html} = live(log_in_person(c.conn, other), ~p"/templates/#{c.template}")
 
     refute has_element?(view, "#template-entry-applications")
 

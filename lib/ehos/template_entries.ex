@@ -116,107 +116,140 @@ defmodule Ehos.TemplateEntries do
 
   @typedoc """
   The applications for which `template` holds role entries or a standing people agreement, as its
-  page lists them: those the reader may set either for, by name, and how many others.
+  page lists them: those the reader may set either for, by name, each with how many role entries it
+  holds there and whether it holds the agreement, each nil where the reader may not set it; and how
+  many others.
   """
   @type on_template :: %{
           listed: [
             %{
               application: Application.t(),
-              role_entries: non_neg_integer(),
-              agreement?: boolean()
+              role_entries: non_neg_integer() | nil,
+              agreement?: boolean() | nil
             }
           ],
           others: non_neg_integer()
         }
 
   @doc """
+  Whether `scope` may set role entries or a standing people agreement for `application`: what
+  opens its page's environment templates' tab without reading them.
+  """
+  @spec settable?(Scope.t() | nil, Application.t()) :: boolean()
+  def settable?(scope, %Application{} = app) do
+    %{entries?: entries?, people?: people?} = settable(scope, app)
+    entries? or people?
+  end
+
+  @doc """
   What each environment template holds for `application`, for the console: the role entries for a
   reader who holds `ehos.role_binding.manage` over the application, and the standing people
   agreement for one who holds `ehos.people.manage` at the whole platform. Nil for a reader who holds
-  neither. Three queries, however many templates there are.
+  neither. The same few queries however many templates there are.
   """
   @spec on_application(Scope.t() | nil, Application.t()) :: on_application() | nil
   def on_application(scope, %Application{} = app) do
-    entries? = Authority.allowed?(principal(scope), @bind, {:application, app.id})
-    people? = Authority.allowed?(principal(scope), @people, :platform)
-
-    if entries? or people? do
-      entries =
-        if entries?,
-          do: app |> list_role_entries(nil) |> Enum.group_by(& &1.entry.template_id),
-          else: %{}
-
-      agreements = if people?, do: agreements_of(app), else: %{}
-
-      %{
-        entries?: entries?,
-        people?: people?,
-        templates:
-          for template <- Templates.list_templates() do
-            %{
-              template: template,
-              role_entries: if(entries?, do: Map.get(entries, template.id, [])),
-              agreement: Map.get(agreements, template.id)
-            }
-          end
-      }
+    case settable(scope, app) do
+      %{entries?: false, people?: false} -> nil
+      may -> on_application_as(may, app)
     end
+  end
+
+  defp on_application_as(%{entries?: entries?, people?: people?}, app) do
+    entries =
+      if entries?,
+        do: app |> list_role_entries(nil) |> Enum.group_by(& &1.entry.template_id),
+        else: %{}
+
+    agreements = if people?, do: agreements_of(app), else: %{}
+
+    %{
+      entries?: entries?,
+      people?: people?,
+      templates:
+        for template <- Templates.list_templates() do
+          %{
+            template: template,
+            role_entries: if(entries?, do: Map.get(entries, template.id, [])),
+            agreement: Map.get(agreements, template.id)
+          }
+        end
+    }
+  end
+
+  defp settable(scope, app) do
+    %{
+      entries?: Authority.allowed?(principal(scope), @bind, {:application, app.id}),
+      people?: Authority.allowed?(principal(scope), @people, :platform)
+    }
   end
 
   @doc """
   The applications for which `template` holds role entries or a standing people agreement, in the
-  order of their name: each one `scope` may set either for, with how many role entries it holds and
-  whether it holds the agreement, and how many others, which are not named (D-82).
+  order of their name: each one `scope` may set either for, with what of it they may set, and how
+  many others, which are not named (D-82). A count of role entries is shown only to whoever may set
+  them for the application, and the agreement only to a people manager, as the application's page
+  shows them.
   """
   @spec on_template(Scope.t() | nil, Template.t()) :: on_template()
   def on_template(scope, %Template{id: id}) do
     entries =
       Repo.all(
         from e in TemplateRoleEntry,
+          join: a in assoc(e, :application),
           where: e.template_id == ^id,
-          group_by: e.application_id,
-          select: {e.application_id, count(e.id)}
+          group_by: a.id,
+          select: {a, count(e.id)}
       )
-      |> Map.new()
 
     agreed =
-      Repo.all(from g in TemplatePeopleAgreement, where: g.template_id == ^id)
-      |> MapSet.new(& &1.application_id)
-
-    holding =
       Repo.all(
-        from a in Application,
-          where: a.id in ^Enum.uniq(Map.keys(entries) ++ MapSet.to_list(agreed)),
-          order_by: a.name
+        from g in TemplatePeopleAgreement,
+          join: a in assoc(g, :application),
+          where: g.template_id == ^id,
+          select: a
       )
 
-    {listed, others} = Enum.split_with(holding, settable_by(scope, holding))
+    counts = Map.new(entries, fn {app, count} -> {app.id, count} end)
+    agreed_ids = MapSet.new(agreed, & &1.id)
 
-    %{
-      listed:
-        for app <- listed do
-          %{
-            application: app,
-            role_entries: Map.get(entries, app.id, 0),
-            agreement?: MapSet.member?(agreed, app.id)
-          }
-        end,
-      others: length(others)
-    }
+    holding =
+      (Enum.map(entries, &elem(&1, 0)) ++ agreed)
+      |> Enum.uniq_by(& &1.id)
+      |> Enum.sort_by(& &1.name)
+
+    shown = shown_to(scope, holding)
+
+    {listed, others} =
+      holding
+      |> Enum.map(fn app ->
+        %{entries?: entries?, people?: people?} = shown.(app)
+
+        %{
+          application: app,
+          role_entries: if(entries?, do: Map.get(counts, app.id, 0)),
+          agreement?: if(people?, do: MapSet.member?(agreed_ids, app.id))
+        }
+      end)
+      |> Enum.split_with(&(&1.role_entries != nil or &1.agreement? != nil))
+
+    %{listed: listed, others: length(others)}
   end
 
-  # Whether the reader may set role entries or the standing people agreement for an application:
-  # their grants read once, and not at all when the template holds nothing, as most do not.
-  defp settable_by(_scope, []), do: fn _app -> false end
+  # What the reader may set for each application: their grants read once, and not at all when the
+  # template holds nothing, as most do not.
+  defp shown_to(_scope, []), do: fn _app -> %{entries?: false, people?: false} end
 
-  defp settable_by(scope, _holding) do
+  defp shown_to(scope, _holding) do
     person = principal(scope)
+    people? = Authority.allowed?(person, @people, :platform)
+    held = Authority.scopes(person, @bind)
 
-    if Authority.allowed?(person, @people, :platform) do
-      fn _app -> true end
-    else
-      held = Authority.scopes(person, @bind)
-      fn app -> Enum.any?(held, &Authority.contains?(&1, {:application, app.id})) end
+    fn app ->
+      %{
+        entries?: Enum.any?(held, &Authority.contains?(&1, {:application, app.id})),
+        people?: people?
+      }
     end
   end
 

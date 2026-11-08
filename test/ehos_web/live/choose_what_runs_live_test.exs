@@ -135,6 +135,20 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
 
     assert has_element?(deploy, "#deployment_template_entries[checked]")
 
+    # Hidden by a turn to an environment that exists and shown again, it keeps what it held:
+    # ticked as at first, then cleared.
+    render_change(deploy, "validate", %{"deployment" => %{"environment" => ""}})
+    render_change(deploy, "validate", %{"deployment" => %{"environment" => ":new"}})
+    assert has_element?(deploy, "#deployment_template_entries[checked]")
+
+    render_change(deploy, "validate", %{
+      "deployment" => %{"environment" => ":new", "template_entries" => "false"}
+    })
+
+    render_change(deploy, "validate", %{"deployment" => %{"environment" => ""}})
+    render_change(deploy, "validate", %{"deployment" => %{"environment" => ":new"}})
+    refute has_element?(deploy, "#deployment_template_entries[checked]")
+
     deploy
     |> form("#deploy-form", %{
       "deployment" => %{

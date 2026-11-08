@@ -331,9 +331,11 @@ defmodule EhosWeb.TemplatesLive do
         <.section id="template-entries" title="Role entries and people agreements">
           <:description>
             Applications can have role entries and a standing people agreement here. An ephemeral
-            environment made from this environment template binds the roles of the role entries
-            and gets the people agreement. A person who manages the role bindings of an application,
-            or a people manager, sets them on the page of the application. You cannot remove this
+            environment made from this environment template can get role bindings from the role
+            entries and the people agreement, unless the person who made it cleared that choice.
+            The page of the application says when it gets them, and EHOS checks each one again
+            then. A person who manages the role bindings of an application sets its role entries
+            there, and a people manager its standing people agreement. You cannot remove this
             environment template while an application has a role entry or a standing people
             agreement here.
           </:description>
@@ -353,7 +355,7 @@ defmodule EhosWeb.TemplatesLive do
             </:col>
             <:col :let={held} label="Role entries">{held.role_entries}</:col>
             <:col :let={held} label="Standing people agreement">
-              {if held.agreement?, do: "Yes", else: "No"}
+              {agreement_said(held.agreement?)}
             </:col>
           </.table>
           <p :if={@entries.others > 0} id="template-entries-others" class="text-sm">
@@ -827,6 +829,11 @@ defmodule EhosWeb.TemplatesLive do
     have = if others == 1, do: "has", else: "have"
     "#{applications(others)} #{also}#{have} values here. You cannot see their secrets."
   end
+
+  # Shown only to a people manager, as the application's page shows it.
+  defp agreement_said(true), do: "Yes"
+  defp agreement_said(false), do: "No"
+  defp agreement_said(nil), do: ""
 
   # The applications with role entries or an agreement here that the reader cannot set them for.
   defp entries_others_said(%{listed: listed, others: others}) do

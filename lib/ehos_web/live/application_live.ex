@@ -346,7 +346,7 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(:setting, nil)
      |> assign(:gathered, nil)
      |> assign_defaults()
-     |> assign_entries()
+     |> assign_entries_settable()
      |> assign(:logs?, false)
      |> assign(:trusts?, DeploymentIdentities.listable?(scope, application))
      |> assign(:builds?, Builds.readable?(scope, application))
@@ -472,10 +472,20 @@ defmodule EhosWeb.ApplicationLive do
     end
   end
 
+  # After a change on the environment templates' tab, the page's own address when the tab is no
+  # longer the reader's.
+  defp tab_still_theirs(%{assigns: %{tab: :defaults}} = socket) do
+    if templates_tab?(socket.assigns),
+      do: socket,
+      else: back_to(socket, ~p"/applications/#{socket.assigns.application.name}")
+  end
+
+  defp tab_still_theirs(socket), do: socket
+
   # Whether the reader may manage the application's secret defaults or set what an environment
   # template gives it.
-  defp templates_tab?(%{defaults: defaults, entries: entries}),
-    do: is_list(defaults) or entries != nil
+  defp templates_tab?(%{defaults: defaults, entries_settable?: entries_settable?}),
+    do: is_list(defaults) or entries_settable?
 
   # D-146: the builds, read again each time they are shown, for whoever may read them; anyone else
   # goes to the page's own address.
@@ -944,7 +954,9 @@ defmodule EhosWeb.ApplicationLive do
              "agree_template_people",
              "withdraw_template_people"
            ],
-      do: {:noreply, entry_event(event, params, socket)}
+      do:
+        {:noreply,
+         socket |> entry_event(event, params) |> assign_defaults() |> tab_still_theirs()}
 
   def handle_event("delete_default", params, socket) do
     %{current_scope: scope, application: application} = socket.assigns

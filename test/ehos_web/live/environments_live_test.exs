@@ -13,6 +13,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
   alias Ehos.Deployments
   alias Ehos.Environments
   alias Ehos.Environments.ClusterMock
+  alias Ehos.Environments.Templates
 
   @moduletag evidence: "D-55"
 
@@ -329,7 +330,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       template = "previews-#{System.unique_integer([:positive])}"
 
       {:ok, _template} =
-        Ehos.Environments.Templates.create(Scope.for_person(admin), %{"name" => template})
+        Templates.create(Scope.for_person(admin), %{"name" => template})
 
       {:ok, view, _html} = live(conn, ~p"/environments?new")
       render_change(view, "validate", %{"environment" => %{"type" => "ephemeral"}})
