@@ -442,9 +442,9 @@ defmodule Ehos.Domains do
   Checks, with `dns`, at most twenty mappings whose DNS check is due, one at a time, each claimed
   first, so that two nodes never check one together: the number checked. They are those waiting
   for DNS, those at *Switching* whose DNS is checked again before the mark, and the switched ones,
-  every hour; what each outcome changes is `Ehos.Domains.Progress.checked/4`'s. A mapping being
-  removed is not checked. A mapping whose installation lost its public certificates or its values
-  waits.
+  every hour, a removal's steps included, so that a domain lost meanwhile stops sign-in there; what
+  each outcome changes is `Ehos.Domains.Progress.checked/4`'s. A mapping whose installation lost
+  its public certificates or its values waits.
   """
   @spec check_due(module()) :: non_neg_integer()
   def check_due(dns \\ Ehos.DNS.current()) do
@@ -471,7 +471,7 @@ defmodule Ehos.Domains do
 
     Repo.all(
       from m in Mapping,
-        where: m.state in @checked and is_nil(m.removal) and m.next_check_at <= ^now,
+        where: m.state in @checked and m.next_check_at <= ^now,
         order_by: m.next_check_at,
         limit: @checks_per_pass,
         select: m.id
@@ -497,9 +497,7 @@ defmodule Ehos.Domains do
 
     case Repo.update_all(
            from(m in Mapping,
-             where:
-               m.id == ^id and m.state in @checked and is_nil(m.removal) and
-                 m.next_check_at <= ^now,
+             where: m.id == ^id and m.state in @checked and m.next_check_at <= ^now,
              select: m
            ),
            set: [next_check_at: DateTime.add(now, @claim_seconds)]
@@ -527,8 +525,9 @@ defmodule Ehos.Domains do
             from(m in Mapping,
               where:
                 m.id == ^mapping.id and m.state == ^mapping.state and
-                  m.switched == ^mapping.switched and is_nil(m.removal)
-            ),
+                  m.switched == ^mapping.switched
+            )
+            |> same_removal(mapping.removal),
             set: [check: stored(result), checked_at: now, updated_at: now] ++ changes
           )
 
@@ -540,6 +539,9 @@ defmodule Ehos.Domains do
 
     :ok
   end
+
+  defp same_removal(query, nil), do: from(m in query, where: is_nil(m.removal))
+  defp same_removal(query, removal), do: from(m in query, where: m.removal == ^removal)
 
   defp serves_other?(mapping, changes) do
     Keyword.get(changes, :switched, mapping.switched) != mapping.switched or
@@ -571,16 +573,17 @@ defmodule Ehos.Domains do
   defp advanced([first | _] = mappings, now) do
     served = Deployments.served_domains(first.application_id, first.environment_id)
 
-    host =
-      first.application_id
-      |> Deployments.public_entries_in_production(first.environment_id)
-      |> Deployments.host_entry()
+    entries = Deployments.public_entries_in_production(first.application_id, first.environment_id)
+    host = Deployments.host_entry(entries)
 
     for mapping <- mappings,
-        change = Progress.next(mapping, served, mapping.entry == host, now),
+        change = Progress.next(mapping, served, entry(mapping.entry, host, entries), now),
         change != :none,
         do: moved?(mapping, change)
   end
+
+  defp entry(host, host, _entries), do: :host
+  defp entry(entry, _host, entries), do: if(entry in entries, do: :other, else: :gone)
 
   defp moved?(mapping, change) do
     {:ok, moved?} =
@@ -614,7 +617,14 @@ defmodule Ehos.Domains do
   # leaves it, so the operator withdraws its route and its certificate.
   defp served?(state), do: state in [:issuing, :switching, :active, :lost]
 
+  # Under a lock of the application and environment until the transaction ends, so that two moves
+  # there at once write the domains one after the other, the second reading the first's.
   defp serve(application_id, environment_id) do
+    %{num_rows: 1} =
+      Repo.query!("SELECT pg_advisory_xact_lock(hashtext($1))", [
+        "served_domains:#{application_id}:#{environment_id}"
+      ])
+
     domains =
       Repo.all(
         from m in Mapping,

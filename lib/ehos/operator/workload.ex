@@ -1120,11 +1120,12 @@ defmodule Ehos.Operator.Workload do
     |> Jason.encode!()
   end
 
-  # D-56: the host of its public address; `web`'s when it is public, else the first public one's.
+  # D-56: the host of its public address, the entry `Ehos.Cluster.host_entry/1` names.
   defp phx_host(workload, settings) do
     public = Enum.filter(workload.serves, & &1.public)
+    entry = public |> Enum.map(& &1.name) |> Ehos.Cluster.host_entry()
 
-    case Enum.find(public, &(&1.name == "web")) || List.first(public) do
+    case Enum.find(public, &(&1.name == entry)) do
       nil ->
         []
 

@@ -24,14 +24,14 @@ defmodule Ehos.Domains.ProgressTest do
     test "goes to Switching for the entry PHX_HOST names once the certificate is ready" do
       ready = served([report(%{"ready" => "True", "notAfter" => "2027-02-01T00:00:00Z"})])
 
-      assert Progress.next(mapping(state: :issuing), ready, true, @now) ==
+      assert Progress.next(mapping(state: :issuing), ready, :host, @now) ==
                {:update, state: :switching, next_check_at: @now}
     end
 
     test "goes to Active for another entry once the certificate is ready" do
       ready = served([report(%{"ready" => "True"})])
 
-      assert Progress.next(mapping(state: :issuing), ready, false, @now) ==
+      assert Progress.next(mapping(state: :issuing), ready, :other, @now) ==
                {:update, state: :active}
     end
 
@@ -39,9 +39,9 @@ defmodule Ehos.Domains.ProgressTest do
       issuing = served([report(%{"ready" => "False", "reason" => "Issuing"})])
       expired = served([report(%{"ready" => "True", "notAfter" => "2026-11-01T00:00:00Z"})])
 
-      assert Progress.next(mapping(state: :issuing), issuing, true, @now) == :none
-      assert Progress.next(mapping(state: :issuing), expired, true, @now) == :none
-      assert Progress.next(mapping(state: :issuing), served(), true, @now) == :none
+      assert Progress.next(mapping(state: :issuing), issuing, :host, @now) == :none
+      assert Progress.next(mapping(state: :issuing), expired, :host, @now) == :none
+      assert Progress.next(mapping(state: :issuing), served(), :host, @now) == :none
     end
 
     test "goes to Failed, with cert-manager's reason, once an issuance failed" do
@@ -55,13 +55,13 @@ defmodule Ehos.Domains.ProgressTest do
           })
         ])
 
-      assert Progress.next(mapping(state: :issuing), failed, true, @now) ==
+      assert Progress.next(mapping(state: :issuing), failed, :host, @now) ==
                {:update, state: :failed, failure: "Failed: The order failed"}
     end
 
     test "never takes another entry's report of the same domain" do
       other = served([report(%{"ready" => "True"}, %{"entry" => "api"})])
-      assert Progress.next(mapping(state: :issuing), other, true, @now) == :none
+      assert Progress.next(mapping(state: :issuing), other, :host, @now) == :none
     end
   end
 
@@ -71,9 +71,9 @@ defmodule Ehos.Domains.ProgressTest do
       unmarked = served([], [spec_domain(%{"switched" => false})])
       switching = mapping(state: :switching, switched: true)
 
-      assert Progress.next(switching, marked, true, @now) == {:update, state: :active}
-      assert Progress.next(switching, unmarked, true, @now) == :none
-      assert Progress.next(mapping(state: :switching), marked, true, @now) == :none
+      assert Progress.next(switching, marked, :host, @now) == {:update, state: :active}
+      assert Progress.next(switching, unmarked, :host, @now) == :none
+      assert Progress.next(mapping(state: :switching), marked, :host, @now) == :none
     end
   end
 
@@ -83,10 +83,19 @@ defmodule Ehos.Domains.ProgressTest do
       served = served([report(%{"ready" => "True"}, %{"canonical" => "Served"})])
       issuing = served([report(%{"ready" => "True"}, %{"canonical" => "Issuing"})])
 
-      assert Progress.next(canonical, served, true, @now) ==
+      assert Progress.next(canonical, served, :host, @now) ==
                {:update, removal: :rollback, switched: false}
 
-      assert Progress.next(canonical, issuing, true, @now) == :none
+      assert Progress.next(canonical, issuing, :host, @now) == :none
+    end
+
+    test "deletes the row of one whose entry is no longer served publicly, at either step" do
+      canonical = mapping(state: :active, switched: true, removal: :canonical)
+      rollback = mapping(state: :active, switched: false, removal: :rollback)
+
+      assert Progress.next(canonical, served(), :gone, @now) == :delete
+      assert Progress.next(rollback, served(), :gone, @now) == :delete
+      assert Progress.next(mapping(state: :issuing), served(), :gone, @now) == :none
     end
 
     test "deletes the row once the last available spec carries the mark cleared" do
@@ -94,8 +103,8 @@ defmodule Ehos.Domains.ProgressTest do
       back = served([], [spec_domain(%{"switched" => false, "removing" => true})])
       still = served([], [spec_domain(%{"switched" => true, "removing" => true})])
 
-      assert Progress.next(rollback, back, true, @now) == :delete
-      assert Progress.next(rollback, still, true, @now) == :none
+      assert Progress.next(rollback, back, :host, @now) == :delete
+      assert Progress.next(rollback, still, :host, @now) == :none
     end
   end
 
@@ -159,10 +168,45 @@ defmodule Ehos.Domains.ProgressTest do
       assert Progress.checked(six, :unknown, served(), @now)[:state] == :lost
     end
 
+    test "checks an active mapping of another entry, never switched, and loses it" do
+      other = mapping(state: :active, switched: false, disagreed: 1, not_agreed: 1)
+
+      assert Progress.checked(other, :disagrees, served(), @now)[:state] == :lost
+      assert Progress.checked(other, :agrees, served(), @now)[:state] == :active
+    end
+
+    test "keeps checking a removal, and loses one whose DNS stops agreeing" do
+      rollback =
+        mapping(
+          state: :switching,
+          switched: false,
+          removal: :rollback,
+          disagreed: 1,
+          not_agreed: 1
+        )
+
+      changes = Progress.checked(rollback, :disagrees, served(), @now)
+
+      assert changes[:state] == :lost
+      refute Keyword.has_key?(changes, :switched)
+      assert Progress.accepted(struct!(rollback, changes)) == :canonical
+    end
+
+    test "makes a lost one Switching again while the mark it carries has not rolled out" do
+      lost = mapping(state: :lost, switched: true, agreed: 1)
+      certificate = %{"ready" => "True"}
+      unmarked = served([report(certificate)], [spec_domain(%{"switched" => false})])
+      marked = served([report(certificate)], [spec_domain(%{"switched" => true})])
+
+      assert Progress.checked(lost, :agrees, unmarked, @now)[:state] == :switching
+      assert Progress.checked(lost, :agrees, marked, @now)[:state] == :active
+    end
+
     test "makes a lost one Active after two checks that agree, its certificate ready" do
       lost = mapping(state: :lost, switched: true, agreed: 1)
-      ready = served([report(%{"ready" => "True", "notAfter" => "2027-02-01T00:00:00Z"})])
-      expired = served([report(%{"ready" => "True", "notAfter" => "2026-11-01T00:00:00Z"})])
+      mark = [spec_domain(%{"switched" => true})]
+      ready = served([report(%{"ready" => "True", "notAfter" => "2027-02-01T00:00:00Z"})], mark)
+      expired = served([report(%{"ready" => "True", "notAfter" => "2026-11-01T00:00:00Z"})], mark)
 
       assert Progress.checked(lost, :agrees, ready, @now)[:state] == :active
       assert Progress.checked(lost, :agrees, expired, @now)[:state] == :lost

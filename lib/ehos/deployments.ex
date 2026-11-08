@@ -664,19 +664,12 @@ defmodule Ehos.Deployments do
   defdelegate public_entries(spec), to: Reads
 
   @doc """
-  The public entry whose host is `PHX_HOST`, among `entries`, the public entries of a deployment in
-  their order (D-56): `web` when it is one, otherwise the first; `nil` for none. The operator names
-  the same one, and only its mapped domain changes where sign-in returns (D-155).
-
-      iex> Ehos.Deployments.host_entry(["api", "web"])
-      "web"
-      iex> Ehos.Deployments.host_entry(["api", "admin"])
-      "api"
-      iex> Ehos.Deployments.host_entry([])
-      nil
+  The public entry whose host is `PHX_HOST`, among a deployment's public `entries`, as the operator
+  names it (`Ehos.Cluster.host_entry/1`): only its mapped domain changes where sign-in returns
+  (D-155).
   """
   @spec host_entry([String.t()]) :: String.t() | nil
-  def host_entry(entries), do: if("web" in entries, do: "web", else: List.first(entries))
+  defdelegate host_entry(entries), to: Ehos.Cluster
 
   @doc """
   Sets the mapped domains the deployments of `application_id` in `environment_id` are written

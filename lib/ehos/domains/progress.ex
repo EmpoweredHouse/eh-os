@@ -41,9 +41,15 @@ defmodule Ehos.Domains.Progress do
   """
   @type accepted :: :canonical | :mapped | :both
 
+  @typedoc """
+  The mapping's entry in the deployment in force: the one `PHX_HOST` names, another public one, or
+  one no longer served publicly, whose domain the deployments no longer write.
+  """
+  @type entry :: :host | :other | :gone
+
   @doc """
-  What `served` moves `mapping` on to at `now`, `host?` saying whether its entry is the one
-  `PHX_HOST` names:
+  What `served` moves `mapping` on to at `now`, `entry` saying what its entry is in the deployment
+  in force:
 
   - *Issuing*: *Failed* once cert-manager reports a failed issuance; once the certificate is ready
     and unexpired, *Switching* for the entry `PHX_HOST` names, whose DNS is checked again at
@@ -51,39 +57,45 @@ defmodule Ehos.Domains.Progress do
   - *Switching*, switched: *Active* once the last available spec carries the mark;
   - a removal's *canonical* step: *rollback*, the mark cleared, once the canonical address serves;
   - a removal's *rollback* step: the row deleted once the last available spec carries the mark
-    cleared.
+    cleared;
+  - a removal of a mapping whose entry is no longer served publicly: the row deleted, since the
+    domain is in no spec, and the workload no longer at it.
   """
-  @spec next(Mapping.t(), served(), boolean(), DateTime.t()) :: change()
-  def next(%Mapping{removal: :canonical} = mapping, served, _host?, _now) do
+  @spec next(Mapping.t(), served(), entry(), DateTime.t()) :: change()
+  def next(%Mapping{removal: removal}, _served, :gone, _now) when not is_nil(removal),
+    do: :delete
+
+  def next(%Mapping{removal: :canonical} = mapping, served, _entry, _now) do
     if report(served, mapping)["canonical"] == "Served",
       do: {:update, removal: :rollback, switched: false},
       else: :none
   end
 
-  def next(%Mapping{removal: :rollback} = mapping, served, _host?, _now) do
-    if Enum.any?(available(served, mapping), &(&1["removing"] == true and &1["switched"] != true)),
-      do: :delete,
-      else: :none
+  def next(%Mapping{removal: :rollback} = mapping, served, _entry, _now) do
+    if Enum.any?(
+         available(served, mapping),
+         &(&1["removing"] == true and &1["switched"] != true)
+       ),
+       do: :delete,
+       else: :none
   end
 
-  def next(%Mapping{state: :issuing} = mapping, served, host?, now) do
+  def next(%Mapping{state: :issuing} = mapping, served, entry, now) do
     report = report(served, mapping)
 
     cond do
       failed?(report) -> {:update, state: :failed, failure: failure(report)}
-      certified?(report, now) and host? -> {:update, state: :switching, next_check_at: now}
-      certified?(report, now) -> {:update, state: :active}
+      certified?(report, now) and entry == :host -> {:update, state: :switching, next_check_at: now}
+      certified?(report, now) and entry == :other -> {:update, state: :active}
       true -> :none
     end
   end
 
-  def next(%Mapping{state: :switching, switched: true} = mapping, served, _host?, _now) do
-    if Enum.any?(available(served, mapping), &(&1["switched"] == true and &1["removing"] != true)),
-      do: {:update, state: :active},
-      else: :none
+  def next(%Mapping{state: :switching, switched: true} = mapping, served, _entry, _now) do
+    if marked?(served, mapping), do: {:update, state: :active}, else: :none
   end
 
-  def next(%Mapping{}, _served, _host?, _now), do: :none
+  def next(%Mapping{}, _served, _entry, _now), do: :none
 
   @doc """
   What a DNS check whose outcome is `outcome` changes on `mapping` at `now`, with `served` for the
@@ -93,10 +105,10 @@ defmodule Ehos.Domains.Progress do
     the last, at most an hour;
   - *Switching*, not yet switched: switched when it agrees, back to *Waiting for DNS* when it
     disagrees, and asked again later when DNS does not answer;
-  - switched, at *Switching*, *Active* or *Lost*: checked every hour. Two checks in a row that
-    disagree, or six that do not agree, make it *Lost*, an unknown one not breaking a row of
-    disagreements; two that agree, with the certificate ready and unexpired, make a lost one
-    *Active* again.
+  - switched at *Switching*, *Active* or *Lost*, a removal's steps included: checked every hour.
+    Two checks in a row that disagree, or six that do not agree, make it *Lost*, an unknown one
+    not breaking a row of disagreements; two that agree, with the certificate ready and unexpired,
+    make a lost one *Active* again, or *Switching* while the mark it carries has not rolled out.
   """
   @spec checked(Mapping.t(), :agrees | :disagrees | :unknown, served(), DateTime.t()) ::
           keyword()
@@ -107,7 +119,12 @@ defmodule Ehos.Domains.Progress do
     end
   end
 
-  def checked(%Mapping{state: :switching, switched: false} = mapping, outcome, _served, now) do
+  def checked(
+        %Mapping{state: :switching, switched: false, removal: nil} = mapping,
+        outcome,
+        _served,
+        now
+      ) do
     case outcome do
       :agrees ->
         [switched: true, agreed: 1, disagreed: 0, not_agreed: 0, next_check_at: in_an_hour(now)]
@@ -120,9 +137,10 @@ defmodule Ehos.Domains.Progress do
     end
   end
 
-  def checked(%Mapping{switched: true} = mapping, outcome, served, now) do
+  def checked(%Mapping{state: state} = mapping, outcome, served, now)
+      when state in [:switching, :active, :lost] do
     counters = counted(mapping, outcome)
-    state = switched_state(mapping, Map.new(counters), report(served, mapping), now)
+    state = served_state(mapping, Map.new(counters), served, now)
     counters ++ [state: state, next_check_at: in_an_hour(now)]
   end
 
@@ -135,13 +153,18 @@ defmodule Ehos.Domains.Progress do
   defp counted(mapping, :unknown),
     do: [agreed: 0, disagreed: mapping.disagreed, not_agreed: mapping.not_agreed + 1]
 
-  defp switched_state(%Mapping{state: :lost}, counters, report, now) do
-    if counters.agreed >= @agreements_to_recover and certified?(report, now),
-      do: :active,
-      else: :lost
+  # A lost mapping recovers to Active once the mark it carries has rolled out, and to Switching
+  # while it has not, so that sign-in returns to both until the workload is at the domain.
+  defp served_state(%Mapping{state: :lost} = mapping, counters, served, now) do
+    cond do
+      counters.agreed < @agreements_to_recover -> :lost
+      not certified?(report(served, mapping), now) -> :lost
+      mapping.switched and not marked?(served, mapping) -> :switching
+      true -> :active
+    end
   end
 
-  defp switched_state(%Mapping{state: state}, counters, _report, _now) do
+  defp served_state(%Mapping{state: state}, counters, _served, _now) do
     if counters.disagreed >= @disagreements_to_lose or counters.not_agreed >= @misses_to_lose,
       do: :lost,
       else: state
@@ -176,11 +199,22 @@ defmodule Ehos.Domains.Progress do
   defp in_an_hour(now), do: DateTime.add(now, @hour)
 
   defp report(served, mapping) do
-    Enum.find(served.reported, %{}, &(&1["entry"] == mapping.entry and &1["name"] == mapping.name))
+    Enum.find(
+      served.reported,
+      %{},
+      &(&1["entry"] == mapping.entry and &1["name"] == mapping.name)
+    )
   end
 
+  defp marked?(served, mapping),
+    do: Enum.any?(available(served, mapping), &(&1["switched"] == true and &1["removing"] != true))
+
   defp available(served, mapping),
-    do: Enum.filter(served.available, &(&1["entry"] == mapping.entry and &1["name"] == mapping.name))
+    do:
+      Enum.filter(
+        served.available,
+        &(&1["entry"] == mapping.entry and &1["name"] == mapping.name)
+      )
 
   # cert-manager's Ready, with its expiry when it gives one.
   defp certified?(report, now) do

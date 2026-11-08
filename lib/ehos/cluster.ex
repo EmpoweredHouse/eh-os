@@ -201,6 +201,22 @@ defmodule Ehos.Cluster do
   def entry_name(application, "web"), do: application
   def entry_name(application, entry), do: "#{application}-#{entry}"
 
+  @doc """
+  The public entry whose host is `PHX_HOST`, among `entries`, a workload's public entries in the
+  order it serves them (D-56): `web` when it is one, otherwise the first; `nil` for none. The
+  operator sets `PHX_HOST` from it, and the governance plane maps sign-in to the same one (D-155).
+
+      iex> Ehos.Cluster.host_entry(["api", "web"])
+      "web"
+      iex> Ehos.Cluster.host_entry(["api", "admin"])
+      "api"
+      iex> Ehos.Cluster.host_entry([])
+      nil
+  """
+  @spec host_entry([String.t()]) :: String.t() | nil
+  def host_entry(entries), do: if("web" in entries, do: "web", else: List.first(entries))
+
+
   @doc "The custom resource definitions for every EHOS kind, in a stable order."
   @spec crds() :: [CRD.t()]
   def crds do

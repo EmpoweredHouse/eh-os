@@ -50,7 +50,8 @@ expose it to whoever deploys.
   refuses what the record refuses, and it checks the mapping's DNS at the domain's own name servers
   until it agrees ([`lib/ehos/domains.ex`](../../../lib/ehos/domains.ex)). From then on it writes
   the mapping beside the deployment's recorded spec, moves it on from what the operator reports,
-  and gives sign-in the mapped return address only while the mapping is switched and not lost
+  and gives sign-in the mapped return address only once its own DNS check at *Switching* agreed,
+  until the mapping is lost or its removal is complete
   ([`lib/ehos/domains/progress.ex`](../../../lib/ehos/domains/progress.ex),
   [`lib/ehos/deployments/serving.ex`](../../../lib/ehos/deployments/serving.ex)). No test runs the
   two halves together against a certificate authority yet

@@ -33,20 +33,28 @@ defmodule Ehos.Deployments.Serving do
   @doc """
   Sets the domains the deployments of `application_id` in `environment_id` are written with. The
   poller writes the deployment in force again with them on its next pass, and each deployment
-  written there after it carries them.
+  written there after it carries them. What the operator reported of a domain no longer among them
+  is dropped, so a domain mapped again never inherits the old mapping's report.
   """
   @spec serve(Ecto.UUID.t(), Ecto.UUID.t(), [domain()]) :: :ok
   def serve(application_id, environment_id, domains) when is_list(domains) do
     now = DateTime.utc_now()
+    before = served(application_id, environment_id)
+    reported = kept(before.reported, domains)
+    available = kept(before.available, domains)
 
     _row =
       Repo.insert!(
         %ServedDomains{
           application_id: application_id,
           environment_id: environment_id,
-          domains: domains
+          domains: domains,
+          reported: reported,
+          available: available
         },
-        on_conflict: [set: [domains: domains, updated_at: now]],
+        on_conflict: [
+          set: [domains: domains, reported: reported, available: available, updated_at: now]
+        ],
         conflict_target: [:application_id, :environment_id]
       )
 
@@ -56,7 +64,10 @@ defmodule Ehos.Deployments.Serving do
   @doc "What `serve/3` set there, and what `observed/2` kept: empty lists for neither."
   @spec served(Ecto.UUID.t(), Ecto.UUID.t()) :: served()
   def served(application_id, environment_id) do
-    case Repo.get_by(ServedDomains, application_id: application_id, environment_id: environment_id) do
+    case Repo.get_by(ServedDomains,
+           application_id: application_id,
+           environment_id: environment_id
+         ) do
       nil -> %{domains: [], reported: [], available: []}
       row -> %{domains: row.domains, reported: row.reported, available: row.available}
     end
@@ -80,16 +91,19 @@ defmodule Ehos.Deployments.Serving do
 
   @doc """
   Keeps what the `EhosDeployment` of `deployment`'s application and environment reports of its
-  domains: `status.domains`, and the domains of `status.lastAvailable`. Written only where a
-  domain was ever served, and only when it changed. A missing object changes nothing.
+  domains: `status.domains`, and the domains of `status.lastAvailable`, each only for a domain
+  served there now and with only the fields EHOS reads, as the operator's status is not trusted to
+  be small. Written only where a domain was ever served, and only when it changed. A missing
+  object changes nothing.
   """
   @spec observed(Deployment.t(), map() | nil) :: :ok
   def observed(_deployment, nil), do: :ok
 
   def observed(%Deployment{} = deployment, object) do
     status = object["status"] || %{}
-    reported = maps(status["domains"])
-    available = maps(get_in(status, ["lastAvailable", "domains"]))
+    domains = served(deployment.application_id, deployment.environment_id).domains
+    reported = kept(status["domains"], domains)
+    available = kept(get_in(status, ["lastAvailable", "domains"]), domains)
 
     {_count, _rows} =
       Repo.update_all(
@@ -106,6 +120,24 @@ defmodule Ehos.Deployments.Serving do
     :ok
   end
 
-  defp maps(items) when is_list(items), do: Enum.filter(items, &is_map/1)
-  defp maps(_items), do: []
+  @reported_keys ["entry", "name", "switched", "removing", "canonical", "certificate"]
+  @certificate_keys ["ready", "reason", "message", "notAfter", "failedIssuanceAttempts"]
+
+  # The first item for each domain served, with the fields EHOS reads.
+  defp kept(items, domains) when is_list(items) do
+    for %{"entry" => entry, "name" => name} <- domains,
+        item = Enum.find(items, &match?(%{"entry" => ^entry, "name" => ^name}, &1)),
+        do: trimmed(item)
+  end
+
+  defp kept(_items, _domains), do: []
+
+  defp trimmed(item) do
+    item = Map.take(item, @reported_keys)
+
+    case item["certificate"] do
+      %{} = certificate -> Map.put(item, "certificate", Map.take(certificate, @certificate_keys))
+      _other -> Map.delete(item, "certificate")
+    end
+  end
 end

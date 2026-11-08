@@ -36,10 +36,17 @@ defmodule Ehos.Domains.Checker do
   """
   @spec pass() :: non_neg_integer() | :failed
   def pass do
-    Domains.check_due() + Domains.advance()
+    checked = guarded("checked", &Domains.check_due/0)
+    moved = guarded("moved on", &Domains.advance/0)
+    if :failed in [checked, moved], do: :failed, else: checked + moved
+  end
+
+  # Each half runs whatever the other raised: a check that fails never stops the moves.
+  defp guarded(what, half) do
+    half.()
   rescue
     error ->
-      Logger.error("The mapped domains were not checked: #{Exception.message(error)}")
+      Logger.error("The mapped domains were not #{what}: #{Exception.message(error)}")
       :failed
   end
 

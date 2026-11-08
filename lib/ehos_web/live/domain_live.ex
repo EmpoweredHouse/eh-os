@@ -47,7 +47,7 @@ defmodule EhosWeb.DomainLive do
             id="remove-mapping"
             variant="danger"
             phx-click="remove"
-            data-confirm={"Remove the mapping of #{@mapping.name}? The domain stops showing #{@mapping.application}, which answers at its own address again. You can map it again later."}
+            data-confirm={"Remove the mapping of #{@mapping.name}? If the domain shows #{@mapping.application}, it answers at its own address again first. You can map it again later."}
           >
             Remove mapping
           </.button>

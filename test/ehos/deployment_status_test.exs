@@ -367,17 +367,21 @@ defmodule Ehos.DeploymentStatusTest do
     end
 
     @tag evidence: "D-155"
-    test "keep what the operator reports of them", c do
+    test "keep what the operator reports of the domains served there, with the fields read", c do
       in_force = deploy(c)
       web = %{"entry" => "web", "name" => "ledger.client.example", "switched" => true}
       :ok = Deployments.serve_domains(in_force.application_id, in_force.environment_id, [web])
       carried = %{in_force | spec: Map.put(in_force.spec, "domains", [web])}
       report = %{"entry" => "web", "name" => "ledger.client.example", "canonical" => "Served"}
+      other = %{"entry" => "web", "name" => "other.client.example", "canonical" => "Served"}
 
       status =
         in_force
         |> status([])
-        |> Map.merge(%{"domains" => [report], "lastAvailable" => carried.spec})
+        |> Map.merge(%{
+          "domains" => [Map.put(report, "extra", String.duplicate("x", 1000)), other],
+          "lastAvailable" => carried.spec
+        })
 
       assert reconcile(object(carried, status)) == []
 

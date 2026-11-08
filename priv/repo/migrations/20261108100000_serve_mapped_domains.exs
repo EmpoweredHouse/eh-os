@@ -44,12 +44,12 @@ defmodule Ehos.Repo.Migrations.ServeMappedDomains do
              check: "removal IS NULL OR removal IN ('canonical', 'rollback')"
            )
 
-    # The checker asks DNS of a mapping waiting for it, at Switching, and of a switched one every
-    # hour; and advances the mappings the cluster moves on.
+    # The checker asks DNS of a mapping waiting for it, at Switching, and of an active or lost one
+    # every hour, a removal's included.
     drop index(:domain_mappings, [:next_check_at], where: "state = 'waiting_for_dns'")
 
     create index(:domain_mappings, [:next_check_at],
-             where: "state IN ('waiting_for_dns', 'switching', 'active', 'lost') AND removal IS NULL"
+             where: "state IN ('waiting_for_dns', 'switching', 'active', 'lost')"
            )
   end
 end

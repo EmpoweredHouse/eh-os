@@ -16,7 +16,7 @@ defmodule Ehos.DomainsTest do
   alias Ehos.Deployments
   alias Ehos.Deployments.ServedDomains
   alias Ehos.Domains
-  alias Ehos.Domains.{Check, Mapping}
+  alias Ehos.Domains.{Check, Checker, Mapping}
 
   @moduletag evidence: "D-155"
   @moduletag :capture_log
@@ -563,10 +563,38 @@ defmodule Ehos.DomainsTest do
       assert hosts(c) == {canonical(), []}
     end
 
-    test "removes one never switched at once, and takes it out of the spec", c do
+    test "removes one never switched at once, and takes it and its report out of the spec", c do
+      reported!(c, [report(c, %{"ready" => "True"})], [spec_domain(c, false, false)])
+
       assert {:ok, %{removing: false}} = Domains.remove(c.admin, c.domain)
       refute Repo.exists?(Mapping)
-      assert served(c).domains == []
+      assert served(c) == %{domains: [], reported: [], available: []}
+    end
+
+    test "keeps checking the DNS of a removal, and stops sign-in there once it is lost", c do
+      active!(c)
+      {:ok, %{removing: true}} = Domains.remove(c.admin, c.domain)
+      zone(%{})
+
+      for _check <- 1..2 do
+        due!(c.domain)
+        assert Domains.check_due() == 1
+      end
+
+      assert %{state: :lost, removal: :canonical} = mapping(c)
+      assert hosts(c) == {canonical(), []}
+    end
+
+    test "checks an active mapping never switched every hour, without a failed pass", c do
+      {1, _rows} =
+        Repo.update_all(from(m in Mapping, where: m.name == ^c.domain),
+          set: [state: :active, switched: false]
+        )
+
+      due!(c.domain)
+
+      assert Checker.pass() == 1
+      assert %{state: :active, agreed: 1} = mapping(c)
     end
   end
 
