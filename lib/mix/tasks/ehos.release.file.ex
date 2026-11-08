@@ -174,15 +174,19 @@ defmodule Mix.Tasks.Ehos.Release.File do
         true
 
       tag ->
-        case System.cmd(
-               "git",
-               ["-C", repository, "diff", "--quiet", tag, commit, "--", @migrations],
-               stderr_to_stdout: true
-             ) do
-          {_, 0} -> false
-          {_, 1} -> true
-          {output, _} -> Mix.raise("git diff #{tag} #{commit} failed:\n#{output}")
-        end
+        migrations_changed!(repository, tag, commit)
+    end
+  end
+
+  defp migrations_changed!(repository, tag, commit) do
+    case System.cmd(
+           "git",
+           ["-C", repository, "diff", "--quiet", tag, commit, "--", @migrations],
+           stderr_to_stdout: true
+         ) do
+      {_, 0} -> false
+      {_, 1} -> true
+      {output, _} -> Mix.raise("git diff #{tag} #{commit} failed:\n#{output}")
     end
   end
 

@@ -183,10 +183,14 @@ defmodule Ehos.Cluster.Room do
         Decimal.gt?(a, b)
 
       _not_exact ->
-        case {amount(resource, a), amount(resource, b)} do
-          {{:ok, a}, {:ok, b}} -> a > b
-          _unreadable -> false
-        end
+        more_in_units?(a, b, resource)
+    end
+  end
+
+  defp more_in_units?(a, b, resource) do
+    case {amount(resource, a), amount(resource, b)} do
+      {{:ok, a}, {:ok, b}} -> a > b
+      _unreadable -> false
     end
   end
 

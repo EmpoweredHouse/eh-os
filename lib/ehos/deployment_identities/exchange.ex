@@ -200,13 +200,15 @@ defmodule Ehos.DeploymentIdentities.Exchange do
         :ok
 
       {:deny, _retry_after_ms} ->
-        _ =
-          case rate_limit.hit("exchange_limited:#{claims.repository_id}", @window_ms, 1, 1) do
-            {:allow, _count} -> refuse(identity, application, claims, :rate_limited, nil)
-            {:deny, _retry_after_ms} -> Refusals.count(:rate_limited, nil, claims.repository_id)
-          end
-
+        _ = rate_limited(rate_limit, identity, application, claims)
         {:error, 429, "slow_down", "too many token exchanges for this repository"}
+    end
+  end
+
+  defp rate_limited(rate_limit, identity, application, claims) do
+    case rate_limit.hit("exchange_limited:#{claims.repository_id}", @window_ms, 1, 1) do
+      {:allow, _count} -> refuse(identity, application, claims, :rate_limited, nil)
+      {:deny, _retry_after_ms} -> Refusals.count(:rate_limited, nil, claims.repository_id)
     end
   end
 

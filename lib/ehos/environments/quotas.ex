@@ -75,10 +75,14 @@ defmodule Ehos.Environments.Quotas do
         [settings: @defaults]
 
       json ->
-        case settings(json) do
-          {:ok, settings} -> [settings: settings]
-          {:error, message} -> raise ArgumentError, "EHOS_ENVIRONMENT_QUOTA: #{message}"
-        end
+        [settings: settings!(json)]
+    end
+  end
+
+  defp settings!(json) do
+    case settings(json) do
+      {:ok, settings} -> settings
+      {:error, message} -> raise ArgumentError, "EHOS_ENVIRONMENT_QUOTA: #{message}"
     end
   end
 

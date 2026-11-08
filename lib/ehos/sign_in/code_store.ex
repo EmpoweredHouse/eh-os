@@ -71,11 +71,15 @@ defmodule Ehos.SignIn.CodeStore do
         {:ok, %{code_hash: hash, data: read(data, @data_keys), expires_at: expires_at}}
 
       [] ->
-        case Repo.one(from c in Code, where: c.code_hash == ^hash, select: c.consumed_meta) do
-          %{} = meta -> {:error, :consumed, read(meta, @meta_keys)}
-          # Never issued, or spent by a redemption that did not complete.
-          nil -> :error
-        end
+        not_takeable(hash)
+    end
+  end
+
+  defp not_takeable(hash) do
+    case Repo.one(from c in Code, where: c.code_hash == ^hash, select: c.consumed_meta) do
+      %{} = meta -> {:error, :consumed, read(meta, @meta_keys)}
+      # Never issued, or spent by a redemption that did not complete.
+      nil -> :error
     end
   end
 

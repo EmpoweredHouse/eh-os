@@ -159,36 +159,40 @@ defmodule EhosWeb.ResourcesLive do
          |> put_flash(:error, "That resource is not registered.")}
 
       resource ->
-        case Resources.classify(socket.assigns.current_scope, resource, given(params, "serves")) do
-          {:ok, classified} ->
-            {:noreply,
-             socket
-             |> put_flash(
-               :info,
-               "You set the class of #{classified.name}: it serves #{serves(classified.serves)}."
-             )
-             |> push_patch(to: ~p"/resources")}
+        classified(socket, resource, params)
+    end
+  end
 
-          # A class set meanwhile, or a capability gone, leaves nothing to set here: the list says
-          # what it is.
-          {:error, reason} when reason in [:already_set, :forbidden] ->
-            {:noreply,
-             socket
-             |> put_flash(:error, refusal(reason))
-             |> assign(:manage?, Resources.manage?(socket.assigns.current_scope))
-             |> push_patch(to: ~p"/resources")}
+  defp classified(socket, resource, params) do
+    case Resources.classify(socket.assigns.current_scope, resource, given(params, "serves")) do
+      {:ok, classified} ->
+        {:noreply,
+         socket
+         |> put_flash(
+           :info,
+           "You set the class of #{classified.name}: it serves #{serves(classified.serves)}."
+         )
+         |> push_patch(to: ~p"/resources")}
 
-          # A class that is neither is said under the choice while the form is shown.
-          {:error, :invalid} ->
-            {:noreply, refused_class(socket, refusal(:invalid), params["resource"])}
+      # A class set meanwhile, or a capability gone, leaves nothing to set here: the list says
+      # what it is.
+      {:error, reason} when reason in [:already_set, :forbidden] ->
+        {:noreply,
+         socket
+         |> put_flash(:error, refusal(reason))
+         |> assign(:manage?, Resources.manage?(socket.assigns.current_scope))
+         |> push_patch(to: ~p"/resources")}
 
-          {:error, reason} ->
-            {:noreply,
-             socket
-             |> assign(:classify_form, classify_form(params["resource"]))
-             |> put_flash(:error, refusal(reason))
-             |> then(&if(&1.assigns.classifying, do: &1, else: load(&1)))}
-        end
+      # A class that is neither is said under the choice while the form is shown.
+      {:error, :invalid} ->
+        {:noreply, refused_class(socket, refusal(:invalid), params["resource"])}
+
+      {:error, reason} ->
+        {:noreply,
+         socket
+         |> assign(:classify_form, classify_form(params["resource"]))
+         |> put_flash(:error, refusal(reason))
+         |> then(&if(&1.assigns.classifying, do: &1, else: load(&1)))}
     end
   end
 
