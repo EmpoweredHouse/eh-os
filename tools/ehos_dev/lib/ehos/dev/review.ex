@@ -116,7 +116,7 @@ defmodule Ehos.Dev.Review do
   @doc """
   Checks that this machine holds the Claude Code plugins that the `.claude/settings.json` at the
   top of the working tree in `:dir` pins, or later ones (`Ehos.Dev.Plugins.check/2`). A `:dir`
-  outside any git repository has its settings in it.
+  outside any git repository is refused, as for `record/1`.
 
   Returns `{:ok, notes}`, a note for each marketplace the machine holds at a later tag than the
   pin, or `{:error, message}` with the commands that move the machine.
@@ -133,18 +133,8 @@ defmodule Ehos.Dev.Review do
     Keyword.put(opts, :dir, Keyword.get_lazy(opts, :project, &Ehos.Dev.root/0))
   end
 
-  # Outside a git repository the settings are in `dir` itself; any other failure of git is
-  # reported, so the check is never skipped for a reason nobody sees.
-  defp top(runner, dir) do
-    case git(runner, dir, ["rev-parse", "--show-toplevel"]) do
-      {:ok, root} -> {:ok, root}
-      {:error, message} -> outside_git(message, dir)
-    end
-  end
-
-  defp outside_git(message, dir) do
-    if message =~ "not a git repository", do: {:ok, dir}, else: {:error, message}
-  end
+  # A failure of git is reported, so the check is never skipped for a reason nobody sees.
+  defp top(runner, dir), do: git(runner, dir, ["rev-parse", "--show-toplevel"])
 
   @doc """
   The working tree a hook's command runs in: the session's `cwd`, or the directory the command

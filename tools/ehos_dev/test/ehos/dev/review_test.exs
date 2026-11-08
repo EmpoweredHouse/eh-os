@@ -118,7 +118,11 @@ defmodule Ehos.Dev.ReviewTest do
     test "opens one from a reviewed commit, following a leading cd", %{repo: repo} do
       {:ok, _message} = Review.record(dir: repo)
 
-      assert Review.gate(hook("/somewhere/else", "cd #{repo} && gh pr create --fill")) == :ok
+      # The repository pins no plugin, so `claude` is not asked.
+      assert Review.gate(hook("/somewhere/else", "cd #{repo} && gh pr create --fill"),
+               project: repo
+             ) ==
+               :ok
     end
 
     test "refuses what it cannot read rather than letting it through" do
