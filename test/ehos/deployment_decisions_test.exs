@@ -7,6 +7,7 @@ defmodule Ehos.DeploymentDecisionsTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
+  import Ehos.ClusterMocks
   import Hammox
 
   alias Ehos.Accounts.Scope
@@ -15,7 +16,6 @@ defmodule Ehos.DeploymentDecisionsTest do
   alias Ehos.Audit.Event
   alias Ehos.Deployments
   alias Ehos.Deployments.{ClusterMock, Deployment}
-  alias Ehos.Environments
   alias Ehos.Environments.Templates
   alias Ehos.Resources.Binding
 
@@ -86,7 +86,8 @@ defmodule Ehos.DeploymentDecisionsTest do
 
   describe "a deployment allowed" do
     test "keeps the manifest, puts it in force, binds its database and writes both objects", c do
-      mock_cluster_takes_it()
+      mock_apply_application_reported()
+      mock_apply_deployment_reported()
 
       assert {:ok, %Deployment{} = deployment} = deploy(c.admin, c.target, v2())
 
@@ -137,7 +138,8 @@ defmodule Ehos.DeploymentDecisionsTest do
     end
 
     test "needs only ehos.application.deploy when the manifest changes no one's authority", c do
-      mock_cluster_takes_it()
+      mock_apply_application_reported()
+      mock_apply_deployment_reported()
 
       # The v2 offers what the v1 in force offers, so its authority digest is the same (D-52).
       assert {:ok, %Deployment{}} = deploy(c.operator, c.target, v2())
@@ -146,7 +148,8 @@ defmodule Ehos.DeploymentDecisionsTest do
     # D-154: whatever was in force before, a version activated by hand included, the deployment
     # puts its own in force, so the roles in force are those of the code that runs.
     test "puts in force the version it carries, whatever was in force before", c do
-      mock_cluster_takes_it()
+      mock_apply_application_reported()
+      mock_apply_deployment_reported()
       {:ok, grown, :created} = Applications.submit_manifest(c.admin, Jason.encode!(grown()))
       _event = activated_by_hand(c.admin, grown, c.target)
       assert Applications.version_in_force(application(c), c.target).id == grown.id
@@ -175,7 +178,8 @@ defmodule Ehos.DeploymentDecisionsTest do
 
     test "of an application EHOS does not know yet creates it, for someone who may at the whole platform",
          c do
-      mock_cluster_takes_it()
+      mock_apply_application_reported()
+      mock_apply_deployment_reported()
       other = rename_manifest_v2(v2(), "payroll5")
 
       assert {:ok, %Deployment{names: ["payroll5"]}} = deploy(c.admin, c.target, other)
@@ -184,7 +188,8 @@ defmodule Ehos.DeploymentDecisionsTest do
     end
 
     test "a second time keeps the binding the first made, and records a new deployment", c do
-      mock_cluster_takes_it()
+      mock_apply_application_reported()
+      mock_apply_deployment_reported()
 
       {:ok, first} = deploy(c.admin, c.target, v2())
       {:ok, second} = deploy(c.admin, c.target, v2(), String.replace(@image, "aaaa", "bbbb"))
@@ -194,7 +199,8 @@ defmodule Ehos.DeploymentDecisionsTest do
     end
 
     test "takes an image from a registry with a port and a path, which the database stores", c do
-      mock_cluster_takes_it()
+      mock_apply_application_reported()
+      mock_apply_deployment_reported()
       image = "k3d-ehos-registry.localhost:5111/team/ledger@sha256:" <> String.duplicate("b", 64)
 
       assert {:ok, %Deployment{image: ^image}} = deploy(c.admin, c.target, v2(), image)
@@ -202,7 +208,8 @@ defmodule Ehos.DeploymentDecisionsTest do
 
     test "whose write timed out but landed is confirmed by reading the object back", c do
       mock_apply_application(:ok)
-      mock_deployment_lands_after_timeout()
+      mock_apply_deployment_timing_out_written()
+      mock_deployment_spec_written()
 
       assert {:ok, %Deployment{}} = deploy(c.admin, c.target, v2())
     end
@@ -341,7 +348,8 @@ defmodule Ehos.DeploymentDecisionsTest do
     end
 
     test "when an entry's name is another application's there", c do
-      mock_cluster_takes_it()
+      mock_apply_application_reported()
+      mock_apply_deployment_reported()
 
       # ledger-api's web and ledger's api are both ledger-api (D-55).
       {:ok, _} = deploy(c.admin, c.target, rename_manifest_v2(v2(), "ledger-api"))
@@ -394,7 +402,8 @@ defmodule Ehos.DeploymentDecisionsTest do
 
     test "decided before a later one of the application there is superseded, and not written",
          c do
-      mock_cluster_takes_it()
+      mock_apply_application_reported()
+      mock_apply_deployment_reported()
       {:ok, first} = deploy(c.admin, c.target, v2())
 
       # A deployment decided after this one's decision, before its objects are written.
@@ -459,7 +468,8 @@ defmodule Ehos.DeploymentDecisionsTest do
     # With a database, their schema, a<n>_b_c<n>, is refused first; without one, only the object's
     # name is.
     test "when another application in another environment has its object's name", c do
-      mock_cluster_takes_it()
+      mock_apply_application_reported()
+      mock_apply_deployment_reported()
       %{a: a, a_b: a_b, b_c: b_c, c: c_env} = colliding()
 
       for environment <- [c_env, b_c],
@@ -483,7 +493,8 @@ defmodule Ehos.DeploymentDecisionsTest do
 
     test "held by another application whose latest deployment failed, since its objects stay",
          c do
-      mock_cluster_takes_it()
+      mock_apply_application_reported()
+      mock_apply_deployment_reported()
       {:ok, _} = deploy(c.admin, c.target, rename_manifest_v2(v2(), "ledger-api"))
 
       mock_apply_application({:error, {:invalid, "no"}})
@@ -513,14 +524,16 @@ defmodule Ehos.DeploymentDecisionsTest do
     end
 
     test "when a manifest drops the database the application used there", c do
-      mock_cluster_takes_it()
+      mock_apply_application_reported()
+      mock_apply_deployment_reported()
       {:ok, _} = deploy(c.admin, c.target, v2())
 
       assert deploy(c.admin, c.target, Map.delete(v2(), "needs")) == {:error, :database_kept}
     end
 
     test "is said by the preview before it is asked for", c do
-      mock_cluster_takes_it()
+      mock_apply_application_reported()
+      mock_apply_deployment_reported()
       {:ok, _} = deploy(c.admin, c.target, rename_manifest_v2(v2(), "ledger-api"))
 
       with_api = update_in(v2(), ["serves"], &(&1 ++ [%{"name" => "api", "port" => 4002}]))
@@ -566,7 +579,8 @@ defmodule Ehos.DeploymentDecisionsTest do
 
     test "is seeded in an ephemeral environment, with its template's profile, copied when it was made",
          c do
-      mock_cluster_takes_it()
+      mock_apply_application_reported()
+      mock_apply_deployment_reported()
       environment = ephemeral(c, "demo", %{"seed_profile" => "demo"})
       assert environment.seed_profile == "demo"
 
@@ -584,7 +598,8 @@ defmodule Ehos.DeploymentDecisionsTest do
     end
 
     test "is seeded with no profile when its template names none", c do
-      mock_cluster_takes_it()
+      mock_apply_application_reported()
+      mock_apply_deployment_reported()
       environment = ephemeral(c, "plain", %{})
 
       assert {:ok, _deployment} = deploy(c.admin, environment, seeding())
@@ -631,7 +646,8 @@ defmodule Ehos.DeploymentDecisionsTest do
     end
 
     test "is shown in the preview as added, then as kept, and carried in the spec", c do
-      mock_cluster_takes_it()
+      mock_apply_application_reported()
+      mock_apply_deployment_reported()
 
       {:ok, preview} = Deployments.preview(c.admin, c.target, Jason.encode!(reading()))
       assert preview.people == %{adds: true}
@@ -665,7 +681,8 @@ defmodule Ehos.DeploymentDecisionsTest do
     ]
 
     test "is previewed with its hosts, and needs ehos.application.register to add one", c do
-      mock_cluster_takes_it()
+      mock_apply_application_reported()
+      mock_apply_deployment_reported()
       {:ok, _} = deploy(c.admin, c.target, v2())
 
       {:ok, preview} = Deployments.preview(c.operator, c.target, Jason.encode!(reaching(@hosts)))
@@ -696,7 +713,8 @@ defmodule Ehos.DeploymentDecisionsTest do
     end
 
     test "is recorded with its hosts, and its EhosDeployment carries them, sorted", c do
-      mock_cluster_takes_it()
+      mock_apply_application_reported()
+      mock_apply_deployment_reported()
 
       assert {:ok, deployment} = deploy(c.admin, c.target, reaching(@hosts))
 
@@ -718,29 +736,14 @@ defmodule Ehos.DeploymentDecisionsTest do
     end
 
     test "names no host, and records none, when the manifest names none", c do
-      mock_cluster_takes_it()
+      mock_apply_application_reported()
+      mock_apply_deployment_reported()
 
       assert {:ok, deployment} = deploy(c.admin, c.target, reaching([]))
       refute Map.has_key?(deployment.spec, "egress")
       assert [event] = events(:allowed)
       refute Map.has_key?(event.details, "egress")
     end
-  end
-
-  # The cluster takes every write, and says what it was given.
-  defp mock_cluster_takes_it do
-    test = self()
-
-    ClusterMock
-    |> stub(:apply_application, fn name ->
-      send(test, {:application, name})
-      :ok
-    end)
-    |> stub(:apply_deployment, fn deployment ->
-      # Written once the decision has committed it pending, with no lock held.
-      send(test, {:deployment, deployment, Enum.map(Repo.all(Deployment), & &1.state)})
-      :ok
-    end)
   end
 
   defp mock_apply_application(answer),
@@ -752,25 +755,42 @@ defmodule Ehos.DeploymentDecisionsTest do
   defp mock_deployment_spec(answer),
     do: stub(ClusterMock, :deployment_spec, fn _name -> answer end)
 
-  # The write times out, but the object it wrote is there when it is read back.
-  defp mock_deployment_lands_after_timeout do
+  # Each write says what it was given, and that it was written once the decision committed it
+  # pending, with no lock held.
+  defp mock_apply_deployment_reported do
+    test = self()
+
+    stub(ClusterMock, :apply_deployment, fn deployment ->
+      send(test, {:deployment, deployment, Enum.map(Repo.all(Deployment), & &1.state)})
+      :ok
+    end)
+  end
+
+  defp mock_apply_application_reported do
+    test = self()
+
+    stub(ClusterMock, :apply_application, fn name ->
+      send(test, {:application, name})
+      :ok
+    end)
+  end
+
+  # A write times out, though the object it wrote is there: it is told to the test, as the
+  # spec read back.
+  defp mock_apply_deployment_timing_out_written do
     test = self()
 
     stub(ClusterMock, :apply_deployment, fn deployment ->
       send(test, {:deployment, deployment})
       {:error, :timeout}
     end)
+  end
 
+  defp mock_deployment_spec_written do
     stub(ClusterMock, :deployment_spec, fn _name ->
       receive do
         {:deployment, spec} -> {:ok, spec}
       end
     end)
   end
-
-  defp mock_environment_status_not_found,
-    do: stub(Environments.ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
-
-  defp mock_apply_environment_ok,
-    do: stub(Environments.ClusterMock, :apply_environment, fn _environment -> :ok end)
 end

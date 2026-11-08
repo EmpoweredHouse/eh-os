@@ -6,13 +6,13 @@ defmodule Ehos.PromotionsMailRelayTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
+  import Ehos.ClusterMocks
   import Hammox
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment}
-  alias Ehos.Environments
+  alias Ehos.Deployments.Deployment
   alias Ehos.Environments.Templates
   alias Ehos.Promotions
 
@@ -117,15 +117,4 @@ defmodule Ehos.PromotionsMailRelayTest do
   defp mock_answers, do: stub(Ehos.DNSMock, :answers, fn _name, _type, _timeout_ms -> [] end)
 
   defp mock_relay(host), do: Hammox.stub(Ehos.Mailer.SettingsMock, :relay, fn -> host end)
-
-  defp mock_apply_application_ok, do: stub(ClusterMock, :apply_application, fn _name -> :ok end)
-
-  defp mock_apply_deployment_ok,
-    do: stub(ClusterMock, :apply_deployment, fn _deployment -> :ok end)
-
-  defp mock_environment_status_not_found,
-    do: stub(Environments.ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
-
-  defp mock_apply_environment_ok,
-    do: stub(Environments.ClusterMock, :apply_environment, fn _environment -> :ok end)
 end

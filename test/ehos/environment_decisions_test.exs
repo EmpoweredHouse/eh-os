@@ -6,6 +6,7 @@ defmodule Ehos.EnvironmentDecisionsTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
+  import Ehos.ClusterMocks
   import Hammox
 
   alias Ehos.Accounts.Scope
@@ -30,8 +31,8 @@ defmodule Ehos.EnvironmentDecisionsTest do
 
   describe "creating an environment" do
     test "inserts it, writes its object, and records the decision", %{operator: operator} do
-      mock_environment_status_not_found(["production-eu"])
-      mock_apply_environment_reported()
+      mock_environment_status_not_found_once(["production-eu"])
+      mock_apply_environment_reported_once()
 
       assert {:ok, %Environment{name: "production-eu", type: :production} = environment} =
                Ehos.EnvironmentLifecycle.create(operator, %{
@@ -57,8 +58,8 @@ defmodule Ehos.EnvironmentDecisionsTest do
     # D-57: a production environment per region.
     @tag evidence: "D-57"
     test "a second production environment is created and recorded", %{operator: operator} do
-      mock_environment_status_none_if_asked()
-      mock_apply_environment_ok_if_asked()
+      mock_environment_status_not_found()
+      mock_apply_environment_ok()
 
       for name <- ["production-eu", "production-us"] do
         assert {:ok, %Environment{type: :production}} =
@@ -110,7 +111,7 @@ defmodule Ehos.EnvironmentDecisionsTest do
     end
 
     test "is refused while an object of that name is still being removed", %{operator: operator} do
-      mock_environment_status(
+      mock_environment_status_once(
         "staging",
         {:ok,
          %{
@@ -131,7 +132,7 @@ defmodule Ehos.EnvironmentDecisionsTest do
     end
 
     test "writes over an object left by a creation that did not commit", %{operator: operator} do
-      mock_environment_status(
+      mock_environment_status_once(
         "staging",
         {:ok,
          %{
@@ -144,7 +145,7 @@ defmodule Ehos.EnvironmentDecisionsTest do
          }}
       )
 
-      mock_apply_environment_reported()
+      mock_apply_environment_reported_once()
 
       assert {:ok, _environment} =
                Ehos.EnvironmentLifecycle.create(operator, %{name: "staging", type: "production"})
@@ -155,8 +156,8 @@ defmodule Ehos.EnvironmentDecisionsTest do
     test "is refused, changing nothing, when the API server refuses the object or cannot be reached",
          %{operator: operator} do
       # Asked before the write, and again after it timed out: the object is not there.
-      mock_environment_status_not_found(:any, 2)
-      mock_apply_environment({:error, :timeout})
+      mock_environment_status_not_found_n(2)
+      mock_apply_environment_once({:error, :timeout})
 
       assert Ehos.EnvironmentLifecycle.create(operator, %{name: "staging", type: "production"}) ==
                {:error, :cluster_refused}
@@ -168,7 +169,7 @@ defmodule Ehos.EnvironmentDecisionsTest do
 
       assert details["cluster"] == "the Kubernetes API did not answer in time"
 
-      mock_environment_status({:error, {:forbidden, "ehosenvironments is forbidden"}})
+      mock_environment_status_once({:error, {:forbidden, "ehosenvironments is forbidden"}})
 
       assert Ehos.EnvironmentLifecycle.create(operator, %{name: "staging", type: "production"}) ==
                {:error, :cluster_refused}
@@ -185,7 +186,7 @@ defmodule Ehos.EnvironmentDecisionsTest do
         deleting: false
       })
 
-      mock_apply_environment({:error, :timeout})
+      mock_apply_environment_once({:error, :timeout})
 
       assert {:ok, _environment} =
                Ehos.EnvironmentLifecycle.create(operator, %{name: "staging", type: "production"})
@@ -206,15 +207,15 @@ defmodule Ehos.EnvironmentDecisionsTest do
         deleting: false
       })
 
-      mock_apply_environment({:error, :timeout})
+      mock_apply_environment_once({:error, :timeout})
 
       assert Ehos.EnvironmentLifecycle.create(operator, %{name: "staging", type: "production"}) ==
                {:error, :cluster_refused}
     end
 
     test "by the release command needs no signed-in person" do
-      mock_environment_status_not_found()
-      mock_apply_environment_reported()
+      mock_environment_status_not_found_once()
+      mock_apply_environment_reported_once()
 
       assert {:ok, _environment} =
                Ehos.EnvironmentLifecycle.create(Scope.release(), %{
@@ -256,8 +257,8 @@ defmodule Ehos.EnvironmentDecisionsTest do
     end
 
     test "is allowed with a name one character shorter", c do
-      mock_environment_status_not_found()
-      mock_apply_environment_reported()
+      mock_environment_status_not_found_once()
+      mock_apply_environment_reported_once()
 
       assert {:ok, %Environment{}} =
                Ehos.EnvironmentLifecycle.create(c.operator, %{
@@ -273,7 +274,7 @@ defmodule Ehos.EnvironmentDecisionsTest do
     test "marks it removed, deletes its object, and records the decision", %{operator: operator} do
       environment = environment_fixture(%{name: "review-7"})
 
-      mock_delete_environment("review-7")
+      mock_delete_environment_once("review-7")
 
       assert {:ok, %Environment{removed_at: %DateTime{}}} =
                Ehos.EnvironmentLifecycle.remove(operator, environment, environment.name)
@@ -291,11 +292,11 @@ defmodule Ehos.EnvironmentDecisionsTest do
 
     test "frees its name once its object is gone", %{operator: operator} do
       environment = environment_fixture(%{name: "review-8"})
-      mock_delete_environment_if_asked(:ok)
+      mock_delete_environment(:ok)
       {:ok, _removed} = Ehos.EnvironmentLifecycle.remove(operator, environment, environment.name)
 
-      mock_environment_status_not_found(["review-8"])
-      mock_apply_environment_reported()
+      mock_environment_status_not_found_once(["review-8"])
+      mock_apply_environment_reported_once()
 
       assert {:ok, again} =
                Ehos.EnvironmentLifecycle.create(operator, %{name: "review-8", type: "production"})
@@ -359,7 +360,7 @@ defmodule Ehos.EnvironmentDecisionsTest do
                environment.name
              ) == {:error, :forbidden}
 
-      mock_delete_environment_if_asked(:ok)
+      mock_delete_environment(:ok)
       {:ok, _removed} = Ehos.EnvironmentLifecycle.remove(operator, environment, environment.name)
 
       assert Ehos.EnvironmentLifecycle.remove(operator, environment, environment.name) ==
@@ -378,8 +379,8 @@ defmodule Ehos.EnvironmentDecisionsTest do
       going = environment_fixture()
       staying = environment_fixture()
 
-      mock_delete_environment_if_asked({:error, :timeout})
-      mock_environment_status_going(going.name)
+      mock_delete_environment({:error, :timeout})
+      mock_environment_status_found_deleting(going.name)
 
       assert {:ok, _removed} = Ehos.EnvironmentLifecycle.remove(operator, going, going.name)
 
@@ -394,7 +395,7 @@ defmodule Ehos.EnvironmentDecisionsTest do
     } do
       environment = environment_fixture()
 
-      mock_delete_environment(environment.name, {:error, {:forbidden, "cannot delete"}})
+      mock_delete_environment_once(environment.name, {:error, {:forbidden, "cannot delete"}})
 
       assert Ehos.EnvironmentLifecycle.remove(operator, environment, environment.name) ==
                {:error, :cluster_refused}
@@ -406,7 +407,7 @@ defmodule Ehos.EnvironmentDecisionsTest do
       operator: operator
     } do
       environment = environment_fixture()
-      mock_delete_environment_if_asked(:ok)
+      mock_delete_environment(:ok)
       admin = admin()
       version = submit_manifest!(admin.person)
       {:ok, _removed} = Ehos.EnvironmentLifecycle.remove(operator, environment, environment.name)
@@ -431,20 +432,20 @@ defmodule Ehos.EnvironmentDecisionsTest do
     Scope.for_person(person)
   end
 
-  defp mock_environment_status_not_found(names \\ :any, count \\ 1) do
+  defp mock_environment_status_not_found_once(names \\ :any),
+    do: mock_environment_status_not_found_n(1, names)
+
+  defp mock_environment_status_not_found_n(count, names \\ :any) do
     expect(ClusterMock, :environment_status, count, fn name ->
       assert names == :any or name in names
       {:error, :not_found}
     end)
   end
 
-  defp mock_environment_status_none_if_asked,
-    do: stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
-
-  defp mock_environment_status(answer),
+  defp mock_environment_status_once(answer),
     do: expect(ClusterMock, :environment_status, fn _name -> answer end)
 
-  defp mock_environment_status(name, answer),
+  defp mock_environment_status_once(name, answer),
     do: expect(ClusterMock, :environment_status, fn ^name -> answer end)
 
   # The first answer, before the write, is that there is none; every later one is `status`.
@@ -457,8 +458,8 @@ defmodule Ehos.EnvironmentDecisionsTest do
     end)
   end
 
-  # Every object is there; only `going`'s is being deleted.
-  defp mock_environment_status_going(going) do
+  # Every object is there; only `deleting`'s is being deleted.
+  defp mock_environment_status_found_deleting(deleting) do
     stub(ClusterMock, :environment_status, fn name ->
       {:ok,
        %{
@@ -467,18 +468,15 @@ defmodule Ehos.EnvironmentDecisionsTest do
          reason: "Realised",
          message: nil,
          clamped: nil,
-         deleting: name == going
+         deleting: name == deleting
        }}
     end)
   end
 
-  defp mock_apply_environment(answer),
+  defp mock_apply_environment_once(answer),
     do: expect(ClusterMock, :apply_environment, fn _environment -> answer end)
 
-  defp mock_apply_environment_ok_if_asked,
-    do: stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
-
-  defp mock_apply_environment_reported do
+  defp mock_apply_environment_reported_once do
     test = self()
 
     expect(ClusterMock, :apply_environment, fn environment ->
@@ -487,9 +485,9 @@ defmodule Ehos.EnvironmentDecisionsTest do
     end)
   end
 
-  defp mock_delete_environment(name, answer \\ :ok),
+  defp mock_delete_environment_once(name, answer \\ :ok),
     do: expect(ClusterMock, :delete_environment, fn ^name -> answer end)
 
-  defp mock_delete_environment_if_asked(answer),
+  defp mock_delete_environment(answer),
     do: stub(ClusterMock, :delete_environment, fn _name -> answer end)
 end

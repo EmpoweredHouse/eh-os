@@ -9,6 +9,7 @@ defmodule Ehos.EnvironmentQuotaTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
+  import Ehos.ClusterMocks
   import Hammox
 
   alias Ehos.Accounts.Scope
@@ -143,8 +144,8 @@ defmodule Ehos.EnvironmentQuotaTest do
   end
 
   test "a refusal of the cluster changes nothing", c do
-    mock_apply_environment_timeout()
-    mock_environment_status_not_found()
+    mock_apply_environment_timeout_once()
+    mock_environment_status_not_found_once()
 
     assert EnvironmentLifecycle.set_quota(c.admin, c.production, %{
              "quota" => %{"pods" => "5"}
@@ -158,7 +159,8 @@ defmodule Ehos.EnvironmentQuotaTest do
     staging = environment_fixture()
     default_binding_fixture(staging, resource_fixture(serves: :non_production))
 
-    mock_deployment_applied()
+    mock_apply_application_ok()
+    mock_apply_deployment_ok()
 
     {:ok, deployment} =
       Deployments.deploy(c.admin, staging, @image, manifest(%{"memory" => "400Mi"}))
@@ -202,17 +204,11 @@ defmodule Ehos.EnvironmentQuotaTest do
     end)
   end
 
-  defp mock_apply_environment_timeout,
+  defp mock_apply_environment_timeout_once,
     do: expect(ClusterMock, :apply_environment, fn _environment -> {:error, :timeout} end)
 
-  defp mock_environment_status_not_found,
+  defp mock_environment_status_not_found_once,
     do: expect(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
-
-  defp mock_deployment_applied do
-    Deployments.ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _deployment -> :ok end)
-  end
 
   # Production's quota settings, with `over` in place of what it names.
   defp mock_quotas(over),

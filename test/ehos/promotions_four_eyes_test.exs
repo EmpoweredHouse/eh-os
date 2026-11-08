@@ -6,6 +6,7 @@ defmodule Ehos.PromotionsFourEyesTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
+  import Ehos.ClusterMocks
   import Hammox
 
   alias Ehos.Accounts.Scope
@@ -13,9 +14,7 @@ defmodule Ehos.PromotionsFourEyesTest do
   alias Ehos.Audit
   alias Ehos.Audit.Event
   alias Ehos.Deployments
-  alias Ehos.Deployments.ClusterMock
   alias Ehos.Deployments.Promotion
-  alias Ehos.Environments
   alias Ehos.Environments.Templates
   alias Ehos.Installation
   alias Ehos.Promotions
@@ -139,15 +138,4 @@ defmodule Ehos.PromotionsFourEyesTest do
   end
 
   defp mock_four_eyes(on?), do: stub(Ehos.Installation.SettingsMock, :four_eyes?, fn -> on? end)
-
-  defp mock_apply_application_ok,
-    do: stub(ClusterMock, :apply_application, fn _name -> :ok end)
-
-  defp mock_apply_deployment_ok, do: stub(ClusterMock, :apply_deployment, fn _spec -> :ok end)
-
-  defp mock_environment_status_not_found,
-    do: stub(Environments.ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
-
-  defp mock_apply_environment_ok,
-    do: stub(Environments.ClusterMock, :apply_environment, fn _environment -> :ok end)
 end

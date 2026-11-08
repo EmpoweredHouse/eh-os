@@ -12,6 +12,7 @@ defmodule Ehos.Environments.TeardownTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
+  import Ehos.ClusterMocks
   import Hammox
 
   alias Ehos.Accounts.Scope
@@ -158,8 +159,8 @@ defmodule Ehos.Environments.TeardownTest do
          c do
       {environment, object} = populated!(c, "pr-1")
       listing(environment, object)
-      mock_delete_environment_reported("pr-1")
-      mock_delete_deployment_after_commit()
+      mock_delete_environment_reported_once("pr-1")
+      mock_delete_deployment_after_commit_once()
 
       assert {:ok, %Environment{removed_at: %DateTime{}}} =
                EnvironmentLifecycle.remove(c.deployer, environment, "pr-1")
@@ -200,8 +201,8 @@ defmodule Ehos.Environments.TeardownTest do
 
       listing(environment, object)
 
-      mock_delete_environment("pr-12")
-      mock_delete_deployment_reported()
+      mock_delete_environment_once("pr-12")
+      mock_delete_deployment_reported_once()
 
       assert {:ok, %Environment{}} =
                EnvironmentLifecycle.remove(c.deployer, environment, "pr-12")
@@ -216,7 +217,7 @@ defmodule Ehos.Environments.TeardownTest do
       {elsewhere, _object} = populated!(c, "pr-14")
       listing(elsewhere, object)
 
-      mock_delete_environment("pr-13")
+      mock_delete_environment_once("pr-13")
       mock_no_delete_deployment()
 
       assert {:ok, %Environment{}} =
@@ -227,7 +228,7 @@ defmodule Ehos.Environments.TeardownTest do
       {environment, _object} = populated!(c, "pr-15")
       mock_deployment_objects({:error, :timeout})
       mock_no_delete_deployment()
-      mock_delete_environment("pr-15")
+      mock_delete_environment_once("pr-15")
 
       log =
         ExUnit.CaptureLog.capture_log(fn ->
@@ -241,7 +242,7 @@ defmodule Ehos.Environments.TeardownTest do
     test "changes nothing when the cluster refuses the environment's deletion", c do
       {environment, _object} = populated!(c, "pr-2")
 
-      mock_delete_environment("pr-2", {:error, :forbidden})
+      mock_delete_environment_once("pr-2", {:error, :forbidden})
 
       assert EnvironmentLifecycle.remove(c.deployer, environment, "pr-2") ==
                {:error, :cluster_refused}
@@ -256,8 +257,8 @@ defmodule Ehos.Environments.TeardownTest do
       {environment, object} = populated!(c, "pr-9")
       listing(environment, object)
 
-      mock_delete_environment("pr-9")
-      mock_delete_deployment_timeout(object)
+      mock_delete_environment_once("pr-9")
+      mock_delete_deployment_timeout_once(object)
 
       log =
         ExUnit.CaptureLog.capture_log(fn ->
@@ -330,7 +331,7 @@ defmodule Ehos.Environments.TeardownTest do
 
       assert states(environment) == [:active, :active]
 
-      mock_delete_environment("uat")
+      mock_delete_environment_once("uat")
       operator = Scope.for_person(operator)
       assert Environments.remove?(operator, environment)
 
@@ -360,7 +361,7 @@ defmodule Ehos.Environments.TeardownTest do
 
       assert expires_at == DateTime.to_iso8601(environment.expires_at)
 
-      mock_delete_environment("uat")
+      mock_delete_environment_once("uat")
 
       assert [{"uat", {:ok, %Environment{}}}] =
                EnvironmentLifecycle.expire_due(DateTime.add(environment.expires_at, 60))
@@ -386,7 +387,7 @@ defmodule Ehos.Environments.TeardownTest do
       _ = shared!("staging", [c.version])
 
       far = DateTime.add(DateTime.utc_now(), 400 * 24 * 3600)
-      mock_delete_environments(2)
+      mock_delete_environment_n(2)
       mock_deployment_objects({:ok, %{}})
 
       assert far
@@ -407,8 +408,8 @@ defmodule Ehos.Environments.TeardownTest do
       stub_openbao()
       {environment, object} = populated!(c, "pr-3")
       listing(environment, object)
-      mock_delete_environment_if_asked("pr-3")
-      mock_delete_deployment_if_asked()
+      mock_delete_environment("pr-3")
+      mock_delete_deployment_ok()
 
       {:ok, _} =
         Deployments.set_secret(
@@ -431,8 +432,8 @@ defmodule Ehos.Environments.TeardownTest do
       mock_delete_unanswered()
       {environment, object} = populated!(c, "pr-4")
       listing(environment, object)
-      mock_delete_environment_if_asked("pr-4")
-      mock_delete_deployment_if_asked()
+      mock_delete_environment("pr-4")
+      mock_delete_deployment_ok()
 
       {:ok, _} =
         Deployments.set_secret(
@@ -458,8 +459,8 @@ defmodule Ehos.Environments.TeardownTest do
       stub_openbao()
       {environment, object} = populated!(c, "pr-6")
       listing(environment, object)
-      mock_delete_environment_if_asked("pr-6")
-      mock_delete_deployment_if_asked()
+      mock_delete_environment("pr-6")
+      mock_delete_deployment_ok()
       # Another's, queued while OpenBao did not answer: the poller's to purge.
       :ok = Ehos.Secrets.queued(["environments/pr-60/#{c.application.name}/key"])
 
@@ -492,7 +493,7 @@ defmodule Ehos.Environments.TeardownTest do
       {:ok, _} =
         Deployments.delete_secret(c.admin, c.application.name, {:environment, "eu"}, "key")
 
-      mock_delete_environment_if_asked("eu")
+      mock_delete_environment("eu")
       assert {:ok, _} = EnvironmentLifecycle.remove(c.admin, production, "eu")
     end
   end
@@ -502,7 +503,7 @@ defmodule Ehos.Environments.TeardownTest do
       {due, _object} = populated!(c, "pr-3", %{"expires_in" => 3600})
       _later = populated!(c, "pr-4", %{"expires_in" => 7200})
 
-      mock_delete_environment("pr-3")
+      mock_delete_environment_once("pr-3")
 
       later = DateTime.add(due.expires_at, 60)
       assert [{"pr-3", {:ok, %Environment{}}}] = EnvironmentLifecycle.expire_due(later)
@@ -528,7 +529,7 @@ defmodule Ehos.Environments.TeardownTest do
 
       assert Environments.get_environment_by_name("pr-5")
 
-      mock_delete_environment("pr-5")
+      mock_delete_environment_once("pr-5")
       {:ok, _} = EnvironmentLifecycle.remove(c.deployer, environment, "pr-5")
 
       assert EnvironmentLifecycle.expire(
@@ -545,7 +546,7 @@ defmodule Ehos.Environments.TeardownTest do
         set: [expires_at: DateTime.add(DateTime.utc_now(:second), -60)]
       )
 
-      mock_delete_environment("pr-6", {:error, :forbidden})
+      mock_delete_environment_once("pr-6", {:error, :forbidden})
 
       log =
         ExUnit.CaptureLog.capture_log(fn ->
@@ -566,7 +567,7 @@ defmodule Ehos.Environments.TeardownTest do
         set: [expires_at: DateTime.add(DateTime.utc_now(:second), -60)]
       )
 
-      mock_delete_environment("pr-8")
+      mock_delete_environment_once("pr-8")
       # The application starts none in tests: this one is the test's own.
       refute Process.whereis(Expirer)
 
@@ -583,7 +584,7 @@ defmodule Ehos.Environments.TeardownTest do
     test "deletes a removed environment's, and nothing of one that is not removed", c do
       {environment, object} = populated!(c, "pr-9")
       listing(environment, object)
-      mock_delete_deployment_reported_if_asked()
+      mock_delete_deployment_reported()
 
       assert Deployments.delete_environment_objects(environment.id) == :ok
       refute_received {:deleted_deployment, _name}
@@ -619,8 +620,8 @@ defmodule Ehos.Environments.TeardownTest do
 
   describe "settling teardowns the cluster has not caught up with" do
     setup c do
-      mock_delete_environments(1)
-      mock_delete_deployment_timeouts()
+      mock_delete_environment_n(1)
+      mock_delete_deployment_timing_out()
       {environment, object} = populated!(c, "pr-10")
 
       ExUnit.CaptureLog.capture_log(fn ->
@@ -653,7 +654,7 @@ defmodule Ehos.Environments.TeardownTest do
       }
 
     test "deletes a withdrawn deployment's object still there, but not one being deleted", c do
-      mock_delete_deployment_reported()
+      mock_delete_deployment_reported_once()
 
       assert %{objects: [object], bindings: 0} = Deployments.settle_teardowns(listed(c))
       assert object == c.object
@@ -680,7 +681,7 @@ defmodule Ehos.Environments.TeardownTest do
             select: d.id
         )
 
-      mock_delete_deployment_reported_if_asked()
+      mock_delete_deployment_reported()
 
       objects = put_in(listed(c), [c.object, "spec", "deployment"], active)
       assert %{objects: []} = Deployments.settle_teardowns(objects)
@@ -752,22 +753,16 @@ defmodule Ehos.Environments.TeardownTest do
     end
   end
 
-  defp mock_environment_status_not_found,
-    do: stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
-
-  defp mock_apply_environment_ok,
-    do: stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
-
-  defp mock_delete_environment(name, answer \\ :ok),
+  defp mock_delete_environment_once(name, answer \\ :ok),
     do: expect(ClusterMock, :delete_environment, fn ^name -> answer end)
 
-  defp mock_delete_environments(count),
+  defp mock_delete_environment_n(count),
     do: expect(ClusterMock, :delete_environment, count, fn _name -> :ok end)
 
-  defp mock_delete_environment_if_asked(name),
+  defp mock_delete_environment(name),
     do: stub(ClusterMock, :delete_environment, fn ^name -> :ok end)
 
-  defp mock_delete_environment_reported(name) do
+  defp mock_delete_environment_reported_once(name) do
     test = self()
 
     expect(ClusterMock, :delete_environment, fn ^name ->
@@ -783,7 +778,7 @@ defmodule Ehos.Environments.TeardownTest do
     do: expect(Ehos.Deployments.ClusterMock, :deployment_objects, fn -> answer end)
 
   # After the decision's commit: a rollback cannot leave data dropped for nothing.
-  defp mock_delete_deployment_after_commit do
+  defp mock_delete_deployment_after_commit_once do
     test = self()
 
     expect(Ehos.Deployments.ClusterMock, :delete_deployment, fn name ->
@@ -793,7 +788,7 @@ defmodule Ehos.Environments.TeardownTest do
     end)
   end
 
-  defp mock_delete_deployment_reported do
+  defp mock_delete_deployment_reported_once do
     test = self()
 
     expect(Ehos.Deployments.ClusterMock, :delete_deployment, fn name ->
@@ -802,7 +797,7 @@ defmodule Ehos.Environments.TeardownTest do
     end)
   end
 
-  defp mock_delete_deployment_reported_if_asked do
+  defp mock_delete_deployment_reported do
     test = self()
 
     stub(Ehos.Deployments.ClusterMock, :delete_deployment, fn name ->
@@ -811,7 +806,7 @@ defmodule Ehos.Environments.TeardownTest do
     end)
   end
 
-  defp mock_delete_deployment_if_asked,
+  defp mock_delete_deployment_ok,
     do: stub(Ehos.Deployments.ClusterMock, :delete_deployment, fn _name -> :ok end)
 
   defp mock_no_delete_deployment,
@@ -820,13 +815,13 @@ defmodule Ehos.Environments.TeardownTest do
         flunk("deleted #{name}")
       end)
 
-  defp mock_delete_deployment_timeout(object),
+  defp mock_delete_deployment_timeout_once(object),
     do:
       expect(Ehos.Deployments.ClusterMock, :delete_deployment, fn ^object ->
         {:error, :timeout}
       end)
 
-  defp mock_delete_deployment_timeouts,
+  defp mock_delete_deployment_timing_out,
     do: stub(Ehos.Deployments.ClusterMock, :delete_deployment, fn _name -> {:error, :timeout} end)
 
   # OpenBao takes the value written, and does not answer a deletion.

@@ -9,6 +9,7 @@ defmodule Ehos.Environments.EphemeralTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
+  import Ehos.ClusterMocks
   import Hammox
 
   alias Ehos.Accounts.Scope
@@ -414,7 +415,7 @@ defmodule Ehos.Environments.EphemeralTest do
       assert %Environment{} = ephemeral!(c.deployer, "ledger-3")
     end
 
-    test "is not made by creating an environment, but by the release command" do
+    test "of no application is refused to a person, and made by the release command" do
       operator = person_fixture()
       bind_role(operator, "ehos.platform_operator")
 
@@ -686,12 +687,6 @@ defmodule Ehos.Environments.EphemeralTest do
       Hammox.stub(SettingsMock, :ephemeral, fn ->
         Map.merge(SettingsImpl.ephemeral(), Map.new(over))
       end)
-
-  defp mock_environment_status_not_found,
-    do: stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
-
-  defp mock_apply_environment_ok,
-    do: stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
 
   defp mock_delete_environment_ok,
     do: stub(ClusterMock, :delete_environment, fn _name -> :ok end)

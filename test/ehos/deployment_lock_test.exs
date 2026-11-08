@@ -15,6 +15,7 @@ defmodule Ehos.DeploymentLockTest do
       remove_on_exit: 1
     ]
 
+  import Ehos.ClusterMocks
   import Hammox
 
   alias Ehos.Accounts.Scope
@@ -22,7 +23,7 @@ defmodule Ehos.DeploymentLockTest do
   alias Ehos.DeploymentIdentities
   alias Ehos.DeploymentIdentities.DeploymentIdentity
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Deployments.Deployment
   alias Ehos.Landscape
   alias Ehos.Landscape.{Document, GraphDocument}
 
@@ -271,9 +272,4 @@ defmodule Ehos.DeploymentLockTest do
       | "name" => rename.(role["name"]),
         "capabilities" => Enum.map(role["capabilities"], rename)
     }
-
-  defp mock_apply_application_ok, do: stub(ClusterMock, :apply_application, fn _name -> :ok end)
-
-  defp mock_apply_deployment_ok,
-    do: stub(ClusterMock, :apply_deployment, fn _deployment -> :ok end)
 end

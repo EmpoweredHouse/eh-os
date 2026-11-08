@@ -7,6 +7,7 @@ defmodule Ehos.Environments.AtCountTest do
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.ClusterMocks
   import Hammox
 
   alias Ehos.Accounts.Scope
@@ -17,7 +18,7 @@ defmodule Ehos.Environments.AtCountTest do
   alias Ehos.DeploymentIdentities.DeploymentIdentity
   alias Ehos.Deployments.Deployment
   alias Ehos.EnvironmentLifecycle
-  alias Ehos.Environments.{ClusterMock, Environment, SettingsImpl, SettingsMock, Templates}
+  alias Ehos.Environments.{Environment, SettingsImpl, SettingsMock, Templates}
 
   @moduletag evidence: "D-156"
 
@@ -331,10 +332,4 @@ defmodule Ehos.Environments.AtCountTest do
       Hammox.stub(SettingsMock, :ephemeral, fn ->
         Map.merge(SettingsImpl.ephemeral(), Map.new(over))
       end)
-
-  defp mock_environment_status_not_found,
-    do: stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
-
-  defp mock_apply_environment_ok,
-    do: stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
 end

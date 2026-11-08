@@ -10,6 +10,7 @@ defmodule Ehos.DeploymentRoomTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
+  import Ehos.ClusterMocks
   import Hammox
 
   alias Ehos.Accounts.Scope
@@ -17,7 +18,7 @@ defmodule Ehos.DeploymentRoomTest do
   alias Ehos.Applications.Manifest
   alias Ehos.Audit.Event
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Deployments.Deployment
   alias Ehos.Environments.{Quotas, SettingsImpl, SettingsMock}
 
   @moduletag evidence: "D-143"
@@ -236,9 +237,4 @@ defmodule Ehos.DeploymentRoomTest do
       Hammox.stub(SettingsMock, :quotas, fn ->
         Map.merge(SettingsImpl.quotas(), Map.new(over))
       end)
-
-  defp mock_apply_application_ok, do: stub(ClusterMock, :apply_application, fn _name -> :ok end)
-
-  defp mock_apply_deployment_ok,
-    do: stub(ClusterMock, :apply_deployment, fn _deployment -> :ok end)
 end

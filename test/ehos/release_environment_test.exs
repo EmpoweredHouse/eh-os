@@ -2,6 +2,7 @@ defmodule Ehos.ReleaseEnvironmentTest do
   use Ehos.DataCase, async: true
 
   import ExUnit.CaptureIO
+  import Ehos.ClusterMocks
   import Hammox
 
   alias Ehos.Environments
@@ -170,12 +171,6 @@ defmodule Ehos.ReleaseEnvironmentTest do
       assert capture_io(fn -> Release.print_objects() end) =~ "There are no environments."
     end
   end
-
-  defp mock_environment_status_not_found,
-    do:
-      stub(Ehos.Environments.ClusterMock, :environment_status, fn _name ->
-        {:error, :not_found}
-      end)
 
   # The first answer, before the write, is that there is none; every later one is `status`.
   defp mock_environment_status_after_write(name, status) do

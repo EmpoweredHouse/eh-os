@@ -7,6 +7,7 @@ defmodule Ehos.DeploymentHistoryTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
+  import Ehos.ClusterMocks
   import Hammox
 
   alias Ehos.Accounts.Scope
@@ -70,7 +71,8 @@ defmodule Ehos.DeploymentHistoryTest do
 
   describe "an application's deployments in an environment" do
     test "show the one in force, its address, and those before it with why, newest first", c do
-      mock_cluster_takes_it()
+      mock_apply_application_ok()
+      mock_apply_deployment_ok()
       # The first needs ehos.application.register too, since it puts an authority in force.
       {:ok, first} = deploy(c.admin, c.target, v2())
 
@@ -103,7 +105,8 @@ defmodule Ehos.DeploymentHistoryTest do
     test "name for each deployment the one decided next, and what it changed: the image, the " <>
            "manifest, or only the versions of secrets",
          c do
-      mock_cluster_takes_it()
+      mock_apply_application_ok()
+      mock_apply_deployment_ok()
       {:ok, first} = deploy(c.admin, c.target, v2())
       {:ok, second} = deploy(c.admin, c.target, v2(), @other_image)
       {:ok, third} = deploy(c.admin, c.target, v2(), @other_image)
@@ -146,11 +149,13 @@ defmodule Ehos.DeploymentHistoryTest do
     end
 
     test "name for one superseded the deployment that took its place, past one that failed", c do
-      mock_cluster_takes_it()
+      mock_apply_application_ok()
+      mock_apply_deployment_ok()
       {:ok, first} = deploy(c.admin, c.target, v2())
       mock_apply_deployment({:error, {:invalid, "spec.image: no"}})
       {:error, {:cluster_refused, failed}} = deploy(c.admin, c.target, v2(), @other_image)
-      mock_cluster_takes_it()
+      mock_apply_application_ok()
+      mock_apply_deployment_ok()
       {:ok, last} = deploy(c.admin, c.target, v2(), @other_image)
       Repo.update_all(from(d in Deployment, where: d.id == ^first.id), set: [state: :superseded])
 
@@ -165,7 +170,8 @@ defmodule Ehos.DeploymentHistoryTest do
 
     @tag evidence: "D-99"
     test "name the secrets a deployment changed only to someone who may list them", c do
-      mock_cluster_takes_it()
+      mock_apply_application_ok()
+      mock_apply_deployment_ok()
       {:ok, first} = deploy(c.admin, c.target, v2())
       {:ok, second} = deploy(c.admin, c.target, v2())
 
@@ -213,7 +219,8 @@ defmodule Ehos.DeploymentHistoryTest do
       staging = environment_fixture()
       assert deploy(c.admin, staging, v2()) == {:error, :unbound}
 
-      mock_cluster_takes_it()
+      mock_apply_application_ok()
+      mock_apply_deployment_ok()
       default_binding_fixture(staging, resource_fixture(serves: :non_production))
       {:ok, _} = deploy(c.admin, staging, v2())
 
@@ -223,7 +230,8 @@ defmodule Ehos.DeploymentHistoryTest do
     end
 
     test "say whose a name is that refused one", c do
-      mock_cluster_takes_it()
+      mock_apply_application_ok()
+      mock_apply_deployment_ok()
       {:ok, _} = deploy(c.admin, c.target, v2())
       {:ok, _} = deploy(c.admin, c.target, rename_manifest_v2(v2(), "ledger-api"))
 
@@ -245,7 +253,8 @@ defmodule Ehos.DeploymentHistoryTest do
     end
 
     test "leave out the refusals of an environment of that name removed before", c do
-      mock_cluster_takes_it()
+      mock_apply_application_ok()
+      mock_apply_deployment_ok()
       {:ok, _} = deploy(c.admin, c.target, v2())
 
       Repo.insert!(%Event{
@@ -261,7 +270,8 @@ defmodule Ehos.DeploymentHistoryTest do
     end
 
     test "are for those who may deploy it or register it there, and no one else", c do
-      mock_cluster_takes_it()
+      mock_apply_application_ok()
+      mock_apply_deployment_ok()
       {:ok, _} = deploy(c.admin, c.target, v2())
       application = ledger()
       staging = environment_fixture()
@@ -297,7 +307,8 @@ defmodule Ehos.DeploymentHistoryTest do
       application = Applications.get_application_by_name("ledger")
       assert application == nil
 
-      mock_cluster_takes_it()
+      mock_apply_application_ok()
+      mock_apply_deployment_ok()
       {:ok, _} = deploy(c.admin, c.target, v2())
 
       one = person_fixture()
@@ -313,7 +324,8 @@ defmodule Ehos.DeploymentHistoryTest do
 
   describe "what is deployed in an environment" do
     test "shows each application's deployment in force to those who may see it", c do
-      mock_cluster_takes_it()
+      mock_apply_application_ok()
+      mock_apply_deployment_ok()
       {:ok, ledger_deployment} = deploy(c.admin, c.target, v2())
 
       {:ok, _} =
@@ -346,7 +358,8 @@ defmodule Ehos.DeploymentHistoryTest do
 
   describe "a deployment confirmed from a preview" do
     test "is refused, and recorded, when the version in force changed after it", c do
-      mock_cluster_takes_it()
+      mock_apply_application_ok()
+      mock_apply_deployment_ok()
       {:ok, preview} = Deployments.preview(c.admin, c.target, Jason.encode!(v2()))
       assert preview.in_force == nil
 
@@ -377,7 +390,8 @@ defmodule Ehos.DeploymentHistoryTest do
 
   describe "a deployment confirmed from a preview, by someone who may only deploy" do
     test "is refused as changed, not as forbidden, when another authority came into force", c do
-      mock_cluster_takes_it()
+      mock_apply_application_ok()
+      mock_apply_deployment_ok()
       {:ok, _} = deploy(c.admin, c.target, v2())
 
       {:ok, preview} = Deployments.preview(c.operator, c.target, Jason.encode!(v2()))
@@ -399,7 +413,8 @@ defmodule Ehos.DeploymentHistoryTest do
   describe "an application's deployments read by name, for EHOS's API (#413)" do
     # An agent acts with its own bindings, never its owner's, however wide those are (D-47).
     test "judge an agent by its own bindings, and record its refusal as its own", c do
-      mock_cluster_takes_it()
+      mock_apply_application_ok()
+      mock_apply_deployment_ok()
       {:ok, _} = deploy(c.admin, c.target, v2())
       {:ok, agent} = Ehos.Agents.create_agent(c.admin, "watcher")
       as_agent = %Scope{person: agent, via: :api}
@@ -418,13 +433,6 @@ defmodule Ehos.DeploymentHistoryTest do
                Deployments.history_named(as_agent, "ledger", c.target.name)
     end
   end
-
-  defp mock_cluster_takes_it do
-    mock_apply_application_ok()
-    mock_apply_deployment(:ok)
-  end
-
-  defp mock_apply_application_ok, do: stub(ClusterMock, :apply_application, fn _name -> :ok end)
 
   defp mock_apply_deployment(answer),
     do: stub(ClusterMock, :apply_deployment, fn _deployment -> answer end)

@@ -10,6 +10,7 @@ defmodule Ehos.DeploymentSecretsTest do
   import Ehos.AuthorityFixtures
   import Ehos.GraphDocumentFixtures
   import Ehos.ResourcesFixtures
+  import Ehos.ClusterMocks
   import Hammox
 
   alias Ehos.Accounts.Scope
@@ -18,7 +19,6 @@ defmodule Ehos.DeploymentSecretsTest do
   alias Ehos.Builds.Build
   alias Ehos.Deployments
   alias Ehos.Deployments.{ClusterMock, Deployment}
-  alias Ehos.Environments
   alias Ehos.Environments.Templates
   alias Ehos.Landscape
   alias Ehos.Secrets
@@ -696,9 +696,6 @@ defmodule Ehos.DeploymentSecretsTest do
     end
   end
 
-  defp mock_apply_application_ok,
-    do: stub(ClusterMock, :apply_application, fn _name -> :ok end)
-
   defp mock_apply_deployment_reported do
     test = self()
 
@@ -713,10 +710,4 @@ defmodule Ehos.DeploymentSecretsTest do
 
   defp mock_deployment_spec_not_found,
     do: stub(ClusterMock, :deployment_spec, fn _name -> {:error, :not_found} end)
-
-  defp mock_environment_status_not_found,
-    do: stub(Environments.ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
-
-  defp mock_apply_environment_ok,
-    do: stub(Environments.ClusterMock, :apply_environment, fn _environment -> :ok end)
 end

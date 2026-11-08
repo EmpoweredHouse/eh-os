@@ -11,12 +11,13 @@ defmodule Ehos.Deployments.LandscapeDrawingTest do
   import Ehos.AuthorityFixtures
   import Ehos.GraphDocumentFixtures
   import Ehos.ResourcesFixtures
+  import Ehos.ClusterMocks
   import Hammox
 
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Deployments.Deployment
   alias Ehos.Environments.{Environment, SettingsImpl, SettingsMock, Templates}
   alias Ehos.Landscape
   alias Ehos.Landscape.Document
@@ -341,9 +342,4 @@ defmodule Ehos.Deployments.LandscapeDrawingTest do
       Hammox.stub(SettingsMock, :ephemeral, fn ->
         Map.merge(SettingsImpl.ephemeral(), Map.new(over))
       end)
-
-  defp mock_apply_application_ok, do: stub(ClusterMock, :apply_application, fn _name -> :ok end)
-
-  defp mock_apply_deployment_ok,
-    do: stub(ClusterMock, :apply_deployment, fn _deployment -> :ok end)
 end

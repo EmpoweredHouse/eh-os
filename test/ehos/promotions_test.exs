@@ -10,6 +10,7 @@ defmodule Ehos.PromotionsTest do
   import Ehos.AuthorityFixtures
   import Ehos.GraphDocumentFixtures
   import Ehos.ResourcesFixtures
+  import Ehos.ClusterMocks
   import Hammox
 
   alias Ehos.Accounts.Scope
@@ -1100,7 +1101,7 @@ defmodule Ehos.PromotionsTest do
         {:application, c.application.id}
       )
 
-      mock_apply_deployment_forbidden()
+      mock_apply_deployment_forbidden_once()
 
       assert {:ok, %Promotion{state: :approved, deployment: %Deployment{state: :failed}}} =
                Promotions.approve(c.owner, c.promotion.id)
@@ -1381,9 +1382,6 @@ defmodule Ehos.PromotionsTest do
     )
   end
 
-  defp mock_apply_application_ok,
-    do: stub(ClusterMock, :apply_application, fn _name -> :ok end)
-
   defp mock_apply_deployment_reported do
     test = self()
 
@@ -1393,19 +1391,13 @@ defmodule Ehos.PromotionsTest do
     end)
   end
 
-  defp mock_apply_deployment_forbidden,
+  defp mock_apply_deployment_forbidden_once,
     do: expect(ClusterMock, :apply_deployment, fn _spec -> {:error, :forbidden} end)
 
   defp mock_deployment_objects_none,
     do: stub(ClusterMock, :deployment_objects, fn -> {:ok, %{}} end)
 
   defp mock_delete_deployment_ok, do: stub(ClusterMock, :delete_deployment, fn _name -> :ok end)
-
-  defp mock_environment_status_not_found,
-    do: stub(Environments.ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
-
-  defp mock_apply_environment_ok,
-    do: stub(Environments.ClusterMock, :apply_environment, fn _environment -> :ok end)
 
   defp mock_delete_environment_ok,
     do: stub(Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
