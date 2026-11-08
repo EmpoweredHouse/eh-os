@@ -14,14 +14,9 @@ defmodule Ehos.Installation.Domain.CheckerTest do
   setup :verify_on_exit!
 
   test "checks the records on its pass" do
-    stub(Ehos.Installation.SettingsMock, :domain_records, fn -> DNSZone.values("ehos.test") end)
+    mock_values(DNSZone.values("ehos.test"))
     DNSZone.stub(DNSZone.made("ehos.test"), host: "ehos.test")
-    test = self()
-
-    stub(Ehos.ClockMock, :utc_now, fn ->
-      send(test, :asked)
-      Ehos.ClockImpl.utc_now()
-    end)
+    mock_now_told(self())
 
     checker =
       start_supervised!(
@@ -45,7 +40,7 @@ defmodule Ehos.Installation.Domain.CheckerTest do
   end
 
   test "a pass that raises says so and leaves the next pass to check" do
-    stub(Ehos.Installation.SettingsMock, :domain_records, fn -> raise "the settings are gone" end)
+    mock_values_fail()
 
     assert Checker.pass() == :failed
   end
@@ -56,5 +51,21 @@ defmodule Ehos.Installation.Domain.CheckerTest do
       attempts == 0 -> flunk("the check did not end")
       true -> Process.sleep(20) && wait_for(fun, attempts - 1)
     end
+  end
+
+  defp mock_values(said),
+    do: stub(Ehos.Installation.SettingsMock, :domain_records, fn -> said end)
+
+  defp mock_values_fail,
+    do:
+      stub(Ehos.Installation.SettingsMock, :domain_records, fn ->
+        raise "the settings are gone"
+      end)
+
+  defp mock_now_told(test) do
+    stub(Ehos.ClockMock, :utc_now, fn ->
+      send(test, :asked)
+      Ehos.ClockImpl.utc_now()
+    end)
   end
 end

@@ -47,11 +47,10 @@ defmodule Ehos.SignIn.RefreshStoreTest do
   test "a rotation inside a transaction that rolls back is undone" do
     issued = issue()
 
-    assert {:error, :undone} =
-             Repo.transact(fn ->
-               {:ok, _rotated} = rotate(issued.token)
-               {:error, :undone}
-             end)
+    assert Repo.transact(fn ->
+             {:ok, _rotated} = rotate(issued.token)
+             {:error, :undone}
+           end) == {:error, :undone}
 
     assert {:ok, _rotated} = rotate(issued.token)
   end
@@ -60,19 +59,18 @@ defmodule Ehos.SignIn.RefreshStoreTest do
     issued = issue()
     {:ok, rotated} = rotate(issued.token)
 
-    assert {:error, :reuse_detected} = rotate(issued.token)
-    assert {:error, _revoked} = rotate(rotated.token)
+    assert rotate(issued.token) == {:error, :reuse_detected}
+    assert rotate(rotated.token) == {:error, :invalid_grant}
     assert Repo.get(RevokedFamily, issued.family_id)
 
-    assert {:error, :family_revoked} =
-             RefreshStore.insert(%{
-               token_hash: "h",
-               family_id: issued.family_id,
-               generation: 9,
-               data: %{},
-               expires_at: 0,
-               consumed: false
-             })
+    assert RefreshStore.insert(%{
+             token_hash: "h",
+             family_id: issued.family_id,
+             generation: 9,
+             data: %{},
+             expires_at: 0,
+             consumed: false
+           }) == {:error, :family_revoked}
   end
 
   test "a generation already taken in the family revokes it for good" do
@@ -86,14 +84,14 @@ defmodule Ehos.SignIn.RefreshStoreTest do
       expires_at: System.os_time(:second) + 60
     })
 
-    assert {:error, _revoked} = rotate(issued.token)
+    assert rotate(issued.token) == {:error, :grant_revoked}
     assert Repo.get(RevokedFamily, issued.family_id)
   end
 
   test "a token for another client is refused, and kept" do
     issued = issue()
 
-    assert {:error, :client_mismatch} = rotate(issued.token, client_id: "elsewhere/production")
+    assert rotate(issued.token, client_id: "elsewhere/production") == {:error, :client_mismatch}
     assert {:ok, _rotated} = rotate(issued.token)
   end
 

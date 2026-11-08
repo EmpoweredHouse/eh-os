@@ -48,7 +48,13 @@ defmodule Ehos.Installation.ClusterTest do
     end)
 
     assert list(:nodes) == {:error, {:forbidden, "nodes is forbidden"}}
-    assert {:error, _unavailable} = list(:node_metrics)
+
+    assert list(:node_metrics) ==
+             {:error,
+              %K8s.Client.APIError{
+                message: "the server is currently unable",
+                reason: "ServiceUnavailable"
+              }}
   end
 
   test "answers an error where the cluster has no metrics API at all", context do
@@ -56,8 +62,14 @@ defmodule Ehos.Installation.ClusterTest do
       without: ["metrics.k8s.io/v1beta1"]
     )
 
-    assert {:error, _absent} = list(:node_metrics)
-    assert {:error, _absent} = list(:pod_metrics)
+    assert list(:node_metrics) ==
+             {:error,
+              %K8s.Discovery.Error{message: "Unsupported Kubernetes resource: \"NodeMetrics\""}}
+
+    assert list(:pod_metrics) ==
+             {:error,
+              %K8s.Discovery.Error{message: "Unsupported Kubernetes resource: \"PodMetrics\""}}
+
     assert list(:nodes) == {:ok, []}
   end
 

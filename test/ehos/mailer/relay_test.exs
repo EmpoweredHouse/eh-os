@@ -73,17 +73,17 @@ defmodule Ehos.Mailer.RelayTest do
   end
 
   test "marks nothing where EHOS sends no mail, and resolves nothing then" do
-    expect(Ehos.DNSMock, :answers, 0, fn _name, _type, _timeout_ms -> [] end)
+    mock_no_answers()
 
-    assert [%{mail_relay: false}] =
-             Relay.mark([%{host: @relay, port: 465}], relay: nil)
+    assert Relay.mark([%{host: @relay, port: 465}], relay: nil) ==
+             [%{host: @relay, port: 465, mail_relay: false}]
   end
 
   test "keeps what each host has" do
     mock_answers()
 
-    assert [%{host: "registry.example.org", port: 8443, mail_relay: false}] =
-             mark([%{host: "registry.example.org", port: 8443}])
+    assert mark([%{host: "registry.example.org", port: 8443}]) ==
+             [%{host: "registry.example.org", port: 8443, mail_relay: false}]
   end
 
   defp mark(hosts, opts \\ []), do: Relay.mark(hosts, Keyword.merge([relay: @relay], opts))
@@ -91,6 +91,9 @@ defmodule Ehos.Mailer.RelayTest do
   # The relay at 192.0.2.10; `alias.example.org` a name of the application's own pointing there;
   # `chain.example.org` an alias whose chain names the relay, answered from another address of the
   # relay's pool. Each name is resolved within the relay's bound of a second and a half.
+  defp mock_no_answers,
+    do: expect(Ehos.DNSMock, :answers, 0, fn _name, _type, _timeout_ms -> [] end)
+
   defp mock_answers do
     stub(Ehos.DNSMock, :answers, fn
       "smtp-relay.example.com", :a, 1_500 -> [{192, 0, 2, 10}]

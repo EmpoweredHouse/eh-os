@@ -8,44 +8,44 @@ defmodule Ehos.AccountsTest do
   alias Ehos.People
 
   describe "get_person_by_email/1" do
-    test "does not return the person if the email does not exist" do
-      refute Accounts.get_person_by_email("unknown@example.com")
-    end
-
-    test "returns the person if the email exists" do
+    test "finds the person at their address" do
       %{id: id} = person = person_fixture()
       assert %Person{id: ^id} = Accounts.get_person_by_email(person.email)
+    end
+
+    test "finds nobody at an address no one has" do
+      refute Accounts.get_person_by_email("unknown@example.com")
     end
   end
 
   describe "get_person_by_email_and_password/2" do
-    test "does not return the person if the email does not exist" do
-      refute Accounts.get_person_by_email_and_password("unknown@example.com", "hello world!")
-    end
-
-    test "does not return the person if the password is not valid" do
-      person = person_fixture() |> set_password()
-      refute Accounts.get_person_by_email_and_password(person.email, "invalid")
-    end
-
-    test "returns the person if the email and password are valid" do
+    test "signs in the person with their address and password" do
       %{id: id} = person = person_fixture() |> set_password()
 
       assert %Person{id: ^id} =
                Accounts.get_person_by_email_and_password(person.email, valid_person_password())
     end
+
+    test "signs in nobody at an address no one has" do
+      refute Accounts.get_person_by_email_and_password("unknown@example.com", "hello world!")
+    end
+
+    test "signs in nobody with a wrong password" do
+      person = person_fixture() |> set_password()
+      refute Accounts.get_person_by_email_and_password(person.email, "invalid")
+    end
   end
 
   describe "get_person!/1" do
-    test "raises if id is invalid" do
+    test "finds the person by their id" do
+      %{id: id} = person = person_fixture()
+      assert %Person{id: ^id} = Accounts.get_person!(person.id)
+    end
+
+    test "raises for an id no one has" do
       assert_raise Ecto.NoResultsError, fn ->
         Accounts.get_person!("11111111-1111-1111-1111-111111111111")
       end
-    end
-
-    test "returns the person with the given id" do
-      %{id: id} = person = person_fixture()
-      assert %Person{id: ^id} = Accounts.get_person!(person.id)
     end
   end
 
@@ -116,7 +116,7 @@ defmodule Ehos.AccountsTest do
   end
 
   describe "change_person_email/3" do
-    test "returns a person changeset" do
+    test "gives a form for the person" do
       assert %Ecto.Changeset{} = changeset = Accounts.change_person_email(%Person{})
       assert changeset.required == [:email]
     end
@@ -191,7 +191,7 @@ defmodule Ehos.AccountsTest do
   end
 
   describe "change_person_password/3" do
-    test "returns a person changeset" do
+    test "gives a form for the person" do
       assert %Ecto.Changeset{} = changeset = Accounts.change_person_password(%Person{})
       assert changeset.required == [:password]
     end
@@ -309,18 +309,18 @@ defmodule Ehos.AccountsTest do
       %{person: person, token: token}
     end
 
-    test "returns person by token", %{person: person, token: token} do
+    test "finds the person a token belongs to", %{person: person, token: token} do
       assert {session_person, token_inserted_at} = Accounts.get_person_by_session_token(token)
       assert session_person.id == person.id
       assert session_person.authenticated_at != nil
       assert token_inserted_at != nil
     end
 
-    test "does not return person for invalid token" do
+    test "finds nobody for an invalid token" do
       refute Accounts.get_person_by_session_token("oops")
     end
 
-    test "does not return person for expired token", %{token: token} do
+    test "finds nobody for an expired token", %{token: token} do
       dt = ~N[2020-01-01 00:00:00]
       {1, nil} = Repo.update_all(PersonToken, set: [inserted_at: dt, authenticated_at: dt])
       refute Accounts.get_person_by_session_token(token)
@@ -334,16 +334,16 @@ defmodule Ehos.AccountsTest do
       %{person: person, token: encoded_token}
     end
 
-    test "returns person by token", %{person: person, token: token} do
+    test "finds the person a token belongs to", %{person: person, token: token} do
       assert session_person = Accounts.get_person_by_magic_link_token(token)
       assert session_person.id == person.id
     end
 
-    test "does not return person for invalid token" do
+    test "finds nobody for an invalid token" do
       refute Accounts.get_person_by_magic_link_token("oops")
     end
 
-    test "does not return person for expired token", %{token: token} do
+    test "finds nobody for an expired token", %{token: token} do
       {1, nil} = Repo.update_all(PersonToken, set: [inserted_at: ~N[2020-01-01 00:00:00]])
       refute Accounts.get_person_by_magic_link_token(token)
     end
@@ -361,13 +361,13 @@ defmodule Ehos.AccountsTest do
       assert person.confirmed_at
     end
 
-    test "returns person and (deleted) token for confirmed person" do
+    test "signs in a confirmed person and deletes the token" do
       person = person_fixture()
       assert person.confirmed_at
       {encoded_token, _hashed_token} = generate_person_magic_link_token(person)
-      assert {:ok, {^person, []}} = Accounts.login_person_by_magic_link(encoded_token)
+      assert Accounts.login_person_by_magic_link(encoded_token) == {:ok, {person, []}}
       # one time use only
-      assert {:error, :not_found} = Accounts.login_person_by_magic_link(encoded_token)
+      assert Accounts.login_person_by_magic_link(encoded_token) == {:error, :not_found}
     end
 
     test "raises when unconfirmed person has password set" do
@@ -573,8 +573,8 @@ defmodule Ehos.AccountsTest do
       assert {:ok, people} = Accounts.list_people(Scope.for_person(administrator))
       assert Enum.map(people, & &1.id) |> Enum.sort() == Enum.sort([administrator.id, invited.id])
 
-      assert {:error, :forbidden} = Accounts.list_people(Scope.for_person(invited))
-      assert {:error, :forbidden} = Accounts.list_people(nil)
+      assert Accounts.list_people(Scope.for_person(invited)) == {:error, :forbidden}
+      assert Accounts.list_people(nil) == {:error, :forbidden}
     end
 
     @tag evidence: "D-80"
@@ -630,17 +630,17 @@ defmodule Ehos.AccountsTest do
       assert {:ok, %Person{name: "Grace"}} =
                Accounts.rename_person(Scope.for_person(manager), person, "Grace")
 
-      assert {:error, :forbidden} =
-               Accounts.rename_person(Scope.for_person(reader), person, "Hopper")
+      assert Accounts.rename_person(Scope.for_person(reader), person, "Hopper") ==
+               {:error, :forbidden}
 
-      assert {:error, :forbidden} = Accounts.rename_person(nil, person, "Hopper")
+      assert Accounts.rename_person(nil, person, "Hopper") == {:error, :forbidden}
       assert Repo.reload!(person).name == "Grace"
 
-      assert [
+      assert renames(person) == [
                {:allowed, nil, "ehos.people.manage"},
                {:refused, "forbidden", "ehos.people.manage"},
                {:refused, "forbidden", "ehos.people.manage"}
-             ] = renames(person)
+             ]
     end
 
     test "a disabled person cannot rename themselves" do
@@ -649,11 +649,11 @@ defmodule Ehos.AccountsTest do
       person = person_fixture()
       {:ok, _} = Accounts.disable_person(Scope.for_person(administrator), person)
 
-      assert {:error, :disabled} =
-               Accounts.rename_person(Scope.for_person(person), person, "Mallory")
+      assert Accounts.rename_person(Scope.for_person(person), person, "Mallory") ==
+               {:error, :disabled}
 
       assert Repo.reload!(person).name == nil
-      assert [{:refused, "disabled", nil}] = renames(person)
+      assert renames(person) == [{:refused, "disabled", nil}]
     end
 
     test "a name that is not a label by D-75's rule, or not text, is refused" do
@@ -824,8 +824,8 @@ defmodule Ehos.AccountsTest do
       mock_mail_disabled()
       email = unique_person_email()
 
-      assert {:error, :beyond_inviter} =
-               Accounts.invite_person(scope, email, &tokened/1, refusing, [])
+      assert Accounts.invite_person(scope, email, &tokened/1, refusing, []) ==
+               {:error, :beyond_inviter}
 
       manager_id = manager.id
       assert_received {:asked, ^manager_id, ^email, true}

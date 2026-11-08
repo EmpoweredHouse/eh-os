@@ -64,7 +64,7 @@ defmodule Ehos.Domains.CheckerTest do
   end
 
   test "a pass that raises says so and leaves the next pass to check" do
-    stub(Ehos.Installation.SettingsMock, :domain_records, fn -> raise "the settings are gone" end)
+    mock_values_fail()
 
     assert Checker.pass() == :failed
   end
@@ -76,4 +76,10 @@ defmodule Ehos.Domains.CheckerTest do
       true -> Process.sleep(20) && wait_for(fun, attempts - 1)
     end
   end
+
+  defp mock_values_fail,
+    do:
+      stub(Ehos.Installation.SettingsMock, :domain_records, fn ->
+        raise "the settings are gone"
+      end)
 end

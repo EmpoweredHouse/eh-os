@@ -127,8 +127,8 @@ defmodule Ehos.CredentialsTest do
       linus = person_fixture()
       {:bound, _} = Ehos.Authority.bind_member(linus)
 
-      assert {:error, :no_capability} =
-               Credentials.issue(Scope.for_person(linus), {:application, c.app, c.staging.id})
+      assert Credentials.issue(Scope.for_person(linus), {:application, c.app, c.staging.id}) ==
+               {:error, :no_capability}
 
       event = latest("credential.issue")
 
@@ -154,8 +154,8 @@ defmodule Ehos.CredentialsTest do
       smaller = submit_manifest!(c.administrator, without)
       {:ok, _} = put_in_force(c.admin, smaller, c.staging)
 
-      assert {:error, :no_capability} =
-               Credentials.issue(Scope.for_person(c.grace), {:application, c.app, c.staging.id})
+      assert Credentials.issue(Scope.for_person(c.grace), {:application, c.app, c.staging.id}) ==
+               {:error, :no_capability}
 
       assert %Event{reason: "no_capability", details: %{"roles" => [@accountant]}} =
                latest("credential.issue")
@@ -163,16 +163,15 @@ defmodule Ehos.CredentialsTest do
 
     @tag evidence: "P-6"
     test "is refused in an environment where the caller's role is not bound", c do
-      assert {:error, :no_capability} =
-               Credentials.issue(
-                 Scope.for_person(c.grace),
-                 {:application, c.app, c.production.id}
-               )
+      assert Credentials.issue(
+               Scope.for_person(c.grace),
+               {:application, c.app, c.production.id}
+             ) == {:error, :no_capability}
     end
 
     test "never carries a platform capability: an administrator of the platform is refused", c do
-      assert {:error, :no_capability} =
-               Credentials.issue(c.admin, {:application, c.app, c.staging.id})
+      assert Credentials.issue(c.admin, {:application, c.app, c.staging.id}) ==
+               {:error, :no_capability}
     end
 
     test "is refused for an audience that names nothing, and recorded with what was asked", c do
@@ -184,18 +183,18 @@ defmodule Ehos.CredentialsTest do
             {:application, Ecto.UUID.generate(), c.staging.id},
             "office/staging"
           ] do
-        assert {:error, :unknown_audience} = Credentials.issue(scope, audience)
+        assert Credentials.issue(scope, audience) == {:error, :unknown_audience}
         assert %Event{outcome: :refused, reason: "unknown_audience"} = latest("credential.issue")
       end
     end
 
     test "is refused to nobody and to a disabled person", c do
-      assert {:error, :forbidden} = Credentials.issue(nil, {:application, c.app, c.staging.id})
+      assert Credentials.issue(nil, {:application, c.app, c.staging.id}) == {:error, :forbidden}
 
       disabled = %{c.grace | disabled_at: DateTime.utc_now(:second)}
 
-      assert {:error, :forbidden} =
-               Credentials.issue(Scope.for_person(disabled), {:application, c.app, c.staging.id})
+      assert Credentials.issue(Scope.for_person(disabled), {:application, c.app, c.staging.id}) ==
+               {:error, :forbidden}
     end
   end
 

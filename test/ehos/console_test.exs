@@ -57,11 +57,11 @@ defmodule Ehos.ConsoleTest do
     end
 
     test "refuses what is not a description" do
-      assert {:error, "the installation's description is not a JSON object"} =
-               Console.settings("[]")
+      assert Console.settings("[]") ==
+               {:error, "the installation's description is not a JSON object"}
 
-      assert {:error, "the installation's description has fields EHOS does not know: owner"} =
-               Console.settings(~s({"name":"a","owner":"b"}))
+      assert Console.settings(~s({"name":"a","owner":"b"})) ==
+               {:error, "the installation's description has fields EHOS does not know: owner"}
 
       for value <- [
             ~s(""),

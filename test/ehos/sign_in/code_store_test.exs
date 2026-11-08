@@ -42,14 +42,14 @@ defmodule Ehos.SignIn.CodeStoreTest do
 
     assert {:ok, grant} = redeem(code)
     assert grant.claims == %{"nonce" => "n"}
-    assert {:error, :invalid_grant} = redeem(code)
+    assert redeem(code) == {:error, :invalid_grant}
   end
 
   test "a code is spent by a redemption that fails" do
     code = issue()
 
-    assert {:error, :pkce_failed} = redeem(code, String.duplicate("w", 43))
-    assert {:error, :invalid_grant} = redeem(code)
+    assert redeem(code, String.duplicate("w", 43)) == {:error, :pkce_failed}
+    assert redeem(code) == {:error, :invalid_grant}
   end
 
   test "a code presented again after its redemption completed reports what it issued" do
@@ -63,7 +63,7 @@ defmodule Ehos.SignIn.CodeStoreTest do
 
   test "an expired code is refused" do
     code = issue(ttl: 1, now: System.os_time(:second) - 10)
-    assert {:error, _expired} = redeem(code)
+    assert redeem(code) == {:error, :expired}
   end
 
   test "pruning removes the rows of codes expired more than ten minutes ago" do

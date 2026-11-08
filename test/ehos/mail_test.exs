@@ -26,6 +26,22 @@ defmodule Ehos.MailTest do
 
   @moduletag evidence: "D-140"
 
+  @not_agreed {:error, :not_agreed,
+               ["no mail agreement is in force for this application in this environment"]}
+  @forbidden {:error, :forbidden, ["only an application's workload sends mail through EHOS"]}
+  @too_many_messages {:error, :too_many_messages,
+                      ["this workload may send 1000 messages a day, and this call would pass it"]}
+  @mail_disabled {:error, :mail_disabled, ["this installation sends no mail"]}
+  @key_in_progress {:error, :idempotency_key_in_progress,
+                    ["Idempotency-Key: the call that used it first is still sending"]}
+  @key_abandoned {:error, :idempotency_key_abandoned,
+                  [
+                    "Idempotency-Key: the call that used it first never ended, and EHOS does not know " <>
+                      "which of its messages were sent"
+                  ]}
+  @key_reused {:error, :idempotency_key_reused,
+               ["Idempotency-Key: was used in the last 24 hours for another message"]}
+
   @v2 "test/support/fixtures/manifests/ledger.v2.json"
   @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
 
@@ -110,16 +126,14 @@ defmodule Ehos.MailTest do
       )
 
   test "is refused, and recorded, before agreement and after a withdrawal", c do
-    assert {:error, :not_agreed, _} =
-             Mail.send_mail(c.scope, message([%{"person" => c.reader.id}]))
+    assert Mail.send_mail(c.scope, message([%{"person" => c.reader.id}])) == @not_agreed
 
     agree(c, :internal)
     assert {:ok, [%{sent: true}]} = Mail.send_mail(c.scope, message([%{"person" => c.reader.id}]))
 
     {:ok, _} = Agreements.withdraw(c.admin, c.ledger.id, c.target.id)
 
-    assert {:error, :not_agreed, _} =
-             Mail.send_mail(c.scope, message([%{"person" => c.reader.id}]))
+    assert Mail.send_mail(c.scope, message([%{"person" => c.reader.id}])) == @not_agreed
 
     assert [%{reason: "not_agreed"}, %{reason: "not_agreed"}] = events(:refused)
   end
@@ -143,8 +157,7 @@ defmodule Ehos.MailTest do
     key = "mail_refused:not_agreed:workload:#{c.scope.workload.id}"
     stub_hits(%{key => {:deny, 30_000}})
 
-    assert {:error, :not_agreed, _} =
-             Mail.send_mail(c.scope, message([%{"person" => c.reader.id}]))
+    assert Mail.send_mail(c.scope, message([%{"person" => c.reader.id}])) == @not_agreed
 
     assert events(:refused) == []
     assert_received {:unrecorded, ^key}
@@ -154,17 +167,16 @@ defmodule Ehos.MailTest do
     assert {:error, :invalid, _} = Mail.send_mail(c.scope, %{})
     assert [%{reason: "invalid"}] = events(:refused)
 
-    for _ <- 1..3, do: assert({:error, :forbidden, _} = Mail.send_mail(c.admin, message([])))
+    for _ <- 1..3, do: assert(Mail.send_mail(c.admin, message([])) == @forbidden)
     assert length(events(:refused)) == 4
   end
 
   test "is refused to a person, even one who holds every capability", c do
     agree(c, :external)
 
-    assert {:error, :forbidden, _} =
-             Mail.send_mail(c.admin, message([%{"person" => c.reader.id}]))
+    assert Mail.send_mail(c.admin, message([%{"person" => c.reader.id}])) == @forbidden
 
-    assert {:error, :forbidden, _} = Mail.send_mail(nil, message([%{"person" => c.reader.id}]))
+    assert Mail.send_mail(nil, message([%{"person" => c.reader.id}])) == @forbidden
     assert_no_email_sent()
   end
 
@@ -433,8 +445,8 @@ defmodule Ehos.MailTest do
 
       big = String.duplicate("<b onx=1>a</b>", 40_000)
 
-      assert {:error, :invalid, ["text, html: must be at most 512 KB together"]} =
-               Mail.send_mail(c.scope, message(to, %{"html" => big, "verify_html" => true}))
+      assert Mail.send_mail(c.scope, message(to, %{"html" => big, "verify_html" => true})) ==
+               {:error, :invalid, ["text, html: must be at most 512 KB together"]}
     end
 
     test "sends a designed message it verifies as written, and verifies nothing unasked", c do
@@ -467,8 +479,8 @@ defmodule Ehos.MailTest do
         assert_email_sent(fn email -> assert email.html_body == unsafe end)
       end
 
-      assert {:error, :invalid, ["verify_html: must be true or false"]} =
-               Mail.send_mail(c.scope, message(to, %{"html" => unsafe, "verify_html" => "yes"}))
+      assert Mail.send_mail(c.scope, message(to, %{"html" => unsafe, "verify_html" => "yes"})) ==
+               {:error, :invalid, ["verify_html: must be true or false"]}
     end
   end
 
@@ -496,13 +508,13 @@ defmodule Ehos.MailTest do
 
     many = for i <- 1..51, do: %{"address" => "r#{i}@example.org"}
 
-    assert {:error, :invalid, ["to: must list from 1 to 50 recipients"]} =
-             Mail.send_mail(c.scope, message(many))
+    assert Mail.send_mail(c.scope, message(many)) ==
+             {:error, :invalid, ["to: must list from 1 to 50 recipients"]}
 
     big = String.duplicate("a", 512 * 1024 + 1)
 
-    assert {:error, :invalid, ["text, html: must be at most 512 KB together"]} =
-             Mail.send_mail(c.scope, message([%{"person" => c.reader.id}], %{"text" => big}))
+    assert Mail.send_mail(c.scope, message([%{"person" => c.reader.id}], %{"text" => big})) ==
+             {:error, :invalid, ["text, html: must be at most 512 KB together"]}
 
     assert_no_email_sent()
   end
@@ -648,11 +660,10 @@ defmodule Ehos.MailTest do
         file("b.txt", "text/plain", :binary.copy("b", half + 1))
       ]
 
-      assert {:error, :invalid, ["attachments: must be at most 10 MB together"]} =
-               Mail.send_mail(
-                 c.scope,
-                 message([%{"person" => c.reader.id}], %{"attachments" => files})
-               )
+      assert Mail.send_mail(
+               c.scope,
+               message([%{"person" => c.reader.id}], %{"attachments" => files})
+             ) == {:error, :invalid, ["attachments: must be at most 10 MB together"]}
 
       assert_no_email_sent()
     end
@@ -667,8 +678,8 @@ defmodule Ehos.MailTest do
 
     ids = for i <- 1..20, do: "<#{String.duplicate("a", 60)}#{i}@reply.office.example.org>"
 
-    assert {:error, :invalid, ["references: must fit in one header line, 980 characters"]} =
-             Mail.send_mail(c.scope, message(to, %{"references" => ids}))
+    assert Mail.send_mail(c.scope, message(to, %{"references" => ids})) ==
+             {:error, :invalid, ["references: must fit in one header line, 980 characters"]}
 
     assert {:error, :invalid, ["to[0].address: " <> _]} =
              Mail.send_mail(c.scope, message([%{"address" => "a\x01b@example.org"}]))
@@ -717,9 +728,9 @@ defmodule Ehos.MailTest do
     two = [%{"person" => c.reader.id}, %{"person" => c.administrator.id}]
     sent_before(c, 999)
 
-    assert {:error, :too_many_messages,
-            ["this workload may send 1000 messages a day, and this call would pass it"]} =
-             Mail.send_mail(c.scope, message(two))
+    assert Mail.send_mail(c.scope, message(two)) ==
+             {:error, :too_many_messages,
+              ["this workload may send 1000 messages a day, and this call would pass it"]}
 
     assert sent_today(c) == 999
     assert {:ok, [%{sent: true}]} = Mail.send_mail(c.scope, message([%{"person" => c.reader.id}]))
@@ -730,11 +741,11 @@ defmodule Ehos.MailTest do
     agree(c, :internal)
     to = [%{"person" => c.reader.id}, %{"person" => c.administrator.id}]
     sent_before(c, 1000)
-    assert {:error, :too_many_messages, _} = Mail.send_mail(c.scope, message(to))
+    assert Mail.send_mail(c.scope, message(to)) == @too_many_messages
 
     mock_mail_disabled()
 
-    assert {:error, :mail_disabled, _} = Mail.send_mail(c.scope, message(to))
+    assert Mail.send_mail(c.scope, message(to)) == @mail_disabled
   end
 
   describe "an Idempotency-Key (D-147)" do
@@ -776,12 +787,12 @@ defmodule Ehos.MailTest do
 
       # The same JSON in another order is the same message.
       repeat = c.to |> message() |> Enum.reverse() |> Map.new()
-      assert {:ok, ^first} = Mail.send_mail(c.scope, repeat, idempotency_key: "k-1")
-      assert {:ok, ^first} = Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-1")
+      assert Mail.send_mail(c.scope, repeat, idempotency_key: "k-1") == {:ok, first}
+      assert Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-1") == {:ok, first}
 
       # What EHOS does not read is no part of the message: a body filled with it costs no digest.
       filled = message(c.to, %{"filler" => String.duplicate("x", 1_000_000)})
-      assert {:ok, ^first} = Mail.send_mail(c.scope, filled, idempotency_key: "k-1")
+      assert Mail.send_mail(c.scope, filled, idempotency_key: "k-1") == {:ok, first}
 
       assert_no_email_sent()
       assert sent_today(c) == 2
@@ -806,7 +817,7 @@ defmodule Ehos.MailTest do
 
       assert {:claimed, _} = IdempotencyKeys.claim(c.workload.id, "k-1", digest)
       assert {:claimed, _} = IdempotencyKeys.claim(other.id, "k-1", digest)
-      assert :in_progress = IdempotencyKeys.claim(other.id, "k-1", digest)
+      assert IdempotencyKeys.claim(other.id, "k-1", digest) == :in_progress
     end
 
     test "with another body is refused, and recorded, sending nothing", c do
@@ -828,19 +839,16 @@ defmodule Ehos.MailTest do
 
       began(c, "k-1", 60, nil)
 
-      assert {:error, :idempotency_key_in_progress, _} =
-               Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-1")
+      assert Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-1") == @key_in_progress
 
       began(c, "k-1", 5 * 60)
 
-      assert {:error, :idempotency_key_abandoned, _} =
-               Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-1")
+      assert Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-1") == @key_abandoned
 
       # Another body is refused for that, whatever the first call's state.
-      assert {:error, :idempotency_key_reused, _} =
-               Mail.send_mail(c.scope, message(c.to, %{"text" => "Another."}),
-                 idempotency_key: "k-1"
-               )
+      assert Mail.send_mail(c.scope, message(c.to, %{"text" => "Another."}),
+               idempotency_key: "k-1"
+             ) == @key_reused
 
       assert_no_email_sent()
     end
@@ -864,16 +872,14 @@ defmodule Ehos.MailTest do
     test "is not taken by a refused call, and given back by one past the day's limit", c do
       {:ok, _} = Agreements.withdraw(c.admin, c.ledger.id, c.target.id)
 
-      assert {:error, :not_agreed, _} =
-               Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-1")
+      assert Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-1") == @not_agreed
 
       refute key_row(c, "k-1")
 
       agree(c, :internal)
       sent_before(c, 999)
 
-      assert {:error, :too_many_messages, _} =
-               Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-1")
+      assert Mail.send_mail(c.scope, message(c.to), idempotency_key: "k-1") == @too_many_messages
 
       refute key_row(c, "k-1")
 

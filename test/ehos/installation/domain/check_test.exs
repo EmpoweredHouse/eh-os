@@ -164,12 +164,7 @@ defmodule Ehos.Installation.Domain.CheckTest do
 
   test "says a name server gave no answer when reading its answer fails, and checks on" do
     DNSZone.stub(DNSZone.made(), second: DNSZone.made())
-    answer = DNSZone.answerer()
-
-    stub(Ehos.DNSMock, :query, fn
-      _name, _type, {192, 0, 2, 54} -> raise "a broken answer"
-      name, type, server -> answer.(name, type, server)
-    end)
+    mock_query_broken_at_second(DNSZone.answerer())
 
     result = run()
 
@@ -189,5 +184,12 @@ defmodule Ehos.Installation.Domain.CheckTest do
   defp state(result, name, type) do
     record = Enum.find(result.records, &(&1.name == name and &1.type == type))
     {record.state, record.found}
+  end
+
+  defp mock_query_broken_at_second(answer) do
+    stub(Ehos.DNSMock, :query, fn
+      _name, _type, {192, 0, 2, 54} -> raise "a broken answer"
+      name, type, server -> answer.(name, type, server)
+    end)
   end
 end

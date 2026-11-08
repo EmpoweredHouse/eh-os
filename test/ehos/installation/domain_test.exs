@@ -98,9 +98,7 @@ defmodule Ehos.Installation.DomainTest do
     test "says the addresses are unavailable when the cluster cannot be read", c do
       mock_values(:off)
 
-      expect(Ehos.Installation.ClusterMock, :list, fn :address_certificates ->
-        {:error, :timeout}
-      end)
+      mock_certificates_unreadable()
 
       assert {:ok, %{addresses: :unavailable}} = Domain.read(c.scope)
     end
@@ -123,7 +121,7 @@ defmodule Ehos.Installation.DomainTest do
       assert reading.checked_by == c.email
       assert Enum.uniq(Enum.map(reading.records, &{&1.state, &1.advice})) == [{:there, nil}]
 
-      assert {:ok, ^reading} = Domain.read(c.scope)
+      assert Domain.read(c.scope) == {:ok, reading}
     end
 
     test "says what to change for a record with another value", c do
@@ -158,22 +156,22 @@ defmodule Ehos.Installation.DomainTest do
       mock_certificates([])
       DNSZone.stub(DNSZone.made(@host), host: @host)
       now = ~U[2026-11-06 10:00:00.000000Z]
-      stub(Ehos.ClockMock, :utc_now, fn -> now end)
+      mock_now(now)
 
       assert {:ok, _reading} = Domain.check_now(c.scope)
 
-      stub(Ehos.ClockMock, :utc_now, fn -> DateTime.add(now, 15) end)
+      mock_now(DateTime.add(now, 15))
       assert Domain.check_now(c.scope) == {:error, {:too_soon, 45}}
 
-      stub(Ehos.ClockMock, :utc_now, fn -> DateTime.add(now, 60) end)
+      mock_now(DateTime.add(now, 60))
       assert {:ok, _reading} = Domain.check_now(c.scope)
     end
 
     test "refuses a check while another one runs", c do
       mock_values(DNSZone.values(@host))
-      expect(Ehos.DNSMock, :query, 0, fn _name, _type, _server -> {:error, "unused"} end)
+      mock_no_query()
       now = ~U[2026-11-06 10:00:00.000000Z]
-      stub(Ehos.ClockMock, :utc_now, fn -> now end)
+      mock_now(now)
       Repo.insert!(%Checked{host: @host, claimed_at: DateTime.add(now, -5)})
 
       assert Domain.check_now(c.scope) == {:error, {:too_soon, 55}}
@@ -183,8 +181,8 @@ defmodule Ehos.Installation.DomainTest do
          c do
       mock_values(DNSZone.values(@host))
       now = ~U[2026-11-06 10:00:00.000000Z]
-      stub(Ehos.ClockMock, :utc_now, fn -> now end)
-      stub(Ehos.DNSMock, :query, fn _name, _type, _server -> raise "the resolver failed" end)
+      mock_now(now)
+      mock_query_fails()
 
       assert_raise RuntimeError, "the resolver failed", fn -> Domain.check_now(c.scope) end
       assert Domain.check_now(c.scope) == {:error, {:too_soon, 60}}
@@ -227,7 +225,7 @@ defmodule Ehos.Installation.DomainTest do
     end
 
     test "refuses someone without a platform capability, recorded, and asks nothing" do
-      expect(Ehos.DNSMock, :query, 0, fn _name, _type, _server -> {:error, "unused"} end)
+      mock_no_query()
 
       assert Domain.check_now(Scope.for_person(person_fixture())) == {:error, :forbidden}
       assert refused("installation.domain_check") == 1
@@ -239,41 +237,41 @@ defmodule Ehos.Installation.DomainTest do
       mock_values(DNSZone.values(@host))
       DNSZone.stub(DNSZone.made(@host), host: @host)
       now = ~U[2026-11-06 10:00:00.000000Z]
-      stub(Ehos.ClockMock, :utc_now, fn -> now end)
+      mock_now(now)
 
       assert Domain.check_due() == :checked
       assert %Checked{checked_by: nil, checked_at: ^now} = Repo.get(Checked, @host)
 
-      stub(Ehos.ClockMock, :utc_now, fn -> DateTime.add(now, 23, :hour) end)
+      mock_now(DateTime.add(now, 23, :hour))
       assert Domain.check_due() == :not_due
 
-      stub(Ehos.ClockMock, :utc_now, fn -> DateTime.add(now, 24, :hour) end)
+      mock_now(DateTime.add(now, 24, :hour))
       assert Domain.check_due() == :checked
     end
 
     test "checks again within the hour when a daily check fails" do
       mock_values(DNSZone.values(@host))
       now = ~U[2026-11-06 10:00:00.000000Z]
-      stub(Ehos.ClockMock, :utc_now, fn -> now end)
-      stub(Ehos.DNSMock, :query, fn _name, _type, _server -> raise "the resolver failed" end)
+      mock_now(now)
+      mock_query_fails()
 
       assert_raise RuntimeError, "the resolver failed", fn -> Domain.check_due() end
 
       DNSZone.stub(DNSZone.made(@host), host: @host)
-      stub(Ehos.ClockMock, :utc_now, fn -> DateTime.add(now, 59, :minute) end)
+      mock_now(DateTime.add(now, 59, :minute))
       assert Domain.check_due() == :not_due
 
-      stub(Ehos.ClockMock, :utc_now, fn -> DateTime.add(now, 60, :minute) end)
+      mock_now(DateTime.add(now, 60, :minute))
       assert Domain.check_due() == :checked
     end
 
     test "checks nothing on an installation without public certificates, or without the values" do
       mock_values(:unknown)
-      expect(Ehos.DNSMock, :query, 0, fn _name, _type, _server -> {:error, "unused"} end)
+      mock_no_query()
       assert Domain.check_due() == :not_due
 
       mock_values(:off)
-      expect(Ehos.DNSMock, :query, 0, fn _name, _type, _server -> {:error, "unused"} end)
+      mock_no_query()
 
       assert Domain.check_due() == :not_due
     end
@@ -335,4 +333,18 @@ defmodule Ehos.Installation.DomainTest do
       stub(Ehos.Installation.ClusterMock, :list, fn :address_certificates ->
         {:ok, certificates}
       end)
+
+  defp mock_certificates_unreadable,
+    do:
+      expect(Ehos.Installation.ClusterMock, :list, fn :address_certificates ->
+        {:error, :timeout}
+      end)
+
+  defp mock_now(now), do: stub(Ehos.ClockMock, :utc_now, fn -> now end)
+
+  defp mock_no_query,
+    do: expect(Ehos.DNSMock, :query, 0, fn _name, _type, _server -> {:error, "unused"} end)
+
+  defp mock_query_fails,
+    do: stub(Ehos.DNSMock, :query, fn _name, _type, _server -> raise "the resolver failed" end)
 end
