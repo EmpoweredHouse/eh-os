@@ -1,10 +1,10 @@
 defmodule Ehos.Dev.Environment do
   @moduledoc """
   The process environment, as a way out, read by the tasks whose tests say what it holds: the
-  tokens and Oracle's credentials of `mix ehos.server.check`, and the token of
-  `mix ehos.ehosctl.fetch` (D-160, #1368). The tasks take it in their `run/2` options, defaulting
-  to `Ehos.Dev.EnvironmentImpl`; a test gives `Ehos.Dev.EnvironmentMock` and expects each read,
-  so it changes no variable that another test could see.
+  tokens, Oracle's credentials and `GITHUB_STEP_SUMMARY` of `mix ehos.server.check`, and the
+  token of `mix ehos.ehosctl.fetch` (D-160, #1368). The tasks take it in their `run/2` options,
+  defaulting to `Ehos.Dev.EnvironmentImpl`; a test gives `Ehos.Dev.EnvironmentMock` and expects
+  each read, so it changes no variable that another test could see.
   """
 
   @doc "The value of the variable `name`, or `nil` when it is not set."
