@@ -106,8 +106,9 @@ defmodule EhosDev.MixProject do
     end
   end
 
-  # D-159: none of these says `only:`. Mix leaves a dependency's :dev and :test dependencies out of
-  # the project that takes it, and eh-os takes the whole of ehos_dev in :dev and :test only.
+  # D-159: what the tools run with says no `only:`, since eh-os takes the whole of ehos_dev in :dev
+  # and :test only. What only the tools' own gate runs says `only:`: Mix leaves a dependency's :dev
+  # and :test dependencies out of the project that takes it.
   defp deps do
     [
       ehos_platform(),
