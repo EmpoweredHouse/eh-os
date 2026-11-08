@@ -86,12 +86,21 @@ defmodule EhosWeb.DiscoveryControllerTest do
 
   test "an old path reads a document as sent, as its /api/v1 route does", %{conn: conn} do
     # Without the raw body at the old path, the controller would fail on a missing body.
-    assert %{"valid" => false, "errors" => [%{"path" => "schema"}]} =
-             conn
-             |> as(Scope.for_person(person_fixture()))
-             |> put_req_header("content-type", "application/yaml")
-             |> post("/api/ehos-yaml/check", "schema: ehos.yaml/v9\n")
-             |> json_response(422)
+    assert conn
+           |> as(Scope.for_person(person_fixture()))
+           |> put_req_header("content-type", "application/yaml")
+           |> post("/api/ehos-yaml/check", "schema: ehos.yaml/v9\n")
+           |> json_response(422) == %{
+             "errors" => [
+               %{
+                 "line" => 1,
+                 "message" =>
+                   "ehos.yaml/v9 is not a version EHOS accepts; it accepts ehos.yaml/v1, ehos.yaml/v2, ehos.yaml/v3, ehos.yaml/v4, ehos.yaml/v5, ehos.yaml/v6, ehos.yaml/v7",
+                 "path" => "schema"
+               }
+             ],
+             "valid" => false
+           }
   end
 
   test "does not list itself among the routes below it", %{conn: conn} do

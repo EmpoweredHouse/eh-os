@@ -222,7 +222,11 @@ defmodule EhosWeb.DeploymentControllerTest do
     query = %{environment: c.target.name, image: @image}
     conn = deploy(c.conn, c.administrator, query, declaring_a_secret())
 
-    assert %{"error" => "secrets_unavailable"} = json_response(conn, 503)
+    assert json_response(conn, 503) == %{
+             "error" => "secrets_unavailable",
+             "message" =>
+               "EHOS refused the deployment: the secret store did not answer, and the manifest declares secrets."
+           }
   end
 
   test "is 413 too_large for a body larger than a manifest may be", c do
@@ -266,7 +270,11 @@ defmodule EhosWeb.DeploymentControllerTest do
       production = environment_fixture(%{type: "production"})
       conn = preview(c.conn, c.administrator, %{environment: production.name})
 
-      assert %{"error" => "promotion_required"} = json_response(conn, 409)
+      assert json_response(conn, 409) == %{
+               "error" => "promotion_required",
+               "message" =>
+                 "EHOS refused the deployment: production is reached only by promoting a candidate tried in an ephemeral environment."
+             }
 
       assert [%Event{reason: "promotion_required"}] =
                Repo.all(from e in Event, where: e.action == "deployment.preview")
@@ -433,7 +441,11 @@ defmodule EhosWeb.DeploymentControllerTest do
     test "is 404 for a name no environment has, and 422 without one or for a manifest refused",
          c do
       conn = preview(c.conn, c.administrator, %{environment: "nowhere"})
-      assert %{"error" => "not_found"} = json_response(conn, 404)
+
+      assert json_response(conn, 404) == %{
+               "error" => "not_found",
+               "message" => "EHOS has no environment named nowhere. Check the name."
+             }
 
       conn = preview(build_conn(), c.administrator, %{})
 
@@ -651,10 +663,13 @@ defmodule EhosWeb.DeploymentControllerTest do
       everywhere = person_fixture()
       bind_role(everywhere, "ehos.application_administrator", {:application, ledger.id})
 
-      assert %{"error" => "not_found"} =
-               c.conn
-               |> history(everywhere, "ledger", "nowhere")
-               |> json_response(404)
+      assert c.conn
+             |> history(everywhere, "ledger", "nowhere")
+             |> json_response(404) == %{
+               "error" => "not_found",
+               "message" =>
+                 "EHOS has no application ledger, or no environment nowhere. Check the names."
+             }
 
       assert read_refusals() == []
 
@@ -667,10 +682,13 @@ defmodule EhosWeb.DeploymentControllerTest do
         {:application, ledger.id, c.target.id}
       )
 
-      assert %{"error" => "forbidden"} =
-               build_conn()
-               |> history(here, "ledger", "nowhere")
-               |> json_response(403)
+      assert build_conn()
+             |> history(here, "ledger", "nowhere")
+             |> json_response(403) == %{
+               "error" => "forbidden",
+               "message" =>
+                 "You cannot read the deployments of ledger in nowhere. Ask a person who manages role bindings for a role that grants ehos.application.deploy or ehos.application.register there."
+             }
 
       assert [%Event{application_id: application_id, environment_id: nil} = row] =
                read_refusals()

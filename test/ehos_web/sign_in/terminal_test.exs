@@ -418,7 +418,12 @@ defmodule EhosWeb.SignIn.TerminalTest do
         |> authorize(%{"prompt" => "none"})
         |> redirected_to(302)
 
-      assert %{"error" => "login_required"} = query(url)
+      assert query(url) == %{
+               "error" => "login_required",
+               "error_description" => "the terminal signs in with a password",
+               "iss" => "https://ehos.test",
+               "state" => "the-state"
+             }
     end
 
     @tag evidence: "D-131"
@@ -429,7 +434,13 @@ defmodule EhosWeb.SignIn.TerminalTest do
         build_conn() |> log_in_person(person, member: false) |> mark(request()) |> authorize()
 
       # The terminal is told at its own address, so `ehosctl login` ends rather than waits.
-      assert %{"error" => "access_denied"} = refused |> redirected_to(302) |> query()
+      assert refused |> redirected_to(302) |> query() == %{
+               "error" => "access_denied",
+               "error_description" => "this account may not use EHOS's console or terminal",
+               "iss" => "https://ehos.test",
+               "state" => "the-state"
+             }
+
       assert [refusal] = refusals("sign_in.authorize", "missing_capability")
       assert refusal.capability == "ehos.console.use"
     end
@@ -446,13 +457,17 @@ defmodule EhosWeb.SignIn.TerminalTest do
 
       # Refused under the bindings' lock, as a refusal of what was named: the sign-in itself for
       # EHOS's API, the target for an application.
-      assert %{"error" => "invalid_grant"} =
-               signed["refresh_token"] |> refresh() |> json_response(400)
+      assert signed["refresh_token"] |> refresh() |> json_response(400) == %{
+               "error" => "invalid_grant",
+               "error_description" => "this account may not use EHOS's console or terminal"
+             }
 
-      assert %{"error" => "invalid_target"} =
-               signed["refresh_token"]
-               |> refresh(%{"resource" => address})
-               |> json_response(400)
+      assert signed["refresh_token"]
+             |> refresh(%{"resource" => address})
+             |> json_response(400) == %{
+               "error" => "invalid_target",
+               "error_description" => "no role there"
+             }
 
       assert [_, _] = refusals("credential.issue", "missing_capability")
     end
@@ -470,12 +485,21 @@ defmodule EhosWeb.SignIn.TerminalTest do
         |> authorize(%{"resource" => address})
         |> redirected_to(302)
 
-      assert %{"error" => "invalid_target"} = query(url)
+      assert query(url) == %{
+               "error" => "invalid_target",
+               "error_description" => "a resource this client may not get credentials for",
+               "iss" => "https://ehos.test",
+               "state" => "the-state"
+             }
     end
 
     test "the code exchange without the PKCE verifier is refused", %{grace: grace} do
       conn = grace |> code() |> exchange(%{"code_verifier" => ""})
-      assert %{"error" => "invalid_grant"} = json_response(conn, 400)
+
+      assert json_response(conn, 400) == %{
+               "error" => "invalid_grant",
+               "error_description" => "pkce failed"
+             }
     end
   end
 
@@ -497,7 +521,11 @@ defmodule EhosWeb.SignIn.TerminalTest do
 
     test "the terminal may not use the client credentials grant" do
       conn = token(%{"grant_type" => "client_credentials", "client_id" => "ehosctl"})
-      assert %{"error" => "unauthorized_client"} = json_response(conn, 400)
+
+      assert json_response(conn, 400) == %{
+               "error" => "unauthorized_client",
+               "error_description" => "this client may not use client_credentials"
+             }
     end
 
     test "no other client is public: a workload's is refused without its assertion" do
@@ -514,7 +542,11 @@ defmodule EhosWeb.SignIn.TerminalTest do
       end
 
       conn = revoke(%{"client_id" => "ledger/production", "token" => "r"})
-      assert %{"error" => "invalid_client"} = json_response(conn, 401)
+
+      assert json_response(conn, 401) == %{
+               "error" => "invalid_client",
+               "error_description" => "private_key_jwt is required"
+             }
     end
 
     test "discovery says the terminal is public and may revoke" do
@@ -556,7 +588,12 @@ defmodule EhosWeb.SignIn.TerminalTest do
       %{"refresh_token" => refresh_token} = signed_in(grace)
 
       conn = refresh(refresh_token, %{"resource" => address})
-      assert %{"error" => "invalid_target"} = json_response(conn, 400)
+
+      assert json_response(conn, 400) == %{
+               "error" => "invalid_target",
+               "error_description" => "not in the sign-in's granted set"
+             }
+
       assert [_refusal] = refusals("credential.issue", "no_capability")
 
       assert %{"access_token" => _} = refresh(refresh_token) |> json_response(200)
@@ -573,8 +610,10 @@ defmodule EhosWeb.SignIn.TerminalTest do
 
       %{"refresh_token" => refresh_token} = signed_in(grace)
 
-      assert %{"error" => "invalid_target"} =
-               refresh(refresh_token, %{"resource" => address}) |> json_response(400)
+      assert refresh(refresh_token, %{"resource" => address}) |> json_response(400) == %{
+               "error" => "invalid_target",
+               "error_description" => "not in the sign-in's granted set"
+             }
 
       [terminal] = refusals("credential.issue", "no_capability") -- [console]
 
@@ -600,7 +639,12 @@ defmodule EhosWeb.SignIn.TerminalTest do
       %{"refresh_token" => refresh_token} = signed_in(grace)
 
       conn = refresh(refresh_token, %{"resource" => "https://nowhere.example.org"})
-      assert %{"error" => "invalid_target"} = json_response(conn, 400)
+
+      assert json_response(conn, 400) == %{
+               "error" => "invalid_target",
+               "error_description" => "not in the sign-in's granted set"
+             }
+
       assert [_refusal] = refusals("credential.issue", "invalid_target")
     end
 
@@ -611,7 +655,11 @@ defmodule EhosWeb.SignIn.TerminalTest do
       Repo.delete_all(from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^grace.id)
 
       conn = refresh(refresh_token, %{"resource" => address})
-      assert %{"error" => "invalid_target"} = json_response(conn, 400)
+
+      assert json_response(conn, 400) == %{
+               "error" => "invalid_target",
+               "error_description" => "not in the sign-in's granted set"
+             }
     end
 
     test "a person disabled is refused as such, whatever they name, and recorded so",
@@ -620,7 +668,12 @@ defmodule EhosWeb.SignIn.TerminalTest do
       grace |> Ecto.Changeset.change(disabled_at: DateTime.utc_now(:second)) |> Repo.update!()
 
       conn = refresh(refresh_token, %{"resource" => address})
-      assert %{"error" => "invalid_grant"} = json_response(conn, 400)
+
+      assert json_response(conn, 400) == %{
+               "error" => "invalid_grant",
+               "error_description" => "the person may not sign in"
+             }
+
       assert [_refusal] = refusals("credential.issue", "forbidden")
     end
 
@@ -640,8 +693,15 @@ defmodule EhosWeb.SignIn.TerminalTest do
       %{"refresh_token" => first} = signed_in(grace)
       %{"refresh_token" => second} = refresh(first) |> json_response(200)
 
-      assert %{"error" => "invalid_grant"} = refresh(first) |> json_response(400)
-      assert %{"error" => "invalid_grant"} = refresh(second) |> json_response(400)
+      assert refresh(first) |> json_response(400) == %{
+               "error" => "invalid_grant",
+               "error_description" => "reuse detected"
+             }
+
+      assert refresh(second) |> json_response(400) == %{
+               "error" => "invalid_grant",
+               "error_description" => "unknown refresh token"
+             }
     end
   end
 
@@ -675,7 +735,10 @@ defmodule EhosWeb.SignIn.TerminalTest do
       %{"refresh_token" => refresh_token} = signed_in(grace)
       age(refresh_token, 7 * 24 * 60 * 60)
 
-      assert %{"error" => "invalid_grant"} = refresh(refresh_token) |> json_response(400)
+      assert refresh(refresh_token) |> json_response(400) == %{
+               "error" => "invalid_grant",
+               "error_description" => "sign in expired"
+             }
     end
 
     test "signing the browser out does not end the terminal's sign-in", %{grace: grace} do
@@ -697,7 +760,10 @@ defmodule EhosWeb.SignIn.TerminalTest do
       {:ok, _} =
         Accounts.update_person_password(Scope.for_person(grace), %{password: "a new password!"})
 
-      assert %{"error" => "invalid_grant"} = code |> exchange() |> json_response(400)
+      assert code |> exchange() |> json_response(400) == %{
+               "error" => "invalid_grant",
+               "error_description" => "invalid grant"
+             }
     end
 
     test "a code from before the person's terminals were signed out is not exchanged",
@@ -729,7 +795,10 @@ defmodule EhosWeb.SignIn.TerminalTest do
       {:ok, _} =
         Accounts.update_person_password(Scope.for_person(grace), %{password: "a new password!"})
 
-      assert %{"error" => "invalid_grant"} = refresh(refresh_token) |> json_response(400)
+      assert refresh(refresh_token) |> json_response(400) == %{
+               "error" => "invalid_grant",
+               "error_description" => "unknown refresh token"
+             }
     end
 
     test "renewals of one sign-in are limited to sixty a minute",
@@ -738,11 +807,16 @@ defmodule EhosWeb.SignIn.TerminalTest do
 
       # Refused renewals keep the token, so one token is presented again and again.
       for _ <- 1..60 do
-        assert %{"error" => "invalid_target"} =
-                 refresh(refresh_token, %{"resource" => address}) |> json_response(400)
+        assert refresh(refresh_token, %{"resource" => address}) |> json_response(400) == %{
+                 "error" => "invalid_target",
+                 "error_description" => "not in the sign-in's granted set"
+               }
       end
 
-      assert %{"error" => "slow_down"} = refresh(refresh_token) |> json_response(429)
+      assert refresh(refresh_token) |> json_response(429) == %{
+               "error" => "slow_down",
+               "error_description" => "too many token requests"
+             }
     end
   end
 
@@ -765,7 +839,10 @@ defmodule EhosWeb.SignIn.TerminalTest do
       conn = revoke(%{"client_id" => "ehosctl", "token" => refresh_token})
       assert json_response(conn, 200) == %{}
 
-      assert %{"error" => "invalid_grant"} = refresh(refresh_token) |> json_response(400)
+      assert refresh(refresh_token) |> json_response(400) == %{
+               "error" => "invalid_grant",
+               "error_description" => "unknown refresh token"
+             }
 
       assert [%Event{outcome: :allowed, subject_id: subject}] =
                Repo.all(from e in Event, where: e.action == "sign_in.revoke")
@@ -788,10 +865,18 @@ defmodule EhosWeb.SignIn.TerminalTest do
 
     test "only the terminal revokes, and a token is required" do
       conn = revoke(%{"client_id" => "ledger/production", "token" => "x"})
-      assert %{"error" => "invalid_client"} = json_response(conn, 401)
+
+      assert json_response(conn, 401) == %{
+               "error" => "invalid_client",
+               "error_description" => "private_key_jwt is required"
+             }
 
       conn = revoke(%{"client_id" => "ehosctl"})
-      assert %{"error" => "invalid_request"} = json_response(conn, 400)
+
+      assert json_response(conn, 400) == %{
+               "error" => "invalid_request",
+               "error_description" => "token is required"
+             }
     end
 
     # #168: refused before the router, as the token endpoint's is (RFC 7009 §2.2.1).
@@ -814,7 +899,11 @@ defmodule EhosWeb.SignIn.TerminalTest do
             })
           )
 
-        assert %{"error" => "invalid_request"} = json_response(conn, 413)
+        assert json_response(conn, 413) == %{
+                 "error" => "invalid_request",
+                 "error_description" => "the request body is too large"
+               }
+
         assert get_resp_header(conn, "cache-control") == ["no-store"]
       end
 

@@ -214,10 +214,13 @@ defmodule EhosWeb.MailAgreementLiveTest do
 
       assert said =~ "ehos.mail.manage"
 
-      assert %{"error" => "forbidden"} =
-               build_conn()
-               |> call(operator, :get, "/api/v1/mail-agreements")
-               |> json_response(403)
+      assert build_conn()
+             |> call(operator, :get, "/api/v1/mail-agreements")
+             |> json_response(403) == %{
+               "error" => "forbidden",
+               "message" =>
+                 "You cannot agree how far an application can send mail. Ask a person who manages role bindings for a role that grants ehos.mail.manage."
+             }
 
       for {body, status, code} <- [
             {%{"level" => "everyone"}, 422, "invalid"},
@@ -231,18 +234,22 @@ defmodule EhosWeb.MailAgreementLiveTest do
                  |> json_response(status)
       end
 
-      assert %{"error" => "not_found"} =
-               build_conn() |> call(c.administrator, :delete, path) |> json_response(404)
+      assert build_conn() |> call(c.administrator, :delete, path) |> json_response(404) == %{
+               "error" => "not_found",
+               "message" => "That application, environment or agreement no longer exists."
+             }
 
-      assert %{"error" => "not_found"} =
-               build_conn()
-               |> call(
-                 c.administrator,
-                 :post,
-                 "/api/v1/applications/none/environments/#{c.target.name}/mail",
-                 %{"level" => "internal"}
-               )
-               |> json_response(404)
+      assert build_conn()
+             |> call(
+               c.administrator,
+               :post,
+               "/api/v1/applications/none/environments/#{c.target.name}/mail",
+               %{"level" => "internal"}
+             )
+             |> json_response(404) == %{
+               "error" => "not_found",
+               "message" => "That application, environment or agreement no longer exists."
+             }
     end
   end
 

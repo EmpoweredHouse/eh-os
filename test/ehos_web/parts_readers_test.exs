@@ -47,7 +47,12 @@ defmodule EhosWeb.PartsReadersTest do
     holder = hold(conn_of(grace))
 
     conn = read(conn_of(grace))
-    assert %{"error" => "too_many_calls"} = json_response(conn, 429)
+
+    assert json_response(conn, 429) == %{
+             "error" => "too_many_calls",
+             "message" => "Too many calls. Try again in 1 seconds."
+           }
+
     assert get_resp_header(conn, "retry-after") == ["1"]
 
     assert read(conn_of(Scope.for_person(person_fixture()))).status == 200
@@ -99,7 +104,10 @@ defmodule EhosWeb.PartsReadersTest do
         |> assign(:current_scope, grace)
         |> unquote(controller).call(:create)
 
-      assert %{"error" => "too_many_calls"} = json_response(conn, 429)
+      assert json_response(conn, 429) == %{
+               "error" => "too_many_calls",
+               "message" => "Too many calls. Try again in 1 seconds."
+             }
     end
   end
 end

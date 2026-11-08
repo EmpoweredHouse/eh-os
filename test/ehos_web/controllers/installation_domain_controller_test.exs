@@ -96,11 +96,14 @@ defmodule EhosWeb.InstallationDomainControllerTest do
   test "refuses a check when the chart gave no values", c do
     mock_values(:unknown)
 
-    assert %{"error" => "values_unknown"} =
-             c.conn
-             |> as(c.operator)
-             |> post(~p"/api/v1/installation/domain/check")
-             |> json_response(409)
+    assert c.conn
+           |> as(c.operator)
+           |> post(~p"/api/v1/installation/domain/check")
+           |> json_response(409) == %{
+             "error" => "values_unknown",
+             "message" =>
+               "EHOS does not know the values of the DNS records. Run ehosctl install again, with ehosctl 0.37 or later, to give them."
+           }
   end
 
   test "refuses someone without a platform capability", c do
@@ -110,7 +113,11 @@ defmodule EhosWeb.InstallationDomainControllerTest do
           &get(&1, ~p"/api/v1/installation/domain"),
           &post(&1, ~p"/api/v1/installation/domain/check")
         ] do
-      assert %{"error" => "forbidden"} = c.conn |> as(person) |> request.() |> json_response(403)
+      assert c.conn |> as(person) |> request.() |> json_response(403) == %{
+               "error" => "forbidden",
+               "message" =>
+                 "Reading or checking the DNS records of the installation needs one of ehos.application.register, ehos.application.deploy, ehos.release.approve, ehos.environment.manage, ehos.environment.remove_production, ehos.resource.manage."
+             }
     end
   end
 

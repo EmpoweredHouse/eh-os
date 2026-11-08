@@ -65,13 +65,14 @@ defmodule EhosWeb.EnvironmentTemplateControllerTest do
              "secret_defaults" => %{"applications" => [], "others" => 0}
            }
 
-    assert %{"binding" => %{"kind" => "postgres", "resource" => "trials"}} =
-             c.conn
-             |> as(c.operator)
-             |> post(~p"/api/v1/environment-templates/standard/bindings", %{
-               "resource" => resource.name
-             })
-             |> json_response(201)
+    assert c.conn
+           |> as(c.operator)
+           |> post(~p"/api/v1/environment-templates/standard/bindings", %{
+             "resource" => resource.name
+           })
+           |> json_response(201) == %{
+             "binding" => %{"kind" => "postgres", "resource" => "trials"}
+           }
 
     assert %{"template" => %{"seed_profile" => "minimal", "bindings" => [_]}} =
              c.conn
@@ -79,23 +80,32 @@ defmodule EhosWeb.EnvironmentTemplateControllerTest do
              |> patch(~p"/api/v1/environment-templates/standard", %{"seed_profile" => "minimal"})
              |> json_response(200)
 
-    assert %{"templates" => [%{"name" => "standard", "default" => true}]} =
-             c.conn
-             |> as(c.operator)
-             |> get(~p"/api/v1/environment-templates")
-             |> json_response(200)
+    assert c.conn
+           |> as(c.operator)
+           |> get(~p"/api/v1/environment-templates")
+           |> json_response(200) == %{
+             "templates" => [
+               %{
+                 "bindings" => [%{"kind" => "postgres", "resource" => "trials"}],
+                 "default" => true,
+                 "limits" => nil,
+                 "name" => "standard",
+                 "quota" => nil,
+                 "secret_defaults" => %{"applications" => [], "others" => 0},
+                 "seed_profile" => "minimal"
+               }
+             ]
+           }
 
-    assert %{"binding" => %{"kind" => "postgres"}} =
-             c.conn
-             |> as(c.operator)
-             |> delete(~p"/api/v1/environment-templates/standard/bindings/postgres")
-             |> json_response(200)
+    assert c.conn
+           |> as(c.operator)
+           |> delete(~p"/api/v1/environment-templates/standard/bindings/postgres")
+           |> json_response(200) == %{"binding" => %{"kind" => "postgres"}}
 
-    assert %{"template" => %{"name" => "standard"}} =
-             c.conn
-             |> as(c.operator)
-             |> delete(~p"/api/v1/environment-templates/standard")
-             |> json_response(200)
+    assert c.conn
+           |> as(c.operator)
+           |> delete(~p"/api/v1/environment-templates/standard")
+           |> json_response(200) == %{"template" => %{"name" => "standard"}}
 
     assert Templates.list_templates() == []
   end
@@ -148,11 +158,20 @@ defmodule EhosWeb.EnvironmentTemplateControllerTest do
     assert kept == %{"applications" => [%{"name" => "alpha988", "secrets" => 2}], "others" => 1}
 
     # Someone who may list neither is told only how many.
-    assert %{"template" => %{"secret_defaults" => %{"applications" => [], "others" => 2}}} =
-             c.conn
-             |> as(platform_viewer_fixture())
-             |> get(~p"/api/v1/environment-templates/standard")
-             |> json_response(200)
+    assert c.conn
+           |> as(platform_viewer_fixture())
+           |> get(~p"/api/v1/environment-templates/standard")
+           |> json_response(200) == %{
+             "template" => %{
+               "bindings" => [],
+               "default" => false,
+               "limits" => nil,
+               "name" => "standard",
+               "quota" => nil,
+               "secret_defaults" => %{"applications" => [], "others" => 2},
+               "seed_profile" => nil
+             }
+           }
   end
 
   test "refuses a resource serving production, as the page does", c do
@@ -174,17 +193,18 @@ defmodule EhosWeb.EnvironmentTemplateControllerTest do
     {:ok, _} = Templates.create(Scope.for_person(c.operator), %{"name" => "standard"})
     conn = as(c.conn, c.operator)
 
-    assert %{"error" => "not_found", "message" => "There is no resource of that name."} =
-             conn
-             |> post(~p"/api/v1/environment-templates/standard/bindings", %{
-               "resource" => "nothing"
-             })
-             |> json_response(404)
+    assert conn
+           |> post(~p"/api/v1/environment-templates/standard/bindings", %{
+             "resource" => "nothing"
+           })
+           |> json_response(404) == %{
+             "error" => "not_found",
+             "message" => "There is no resource of that name."
+           }
 
-    assert %{"error" => "invalid", "message" => "resource is required."} =
-             conn
-             |> post(~p"/api/v1/environment-templates/standard/bindings", %{})
-             |> json_response(422)
+    assert conn
+           |> post(~p"/api/v1/environment-templates/standard/bindings", %{})
+           |> json_response(422) == %{"error" => "invalid", "message" => "resource is required."}
   end
 
   test "a change is refused, and recorded with what was given, before any name is looked up", c do
@@ -195,42 +215,55 @@ defmodule EhosWeb.EnvironmentTemplateControllerTest do
           {:delete, "/api/v1/environment-templates/nothing/bindings/postgres",
            "environment_template.unbind"}
         ] do
-      assert %{"error" => "forbidden"} =
-               c.conn
-               |> as(c.nobody)
-               |> dispatch(@endpoint, method, path, %{})
-               |> json_response(403)
+      assert c.conn
+             |> as(c.nobody)
+             |> dispatch(@endpoint, method, path, %{})
+             |> json_response(403) == %{
+               "error" => "forbidden",
+               "message" =>
+                 "You cannot change environment templates. Ask a person who manages role bindings for a role that grants ehos.environment.manage."
+             }
 
       assert [%{reason: "forbidden", via: :api, details: details}] = refused(action)
       assert details["name"] == "nothing" or details["template"] == "nothing"
     end
 
-    assert %{"error" => "forbidden"} =
-             c.conn
-             |> as(c.nobody)
-             |> post(~p"/api/v1/environment-templates", %{"name" => "standard"})
-             |> json_response(403)
+    assert c.conn
+           |> as(c.nobody)
+           |> post(~p"/api/v1/environment-templates", %{"name" => "standard"})
+           |> json_response(403) == %{
+             "error" => "forbidden",
+             "message" =>
+               "You cannot change environment templates. Ask a person who manages role bindings for a role that grants ehos.environment.manage."
+           }
   end
 
   test "names nothing it cannot find, and refuses reading to someone with no platform capability",
        c do
-    assert %{"error" => "not_found"} =
-             c.conn
-             |> as(c.operator)
-             |> get(~p"/api/v1/environment-templates/nothing")
-             |> json_response(404)
+    assert c.conn
+           |> as(c.operator)
+           |> get(~p"/api/v1/environment-templates/nothing")
+           |> json_response(404) == %{
+             "error" => "not_found",
+             "message" => "That environment template no longer exists."
+           }
 
-    assert %{"error" => "not_found"} =
-             c.conn
-             |> as(c.operator)
-             |> patch(~p"/api/v1/environment-templates/nothing", %{"default" => true})
-             |> json_response(404)
+    assert c.conn
+           |> as(c.operator)
+           |> patch(~p"/api/v1/environment-templates/nothing", %{"default" => true})
+           |> json_response(404) == %{
+             "error" => "not_found",
+             "message" => "That environment template no longer exists."
+           }
 
-    assert %{"error" => "forbidden"} =
-             c.conn
-             |> as(c.nobody)
-             |> get(~p"/api/v1/environment-templates")
-             |> json_response(403)
+    assert c.conn
+           |> as(c.nobody)
+           |> get(~p"/api/v1/environment-templates")
+           |> json_response(403) == %{
+             "error" => "forbidden",
+             "message" =>
+               "Reading the templates needs one of ehos.application.register, ehos.application.deploy, ehos.release.approve, ehos.environment.manage, ehos.environment.remove_production, ehos.resource.manage."
+           }
   end
 
   test "a missing template and a missing resource of a kind are told apart", c do

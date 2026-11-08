@@ -112,7 +112,11 @@ defmodule EhosWeb.SignIn.BindingRaceTest do
     Ehos.Unboxed.commit(holder)
 
     conn = Task.await(exchange)
-    assert %{"error" => "invalid_grant"} = refusal(conn)
+
+    assert refusal(conn) == %{
+             "error" => "invalid_grant",
+             "error_description" => "no role in any application of the sign-in"
+           }
 
     Ehos.Unboxed.run(fn ->
       assert [%Event{subject_id: subject}] = issuances(:refused, c.client.client_id)
@@ -124,7 +128,11 @@ defmodule EhosWeb.SignIn.BindingRaceTest do
 
       # Spent, as a code is whatever its redemption answers: bound again, it is still refused.
       {:ok, _bound} = RoleBindings.bind(c.admin, c.grace.id, c.role, c.scope)
-      assert %{"error" => "invalid_grant"} = c |> exchange(code) |> refusal()
+
+      assert c |> exchange(code) |> refusal() == %{
+               "error" => "invalid_grant",
+               "error_description" => "invalid grant"
+             }
     end)
   end
 
@@ -143,7 +151,11 @@ defmodule EhosWeb.SignIn.BindingRaceTest do
     Ehos.Unboxed.commit(holder)
 
     conn = Task.await(renewal)
-    assert %{"error" => "invalid_grant"} = refusal(conn)
+
+    assert refusal(conn) == %{
+             "error" => "invalid_grant",
+             "error_description" => "no role in the client's application"
+           }
 
     Ehos.Unboxed.run(fn ->
       assert [%Event{subject_id: subject}] = issuances(:refused, c.client.client_id)

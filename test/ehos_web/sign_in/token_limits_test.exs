@@ -94,8 +94,10 @@ defmodule EhosWeb.SignIn.TokenLimitsTest do
   test "a sign-in past the installation's absolute limit renews no more", context do
     body = signed_in_ago(context, @month)
 
-    assert %{"error" => "invalid_grant"} =
-             context |> refresh(body["refresh_token"]) |> json_response(400)
+    assert context |> refresh(body["refresh_token"]) |> json_response(400) == %{
+             "error" => "invalid_grant",
+             "error_description" => "sign in expired"
+           }
   end
 
   test "a person disabled is refused the next renewal however long the limits", context do
@@ -105,8 +107,10 @@ defmodule EhosWeb.SignIn.TokenLimitsTest do
       set: [disabled_at: DateTime.utc_now()]
     )
 
-    assert %{"error" => "invalid_grant"} =
-             context |> refresh(body["refresh_token"]) |> json_response(400)
+    assert context |> refresh(body["refresh_token"]) |> json_response(400) == %{
+             "error" => "invalid_grant",
+             "error_description" => "the person may not sign in"
+           }
   end
 
   # The clients of sign-in are exactly `clients`, by client_id.

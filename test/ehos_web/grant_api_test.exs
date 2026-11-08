@@ -366,10 +366,13 @@ defmodule EhosWeb.GrantAPITest do
 
       email = "late-#{System.unique_integer([:positive])}@client.example"
 
-      assert %{"error" => "mail_required"} =
-               credential
-               |> grant(%{"email" => email, "role" => "office.client"})
-               |> json_response(409)
+      assert credential
+             |> grant(%{"email" => email, "role" => "office.client"})
+             |> json_response(409) == %{
+               "error" => "mail_required",
+               "message" =>
+                 "This installation sends no mail, so it cannot send the person their sign-in link. Ask someone who manages people to invite them."
+             }
 
       assert is_nil(Accounts.get_person_by_email(email))
       assert [%{reason: "mail_required"}] = rows("role_binding.grant", :refused)
@@ -386,10 +389,12 @@ defmodule EhosWeb.GrantAPITest do
         assert %{"error" => "invalid"} = credential |> grant(body) |> json_response(422)
       end
 
-      assert %{"error" => "invalid_email"} =
-               credential
-               |> grant(%{"email" => "not an email", "role" => "office.client"})
-               |> json_response(422)
+      assert credential
+             |> grant(%{"email" => "not an email", "role" => "office.client"})
+             |> json_response(422) == %{
+               "error" => "invalid_email",
+               "message" => "That is not an email address."
+             }
 
       assert rows("role_binding.grant", :allowed) == []
     end
@@ -401,14 +406,17 @@ defmodule EhosWeb.GrantAPITest do
       credential = exchanged(context, context.grace)
       email = "long-#{System.unique_integer([:positive])}@client.example"
 
-      assert %{"error" => "invalid_name"} =
-               credential
-               |> grant(%{
-                 "email" => email,
-                 "name" => String.duplicate("n", 10_000),
-                 "role" => "office.client"
-               })
-               |> json_response(422)
+      assert credential
+             |> grant(%{
+               "email" => email,
+               "name" => String.duplicate("n", 10_000),
+               "role" => "office.client"
+             })
+             |> json_response(422) == %{
+               "error" => "invalid_name",
+               "message" =>
+                 "That name cannot be a person's: it is too long or holds a control character."
+             }
 
       assert is_nil(Accounts.get_person_by_email(email))
     end
@@ -483,7 +491,12 @@ defmodule EhosWeb.GrantAPITest do
       {conn, _log} =
         ExUnit.CaptureLog.with_log(fn -> grant(credential, body) end)
 
-      assert %{"error" => "not_mailed"} = json_response(conn, 502)
+      assert json_response(conn, 502) == %{
+               "error" => "not_mailed",
+               "message" =>
+                 "The role is granted, but the mail could not be sent. Grant it again to send a new link."
+             }
+
       person = Accounts.get_person_by_email(email)
       assert bound?(person.id, "office.client", context)
 
@@ -507,7 +520,12 @@ defmodule EhosWeb.GrantAPITest do
 
       stub_hits(%{by_person => {:deny, 30_000}})
       limited = revoke(graces, nobody, "office.client")
-      assert %{"error" => "too_many_calls"} = json_response(limited, 429)
+
+      assert json_response(limited, 429) == %{
+               "error" => "too_many_calls",
+               "message" => "Too many calls. Try again in 31 seconds."
+             }
+
       assert get_resp_header(limited, "retry-after") == ["31"]
       assert_received {:hit, ^by_person, 60_000, 120, 1}
       refute_received {:hit, ^by_workload, _window_ms, _limit, _increment}
@@ -528,8 +546,12 @@ defmodule EhosWeb.GrantAPITest do
       stub_hits()
 
       # Refused by the grant, not by the limit.
-      assert %{"error" => "forbidden"} =
-               own.token |> revoke(Ecto.UUID.generate(), "office.client") |> json_response(403)
+      assert own.token |> revoke(Ecto.UUID.generate(), "office.client") |> json_response(403) ==
+               %{
+                 "error" => "forbidden",
+                 "message" =>
+                   "Only a person, through their application, grants a role under a rule."
+               }
 
       grace = context.grace.id
       assert_received {:hit, "grants_api:" <> ^grace, 60_000, 120, 1}
@@ -542,18 +564,23 @@ defmodule EhosWeb.GrantAPITest do
       Ehos.Authority.bind_member(context.grace)
       {:ok, own} = Credentials.issue(Scope.api(context.grace), :ehos)
 
-      assert %{"error" => "forbidden"} =
-               own.token
-               |> grant(%{"email" => "x@client.example", "role" => "office.client"})
-               |> json_response(403)
+      assert own.token
+             |> grant(%{"email" => "x@client.example", "role" => "office.client"})
+             |> json_response(403) == %{
+               "error" => "forbidden",
+               "message" =>
+                 "Only a person, through their application, grants a role under a rule."
+             }
 
       {:ok, workloads} =
         Credentials.issue_for_workload(workload(context), context.client.client_id)
 
-      assert %{"error" => "workload"} =
-               workloads.token
-               |> grant(%{"email" => "x@client.example", "role" => "office.client"})
-               |> json_response(403)
+      assert workloads.token
+             |> grant(%{"email" => "x@client.example", "role" => "office.client"})
+             |> json_response(403) == %{
+               "error" => "workload",
+               "message" => "An application's credential may only read the people and send mail."
+             }
 
       assert is_nil(Accounts.get_person_by_email("x@client.example"))
     end
@@ -566,10 +593,12 @@ defmodule EhosWeb.GrantAPITest do
       {:ok, workloads} = Credentials.issue_for_workload(workload, context.client.client_id)
       stub_hits(%{"api_refused:workload:#{workload.id}" => {:deny, 30_000}})
 
-      assert %{"error" => "workload"} =
-               workloads.token
-               |> grant(%{"email" => "x@client.example", "role" => "office.client"})
-               |> json_response(403)
+      assert workloads.token
+             |> grant(%{"email" => "x@client.example", "role" => "office.client"})
+             |> json_response(403) == %{
+               "error" => "workload",
+               "message" => "An application's credential may only read the people and send mail."
+             }
 
       refused = fn ->
         Repo.all(
@@ -581,12 +610,15 @@ defmodule EhosWeb.GrantAPITest do
 
       assert refused.() == []
 
-      assert %{"error" => "presented"} =
-               context
-               |> exchanged(context.grace)
-               |> as()
-               |> get(~p"/api/v1/me/roles")
-               |> json_response(403)
+      assert context
+             |> exchanged(context.grace)
+             |> as()
+             |> get(~p"/api/v1/me/roles")
+             |> json_response(403) == %{
+               "error" => "presented",
+               "message" =>
+                 "A credential an application exchanged for you may only grant a role its rule lets yours give, through that application."
+             }
 
       assert context.grace.id in refused.()
     end
@@ -603,16 +635,19 @@ defmodule EhosWeb.GrantAPITest do
       credential = exchanged(context, context.grace)
       other = person_fixture()
 
-      assert %{"error" => "presented"} =
-               credential
-               |> as()
-               |> post(~p"/api/v1/role-bindings", %{
-                 "principal" => other.id,
-                 "role" => "office.accountant",
-                 "application" => context.application.name,
-                 "environment" => context.production.name
-               })
-               |> json_response(403)
+      assert credential
+             |> as()
+             |> post(~p"/api/v1/role-bindings", %{
+               "principal" => other.id,
+               "role" => "office.accountant",
+               "application" => context.application.name,
+               "environment" => context.production.name
+             })
+             |> json_response(403) == %{
+               "error" => "presented",
+               "message" =>
+                 "A credential an application exchanged for you may only grant a role its rule lets yours give, through that application."
+             }
 
       refute bound?(other.id, "office.accountant", context)
     end
@@ -641,16 +676,23 @@ defmodule EhosWeb.GrantAPITest do
       colleague = person_fixture()
       bind_role(colleague, "office.accountant", context.scope)
 
-      assert %{"error" => "beyond_rule"} =
-               credential |> revoke(colleague.id, "office.accountant") |> json_response(403)
+      assert credential |> revoke(colleague.id, "office.accountant") |> json_response(403) == %{
+               "error" => "beyond_rule",
+               "message" =>
+                 "None of your roles here may grant that role. Its rule is in the application's contract."
+             }
 
       assert bound?(colleague.id, "office.accountant", context)
 
-      assert %{"error" => "not_found"} =
-               credential |> revoke(colleague.id, "office.client") |> json_response(404)
+      assert credential |> revoke(colleague.id, "office.client") |> json_response(404) == %{
+               "error" => "not_found",
+               "message" => "There is no such role binding here."
+             }
 
-      assert %{"error" => "not_found"} =
-               credential |> revoke("not-an-id", "office.client") |> json_response(404)
+      assert credential |> revoke("not-an-id", "office.client") |> json_response(404) == %{
+               "error" => "not_found",
+               "message" => "There is no such role binding here."
+             }
     end
   end
 

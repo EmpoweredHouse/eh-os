@@ -153,8 +153,11 @@ defmodule EhosWeb.AgreementControllerTest do
       assert %{"error" => "not_requested"} =
                c.conn |> call(c.tax_side, :post, base <> "/nobody") |> json_response(409)
 
-      assert %{"error" => "not_found"} =
-               build_conn() |> call(c.tax_side, :delete, base <> "/ledger") |> json_response(404)
+      assert build_conn() |> call(c.tax_side, :delete, base <> "/ledger") |> json_response(404) ==
+               %{
+                 "error" => "not_found",
+                 "message" => "The agreement or the environment does not exist."
+               }
 
       assert [%Event{reason: "not_requested"}] = refusals("sign_in.agree")
       assert [%Event{reason: "not_found"}] = refusals("sign_in.withdraw")
@@ -259,10 +262,13 @@ defmodule EhosWeb.AgreementControllerTest do
       assert api.via == :api
       assert kept(api) == kept(console)
 
-      assert %{"error" => "forbidden"} =
-               build_conn()
-               |> call(operator, :get, "/api/v1/people-agreements")
-               |> json_response(403)
+      assert build_conn()
+             |> call(operator, :get, "/api/v1/people-agreements")
+             |> json_response(403) == %{
+               "error" => "forbidden",
+               "message" =>
+                 "Reading which applications may read the people needs ehos.people.manage."
+             }
     end
 
     # As the people page does: checked first, then every refusal recorded, a name that is none too.
@@ -271,23 +277,30 @@ defmodule EhosWeb.AgreementControllerTest do
       stranger = person_fixture()
       path = "/api/v1/applications/nothing/environments/#{c.target.name}/people"
 
-      assert %{"error" => "forbidden"} =
-               c.conn |> call(stranger, :post, path) |> json_response(403)
+      assert c.conn |> call(stranger, :post, path) |> json_response(403) == %{
+               "error" => "forbidden",
+               "message" =>
+                 "You cannot give or withdraw a people agreement. Ask a person who manages role bindings for a role that grants ehos.people.manage."
+             }
 
-      assert %{"error" => "not_found"} =
-               build_conn() |> call(c.administrator, :post, path) |> json_response(404)
+      assert build_conn() |> call(c.administrator, :post, path) |> json_response(404) == %{
+               "error" => "not_found",
+               "message" => "That application, environment or people agreement no longer exists."
+             }
 
       assert [%Event{reason: "forbidden"}, %Event{reason: "not_found"}] =
                refusals("people.agree") |> Enum.sort_by(& &1.reason)
 
-      assert %{"error" => "not_found"} =
-               build_conn()
-               |> call(
-                 c.administrator,
-                 :delete,
-                 "/api/v1/applications/ledger/environments/#{c.target.name}/people"
-               )
-               |> json_response(404)
+      assert build_conn()
+             |> call(
+               c.administrator,
+               :delete,
+               "/api/v1/applications/ledger/environments/#{c.target.name}/people"
+             )
+             |> json_response(404) == %{
+               "error" => "not_found",
+               "message" => "That application, environment or people agreement no longer exists."
+             }
 
       assert [%Event{reason: "not_found"}] = refusals("people.withdraw")
     end
@@ -315,8 +328,11 @@ defmodule EhosWeb.AgreementControllerTest do
     assert %{"error" => "not_found"} =
              c.conn |> call(c.administrator, :get, base <> "/sign-in") |> json_response(404)
 
-    assert %{"error" => "not_found"} =
-             build_conn() |> call(c.administrator, :post, base <> "/people") |> json_response(404)
+    assert build_conn() |> call(c.administrator, :post, base <> "/people") |> json_response(404) ==
+             %{
+               "error" => "not_found",
+               "message" => "That application, environment or people agreement no longer exists."
+             }
   end
 
   defp mock_deploy do

@@ -175,8 +175,9 @@ defmodule EhosWeb.MeControllerTest do
         set: [removed_at: DateTime.utc_now()]
       )
 
-      assert %{"applications" => []} =
-               c.conn |> as(person) |> get(~p"/api/v1/me/applications") |> json_response(200)
+      assert c.conn |> as(person) |> get(~p"/api/v1/me/applications") |> json_response(200) == %{
+               "applications" => []
+             }
     end
   end
 

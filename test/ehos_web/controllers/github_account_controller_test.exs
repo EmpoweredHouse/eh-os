@@ -97,7 +97,11 @@ defmodule EhosWeb.GitHubAccountControllerTest do
       |> as(c.grace)
       |> post("/api/v1/me/github-accounts", Jason.encode!(%{exchange: Ecto.UUID.generate()}))
 
-    assert %{"error" => "not_claimable"} = json_response(conn, 422)
+    assert json_response(conn, 422) == %{
+             "error" => "not_claimable",
+             "message" =>
+               "You cannot claim from this run now. List the runs that you can claim, and choose one."
+           }
 
     conn = build_conn() |> as(c.grace) |> get("/api/v1/github-accounts")
 
@@ -116,7 +120,11 @@ defmodule EhosWeb.GitHubAccountControllerTest do
         Jason.encode!(%{github_id: 1})
       )
 
-    assert %{"error" => "not_found"} = json_response(conn, 404)
+    assert json_response(conn, 404) == %{
+             "error" => "not_found",
+             "message" =>
+               "EHOS does not find this GitHub account. Somebody removed it, or no account has this id."
+           }
   end
 
   # D-152 (#1092): one's own claim is confirmed by another people manager while there is one, and

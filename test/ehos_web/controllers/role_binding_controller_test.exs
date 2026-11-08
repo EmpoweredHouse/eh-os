@@ -166,8 +166,10 @@ defmodule EhosWeb.RoleBindingControllerTest do
 
       body = %{principal: agent.id, role: "ehos.people_reader"}
 
-      assert %{"error" => "not_found"} =
-               c.conn |> bind(c.administrator, body) |> json_response(404)
+      assert c.conn |> bind(c.administrator, body) |> json_response(404) == %{
+               "error" => "not_found",
+               "message" => "No person or agent has that id."
+             }
 
       refute Repo.get_by(RoleBinding, principal_id: agent.id)
     end
@@ -222,7 +224,11 @@ defmodule EhosWeb.RoleBindingControllerTest do
       conn = bind(c.conn, c.administrator, %{principal: c.ada.id, role: "ehos.people_reader"})
 
       # As for an id no one has, with no refusal of its own.
-      assert %{"error" => "not_found"} = json_response(conn, 404)
+      assert json_response(conn, 404) == %{
+               "error" => "not_found",
+               "message" => "No person or agent has that id."
+             }
+
       refute Repo.get_by(RoleBinding, principal_id: c.ada.id)
     end
 
@@ -267,8 +273,10 @@ defmodule EhosWeb.RoleBindingControllerTest do
         environment: elsewhere.name
       }
 
-      assert %{"error" => "not_in_force"} =
-               c.conn |> bind(c.administrator, body) |> json_response(409)
+      assert c.conn |> bind(c.administrator, body) |> json_response(409) == %{
+               "error" => "not_in_force",
+               "message" => "office.accountant is not a role of the version in force there."
+             }
 
       assert [%Event{reason: "escalation", via: :api} | _] = rows("role_binding.bind", :refused)
     end
@@ -277,7 +285,11 @@ defmodule EhosWeb.RoleBindingControllerTest do
       for application <- ["office", "no-such-application"] do
         body = %{principal: c.ada.id, role: "office.accountant", application: application}
 
-        assert %{"error" => "forbidden"} = c.conn |> bind(c.nobody, body) |> json_response(403)
+        assert c.conn |> bind(c.nobody, body) |> json_response(403) == %{
+                 "error" => "forbidden",
+                 "message" =>
+                   "You cannot manage role bindings there. None of your roles grants ehos.role_binding.manage at that place."
+               }
       end
 
       assert [first, second] = rows("role_binding.bind", :refused)
@@ -289,14 +301,18 @@ defmodule EhosWeb.RoleBindingControllerTest do
     test "tells an unknown application only to someone who manages bindings everywhere", c do
       body = %{principal: c.ada.id, role: "office.accountant", application: "nothing-here"}
 
-      assert %{"error" => "unknown_scope"} =
-               c.conn |> bind(c.administrator, body) |> json_response(404)
+      assert c.conn |> bind(c.administrator, body) |> json_response(404) == %{
+               "error" => "unknown_scope",
+               "message" => "That application or environment no longer exists."
+             }
 
       # D-46: what the caller gave is kept cut, as every other refusal keeps it.
       long = %{body | role: String.duplicate("x", 500)}
 
-      assert %{"error" => "unknown_scope"} =
-               c.conn |> bind(c.administrator, long) |> json_response(404)
+      assert c.conn |> bind(c.administrator, long) |> json_response(404) == %{
+               "error" => "unknown_scope",
+               "message" => "That application or environment no longer exists."
+             }
 
       assert %Event{details: %{"role" => role}} =
                "role_binding.bind" |> rows(:refused) |> List.last()
@@ -306,7 +322,11 @@ defmodule EhosWeb.RoleBindingControllerTest do
       binder = person_fixture()
       bind_role(binder, "ehos.application_administrator", {:application, c.application.id})
 
-      assert %{"error" => "forbidden"} = c.conn |> bind(binder, body) |> json_response(403)
+      assert c.conn |> bind(binder, body) |> json_response(403) == %{
+               "error" => "forbidden",
+               "message" =>
+                 "You cannot manage role bindings there. None of your roles grants ehos.role_binding.manage at that place."
+             }
     end
 
     test "answers a principal that names nobody as not found, not as a credential's code", c do
@@ -352,20 +372,25 @@ defmodule EhosWeb.RoleBindingControllerTest do
       binding =
         Repo.get_by!(RoleBinding, principal_id: c.administrator.id, role: "ehos.administrator")
 
-      assert %{"error" => "last_administrator"} =
-               c.conn
-               |> as(c.administrator)
-               |> delete(~p"/api/v1/role-bindings/#{binding.id}")
-               |> json_response(409)
+      assert c.conn
+             |> as(c.administrator)
+             |> delete(~p"/api/v1/role-bindings/#{binding.id}")
+             |> json_response(409) == %{
+               "error" => "last_administrator",
+               "message" =>
+                 "That is the last administrator of the platform. Bind ehos.administrator to another person first."
+             }
     end
 
     test "answers an id that names no binding as not found", c do
       for id <- [Ecto.UUID.generate(), "not-an-id"] do
-        assert %{"error" => "not_found"} =
-                 c.conn
-                 |> as(c.administrator)
-                 |> delete(~p"/api/v1/role-bindings/#{id}")
-                 |> json_response(404)
+        assert c.conn
+               |> as(c.administrator)
+               |> delete(~p"/api/v1/role-bindings/#{id}")
+               |> json_response(404) == %{
+                 "error" => "not_found",
+                 "message" => "That role binding no longer exists."
+               }
       end
     end
 
@@ -373,11 +398,14 @@ defmodule EhosWeb.RoleBindingControllerTest do
       binding = bind_role(c.ada, "ehos.people_reader")
 
       for id <- [binding.id, Ecto.UUID.generate()] do
-        assert %{"error" => "forbidden"} =
-                 c.conn
-                 |> as(c.nobody)
-                 |> delete(~p"/api/v1/role-bindings/#{id}")
-                 |> json_response(403)
+        assert c.conn
+               |> as(c.nobody)
+               |> delete(~p"/api/v1/role-bindings/#{id}")
+               |> json_response(403) == %{
+                 "error" => "forbidden",
+                 "message" =>
+                   "You cannot manage role bindings there. None of your roles grants ehos.role_binding.manage at that place."
+               }
       end
 
       assert Repo.get(RoleBinding, binding.id)

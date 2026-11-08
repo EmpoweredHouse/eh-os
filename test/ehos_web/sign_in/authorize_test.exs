@@ -617,7 +617,12 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
         |> authorize(context, %{"prompt" => "none"})
         |> returned()
 
-      assert %{"error" => "login_required"} = query
+      assert query == %{
+               "error" => "login_required",
+               "error_description" => "sign in again",
+               "iss" => "https://ehos.test",
+               "state" => "the-state"
+             }
     end
 
     test "a sign-in older than max_age signs the person in again", context do

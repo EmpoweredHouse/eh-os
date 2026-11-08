@@ -210,7 +210,11 @@ defmodule EhosWeb.DeploymentDocumentsTest do
       large = String.duplicate(" ", 3 * Landscape.max_document_bytes())
       parts = [{"manifest", File.read!(@v2)}, {"manifest", "{}"}, {"graph", large}]
 
-      assert %{"error" => "invalid"} = json_response(deploy(c, parts), 422)
+      assert json_response(deploy(c, parts), 422) == %{
+               "error" => "invalid",
+               "message" => "A deployment's body holds one manifest."
+             }
+
       assert nothing_deployed?()
     end
 
@@ -245,7 +249,12 @@ defmodule EhosWeb.DeploymentDocumentsTest do
     body = multipart([{"manifest", File.read!(@v2)}, {"graph", large}])
 
     conn = post_body(c, body, "/api/v1/deployments", :none)
-    assert %{"error" => "missing"} = json_response(conn, 401)
+
+    assert json_response(conn, 401) == %{
+             "error" => "missing",
+             "message" => "You are not signed in. Run `ehosctl login`."
+           }
+
     # #785's review: the server would read up to 8 MB of what is left to keep the connection.
     assert get_resp_header(conn, "connection") == ["close"]
 

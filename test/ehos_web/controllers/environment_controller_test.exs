@@ -94,8 +94,11 @@ defmodule EhosWeb.EnvironmentControllerTest do
                  c.conn |> as(c.nobody) |> get(path) |> json_response(403)
       end
 
-      assert %{"error" => "forbidden"} =
-               c.conn |> as(c.nobody) |> get(~p"/api/v1/resources") |> json_response(403)
+      assert c.conn |> as(c.nobody) |> get(~p"/api/v1/resources") |> json_response(403) == %{
+               "error" => "forbidden",
+               "message" =>
+                 "Reading the resources needs one of ehos.application.register, ehos.application.deploy, ehos.release.approve, ehos.environment.manage, ehos.environment.remove_production, ehos.resource.manage."
+             }
 
       assert [_, _] = refused("environment.read")
 
@@ -104,11 +107,13 @@ defmodule EhosWeb.EnvironmentControllerTest do
     end
 
     test "answers 404 for an environment of no name EHOS has", c do
-      assert %{"error" => "not_found", "message" => "That environment no longer exists."} =
-               c.conn
-               |> as(c.operator)
-               |> get(~p"/api/v1/environments/nowhere")
-               |> json_response(404)
+      assert c.conn
+             |> as(c.operator)
+             |> get(~p"/api/v1/environments/nowhere")
+             |> json_response(404) == %{
+               "error" => "not_found",
+               "message" => "That environment no longer exists."
+             }
     end
   end
 
@@ -126,11 +131,13 @@ defmodule EhosWeb.EnvironmentControllerTest do
                |> json_response(201)
 
       # D-100: a removal names what it removes.
-      assert %{"error" => "confirmation_required"} =
-               c.conn
-               |> as(c.operator)
-               |> delete(~p"/api/v1/environments/#{name}", %{confirm: "another"})
-               |> json_response(422)
+      assert c.conn
+             |> as(c.operator)
+             |> delete(~p"/api/v1/environments/#{name}", %{confirm: "another"})
+             |> json_response(422) == %{
+               "error" => "confirmation_required",
+               "message" => "Type the environment's name to remove it."
+             }
 
       assert %{"environment" => %{"name" => ^name}} =
                c.conn
@@ -236,11 +243,14 @@ defmodule EhosWeb.EnvironmentControllerTest do
 
       assert why =~ "more than the ceiling's 4Gi"
 
-      assert %{"error" => "ephemeral"} =
-               c.conn
-               |> as(c.operator)
-               |> patch(~p"/api/v1/environments/#{ephemeral.name}", %{"quota" => %{"pods" => "1"}})
-               |> json_response(422)
+      assert c.conn
+             |> as(c.operator)
+             |> patch(~p"/api/v1/environments/#{ephemeral.name}", %{"quota" => %{"pods" => "1"}})
+             |> json_response(422) == %{
+               "error" => "ephemeral",
+               "message" =>
+                 "An ephemeral environment gets its quota and limits from its environment template. Change them on the Environment templates page."
+             }
 
       # Asked for the capability before the name is looked up, and recorded.
       for name <- [env.name, "no-such-environment"] do
@@ -254,11 +264,13 @@ defmodule EhosWeb.EnvironmentControllerTest do
       assert length(Enum.filter(refused("environment_quota.set"), &(&1.reason == "forbidden"))) ==
                2
 
-      assert %{"error" => "not_found"} =
-               c.conn
-               |> as(c.operator)
-               |> patch(~p"/api/v1/environments/no-such-environment", %{"quota" => %{}})
-               |> json_response(404)
+      assert c.conn
+             |> as(c.operator)
+             |> patch(~p"/api/v1/environments/no-such-environment", %{"quota" => %{}})
+             |> json_response(404) == %{
+               "error" => "not_found",
+               "message" => "That environment no longer exists."
+             }
     end
   end
 
@@ -310,26 +322,35 @@ defmodule EhosWeb.EnvironmentControllerTest do
                |> post(path, %{resource: resource_fixture(serves: :non_production).name})
                |> json_response(422)
 
-      assert %{"error" => "not_classified"} =
-               c.conn
-               |> as(c.operator)
-               |> post(path, %{resource: resource_fixture(serves: nil).name})
-               |> json_response(409)
+      assert c.conn
+             |> as(c.operator)
+             |> post(path, %{resource: resource_fixture(serves: nil).name})
+             |> json_response(409) == %{
+               "error" => "not_classified",
+               "message" =>
+                 "The class of that resource is not set. Set it on the Resources page first."
+             }
 
-      assert %{"error" => "not_found", "message" => "There is no resource of that name."} =
-               c.conn
-               |> as(c.operator)
-               |> post(path, %{resource: "nothing"})
-               |> json_response(404)
+      assert c.conn
+             |> as(c.operator)
+             |> post(path, %{resource: "nothing"})
+             |> json_response(404) == %{
+               "error" => "not_found",
+               "message" => "There is no resource of that name."
+             }
 
-      assert %{"error" => "invalid", "message" => "resource is required."} =
-               c.conn |> as(c.operator) |> post(path, %{}) |> json_response(422)
+      assert c.conn |> as(c.operator) |> post(path, %{}) |> json_response(422) == %{
+               "error" => "invalid",
+               "message" => "resource is required."
+             }
 
-      assert %{"error" => "not_found", "message" => "That binding no longer exists."} =
-               c.conn
-               |> as(c.operator)
-               |> delete(~p"/api/v1/environments/#{env.name}/bindings/#{Ecto.UUID.generate()}")
-               |> json_response(404)
+      assert c.conn
+             |> as(c.operator)
+             |> delete(~p"/api/v1/environments/#{env.name}/bindings/#{Ecto.UUID.generate()}")
+             |> json_response(404) == %{
+               "error" => "not_found",
+               "message" => "That binding no longer exists."
+             }
     end
 
     # #337: the capability is asked before any name the caller gave is looked up.
@@ -349,24 +370,32 @@ defmodule EhosWeb.EnvironmentControllerTest do
                  |> json_response(403)
       end
 
-      assert %{"error" => "forbidden"} =
-               c.conn
-               |> as(deployer)
-               |> post(~p"/api/v1/resources/nothing/classify", %{serves: "production"})
-               |> json_response(403)
+      assert c.conn
+             |> as(deployer)
+             |> post(~p"/api/v1/resources/nothing/classify", %{serves: "production"})
+             |> json_response(403) == %{
+               "error" => "forbidden",
+               "message" =>
+                 "You cannot manage resources. Ask a person who manages role bindings for a role that grants ehos.resource.manage."
+             }
 
-      assert %{"error" => "forbidden"} =
-               c.conn
-               |> as(deployer)
-               |> delete(~p"/api/v1/environments/nowhere/bindings/#{Ecto.UUID.generate()}")
-               |> json_response(403)
+      assert c.conn
+             |> as(deployer)
+             |> delete(~p"/api/v1/environments/nowhere/bindings/#{Ecto.UUID.generate()}")
+             |> json_response(403) == %{
+               "error" => "forbidden",
+               "message" =>
+                 "You cannot manage resources. Ask a person who manages role bindings for a role that grants ehos.resource.manage."
+             }
 
       # D-82: whoever may read the environments learns nothing new from a name they do not find.
-      assert %{"error" => "not_found"} =
-               c.conn
-               |> as(deployer)
-               |> delete(~p"/api/v1/environments/nowhere", %{confirm: "nowhere"})
-               |> json_response(404)
+      assert c.conn
+             |> as(deployer)
+             |> delete(~p"/api/v1/environments/nowhere", %{confirm: "nowhere"})
+             |> json_response(404) == %{
+               "error" => "not_found",
+               "message" => "That environment no longer exists."
+             }
 
       assert %{"error" => "forbidden"} =
                c.conn
@@ -422,13 +451,16 @@ defmodule EhosWeb.EnvironmentControllerTest do
                |> post(path, %{serves: "production"})
                |> json_response(409)
 
-      assert %{"error" => "invalid"} =
-               c.conn
-               |> as(c.operator)
-               |> post(~p"/api/v1/resources/#{resource_fixture(serves: nil).name}/classify", %{
-                 serves: 1
-               })
-               |> json_response(422)
+      assert c.conn
+             |> as(c.operator)
+             |> post(~p"/api/v1/resources/#{resource_fixture(serves: nil).name}/classify", %{
+               serves: 1
+             })
+             |> json_response(422) == %{
+               "error" => "invalid",
+               "message" =>
+                 "That class is not valid. Choose production environments or non-production environments."
+             }
 
       assert [_, _] = refused("resource.classify")
     end

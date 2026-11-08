@@ -247,12 +247,20 @@ defmodule EhosWeb.LandscapeControllerTest do
 
   test "is 404 for a name no environment has, to someone who may read at the whole platform", c do
     conn = landscape(c.conn, c.administrator, "no-such-environment")
-    assert %{"error" => "not_found"} = json_response(conn, 404)
+
+    assert json_response(conn, 404) == %{
+             "error" => "not_found",
+             "message" => "EHOS has no environment named no-such-environment. Check the name."
+           }
   end
 
   test "is 401 without a credential", c do
     conn = get(c.conn, "/api/v1/environments/#{c.target.name}/landscape")
-    assert %{"error" => "missing"} = json_response(conn, 401)
+
+    assert json_response(conn, 401) == %{
+             "error" => "missing",
+             "message" => "You are not signed in. Run `ehosctl login`."
+           }
   end
 
   # ehos-tools#546: the environments whose landscape the caller may read, as the console's
@@ -343,13 +351,17 @@ defmodule EhosWeb.LandscapeControllerTest do
       end
 
       before = reads.()
-      assert %{"environments" => []} = json_response(environments(c.conn, reader), 200)
+      assert json_response(environments(c.conn, reader), 200) == %{"environments" => []}
       assert reads.() == before
     end
 
     test "is 401 without a credential", c do
       conn = get(c.conn, "/api/v1/landscape/environments")
-      assert %{"error" => "missing"} = json_response(conn, 401)
+
+      assert json_response(conn, 401) == %{
+               "error" => "missing",
+               "message" => "You are not signed in. Run `ehosctl login`."
+             }
     end
   end
 

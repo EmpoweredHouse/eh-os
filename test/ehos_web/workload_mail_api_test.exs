@@ -175,7 +175,16 @@ defmodule EhosWeb.WorkloadMailAPITest do
     assert_email_sent(to: [{"", c.administrator.email}])
 
     {:ok, _} = Agreements.withdraw(c.admin, c.ledger.id, c.target.id)
-    assert %{"error" => "not_agreed"} = token |> send_mail(body(c)) |> json_response(403)
+
+    assert token |> send_mail(body(c)) |> json_response(403) == %{
+             "error" => "not_agreed",
+             "message" =>
+               "No mail agreement is in force for this application here. Someone who holds ehos.mail.manage gives one on the Installation page.",
+             "reasons" => [
+               "no mail agreement is in force for this application in this environment"
+             ]
+           }
+
     assert_no_email_sent()
   end
 
@@ -206,7 +215,11 @@ defmodule EhosWeb.WorkloadMailAPITest do
     {:ok, _} = Agreements.agree(c.admin, c.ledger.id, c.target.id, %{level: :internal})
     {:ok, %{token: person}} = ehos_credential(c.administrator)
 
-    assert %{"error" => "forbidden"} = person |> send_mail(body(c)) |> json_response(403)
+    assert person |> send_mail(body(c)) |> json_response(403) == %{
+             "error" => "forbidden",
+             "message" => "Only an application's workload sends mail through EHOS.",
+             "reasons" => ["only an application's workload sends mail through EHOS"]
+           }
 
     token = credential(c)
 
@@ -297,8 +310,11 @@ defmodule EhosWeb.WorkloadMailAPITest do
     {:ok, _} = Agreements.agree(c.admin, c.ledger.id, c.target.id, %{level: :internal})
     mock_mail_disabled()
 
-    assert %{"error" => "mail_disabled"} =
-             c |> credential() |> send_mail(body(c)) |> json_response(503)
+    assert c |> credential() |> send_mail(body(c)) |> json_response(503) == %{
+             "error" => "mail_disabled",
+             "message" => "This installation sends no mail.",
+             "reasons" => ["this installation sends no mail"]
+           }
   end
 
   # The clients of sign-in are those the deployments make, as in a release.

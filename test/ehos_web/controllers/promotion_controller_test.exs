@@ -131,7 +131,11 @@ defmodule EhosWeb.PromotionControllerTest do
     refused =
       build_conn() |> as(c.developer) |> post(~p"/api/v1/promotions/#{id}/approve", %{})
 
-    assert %{"error" => "self_approval"} = json_response(refused, 409)
+    assert json_response(refused, 409) == %{
+             "error" => "self_approval",
+             "message" =>
+               "With four eyes, neither the candidate's deployer nor the requester may approve it."
+           }
   end
 
   test "a refusal keeps its reason, and a decided promotion is not decided again", c do
@@ -148,11 +152,18 @@ defmodule EhosWeb.PromotionControllerTest do
     again =
       build_conn() |> as(c.developer) |> post(~p"/api/v1/promotions/#{id}/withdraw", %{})
 
-    assert %{"error" => "not_requested"} = json_response(again, 409)
+    assert json_response(again, 409) == %{
+             "error" => "not_requested",
+             "message" => "The promotion was already decided."
+           }
   end
 
   test "a request is refused to someone who may not deploy there, and when it cannot be", c do
-    assert %{"error" => "forbidden"} = json_response(request(build_conn(), c, c.owner), 403)
+    assert json_response(request(build_conn(), c, c.owner), 403) == %{
+             "error" => "forbidden",
+             "message" =>
+               "the promotion needs a capability the caller does not hold there: requesting or withdrawing needs ehos.application.deploy in that production environment, approving or refusing ehos.release.approve there, and ehos.application.register too when the authority changes."
+           }
 
     Repo.delete_all(from b in Ehos.Resources.Binding, where: b.environment_id == ^c.production.id)
 
@@ -220,7 +231,12 @@ defmodule EhosWeb.PromotionControllerTest do
     assert %{"error" => "invalid", "fields" => %{"reason" => _}} = json_response(long, 422)
 
     without = build_conn() |> as(c.owner) |> post(~p"/api/v1/promotions/#{id}/refuse", %{})
-    assert %{"error" => "invalid"} = json_response(without, 422)
+
+    assert json_response(without, 422) == %{
+             "error" => "invalid",
+             "fields" => %{"reason" => ["is text of 1 to 1024 characters"]},
+             "message" => "A refusal's reason is text of 1 to 1024 characters."
+           }
 
     withdrawn =
       build_conn() |> as(c.developer) |> post(~p"/api/v1/promotions/#{id}/withdraw", %{})
@@ -241,10 +257,19 @@ defmodule EhosWeb.PromotionControllerTest do
   test "a list is refused to someone with nothing in the application", c do
     stranger = person_fixture()
     refused = build_conn() |> as(stranger) |> get(~p"/api/v1/applications/ledger/promotions")
-    assert %{"error" => "forbidden"} = json_response(refused, 403)
+
+    assert json_response(refused, 403) == %{
+             "error" => "forbidden",
+             "message" =>
+               "the promotion needs a capability the caller does not hold there: requesting or withdrawing needs ehos.application.deploy in that production environment, approving or refusing ehos.release.approve there, and ehos.application.register too when the authority changes."
+           }
 
     not_found = build_conn() |> as(c.owner) |> get(~p"/api/v1/applications/none/promotions")
-    assert %{"error" => "not_found"} = json_response(not_found, 404)
+
+    assert json_response(not_found, 404) == %{
+             "error" => "not_found",
+             "message" => "No such application, environment, candidate or promotion."
+           }
   end
 
   test "what waits for an approver, and its review, are read as the console reads them", c do
@@ -256,7 +281,7 @@ defmodule EhosWeb.PromotionControllerTest do
              json_response(waiting, 200)
 
     mine = build_conn() |> as(c.developer) |> get(~p"/api/v1/promotions")
-    assert %{"promotions" => []} = json_response(mine, 200)
+    assert json_response(mine, 200) == %{"promotions" => []}
 
     review = build_conn() |> as(c.owner) |> get(~p"/api/v1/promotions/#{id}")
 
@@ -264,7 +289,12 @@ defmodule EhosWeb.PromotionControllerTest do
              json_response(review, 200)
 
     stranger = build_conn() |> as(person_fixture()) |> get(~p"/api/v1/promotions/#{id}")
-    assert %{"error" => "forbidden"} = json_response(stranger, 403)
+
+    assert json_response(stranger, 403) == %{
+             "error" => "forbidden",
+             "message" =>
+               "the promotion needs a capability the caller does not hold there: requesting or withdrawing needs ehos.application.deploy in that production environment, approving or refusing ehos.release.approve there, and ehos.application.register too when the authority changes."
+           }
   end
 
   # D-146 (#1012): production's side says what it would take to compare the candidate with it.
@@ -285,7 +315,10 @@ defmodule EhosWeb.PromotionControllerTest do
       |> as(c.owner)
       |> post(~p"/api/v1/promotions/#{Ecto.UUID.generate()}/approve", %{})
 
-    assert %{"error" => "not_found"} = json_response(unknown, 404)
+    assert json_response(unknown, 404) == %{
+             "error" => "not_found",
+             "message" => "No such application, environment, candidate or promotion."
+           }
   end
 
   defp mock_deploy do
