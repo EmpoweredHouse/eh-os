@@ -130,7 +130,7 @@ defmodule Ehos.Operator.DeploymentController.Data do
 
     case Kube.current().get(conn, "v1", "Secret", namespace, name) do
       {:ok, copy} ->
-        with {:ok, password} <- known(copy), do: found(conn, binding, role, copy, password)
+        copy_found(conn, binding, role, copy)
 
       {:error, :not_found} ->
         replaced(conn, binding, role, Binding.new_password())
@@ -138,6 +138,10 @@ defmodule Ehos.Operator.DeploymentController.Data do
       {:error, reason} ->
         {:error, "PasswordNotWritten", "#{name}: #{describe(reason)}"}
     end
+  end
+
+  defp copy_found(conn, binding, role, copy) do
+    with {:ok, password} <- known(copy), do: found(conn, binding, role, copy, password)
   end
 
   # Anyone who writes in the environment writes the copy: only a password the operator could have
@@ -242,10 +246,14 @@ defmodule Ehos.Operator.DeploymentController.Data do
 
     with :ok <- deleted(conn, "v1", "Secret", @data, name, "PasswordNotWritten"),
          :ok <- created(conn, Binding.password(binding, role, password, @data)) do
-      case Kube.current().merge(conn, copy, confirmation) do
-        :ok -> :ok
-        {:error, reason} -> {:error, "PasswordNotWritten", "#{name}: #{describe(reason)}"}
-      end
+      copy_confirmed(conn, copy, confirmation)
+    end
+  end
+
+  defp copy_confirmed(conn, %{"metadata" => %{"name" => name}} = copy, confirmation) do
+    case Kube.current().merge(conn, copy, confirmation) do
+      :ok -> :ok
+      {:error, reason} -> {:error, "PasswordNotWritten", "#{name}: #{describe(reason)}"}
     end
   end
 

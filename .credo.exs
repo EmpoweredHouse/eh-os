@@ -178,15 +178,6 @@
              files: %{
                excluded: [
                  # lib/
-                 "lib/ehos/operator/deployment_controller.ex",
-                 "lib/ehos/operator/deployment_controller/addresses.ex",
-                 "lib/ehos/operator/deployment_controller/apply.ex",
-                 "lib/ehos/operator/deployment_controller/data.ex",
-                 "lib/ehos/operator/deployment_controller/egress.ex",
-                 "lib/ehos/operator/deployment_controller/removal.ex",
-                 "lib/ehos/operator/deployment_controller/secrets.ex",
-                 "lib/ehos/operator/environment.ex",
-                 "lib/ehos/operator/environment_controller.ex",
                  # test/
                  "test/cluster/ehosctl_test.exs",
                  "test/cluster/local_ca_test.exs",

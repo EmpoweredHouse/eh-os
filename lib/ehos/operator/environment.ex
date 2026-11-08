@@ -279,10 +279,14 @@ defmodule Ehos.Operator.Environment do
          {:ok, ceiling} <- fetch(given, "ceiling", &is_map/1, "an object"),
          {:ok, quota} <- fetch(given, "quota", &is_map/1, "an object"),
          {:ok, limits} <- fetch(given, "limits", &is_list/1, "a list") do
-      case Quota.settings(ceiling, quota, limits) do
-        {:ok, ephemeral} -> {:ok, ephemeral}
-        {:error, why} -> {:error, "ephemeral.#{why}"}
-      end
+      ephemeral_settings(ceiling, quota, limits)
+    end
+  end
+
+  defp ephemeral_settings(ceiling, quota, limits) do
+    case Quota.settings(ceiling, quota, limits) do
+      {:ok, ephemeral} -> {:ok, ephemeral}
+      {:error, why} -> {:error, "ephemeral.#{why}"}
     end
   end
 
@@ -357,11 +361,15 @@ defmodule Ehos.Operator.Environment do
         {:ok, nil}
 
       _collector ->
-        with {:ok, peer} <- peer(map, "telemetry"),
-             :ok <- field(peer, "telemetry", "endpoint", &issuer?/1, "an http or https URL"),
-             :ok <- field(peer, "telemetry", "traces", &is_boolean/1, "true or false"),
-             do: {:ok, peer}
+        telemetry_peer(map)
     end
+  end
+
+  defp telemetry_peer(map) do
+    with {:ok, peer} <- peer(map, "telemetry"),
+         :ok <- field(peer, "telemetry", "endpoint", &issuer?/1, "an http or https URL"),
+         :ok <- field(peer, "telemetry", "traces", &is_boolean/1, "true or false"),
+         do: {:ok, peer}
   end
 
   # D-155 (#1250): absent from a chart before it, which allows none. The chart checked the form of

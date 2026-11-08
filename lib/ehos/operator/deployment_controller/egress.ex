@@ -27,23 +27,7 @@ defmodule Ehos.Operator.DeploymentController.Egress do
 
     # Read first, so a pass that finds nothing to remove writes nothing.
     with :ok <- egress_removed(conn, Workload.labels(workload), "EgressProxyNotApplied") do
-      case Kube.current().get(conn, "networking.k8s.io/v1", "NetworkPolicy", namespace, name) do
-        {:error, :not_found} ->
-          :ok
-
-        {:ok, _rule} ->
-          deleted(
-            conn,
-            "networking.k8s.io/v1",
-            "NetworkPolicy",
-            namespace,
-            name,
-            "EgressProxyNotApplied"
-          )
-
-        {:error, error} ->
-          {:error, "EgressProxyNotApplied", "NetworkPolicy #{name}: #{describe(error)}"}
-      end
+      rule_removed(conn, namespace, name)
     end
   end
 
@@ -55,6 +39,26 @@ defmodule Ehos.Operator.DeploymentController.Egress do
              &applied(conn, &1, "EgressProxyNotApplied")
            ) do
       applied(conn, Workload.egress_policy(workload), "EgressProxyNotApplied")
+    end
+  end
+
+  defp rule_removed(conn, namespace, name) do
+    case Kube.current().get(conn, "networking.k8s.io/v1", "NetworkPolicy", namespace, name) do
+      {:error, :not_found} ->
+        :ok
+
+      {:ok, _rule} ->
+        deleted(
+          conn,
+          "networking.k8s.io/v1",
+          "NetworkPolicy",
+          namespace,
+          name,
+          "EgressProxyNotApplied"
+        )
+
+      {:error, error} ->
+        {:error, "EgressProxyNotApplied", "NetworkPolicy #{name}: #{describe(error)}"}
     end
   end
 

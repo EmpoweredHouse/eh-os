@@ -121,15 +121,16 @@ defmodule Ehos.Operator.DeploymentController.Apply do
         :ok
 
       %{"metadata" => %{"name" => name}} = object ->
-        holder =
-          case application_of(object) do
-            nil -> "held by an object with no application's label"
-            application -> "#{application}'s"
-          end
-
         {:error, "NameTaken",
-         "#{kind} #{name} is #{holder} in #{workload.environment}, so " <>
+         "#{kind} #{name} is #{holder(object)} in #{workload.environment}, so " <>
            "#{workload.application} cannot have an entry of that name."}
+    end
+  end
+
+  defp holder(object) do
+    case application_of(object) do
+      nil -> "held by an object with no application's label"
+      application -> "#{application}'s"
     end
   end
 

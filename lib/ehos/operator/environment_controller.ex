@@ -70,10 +70,7 @@ defmodule Ehos.Operator.EnvironmentController do
            :ok <- make_role_binding(axn.conn, name, settings),
            :ok <- apply_contents(axn.conn, Environment.contents(name, settings, quota, limits)) do
         # The quota is in place from here, whatever the pull credential does (#1013's review).
-        case pull_credential(axn.conn, name, settings) do
-          :ok -> {:ok, axn, applied}
-          {:error, reason, message} -> {:error, axn, reason, message, applied}
-        end
+        realised(axn, applied, pull_credential(axn.conn, name, settings))
       else
         {:error, reason, message} -> {:error, axn, reason, message, nil}
       end
@@ -101,6 +98,11 @@ defmodule Ehos.Operator.EnvironmentController do
   end
 
   def handle_event(%Axn{action: :delete} = axn, _opts), do: axn
+
+  defp realised(axn, applied, :ok), do: {:ok, axn, applied}
+
+  defp realised(axn, applied, {:error, reason, message}),
+    do: {:error, axn, reason, message, applied}
 
   # Adds the finalizer the first time the operator sees the environment.
   defp hold(%Axn{resource: resource} = axn) do
@@ -219,15 +221,19 @@ defmodule Ehos.Operator.EnvironmentController do
     with {:ok, document} <- File.read(path),
          {:ok, %{"auths" => auths}} when is_map(auths) <- Jason.decode(document),
          :ok <- pull_secret_free(conn, name) do
-      case Kube.current().apply(conn, Environment.pull_secret(name, document)) do
-        :ok -> :ok
-        {:error, reason} -> {:error, "PullCredentialNotApplied", describe(reason)}
-      end
+      pull_secret_applied(conn, name, document)
     else
       {:error, "PullCredentialNotApplied", _message} = refused -> refused
       {:error, %Jason.DecodeError{}} -> unreadable(path)
       {:error, reason} when is_atom(reason) -> unreadable(path, :file.format_error(reason))
       _no_auths -> unreadable(path)
+    end
+  end
+
+  defp pull_secret_applied(conn, name, document) do
+    case Kube.current().apply(conn, Environment.pull_secret(name, document)) do
+      :ok -> :ok
+      {:error, reason} -> {:error, "PullCredentialNotApplied", describe(reason)}
     end
   end
 

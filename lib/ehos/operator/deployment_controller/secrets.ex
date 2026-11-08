@@ -32,11 +32,15 @@ defmodule Ehos.Operator.DeploymentController.Secrets do
         :ok
 
       {:error, :not_found} ->
-        with {:ok, values} <- secret_values(workload), do: secrets_created(conn, workload, values)
+        new_secrets(conn, workload)
 
       {:error, reason} ->
         {:error, "SecretsNotWritten", describe(reason)}
     end
+  end
+
+  defp new_secrets(conn, workload) do
+    with {:ok, values} <- secret_values(workload), do: secrets_created(conn, workload, values)
   end
 
   defp secrets_created(conn, workload, values) do
@@ -120,13 +124,17 @@ defmodule Ehos.Operator.DeploymentController.Secrets do
         :ok
 
       {:error, :not_found} ->
-        case Kube.current().create(conn, Workload.secret_key_base(workload)) do
-          result when result in [:ok, {:error, :already_exists}] -> :ok
-          {:error, reason} -> {:error, "SecretNotWritten", describe(reason)}
-        end
+        secret_key_base_created(conn, workload)
 
       {:error, reason} ->
         {:error, "SecretNotWritten", describe(reason)}
+    end
+  end
+
+  defp secret_key_base_created(conn, workload) do
+    case Kube.current().create(conn, Workload.secret_key_base(workload)) do
+      result when result in [:ok, {:error, :already_exists}] -> :ok
+      {:error, reason} -> {:error, "SecretNotWritten", describe(reason)}
     end
   end
 
@@ -167,13 +175,17 @@ defmodule Ehos.Operator.DeploymentController.Secrets do
         public_key(secret["stringData"][Workload.sign_in_key_file()])
 
       {:error, :already_exists} ->
-        case Kube.current().get(conn, "v1", "Secret", namespace, name) do
-          {:ok, secret} -> secret |> stored_key() |> public_key()
-          {:error, reason} -> {:error, "SignInKeyNotRead", describe(reason)}
-        end
+        sign_in_key_read_back(conn, namespace, name)
 
       {:error, reason} ->
         {:error, "SignInKeyNotWritten", describe(reason)}
+    end
+  end
+
+  defp sign_in_key_read_back(conn, namespace, name) do
+    case Kube.current().get(conn, "v1", "Secret", namespace, name) do
+      {:ok, secret} -> secret |> stored_key() |> public_key()
+      {:error, reason} -> {:error, "SignInKeyNotRead", describe(reason)}
     end
   end
 
