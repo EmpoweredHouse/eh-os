@@ -107,7 +107,7 @@ defmodule EhosWeb.TerminalsAPITest do
       end
 
       assert live?(theirs)
-      assert {:error, :not_found} = Terminals.revoke(Scope.for_person(grace), grace.id, "none")
+      assert Terminals.revoke(Scope.for_person(grace), grace.id, "none") == {:error, :not_found}
       assert revocations(:allowed) == [] and revocations(:refused) == []
     end
   end
@@ -143,7 +143,7 @@ defmodule EhosWeb.TerminalsAPITest do
       issued = terminal_sign_in_fixture(grace)
       stranger = person_fixture()
 
-      assert {:error, :forbidden} = Terminals.revoke_all(Scope.for_person(stranger), grace.id)
+      assert Terminals.revoke_all(Scope.for_person(stranger), grace.id) == {:error, :forbidden}
       [console] = revocations(:refused)
 
       assert %{"error" => "forbidden", "message" => message} =

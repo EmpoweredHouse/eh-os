@@ -34,7 +34,7 @@ defmodule EhosWeb.BuildControllerTest do
   setup :verify_on_exit!
 
   setup do
-    stub(ClusterMock, :apply_application, fn _name -> :ok end)
+    mock_apply_application()
 
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
@@ -454,4 +454,6 @@ defmodule EhosWeb.BuildControllerTest do
     assert get_resp_header(conn, "content-type") == ["application/schema+json; charset=utf-8"]
     assert get(build_conn(), "/schemas/ehos.bundle/v9.json").status == 404
   end
+
+  defp mock_apply_application, do: stub(ClusterMock, :apply_application, fn _name -> :ok end)
 end

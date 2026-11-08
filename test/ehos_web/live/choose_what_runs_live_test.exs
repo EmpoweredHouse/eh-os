@@ -34,14 +34,11 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
   setup :verify_on_exit!
 
   setup %{conn: conn} do
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _deployment -> :ok end)
-
-    stub(Environments.ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
-    stub(Environments.ClusterMock, :environment_statuses, fn -> {:ok, %{}} end)
-    stub(Environments.ClusterMock, :apply_environment, fn _environment -> :ok end)
-    stub(Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
+    mock_deploy()
+    mock_environment_status({:error, :not_found})
+    mock_environment_statuses({:ok, %{}})
+    mock_apply_environment()
+    mock_delete_environment()
 
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
@@ -111,15 +108,14 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
 
     assert build_id == build.id
 
-    assert ["environment.create", "deployment.deploy"] =
-             Repo.all(
-               from e in Event,
-                 where:
-                   e.outcome == :allowed and
-                     e.action in ["environment.create", "deployment.deploy"],
-                 order_by: e.occurred_at,
-                 select: e.action
-             )
+    assert Repo.all(
+             from e in Event,
+               where:
+                 e.outcome == :allowed and
+                   e.action in ["environment.create", "deployment.deploy"],
+               order_by: e.occurred_at,
+               select: e.action
+           ) == ["environment.create", "deployment.deploy"]
   end
 
   test "at the count, lists what holds it, removes one, and then deploys", c do
@@ -304,9 +300,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     {:ok, _} = Ehos.EnvironmentLifecycle.remove(c.admin, one, "ledger-one")
 
     # Refused by the cluster, which still holds ledger-two.
-    expect(Environments.ClusterMock, :delete_environment, fn "ledger-two" ->
-      {:error, :refused}
-    end)
+    mock_delete_environment_refused("ledger-two")
 
     deploy |> element("#at-count-remove-#{two.id}") |> render_click()
     deploy |> form("#remove-ledger-two", remove: %{confirm: "ledger-two"}) |> render_submit()
@@ -812,4 +806,25 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
       Hammox.stub(SettingsMock, :ephemeral, fn ->
         Map.merge(SettingsImpl.ephemeral(), Map.new(over))
       end)
+
+  defp mock_deploy do
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _deployment -> :ok end)
+  end
+
+  defp mock_environment_status(status),
+    do: stub(Environments.ClusterMock, :environment_status, fn _name -> status end)
+
+  defp mock_environment_statuses(statuses),
+    do: stub(Environments.ClusterMock, :environment_statuses, fn -> statuses end)
+
+  defp mock_apply_environment,
+    do: stub(Environments.ClusterMock, :apply_environment, fn _environment -> :ok end)
+
+  defp mock_delete_environment,
+    do: stub(Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
+
+  defp mock_delete_environment_refused(name),
+    do: expect(Environments.ClusterMock, :delete_environment, fn ^name -> {:error, :refused} end)
 end

@@ -26,8 +26,8 @@ defmodule EhosWeb.ResourcesLiveTest do
   setup %{conn: conn} do
     operator = person_fixture()
     bind_role(operator, "ehos.platform_operator")
-    stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
-    stub(ClusterMock, :environment_statuses, fn -> {:ok, %{}} end)
+    mock_environment_status({:error, :not_found})
+    mock_environment_statuses({:ok, %{}})
     %{conn: log_in_person(conn, operator), operator: Scope.for_person(operator)}
   end
 
@@ -168,7 +168,7 @@ defmodule EhosWeb.ResourcesLiveTest do
 
     # D-58: a default binding names the environment, so it must be removable where it is shown.
     test "removes the default, after which the environment can be removed", %{conn: conn} do
-      stub(ClusterMock, :delete_environment, fn "review-p" -> :ok end)
+      mock_delete_environment("review-p")
       environment = environment_fixture(%{name: "review-p"})
 
       default_binding_fixture(
@@ -252,7 +252,7 @@ defmodule EhosWeb.ResourcesLiveTest do
       conn: conn
     } do
       environment_fixture(%{name: "review-v"})
-      stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
+      mock_environment_status({:error, :not_found})
 
       {:ok, view, _html} =
         live(log_in_person(conn, platform_viewer_fixture()), ~p"/environments/review-v")
@@ -335,9 +335,7 @@ defmodule EhosWeb.ResourcesLiveTest do
       default_binding_fixture(environment, resource_fixture(serves: :non_production))
       resource_fixture(name: "trial-db", serves: :non_production)
 
-      Ehos.Deployments.ClusterMock
-      |> stub(:apply_application, fn _name -> :ok end)
-      |> stub(:apply_deployment, fn _deployment -> :ok end)
+      mock_deploy()
 
       {:ok, view, _html} = live(conn, ~p"/environments/review-u?#{[set: "default"]}")
 
@@ -365,7 +363,7 @@ defmodule EhosWeb.ResourcesLiveTest do
 
     test "goes to the environments when the environment was removed while its form was open",
          %{conn: conn, operator: operator} do
-      stub(ClusterMock, :delete_environment, fn "review-p" -> :ok end)
+      mock_delete_environment("review-p")
       environment = environment_fixture(%{name: "review-p"})
       trial = resource_fixture(name: "test-db", serves: :non_production)
 
@@ -462,7 +460,7 @@ defmodule EhosWeb.ResourcesLiveTest do
 
   describe "creating an environment" do
     test "binds the default chosen with it", %{conn: conn} do
-      stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
+      mock_apply_environment()
       production = resource_fixture(name: "prod-db")
       other = resource_fixture(name: "test-db", serves: :non_production)
 
@@ -568,7 +566,7 @@ defmodule EhosWeb.ResourcesLiveTest do
     end
 
     test "the creation form takes only text as its resource", %{conn: conn} do
-      stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
+      mock_apply_environment()
       {:ok, view, _html} = live(conn, ~p"/environments?new")
 
       render_change(view, "validate", %{
@@ -652,5 +650,23 @@ defmodule EhosWeb.ResourcesLiveTest do
                "longer than 57 characters in #{long.name}."
              )
     end
+  end
+
+  defp mock_environment_status(status),
+    do: stub(ClusterMock, :environment_status, fn _name -> status end)
+
+  defp mock_environment_statuses(statuses),
+    do: stub(ClusterMock, :environment_statuses, fn -> statuses end)
+
+  defp mock_apply_environment,
+    do: stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
+
+  defp mock_delete_environment(name),
+    do: stub(ClusterMock, :delete_environment, fn ^name -> :ok end)
+
+  defp mock_deploy do
+    Ehos.Deployments.ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _deployment -> :ok end)
   end
 end

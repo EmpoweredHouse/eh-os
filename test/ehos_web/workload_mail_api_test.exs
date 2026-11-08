@@ -37,9 +37,7 @@ defmodule EhosWeb.WorkloadMailAPITest do
     target = environment_fixture()
     default_binding_fixture(target, resource_fixture(serves: :non_production))
 
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _spec -> :ok end)
+    mock_deploy()
 
     mock_fetch_from_deployments()
 
@@ -190,7 +188,7 @@ defmodule EhosWeb.WorkloadMailAPITest do
 
     first = token |> send_mail(body(c), key) |> json_response(200)
     assert_email_sent(to: [{"", c.administrator.email}])
-    assert ^first = token |> send_mail(body(c), key) |> json_response(200)
+    assert token |> send_mail(body(c), key) |> json_response(200) == first
     assert_no_email_sent()
 
     assert %{"error" => "idempotency_key_reused", "reasons" => [_]} =
@@ -308,4 +306,10 @@ defmodule EhosWeb.WorkloadMailAPITest do
     do: stub(ClientsMock, :fetch, &ClientsImpl.fetch/1)
 
   defp mock_mail_disabled, do: Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
+
+  defp mock_deploy do
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _spec -> :ok end)
+  end
 end

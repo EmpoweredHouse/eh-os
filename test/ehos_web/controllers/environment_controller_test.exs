@@ -114,9 +114,9 @@ defmodule EhosWeb.EnvironmentControllerTest do
 
   describe "creating and removing" do
     test "creates an environment and writes its object, and removes it", c do
-      stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
-      expect(ClusterMock, :apply_environment, fn _environment -> :ok end)
-      expect(ClusterMock, :delete_environment, fn _name -> :ok end)
+      mock_environment_status({:error, :not_found})
+      mock_apply_environment_once()
+      mock_delete_environment_once()
       name = "e#{System.unique_integer([:positive])}"
 
       assert %{"environment" => %{"name" => ^name, "type" => "production"}} =
@@ -164,8 +164,10 @@ defmodule EhosWeb.EnvironmentControllerTest do
                |> json_response(403)
 
       # Both are decisions, recorded as the console records them.
-      assert ["forbidden", "invalid"] =
-               "environment.create" |> refused() |> Enum.map(& &1.reason) |> Enum.sort()
+      assert "environment.create" |> refused() |> Enum.map(& &1.reason) |> Enum.sort() == [
+               "forbidden",
+               "invalid"
+             ]
     end
 
     # D-133: an ephemeral one is taken down whole, so only one of another type is refused for this.
@@ -187,7 +189,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
 
     test "is set, changed and cleared, each answering the environment", c do
       env = environment_fixture(%{type: "production"})
-      stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
+      mock_apply_environment()
 
       assert %{
                "environment" => %{"quota" => %{"pods" => "8"}, "limits" => nil},
@@ -431,4 +433,16 @@ defmodule EhosWeb.EnvironmentControllerTest do
       assert [_, _] = refused("resource.classify")
     end
   end
+
+  defp mock_environment_status(status),
+    do: stub(ClusterMock, :environment_status, fn _name -> status end)
+
+  defp mock_apply_environment_once,
+    do: expect(ClusterMock, :apply_environment, fn _environment -> :ok end)
+
+  defp mock_apply_environment,
+    do: stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
+
+  defp mock_delete_environment_once,
+    do: expect(ClusterMock, :delete_environment, fn _name -> :ok end)
 end

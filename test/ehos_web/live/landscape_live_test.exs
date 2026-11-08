@@ -34,12 +34,10 @@ defmodule EhosWeb.LandscapeLiveTest do
     target = environment_fixture()
     default_binding_fixture(target, resource_fixture(serves: :non_production))
 
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _deployment -> :ok end)
+    mock_deploy()
 
     # The environment's page reads what the operator reports of it.
-    stub(Ehos.Environments.ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
+    mock_environment_status({:error, :not_found})
 
     c = %{administrator: administrator, admin: admin, target: target}
     ledger = deploy(c, "ledger", [ledger_graph()], :active)
@@ -439,4 +437,13 @@ defmodule EhosWeb.LandscapeLiveTest do
     {:ok, view, _html} = live(log_in_person(c.conn, operator), ~p"/environments/#{c.target.name}")
     refute has_element?(view, "#environment-landscape")
   end
+
+  defp mock_deploy do
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _deployment -> :ok end)
+  end
+
+  defp mock_environment_status(status),
+    do: stub(Ehos.Environments.ClusterMock, :environment_status, fn _name -> status end)
 end

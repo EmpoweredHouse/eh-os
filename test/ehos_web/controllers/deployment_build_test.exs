@@ -30,9 +30,7 @@ defmodule EhosWeb.DeploymentBuildTest do
   setup :verify_on_exit!
 
   setup do
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _deployment -> :ok end)
+    mock_deploy()
 
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
@@ -393,5 +391,11 @@ defmodule EhosWeb.DeploymentBuildTest do
              |> json_response(200)
 
     assert id == build.id
+  end
+
+  defp mock_deploy do
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _deployment -> :ok end)
   end
 end

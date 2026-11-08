@@ -26,10 +26,9 @@ defmodule EhosWeb.PromotionControllerTest do
   setup :verify_on_exit!
 
   setup do
-    stub(ClusterMock, :apply_application, fn _name -> :ok end)
-    stub(ClusterMock, :apply_deployment, fn _spec -> :ok end)
-    stub(Environments.ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
-    stub(Environments.ClusterMock, :apply_environment, fn _environment -> :ok end)
+    mock_deploy()
+    mock_environment_status({:error, :not_found})
+    mock_apply_environment()
 
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
@@ -288,4 +287,15 @@ defmodule EhosWeb.PromotionControllerTest do
 
     assert %{"error" => "not_found"} = json_response(unknown, 404)
   end
+
+  defp mock_deploy do
+    stub(ClusterMock, :apply_application, fn _name -> :ok end)
+    stub(ClusterMock, :apply_deployment, fn _spec -> :ok end)
+  end
+
+  defp mock_environment_status(status),
+    do: stub(Environments.ClusterMock, :environment_status, fn _name -> status end)
+
+  defp mock_apply_environment,
+    do: stub(Environments.ClusterMock, :apply_environment, fn _environment -> :ok end)
 end

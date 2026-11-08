@@ -31,9 +31,7 @@ defmodule EhosWeb.DeploymentDocumentsTest do
     target = environment_fixture()
     default_binding_fixture(target, resource_fixture(serves: :non_production))
 
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _deployment -> :ok end)
+    mock_deploy()
 
     {:ok, %{token: token}} = ehos_credential(administrator)
     %{token: token, target: target}
@@ -309,5 +307,11 @@ defmodule EhosWeb.DeploymentDocumentsTest do
     # Neither answer is a decision, so neither is recorded, a preview's included.
     assert nothing_deployed?()
     refute Repo.exists?(from e in Event, where: e.action == "deployment.preview")
+  end
+
+  defp mock_deploy do
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _deployment -> :ok end)
   end
 end

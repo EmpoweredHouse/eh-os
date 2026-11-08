@@ -405,8 +405,8 @@ defmodule EhosWeb.SignIn.TerminalTest do
       params = URI.decode_query(request())
       mark = %{"client_id" => "ehosctl", "at" => System.os_time(:second)}
 
-      assert {:sign_in, :required} =
-               SignIn.authorize(params, Scope.for_person(grace), "a-session-gone", mark)
+      assert SignIn.authorize(params, Scope.for_person(grace), "a-session-gone", mark) ==
+               {:sign_in, :required}
 
       assert Repo.aggregate(Ehos.SignInSessions.Code, :count) == 0
     end
@@ -568,7 +568,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
     test "an application where no role is bound is recorded as the console records it",
          %{grace: grace, other_address: address, other_target: target} do
       _ = Ehos.Authority.bind_member(grace)
-      assert {:error, :no_capability} = Credentials.issue(Scope.for_person(grace), target)
+      assert Credentials.issue(Scope.for_person(grace), target) == {:error, :no_capability}
       [console] = refusals("credential.issue", "no_capability")
 
       %{"refresh_token" => refresh_token} = signed_in(grace)
@@ -782,7 +782,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
         assert json_response(conn, 200) == %{}
       end
 
-      assert [] = Repo.all(from e in Event, where: e.action == "sign_in.revoke")
+      assert Repo.all(from e in Event, where: e.action == "sign_in.revoke") == []
       assert %{"access_token" => _} = refresh(refresh_token) |> json_response(200)
     end
 

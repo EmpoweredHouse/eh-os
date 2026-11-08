@@ -39,11 +39,10 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
   setup :verify_on_exit!
 
   setup do
-    stub(ClusterMock, :apply_application, fn _name -> :ok end)
-    stub(ClusterMock, :apply_deployment, fn _spec -> :ok end)
-    stub(Environments.ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
-    stub(Environments.ClusterMock, :apply_environment, fn _environment -> :ok end)
-    stub(Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
+    mock_deploy()
+    mock_environment_status({:error, :not_found})
+    mock_apply_environment()
+    mock_delete_environment()
 
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
@@ -624,8 +623,7 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
     {:ok, promotion} =
       Promotions.request(Scope.for_person(requester), c.application.name, id, c.production.name)
 
-    assert {:error, :self_approval} =
-             Promotions.approve(Scope.for_person(c.grace), promotion.id)
+    assert Promotions.approve(Scope.for_person(c.grace), promotion.id) == {:error, :self_approval}
   end
 
   describe "Ehos.Authority, the second lock" do
@@ -708,4 +706,18 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
 
   # The clients of sign-in are exactly `clients`, by client_id.
   defp mock_fetch(clients), do: stub(Ehos.SignIn.ClientsMock, :fetch, &Map.fetch(clients, &1))
+
+  defp mock_deploy do
+    stub(ClusterMock, :apply_application, fn _name -> :ok end)
+    stub(ClusterMock, :apply_deployment, fn _spec -> :ok end)
+  end
+
+  defp mock_environment_status(status),
+    do: stub(Environments.ClusterMock, :environment_status, fn _name -> status end)
+
+  defp mock_apply_environment,
+    do: stub(Environments.ClusterMock, :apply_environment, fn _environment -> :ok end)
+
+  defp mock_delete_environment,
+    do: stub(Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
 end

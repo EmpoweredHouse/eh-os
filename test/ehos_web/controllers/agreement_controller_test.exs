@@ -34,9 +34,7 @@ defmodule EhosWeb.AgreementControllerTest do
     target = environment_fixture()
     default_binding_fixture(target, resource_fixture(serves: :non_production))
 
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _spec -> :ok end)
+    mock_deploy()
 
     %{admin: admin, administrator: administrator, target: target}
   end
@@ -124,8 +122,8 @@ defmodule EhosWeb.AgreementControllerTest do
     test "is refused and recorded as the environment tab refuses and records it", c do
       stranger = person_fixture()
 
-      assert {:error, :forbidden} =
-               SignIn.Agreements.agree(Scope.for_person(stranger), "ledger", c.tax, c.target)
+      assert SignIn.Agreements.agree(Scope.for_person(stranger), "ledger", c.tax, c.target) ==
+               {:error, :forbidden}
 
       [console] = refusals("sign_in.agree")
 
@@ -238,8 +236,8 @@ defmodule EhosWeb.AgreementControllerTest do
       bind_role(operator, "ehos.platform_operator")
       ledger = Applications.get_application_by_name("ledger")
 
-      assert {:error, :forbidden} =
-               People.Agreements.agree(Scope.for_person(operator), ledger.id, c.target.id)
+      assert People.Agreements.agree(Scope.for_person(operator), ledger.id, c.target.id) ==
+               {:error, :forbidden}
 
       [console] = refusals("people.agree")
 
@@ -319,5 +317,11 @@ defmodule EhosWeb.AgreementControllerTest do
 
     assert %{"error" => "not_found"} =
              build_conn() |> call(c.administrator, :post, base <> "/people") |> json_response(404)
+  end
+
+  defp mock_deploy do
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _spec -> :ok end)
   end
 end

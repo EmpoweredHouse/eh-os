@@ -506,7 +506,7 @@ defmodule EhosWeb.SignIn.TokenTest do
       assert json_response(exchange(context, code(context), once), 200)
 
       mock_now(DateTime.from_unix!(exp))
-      assert {1, nil} = Repo.delete_all(from a in ClientAssertion, where: a.jti == ^jti)
+      assert Repo.delete_all(from a in ClientAssertion, where: a.jti == ^jti) == {1, nil}
 
       assert %{"error" => "invalid_client"} =
                context |> exchange(code(context), once) |> json_response(401)
@@ -927,7 +927,7 @@ defmodule EhosWeb.SignIn.TokenTest do
 
       assert {_header, %{"aud" => aud}} = claims(renewed["access_token"])
       assert aud == context.other
-      assert {:error, :wrong_audience} = Credentials.verify(renewed["access_token"], context.own)
+      assert Credentials.verify(renewed["access_token"], context.own) == {:error, :wrong_audience}
     end
 
     @tag evidence: "FM-21"

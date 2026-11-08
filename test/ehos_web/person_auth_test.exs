@@ -20,7 +20,7 @@ defmodule EhosWeb.PersonAuthTest do
     %{person: %{person_fixture() | authenticated_at: DateTime.utc_now(:second)}, conn: conn}
   end
 
-  describe "log_in_person/3" do
+  describe "logging a person in" do
     test "stores the person token in the session", %{conn: conn, person: person} do
       conn = PersonAuth.log_in_person(conn, person)
       assert token = get_session(conn, :person_token)
@@ -219,7 +219,7 @@ defmodule EhosWeb.PersonAuthTest do
     end
   end
 
-  describe "logout_person/1" do
+  describe "logging a person out" do
     test "erases session and cookies", %{conn: conn, person: person} do
       person_token = Accounts.generate_person_session_token(person)
 
@@ -248,7 +248,7 @@ defmodule EhosWeb.PersonAuthTest do
       assert_receive %Phoenix.Socket.Broadcast{event: "disconnect", topic: ^live_socket_id}
     end
 
-    test "works even if person is already logged out", %{conn: conn} do
+    test "logs out someone already logged out", %{conn: conn} do
       conn = conn |> fetch_cookies() |> PersonAuth.log_out_person()
       refute get_session(conn, :person_token)
       assert %{max_age: 0} = conn.resp_cookies[@remember_me_cookie]
@@ -256,7 +256,7 @@ defmodule EhosWeb.PersonAuthTest do
     end
   end
 
-  describe "fetch_current_scope_for_person/2" do
+  describe "finding the person of a request" do
     test "authenticates person from session", %{conn: conn, person: person} do
       person_token = Accounts.generate_person_session_token(person)
 
@@ -328,7 +328,7 @@ defmodule EhosWeb.PersonAuthTest do
     end
   end
 
-  describe "on_mount :mount_current_scope" do
+  describe "a live page that reads the person" do
     setup %{conn: conn} do
       %{conn: PersonAuth.fetch_current_scope_for_person(conn, [])}
     end
@@ -363,7 +363,7 @@ defmodule EhosWeb.PersonAuthTest do
     end
   end
 
-  describe "on_mount :require_authenticated" do
+  describe "a live page that needs a person logged in" do
     test "authenticates current_scope based on a valid person_token", %{
       conn: conn,
       person: person
@@ -403,7 +403,7 @@ defmodule EhosWeb.PersonAuthTest do
     end
   end
 
-  describe "on_mount :require_sudo_mode" do
+  describe "a live page that needs a recent log-in" do
     test "allows people that have authenticated in the last 10 minutes", %{
       conn: conn,
       person: person
@@ -438,7 +438,7 @@ defmodule EhosWeb.PersonAuthTest do
     end
   end
 
-  describe "require_authenticated_person/2" do
+  describe "a request that needs a person logged in" do
     setup %{conn: conn} do
       %{conn: PersonAuth.fetch_current_scope_for_person(conn, [])}
     end
@@ -490,7 +490,7 @@ defmodule EhosWeb.PersonAuthTest do
     end
   end
 
-  describe "disconnect_sessions/1" do
+  describe "ending the live sessions of tokens" do
     test "broadcasts disconnect messages for each token" do
       tokens = [%{token: "token1"}, %{token: "token2"}]
 

@@ -34,9 +34,7 @@ defmodule EhosWeb.LandscapeControllerTest do
     target = environment_fixture()
     default_binding_fixture(target, resource_fixture(serves: :non_production))
 
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _deployment -> :ok end)
+    mock_deploy()
 
     {:ok, deployment} =
       Deployments.deploy(
@@ -353,5 +351,11 @@ defmodule EhosWeb.LandscapeControllerTest do
       conn = get(c.conn, "/api/v1/landscape/environments")
       assert %{"error" => "missing"} = json_response(conn, 401)
     end
+  end
+
+  defp mock_deploy do
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _deployment -> :ok end)
   end
 end

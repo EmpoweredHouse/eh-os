@@ -38,12 +38,6 @@ defmodule EhosWeb.DeployLiveTest do
 
   defp v2, do: File.read!(@v2)
 
-  defp cluster_takes_it do
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _deployment -> :ok end)
-  end
-
   defp preview(view, environment, fields) do
     view
     |> form("#deploy-form", deployment: Map.merge(%{environment: environment.name}, fields))
@@ -73,7 +67,7 @@ defmodule EhosWeb.DeployLiveTest do
   end
 
   test "previews the deployment, then deploys what it showed", c do
-    cluster_takes_it()
+    mock_deploy()
     {:ok, view, _html} = live(c.conn, ~p"/deploy")
 
     preview(view, c.target, %{image: @image, manifest: v2()})
@@ -107,7 +101,7 @@ defmodule EhosWeb.DeployLiveTest do
   # #177: a capability that becomes a command under the same name, which no diff of names shows,
   # and what a new role grants.
   test "says a capability that changes kind, as a warning, and what a new role grants", c do
-    cluster_takes_it()
+    mock_deploy()
     {:ok, _} = Deployments.deploy(c.admin, c.target, @image, v2())
 
     changed =
@@ -146,7 +140,7 @@ defmodule EhosWeb.DeployLiveTest do
   # #722: clerk's rule, unchanged, names auditor, which grows: whoever is a clerk gives more.
   @tag evidence: "D-112"
   test "says who may grant a role that grows under a rule that does not change", c do
-    cluster_takes_it()
+    mock_deploy()
 
     ruled = fn auditor_capabilities ->
       v2()
@@ -185,7 +179,7 @@ defmodule EhosWeb.DeployLiveTest do
   # D-140: the review says what mail the deployment asks to send, which waits for an agreement.
   @tag evidence: "D-140"
   test "says the mail the deployment asks to send, and nothing for one that asks none", c do
-    cluster_takes_it()
+    mock_deploy()
 
     mailing = fn mail ->
       v2()
@@ -218,7 +212,7 @@ defmodule EhosWeb.DeployLiveTest do
   @tag evidence: "D-143"
   test "says the CPU and memory the containers ask for, or the defaults, and whether they fit",
        c do
-    cluster_takes_it()
+    mock_deploy()
 
     computing = fn compute ->
       v2()
@@ -256,7 +250,7 @@ defmodule EhosWeb.DeployLiveTest do
   # which the authority digest does not show.
   @tag evidence: "D-140"
   test "says what the deployment widens, narrows, adds and stops of mail", c do
-    cluster_takes_it()
+    mock_deploy()
 
     mailing = fn mail, image ->
       document =
@@ -295,7 +289,7 @@ defmodule EhosWeb.DeployLiveTest do
   # removed against the version in force.
   @tag evidence: "D-135"
   test "names the hosts outside the installation the deployment adds and removes", c do
-    cluster_takes_it()
+    mock_deploy()
 
     reaching = fn hosts ->
       v2()
@@ -332,7 +326,7 @@ defmodule EhosWeb.DeployLiveTest do
 
   # #185: another kind of principal may use a capability under the same name.
   test "says a capability whose principals change, as a warning", c do
-    cluster_takes_it()
+    mock_deploy()
     {:ok, _} = Deployments.deploy(c.admin, c.target, @image, v2())
 
     changed =
@@ -405,7 +399,7 @@ defmodule EhosWeb.DeployLiveTest do
   end
 
   test "asks for a new preview when the version in force changed after it", c do
-    cluster_takes_it()
+    mock_deploy()
     {:ok, view, _html} = live(c.conn, ~p"/deploy")
     preview(view, c.target, %{image: @image, manifest: v2()})
 
@@ -420,7 +414,7 @@ defmodule EhosWeb.DeployLiveTest do
   end
 
   test "shows the preview again when the environment can no longer take it", c do
-    cluster_takes_it()
+    mock_deploy()
     {:ok, view, _html} = live(c.conn, ~p"/deploy")
 
     with_api =
@@ -444,9 +438,7 @@ defmodule EhosWeb.DeployLiveTest do
   end
 
   test "goes to the application's tab with the cluster's refusal said there", c do
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _deployment -> {:error, {:invalid, "spec.image: no"}} end)
+    mock_deploy({:error, {:invalid, "spec.image: no"}})
 
     {:ok, view, _html} = live(c.conn, ~p"/deploy")
     preview(view, c.target, %{image: @image, manifest: v2()})
@@ -586,5 +578,11 @@ defmodule EhosWeb.DeployLiveTest do
     render_click(view, "deploy", %{})
     assert has_element?(view, "#deploy-refused", "nothing to confirm")
     assert Repo.all(Deployment) == []
+  end
+
+  defp mock_deploy(result \\ :ok) do
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _deployment -> result end)
   end
 end

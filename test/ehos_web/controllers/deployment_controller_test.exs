@@ -42,18 +42,12 @@ defmodule EhosWeb.DeploymentControllerTest do
     |> post("/api/v1/deployments?" <> URI.encode_query(query), document)
   end
 
-  defp cluster_takes_it do
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _deployment -> :ok end)
-  end
-
   defp refusals do
     Repo.all(from e in Event, where: e.action == "deployment.deploy" and e.outcome == :refused)
   end
 
   test "deploys the image, and answers with the deployment and its digests", c do
-    cluster_takes_it()
+    mock_deploy()
 
     conn = deploy(c.conn, c.administrator, %{environment: c.target.name, image: @image})
 
@@ -72,7 +66,7 @@ defmodule EhosWeb.DeploymentControllerTest do
   # D-129: a person states where it came from, in a form the server checks; it is kept as theirs.
   @tag evidence: "D-129"
   test "keeps a commit and ref a person states, and none when they state neither", c do
-    cluster_takes_it()
+    mock_deploy()
     commit = String.duplicate("3f9c2a1b", 5)
 
     conn =
@@ -244,8 +238,7 @@ defmodule EhosWeb.DeploymentControllerTest do
   end
 
   test "is 502 when the cluster does not take the objects", c do
-    ClusterMock
-    |> stub(:apply_application, fn _name -> {:error, :timeout} end)
+    mock_apply_application({:error, :timeout})
 
     conn = deploy(c.conn, c.administrator, %{environment: c.target.name, image: @image})
 
@@ -406,8 +399,8 @@ defmodule EhosWeb.DeploymentControllerTest do
       document = File.read!(@v2)
       before = preview_refusals()
 
-      assert {:error, :forbidden} =
-               Ehos.Deployments.preview(Scope.for_person(stranger), c.target, document)
+      assert Ehos.Deployments.preview(Scope.for_person(stranger), c.target, document) ==
+               {:error, :forbidden}
 
       [console] = preview_refusals() -- before
 
@@ -480,12 +473,12 @@ defmodule EhosWeb.DeploymentControllerTest do
 
     # One in force, one the cluster did not take, and one refused before it was decided.
     defp deployed(c) do
-      cluster_takes_it()
+      mock_deploy()
       scope = Scope.for_person(c.administrator)
       document = File.read!(@v2)
       {:ok, first} = Ehos.Deployments.deploy(scope, c.target, @image, document)
 
-      ClusterMock |> stub(:apply_deployment, fn _ -> {:error, {:invalid, "spec.image: no"}} end)
+      mock_apply_deployment({:error, {:invalid, "spec.image: no"}})
 
       {:error, {:cluster_refused, failed}} =
         Ehos.Deployments.deploy(scope, c.target, @other_image, document)
@@ -556,7 +549,7 @@ defmodule EhosWeb.DeploymentControllerTest do
     # #802: the deployment decided next, and what it changed.
     test "names for each deployment before the one decided next, and what it changed", c do
       {_first, failed} = deployed(c)
-      cluster_takes_it()
+      mock_deploy()
       scope = Scope.for_person(c.administrator)
       {:ok, last} = Ehos.Deployments.deploy(scope, c.target, @other_image, File.read!(@v2))
 
@@ -716,5 +709,17 @@ defmodule EhosWeb.DeploymentControllerTest do
 
       assert read_refusals() == []
     end
+  end
+
+  defp mock_apply_application(result),
+    do: stub(ClusterMock, :apply_application, fn _name -> result end)
+
+  defp mock_apply_deployment(result),
+    do: stub(ClusterMock, :apply_deployment, fn _deployment -> result end)
+
+  defp mock_deploy(result \\ :ok) do
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _deployment -> result end)
   end
 end

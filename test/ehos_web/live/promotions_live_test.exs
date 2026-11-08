@@ -31,10 +31,9 @@ defmodule EhosWeb.PromotionsLiveTest do
   setup :verify_on_exit!
 
   setup do
-    stub(ClusterMock, :apply_application, fn _name -> :ok end)
-    stub(ClusterMock, :apply_deployment, fn _spec -> :ok end)
-    stub(Environments.ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
-    stub(Environments.ClusterMock, :apply_environment, fn _environment -> :ok end)
+    mock_deploy()
+    mock_environment_status({:error, :not_found})
+    mock_apply_environment()
 
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
@@ -1216,7 +1215,7 @@ defmodule EhosWeb.PromotionsLiveTest do
 
   test "the list shows a promotion withdrawn by its candidate's teardown", c do
     promotion = promoted(c, c.conn)
-    stub(Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
+    mock_delete_environment()
 
     {:ok, view, _html} =
       build_conn() |> log_in_person(c.owner) |> live(~p"/applications/ledger/promotions")
@@ -1483,4 +1482,18 @@ defmodule EhosWeb.PromotionsLiveTest do
       refute has_element?(view, "#review-compare-missing")
     end
   end
+
+  defp mock_deploy do
+    stub(ClusterMock, :apply_application, fn _name -> :ok end)
+    stub(ClusterMock, :apply_deployment, fn _spec -> :ok end)
+  end
+
+  defp mock_environment_status(status),
+    do: stub(Environments.ClusterMock, :environment_status, fn _name -> status end)
+
+  defp mock_apply_environment,
+    do: stub(Environments.ClusterMock, :apply_environment, fn _environment -> :ok end)
+
+  defp mock_delete_environment,
+    do: stub(Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
 end

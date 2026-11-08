@@ -446,7 +446,7 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
       scope = Scope.presented(context.grace, workload(context))
       bind_role(context.grace, "ehos.people.read")
 
-      assert {:error, :forbidden} = Accounts.list_people(scope)
+      assert Accounts.list_people(scope) == {:error, :forbidden}
     end
 
     test "is admitted by a pipeline that grants, with the person and the workload", context do

@@ -228,13 +228,13 @@ defmodule EhosWeb.InstallationDomainLiveTest do
       mock_values(DNSZone.values(@host))
       DNSZone.stub(DNSZone.made(@host), host: @host)
       now = ~U[2026-11-06 10:00:00.000000Z]
-      stub(Ehos.ClockMock, :utc_now, fn -> now end)
+      mock_utc_now(now)
 
       {:ok, view, _html} = live(conn, ~p"/installation/domain")
       view |> element("#check-now") |> render_click()
       render_async(view)
 
-      stub(Ehos.ClockMock, :utc_now, fn -> DateTime.add(now, 20) end)
+      mock_utc_now(DateTime.add(now, 20))
       view |> element("#check-now") |> render_click()
       render_async(view)
 
@@ -301,10 +301,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
   end
 
   test "opens from the Installation page", %{conn: conn} do
-    stub(Ehos.Installation.ClusterMock, :list, fn
-      :address_certificates -> {:ok, []}
-      _kind -> {:ok, []}
-    end)
+    mock_list_nothing()
 
     mock_values(:off)
     {:ok, view, _html} = live(conn, ~p"/installation")
@@ -327,4 +324,13 @@ defmodule EhosWeb.InstallationDomainLiveTest do
       stub(Ehos.Installation.ClusterMock, :list, fn :address_certificates ->
         {:ok, certificates}
       end)
+
+  defp mock_list_nothing do
+    stub(Ehos.Installation.ClusterMock, :list, fn
+      :address_certificates -> {:ok, []}
+      _kind -> {:ok, []}
+    end)
+  end
+
+  defp mock_utc_now(now), do: stub(Ehos.ClockMock, :utc_now, fn -> now end)
 end

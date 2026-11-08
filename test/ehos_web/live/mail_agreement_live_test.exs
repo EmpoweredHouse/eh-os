@@ -34,9 +34,7 @@ defmodule EhosWeb.MailAgreementLiveTest do
     target = environment_fixture()
     default_binding_fixture(target, resource_fixture(serves: :non_production))
 
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _spec -> :ok end)
+    mock_deploy()
 
     document =
       @v2
@@ -246,5 +244,11 @@ defmodule EhosWeb.MailAgreementLiveTest do
                )
                |> json_response(404)
     end
+  end
+
+  defp mock_deploy do
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _spec -> :ok end)
   end
 end

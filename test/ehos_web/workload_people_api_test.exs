@@ -40,9 +40,7 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
     target = environment_fixture()
     default_binding_fixture(target, resource_fixture(serves: :non_production))
 
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _spec -> :ok end)
+    mock_deploy()
 
     mock_fetch_from_deployments()
 
@@ -368,7 +366,7 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
       assert events("api.call", :refused) == []
 
       reader = Scope.for_person(person_fixture())
-      for _ <- 1..3, do: assert({:error, :forbidden} = People.read_person(reader, person.id))
+      for _ <- 1..3, do: assert(People.read_person(reader, person.id) == {:error, :forbidden})
       assert length(events("person.read", :refused)) == 4
     end
 
@@ -453,4 +451,10 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
   # The clients of sign-in are those the deployments make, as in a release.
   defp mock_fetch_from_deployments,
     do: stub(ClientsMock, :fetch, &ClientsImpl.fetch/1)
+
+  defp mock_deploy do
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _spec -> :ok end)
+  end
 end

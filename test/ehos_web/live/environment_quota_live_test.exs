@@ -30,8 +30,8 @@ defmodule EhosWeb.EnvironmentQuotaLiveTest do
   setup %{conn: conn} do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
-    stub(ClusterMock, :environment_status, fn _name -> {:ok, @ready} end)
-    stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
+    mock_environment_status({:ok, @ready})
+    mock_apply_environment()
 
     %{
       conn: log_in_person(conn, administrator),
@@ -128,9 +128,9 @@ defmodule EhosWeb.EnvironmentQuotaLiveTest do
   end
 
   test "shows what the operator held to the ceiling", %{conn: conn, production: production} do
-    stub(ClusterMock, :environment_status, fn _name ->
+    mock_environment_status(
       {:ok, Map.put(@ready, :clamped, "pods 30 is held to the ceiling's 20")}
-    end)
+    )
 
     {:ok, view, _html} = live(conn, ~p"/environments/#{production.name}")
     render_async(view)
@@ -157,4 +157,10 @@ defmodule EhosWeb.EnvironmentQuotaLiveTest do
     assert has_element?(view, "#environment-quota-table-requests-memory-text")
     refute has_element?(view, "#environment-quota-button")
   end
+
+  defp mock_environment_status(status),
+    do: stub(ClusterMock, :environment_status, fn _name -> status end)
+
+  defp mock_apply_environment,
+    do: stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
 end

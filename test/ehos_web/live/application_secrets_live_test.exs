@@ -114,7 +114,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
   # #688, and the review of #700: someone with no tab to show is taken from a form's address too:
   # one who may deploy the application, which has no environment left.
   test "a form's address, for someone with no tab, is the application's", c do
-    Hammox.stub(Ehos.Environments.ClusterMock, :delete_environment, fn "staging" -> :ok end)
+    mock_delete_environment("staging")
 
     {:ok, _} =
       Ehos.EnvironmentLifecycle.remove(
@@ -473,4 +473,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
       {:ok, 1}
     end)
   end
+
+  defp mock_delete_environment(name),
+    do: Hammox.stub(Ehos.Environments.ClusterMock, :delete_environment, fn ^name -> :ok end)
 end

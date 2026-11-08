@@ -118,12 +118,7 @@ defmodule EhosWeb.PasswordResetTest do
     end
 
     test "asks for nothing when an event is sent without mail", c do
-      test = self()
-
-      Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn ->
-        send(test, :mail_asked)
-        false
-      end)
+      mock_enabled_telling(self())
 
       {:ok, view, _html} = live(c.conn, ~p"/people/reset-password")
       flush_mail_asked()
@@ -135,7 +130,7 @@ defmodule EhosWeb.PasswordResetTest do
     end
 
     test "refuses a request without mail, and makes nothing", c do
-      Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
+      mock_enabled(false)
 
       assert Accounts.request_password_reset(nil, c.person.email, &"https://x/#{&1}") ==
                {:error, :mail_required}
@@ -169,7 +164,7 @@ defmodule EhosWeb.PasswordResetTest do
     end
 
     test "says so without mail", c do
-      Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
+      mock_enabled(false)
       {:ok, view, _html} = live(c.conn, ~p"/people/reset-password")
 
       assert has_element?(view, "#reset-no-mail")
@@ -324,7 +319,7 @@ defmodule EhosWeb.PasswordResetTest do
     end
 
     test "in the console is not offered without mail", c do
-      Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
+      mock_enabled(false)
 
       {:ok, view, _html} =
         c.conn |> log_in_person(c.admin) |> live(~p"/people?edit=#{c.person.id}")
@@ -374,7 +369,7 @@ defmodule EhosWeb.PasswordResetTest do
     end
 
     test "is refused without mail", c do
-      Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
+      mock_enabled(false)
 
       assert c.conn
              |> as(c.admin)
@@ -409,7 +404,7 @@ defmodule EhosWeb.PasswordResetTest do
       refute_received {:email, _email}
     end
 
-    test "works while the log-in page's limit for the person is used up", c do
+    test "is sent while the person's own requests for a link are used up", c do
       stub_hits(%{"accounts:reset_requests:#{c.person.id}" => {:deny, 1_000}})
 
       assert Accounts.reset_person_password(
@@ -420,7 +415,7 @@ defmodule EhosWeb.PasswordResetTest do
     end
 
     test "answers 502 when the mail server refuses the mail", c do
-      Hammox.stub(Ehos.Mailer.DeliveryMock, :deliver, fn _email -> {:error, :refused} end)
+      mock_deliver({:error, :refused})
 
       assert c.conn
              |> as(c.admin)
@@ -488,4 +483,18 @@ defmodule EhosWeb.PasswordResetTest do
 
   defp passwords(password),
     do: %{"password" => password, "password_confirmation" => password}
+
+  defp mock_enabled(enabled?),
+    do: Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> enabled? end)
+
+  # Disabled, and says to the test that it was asked.
+  defp mock_enabled_telling(test) do
+    Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn ->
+      send(test, :mail_asked)
+      false
+    end)
+  end
+
+  defp mock_deliver(result),
+    do: Hammox.stub(Ehos.Mailer.DeliveryMock, :deliver, fn _email -> result end)
 end

@@ -29,9 +29,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
   setup :verify_on_exit!
 
   setup %{conn: conn} do
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _deployment -> :ok end)
+    mock_deploy()
 
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
@@ -230,7 +228,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
 
   # #1255: a name is free again once its environment is removed; the tab removes the one it showed.
   test "removes no environment made since under the name of the one it showed", c do
-    stub(Ehos.Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
+    mock_delete_environment()
     build = build!(c, run(43))
     {:ok, deploy, _html} = live(c.conn, ~p"/deploy?#{[application: "ledger", build: build.id]}")
 
@@ -269,7 +267,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
   # #1221: a build that runs in an ephemeral environment offers to remove it, not to deploy again.
   test "offers to remove the ephemeral environment a build runs in, in place of deploying it",
        c do
-    stub(Ehos.Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
+    mock_delete_environment()
     build = build!(c, run(41))
     {:ok, deploy, _html} = live(c.conn, ~p"/deploy?#{[application: "ledger", build: build.id]}")
 
@@ -332,7 +330,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
   # An environment removed elsewhere while the tab is open is offered no more once a removal is
   # refused, and its build offers Deploy again.
   test "offers Deploy again for a build whose environment was removed elsewhere", c do
-    stub(Ehos.Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
+    mock_delete_environment()
     build = build!(c, run(41))
     {:ok, deploy, _html} = live(c.conn, ~p"/deploy?#{[application: "ledger", build: build.id]}")
 
@@ -504,4 +502,13 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     refute has_element?(view, "#builds-filter")
     refute has_element?(view, "#no-builds", "Select another ref")
   end
+
+  defp mock_deploy do
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _deployment -> :ok end)
+  end
+
+  defp mock_delete_environment,
+    do: stub(Ehos.Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
 end

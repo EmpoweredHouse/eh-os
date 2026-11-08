@@ -18,7 +18,7 @@ defmodule EhosWeb.InstallationDomainControllerTest do
   setup do
     operator = person_fixture()
     bind_role(operator, "ehos.platform_operator")
-    stub(Ehos.Installation.ClusterMock, :list, fn :address_certificates -> {:ok, []} end)
+    mock_list_address_certificates([])
     %{operator: operator}
   end
 
@@ -116,4 +116,10 @@ defmodule EhosWeb.InstallationDomainControllerTest do
 
   defp mock_values(said),
     do: stub(Ehos.Installation.SettingsMock, :domain_records, fn -> said end)
+
+  defp mock_list_address_certificates(certificates),
+    do:
+      stub(Ehos.Installation.ClusterMock, :list, fn :address_certificates ->
+        {:ok, certificates}
+      end)
 end

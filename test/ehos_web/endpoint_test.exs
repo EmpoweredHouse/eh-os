@@ -27,11 +27,11 @@ defmodule EhosWeb.EndpointTest do
         :gen_tcp.send(socket, ["PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n", <<0::24, 4, 0, 0::32>>])
 
       # A server that speaks HTTP/2 answers with its own SETTINGS frame; this one closes.
-      assert {:error, :closed} = :gen_tcp.recv(socket, 0, 2_000)
+      assert :gen_tcp.recv(socket, 0, 2_000) == {:error, :closed}
     end
   end
 
-  describe "session_options/1" do
+  describe "the session cookie" do
     test "marks the session cookie Secure when the public address is HTTPS" do
       assert Endpoint.session_options(true)[:secure] == true
     end
@@ -65,7 +65,7 @@ defmodule EhosWeb.EndpointTest do
     end
   end
 
-  describe "check_tls_scheme/2" do
+  describe "the public address while the console ends TLS" do
     # #1206: the console names and marks its cookies from its address, also on its HTTPS listener.
     test "refuses an address that is not HTTPS while the console ends its own TLS" do
       assert {:error, "PHX_URL_SCHEME must be https while EHOS_TLS_DIR is set." <> _why} =
@@ -174,7 +174,7 @@ defmodule EhosWeb.EndpointTest do
       assert "HTTP/1.1 413 " <> _reason = status_line
     end
 
-    test "serves the session cookie with the options session_options/0 gives" do
+    test "serves the session cookie with the session's own options" do
       conn = get(build_conn(), "/people/log-in")
 
       assert %{"_ehos_key" => cookie} = conn.resp_cookies

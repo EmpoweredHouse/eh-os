@@ -19,8 +19,7 @@ defmodule EhosWeb.FirstVisitTest do
   @password "a password long enough"
 
   setup do
-    Hammox.stub(Ehos.Deployments.ClusterMock, :apply_application, fn _name -> :ok end)
-    Hammox.stub(Ehos.Deployments.ClusterMock, :apply_deployment, fn _spec -> :ok end)
+    mock_deploy()
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
     %{admin: Scope.for_person(administrator)}
@@ -432,4 +431,9 @@ defmodule EhosWeb.FirstVisitTest do
 
   defp passwords(password),
     do: %{"password" => password, "password_confirmation" => password}
+
+  defp mock_deploy do
+    Hammox.stub(Ehos.Deployments.ClusterMock, :apply_application, fn _name -> :ok end)
+    Hammox.stub(Ehos.Deployments.ClusterMock, :apply_deployment, fn _spec -> :ok end)
+  end
 end

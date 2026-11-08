@@ -31,9 +31,7 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
     target = environment_fixture()
     default_binding_fixture(target, resource_fixture(serves: :non_production))
 
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _deployment -> :ok end)
+    mock_deploy()
 
     {:ok, deployment} = Deployments.deploy(scope, target, @image, Jason.encode!(journal()))
 
@@ -295,5 +293,11 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
              "#versions-#{c.deployed.id} .version-arrived",
              "With a deployment to #{c.target.name}"
            )
+  end
+
+  defp mock_deploy do
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _deployment -> :ok end)
   end
 end
