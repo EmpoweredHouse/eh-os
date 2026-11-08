@@ -205,7 +205,6 @@ defmodule Ehos.Cluster.QuotaPropertiesTest do
     end
   end
 
-  # An item of the chart's shape: some kinds, each naming some resources, each a quantity.
   # An item of the chart's shape, as the API server takes one: for each resource it names, some of
   # the kinds, in order, `min` ≤ `defaultRequest` ≤ `default` ≤ `max`.
   defp limits_item do

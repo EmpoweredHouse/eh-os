@@ -87,7 +87,8 @@ defmodule Ehos.Applications.EhosYamlPropertiesTest do
       end
     end
 
-    property "of an older version is converted to the newest, which reads into the same model" do
+    # The keys every version has: what it serves, its health, a database and the people.
+    property "of an older version is converted to the newest, which reads its keys the same" do
       check all serves <- serves(),
                 health <- health(),
                 version <- member_of(EhosYaml.versions()),
