@@ -69,9 +69,11 @@ verified", "partly verified" or "no guard" marks a group where a row says so.
 2. An application verifies a person's credential against EHOS's keys, with no call to EHOS. The
    cluster's controllers can read the key that signs it.
 3. An application calls EHOS's sign-in, the people directory and mail with its own credential. It
-   also grants roles for a person, by the grant rule of the version in force.
-4. A pipeline exchanges GitHub's token for the credential of a deployment identity. That credential
-   reaches only ephemeral environments.
+   also grants roles for a person, by the grant rule of the version in force. Nothing ties that
+   grant to an action of the person.
+4. An application's pipeline, in its repository on GitHub, exchanges GitHub's token for the
+   credential of a deployment identity. That credential reaches only ephemeral environments. A ref
+   that the trust accepts can register any digest as its build.
 5. In one environment, nothing stops a workload when it connects to another application. In the
    browser, one application's pages can set cookies for another's. Another environment and another
    application's schema each have a guard and a test.

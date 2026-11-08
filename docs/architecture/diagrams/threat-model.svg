@@ -67,11 +67,11 @@
   <text class="lbl" x="190" y="456">REACHES</text>
   <text class="lbl" x="190" y="468">NO GUARD</text>
 
-  <rect class="mask" x="252" y="358" width="100" height="26" rx="2"/>
+  <rect class="mask" x="252" y="358" width="124" height="26" rx="2"/>
   <circle class="badge" cx="262" cy="365" r="6"/>
   <text class="badget" x="262" y="368" text-anchor="middle">6</text>
   <text class="lbl" x="274" y="368">REACHES</text>
-  <text class="lbl" x="274" y="380">NOT VERIFIED</text>
+  <text class="lbl" x="274" y="380">PARTLY VERIFIED</text>
 
   <rect class="mask" x="200" y="78" width="72" height="14" rx="2"/>
   <circle class="badge" cx="210" cy="85" r="6"/>
@@ -147,7 +147,7 @@
   <rect class="knock" x="80" y="496" width="160" height="64" rx="6"/>
   <rect id="threat-model-application" class="n-back" x="80" y="496" width="160" height="64" rx="6"/>
   <text class="name" x="160" y="522" text-anchor="middle">Application</text>
-  <text class="sub" x="160" y="540" text-anchor="middle">another one, its schema</text>
+  <text class="sub" x="160" y="540" text-anchor="middle">another one, in its environment</text>
 
   <!-- The operator -->
   <rect class="knock" x="400" y="496" width="200" height="64" rx="6"/>
@@ -177,7 +177,7 @@
   <text class="keyt" x="60" y="756">A workload reaches others in its environment and the browser, with no guard.</text>
   <circle class="badge" cx="46" cy="776" r="6"/>
   <text class="badget" x="46" y="779" text-anchor="middle">6</text>
-  <text class="keyt" x="60" y="780">Network rules and no token keep it from EHOS's stores and the cluster.</text>
+  <text class="keyt" x="60" y="780">Network rules and no token guard EHOS's stores and the cluster.</text>
   <circle class="badge" cx="526" cy="656" r="6"/>
   <text class="badget" x="526" y="659" text-anchor="middle">7</text>
   <text class="keyt" x="540" y="660">It tunnels to the internet through its own proxy.</text>
@@ -206,7 +206,7 @@
   <rect class="n-back" x="170" y="824" width="14" height="10" rx="2"/>
   <text class="legt" x="190" y="833">Runs in the cluster</text>
   <rect class="n-shared" x="310" y="824" width="14" height="10" rx="2"/>
-  <text class="legt" x="330" y="833">The cluster's own</text>
+  <text class="legt" x="330" y="833">Cluster, stores</text>
   <rect class="n-store" x="440" y="824" width="14" height="10" rx="2"/>
   <text class="legt" x="460" y="833">Kept</text>
   <rect class="n-ext" x="510" y="824" width="14" height="10" rx="2"/>
