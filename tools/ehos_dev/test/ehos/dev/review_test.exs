@@ -139,7 +139,7 @@ defmodule Ehos.Dev.ReviewTest do
   describe "the plugins this machine holds" do
     # git runs for real; `claude` answers what the test says the machine holds.
     setup do
-      mock_real_git()
+      mock_programs_run_for_real()
       :ok
     end
 
@@ -301,7 +301,7 @@ defmodule Ehos.Dev.ReviewTest do
     String.trim(output)
   end
 
-  defp mock_real_git, do: stub(CommandRunnerMock, :run, &CommandRunnerImpl.run/2)
+  defp mock_programs_run_for_real, do: stub(CommandRunnerMock, :run, &CommandRunnerImpl.run/2)
 
   defp mock_held(ref) do
     expect(CommandRunnerMock, :run_bounded, fn "claude",

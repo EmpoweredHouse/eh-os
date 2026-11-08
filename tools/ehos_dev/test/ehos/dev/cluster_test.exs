@@ -298,49 +298,8 @@ defmodule Ehos.Dev.ClusterTest do
     @release_chart "oci://ghcr.io/empoweredhouse/charts/ehos@sha256:" <>
                      String.duplicate("c", 64)
 
-    # GitHub's API, as Ehos.Dev.ReleaseTest has it: the newest release and its release.json.
-    defp github_release(version \\ "0.17.0") do
-      test = self()
-
-      Req.Test.stub(__MODULE__, fn conn ->
-        send(test, {:github, conn.request_path, Plug.Conn.get_req_header(conn, "authorization")})
-
-        case conn.request_path do
-          "/repos/EmpoweredHouse/eh-os/releases/latest" ->
-            Req.Test.json(conn, %{
-              "tag_name" => "v" <> version,
-              "assets" => [
-                %{
-                  "name" => "release.json",
-                  "url" => "https://api.github.com/repos/EmpoweredHouse/eh-os/releases/assets/7"
-                }
-              ]
-            })
-
-          "/repos/EmpoweredHouse/eh-os/releases/assets/7" ->
-            Req.Test.json(conn, %{
-              "schema" => "ehos.release/v1",
-              "component" => "ehos",
-              "version" => version,
-              "image" => @release_image,
-              "chart" => @release_chart
-            })
-        end
-      end)
-    end
-
-    defp from_release(opts \\ []) do
-      env = Keyword.get(opts, :env, %{"GHCR_USERNAME" => "octocat", "GHCR_TOKEN" => "ghs_job"})
-
-      up(
-        from_release: "newest",
-        env: &Map.get(env, &1),
-        req_options: [plug: {Req.Test, __MODULE__}]
-      )
-    end
-
     test "installs the release from GHCR by digest, invites the administrator, then upgrades it to the build" do
-      github_release()
+      mock_latest_release()
       calls = mock_programs_recording(exists: false)
 
       assert from_release() == running(ca_file())
@@ -392,7 +351,7 @@ defmodule Ehos.Dev.ClusterTest do
     end
 
     test "reads the release with EHOS_RELEASE_TOKEN, else the build's GitHub token, and pulls with GHCR_TOKEN" do
-      github_release()
+      mock_latest_release()
       calls = mock_programs_recording(exists: false)
 
       env = %{
@@ -409,7 +368,7 @@ defmodule Ehos.Dev.ClusterTest do
       # GHCR_TOKEN, trimmed, is the pull credential, written from a file: not on a command line.
       refute Enum.any?(calls.(), fn {_program, args} -> Enum.any?(args, &(&1 =~ "ghs_")) end)
 
-      github_release()
+      mock_latest_release()
       mock_programs_recording(exists: false)
       assert from_release() == running(ca_file())
       assert_received {:github, "/repos/EmpoweredHouse/eh-os/releases/latest", ["Bearer a-token"]}
@@ -417,7 +376,7 @@ defmodule Ehos.Dev.ClusterTest do
 
     # #890's review: ehos_platform 0.10.0's Traefik reads no route an EHOS before 0.17.0 keeps (#846).
     test "refuses a release the cluster's Traefik cannot serve, before installing anything" do
-      github_release("0.16.0")
+      mock_latest_release("0.16.0")
       calls = mock_programs_recording(exists: false)
 
       assert {:error, message} = from_release()
@@ -427,7 +386,7 @@ defmodule Ehos.Dev.ClusterTest do
     end
 
     test "refuses where kubectl cannot say whether EHOS is installed, before installing anything" do
-      github_release()
+      mock_latest_release()
       calls = mock_programs_recording(exists: true, installed: :unreachable)
 
       assert {:error, message} = from_release()
@@ -436,7 +395,7 @@ defmodule Ehos.Dev.ClusterTest do
     end
 
     test "refuses a cluster where EHOS is installed, before installing anything" do
-      github_release()
+      mock_latest_release()
       calls = mock_programs_recording(exists: true, installed: true)
 
       assert {:error, message} = from_release()
@@ -545,7 +504,7 @@ defmodule Ehos.Dev.ClusterTest do
       refute Enum.any?(calls.(), &match?({"helm", _}, &1))
     end
 
-    test "is refused by `mix ehos.cluster up` too, before anything is installed", %{tmp_dir: dir} do
+    test "is refused by up too, before anything is installed", %{tmp_dir: dir} do
       calls = mock_programs_recording(exists: true, k3s_running: "v1.36.4+k3s1")
 
       assert {:error, message} = up(ca_file: Path.join(dir, "ca.crt"))
@@ -1220,9 +1179,57 @@ defmodule Ehos.Dev.ClusterTest do
     do: expect(CommandRunnerMock, :run, fn "k3d", ["cluster", "get", "ehos"] -> answer end)
 
   defp mock_pods(output) do
-    expect(CommandRunnerMock, :run, fn "kubectl", ["--context", "k3d-ehos" | args] ->
-      assert args == ["get", "pods", "-n", "ehos-system"]
+    expect(CommandRunnerMock, :run, fn "kubectl",
+                                       [
+                                         "--context",
+                                         "k3d-ehos",
+                                         "get",
+                                         "pods",
+                                         "-n",
+                                         "ehos-system"
+                                       ] ->
       {output, 0}
     end)
+  end
+
+  # GitHub's API, as Ehos.Dev.ReleaseTest has it: the newest release and its release.json.
+  defp mock_latest_release(version \\ "0.17.0") do
+    test = self()
+
+    Req.Test.stub(__MODULE__, fn conn ->
+      send(test, {:github, conn.request_path, Plug.Conn.get_req_header(conn, "authorization")})
+
+      case conn.request_path do
+        "/repos/EmpoweredHouse/eh-os/releases/latest" ->
+          Req.Test.json(conn, %{
+            "tag_name" => "v" <> version,
+            "assets" => [
+              %{
+                "name" => "release.json",
+                "url" => "https://api.github.com/repos/EmpoweredHouse/eh-os/releases/assets/7"
+              }
+            ]
+          })
+
+        "/repos/EmpoweredHouse/eh-os/releases/assets/7" ->
+          Req.Test.json(conn, %{
+            "schema" => "ehos.release/v1",
+            "component" => "ehos",
+            "version" => version,
+            "image" => @release_image,
+            "chart" => @release_chart
+          })
+      end
+    end)
+  end
+
+  defp from_release(opts \\ []) do
+    env = Keyword.get(opts, :env, %{"GHCR_USERNAME" => "octocat", "GHCR_TOKEN" => "ghs_job"})
+
+    up(
+      from_release: "newest",
+      env: &Map.get(env, &1),
+      req_options: [plug: {Req.Test, __MODULE__}]
+    )
   end
 end
