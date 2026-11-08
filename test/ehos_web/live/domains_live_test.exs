@@ -15,6 +15,7 @@ defmodule EhosWeb.DomainsLiveTest do
   alias Ehos.DNSZone
   alias Ehos.Domains
   alias Ehos.Domains.Mapping
+  alias EhosWeb.{DomainLive, DomainsLive}
 
   @moduletag :capture_log
   @moduletag evidence: "D-155"
@@ -152,15 +153,15 @@ defmodule EhosWeb.DomainsLiveTest do
   end
 
   test "says each state and each refusal in a sentence of its own" do
-    states = Ehos.Domains.Mapping.states()
-    labels = Enum.map(states, &EhosWeb.DomainsLive.state_label/1)
+    states = Mapping.states()
+    labels = Enum.map(states, &DomainsLive.state_label/1)
     assert length(Enum.uniq(labels)) == length(states)
 
     reasons =
       ~w(forbidden not_public values_unknown none_allowed invalid not_allowed public_suffix
          console_host apex not_found not_production not_public_entry taken entry_taken)a
 
-    sentences = Enum.map(reasons, &EhosWeb.DomainsLive.refusal/1)
+    sentences = Enum.map(reasons, &DomainsLive.refusal/1)
     assert length(Enum.uniq(sentences)) == length(reasons)
     assert Enum.all?(sentences, &String.ends_with?(&1, "."))
   end
@@ -172,7 +173,7 @@ defmodule EhosWeb.DomainsLiveTest do
       record: %{value: "edge.ehos.test."}
     }
 
-    advice = fn check -> EhosWeb.DomainLive.advice(Map.put(mapping, :check, check)) end
+    advice = fn check -> DomainLive.advice(Map.put(mapping, :check, check)) end
 
     assert advice.(%{outcome: :disagrees, reason: :missing, found: []}) ==
              "The name servers give no record at ledger.client.example. Make the CNAME record below."
@@ -201,7 +202,7 @@ defmodule EhosWeb.DomainsLiveTest do
              "The name server ns1 gave no answer. EHOS checks again later."
 
     assert advice.(%{outcome: :agrees, reason: nil, found: []}) == nil
-    assert EhosWeb.DomainLive.advice(%{mapping | state: :issuing} |> Map.put(:check, nil)) == nil
+    assert DomainLive.advice(%{mapping | state: :issuing} |> Map.put(:check, nil)) == nil
   end
 
   test "goes back to the list for a domain that is not mapped", c do

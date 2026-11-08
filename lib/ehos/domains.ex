@@ -243,21 +243,23 @@ defmodule Ehos.Domains do
       scope,
       "domain.map",
       [capability: @manage, scope: :platform, details: asked],
-      fn ->
-        with :ok <- allowed(scope),
-             {:ok, _values} <- known(),
-             {:ok, name} <- Name.normal(params["domain"]),
-             :ok <- Name.mappable(name, Settings.current().allowed_domains(), Domain.host()),
-             :ok <- if(apex?, do: {:error, :apex}, else: :ok),
-             {:ok, application, environment} <- target(params),
-             {:ok, entry} <- public_entry(application, environment, params["entry"] || "web"),
-             :ok <- free(name, application, environment, entry),
-             {:ok, mapping} <- inserted(scope, name, application, environment, entry) do
-          [reading] = readings([mapping])
-          {:ok, reading, details: details(reading)}
-        end
-      end
+      fn -> mapped(scope, params, apex?) end
     )
+  end
+
+  defp mapped(scope, params, apex?) do
+    with :ok <- allowed(scope),
+         {:ok, _values} <- known(),
+         {:ok, name} <- Name.normal(params["domain"]),
+         :ok <- Name.mappable(name, Settings.current().allowed_domains(), Domain.host()),
+         :ok <- if(apex?, do: {:error, :apex}, else: :ok),
+         {:ok, application, environment} <- target(params),
+         {:ok, entry} <- public_entry(application, environment, params["entry"] || "web"),
+         :ok <- free(name, application, environment, entry),
+         {:ok, mapping} <- inserted(scope, name, application, environment, entry) do
+      [reading] = readings([mapping])
+      {:ok, reading, details: details(reading)}
+    end
   end
 
   # What a refusal records of the request: each field cut as any text a caller gives is (D-46).
