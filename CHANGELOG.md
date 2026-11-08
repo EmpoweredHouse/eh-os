@@ -37,8 +37,14 @@ GitHub (`docs/releases.md`).
   the environment template does not change the role bindings of the environment. A role binding
   from the environment template gives no right to grant or revoke roles through the application.
   If a person who manages role bindings binds the same role by hand, the role binding gives that
-  right, and the audit record names the environment template. EHOS does not give the people
-  agreement to an environment yet.
+  right, and the audit record names the environment template.
+- When a person deploys a version that asks to read people to an ephemeral environment, the
+  environment gets the people agreement of its environment template for the application. A
+  deployment by a pipeline does not give it. EHOS does not give it if the person who gave it in
+  advance no longer manages people for the whole platform, or if a people agreement for the
+  application was withdrawn in that environment before. The application reads people through it
+  only while the deployment in force was made by a person. A withdrawn people agreement stays
+  withdrawn for every later deployment in the environment.
 - `POST /api/v1/environments` takes `template_entries: false` for an ephemeral environment. The
   environment then gets neither the role entries nor the people agreement of its environment
   template. The environment keeps this choice, and the API shows it as `template_entries`.

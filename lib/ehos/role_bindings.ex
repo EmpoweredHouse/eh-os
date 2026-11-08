@@ -253,8 +253,9 @@ defmodule Ehos.RoleBindings do
   # Bound by hand over a template's role binding: its origin is cleared and the binder becomes
   # who granted it, so it counts as a rule to grant by from now on, and the template is recorded.
   # Its person had joined when it was made, so no sign-in link of theirs is pending. Updated where
-  # it still has its origin: every path that deletes it takes D-47's lock, which this decision
-  # holds, so a row gone since it was read is not expected; it is refused, not raised, all the same.
+  # it still has its origin: an unbinding takes D-47's lock, which this decision holds, but the
+  # removal of the environment deletes it under the environment's row alone, so a row gone since it
+  # was read is refused, not raised.
   defp by_hand(%RoleBinding{from_template: template} = binding, binder, _principal, _role, _ids) do
     Repo.update_all(
       from(b in RoleBinding, where: b.id == ^binding.id and not is_nil(b.from_template_id)),
