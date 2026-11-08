@@ -43,8 +43,10 @@ defmodule Ehos.Dev.ReviewTest do
   } do
     File.write!(Path.join(repo, "pending.txt"), "not committed")
 
-    assert {:error, message} = Review.record(dir: repo)
-    assert message =~ "uncommitted changes"
+    assert Review.record(dir: repo) ==
+             {:error,
+              "the working tree has uncommitted changes; commit them, review, then record"}
+
     assert {:error, _unreviewed} = Review.check(dir: repo)
   end
 
@@ -96,11 +98,11 @@ defmodule Ehos.Dev.ReviewTest do
             "cd ../wt && cd sub && gh pr create",
             "git -C ../wt push && gh pr create"
           ] do
-        assert {:error, message} =
-                 Review.hook_dir(%{"cwd" => "/repo", "tool_input" => %{"command" => command}}),
+        assert Review.hook_dir(%{"cwd" => "/repo", "tool_input" => %{"command" => command}}) ==
+                 {:error,
+                  "cannot tell which working tree this command opens a pull request from; " <>
+                    "run it as `cd <worktree> && gh pr create ...`"},
                command
-
-        assert message =~ "cannot tell which working tree"
       end
     end
   end
@@ -126,16 +128,18 @@ defmodule Ehos.Dev.ReviewTest do
     end
 
     test "refuses what it cannot read rather than letting it through" do
-      assert {:error, _message} = Review.gate("not json")
-      assert {:error, _message} = Review.gate(~s([1, 2]))
-      assert {:error, _message} = Review.gate(~s({"tool_input": {"command": "gh pr create"}}))
+      assert Review.gate("not json") == {:error, "the hook's input is not a JSON object"}
+      assert Review.gate(~s([1, 2])) == {:error, "the hook's input is not a JSON object"}
+
+      assert Review.gate(~s({"tool_input": {"command": "gh pr create"}})) ==
+               {:error, "the hook's input has no `cwd` or command"}
     end
   end
 
   describe "the plugins this machine holds" do
     # git runs for real; `claude` answers what the test says the machine holds.
     setup do
-      stub(CommandRunnerMock, :run, &CommandRunnerImpl.run/2)
+      mock_real_git()
       :ok
     end
 
@@ -296,6 +300,8 @@ defmodule Ehos.Dev.ReviewTest do
     {output, 0} = System.cmd("git", ["-C", repo | args], stderr_to_stdout: true)
     String.trim(output)
   end
+
+  defp mock_real_git, do: stub(CommandRunnerMock, :run, &CommandRunnerImpl.run/2)
 
   defp mock_held(ref) do
     expect(CommandRunnerMock, :run_bounded, fn "claude",
