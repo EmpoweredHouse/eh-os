@@ -27,9 +27,7 @@ defmodule Ehos.ConventionsTest do
     {"lib/ehos/telemetry/follower.ex", :network, {Req, :parse_message}} =>
       "Reads the log store's streamed response, which `Ehos.Telemetry.StoreImpl` started (#1366).",
     {"lib/ehos/telemetry/follower.ex", :network, {Req, :cancel_async_response}} =>
-      "Cancels the log store's streamed response when the follower stops (#1366).",
-    {"lib/mix/tasks/ehos.release.file.ex", :program, {System, :cmd}} =>
-      "Runs `git` to find the previous release and whether its migrations changed (#1367)."
+      "Cancels the log store's streamed response when the follower stops (#1366)."
   }
 
   # What the user allowed for good, apart from the calls written before a rule.

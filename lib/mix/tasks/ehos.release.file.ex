@@ -18,11 +18,12 @@ defmodule Mix.Tasks.Ehos.Release.File do
   refused unless it holds every provider's module and the cloud-init template, and nothing outside
   `deploy/tofu/`, and named by its file name and SHA-256.
 
-  `migrates` is read from git: `true` when `priv/repo/migrations` differs between the commit and the
-  previous release, the highest of the `--released` tags in the commit's history other than the
-  commit's own, and `true` when there is none, since a first release creates the database. Only
-  releases that were published count: an upgrade passes over a tag whose release stopped as if it
-  were not there, so its migrations count towards the next release.
+  `migrates` is read from git, through `Ehos.Version.History`: `true` when `priv/repo/migrations`
+  differs between the commit and the previous release, the highest of the `--released` tags in the
+  commit's history other than the commit's own, and `true` when there is none, since a first
+  release creates the database. Only releases that were published count: an upgrade passes over a
+  tag whose release stopped as if it were not there, so its migrations count towards the next
+  release.
 
   ## Options
 
@@ -37,6 +38,8 @@ defmodule Mix.Tasks.Ehos.Release.File do
 
   use Mix.Task
   use Boundary, classify_to: Ehos
+
+  alias Ehos.Version.History
 
   @switches [
     commit: :string,
@@ -179,14 +182,9 @@ defmodule Mix.Tasks.Ehos.Release.File do
   end
 
   defp migrations_changed!(repository, tag, commit) do
-    case System.cmd(
-           "git",
-           ["-C", repository, "diff", "--quiet", tag, commit, "--", @migrations],
-           stderr_to_stdout: true
-         ) do
-      {_, 0} -> false
-      {_, 1} -> true
-      {output, _} -> Mix.raise("git diff #{tag} #{commit} failed:\n#{output}")
+    case History.current().changed?(repository, tag, commit, @migrations) do
+      {:ok, changed?} -> changed?
+      {:error, output} -> Mix.raise("git diff #{tag} #{commit} failed:\n#{output}")
     end
   end
 
@@ -195,18 +193,15 @@ defmodule Mix.Tasks.Ehos.Release.File do
   defp previous_release(_repository, _commit, []), do: nil
 
   defp previous_release(repository, commit, released) do
-    args = ["-C", repository, "tag", "--list", "v*", "--merged", commit, "--no-contains", commit]
-
-    case System.cmd("git", args, stderr_to_stdout: true) do
-      {output, 0} ->
-        output
-        |> String.split("\n", trim: true)
+    case History.current().tags_before(repository, commit) do
+      {:ok, tags} ->
+        tags
         |> Enum.filter(&(&1 in released))
         |> Enum.flat_map(&release_tag/1)
         |> Enum.max_by(&elem(&1, 0), Version, fn -> {nil, nil} end)
         |> elem(1)
 
-      {output, _} ->
+      {:error, output} ->
         Mix.raise("git tag --merged #{commit} failed in #{repository}:\n#{output}")
     end
   end
