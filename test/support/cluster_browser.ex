@@ -22,13 +22,15 @@ defmodule Ehos.ClusterBrowser do
   @type jar :: %{String.t() => %{String.t() => String.t()}}
 
   @doc """
-  A request to `host` through the cluster's ingress, at this machine's HTTPS port, verified
-  against the cluster's CA, with the jar's cookies for `host` (`jar:`), never following a
-  redirect or retrying. Other options are Req's.
+  A request to `host` through the cluster's ingress, at this machine's HTTPS port, with the jar's
+  cookies for `host` (`jar:`), never following a redirect or retrying. It is verified against the
+  file `cacertfile:`, the cluster's CA by default: an installation with public certificates is
+  verified against Pebble's root. Other options are Req's.
   """
   @spec at(String.t(), String.t(), keyword()) :: {:ok, Req.Response.t()} | {:error, Exception.t()}
   def at(host, path, opts) do
     {jar, opts} = Keyword.pop(opts, :jar, %{})
+    {cacertfile, opts} = Keyword.pop_lazy(opts, :cacertfile, &ca_file/0)
 
     cookies =
       jar
@@ -41,7 +43,7 @@ defmodule Ehos.ClusterBrowser do
       [
         url: "https://127.0.0.1:#{cluster().https_port}#{path}",
         headers: [{"host", host} | headers] ++ Keyword.get(opts, :headers, []),
-        connect_options: [hostname: host, transport_opts: [cacertfile: ca_file()]],
+        connect_options: [hostname: host, transport_opts: [cacertfile: cacertfile]],
         redirect: false,
         retry: false,
         receive_timeout: 20_000
@@ -51,16 +53,18 @@ defmodule Ehos.ClusterBrowser do
 
   @doc """
   A navigation to `url`, as a browser makes one: it accepts HTML, and the cookies the answer sets
-  are kept. Returns the jar and the answer.
+  are kept. Returns the jar and the answer. `cacertfile:` is `at/3`'s.
   """
-  @spec navigate(jar(), String.t()) :: {jar(), Req.Response.t()}
-  def navigate(jar, url) do
+  @spec navigate(jar(), String.t(), keyword()) :: {jar(), Req.Response.t()}
+  def navigate(jar, url, opts \\ []) do
     %URI{host: host, path: path, query: query} = URI.parse(url)
     path = if query, do: path <> "?" <> query, else: path
 
-    case at(host, path,
-           jar: jar,
-           headers: [{"accept", "text/html"}, {"sec-fetch-mode", "navigate"}]
+    case at(
+           host,
+           path,
+           [jar: jar, headers: [{"accept", "text/html"}, {"sec-fetch-mode", "navigate"}]] ++
+             Keyword.take(opts, [:cacertfile])
          ) do
       {:ok, response} -> {keep(jar, host, response), response}
       # Never the whole path: a sign-in link's is a credential.
@@ -70,16 +74,20 @@ defmodule Ehos.ClusterBrowser do
 
   @doc """
   A form posted to `path` at `host`, as a browser submits one: its fields URL-encoded, with the
-  jar's cookies. Returns the jar and the answer.
+  jar's cookies. Returns the jar and the answer. `cacertfile:` is `at/3`'s.
   """
-  @spec post_form(jar(), String.t(), String.t(), [{String.t(), String.t()}]) ::
+  @spec post_form(jar(), String.t(), String.t(), [{String.t(), String.t()}], keyword()) ::
           {jar(), Req.Response.t()}
-  def post_form(jar, host, path, fields) do
-    case at(host, path,
-           jar: jar,
-           method: :post,
-           headers: [{"content-type", "application/x-www-form-urlencoded"}],
-           body: URI.encode_query(fields)
+  def post_form(jar, host, path, fields, opts \\ []) do
+    case at(
+           host,
+           path,
+           [
+             jar: jar,
+             method: :post,
+             headers: [{"content-type", "application/x-www-form-urlencoded"}],
+             body: URI.encode_query(fields)
+           ] ++ Keyword.take(opts, [:cacertfile])
          ) do
       {:ok, response} ->
         {keep(jar, host, response), response}
