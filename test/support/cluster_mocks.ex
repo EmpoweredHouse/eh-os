@@ -2,7 +2,7 @@ defmodule Ehos.ClusterMocks do
   @moduledoc """
   The cluster's answers most tests of deployments and environments need and none of them checks:
   each is a stub, so a test that calls none of them fails nothing. A test that expects a call
-  says so in its own `mock_<callback>_once` helper.
+  says so in its own `mock_<callback>_once` or `mock_<callback>_n` helper.
   """
 
   # Test support may reach into anything it sets up for a test.
