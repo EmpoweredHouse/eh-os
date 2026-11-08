@@ -23,7 +23,7 @@ defmodule Ehos.Audit.DetailsBoundTest do
 
   describe "a row's details" do
     property "keep every string storable and within the bound, and two strings apart", c do
-      check all(texts <- uniq_list_of(text(), min_length: 1, max_length: 4), max_runs: 50) do
+      check all texts <- uniq_list_of(text(), min_length: 1, max_length: 4), max_runs: 50 do
         details = %{"texts" => texts, "keyed" => Map.new(texts, &{&1, 1})}
 
         kept = recorded(c.admin, details)
@@ -39,23 +39,24 @@ defmodule Ehos.Audit.DetailsBoundTest do
     end
 
     property "keep a storable string within the bound as it is", c do
-      check all(
-              text <- string(:utf8, max_length: @bound),
-              not String.contains?(text, <<0>>),
-              not digest_ended?(text),
-              max_runs: 50
-            ) do
+      check all length <- one_of([integer(0..@bound), constant(@bound)]),
+                text <-
+                  one_of([
+                    string(:utf8, length: length),
+                    string([0x10000..0x10FFFF], length: length)
+                  ]),
+                not String.contains?(text, <<0>>),
+                not digest_ended?(text),
+                max_runs: 50 do
         assert recorded(c.admin, %{"text" => text}) == %{"text" => text}
       end
     end
 
     property "keep a string past the bound as its first 959 code points, # and its SHA-256", c do
-      check all(
-              head <- string(:utf8, length: 959),
-              rest <- string(:utf8, min_length: 66, max_length: 200),
-              text = String.replace(head <> rest, <<0>>, "x"),
-              max_runs: 25
-            ) do
+      check all head <- string(:utf8, length: 959),
+                rest <- string(:utf8, min_length: 66, max_length: 200),
+                text = String.replace(head <> rest, <<0>>, "x"),
+                max_runs: 25 do
         hash = :sha256 |> :crypto.hash(text) |> Base.encode16(case: :lower)
         kept = text |> String.codepoints() |> Enum.take(959) |> Enum.join()
 
@@ -66,7 +67,7 @@ defmodule Ehos.Audit.DetailsBoundTest do
 
   describe "given/1" do
     property "keeps at most 64 code points of storable text, whatever it is given" do
-      check all(given <- one_of([binary(), string(:utf8), term()])) do
+      check all given <- one_of([binary(), string(:utf8), term()]) do
         kept = Audit.given(given)
 
         assert Ehos.Text.storable?(kept)
@@ -75,7 +76,7 @@ defmodule Ehos.Audit.DetailsBoundTest do
     end
 
     property "keeps storable text of at most 64 code points as it is" do
-      check all(text <- string(:utf8, max_length: 64), not String.contains?(text, <<0>>)) do
+      check all text <- string(:utf8, max_length: 64), not String.contains?(text, <<0>>) do
         assert Audit.given(text) == text
       end
     end

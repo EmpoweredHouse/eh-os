@@ -7,22 +7,51 @@ defmodule Ehos.Applications.EhosYamlPropertiesTest do
 
   @moduletag evidence: "D-51"
 
+  # The versions before `needs.database.seed` (D-98).
+  @before_seed ~w(ehos.yaml/v1 ehos.yaml/v2 ehos.yaml/v3)
+
+  # Lines YAML reads, with the constructs the reader refuses among them: anchors, tags, directives,
+  # flow collections, odd numbers, a tab.
+  @yaml_lines [
+    "schema: ehos.yaml/v7",
+    "schema: ehos.yaml/v1",
+    "health:",
+    "  port: 4001",
+    "  ready: /ready",
+    "  live: /live",
+    "serves:",
+    "  - name: web",
+    "    port: 4000",
+    "    public: true",
+    "a: &x [1, 2]",
+    "b: *x",
+    "c: !!str 1",
+    "%YAML 1.2",
+    "---",
+    "d: .inf",
+    "e: {f: [g, {h: i}]}",
+    "? complex",
+    ": key",
+    "  - [",
+    "\t- tab"
+  ]
+
   describe "a file" do
     property "is read, or refused with reasons, whatever its bytes" do
-      check all(text <- one_of([binary(), string(:printable), yaml_like()])) do
+      check all text <- one_of([binary(), string(:printable), yaml_like()]) do
         assert_answer(EhosYaml.validate(text), 51)
       end
     end
 
     property "written as JSON is read as the same document already decoded" do
-      check all(document <- one_of([document(), json()])) do
+      check all document <- one_of([document(), json()]) do
         assert without_lines(EhosYaml.validate(Jason.encode!(document))) ==
                  without_lines(EhosYaml.read(document))
       end
     end
 
     property "of the newest version reads into the model its keys say" do
-      check all(serves <- serves(), health <- health(serves), application <- application()) do
+      check all serves <- serves(), health <- health(), application <- application() do
         document =
           %{"schema" => EhosYaml.latest(), "serves" => serves, "health" => health}
           |> maybe_put("application", application)
@@ -53,18 +82,23 @@ defmodule Ehos.Applications.EhosYamlPropertiesTest do
 
   describe "a document already decoded" do
     property "is read, or refused with every reason, whatever JSON it is" do
-      check all(document <- one_of([document(), json()])) do
+      check all document <- one_of([document(), json()]) do
         assert_answer(EhosYaml.read(document), :all)
       end
     end
 
     property "of an older version is converted to the newest, which reads into the same model" do
-      check all(
-              serves <- serves(),
-              health <- health(serves),
-              version <- member_of(EhosYaml.versions())
-            ) do
-        document = %{"schema" => version, "serves" => serves, "health" => health}
+      check all serves <- serves(),
+                health <- health(),
+                version <- member_of(EhosYaml.versions()),
+                needs <- needs(version) do
+        document = %{
+          "schema" => version,
+          "serves" => serves,
+          "health" => health,
+          "needs" => needs
+        }
+
         {:ok, converted} = EhosYaml.converted(document)
 
         assert converted["schema"] == EhosYaml.latest()
@@ -104,7 +138,7 @@ defmodule Ehos.Applications.EhosYamlPropertiesTest do
     fixed_map(%{
       "schema" => one_of([member_of(EhosYaml.versions()), string(:printable)]),
       "serves" => one_of([serves(), json()]),
-      "health" => one_of([health([]), json()])
+      "health" => one_of([health(), json()])
     })
   end
 
@@ -114,11 +148,9 @@ defmodule Ehos.Applications.EhosYamlPropertiesTest do
 
   # Entries with unique names and ports, none the health port.
   defp serves do
-    gen all(
-          names <- uniq_list_of(serve_name(), max_length: 4),
-          ports <- uniq_list_of(integer(1024..4000), length: length(names)),
-          public <- list_of(member_of([true, false, nil]), length: length(names))
-        ) do
+    gen all names <- uniq_list_of(serve_name(), max_length: 4),
+            ports <- uniq_list_of(integer(1024..4000), length: length(names)),
+            public <- list_of(member_of([true, false, nil]), length: length(names)) do
       for {name, port, public} <- Enum.zip([names, ports, public]) do
         maybe_put(%{"name" => name, "port" => port}, "public", public)
       end
@@ -127,14 +159,40 @@ defmodule Ehos.Applications.EhosYamlPropertiesTest do
 
   defp serve_name, do: map(string(?a..?z, min_length: 1, max_length: 15), & &1)
 
-  defp health(serves) do
-    gen all(
-          port <-
-            filter(integer(4001..65_535), &(&1 not in Enum.map(serves, fn s -> s["port"] end))),
-          ready <- path(),
-          live <- path()
-        ) do
+  # A health port above every entry's, which `serves/0` keeps at most 4000.
+  defp health do
+    gen all port <- integer(4001..65_535), ready <- path(), live <- path() do
       %{"port" => port, "ready" => ready, "live" => live}
+    end
+  end
+
+  # The needs `version` has that every later one reads too: a database, its seed from v4, the
+  # people from v3.
+  defp needs(version) do
+    gen all database <- one_of([constant(nil), database(version)]),
+            people <- member_of([nil, "read"]) do
+      %{}
+      |> maybe_put("database", database)
+      |> maybe_put("people", if(EhosYaml.needs_people?(version), do: people))
+    end
+  end
+
+  defp database(version) do
+    command =
+      list_of(string(:alphanumeric, min_length: 1, max_length: 10), min_length: 1, max_length: 3)
+
+    gen all major <-
+              one_of([
+                constant(nil),
+                map(integer(14..99), &to_string/1),
+                map(integer(14..99), &">= #{&1}")
+              ]),
+            migrate <- one_of([constant(nil), command]),
+            seed <- one_of([constant(nil), command]) do
+      %{"engine" => "postgres"}
+      |> maybe_put("version", major)
+      |> maybe_put("migrate", migrate)
+      |> maybe_put("seed", if(version not in @before_seed, do: seed))
     end
   end
 
@@ -151,39 +209,9 @@ defmodule Ehos.Applications.EhosYamlPropertiesTest do
     end)
   end
 
-  # Text that YAML reads, with the constructs the reader refuses mixed in: anchors, tags,
-  # directives, flow collections, odd numbers.
+  # Text of those lines, in any order.
   defp yaml_like do
-    gen all(
-          lines <-
-            list_of(
-              member_of([
-                "schema: ehos.yaml/v7",
-                "schema: ehos.yaml/v1",
-                "health:",
-                "  port: 4001",
-                "  ready: /ready",
-                "  live: /live",
-                "serves:",
-                "  - name: web",
-                "    port: 4000",
-                "    public: true",
-                "a: &x [1, 2]",
-                "b: *x",
-                "c: !!str 1",
-                "%YAML 1.2",
-                "---",
-                "d: .inf",
-                "e: {f: [g, {h: i}]}",
-                "schema: ehos.yaml/v7",
-                "? complex",
-                ": key",
-                "  - [",
-                "\t- tab"
-              ]),
-              max_length: 12
-            )
-        ) do
+    gen all lines <- list_of(member_of(@yaml_lines), max_length: 12) do
       Enum.join(lines, "\n")
     end
   end
