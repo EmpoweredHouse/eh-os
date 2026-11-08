@@ -85,16 +85,20 @@ defmodule Ehos.Dev.Chart do
         install_unittest(runner)
 
       {:other, version} ->
-        case runner.run("helm", ["plugin", "uninstall", "unittest"]) do
-          {_output, 0} ->
-            install_unittest(runner)
-
-          {output, _status} ->
-            {:error, "uninstalling helm-unittest #{version} failed:\n" <> output}
-        end
+        replace_unittest(runner, version)
 
       {:error, message} ->
         {:error, message}
+    end
+  end
+
+  defp replace_unittest(runner, version) do
+    case runner.run("helm", ["plugin", "uninstall", "unittest"]) do
+      {_output, 0} ->
+        install_unittest(runner)
+
+      {output, _status} ->
+        {:error, "uninstalling helm-unittest #{version} failed:\n" <> output}
     end
   end
 
@@ -199,17 +203,21 @@ defmodule Ehos.Dev.Chart do
   defp unittest_plugin(runner) do
     case runner.run("helm", ["plugin", "list"]) do
       {output, 0} ->
-        case Regex.run(~r/^unittest\s+(\S+)/m, output, capture: :all_but_first) do
-          [@unittest_version] -> :pinned
-          [version] -> {:other, version}
-          nil -> :missing
-        end
+        listed_unittest(output)
 
       {:error, :not_found} ->
         {:error, missing("helm")}
 
       {output, _status} ->
         {:error, "`helm plugin list` failed:\n" <> output}
+    end
+  end
+
+  defp listed_unittest(output) do
+    case Regex.run(~r/^unittest\s+(\S+)/m, output, capture: :all_but_first) do
+      [@unittest_version] -> :pinned
+      [version] -> {:other, version}
+      nil -> :missing
     end
   end
 
