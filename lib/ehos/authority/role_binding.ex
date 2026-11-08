@@ -5,16 +5,16 @@ defmodule Ehos.Authority.RoleBinding do
   and one application in one environment when both are. An application's role is only ever bound
   in one environment; the database refuses anything else (P-6).
 
-  `granted_by_id` is the principal who made the binding, or nil when the release command made it
-  (D-37). A binding a person made through their application (`Ehos.Grants`, D-112) also keeps
-  `granted_under`, the role of theirs whose rule named it, and `granted_through_id`, the
-  application's workload it came through, which is never removed (`Ehos.Workloads`).
+  `granted_by_id` is the principal who made the binding, or nil when the release command made it.
+  A binding a person made through their application (`Ehos.Grants`) also keeps `granted_under`, the
+  role of theirs whose rule named it, and `granted_through_id`, the application's workload it came
+  through, which is never removed (`Ehos.Workloads`).
 
   `from_template_id` is the environment template whose role entry made the binding, when an
-  ephemeral environment got it from there (D-161, rule 3), and nil for any other.
+  ephemeral environment got it from there, and nil for any other.
 
   `sign_in_links_ended` is not stored: `Ehos.RoleBindings.bind/4` sets it on the binding it returns
-  to the number of sign-in links the binding ended, of someone who had not joined (D-47).
+  to the number of sign-in links the binding ended, of someone who had not joined.
   """
 
   use Ecto.Schema

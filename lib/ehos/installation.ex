@@ -1,12 +1,12 @@
 defmodule Ehos.Installation do
   @moduledoc """
-  Where the installation runs and what it uses (D-87, D-90; Stage 7, step 11, #349): what the
-  installer said it is, each node's capacity and current use, and each environment's quota, what
-  is requested against it, and what it and each of its applications use now.
+  Reads where the installation runs and what it uses (D-87, D-90): what the installer said it is,
+  each node's capacity and current use, and each environment's quota, what is requested against
+  it, and what it and each of its applications use now.
 
   `read/1` is the one function the console's Installation page and `GET /api/v1/installation` call,
-  so both show the same numbers (P-4). It needs one of D-82's platform capabilities at any scope,
-  as the Environments and Resources pages do; a refusal is recorded as `installation.read`.
+  so both show the same numbers (P-4). It needs, at any scope, one of the platform capabilities
+  that the Environments and Resources pages accept; a refusal is recorded as `installation.read`.
 
   The numbers come from four lists of the cluster (`Ehos.Installation.Cluster`), made in parallel
   while the person waits. Each part of a reading says whether it was read, and what was read is

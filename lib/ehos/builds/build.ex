@@ -3,9 +3,8 @@ defmodule Ehos.Builds.Build do
   A build of an application (D-146): what a pipeline, or a person, registered of one image.
 
   - The bundle: `image` and its `image_digest`, the `manifest` as its bytes with its
-    `manifest_digest` (D-52), `bundle_digest`, the SHA-256 of `bundle.json`, and the graph
-    documents, kept once per application (D-123) and linked by `build_graph_documents`, with the
-    versions skipped.
+    `manifest_digest`, `bundle_digest`, the SHA-256 of `bundle.json`, and the graph documents, kept
+    once per application and linked by `build_graph_documents`, with the versions skipped.
   - From GitHub's token, when a pipeline registered it: `repository_id`, `repository`, `ref`,
     `commit`, `event`, `workflow` (`job_workflow_ref`), `run_id` and `run_attempt`, taken from the
     exchange that issued the credential, never from the request. A person's build has none.

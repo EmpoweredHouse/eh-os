@@ -1,8 +1,8 @@
 defmodule Ehos.SignIn.Client do
   @moduledoc """
   A client of EHOS's provider: one workload in one environment that signs people in (D-64), as
-  its manifest declares `sign_in` (D-69), or calls EHOS's API as itself, as it asks
-  `needs.people: read` (D-81) or `needs.mail` (D-140), or both.
+  its manifest declares `sign_in`, or calls EHOS's API as itself, as it asks
+  `needs.people: read` or `needs.mail`, or both.
 
   - `client_id` is `<application>/<environment>` (`Ehos.Operator.Workload.client_id/1`);
   - `redirect_uri` is the one address a sign-in returns to, `https://<address EHOS assigned the
@@ -13,8 +13,8 @@ defmodule Ehos.SignIn.Client do
     `nil` for a workload that is no application's;
   - `resources` maps each address a request may name as `resource` (RFC 8707) to the audience EHOS
     issues a credential for there: the client's own application, and the applications it may get
-    credentials for (D-64, *Which applications a client may get credentials for*);
-  - `grant_types` are those its deployment allows (D-81): `authorization_code` and
+    credentials for;
+  - `grant_types` are those its deployment allows: `authorization_code` and
     `refresh_token` when it signs people in, `client_credentials` when it reads the people;
   - `workload` is its application's and environment's ids, `{application_id, environment_id}`,
     for a client that reads the people, whose workload takes its credential.

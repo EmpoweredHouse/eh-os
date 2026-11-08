@@ -8,7 +8,7 @@ defmodule Ehos.Installation.Domain.Check do
   The zone above the host, and the addresses of its name servers, are found through the node's
   resolver, which answers names outside the console's host as any resolver does. Whether the host
   is a zone of its own is asked of that zone's own name servers: inside the cluster, the resolver
-  answers every name under the host with the ingress controller (D-62), so it is never asked one.
+  answers every name under the host with the ingress controller, so it is never asked one.
 
   DNS is asked through `Ehos.DNS`.
   """

@@ -1,26 +1,26 @@
 defmodule Ehos.Credentials do
   @moduledoc """
-  The credentials EHOS issues, and checks for its own API (D-24, D-33).
+  Issues credentials, and checks the ones presented to EHOS's own API (D-24, D-33).
 
   A credential is a JWT signed with Ed25519 (`alg: "Ed25519"`, RFC 9864) by the current key of
   `Ehos.Credentials.Keys`, whose RFC 7638 thumbprint is its `kid`. Its claims:
 
-  - `iss`, EHOS's public URL, and `sub`, the principal's id (D-37);
+  - `iss`, EHOS's public URL, and `sub`, the principal's id;
   - `aud`, exactly one: `<application>/<environment>`, or `ehos` for a call to EHOS's own API;
   - `iat`, `exp` ten minutes later, and `jti`;
   - `cap`, the capabilities that the roles bound to `sub` grant for `aud`, sorted. An `ehos`
-    credential only proves who is calling: EHOS authorizes each call against its database
-    (D-31), so its `cap` is empty.
+    credential only proves who is calling: EHOS authorizes each call against its database,
+    so its `cap` is empty.
   - through sign-in only, `client_id`, the client it was issued to, and `scope`, the scopes the
-    sign-in was granted (D-80). `scope` says what userinfo may answer of the person, and grants
+    sign-in was granted. `scope` says what userinfo may answer of the person, and grants
     nothing: what a caller may do is `cap`, never `scope`.
-  - through a person's exchange only (D-112), `act`, `{"sub": <workload>}`, the workload that
+  - through a person's exchange only, `act`, `{"sub": <workload>}`, the workload that
     presented the person's credential (RFC 8693 §4.1), and `client_id`, its client. It lives a
     minute at most, never past the credential exchanged, and EHOS's API admits it only on the
     routes that grant a role under a rule.
 
   Issuance is a decision and is in the audit record. In Stage 4 it always issues for the
-  signed-in person; agents have no credentials yet (D-31). A credential for an application ×
+  signed-in person; agents have no credentials yet. A credential for an application ×
   environment where no role bound to the caller grants a capability is refused (FM-16), and EHOS
   never issues one with an empty `cap`.
   """

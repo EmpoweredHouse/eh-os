@@ -57,9 +57,11 @@ defmodule Mix.Tasks.Ehos.Release.File do
   @cloud_init "deploy/tofu/cloud-init/k3s.yaml.tftpl"
 
   @doc false
+  @spec migrations() :: String.t()
   def migrations, do: @migrations
 
   @doc false
+  @spec providers() :: [String.t()]
   def providers, do: @providers
 
   @impl Mix.Task

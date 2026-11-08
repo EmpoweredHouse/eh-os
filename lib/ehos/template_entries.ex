@@ -1,8 +1,9 @@
 defmodule Ehos.TemplateEntries do
   @moduledoc """
-  What an environment template holds, per application, about who may use an ephemeral environment
-  made from it (D-161): role entries and a standing people agreement. Each is set by whoever could
-  give what it stands for, and each change is a decision, recorded allowed or refused (D-39).
+  Sets what an environment template holds, per application, about who may use an ephemeral
+  environment made from it (D-161): role entries and a standing people agreement. Each is set by
+  whoever could give what it stands for, and each change is a decision, recorded allowed or
+  refused.
 
   - **A role entry** names a person and a role of the application, in its namespace
     (`<application>.…`). A person who holds `ehos.role_binding.manage` over the application or the
@@ -11,12 +12,11 @@ defmodule Ehos.TemplateEntries do
     not an enabled person. A template holds at most 200 role entries for one application.
   - **A standing people agreement** says that the application may read the people directory in an
     environment made from the template. A person who holds `ehos.people.manage` at the whole
-    platform sets and withdraws it, as D-81's agreement is given.
+    platform sets and withdraws it, as a people agreement is given.
 
   An ephemeral environment made with `template_entries` true gets the role entries for its
-  application as role bindings when its first version is in force there (`give_role_bindings/2`,
-  D-161, rules 3 and 4). A template that holds either is not removed
-  (`Ehos.Secrets.remove_template/2`).
+  application as role bindings when its first version is in force there (`give_role_bindings/2`).
+  A template that holds either is not removed (`Ehos.Secrets.remove_template/2`).
 
   Each function takes the application and the template by their names, as EHOS's API names them.
   A name that names nothing is told apart from a refusal only to someone who holds the capability

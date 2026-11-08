@@ -1,6 +1,6 @@
 defmodule Ehos.SignIn.Token do
   @moduledoc """
-  The token endpoint of sign-in (D-64, D-66), on attesto's core.
+  Answers the token endpoint of sign-in (D-64, D-66), on attesto's core.
 
   **The client.** It proves itself with `private_key_jwt` only (RFC 7523): an assertion signed by
   the key its deployment names, for EHOS's issuer or its token endpoint, living at most five
@@ -11,21 +11,21 @@ defmodule Ehos.SignIn.Token do
   application: the one its `resource` names, which must be in the sign-in's granted set, or,
   naming none, the client's own. At the code exchange, naming none, a person with no role in the
   client's own application gets one for the first application the authorization request named,
-  in its order, where they hold one, never one only D-88 put in the granted set. The credential
-  carries `client_id`. The code exchange adds an ID token, with `aud` the `client_id`, no `cap`
-  and no `at_hash` (D-66), and starts the sign-in's family of refresh tokens. A renewal adds one
-  too, as OpenID Connect Core §12.2 allows and oidcc requires to renew: the same `iss`, `sub` and
-  `aud`, the sign-in's `auth_time` and `sid`, and no `nonce`.
+  in its order, where they hold one, never one that is in the granted set only as one of the
+  client's `resources`. The credential carries `client_id`. The code exchange adds an ID token,
+  with `aud` the `client_id`, no `cap` and no `at_hash` (D-66), and starts the sign-in's family
+  of refresh tokens. A renewal adds one too, as OpenID Connect Core §12.2 allows and oidcc requires
+  to renew: the same `iss`, `sub` and `aud`, the sign-in's `auth_time` and `sid`, and no `nonce`.
 
   **Renewal.** A refresh token is rotated on every use, strictly: one used twice revokes its
   family, and the revocation is kept even though the request fails. It lives the idle limit
   unused, and never past the sign-in's absolute limit from `auth_time`: for a workload's client,
-  the installation's, an hour and twelve hours unless it sets others (D-66, D-113).
+  the installation's, an hour and twelve hours unless it sets others.
 
   **Who is refused, and how.** Whether a credential can be issued is decided before anything is
-  consumed, under the lock role bindings change under (D-47, shared), so a refused request keeps
+  consumed, under the lock role bindings change under, shared, so a refused request keeps
   the refresh token it presented, and the refusal is recorded after the transaction has rolled
-  back, as a refused credential is (FM-16, D-66):
+  back, as a refused credential is (FM-16):
 
   - a `resource` outside the granted set, or one where the person holds no role, is
     `invalid_target`;
@@ -36,7 +36,7 @@ defmodule Ehos.SignIn.Token do
   presented again by the client it was issued to revokes the family its first exchange started;
   presented by another client, it is refused and revokes nothing.
 
-  **The terminal** (D-89), `ehosctl`, is a public client: it sends its `client_id` and no
+  **The terminal**, `ehosctl`, is a public client: it sends its `client_id` and no
   assertion, and the PKCE verifier is what proves the code is its own. Its credentials are for
   EHOS's API, which a request naming no `resource`, or EHOS's issuer, gets, or for an application ×
   environment where a role is bound to the person, named by its address. One where none is bound

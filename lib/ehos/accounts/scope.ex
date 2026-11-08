@@ -1,19 +1,12 @@
 defmodule Ehos.Accounts.Scope do
   @moduledoc """
-  Defines the scope of the caller to be used throughout the app.
+  Who is calling a context function, and how the call came: the person or the principal acting, and
+  the way the request reached EHOS. Every context function that decides takes a scope first, checks
+  what it holds against it, and records it in the audit record as the actor.
 
-  The `Ehos.Accounts.Scope` allows public interfaces to receive
-  information about the caller, such as if the call is initiated from an
-  end-user, and if so, which user. Additionally, such a scope can carry fields
-  such as "super user" or other privileges for use in authorization checks,
-  or to ensure specific code paths can only be accessed for a given scope.
-
-  It is useful for logging as well as for scoping pubsub subscriptions and
-  broadcasts when a caller subscribes to an interface or performs a particular
-  action.
-
-  Feel free to extend the fields on this struct to fit the needs of
-  growing application requirements.
+  `for_person/1` makes a person's scope for the console; the other constructors make the scope of a
+  call to EHOS's API, of a workload, of a deployment identity, of the release command and of the
+  governance plane's own decisions.
   """
 
   alias Ehos.Accounts.Person
@@ -43,6 +36,7 @@ defmodule Ehos.Accounts.Scope do
 
   Returns nil if no person is given.
   """
+  @spec for_person(Person.t() | nil) :: t() | nil
   def for_person(%Person{} = person) do
     %__MODULE__{person: person}
   end

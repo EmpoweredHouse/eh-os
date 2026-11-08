@@ -28,7 +28,11 @@ defmodule Ehos.Bundle do
              {version, @dir |> Path.join(file) |> File.read!() |> Jason.decode!()}
            end)
 
-  @type error :: Schema.error()
+  @typedoc """
+  A reason the index is refused: the path of the value it is about, as keys and indexes from the
+  top, and the sentence that says why. `line` is always nil, since the index is JSON.
+  """
+  @type error :: %{path: [String.t() | non_neg_integer()], line: nil, message: String.t()}
 
   @fields ~w(schema manifest graph)
   # More keys than any version names is refused before the schema reads them, whatever they are.
