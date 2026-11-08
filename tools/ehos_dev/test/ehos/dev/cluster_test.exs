@@ -116,11 +116,10 @@ defmodule Ehos.Dev.ClusterTest do
       calls = mock_programs_recording(exists: false)
       ca_file = Path.join(dir, "k3d/ca.crt")
 
-      assert {:ok, message} = up(ca_file: ca_file)
-
-      assert message ==
-               "EHOS is running at https://ehos.localhost (image #{@digest}). Its certificate " <>
-                 "is signed by the cluster's CA, in #{ca_file}"
+      assert up(ca_file: ca_file) ==
+               {:ok,
+                "EHOS is running at https://ehos.localhost (image #{@digest}). Its certificate " <>
+                  "is signed by the cluster's CA, in #{ca_file}"}
 
       assert [
                {"k3d", ["cluster", "get", "ehos"]},
@@ -344,7 +343,7 @@ defmodule Ehos.Dev.ClusterTest do
       github_release()
       calls = mock_programs_recording(exists: false)
 
-      assert {:ok, _message} = from_release()
+      assert from_release() == running(ca_file())
       calls = calls.()
 
       # Asked whether EHOS is there before anything is installed, after the cluster is made.
@@ -402,7 +401,7 @@ defmodule Ehos.Dev.ClusterTest do
         "EHOS_RELEASE_TOKEN" => "ghs_release"
       }
 
-      assert {:ok, _message} = from_release(env: env)
+      assert from_release(env: env) == running(ca_file())
 
       assert_received {:github, "/repos/EmpoweredHouse/eh-os/releases/latest",
                        ["Bearer ghs_release"]}
@@ -412,7 +411,7 @@ defmodule Ehos.Dev.ClusterTest do
 
       github_release()
       mock_programs_recording(exists: false)
-      assert {:ok, _message} = from_release()
+      assert from_release() == running(ca_file())
       assert_received {:github, "/repos/EmpoweredHouse/eh-os/releases/latest", ["Bearer a-token"]}
     end
 
@@ -491,11 +490,10 @@ defmodule Ehos.Dev.ClusterTest do
     test "keeps it, without checking its ports", %{tmp_dir: dir} do
       calls = mock_programs_recording(exists: true)
 
-      assert {:ok, _message} =
-               up(
-                 port_free?: fn _port -> flunk("checked a port") end,
-                 ca_file: Path.join(dir, "ca.crt")
-               )
+      assert up(
+               port_free?: fn _port -> flunk("checked a port") end,
+               ca_file: Path.join(dir, "ca.crt")
+             ) == running(Path.join(dir, "ca.crt"))
 
       refute Enum.any?(calls.(), &match?({"k3d", ["cluster", "create" | _]}, &1))
     end
@@ -547,7 +545,7 @@ defmodule Ehos.Dev.ClusterTest do
       refute Enum.any?(calls.(), &match?({"helm", _}, &1))
     end
 
-    test "is refused by up/1 before anything is installed", %{tmp_dir: dir} do
+    test "is refused by `mix ehos.cluster up` too, before anything is installed", %{tmp_dir: dir} do
       calls = mock_programs_recording(exists: true, k3s_running: "v1.36.4+k3s1")
 
       assert {:error, message} = up(ca_file: Path.join(dir, "ca.crt"))
@@ -574,7 +572,7 @@ defmodule Ehos.Dev.ClusterTest do
       for running <- ["v1.37.1+k3s1", "v1.37.1+k3s2", "v1.38.0+k3s1"] do
         calls = mock_programs_recording(exists: true, k3s_running: running)
 
-        assert {:ok, _message} = deploy(ca_file: Path.join(dir, "ca.crt"))
+        assert deploy(ca_file: Path.join(dir, "ca.crt")) == running(Path.join(dir, "ca.crt"))
         assert Enum.any?(calls.(), &match?({"docker", ["build" | _]}, &1)), running
       end
     end
@@ -649,8 +647,7 @@ defmodule Ehos.Dev.ClusterTest do
     } do
       calls = mock_programs_recording(exists: true, pull_credential: true)
 
-      assert {:ok, _message} =
-               deploy(ca_file: Path.join(dir, "ca.crt"))
+      assert deploy(ca_file: Path.join(dir, "ca.crt")) == running(Path.join(dir, "ca.crt"))
 
       assert [ehos] =
                for({"helm", ["upgrade", "--install", "ehos" | args]} <- calls.(), do: args)
@@ -662,7 +659,7 @@ defmodule Ehos.Dev.ClusterTest do
     test "builds the image with the commit of a checkout that is that commit", %{tmp_dir: dir} do
       calls = mock_programs_recording(exists: true)
 
-      assert {:ok, _message} = deploy(ca_file: Path.join(dir, "ca.crt"))
+      assert deploy(ca_file: Path.join(dir, "ca.crt")) == running(Path.join(dir, "ca.crt"))
       assert ["EHOS_COMMIT=" <> @commit] = build_args(calls.())
     end
 
@@ -670,8 +667,8 @@ defmodule Ehos.Dev.ClusterTest do
       for git_status <- [{" M lib/ehos.ex\n", 0}, {"?? lib/new_file.ex\n", 0}] do
         calls = mock_programs_recording(exists: true, git_status: git_status)
 
-        assert {:ok, _message} =
-                 deploy(ca_file: Path.join(dir, "ca.crt"), progress: progress_to(self()))
+        assert deploy(ca_file: Path.join(dir, "ca.crt"), progress: progress_to(self())) ==
+                 running(Path.join(dir, "ca.crt"))
 
         assert build_args(calls.()) == []
         assert_received {:progress, "The checkout has changes, so the image names no commit"}
@@ -687,8 +684,8 @@ defmodule Ehos.Dev.ClusterTest do
           ] do
         calls = mock_programs_recording(exists: true, head: head)
 
-        assert {:ok, _message} =
-                 deploy(ca_file: Path.join(dir, "ca.crt"), progress: progress_to(self()))
+        assert deploy(ca_file: Path.join(dir, "ca.crt"), progress: progress_to(self())) ==
+                 running(Path.join(dir, "ca.crt"))
 
         assert build_args(calls.()) == []
         assert_received {:progress, "git did not say which commit the checkout is" <> _}
@@ -700,7 +697,7 @@ defmodule Ehos.Dev.ClusterTest do
       before = File.read(Cluster.ca_file())
       calls = mock_programs_recording(exists: true)
 
-      assert {:ok, _message} = deploy()
+      assert deploy() == running(ca_file())
 
       assert File.read!(ca_file()) == @ca_pem
       assert File.read(Cluster.ca_file()) == before
@@ -715,7 +712,7 @@ defmodule Ehos.Dev.ClusterTest do
     test "builds the image with the GitHub token as a build secret, in a file only this user reads" do
       mock_programs_recording(exists: true)
 
-      assert {:ok, _message} = deploy(github_token: "token-from-env\r\n")
+      assert deploy(github_token: "token-from-env\r\n") == running(ca_file())
 
       assert_received {:secret, "token-from-env", mode, dir_mode, src}
       assert Bitwise.band(mode, 0o777) == 0o600
@@ -737,7 +734,7 @@ defmodule Ehos.Dev.ClusterTest do
     test "takes the GitHub CLI's token when it is given none" do
       calls = mock_programs_recording(exists: true)
 
-      assert {:ok, _message} = deploy(github_token: nil)
+      assert deploy(github_token: nil) == running(ca_file())
 
       assert {"gh", ["auth", "token"]} in calls.()
       assert_received {:secret, "gho_from_gh", _mode, _dir_mode, _src}
@@ -747,7 +744,7 @@ defmodule Ehos.Dev.ClusterTest do
       output = "! a warning first\ngho_abc123\nA new release of gh is available: 2.0.0\n"
       mock_programs_recording(exists: true, gh: {output, 0})
 
-      assert {:ok, _message} = deploy(github_token: nil)
+      assert deploy(github_token: nil) == running(ca_file())
       assert_received {:secret, "gho_abc123", _mode, _dir_mode, _src}
     end
 
@@ -1176,6 +1173,13 @@ defmodule Ehos.Dev.ClusterTest do
 
   # Where this test's deploys write the CA's certificate, unless it names another.
   defp ca_file, do: Process.get({__MODULE__, :ca_file})
+
+  # What `up` and `deploy` say once the build runs, its certificate's CA written to `ca_file`.
+  defp running(ca_file) do
+    {:ok,
+     "EHOS is running at https://ehos.localhost (image #{@digest}). Its certificate is signed " <>
+       "by the cluster's CA, in #{ca_file}"}
+  end
 
   defp mock_k3d_describing(description) do
     stub(CommandRunnerMock, :run, fn
