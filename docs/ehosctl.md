@@ -85,10 +85,10 @@ words, starting with "None:".
 | POST | /api/v1/environments/:name/bindings | `ehosctl env bind` |
 | DELETE | /api/v1/environments/:name/bindings/:id | `ehosctl env unbind` |
 | GET | /api/v1/installation | `ehosctl installation` |
-| GET | /api/v1/installation/domain | EmpoweredHouse/ehos-tools#832, `ehosctl installation domain`, step 8 of the plan "An installation at the company's domain" (D-162) |
+| GET | /api/v1/installation/domain | EmpoweredHouse/ehos-tools#832, `ehosctl installation domain`, which exits 1 while a record is not right (D-162) |
 | POST | /api/v1/installation/domain/check | EmpoweredHouse/ehos-tools#832, `ehosctl installation domain --check` (D-162) |
-| GET | /api/v1/domains | EmpoweredHouse/ehos-tools#853, `ehosctl domains`, and `ehosctl install` before it moves an installation (D-155) |
-| POST | /api/v1/domains | EmpoweredHouse/ehos-tools#853, `ehosctl domains map` (D-155) |
+| GET | /api/v1/domains | EmpoweredHouse/ehos-tools#853, `ehosctl domains`, which exits 1 while a domain is not active (D-155) |
+| POST | /api/v1/domains | EmpoweredHouse/ehos-tools#853, `ehosctl domains map <domain> --app <application> --env <environment> [--entry <entry>]` (D-155) |
 | GET | /api/v1/domains/:name | EmpoweredHouse/ehos-tools#853, `ehosctl domains show` (D-155) |
 | DELETE | /api/v1/domains/:name | EmpoweredHouse/ehos-tools#853, `ehosctl domains remove` (D-155) |
 | GET | /api/v1/me/activity | `ehosctl activity` |
