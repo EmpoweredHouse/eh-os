@@ -2,7 +2,12 @@ defmodule Mix.Tasks.Ehos.Release.FileTest do
   # Replaces the Mix shell, which is global.
   use ExUnit.Case, async: false
 
+  import Hammox
+
+  alias Ehos.Version.HistoryMock
   alias Mix.Tasks.Ehos.Release.File, as: ReleaseFile
+
+  setup :verify_on_exit!
 
   @moduletag evidence: "D-91"
   @moduletag :tmp_dir
@@ -138,42 +143,66 @@ defmodule Mix.Tasks.Ehos.Release.FileTest do
 
   @tag evidence: "D-92"
   test "migrates when the migrations changed since the previous published release", context do
-    %{repository: repository, commit: first} = context
-    git!(repository, ["tag", "v0.1.0", first])
+    %{repository: repository, commit: commit} = context
+    mock_tags_before(repository, commit, ["v0.1.0"])
+    mock_changed?(repository, "v0.1.0", commit, true)
+    assert migrates?(context, ["v0.1.0"])
 
-    readme = commit!(repository, %{"notes.txt" => "a change elsewhere\n"})
-    refute migrates?(context, readme, ["v0.1.0"])
+    mock_tags_before(repository, commit, ["v0.1.0"])
+    mock_changed?(repository, "v0.1.0", commit, false)
+    refute migrates?(context, ["v0.1.0"])
+  end
 
-    migration = commit!(repository, %{"priv/repo/migrations/20261012_add.exs" => "# up\n"})
-    assert migrates?(context, migration, ["v0.1.0"])
+  # git lists tags by name; the previous release is the highest version, wherever it is in the
+  # history, and a tag that is not `vX.Y.Z` is no release.
+  @tag evidence: "D-92"
+  test "the previous release is the highest published version before the commit", context do
+    %{repository: repository, commit: commit} = context
+    released = ["v0.2.0", "v0.10.0", "v0.9.1", "v1.0", "vnext"]
+    mock_tags_before(repository, commit, ["v0.10.0", "v0.2.0", "v0.9.1", "v1.0", "vnext"])
+    mock_changed?(repository, "v0.10.0", commit, false)
 
-    # The release's own tag is not its previous release.
-    git!(repository, ["tag", "v0.2.0", migration])
-    assert migrates?(context, migration, ["v0.1.0", "v0.2.0"])
-
-    # The highest release before it is, wherever it is in the history.
-    later = commit!(repository, %{"notes.txt" => "another change\n"})
-    refute migrates?(context, later, ["v0.1.0", "v0.2.0"])
-    refute migrates?(context, later, ["v0.2.0", "v0.1.0"])
+    refute migrates?(context, released)
   end
 
   # v0.2.0 was tagged and its release stopped: an upgrade from v0.1.0 to the next one runs the
   # migration v0.2.0 added, so the next one says it migrates.
   @tag evidence: "D-92"
   test "a tag whose release was not published is not a previous release", context do
-    %{repository: repository, commit: first} = context
-    git!(repository, ["tag", "v0.1.0", first])
-    migration = commit!(repository, %{"priv/repo/migrations/20261012_add.exs" => "# up\n"})
-    git!(repository, ["tag", "v0.2.0", migration])
-    later = commit!(repository, %{"notes.txt" => "a change elsewhere\n"})
+    %{repository: repository, commit: commit} = context
+    mock_tags_before(repository, commit, ["v0.1.0", "v0.2.0"])
+    mock_changed?(repository, "v0.1.0", commit, true)
 
-    assert migrates?(context, later, ["v0.1.0"])
-    refute migrates?(context, later, ["v0.1.0", "v0.2.0"])
+    assert migrates?(context, ["v0.1.0"])
   end
 
   @tag evidence: "D-92"
-  test "a first release, with no release before it, migrates", %{commit: commit} = context do
-    assert migrates?(context, commit, [])
+  test "a first release, with no release before it, migrates", context do
+    %{repository: repository, commit: commit} = context
+    assert migrates?(context, [])
+
+    # A published release that is not in the commit's history is not before it.
+    mock_tags_before(repository, commit, [])
+    assert migrates?(context, ["v0.1.0"])
+  end
+
+  test "stops when git cannot read the history", context do
+    %{repository: repository, commit: commit} = context
+    expect(HistoryMock, :tags_before, fn ^repository, ^commit -> {:error, "fatal: no tags"} end)
+
+    assert_raise Mix.Error, ~r/git tag --merged #{commit} failed in .*:\nfatal: no tags/, fn ->
+      migrates?(context, ["v0.1.0"])
+    end
+
+    mock_tags_before(repository, commit, ["v0.1.0"])
+
+    expect(HistoryMock, :changed?, fn ^repository, "v0.1.0", ^commit, _path ->
+      {:error, "fatal: bad revision"}
+    end)
+
+    assert_raise Mix.Error, ~r/git diff v0\.1\.0 #{commit} failed:\nfatal: bad revision/, fn ->
+      migrates?(context, ["v0.1.0"])
+    end
   end
 
   test "reads the migrations where Ecto.Migrator does for Ehos.Repo, and every provider" do
@@ -218,8 +247,8 @@ defmodule Mix.Tasks.Ehos.Release.FileTest do
     end
   end
 
-  defp migrates?(%{tmp_dir: dir, repository: repository}, commit, released) do
-    output = Path.join(dir, "release-#{commit}.json")
+  defp migrates?(%{tmp_dir: dir, repository: repository, commit: commit}, released) do
+    output = Path.join(dir, "release.json")
     released = Enum.flat_map(released, &["--released", &1])
     release!(repository, commit, ["--output", output | released])
     output |> File.read!() |> Jason.decode!() |> Map.fetch!("migrates")
@@ -264,5 +293,15 @@ defmodule Mix.Tasks.Ehos.Release.FileTest do
 
     {output, 0} = System.cmd("git", ["-C", repository | config ++ args], stderr_to_stdout: true)
     String.trim(output)
+  end
+
+  defp mock_tags_before(repository, commit, tags) do
+    expect(HistoryMock, :tags_before, fn ^repository, ^commit -> {:ok, tags} end)
+  end
+
+  defp mock_changed?(repository, tag, commit, changed?) do
+    expect(HistoryMock, :changed?, fn ^repository, ^tag, ^commit, "priv/repo/migrations" ->
+      {:ok, changed?}
+    end)
   end
 end

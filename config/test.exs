@@ -85,6 +85,9 @@ config :ehos, Ehos.Installation.Settings, impl: Ehos.Installation.SettingsMock
 config :ehos, Ehos.Console.Settings, impl: Ehos.Console.SettingsMock
 config :ehos, Ehos.Version.Settings, impl: Ehos.Version.SettingsMock
 
+# D-160: the history `mix ehos.release.file` reads is a mock, which its test expects.
+config :ehos, Ehos.Version.History, impl: Ehos.Version.HistoryMock
+
 # D-160: the credentials' settings are a mock, which Ehos.DataCase stubs with the real ones.
 config :ehos, Ehos.Credentials.Settings, impl: Ehos.Credentials.SettingsMock
 

@@ -32,8 +32,6 @@ defmodule Ehos.ConventionsTest do
       "Reads the log store's streamed response, which `Ehos.Telemetry.StoreImpl` started (#1366).",
     {"lib/ehos/telemetry/follower.ex", :network, {Req, :cancel_async_response}} =>
       "Cancels the log store's streamed response when the follower stops (#1366).",
-    {"lib/mix/tasks/ehos.release.file.ex", :program, {System, :cmd}} =>
-      "Runs `git` to find the previous release and whether its migrations changed (#1367).",
     {"tools/ehos_dev/test/mix/tasks/ehos.server.check_test.exs", :test_setting,
      {System, :put_env}} =>
       "Sets and restores the OCI variables `mix ehos.server.check` reads (#1368).",
