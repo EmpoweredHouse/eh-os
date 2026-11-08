@@ -12,6 +12,19 @@
           }
         ]
       }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && { mix compile >/dev/null 2>&1; mix ehos.review plugins 2>&1; }; exit 0",
+            "timeout": 120,
+            "statusMessage": "Checking that this machine holds the pinned plugins"
+          }
+        ]
+      }
     ]
   },
   "extraKnownMarketplaces": {
@@ -19,7 +32,7 @@
       "source": {
         "source": "github",
         "repo": "EmpoweredHouse/ehos-tools",
-        "ref": "ehos-dev-v0.12.0"
+        "ref": "ehos-dev-v0.13.0"
       }
     }
   },

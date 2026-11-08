@@ -338,16 +338,17 @@ checks the workflows (`actionlint`, `zizmor`).
   has none ([From a step to `main`](#from-a-step-to-main)); the description follows the template
   every EHOS repository shares, from the problem in plain words to the review, with this
   repository's Changelog and Traceability sections. The `ehos-dev:pull-request` skill writes it;
-  [its rules](https://github.com/EmpoweredHouse/ehos-tools/blob/ehos-dev-v0.12.0/plugins/ehos-dev/skills/pull-request/references/description.md)
+  [its rules](https://github.com/EmpoweredHouse/ehos-tools/blob/ehos-dev-v0.13.0/plugins/ehos-dev/skills/pull-request/references/description.md)
   say how each section is written.
 - The author reviews the change before opening the pull request: two reviews of
-  `origin/main..HEAD` run in parallel, `/code-review` for correctness and
-  `engineering:code-review` for security and performance, each of them also running
-  `ehos-dev:elixir` and `ehos-dev:elixir-anti-patterns-review` on a change with Elixir, every
-  finding fixed or answered, then `mix ehos.review record` (the `ehos-dev:pre-pr-review` skill,
-  with this repository's part in `.claude/review.md`). In Claude Code a hook refuses
-  `gh pr create` until the checked-out commit is recorded as reviewed; commits pushed to an open pull request are reviewed
-  the same way, though no hook checks them.
+  `origin/main...HEAD` run in parallel, one for correctness and one for security and performance,
+  each by the method the `ehos-dev:pre-pr-review` skill carries, and each also running
+  `ehos-dev:elixir` and `ehos-dev:elixir-anti-patterns-review` on a change with Elixir. Every
+  finding is fixed or answered, then `mix ehos.review record` records the review (this
+  repository's part of the skill is `.claude/review.md`). No review uses a review skill of the
+  harness or of another plugin. In Claude Code a hook refuses `gh pr create` until the checked-out
+  commit is recorded as reviewed; commits pushed to an open pull request are reviewed the same way,
+  though no hook checks them.
 - A pull request gets **at most two rounds** of those reviews: one of the change, and one of the
   commits that fix what the first found. What the second round finds beyond a defect in those
   fixes is filed as a follow-up, not fixed in a third round.

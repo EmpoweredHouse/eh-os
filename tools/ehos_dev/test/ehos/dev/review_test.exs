@@ -2,9 +2,15 @@ defmodule Ehos.Dev.ReviewTest do
   # Runs real git in a throwaway repository: the marks live where git says they do.
   use ExUnit.Case, async: true
 
+  import Hammox
+
+  alias Ehos.Dev.CommandRunnerMock
   alias Ehos.Dev.Review
+  alias EhosPlatform.CommandRunnerImpl
 
   doctest Review
+
+  setup :verify_on_exit!
 
   @moduletag :tmp_dir
 
@@ -122,6 +128,87 @@ defmodule Ehos.Dev.ReviewTest do
     end
   end
 
+  describe "the plugins this machine holds" do
+    # git runs for real; `claude` answers what the test says the machine holds.
+    setup do
+      stub(CommandRunnerMock, :run, &CommandRunnerImpl.run/2)
+      :ok
+    end
+
+    test "refuses to record while the machine holds an older tag than the tree pins", %{
+      repo: repo
+    } do
+      pin_marketplace!(repo)
+      mock_held("ehos-dev-v0.11.0")
+
+      assert {:error, "This machine has the marketplace ehos-tools at ehos-dev-v0.11.0" <> _} =
+               Review.record(dir: repo, runner: CommandRunnerMock)
+
+      assert {:error, _unreviewed} = Review.check(dir: repo)
+    end
+
+    test "refuses a reviewed commit while the machine holds an older tag than the session's tree pins",
+         %{repo: repo} do
+      pin_marketplace!(repo)
+      mock_held("ehos-dev-v0.12.0")
+      mock_installed()
+      {:ok, _message} = Review.record(dir: repo, runner: CommandRunnerMock)
+
+      mock_held("ehos-dev-v0.11.0")
+
+      assert {:error, "This machine has the marketplace ehos-tools at ehos-dev-v0.11.0" <> _} =
+               Review.gate(hook(repo, "gh pr create --fill"), runner: CommandRunnerMock)
+    end
+
+    test "opens a pull request while the machine holds a later tag, which is a note", %{
+      repo: repo
+    } do
+      pin_marketplace!(repo)
+      mock_held("ehos-dev-v0.12.0")
+      mock_installed()
+      {:ok, _message} = Review.record(dir: repo, runner: CommandRunnerMock)
+
+      mock_held("ehos-dev-v0.13.0")
+      mock_installed()
+
+      assert Review.gate(hook(repo, "gh pr create --fill"), runner: CommandRunnerMock) == :ok
+    end
+
+    test "reads the pins of the session's tree, not of the tree the command changes into", %{
+      repo: repo,
+      tmp_dir: tmp_dir
+    } do
+      pin_marketplace!(repo)
+      mock_held("ehos-dev-v0.12.0")
+      mock_installed()
+      {:ok, _message} = Review.record(dir: repo, runner: CommandRunnerMock)
+
+      session = Path.join(tmp_dir, "session")
+      File.mkdir_p!(session)
+      git!(session, ["init", "--quiet", "--initial-branch=main"])
+
+      assert Review.gate(hook(session, "cd #{repo} && gh pr create --fill"),
+               runner: CommandRunnerMock
+             ) == :ok
+    end
+
+    test "reads the pins at the top of the working tree, from any directory in it", %{repo: repo} do
+      pin_marketplace!(repo)
+      sub = Path.join(repo, "sub")
+      File.mkdir_p!(sub)
+      mock_held("ehos-dev-v0.13.0")
+      mock_installed()
+
+      assert Review.plugins(dir: sub, runner: CommandRunnerMock) ==
+               {:ok,
+                [
+                  "This machine has the marketplace ehos-tools at ehos-dev-v0.13.0, a later " <>
+                    "tag than ehos-dev-v0.12.0, which this repository pins. Its sessions load " <>
+                    "the plugins of ehos-dev-v0.13.0."
+                ]}
+    end
+  end
+
   test "removes marks older than 90 days when it records a new one", %{repo: repo} do
     {:ok, _message} = Review.record(dir: repo)
 
@@ -140,6 +227,25 @@ defmodule Ehos.Dev.ReviewTest do
 
     refute File.exists?(stale)
     assert length(File.ls!(marks)) == 2
+  end
+
+  defp pin_marketplace!(repo) do
+    File.mkdir_p!(Path.join(repo, ".claude"))
+
+    File.write!(
+      Path.join([repo, ".claude", "settings.json"]),
+      Jason.encode!(%{
+        "extraKnownMarketplaces" => %{
+          "ehos-tools" => %{
+            "source" => %{"repo" => "EmpoweredHouse/ehos-tools", "ref" => "ehos-dev-v0.12.0"}
+          }
+        },
+        "enabledPlugins" => %{"ehos-dev@ehos-tools" => true}
+      })
+    )
+
+    git!(repo, ["add", ".claude"])
+    commit!(repo, "pins a marketplace")
   end
 
   defp hook(cwd, command),
@@ -169,5 +275,21 @@ defmodule Ehos.Dev.ReviewTest do
   defp git!(repo, args) do
     {output, 0} = System.cmd("git", ["-C", repo | args], stderr_to_stdout: true)
     String.trim(output)
+  end
+
+  defp mock_held(ref) do
+    expect(CommandRunnerMock, :run_bounded, fn "claude",
+                                               ["plugin", "marketplace", "list", "--json"],
+                                               _timeout ->
+      {Jason.encode!([
+         %{"name" => "ehos-tools", "repo" => "EmpoweredHouse/ehos-tools", "ref" => ref}
+       ]), 0}
+    end)
+  end
+
+  defp mock_installed do
+    expect(CommandRunnerMock, :run_bounded, fn "claude", ["plugin", "list", "--json"], _timeout ->
+      {Jason.encode!([%{"id" => "ehos-dev@ehos-tools", "version" => "0.12.0"}]), 0}
+    end)
   end
 end

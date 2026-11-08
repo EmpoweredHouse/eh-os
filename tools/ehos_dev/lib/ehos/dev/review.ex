@@ -11,8 +11,13 @@ defmodule Ehos.Dev.Review do
   A mark is an empty file named after the commit, under `ehos-review/` in the repository's common
   git directory. It is never committed, every worktree of the repository sees it, and any new
   commit, amend or rebase leaves the new `HEAD` unmarked, so a review always covers what is sent.
+
+  Both `record/1` and the gate refuse, too, while this machine holds older Claude Code plugins
+  than the working tree's `.claude/settings.json` pins (`Ehos.Dev.Plugins.check/2`, ehos-tools
+  T-22): the reviews ran with older skills than the ones the repository asks for.
   """
 
+  alias Ehos.Dev.Plugins
   alias EhosPlatform.CommandRunnerImpl
 
   @marks "ehos-review"
@@ -23,7 +28,9 @@ defmodule Ehos.Dev.Review do
   @doc """
   Marks the commit checked out in `:dir` (default: the eh-os checkout, `Ehos.Dev.root/0`) as reviewed.
 
-  Refuses when the working tree has uncommitted changes, which the mark would not cover.
+  Refuses when the working tree has uncommitted changes, which the mark would not cover, and while
+  this machine holds older plugins than the working tree's `.claude/settings.json` pins
+  (`plugins/1`).
 
   ## Options
 
@@ -37,6 +44,7 @@ defmodule Ehos.Dev.Review do
     {runner, dir} = options(opts)
 
     with {:ok, ""} <- git(runner, dir, ["status", "--porcelain"]) |> clean(),
+         {:ok, _notes} <- plugins(opts),
          {:ok, commit} <- git(runner, dir, ["rev-parse", "HEAD"]),
          {:ok, path} <- mark(runner, dir, commit) do
       File.mkdir_p!(Path.dirname(path))
@@ -74,7 +82,10 @@ defmodule Ehos.Dev.Review do
   Decides a Claude Code `PreToolUse` hook for a Bash command, given the hook's JSON input.
 
   A command that does not open a pull request passes. One that does passes only when the working
-  tree it runs in has its `HEAD` marked as reviewed. Anything the gate cannot understand is refused
+  tree it runs in has its `HEAD` marked as reviewed, and this machine holds the plugins that the
+  `.claude/settings.json` of the session's working tree pins, or later ones (`plugins/1`). The
+  gate reads the session's tree, not one the command changes into, whose settings the session
+  never trusted. Anything the gate cannot understand is refused
   rather than let through: the hook exists to stop unreviewed pull requests, not to guess.
 
   Same options as `record/1`, except `:dir`, which comes from the input.
@@ -88,7 +99,34 @@ defmodule Ehos.Dev.Review do
   end
 
   defp check_hook_dir(input, opts) do
-    with {:ok, dir} <- hook_dir(input), do: check(Keyword.put(opts, :dir, dir))
+    with {:ok, dir} <- hook_dir(input),
+         :ok <- check(Keyword.put(opts, :dir, dir)),
+         {:ok, _notes} <- plugins(Keyword.put(opts, :dir, input["cwd"])) do
+      :ok
+    end
+  end
+
+  @doc """
+  Checks that this machine holds the Claude Code plugins that the `.claude/settings.json` at the
+  top of the working tree in `:dir` pins, or later ones (`Ehos.Dev.Plugins.check/2`). A `:dir`
+  outside any git repository has its settings in it.
+
+  Returns `{:ok, notes}`, a note for each marketplace the machine holds at a later tag than the
+  pin, or `{:error, message}` with the commands that move the machine.
+
+  Same options as `record/1`.
+  """
+  @spec plugins(keyword()) :: {:ok, [String.t()]} | {:error, String.t()}
+  def plugins(opts \\ []) do
+    {runner, dir} = options(opts)
+    runner |> top(dir) |> Plugins.check(runner: runner)
+  end
+
+  defp top(runner, dir) do
+    case git(runner, dir, ["rev-parse", "--show-toplevel"]) do
+      {:ok, root} -> root
+      {:error, _message} -> dir
+    end
   end
 
   @doc """
