@@ -17,7 +17,7 @@ defmodule Ehos.Operator.KubeTest do
 
   # The fake API server is reached through the Kubernetes client itself.
   setup do
-    Hammox.stub_with(Ehos.Cluster.ClientMock, Ehos.Cluster.ClientImpl)
+    Hammox.stub_with(Ehos.Cluster.ClientMock, ClientImpl)
     :ok
   end
 
