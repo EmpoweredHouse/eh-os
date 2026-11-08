@@ -90,10 +90,7 @@ defmodule EhosWeb.Plugs.DeploymentParts do
   defp leading(conn, opts, [{name, limit} | rest], read) do
     case headers(conn) do
       {:ok, ^name, conn} ->
-        with {:ok, bytes, conn} <-
-               body(conn, [{limit, "The part #{name} is larger than #{limit} bytes."}]) do
-          leading(conn, opts, rest, Map.put(read, name, bytes))
-        end
+        leading_part(conn, opts, {name, limit}, rest, read)
 
       {:ok, _name, conn} ->
         invalid(conn, "A #{opts.body}'s body holds the part #{name} there, and another came.")
@@ -103,6 +100,13 @@ defmodule EhosWeb.Plugs.DeploymentParts do
 
       error ->
         error
+    end
+  end
+
+  defp leading_part(conn, opts, {name, limit}, rest, read) do
+    with {:ok, bytes, conn} <-
+           body(conn, [{limit, "The part #{name} is larger than #{limit} bytes."}]) do
+      leading(conn, opts, rest, Map.put(read, name, bytes))
     end
   end
 
@@ -132,15 +136,7 @@ defmodule EhosWeb.Plugs.DeploymentParts do
   defp documents(conn, opts, graph, count, bytes) do
     case headers(conn) do
       {:ok, "graph", conn} ->
-        # D-134: what the documents read so far take counts against what they may be in all.
-        limits = [
-          {opts.document, "A graph document is larger than #{opts.document} bytes."},
-          {opts.total - bytes, "The graph documents are larger than #{opts.total} bytes in all."}
-        ]
-
-        with {:ok, document, conn} <- body(conn, limits) do
-          documents(conn, opts, [document | graph], count + 1, bytes + byte_size(document))
-        end
+        graph_document(conn, opts, graph, count, bytes)
 
       {:ok, "manifest", conn} ->
         invalid(conn, "A #{opts.body}'s body holds one manifest.")
@@ -153,6 +149,18 @@ defmodule EhosWeb.Plugs.DeploymentParts do
 
       error ->
         error
+    end
+  end
+
+  defp graph_document(conn, opts, graph, count, bytes) do
+    # D-134: what the documents read so far take counts against what they may be in all.
+    limits = [
+      {opts.document, "A graph document is larger than #{opts.document} bytes."},
+      {opts.total - bytes, "The graph documents are larger than #{opts.total} bytes in all."}
+    ]
+
+    with {:ok, document, conn} <- body(conn, limits) do
+      documents(conn, opts, [document | graph], count + 1, bytes + byte_size(document))
     end
   end
 
@@ -180,18 +188,20 @@ defmodule EhosWeb.Plugs.DeploymentParts do
         error
 
       {more_or_ok, chunk, conn} ->
-        read = [read | chunk]
+        limited(conn, limits, [read | chunk], more_or_ok)
+    end
+  end
 
-        case passed(limits, IO.iodata_length(read)) do
-          {_limit, message} ->
-            {:error, conn, :request_entity_too_large, :too_large, message}
+  defp limited(conn, limits, read, more_or_ok) do
+    case passed(limits, IO.iodata_length(read)) do
+      {_limit, message} ->
+        {:error, conn, :request_entity_too_large, :too_large, message}
 
-          nil when more_or_ok == :more ->
-            body(conn, limits, read)
+      nil when more_or_ok == :more ->
+        body(conn, limits, read)
 
-          nil ->
-            {:ok, IO.iodata_to_binary(read), conn}
-        end
+      nil ->
+        {:ok, IO.iodata_to_binary(read), conn}
     end
   end
 

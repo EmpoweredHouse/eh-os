@@ -455,13 +455,7 @@ defmodule EhosWeb.BindingsLive do
 
     case socket.assigns.principal do
       nil ->
-        case RoleBindings.list_bindings(scope) do
-          {:ok, listed} ->
-            socket |> offer() |> stream(:principals, principals(listed), reset: true)
-
-          {:error, :forbidden} ->
-            left(socket)
-        end
+        all_principals(socket, scope)
 
       # Read just now, to know whom the page shows (#715).
       %{listed: listed} = principal ->
@@ -470,10 +464,24 @@ defmodule EhosWeb.BindingsLive do
         |> stream(:groups, groups(listed), reset: true)
 
       principal ->
-        case RoleBindings.list_bindings(scope, principal.id) do
-          {:ok, listed} -> stream(socket, :groups, groups(listed), reset: true)
-          {:error, :forbidden} -> left(socket)
-        end
+        principal_groups(socket, scope, principal)
+    end
+  end
+
+  defp all_principals(socket, scope) do
+    case RoleBindings.list_bindings(scope) do
+      {:ok, listed} ->
+        socket |> offer() |> stream(:principals, principals(listed), reset: true)
+
+      {:error, :forbidden} ->
+        left(socket)
+    end
+  end
+
+  defp principal_groups(socket, scope, principal) do
+    case RoleBindings.list_bindings(scope, principal.id) do
+      {:ok, listed} -> stream(socket, :groups, groups(listed), reset: true)
+      {:error, :forbidden} -> left(socket)
     end
   end
 
