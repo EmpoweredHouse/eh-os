@@ -11,7 +11,7 @@ defmodule Mix.Tasks.Ehos.Ehosctl.Fetch do
       $ EHOSCTL_RELEASE_TOKEN=$(gh auth token) mix ehos.ehosctl.fetch
 
   CI's Cluster job runs it once, before the cluster is made, over the copy its cache restored, so
-  the tests download nothing (#867).
+  the tests download nothing.
 
   It needs `EHOSCTL_RELEASE_TOKEN`, a GitHub token that reads EmpoweredHouse/ehos-tools' releases,
   only when there is no binary of the pinned build there yet.

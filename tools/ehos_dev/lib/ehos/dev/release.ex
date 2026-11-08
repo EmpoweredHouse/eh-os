@@ -1,7 +1,7 @@
 defmodule Ehos.Dev.Release do
   @moduledoc """
-  An EHOS release as `mix ehos.cluster up --from-release` installs it before the checkout's build
-  (D-92, #422): its `release.json` (`docs/releases.md`), read from eh-os's GitHub releases, with
+  Finds an EHOS release as `mix ehos.cluster up --from-release` installs it before the checkout's
+  build (D-92): its `release.json` (`docs/releases.md`), read from eh-os's GitHub releases, with
   the image and the chart it names, each by digest.
 
   eh-os is private, so the release is read with a token that may read its contents: CI's job
