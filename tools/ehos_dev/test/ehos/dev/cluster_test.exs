@@ -846,7 +846,7 @@ defmodule Ehos.Dev.ClusterTest do
     end
 
     test "asks nothing and deletes nothing when k3d lists no such cluster" do
-      mock_cluster_list("WARN[0000] a warning k3d merged in\n[{\"name\":\"other\"}]\n")
+      mock_cluster_list(~s(WARN[0000] a warning k3d merged in\n[{"name":"other"}]\n))
 
       assert Cluster.down(runner: CommandRunnerMock, confirm: fn _ -> flunk("asked") end) ==
                {:ok, "There is no cluster ehos; nothing is deleted"}
