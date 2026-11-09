@@ -525,10 +525,11 @@ defmodule Ehos.Deployments.Reads do
         where: d.application_id == ^application_id and d.environment_id == ^environment_id
       )
 
-  defp public_entries(%{"serves" => serves}) when is_list(serves),
+  @spec public_entries(map()) :: [String.t()]
+  def public_entries(%{"serves" => serves}) when is_list(serves),
     do: for(%{"name" => name, "public" => true} <- serves, do: name)
 
-  defp public_entries(_spec), do: []
+  def public_entries(_spec), do: []
 
   # D-155: in each of the environments, the applications whose deployment in force there names
   # another in its `signIn`, so they are given its canonical address (D-68): by environment and

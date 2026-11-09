@@ -71,6 +71,8 @@ defmodule EhosWeb.DomainController do
       environment: mapping.environment,
       entry: mapping.entry,
       state: mapping.state,
+      removing: mapping.removing,
+      failure: mapping.failure,
       mapped_by: mapping.mapped_by,
       mapped_at: mapping.mapped_at,
       record: mapping.record,

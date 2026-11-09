@@ -60,6 +60,7 @@ defmodule Ehos.Deployments do
     Realisation,
     Refusal,
     Rotation,
+    Serving,
     Teardown
   }
 
@@ -658,6 +659,41 @@ defmodule Ehos.Deployments do
       [] -> []
     end
   end
+
+  @doc "The public entries of a deployment's `spec`, in the order its manifest serves them."
+  @spec public_entries(map()) :: [String.t()]
+  defdelegate public_entries(spec), to: Reads
+
+  @doc """
+  The public entry whose host is `PHX_HOST`, among a deployment's public `entries`, as the operator
+  names it (`Ehos.Cluster.host_entry/1`): only its mapped domain changes where sign-in returns
+  (D-155).
+  """
+  @spec host_entry([String.t()]) :: String.t() | nil
+  defdelegate host_entry(entries), to: Ehos.Cluster
+
+  @doc """
+  Sets the mapped domains the deployments of `application_id` in `environment_id` are written
+  with, in `spec.domains` (D-155), as `Ehos.Deployments.Serving.serve/3` does, under
+  `lock_served_domains/2`. A caller that reads what it serves before the call takes that lock
+  first, in the same transaction.
+  """
+  @spec serve_domains(Ecto.UUID.t(), Ecto.UUID.t(), [Serving.domain()]) :: :ok
+  defdelegate serve_domains(application_id, environment_id, domains), to: Serving, as: :serve
+
+  @doc """
+  Holds, until the transaction it runs in ends, the mapped domains of `application_id` in
+  `environment_id`, as `Ehos.Deployments.Serving.lock/2` does.
+  """
+  @spec lock_served_domains(Ecto.UUID.t(), Ecto.UUID.t()) :: :ok
+  defdelegate lock_served_domains(application_id, environment_id), to: Serving, as: :lock
+
+  @doc """
+  The mapped domains served there and what the operator last reported of them, as
+  `Ehos.Deployments.Serving.served/2` gives them.
+  """
+  @spec served_domains(Ecto.UUID.t(), Ecto.UUID.t()) :: Serving.served()
+  defdelegate served_domains(application_id, environment_id), to: Serving, as: :served
 
   @doc """
   In each of the environments `environment_ids`, the names of the applications whose deployment
@@ -1287,6 +1323,13 @@ defmodule Ehos.Deployments do
   """
   @spec web_address(String.t(), String.t()) :: String.t()
   defdelegate web_address(application, environment), to: Addresses
+
+  @doc """
+  The address of `application`'s entry `entry` in `environment`, all by name, as `web_address/2`
+  gives the entry `web`'s.
+  """
+  @spec entry_address(String.t(), String.t(), String.t()) :: String.t()
+  defdelegate entry_address(application, environment, entry), to: Addresses
 
   ## The landscape
 

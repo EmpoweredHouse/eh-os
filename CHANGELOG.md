@@ -9,18 +9,28 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
-### Fixed
+### Added
 
-- A mail agreement on the installation's page is no longer refused when the application's active
-  deployment and a deployment on its way ask together for more than 8 reply domains. An agreement
-  now covers what the active deployment asks. A reply domain or a wider level that a later
-  deployment adds is agreed to after that deployment is active.
+- A mapped domain shows its application. Once the DNS record is correct, EHOS gives the domain to
+  the cluster, and Let's Encrypt issues its certificate. EHOS then moves the application to the
+  domain and its sign-in with it, and the application's own address stops. A mapping of another
+  public entry keeps the entry's own address. The console and `/api/v1/domains` show each state:
+  **Switching**, **Active**, **Failed** with cert-manager's reason, **Lost** when the DNS record
+  of an active domain changes, and **Removing** while EHOS moves the application back to its own
+  address before the mapping goes.
 
 ### Changed
 
 - The console's page of the installation's DNS records shows the records first. It lists the
   application addresses without a certificate a moment later, and EHOS reads their certificates
   from the cluster one time for each view of the page, not two.
+
+### Fixed
+
+- A mail agreement on the installation's page is no longer refused when the application's active
+  deployment and a deployment on its way ask together for more than 8 reply domains. An agreement
+  now covers what the active deployment asks. A reply domain or a wider level that a later
+  deployment adds is agreed to after that deployment is active.
 
 ## [0.27.0] - 2026-11-08
 

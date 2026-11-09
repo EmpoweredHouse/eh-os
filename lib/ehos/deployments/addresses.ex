@@ -80,9 +80,12 @@ defmodule Ehos.Deployments.Addresses do
   end
 
   @spec web_address(String.t(), String.t()) :: String.t()
-  def web_address(application, environment)
-      when is_binary(application) and is_binary(environment) do
+  def web_address(application, environment), do: entry_address(application, environment, "web")
+
+  @spec entry_address(String.t(), String.t(), String.t()) :: String.t()
+  def entry_address(application, environment, entry)
+      when is_binary(application) and is_binary(environment) and is_binary(entry) do
     domain = URI.parse(Credentials.issuer()).host
-    "https://" <> host(application, "web", %{name: environment}, domain)
+    "https://" <> host(application, entry, %{name: environment}, domain)
   end
 end

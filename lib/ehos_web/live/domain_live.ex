@@ -43,26 +43,25 @@ defmodule EhosWeb.DomainLive do
         </:subtitle>
         <:actions>
           <.button
+            :if={not @mapping.removing}
             id="remove-mapping"
             variant="danger"
             phx-click="remove"
-            data-confirm={"Remove the mapping of #{@mapping.name}? EHOS stops checking its DNS record. You can map it again later."}
+            data-confirm={"Remove the mapping of #{@mapping.name}? If the domain shows #{@mapping.application}, it answers at its own address again first. You can map it again later."}
           >
             Remove mapping
           </.button>
         </:actions>
       </.header>
 
-      <.notice id="not-served-yet">{DomainsLive.not_served_yet()}</.notice>
-
       <.section id="state" title="State">
         <:description>
           A mapping waits for its DNS record, then for its certificate. Then the application
-          answers at the domain. EHOS does not ask for the certificate yet.
+          answers at the domain.
         </:description>
         <p id="mapping-state" data-state={@mapping.state} class="flex items-center gap-2">
-          <.badge kind={DomainsLive.state_kind(@mapping.state)}>
-            {DomainsLive.state_label(@mapping.state)}
+          <.badge kind={DomainsLive.state_kind(DomainsLive.shown(@mapping))}>
+            {DomainsLive.state_label(DomainsLive.shown(@mapping))}
           </.badge>
           <span>{state_sentence(@mapping)}</span>
         </p>
@@ -267,13 +266,19 @@ defmodule EhosWeb.DomainLive do
   defp value_for(:godaddy, value), do: String.trim_trailing(value, ".")
   defp value_for(_provider, value), do: value
 
+  defp state_sentence(%{removing: true} = mapping),
+    do:
+      "EHOS moves #{mapping.application} back to its own address. Then the mapping goes, and " <>
+        "you can delete the DNS record. If the last deployment of #{mapping.application} " <>
+        "failed in its rollout, the move waits for the next deployment."
+
   defp state_sentence(%{state: :waiting_for_dns} = mapping),
     do:
       "EHOS waits for the CNAME record of #{mapping.name}. It checks the record again at " <>
         Calendar.strftime(mapping.next_check_at, "%H:%M UTC") <> "."
 
   defp state_sentence(%{state: :issuing}),
-    do: "The DNS record is correct. EHOS does not ask for the certificate of a mapped domain yet."
+    do: "The DNS record is correct. EHOS waits for the certificate of the domain."
 
   defp state_sentence(%{state: :switching}),
     do: "The certificate is ready. EHOS moves the application to the domain."
@@ -281,8 +286,15 @@ defmodule EhosWeb.DomainLive do
   defp state_sentence(%{state: :active} = mapping),
     do: "#{mapping.application} answers at this domain."
 
+  defp state_sentence(%{state: :failed, failure: failure}) when is_binary(failure),
+    do:
+      "Let's Encrypt gave no certificate for the domain (#{failure}). Remove the mapping, then " <>
+        "map it again to try again."
+
   defp state_sentence(%{state: :failed}),
-    do: "Let's Encrypt gave no certificate for the domain. Remove the mapping, or map it again."
+    do:
+      "Let's Encrypt gave no certificate for the domain. Remove the mapping, then map it again " <>
+        "to try again."
 
   defp state_sentence(%{state: :lost}),
     do:

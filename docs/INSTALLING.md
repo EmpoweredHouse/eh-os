@@ -525,10 +525,6 @@ example, your company's people open `ledger.client.example` in place of
 `ledger.production.ehos.client.example`. The installation needs public certificates, and the
 installation administrator lists the domains of the company that EHOS may map.
 
-> **A mapped domain does not show the application yet.** EHOS checks the record and stops at
-> **Issuing**: it does not give the mapping to the cluster yet. Do not move a domain that people
-> use now to EHOS. Its service stops until EHOS serves mapped domains.
-
 1. Set the domains in the chart's `environments.domains.allowed`, for example `client.example`.
    EHOS then maps names under them only. `ehosctl install` does not take this list yet.
 2. In the console, open **Installation**, then **Domains**. This needs the role
@@ -538,16 +534,32 @@ installation administrator lists the domains of the company that EHOS may map.
 4. Make the CNAME record that the page of the domain shows, at the DNS provider of the domain.
    Choose your provider on the page to see how it takes the name and the value.
 
-The result: EHOS checks the record at the name servers of the domain. The state of the mapping
-changes from **Waiting for DNS** to **Issuing**. If the record is not correct, the page says what
-to change.
+The result: EHOS checks the record at the name servers of the domain. If the record is not
+correct, the page says what to change. The state of the mapping then changes:
+
+1. **Waiting for DNS**: EHOS checks the record until it is correct.
+2. **Issuing**: EHOS gives the domain to the cluster, and Let's Encrypt issues its certificate.
+3. **Switching**: EHOS checks the record again, accepts sign-ins at the domain, and moves the
+   application to the domain.
+4. **Active**: the application answers at the domain alone. Its own address stops.
+
+A mapping of another public entry goes from **Issuing** to **Active**, and the entry keeps its own
+address. If Let's Encrypt does not issue the certificate, the mapping is **Failed** and the page
+gives the reason. Remove the mapping, correct the cause, and map the domain again.
+
+EHOS checks the record of an active domain every hour. If two checks in a row find another record,
+the mapping is **Lost**, and EHOS stops sign-ins at the domain. It is **Active** again after two
+correct checks in a row.
 
 Before you map the entry `web`, read the warning of the form. It lists the applications that get
 credentials for this application at its own address. That address stops when the domain shows the
 application.
 
-To remove a mapping, open the page of the domain and select **Remove mapping**. Then delete the
-CNAME record at your DNS provider.
+To remove a mapping, open the page of the domain and select **Remove mapping**. If the
+application answers at the domain, EHOS first moves it back to its own address, and the state is
+**Removing** until then. If the last deployment of the application failed in its rollout, the move
+waits for the next deployment. When the mapping is gone from the list, delete the CNAME record at
+your DNS provider.
 
 ## 4 · Invite the first person
 
@@ -1080,8 +1092,8 @@ it was making, which the console then shows. If even that is lost, every resourc
 
 Each is an issue, and none of it is needed for a trial:
 
-- **A mapped domain that shows its application**: a mapping waits for its DNS record and then for
-  its certificate, and EHOS does not give it to the cluster yet (#1371).
+- **The domains EHOS may map, through `install`**: set `environments.domains.allowed` in the
+  values of the chart ([ehos-tools#853](https://github.com/EmpoweredHouse/ehos-tools/issues/853)).
 - **A move from public certificates to another host**, or back to sslip.io: `install` moves an
   installation only from its own CA ([Move an installation to public
   certificates](#move-an-installation-to-public-certificates)).

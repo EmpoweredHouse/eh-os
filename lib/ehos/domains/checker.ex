@@ -1,10 +1,12 @@
 defmodule Ehos.Domains.Checker do
   @moduledoc """
-  Checks the DNS of the mapped domains whose check is due (D-155): every `interval` milliseconds,
-  `Ehos.Domains.check_due/1`, which waits longer after each check that does not agree.
+  Moves the mapped domains on (D-155): every `interval` milliseconds, `Ehos.Domains.check_due/1`
+  checks the DNS of those whose check is due, then `Ehos.Domains.advance/0` moves on those that
+  what the operator reported moves.
 
   One runs on each governance node, and none is special: each check is claimed in the database
-  before it runs, so a mapping is checked by one node at a time.
+  before it runs, so a mapping is checked by one node at a time, and a move is made only while the
+  mapping is as it was read.
 
   The first pass is at a random moment within `first_within` of its start, so nodes that start
   together do not ask at once; then every `interval`, thirty seconds unless given. Both are start
@@ -29,15 +31,23 @@ defmodule Ehos.Domains.Checker do
   end
 
   @doc """
-  One pass, as the checker makes it every interval: how many mappings it checked, or `:failed`
-  when the pass raised, which is logged; the next pass checks again.
+  One pass, as the checker makes it every interval: how many mappings it checked and moved on, or
+  `:failed` when the pass raised, which is logged; the next pass checks again.
   """
   @spec pass() :: non_neg_integer() | :failed
   def pass do
-    Domains.check_due()
+    case {guarded("checked", &Domains.check_due/0), guarded("moved on", &Domains.advance/0)} do
+      {checked, moved} when is_integer(checked) and is_integer(moved) -> checked + moved
+      _failed -> :failed
+    end
+  end
+
+  # Each half runs whatever the other raised: a check that fails never stops the moves.
+  defp guarded(what, half) do
+    half.()
   rescue
     error ->
-      Logger.error("The mapped domains were not checked: #{Exception.message(error)}")
+      Logger.error("The mapped domains were not #{what}: #{Exception.message(error)}")
       :failed
   end
 

@@ -47,8 +47,12 @@ defmodule Ehos.SignIn.ClientsImpl do
 
   A client that signs people in has:
 
-  - `redirect_uri` is `https://<application>.<environment>.<installation domain>/auth/ehos/callback`
-    and `post_logout_redirect_uri` the same host's root, each exactly;
+  - `redirect_uri` is `/auth/ehos/callback` at the address of the entry `PHX_HOST` names (`web`,
+    `https://<application>.<environment>.<installation domain>`, when it serves publicly), and
+    `post_logout_redirect_uri` the same host's root, each exactly; once a domain mapped to that
+    entry is *Active*, they are on the domain, and while the mapping moves the workload between
+    the two, the other host's are in `other_redirect_uris` and `other_post_logout_redirect_uris`
+    (D-155);
   - `jwks` holds the one public key the operator reported;
   - `own` is the application's audience, `<application>/<environment>`;
   - `resources` maps its own address, `https://<host>`, to that audience, and the address of each
@@ -59,10 +63,12 @@ defmodule Ehos.SignIn.ClientsImpl do
   One that only reads the people or sends mail has no addresses, and only `client_credentials`;
   one that does either has its workload's application and environment ids.
 
-  Every address is `Ehos.Deployments.web_address/2`'s, as for every application's address. The
-  key is the poller's copy of what the operator reported, so a rotated key is trusted from the pass
-  after it is reported, within an interval. One indexed query per request, and one more for its
-  agreements when it names other applications; nothing asks the cluster.
+  The addresses in `resources` are `Ehos.Deployments.web_address/2`'s, as for every application's
+  address; the hosts a sign-in returns to are `Ehos.Deployments.entry_address/3`'s and the mapped
+  domain's, as `Ehos.Domains.return_hosts/4` gives them. The key is the poller's copy of what the
+  operator reported, so a rotated key is trusted from the pass after it is reported, within an
+  interval. One indexed query per request, one more for the mapped domain when it signs people
+  in, and one more for its agreements when it names other applications; nothing asks the cluster.
   """
 
   @behaviour Ehos.SignIn.Clients
@@ -71,6 +77,7 @@ defmodule Ehos.SignIn.ClientsImpl do
 
   alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
+  alias Ehos.Domains
   alias Ehos.Repo
   alias Ehos.SignIn.{Agreements, Client}
 
@@ -127,20 +134,29 @@ defmodule Ehos.SignIn.ClientsImpl do
     }
 
     if is_map(deployment.spec["signIn"]),
-      do: signing_in(client, application, environment, agreed(deployment)),
+      do: signing_in(client, deployment, application, environment, agreed(deployment)),
       else: client
   end
 
-  defp signing_in(%Client{} = client, application, environment, others) do
+  # D-155: a sign-in returns to the host of the entry PHX_HOST names, and to the domain mapped to
+  # it as `Ehos.Domains.return_hosts/4` says; the entry `web`'s address names the application.
+  defp signing_in(%Client{} = client, deployment, application, environment, others) do
     address = Deployments.web_address(application, environment)
+    entry = deployment.spec |> Deployments.public_entries() |> Deployments.host_entry() || "web"
+    canonical = Deployments.entry_address(application, environment, entry)
+
+    {host, other_hosts} =
+      Domains.return_hosts(deployment.application_id, deployment.environment_id, entry, canonical)
 
     resources =
       Map.new(others, &{Deployments.web_address(&1, environment), "#{&1}/#{environment}"})
 
     %Client{
       client
-      | redirect_uri: address <> "/auth/ehos/callback",
-        post_logout_redirect_uri: address <> "/",
+      | redirect_uri: host <> "/auth/ehos/callback",
+        post_logout_redirect_uri: host <> "/",
+        other_redirect_uris: Enum.map(other_hosts, &(&1 <> "/auth/ehos/callback")),
+        other_post_logout_redirect_uris: Enum.map(other_hosts, &(&1 <> "/")),
         resources: Map.put(resources, address, client.own),
         grant_types: Client.sign_in_grants() ++ client.grant_types
     }

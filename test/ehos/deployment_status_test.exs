@@ -335,6 +335,83 @@ defmodule Ehos.DeploymentStatusTest do
     end
   end
 
+  # D-155 (#1371): the domains mapped there go into the spec written, never into the recorded one.
+  describe "the mapped domains served there" do
+    setup do
+      mock_apply_application_ok()
+      mock_apply_deployment_reported()
+      :ok
+    end
+
+    @tag evidence: "D-155"
+    test "are written beside the public entries, and again once they change", c do
+      in_force = deploy(c)
+      web = %{"entry" => "web", "name" => "ledger.client.example", "switched" => false}
+      hidden = %{"entry" => "admin", "name" => "admin.client.example", "switched" => false}
+
+      :ok =
+        Deployments.serve_domains(in_force.application_id, in_force.environment_id, [web, hidden])
+
+      assert reconcile(object(in_force, status(in_force, []))) == []
+      assert_received {:written, spec}
+      assert spec == Map.put(in_force.spec, "domains", [web])
+      assert Repo.reload!(in_force).spec == in_force.spec
+
+      carried = %{in_force | spec: spec}
+      assert reconcile(object(carried, status(in_force, []))) == []
+      refute_received {:written, _spec}
+    end
+
+    @tag evidence: "D-155"
+    test "keep what the operator reports of the domains served there, with the fields read", c do
+      in_force = deploy(c)
+      web = %{"entry" => "web", "name" => "ledger.client.example", "switched" => true}
+      :ok = Deployments.serve_domains(in_force.application_id, in_force.environment_id, [web])
+      carried = %{in_force | spec: Map.put(in_force.spec, "domains", [web])}
+      report = %{"entry" => "web", "name" => "ledger.client.example", "canonical" => "Served"}
+      other = %{"entry" => "web", "name" => "other.client.example", "canonical" => "Served"}
+
+      status =
+        in_force
+        |> status([])
+        |> Map.merge(%{
+          "domains" => [Map.put(report, "extra", String.duplicate("x", 1000)), other],
+          "lastAvailable" => carried.spec
+        })
+
+      assert reconcile(object(carried, status)) == []
+
+      assert Deployments.served_domains(in_force.application_id, in_force.environment_id) ==
+               %{domains: [web], reported: [report], available: [web]}
+    end
+
+    @tag evidence: "D-155"
+    test "are not kept from a status about another application's deployment", c do
+      in_force = deploy(c)
+      web = %{"entry" => "web", "name" => "ledger.client.example", "switched" => true}
+      :ok = Deployments.serve_domains(in_force.application_id, in_force.environment_id, [web])
+      carried = %{in_force | spec: Map.put(in_force.spec, "domains", [web])}
+      report = %{"entry" => "web", "name" => "ledger.client.example", "canonical" => "Served"}
+
+      for about <- [%{id: Ecto.UUID.generate()}, %{id: nil}] do
+        status = about |> status([]) |> Map.put("domains", [report])
+        assert reconcile(object(carried, status)) == []
+      end
+
+      assert Deployments.served_domains(in_force.application_id, in_force.environment_id) ==
+               %{domains: [web], reported: [], available: []}
+    end
+
+    # Where nothing is mapped, as in every environment but production, a pass reads no more.
+    test "are read once a pass where nothing is mapped", c do
+      in_force = deploy(c)
+
+      sources = sources_of(fn -> reconcile(object(in_force, status(in_force, []))) end)
+
+      assert Enum.count(sources, &(&1 == "served_domains")) == 1
+    end
+  end
+
   describe "an object a late write overwrote" do
     setup do
       mock_apply_application_ok()
@@ -367,7 +444,7 @@ defmodule Ehos.DeploymentStatusTest do
           assert reconcile(object(earlier, status(earlier, []))) == []
         end)
 
-      assert log =~ "#{in_force.id}'s could not be written again"
+      assert log =~ "does not carry #{in_force.id}'s spec with its mapped domains"
     end
 
     test "is not written again when it carries the deployment in force", c do
@@ -546,4 +623,31 @@ defmodule Ehos.DeploymentStatusTest do
 
   defp mock_deployment_objects_once(answer),
     do: expect(ClusterMock, :deployment_objects, fn -> answer end)
+
+  # The tables the queries this process makes while `fun` runs read, in order.
+  defp sources_of(fun) do
+    test = self()
+    id = {__MODULE__, make_ref()}
+    # Only this process's: the tests running beside it query the same tables.
+    handle = fn _event, _measurements, meta, _config ->
+      if self() == test, do: send(test, {id, meta.source})
+    end
+
+    :ok = :telemetry.attach(id, [:ehos, :repo, :query], handle, nil)
+
+    try do
+      fun.()
+      collected(id, [])
+    after
+      :telemetry.detach(id)
+    end
+  end
+
+  defp collected(id, sources) do
+    receive do
+      {^id, source} -> collected(id, [source | sources])
+    after
+      0 -> Enum.reverse(sources)
+    end
+  end
 end

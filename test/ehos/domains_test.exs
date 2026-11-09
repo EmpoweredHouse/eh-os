@@ -12,9 +12,11 @@ defmodule Ehos.DomainsTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
+  alias Ehos.Deployments
+  alias Ehos.Deployments.ServedDomains
   alias Ehos.DNSZone
   alias Ehos.Domains
-  alias Ehos.Domains.{Check, Mapping}
+  alias Ehos.Domains.{Check, Checker, Mapping}
 
   @moduletag evidence: "D-155"
   @moduletag :capture_log
@@ -455,6 +457,192 @@ defmodule Ehos.DomainsTest do
       assert Domains.check_due() == 0
       assert {:ok, %{state: :waiting_for_dns}} = Domains.get(c.admin, c.domain)
     end
+  end
+
+  # D-155: from Issuing on, a mapping is in the spec of its application's deployments there, and
+  # what the operator reports of it moves it on, sign-in following.
+  describe "on the cluster" do
+    setup c do
+      zone(made(c.domain))
+      {:ok, _mapping} = Domains.map(c.admin, params(c))
+      due!(c.domain)
+      1 = Domains.check_due()
+      :ok
+    end
+
+    test "writes a mapping at Issuing into the spec its deployments are written with", c do
+      assert served(c).domains == [spec_domain(c, false, false)]
+      assert hosts(c) == {canonical(), []}
+    end
+
+    test "moves the entry PHX_HOST names through Switching to Active, sign-in with it", c do
+      reported!(c, [report(c, %{"ready" => "True"})], [])
+      assert Domains.advance() == 1
+      assert mapping(c).state == :switching
+      assert hosts(c) == {canonical(), []}
+
+      assert Domains.check_due() == 1
+      assert %{state: :switching, switched: true} = mapping(c)
+      assert served(c).domains == [spec_domain(c, true, false)]
+      assert hosts(c) == {canonical(), ["https://#{c.domain}"]}
+
+      reported!(c, [report(c, %{"ready" => "True"})], [spec_domain(c, true, false)])
+      assert Domains.advance() == 1
+      assert mapping(c).state == :active
+      assert hosts(c) == {"https://#{c.domain}", []}
+    end
+
+    test "sends one back to Waiting for DNS when DNS disagrees at Switching", c do
+      reported!(c, [report(c, %{"ready" => "True"})], [])
+      1 = Domains.advance()
+      zone(%{})
+
+      assert Domains.check_due() == 1
+      assert %{state: :waiting_for_dns, switched: false} = mapping(c)
+      assert served(c).domains == []
+    end
+
+    test "fails one whose issuance failed, and takes it out of the spec", c do
+      certificate = %{
+        "ready" => "False",
+        "reason" => "Failed",
+        "message" => "The order failed",
+        "failedIssuanceAttempts" => 1
+      }
+
+      reported!(c, [report(c, certificate)], [])
+
+      assert Domains.advance() == 1
+
+      assert {:ok, %{state: :failed, failure: "Failed: The order failed"}} =
+               Domains.get(c.admin, c.domain)
+
+      assert served(c).domains == []
+    end
+
+    test "loses an active one after two checks in a row disagree, and stops sign-in there", c do
+      active!(c)
+      zone(%{})
+
+      due!(c.domain)
+      1 = Domains.check_due()
+      assert mapping(c).state == :active
+
+      due!(c.domain)
+      1 = Domains.check_due()
+      assert mapping(c).state == :lost
+      assert served(c).domains == [spec_domain(c, true, false)]
+      assert hosts(c) == {canonical(), []}
+    end
+
+    test "removes a switched one in steps, sign-in at both until the rollout back", c do
+      active!(c)
+
+      assert {:ok, %{removing: true}} = Domains.remove(c.admin, c.domain)
+      assert served(c).domains == [spec_domain(c, true, true)]
+      assert hosts(c) == {canonical(), ["https://#{c.domain}"]}
+      assert Domains.advance() == 0
+
+      reported!(c, [report(c, %{"ready" => "True"}, %{"canonical" => "Served"})], [])
+      assert Domains.advance() == 1
+      assert %{removal: :rollback, switched: false} = mapping(c)
+      assert served(c).domains == [spec_domain(c, false, true)]
+      assert hosts(c) == {canonical(), ["https://#{c.domain}"]}
+
+      reported!(c, [], [spec_domain(c, false, true)])
+      assert Domains.advance() == 1
+      refute Repo.exists?(Mapping)
+      assert served(c).domains == []
+      assert hosts(c) == {canonical(), []}
+    end
+
+    test "removes one never switched at once, and takes it and its report out of the spec", c do
+      reported!(c, [report(c, %{"ready" => "True"})], [spec_domain(c, false, false)])
+
+      assert {:ok, %{removing: false}} = Domains.remove(c.admin, c.domain)
+      refute Repo.exists?(Mapping)
+      assert served(c) == %{domains: [], reported: [], available: []}
+    end
+
+    test "finishes the removal of a mapping whose entry no longer serves, once it no longer runs",
+         c do
+      active!(c)
+
+      {1, _rows} =
+        Repo.update_all(from(m in Mapping, where: m.name == ^c.domain), set: [entry: "api"])
+
+      {:ok, %{removing: true}} = Domains.remove(c.admin, c.domain)
+
+      running = %{"entry" => "api", "name" => c.domain, "switched" => true, "removing" => false}
+      reported!(c, [], [running])
+      assert Domains.advance() == 0
+      assert Repo.exists?(Mapping)
+
+      reported!(c, [], [])
+      assert Domains.advance() == 1
+      refute Repo.exists?(Mapping)
+    end
+
+    test "keeps checking the DNS of a removal, and stops sign-in there once it is lost", c do
+      active!(c)
+      {:ok, %{removing: true}} = Domains.remove(c.admin, c.domain)
+      zone(%{})
+
+      for _check <- 1..2 do
+        due!(c.domain)
+        assert Domains.check_due() == 1
+      end
+
+      assert %{state: :lost, removal: :canonical} = mapping(c)
+      assert hosts(c) == {canonical(), []}
+    end
+
+    test "checks an active mapping never switched every hour, without a failed pass", c do
+      {1, _rows} =
+        Repo.update_all(from(m in Mapping, where: m.name == ^c.domain),
+          set: [state: :active, switched: false]
+        )
+
+      due!(c.domain)
+
+      assert Checker.pass() == 1
+      assert %{state: :active, agreed: 1} = mapping(c)
+    end
+  end
+
+  defp served(c), do: Deployments.served_domains(c.application.id, c.production.id)
+
+  defp mapping(c), do: Repo.get_by!(Mapping, name: c.domain)
+
+  defp canonical, do: "https://canonical.example"
+
+  defp hosts(c), do: Domains.return_hosts(c.application.id, c.production.id, "web", canonical())
+
+  defp spec_domain(c, switched, removing),
+    do: %{"entry" => "web", "name" => c.domain, "switched" => switched, "removing" => removing}
+
+  defp report(c, certificate, fields \\ %{}),
+    do: Map.merge(%{"entry" => "web", "name" => c.domain, "certificate" => certificate}, fields)
+
+  # What the deployments' poller keeps of the operator's status.
+  defp reported!(c, reported, available) do
+    {1, _rows} =
+      Repo.update_all(
+        from(s in ServedDomains,
+          where: s.application_id == ^c.application.id and s.environment_id == ^c.production.id
+        ),
+        set: [reported: reported, available: available]
+      )
+  end
+
+  defp active!(c) do
+    {1, _rows} =
+      Repo.update_all(from(m in Mapping, where: m.name == ^c.domain),
+        set: [state: :active, switched: true]
+      )
+
+    :ok =
+      Deployments.serve_domains(c.application.id, c.production.id, [spec_domain(c, true, false)])
   end
 
   defp due!(domain) do
