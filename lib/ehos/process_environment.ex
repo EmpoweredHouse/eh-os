@@ -10,8 +10,8 @@ defmodule Ehos.ProcessEnvironment do
   text it refused. Any of them would print a variable, or every variable, a token among them.
 
   `read!/1` runs the reading and raises again what it raised, with no argument in the stacktrace.
-  An `ArgumentError` that EHOS's own code raised with `raise/2` keeps its message: the refusals of the
-  `from_env!/1` functions are of that kind, and they name the variable, never its value
+  An `ArgumentError` that EHOS's own code raised with `raise/2` keeps its message: the refusals of
+  the `from_env!/1` functions are of that kind, and they name their variable and quote no other
   (`CONTRIBUTING.md`, "Code"). Anything else, another exception, a throw or an exit, becomes a
   `RuntimeError` that names its kind and the function of EHOS's that it came from.
   """
@@ -63,17 +63,28 @@ defmodule Ehos.ProcessEnvironment do
   defp named({module, function, arguments, _location}),
     do: Exception.format_mfa(module, function, arity(arguments))
 
-  defp named(nil), do: "an unknown function"
+  # No frame, or a {fun, arguments, location} one, which :erlang.raise/3 accepts.
+  defp named(_frame), do: "an unknown function"
 
-  # Not this module: read!/1's own frame names no setting.
+  # Not this module: read!/1's own frame names no setting. Not a fun, a frame's first element
+  # where :erlang.raise/3 was given {fun, arguments, location}.
   defp ehos?(__MODULE__), do: false
-  defp ehos?(module), do: String.starts_with?(Atom.to_string(module), "Elixir.Ehos.")
+
+  defp ehos?(module),
+    do: is_atom(module) and String.starts_with?(Atom.to_string(module), "Elixir.Ehos.")
 
   defp without_arguments(stacktrace), do: Enum.map(stacktrace, &without_arguments_in/1)
 
-  # The file and the line only: error_info's cause can hold the value.
-  defp without_arguments_in({module, function, arguments, location}),
-    do: {module, function, arity(arguments), Keyword.take(location, [:file, :line])}
+  # A frame is {module, function, arguments, location} or {fun, arguments, location}: the
+  # arguments are always the last but one. The location keeps the file and the line only, since
+  # error_info's cause can hold the value.
+  defp without_arguments_in(frame) do
+    last = tuple_size(frame) - 1
+
+    frame
+    |> put_elem(last - 1, arity(elem(frame, last - 1)))
+    |> put_elem(last, Keyword.take(elem(frame, last), [:file, :line]))
+  end
 
   defp arity(arguments) when is_list(arguments), do: length(arguments)
   defp arity(arity), do: arity

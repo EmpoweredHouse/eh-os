@@ -45,11 +45,10 @@ defmodule Ehos.ProcessEnvironmentTest do
 
   test "an ArgumentError that Elixir or a library raised is named, without the text it quotes" do
     # Date's message quotes the text, and :erlang.binary_to_integer/1's frame holds it.
-    for read <- [
-          fn -> Date.from_iso8601!(@env["A_TOKEN"]) end,
-          fn -> String.to_integer(@env["A_TOKEN"]) end
-        ] do
-      assert {%RuntimeError{message: "ArgumentError in " <> _}, printed} = raised(read)
+    for {read, named} <- [{&dated/1, "dated/1"}, {&integer/1, "integer/1"}] do
+      assert {%RuntimeError{message: message}, printed} = raised(fn -> read.(@env) end)
+
+      assert message == "ArgumentError in Ehos.ProcessEnvironmentTest.#{named}" <> @not_shown
       refute printed =~ "the-token-value"
     end
   end
@@ -63,14 +62,35 @@ defmodule Ehos.ProcessEnvironmentTest do
   end
 
   test "a throw or an exit is named, without what it carried" do
-    for read <- [fn -> throw(@env) end, fn -> exit({:bad, @env}) end] do
-      assert {%RuntimeError{}, printed} = raised(read)
+    for {read, said} <- [
+          {&thrown/1, "throw in Ehos.ProcessEnvironmentTest.thrown/1"},
+          {&exited/1, "exit in Ehos.ProcessEnvironmentTest.exited/1"}
+        ] do
+      assert {%RuntimeError{message: message}, printed} = raised(fn -> read.(@env) end)
+
+      assert message == said <> @not_shown
       refute printed =~ "the-token-value"
     end
   end
 
+  test "a frame of a fun, which :erlang.raise/3 accepts, is stripped as well" do
+    frames = [{fn -> :ok end, [@env], []}, {Ehos.ProcessEnvironmentTest, :fetched, [@env], []}]
+
+    assert {%RuntimeError{message: message}, printed} =
+             raised(fn -> :erlang.raise(:error, %KeyError{key: "X", term: @env}, frames) end)
+
+    assert message == "KeyError in Ehos.ProcessEnvironmentTest.fetched/1" <> @not_shown
+    refute printed =~ "the-token-value"
+  end
+
   # A function of the test's, as a from_env!/1 is EHOS's, that fails in a built-in.
   def fetched(env), do: Map.fetch!(env, "EHOS_MISSING")
+
+  # A keyword list, as a from_env!/1 answers: a call in tail position would leave no frame.
+  def dated(env), do: [date: Date.from_iso8601!(env["A_TOKEN"])]
+  def integer(env), do: [port: String.to_integer(env["A_TOKEN"])]
+  def thrown(env), do: throw(env)
+  def exited(env), do: exit({:bad, env})
 
   # As a from_env!/1 that joins a value it did not check to be a binary: here a charlist.
   def joined(env), do: "EHOS_" <> env["EHOS_NAME"]
