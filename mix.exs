@@ -138,6 +138,9 @@ defmodule Ehos.MixProject do
       # lexbor's HTML5 parser; the tests read the console's pages with it too.
       {:lazy_html, "~> 0.1.13"},
       {:hammox, "~> 1.0", only: :test},
+      # #1403: properties, for the code whose inputs come from outside: ehos.yaml, quotas, the
+      # names EHOS derives and the audit record's bound.
+      {:stream_data, "~> 1.4", only: :test},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
       {:sobelow, "~> 0.14", only: [:dev, :test], runtime: false},
