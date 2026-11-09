@@ -1,7 +1,7 @@
 defmodule Ehos.Repo.URL do
   @moduledoc """
   The governance plane's database URL, `DATABASE_URL`, read in `config/runtime.exs` and checked at
-  start, so that a URL Ecto cannot read is refused without its password (#1457).
+  start, so that a URL Ecto cannot read is refused without its password.
 
   Ecto parses the URL when `Ehos.Repo` starts, and refuses one it cannot read with an
   `Ecto.InvalidURLError` whose message holds the whole URL. A password with an unencoded `/`, `?`
@@ -38,6 +38,8 @@ defmodule Ehos.Repo.URL do
   end
 
   # Ecto's refusal holds the URL, so it is answered by whether there was one, never raised again.
+  # parse_url/1 is what Ecto.Repo.Supervisor.init_config/4 calls at the Repo's start; its module
+  # is Ecto's private API, which has no public parser, so check it again on each Ecto upgrade.
   defp readable?(url) do
     is_list(Ecto.Repo.Supervisor.parse_url(url))
   rescue
