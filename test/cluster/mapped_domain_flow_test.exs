@@ -157,7 +157,7 @@ defmodule Ehos.Cluster.MappedDomainFlowTest do
 
     step(2, "Active through Issuing and Switching, with a certificate from Pebble")
 
-    assert followed(&(&1["state"] == "active"), &Map.fetch!(&1, "state")) ==
+    assert followed(["waiting_for_dns"], &(&1["state"] == "active"), &Map.fetch!(&1, "state")) ==
              ["waiting_for_dns", "issuing", "switching", "active"]
 
     assert ClusterAcme.secret_issuer(@addresses, "ehos-tls-#{@domain}") == @addresses_issuer
@@ -188,7 +188,7 @@ defmodule Ehos.Cluster.MappedDomainFlowTest do
     assert %{"mapped" => %{"removing" => true}} =
              governance_eval!(@script, @marker, action: "remove", domain: @domain)
 
-    assert followed(&Map.has_key?(&1, "gone"), &(&1["removal"] || "gone")) ==
+    assert followed([], &Map.has_key?(&1, "gone"), &(&1["removal"] || "gone")) ==
              ["canonical", "rollback", "gone"]
 
     step(7, "sign-in at #{@canonical} again")
@@ -217,18 +217,20 @@ defmodule Ehos.Cluster.MappedDomainFlowTest do
     {_jar, refused} =
       navigate(jar, URI.to_string(%URI{authorize | query: query}), cacertfile: context.trust)
 
-    assert {refused.status, Req.Response.get_header(refused, "location")} == {400, []}
+    # The status alone, and whether there is a location: one would hold an authorization code.
+    assert refused.status == 400
+    assert refused |> Req.Response.get_header("location") |> Enum.empty?()
   end
 
   # The step's line in CI's log, which the issue asks to show each of the eight.
   defp step(number, what), do: IO.puts("Mapped domain, step #{number} of 8: #{what}")
 
   # The mapping's row after each pass of `mapped_domain.exs`'s `step`, until `done?`, at most ten
-  # minutes: what `key` says of each, each once in the order seen, after what `map` printed. A
-  # mapping that fails stops it with cert-manager's reason.
-  defp followed(done?, key) do
+  # minutes: what `key` says of each, each once in the order seen, after `seen`. A mapping that
+  # fails stops it with cert-manager's reason.
+  defp followed(seen, done?, key) do
     deadline = System.monotonic_time(:second) + 600
-    follow(done?, key, deadline, ["waiting_for_dns"])
+    follow(done?, key, deadline, seen)
   end
 
   defp follow(done?, key, deadline, seen) do
@@ -258,14 +260,18 @@ defmodule Ehos.Cluster.MappedDomainFlowTest do
     email =
       "mapped-#{System.unique_integer([:positive])}-#{System.os_time(:millisecond)}@sign-in.test"
 
-    %{"sign_in" => "/people/log-in/" <> token = link} =
-      governance_eval!(@sign_in_script, @sign_in_marker,
-        action: "person",
-        email: email,
-        roles: ["ledger.clerk"],
-        environment_id: context.environment_id,
-        application_ids: context.application_ids
-      )
+    # Matched without printing it: the link is a credential.
+    {link, token} =
+      case governance_eval!(@sign_in_script, @sign_in_marker,
+             action: "person",
+             email: email,
+             roles: ["ledger.clerk"],
+             environment_id: context.environment_id,
+             application_ids: context.application_ids
+           ) do
+        %{"sign_in" => "/people/log-in/" <> token = link} -> {link, token}
+        _other -> flunk("browser_sign_in.exs printed no sign-in link")
+      end
 
     {jar, page} = navigate(%{}, "https://#{@host}#{link}", cacertfile: context.trust)
     if page.status != 200, do: flunk("the sign-in link's page answered #{page.status}")
@@ -380,15 +386,14 @@ defmodule Ehos.Cluster.MappedDomainFlowTest do
       |> String.split(["\r\n", "\n"])
       |> Enum.drop_while(&(not String.starts_with?(&1, "HTTP/")))
 
-    location =
-      Enum.find_value(headers, fn header ->
-        case String.split(header, ":", parts: 2) do
-          [name, value] -> if String.downcase(name) == "location", do: String.trim(value)
-          _other -> nil
-        end
-      end)
+    {status |> String.split(" ") |> Enum.at(1), Enum.find_value(headers, &location_value/1)}
+  end
 
-    {status |> String.split(" ") |> Enum.at(1), location}
+  defp location_value(header) do
+    case String.split(header, ":", parts: 2) do
+      [name, value] -> if String.downcase(name) == "location", do: String.trim(value)
+      _other -> nil
+    end
   end
 
   # The company's zone of the allowed domain: the mapping's CNAME, and its name server.
@@ -465,7 +470,8 @@ defmodule Ehos.Cluster.MappedDomainFlowTest do
       [
         {"the mapping of #{@domain} forgotten", forgot},
         {"helm rollback to revision #{revision}", ClusterRelease.rollback(revision)},
-        {"#{probe_ns} removed", kubectl(["delete", "namespace", probe_ns, "--wait=false"])}
+        {"#{probe_ns} removed",
+         kubectl(["delete", "namespace", probe_ns, "--wait=false", "--ignore-not-found"])}
       ] ++
         ClusterAcme.coredns_removed(@namespace) ++
         ClusterAcme.accounts_removed(@namespace)

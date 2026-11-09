@@ -732,9 +732,9 @@ jobs:
     # estimated five more, about ten when ehos-ledger's build is not cached; 48 and 58 minutes on
     # 15 October, before Stage 8's seed test added about four (#501 is to bring it down). The bound
     # also ends the job's token, which the cluster holds (below), sooner than GitHub's six hours.
-    # #1195's step with public certificates adds up to its own bound, 80 since #1446's mapped
+    # #1195's step with public certificates adds up to its own bound, 100 since #1446's mapped
     # domain test, to the about 72 of a run on 4 November.
-    timeout-minutes: 170
+    timeout-minutes: 190
     permissions:
       contents: read
       # Step 6c's test pulls ehos-ledger's private image, whose package grants this repository's
@@ -1098,10 +1098,10 @@ jobs:
       # acme-dns in the cluster, and the admission of a domain mapped to an application (D-155,
       # #1250), the move of an installation from its own CA to Pebble's at another host (D-158,
       # #1301), and a domain mapped to an application end to end (D-155, #1446), about 30 minutes
-      # of its own. Each module switches the installation's certificates for as long as it runs, so
+      # of its own and up to 85 when each of its waits runs to its bound. Each module switches the installation's certificates for as long as it runs, so
       # they run after every other cluster test, and each rolls the release back when it ends.
       - name: Cluster tests with public certificates
-        timeout-minutes: 80
+        timeout-minutes: 100
         run: mix test --only public_certificates
 
       # Also when the job's bound cancels it, the hang the bound is for.

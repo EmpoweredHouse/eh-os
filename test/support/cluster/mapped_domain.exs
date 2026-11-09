@@ -110,7 +110,9 @@ end
 
                   _deleted = Repo.delete!(mapping)
 
-                  # What Ehos.Domains serves: every other mapping there from Issuing on.
+                  # What Ehos.Domains.serve/2 writes, every other mapping there from Issuing on
+                  # (served?/1), copied: it is private, and a cleanup has no place in it. A
+                  # change to either is a change here.
                   domains =
                     Repo.all(
                       from m in Mapping,
