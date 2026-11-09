@@ -27,6 +27,11 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
+- If the Kubernetes API answers a list with no items (`"items": null`), EHOS reads an empty list.
+  Before, the list of environments failed, and the installation's page showed an error.
+- If the Kubernetes API answers a list request without a list, EHOS shows an error, and the
+  operator and the governance plane try that step again later. Before, the operator, the
+  removal of deployments and the list of environments read it as an empty list.
 - A `DATABASE_URL` that EHOS cannot read stops the start with an error that names the variable,
   and no longer shows the password of the database.
 - EHOS no longer follows a redirect from the log store, so a query does not go to another host.

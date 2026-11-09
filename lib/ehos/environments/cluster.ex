@@ -157,15 +157,8 @@ defmodule Ehos.Environments.ClusterImpl do
   def environment_statuses do
     operation = K8s.Client.list(@api_version, @kind, namespace: Ehos.Cluster.namespace())
 
-    case read(operation) do
-      {:ok, %{"items" => items}} ->
-        {:ok, Map.new(items, &{&1["metadata"]["name"], Cluster.status(&1)})}
-
-      {:ok, _other} ->
-        {:error, :no_object}
-
-      {:error, reason} ->
-        {:error, reason}
+    with {:ok, items} <- operation |> read() |> Ehos.Cluster.items() do
+      {:ok, Map.new(items, &{&1["metadata"]["name"], Cluster.status(&1)})}
     end
   end
 
@@ -177,5 +170,9 @@ defmodule Ehos.Environments.ClusterImpl do
     end
   end
 
-  defp read(operation), do: operation |> run() |> Ehos.Cluster.read()
+  defp read(operation) do
+    with {:ok, conn} <- Cluster.conn() do
+      Client.current().read(conn, operation, Cluster.timeout())
+    end
+  end
 end

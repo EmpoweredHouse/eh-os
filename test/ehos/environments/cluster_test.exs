@@ -186,6 +186,22 @@ defmodule Ehos.Environments.ClusterTest do
            }
   end
 
+  test "reads no environment's object when the API server gives no items", context do
+    serve(context, fn conn ->
+      respond(conn, 200, %{"kind" => "EhosEnvironmentList", "items" => nil})
+    end)
+
+    assert environment_statuses() == {:ok, %{}}
+  end
+
+  # A proxy in front of the API server may answer 200 with something that is no list: every
+  # environment would read as not in the cluster.
+  test "refuses an answer to the list that has no items", context do
+    serve(context, fn conn -> respond(conn, 200, %{"kind" => "Status"}) end)
+
+    assert environment_statuses() == {:error, :not_a_list}
+  end
+
   # D-143 (#1013): what the operator held to the ceiling, from its QuotaClamped condition.
   test "reads what the operator held to the ceiling" do
     ready = %{"type" => "Ready", "status" => "True", "reason" => "Realised"}
@@ -213,32 +229,6 @@ defmodule Ehos.Environments.ClusterTest do
     assert environment_status("production") == {:error, :not_configured}
   end
 
-  # A read answers with an object. A client that answers one with none, as it answers a write, is
-  # refused rather than passed on.
-  test "refuses the status of one object the client answers with no object" do
-    mock_conn({:kubeconfig, "kubeconfig", "fake"})
-    mock_connect()
-    mock_run(:ok)
-
-    assert environment_status("production") == {:error, :no_object}
-  end
-
-  test "refuses the statuses of every object the client answers with no list" do
-    mock_conn({:kubeconfig, "kubeconfig", "fake"})
-    mock_connect()
-
-    for answer <- [:ok, {:ok, %{"kind" => "Status"}}] do
-      mock_run(answer)
-      assert environment_statuses() == {:error, :no_object}
-    end
-  end
-
   defp mock_conn(conn),
     do: Hammox.stub(Ehos.Environments.SettingsMock, :cluster_conn, fn -> conn end)
-
-  defp mock_connect,
-    do: Hammox.stub(Ehos.Cluster.ClientMock, :connect, fn _connection -> {:ok, %K8s.Conn{}} end)
-
-  defp mock_run(result),
-    do: Hammox.stub(Ehos.Cluster.ClientMock, :run, fn _conn, _operation, _timeout -> result end)
 end
