@@ -31,8 +31,7 @@ defmodule Ehos.ClusterClientTest do
       assert {:ok, %{"metadata" => %{"name" => "a"}}} =
                run(conn, namespace("a"), 5_000)
 
-      assert :ok =
-               run(conn, K8s.Client.delete("v1", "Namespace", name: "a"), 5_000)
+      assert run(conn, K8s.Client.delete("v1", "Namespace", name: "a"), 5_000) == :ok
     end
 
     test "turns the API server's reasons into ones a caller acts on", context do
@@ -94,7 +93,7 @@ defmodule Ehos.ClusterClientTest do
       end
     end
 
-    test "returns what the client exits with, and its caller carries on", context do
+    test "a client that exits is an error, and its caller carries on", context do
       conn = serve(context, fn conn -> respond(conn, 200, %{}) end)
       conn = %{conn | http_provider: Ehos.ExitingHTTPProvider}
 
@@ -102,7 +101,7 @@ defmodule Ehos.ClusterClientTest do
       assert Ehos.Cluster.describe(reason) =~ "the Kubernetes client stopped"
     end
 
-    test "returns what the client raises, and its caller carries on", context do
+    test "a client that raises is an error, and its caller carries on", context do
       conn = serve(context, fn conn -> respond(conn, 200, %{}) end)
 
       # A Deployment is a kind the fake API server does not serve, which k8s raises for.
@@ -113,7 +112,7 @@ defmodule Ehos.ClusterClientTest do
     end
   end
 
-  test "describe/1 says what went wrong in words" do
+  test "an error of the cluster says what went wrong in words" do
     assert Ehos.Cluster.describe({:forbidden, "no"}) == "no"
     assert Ehos.Cluster.describe({:invalid, "bad"}) == "bad"
     assert Ehos.Cluster.describe(:timeout) == "the Kubernetes API did not answer in time"
@@ -125,7 +124,7 @@ defmodule Ehos.ClusterClientTest do
 
   # A request that cannot be encoded, a password's invalid bytes for one, fails in a middleware
   # after the token is in its headers.
-  test "describe/1 never says the request, its token or its body" do
+  test "an error of the cluster never says the request, its token or its body" do
     request = %K8s.Middleware.Request{
       headers: [Authorization: "Bearer the-operators-token"],
       body: %{"stringData" => %{"password" => "a-password"}}

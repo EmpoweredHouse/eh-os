@@ -421,7 +421,7 @@ defmodule Ehos.RoleBindingsTest do
       refute RoleBindings.within_binder(nil).("ehos.people_reader", :platform)
     end
 
-    test "says what bind/4 decides about escalation", c do
+    test "says what binding decides about escalation", c do
       {person, binder} = app_administrator({:application, c.app})
       within = RoleBindings.within_binder(person)
       grace = person_fixture()
@@ -789,7 +789,7 @@ defmodule Ehos.RoleBindingsTest do
 
   # #715: the Bindings page's view of one principal.
   describe "one principal" do
-    test "list_bindings/2 lists only theirs, and only where the caller manages bindings", c do
+    test "lists only their bindings, and only where the caller manages bindings", c do
       grace = person_fixture()
       in_staging = bind_role(grace, @accountant, {:application, c.app, c.staging})
       in_production = bind_role(grace, @accountant, {:application, c.app, c.production})
@@ -810,7 +810,7 @@ defmodule Ehos.RoleBindingsTest do
                {:error, :forbidden}
     end
 
-    test "held_roles/2 says where and which, within the caller's scopes", c do
+    test "says which roles they hold and where, within the caller's scopes", c do
       grace = person_fixture()
       bind_role(grace, @accountant, {:application, c.app, c.staging})
       bind_role(grace, "ehos.people_reader")
@@ -832,7 +832,7 @@ defmodule Ehos.RoleBindingsTest do
       assert RoleBindings.held_roles(Scope.for_person(person_fixture()), grace.id) == []
     end
 
-    test "principal_option/2 offers a person not disabled or their agent, and no one else", c do
+    test "offers a person not disabled or their agent as a principal, and no one else", c do
       grace = person_fixture()
 
       assert %{id: id, kind: :person, label: label} =

@@ -141,7 +141,7 @@ defmodule Ehos.SecretsTest do
                )
 
       assert [%Secret{current_version: 2, path: ^path}] = Repo.all(Secret)
-      assert [1, 2] = Repo.all(from v in Version, order_by: v.version, select: v.version)
+      assert Repo.all(from v in Version, order_by: v.version, select: v.version) == [1, 2]
 
       # FM-24: no row anywhere holds the value.
       for event <- events("secret.set") do
@@ -248,14 +248,13 @@ defmodule Ehos.SecretsTest do
          c do
       stub_openbao_unavailable()
 
-      assert {:error, :secrets_unavailable} =
-               Deployments.set_secret(
-                 c.admin,
-                 c.application.name,
-                 {:environment, c.production.name},
-                 "key",
-                 @value
-               )
+      assert Deployments.set_secret(
+               c.admin,
+               c.application.name,
+               {:environment, c.production.name},
+               "key",
+               @value
+             ) == {:error, :secrets_unavailable}
 
       assert Repo.all(Secret) == []
       assert [%{outcome: :refused, reason: "secrets_unavailable"}] = events("secret.set")
@@ -277,14 +276,13 @@ defmodule Ehos.SecretsTest do
           expires_at: DateTime.add(DateTime.utc_now(:second), 3600)
         })
 
-      assert {:error, :not_found} =
-               Deployments.set_secret(
-                 c.admin,
-                 c.application.name,
-                 {:environment, theirs.name},
-                 "key",
-                 @value
-               )
+      assert Deployments.set_secret(
+               c.admin,
+               c.application.name,
+               {:environment, theirs.name},
+               "key",
+               @value
+             ) == {:error, :not_found}
     end
   end
 
@@ -316,14 +314,13 @@ defmodule Ehos.SecretsTest do
 
       operator = person_with("ehos.platform_operator", :platform)
 
-      assert {:error, :forbidden} =
-               Deployments.set_secret(
-                 operator,
-                 c.application.name,
-                 {:environment, c.production.name},
-                 "key",
-                 @value
-               )
+      assert Deployments.set_secret(
+               operator,
+               c.application.name,
+               {:environment, c.production.name},
+               "key",
+               @value
+             ) == {:error, :forbidden}
 
       assert [%{outcome: :refused, reason: "missing_capability"} | _] =
                events("secret.set") |> Enum.filter(&(&1.outcome == :refused))
@@ -348,23 +345,21 @@ defmodule Ehos.SecretsTest do
                  @value
                )
 
-      assert {:error, :forbidden} =
-               Deployments.set_secret(
-                 manager,
-                 c.application.name,
-                 {:environment, c.production.name},
-                 "key",
-                 @value
-               )
+      assert Deployments.set_secret(
+               manager,
+               c.application.name,
+               {:environment, c.production.name},
+               "key",
+               @value
+             ) == {:error, :forbidden}
 
-      assert {:error, :forbidden} =
-               Deployments.set_secret(
-                 manager,
-                 c.application.name,
-                 {:template, "sandbox"},
-                 "key",
-                 @value
-               )
+      assert Deployments.set_secret(
+               manager,
+               c.application.name,
+               {:template, "sandbox"},
+               "key",
+               @value
+             ) == {:error, :forbidden}
     end
 
     test "a deployer lists the names and versions, never a value, and may not set or delete", c do
@@ -392,30 +387,29 @@ defmodule Ehos.SecretsTest do
       assert set_by == c.admin.person.email
       refute inspect(listed) =~ @value
 
-      assert {:error, :forbidden} =
-               Deployments.delete_secret(
-                 deployer,
-                 c.application.name,
-                 {:environment, c.production.name},
-                 "smtp_password"
-               )
+      assert Deployments.delete_secret(
+               deployer,
+               c.application.name,
+               {:environment, c.production.name},
+               "smtp_password"
+             ) == {:error, :forbidden}
     end
 
     test "someone with neither is refused the list, and a name that is none is not told apart",
          c do
       stranger = Scope.for_person(person_fixture())
 
-      assert {:error, :forbidden} =
-               Secrets.list(stranger, c.application.name, {:environment, c.production.name})
+      assert Secrets.list(stranger, c.application.name, {:environment, c.production.name}) ==
+               {:error, :forbidden}
 
-      assert {:error, :forbidden} =
-               Secrets.list(stranger, "nothing", {:environment, c.production.name})
+      assert Secrets.list(stranger, "nothing", {:environment, c.production.name}) ==
+               {:error, :forbidden}
 
-      assert {:error, :not_found} =
-               Secrets.list(c.admin, "nothing", {:environment, c.production.name})
+      assert Secrets.list(c.admin, "nothing", {:environment, c.production.name}) ==
+               {:error, :not_found}
 
-      assert {:error, :not_found} =
-               Secrets.list(c.admin, c.application.name, {:environment, "nowhere"})
+      assert Secrets.list(c.admin, c.application.name, {:environment, "nowhere"}) ==
+               {:error, :not_found}
     end
   end
 
@@ -479,13 +473,12 @@ defmodule Ehos.SecretsTest do
 
       deployment_id = deployment.id
 
-      assert {:error, {:in_use, [^deployment_id]}} =
-               Deployments.delete_secret(
-                 c.admin,
-                 c.application.name,
-                 {:environment, c.production.name},
-                 "key"
-               )
+      assert Deployments.delete_secret(
+               c.admin,
+               c.application.name,
+               {:environment, c.production.name},
+               "key"
+             ) == {:error, {:in_use, [deployment_id]}}
 
       refute_received {:openbao, :delete, _path}
       assert [%Secret{}] = Repo.all(Secret)
@@ -503,7 +496,7 @@ defmodule Ehos.SecretsTest do
 
     # #1249: the check is given by Ehos.Deployments; Ehos.Secrets asks it inside the deletion's
     # transaction, under the path's lock, and refuses on what it answers.
-    test "delete/5 asks what it is given, inside the deletion, and refuses on what it answers",
+    test "a deletion asks the check it is given, inside the deletion, and refuses on its answer",
          c do
       stub_openbao()
       where = {:environment, c.production.name}
@@ -516,8 +509,8 @@ defmodule Ehos.SecretsTest do
         [id]
       end
 
-      assert {:error, {:in_use, [^id]}} =
-               Secrets.delete(c.admin, c.application.name, where, "key", using)
+      assert Secrets.delete(c.admin, c.application.name, where, "key", using) ==
+               {:error, {:in_use, [id]}}
 
       path = "environments/#{c.production.name}/#{c.application.name}/key"
       assert_received {:asked, ^path, true}
@@ -529,13 +522,12 @@ defmodule Ehos.SecretsTest do
     end
 
     test "of a secret that is none is not_found", c do
-      assert {:error, :not_found} =
-               Deployments.delete_secret(
-                 c.admin,
-                 c.application.name,
-                 {:environment, c.production.name},
-                 "key"
-               )
+      assert Deployments.delete_secret(
+               c.admin,
+               c.application.name,
+               {:environment, c.production.name},
+               "key"
+             ) == {:error, :not_found}
     end
   end
 
@@ -546,7 +538,7 @@ defmodule Ehos.SecretsTest do
       {:ok, _} =
         Deployments.set_secret(c.admin, c.application.name, {:template, "sandbox"}, "key", @value)
 
-      assert {:error, :in_use} = Secrets.remove_template(c.admin, c.template)
+      assert Secrets.remove_template(c.admin, c.template) == {:error, :in_use}
 
       {:ok, _} =
         Deployments.delete_secret(c.admin, c.application.name, {:template, "sandbox"}, "key")

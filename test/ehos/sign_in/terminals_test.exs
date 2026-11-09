@@ -57,7 +57,7 @@ defmodule Ehos.SignIn.TerminalsTest do
     kept = sign_in(grace)
     ended = sign_in(grace)
 
-    assert :ok = Terminals.revoke(scope, grace.id, ended.family_id)
+    assert Terminals.revoke(scope, grace.id, ended.family_id) == :ok
 
     refute live?(ended)
     assert live?(kept)
@@ -70,7 +70,7 @@ defmodule Ehos.SignIn.TerminalsTest do
     other = person_fixture()
     theirs = sign_in(other)
 
-    assert {:error, :not_found} = Terminals.revoke(scope, grace.id, theirs.family_id)
+    assert Terminals.revoke(scope, grace.id, theirs.family_id) == {:error, :not_found}
     assert live?(theirs)
     # Nothing was decided about anyone, so nothing fills the record.
     assert revocations() == []
@@ -82,7 +82,7 @@ defmodule Ehos.SignIn.TerminalsTest do
     bind_role(manager, "ehos.administrator")
     hash = unexchanged_code(grace)
 
-    assert {:ok, 0} = Terminals.revoke_all(Scope.for_person(manager), grace.id)
+    assert Terminals.revoke_all(Scope.for_person(manager), grace.id) == {:ok, 0}
     assert %{data: nil} = Repo.get!(Ehos.SignInSessions.Code, hash)
     assert [%Event{outcome: :allowed, details: %{"count" => 0}}] = revocations()
   end
@@ -93,8 +93,8 @@ defmodule Ehos.SignIn.TerminalsTest do
     stranger = Scope.for_person(person_fixture())
 
     assert Terminals.list(stranger, grace.id) == []
-    assert {:error, :forbidden} = Terminals.revoke(stranger, grace.id, issued.family_id)
-    assert {:error, :forbidden} = Terminals.revoke_all(stranger, grace.id)
+    assert Terminals.revoke(stranger, grace.id, issued.family_id) == {:error, :forbidden}
+    assert Terminals.revoke_all(stranger, grace.id) == {:error, :forbidden}
 
     assert live?(issued)
     assert [%Event{outcome: :refused}, %Event{outcome: :refused}] = revocations()
@@ -132,7 +132,7 @@ defmodule Ehos.SignIn.TerminalsTest do
 
     for person <- [grace, manager] do
       disabled = %{person | disabled_at: DateTime.utc_now(:second)}
-      assert {:error, :forbidden} = Terminals.revoke_all(Scope.for_person(disabled), grace.id)
+      assert Terminals.revoke_all(Scope.for_person(disabled), grace.id) == {:error, :forbidden}
     end
 
     assert live?(issued)
@@ -155,7 +155,7 @@ defmodule Ehos.SignIn.TerminalsTest do
        %{grace: grace, scope: scope} do
     issued = sign_in(grace)
 
-    assert {:error, :forbidden} = Terminals.revoke_all(scope, grace.id)
+    assert Terminals.revoke_all(scope, grace.id) == {:error, :forbidden}
     assert live?(issued)
     assert [%Event{outcome: :refused, capability: "ehos.people.manage"}] = revocations()
   end
@@ -166,7 +166,7 @@ defmodule Ehos.SignIn.TerminalsTest do
     bind_role(manager, "ehos.administrator")
     sign_in(grace)
 
-    assert {:ok, 1} = Terminals.revoke_all(Scope.for_person(manager), Ecto.UUID.dump!(grace.id))
+    assert Terminals.revoke_all(Scope.for_person(manager), Ecto.UUID.dump!(grace.id)) == {:ok, 1}
     assert [%Event{outcome: :allowed, subject_id: subject}] = revocations()
     assert subject == grace.id
   end
@@ -176,7 +176,7 @@ defmodule Ehos.SignIn.TerminalsTest do
     bind_role(manager, "ehos.administrator")
 
     for id <- [Ecto.UUID.generate(), "not-a-uuid"] do
-      assert {:error, :not_found} = Terminals.revoke_all(Scope.for_person(manager), id)
+      assert Terminals.revoke_all(Scope.for_person(manager), id) == {:error, :not_found}
     end
   end
 
@@ -187,7 +187,7 @@ defmodule Ehos.SignIn.TerminalsTest do
     second = sign_in(grace)
 
     assert [_, _] = Terminals.list(Scope.for_person(manager), grace.id)
-    assert {:ok, 2} = Terminals.revoke_all(Scope.for_person(manager), grace.id)
+    assert Terminals.revoke_all(Scope.for_person(manager), grace.id) == {:ok, 2}
 
     refute live?(first) or live?(second)
 

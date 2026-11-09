@@ -195,10 +195,10 @@ defmodule Ehos.TelemetryTest do
 
       assert message =~ "not one of this environment's"
 
-      assert {:error, {:invalid, _}} =
-               Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{
-                 "deployment" => "not-an-id"
-               })
+      assert Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{
+               "deployment" => "not-an-id"
+             }) ==
+               {:error, {:invalid, ["deployment is not one of this environment's deployments"]}}
     end
 
     test "come a page at a time, with the cursor of the next", c do
@@ -336,12 +336,10 @@ defmodule Ehos.TelemetryTest do
     end
 
     test "are refused as invalid when the store does not take the query", c do
-      Hammox.stub(Ehos.Telemetry.StoreMock, :query, fn _tenant, _stream, _logsql ->
-        {:error, {:invalid, ["the log store does not take this query"]}}
-      end)
+      mock_query_refused("the log store does not take this query")
 
-      assert {:error, {:invalid, _reasons}} =
-               Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{})
+      assert Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{}) ==
+               {:error, {:invalid, ["the log store does not take this query"]}}
 
       assert %{outcome: :refused, reason: "invalid"} = latest("telemetry.read")
     end
@@ -376,7 +374,9 @@ defmodule Ehos.TelemetryTest do
 
     test "take no deployment", c do
       stub_log_store_unasked()
-      assert {:error, {:invalid, _}} = Telemetry.read(c.admin, :platform, %{"deployment" => "x"})
+
+      assert Telemetry.read(c.admin, :platform, %{"deployment" => "x"}) ==
+               {:error, {:invalid, ["deployment names an application's deployment, not EHOS's"]}}
     end
   end
 
@@ -506,5 +506,11 @@ defmodule Ehos.TelemetryTest do
                      Telemetry.from_env!(%{"EHOS_TELEMETRY_STORE_URL" => "http://logs:9428"})
                    end
     end
+  end
+
+  defp mock_query_refused(reason) do
+    Hammox.stub(Ehos.Telemetry.StoreMock, :query, fn _tenant, _stream, _logsql ->
+      {:error, {:invalid, [reason]}}
+    end)
   end
 end

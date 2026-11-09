@@ -61,18 +61,18 @@ defmodule Ehos.Mailer.SMTPTest do
   end
 
   test "refuses a password without the user it belongs to" do
-    assert {:error, "SMTP_PASSWORD is set without SMTP_USERNAME: name the user it belongs to"} =
-             SMTP.from_env(Map.put(@base, "SMTP_PASSWORD", "secret"))
+    assert SMTP.from_env(Map.put(@base, "SMTP_PASSWORD", "secret")) ==
+             {:error, "SMTP_PASSWORD is set without SMTP_USERNAME: name the user it belongs to"}
   end
 
   test "refuses settings it does not understand, and names them" do
-    assert {:error, "SMTP_TLS must be one of disable, implicit, starttls, got \"require\""} =
-             SMTP.from_env(Map.put(@base, "SMTP_TLS", "require"))
+    assert SMTP.from_env(Map.put(@base, "SMTP_TLS", "require")) ==
+             {:error, "SMTP_TLS must be one of disable, implicit, starttls, got \"require\""}
 
-    assert {:error, "SMTP_PORT must be a port number, got \"smtp\""} =
-             SMTP.from_env(Map.put(@base, "SMTP_PORT", "smtp"))
+    assert SMTP.from_env(Map.put(@base, "SMTP_PORT", "smtp")) ==
+             {:error, "SMTP_PORT must be a port number, got \"smtp\""}
 
-    assert {:error, "SMTP_PORT must be a port number, got \"70000\""} =
-             SMTP.from_env(Map.put(@base, "SMTP_PORT", "70000"))
+    assert SMTP.from_env(Map.put(@base, "SMTP_PORT", "70000")) ==
+             {:error, "SMTP_PORT must be a port number, got \"70000\""}
   end
 end

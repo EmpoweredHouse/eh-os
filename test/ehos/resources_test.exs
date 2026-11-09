@@ -54,7 +54,7 @@ defmodule Ehos.ResourcesTest do
         assert message =~ why
       end
 
-      assert {:error, "the data resources are not a JSON list"} = Resources.settings("{}")
+      assert Resources.settings("{}") == {:error, "the data resources are not a JSON list"}
     end
 
     test "are configured from EHOS_DATA_RESOURCES, nothing when it is unset, and refused otherwise" do
@@ -110,7 +110,7 @@ defmodule Ehos.ResourcesTest do
       assert {:ok, %Resource{serves: :non_production, serves_set_at: %DateTime{}}} =
                Resources.classify(c.operator, resource, "non_production")
 
-      assert {:error, :already_set} = Resources.classify(c.operator, resource, "production")
+      assert Resources.classify(c.operator, resource, "production") == {:error, :already_set}
       assert Repo.get!(Resource, resource.id).serves == :non_production
 
       assert [%{outcome: :allowed}, %{outcome: :refused, reason: "already_set"}] =
@@ -121,8 +121,8 @@ defmodule Ehos.ResourcesTest do
          c do
       resource = resource_fixture(serves: nil)
 
-      assert {:error, :forbidden} = Resources.classify(c.someone, resource, "production")
-      assert {:error, :invalid} = Resources.classify(c.operator, resource, "staging")
+      assert Resources.classify(c.someone, resource, "production") == {:error, :forbidden}
+      assert Resources.classify(c.operator, resource, "staging") == {:error, :invalid}
       assert Repo.get!(Resource, resource.id).serves == nil
 
       assert [%{reason: "forbidden"}, %{reason: "invalid"} = invalid] =
@@ -155,7 +155,7 @@ defmodule Ehos.ResourcesTest do
       assert Resources.bind_chosen_default(c.operator, ephemeral, resource_fixture().id) == :none
     end
 
-    test "chosen, is refused as bind_default/3 refuses it", c do
+    test "chosen, is refused as binding a default refuses it", c do
       production = environment_fixture(%{type: "production"})
       resource = resource_fixture(serves: :non_production)
 
@@ -187,7 +187,7 @@ defmodule Ehos.ResourcesTest do
       binding = default_binding_fixture(production, first)
       Repo.update!(Ecto.Changeset.change(binding, used_at: DateTime.utc_now(:second)))
 
-      assert {:error, :used} = Resources.bind_default(c.operator, production, resource_fixture())
+      assert Resources.bind_default(c.operator, production, resource_fixture()) == {:error, :used}
       assert Repo.get!(Binding, binding.id).resource_id == first.id
       assert [%{outcome: :refused, reason: "used"}] = events("resource.bind")
     end
@@ -209,22 +209,20 @@ defmodule Ehos.ResourcesTest do
       production = environment_fixture(%{type: "production"})
       ephemeral = environment_fixture(%{type: "ephemeral"})
 
-      assert {:error, :across_the_line} =
-               Resources.bind_default(
-                 c.operator,
-                 production,
-                 resource_fixture(serves: :non_production)
-               )
+      assert Resources.bind_default(
+               c.operator,
+               production,
+               resource_fixture(serves: :non_production)
+             ) == {:error, :across_the_line}
 
-      assert {:error, :across_the_line} =
-               Resources.bind_default(
-                 c.operator,
-                 ephemeral,
-                 resource_fixture(serves: :production)
-               )
+      assert Resources.bind_default(
+               c.operator,
+               ephemeral,
+               resource_fixture(serves: :production)
+             ) == {:error, :across_the_line}
 
-      assert {:error, :not_classified} =
-               Resources.bind_default(c.operator, ephemeral, resource_fixture(serves: nil))
+      assert Resources.bind_default(c.operator, ephemeral, resource_fixture(serves: nil)) ==
+               {:error, :not_classified}
 
       assert Resources.bindings(production) == []
       assert Resources.bindings(ephemeral) == []
@@ -241,10 +239,10 @@ defmodule Ehos.ResourcesTest do
       production = environment_fixture(%{type: "production"})
       resource = resource_fixture()
 
-      assert {:error, :forbidden} = Resources.bind_default(c.someone, production, resource)
+      assert Resources.bind_default(c.someone, production, resource) == {:error, :forbidden}
 
       Repo.update!(Ecto.Changeset.change(production, removed_at: DateTime.utc_now(:second)))
-      assert {:error, :not_found} = Resources.bind_default(c.operator, production, resource)
+      assert Resources.bind_default(c.operator, production, resource) == {:error, :not_found}
 
       assert [%{reason: "forbidden"}, %{reason: "not_found"}] = events("resource.bind")
     end
@@ -308,8 +306,8 @@ defmodule Ehos.ResourcesTest do
       assert {:ok, _binding} =
                Resources.bind_application(c.operator, other, application("a-b"), resource)
 
-      assert {:error, :schema_taken} =
-               Resources.bind_application(c.operator, production, application("a"), resource)
+      assert Resources.bind_application(c.operator, production, application("a"), resource) ==
+               {:error, :schema_taken}
 
       assert [%{outcome: :allowed}, %{outcome: :refused, reason: "schema_taken"}] =
                events("resource.bind")
@@ -319,8 +317,8 @@ defmodule Ehos.ResourcesTest do
       production = environment_fixture(%{type: "production", name: String.duplicate("p", 40)})
       application = application(String.duplicate("a", 12))
 
-      assert {:error, :schema_too_long} =
-               Resources.bind_application(c.operator, production, application, resource_fixture())
+      assert Resources.bind_application(c.operator, production, application, resource_fixture()) ==
+               {:error, :schema_too_long}
 
       assert [%{reason: "schema_too_long"} = event] = events("resource.bind")
       assert String.length(event.details["schema"]) == 58
@@ -352,10 +350,10 @@ defmodule Ehos.ResourcesTest do
 
       Repo.update!(Ecto.Changeset.change(binding, used_at: DateTime.utc_now(:second)))
 
-      assert {:error, :used} =
-               Resources.bind_application(c.operator, production, ledger, resource_fixture())
+      assert Resources.bind_application(c.operator, production, ledger, resource_fixture()) ==
+               {:error, :used}
 
-      assert {:error, :used} = Resources.unbind(c.operator, binding)
+      assert Resources.unbind(c.operator, binding) == {:error, :used}
       assert Repo.get!(Binding, binding.id).resource_id == binding.resource_id
 
       assert [%{reason: "used"}] = events("resource.unbind")
@@ -387,13 +385,12 @@ defmodule Ehos.ResourcesTest do
 
     test "is refused, and recorded, when its schema would be too long in another environment",
          c do
-      assert {:error, :schema_too_long_elsewhere} =
-               Resources.bind_application(
-                 c.operator,
-                 c.home,
-                 application(c.name),
-                 resource_fixture()
-               )
+      assert Resources.bind_application(
+               c.operator,
+               c.home,
+               application(c.name),
+               resource_fixture()
+             ) == {:error, :schema_too_long_elsewhere}
 
       assert [%{reason: "schema_too_long_elsewhere"} = event] = events("resource.bind")
 
@@ -483,10 +480,10 @@ defmodule Ehos.ResourcesTest do
     @tag evidence: "FM-28"
     test "is refused with no binding for the kind, or a version the resource does not run" do
       production = environment_fixture(%{type: "production"})
-      assert {:error, :unbound} = Resources.resolve(production, "ledger", "postgres")
+      assert Resources.resolve(production, "ledger", "postgres") == {:error, :unbound}
 
       default_binding_fixture(production, resource_fixture(version: 18))
-      assert {:error, :unbound} = Resources.resolve(production, "ledger", "cache")
+      assert Resources.resolve(production, "ledger", "cache") == {:error, :unbound}
 
       assert {:error, {:version, _resource}} =
                Resources.resolve(production, "ledger", "postgres", ">= 99")
@@ -504,11 +501,11 @@ defmodule Ehos.ResourcesTest do
       {:ok, _binding} =
         Resources.bind_application(c.operator, other, application("a-b"), resource)
 
-      assert {:error, {:schema_taken, "ehos_a_b_c"}} =
-               Resources.resolve(production, "a", "postgres")
+      assert Resources.resolve(production, "a", "postgres") ==
+               {:error, {:schema_taken, "ehos_a_b_c"}}
 
-      assert {:error, {:schema_too_long, _schema}} =
-               Resources.resolve(production, String.duplicate("a", 60), "postgres")
+      assert Resources.resolve(production, String.duplicate("a", 60), "postgres") ==
+               {:error, {:schema_too_long, "ehos_" <> String.duplicate("a", 60) <> "_b_c"}}
 
       reserved = environment_fixture(%{type: "production", name: "database"})
       default_binding_fixture(reserved, resource)

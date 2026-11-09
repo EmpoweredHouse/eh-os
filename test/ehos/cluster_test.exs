@@ -94,7 +94,7 @@ defmodule Ehos.ClusterTest do
       refute Cluster.application_name?(nil)
     end
 
-    test "has its shape at any length, and is a name only up to max_application_name/0" do
+    test "has its shape at any length, and is a name only up to the longest application name" do
       max = Cluster.max_application_name()
 
       # Each head and tail kept, whatever the length: a badly formed end stays badly formed.

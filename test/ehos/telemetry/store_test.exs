@@ -72,7 +72,7 @@ defmodule Ehos.Telemetry.StoreTest do
 
     test "of EHOS's own lines is asked in its own tenant" do
       store_answers([])
-      assert {:ok, [], :whole} = query(:platform)
+      assert query(:platform) == {:ok, [], :whole}
       assert_received {:store, _path, headers, _form}
       assert {"accountid", "2"} in headers
     end
@@ -80,7 +80,7 @@ defmodule Ehos.Telemetry.StoreTest do
     test "keeps a stream value from ending the filter" do
       store_answers([])
       stream = %{"ehos.application" => ~s(x",ehos.application="billing)}
-      assert {:ok, [], :whole} = StoreImpl.query(:applications, stream, "*", plug: @plug)
+      assert StoreImpl.query(:applications, stream, "*", plug: @plug) == {:ok, [], :whole}
       assert_received {:store, _path, _headers, form}
       assert form["extra_stream_filters"] == Store.stream_filter(stream)
       assert form["extra_stream_filters"] =~ ~s(\\")
@@ -127,7 +127,7 @@ defmodule Ehos.Telemetry.StoreTest do
 
     test "the store refuses is invalid" do
       Req.Test.stub(Store, &Plug.Conn.send_resp(&1, 400, "cannot parse"))
-      assert {:error, {:invalid, [_reason]}} = query()
+      assert query() == {:error, {:invalid, ["the log store does not take this query"]}}
     end
 
     test "is unavailable when the store does not answer, or answers anything but lines" do
@@ -184,7 +184,7 @@ defmodule Ehos.Telemetry.StoreTest do
 
   # #464: an installation that keeps no logs has no store, and nothing is asked.
   test "is unavailable, asking nothing, where the installation keeps no logs" do
-    Hammox.stub(Ehos.Telemetry.SettingsMock, :store, fn -> nil end)
+    mock_no_store()
     Req.Test.stub(Store, fn _conn -> flunk("the store was asked") end)
 
     assert query() == {:error, :unavailable}
@@ -225,4 +225,6 @@ defmodule Ehos.Telemetry.StoreTest do
 
   defp part({:data, data}, body), do: body <> data
   defp part(_other, body), do: body
+
+  defp mock_no_store, do: Hammox.stub(Ehos.Telemetry.SettingsMock, :store, fn -> nil end)
 end

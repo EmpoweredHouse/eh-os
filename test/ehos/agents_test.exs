@@ -35,7 +35,7 @@ defmodule Ehos.AgentsTest do
     owner = person_fixture()
     fill_agents!(owner, Agents.max_agents())
 
-    assert {:error, :too_many_agents} = Agents.create_agent(Scope.for_person(owner), "one more")
+    assert Agents.create_agent(Scope.for_person(owner), "one more") == {:error, :too_many_agents}
     # A name that does not fit is said so even then.
     assert {:error, %Ecto.Changeset{}} = Agents.create_agent(Scope.for_person(owner), "  ")
     assert length(Agents.list_agents(Scope.for_person(owner))) == Agents.max_agents()
