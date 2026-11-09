@@ -21,7 +21,8 @@ if System.get_env("PHX_SERVER") do
 end
 
 # The environment, read once: the settings below are each read from it by the module they are for,
-# inside Ehos.ProcessEnvironment.read!/1, so that an error prints none of its values (#1398).
+# inside Ehos.ProcessEnvironment.read!/1, so that an error prints neither the map nor a value
+# from it (#1398). A setting read alone, with System.get_env/1, is outside it.
 env = System.get_env()
 
 # D-26: one image, two roles. The operator needs neither a database nor an endpoint, so the

@@ -27,9 +27,9 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
-- An error when EHOS reads its settings at start no longer shows the values of the environment,
-  such as a token. The grants and reclaim jobs name a missing variable and do not show the
-  password of the database. The SMTP settings that EHOS refuses no longer show their value.
+- An error when EHOS reads its settings at start no longer shows all the variables of the
+  environment, a token among them. The grants and reclaim jobs name a missing variable and do not
+  show the password of the database. The SMTP settings that EHOS refuses no longer show their value.
 - EHOS no longer follows a redirect from OpenBao, so its token does not go to another host.
 - A mail agreement on the installation's page is no longer refused when the application's active
   deployment and a deployment on its way ask together for more than 8 reply domains. An agreement
