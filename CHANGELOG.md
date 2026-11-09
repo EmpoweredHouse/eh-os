@@ -13,8 +13,8 @@ GitHub (`docs/releases.md`).
 
 - A mail agreement on the installation's page is no longer refused when the application's active
   deployment and a deployment on its way ask together for more than 8 reply domains. An agreement
-  now covers what the active deployment asks. A reply domain that a later deployment adds is agreed
-  to after that deployment is active.
+  now covers what the active deployment asks. A reply domain or a wider level that a later
+  deployment adds is agreed to after that deployment is active.
 
 ### Changed
 

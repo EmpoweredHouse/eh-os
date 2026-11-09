@@ -256,6 +256,24 @@ defmodule Ehos.Mail.AgreementsTest do
     assert {:ok, %Agreement{level: :external}} = agree(c, :external, ~w(clients.example.org))
   end
 
+  test "of deployments that ask while none is active, the newest is agreed to", c do
+    older = deploy(c, @internal)
+    newer = deploy(c, @external, @later)
+
+    # Both in force at once, which the pipeline can leave while the older one is still activating.
+    Repo.update_all(from(d in Ehos.Deployments.Deployment, where: d.id in ^[older.id, newer.id]),
+      set: [state: :pending]
+    )
+
+    Repo.update_all(from(d in Ehos.Deployments.Deployment, where: d.id == ^older.id),
+      set: [state: :activating]
+    )
+
+    assert {:ok, [%{asks: asks}]} = Agreements.requests(c.admin)
+    assert asks == %{level: :external, reply_domains: Enum.sort(@external["reply_domains"])}
+    assert {:ok, %Agreement{level: :external}} = agree(c, :external, ~w(clients.example.org))
+  end
+
   test "ids that name nothing, and an environment removed, are not found", c do
     deploy(c, @internal)
 

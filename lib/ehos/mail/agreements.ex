@@ -89,8 +89,7 @@ defmodule Ehos.Mail.Agreements do
     person = scope && scope.person
 
     if Authority.allowed?(person, @deploy, at) or Authority.allowed?(person, @register, at) do
-      asking = from [d] in asking_query(), where: d.application_id == ^application.id
-      asking = from [d] in asking, where: d.environment_id == ^environment_id
+      asking = asking_query(application.id, environment_id)
       agreed = from [g] in agreements_query(), where: g.application_id == ^application.id
       agreed = from [g] in agreed, where: g.environment_id == ^environment_id
 
@@ -111,6 +110,11 @@ defmodule Ehos.Mail.Agreements do
           fragment("jsonb_typeof(?->'mail') = 'object'", d.spec),
       select: {a, e, d},
       order_by: [desc: d.inserted_at, desc: d.id]
+  end
+
+  defp asking_query(application_id, environment_id) do
+    asking = from [d] in asking_query(), where: d.application_id == ^application_id
+    from [d] in asking, where: d.environment_id == ^environment_id
   end
 
   defp agreements_query do
@@ -190,8 +194,8 @@ defmodule Ehos.Mail.Agreements do
   force there asks for mail, as `requests/1` says; `:wider_than_asked` for `:external` when the
   deployment that sends asks only `:internal`; `:domain_not_asked` for a domain it does not name;
   `:invalid` for anything that is not a level or a list of domains. The deployment that sends is
-  the active one, or the newest in force that asks while the active one does not: a domain that a
-  deployment on its way adds is agreed to once it is active.
+  the active one, or the newest in force that asks while the active one does not: a reply domain
+  or a wider level that a deployment on its way adds is agreed to once it is active.
   """
   @spec agree(Scope.t() | nil, String.t(), String.t(), %{
           optional(:level) => term(),
@@ -323,23 +327,18 @@ defmodule Ehos.Mail.Agreements do
   """
   @spec asked(Application.t(), Environment.t()) :: reach() | nil
   def asked(%Application{} = application, %Environment{} = environment) do
-    Repo.all(
-      from d in Deployment,
-        where:
-          d.application_id == ^application.id and d.environment_id == ^environment.id and
-            d.state in @in_force and fragment("jsonb_typeof(?->'mail') = 'object'", d.spec),
-        select: d.spec
-    )
-    |> Enum.map(&reach/1)
+    application.id
+    |> asking(environment.id)
+    |> Enum.map(&reach(&1.spec))
     |> Enum.reduce(nil, fn asks, wider -> if wider, do: widest(asks, wider), else: asks end)
   end
 
-  defp to_agree(%Application{} = application, %Environment{} = environment) do
-    asking = from [d] in asking_query(), where: d.application_id == ^application.id
-    asking = from [d] in asking, where: d.environment_id == ^environment.id
+  defp to_agree(%Application{} = application, %Environment{} = environment),
+    do: application.id |> asking(environment.id) |> to_agree()
 
-    asking |> Repo.all() |> Enum.map(&elem(&1, 2)) |> to_agree()
-  end
+  # The deployments of an application in force in an environment that ask for mail, newest first.
+  defp asking(application_id, environment_id),
+    do: application_id |> asking_query(environment_id) |> Repo.all() |> Enum.map(&elem(&1, 2))
 
   # #1231: what an agreement may cover is what the deployment that sends asks, never the union of
   # every deployment in force, which `Ehos.Mail.Agreement` would refuse past 8 domains and which
