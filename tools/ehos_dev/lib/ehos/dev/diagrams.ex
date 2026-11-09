@@ -1,12 +1,12 @@
 defmodule Ehos.Dev.Diagrams do
   @moduledoc """
-  The architecture's diagrams (D-107, D-153): hand-laid SVG sources in
+  Writes and checks the architecture's diagrams (D-107, D-153): hand-laid SVG sources in
   `docs/architecture/diagrams/`, written into `docs/architecture/img/` in `ehos_design`'s colours
   and fonts, light and dark, by ehos-tools' `ehos_diagrams` package.
 
   The package checks and writes a source; what is eh-os's own is here: where the sources, the
   outputs and the pages are, and the vocabulary a source is held to, the glossary's words and each
-  concept's badge from `maturity.yml` (D-106). A source's header names the glossary words its
+  concept's badge from `maturity.yml`. A source's header names the glossary words its
   labels use and the concept each part stands for (`EhosDiagrams` says how):
 
       <!-- title: EHOS runs beside the client's applications -->

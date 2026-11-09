@@ -1,11 +1,10 @@
 defmodule Ehos.Dev.ServerCheck do
   @moduledoc """
-  Stage 10's checks on a server made from nothing, by one command: `mix ehos.server.check` (#259,
-  D-85). It does what the installation administrator does (D-109), with the server's and the
-  cluster's own access, which also reaches the console's functions as the platform's administrator,
-  with the released `ehosctl` this repository pins (`Ehos.Dev.Ehosctl`) and a
-  released EHOS, by version, never a checkout (#429), each step timed, so a run can be compared
-  with Stage 10's 23.4 minutes:
+  Checks a server made from nothing, by one command: `mix ehos.server.check` (D-85). It does what
+  the installation administrator does (D-109), with the server's and the cluster's own access,
+  which also reaches the console's functions as the platform's administrator, with the released
+  `ehosctl` this repository pins (`Ehos.Dev.Ehosctl`) and a released EHOS, by version, never a
+  checkout, each step timed, so a run can be compared with the 23.4 minutes a person took:
 
     1. `ehosctl doctor`: the tools the platform plane runs, and the provider's credentials;
     2. the server made from nothing (`ehosctl server up`);
@@ -15,17 +14,15 @@ defmodule Ehos.Dev.ServerCheck do
     5. `ehos-ledger` deployed through the functions the console calls, by the script the Cluster
        job's closing test runs in the governance pod (`Ehos.FirstDeployment`);
     6. ledger serving at its address: a command recorded with a credential EHOS issued;
-    7. the governance plane down (P-7, FM-11): a connection to the console fails, a deployment
-       through the API among them (D-117),
-       ledger still decides with the credentials issued before, and the governance plane is put
-       back;
+    7. the governance plane down: a connection to the console fails, a deployment through the API
+       among them, ledger still decides with the credentials issued before, and the governance
+       plane is put back;
     8. G-23 measured, not asserted: three pods in the environment try the ingress controller's
        plain port directly from their first instant, and how long they got through is recorded;
     9. the server restarted: how long until the console, then ledger, answer again, and an entry
        recorded after it with a fresh credential;
    10. with `:upgrade_to`, EHOS upgraded to that release (`ehosctl upgrade`), ledger still serving
-       with the credentials issued before it, and a downgrade back refused: Stage 13's closing
-       test.
+       with the credentials issued before it, and a downgrade back refused.
 
   A step that fails stops the run, and the steps after it are reported as not run. Removing the
   server is not a step but `down/1`, which a CI job runs whatever happened before (D-85).

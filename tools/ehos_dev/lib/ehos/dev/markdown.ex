@@ -1,8 +1,7 @@
 defmodule Ehos.Dev.Markdown do
   @moduledoc """
   Checks the repository's Markdown with `markdownlint-cli2` and `.markdownlint-cli2.jsonc`, as
-  CI's Docs job does, so `mix check` refuses what that job would before a pull request is opened
-  (#278).
+  CI's Docs job does, so `mix check` refuses what that job would before a pull request is opened.
 
   The tool is the version `tools/markdownlint/package-lock.json` pins, the one CI's Docs job runs
   too, installed with `npm ci`, which checks every package against the lock file's integrity
@@ -10,7 +9,7 @@ defmodule Ehos.Dev.Markdown do
   so a run needs the network once. Each install is a directory of its own, named by those files'
   digest and renamed into place whole; one is taken away only by renaming it aside first, so a
   check never finds one half made or half removed under its name, and two checks at once do not
-  break each other (#845). `npm ci` runs with `--ignore-scripts`, so no package's install
+  break each other. `npm ci` runs with `--ignore-scripts`, so no package's install
   script runs, and `--no-audit`. The audit's findings, accepted on 8 October 2026, each need
   hostile input that here comes only from this repository, as trusted as its code:
 

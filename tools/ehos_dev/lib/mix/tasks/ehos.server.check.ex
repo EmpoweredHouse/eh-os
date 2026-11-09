@@ -2,14 +2,14 @@ defmodule Mix.Tasks.Ehos.Server.Check do
   @shortdoc "Makes a server from nothing with ehosctl, installs a release of EHOS and checks it"
 
   @moduledoc """
-  Stage 10's checks on a server made from nothing, without a person (#259, D-85), as the
+  Checks a server made from nothing, without a person (D-85), as the
   installation administrator does them (D-109), with the server's and the cluster's own access,
   which also reaches the console's functions as the platform's administrator. They run the released
-  `ehosctl` this repository pins (`Ehos.Dev.Ehosctl`) and a released EHOS, by version (#429).
+  `ehosctl` this repository pins (`Ehos.Dev.Ehosctl`) and a released EHOS, by version.
   `ehosctl doctor`, the server, the tunnel and its state, EHOS installed, `ehos-ledger` deployed
   through the console's functions, the governance plane down, G-23 measured and a restart, each
   step timed; with `--upgrade-to`, the upgrade to a later release too, ledger still serving, and a
-  downgrade refused (Stage 13's closing test). See
+  downgrade refused. See
   `Ehos.Dev.ServerCheck`. CI's Server check workflow runs it; it runs from a workstation too.
 
       $ mix ehos.server.check --version 0.17.0 --provider oci --upgrade-to 0.18.0  # make and check
@@ -29,7 +29,7 @@ defmodule Mix.Tasks.Ehos.Server.Check do
     * the provider's credentials: on Oracle, `~/.oci/config`, or `OCI_TENANCY_OCID`,
       `OCI_USER_OCID`, `OCI_FINGERPRINT`, `OCI_REGION` and `OCI_PRIVATE_KEY`, from which it is
       written (`Ehos.Dev.ServerCheck.oci_credentials/1`) only for a run or a `down` on Oracle
-      (`Ehos.Dev.ServerCheck.oracle?/2`, #740); on AWS and GCP, as `ehosctl server` reads them;
+      (`Ehos.Dev.ServerCheck.oracle?/2`); on AWS and GCP, as `ehosctl server` reads them;
     * mise, which `ehosctl` runs OpenTofu, Helm and kubectl through, at the versions it pins.
 
   ## Options
@@ -44,7 +44,7 @@ defmodule Mix.Tasks.Ehos.Server.Check do
     * `--summary` — a file the run's Markdown summary is appended to. Unless given,
       `GITHUB_STEP_SUMMARY` when set, as in a GitHub Actions job.
     * `--provider` — the cloud the server is made in, `oci`, `aws` or `gcp`: required for a run,
-      since `ehosctl server up` chooses none (ehos-tools#343).
+      since `ehosctl server up` chooses none.
     * `--region`, `--aws-profile`, `--gcp-project`, `--ssh-from`, `--availability-domain` — as
       for `ehosctl server up`.
   """
