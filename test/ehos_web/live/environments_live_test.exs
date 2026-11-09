@@ -321,9 +321,9 @@ defmodule EhosWeb.EnvironmentsLiveTest do
     # people agreement when it is cleared.
     test "makes an ephemeral environment without the template's entries when the box is cleared",
          %{conn: conn} do
-      statuses({:ok, %{}})
-      stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
-      stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
+      mock_environment_statuses({:ok, %{}})
+      mock_environment_status_not_found()
+      mock_apply_environment_ok()
       admin = admin()
       submit_manifest!(admin)
       template = "previews-#{System.unique_integer([:positive])}"
