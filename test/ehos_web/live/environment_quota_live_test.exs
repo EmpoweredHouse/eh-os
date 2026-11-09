@@ -128,6 +128,25 @@ defmodule EhosWeb.EnvironmentQuotaLiveTest do
     assert Repo.reload!(production).limits == nil
   end
 
+  test "keeps the stored limits when a refused save sends no limits", %{
+    conn: conn,
+    production: production
+  } do
+    {:ok, view, _html} = live(conn, ~p"/environments/#{production.name}")
+
+    view
+    |> form("#environment-quota-form", %{
+      "resources" => %{"limits" => %{"memory" => %{"default" => "1Gi"}}}
+    })
+    |> render_submit()
+
+    render_submit(view, "quota", %{"resources" => %{"quota" => %{"requests.memory" => "64Gi"}}})
+
+    assert has_element?(view, "#environment-quota-table-errors")
+    assert has_element?(view, "#environment-limits-fields-memory-default[value='1Gi']")
+    assert has_element?(view, "#environment-limits-fields-memory-whose", "its own")
+  end
+
   test "says a refused key as it was sent, and says nothing of it once a save is accepted", %{
     conn: conn,
     production: production

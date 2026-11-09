@@ -954,8 +954,10 @@ defmodule EhosWeb.EnvironmentLive do
 
   defp keep_typed_limits(%{assigns: %{limits_fields: :items}} = socket, _limits), do: socket
 
-  defp keep_typed_limits(socket, limits),
+  defp keep_typed_limits(socket, %{} = limits),
     do: assign(socket, :limits_fields, TemplateResources.typed(limits))
+
+  defp keep_typed_limits(socket, _not_sent), do: socket
 
   defp saved(environment, []), do: "You saved the quota and limits of #{environment.name}."
 
