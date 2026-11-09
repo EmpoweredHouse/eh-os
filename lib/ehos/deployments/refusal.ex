@@ -6,10 +6,20 @@ defmodule Ehos.Deployments.Refusal do
 
   alias Ehos.Deployments.Addresses
 
+  # The reasons a clause of sentence/3 below says, as the record keeps them: as text (#1284). A
+  # clause added there is added here, or an application's page says its reason by its code.
+  @said ~w(forbidden unbound name_too_long host_too_long name_taken object_taken database_kept
+           schema_taken binding_moved changed not_found no_room not_its_environment)a
+        |> Map.new(&{Atom.to_string(&1), &1})
+
   # What a refusal says, from its reason, its details and what it was about: the application's
-  # name and the environment's. The preview says it so, and an application's page from the record,
-  # whose details are what Ehos.Deployments put there; anything else is said by its reason alone.
-  @spec sentence(atom(), map(), map()) :: String.t()
+  # name and the environment's. The preview says it so from the reason, and an application's page
+  # from the record, from the reason as text, whose details are what Ehos.Deployments put there;
+  # anything else is said by its reason alone.
+  @spec sentence(atom() | String.t(), map(), map()) :: String.t()
+  def sentence(reason, details, about) when is_map_key(@said, reason),
+    do: sentence(@said[reason], details, about)
+
   def sentence(:forbidden, %{"needs" => capability}, %{"environment" => environment})
       when is_binary(capability),
       do: "it needs #{capability} in #{environment}"

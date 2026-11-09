@@ -299,7 +299,6 @@ defmodule Ehos.Secrets do
         delete_decided(scope, {app, place, at}, name, using)
       end)
       |> told_forbidden()
-      |> in_use_told(path(app, place, name), using)
       |> purged()
     end
   end
@@ -407,10 +406,6 @@ defmodule Ehos.Secrets do
       _error -> :failed
     end
   end
-
-  # The record keeps the reason; the caller is told which deployments use the secret.
-  defp in_use_told({:error, :in_use}, path, using), do: {:error, {:in_use, using.(path)}}
-  defp in_use_told(result, _path, _using), do: result
 
   @typedoc """
   What a deployment is given of a secret its `ehos.yaml` declares (D-99): its name, the path of the
@@ -795,9 +790,13 @@ defmodule Ehos.Secrets do
   defp where_placed(query, %Template{id: id}), do: where(query, [s], s.template_id == ^id)
 
   # D-103: a deployment that may be in force keeps every value it resolved: its spec names each
-  # secret's path, pinned or not.
+  # secret's path, pinned or not. The refusal names the deployments found here, under the path's
+  # lock (#1318); the record keeps `in_use` and the path.
   defp unused(%Secret{path: path}, using) do
-    if using.(path) == [], do: :ok, else: {:error, :in_use, details: %{"path" => path}}
+    case using.(path) do
+      [] -> :ok
+      deployments -> {:error, {:in_use, deployments}, details: %{"path" => path}}
+    end
   end
 
   defp listed(app, place) do
