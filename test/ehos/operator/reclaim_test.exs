@@ -17,8 +17,7 @@ defmodule Ehos.Operator.ReclaimTest do
   test "run/0 reads the Job's variables through JobEnvironment, and stops before connecting without PGHOST" do
     mock_variables(%{})
 
-    error = assert_raise KeyError, &Reclaim.run/0
-    assert error.key == "PGHOST"
+    assert_raise ArgumentError, "the job's environment lacks PGHOST", &Reclaim.run/0
   end
 
   test "only the schema's own owner drops it" do

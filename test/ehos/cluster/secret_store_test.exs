@@ -141,6 +141,40 @@ defmodule Ehos.Cluster.SecretStoreTest do
     refute_received :asked
   end
 
+  # #1334: the login's body holds the service account's token, and each later request
+  # x-vault-token, which Req keeps on a redirect to another host.
+  test "a redirect is not followed, at the login or after it, so no token goes to another host" do
+    test = self()
+
+    Req.Test.stub(SecretStore, fn conn ->
+      send(test, {:asked, conn.host, conn.request_path})
+
+      conn
+      |> Plug.Conn.put_resp_header(
+        "location",
+        "https://elsewhere.example/v1/auth/kubernetes/login"
+      )
+      |> Plug.Conn.send_resp(307, "")
+    end)
+
+    log = capture_log(fn -> assert one_write("x", "v") == {:error, :unavailable} end)
+    assert log =~ "OpenBao: login failed: answered 307"
+    assert_received {:asked, _host, "/v1/auth/kubernetes/login"}
+    refute_received {:asked, _host, _path}
+
+    openbao(fn conn ->
+      conn
+      |> Plug.Conn.put_resp_header("location", "https://elsewhere.example" <> conn.request_path)
+      |> Plug.Conn.send_resp(308, "")
+    end)
+
+    log = capture_log(fn -> assert one_read("x", 1) == {:error, :unavailable} end)
+    assert log =~ "OpenBao: read failed: answered 308"
+    assert_received {:openbao, "POST", "/v1/auth/kubernetes/login", _query}
+    assert_received {:openbao, "GET", _path, _query}
+    refute_received {:openbao, _method, _path, _query}
+  end
+
   test "a store that cannot be reached is unavailable" do
     Req.Test.stub(SecretStore, &Req.Test.transport_error(&1, :econnrefused))
 

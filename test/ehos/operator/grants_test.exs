@@ -11,6 +11,7 @@ defmodule Ehos.Operator.GrantsTest do
   @moduletag evidence: "D-54"
 
   doctest Grants
+  doctest Ehos.Operator.JobEnvironment
 
   setup :verify_on_exit!
 
@@ -208,8 +209,22 @@ defmodule Ehos.Operator.GrantsTest do
   test "the Job reads its variables through JobEnvironment, and stops before connecting without PGHOST" do
     mock_variables(%{})
 
-    error = assert_raise KeyError, &Grants.run/0
-    assert error.key == "PGHOST"
+    assert_raise ArgumentError, "the job's environment lacks PGHOST", &Grants.run/0
+  end
+
+  # #1400: the Job's log keeps what it raises.
+  test "a variable missing is named without the other variables' values" do
+    error =
+      assert_raise ArgumentError, fn ->
+        Grants.connection(%{
+          "PGHOST" => "shared-rw.ehos-data.svc",
+          "PGDATABASE" => "apps",
+          "PGUSER" => "ehos_ledger_production_owner",
+          "PGPASSWORD" => "the-owner-password"
+        })
+      end
+
+    assert Exception.message(error) == "the job's environment lacks PGSSLROOTCERT"
   end
 
   describe "the grants Job" do

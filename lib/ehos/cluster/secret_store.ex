@@ -227,7 +227,9 @@ defmodule Ehos.Cluster.SecretStoreImpl do
           base_url: url <> "/v1",
           connect_options: hostname ++ tls ++ [timeout: @connect_timeout],
           receive_timeout: @receive_timeout,
-          retry: false
+          retry: false,
+          # A redirect to another host would send the login's token, or x-vault-token, there (#1334).
+          redirect: false
         ]
     )
   end
