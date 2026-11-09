@@ -18,6 +18,8 @@ ExUnit.configure(exclude: [:cluster, :public_certificates, :known_defect])
 # broadcast took longer. A test that gets it is no slower; refute_receive keeps its own 100 ms.
 ExUnit.start(assert_receive_timeout: 1_000)
 Ecto.Adapters.SQL.Sandbox.mode(Ehos.Repo, :manual)
+# #1418, #1423: two runs on one test database deadlock with each other; the second waits.
+:ok = Ehos.TestRunLock.take!()
 # #771: an async test inserting a shared fixture's application outside its group fails.
 Ehos.ApplicationGroups.attach()
 
