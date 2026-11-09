@@ -104,7 +104,7 @@ defmodule Ehos.Installation.DomainTest do
     end
 
     test "does not list the addresses' certificates when asked without them", c do
-      mock_values(:off)
+      mock_domain_records(:off)
       expect(Ehos.Installation.ClusterMock, :list, 0, fn :address_certificates -> {:ok, []} end)
 
       assert {:ok, %{addresses: :unlisted}} = Domain.read(c.scope, addresses: false)
