@@ -41,7 +41,7 @@ defmodule Ehos.Environments.EphemeralIdsTest do
     end
   end
 
-  test "ephemeral_id?/3 answers as ephemeral_ids/2 names, for one environment, in any case", c do
+  test "an id is ephemeral as the ephemeral ids name it, for one environment, in any case", c do
     [first, second] = c.own
 
     assert Environments.ephemeral_id?(c.application.id, nil, first.id)

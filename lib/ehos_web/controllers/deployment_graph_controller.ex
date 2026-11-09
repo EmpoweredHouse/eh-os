@@ -1,6 +1,6 @@
 defmodule EhosWeb.DeploymentGraphController do
   @moduledoc """
-  A deployment's graph documents (D-134, #890), as the console's page of a deployment's domain
+  Answers a deployment's graph documents (D-134), as the console's page of a deployment's domain
   draws them (`EhosWeb.DeploymentGraphLive`):
 
   - `GET /api/v1/applications/:name/deployments/:id/graph`: what the deployment carried, each
@@ -29,7 +29,11 @@ defmodule EhosWeb.DeploymentGraphController do
 
   @kinds %{"domain" => :domain, "contract" => :contract, "process" => :process}
 
-  @doc false
+  @doc """
+  `GET /api/v1/applications/:name/deployments/:id/graph`: the graph documents the deployment
+  carried.
+  """
+  @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def index(conn, %{"name" => name, "id" => id}) do
     case Deployments.graph_deployment(conn.assigns.current_scope, name, id) do
       {:ok, deployment, later} ->
@@ -47,7 +51,11 @@ defmodule EhosWeb.DeploymentGraphController do
     end
   end
 
-  @doc false
+  @doc """
+  `GET /api/v1/applications/:name/deployments/:id/graph/:kind/:ref`: one graph document the
+  deployment carried.
+  """
+  @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def show(conn, %{"name" => name, "id" => id, "kind" => kind, "ref" => ref}) do
     with {:ok, kind} <- Map.fetch(@kinds, kind),
          {:ok, deployment, _later} <-

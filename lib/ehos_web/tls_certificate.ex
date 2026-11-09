@@ -1,6 +1,6 @@
 defmodule EhosWeb.TLSCertificate do
   @moduledoc """
-  The certificate the console serves over HTTPS, as cert-manager last wrote it (D-117).
+  Keeps the certificate the console serves over HTTPS, as cert-manager last wrote it (D-117).
 
   The governance plane ends the console's TLS itself: the ingress controller passes the console's
   address through unopened, so the key that people's browsers and every workload trust as EHOS's
@@ -23,6 +23,7 @@ defmodule EhosWeb.TLSCertificate do
   @check_ms :timer.minutes(1)
 
   @doc false
+  @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) do
     name = Keyword.get(opts, :name, __MODULE__)
     GenServer.start_link(__MODULE__, opts, if(name, do: [name: name], else: []))

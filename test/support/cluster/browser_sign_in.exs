@@ -52,6 +52,46 @@ given = Map.new(binding())
 {:ok, _pubsub} =
   Supervisor.start_link([{Phoenix.PubSub, name: Ehos.PubSub}], strategy: :one_for_one)
 
+# Taken down whole, its candidate withdrawn and its data dropped (D-100): production runs on, and
+# the installation keeps room for six (D-98).
+signin_removed = fn admin, name ->
+  candidates = Environments.get_environment_by_name("#{name}-signin")
+
+  case Ehos.EnvironmentLifecycle.remove(admin, candidates, candidates.name) do
+    {:ok, _removed} -> :ok
+    {:error, reason} -> raise "#{name}-signin was not removed: #{inspect(reason)}"
+  end
+end
+
+bound = fn admin, person_id, role, where ->
+  case RoleBindings.bind(admin, person_id, role, where) do
+    {:ok, binding} -> binding.id
+    {:error, reason} -> raise "#{role} was not bound: #{inspect(reason)}"
+  end
+end
+
+unbound = fn admin, id ->
+  case RoleBindings.unbind(admin, id) do
+    {:ok, _binding} -> id
+    {:error, reason} -> raise "#{id} was not unbound: #{inspect(reason)}"
+  end
+end
+
+agreed = fn admin, client, application, environment ->
+  case Agreements.agree(admin, client, application, environment) do
+    {:ok, agreement} -> %{agreed: agreement.id}
+    {:error, reason} -> raise "the agreement was refused: #{inspect(reason)}"
+  end
+end
+
+# Refused when there is no agreement to withdraw, as at the start of a run.
+withdrawn = fn admin, client, application, environment ->
+  case Agreements.withdraw(admin, client, application, environment) do
+    {:ok, agreement} -> %{withdrawn: agreement.id}
+    {:error, reason} -> %{refused: inspect(reason)}
+  end
+end
+
 {:ok, printed, _apps} =
   Ecto.Migrator.with_repo(Repo, fn _repo ->
     admin = Scope.for_person(administrator.())
@@ -71,14 +111,7 @@ given = Map.new(binding())
 
               case promoted_through.(admin, environment, image, manifest, "signin") do
                 {:ok, deployment} ->
-                  # Taken down whole, its candidate withdrawn and its data dropped (D-100):
-                  # production runs on, and the installation keeps room for six (D-98).
-                  candidates = Environments.get_environment_by_name("#{name}-signin")
-
-                  case Ehos.EnvironmentLifecycle.remove(admin, candidates, candidates.name) do
-                    {:ok, _removed} -> :ok
-                    {:error, reason} -> raise "#{name}-signin was not removed: #{inspect(reason)}"
-                  end
+                  :ok = signin_removed.(admin, name)
 
                   {name,
                    %{
@@ -108,40 +141,22 @@ given = Map.new(binding())
             for role <- given.roles do
               application = RoleBindings.namespace(role)
               where = {:application, given.application_ids[application], given.environment_id}
-
-              case RoleBindings.bind(admin, person.id, role, where) do
-                {:ok, binding} -> binding.id
-                {:error, reason} -> raise "#{role} was not bound: #{inspect(reason)}"
-              end
+              bound.(admin, person.id, role, where)
             end
 
           {_person, token} = invited.()
           %{person_id: person.id, bindings: bindings, sign_in: "/people/log-in/" <> token}
 
         "unbind" ->
-          for id <- given.binding_ids do
-            case RoleBindings.unbind(admin, id) do
-              {:ok, _binding} -> id
-              {:error, reason} -> raise "#{id} was not unbound: #{inspect(reason)}"
-            end
-          end
+          for id <- given.binding_ids, do: unbound.(admin, id)
 
         "agree" ->
           {application, environment} = side.()
-
-          case Agreements.agree(admin, given.client, application, environment) do
-            {:ok, agreement} -> %{agreed: agreement.id}
-            {:error, reason} -> raise "the agreement was refused: #{inspect(reason)}"
-          end
+          agreed.(admin, given.client, application, environment)
 
         "withdraw" ->
           {application, environment} = side.()
-
-          # Refused when there is no agreement to withdraw, as at the start of a run.
-          case Agreements.withdraw(admin, given.client, application, environment) do
-            {:ok, agreement} -> %{withdrawn: agreement.id}
-            {:error, reason} -> %{refused: inspect(reason)}
-          end
+          withdrawn.(admin, given.client, application, environment)
 
         "refusals" ->
           person = Accounts.get_person_by_email(given.email)

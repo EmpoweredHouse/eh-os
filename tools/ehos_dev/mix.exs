@@ -19,6 +19,7 @@ defmodule EhosDev.MixProject do
       compilers: [:boundary] ++ Mix.compilers(),
       aliases: aliases(),
       dialyzer: dialyzer(),
+      docs: docs(),
       test_coverage: test_coverage()
     ]
   end
@@ -29,6 +30,28 @@ defmodule EhosDev.MixProject do
 
   defp elixirc_paths(:test), do: ["lib", "test/support"]
   defp elixirc_paths(_), do: ["lib"]
+
+  # The tools' code reference, as eh-os's mix.exs builds its own: `mix docs --warnings-as-errors`
+  # fails a doc that names a module or a function that is gone. The test build compiles
+  # test/support too, whose mocks are the tests' own and stay plain code in the docs.
+  defp docs do
+    [
+      main: "Ehos.Dev",
+      # HTML alone, as eh-os's: the reference is a check, not a download, and a Markdown copy in
+      # doc/ would be one more tree for `mix ehos.docs.check` to read.
+      formatters: ["html"],
+      source_url: "https://github.com/EmpoweredHouse/eh-os",
+      source_url_pattern:
+        "https://github.com/EmpoweredHouse/eh-os/blob/main/tools/ehos_dev/%{path}#L%{line}",
+      filter_modules: fn _module, metadata -> tools_source?(metadata) end,
+      skip_code_autolink_to: &String.match?(&1, ~r/Mock(\.|$)/)
+    ]
+  end
+
+  defp tools_source?(%{source_path: path}),
+    do: path |> to_string() |> Path.relative_to(__DIR__) |> String.starts_with?("lib/")
+
+  defp tools_source?(_metadata), do: false
 
   defp dialyzer do
     [
@@ -83,8 +106,9 @@ defmodule EhosDev.MixProject do
     end
   end
 
-  # D-159: none of these says `only:`. Mix leaves a dependency's :dev and :test dependencies out of
-  # the project that takes it, and eh-os takes the whole of ehos_dev in :dev and :test only.
+  # D-159: what the tools run with says no `only:`, since eh-os takes the whole of ehos_dev in :dev
+  # and :test only. What only the tools' own gate runs says `only:`: Mix leaves a dependency's :dev
+  # and :test dependencies out of the project that takes it.
   defp deps do
     [
       ehos_platform(),
@@ -111,6 +135,7 @@ defmodule EhosDev.MixProject do
       {:hammox, "~> 1.0", only: :test},
       {:credo, "~> 1.7", only: :test, runtime: false},
       {:dialyxir, "~> 1.4", only: :test, runtime: false},
+      {:ex_doc, "~> 0.40.4", only: [:dev, :test], runtime: false},
       {:sobelow, "~> 0.14", only: :test, runtime: false}
     ]
   end
@@ -122,6 +147,7 @@ defmodule EhosDev.MixProject do
       check: [
         "compile --force --warnings-as-errors",
         "credo --strict --config-file ../../.credo.exs",
+        "docs --warnings-as-errors",
         "sobelow --config",
         "dialyzer",
         "test --cover --warnings-as-errors"

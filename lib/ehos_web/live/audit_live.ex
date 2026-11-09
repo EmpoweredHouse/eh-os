@@ -1,8 +1,8 @@
 defmodule EhosWeb.AuditLive do
   @moduledoc """
-  The audit record (D-39): the newest decisions the platform made, allowed and refused, inside the
-  scopes where the viewer holds `ehos.audit.read`. Someone who holds it at the platform sees every
-  row; someone who holds it for one application sees that application's.
+  Shows the audit record (D-39): the newest decisions the platform made, allowed and refused,
+  inside the scopes where the viewer holds `ehos.audit.read`. Someone who holds it at the platform
+  sees every row; someone who holds it for one application sees that application's.
   """
 
   use EhosWeb, :live_view

@@ -67,6 +67,60 @@ listed = fn %Deployment{} = deployment ->
   Map.take(deployment, [:id, :state, :failure, :image, :image_digest, :object, :inserted_at])
 end
 
+removed = fn
+  nil ->
+    Jason.encode!(%{removed: false})
+
+  there ->
+    case Ehos.EnvironmentLifecycle.remove(Scope.release(), there, nil) do
+      {:ok, _removed} -> Jason.encode!(%{removed: true})
+      refused -> raise "#{given.environment} was not removed: #{inspect(refused)}"
+    end
+end
+
+unbound_environment = fn
+  nil ->
+    # D-98: one that belongs to no application, as only the release command makes.
+    {:ok, created} =
+      Ehos.EnvironmentLifecycle.create(Scope.release(), %{
+        name: given.environment,
+        type: "ephemeral"
+      })
+
+    created
+
+  existing ->
+    kept.(existing)
+end
+
+refusal_of = fn
+  {:error, reason} -> reason
+  other -> raise "the deployment was not refused: #{inspect(other)}"
+end
+
+# What `deciding` decided, as the test reads it.
+decided_as = fn deciding, decided, there ->
+  case {deciding, decided} do
+    {"deploy", {:ok, deployment}} ->
+      Jason.encode!(listed.(deployment))
+
+    {"abandon", :abandoned} ->
+      import Ecto.Query, only: [from: 2]
+
+      Repo.one!(
+        from d in Deployment,
+          where: d.environment_id == ^there.id,
+          order_by: [desc: d.inserted_at],
+          limit: 1
+      )
+      |> listed.()
+      |> Jason.encode!()
+
+    {_action, other} ->
+      raise "the deployment was not decided as #{deciding} expects: #{inspect(other)}"
+  end
+end
+
 {:ok, printed, _apps} =
   Ecto.Migrator.with_repo(Repo, fn _repo ->
     case given.action do
@@ -78,37 +132,14 @@ end
         |> Jason.encode!()
 
       "remove" ->
-        case Environments.get_environment_by_name(given.environment) do
-          nil ->
-            Jason.encode!(%{removed: false})
-
-          there ->
-            case Ehos.EnvironmentLifecycle.remove(Scope.release(), there, nil) do
-              {:ok, _removed} -> Jason.encode!(%{removed: true})
-              refused -> raise "#{given.environment} was not removed: #{inspect(refused)}"
-            end
-        end
+        removed.(Environments.get_environment_by_name(given.environment))
 
       "unbound" ->
         import Ecto.Query, only: [from: 2]
 
         admin = Scope.for_person(administrator.())
 
-        there =
-          case Environments.get_environment_by_name(given.environment) do
-            nil ->
-              # D-98: one that belongs to no application, as only the release command makes.
-              {:ok, created} =
-                Ehos.EnvironmentLifecycle.create(Scope.release(), %{
-                  name: given.environment,
-                  type: "ephemeral"
-                })
-
-              created
-
-            existing ->
-              kept.(existing)
-          end
+        there = unbound_environment.(Environments.get_environment_by_name(given.environment))
 
         if Resources.bindings(there) != [],
           do: raise("#{given.environment} has a resource bound, so its database could be bound")
@@ -117,11 +148,7 @@ end
         # the database's clock, which stamps the refusal.
         %{rows: [[before]]} = Repo.query!("SELECT clock_timestamp()")
 
-        refusal =
-          case Deployments.deploy(admin, there, given.image, given.manifest) do
-            {:error, reason} -> reason
-            other -> raise "the deployment was not refused: #{inspect(other)}"
-          end
+        refusal = refusal_of.(Deployments.deploy(admin, there, given.image, given.manifest))
 
         event =
           Repo.one!(
@@ -164,25 +191,7 @@ end
             :exit, :killed -> :abandoned
           end
 
-        case {deciding, decided} do
-          {"deploy", {:ok, deployment}} ->
-            Jason.encode!(listed.(deployment))
-
-          {"abandon", :abandoned} ->
-            import Ecto.Query, only: [from: 2]
-
-            Repo.one!(
-              from d in Deployment,
-                where: d.environment_id == ^there.id,
-                order_by: [desc: d.inserted_at],
-                limit: 1
-            )
-            |> listed.()
-            |> Jason.encode!()
-
-          {_action, other} ->
-            raise "the deployment was not decided as #{deciding} expects: #{inspect(other)}"
-        end
+        decided_as.(deciding, decided, there)
     end
   end)
 

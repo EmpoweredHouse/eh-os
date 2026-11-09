@@ -1,6 +1,6 @@
 defmodule EhosWeb.DomainsLive do
   @moduledoc """
-  The domains of the company's own mapped to applications (D-155; #1371), at `/domains`: each
+  The domains of the company's own mapped to applications (D-155), at `/domains`: each
   mapping with what it is mapped to, its state, who added it and when, and a form that maps a
   domain to the public entry of an application in a production environment. Each mapping links to
   its page (`EhosWeb.DomainLive`), which shows the DNS record to make.
@@ -263,7 +263,8 @@ defmodule EhosWeb.DomainsLive do
   # replacing its dots would give `a-b.client.example` and `a.b.client.example` one row.
   defp dom_id(mapping), do: "domain-#{mapping.name}"
 
-  @doc false
+  @doc "The anchor of the installation guide that says how to map a domain to an application."
+  @spec guide() :: String.t()
   def guide, do: "INSTALLING.md#map-a-domain-to-an-application"
 
   @doc "What a mapping does not do yet, said on the list and on each domain's page."

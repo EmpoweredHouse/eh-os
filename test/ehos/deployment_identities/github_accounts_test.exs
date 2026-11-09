@@ -19,6 +19,9 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
 
   @moduletag evidence: "D-110"
 
+  # Every refusal of an exchange says the same, so a token learns nothing of why.
+  @refused {:error, 400, "invalid_grant", "the token was not accepted"}
+
   setup do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
@@ -69,7 +72,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
 
   test "a person claims their account from a refused run, a people manager confirms it, and the run's next token deploys",
        c do
-    assert {:error, 400, "invalid_grant", _} = exchange(c)
+    assert exchange(c) == @refused
 
     assert [%{github_id: github_id, login: "grace-gh", exchange: exchange}] =
              GitHubAccounts.claimable(c.grace)
@@ -79,7 +82,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
     assert {:ok, claim} = GitHubAccounts.claim(c.grace, exchange)
     assert is_nil(claim.confirmed_at)
     # A claim alone links nothing.
-    assert {:error, 400, "invalid_grant", _} = exchange(c)
+    assert exchange(c) == @refused
     assert GitHubAccounts.claimable(c.grace) == []
 
     assert {:ok, [waiting]} = GitHubAccounts.waiting(c.admin)
@@ -108,8 +111,8 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
     {:ok, claim} = GitHubAccounts.claim(c.grace, exchange)
 
     assert {:ok, [%{confirmable: false}]} = GitHubAccounts.waiting(c.grace)
-    assert {:ok, 0} = GitHubAccounts.confirmable(c.grace)
-    assert {:error, :self} = GitHubAccounts.confirm(c.grace, claim.id, github_id)
+    assert GitHubAccounts.confirmable(c.grace) == {:ok, 0}
+    assert GitHubAccounts.confirm(c.grace, claim.id, github_id) == {:error, :self}
     assert is_nil(Repo.get!(GitHubAccount, claim.id).confirmed_at)
   end
 
@@ -121,7 +124,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
     {:ok, claim} = GitHubAccounts.claim(c.admin, exchange)
 
     assert {:ok, [%{confirmable: true}]} = GitHubAccounts.waiting(c.admin)
-    assert {:ok, 1} = GitHubAccounts.confirmable(c.admin)
+    assert GitHubAccounts.confirmable(c.admin) == {:ok, 1}
     assert {:ok, linked} = GitHubAccounts.confirm(c.admin, claim.id, github_id)
     assert linked.confirmed_by_id == c.admin.person.id
     assert {:ok, %{"access_token" => _}} = exchange(c)
@@ -136,7 +139,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
     bind_role(c.grace.person, "ehos.administrator")
     [%{exchange: exchange, github_id: github_id}] = GitHubAccounts.claimable(c.admin)
     {:ok, claim} = GitHubAccounts.claim(c.admin, exchange)
-    assert {:error, :self} = GitHubAccounts.confirm(c.admin, claim.id, github_id)
+    assert GitHubAccounts.confirm(c.admin, claim.id, github_id) == {:error, :self}
 
     {:ok, _disabled} = Accounts.disable_person(c.admin, c.grace.person)
 
@@ -159,13 +162,15 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
     {:ok, claim} = GitHubAccounts.claim(c.grace, exchange)
 
     other = Scope.for_person(person_fixture())
-    assert {:error, :forbidden} = GitHubAccounts.confirm(other, claim.id, github_id)
-    assert {:error, :forbidden} = GitHubAccounts.waiting(other)
-    assert {:error, :changed} = GitHubAccounts.confirm(c.admin, claim.id, github_id + 1)
+    assert GitHubAccounts.confirm(other, claim.id, github_id) == {:error, :forbidden}
+    assert GitHubAccounts.waiting(other) == {:error, :forbidden}
+    assert GitHubAccounts.confirm(c.admin, claim.id, github_id + 1) == {:error, :changed}
 
     {:ok, _} = GitHubAccounts.remove(c.grace, claim.id)
-    assert {:error, :changed} = GitHubAccounts.confirm(c.admin, claim.id, github_id)
-    assert {:error, :not_found} = GitHubAccounts.confirm(c.admin, Ecto.UUID.generate(), github_id)
+    assert GitHubAccounts.confirm(c.admin, claim.id, github_id) == {:error, :changed}
+
+    assert GitHubAccounts.confirm(c.admin, Ecto.UUID.generate(), github_id) ==
+             {:error, :not_found}
   end
 
   test "a person claims only a run in an application they may deploy, never one typed", c do
@@ -174,9 +179,9 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
 
     assert GitHubAccounts.claimable(stranger) == []
     [%{exchange: exchange}] = GitHubAccounts.claimable(c.grace)
-    assert {:error, :not_claimable} = GitHubAccounts.claim(stranger, exchange)
-    assert {:error, :not_claimable} = GitHubAccounts.claim(c.grace, Ecto.UUID.generate())
-    assert {:error, :not_claimable} = GitHubAccounts.claim(c.grace, "not-an-id")
+    assert GitHubAccounts.claim(stranger, exchange) == {:error, :not_claimable}
+    assert GitHubAccounts.claim(c.grace, Ecto.UUID.generate()) == {:error, :not_claimable}
+    assert GitHubAccounts.claim(c.grace, "not-an-id") == {:error, :not_claimable}
     assert [%Event{outcome: :refused} | _] = rows("github_account.claim")
   end
 
@@ -192,7 +197,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
     {:ok, malloris} = GitHubAccounts.claim(mallory, exchange)
 
     assert {:ok, _} = GitHubAccounts.confirm(c.admin, graces.id, github_id)
-    assert {:error, :already_linked} = GitHubAccounts.confirm(c.admin, malloris.id, github_id)
+    assert GitHubAccounts.confirm(c.admin, malloris.id, github_id) == {:error, :already_linked}
     # And it is no longer offered to anyone.
     assert GitHubAccounts.claimable(mallory) == []
   end
@@ -205,13 +210,13 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
     {:ok, _} = GitHubAccounts.confirm(c.admin, claim.id, github_id)
     assert {:ok, _} = exchange(c)
 
-    assert {:error, :forbidden} =
-             GitHubAccounts.remove(Scope.for_person(person_fixture()), claim.id)
+    assert GitHubAccounts.remove(Scope.for_person(person_fixture()), claim.id) ==
+             {:error, :forbidden}
 
     assert {:ok, removed} = GitHubAccounts.remove(c.grace, claim.id)
     assert removed.removed_at
-    assert {:error, 400, "invalid_grant", _} = exchange(c)
-    assert {:error, :not_found} = GitHubAccounts.remove(c.grace, claim.id)
+    assert exchange(c) == @refused
+    assert GitHubAccounts.remove(c.grace, claim.id) == {:error, :not_found}
   end
 
   test "a bot's account is never offered or claimed", c do
@@ -243,7 +248,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
               fragment("?->>'actor'", e.details) == "dependabot[bot]"
       )
 
-    assert {:error, :not_claimable} = GitHubAccounts.claim(c.grace, bot_run.id)
+    assert GitHubAccounts.claim(c.grace, bot_run.id) == {:error, :not_claimable}
   end
 
   test "a person claims an account once, and a second claimant is flagged to the confirmer", c do
@@ -251,7 +256,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
     [%{exchange: exchange}] = GitHubAccounts.claimable(c.grace)
 
     assert {:ok, _} = GitHubAccounts.claim(c.grace, String.upcase(exchange))
-    assert {:error, :not_claimable} = GitHubAccounts.claim(c.grace, exchange)
+    assert GitHubAccounts.claim(c.grace, exchange) == {:error, :not_claimable}
 
     mallory = person_fixture()
     bind_role(mallory, "ehos.platform_operator", {:application, c.application.id})
@@ -268,7 +273,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
     {:ok, claim} = GitHubAccounts.claim(c.grace, exchange)
 
     for forged <- [%{}, [-1], "12a", nil, -1, 1.5, "99999999999999999999"] do
-      assert {:error, :changed} = GitHubAccounts.confirm(c.admin, claim.id, forged)
+      assert GitHubAccounts.confirm(c.admin, claim.id, forged) == {:error, :changed}
     end
   end
 

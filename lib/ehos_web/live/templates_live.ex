@@ -1,19 +1,20 @@
 defmodule EhosWeb.TemplatesLive do
   @moduledoc """
-  The templates ephemeral environments are made from (D-98): each one's default resource for a
-  kind of need, its seed profile, its quota and limits over the installation's, which one is the
-  installation's default, and which applications keep secret defaults on it (#986).
+  Lists, creates and changes the templates ephemeral environments are made from (D-98): each one's
+  default resource for a kind of need, its seed profile, its quota and limits over the
+  installation's, which one is the installation's default, and which applications keep secret
+  defaults on it.
 
   `/templates` lists them; `/templates/new` creates one, with its resources; `/templates/:name` is
   one template, read and changed in place, section by section. `/templates/:name/edit`, its old
   address, leads there.
 
-  Whoever may see the environments may see the templates (D-82). Changing them needs
+  Whoever may see the environments may see the templates. Changing them needs
   `ehos.environment.manage` on the whole platform: the forms and actions are shown only to its
   holders, `/templates/new` sends anyone else back to the list, and `Ehos.Environments.Templates`
   checks it again. Only resources serving non-production are offered, and the decision refuses
-  any other (D-57). Which applications keep secret defaults on a template is shown as the
-  secrets' own permission lets each be seen (D-103).
+  any other. Which applications keep secret defaults on a template is shown as the
+  secrets' own permission lets each be seen.
   """
 
   use EhosWeb, :live_view
@@ -838,7 +839,9 @@ defmodule EhosWeb.TemplatesLive do
 
   defp limits_fields(_assigns, template), do: TemplateResources.fields(template.limits)
 
-  @doc false
+  @doc """
+  The sentence the Templates page says for a refusal, which EHOS's API answers with too.
+  """
   @spec refusal(atom() | Ecto.Changeset.t()) :: String.t()
   def refusal(:forbidden),
     do:

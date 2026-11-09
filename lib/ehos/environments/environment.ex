@@ -5,15 +5,16 @@ defmodule Ehos.Environments.Environment do
   what a binding's scope and a credential's audience name.
 
   The name is a DNS label, because it is also the `EhosEnvironment`'s `metadata.name` and part of
-  a credential's audience, `<application>/<environment>` (D-33), and at most 54 characters, since
-  the operator makes the namespace `ehos-env-<name>` (D-55). The type is one of the
-  `EhosEnvironment` types (D-28).
+  a credential's audience, `<application>/<environment>`, and at most 54 characters, since the
+  operator makes the namespace `ehos-env-<name>` (D-55). The type is one of the `EhosEnvironment`
+  types.
 
   A removed environment keeps its row, with `removed_at`, because the audit record names it (D-58).
 
-  An ephemeral environment made under D-98 names the application it belongs to, the template it was
-  made from, who made it, and when it expires; a production environment has none of these, which
-  the database checks too. These are set by `Ehos.Environments`, never cast from a request.
+  An ephemeral environment that an application's member made names the application it belongs to,
+  the template it was made from, who made it and when it expires; one the release command made
+  may lack them. A production environment has none of these, which the database checks too. `Ehos.EnvironmentLifecycle` sets them, never cast from a
+  request.
   """
 
   use Ecto.Schema

@@ -1,8 +1,7 @@
 defmodule EhosWeb.AuditRows do
   @moduledoc """
-  Rows of the audit record as EHOS's API gives them (Stage 7, step 10, #343), on the record and on
-  a person's own activity: what the console's `EhosWeb.AuditComponents` shows, and the page each
-  read starts at.
+  Turns rows of the audit record into what EHOS's API gives, on the record and on a person's own
+  activity: what the console's `EhosWeb.AuditComponents` shows, and the page each read starts at.
 
   A page's start is an opaque cursor, the last row's time and id as JSON in unpadded base64url, as
   `/api/v1/people` gives its own, read back only when both are what they must be.

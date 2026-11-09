@@ -1,6 +1,6 @@
 defmodule EhosWeb.GrantController do
   @moduledoc """
-  Granting and revoking, through an application, a role a rule of the person's own role names
+  Grants and revokes, through an application, a role a rule of the person's own role names
   (D-112), for a person's credential the application's workload presented (`EhosWeb.Plugs.APIAuth`
   with `grants: true`). Each call goes through `Ehos.Grants`, which decides and records;
   `docs/grants-api.md` describes both. A refusal answers `{"error", "message"}` with
@@ -14,7 +14,8 @@ defmodule EhosWeb.GrantController do
   alias Ehos.Accounts
   alias Ehos.Grants
 
-  @doc false
+  @doc "`POST /api/v1/role-bindings/grants`: grants a person a role."
+  @spec create(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def create(conn, params) do
     case given(params) do
       :ok ->
@@ -48,7 +49,10 @@ defmodule EhosWeb.GrantController do
 
   defp granted({:error, reason}, conn), do: refused(conn, reason)
 
-  @doc false
+  @doc """
+  `DELETE /api/v1/role-bindings/grants/:person/:role`: takes a granted role from a person.
+  """
+  @spec delete(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def delete(conn, %{"person" => person, "role" => role}) do
     case Grants.revoke(conn.assigns.current_scope, person, role) do
       {:ok, binding} -> json(conn, %{role_binding: %{id: binding.id, role: binding.role}})

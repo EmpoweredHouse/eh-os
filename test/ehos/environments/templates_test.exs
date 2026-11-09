@@ -57,11 +57,10 @@ defmodule Ehos.Environments.TemplatesTest do
       deployer = person_fixture()
       bind_role(deployer, "ehos.application_administrator")
 
-      assert {:error, :forbidden} =
-               Templates.create(Scope.for_person(deployer), %{
-                 "name" => "standard",
-                 "default" => "true"
-               })
+      assert Templates.create(Scope.for_person(deployer), %{
+               "name" => "standard",
+               "default" => "true"
+             }) == {:error, :forbidden}
 
       assert Templates.list_templates() == []
 
@@ -145,7 +144,8 @@ defmodule Ehos.Environments.TemplatesTest do
       template = template!(operator, %{"name" => "standard"})
       {:ok, _} = Secrets.remove_template(operator, template)
 
-      assert {:error, :not_found} = Templates.update(operator, template, %{"seed_profile" => "x"})
+      assert Templates.update(operator, template, %{"seed_profile" => "x"}) ==
+               {:error, :not_found}
     end
   end
 
@@ -275,15 +275,15 @@ defmodule Ehos.Environments.TemplatesTest do
     test "is refused to someone without ehos.environment.manage", %{operator: operator} do
       template = template!(operator, %{"name" => "standard"})
 
-      assert {:error, :forbidden} =
-               Secrets.remove_template(Scope.for_person(person_fixture()), template)
+      assert Secrets.remove_template(Scope.for_person(person_fixture()), template) ==
+               {:error, :forbidden}
 
       assert Templates.get_template_by_name("standard")
     end
   end
 
   describe "the checks a caller gives" do
-    test "bind/4 asks its check in the decision's transaction, and records its refusal",
+    test "a binding asks its check in the decision's transaction, and records its refusal",
          %{operator: operator} do
       template = template!(operator, %{"name" => "standard"})
       resource = resource_fixture(serves: :non_production)
@@ -296,7 +296,7 @@ defmodule Ehos.Environments.TemplatesTest do
 
       resource_id = resource.id
 
-      assert {:error, :across_the_line} = Templates.bind(operator, template, resource, refusing)
+      assert Templates.bind(operator, template, resource, refusing) == {:error, :across_the_line}
       assert_received {:checked, ^resource_id, true}
       assert Templates.get_template_by_name("standard").bindings == []
 
@@ -304,7 +304,7 @@ defmodule Ehos.Environments.TemplatesTest do
                events("environment_template.bind")
     end
 
-    test "remove/3 asks held_by with the template's id in its transaction, and records what it names",
+    test "a removal asks what holds the template in its transaction, and records what it names",
          %{operator: operator} do
       template = template!(operator, %{"name" => "standard"})
       test_pid = self()
@@ -316,7 +316,7 @@ defmodule Ehos.Environments.TemplatesTest do
 
       template_id = template.id
 
-      assert {:error, :in_use} = Templates.remove(operator, template, held_by)
+      assert Templates.remove(operator, template, held_by) == {:error, :in_use}
       assert_received {:held_by, ^template_id, true}
       assert Templates.get_template_by_name("standard")
 
@@ -349,15 +349,14 @@ defmodule Ehos.Environments.TemplatesTest do
          %{operator: operator} do
       template = template!(operator, %{"name" => "standard"})
 
-      assert {:error, :across_the_line} =
-               Resources.bind_template(
-                 operator,
-                 template,
-                 resource_fixture(serves: :production)
-               )
+      assert Resources.bind_template(
+               operator,
+               template,
+               resource_fixture(serves: :production)
+             ) == {:error, :across_the_line}
 
-      assert {:error, :not_classified} =
-               Resources.bind_template(operator, template, resource_fixture(serves: nil))
+      assert Resources.bind_template(operator, template, resource_fixture(serves: nil)) ==
+               {:error, :not_classified}
 
       assert Templates.get_template_by_name("standard").bindings == []
 
@@ -402,13 +401,13 @@ defmodule Ehos.Environments.TemplatesTest do
 
       assert {:ok, _} = Templates.unbind(operator, template, "postgres")
       assert Templates.get_template_by_name("standard").bindings == []
-      assert {:error, :no_binding} = Templates.unbind(operator, template, "postgres")
+      assert Templates.unbind(operator, template, "postgres") == {:error, :no_binding}
 
       assert [%{outcome: :allowed}, %{outcome: :refused, reason: "no_binding"}] =
                events("environment_template.unbind")
 
       {:ok, _} = Secrets.remove_template(operator, template)
-      assert {:error, :not_found} = Templates.unbind(operator, template, "postgres")
+      assert Templates.unbind(operator, template, "postgres") == {:error, :not_found}
     end
   end
 
@@ -418,11 +417,11 @@ defmodule Ehos.Environments.TemplatesTest do
 
       assert {:ok, [%Template{name: "standard"}]} = Templates.list(platform_scope())
       assert {:ok, %Template{name: "standard"}} = Templates.fetch(platform_scope(), "standard")
-      assert {:error, :not_found} = Templates.fetch(platform_scope(), "nothing")
+      assert Templates.fetch(platform_scope(), "nothing") == {:error, :not_found}
 
       nobody = Scope.for_person(person_fixture())
-      assert {:error, :forbidden} = Templates.list(nobody)
-      assert {:error, :forbidden} = Templates.fetch(nobody, "standard")
+      assert Templates.list(nobody) == {:error, :forbidden}
+      assert Templates.fetch(nobody, "standard") == {:error, :forbidden}
     end
   end
 

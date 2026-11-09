@@ -1,9 +1,9 @@
 defmodule EhosWeb.BuildController do
   @moduledoc """
-  An application's builds through EHOS's API (D-146), by the same functions as the console's
-  (`Ehos.Builds`):
+  Registers and lists an application's builds through EHOS's API (D-146), by the same functions
+  as the console's (`Ehos.Builds`):
 
-  - `POST /api/v1/applications/:name/builds` registers one, for a pipeline's credential (D-110)
+  - `POST /api/v1/applications/:name/builds` registers one, for a pipeline's credential
     or a person holding `ehos.application.deploy` on the application. The body is
     `multipart/form-data`, in this order: a part `build`, JSON with `image` (pinned by digest)
     and `stated`; a part `bundle`, its `bundle.json`; a part `manifest`; then a part `graph` for
@@ -24,7 +24,7 @@ defmodule EhosWeb.BuildController do
 
   A refusal answers `{"error", "message"}`, `docs/refusals.md`'s code and its sentence. Every
   registration whose parts were read, kept or refused, is in the audit record as `build.register`,
-  and so is a refusal of who may register, at most 60 a minute of one principal (D-145); a body
+  and so is a refusal of who may register, at most 60 a minute of one principal; a body
   refused for its form before its parts are read (413, and a 422 with no `reasons`) is not, as a
   deployment's is not; neither is a 404 nor a 429.
   """
@@ -61,7 +61,8 @@ defmodule EhosWeb.BuildController do
   def call(conn, :create), do: EhosWeb.PartsReaders.read(conn, fn -> super(conn, :create) end)
   def call(conn, action), do: super(conn, action)
 
-  @doc false
+  @doc "`POST /api/v1/applications/:name/builds`: registers a build of the application."
+  @spec create(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def create(conn, _params) do
     %{application: application, current_scope: scope} = conn.assigns
 
@@ -84,7 +85,8 @@ defmodule EhosWeb.BuildController do
     end
   end
 
-  @doc false
+  @doc "`GET /api/v1/applications/:name/builds`: the application's builds, newest first."
+  @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def index(conn, %{"name" => name} = params) do
     with {:ok, limit} <- limit(params["limit"]),
          {:ok, ref} <- ref(params["ref"]),

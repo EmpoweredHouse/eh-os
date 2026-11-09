@@ -325,8 +325,8 @@ defmodule Ehos.Operator.WorkloadTest do
       both = deployment(%{"people" => "read", "signIn" => %{"applications" => []}})
       assert variables(container(both))["EHOS_SIGN_IN_APPLICATIONS"] == "{}"
 
-      assert {:error, _reason, _message} =
-               Workload.from_deployment(%{"spec" => spec(%{"people" => "write"})})
+      assert Workload.from_deployment(%{"spec" => spec(%{"people" => "write"})}) ==
+               {:error, "InvalidSpec", "The deployment's people is not read."}
     end
 
     @tag evidence: "D-140"
@@ -339,8 +339,10 @@ defmodule Ehos.Operator.WorkloadTest do
       end
 
       for mail <- [%{}, %{"level" => "everyone"}, "internal"] do
-        assert {:error, _reason, _message} =
-                 Workload.from_deployment(%{"spec" => spec(%{"mail" => mail})})
+        assert Workload.from_deployment(%{"spec" => spec(%{"mail" => mail})}) ==
+                 {:error, "InvalidSpec",
+                  "The deployment's mail names no level, internal or external."},
+               inspect(mail)
       end
     end
 
@@ -859,10 +861,11 @@ defmodule Ehos.Operator.WorkloadTest do
         assert reason =~ message, "#{inspect(change)}: #{reason}"
       end
 
-      assert {:error, "InvalidBinding", _message} =
-               Workload.from_deployment(%{
-                 "spec" => spec(%{"data" => %{"resource" => "shared", "schema" => "other"}})
-               })
+      assert Workload.from_deployment(%{
+               "spec" => spec(%{"data" => %{"resource" => "shared", "schema" => "other"}})
+             }) ==
+               {:error, "InvalidBinding",
+                "The deployment's data binding names no valid resource, or a schema that is not ehos_<application>_<environment>."}
     end
 
     test "but a long application's web is its own name, which fits" do

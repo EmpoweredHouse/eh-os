@@ -73,14 +73,13 @@ defmodule Ehos.TemplateEntriesTest do
       operator = person_fixture()
       bind_role(operator, "ehos.platform_operator")
 
-      assert {:error, :forbidden} =
-               TemplateEntries.set_role_entry(
-                 Scope.for_person(operator),
-                 app,
-                 template.name,
-                 tester.id,
-                 "#{app}.accountant"
-               )
+      assert TemplateEntries.set_role_entry(
+               Scope.for_person(operator),
+               app,
+               template.name,
+               tester.id,
+               "#{app}.accountant"
+             ) == {:error, :forbidden}
 
       assert Repo.all(TemplateRoleEntry) |> Enum.filter(&(&1.template_id == template.id)) == []
 
@@ -93,14 +92,13 @@ defmodule Ehos.TemplateEntriesTest do
       %{application: app, template: template, tester: tester} = context
       other = platform_viewer_fixture()
 
-      assert {:error, :forbidden} =
-               TemplateEntries.set_role_entry(
-                 Scope.for_person(other),
-                 app,
-                 template.name,
-                 tester.id,
-                 "#{app}.accountant"
-               )
+      assert TemplateEntries.set_role_entry(
+               Scope.for_person(other),
+               app,
+               template.name,
+               tester.id,
+               "#{app}.accountant"
+             ) == {:error, :forbidden}
     end
 
     test "refuses a platform role, another application's role and what is no role name",
@@ -126,7 +124,7 @@ defmodule Ehos.TemplateEntriesTest do
                "#{inspect(role)} was not refused #{refusal}"
       end
 
-      assert {:ok, []} = TemplateEntries.role_entries(binder, app, template.name)
+      assert TemplateEntries.role_entries(binder, app, template.name) == {:ok, []}
     end
 
     test "refuses an agent, a disabled person and an id that names no one", context do
@@ -271,7 +269,7 @@ defmodule Ehos.TemplateEntriesTest do
                TemplateEntries.remove_role_entry(binder, app, template.name, entry.id)
 
       assert id == entry.id
-      assert {:ok, []} = TemplateEntries.role_entries(binder, app, template.name)
+      assert TemplateEntries.role_entries(binder, app, template.name) == {:ok, []}
 
       assert [%Event{outcome: :allowed, subject_id: subject}] =
                events("environment_template.remove_role_entry", context.application_id)
@@ -323,7 +321,7 @@ defmodule Ehos.TemplateEntriesTest do
          context do
       %{application: app, template: template, administrator: administrator} = context
 
-      assert {:ok, nil} = TemplateEntries.people_agreement(administrator, app, template.name)
+      assert TemplateEntries.people_agreement(administrator, app, template.name) == {:ok, nil}
 
       assert {:ok, %{agreement: %TemplatePeopleAgreement{} = agreement, agreed_by: email} = given} =
                TemplateEntries.agree_people(administrator, app, template.name)
@@ -345,7 +343,7 @@ defmodule Ehos.TemplateEntriesTest do
 
       assert id == agreement.id
 
-      assert {:ok, nil} = TemplateEntries.people_agreement(administrator, app, template.name)
+      assert TemplateEntries.people_agreement(administrator, app, template.name) == {:ok, nil}
 
       assert TemplateEntries.withdraw_people(administrator, app, template.name) ==
                {:error, :not_found}

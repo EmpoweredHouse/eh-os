@@ -402,12 +402,11 @@ defmodule Ehos.AuditTest do
       {:ok, _} = RoleBindings.bind(c.admin, grace.id, role, c.scope)
       {:error, :already_bound} = RoleBindings.bind(c.admin, grace.id, role, c.scope)
 
-      assert [{:allowed, nil}, {:refused, "already_bound"}] =
-               for(
-                 e <- events("role_binding.bind"),
-                 e.details["role"] == role,
-                 do: {e.outcome, e.reason}
-               )
+      assert for(
+               e <- events("role_binding.bind"),
+               e.details["role"] == role,
+               do: {e.outcome, e.reason}
+             ) == [{:allowed, nil}, {:refused, "already_bound"}]
     end
 
     test "as a binding's id is kept only when it is a UUID", c do
@@ -453,8 +452,8 @@ defmodule Ehos.AuditTest do
       grace = person_fixture()
       raw = Ecto.UUID.dump!(grace.id)
 
-      assert {:error, :unknown_principal} =
-               RoleBindings.bind(c.admin, raw, "office.accountant", c.scope)
+      assert RoleBindings.bind(c.admin, raw, "office.accountant", c.scope) ==
+               {:error, :unknown_principal}
 
       assert %Event{reason: "unknown_principal", subject_id: nil} = latest("role_binding.bind")
     end

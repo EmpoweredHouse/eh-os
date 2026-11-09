@@ -1,8 +1,8 @@
 defmodule Ehos.Authority.Principal do
   @moduledoc """
-  Anything that can act and be held to it (D-31): a person, an agent, or, from D-81, an
-  application's workload in an environment, or, from D-110, an application's deployment identity,
-  a trust of GitHub Actions in one repository; neither of the last two can be bound a role.
+  Anything that can act and be held to it (D-31): a person, an agent, an application's workload in
+  an environment, or an application's deployment identity, a trust of GitHub Actions in one
+  repository; neither of the last two can be bound a role.
 
   Each kind has its own table whose primary key is the principal's id (D-37), so a
   `%Ehos.Accounts.Person{}` and its principal share one id. Role bindings, the audit record and a

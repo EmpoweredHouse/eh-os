@@ -222,8 +222,8 @@ defmodule Ehos.Landscape.DocumentTest do
       assert {:error, [reason]} = Document.read("ledger", "{\"schema\":")
       assert reason =~ "not JSON"
 
-      assert {:error, ["the graph document must be a JSON object"]} =
-               Document.read("ledger", "[]")
+      assert Document.read("ledger", "[]") ==
+               {:error, ["the graph document must be a JSON object"]}
     end
 
     test "nesting past the bound, a list too long, an object of too many keys" do
@@ -326,9 +326,11 @@ defmodule Ehos.Landscape.DocumentTest do
   end
 
   test "a document of another version of the format is skipped, its number kept" do
-    assert {:skipped, 2} = read("ledger", %{"schema" => "eh_os_contract.graph.v2", "kind" => "x"})
-    assert {:skipped, 9999} = read("ledger", %{"schema" => "eh_os_contract.graph.v9999"})
-    assert {:skipped, 3} = read("ledger", %{"schema" => "ehos_contract.graph.v3"})
+    assert read("ledger", %{"schema" => "eh_os_contract.graph.v2", "kind" => "x"}) ==
+             {:skipped, 2}
+
+    assert read("ledger", %{"schema" => "eh_os_contract.graph.v9999"}) == {:skipped, 9999}
+    assert read("ledger", %{"schema" => "ehos_contract.graph.v3"}) == {:skipped, 3}
   end
 
   # .claude/review.md: the worst documents the bounds let through are timed, their reasons

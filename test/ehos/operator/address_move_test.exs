@@ -29,34 +29,7 @@ defmodule Ehos.Operator.AddressMoveTest do
 
     {:ok, cluster} = Agent.start_link(fn -> %{} end)
 
-    KubeMock
-    |> stub(:get, fn _conn, _api, kind, namespace, name ->
-      case Agent.get(cluster, &Map.get(&1, {kind, namespace, name})) do
-        nil -> {:error, :not_found}
-        object -> {:ok, object}
-      end
-    end)
-    |> stub(:create, fn _conn, manifest ->
-      Agent.update(cluster, &Map.put(&1, key(manifest), manifest))
-    end)
-    |> stub(:apply, fn _conn, manifest ->
-      Agent.update(cluster, &Map.put(&1, key(manifest), manifest))
-    end)
-    |> stub(:list, fn _conn, _api, kind, namespace, labels ->
-      {:ok,
-       cluster
-       |> Agent.get(& &1)
-       |> Enum.filter(fn {{k, ns, _name}, object} ->
-         k == kind and ns == namespace and
-           Enum.all?(labels, fn {key, value} -> object["metadata"]["labels"][key] == value end)
-       end)
-       |> Enum.map(fn {_key, object} -> object end)}
-    end)
-    |> stub(:delete, fn _conn, _api, kind, namespace, name ->
-      Agent.update(cluster, &Map.delete(&1, {kind, namespace, name}))
-    end)
-    |> stub(:put_finalizers, fn _conn, _object, _finalizers -> :ok end)
-    |> stub(:apply_status, fn _conn, _object -> :ok end)
+    mock_cluster(cluster)
 
     put(cluster, put_in(Environment.namespace("production"), ["metadata", "uid"], @namespace_uid))
 
@@ -170,5 +143,37 @@ defmodule Ehos.Operator.AddressMoveTest do
   defp mock_environment(over) do
     settings = struct!(Ehos.OperatorSettings.environment(), over)
     stub(Ehos.Operator.SettingsMock, :environment, fn -> settings end)
+  end
+
+  # An in-memory cluster: what the operator writes it holds, and what it lists it filters by labels.
+  defp mock_cluster(cluster) do
+    KubeMock
+    |> stub(:get, fn _conn, _api, kind, namespace, name ->
+      case Agent.get(cluster, &Map.get(&1, {kind, namespace, name})) do
+        nil -> {:error, :not_found}
+        object -> {:ok, object}
+      end
+    end)
+    |> stub(:create, fn _conn, manifest ->
+      Agent.update(cluster, &Map.put(&1, key(manifest), manifest))
+    end)
+    |> stub(:apply, fn _conn, manifest ->
+      Agent.update(cluster, &Map.put(&1, key(manifest), manifest))
+    end)
+    |> stub(:list, fn _conn, _api, kind, namespace, labels ->
+      {:ok,
+       cluster
+       |> Agent.get(& &1)
+       |> Enum.filter(fn {{k, ns, _name}, object} ->
+         k == kind and ns == namespace and
+           Enum.all?(labels, fn {key, value} -> object["metadata"]["labels"][key] == value end)
+       end)
+       |> Enum.map(fn {_key, object} -> object end)}
+    end)
+    |> stub(:delete, fn _conn, _api, kind, namespace, name ->
+      Agent.update(cluster, &Map.delete(&1, {kind, namespace, name}))
+    end)
+    |> stub(:put_finalizers, fn _conn, _object, _finalizers -> :ok end)
+    |> stub(:apply_status, fn _conn, _object -> :ok end)
   end
 end

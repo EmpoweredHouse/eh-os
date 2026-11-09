@@ -50,8 +50,8 @@ defmodule Ehos.AuthorityFirstAdministratorTest do
     await_waiting_on_lock(second_call, backend)
 
     send(holder.pid, :commit)
-    assert {:ok, :committed} = Task.await(holder)
-    assert {:ok, :administrator_exists} = Task.await(second_call)
+    assert Task.await(holder) == {:ok, :committed}
+    assert Task.await(second_call) == {:ok, :administrator_exists}
 
     Ehos.Unboxed.run(fn ->
       assert Authority.allowed?(first, "ehos.people.manage", :platform)

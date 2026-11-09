@@ -1,7 +1,7 @@
 defmodule Ehos.Operator do
   @moduledoc """
-  The operator role: the supervision tree that turns EHOS's cluster objects into Kubernetes
-  resources (D-23, D-26).
+  Starts the operator role: the supervision tree that turns EHOS's cluster objects into Kubernetes
+  resources (D-23). The governance plane and the operator are one image started in two roles.
 
   It holds no database connection and serves no HTTP. It shares nothing with the governance plane
   but the definitions of the cluster objects (`Ehos.Cluster`), and it may not call into the rest of
@@ -16,11 +16,13 @@ defmodule Ehos.Operator do
     * `environment:` — what it makes for every environment (`Ehos.Operator.Environment`), read
       from the chart's variables in `config/runtime.exs`;
     * `environment_error:` — why those variables were refused, in production, which stops the
-      manager from starting (D-55).
+      manager from starting.
   """
 
   use Boundary, top_level?: true, deps: [Ehos.Cluster]
   use Supervisor
+
+  alias Ehos.Cluster.Client
 
   @doc "Starts the operator's supervision tree."
   @spec start_link(keyword()) :: Supervisor.on_start()
@@ -63,7 +65,7 @@ defmodule Ehos.Operator do
   end
 
   defp connect!(connection) do
-    case Ehos.Cluster.connect(connection) do
+    case Client.current().connect(connection) do
       {:ok, conn} -> conn
       {:error, message} -> raise message
     end

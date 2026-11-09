@@ -25,25 +25,14 @@ defmodule Ehos.Dev.TofuTest do
 
   test "checks the formatting, then initialises and validates each module with the lock file read only",
        %{tmp_dir: tmp_dir} do
-    test_pid = self()
-
-    expect(CommandRunnerMock, :run, fn "tofu", args ->
-      send(test_pid, {:fmt, args})
-      {"", 0}
-    end)
-
     modules = Tofu.root_modules(@tofu)
+    mock_fmt_reported()
+    mock_init_and_validate_reported(2 * length(modules))
 
-    expect(CommandRunnerMock, :run_env, 2 * length(modules), fn "tofu", args, env ->
-      send(test_pid, {:tofu, args, Map.new(env)})
-      {"", 0}
-    end)
-
-    assert [{:ok, "tofu fmt", _} | validated] =
-             Tofu.check(runner: CommandRunnerMock, build: tmp_dir)
-
-    assert for({:ok, name, _} <- validated, do: name) ==
-             Enum.map(modules, &"tofu validate #{&1}")
+    assert Tofu.check(runner: CommandRunnerMock, build: tmp_dir) == [
+             {:ok, "tofu fmt", "#{@tofu} is formatted"}
+             | Enum.map(modules, &{:ok, "tofu validate #{&1}", "#{&1} is valid"})
+           ]
 
     assert_received {:fmt, ["fmt", "-check", "-recursive", "-diff", "-no-color", @tofu]}
 
@@ -56,29 +45,28 @@ defmodule Ehos.Dev.TofuTest do
   end
 
   test "says how to format and what validation found", %{tmp_dir: tmp_dir} do
-    expect(CommandRunnerMock, :run, fn "tofu", _args -> {"main.tf\n", 3} end)
-
     modules = Tofu.root_modules(@tofu)
+    mock_fmt({"main.tf\n", 3})
+    mock_validate_failing(2 * length(modules))
 
-    expect(CommandRunnerMock, :run_env, 2 * length(modules), fn
-      "tofu", ["-chdir=" <> _, "init" | _], _env -> {"", 0}
-      "tofu", ["-chdir=" <> _, "validate" | _], _env -> {"Error: Unsupported argument", 1}
-    end)
-
-    assert [{:error, "tofu fmt", fmt}, {:error, _name, validate} | _] =
-             Tofu.check(runner: CommandRunnerMock, build: tmp_dir)
-
-    assert fmt =~ "tofu fmt -recursive #{@tofu}"
-    assert validate =~ "`tofu validate` exited with 1" and validate =~ "Unsupported argument"
+    assert Tofu.check(runner: CommandRunnerMock, build: tmp_dir) == [
+             {:error, "tofu fmt", "run `tofu fmt -recursive #{@tofu}`:\nmain.tf\n"}
+             | Enum.map(
+                 modules,
+                 &{:error, "tofu validate #{&1}",
+                  "`tofu validate` exited with 1:\nError: Unsupported argument"}
+               )
+           ]
   end
 
   test "says how to install OpenTofu when it is missing", %{tmp_dir: tmp_dir} do
-    stub(CommandRunnerMock, :run, fn "tofu", _args -> {:error, :not_found} end)
-    stub(CommandRunnerMock, :run_env, fn "tofu", _args, _env -> {:error, :not_found} end)
+    mock_tofu_missing()
+    missing = "`tofu` is not installed. Run `asdf install` in this directory"
 
-    for {:error, _name, message} <- Tofu.check(runner: CommandRunnerMock, build: tmp_dir) do
-      assert message =~ "asdf install"
-    end
+    assert Tofu.check(runner: CommandRunnerMock, build: tmp_dir) == [
+             {:error, "tofu fmt", missing}
+             | Enum.map(Tofu.root_modules(@tofu), &{:error, "tofu validate #{&1}", missing})
+           ]
   end
 
   # Every module installs the k3s the local cluster runs, with the same pinned install script: a
@@ -248,4 +236,36 @@ defmodule Ehos.Dev.TofuTest do
   # dash where it is installed, as on Ubuntu; otherwise the system's `sh`, which on macOS is bash in
   # POSIX mode and accepts some constructs dash refuses.
   defp posix_shell, do: if(System.find_executable("dash"), do: "dash", else: "sh")
+
+  defp mock_fmt(answer), do: expect(CommandRunnerMock, :run, fn "tofu", _args -> answer end)
+
+  defp mock_fmt_reported do
+    test_pid = self()
+
+    expect(CommandRunnerMock, :run, fn "tofu", args ->
+      send(test_pid, {:fmt, args})
+      {"", 0}
+    end)
+  end
+
+  defp mock_init_and_validate_reported(times) do
+    test_pid = self()
+
+    expect(CommandRunnerMock, :run_env, times, fn "tofu", args, env ->
+      send(test_pid, {:tofu, args, Map.new(env)})
+      {"", 0}
+    end)
+  end
+
+  defp mock_validate_failing(times) do
+    expect(CommandRunnerMock, :run_env, times, fn
+      "tofu", ["-chdir=" <> _, "init" | _], _env -> {"", 0}
+      "tofu", ["-chdir=" <> _, "validate" | _], _env -> {"Error: Unsupported argument", 1}
+    end)
+  end
+
+  defp mock_tofu_missing do
+    stub(CommandRunnerMock, :run, fn "tofu", _args -> {:error, :not_found} end)
+    stub(CommandRunnerMock, :run_env, fn "tofu", _args, _env -> {:error, :not_found} end)
+  end
 end

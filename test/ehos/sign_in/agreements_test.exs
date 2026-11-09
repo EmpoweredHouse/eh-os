@@ -181,12 +181,12 @@ defmodule Ehos.SignIn.AgreementsTest do
     assert Enum.all?(refused, &(&1.reason == "not_requested"))
     # What the console sent is cut before it is kept (D-46).
     assert String.length(details["client_id"]) <= 64 + 1 + String.length(c.target.name)
-    assert {:ok, []} = Agreements.requests(c.tax_side, c.tax, c.target)
+    assert Agreements.requests(c.tax_side, c.tax, c.target) == {:ok, []}
   end
 
   test "a later deployment that names another application asks again, and its list waits", c do
     ledger_asks(c, [])
-    assert {:ok, []} = Agreements.requests(c.tax_side, c.tax, c.target)
+    assert Agreements.requests(c.tax_side, c.tax, c.target) == {:ok, []}
 
     ledger_asks(c, ["tax"], @later)
 
@@ -211,7 +211,7 @@ defmodule Ehos.SignIn.AgreementsTest do
              Agreements.requests(c.tax_side, c.tax, c.target)
 
     assert {:ok, %Agreement{}} = Agreements.withdraw(c.tax_side, "ledger", c.tax, c.target)
-    assert {:ok, []} = Agreements.requests(c.tax_side, c.tax, c.target)
+    assert Agreements.requests(c.tax_side, c.tax, c.target) == {:ok, []}
 
     assert Agreements.withdraw(c.tax_side, "ledger", c.tax, c.target) == {:error, :not_found}
     assert [allowed, refused] = events("sign_in.withdraw")

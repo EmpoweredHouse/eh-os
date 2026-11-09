@@ -75,12 +75,11 @@ defmodule Ehos.Accounts.DisablePersonTest do
 
       assert Accounts.invite_person(person.email) == {:error, :disabled}
 
-      assert {:error, :disabled} =
-               People.invite_person(
-                 scope,
-                 person.email,
-                 &"https://ehos.test/people/log-in/#{&1}"
-               )
+      assert People.invite_person(
+               scope,
+               person.email,
+               &"https://ehos.test/people/log-in/#{&1}"
+             ) == {:error, :disabled}
 
       assert_raise ArgumentError, ~r/disabled/, fn ->
         capture_io(fn -> Release.print_invitation(person.email) end)
@@ -226,7 +225,7 @@ defmodule Ehos.Accounts.DisablePersonTest do
       assert person.id == invited.id
     end
 
-    test "returns the reasons an address is refused", %{scope: scope} do
+    test "says why an address is refused", %{scope: scope} do
       assert {:error, %Ecto.Changeset{} = changeset} =
                People.invite_person(
                  scope,

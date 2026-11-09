@@ -8,6 +8,7 @@ defmodule Ehos.DeploymentStatusTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
+  import Ehos.ClusterMocks
   import Hammox
 
   alias Ehos.Accounts.Scope
@@ -35,18 +36,6 @@ defmodule Ehos.DeploymentStatusTest do
     %{admin: Scope.for_person(administrator), target: target}
   end
 
-  # The cluster takes every write, and tells the test each deployment's spec it was given.
-  defp cluster_takes_it do
-    test = self()
-
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn spec ->
-      send(test, {:written, spec})
-      :ok
-    end)
-  end
-
   defp deploy(c, image \\ @image) do
     {:ok, deployment} = Deployments.deploy(c.admin, c.target, image, File.read!(@v2))
     assert_received {:written, _spec}
@@ -56,7 +45,7 @@ defmodule Ehos.DeploymentStatusTest do
   # A deployment whose writer died after the decision: the decision committed it pending, and the
   # writer went before it wrote anything.
   defp decided_and_abandoned(c, image \\ @image) do
-    ClusterMock |> expect(:apply_application, fn _name -> exit(:killed) end)
+    mock_apply_application_killed_once()
 
     assert catch_exit(Deployments.deploy(c.admin, c.target, image, File.read!(@v2))) ==
              :killed
@@ -121,7 +110,8 @@ defmodule Ehos.DeploymentStatusTest do
 
   describe "an activating deployment" do
     setup c do
-      cluster_takes_it()
+      mock_apply_application_ok()
+      mock_apply_deployment_reported()
       %{deployment: deploy(c)}
     end
 
@@ -205,7 +195,8 @@ defmodule Ehos.DeploymentStatusTest do
 
   describe "a deployment that becomes active" do
     setup do
-      cluster_takes_it()
+      mock_apply_application_ok()
+      mock_apply_deployment_reported()
       :ok
     end
 
@@ -213,7 +204,8 @@ defmodule Ehos.DeploymentStatusTest do
       first = deploy(c)
       assert [_active] = reconcile(object(first, available(first)))
       abandoned = decided_and_abandoned(c, @later)
-      cluster_takes_it()
+      mock_apply_application_ok()
+      mock_apply_deployment_reported()
       latest = deploy(c, @later)
 
       assert [%{state: :active} | superseded] = reconcile(object(latest, available(latest)))
@@ -227,7 +219,7 @@ defmodule Ehos.DeploymentStatusTest do
     test "leaves a failed deployment failed, and a later one as it is", c do
       first = deploy(c)
 
-      ClusterMock |> expect(:apply_deployment, fn _spec -> {:error, {:invalid, "no"}} end)
+      mock_apply_deployment_once({:error, {:invalid, "no"}})
 
       {:error, {:cluster_refused, refused}} =
         Deployments.deploy(c.admin, c.target, @later, File.read!(@v2))
@@ -253,7 +245,8 @@ defmodule Ehos.DeploymentStatusTest do
 
   describe "two nodes comparing the same status" do
     setup do
-      cluster_takes_it()
+      mock_apply_application_ok()
+      mock_apply_deployment_reported()
       :ok
     end
 
@@ -286,7 +279,8 @@ defmodule Ehos.DeploymentStatusTest do
   describe "a pending deployment" do
     test "whose writer died is written from its kept spec once the bound has passed", c do
       abandoned = decided_and_abandoned(c)
-      cluster_takes_it()
+      mock_apply_application_ok()
+      mock_apply_deployment_reported()
 
       assert reconcile(%{}, now: DateTime.add(abandoned.inserted_at, 1, :second)) == []
       refute_received {:written, _spec}
@@ -301,9 +295,8 @@ defmodule Ehos.DeploymentStatusTest do
     test "whose writer died is failed when the cluster refuses its objects", c do
       abandoned = decided_and_abandoned(c)
 
-      ClusterMock
-      |> stub(:apply_application, fn _name -> :ok end)
-      |> stub(:apply_deployment, fn _spec -> {:error, {:invalid, "spec.image: no"}} end)
+      mock_apply_application(:ok)
+      mock_apply_deployment({:error, {:invalid, "spec.image: no"}})
 
       assert [%Deployment{state: :failed, failure: failure}] =
                reconcile(%{}, now: after_bound(abandoned))
@@ -313,7 +306,8 @@ defmodule Ehos.DeploymentStatusTest do
 
     test "is superseded, and not written, when a later deployment there was decided", c do
       abandoned = decided_and_abandoned(c)
-      cluster_takes_it()
+      mock_apply_application_ok()
+      mock_apply_deployment_reported()
       later = deploy(c, @later)
 
       assert [%Deployment{state: :superseded, id: id}] =
@@ -333,7 +327,8 @@ defmodule Ehos.DeploymentStatusTest do
         )
 
       stale = %{abandoned | state: :pending}
-      cluster_takes_it()
+      mock_apply_application_ok()
+      mock_apply_deployment_reported()
 
       assert reconcile(%{}, now: after_bound(stale)) == []
       refute_received {:written, _spec}
@@ -342,7 +337,8 @@ defmodule Ehos.DeploymentStatusTest do
 
   describe "an object a late write overwrote" do
     setup do
-      cluster_takes_it()
+      mock_apply_application_ok()
+      mock_apply_deployment_reported()
       :ok
     end
 
@@ -363,9 +359,8 @@ defmodule Ehos.DeploymentStatusTest do
       earlier = deploy(c)
       in_force = deploy(c, @later)
 
-      ClusterMock
-      |> expect(:apply_deployment, fn _spec -> {:error, :timeout} end)
-      |> expect(:deployment_spec, fn _name -> {:ok, earlier.spec} end)
+      mock_apply_deployment_once({:error, :timeout})
+      mock_deployment_spec_once({:ok, earlier.spec})
 
       log =
         ExUnit.CaptureLog.capture_log(fn ->
@@ -413,18 +408,8 @@ defmodule Ehos.DeploymentStatusTest do
       active = deploy(c)
       assert [_active] = reconcile(object(active, available(active)))
 
-      test = self()
-
-      ClusterMock
-      |> stub(:apply_deployment, fn
-        %{"image" => @later} ->
-          {:error, :timeout}
-
-        spec ->
-          send(test, {:written, spec})
-          :ok
-      end)
-      |> stub(:deployment_spec, fn _name -> {:error, :not_found} end)
+      mock_apply_deployment_timing_out(@later)
+      mock_deployment_spec({:error, :not_found})
 
       {:error, {:cluster_refused, late}} =
         Deployments.deploy(c.admin, c.target, @later, File.read!(@v2))
@@ -438,7 +423,8 @@ defmodule Ehos.DeploymentStatusTest do
 
   describe "a comparison that raises" do
     test "is logged, and the other deployments are compared all the same", c do
-      cluster_takes_it()
+      mock_apply_application_ok()
+      mock_apply_deployment_reported()
       earlier = deploy(c)
       _in_force = deploy(c, @later)
 
@@ -447,7 +433,7 @@ defmodule Ehos.DeploymentStatusTest do
       {:ok, there} = Deployments.deploy(c.admin, elsewhere, @image, File.read!(@v2))
 
       # Putting the first object right raises in the cluster's client.
-      ClusterMock |> stub(:apply_application, fn _name -> raise ArgumentError, "client broke" end)
+      mock_apply_application_raising()
       objects = Map.merge(object(earlier, status(earlier, [])), object(there, available(there)))
 
       log =
@@ -463,7 +449,8 @@ defmodule Ehos.DeploymentStatusTest do
 
   describe "deployments left alone" do
     setup do
-      cluster_takes_it()
+      mock_apply_application_ok()
+      mock_apply_deployment_reported()
       :ok
     end
 
@@ -492,21 +479,71 @@ defmodule Ehos.DeploymentStatusTest do
 
   describe "a pass of the poller" do
     test "lists the objects once, and compares them", c do
-      cluster_takes_it()
+      mock_apply_application_ok()
+      mock_apply_deployment_reported()
       deployment = deploy(c)
       objects = object(deployment, available(deployment))
-      ClusterMock |> expect(:deployment_objects, fn -> {:ok, objects} end)
+      mock_deployment_objects_once({:ok, objects})
 
       assert {:ok, [%Deployment{state: :active}]} = Poller.pass()
     end
 
     test "moves nothing when the objects cannot be listed", c do
-      cluster_takes_it()
+      mock_apply_application_ok()
+      mock_apply_deployment_reported()
       deployment = deploy(c)
-      ClusterMock |> expect(:deployment_objects, fn -> {:error, :timeout} end)
+      mock_deployment_objects_once({:error, :timeout})
 
       assert Poller.pass() == {:error, :timeout}
       assert state(deployment) == :activating
     end
   end
+
+  # Each write is taken, and its spec told to the test.
+  defp mock_apply_deployment_reported do
+    test = self()
+
+    stub(ClusterMock, :apply_deployment, fn spec ->
+      send(test, {:written, spec})
+      :ok
+    end)
+  end
+
+  defp mock_apply_application(answer),
+    do: stub(ClusterMock, :apply_application, fn _name -> answer end)
+
+  defp mock_apply_application_killed_once,
+    do: expect(ClusterMock, :apply_application, fn _name -> exit(:killed) end)
+
+  defp mock_apply_application_raising,
+    do: stub(ClusterMock, :apply_application, fn _name -> raise ArgumentError, "client broke" end)
+
+  defp mock_apply_deployment(answer),
+    do: stub(ClusterMock, :apply_deployment, fn _spec -> answer end)
+
+  defp mock_apply_deployment_once(answer),
+    do: expect(ClusterMock, :apply_deployment, fn _spec -> answer end)
+
+  # The write of `image` times out; every other is taken, and its spec told to the test.
+  defp mock_apply_deployment_timing_out(image) do
+    test = self()
+
+    stub(ClusterMock, :apply_deployment, fn
+      %{"image" => ^image} ->
+        {:error, :timeout}
+
+      spec ->
+        send(test, {:written, spec})
+        :ok
+    end)
+  end
+
+  defp mock_deployment_spec(answer),
+    do: stub(ClusterMock, :deployment_spec, fn _name -> answer end)
+
+  defp mock_deployment_spec_once(answer),
+    do: expect(ClusterMock, :deployment_spec, fn _name -> answer end)
+
+  defp mock_deployment_objects_once(answer),
+    do: expect(ClusterMock, :deployment_objects, fn -> answer end)
 end

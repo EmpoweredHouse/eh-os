@@ -54,9 +54,7 @@ defmodule Ehos.Operator.OneAtATimeTest do
   test "a pass works from the object as it is now, and holds it until its status is written" do
     current = object("ledger", %{"stalled" => 2})
 
-    stub(KubeMock, :get, fn _conn, _api, "EhosDeployment", "ehos-system", "ledger" ->
-      {:ok, current}
-    end)
+    mock_ledger({:ok, current})
 
     axn = pass(:reconcile, object("ledger"))
     assert axn.resource == current
@@ -68,9 +66,7 @@ defmodule Ehos.Operator.OneAtATimeTest do
   end
 
   test "a pass that finds the object taken stops at once, and the holder passes over it again" do
-    stub(KubeMock, :get, fn _conn, _api, _kind, _namespace, "ledger" ->
-      {:ok, object("ledger")}
-    end)
+    mock_ledger({:ok, object("ledger")})
 
     first = pass(:modify, object("ledger"))
     parent = self()
@@ -110,7 +106,7 @@ defmodule Ehos.Operator.OneAtATimeTest do
 
   test "an object gone, or that cannot be read, gets no pass now" do
     for answer <- [{:error, :not_found}, {:error, :timeout}] do
-      stub(KubeMock, :get, fn _conn, _api, _kind, _namespace, "ledger" -> answer end)
+      mock_ledger(answer)
 
       axn = pass(:reconcile, object("ledger"))
       assert axn.halted
@@ -140,5 +136,10 @@ defmodule Ehos.Operator.OneAtATimeTest do
     assert Taken.take(:object) == :held_already
     assert Taken.give_back(:object) == :done
     assert Taken.give_back(:object) == :done
+  end
+
+  # Reading ledger's EhosDeployment answers `answer`, as often as it is read.
+  defp mock_ledger(answer) do
+    stub(KubeMock, :get, fn _conn, _api, "EhosDeployment", "ehos-system", "ledger" -> answer end)
   end
 end

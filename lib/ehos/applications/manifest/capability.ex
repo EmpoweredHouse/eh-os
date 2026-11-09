@@ -1,7 +1,7 @@
 defmodule Ehos.Applications.Manifest.Capability do
   @moduledoc """
   A capability in an application manifest: a declared command, named `<application>.<command>`
-  (D-15, D-32). From `ehos.manifest/v2` it may instead be a declared query or a declared recording,
+  (D-32). From `ehos.manifest/v2` it may instead be a declared query or a declared recording,
   named the same way, and then carries `query` or `record` in place of `command` (D-73).
   """
 

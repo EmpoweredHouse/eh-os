@@ -1,7 +1,7 @@
 defmodule Ehos.Authority.LockScope do
   @moduledoc """
   Whether role bindings' lock (D-47) is each database connection's own, in a build compiled with
-  `config :ehos, Ehos.Authority, bindings_lock: :per_connection`, as the tests' is (#553): each
+  `config :ehos, Ehos.Authority, bindings_lock: :per_connection`, as the tests' is: each
   test's sandboxed transaction sees no other's, so one lock for all would only make them wait.
   A release is compiled without it, takes the one lock for the installation, and never asks this.
 

@@ -1,6 +1,6 @@
 defmodule EhosWeb.SchemaController do
   @moduledoc """
-  `GET /schemas/ehos.yaml/<version>.json`: the JSON Schema of a version of `ehos.yaml`, byte for
+  Serves `GET /schemas/ehos.yaml/<version>.json`, the JSON Schema of a version of `ehos.yaml`, byte for
   byte as the release carries it in `priv/schemas/` (D-51). An editor, CI or a template validates
   a file against it without asking EHOS anything else.
 
@@ -16,7 +16,8 @@ defmodule EhosWeb.SchemaController do
   alias Ehos.Applications.EhosYaml
   alias Ehos.Bundle
 
-  @doc false
+  @doc "`GET /schemas/ehos.yaml/:file`: one JSON Schema of `ehos.yaml`."
+  @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def show(conn, %{"file" => file}) do
     with ["v" <> _ = version, ""] <- String.split(file, ".json", parts: 2),
          {:ok, document} <- EhosYaml.schema_document("ehos.yaml/" <> version) do
@@ -38,7 +39,8 @@ defmodule EhosWeb.SchemaController do
     end
   end
 
-  @doc false
+  @doc "`GET /schemas/ehos.bundle/:file`: one JSON Schema of a build's bundle."
+  @spec bundle(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def bundle(conn, %{"file" => file}) do
     with ["v" <> _ = version, ""] <- String.split(file, ".json", parts: 2),
          {:ok, document} <- Bundle.schema_document("ehos.bundle/" <> version) do

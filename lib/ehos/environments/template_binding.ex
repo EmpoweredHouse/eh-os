@@ -1,9 +1,9 @@
 defmodule Ehos.Environments.TemplateBinding do
   @moduledoc """
   The resource a template gives an environment made from it as its default for a kind of need
-  (D-98, D-54): copied to the environment's own default binding when it is made, so a later change
-  here never moves a binding a deployment has used. Always a resource serving non-production
-  (D-57), since only ephemeral environments are made from a template.
+  (D-98): copied to the environment's own default binding when it is made, so a later change here
+  never moves a binding a deployment has used. Always a resource serving non-production (D-57),
+  since only ephemeral environments are made from a template.
   """
 
   use Ecto.Schema

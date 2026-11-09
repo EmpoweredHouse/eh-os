@@ -1,6 +1,6 @@
 defmodule EhosWeb.LogsLive do
   @moduledoc """
-  An application's logs in one of its environments (D-93, #464), at
+  Shows an application's logs in one of its environments (D-93), at
   `/applications/:name/logs?environment=<name>`, for whoever holds `ehos.telemetry.read` within
   the application: they choose among the environments where they hold it. The page is
   `EhosWeb.LogsPage`'s, which reads as the API does.

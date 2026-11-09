@@ -62,7 +62,7 @@ defmodule Ehos.Accounts.DisableAdministratorsTest do
     await_waiting_on_lock(counter, backend)
 
     send(holder.pid, :commit)
-    assert {:ok, :committed} = Task.await(holder)
+    assert Task.await(holder) == {:ok, :committed}
     assert Task.await(counter) == {:error, :forbidden}
 
     Ehos.Unboxed.run(fn ->

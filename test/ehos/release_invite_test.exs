@@ -44,7 +44,7 @@ defmodule Ehos.ReleaseInviteTest do
     assert {:ok, {person, _expired}} = Accounts.login_person_by_magic_link(token)
     assert person.email == email
     assert person.confirmed_at != nil
-    assert {:error, :not_found} = Accounts.login_person_by_magic_link(token)
+    assert Accounts.login_person_by_magic_link(token) == {:error, :not_found}
   end
 
   test "inviting someone who exists already sends them a new link and creates nobody" do
@@ -61,7 +61,7 @@ defmodule Ehos.ReleaseInviteTest do
     "/people/log-in/" <> first = invite(email).path
     "/people/log-in/" <> second = invite(email).path
 
-    assert {:error, :not_found} = Accounts.login_person_by_magic_link(first)
+    assert Accounts.login_person_by_magic_link(first) == {:error, :not_found}
     assert {:ok, {%{email: ^email}, _expired}} = Accounts.login_person_by_magic_link(second)
   end
 

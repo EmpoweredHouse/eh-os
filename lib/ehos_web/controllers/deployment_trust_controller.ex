@@ -1,6 +1,7 @@
 defmodule EhosWeb.DeploymentTrustController do
   @moduledoc """
-  An application's trusts of GitHub repositories through EHOS's API (D-110, #530), for a caller
+  Lists, sets and removes an application's trusts of GitHub repositories through EHOS's API
+  (D-110), for a caller
   `EhosWeb.Plugs.APIAuth` has authenticated, by the same functions as the console's
   (`Ehos.DeploymentIdentities`):
 
@@ -24,7 +25,11 @@ defmodule EhosWeb.DeploymentTrustController do
 
   @fields ~w(repository repository_owner_id repository_id refs environments ref_protected workflow)
 
-  @doc false
+  @doc """
+  `GET /api/v1/applications/:name/deployment-trusts`: the application's trusts in force, and with
+  `removed` the removed ones.
+  """
+  @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def index(conn, %{"name" => application} = params) do
     removed? = params["removed"] == "true"
 
@@ -34,7 +39,10 @@ defmodule EhosWeb.DeploymentTrustController do
     end
   end
 
-  @doc false
+  @doc """
+  `POST /api/v1/applications/:name/deployment-trusts`: sets a trust of a GitHub repository.
+  """
+  @spec create(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def create(conn, %{"name" => application}) do
     attrs = Map.take(conn.body_params, @fields)
 
@@ -44,7 +52,8 @@ defmodule EhosWeb.DeploymentTrustController do
     end
   end
 
-  @doc false
+  @doc "`DELETE /api/v1/applications/:name/deployment-trusts/:id`: removes a trust."
+  @spec delete(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def delete(conn, %{"name" => application, "id" => id}) do
     case DeploymentIdentities.untrust(conn.assigns.current_scope, application, id) do
       {:ok, trust} -> json(conn, %{trust: shown(trust)})

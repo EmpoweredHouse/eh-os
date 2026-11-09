@@ -1,7 +1,7 @@
 defmodule Ehos.Operator.Rollout do
   @moduledoc """
-  What an `EhosDeployment`'s rollout has come to, and what the operator applies next (D-53, D-55,
-  D-65). Pure: the controller reads the `Deployment` and its pods, and writes what this returns.
+  Says what an `EhosDeployment`'s rollout has come to, and what the operator applies next (D-65).
+  Pure: the controller reads the `Deployment` and its pods, and writes what this returns.
 
   The operator applies the workload made from one of three sources (`source/1`):
 

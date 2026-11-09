@@ -19,16 +19,18 @@ defmodule Ehos.Operator.Reclaim do
   """
 
   alias Ehos.Operator.Grants
+  alias Ehos.Operator.JobEnvironment
 
   # Names the binding derives and the definition checks; quoted all the same.
   @identifier ~r/\A[a-z][a-z0-9_]{0,62}\z/
 
   @doc "Drops the schema from the environment's variables, and raises when it fails."
   @spec run() :: :ok
-  def run, do: run(System.get_env(), &Postgrex.start_link/1)
+  def run, do: run(JobEnvironment.current().variables(), &Postgrex.start_link/1)
 
   @doc false
-  # `env` as System.get_env/0 returns it, and how to connect with Grants.connection/1's options.
+  # `env` as JobEnvironment.variables/0 returns it, and how to connect with
+  # Grants.connection/1's options.
   @spec run(%{String.t() => String.t()}, (keyword() -> GenServer.on_start())) :: :ok
   def run(env, connect) do
     {:ok, _started} = Application.ensure_all_started(:postgrex)

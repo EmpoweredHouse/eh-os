@@ -1,6 +1,6 @@
 defmodule EhosWeb.DNSComponents do
   @moduledoc """
-  What the console's pages of DNS records share (#1282, #1371): a value to type at the DNS
+  What the console's pages of DNS records share: a value to type at the DNS
   provider with a button that copies it. The installation's records
   (`EhosWeb.InstallationDomainLive`) and a mapped domain's record (`EhosWeb.DomainLive`) show
   them the same way.

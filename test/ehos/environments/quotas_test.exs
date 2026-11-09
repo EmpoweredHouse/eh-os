@@ -152,10 +152,10 @@ defmodule Ehos.Environments.QuotasTest do
                Jason.encode!(%{"quota" => %{"requests.memory" => "4Gi"}, "limits" => @limits})
              )
 
-    assert {:error, "the environments' quota: requests.memory is more than the ceiling's 2Gi"} =
-             Quotas.settings(json.(%{"requests.memory" => "2Gi"}))
+    assert Quotas.settings(json.(%{"requests.memory" => "2Gi"})) ==
+             {:error, "the environments' quota: requests.memory is more than the ceiling's 2Gi"}
 
-    assert {:error, "the environments' ceiling: is not an object"} = Quotas.settings(json.([]))
+    assert Quotas.settings(json.([])) == {:error, "the environments' ceiling: is not an object"}
 
     # #1013's second review: the limits give a default for each key only the ceiling names.
     assert {:error,

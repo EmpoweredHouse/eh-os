@@ -40,7 +40,7 @@ defmodule Ehos.Builds.StatedTest do
   end
 
   test "refuses a control character or a bidirectional control in text" do
-    assert [{["title"], "must hold no control character"}] = refused(%{"title" => "a\nb"})
+    assert refused(%{"title" => "a\nb"}) == [{["title"], "must hold no control character"}]
 
     assert [{["author"], "must hold no bidirectional control" <> _}] =
              refused(%{"author" => "admin\u202Eevil"})
@@ -52,8 +52,9 @@ defmodule Ehos.Builds.StatedTest do
   test "refuses text past 256 code points, or empty" do
     assert {:ok, _} = read(%{"title" => String.duplicate("é", 256)})
 
-    assert [{["title"], "must be 1 to 256 characters"}] =
-             refused(%{"title" => String.duplicate("a", 257)})
+    assert refused(%{"title" => String.duplicate("a", 257)}) == [
+             {["title"], "must be 1 to 256 characters"}
+           ]
 
     assert [{["title"], _}] = refused(%{"title" => ""})
   end
@@ -83,12 +84,13 @@ defmodule Ehos.Builds.StatedTest do
 
   test "refuses more than 100 commits before it, and a field not named" do
     many = for _n <- 1..101, do: %{"commit" => @commit, "title" => "x"}
-    assert [{["commits"], "must list at most 100 commits"}] = refused(%{"commits" => many})
+    assert refused(%{"commits" => many}) == [{["commits"], "must list at most 100 commits"}]
     assert [{["branch"], _}] = refused(%{"branch" => "main"})
     assert [{["pull_request", "body"], _}] = refused(%{"pull_request" => %{"body" => "x"}})
     assert [{["pull_request", "number"], _}] = refused(%{"pull_request" => %{"number" => 0}})
 
-    assert [{["commits", 0, "title"], "is required"}] =
-             refused(%{"commits" => [%{"commit" => @commit}]})
+    assert refused(%{"commits" => [%{"commit" => @commit}]}) == [
+             {["commits", 0, "title"], "is required"}
+           ]
   end
 end

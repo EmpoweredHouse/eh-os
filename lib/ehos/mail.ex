@@ -1,6 +1,6 @@
 defmodule Ehos.Mail do
   @moduledoc """
-  An application's workload sending mail through EHOS, as itself, over the installation's relay
+  Sends an application's workload's mail through EHOS, as itself, over the installation's relay
   (D-140), as far as its mail agreement allows (`Ehos.Mail.Agreements.sending/2`).
 
   `send_mail/2` takes what `POST /api/v1/mail` was given, and:
@@ -27,7 +27,7 @@ defmodule Ehos.Mail do
      the application and the environment; and answers, for each, whether the relay took it, its
      `message_id`, and the relay's own answer as it wrote it.
 
-  A call named by an `Idempotency-Key` (D-147, `Ehos.Mail.IdempotencyKeys`) takes the key between
+  A call named by an `Idempotency-Key` (`Ehos.Mail.IdempotencyKeys`) takes the key between
   3 and 4. While the key is remembered, 24 hours, a repeat with the same body sends nothing and is
   answered the first call's results; one with another body is refused
   (`:idempotency_key_reused`), and so is one while the first sends (`:idempotency_key_in_progress`)
@@ -37,8 +37,8 @@ defmodule Ehos.Mail do
   key's first call sent, which decides nothing new, with the level, how many recipients,
   people by their ids and the domains of addresses, how many attachments, their types and size,
   and how many the relay took: never the subject, a body, a reply address, an address or a file's
-  name or content (D-46). A workload's refused calls are rows up to 60 a minute, and past that are
-  refused unrecorded, counted only in EHOS's own logs (D-145, #1000).
+  name or content. A workload's refused calls are rows up to 60 a minute, and past that are
+  refused unrecorded, counted only in EHOS's own logs.
   """
 
   use Boundary,

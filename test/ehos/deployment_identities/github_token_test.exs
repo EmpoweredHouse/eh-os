@@ -42,26 +42,26 @@ defmodule Ehos.DeploymentIdentities.GitHubTokenTest do
   test "a forged signature, another issuer or another audience is refused", %{keys: keys} do
     other_key = JOSE.JWK.generate_key({:rsa, 2048})
 
-    assert {:error, :bad_signature, "ehos-test-github-key"} =
-             verify(token(claims(), other_key), keys)
+    assert verify(token(claims(), other_key), keys) ==
+             {:error, :bad_signature, "ehos-test-github-key"}
 
-    assert {:error, :wrong_issuer, _kid} =
-             verify(token(claims(%{"iss" => "https://gitlab.example"})), keys)
+    assert verify(token(claims(%{"iss" => "https://gitlab.example"})), keys) ==
+             {:error, :wrong_issuer, kid()}
 
     # GitHub's default audience, the repository owner's address, is never EHOS's.
-    assert {:error, :wrong_audience, _kid} =
-             verify(token(claims(%{"aud" => "https://github.com/EmpoweredHouse"})), keys)
+    assert verify(token(claims(%{"aud" => "https://github.com/EmpoweredHouse"})), keys) ==
+             {:error, :wrong_audience, kid()}
   end
 
   test "a token expired past a minute's leeway, or not yet valid, is refused", %{keys: keys} do
     now = System.os_time(:second)
     assert {:ok, _} = verify(token(claims(%{"exp" => now - 30})), keys)
-    assert {:error, :expired, _} = verify(token(claims(%{"exp" => now - 61})), keys)
-    assert {:error, :expired, _} = verify(token(claims(%{"nbf" => now + 120})), keys)
+    assert verify(token(claims(%{"exp" => now - 61})), keys) == {:error, :expired, kid()}
+    assert verify(token(claims(%{"nbf" => now + 120})), keys) == {:error, :expired, kid()}
   end
 
   test "a key GitHub does not serve is unknown, and not anything else", %{keys: keys} do
-    assert {:error, :unknown_key, "another"} = verify(token(claims(), key(), "another"), keys)
+    assert verify(token(claims(), key(), "another"), keys) == {:error, :unknown_key, "another"}
   end
 
   test "anything but RS256, or not a token, is malformed before any key is looked up", %{
@@ -72,10 +72,10 @@ defmodule Ehos.DeploymentIdentities.GitHubTokenTest do
       |> JOSE.JWT.sign(%{"alg" => "HS256", "kid" => kid()}, claims())
       |> JOSE.JWS.compact()
 
-    assert {:error, :malformed, _} = verify(hs256, keys)
-    assert {:error, :malformed, nil} = verify("not.a.token", keys)
-    assert {:error, :malformed, nil} = verify(String.duplicate("a", 20_000), keys)
-    assert {:error, :malformed, nil} = verify(nil, keys)
+    assert verify(hs256, keys) == {:error, :malformed, kid()}
+    assert verify("not.a.token", keys) == {:error, :malformed, nil}
+    assert verify(String.duplicate("a", 20_000), keys) == {:error, :malformed, nil}
+    assert verify(nil, keys) == {:error, :malformed, nil}
   end
 
   test "a claim EHOS reads is bounded and checked, signed or not", %{keys: keys} do
@@ -91,7 +91,7 @@ defmodule Ehos.DeploymentIdentities.GitHubTokenTest do
           %{"environment" => "pre\u2028view"},
           %{"ref_protected" => "maybe"}
         ] do
-      assert {:error, :malformed, _} = verify(token(claims(changes)), keys),
+      assert verify(token(claims(changes)), keys) == {:error, :malformed, kid()},
              "#{inspect(changes)} was read"
     end
   end

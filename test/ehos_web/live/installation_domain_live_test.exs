@@ -283,6 +283,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
     ])
 
     {:ok, view, _html} = live(conn, ~p"/installation/domain")
+    render_async(view)
 
     assert has_element?(view, "#address-0", "ledger.staging.ehos.test")
     assert has_element?(view, "#address-0", "Issuing")
@@ -292,11 +293,75 @@ defmodule EhosWeb.InstallationDomainLiveTest do
     mock_domain_records(:off)
 
     {:ok, view, _html} = live(conn, ~p"/installation/domain")
+    render_async(view)
 
     assert has_element?(
              view,
              "#no-addresses",
              "Each address of an application has its certificate."
+           )
+  end
+
+  # #1292: the first render does not list them, the connected page lists them once, in a task.
+  test "lists the addresses' certificates once a view, once the page is connected", %{conn: conn} do
+    mock_values(:off)
+    test = self()
+
+    stub(Ehos.Installation.ClusterMock, :list, fn :address_certificates ->
+      send(test, :listed)
+      {:ok, []}
+    end)
+
+    first = conn |> get(~p"/installation/domain") |> html_response(200)
+
+    assert first |> LazyHTML.from_document() |> LazyHTML.query("#no-addresses") |> LazyHTML.text() =~
+             "EHOS lists the certificates of the addresses."
+
+    refute_received :listed
+
+    {:ok, view, _html} = live(conn, ~p"/installation/domain")
+    render_async(view)
+
+    assert has_element?(
+             view,
+             "#no-addresses",
+             "Each address of an application has its certificate."
+           )
+
+    assert_received :listed
+    refute_received :listed
+  end
+
+  test "says EHOS cannot read the addresses' certificates when the cluster does not answer", %{
+    conn: conn
+  } do
+    mock_values(:off)
+    stub(Ehos.Installation.ClusterMock, :list, fn :address_certificates -> {:error, :timeout} end)
+
+    {:ok, view, _html} = live(conn, ~p"/installation/domain")
+    render_async(view)
+
+    assert has_element?(
+             view,
+             "#no-addresses",
+             "EHOS cannot read the certificates of the addresses now."
+           )
+  end
+
+  test "says EHOS cannot read the addresses' certificates when their list stops", %{conn: conn} do
+    mock_values(:off)
+
+    stub(Ehos.Installation.ClusterMock, :list, fn :address_certificates ->
+      raise "the list stopped"
+    end)
+
+    {:ok, view, _html} = live(conn, ~p"/installation/domain")
+    render_async(view)
+
+    assert has_element?(
+             view,
+             "#no-addresses",
+             "EHOS cannot read the certificates of the addresses now."
            )
   end
 

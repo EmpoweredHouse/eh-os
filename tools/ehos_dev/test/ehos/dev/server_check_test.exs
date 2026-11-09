@@ -66,15 +66,8 @@ defmodule Ehos.Dev.ServerCheckTest do
       http: &http/1
     ]
 
-    stub(ClockMock, :sleep, fn ms ->
-      advance(ms)
-      :ok
-    end)
-
-    stub(CommandRunnerMock, :run, fn
-      "kubectl", args -> kubectl(args)
-      "helm", args -> helm(args)
-    end)
+    mock_sleep()
+    mock_cluster()
 
     %{opts: opts, dir: dir}
   end
@@ -221,16 +214,9 @@ defmodule Ehos.Dev.ServerCheckTest do
     end
 
     test "shows a failed console script without its credentials or sign-in links", %{opts: opts} do
-      stub(CommandRunnerMock, :run, fn "kubectl", args ->
-        case strip(args) do
-          ["-n", "ehos-system", "exec" | _rest] ->
-            {"invited: /people/log-in/SFMyNTY.secret\ntoken eyJhbGc.eyJzdWI.c2ln\n** (RuntimeError)",
-             1}
-
-          _other ->
-            kubectl(args)
-        end
-      end)
+      mock_console_script_failing(
+        "invited: /people/log-in/SFMyNTY.secret\ntoken eyJhbGc.eyJzdWI.c2ln\n** (RuntimeError)"
+      )
 
       assert {:error, steps} = ServerCheck.run(opts)
       deploy = Enum.find(steps, &(&1.id == "deploy"))
@@ -642,7 +628,7 @@ defmodule Ehos.Dev.ServerCheckTest do
       # As `up` records it before any apply; an ehos_platform from ehos-tools#345 on needs it.
       File.write!(Path.join(dir, "installation.json"), ~s({"provider": "oci"}))
 
-      assert {:ok, "removed"} = ServerCheck.down(opts)
+      assert ServerCheck.down(opts) == {:ok, "removed"}
 
       # With the release that made the server, whose modules remove it when `up` was cut off
       # before it kept them.
@@ -657,20 +643,21 @@ defmodule Ehos.Dev.ServerCheckTest do
                          "0.5.0"
                        ]}
 
-      assert {:ok, "removed"} = ServerCheck.down(Keyword.put(opts, :version, "newest"))
+      assert ServerCheck.down(Keyword.put(opts, :version, "newest")) == {:ok, "removed"}
       assert_received {:ehosctl, ["server", "down", "--installation", "check", "--yes"]}
 
       # Modules kept: ehosctl removes the server with them, and would refuse another version, as
       # for a server an earlier check made from another release.
       File.mkdir_p!(Path.join(dir, "release"))
       File.write!(Path.join([dir, "release", "release.json"]), ~s({"version":"0.4.0"}))
-      assert {:ok, "removed"} = ServerCheck.down(opts)
+      assert ServerCheck.down(opts) == {:ok, "removed"}
       assert_received {:ehosctl, ["server", "down", "--installation", "check", "--yes"]}
     end
 
     test "succeeds without removing anything when no server was made", %{opts: opts} do
-      assert {:ok, message} = ServerCheck.down(opts)
-      assert message =~ "No server ehos-check was made"
+      assert ServerCheck.down(opts) ==
+               {:ok, "No server ehos-check was made, so nothing is removed"}
+
       refute_received {:ehosctl, _args}
     end
 
@@ -706,7 +693,7 @@ defmodule Ehos.Dev.ServerCheckTest do
       assert downgrade.detail =~ "Refused: ehosctl: check runs EHOS 0.6.0, and 0.5.0 is older"
 
       # The clerk's credential from the first deploy, after the restart's, still verifies.
-      assert {"Bearer clerk-2", 200, :up} = List.last(Process.get(:ledger))
+      assert List.last(Process.get(:ledger)) == {"Bearer clerk-2", 200, :up}
     end
 
     test "fails when the cluster says another version runs after the upgrade", %{opts: opts} do
@@ -742,12 +729,10 @@ defmodule Ehos.Dev.ServerCheckTest do
     test "runs ehosctl with its configuration in the installation's directory, and says how it failed",
          %{opts: opts, dir: dir} do
       opts = opts |> Keyword.delete(:ehosctl) |> Keyword.put(:binary, "/bin/ehosctl")
-      test_pid = self()
 
-      expect(CommandRunnerMock, :run_env, fn "/bin/ehosctl", ["doctor"], env ->
-        send(test_pid, {:env, env})
+      mock_ehosctl_doctor_reported(
         {"helm: missing\nsee https://e.test/oauth/authorize?state=s\n", 1}
-      end)
+      )
 
       assert {:error, [doctor | _]} = ServerCheck.run(opts)
       assert doctor.detail =~ "`ehosctl doctor` failed with exit status 1:\nhelm: missing"
@@ -804,7 +789,7 @@ defmodule Ehos.Dev.ServerCheckTest do
     } do
       dir = Path.join(tmp_dir, "oci")
 
-      assert :ok = ServerCheck.oci_credentials(oci_dir: dir, env: &@oci[&1])
+      assert ServerCheck.oci_credentials(oci_dir: dir, env: &@oci[&1]) == :ok
 
       config = File.read!(Path.join(dir, "config"))
       key_file = Path.join(dir, "ehos-ci-api-key.pem")
@@ -820,7 +805,7 @@ defmodule Ehos.Dev.ServerCheckTest do
       end
 
       # A later step of the same job writes the same, which is kept.
-      assert :ok = ServerCheck.oci_credentials(oci_dir: dir, env: &@oci[&1])
+      assert ServerCheck.oci_credentials(oci_dir: dir, env: &@oci[&1]) == :ok
     end
 
     test "leaves a person's configuration alone", %{tmp_dir: tmp_dir} do
@@ -828,10 +813,13 @@ defmodule Ehos.Dev.ServerCheckTest do
       File.mkdir_p!(dir)
       File.write!(Path.join(dir, "config"), "[DEFAULT]\ntenancy=mine\n")
 
-      assert :ok = ServerCheck.oci_credentials(oci_dir: dir, env: fn _name -> nil end)
+      assert ServerCheck.oci_credentials(oci_dir: dir, env: fn _name -> nil end) == :ok
 
-      assert {:error, message} = ServerCheck.oci_credentials(oci_dir: dir, env: &@oci[&1])
-      assert message =~ "exists and differs"
+      assert ServerCheck.oci_credentials(oci_dir: dir, env: &@oci[&1]) ==
+               {:error,
+                "#{Path.join(dir, "config")} exists and differs from the one the secrets give; " <>
+                  "it was not overwritten"}
+
       assert File.read!(Path.join(dir, "config")) == "[DEFAULT]\ntenancy=mine\n"
     end
 
@@ -848,27 +836,23 @@ defmodule Ehos.Dev.ServerCheckTest do
     test "makes a key when there is none, and keeps one that exists", %{tmp_dir: tmp_dir} do
       path = Path.join([tmp_dir, "ssh", "ehos_check"])
 
-      expect(CommandRunnerMock, :run, fn "ssh-keygen", args ->
-        assert ["-t", "ed25519", "-N", "", "-q", "-C", "ehos-server-check", "-f", ^path] = args
-        File.write!(path, "private")
-        {"", 0}
-      end)
+      mock_ssh_keygen_making(path)
 
-      assert {:ok, ^path} = ServerCheck.ssh_key(path, CommandRunnerMock)
+      assert ServerCheck.ssh_key(path, CommandRunnerMock) == {:ok, path}
       assert Bitwise.band(File.stat!(Path.dirname(path)).mode, 0o077) == 0
-      assert {:ok, ^path} = ServerCheck.ssh_key(path, CommandRunnerMock)
+      assert ServerCheck.ssh_key(path, CommandRunnerMock) == {:ok, path}
     end
 
     test "says why ssh-keygen made no key", %{tmp_dir: tmp_dir} do
       path = Path.join(tmp_dir, "ehos_check")
-      expect(CommandRunnerMock, :run, fn "ssh-keygen", _args -> {"Saving key failed", 1} end)
-      expect(CommandRunnerMock, :run, fn "ssh-keygen", _args -> {:error, :not_found} end)
+      mock_ssh_keygen({"Saving key failed", 1})
+      mock_ssh_keygen({:error, :not_found})
 
-      assert {:error, "`ssh-keygen` failed with exit status 1:\nSaving key failed"} =
-               ServerCheck.ssh_key(path, CommandRunnerMock)
+      assert ServerCheck.ssh_key(path, CommandRunnerMock) ==
+               {:error, "`ssh-keygen` failed with exit status 1:\nSaving key failed"}
 
-      assert {:error, "`ssh-keygen` is not installed"} =
-               ServerCheck.ssh_key(path, CommandRunnerMock)
+      assert ServerCheck.ssh_key(path, CommandRunnerMock) ==
+               {:error, "`ssh-keygen` is not installed"}
     end
   end
 
@@ -1092,4 +1076,53 @@ defmodule Ehos.Dev.ServerCheckTest do
     do: Process.get(:clerk_status, 200)
 
   defp ledger_status(_auditor, _governance, _down), do: 403
+
+  defp mock_sleep do
+    stub(ClockMock, :sleep, fn ms ->
+      advance(ms)
+      :ok
+    end)
+  end
+
+  # kubectl and helm, as they answer on a server with EHOS installed.
+  defp mock_cluster do
+    stub(CommandRunnerMock, :run, fn
+      "kubectl", args -> kubectl(args)
+      "helm", args -> helm(args)
+    end)
+  end
+
+  # The cluster, where the console's script fails with `output`.
+  defp mock_console_script_failing(output) do
+    stub(CommandRunnerMock, :run, fn "kubectl", args ->
+      console_script(args, output)
+    end)
+  end
+
+  defp console_script(args, output) do
+    case strip(args) do
+      ["-n", "ehos-system", "exec" | _rest] -> {output, 1}
+      _other -> kubectl(args)
+    end
+  end
+
+  defp mock_ehosctl_doctor_reported(answer) do
+    test_pid = self()
+
+    expect(CommandRunnerMock, :run_env, fn "/bin/ehosctl", ["doctor"], env ->
+      send(test_pid, {:env, env})
+      answer
+    end)
+  end
+
+  defp mock_ssh_keygen_making(path) do
+    expect(CommandRunnerMock, :run, fn "ssh-keygen", args ->
+      assert args == ["-t", "ed25519", "-N", "", "-q", "-C", "ehos-server-check", "-f", path]
+      File.write!(path, "private")
+      {"", 0}
+    end)
+  end
+
+  defp mock_ssh_keygen(answer),
+    do: expect(CommandRunnerMock, :run, fn "ssh-keygen", _args -> answer end)
 end
