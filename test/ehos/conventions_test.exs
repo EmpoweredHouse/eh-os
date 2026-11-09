@@ -23,11 +23,7 @@ defmodule Ehos.ConventionsTest do
     {"lib/ehos/cluster.ex", :network, {K8s.Client, :run}} =>
       "Sends the governance plane's Kubernetes requests for the three cluster implementations (#1364).",
     {"lib/ehos/cluster.ex", :environment, {K8s.Conn, :from_service_account}} =>
-      "Builds the in-cluster connection, which reads the Kubernetes service's address (#1364).",
-    {"lib/ehos/operator/grants.ex", :environment, {System, :get_env}} =>
-      "`run/0`, the operator's database grants job, reads the process environment itself (#1365).",
-    {"lib/ehos/operator/reclaim.ex", :environment, {System, :get_env}} =>
-      "`run/0`, the operator's reclaim job, reads the process environment itself (#1365)."
+      "Builds the in-cluster connection, which reads the Kubernetes service's address (#1364)."
   }
 
   # What the user allowed for good, apart from the calls written before a rule.
