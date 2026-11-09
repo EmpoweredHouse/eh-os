@@ -385,6 +385,23 @@ defmodule Ehos.DeploymentStatusTest do
                %{domains: [web], reported: [report], available: [web]}
     end
 
+    @tag evidence: "D-155"
+    test "are not kept from a status about another application's deployment", c do
+      in_force = deploy(c)
+      web = %{"entry" => "web", "name" => "ledger.client.example", "switched" => true}
+      :ok = Deployments.serve_domains(in_force.application_id, in_force.environment_id, [web])
+      carried = %{in_force | spec: Map.put(in_force.spec, "domains", [web])}
+      report = %{"entry" => "web", "name" => "ledger.client.example", "canonical" => "Served"}
+
+      for about <- [%{id: Ecto.UUID.generate()}, %{id: nil}] do
+        status = about |> status([]) |> Map.put("domains", [report])
+        assert reconcile(object(carried, status)) == []
+      end
+
+      assert Deployments.served_domains(in_force.application_id, in_force.environment_id) ==
+               %{domains: [web], reported: [], available: []}
+    end
+
     # Where nothing is mapped, as in every environment but production, a pass reads no more.
     test "are read once a pass, not for each deployment in force", c do
       in_force = deploy(c)

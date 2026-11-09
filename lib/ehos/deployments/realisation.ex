@@ -213,7 +213,7 @@ defmodule Ehos.Deployments.Realisation do
     # Once one has moved, the one in force may be another: it is put right on the next pass.
     _put_right = if moved == [], do: guarded(latest, fn -> put_right(latest, object, served) end)
     _kept = guarded(latest, fn -> kept_client_key(deployments, object) end)
-    _observed = guarded(latest, fn -> Serving.observed(latest, object, served) end)
+    _observed = guarded(latest, fn -> observed(deployments, object, served) end)
 
     # One message for the pair, as soon as it has moved: a page reads it again whatever moved.
     :ok = broadcast(Enum.take(moved, 1))
@@ -259,6 +259,16 @@ defmodule Ehos.Deployments.Realisation do
     end
 
     :ok
+  end
+
+  # D-155: what the operator reports of the mapped domains moves mappings on, so it is taken only
+  # from a status about a deployment of this application and environment, as the client key is.
+  defp observed([latest | _] = deployments, object, served) do
+    about = get_in(object || %{}, ["status", "deployment"])
+
+    if is_binary(about) and ours?(deployments, latest, about),
+      do: Serving.observed(latest, object, served),
+      else: :ok
   end
 
   defp ours?(deployments, latest, about) do
