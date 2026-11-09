@@ -178,9 +178,9 @@ change under `docs/architecture/` is reviewed like code ([.claude/review.md](.cl
 - Compile with warnings as errors. A warning is a failure, not a note.
 - Module boundaries are declared with the `boundary` library and checked at compile time.
 - Every public module has a `@moduledoc`; every public function has a `@doc` and a `@spec`.
-  Internal modules say `@moduledoc false` deliberately. `mix docs --warnings-as-errors` builds
-  the code's reference and fails a doc that names a module or a function that is gone, private or
-  hidden.
+  Internal modules say `@moduledoc false` deliberately. Credo's `Readability.Specs` holds the
+  specs of `lib/`, and `mix check` builds the code's reference with `mix docs --warnings-as-errors`,
+  which fails a doc that names a module or a function that is gone, private or hidden.
 - A `@moduledoc` starts with what the module does for its caller. It cites one or two decision
   records at most, the ones that define what the module does, and no issue. The rest of the reason
   stays in the records and the issues, which `git blame` reaches from the line; a comment beside

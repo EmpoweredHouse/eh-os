@@ -1,7 +1,8 @@
 defmodule EhosWeb.PersonSessionController do
   @moduledoc """
   Signs a person in to the console and out of it: by a sign-in link, an invitation, a reset link
-  or a password, each the form of a `EhosWeb.PersonLive` page posts (D-163), and records each
+  or a password, each the form that
+  `EhosWeb.PersonLive.Login`, `EhosWeb.PersonLive.Confirmation` or `EhosWeb.PersonLive.Settings` posts (D-163), and records each
   sign-in.
   """
   use EhosWeb, :controller

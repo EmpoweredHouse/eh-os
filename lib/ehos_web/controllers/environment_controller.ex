@@ -24,7 +24,7 @@ defmodule EhosWeb.EnvironmentController do
   alias EhosWeb.EnvironmentsLive
   alias EhosWeb.ResourcesLive
 
-  @doc "`GET /api/v1/environments`: the environments, with what the operator reported."
+  @doc "`GET /api/v1/environments`: the environments, each with its application, template, quota and limits."
   @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def index(conn, _params) do
     case Environments.list(conn.assigns.current_scope) do

@@ -2,7 +2,8 @@ defmodule EhosWeb.SignInController do
   @moduledoc """
   Serves the OpenID Connect endpoints a workload's pages sign people in through (D-64), over
   `Ehos.SignIn`. Each is mounted by name in the router, so nothing else of the protocol is
-  reachable: no registration, PAR, introspection, revocation, device flow or CIBA.
+  reachable: no registration, PAR, introspection, device flow or CIBA, and revocation only of the
+  terminal's own sign-in (D-89).
 
   The authorization endpoint runs in the browser's session, so the person signed in to the
   console is the person signed in to the application. Where the request may not be redirected, or

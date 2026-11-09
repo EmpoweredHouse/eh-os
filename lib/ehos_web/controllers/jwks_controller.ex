@@ -1,6 +1,6 @@
 defmodule EhosWeb.JWKSController do
   @moduledoc """
-  `GET /.well-known/jwks.json`: the public half of every key EHOS signs credentials with, current
+  Serves `GET /.well-known/jwks.json`, the public half of every key EHOS signs credentials with, current
   and previous, as a JSON Web Key Set (D-33). Applications verify credentials against it while
   EHOS is down, from the copy they keep (D-34).
   """

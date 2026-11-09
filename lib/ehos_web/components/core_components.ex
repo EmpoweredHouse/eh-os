@@ -843,6 +843,8 @@ defmodule EhosWeb.CoreComponents do
   end
 
   @doc "Shows the element at `selector`, sliding and fading it in, added to `js`."
+  # `map()`, not `JS.t()`: dialyzer refuses the opaque `%JS{}` of the default argument.
+  @spec show(String.t()) :: map()
   @spec show(map(), String.t()) :: map()
   def show(js \\ %JS{}, selector) do
     JS.show(js,
@@ -856,6 +858,7 @@ defmodule EhosWeb.CoreComponents do
   end
 
   @doc "Hides the element at `selector`, sliding and fading it out, added to `js`."
+  @spec hide(String.t()) :: map()
   @spec hide(map(), String.t()) :: map()
   def hide(js \\ %JS{}, selector) do
     JS.hide(js,

@@ -263,7 +263,8 @@ defmodule EhosWeb.DomainsLive do
   # replacing its dots would give `a-b.client.example` and `a.b.client.example` one row.
   defp dom_id(mapping), do: "domain-#{mapping.name}"
 
-  @doc false
+  @doc "The anchor of the installation guide that says how to map a domain to an application."
+  @spec guide() :: String.t()
   def guide, do: "INSTALLING.md#map-a-domain-to-an-application"
 
   @doc "What a mapping does not do yet, said on the list and on each domain's page."

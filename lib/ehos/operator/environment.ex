@@ -15,8 +15,9 @@ defmodule Ehos.Operator.Environment do
        its private registry, copied from the file the chart mounts into the operator (D-55).
 
   Everything is labelled managed-by `ehos-operator` and with the environment's name, which is how
-  the admission policies of the chart recognise it. The rules for a deployment's ports (step 6) and
-  for its data resources (step 5) are the deployment's and the binding's, not the environment's.
+  the admission policies of the chart recognise it. The rules for a deployment's ports and for its
+  data resources are `Ehos.Operator.Workload`'s and `Ehos.Operator.Binding`'s, not the
+  environment's.
   """
 
   alias Ehos.Cluster.{Quantity, Quota}

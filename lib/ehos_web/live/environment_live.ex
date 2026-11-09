@@ -16,7 +16,6 @@ defmodule EhosWeb.EnvironmentLive do
   What is deployed there: each application's deployment in force, for those who may see
   that application's deployments there (`Ehos.Deployments.deployed/2`), so an application's name
   is shown only to whom its page would show it, read again when a deployment there moves.
-  The secrets the platform generated there come later.
   """
 
   use EhosWeb, :live_view

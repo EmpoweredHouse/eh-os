@@ -1,6 +1,6 @@
 defmodule EhosWeb.IssuerController do
   @moduledoc """
-  `GET /.well-known/ehos-issuer`: the issuer document (D-44). It names the issuer, where its keys
+  Serves `GET /.well-known/ehos-issuer`, the issuer document (D-44). It names the issuer, where its keys
   are, the format of its credentials and the longest one it issues, so that an application bounds
   a credential's lifetime by what EHOS says rather than by a constant of its own. An application
   fetches it with the keys, on the same schedule.

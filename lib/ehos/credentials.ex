@@ -22,10 +22,10 @@ defmodule Ehos.Credentials do
   It issues for the signed-in person (`issue/2`), for a person through a sign-in client
   (`issue_for_client/4`), for a workload (`issue_for_workload/2`), for a deployment identity
   (`issue_for_deployment_identity/5`) and for a person through a workload (`issue_for_grant/4`);
-  an agent holds no credential. `issue/2` and `issue_for_client/4` are decisions in the audit
-  record. `issue/2` refuses a credential for an application × environment where no role bound to
-  the person grants a capability (FM-16); sign-in checks the same with `capable?/2` before it calls
-  `issue_for_client/4`.
+  an agent holds no credential. `issue/2`, `issue_for_client/4` and `issue_for_workload/2` record
+  their decision in the audit record; the exchanges that call `issue_for_deployment_identity/5` and
+  `issue_for_grant/4` record theirs. `issue/2` and `issue_for_client/4` refuse a credential for an
+  application × environment where no role bound to the person grants a capability (FM-16).
   """
 
   use Boundary,

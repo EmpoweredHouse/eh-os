@@ -29,8 +29,8 @@ defmodule Ehos.Operator.DeploymentController do
   `Deployment`, whose pods name the client key's `kid`. Before the `Deployment`, for a deployment
   whose spec has `secrets`, it writes their Secret, read from OpenBao with the operator's own role
   and written once, immutable (`SecretsUnavailable` while OpenBao does not answer,
-  `SecretNotFound` for a version it does not hold), and, once the spec is the one last available,
-  removes the application's secrets' Secrets it no longer names. A `Service` or an `Ingress`
+  `SecretNotFound` for a version it does not hold). After the `Deployment`, once the spec is the
+  one last available, it removes the application's secrets' Secrets it no longer names. A `Service` or an `Ingress`
   carrying the workload's labels that the spec no longer names is removed. It reports the
   condition `Ready`: `True` once all of it is applied, `False` with the step it stopped at
   otherwise. Periodic reconciliation, every 30 seconds, tries again.

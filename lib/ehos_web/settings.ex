@@ -5,7 +5,7 @@ defmodule EhosWeb.Settings do
   when the chart gives `EHOS_TLS_DIR` and the console's address is HTTPS; development and tests
   do not.
 
-  A test that needs it on stubs `EhosWeb.SettingsMock`; the test support's `real/0` stubs it with
+  A test that needs it on stubs `EhosWeb.SettingsMock`; `Ehos.SettingsStubs.real/0` stubs it with
   `EhosWeb.SettingsImpl` for the rest (D-160). The implementation is chosen at compile time with
   `config :ehos, EhosWeb.Settings, impl: …`.
   """
@@ -21,7 +21,7 @@ defmodule EhosWeb.Settings do
 end
 
 defmodule EhosWeb.SettingsImpl do
-  @moduledoc "The web layer's settings the configuration set."
+  @moduledoc "Reads the web layer's settings from the configuration."
 
   @behaviour EhosWeb.Settings
 

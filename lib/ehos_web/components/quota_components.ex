@@ -62,7 +62,8 @@ defmodule EhosWeb.QuotaComponents do
 
   @doc """
   A container's limits as a table of fields, one row for each resource, which is the
-  installation's while all its fields are empty and the template's own once any is given.
+  installation's while all its fields are empty, and the template's or the environment's own once
+  any is given.
   """
   attr :id, :string, required: true
   attr :fields, :map, required: true

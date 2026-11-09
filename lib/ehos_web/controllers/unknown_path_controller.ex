@@ -12,7 +12,7 @@ defmodule EhosWeb.UnknownPathController do
 
   import EhosWeb.APIRefusal, only: [refuse: 4]
 
-  @doc false
+  @doc "Refuses a call under `/api/v1` or `/api` that no route matches: `404` with `no_route`."
   @spec no_route(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def no_route(conn, _params) do
     refuse(

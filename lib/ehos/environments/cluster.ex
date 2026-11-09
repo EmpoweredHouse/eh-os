@@ -97,7 +97,7 @@ defmodule Ehos.Environments.ClusterImpl do
   @moduledoc """
   `Ehos.Environments.Cluster` through the Kubernetes API, as the governance plane's own service
   account in the cluster, or a kubeconfig context in development: `config :ehos,
-  Ehos.Environments.Cluster, conn: …`, as `Ehos.Cluster.Client.connect/1` takes it.
+  Ehos.Environments.Cluster, conn: …`, as `c:Ehos.Cluster.Client.connect/1` takes it.
   """
 
   @behaviour Ehos.Environments.Cluster

@@ -6,8 +6,8 @@ defmodule Ehos.Operator.Settings do
   `NotConfigured`.
 
   A test that needs other settings stubs this behaviour's Hammox mock, and the test support's
-  `real/0` stub gives it the chart's defaults for the rest (D-160). The implementation is chosen at compile
-  time with `config :ehos, Ehos.Operator.Settings, impl: …`.
+  `real/0` stub gives it the chart's defaults for the rest (D-160). The implementation is chosen
+  at compile time with `config :ehos, Ehos.Operator.Settings, impl: …`.
   """
 
   @doc "What the operator makes for every environment, or `nil` where it was given nothing."

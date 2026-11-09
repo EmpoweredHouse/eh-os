@@ -2,8 +2,8 @@ defmodule Ehos.Accounts do
   @moduledoc """
   People and how they sign in to the console: registering and inviting them, their sessions and the
   links mailed to them, their passwords and addresses, and disabling them. A decision a person asks
-  for is recorded in the audit record, except a sign-in link refused past the bound of refusals
-  recorded, as `request_login_link/3` says.
+  for is recorded in the audit record, except a sign-in or reset link refused past the bound of
+  refusals recorded, and a reset asked for without mail, as their docs say.
   """
 
   use Boundary,

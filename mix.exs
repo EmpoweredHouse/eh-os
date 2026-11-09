@@ -44,8 +44,8 @@ defmodule Ehos.MixProject do
     ]
   end
 
-  # The code's reference. Built with `--warnings-as-errors`, a doc that names a module or a
-  # function that is gone, private or hidden fails (#1405). The test build compiles test/support
+  # The code's reference, which `mix check` builds with `--warnings-as-errors`, so a doc that names
+  # a module or a function that is gone, private or hidden fails (#1405). The test build compiles test/support
   # too, which is not EHOS's code: its modules stay out of the reference, and a doc in lib/ that
   # names one, such as a mock or `Ehos.DataCase`, shows the name as code rather than a link.
   defp docs do
@@ -251,6 +251,8 @@ defmodule Ehos.MixProject do
         "ehos.tofu.check",
         "ehos.docs.check",
         "credo --strict",
+        # The code's reference: a doc that names a module or a function that is gone fails.
+        "docs --warnings-as-errors",
         "sobelow --config",
         "deps.audit",
         # Hex's own tasks are not loaded inside an alias, so this one runs as a separate command.

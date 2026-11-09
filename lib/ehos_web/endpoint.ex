@@ -1,7 +1,9 @@
 defmodule EhosWeb.Endpoint do
   @moduledoc """
   Takes every HTTP request of the console and the API: it serves the static files and the
-  LiveView socket, reads the session and the body, and hands the rest to `EhosWeb.Router`.
+  LiveView socket, reads the session and the body, and hands the rest to `EhosWeb.Router`. Every
+  request, a socket's included, is wrapped by `EhosWeb.Endpoint.ForceSSLFirst` and
+  `EhosWeb.Endpoint.Nosniff`, and over HTTPS the session cookie is `Secure` and named `__Host-`.
   """
   use Phoenix.Endpoint, otp_app: :ehos
 

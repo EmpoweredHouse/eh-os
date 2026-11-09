@@ -147,6 +147,7 @@ defmodule EhosDev.MixProject do
       check: [
         "compile --force --warnings-as-errors",
         "credo --strict --config-file ../../.credo.exs",
+        "docs --warnings-as-errors",
         "sobelow --config",
         "dialyzer",
         "test --cover --warnings-as-errors"

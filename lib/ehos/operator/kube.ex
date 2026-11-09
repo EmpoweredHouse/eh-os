@@ -1,6 +1,6 @@
 defmodule Ehos.Operator.Kube do
   @moduledoc """
-  Makes the calls the operator's controllers make to the Kubernetes API, beyond what bonny makes
+  Defines the calls the operator's controllers make to the Kubernetes API, beyond what bonny makes
   for them (the watch, status and events).
 
   A behaviour so the controllers can be tested without a cluster (`Ehos.Operator.KubeMock`); the
@@ -9,7 +9,7 @@ defmodule Ehos.Operator.Kube do
   Every call answers within `timeout/0`, or fails with `:timeout`.
   """
 
-  @typedoc "A reason the API server gave, or `:timeout` (`Ehos.Cluster.Client.run/3`)."
+  @typedoc "A reason the API server gave, or `:timeout` (`c:Ehos.Cluster.Client.run/3`)."
   @type error :: Ehos.Cluster.error()
 
   @doc "Creates `manifest`. An object of that name already there is `{:error, :already_exists}`."
@@ -67,7 +67,7 @@ end
 defmodule Ehos.Operator.KubeImpl do
   @moduledoc """
   Implements `Ehos.Operator.Kube` through the `k8s` library, as the operator's field manager,
-  each call bounded by `Ehos.Operator.Kube.timeout/0` (`Ehos.Cluster.Client.run/3`).
+  each call bounded by `Ehos.Operator.Kube.timeout/0` (`c:Ehos.Cluster.Client.run/3`).
   """
 
   @behaviour Ehos.Operator.Kube

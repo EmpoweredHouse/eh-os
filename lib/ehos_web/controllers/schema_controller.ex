@@ -1,6 +1,6 @@
 defmodule EhosWeb.SchemaController do
   @moduledoc """
-  `GET /schemas/ehos.yaml/<version>.json`: the JSON Schema of a version of `ehos.yaml`, byte for
+  Serves `GET /schemas/ehos.yaml/<version>.json`, the JSON Schema of a version of `ehos.yaml`, byte for
   byte as the release carries it in `priv/schemas/` (D-51). An editor, CI or a template validates
   a file against it without asking EHOS anything else.
 
