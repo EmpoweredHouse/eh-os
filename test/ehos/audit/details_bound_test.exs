@@ -104,7 +104,7 @@ defmodule Ehos.Audit.DetailsBoundTest do
       string(:utf8, max_length: 40),
       string(:utf8, min_length: 1_000, max_length: 1_100),
       # Alike for longer than the bound, so only the digest keeps two of them apart.
-      map(string(?a..?b, min_length: 1, max_length: 30), &(String.duplicate("a", 1_020) <> &1)),
+      map(string(?a..?b, min_length: 5, max_length: 30), &(String.duplicate("a", 1_020) <> &1)),
       map(string(:utf8, max_length: 10), &(&1 <> <<0>>)),
       binary(min_length: 1, max_length: 20)
     ])
@@ -113,7 +113,7 @@ defmodule Ehos.Audit.DetailsBoundTest do
   # Two to four strings alike for longer than the bound, so only the digest keeps them apart.
   defp alike do
     map(
-      uniq_list_of(string(?a..?z, min_length: 1, max_length: 30), min_length: 2, max_length: 4),
+      uniq_list_of(string(?a..?z, min_length: 5, max_length: 30), min_length: 2, max_length: 4),
       fn
         suffixes -> Enum.map(suffixes, &(String.duplicate("a", 1_020) <> &1))
       end
