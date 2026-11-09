@@ -1,8 +1,8 @@
 defmodule Ehos.Operator.Binding do
   @moduledoc """
-  What the operator makes for a deployment's data binding (D-54, D-55, D-59), as Kubernetes
-  manifests. The governance plane resolved the binding, and wrote it as the `EhosDeployment`'s
-  `spec.data`: the data resource, a CloudNativePG `Cluster` in `ehos-data`, and the schema.
+  Builds the Kubernetes manifests the operator makes for a deployment's data binding (D-54, D-55).
+  The governance plane resolved the binding, and wrote it as the `EhosDeployment`'s `spec.data`:
+  the data resource, a CloudNativePG `Cluster` in `ehos-data`, and the schema.
 
   For application `ledger` in environment `production`, bound to `shared`:
 
@@ -12,14 +12,14 @@ defmodule Ehos.Operator.Binding do
     * their passwords, each a `kubernetes.io/basic-auth` Secret `ehos-role-…` written once in
       `ehos-data`, which the role names and CloudNativePG reloads, and its copy in the
       environment's namespace, since a workload reads only its own namespace's Secrets, which also
-      holds the role's connection as `uri`, the workload's `DATABASE_URL` (D-56);
+      holds the role's connection as `uri`, the workload's `DATABASE_URL`;
     * the schema, an entry of the `Database` `shared-apps`, owned by the owner role;
     * in the environment's namespace, the rule that lets the application's pods reach the
       instance on 5432, and nothing else of `ehos-data`;
     * the grants Job, run as the owner role, which gives the runtime role what CloudNativePG does
       not manage (`Ehos.Operator.Grants`);
     * on the instance, once for every binding there, the managing role `ehos_sessions` and its
-      password, which OpenBao makes and drops a person's session's role with (D-116).
+      password, which OpenBao makes and drops a person's session's role with.
 
   Every object carries the managed-by label, which the admission policies recognise, and the
   environment's and application's labels.

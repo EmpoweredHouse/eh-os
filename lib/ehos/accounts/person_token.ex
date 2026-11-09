@@ -1,4 +1,9 @@
 defmodule Ehos.Accounts.PersonToken do
+  @moduledoc """
+  A token a person holds: a browser session's, or the hash of a link mailed to them (sign-in,
+  invitation, password reset, email change). Builds each kind and the query that finds a valid one.
+  """
+
   use Ecto.Schema
   import Ecto.Query
   alias Ehos.Accounts.PersonToken
@@ -74,6 +79,7 @@ defmodule Ehos.Accounts.PersonToken do
   and devices in the UI and allow users to explicitly expire any
   session they deem invalid.
   """
+  @spec build_session_token(Ehos.Accounts.Person.t(), String.t() | nil) :: {binary(), t()}
   def build_session_token(person, sign_in_sid \\ nil) do
     token = :crypto.strong_rand_bytes(@rand_size)
     # On the clock EhosWeb.PersonAuth measures a session's age with (D-160).
@@ -92,6 +98,7 @@ defmodule Ehos.Accounts.PersonToken do
   end
 
   @doc "A new identifier for a session's sign-ins through EHOS: 32 random bytes (D-64)."
+  @spec new_sign_in_sid() :: String.t()
   def new_sign_in_sid,
     do: Base.url_encode64(:crypto.strong_rand_bytes(@rand_size), padding: false)
 
@@ -103,6 +110,7 @@ defmodule Ehos.Accounts.PersonToken do
   The token is valid if it matches the value in the database and it has
   not expired (after @session_validity_in_days).
   """
+  @spec verify_session_token_query(binary()) :: {:ok, Ecto.Query.t()}
   def verify_session_token_query(token) do
     query =
       from token in by_token_and_context_query(token, "session"),
@@ -128,6 +136,7 @@ defmodule Ehos.Accounts.PersonToken do
   Users can easily adapt the existing code to provide other types of delivery methods,
   for example, by phone numbers.
   """
+  @spec build_email_token(Ehos.Accounts.Person.t(), String.t()) :: {String.t(), t()}
   def build_email_token(person, context) do
     build_hashed_token(person, context, person.email)
   end
@@ -216,6 +225,7 @@ defmodule Ehos.Accounts.PersonToken do
   database. This function also checks whether the token has expired. The context
   of a magic link token is always "login".
   """
+  @spec verify_magic_link_token_query(String.t()) :: {:ok, Ecto.Query.t()} | :error
   def verify_magic_link_token_query(token) do
     case Base.url_decode64(token, padding: false) do
       {:ok, decoded_token} ->
@@ -265,6 +275,7 @@ defmodule Ehos.Accounts.PersonToken do
   database and if it has not expired (after @change_email_validity_in_days).
   The context must always start with "change:".
   """
+  @spec verify_change_email_token_query(String.t(), String.t()) :: {:ok, Ecto.Query.t()} | :error
   def verify_change_email_token_query(token, "change:" <> _ = context) do
     case Base.url_decode64(token, padding: false) do
       {:ok, decoded_token} ->

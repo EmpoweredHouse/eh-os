@@ -1,6 +1,7 @@
 defmodule Ehos.Dev.Cluster do
   @moduledoc """
-  A local Kubernetes cluster with EHOS installed from its distribution chart (D-27).
+  Makes a local Kubernetes cluster, installs EHOS on it from its distribution chart, and deletes
+  it again (D-27).
 
   The cluster is k3d's, described by `deploy/k3d/ehos.yaml`: its name, the port the ingress is
   published on and the registry the image is pushed to are read from that file, so there is one
@@ -8,21 +9,20 @@ defmodule Ehos.Dev.Cluster do
   `kubectl` call names the cluster's context, so no other cluster is ever touched.
 
   EHOS answers on `https://ehos.localhost`, on this machine and inside the cluster (D-45), and each
-  application at `https://<name>.<environment>.ehos.localhost` (D-55). Their certificates come
-  from cert-manager and a CA of the cluster's own, and a CoreDNS rule gives pods the same names
-  (D-62).
+  application at `https://<name>.<environment>.ehos.localhost`. Their certificates come from
+  cert-manager and a CA of the cluster's own, and a CoreDNS rule gives pods the same names.
 
     * `up/1` creates the cluster (after checking its ports are free), installs the CloudNativePG
-      operator EHOS needs (D-30), installs cert-manager with the cluster's CA and the CoreDNS rule
-      (D-45), and trust-manager, which copies CA certificates into environments (D-59), then
-      deploys; with `:from_release`, it first installs that EHOS release from GHCR, so the deploy
-      upgrades it (D-92), as CI's Cluster job does;
-    * `deploy/1` builds the image, naming the checkout's commit in it as CI does (`EHOS_COMMIT`,
-      D-91) unless the checkout has changes, pushes it to the cluster's registry, writes the CA's
+      operator EHOS needs, installs cert-manager with the cluster's CA and the CoreDNS rule, and
+      trust-manager, which copies CA certificates into environments, then deploys; with
+      `:from_release`, it first installs that EHOS release from GHCR, so the deploy upgrades it, as
+      CI's Cluster job does;
+    * `deploy/1` builds the image, naming the checkout's commit in it as CI does (`EHOS_COMMIT`)
+      unless the checkout has changes, pushes it to the cluster's registry, writes the CA's
       certificate to `_build/k3d/ca.crt`, and installs the packaged chart with that image's digest
       and that certificate for environments, waiting until everything is ready and the console's
       certificate is issued. When `ehos-system` holds the Secret `ehos-pull-credential`, which the
-      developer creates, the chart gives it to environments as their pull credential (D-55);
+      developer creates, the chart gives it to environments as their pull credential;
     * `down/1` deletes the cluster and its registry, once `:confirm` agrees;
     * `status/1` shows EHOS's pods.
 

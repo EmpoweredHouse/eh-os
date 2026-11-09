@@ -1,6 +1,6 @@
 defmodule EhosWeb.Settings do
   @moduledoc """
-  The web layer's settings, as `config/runtime.exs` sets them: whether the release ends the
+  Reads the web layer's settings, as `config/runtime.exs` sets them: whether the release ends the
   console's TLS itself (D-117), and so redirects plain HTTP (`EhosWeb.Plugs.ForceSSL`). It does
   when the chart gives `EHOS_TLS_DIR` and the console's address is HTTPS; development and tests
   do not.
@@ -21,7 +21,7 @@ defmodule EhosWeb.Settings do
 end
 
 defmodule EhosWeb.SettingsImpl do
-  @moduledoc "The web layer's settings the configuration set."
+  @moduledoc "Reads the web layer's settings from the configuration."
 
   @behaviour EhosWeb.Settings
 

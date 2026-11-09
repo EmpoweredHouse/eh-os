@@ -1,8 +1,9 @@
 defmodule EhosWeb.APIBuild do
   @moduledoc """
-  What EHOS's API gives of a build (D-146): GitHub's token's fields under `source`, as a
-  deployment's (D-129), apart from what the run or the person stated, which EHOS does not check.
-  The builds API and a refusal at the count of ephemeral environments give it in this one shape.
+  Turns a build into what EHOS's API gives of it (D-146): GitHub's token's fields under `source`,
+  as a deployment's (D-129), apart from what the run or the person stated, which EHOS does not
+  check. The builds API and a refusal at the count of ephemeral environments give it in this one
+  shape.
   """
 
   alias Ehos.Builds.Build

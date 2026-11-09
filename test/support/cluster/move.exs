@@ -1,6 +1,7 @@
 # Run by test/cluster/move_test.exs in the governance pod, with `bin/ehos eval`, after a prelude
-# that binds `run` (a number unique to the test run), administrator.exs and environment.exs. It
-# invites a person, gives them a password as the settings page sets it, and issues them a
+# that binds administrator.exs and environment.exs. It invites `moved@move.test`, unless an earlier
+# run did, since EHOS never deletes a person and a developer's cluster would collect one a run
+# (#1311); gives them a new password as the settings page sets it, and issues them a
 # credential for EHOS's API as the terminal's sign-in does (D-89): EHOS names its issuer, the
 # console's address, in it. Prints one line, `MOVE <json>`, with the person's address, password and
 # credential, which the test never prints.
@@ -24,7 +25,8 @@ alias Ehos.Repo
   Ecto.Migrator.with_repo(Repo, fn _repo ->
     # The administrator first: in a new cluster, the first person invited becomes it.
     _administrator = administrator.()
-    person = invite.("moved-#{run}@move.test")
+    email = "moved@move.test"
+    person = Accounts.get_person_by_email(email) || invite.(email)
     # Well past the 12 characters a password needs, and nothing a form encoding mangles.
     password = 24 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false)
 

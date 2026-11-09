@@ -143,8 +143,7 @@ defmodule Ehos.Telemetry.StoreTest do
     test "is asked within its tenant and stream, from its offset, and its reply comes as messages" do
       store_answers([line("2026-10-13T10:00:00Z", "a new line")])
 
-      assert {:ok, %Req.Response{status: 200} = response} =
-               StoreImpl.tail(:applications, @stream, "*", 300, plug: @plug)
+      assert {:ok, tail} = StoreImpl.tail(:applications, @stream, "*", 300, plug: @plug)
 
       assert_received {:store, "/select/logsql/tail", headers, form}
       assert {"accountid", "1"} in headers
@@ -157,10 +156,21 @@ defmodule Ehos.Telemetry.StoreTest do
                "start_offset" => "300s"
              }
 
-      assert Store.line(received(response)) == %{
+      assert Store.line(received(tail)) == %{
                "_time" => "2026-10-13T10:00:00Z",
                "_msg" => "a new line"
              }
+    end
+
+    test "reads its own messages only, and nothing once cancelled" do
+      store_answers([line("2026-10-13T10:00:00Z", "a new line")])
+      {:ok, tail} = StoreImpl.tail(:applications, @stream, "*", 0, plug: @plug)
+      assert_received {:store, "/select/logsql/tail", _headers, _form}
+
+      assert StoreImpl.read_tail(tail, {:store, "not the tail's"}) == :unknown
+      assert StoreImpl.cancel_tail(tail) == :ok
+      # The reply had come whole; cancelling dropped what was waiting of it.
+      refute_received _message
     end
 
     test "is unavailable when the store does not answer, or answers anything but lines" do
@@ -197,16 +207,16 @@ defmodule Ehos.Telemetry.StoreTest do
   end
 
   # The body of a tail's reply, as the follower reads it.
-  defp received(response, body \\ "") do
+  defp received(tail, body \\ "") do
     receive do
       message ->
-        case Req.parse_message(response, message) do
+        case StoreImpl.read_tail(tail, message) do
           {:ok, parts} ->
             body = Enum.reduce(parts, body, &part/2)
-            if :done in parts, do: body, else: received(response, body)
+            if :done in parts, do: body, else: received(tail, body)
 
           _other ->
-            received(response, body)
+            received(tail, body)
         end
     after
       1_000 -> flunk("the tail's reply did not come")

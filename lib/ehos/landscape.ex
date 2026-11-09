@@ -1,7 +1,7 @@
 defmodule Ehos.Landscape do
   @moduledoc """
-  The graph documents a deployment brings, read as one set and kept with it (D-123, #774), and a
-  build's, kept the same way (D-146). A document is kept once per application, never changed; one
+  Reads the graph documents a deployment brings as one set, and keeps them with it (D-123), and a
+  build's the same way. A document is kept once per application, never changed; one
   a build brought is removed with it once no deployment and no other build keeps it
   (`remove_unkept/2`).
 
@@ -9,7 +9,7 @@ defmodule Ehos.Landscape do
   them as a set: at most `max_documents/0`, a skipped one counted as any other, at most
   `max_total_bytes/0` in all, and at most one of version 1 for each domain, each contract and each
   process module. A contract's or a process module's document is taken only beside its domain's,
-  which names it (D-134, #884). `keep/2` keeps what was read with the deployment, inside the decision
+  which names it. `keep/2` keeps what was read with the deployment, inside the decision
   that records it; `carry/2` gives a deployment made from another, a promotion's or a rotation's,
   the documents that one carried. The versions a deployment skipped are its
   `graph_skipped_versions`, which the caller sets when it records the deployment.

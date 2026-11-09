@@ -1,6 +1,6 @@
 defmodule EhosWeb.CapabilityComponents do
   @moduledoc """
-  How an application's capability is shown wherever a role that holds it is reviewed or bound: the
+  Shows an application's capability wherever a role that holds it is reviewed or bound: the
   label its manifest gives the person who binds it (docs/manifest.md), whether it is a command, a
   query or a recording (D-73), and its name, small, as the record. A label is isolated in `<bdi>`,
   so right-to-left text in it does not reorder what is around it (D-75).
@@ -27,6 +27,7 @@ defmodule EhosWeb.CapabilityComponents do
     default: false,
     doc: "lays its parts out as three cells of a `capability_grid/1`, in line with the others"
 
+  @spec capability(map()) :: Phoenix.LiveView.Rendered.t()
   def capability(assigns) do
     ~H"""
     <span
@@ -74,6 +75,7 @@ defmodule EhosWeb.CapabilityComponents do
   attr :class, :any, default: nil
   slot :inner_block, required: true
 
+  @spec capability_grid(map()) :: Phoenix.LiveView.Rendered.t()
   def capability_grid(assigns) do
     ~H"""
     <span class={["@container block", @class]}>
@@ -88,6 +90,7 @@ defmodule EhosWeb.CapabilityComponents do
   attr :names, :list, required: true
   attr :capabilities, :map, required: true, doc: "descriptions by name, which may lack some"
 
+  @spec capability_list(map()) :: Phoenix.LiveView.Rendered.t()
   def capability_list(assigns) do
     ~H"""
     <%= if @names == [] do %>
@@ -108,6 +111,7 @@ defmodule EhosWeb.CapabilityComponents do
   attr :verb, :string, required: true
   attr :capabilities, :map, required: true
 
+  @spec role_changes(map()) :: Phoenix.LiveView.Rendered.t()
   def role_changes(assigns) do
     ~H"""
     <%= if @changes == [] do %>
@@ -135,6 +139,7 @@ defmodule EhosWeb.CapabilityComponents do
 
   attr :verb, :string, required: true
 
+  @spec grant_changes(map()) :: Phoenix.LiveView.Rendered.t()
   def grant_changes(assigns) do
     ~H"""
     <%= if @changes == [] do %>
@@ -159,6 +164,7 @@ defmodule EhosWeb.CapabilityComponents do
   attr :hosts, :list, required: true
   attr :id, :string, default: nil
 
+  @spec host_list(map()) :: Phoenix.LiveView.Rendered.t()
   def host_list(assigns) do
     ~H"""
     <span id={@id}>
@@ -183,6 +189,7 @@ defmodule EhosWeb.CapabilityComponents do
   """
   attr :changes, :list, required: true, doc: "`grantable_grown` of a described diff"
 
+  @spec grantable_changes(map()) :: Phoenix.LiveView.Rendered.t()
   def grantable_changes(assigns) do
     ~H"""
     <%= if @changes == [] do %>
@@ -223,6 +230,7 @@ defmodule EhosWeb.CapabilityComponents do
   attr :folded, :boolean, default: false
 
   # A role with nothing to open is not folded.
+  @spec role(map()) :: Phoenix.LiveView.Rendered.t()
   def role(%{folded: true, role: %{capabilities: [_ | _]}} = assigns) do
     ~H"""
     <details
@@ -298,6 +306,7 @@ defmodule EhosWeb.CapabilityComponents do
   @doc "Several roles, each as `role/1` shows it, or \"none\"."
   attr :roles, :list, required: true
 
+  @spec role_list(map()) :: Phoenix.LiveView.Rendered.t()
   def role_list(assigns) do
     ~H"""
     <%= if @roles == [] do %>
@@ -314,6 +323,7 @@ defmodule EhosWeb.CapabilityComponents do
   """
   attr :changes, :list, required: true
 
+  @spec redescribed(map()) :: Phoenix.LiveView.Rendered.t()
   def redescribed(assigns) do
     ~H"""
     <%= if @changes == [] do %>

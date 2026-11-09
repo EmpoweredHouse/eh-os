@@ -1,6 +1,6 @@
 defmodule Ehos.Dev.EhosYamlDoc do
   @moduledoc """
-  The table of fields in `docs/ehos-yaml.md`, generated from each version's JSON Schema in
+  Generates the table of fields in `docs/ehos-yaml.md` from each version's JSON Schema in
   `priv/schemas/ehos.yaml/` (D-51), so the page cannot say what the schema does not.
 
   Each version's table sits between two comments in the page:

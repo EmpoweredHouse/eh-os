@@ -1,7 +1,7 @@
 defmodule Ehos.Telemetry.Follower do
   @moduledoc """
   One live tail of the logs, for one subscriber: the console's Logs view, or a request to the API
-  (D-97, #464). Started by `Ehos.Telemetry.follow/4` once it has checked the reading.
+  (D-97). Started by `Ehos.Telemetry.follow/4` once it has checked the reading.
 
   It holds the store's tail and sends the subscriber the lines as they come, as
   `{Ehos.Telemetry, follower, {:lines, lines}}`, newest last. It ends with
@@ -10,8 +10,8 @@ defmodule Ehos.Telemetry.Follower do
     * `:refused` - the binding that let it read is gone; it is asked again every 15 seconds, and
       the refusal is recorded;
     * `:expired` - an hour has passed;
-    * `:credential_expired` - what opened it, the API's credential, has expired (D-97's
-      clarification); a client renews it and resumes;
+    * `:credential_expired` - what opened it, the API's credential, has expired; a client renews it
+      and resumes;
     * `:unavailable` - the store did not answer, stopped answering, or sent a line past the bound;
     * `:too_slow` - the subscriber did not take the lines as fast as they came.
 
@@ -53,6 +53,7 @@ defmodule Ehos.Telemetry.Follower do
         }
 
   @doc false
+  @spec start_link(spec()) :: GenServer.on_start()
   def start_link(spec), do: GenServer.start_link(__MODULE__, spec)
 
   @doc """
@@ -77,7 +78,7 @@ defmodule Ehos.Telemetry.Follower do
       {:stop, :too_many_tails}
     else
       _ref = Process.monitor(spec.subscriber)
-      {:ok, %{spec: spec, response: nil, rest: ""}, {:continue, :tail}}
+      {:ok, %{spec: spec, tail: nil, rest: ""}, {:continue, :tail}}
     end
   end
 
@@ -87,16 +88,16 @@ defmodule Ehos.Telemetry.Follower do
     # How long the store has to begin its answer: a tail's wait for lines has no bound, its first
     # answer does.
     {:ok, deadline} = :timer.kill_after(spec.timings.answer_within)
-    tail = Store.current().tail(spec.tenant, spec.stream, spec.logsql, spec.start_offset)
+    opened = Store.current().tail(spec.tenant, spec.stream, spec.logsql, spec.start_offset)
     {:ok, :cancel} = :timer.cancel(deadline)
 
-    case tail do
-      {:ok, response} ->
+    case opened do
+      {:ok, tail} ->
         _ = spec.record.(:allowed)
         _check = Process.send_after(self(), :check, spec.timings.check_every)
         {lasts, reason} = lasts(spec)
         _end = Process.send_after(self(), {:ends, reason}, lasts)
-        {:noreply, %{state | response: response}}
+        {:noreply, %{state | tail: tail}}
 
       {:error, :unavailable} ->
         _ = spec.record.({:refused, :unavailable})
@@ -126,15 +127,15 @@ defmodule Ehos.Telemetry.Follower do
       ),
       do: {:stop, :normal, state}
 
-  def handle_info(message, %{response: %Req.Response{} = response} = state) do
-    case Req.parse_message(response, message) do
+  def handle_info(_message, %{tail: nil} = state), do: {:noreply, state}
+
+  def handle_info(message, %{tail: tail} = state) do
+    case Store.current().read_tail(tail, message) do
       {:ok, parts} -> Enum.reduce_while(parts, {:noreply, state}, &part/2)
       {:error, _exception} -> finish(state, :unavailable)
       :unknown -> {:noreply, state}
     end
   end
-
-  def handle_info(_message, state), do: {:noreply, state}
 
   # The reply comes in chunks, which need not end where a line does.
   defp part({:data, data}, {:noreply, state}) do
@@ -201,12 +202,12 @@ defmodule Ehos.Telemetry.Follower do
   end
 
   @impl true
-  def terminate(_reason, %{response: %Req.Response{} = response}) do
-    _ = Req.cancel_async_response(response)
+  def terminate(_reason, %{tail: nil}), do: :ok
+
+  def terminate(_reason, %{tail: tail}) do
+    _ = Store.current().cancel_tail(tail)
     :ok
   end
-
-  def terminate(_reason, _state), do: :ok
 
   # The store closed its reply: the credential's end, if it has come, says more than the store's.
   defp closed_reason(ends_at),

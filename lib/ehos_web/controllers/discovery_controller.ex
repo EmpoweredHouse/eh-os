@@ -1,10 +1,10 @@
 defmodule EhosWeb.DiscoveryController do
   @moduledoc """
-  `GET /api/v1`: what this EHOS is and what it works with (D-91), for any credential for its API:
-  a person's, an application's workload's (D-81), which is a client of the API too, and an agent's
-  once agents hold credentials (D-31). It needs no capability: it says nothing about what the installation
-  holds, only which build it runs, the interfaces it produces and accepts, the versions of other
-  components it requires, and the routes of `/api/v1`.
+  `GET /api/v1`: answers what this EHOS is and what it works with (D-91), for any credential for
+  its API: a person's, an application's workload's, which is a client of the API too, and an
+  agent's once agents hold credentials. It needs no capability: it says nothing about what the
+  installation holds, only which build it runs, the interfaces it produces and accepts, the
+  versions of other components it requires, and the routes of `/api/v1`.
 
   `ehosctl` reads it to say whether this installation accepts it, and to say which command a route
   this EHOS lacks belongs to before calling it. The routes are read from the router, so a route
@@ -16,7 +16,8 @@ defmodule EhosWeb.DiscoveryController do
 
   @prefix "/api/v1"
 
-  @doc false
+  @doc "`GET /api/v1`: what this EHOS is, the versions it works with, and its routes."
+  @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def show(conn, _params) do
     json(conn, Map.put(Ehos.Version.describe(), "routes", routes()))
   end

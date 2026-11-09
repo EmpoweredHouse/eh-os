@@ -1,6 +1,6 @@
 defmodule Ehos.JsonSchema do
   @moduledoc """
-  A JSON Schema as JSV should build it, so that its `pattern`s mean what JSON Schema says (#893).
+  A JSON Schema as JSV should build it, so that its `pattern`s mean what JSON Schema says.
 
   A `pattern` is an ECMA-262 regular expression, where `$` ends the text. JSV compiles it with
   PCRE, where `$` also matches just before a final line break, so `^[a-z]+$` takes `"office\\n"`.

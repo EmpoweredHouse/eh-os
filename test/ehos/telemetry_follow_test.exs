@@ -81,6 +81,25 @@ defmodule Ehos.TelemetryFollowTest do
     :ok = Ehos.Followers.let_go(c.reader.person.id)
   end
 
+  # #1366: the store reads and cancels its own tail, so a mock of the store stands in for all of it.
+  test "reads its tail's messages through the store, and cancels the tail when let go of", c do
+    tail = Req.Response.new()
+    mock_tail(tail)
+    mock_read_tail(tail)
+    mock_cancel_tail(tail)
+
+    {:ok, follower} = Telemetry.follow(c.reader, c.target, %{})
+    ref = Process.monitor(follower)
+
+    send(follower, {:store_says, ~s({"_msg":"started"}\n)})
+    send(follower, :not_the_tails)
+    assert_receive {Telemetry, ^follower, {:lines, [%{"_msg" => "started"}]}}, 2_000
+
+    :ok = Telemetry.unfollow(follower)
+    assert_receive {:cancelled, ^tail}, 2_000
+    assert_receive {:DOWN, ^ref, :process, ^follower, :normal}, 2_000
+  end
+
   test "ends once the binding that let it read is removed, and records the refusal (FM-20)", c do
     store!([])
     {:ok, follower} = Telemetry.follow(c.reader, c.target, %{})
@@ -242,5 +261,28 @@ defmodule Ehos.TelemetryFollowTest do
       tries == 0 -> flunk("it did not happen")
       true -> Process.sleep(20) && assert_eventually(check, tries - 1)
     end
+  end
+
+  defp mock_tail(tail) do
+    Hammox.stub(Ehos.Telemetry.StoreMock, :tail, fn _tenant, _stream, _logsql, _start_offset ->
+      {:ok, tail}
+    end)
+  end
+
+  # The test's messages stand for the store's: one carries a line, any other is not the tail's.
+  defp mock_read_tail(tail) do
+    Hammox.stub(Ehos.Telemetry.StoreMock, :read_tail, fn
+      ^tail, {:store_says, data} -> {:ok, [data: data]}
+      ^tail, _other -> :unknown
+    end)
+  end
+
+  defp mock_cancel_tail(tail) do
+    test = self()
+
+    Hammox.stub(Ehos.Telemetry.StoreMock, :cancel_tail, fn ^tail ->
+      send(test, {:cancelled, tail})
+      :ok
+    end)
   end
 end

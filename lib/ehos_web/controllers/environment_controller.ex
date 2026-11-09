@@ -1,6 +1,6 @@
 defmodule EhosWeb.EnvironmentController do
   @moduledoc """
-  The environments, and the resources bound in them, through EHOS's API (Stage 7, step 8, #337),
+  Lists, makes and changes the environments, and the resources bound in them, through EHOS's API,
   for a caller `EhosWeb.Plugs.APIAuth` has authenticated. Each call goes through the function the
   Environments and environment pages call, which authorizes, decides and records, so the API is
   never wider than the console; `docs/environments-api.md` describes each one.
@@ -24,7 +24,8 @@ defmodule EhosWeb.EnvironmentController do
   alias EhosWeb.EnvironmentsLive
   alias EhosWeb.ResourcesLive
 
-  @doc false
+  @doc "`GET /api/v1/environments`: the environments, each with its application, template, quota and limits."
+  @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def index(conn, _params) do
     case Environments.list(conn.assigns.current_scope) do
       {:ok, environments} ->
@@ -36,7 +37,8 @@ defmodule EhosWeb.EnvironmentController do
     end
   end
 
-  @doc false
+  @doc "`GET /api/v1/environments/:name`: one environment, with its resources bound."
+  @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def show(conn, %{"name" => name}) do
     case Environments.fetch(conn.assigns.current_scope, name) do
       {:ok, env} ->
@@ -55,6 +57,7 @@ defmodule EhosWeb.EnvironmentController do
   Creates an environment: a production one from its `name`, or, for `type` `ephemeral`, one that
   belongs to `application`, made from `template` and living `expires_in` seconds (D-98).
   """
+  @spec create(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def create(conn, %{"type" => "ephemeral"} = params) do
     attrs =
       Map.take(params, ["name", "application", "template", "expires_in", "template_entries"])
@@ -79,6 +82,7 @@ defmodule EhosWeb.EnvironmentController do
   so the caller is first asked for one of the capabilities that read the environments (D-82),
   before any name is looked up.
   """
+  @spec delete(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def delete(conn, %{"name" => name} = params) do
     scope = conn.assigns.current_scope
 
@@ -93,6 +97,7 @@ defmodule EhosWeb.EnvironmentController do
   end
 
   @doc "Extends an ephemeral environment's life to `expires_in` seconds from now (D-98)."
+  @spec extend(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def extend(conn, %{"name" => name} = params) do
     scope = conn.assigns.current_scope
 
@@ -111,6 +116,7 @@ defmodule EhosWeb.EnvironmentController do
   `quota` and `limits` as given, either left out kept, null giving it back to the chart. Answers
   the environment and `no_longer_fit`, the applications whose next deployment there no longer fits.
   """
+  @spec update(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def update(conn, %{"name" => name} = params) do
     scope = conn.assigns.current_scope
     attrs = Map.take(params, ["quota", "limits"])
@@ -130,6 +136,7 @@ defmodule EhosWeb.EnvironmentController do
   Binds a resource in the environment: its default for the resource's kind, or, with
   `application`, that application's own.
   """
+  @spec bind(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def bind(conn, %{"name" => name} = params) do
     scope = conn.assigns.current_scope
     given = Map.merge(Map.take(params, ["resource", "application"]), %{"environment" => name})
@@ -146,7 +153,8 @@ defmodule EhosWeb.EnvironmentController do
     end
   end
 
-  @doc false
+  @doc "`DELETE /api/v1/environments/:name/bindings/:id`: removes a binding of a resource."
+  @spec unbind(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def unbind(conn, %{"name" => name, "id" => id}) do
     scope = conn.assigns.current_scope
     given = %{"environment" => name, "binding" => id}

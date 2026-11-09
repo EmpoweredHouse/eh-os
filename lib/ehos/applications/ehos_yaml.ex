@@ -1,7 +1,7 @@
 defmodule Ehos.Applications.EhosYaml do
   @moduledoc """
-  `ehos.yaml`, what a workload needs in order to run, as its developer states it (D-51), and the
-  one internal model EHOS reads every version of it into.
+  Reads `ehos.yaml`, what a workload needs in order to run, as its developer states it (D-51), into
+  the one internal model EHOS keeps of every version of it.
 
   EHOS owns the format. Each version is a JSON Schema in `priv/schemas/`, frozen once released,
   served at `/schemas/<version>.json` and explained in `docs/ehos-yaml.md`, with a parser into
@@ -20,11 +20,10 @@ defmodule Ehos.Applications.EhosYaml do
 
   A refusal lists every reason with the path of the value it is about and the line it is on.
 
-  `ehos.yaml/v1` to `ehos.yaml/v7` exist; v2 adds `sign_in` (D-69), v3 `needs.people` (D-81),
-  v4 `needs.database.seed` (D-98) and `needs.secrets` (D-99), v5 `needs.egress` (D-135), v6
-  `needs.mail` (D-140), v7 `needs.compute` (D-143). Each later version adds a
-  schema, a parser and a conversion from the one before it, which changes no meaning (D-51):
-  `converted/1` gives a document of an older version in the newest.
+  `ehos.yaml/v1` to `ehos.yaml/v7` exist; v2 adds `sign_in`, v3 `needs.people`, v4
+  `needs.database.seed` and `needs.secrets`, v5 `needs.egress`, v6 `needs.mail`, v7
+  `needs.compute`. Each later version adds a schema, a parser and a conversion from the one before
+  it, which changes no meaning: `converted/1` gives a document of an older version in the newest.
   """
 
   alias Ehos.Applications.EhosYaml.{

@@ -1,10 +1,10 @@
 defmodule Ehos.People do
   @moduledoc """
-  The company's people as applications read them (D-80, D-81): a page of the people and one
+  Reads the company's people for applications (D-80, D-81): a page of the people and one
   person, for a holder of `ehos.people.read` at the whole platform, or an application's workload
   while a people manager's agreement for it holds, asked at each call. `Ehos.People.Agreements`
   holds the agreements. An invitation from the console or the API starts here too, which gives the
-  inviter's check (D-47). The people themselves, and the other decisions about them, are
+  inviter's check. The people themselves, and the other decisions about them, are
   `Ehos.Accounts`'.
   """
 

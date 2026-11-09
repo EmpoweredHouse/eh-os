@@ -1,8 +1,9 @@
 defmodule Ehos.Promotions do
   @moduledoc """
-  Promoting a candidate to a production environment, and approving it (D-105).
+  Requests, approves, refuses and withdraws the promotion of a candidate to a production
+  environment (D-105).
 
-  A **candidate** is a deployment `active` in an ephemeral environment of its application (D-98).
+  A **candidate** is a deployment `active` in an ephemeral environment of its application.
   A **promotion** takes one candidate to one production environment, and is a record of its own,
   `requested → approved | refused | withdrawn` (`Ehos.Deployments.Promotion`):
 
@@ -10,10 +11,11 @@ defmodule Ehos.Promotions do
     production environment. Refused when the candidate is not one, the environment is not a
     production one, or production's decision would be refused today, but for the authority it
     needs (`Ehos.Deployments.refusals/3`), or when it would stop publishing a name another
-    application there subscribes to (D-132, `Ehos.Promotions.ReaderCheck`). With `break:` a reason, it
-    breaks those readers on purpose: it is made, keeps the reason and the applications it breaks,
-    and waits only for someone who may approve their promotions too. It keeps the candidate's image
-    and digests, and the version in force in production. One request waits per application there (#649):
+    application there subscribes to (D-132, `Ehos.Promotions.ReaderCheck`). With `break:` a
+    reason, it breaks those readers on purpose: it is made, keeps the reason and the applications
+    it breaks, and waits only for someone who may approve their promotions too. It keeps the
+    candidate's image and digests, and the version in force in production. One request waits per
+    application there:
     - the same person asking again for the same candidate, with production as it was, gets the
       request already waiting, and nothing new is made;
     - a request someone else made, still approvable against the version in force, is replaced only
@@ -22,12 +24,12 @@ defmodule Ehos.Promotions do
     - any other waiting request (the person's own, or one the version in force has moved past) is
       withdrawn by the new one.
   - `approve/2`, by a person who holds `ehos.release.approve` there, and `ehos.application.register`
-    as well when the manifest's authority is not the one in force (D-52, P-6). With four eyes on,
+    as well when the manifest's authority is not the one in force (P-6). With four eyes on,
     neither the candidate's deployer nor the requester may approve (`:self_approval`). The approval
     decides production's deployment, the decision `Ehos.Deployments.deploy/5` makes, for the
     requester, who is its deployer and must still hold `ehos.application.deploy` there, from the
     same image and manifest (FM-26), against production's names, bindings and secrets (FM-23).
-    Under that decision's lock, the readers there are checked (D-132, FM-27): a promotion that would
+    Under that decision's lock, the readers there are checked (FM-27): a promotion that would
     stop publishing a name another application there subscribes to is refused as
     `:would_be_refused`, unless it was asked for as a break on purpose and the approver holds
     `ehos.release.approve` there for each application it breaks (`:readers_not_held` otherwise).
@@ -36,7 +38,7 @@ defmodule Ehos.Promotions do
   - `withdraw/2`, by its requester or a holder of `ehos.application.deploy` there. A candidate that
     stops being active withdraws its promotion (`withdraw_with_candidates/2`).
 
-  Every decision, refused as well as allowed, is in the audit record (D-39), as `promotion.*`.
+  Every decision, refused as well as allowed, is in the audit record, as `promotion.*`.
 
   This module holds the API and the decisions. The reads are `Ehos.Promotions.Review` and
   `Ehos.Promotions.Overview`, the four eyes setting is the installation's (`four_eyes?/0`), and

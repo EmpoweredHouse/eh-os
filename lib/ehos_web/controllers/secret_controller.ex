@@ -1,11 +1,11 @@
 defmodule EhosWeb.SecretController do
   @moduledoc """
-  An application's secrets through EHOS's API (D-99, D-103, #503), for a caller
+  Lists, sets and deletes an application's secrets through EHOS's API (D-99, D-103), for a caller
   `EhosWeb.Plugs.APIAuth` has authenticated, by the same functions as the console's
   (`Ehos.Secrets`):
 
   - `GET …/secrets` lists them: each name, its current version and its versions, who set each and
-    when. Never a value, to anyone (FM-24);
+    when. Never a value, to anyone;
   - `PUT …/secrets/:secret` with `{"value": "…"}` in the body sets one: a new version, the first if
     there was none;
   - `DELETE …/secrets/:secret` deletes one with every version, refused `in_use` while a deployment
@@ -26,7 +26,8 @@ defmodule EhosWeb.SecretController do
   alias Ehos.Secrets
   alias EhosWeb.ApplicationLive
 
-  @doc false
+  @doc "`GET …/secrets`: an environment's or a template's secrets, never a value."
+  @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def index(conn, %{"name" => application} = params) do
     case Secrets.list(conn.assigns.current_scope, application, where(params)) do
       {:ok, secrets} ->
@@ -55,7 +56,8 @@ defmodule EhosWeb.SecretController do
     end
   end
 
-  @doc false
+  @doc "`PUT …/secrets/:secret`: sets a secret's new version from the body."
+  @spec update(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def update(conn, %{"name" => application, "secret" => name} = params) do
     if Map.has_key?(conn.query_params, "value") do
       refuse(
@@ -87,7 +89,8 @@ defmodule EhosWeb.SecretController do
     end
   end
 
-  @doc false
+  @doc "`DELETE …/secrets/:secret`: deletes a secret with every version."
+  @spec delete(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def delete(conn, %{"name" => application, "secret" => name} = params) do
     case Deployments.delete_secret(conn.assigns.current_scope, application, where(params), name) do
       {:ok, secret} ->
