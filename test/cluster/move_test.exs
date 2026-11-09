@@ -89,6 +89,7 @@ defmodule Ehos.Cluster.MoveTest do
     rendered = ClusterRelease.render!(values, dir)
     :ok = Move.issuers(moved, rendered)
     {:ok, _accounts} = PublicCertificates.issuers(moved, fn -> {:ok, rendered} end)
+    await_admitted(@new, dir)
 
     assert {:ok, _waiting} =
              Move.run(moved,
@@ -182,6 +183,32 @@ defmodule Ehos.Cluster.MoveTest do
         ])
         |> last_line()
     }
+  end
+
+  # #1384: the API server takes up a changed admission policy a moment after it is written, and
+  # the move asks for the console's certificate at once, its records being made already. The move
+  # to ehos-unissued.localhost left ehos-acme-issuers admitting that host alone, so until the
+  # policy for `host` was in force, the move's certificate could be refused. EhosPlatform.Move
+  # does not wait for it either; this test waits, so what it shows is the move once its policy is
+  # in force.
+  defp await_admitted(host, dir) do
+    certificate = %{
+      "apiVersion" => "cert-manager.io/v1",
+      "kind" => "Certificate",
+      "metadata" => %{"name" => "ehos-move-test-admitted"},
+      "spec" => %{
+        "secretName" => "ehos-move-test-admitted",
+        "dnsNames" => [host],
+        "issuerRef" => %{"kind" => "ClusterIssuer", "name" => @console_issuer}
+      }
+    }
+
+    path = write!(certificate, dir)
+    create = ["-n", "ehos-system", "create", "--dry-run=server", "-f", path]
+
+    await("ehos-acme-issuers did not admit the console's certificate for #{host}", 60, fn ->
+      match?({_output, 0}, kubectl(create))
+    end)
   end
 
   # What the installer gives the chart for public certificates at `host`, against Pebble, over the

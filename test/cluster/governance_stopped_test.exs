@@ -93,6 +93,8 @@ defmodule Ehos.Cluster.GovernanceStoppedTest do
       match?([%{"metadata" => %{"name" => name}}] when name != old, serving_pods())
     end)
 
+    # #1425: until the ingress routes to the new pod, Traefik answers 502, which record_entry/1
+    # retries; the first answer from ledger is the new pod's.
     assert {200, _recorded} = record_entry(clerk["token"])
   end
 

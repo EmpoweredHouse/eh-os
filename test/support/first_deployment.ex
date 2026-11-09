@@ -150,10 +150,11 @@ defmodule Ehos.FirstDeployment do
   @doc """
   Sends a command to ledger at its address, `host` (production's by default), through the
   cluster's ingress at this machine's port 443, with that server name, verified against the
-  cluster's CA (D-62). Traefik answers its own 404 until it has read the route, and 503 while the
-  Service has no ready endpoint, and serves its own certificate for a moment after the route's
-  Secret appears: those are retried, a minute at most. Any other answer or error is not, since
-  ledger may have decided the command.
+  cluster's CA (D-62). Traefik answers its own 404 until it has read the route, 503 while the
+  Service has no ready endpoint, 502 while it still sends to a pod that is gone, and serves its own
+  certificate for a moment after the route's Secret appears: those are retried, a minute at most.
+  Any other answer or error is not, since ledger may have decided the command. A 502 can also follow
+  a command that a pod shutting down received: the retry sends the same body, `entry_id` included.
   """
   @spec command(String.t() | nil, String.t(), map(), String.t()) :: {pos_integer(), term()}
   def command(token, capability, body, host \\ @host) do
@@ -186,6 +187,11 @@ defmodule Ehos.FirstDeployment do
   # Traefik's text for a Service with no endpoint, as its empty backend and its load balancer say it.
   defp before_ledger?(_request, %Req.Response{status: 503, body: body}) when is_binary(body),
     do: String.starts_with?(body, ["Service Unavailable", "no available server"])
+
+  # #1425: a pod replaced, Traefik still sends to the old one's address for a moment, and answers
+  # with its own text, which ledger never answers. Traefik answers the same when a pod closes the
+  # connection after it took the request, which a retry then sends again.
+  defp before_ledger?(_request, %Req.Response{status: 502, body: "Bad Gateway" <> _}), do: true
 
   # The handshake failed, so nothing was sent: Traefik's own certificate, or no connection at all.
   defp before_ledger?(_request, %Req.TransportError{reason: reason}),
