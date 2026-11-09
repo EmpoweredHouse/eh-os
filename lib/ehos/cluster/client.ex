@@ -21,7 +21,7 @@ defmodule Ehos.Cluster.Client do
   @doc """
   Reads through `conn` what `operation`, a `get` or a `list` in one namespace or all, names, and
   answers with the object or the list within `timeout` milliseconds, or with
-  `{:error, :timeout}`. Its errors are `run/3`'s.
+  `{:error, :timeout}`. Its errors are those of `run/3`.
   """
   @callback read(K8s.Conn.t(), K8s.Operation.t(), timeout :: pos_integer()) ::
               {:ok, map()} | {:error, Ehos.Cluster.error()}

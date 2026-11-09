@@ -269,7 +269,10 @@ defmodule Ehos.Cluster do
           | :timeout
           | term()
 
-  @doc "Describes a failure `c:Ehos.Cluster.Client.read/3` or `run/3` returned, for a log line or a condition's message."
+  @doc """
+  Describes a failure `c:Ehos.Cluster.Client.read/3` or `c:Ehos.Cluster.Client.run/3` returned,
+  for a log line or a condition's message.
+  """
   @spec describe(error()) :: String.t()
   def describe({:forbidden, message}), do: message
   def describe({:invalid, message}), do: message
