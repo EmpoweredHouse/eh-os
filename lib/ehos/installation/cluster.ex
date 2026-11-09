@@ -81,12 +81,14 @@ defmodule Ehos.Installation.ClusterImpl do
 
   defp items(operation) do
     with {:ok, conn} <- EnvironmentsCluster.conn(),
-         {:ok, %{"items" => items}} when is_list(items) <-
-           Client.current().run(conn, operation, EnvironmentsCluster.timeout()) do
+         {:ok, %{"items" => items}} when is_list(items) <- read(conn, operation) do
       {:ok, items}
     else
       {:ok, _other} -> {:error, :not_a_list}
       {:error, reason} -> {:error, reason}
     end
   end
+
+  defp read(conn, operation),
+    do: Ehos.Cluster.read(Client.current().run(conn, operation, EnvironmentsCluster.timeout()))
 end

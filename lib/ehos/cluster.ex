@@ -273,6 +273,15 @@ defmodule Ehos.Cluster do
           | :no_object
           | term()
 
+  @doc """
+  The answer of `c:Ehos.Cluster.Client.run/3` to a read, a `get` or a `list`: the object, or an
+  error. The client answers a read with the object, so an answer with none, as a write's, is
+  `{:error, :no_object}` rather than passed on.
+  """
+  @spec read(:ok | {:ok, map()} | {:error, error()}) :: {:ok, map()} | {:error, error()}
+  def read(:ok), do: {:error, :no_object}
+  def read(answer), do: answer
+
   @doc "Describes a failure `c:Ehos.Cluster.Client.run/3` returned, for a log line or a condition's message."
   @spec describe(error()) :: String.t()
   def describe({:forbidden, message}), do: message

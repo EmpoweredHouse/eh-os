@@ -215,17 +215,22 @@ defmodule Ehos.Environments.ClusterTest do
 
   # A read answers with an object. A client that answers one with none, as it answers a write, is
   # refused rather than passed on.
-  test "refuses a read the client answers with no object" do
+  test "refuses the status of one object the client answers with no object" do
     mock_conn({:kubeconfig, "kubeconfig", "fake"})
     mock_connect()
     mock_run(:ok)
 
     assert environment_status("production") == {:error, :no_object}
-    assert environment_statuses() == {:error, :no_object}
+  end
 
-    mock_run({:ok, %{"kind" => "Status"}})
+  test "refuses the statuses of every object the client answers with no list" do
+    mock_conn({:kubeconfig, "kubeconfig", "fake"})
+    mock_connect()
 
-    assert environment_statuses() == {:error, :no_object}
+    for answer <- [:ok, {:ok, %{"kind" => "Status"}}] do
+      mock_run(answer)
+      assert environment_statuses() == {:error, :no_object}
+    end
   end
 
   defp mock_conn(conn),
