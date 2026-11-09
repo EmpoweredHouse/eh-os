@@ -39,7 +39,7 @@ defmodule Ehos.Repo.URL do
 
   # Ecto's refusal holds the URL, so it is answered by whether there was one, never raised again.
   # parse_url/1 is what Ecto.Repo.Supervisor.init_config/4 calls at the Repo's start; its module
-  # is Ecto's private API, which has no public parser, so check it again on each Ecto upgrade.
+  # is private to Ecto, and Ecto has no public parser, so check it again on each Ecto upgrade.
   defp readable?(url) do
     is_list(Ecto.Repo.Supervisor.parse_url(url))
   rescue
