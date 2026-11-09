@@ -21,7 +21,8 @@ defmodule Ehos.ClusterClientTest do
   defp namespace(name), do: K8s.Client.get("v1", "Namespace", name: name)
 
   describe "connect/1" do
-    test "refuses a kubeconfig it cannot read, naming the file and never what is in it",
+    # k8s raises naming the value it could not read.
+    test "refuses a kubeconfig it cannot read, naming the file and the kind of failure",
          %{tmp_dir: dir} do
       path = Path.join(dir, "kubeconfig")
       File.write!(path, "contexts: a-token-value\n")
@@ -29,16 +30,43 @@ defmodule Ehos.ClusterClientTest do
       assert connect({:kubeconfig, path, "fake"}) ==
                {:error,
                 "cannot connect to Kubernetes through #{path}, context fake: " <>
-                  "the Kubernetes client raised Protocol.UndefinedError reading it"}
+                  "the Kubernetes client failed with Protocol.UndefinedError"}
     end
 
-    test "refuses a context the kubeconfig does not have, in the client's words", context do
+    test "refuses a kubeconfig that is not YAML, with where it fails and not what is there",
+         %{tmp_dir: dir} do
+      path = Path.join(dir, "kubeconfig")
+      File.write!(path, "a: 1\nb: *a-token-value\n")
+
+      assert connect({:kubeconfig, path, "fake"}) ==
+               {:error,
+                "cannot connect to Kubernetes through #{path}, context fake: " <>
+                  "the file is not valid YAML (line 2, column 4)"}
+    end
+
+    test "refuses a context the kubeconfig does not have", context do
       %{kubeconfig: path} = FakeKubernetes.start!(context.tmp_dir, &respond(&1, 200, %{}))
 
       assert connect({:kubeconfig, path, "other"}) ==
                {:error,
                 "cannot connect to Kubernetes through #{path}, context other: " <>
-                  "Error parsing kube config. No `context` type found with name: 'other'"}
+                  "the file has no such context"}
+    end
+
+    test "refuses a context whose user the kubeconfig does not have, never saying the user",
+         %{tmp_dir: dir} do
+      path = Path.join(dir, "kubeconfig")
+
+      File.write!(path, """
+      clusters: [{name: c, cluster: {server: "https://127.0.0.1:1"}}]
+      contexts: [{name: fake, context: {cluster: c, user: a-token-value}}]
+      users: []
+      """)
+
+      assert connect({:kubeconfig, path, "fake"}) ==
+               {:error,
+                "cannot connect to Kubernetes through #{path}, context fake: " <>
+                  "the file has no user that the context names"}
     end
   end
 
@@ -145,6 +173,12 @@ defmodule Ehos.ClusterClientTest do
       assert {:error, reason} = run(conn, operation, 5_000)
       assert is_binary(Ehos.Cluster.describe(reason))
     end
+  end
+
+  test "a read answered with no object is an error, and any other answer is kept" do
+    assert Ehos.Cluster.read({:ok, %{"kind" => "Namespace"}}) == {:ok, %{"kind" => "Namespace"}}
+    assert Ehos.Cluster.read({:error, :not_found}) == {:error, :not_found}
+    assert Ehos.Cluster.read(:ok) == {:error, :no_object}
   end
 
   test "an error of the cluster says what went wrong in words" do

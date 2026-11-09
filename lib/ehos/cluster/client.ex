@@ -48,23 +48,15 @@ defmodule Ehos.Cluster.ClientImpl do
   # What `k8s` exits with here is returned, like any other failure.
   @impl true
   def connect(:service_account) do
-    loaded(fn -> K8s.Conn.from_service_account() end)
+    contained(fn -> started(fn -> K8s.Conn.from_service_account() end) end)
     |> connected("the pod's service account (is it in a cluster?)")
   end
 
   def connect({:kubeconfig, path, context}) do
-    loaded(fn -> K8s.Conn.from_file(Path.expand(path), context: context) end)
+    contained(fn ->
+      started(fn -> K8s.Conn.from_file(Path.expand(path), context: context) end)
+    end)
     |> connected("#{path}, context #{context}")
-  end
-
-  # What `k8s` raises reading a malformed kubeconfig names the value it choked on, which may be a
-  # token: only the exception's module is said.
-  defp loaded(connect) do
-    started(connect)
-  rescue
-    exception -> {:error, {:raised, exception}}
-  catch
-    :exit, reason -> {:error, {:exit, reason}}
   end
 
   defp started(connect) do
@@ -79,13 +71,28 @@ defmodule Ehos.Cluster.ClientImpl do
   defp connected({:ok, conn}, _source),
     do: {:ok, %{conn | auth: %Ehos.Cluster.ConnectTimeout{auth: conn.auth}}}
 
-  defp connected({:error, {:raised, %module{}}}, source),
-    do: {:error, refused(source, "the Kubernetes client raised #{inspect(module)} reading it")}
-
   defp connected({:error, reason}, source),
-    do: {:error, refused(source, Ehos.Cluster.describe(reason))}
+    do: {:error, "cannot connect to Kubernetes through #{source}: #{unread(reason)}"}
 
-  defp refused(source, reason), do: "cannot connect to Kubernetes through #{source}: #{reason}"
+  # What `k8s` and the YAML parser raise or return about a kubeconfig quotes the file: a name a
+  # context gives, the value a parser choked on, either of which may be a token. Each is said by its
+  # kind, never by its message.
+  defp unread(%K8s.Conn.Error{message: "Error parsing kube config. No `context`" <> _rest}),
+    do: "the file has no such context"
+
+  defp unread(%K8s.Conn.Error{message: "Error parsing kube config. No `" <> rest}) do
+    [kind | _name] = String.split(rest, "`", parts: 2)
+    "the file has no #{kind} that the context names"
+  end
+
+  defp unread(%YamlElixir.ParsingError{line: line, column: column})
+       when is_integer(line) and is_integer(column),
+       do: "the file is not valid YAML (line #{line}, column #{column})"
+
+  defp unread(%module{__exception__: true}),
+    do: "the Kubernetes client failed with #{inspect(module)}"
+
+  defp unread(reason), do: Ehos.Cluster.describe(reason)
 
   # The request runs in a process of its own, monitored and not linked, so nothing that happens to
   # it, or to the connection processes `k8s` links to it, takes the caller down: whatever it
