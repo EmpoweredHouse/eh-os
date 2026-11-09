@@ -1,28 +1,25 @@
 defmodule EhosWeb do
   @moduledoc """
-  The entrypoint for defining your web interface, such
-  as controllers, components, channels, and so on.
-
-  This can be used in your application as:
+  Makes a module of the web layer a router, a controller, a LiveView, a component or a channel,
+  with the imports, uses and aliases each kind needs:
 
       use EhosWeb, :controller
       use EhosWeb, :html
 
-  The definitions below will be executed for every controller,
-  component, etc, so keep them short and clean, focused
-  on imports, uses and aliases.
-
-  Do NOT define functions inside the quoted expressions
-  below. Instead, define additional modules and import
-  those modules here.
+  The quoted code runs in every such module, so it holds imports, uses and aliases only; a
+  function belongs in a module of its own, imported here.
   """
 
   use Boundary,
     deps: [Ehos, Ehos.Cluster],
     exports: [Endpoint, Health, Telemetry, TLSCertificate, TLSTransport]
 
+  @doc "The top-level paths under `priv/static` the endpoint serves, which `~p` checks."
+  @spec static_paths() :: [String.t()]
   def static_paths, do: ~w(assets images js robots.txt)
 
+  @doc "What `use EhosWeb, :router` puts in the router."
+  @spec router() :: Macro.t()
   def router do
     quote do
       use Phoenix.Router, helpers: false
@@ -34,12 +31,16 @@ defmodule EhosWeb do
     end
   end
 
+  @doc "What `use EhosWeb, :channel` puts in a channel."
+  @spec channel() :: Macro.t()
   def channel do
     quote do
       use Phoenix.Channel
     end
   end
 
+  @doc "What `use EhosWeb, :controller` puts in a controller: Gettext, `Plug.Conn` and `~p`."
+  @spec controller() :: Macro.t()
   def controller do
     quote do
       use Phoenix.Controller, formats: [:html, :json]
@@ -52,6 +53,8 @@ defmodule EhosWeb do
     end
   end
 
+  @doc "What `use EhosWeb, :live_view` puts in a LiveView: the helpers of HTML."
+  @spec live_view() :: Macro.t()
   def live_view do
     quote do
       use Phoenix.LiveView
@@ -60,6 +63,8 @@ defmodule EhosWeb do
     end
   end
 
+  @doc "What `use EhosWeb, :live_component` puts in a LiveComponent: the helpers of HTML."
+  @spec live_component() :: Macro.t()
   def live_component do
     quote do
       use Phoenix.LiveComponent
@@ -68,6 +73,11 @@ defmodule EhosWeb do
     end
   end
 
+  @doc """
+  What `use EhosWeb, :html` puts in a module of function components: `EhosWeb.CoreComponents`,
+  Gettext, `~p` and the aliases templates use.
+  """
+  @spec html() :: Macro.t()
   def html do
     quote do
       use Phoenix.Component
@@ -100,6 +110,8 @@ defmodule EhosWeb do
     end
   end
 
+  @doc "What `use EhosWeb, :verified_routes` puts in a module: `~p`, checked against the router."
+  @spec verified_routes() :: Macro.t()
   def verified_routes do
     quote do
       use Phoenix.VerifiedRoutes,
@@ -110,7 +122,8 @@ defmodule EhosWeb do
   end
 
   @doc """
-  When used, dispatch to the appropriate controller/live_view/etc.
+  Puts in the calling module what `which` names: `:router`, `:controller`, `:live_view`,
+  `:live_component`, `:html`, `:channel` or `:verified_routes`.
   """
   defmacro __using__(which) when is_atom(which) do
     apply(__MODULE__, which, [])

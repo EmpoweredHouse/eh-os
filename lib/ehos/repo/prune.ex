@@ -1,6 +1,6 @@
 defmodule Ehos.Repo.Prune do
   @moduledoc """
-  Deletes a table's expired rows in batches (#162), for any store that prunes its own: a context
+  Deletes a table's expired rows in batches, for any store that prunes its own: a context
   calls it with its schema, the column that says when a row expires, and the cutoff.
 
   Each statement deletes at most one batch, the oldest rows picked once by a `SELECT … ORDER BY …

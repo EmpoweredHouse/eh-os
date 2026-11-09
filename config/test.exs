@@ -52,9 +52,11 @@ config :swoosh, :api_client, false
 config :ehos, Ehos.Health, impl: Ehos.HealthMock
 
 # Tests exercise the operator's controllers directly; no manager talks to a cluster, and their
-# calls to the API go to Ehos.Operator.KubeMock.
+# calls to the API go to Ehos.Operator.KubeMock. The database jobs read their variables from
+# Ehos.Operator.JobEnvironmentMock.
 config :ehos, Ehos.Operator, manager: false
 config :ehos, Ehos.Operator.Kube, impl: Ehos.Operator.KubeMock
+config :ehos, Ehos.Operator.JobEnvironment, impl: Ehos.Operator.JobEnvironmentMock
 
 # D-160: the operator's settings for environments are a mock, stubbed with the chart's defaults
 # (Ehos.SettingsStubs).
@@ -64,6 +66,10 @@ config :ehos, Ehos.Operator.Settings, impl: Ehos.Operator.SettingsMock
 config :ehos, Ehos.Environments.Cluster, impl: Ehos.Environments.ClusterMock
 config :ehos, Ehos.Deployments.Cluster, impl: Ehos.Deployments.ClusterMock
 config :ehos, Ehos.Installation.Cluster, impl: Ehos.Installation.ClusterMock
+
+# D-160: the Kubernetes client too; the tests of what sends through it against a fake API server
+# stub it with Ehos.Cluster.ClientImpl.
+config :ehos, Ehos.Cluster.Client, impl: Ehos.Cluster.ClientMock
 
 # attesto requires an https issuer (RFC 8414 §2), as a release has; tests never reach it.
 config :ehos, Ehos.Credentials, issuer: "https://ehos.test"
@@ -84,6 +90,9 @@ config :ehos, EhosWeb.Settings, impl: EhosWeb.SettingsMock
 config :ehos, Ehos.Installation.Settings, impl: Ehos.Installation.SettingsMock
 config :ehos, Ehos.Console.Settings, impl: Ehos.Console.SettingsMock
 config :ehos, Ehos.Version.Settings, impl: Ehos.Version.SettingsMock
+
+# D-160: the history `mix ehos.release.file` reads is a mock, which its test expects.
+config :ehos, Ehos.Version.History, impl: Ehos.Version.HistoryMock
 
 # D-160: the credentials' settings are a mock, which Ehos.DataCase stubs with the real ones.
 config :ehos, Ehos.Credentials.Settings, impl: Ehos.Credentials.SettingsMock

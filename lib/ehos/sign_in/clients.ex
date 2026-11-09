@@ -4,8 +4,8 @@ defmodule Ehos.SignIn.Clients do
   pages, one per workload × environment, never registered by hand or dynamically, and the
   terminal's one client, `ehosctl`, built in (D-89).
 
-  The implementation is chosen at compile time (`config :ehos, Ehos.SignIn.Clients, impl: module`,
-  D-160), so `config/runtime.exs` cannot point a release at another: a release derives them from the
+  The implementation is chosen at compile time (`config :ehos, Ehos.SignIn.Clients, impl: module`),
+  so `config/runtime.exs` cannot point a release at another: a release derives them from the
   deployments EHOS has made (`Ehos.SignIn.ClientsImpl`), and tests supply theirs.
   """
 
@@ -39,8 +39,9 @@ defmodule Ehos.SignIn.ClientsImpl do
   @moduledoc """
   The clients of EHOS's provider, derived from the deployments EHOS has made (D-64):
   `<application>/<environment>` is a client while that application's active deployment there, in
-  an environment not removed, has a client key the operator reported for it (D-68) and a spec that
-  signs people in (`signIn`, D-69), asks to read the people (`people`, D-81), or both. What it may
+  an environment not removed, has a client key the operator reported for it and a spec that
+  signs people in (`signIn`), asks to read the people (`people`), sends mail (`mail`), or more than
+  one of these. What it may
   do is read from that one row: a key alone never says the deployment still asks, since the poller
   copies a reported key to every deployment in force.
 
@@ -48,24 +49,24 @@ defmodule Ehos.SignIn.ClientsImpl do
 
   - `redirect_uri` is `/auth/ehos/callback` at the address of the entry `PHX_HOST` names (`web`,
     `https://<application>.<environment>.<installation domain>`, when it serves publicly), and
-    `post_logout_redirect_uri` the same host's root,
-    each exactly (D-64, D-68); once a domain mapped to that entry is *Active*, they are on the
-    domain, and while the mapping moves the workload between the two, the other host's are in
-    `other_redirect_uris` and `other_post_logout_redirect_uris` (D-155);
+    `post_logout_redirect_uri` the same host's root, each exactly; once a domain mapped to that
+    entry is *Active*, they are on the domain, and while the mapping moves the workload between
+    the two, the other host's are in `other_redirect_uris` and `other_post_logout_redirect_uris`
+    (D-155);
   - `jwks` holds the one public key the operator reported;
   - `own` is the application's audience, `<application>/<environment>`;
   - `resources` maps its own address, `https://<host>`, to that audience, and the address of each
-    other application its `signIn` names and whose side has agreed (D-70) to that application's
+    other application its `signIn` names and whose side has agreed to that application's
     audience, `<other>/<environment>`. One named and not agreed is not there, so a request naming
     it is `invalid_target`; one agreed and no longer named is not there either.
 
-  One that only reads the people has no addresses, and only `client_credentials`; one that reads
-  them has its workload's application and environment ids (D-81).
+  One that only reads the people or sends mail has no addresses, and only `client_credentials`;
+  one that does either has its workload's application and environment ids.
 
-  Every address is `Ehos.Deployments.web_address/2`'s, as for every application's address (D-55,
-  D-68). The key is the poller's copy of what the operator reported, so a rotated key is trusted
-  from the pass after it is reported, within an interval. One indexed query per request, and one
-  more for its agreements when it names other applications; nothing asks the cluster.
+  Every address is `Ehos.Deployments.web_address/2`'s, as for every application's address. The
+  key is the poller's copy of what the operator reported, so a rotated key is trusted from the pass
+  after it is reported, within an interval. One indexed query per request, and one more for its
+  agreements when it names other applications; nothing asks the cluster.
   """
 
   @behaviour Ehos.SignIn.Clients

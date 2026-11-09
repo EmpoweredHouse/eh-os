@@ -59,6 +59,7 @@ defmodule Mix.Tasks.Ehos.Cluster do
 
   # --from-release is up's alone, --yes down's alone. Public for its test.
   @doc false
+  @spec command([String.t()], keyword()) :: {{module(), atom()}, keyword()}
   def command(["up"], options) do
     if Keyword.has_key?(options, :yes), do: usage()
     {Map.fetch!(@commands, "up"), options}

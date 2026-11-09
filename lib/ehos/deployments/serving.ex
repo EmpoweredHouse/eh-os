@@ -1,6 +1,6 @@
 defmodule Ehos.Deployments.Serving do
   @moduledoc """
-  The mapped domains an application's deployments serve in one environment (D-155; #1371), kept in
+  The mapped domains an application's deployments serve in one environment (D-155), kept in
   `Ehos.Deployments.ServedDomains`:
 
   - `serve/3` sets the `spec.domains` the governance plane wants there, for `Ehos.Domains`;

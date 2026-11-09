@@ -1,8 +1,8 @@
 defmodule Ehos.SignIn do
   @moduledoc """
-  EHOS as an OpenID Connect provider for the workloads it deploys that sign people in (D-64, as
-  amended by D-66 and D-69): the decisions behind the endpoints, on the protocol core of `attesto`, whose
-  stores are EHOS's tables.
+  Decides sign-ins as the OpenID Connect provider of the workloads EHOS deploys that sign people
+  in (D-64): the decisions behind the endpoints, on the protocol core of `attesto`, whose stores
+  are EHOS's tables.
 
   **The authorization endpoint.** `authorize/2` decides a request against the console's sign-in:
 
@@ -10,16 +10,15 @@ defmodule Ehos.SignIn do
     addresses, compared as an exact string; otherwise EHOS shows its own page and redirects
     nowhere;
   - the code flow only, with PKCE (`S256`), `state` and `nonce` required, the scope `openid` and,
-    beside it, `email` and `profile` (D-80), any other ignored, the default response mode, and no
+    beside it, `email` and `profile`, any other ignored, the default response mode, and no
     request objects;
   - the **granted set** is the client's own application, the applications the request names as
     `resource` (RFC 8707), then every other application the client may get credentials for, its
-    `resources` (D-70), whether or not the request names them (D-88); a `resource` outside them is
+    `resources`, whether or not the request names them; a `resource` outside them is
     `invalid_target`, recorded;
   - the person signs in at EHOS when nobody is signed in, when `prompt=login` asks it, and when the
     sign-in is past `max_age` or past the absolute limit from `auth_time`, the installation's,
-    twelve hours unless it sets another (D-66, D-113);
-    so a fresh code never extends a sign-in;
+    twelve hours unless it sets another, so a fresh code never extends a sign-in;
   - a person with no role in the client's own application or any the request names is refused,
     on EHOS's page, or sent back `access_denied` when the request asked `prompt=none`, and the
     refusal is recorded (FM-16, FM-21); otherwise a code is issued, recorded in the same

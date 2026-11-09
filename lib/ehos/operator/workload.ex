@@ -1,6 +1,6 @@
 defmodule Ehos.Operator.Workload do
   @moduledoc """
-  What the operator makes for a deployment's workload (D-55, D-56), as Kubernetes manifests. The
+  Builds the Kubernetes manifests the operator makes for a deployment's workload (D-55, D-56). The
   governance plane copied what it needs from the manifest it validated into the `EhosDeployment`'s
   spec: the image by digest, the entries it serves and which of them EHOS exposes, where it is
   probed, and the command that migrates its schema. The operator never reads a manifest.
@@ -13,36 +13,37 @@ defmodule Ehos.Operator.Workload do
       (`maxUnavailable: 0`) and reported stalled after three minutes, with an init container that
       runs `migrate` as the schema's owner;
     * a `Service` per entry: `ledger` for `web`, `ledger-api` for `api`;
-    * an address per public entry, in `ehos-addresses` (D-117, #828): an `ExternalName` Service
-      naming the entry's Service and an `Ingress` to it, with one host: `ledger.production.<domain>`
-      for `web`, `ledger-<entry>.production.<domain>` for another, carrying the installation's
-      class and annotations and, when it asks for one, a certificate for that host (D-62);
-    * for each domain of the company's own the governance plane mapped to a public entry (D-155,
-      #1250), an `Ingress` in `ehos-addresses` named after the domain, with that one host, to the
-      entry's address, under a certificate for the domain in `ehos-tls-<domain>`; the entry's
-      canonical `Ingress` is withdrawn once the mapping is switched and its rollout complete, and
-      `PHX_HOST` is the domain while the mapping of the entry it names is switched;
+    * an address per public entry, in `ehos-addresses`, the namespace every environment's
+      addresses share: an `ExternalName` Service naming the entry's Service and an `Ingress` to it,
+      with one host: `ledger.production.<domain>` for `web`, `ledger-<entry>.production.<domain>`
+      for another, carrying the installation's class and annotations and, when it asks for one, a
+      certificate for that host;
+    * for each domain of the company's own the governance plane mapped to a public entry, an
+      `Ingress` in `ehos-addresses` named after the domain, with that one host, to the entry's
+      address, under a certificate for the domain in `ehos-tls-<domain>`; the entry's canonical
+      `Ingress` is withdrawn once the mapping is switched and its rollout complete, and `PHX_HOST`
+      is the domain while the mapping of the entry it names is switched;
     * the rule that admits the ingress controller to the public entries' ports, and nothing else,
       since an environment denies all ingress otherwise;
-    * `SECRET_KEY_BASE`, generated once and kept in the namespace (D-56);
+    * `SECRET_KEY_BASE`, generated once and kept in the namespace;
     * `EHOS_SIGN_IN_ABSOLUTE` and `EHOS_SIGN_IN_IDLE`, how long a sign-in to an application lasts
-      on this installation, in seconds (D-113);
+      on this installation, in seconds;
     * when its spec has `signIn`, because its manifest declares `sign_in`, so it is a client of
-      sign-in (D-64, D-69), or `people: read` or `mail`, because its manifest's `needs` asks to
-      read the people (D-81) or to send mail (D-140), its client key: an Ed25519 key pair generated once and kept in the
+      sign-in, or `people: read` or `mail`, because its manifest's `needs` asks to read the people
+      or to send mail, its client key: an Ed25519 key pair generated once and kept in the
       namespace, the private JWK mounted into the serving container, whose public half the
       operator reports in the deployment's status, and, with `signIn` only, the addresses of the
-      other applications its pages call, `EHOS_SIGN_IN_APPLICATIONS` (D-68);
+      other applications its pages call, `EHOS_SIGN_IN_APPLICATIONS`;
     * when its spec has `secrets`, because its manifest declares them, one immutable Secret
       `ehos-secrets-<application>-<hash>` holding each at the version the governance plane
       resolved, read from OpenBao, and each given to the serving container as its name in upper
-      case (D-99).
+      case.
 
   The workload is given exactly what D-56 lists, the secret values from Secrets: the runtime
   role's `DATABASE_URL` to the serving container, the owner's to the migration, each with a
-  `POOL_SIZE` that fits that role's connection limit (D-120). The migration and the seed are given
-  no secret of the application's, and in place of `SECRET_KEY_BASE` a fixed text that is not a key
-  (#576). The health port is on no `Service`.
+  `POOL_SIZE` that fits that role's connection limit. The migration and the seed are given no
+  secret of the application's, and in place of `SECRET_KEY_BASE` a fixed text that is not a key.
+  The health port is on no `Service`.
 
   Every object carries the managed-by label, which the admission policies recognise, and the
   environment's and application's labels, by which the operator finds them again.
@@ -52,8 +53,6 @@ defmodule Ehos.Operator.Workload do
   alias Ehos.Cluster.V1Alpha1.EhosDeployment
   alias Ehos.Operator.{Binding, Environment}
 
-  # D-117: every environment's addresses, apart from what its applications hold (#828).
-  @addresses "ehos-addresses"
   # An address's host's first label, and the uid of the namespace of the environment it was made
   # for, by which it is found again and no environment made again under its name is given it.
   @host_label "ehos.empowered.house/host"
@@ -1264,9 +1263,9 @@ defmodule Ehos.Operator.Workload do
     end
   end
 
-  @doc "The namespace every environment's addresses are in (D-117)."
+  @doc "The namespace every environment's addresses are in (D-117), as `Ehos.Cluster` names it."
   @spec addresses_namespace() :: String.t()
-  def addresses_namespace, do: @addresses
+  defdelegate addresses_namespace, to: Ehos.Cluster
 
   @doc "The namespace every application's egress proxy is in (D-135)."
   @spec egress_namespace() :: String.t()
@@ -1389,7 +1388,7 @@ defmodule Ehos.Operator.Workload do
 
       metadata = %{
         "name" => name,
-        "namespace" => @addresses,
+        "namespace" => addresses_namespace(),
         "labels" =>
           workload
           |> labels()
@@ -1536,7 +1535,7 @@ defmodule Ehos.Operator.Workload do
       metadata =
         %{
           "name" => mapping.name,
-          "namespace" => @addresses,
+          "namespace" => addresses_namespace(),
           "labels" =>
             workload
             |> labels()

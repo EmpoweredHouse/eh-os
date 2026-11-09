@@ -1,21 +1,21 @@
 defmodule Ehos.Domains do
   @moduledoc """
   Domains of the company's own mapped to an application's public entry in a production environment
-  (D-155; #1371): who maps one, what is refused, the DNS record the company makes, and the DNS
-  check, and how a mapping reaches the cluster and moves on from there.
+  (D-155): who maps one, what is refused, the DNS record the company makes, the DNS check, and
+  how a mapping reaches the cluster and moves on from there.
 
   - `list/1` and `get/2` are what the console's Domains pages and `GET /api/v1/domains` show, from
     the same functions;
   - `choices/1` lists what a domain may be mapped to, for the console's form;
   - `map/2` makes a mapping, `remove/2` removes one, each a decision in the audit record, allowed
-    or refused (D-39);
+    or refused;
   - `check_due/1` checks the mappings whose DNS check is due, and `advance/0` moves on those the
     cluster's report moves, each for `Ehos.Domains.Checker`;
   - `return_hosts/4` says where a sign-in of a mapped application may return, for
     `Ehos.SignIn.Clients`.
 
   Each needs `ehos.domain.manage` at the platform. A mapping needs the installation to have public
-  certificates and the values of its DNS records (D-158, D-162): the `CNAME` points at
+  certificates and the values of its DNS records (D-162): the `CNAME` points at
   `edge.<the console's host>`, which leads to the server's address.
 
   From *Issuing*, a mapping is in the `spec.domains` the deployments of its application write in

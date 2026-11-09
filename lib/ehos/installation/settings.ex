@@ -1,9 +1,9 @@
 defmodule Ehos.Installation.Settings do
   @moduledoc """
   What the installation's chart says, as `config/runtime.exs` sets it from
-  `Ehos.Installation.from_env!/1`: the values of the company's DNS records (D-162), the domains a person may map (D-155), and whether
-  four eyes holds on promotions (D-128). What the installer said the installation is (D-90) is
-  `Ehos.Console.Settings`'.
+  `Ehos.Installation.from_env!/1`: the values of the company's DNS records, the domains a person
+  may map, and whether four eyes holds on promotions. The installer's description of the
+  installation is in `Ehos.Console.Settings`.
 
   A test that needs another value stubs `Ehos.Installation.SettingsMock`; `Ehos.DataCase` stubs it
   with `Ehos.Installation.SettingsImpl` for the rest, and four eyes on, since the tests of

@@ -3,6 +3,12 @@ defmodule Ehos.OperatorTest do
 
   @moduletag evidence: "D-26"
 
+  # The manager is connected through the Kubernetes client itself.
+  setup do
+    Hammox.stub_with(Ehos.Cluster.ClientMock, Ehos.Cluster.ClientImpl)
+    :ok
+  end
+
   @kubeconfig """
   apiVersion: v1
   kind: Config

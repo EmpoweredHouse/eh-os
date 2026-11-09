@@ -1,12 +1,12 @@
 defmodule EhosWeb.MyRolesLive do
   @moduledoc """
-  The signed-in person's own roles, and their agents (D-31, D-37).
+  Shows the signed-in person's own roles, and lists and makes their agents (D-31, D-37).
 
   It needs no capability: it shows only what is the viewer's, and anyone signed in may create an
   agent, which holds nothing until someone who manages bindings binds it a role, never beyond what
-  its owner holds (FM-18). A binding is linked to its application when the viewer may open the
+  its owner holds. A binding is linked to its application when the viewer may open the
   application's page, and to the application's own pages where its deployment in force there signs
-  people in (D-82): this is where a person finds the applications they may use.
+  people in: this is where a person finds the applications they may use.
   """
 
   use EhosWeb, :live_view

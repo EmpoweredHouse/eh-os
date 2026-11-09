@@ -1,7 +1,7 @@
 defmodule Ehos.Deployments.ServedDomains do
   @moduledoc """
-  The mapped domains of one application in one environment, as the deployments serve them (D-155;
-  #1371): `domains`, the `spec.domains` the governance plane writes into each `EhosDeployment`
+  The mapped domains of one application in one environment, as the deployments serve them (D-155):
+  `domains`, the `spec.domains` the governance plane writes into each `EhosDeployment`
   there, beside the recorded decision's spec; and what the operator last reported, `reported`, its
   `status.domains`, and `available`, the domains of `status.lastAvailable`, the last spec whose
   rollout completed.

@@ -1,6 +1,6 @@
 defmodule Ehos.Operator.DeploymentController do
   @moduledoc """
-  Realises `EhosDeployment` objects (D-54, D-55, D-56): the data binding first, then the workload.
+  Realises `EhosDeployment` objects (D-55): the data binding first, then the workload.
 
   For a deployment whose `spec.data` names a resource and a schema, it first checks that the
   schema's roles, if they exist, are this application's in this environment (`RoleTaken`
@@ -22,41 +22,40 @@ defmodule Ehos.Operator.DeploymentController do
 
   Once the data is in place, so a migration never runs before the grants, it applies what
   `Ehos.Operator.Workload` lists: `SECRET_KEY_BASE`'s Secret, made once; for a workload that
-  signs people in (its spec has `signIn`, D-69), reads the people (`people: read`, D-81) or
-  sends mail (`mail`, D-140), its
-  client key's Secret, made once too, whose
-  public half it reports as `clientKey` (D-68), or `SignInKeyInvalid` when the Secret holds no
-  such key; a `Service` per entry the deployment serves; an `Ingress` per public one; the rule
-  admitting the ingress controller to them; and the `Deployment`, whose pods name the client
-  key's `kid`; before the `Deployment`, for a deployment whose spec has `secrets` (D-99), their
-  Secret, read from OpenBao with the operator's own role and written once, immutable
-  (`SecretsUnavailable` while OpenBao does not answer, `SecretNotFound` for a version it does not
-  hold), and, once the spec is the one last available, the removal of the application's secrets'
-  Secrets it no longer names. A `Service` or an `Ingress` carrying the workload's labels
-  that the spec no longer names is removed. It reports the condition `Ready`: `True` once all of it is applied, `False`
-  with the step it stopped at otherwise. Periodic reconciliation, every 30 seconds, tries again.
+  signs people in (its spec has `signIn`), reads the people (`people: read`) or sends mail
+  (`mail`), its client key's Secret, made once too, whose public half it reports as `clientKey`,
+  or `SignInKeyInvalid` when the Secret holds no such key; a `Service` per entry the deployment
+  serves; an `Ingress` per public one; the rule admitting the ingress controller to them; and the
+  `Deployment`, whose pods name the client key's `kid`. Before the `Deployment`, for a deployment
+  whose spec has `secrets`, it writes their Secret, read from OpenBao with the operator's own role
+  and written once, immutable (`SecretsUnavailable` while OpenBao does not answer,
+  `SecretNotFound` for a version it does not hold). After the `Deployment`, once the spec is the
+  one last available, it removes the application's secrets' Secrets it no longer names. A `Service` or an `Ingress`
+  carrying the workload's labels that the spec no longer names is removed. It reports the
+  condition `Ready`: `True` once all of it is applied, `False` with the step it stopped at
+  otherwise. Periodic reconciliation, every 30 seconds, tries again.
 
   How the rollout went is `Ehos.Operator.Rollout`'s to say (D-65): each pass reads the `Deployment`
   before it applies anything, to see whether the spec's rollout stalled, and again after, to
   write `image`, `Available` and `Progressing`, and the spec once it is available,
-  `lastAvailable`. A rollout reported stalled is recorded, `stalled`, and the
-  workload made from `lastAvailable` is applied in place of the spec's from then on, until a new
-  spec; with none, the spec's `Deployment` is scaled to zero, which stops its migration.
+  `lastAvailable`. A rollout reported stalled is recorded, `stalled`, and the workload made from
+  `lastAvailable` is applied in place of the spec's from then on, until a new spec; with none, the
+  spec's `Deployment` is scaled to zero, which stops its migration.
 
   The status keeps the grants Job that succeeded, `grantsJob`, so a later pass writes no password
-  and runs no Job again, and the Job may go with its TTL. A Job that failed is removed with the passwords' copies, which is the one cause the
-  operator can remove, since it cannot read the passwords in `ehos-data`: the next pass writes new
-  ones in both places and runs it again.
+  and runs no Job again, and the Job may go with its TTL. A Job that failed is removed with the
+  passwords' copies, which is the one cause the operator can remove, since it cannot read the
+  passwords in `ehos-data`: the next pass writes new ones in both places and runs it again.
 
   A deployment carries the operator's finalizer. When it is deleted, the operator removes what it
   made in the environment's namespace, the workload, its Services, routes and keys, the network
   rules, the grants Jobs and the passwords' copies that carry the application's labels, whatever
-  their names, and those it names, whatever their labels.
-  It keeps what holds data in `ehos-data`: the roles, their passwords and the schema are kept, as
-  their objects' reclaim policies say (D-54). Deploying the application there again writes new
-  passwords, which CloudNativePG reloads. D-100: a deployment whose spec asks its data dropped, in
-  an environment that says it is ephemeral, has its schema, roles and passwords dropped first,
-  unless another deployment names the same schema.
+  their names, and those it names, whatever their labels. It keeps what holds data in
+  `ehos-data`: the roles, their passwords and the schema are kept, as their objects' reclaim
+  policies say. Deploying the application there again writes new passwords, which CloudNativePG
+  reloads. A deployment whose spec asks its data dropped, in an environment that says it is
+  ephemeral, has its schema, roles and passwords dropped first, unless another deployment names
+  the same schema.
   """
 
   use Bonny.ControllerV2

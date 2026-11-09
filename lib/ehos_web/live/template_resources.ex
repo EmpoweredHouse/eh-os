@@ -1,6 +1,6 @@
 defmodule EhosWeb.TemplateResources do
   @moduledoc """
-  A template's quota and limits as the console shows and takes them (#986): each quota key with a
+  Turns a template's quota and limits into what the console shows and back: each quota key with a
   label a person reads, in the order requests, limits, counts; and limits as fields, a container's
   `min`, `defaultRequest`, `default` and `max` of each resource, in place of a LimitRange's JSON.
 

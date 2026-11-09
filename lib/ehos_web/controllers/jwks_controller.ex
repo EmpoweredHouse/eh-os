@@ -1,6 +1,6 @@
 defmodule EhosWeb.JWKSController do
   @moduledoc """
-  `GET /.well-known/jwks.json`: the public half of every key EHOS signs credentials with, current
+  Serves `GET /.well-known/jwks.json`, the public half of every key EHOS signs credentials with, current
   and previous, as a JSON Web Key Set (D-33). Applications verify credentials against it while
   EHOS is down, from the copy they keep (D-34).
   """
@@ -9,7 +9,8 @@ defmodule EhosWeb.JWKSController do
 
   alias Ehos.Credentials
 
-  @doc false
+  @doc "`GET /.well-known/jwks.json`: the public keys EHOS signs credentials with."
+  @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def show(conn, _params) do
     conn
     # After a rotation a verifier that meets an unknown kid fetches again (D-34); a cache between

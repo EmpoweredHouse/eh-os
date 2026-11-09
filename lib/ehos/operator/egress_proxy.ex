@@ -1,9 +1,9 @@
 defmodule Ehos.Operator.EgressProxy do
   @moduledoc """
-  The configuration of an egress proxy, Squid, for the hosts it admits (D-125, D-135).
+  Writes the configuration of an egress proxy, Squid, for the hosts it admits (D-125, D-135).
 
-  The governance plane's proxy and each application's are the same Squid, from EHOS's own image
-  (D-26), and the same configuration: the chart writes the governance plane's
+  The governance plane's proxy and each application's are the same Squid, from EHOS's own image,
+  and the same configuration: the chart writes the governance plane's
   (`ehos.egressProxyConfig` in `deploy/charts/ehos/templates/_helpers.tpl`), the operator each
   application's from this module, and a test holds the two equal for the governance plane's host.
 
@@ -11,7 +11,7 @@ defmodule Ehos.Operator.EgressProxy do
   named, by the name in its line, matched with no reverse lookup (`-n`), so an address written as a
   number is refused. In each tunnel Squid then peeks at the TLS client hello and splices it only
   when the hello names that same host: a tunnel opened to an admitted host cannot carry TLS for
-  another on the same front end (#692). A hello that names no server would match the `CONNECT`
+  another on the same front end. A hello that names no server would match the `CONNECT`
   line's name, which `ssl::server_name --client-requested` falls back to, so a helper,
   `sni_given/0`, refuses it first; Squid hands the helper the name URL-quoted (`%#`), so a name that
   carries a line break cannot write an answer of its own, and the helper's queue is longer than the
@@ -294,6 +294,8 @@ defmodule Ehos.Operator.EgressProxy do
       end
 
     Enum.join(
+      # #692: a tunnel to an admitted host carries TLS for that host alone, never for another
+      # on the same front end.
       [
         "http_port #{Workload.proxy_port()} ssl-bump tls-cert=/tmp/proxy.pem " <>
           "generate-host-certificates=off",

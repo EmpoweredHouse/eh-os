@@ -1,13 +1,14 @@
 defmodule Ehos.Deployments do
   @moduledoc """
-  Deploying an application's image, with its manifest, to an environment (D-52, D-53, D-54, D-55).
+  Deploys an application's image, with its manifest, to an environment (D-52, D-53).
 
   `preview/3` is the check before a person confirms a deployment: what the manifest's authority
   adds or takes away in that environment, which of its needs binds to what, and why the
   deployment would be refused. It decides nothing, so it changes nothing, and a preview allowed is
-  not recorded; one refused for want of `ehos.application.deploy` is (D-46).
+  not recorded; one refused for want of `ehos.application.deploy`, or in production, where only a
+  promotion deploys (`:promotion_required`), is.
 
-  `deploy/4` is the decision: in one transaction it keeps the manifest as a version, puts it in
+  `deploy/5` is the decision: in one transaction it keeps the manifest as a version, puts it in
   force, binds each need and records the deployment `pending` with both digests; or it refuses and
   records why, and nothing reaches the cluster (FM-28). Once it has committed, the `EhosApplication`
   and `EhosDeployment` objects the operator realises are written, and the deployment is

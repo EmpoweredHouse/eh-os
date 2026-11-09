@@ -1,6 +1,6 @@
 defmodule EhosWeb.ApplicationLive.Roles do
   @moduledoc """
-  The Roles tab of an application's page (`EhosWeb.ApplicationLive`, #1129): for each
+  Shows the Roles tab of an application's page (`EhosWeb.ApplicationLive`): for each
   environment, the version of the manifest in force there, how it came there, and whether the
   deployment in force carries it; then each version, newest first, with what changed from the one
   before it and its roles.

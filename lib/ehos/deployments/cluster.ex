@@ -1,9 +1,9 @@
 defmodule Ehos.Deployments.Cluster do
   @moduledoc """
-  The governance plane's side of a deployment in the cluster: it writes the `EhosApplication` and
-  `EhosDeployment` objects a deployment decision makes, and reads them back (D-28, D-55, D-65).
-  It writes EHOS objects in `ehos-system` and nothing else, which is all its `Role` allows. The
-  operator never reads a manifest: what it needs of one is copied into the spec here.
+  Writes the `EhosApplication` and `EhosDeployment` objects a deployment decision makes, and reads
+  them back: the governance plane's side of a deployment in the cluster (D-55). It writes EHOS
+  objects in `ehos-system` and nothing else, which is all its `Role` allows. The operator never
+  reads a manifest: what it needs of one is copied into the spec here.
 
   A behaviour, so the decisions and their tests need no cluster (`Ehos.Deployments.ClusterMock` in
   tests). The implementation is `Ehos.Deployments.ClusterImpl`, chosen at compile time with
@@ -216,6 +216,7 @@ defmodule Ehos.Deployments.ClusterImpl do
 
   @behaviour Ehos.Deployments.Cluster
 
+  alias Ehos.Cluster.Client
   alias Ehos.Deployments.Cluster
   alias Ehos.Environments.Cluster, as: EnvironmentsCluster
 
@@ -303,7 +304,7 @@ defmodule Ehos.Deployments.ClusterImpl do
 
   defp run(operation) do
     with {:ok, conn} <- EnvironmentsCluster.conn() do
-      Ehos.Cluster.run(conn, operation, Cluster.timeout())
+      Client.current().run(conn, operation, Cluster.timeout())
     end
   end
 end

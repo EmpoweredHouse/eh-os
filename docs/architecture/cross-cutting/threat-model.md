@@ -58,6 +58,46 @@ Each row is one boundary. "Shown by" names the test that tries to break the guar
 none, the row says "not verified". The issues named are weaknesses found while this page was drafted,
 or earlier.
 
+![People enter at the governance plane and the applications, a compromised workload reaches the cluster, and code enters through GitHub and a release.](../img/threat-model.svg)
+
+Each number in the picture stands for a group of rows in the tables below. A label that says "not
+verified", "partly verified" or "no guard" marks a group where a row says so.
+
+1. The console, the log-in with its mailed links, and EHOS's API are the first three rows of
+   "Where people come in". No test shows the CSRF protection. No limit stops a person who guesses
+   passwords.
+2. An application verifies a person's credential against EHOS's keys, with no call to EHOS. The
+   cluster's controllers can read the key that signs it.
+3. An application calls EHOS's sign-in, the people directory and mail with its own credential. It
+   also grants roles for a person, by the grant rule of the version in force. Nothing ties that
+   grant to an action of the person.
+4. An application's pipeline, in its repository on GitHub, exchanges GitHub's token for the
+   credential of a deployment identity. That credential reaches only ephemeral environments. A ref
+   that the trust accepts can register any digest as its build.
+5. In one environment, nothing stops a workload when it connects to another application. In the
+   browser, one application's pages can set cookies for another's. Another environment and another
+   application's schema each have a guard and a test.
+6. A network rule guards EHOS's database, OpenBao and the log store. A workload has no service
+   account token, and the network denies by default. No test tries either from a workload. A
+   workload's logs go to the log collector, which attributes them from the pod.
+7. A workload reaches a host outside through its own proxy, which checks the name in the request and
+   in TLS.
+8. The governance plane writes EHOS's objects to the cluster and secrets' values to OpenBao, and
+   reads no value back. [Its own page](governance-plane-trust.md) says what a compromised one
+   reaches.
+9. Admission policies hold what the operator writes: namespaces, workloads, network rules and
+   database roles.
+10. A pull request runs in CI with the repository's secrets. A dependency enters the build. The
+    application template enters each application. Text that an agent reads can lead it to merge.
+    CI shows the guards of the first two; no test shows the last two.
+11. The repository's rulesets decide who tags, and a tag never moves. The release job checks the
+    commit of the tag. No test reads the rulesets or that check.
+12. The installer checks the form of each digest and the checksum of each module. No test runs it
+    against a changed release.
+
+The installation administrator is not in the picture. Their access to the cloud, the server and the
+cluster is outside EHOS, by design.
+
 ### Where people come in
 
 | Boundary | What crosses | Guard | Shown by | Open |

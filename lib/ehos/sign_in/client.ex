@@ -1,24 +1,24 @@
 defmodule Ehos.SignIn.Client do
   @moduledoc """
   A client of EHOS's provider: one workload in one environment that signs people in (D-64), as
-  its manifest declares `sign_in` (D-69), or calls EHOS's API as itself, as it asks
-  `needs.people: read` (D-81) or `needs.mail` (D-140), or both.
+  its manifest declares `sign_in`, or calls EHOS's API as itself, as it asks
+  `needs.people: read` or `needs.mail`, or both.
 
   - `client_id` is `<application>/<environment>` (`Ehos.Operator.Workload.client_id/1`);
   - `redirect_uri` is the address a sign-in returns to, `https://<the host the workload's pages
     are at>/auth/ehos/callback`, compared as an exact string: the address EHOS assigned the
-    workload, or the domain mapped to it once that mapping is *Active* (D-155);
+    workload, or the domain mapped to it once that mapping is *Active*;
   - `post_logout_redirect_uri` is where a sign-out returns, derived from the same host;
   - `other_redirect_uris` and `other_post_logout_redirect_uris` are the addresses a sign-in and a
     sign-out may return to as well, while a mapping moves the workload between two hosts: the
-    mapped domain's at *Switching* and while a removal rolls it back (D-155). Empty otherwise;
+    mapped domain's at *Switching* and while a removal rolls it back. Empty otherwise;
   - `jwks` holds the public key the client signs its assertions with (`private_key_jwt`);
   - `own` is the audience of the workload's own application, `<application>/<environment>`, or
     `nil` for a workload that is no application's;
   - `resources` maps each address a request may name as `resource` (RFC 8707) to the audience EHOS
     issues a credential for there: the client's own application, and the applications it may get
-    credentials for (D-64, *Which applications a client may get credentials for*);
-  - `grant_types` are those its deployment allows (D-81): `authorization_code` and
+    credentials for;
+  - `grant_types` are those its deployment allows: `authorization_code` and
     `refresh_token` when it signs people in, `client_credentials` when it reads the people;
   - `workload` is its application's and environment's ids, `{application_id, environment_id}`,
     for a client that reads the people, whose workload takes its credential.

@@ -1,6 +1,7 @@
 defmodule EhosWeb.GitHubAccountsLive do
   @moduledoc """
-  GitHub accounts linked to people (D-110), at `/github-accounts`: the runs an account starts in a
+  Lists, confirms and removes the GitHub accounts linked to people (D-110), at `/github-accounts`:
+  the runs an account starts in a
   trusted repository are attributed to its person, and four eyes keeps them from approving what
   those runs put on trial.
 

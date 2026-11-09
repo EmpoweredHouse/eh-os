@@ -1,6 +1,6 @@
 defmodule Ehos.Domains.Progress do
   @moduledoc """
-  What moves a mapping on (D-155; #1371), decided from the mapping and what the operator last
+  What moves a mapping on (D-155), decided from the mapping and what the operator last
   reported of its domain, with no call to DNS, the cluster or the database. `Ehos.Domains` applies
   what it decides.
 

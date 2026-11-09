@@ -231,6 +231,7 @@ defmodule Ehos.Application do
 
   @doc false
   # HTTP/1.1 only, as the endpoint is (config/config.exs): the kubelet's probes need no more.
+  @spec health_server_options(:inet.port_number()) :: keyword()
   def health_server_options(port) do
     http_2 = get_in(Application.fetch_env!(:ehos, EhosWeb.Endpoint), [:http, :http_2_options])
     [plug: EhosWeb.Health, port: port, http_2_options: http_2 || [enabled: false]]
@@ -240,6 +241,7 @@ defmodule Ehos.Application do
   # #749: the four eyes this server enforces, recorded once as it starts when the chart changed
   # them. Only a server that serves does, as the probes' listener: not `mix run`, nor the tests.
   # Temporary: one that gives up is not restarted, and the next start records them.
+  @spec four_eyes_recorded(boolean()) :: [Supervisor.child_spec() | {module(), term()}]
   def four_eyes_recorded(true), do: [{Task, &Ehos.Installation.record_four_eyes_at_start/0}]
   def four_eyes_recorded(false), do: []
 

@@ -1,6 +1,6 @@
 defmodule EhosWeb.DomainController do
   @moduledoc """
-  The domains of the company's own mapped to applications, through EHOS's API (D-155; #1371): the
+  The domains of the company's own mapped to applications, through EHOS's API (D-155): the
   list, one mapping, a new mapping and a removal, from the functions the console's Domains pages
   call (`Ehos.Domains`). A refusal answers `{"error", "message"}`, with the console's sentence
   (`EhosWeb.DomainsLive.refusal/1`).
@@ -19,7 +19,8 @@ defmodule EhosWeb.DomainController do
   alias Ehos.Domains
   alias EhosWeb.DomainsLive
 
-  @doc false
+  @doc "`GET /api/v1/domains`: the domains mapped to applications."
+  @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def index(conn, _params) do
     case Domains.list(conn.assigns.current_scope) do
       {:ok, mappings} -> json(conn, %{domains: Enum.map(mappings, &mapping/1)})
@@ -27,7 +28,8 @@ defmodule EhosWeb.DomainController do
     end
   end
 
-  @doc false
+  @doc "`GET /api/v1/domains/:name`: one domain, with what it maps to."
+  @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def show(conn, %{"name" => name}) do
     case Domains.get(conn.assigns.current_scope, name) do
       {:ok, mapping} -> json(conn, mapping(mapping))
@@ -35,7 +37,8 @@ defmodule EhosWeb.DomainController do
     end
   end
 
-  @doc false
+  @doc "`POST /api/v1/domains`: maps a domain to an application; `201` with the mapping."
+  @spec create(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def create(conn, params) do
     case Domains.map(conn.assigns.current_scope, params) do
       {:ok, mapping} -> conn |> put_status(:created) |> json(mapping(mapping))
@@ -43,7 +46,8 @@ defmodule EhosWeb.DomainController do
     end
   end
 
-  @doc false
+  @doc "`DELETE /api/v1/domains/:name`: removes a domain's mapping."
+  @spec delete(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def delete(conn, %{"name" => name}) do
     case Domains.remove(conn.assigns.current_scope, name) do
       {:ok, mapping} -> json(conn, mapping(mapping))
