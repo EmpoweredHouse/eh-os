@@ -157,9 +157,8 @@ defmodule Ehos.Environments.ClusterImpl do
   def environment_statuses do
     operation = K8s.Client.list(@api_version, @kind, namespace: Ehos.Cluster.namespace())
 
-    # An empty list may come back as `"items": null`.
-    with {:ok, list} <- read(operation) do
-      {:ok, Map.new(List.wrap(list["items"]), &{&1["metadata"]["name"], Cluster.status(&1)})}
+    with {:ok, items} <- operation |> read() |> Ehos.Cluster.items() do
+      {:ok, Map.new(items, &{&1["metadata"]["name"], Cluster.status(&1)})}
     end
   end
 

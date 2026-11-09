@@ -259,7 +259,10 @@ defmodule Ehos.Cluster do
   """
   @type connection :: :service_account | {:kubeconfig, Path.t(), String.t()}
 
-  @typedoc "Why a call failed: the API server's reason, or `:timeout`."
+  @typedoc """
+  Why a call failed: the API server's reason, `:timeout`, or `:not_a_list` for a list answered
+  without its items (`items/1`).
+  """
   @type error ::
           :not_found
           | :already_exists
@@ -267,7 +270,19 @@ defmodule Ehos.Cluster do
           | {:forbidden, String.t()}
           | {:invalid, String.t()}
           | :timeout
+          | :not_a_list
           | term()
+
+  @doc """
+  The items of a list `c:Ehos.Cluster.Client.read/3` answered. An empty list may come back as
+  `"items": null`, which is no items; an answer with no `items` at all is not a list, and is
+  `{:error, :not_a_list}` rather than read as an empty one.
+  """
+  @spec items({:ok, map()} | {:error, error()}) :: {:ok, [map()]} | {:error, error()}
+  def items({:ok, %{"items" => items}}) when is_list(items), do: {:ok, items}
+  def items({:ok, %{"items" => nil}}), do: {:ok, []}
+  def items({:ok, _other}), do: {:error, :not_a_list}
+  def items({:error, reason}), do: {:error, reason}
 
   @doc """
   Describes a failure `c:Ehos.Cluster.Client.read/3` or `c:Ehos.Cluster.Client.run/3` returned,
@@ -277,6 +292,7 @@ defmodule Ehos.Cluster do
   def describe({:forbidden, message}), do: message
   def describe({:invalid, message}), do: message
   def describe(:timeout), do: "the Kubernetes API did not answer in time"
+  def describe(:not_a_list), do: "the Kubernetes API answered a list with no items"
   def describe(reason) when is_atom(reason), do: Atom.to_string(reason)
   # A middleware's error carries the request, whose headers hold the operator's token and whose
   # body may hold a password: only the error itself is said.

@@ -107,15 +107,29 @@ defmodule Ehos.ClusterClientTest do
     end
 
     # A read that came back as :ok, as a write does, would pass a caller's `with` unseen.
-    test "refuses a write sent as a read, and a read sent as a write, before any request",
+    test "refuses a write sent as a read, and a read sent as a write, naming only the verb",
          context do
-      conn = serve(context, fn conn -> flunk("no request was to be sent: #{conn.method}") end)
+      test = self()
 
-      assert_raise FunctionClauseError, fn ->
+      conn =
+        serve(context, fn conn ->
+          send(test, {:request, conn.method})
+          respond(conn, 200, %{})
+        end)
+
+      assert_raise ArgumentError, "read/3 takes a get or a list, not :delete", fn ->
         read(conn, K8s.Client.delete("v1", "Namespace", name: "a"), 5_000)
       end
 
-      assert_raise FunctionClauseError, fn -> run(conn, namespace("a"), 5_000) end
+      assert_raise ArgumentError, "run/3 takes a write, not :get", fn ->
+        run(conn, namespace("a"), 5_000)
+      end
+
+      assert_raise ArgumentError, "run/3 takes a write, not :watch", fn ->
+        run(conn, K8s.Client.watch("v1", "Namespace", namespace: "a"), 5_000)
+      end
+
+      refute_received {:request, _method}
     end
 
     test "turns the API server's reasons into ones a caller acts on", context do
@@ -178,7 +192,7 @@ defmodule Ehos.ClusterClientTest do
       caller = spawn(fn -> read(conn, namespace("slow"), 60_000) end)
       assert_receive {:serving, _handler}, 5_000
 
-      # The process run/3 monitors, and the one making the request, linked to it.
+      # The process read/3 monitors, and the one making the request, linked to it.
       {:monitors, [process: request]} = Process.info(caller, :monitors)
       {:links, [worker]} = Process.info(request, :links)
       watched = for pid <- [request, worker], do: {pid, Process.monitor(pid)}
@@ -207,6 +221,18 @@ defmodule Ehos.ClusterClientTest do
       assert {:error, reason} = read(conn, operation, 5_000)
       assert is_binary(Ehos.Cluster.describe(reason))
     end
+  end
+
+  test "a list's items are its items, none when they come back null, and an error without them" do
+    assert Ehos.Cluster.items({:ok, %{"items" => [%{"kind" => "Namespace"}]}}) ==
+             {:ok, [%{"kind" => "Namespace"}]}
+
+    assert Ehos.Cluster.items({:ok, %{"items" => nil}}) == {:ok, []}
+    assert Ehos.Cluster.items({:ok, %{"kind" => "Status"}}) == {:error, :not_a_list}
+    assert Ehos.Cluster.items({:error, :timeout}) == {:error, :timeout}
+
+    assert Ehos.Cluster.describe(:not_a_list) ==
+             "the Kubernetes API answered a list with no items"
   end
 
   test "an error of the cluster says what went wrong in words" do

@@ -194,6 +194,14 @@ defmodule Ehos.Environments.ClusterTest do
     assert environment_statuses() == {:ok, %{}}
   end
 
+  # A proxy in front of the API server may answer 200 with something that is no list: every
+  # environment would read as not in the cluster.
+  test "refuses an answer to the list that has no items", context do
+    serve(context, fn conn -> respond(conn, 200, %{"kind" => "Status"}) end)
+
+    assert environment_statuses() == {:error, :not_a_list}
+  end
+
   # D-143 (#1013): what the operator held to the ceiling, from its QuotaClamped condition.
   test "reads what the operator held to the ceiling" do
     ready = %{"type" => "Ready", "status" => "True", "reason" => "Realised"}
