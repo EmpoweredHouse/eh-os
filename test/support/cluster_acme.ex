@@ -11,9 +11,13 @@ defmodule Ehos.ClusterAcme do
   against Pebble, the installer as it runs against the cluster, the issuer of a certificate, a wait
   until Traefik serves one, and the steps that put the cluster back.
 
-  test/cluster/public_certificates_test.exs, mapped_domains_test.exs and move_test.exs share it,
-  with `Ehos.ClusterRelease` for the release and `Ehos.ClusterBrowser` for a person's requests
-  (#1311). Nothing here prints a key or a credential.
+  For a domain the company maps to an application (D-155), Unbound also holds the company's zone
+  of that domain, and a second Unbound, `authority!/3`, answers as the zones' authoritative name
+  server, which the governance plane's DNS check asks with no recursion.
+
+  test/cluster/public_certificates_test.exs, mapped_domains_test.exs, mapped_domain_flow_test.exs
+  and move_test.exs share it, with `Ehos.ClusterRelease` for the release and `Ehos.ClusterBrowser`
+  for a person's requests (#1311). Nothing here prints a key or a credential.
   """
 
   # Test support may reach into anything it sets up for a test.
@@ -32,6 +36,10 @@ defmodule Ehos.ClusterAcme do
   @unbound "klutchell/unbound@sha256:50cbeb32b5838a829a7226b19cb151f9535bd7f9f3190f950780f452fe807478"
   @curl "curlimages/curl:8.22.0@sha256:58adaa4e8dca9c988bae2aba4ab3434a0bb2da16bbe3f92dec39ec7785166777"
   @acme_dns_namespace "ehos-acme-dns"
+  @dns_ports [
+    %{"name" => "dns-udp", "port" => 53, "protocol" => "UDP"},
+    %{"name" => "dns-tcp", "port" => 53, "protocol" => "TCP"}
+  ]
   # cert-manager v1.21.2's, which the chart's policy holds the solver's pod to.
   @solver "quay.io/jetstack/cert-manager-acmesolver@sha256:699b40d622211ab7accad8a21b04c5fbaa1841ef7a12621e8de492dbe27b2503"
   @console_issuer "ehos-acme-console"
@@ -169,13 +177,13 @@ defmodule Ehos.ClusterAcme do
   @type step :: {String.t(), {String.t(), non_neg_integer()}}
 
   @doc """
-  The steps that take the server block `<key>.server`, which `coredns!/3` wrote, out of CoreDNS's
-  custom configuration, and restart CoreDNS so it reads that.
+  The steps that take the server block `<key>.server` and the rules `<key>.override`, which
+  `coredns!/4` wrote, out of CoreDNS's custom configuration, and restart CoreDNS so it reads that.
   """
   @spec coredns_removed(String.t()) :: [step()]
   def coredns_removed(key) do
     [
-      {"CoreDNS's server block removed",
+      {"CoreDNS's server block and rules removed",
        kubectl([
          "-n",
          "kube-system",
@@ -184,7 +192,7 @@ defmodule Ehos.ClusterAcme do
          "coredns-custom",
          "--type=merge",
          "-p",
-         Jason.encode!(%{"data" => %{"#{key}.server" => nil}})
+         Jason.encode!(%{"data" => %{"#{key}.server" => nil, "#{key}.override" => nil}})
        ])},
       {"CoreDNS restarted",
        kubectl(["-n", "kube-system", "rollout", "restart", "deployment/coredns"])},
@@ -301,47 +309,60 @@ defmodule Ehos.ClusterAcme do
   """
   @spec services!(String.t(), Path.t()) :: ips()
   def services!(namespace, dir) do
-    for {name, ports} <- [
-          {"unbound",
-           [
-             %{"name" => "dns-udp", "port" => 53, "protocol" => "UDP"},
-             %{"name" => "dns-tcp", "port" => 53, "protocol" => "TCP"}
-           ]},
-          {"pebble",
-           [
-             %{"name" => "acme", "port" => 14_000, "protocol" => "TCP"},
-             %{"name" => "management", "port" => 15_000, "protocol" => "TCP"}
-           ]}
-        ] do
-      service = %{
-        "apiVersion" => "v1",
-        "kind" => "Service",
-        "metadata" => %{"name" => name, "namespace" => namespace},
-        "spec" => %{"selector" => %{"app" => name}, "ports" => ports}
-      }
+    unbound = service!(namespace, "unbound", @dns_ports, dir)
 
-      _ = kubectl!(["apply", "-f", write!(service, dir)])
-    end
-
-    ip = fn ns, name ->
-      kubectl!(["-n", ns, "get", "service", name, "-o", "jsonpath={.spec.clusterIP}"])
-    end
+    _pebble =
+      service!(
+        namespace,
+        "pebble",
+        [
+          %{"name" => "acme", "port" => 14_000, "protocol" => "TCP"},
+          %{"name" => "management", "port" => 15_000, "protocol" => "TCP"}
+        ],
+        dir
+      )
 
     %{
-      acme_dns: ip.(@acme_dns_namespace, "acme-dns"),
-      unbound: ip.(namespace, "unbound"),
-      traefik: ip.("ehos-ingress", "traefik")
+      acme_dns: cluster_ip(@acme_dns_namespace, "acme-dns"),
+      unbound: unbound,
+      traefik: cluster_ip("ehos-ingress", "traefik")
     }
   end
 
   @doc """
+  The Service of the authoritative name server `authority!/3` runs in `namespace`, before it runs,
+  since the zones it answers name its address: returns that address.
+  """
+  @spec authority_service!(String.t(), Path.t()) :: String.t()
+  def authority_service!(namespace, dir), do: service!(namespace, "authority", @dns_ports, dir)
+
+  defp service!(namespace, name, ports, dir) do
+    service = %{
+      "apiVersion" => "v1",
+      "kind" => "Service",
+      "metadata" => %{"name" => name, "namespace" => namespace},
+      "spec" => %{"selector" => %{"app" => name}, "ports" => ports}
+    }
+
+    _ = kubectl!(["apply", "-f", write!(service, dir)])
+    cluster_ip(namespace, name)
+  end
+
+  defp cluster_ip(namespace, name),
+    do: kubectl!(["-n", namespace, "get", "service", name, "-o", "jsonpath={.spec.clusterIP}"])
+
+  @doc """
   Unbound in `namespace`, with the company's records for each host of `zones`, a map of each host
   to acme-dns's name for its challenge: the two A records point at Traefik, since inside the
-  cluster that is where the server's address leads.
+  cluster that is where the server's address leads. `domains` maps each other zone of the
+  company's, such as the domain a mapping is under, to its zone file, which Unbound resolves
+  through as it does the hosts'.
   """
-  @spec unbound!(String.t(), ips(), %{String.t() => String.t()}, Path.t()) :: :ok
-  def unbound!(namespace, ips, zones, dir) do
-    files =
+  @spec unbound!(String.t(), ips(), %{String.t() => String.t()}, Path.t(), %{
+          String.t() => String.t()
+        }) :: :ok
+  def unbound!(namespace, ips, zones, dir, domains \\ %{}) do
+    host_files =
       for {host, challenge} <- zones, into: %{} do
         {"#{host}.zone",
          """
@@ -357,59 +378,101 @@ defmodule Ehos.ClusterAcme do
       end
 
     hosts =
-      for {host, _challenge} <- zones, into: "" do
+      for name <- Map.keys(zones) ++ Map.keys(domains), into: "" do
         """
-          domain-insecure: "#{host}."
+          domain-insecure: "#{name}."
         """
       end
 
     authorities =
       for {host, _challenge} <- zones, into: "" do
-        """
-        auth-zone:
-          name: "#{host}."
-          zonefile: "/etc/unbound/#{host}.zone"
-          for-downstream: no
-          for-upstream: yes
-          fallback-enabled: no
-        stub-zone:
-          name: "_acme-dns.#{host}."
-          stub-addr: #{ips.acme_dns}
-        """
+        auth_zone(host, upstream: true) <>
+          """
+          stub-zone:
+            name: "_acme-dns.#{host}."
+            stub-addr: #{ips.acme_dns}
+          """
       end
 
-    config =
-      """
-      server:
-        interface: 0.0.0.0
-        port: 53
-        do-daemonize: no
-        username: ""
-        chroot: ""
-        directory: "/"
-        use-syslog: no
-        logfile: ""
-        verbosity: 1
-        so-sndbuf: 0
-        access-control: 0.0.0.0/0 allow
-        do-ip6: no
-        qname-minimisation: no
-        module-config: "iterator"
-        local-zone: "localhost." nodefault
-        cache-max-negative-ttl: 1
-      """ <> hosts <> authorities
+    domain_zones = Enum.map_join(Map.keys(domains), &auth_zone(&1, upstream: true))
+    files = Map.merge(host_files, Map.new(domains, fn {name, zone} -> {"#{name}.zone", zone} end))
+    config = unbound_server("allow", Map.keys(domains)) <> hosts <> authorities <> domain_zones
 
     configmap!(namespace, "unbound", Map.put(files, "unbound.conf", config))
 
+    unbound_deployment!(namespace, "unbound", dir)
+  end
+
+  @doc """
+  A second Unbound in `namespace`, at the Service `authority_service!/2` made: the authoritative
+  name server of each zone of `zones`, a map of each zone's name to its file. It answers questions
+  with no recursion, as a DNS provider's name servers do, and resolves nothing.
+  """
+  @spec authority!(String.t(), %{String.t() => String.t()}, Path.t()) :: :ok
+  def authority!(namespace, zones, dir) do
+    files = Map.new(zones, fn {name, zone} -> {"#{name}.zone", zone} end)
+
+    config =
+      unbound_server("allow_snoop", Map.keys(zones)) <>
+        Enum.map_join(Map.keys(zones), &auth_zone(&1, upstream: false))
+
+    configmap!(namespace, "authority", Map.put(files, "unbound.conf", config))
+    unbound_deployment!(namespace, "authority", dir)
+  end
+
+  # Unbound leaves out of DNS the names RFC 6761 reserves, `localhost.` and `test.` among them,
+  # unless told otherwise for each.
+  defp unbound_server(access, names) do
+    reserved =
+      names
+      |> Enum.map(&(&1 |> String.split(".") |> List.last()))
+      |> Enum.concat(["localhost"])
+      |> Enum.uniq()
+      |> Enum.map_join(&"  local-zone: \"#{&1}.\" nodefault\n")
+
+    """
+    server:
+      interface: 0.0.0.0
+      port: 53
+      do-daemonize: no
+      username: ""
+      chroot: ""
+      directory: "/"
+      use-syslog: no
+      logfile: ""
+      verbosity: 1
+      so-sndbuf: 0
+      access-control: 0.0.0.0/0 #{access}
+      do-ip6: no
+      qname-minimisation: no
+      module-config: "iterator"
+      cache-max-negative-ttl: 1
+    """ <> reserved
+  end
+
+  # A zone Unbound holds: for its own resolution (`upstream: true`), following a CNAME out of it as
+  # a resolver would, or for the questions it is asked, as the zone's authoritative name server.
+  defp auth_zone(name, upstream: upstream?) do
+    """
+    auth-zone:
+      name: "#{name}."
+      zonefile: "/etc/unbound/#{name}.zone"
+      for-downstream: #{if upstream?, do: "no", else: "yes"}
+      for-upstream: #{if upstream?, do: "yes", else: "no"}
+      fallback-enabled: no
+    """
+  end
+
+  defp unbound_deployment!(namespace, name, dir) do
     deployment!(
       namespace,
-      "unbound",
+      name,
       %{
         "image" => @unbound,
         "args" => ["-d", "-c", "/etc/unbound/unbound.conf"],
         "volumeMounts" => [%{"name" => "config", "mountPath" => "/etc/unbound"}]
       },
-      [%{"name" => "config", "configMap" => %{"name" => "unbound"}}],
+      [%{"name" => "config", "configMap" => %{"name" => name}}],
       dir
     )
   end
@@ -494,16 +557,37 @@ defmodule Ehos.ClusterAcme do
   The server's resolver, for the two names CoreDNS's rule leaves to it under each of `hosts`: a
   server block `<key>.server` in CoreDNS's custom configuration that sends them to Unbound.
   CoreDNS reads it at start, so it is restarted.
+
+  Options, for a domain the company maps to an application (D-155):
+
+    * `domains:` — zones of the company's sent to Unbound whole, as the internet's DNS answers
+      them;
+    * `above:` — `{zone, name_server}`: the zone that holds the console's host, whose `SOA` and
+      `NS` records CoreDNS answers itself, naming `name_server`, in rules `<key>.override` of its
+      own server block. CoreDNS's rule sends every name under the host to Traefik, so the zone
+      above it is where the DNS check of a mapped domain finds the name servers of
+      `edge.<host>`, as it would on a server (`Ehos.Installation.Domain.Check`).
   """
-  @spec coredns!(String.t(), [String.t()], ips()) :: :ok
-  def coredns!(key, hosts, ips) do
-    zones = Enum.map_join(hosts, " ", &"_acme-challenge.#{&1}:53 _acme-dns.#{&1}:53")
+  @spec coredns!(String.t(), [String.t()], ips(), keyword()) :: :ok
+  def coredns!(key, hosts, ips, opts \\ []) do
+    zones =
+      Enum.map(hosts, &"_acme-challenge.#{&1}:53 _acme-dns.#{&1}:53") ++
+        Enum.map(Keyword.get(opts, :domains, []), &"#{&1}:53")
 
     server = """
-    #{zones} {
+    #{Enum.join(zones, " ")} {
         forward . #{ips.unbound}
     }
     """
+
+    data =
+      case Keyword.get(opts, :above) do
+        nil ->
+          %{"#{key}.server" => server}
+
+        {zone, name_server} ->
+          %{"#{key}.server" => server, "#{key}.override" => above(zone, name_server)}
+      end
 
     _ =
       kubectl!([
@@ -514,12 +598,33 @@ defmodule Ehos.ClusterAcme do
         "coredns-custom",
         "--type=merge",
         "-p",
-        Jason.encode!(%{"data" => %{"#{key}.server" => server}})
+        Jason.encode!(%{"data" => data})
       ])
 
     _ = kubectl!(["-n", "kube-system", "rollout", "restart", "deployment/coredns"])
     _ = kubectl!(["-n", "kube-system", "rollout", "status", "deployment/coredns", "--timeout=2m"])
     :ok
+  end
+
+  # The zone's own SOA and NS records, and nothing else: every other name, and every other question
+  # at the zone, falls through to the rest of the server block.
+  defp above(zone, name_server) do
+    # `[.]`, since the Corefile's quotes would take a backslash for an escape.
+    pattern = "^" <> String.replace(zone, ".", "[.]") <> "[.]$"
+
+    for {type, data} <- [
+          {"SOA", "#{name_server}. hostmaster.#{zone}. 1 3600 600 86400 60"},
+          {"NS", "#{name_server}."}
+        ],
+        into: "" do
+      """
+      template IN #{type} #{zone} {
+          match "#{pattern}"
+          answer "#{zone}. 60 IN #{type} #{data}"
+          fallthrough
+      }
+      """
+    end
   end
 
   @doc """

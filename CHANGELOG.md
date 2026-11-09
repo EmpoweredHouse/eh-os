@@ -36,6 +36,11 @@ GitHub (`docs/releases.md`).
   deployment and a deployment on its way ask together for more than 8 reply domains. An agreement
   now covers what the active deployment asks. A reply domain or a wider level that a later
   deployment adds is agreed to after that deployment is active.
+- The history of an application on the console says why EHOS refused a deployment to an ephemeral
+  environment of another application. Before, it showed the code `not_its_environment`.
+- If EHOS refuses to delete a secret because a deployment uses it, the refusal names that
+  deployment. Before, the list of deployments was empty when the deployment stopped at that
+  moment.
 
 ## [0.27.0] - 2026-11-08
 
