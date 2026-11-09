@@ -113,12 +113,8 @@ if config_env() == :prod and role == :governance do
   # D-55: the server writes EHOS objects as its own service account.
   config :ehos, Ehos.Environments.Cluster, conn: :service_account
 
-  database_url =
-    System.get_env("DATABASE_URL") ||
-      raise """
-      environment variable DATABASE_URL is missing.
-      For example: ecto://USER:PASS@HOST/DATABASE
-      """
+  # #1457: checked before Ecto reads it, whose refusal would print the password.
+  database_url = Ehos.ProcessEnvironment.read!(fn -> Ehos.Repo.URL.from_env!(env) end)
 
   maybe_ipv6 = if System.get_env("ECTO_IPV6") in ~w(true 1), do: [:inet6], else: []
 
