@@ -20,6 +20,80 @@ defmodule Ehos.ClusterClientTest do
 
   defp namespace(name), do: K8s.Client.get("v1", "Namespace", name: name)
 
+  describe "connect/1" do
+    # k8s raises naming the value it could not read.
+    test "refuses a kubeconfig it cannot read, naming the file and the kind of failure",
+         %{tmp_dir: dir} do
+      path = Path.join(dir, "kubeconfig")
+      File.write!(path, "contexts: a-token-value\n")
+
+      assert connect({:kubeconfig, path, "fake"}) ==
+               {:error,
+                "cannot connect to Kubernetes through #{path}, context fake: " <>
+                  "the Kubernetes client failed with Protocol.UndefinedError"}
+    end
+
+    test "refuses a kubeconfig that is not YAML, with where it fails and not what is there",
+         %{tmp_dir: dir} do
+      path = Path.join(dir, "kubeconfig")
+      File.write!(path, "a: 1\nb: *a-token-value\n")
+
+      assert connect({:kubeconfig, path, "fake"}) ==
+               {:error,
+                "cannot connect to Kubernetes through #{path}, context fake: " <>
+                  "the file is not valid YAML (line 2, column 4)"}
+    end
+
+    test "refuses a kubeconfig that is not there", %{tmp_dir: dir} do
+      path = Path.join(dir, "missing")
+
+      assert connect({:kubeconfig, path, "fake"}) ==
+               {:error,
+                "cannot connect to Kubernetes through #{path}, context fake: " <>
+                  "the file cannot be opened"}
+    end
+
+    test "refuses a kubeconfig whose certificate data is not base64, in the client's words",
+         %{tmp_dir: dir} do
+      path = Path.join(dir, "kubeconfig")
+
+      File.write!(path, """
+      clusters: [{name: c, cluster: {server: "https://127.0.0.1:1", certificate-authority-data: "!"}}]
+      contexts: [{name: fake, context: {cluster: c, user: u}}]
+      users: [{name: u, user: {token: t}}]
+      """)
+
+      assert connect({:kubeconfig, path, "fake"}) ==
+               {:error,
+                "cannot connect to Kubernetes through #{path}, context fake: Invalid Base64"}
+    end
+
+    test "refuses a context the kubeconfig does not have", context do
+      %{kubeconfig: path} = FakeKubernetes.start!(context.tmp_dir, &respond(&1, 200, %{}))
+
+      assert connect({:kubeconfig, path, "other"}) ==
+               {:error,
+                "cannot connect to Kubernetes through #{path}, context other: " <>
+                  "the file has no such context"}
+    end
+
+    test "refuses a context whose user the kubeconfig does not have, never saying the user",
+         %{tmp_dir: dir} do
+      path = Path.join(dir, "kubeconfig")
+
+      File.write!(path, """
+      clusters: [{name: c, cluster: {server: "https://127.0.0.1:1"}}]
+      contexts: [{name: fake, context: {cluster: c, user: a-token-value}}]
+      users: []
+      """)
+
+      assert connect({:kubeconfig, path, "fake"}) ==
+               {:error,
+                "cannot connect to Kubernetes through #{path}, context fake: " <>
+                  "the file has no user that the context names"}
+    end
+  end
+
   describe "run/3" do
     test "answers a get with the object, and a write with :ok", context do
       conn =
@@ -67,6 +141,19 @@ defmodule Ehos.ClusterClientTest do
       assert run(conn, namespace("slow"), 200) == {:error, :timeout}
     end
 
+    # The kernel completes the connection on the listening socket, and nothing answers the TLS
+    # handshake. Without a connect timeout, `k8s` would hold its one connecting process for Mint's
+    # 30 seconds, and this call would answer :timeout.
+    test "answers the client's error within its caller's time when the API server accepts and never answers",
+         %{tmp_dir: dir} do
+      {:ok, listener} = :gen_tcp.listen(0, ip: {127, 0, 0, 1})
+      {:ok, port} = :inet.port(listener)
+      {:ok, conn} = connect({:kubeconfig, FakeKubernetes.kubeconfig!(dir, port), "fake"})
+
+      assert {:error, reason} = run(conn, namespace("a"), 5_000)
+      assert Ehos.Cluster.describe(reason) == "timeout"
+    end
+
     test "ends the request when its caller is gone, leaving nothing waiting on the API",
          context do
       test = self()
@@ -112,11 +199,21 @@ defmodule Ehos.ClusterClientTest do
     end
   end
 
+  test "a read answered with no object is an error, and any other answer is kept" do
+    assert Ehos.Cluster.read({:ok, %{"kind" => "Namespace"}}) == {:ok, %{"kind" => "Namespace"}}
+    assert Ehos.Cluster.read({:error, :not_found}) == {:error, :not_found}
+    assert Ehos.Cluster.read(:ok) == {:error, :no_object}
+  end
+
   test "an error of the cluster says what went wrong in words" do
     assert Ehos.Cluster.describe({:forbidden, "no"}) == "no"
     assert Ehos.Cluster.describe({:invalid, "bad"}) == "bad"
     assert Ehos.Cluster.describe(:timeout) == "the Kubernetes API did not answer in time"
     assert Ehos.Cluster.describe(:conflict) == "conflict"
+
+    assert Ehos.Cluster.describe(:no_object) ==
+             "the Kubernetes API answered a read with no object"
+
     assert Ehos.Cluster.describe(%K8s.Client.APIError{message: "boom"}) == "boom"
     assert Ehos.Cluster.describe({:exit, :badarg}) == "the Kubernetes client stopped: :badarg"
     assert Ehos.Cluster.describe({:other, 1}) == "{:other, 1}"

@@ -273,7 +273,8 @@ defmodule Ehos.Deployments.ClusterImpl do
         name: name
       )
 
-    with {:ok, object} <- run(operation), do: {:ok, object["spec"] || %{}}
+    with {:ok, object} <- operation |> run() |> Ehos.Cluster.read(),
+         do: {:ok, object["spec"] || %{}}
   end
 
   @impl true
@@ -282,7 +283,7 @@ defmodule Ehos.Deployments.ClusterImpl do
       K8s.Client.list(@api_version, "EhosDeployment", namespace: Ehos.Cluster.namespace())
 
     # An empty list may come back as `"items": null`.
-    with {:ok, %{} = list} <- run(operation) do
+    with {:ok, list} <- operation |> run() |> Ehos.Cluster.read() do
       {:ok, Map.new(List.wrap(list["items"]), &{get_in(&1, ["metadata", "name"]), &1})}
     end
   end

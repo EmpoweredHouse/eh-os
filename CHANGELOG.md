@@ -32,6 +32,11 @@ GitHub (`docs/releases.md`).
 - A refusal that asks you to wait 1 second says "1 second", not "1 seconds": too many calls
   to the API, and a DNS check of the installation's domain less than a minute after the last.
 - A refusal of the API that names a value with `%{…}` in it shows the value as you sent it.
+- If the Kubernetes API server accepts a connection and does not answer, a call from EHOS now
+  fails after 2 seconds with a timeout. Before, a new connection waited 30 seconds, and the other
+  calls waited behind it.
+- If EHOS cannot read a kubeconfig file, its error no longer shows values from the file. The error
+  names the file, the context and the kind of failure.
 - An error when EHOS reads its settings at start no longer shows all the variables of the
   environment, a token among them. The grants and reclaim jobs name a missing variable and do not
   show the password of the database. The SMTP settings that EHOS refuses no longer show their value.
