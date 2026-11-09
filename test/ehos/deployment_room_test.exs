@@ -10,6 +10,7 @@ defmodule Ehos.DeploymentRoomTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
+  import Ehos.ClusterMocks
   import Hammox
 
   alias Ehos.Accounts.Scope
@@ -17,7 +18,7 @@ defmodule Ehos.DeploymentRoomTest do
   alias Ehos.Applications.Manifest
   alias Ehos.Audit.Event
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Deployments.Deployment
   alias Ehos.Environments.{Quotas, SettingsImpl, SettingsMock}
 
   @moduletag evidence: "D-143"
@@ -33,9 +34,8 @@ defmodule Ehos.DeploymentRoomTest do
     environment = environment_fixture()
     default_binding_fixture(environment, resource_fixture(serves: :non_production))
 
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _deployment -> :ok end)
+    mock_apply_application_ok()
+    mock_apply_deployment_ok()
 
     %{admin: Scope.for_person(administrator), environment: environment}
   end

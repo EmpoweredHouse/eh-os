@@ -18,14 +18,7 @@ defmodule Ehos.DeploymentPollerTest do
   setup :verify_on_exit!
 
   test "lists the deployments' objects every interval, and goes on when the list fails" do
-    test = self()
-    {:ok, attempts} = Agent.start_link(fn -> 0 end)
-
-    stub(ClusterMock, :deployment_objects, fn ->
-      attempt = Agent.get_and_update(attempts, &{&1 + 1, &1 + 1})
-      send(test, {:listed, attempt})
-      if attempt == 1, do: {:error, :timeout}, else: {:ok, %{}}
-    end)
+    mock_deployment_objects_failing_first()
 
     log =
       capture_log(fn ->
@@ -43,13 +36,12 @@ defmodule Ehos.DeploymentPollerTest do
   end
 
   test "a pass deletes the secrets' values OpenBao has not deleted yet (#503, #506)" do
-    stub(ClusterMock, :deployment_objects, fn -> {:ok, %{}} end)
-
+    mock_deployment_objects_none()
     stub_openbao()
 
     :ok = Ehos.Secrets.queued(["environments/a/app/key"])
 
-    assert {:ok, []} = Poller.pass()
+    assert Poller.pass() == {:ok, []}
     assert_received {:openbao, :delete, "environments/a/app/key"}
     assert Ehos.Repo.all(Ehos.Secrets.Deletion) == []
   end
@@ -68,4 +60,19 @@ defmodule Ehos.DeploymentPollerTest do
       tls: nil,
       starts: Ehos.Application.starts!(starts)
     }
+
+  # Each listing says its attempt; the first does not answer, the others list nothing.
+  defp mock_deployment_objects_failing_first do
+    test = self()
+    {:ok, attempts} = Agent.start_link(fn -> 0 end)
+
+    stub(ClusterMock, :deployment_objects, fn ->
+      attempt = Agent.get_and_update(attempts, &{&1 + 1, &1 + 1})
+      send(test, {:listed, attempt})
+      if attempt == 1, do: {:error, :timeout}, else: {:ok, %{}}
+    end)
+  end
+
+  defp mock_deployment_objects_none,
+    do: stub(ClusterMock, :deployment_objects, fn -> {:ok, %{}} end)
 end

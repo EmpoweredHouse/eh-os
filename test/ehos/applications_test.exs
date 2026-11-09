@@ -30,14 +30,14 @@ defmodule Ehos.ApplicationsTest do
       :ok
     end
 
-    test "finds nothing, as get_application_by_name/1 and lock_application/1" do
+    test "finds nothing, whether read or locked" do
       assert %Application{} = Applications.get_application_by_name("office")
 
       for name <- ["off\0ice", "office\0", "Office", String.duplicate("a", 64)] do
         assert Applications.get_application_by_name(name) == nil
 
-        assert {:ok, nil} =
-                 Repo.transaction(fn -> Applications.lock_application({:name, name}) end)
+        assert Repo.transaction(fn -> Applications.lock_application({:name, name}) end) ==
+                 {:ok, nil}
       end
 
       assert {:ok, %Application{name: "office"}} =
@@ -45,7 +45,7 @@ defmodule Ehos.ApplicationsTest do
     end
   end
 
-  describe "submit_manifest/2" do
+  describe "submitting a manifest" do
     test "the first submission creates the application and its first version", %{scope: scope} do
       assert {:ok, version, :created} = submit(scope, manifest_fixture())
 
@@ -111,8 +111,8 @@ defmodule Ehos.ApplicationsTest do
       operator = person_fixture()
       bind_role(operator, "ehos.platform_operator")
 
-      assert {:error, :forbidden} = submit(Scope.for_person(operator), manifest_fixture())
-      assert {:error, :forbidden} = submit(nil, manifest_fixture())
+      assert submit(Scope.for_person(operator), manifest_fixture()) == {:error, :forbidden}
+      assert submit(nil, manifest_fixture()) == {:error, :forbidden}
       assert Repo.aggregate(Application, :count) == 0
     end
 
@@ -132,14 +132,14 @@ defmodule Ehos.ApplicationsTest do
       assert {:ok, _, :created} = submit(owner_scope, relabelled)
 
       grown = put_in(other_application(), ["roles", Access.at(0), "label"], "Payroll")
-      assert {:error, :forbidden} = submit(owner_scope, grown)
+      assert submit(owner_scope, grown) == {:error, :forbidden}
 
-      assert {:error, :forbidden} =
-               submit(owner_scope, rename_manifest(manifest_fixture(), "ledger"))
+      assert submit(owner_scope, rename_manifest(manifest_fixture(), "ledger")) ==
+               {:error, :forbidden}
     end
   end
 
-  describe "put_version_in_force/3 and version_in_force/2" do
+  describe "a version in force" do
     test "a version is in force in the environment it is put in force in, and nowhere else (P-6)",
          %{scope: scope} do
       version = submit_manifest!(scope.person)
@@ -174,7 +174,7 @@ defmodule Ehos.ApplicationsTest do
     end
   end
 
-  describe "review_named/4 and Deployments.application_overview/2" do
+  describe "a review and an application's overview" do
     test "compare against what is in force now, and name nothing that does not exist", %{
       scope: scope
     } do
@@ -194,11 +194,11 @@ defmodule Ehos.ApplicationsTest do
 
       unknown = "sha256:" <> String.duplicate("0", 64)
 
-      assert {:error, :not_found} =
-               Applications.review_named(scope, "office", unknown, environment.name)
+      assert Applications.review_named(scope, "office", unknown, environment.name) ==
+               {:error, :not_found}
 
-      assert {:error, :not_found} =
-               Applications.review_named(scope, "office", version.digest, "nowhere")
+      assert Applications.review_named(scope, "office", version.digest, "nowhere") ==
+               {:error, :not_found}
 
       assert {:ok,
               %{
@@ -216,26 +216,25 @@ defmodule Ehos.ApplicationsTest do
       application = Applications.get_application_by_name("office")
       stranger = Scope.for_person(person_fixture())
 
-      assert {:error, :forbidden} = Deployments.application_overview(stranger, application)
+      assert Deployments.application_overview(stranger, application) == {:error, :forbidden}
       # Asked without reading it, the same answer.
       refute Deployments.application_overview?(stranger, application)
       refute Deployments.application_overview?(nil, application)
       assert Deployments.application_overview?(scope, application)
 
-      assert {:error, :forbidden} =
-               Applications.review_named(
-                 stranger,
-                 "office",
-                 version.digest,
-                 environment_fixture().name
-               )
+      assert Applications.review_named(
+               stranger,
+               "office",
+               version.digest,
+               environment_fixture().name
+             ) == {:error, :forbidden}
     end
   end
 
   # Authorized before the version is looked up: someone not allowed there is refused, and
   # recorded with what they gave, whether or not a name names anything, so the answer does not say
   # which do.
-  describe "review_named/4 for an administrator bound in one environment" do
+  describe "a review by an administrator bound in one environment" do
     @describetag evidence: "FM-21"
 
     test "records each refusal, with what was given, whatever the names name", %{scope: scope} do
@@ -264,8 +263,8 @@ defmodule Ehos.ApplicationsTest do
       ]
 
       for {digest, environment} <- attempts do
-        assert {:error, :forbidden} =
-                 Applications.review_named(staging_scope, "office", digest, environment)
+        assert Applications.review_named(staging_scope, "office", digest, environment) ==
+                 {:error, :forbidden}
       end
 
       assert {:ok, _review} =
@@ -292,7 +291,7 @@ defmodule Ehos.ApplicationsTest do
     end
   end
 
-  describe "get_version/2" do
+  describe "reading a version" do
     test "finds a version of the application only", %{scope: scope} do
       version = submit_manifest!(scope.person)
       other = submit_manifest!(scope.person, other_application())
@@ -304,7 +303,7 @@ defmodule Ehos.ApplicationsTest do
     end
   end
 
-  describe "list_applications/1" do
+  describe "the list of applications" do
     @describetag evidence: "D-31"
 
     test "lists every application for a holder at the whole platform, and refuses others", %{
@@ -316,12 +315,12 @@ defmodule Ehos.ApplicationsTest do
       assert {:ok, applications} = Applications.list_applications(scope)
       assert Enum.map(applications, & &1.name) == ["office", "payroll1"]
 
-      assert {:error, :forbidden} =
-               Applications.list_applications(Scope.for_person(person_fixture()))
+      assert Applications.list_applications(Scope.for_person(person_fixture())) ==
+               {:error, :forbidden}
     end
   end
 
-  describe "ephemeral_applications/1" do
+  describe "the applications a person may make an ephemeral environment of" do
     @describetag evidence: "D-98"
 
     test "names every application for a deployer at the whole platform, else those they deploy, by name",
@@ -349,7 +348,7 @@ defmodule Ehos.ApplicationsTest do
     end
   end
 
-  describe "diff/2" do
+  describe "the difference between two versions" do
     test "against nothing in force, everything is added" do
       document = manifest_fixture()
 
@@ -459,7 +458,7 @@ defmodule Ehos.ApplicationsTest do
   end
 
   # #177: what the console shows of a capability, for the person who binds a role that holds it.
-  describe "capabilities/1, described_roles/1 and described_diff/2" do
+  describe "what a version and a review say in words" do
     test "a v1's capabilities are described by their labels, as commands" do
       assert %{
                "office.retrigger_verification" => %{
@@ -646,7 +645,7 @@ defmodule Ehos.ApplicationsTest do
   end
 
   # #183: what the bindings page reads, for every scope a binder may bind in, in one query.
-  describe "described_roles_in_force/1" do
+  describe "the roles in force, described" do
     test "describes the roles in force for each pair, and leaves out a pair with none" do
       administrator = Ehos.AccountsFixtures.person_fixture()
       bind_role(administrator, "ehos.administrator")
@@ -707,7 +706,7 @@ defmodule Ehos.ApplicationsTest do
   end
 
   # #329: what a binding grants, for every pair the bindings listed are in.
-  describe "roles_in_force/1" do
+  describe "the roles in force" do
     test "gives each pair asked for its own version's roles, and no pair it was not asked for" do
       administrator = Ehos.AccountsFixtures.person_fixture()
       bind_role(administrator, "ehos.administrator")

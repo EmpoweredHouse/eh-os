@@ -2,6 +2,7 @@ defmodule Ehos.ReleaseEnvironmentTest do
   use Ehos.DataCase, async: true
 
   import ExUnit.CaptureIO
+  import Ehos.ClusterMocks
   import Hammox
 
   alias Ehos.Environments
@@ -9,8 +10,8 @@ defmodule Ehos.ReleaseEnvironmentTest do
 
   # D-58: the release command writes the environment's object, as the console does.
   setup do
-    stub(Ehos.Environments.ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
-    stub(Ehos.Environments.ClusterMock, :apply_environment, fn _environment -> :ok end)
+    mock_environment_status_not_found()
+    mock_apply_environment(:ok)
     :ok
   end
 
@@ -56,9 +57,7 @@ defmodule Ehos.ReleaseEnvironmentTest do
       Release.print_environment("uat", "staging")
     end
 
-    stub(Ehos.Environments.ClusterMock, :apply_environment, fn _environment ->
-      {:error, :timeout}
-    end)
+    mock_apply_environment({:error, :timeout})
 
     assert_raise ArgumentError, ~r/cannot create environment "uat": cluster_refused/, fn ->
       Release.print_environment("uat", "production")
@@ -93,13 +92,8 @@ defmodule Ehos.ReleaseEnvironmentTest do
       removed = environment_fixture(%{name: "old"})
       Repo.update!(Ecto.Changeset.change(removed, removed_at: DateTime.utc_now(:second)))
 
-      test = self()
-
       # Replaces the module's stub, so a write of the removed one would be seen too.
-      stub(Ehos.Environments.ClusterMock, :apply_environment, fn environment ->
-        send(test, {:written, environment.id})
-        :ok
-      end)
+      mock_apply_environment_reported()
 
       output = capture_io(fn -> assert Release.print_objects() == :ok end)
 
@@ -126,10 +120,7 @@ defmodule Ehos.ReleaseEnvironmentTest do
       environment_fixture(%{name: "staging"})
       environment_fixture(%{name: "production", type: "production"})
 
-      stub(Ehos.Environments.ClusterMock, :apply_environment, fn
-        %{name: "staging"} -> {:error, :timeout}
-        _production -> :ok
-      end)
+      mock_apply_environment_timeout_for("staging")
 
       output =
         capture_io(fn ->
@@ -147,17 +138,9 @@ defmodule Ehos.ReleaseEnvironmentTest do
     test "leaves out an environment removed while it runs, rather than bring its object back" do
       first = environment_fixture(%{name: "a-first"})
       second = environment_fixture(%{name: "b-second"})
-      test = self()
 
       # The second is removed while the first is being written, after the list was read.
-      stub(Ehos.Environments.ClusterMock, :apply_environment, fn environment ->
-        if environment.id == first.id do
-          Repo.update!(Ecto.Changeset.change(second, removed_at: DateTime.utc_now(:second)))
-        end
-
-        send(test, {:written, environment.name})
-        :ok
-      end)
+      mock_apply_environment_removing(first, second)
 
       output = capture_io(fn -> assert Release.print_objects() == :ok end)
 
@@ -168,28 +151,17 @@ defmodule Ehos.ReleaseEnvironmentTest do
 
     test "confirms a write that timed out by the object, as a creation does" do
       environment_fixture(%{name: "staging"})
-      answers = :counters.new(1, [])
 
-      stub(Ehos.Environments.ClusterMock, :environment_status, fn "staging" ->
-        :counters.add(answers, 1, 1)
+      mock_environment_status_after_write("staging", %{
+        type: "ephemeral",
+        ready: :unknown,
+        reason: nil,
+        message: nil,
+        clamped: nil,
+        deleting: false
+      })
 
-        if :counters.get(answers, 1) == 1,
-          do: {:error, :not_found},
-          else:
-            {:ok,
-             %{
-               type: "ephemeral",
-               ready: :unknown,
-               reason: nil,
-               message: nil,
-               clamped: nil,
-               deleting: false
-             }}
-      end)
-
-      stub(Ehos.Environments.ClusterMock, :apply_environment, fn _environment ->
-        {:error, :timeout}
-      end)
+      mock_apply_environment({:error, :timeout})
 
       assert capture_io(fn -> assert Release.print_objects() == :ok end) =~
                "Wrote the object of staging."
@@ -198,5 +170,48 @@ defmodule Ehos.ReleaseEnvironmentTest do
     test "says when there is nothing to write" do
       assert capture_io(fn -> Release.print_objects() end) =~ "There are no environments."
     end
+  end
+
+  # The first answer, before the write, is that there is none; every later one is `status`.
+  defp mock_environment_status_after_write(name, status) do
+    answers = :counters.new(1, [])
+
+    stub(Ehos.Environments.ClusterMock, :environment_status, fn ^name ->
+      :counters.add(answers, 1, 1)
+      if :counters.get(answers, 1) == 1, do: {:error, :not_found}, else: {:ok, status}
+    end)
+  end
+
+  defp mock_apply_environment(answer),
+    do: stub(Ehos.Environments.ClusterMock, :apply_environment, fn _environment -> answer end)
+
+  defp mock_apply_environment_timeout_for(name) do
+    stub(Ehos.Environments.ClusterMock, :apply_environment, fn
+      %{name: ^name} -> {:error, :timeout}
+      _other -> :ok
+    end)
+  end
+
+  defp mock_apply_environment_reported do
+    test = self()
+
+    stub(Ehos.Environments.ClusterMock, :apply_environment, fn environment ->
+      send(test, {:written, environment.id})
+      :ok
+    end)
+  end
+
+  # Writing `first` removes `second`, and each write says the environment's name.
+  defp mock_apply_environment_removing(first, second) do
+    test = self()
+
+    stub(Ehos.Environments.ClusterMock, :apply_environment, fn environment ->
+      if environment.id == first.id do
+        Repo.update!(Ecto.Changeset.change(second, removed_at: DateTime.utc_now(:second)))
+      end
+
+      send(test, {:written, environment.name})
+      :ok
+    end)
   end
 end

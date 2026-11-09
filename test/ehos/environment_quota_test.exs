@@ -9,6 +9,7 @@ defmodule Ehos.EnvironmentQuotaTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
+  import Ehos.ClusterMocks
   import Hammox
 
   alias Ehos.Accounts.Scope
@@ -30,13 +31,7 @@ defmodule Ehos.EnvironmentQuotaTest do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
     production = environment_fixture(%{type: "production"})
-
-    test = self()
-
-    stub(ClusterMock, :apply_environment, fn environment ->
-      send(test, {:applied, environment})
-      :ok
-    end)
+    mock_apply_environment_reported()
 
     %{admin: Scope.for_person(administrator), production: production}
   end
@@ -87,10 +82,9 @@ defmodule Ehos.EnvironmentQuotaTest do
   test "is refused without ehos.environment.manage, and recorded", c do
     someone = Scope.for_person(person_fixture())
 
-    assert {:error, :forbidden} =
-             EnvironmentLifecycle.set_quota(someone, c.production, %{
-               "quota" => %{"pods" => "1"}
-             })
+    assert EnvironmentLifecycle.set_quota(someone, c.production, %{
+             "quota" => %{"pods" => "1"}
+           }) == {:error, :forbidden}
 
     assert [%Event{reason: "forbidden"}] = events(:refused)
     assert Repo.reload!(c.production).quota == nil
@@ -142,22 +136,20 @@ defmodule Ehos.EnvironmentQuotaTest do
   test "is refused for an ephemeral environment, whose quota is its template's", c do
     ephemeral = environment_fixture()
 
-    assert {:error, :ephemeral} =
-             EnvironmentLifecycle.set_quota(c.admin, ephemeral, %{
-               "quota" => %{"pods" => "1"}
-             })
+    assert EnvironmentLifecycle.set_quota(c.admin, ephemeral, %{
+             "quota" => %{"pods" => "1"}
+           }) == {:error, :ephemeral}
 
     assert [%Event{reason: "ephemeral"}] = events(:refused)
   end
 
   test "a refusal of the cluster changes nothing", c do
-    expect(ClusterMock, :apply_environment, fn _environment -> {:error, :timeout} end)
-    expect(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
+    mock_apply_environment_timeout_once()
+    mock_environment_status_not_found_once()
 
-    assert {:error, :cluster_refused} =
-             EnvironmentLifecycle.set_quota(c.admin, c.production, %{
-               "quota" => %{"pods" => "5"}
-             })
+    assert EnvironmentLifecycle.set_quota(c.admin, c.production, %{
+             "quota" => %{"pods" => "5"}
+           }) == {:error, :cluster_refused}
 
     assert Repo.reload!(c.production).quota == nil
   end
@@ -167,9 +159,8 @@ defmodule Ehos.EnvironmentQuotaTest do
     staging = environment_fixture()
     default_binding_fixture(staging, resource_fixture(serves: :non_production))
 
-    Deployments.ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _deployment -> :ok end)
+    mock_apply_application_ok()
+    mock_apply_deployment_ok()
 
     {:ok, deployment} =
       Deployments.deploy(c.admin, staging, @image, manifest(%{"memory" => "400Mi"}))
@@ -203,6 +194,21 @@ defmodule Ehos.EnvironmentQuotaTest do
     |> put_in(["needs", "compute"], compute)
     |> Jason.encode!()
   end
+
+  defp mock_apply_environment_reported do
+    test = self()
+
+    stub(ClusterMock, :apply_environment, fn environment ->
+      send(test, {:applied, environment})
+      :ok
+    end)
+  end
+
+  defp mock_apply_environment_timeout_once,
+    do: expect(ClusterMock, :apply_environment, fn _environment -> {:error, :timeout} end)
+
+  defp mock_environment_status_not_found_once,
+    do: expect(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
 
   # Production's quota settings, with `over` in place of what it names.
   defp mock_quotas(over),

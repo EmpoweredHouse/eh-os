@@ -91,8 +91,8 @@ defmodule Ehos.DeploymentsTest do
     end
 
     test "a refused document gives its reasons, and only a v2 can be deployed", c do
-      assert {:error, ["health: is required"]} =
-               preview(c.admin, c.target, Map.delete(v2(), "health"))
+      assert preview(c.admin, c.target, Map.delete(v2(), "health")) ==
+               {:error, ["health: is required"]}
 
       assert {:error, [reason]} = Deployments.preview(c.admin, c.target, File.read!(@v1))
       assert reason =~ "a deployment needs an ehos.manifest/v2"

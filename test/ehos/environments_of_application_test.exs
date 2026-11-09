@@ -106,8 +106,8 @@ defmodule Ehos.EnvironmentsOfApplicationTest do
 
   test "a version is not reviewed in another application's preview, where it is never in force",
        c do
-    assert {:error, :not_its_environment} =
-             Applications.review_named(c.scope, "ledger7", c.ledger_version.digest, c.own.name)
+    assert Applications.review_named(c.scope, "ledger7", c.ledger_version.digest, c.own.name) ==
+             {:error, :not_its_environment}
 
     # Recorded with what was given, as every refused review is.
     assert [%{reason: "not_its_environment", details: details}] =
@@ -143,13 +143,12 @@ defmodule Ehos.EnvironmentsOfApplicationTest do
     test "no binding is made for an application in another's preview", c do
       grace = person_fixture()
 
-      assert {:error, :not_its_environment} =
-               RoleBindings.bind(
-                 c.scope,
-                 grace.id,
-                 "ehos.log_reader",
-                 {:application, c.office.id, c.theirs.id}
-               )
+      assert RoleBindings.bind(
+               c.scope,
+               grace.id,
+               "ehos.log_reader",
+               {:application, c.office.id, c.theirs.id}
+             ) == {:error, :not_its_environment}
 
       # By name it is a name that is none, so naming one tells nothing of whether it exists.
       assert RoleBindings.bind_named(
@@ -170,17 +169,16 @@ defmodule Ehos.EnvironmentsOfApplicationTest do
       manager = person_fixture()
       bind_role(manager, "ehos.application_administrator", {:application, c.office.id})
 
-      assert {:error, :forbidden} =
-               RoleBindings.bind_named(
-                 Scope.for_person(manager),
-                 grace.id,
-                 "ehos.log_reader",
-                 "office",
-                 c.theirs.name
-               )
+      assert RoleBindings.bind_named(
+               Scope.for_person(manager),
+               grace.id,
+               "ehos.log_reader",
+               "office",
+               c.theirs.name
+             ) == {:error, :forbidden}
 
-      assert [] =
-               Repo.all(from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^grace.id)
+      assert Repo.all(from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^grace.id) ==
+               []
 
       assert {:ok, _binding} =
                RoleBindings.bind(
@@ -203,8 +201,8 @@ defmodule Ehos.EnvironmentsOfApplicationTest do
     test "no resource of the application is bound there", c do
       resource = Ehos.ResourcesFixtures.resource_fixture(serves: :non_production)
 
-      assert {:error, :not_its_environment} =
-               Resources.bind_application(c.scope, c.theirs, c.office, resource)
+      assert Resources.bind_application(c.scope, c.theirs, c.office, resource) ==
+               {:error, :not_its_environment}
 
       assert {:ok, _binding} =
                Resources.bind_application(c.scope, c.own, c.office, resource)

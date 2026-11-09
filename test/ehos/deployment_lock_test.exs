@@ -15,6 +15,7 @@ defmodule Ehos.DeploymentLockTest do
       remove_on_exit: 1
     ]
 
+  import Ehos.ClusterMocks
   import Hammox
 
   alias Ehos.Accounts.Scope
@@ -22,7 +23,7 @@ defmodule Ehos.DeploymentLockTest do
   alias Ehos.DeploymentIdentities
   alias Ehos.DeploymentIdentities.DeploymentIdentity
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Deployments.Deployment
   alias Ehos.Landscape
   alias Ehos.Landscape.{Document, GraphDocument}
 
@@ -66,9 +67,8 @@ defmodule Ehos.DeploymentLockTest do
         {admin, environment, grown_version}
       end)
 
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _deployment -> :ok end)
+    mock_apply_application_ok()
+    mock_apply_deployment_ok()
 
     %{admin: admin, environment: environment, first: first, grown: grown_version, name: name}
   end
@@ -85,7 +85,7 @@ defmodule Ehos.DeploymentLockTest do
         deployment
       end)
 
-    assert :ok = remove_application(c.name)
+    assert remove_application(c.name) == :ok
 
     Ehos.Unboxed.run(fn ->
       refute Repo.exists?(
@@ -114,7 +114,7 @@ defmodule Ehos.DeploymentLockTest do
         {deployment.application_id, trust.id}
       end)
 
-    assert :ok = remove_application(c.name)
+    assert remove_application(c.name) == :ok
 
     Ehos.Unboxed.run(fn ->
       refute Repo.exists?(

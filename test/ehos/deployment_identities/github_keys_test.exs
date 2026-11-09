@@ -55,11 +55,11 @@ defmodule Ehos.DeploymentIdentities.GitHubKeysTest do
     keys = start(c)
 
     assert {:ok, _} = GitHubKeys.key(kid(), keys)
-    for _ <- 1..20, do: assert({:error, :unknown_key} = GitHubKeys.key("random", keys))
+    for _ <- 1..20, do: assert(GitHubKeys.key("random", keys) == {:error, :unknown_key})
     assert fetches(c) == 1
 
     at(c, @minute + 1)
-    assert {:error, :unknown_key} = GitHubKeys.key("random", keys)
+    assert GitHubKeys.key("random", keys) == {:error, :unknown_key}
     assert fetches(c) == 2
   end
 
@@ -71,7 +71,7 @@ defmodule Ehos.DeploymentIdentities.GitHubKeysTest do
     assert {:ok, _} = GitHubKeys.key(kid(), keys)
     Agent.update(served, fn _ -> [] end)
     at(c, @hour + 1)
-    assert {:error, :unknown_key} = GitHubKeys.key(kid(), keys)
+    assert GitHubKeys.key(kid(), keys) == {:error, :unknown_key}
   end
 
   test "while GitHub cannot be reached the last keys hold six hours, then none", c do
@@ -88,7 +88,7 @@ defmodule Ehos.DeploymentIdentities.GitHubKeysTest do
     at(c, 5 * @hour)
     assert {:ok, _} = GitHubKeys.key(kid(), keys)
     at(c, 6 * @hour + 1)
-    assert {:error, :keys_unavailable} = GitHubKeys.key(kid(), keys)
+    assert GitHubKeys.key(kid(), keys) == {:error, :keys_unavailable}
   end
 
   test "a set due within a minute is fetched again once it is due", c do
@@ -105,13 +105,7 @@ defmodule Ehos.DeploymentIdentities.GitHubKeysTest do
 
   test "fetches through the proxy it was started with (D-125)", c do
     options = GitHubKeys.proxy_options("proxy.example:3128")
-    test = self()
-
-    stub(Ehos.DeploymentIdentities.GitHubJWKSMock, :fetch, fn opts ->
-      send(test, {:fetched_with, opts})
-      keys_fetched()
-    end)
-
+    mock_fetch_reported()
     keys = start(c, proxy: "proxy.example:3128")
     assert {:ok, _} = GitHubKeys.key(kid(), keys)
     assert_received {:fetched_with, ^options}
@@ -120,18 +114,17 @@ defmodule Ehos.DeploymentIdentities.GitHubKeysTest do
   test "a lookup with the process away is no key, never a crash", _c do
     {:ok, keys} = GitHubKeys.start_link(name: nil)
     GenServer.stop(keys)
-    assert {:error, :keys_unavailable} = GitHubKeys.key(kid(), keys)
+    assert GitHubKeys.key(kid(), keys) == {:error, :keys_unavailable}
   end
 
   test "a proxy is host:port, or EHOS does not start" do
-    assert [
+    assert GitHubKeys.proxy_options("t-egress-proxy.ehos-system.svc.cluster.local:3128") == [
              connect_options: [
                proxy:
                  {:http, "t-egress-proxy.ehos-system.svc.cluster.local", 3128,
-                  [transport_opts: [timeout: 5_000], tunnel_timeout: 5_000]}
+                  transport_opts: [timeout: 5000], tunnel_timeout: 5000}
              ]
-           ] =
-             GitHubKeys.proxy_options("t-egress-proxy.ehos-system.svc.cluster.local:3128")
+           ]
 
     # The refusal never repeats the value, which the environment gave.
     for address <- ["", "proxy", ":3128", "proxy:http", "proxy:0", "proxy:3128:1", "proxy:70000"] do
@@ -150,6 +143,16 @@ defmodule Ehos.DeploymentIdentities.GitHubKeysTest do
     stub(Ehos.DeploymentIdentities.GitHubJWKSMock, :fetch, fn _opts ->
       Agent.update(c.fetches, &(&1 + 1))
       answer.()
+    end)
+  end
+
+  # Each fetch says the options it was given, and answers the keys.
+  defp mock_fetch_reported do
+    test = self()
+
+    stub(Ehos.DeploymentIdentities.GitHubJWKSMock, :fetch, fn opts ->
+      send(test, {:fetched_with, opts})
+      keys_fetched()
     end)
   end
 end

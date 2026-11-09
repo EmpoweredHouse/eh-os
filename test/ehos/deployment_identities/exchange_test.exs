@@ -18,6 +18,9 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
 
   @moduletag evidence: "D-110"
 
+  # Every refusal of an exchange says the same, so a token learns nothing of why.
+  @refused {:error, 400, "invalid_grant", "the token was not accepted"}
+
   setup do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
@@ -99,7 +102,7 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
   end
 
   defp refused_as(c, reason) do
-    assert {:error, 400, "invalid_grant", _} = exchange(token(claims_for(c, reason.claims)))
+    assert exchange(token(claims_for(c, reason.claims))) == @refused
     assert [row] = rows(c)
     assert row.outcome == :refused
     assert row.reason == reason.reason
@@ -178,7 +181,7 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
     test "its credential is for no application", c do
       {:ok, %{"access_token" => credential}} = exchange(token(claims_for(c)))
       audience = "#{c.application.name}/production"
-      assert {:error, :wrong_audience} = Credentials.verify(credential, audience)
+      assert Credentials.verify(credential, audience) == {:error, :wrong_audience}
     end
 
     test "names its application with resource when two trust the repository", c do
@@ -196,7 +199,7 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
       bind_role(c.grace, "ehos.platform_operator", {:application, other.id})
 
       # Each application that trusts the repository sees that a request named neither.
-      assert {:error, 400, "invalid_grant", _} = exchange(token(claims_for(c)))
+      assert exchange(token(claims_for(c))) == @refused
       assert [%Event{reason: "ambiguous_application"}] = rows(c)
       assert [%Event{reason: "ambiguous_application"}] = rows(%{trust: other_trust})
 
@@ -222,9 +225,9 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
     test "a token exchanged twice", c do
       token = token(claims_for(c))
       assert {:ok, _} = exchange(token)
-      assert {:error, 400, "invalid_grant", _} = exchange(token)
+      assert exchange(token) == @refused
 
-      assert [:allowed, :refused] = rows(c) |> Enum.map(& &1.outcome) |> Enum.sort()
+      assert rows(c) |> Enum.map(& &1.outcome) |> Enum.sort() == [:allowed, :refused]
       assert Enum.any?(rows(c), &(&1.reason == "replayed"))
     end
 
@@ -245,7 +248,7 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
       claims = %{"actor_id" => "999999999", "actor" => "mallory"}
 
       for _ <- 1..10 do
-        assert {:error, 400, "invalid_grant", _} = exchange(token(claims_for(c, claims)))
+        assert exchange(token(claims_for(c, claims))) == @refused
       end
 
       assert [%Event{reason: "actor_unknown"}] = rows(c)
@@ -336,8 +339,7 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
              }, "workflow_not_accepted"},
             {%{"ref" => "refs/heads/release/1"}, "ref_not_accepted"}
           ] do
-        assert {:error, 400, "invalid_grant", _} =
-                 exchange(token(claims_for(c, narrowed(changes))))
+        assert exchange(token(claims_for(c, narrowed(changes)))) == @refused
 
         assert Enum.any?(rows(c), &(&1.reason == reason)), "#{inspect(changes)}: no #{reason}"
       end
@@ -346,8 +348,7 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
 
   describe "what a token names" do
     test "a repository transferred to another owner, which keeps its id, is a stranger", c do
-      assert {:error, 400, "invalid_grant", _} =
-               exchange(token(claims_for(c, %{"repository_owner_id" => "999"})))
+      assert exchange(token(claims_for(c, %{"repository_owner_id" => "999"}))) == @refused
 
       assert rows(c) == []
     end
@@ -391,8 +392,7 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
         })
 
       # The Kelvin sign, U+212A, which String.downcase/1 makes a "k".
-      assert {:error, 400, "invalid_grant", _} =
-               exchange(token(claims_for(c, %{"environment" => "\u212A8s"})))
+      assert exchange(token(claims_for(c, %{"environment" => "\u212A8s"}))) == @refused
 
       assert [%Event{reason: "environment_not_accepted"}] = rows(%{trust: trust})
       assert {:ok, _} = exchange(token(claims_for(c, %{"environment" => "K8S"})))
@@ -411,7 +411,7 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
             token(claims_for(c, %{"repository_id" => "1"})),
             "not a token"
           ] do
-        assert {:error, 400, "invalid_grant", _} = exchange(token)
+        assert exchange(token) == @refused
       end
 
       assert rows(c) == []
@@ -420,18 +420,20 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
     test "a request that is not a token exchange of GitHub's is told so", c do
       token = token(claims_for(c))
 
-      assert {:error, 401, "invalid_client", _} = exchange(token, %{"client_id" => "ehosctl"})
+      assert exchange(token, %{"client_id" => "ehosctl"}) ==
+               {:error, 401, "invalid_client", "a token exchange names client_id github-actions"}
 
-      assert {:error, 401, "invalid_client", _} =
-               exchange(token, %{"client_assertion" => "x", "client_assertion_type" => "y"})
+      assert exchange(token, %{"client_assertion" => "x", "client_assertion_type" => "y"}) ==
+               {:error, 401, "invalid_client", "a token exchange sends no client authentication"}
 
-      assert {:error, 400, "invalid_request", _} =
-               exchange(token, %{"subject_token_type" => "urn:ietf:params:oauth:token-type:jwt"})
+      assert exchange(token, %{"subject_token_type" => "urn:ietf:params:oauth:token-type:jwt"}) ==
+               {:error, 400, "invalid_request",
+                "subject_token_type must be urn:ietf:params:oauth:token-type:id_token"}
 
-      assert {:error, 400, "invalid_target", _} =
-               exchange(token, %{"audience" => "ledger/production"})
+      assert exchange(token, %{"audience" => "ledger/production"}) ==
+               {:error, 400, "invalid_target", "audience must be #{Credentials.ehos_audience()}"}
 
-      assert {:error, 400, "invalid_request", _} = exchange(nil)
+      assert exchange(nil) == {:error, 400, "invalid_request", "subject_token is required"}
       assert rows(c) == []
     end
   end

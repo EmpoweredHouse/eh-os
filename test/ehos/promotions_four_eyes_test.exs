@@ -6,6 +6,7 @@ defmodule Ehos.PromotionsFourEyesTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
+  import Ehos.ClusterMocks
   import Hammox
 
   alias Ehos.Accounts.Scope
@@ -13,9 +14,7 @@ defmodule Ehos.PromotionsFourEyesTest do
   alias Ehos.Audit
   alias Ehos.Audit.Event
   alias Ehos.Deployments
-  alias Ehos.Deployments.ClusterMock
   alias Ehos.Deployments.Promotion
-  alias Ehos.Environments
   alias Ehos.Environments.Templates
   alias Ehos.Installation
   alias Ehos.Promotions
@@ -90,10 +89,10 @@ defmodule Ehos.PromotionsFourEyesTest do
   setup do
     mock_four_eyes(false)
 
-    stub(ClusterMock, :apply_application, fn _name -> :ok end)
-    stub(ClusterMock, :apply_deployment, fn _spec -> :ok end)
-    stub(Environments.ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
-    stub(Environments.ClusterMock, :apply_environment, fn _environment -> :ok end)
+    mock_apply_application_ok()
+    mock_apply_deployment_ok()
+    mock_environment_status_not_found()
+    mock_apply_environment_ok()
 
     # One person who administers the installation, as in a company of one.
     administrator = person_fixture()

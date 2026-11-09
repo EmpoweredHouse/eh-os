@@ -3,7 +3,7 @@ defmodule Ehos.Deployments.PromotionTest do
 
   alias Ehos.Deployments.Promotion
 
-  describe "reason_changeset/2" do
+  describe "a promotion's reason" do
     test "takes text of 1 to 1024 code points as the reason, as it was given" do
       changeset = Promotion.reason_changeset(:reason, "  not this build  ")
 
