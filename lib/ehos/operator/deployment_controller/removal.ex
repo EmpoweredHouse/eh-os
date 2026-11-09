@@ -68,7 +68,11 @@ defmodule Ehos.Operator.DeploymentController.Removal do
       end)
     else
       {:error, _reason, _message} = error -> error
-      _nothing_to_drop -> :ok
+      # Nothing to drop: no valid binding, a spec that does not ask it, or an environment that
+      # keeps it. Any other answer raises, and the finalizer is held.
+      nil -> :ok
+      %Binding{reclaim: false} -> :ok
+      :kept -> :ok
     end
   end
 
@@ -538,7 +542,9 @@ defmodule Ehos.Operator.DeploymentController.Removal do
   # An entry's Service, route and certificate, named as another application's may be: they go
   # unless that one's labels are on the Service or the route. Only what it found goes: a name found
   # free may be another application's by the time it is deleted. The certificate goes with the
-  # Ingress, before it, and goes too where an earlier version's route was removed without it.
+  # Ingress, before it, and goes too where an earlier version's route was removed without it. The
+  # route goes before its Service, as `@made` takes them: a pass that stops between the two leaves
+  # no route to a Service that is gone.
   defp entry_removed(conn, workload, namespace, name) do
     kinds = [{"networking.k8s.io/v1", "Ingress"}, {"v1", "Service"}]
 
@@ -562,11 +568,12 @@ defmodule Ehos.Operator.DeploymentController.Removal do
          do: deleted(conn, api, kind, namespace, name, "NotRemoved")
   end
 
+  # What it found, in the order of `kinds`.
   defp found(conn, kinds, namespace, name) do
     Enum.reduce_while(kinds, {:ok, []}, fn {api, kind}, {:ok, found} ->
       case Kube.current().get(conn, api, kind, namespace, name) do
         {:ok, object} ->
-          {:cont, {:ok, [{api, kind, object} | found]}}
+          {:cont, {:ok, found ++ [{api, kind, object}]}}
 
         {:error, :not_found} ->
           {:cont, {:ok, found}}

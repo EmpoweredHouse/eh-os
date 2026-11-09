@@ -80,10 +80,15 @@ end
 Ehos.ProcessEnvironment.read!(fn ->
   # D-54: the data resources the chart installs, which bin/migrate registers.
   config :ehos, Ehos.Resources, Ehos.Resources.from_env!(env)
-  # D-98: how long ephemeral environments live and how many there may be.
-  config :ehos, Ehos.Environments.Ephemeral, Ehos.Environments.Ephemeral.from_env!(env)
   # D-143: production's quota and limits, which a deployment is counted against.
-  config :ehos, Ehos.Environments.Quotas, Ehos.Environments.Quotas.from_env!(env)
+  quotas = Ehos.Environments.Quotas.from_env!(env)
+  config :ehos, Ehos.Environments.Quotas, quotas
+  # D-98: how long ephemeral environments live and how many there may be; the ceiling the chart
+  # leaves out is production's quota (#1266).
+  config :ehos,
+         Ehos.Environments.Ephemeral,
+         Ehos.Environments.Ephemeral.from_env!(env, quotas[:settings].quota)
+
   # D-113: how long a sign-in to an application lasts, as the chart's `governance.signIn` sets it.
   config :ehos, Ehos.SignIn.Client, Ehos.SignIn.Client.from_env!(env)
   # D-125: the governance plane reaches the internet only through the chart's proxy, which admits

@@ -45,6 +45,12 @@ GitHub (`docs/releases.md`).
   deployment and a deployment on its way ask together for more than 8 reply domains. An agreement
   now covers what the active deployment asks. A reply domain or a wider level that a later
   deployment adds is agreed to after that deployment is active.
+- When EHOS removes a deployment, the operator now deletes the route of each entry before its
+  Service. If a pass stops between the two, no route is left that sends requests to a Service
+  that is gone.
+- An installation that sets `EHOS_ENVIRONMENT_QUOTA` without the chart, and gives no ceiling in
+  `EHOS_EPHEMERAL`, now holds ephemeral environments to the quota of production that it set. Before,
+  EHOS used the default quota of the chart. An installation from the chart does not change.
 - The history of an application on the console says why EHOS refused a deployment to an ephemeral
   environment of another application. Before, it showed the code `not_its_environment`.
 - If EHOS refuses to delete a secret because a deployment uses it, the refusal names that
