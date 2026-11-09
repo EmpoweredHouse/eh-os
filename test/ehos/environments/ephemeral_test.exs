@@ -150,9 +150,17 @@ defmodule Ehos.Environments.EphemeralTest do
 
     # #1266's review: the refusal names where the ceiling came from, which EHOS_EPHEMERAL did not set.
     test "say that a ceiling they leave out is production's quota, when the quota is above it" do
-      assert_raise ArgumentError, ~r/production's quota \(EHOS_ENVIRONMENT_QUOTA\)/, fn ->
-        Ephemeral.from_env!(%{}, %{"requests.cpu" => "1", "pods" => "10"})
-      end
+      production = %{
+        "requests.cpu" => "2",
+        "requests.memory" => "4Gi",
+        "limits.memory" => "8Gi",
+        "pods" => "1"
+      }
+
+      assert Ephemeral.settings("{}", production) ==
+               {:error,
+                "the ephemeral quota: pods is more than the ceiling's 1; the ceiling, which " <>
+                  "EHOS_EPHEMERAL leaves out, is production's quota (EHOS_ENVIRONMENT_QUOTA)"}
     end
 
     test "refuse what the governance plane must not start on" do
