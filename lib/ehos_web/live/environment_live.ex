@@ -966,10 +966,10 @@ defmodule EhosWeb.EnvironmentLive do
       "You saved the quota and limits of #{environment.name}. The next deployment of " <>
         "#{Enum.join(names, ", ")} does not fit. Its pods continue to run."
 
-  @quota_fields %{quota: :map, limits: :map}
+  @quota_form_types %{quota: :map, limits: :map}
 
   defp quota_form(errors \\ []),
-    do: Forms.form(@quota_fields, %{}, as: :resources, errors: errors)
+    do: Forms.form(@quota_form_types, %{}, as: :resources, errors: errors)
 
   # The quota's or the limits' refusal under its table; a changeset that refuses neither is the
   # environment changed by someone else meanwhile.
