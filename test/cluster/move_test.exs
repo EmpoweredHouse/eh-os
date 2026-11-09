@@ -188,8 +188,9 @@ defmodule Ehos.Cluster.MoveTest do
   # #1384: the API server takes up a changed admission policy a moment after it is written, and
   # the move asks for the console's certificate at once, its records being made already. The move
   # to ehos-unissued.localhost left ehos-acme-issuers admitting that host alone, so until the
-  # policy for `host` was in force, the move's certificate could be refused. A real move checks
-  # the company's records first.
+  # policy for `host` was in force, the move's certificate could be refused. EhosPlatform.Move
+  # does not wait for it either; this test waits, so what it shows is the move once its policy is
+  # in force.
   defp await_admitted(host, dir) do
     certificate = %{
       "apiVersion" => "cert-manager.io/v1",
