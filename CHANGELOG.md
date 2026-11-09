@@ -29,7 +29,8 @@ GitHub (`docs/releases.md`).
 
 - If EHOS refuses the quota or the limits on the page of an environment, the fields keep the
   values that you typed. Correct the refused value and save again.
-- A refusal for too many calls says "Try again in 1 second", not "1 seconds".
+- A refusal that asks you to wait 1 second says "1 second", not "1 seconds": too many calls
+  to the API, and a DNS check of the installation's domain less than a minute after the last.
 - A refusal of the API that names a value with `%{…}` in it shows the value as you sent it.
 - A mail agreement on the installation's page is no longer refused when the application's active
   deployment and a deployment on its way ask together for more than 8 reply domains. An agreement
