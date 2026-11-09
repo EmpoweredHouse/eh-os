@@ -41,9 +41,10 @@ defmodule Ehos.TestRunLock do
         "To run beside it, set MIX_TEST_PARTITION."
     )
 
-    Postgrex.query!(conn, "SELECT pg_advisory_lock(hashtextextended($1, 0))", [@key],
-      timeout: :infinity
-    )
+    %Postgrex.Result{} =
+      Postgrex.query!(conn, "SELECT pg_advisory_lock(hashtextextended($1, 0))", [@key],
+        timeout: :infinity
+      )
 
     :ok
   end
