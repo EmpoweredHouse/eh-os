@@ -19,9 +19,12 @@ defmodule Ehos.ProcessEnvironmentTest do
   end
 
   test "a function the build lacks is named, without the environment it was given" do
-    # As a stale build lacks a from_env!/1 that config/runtime.exs calls.
+    # As a stale build lacks a from_env!/1 that config/runtime.exs calls; captured, so the compiler
+    # does not refuse the call.
+    gone = Function.capture(GitHubKeys, :from_env_gone!, 1)
+
     assert {%RuntimeError{message: message}, printed} =
-             raised(fn -> apply(GitHubKeys, :from_env_gone!, [@env]) end)
+             raised(fn -> gone.(@env) end)
 
     assert message =~
              "UndefinedFunctionError in Ehos.DeploymentIdentities.GitHubKeys.from_env_gone!/1"
