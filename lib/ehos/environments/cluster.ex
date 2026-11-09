@@ -148,8 +148,10 @@ defmodule Ehos.Environments.ClusterImpl do
 
   @impl true
   def environment_status(name) do
-    with {:ok, object} <- @api_version |> K8s.Client.get(@kind, path(name)) |> run() do
-      {:ok, Cluster.status(object)}
+    case @api_version |> K8s.Client.get(@kind, path(name)) |> run() do
+      {:ok, object} -> {:ok, Cluster.status(object)}
+      :ok -> {:error, :no_object}
+      {:error, reason} -> {:error, reason}
     end
   end
 
@@ -157,8 +159,18 @@ defmodule Ehos.Environments.ClusterImpl do
   def environment_statuses do
     operation = K8s.Client.list(@api_version, @kind, namespace: Ehos.Cluster.namespace())
 
-    with {:ok, %{"items" => items}} <- run(operation) do
-      {:ok, Map.new(items, &{&1["metadata"]["name"], Cluster.status(&1)})}
+    case run(operation) do
+      {:ok, %{"items" => items}} ->
+        {:ok, Map.new(items, &{&1["metadata"]["name"], Cluster.status(&1)})}
+
+      {:ok, _other} ->
+        {:error, :no_object}
+
+      :ok ->
+        {:error, :no_object}
+
+      {:error, reason} ->
+        {:error, reason}
     end
   end
 

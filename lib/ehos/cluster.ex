@@ -259,7 +259,10 @@ defmodule Ehos.Cluster do
   """
   @type connection :: :service_account | {:kubeconfig, Path.t(), String.t()}
 
-  @typedoc "Why a call failed: the API server's reason, or `:timeout`."
+  @typedoc """
+  Why a call failed: the API server's reason, `:timeout`, or `:no_object` for a read answered
+  without the object it asked for.
+  """
   @type error ::
           :not_found
           | :already_exists
@@ -267,6 +270,7 @@ defmodule Ehos.Cluster do
           | {:forbidden, String.t()}
           | {:invalid, String.t()}
           | :timeout
+          | :no_object
           | term()
 
   @doc "Describes a failure `c:Ehos.Cluster.Client.run/3` returned, for a log line or a condition's message."
@@ -274,6 +278,7 @@ defmodule Ehos.Cluster do
   def describe({:forbidden, message}), do: message
   def describe({:invalid, message}), do: message
   def describe(:timeout), do: "the Kubernetes API did not answer in time"
+  def describe(:no_object), do: "the Kubernetes API answered a read with no object"
   def describe(reason) when is_atom(reason), do: Atom.to_string(reason)
   # A middleware's error carries the request, whose headers hold the operator's token and whose
   # body may hold a password: only the error itself is said.

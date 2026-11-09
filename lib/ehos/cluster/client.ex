@@ -48,15 +48,23 @@ defmodule Ehos.Cluster.ClientImpl do
   # What `k8s` exits with here is returned, like any other failure.
   @impl true
   def connect(:service_account) do
-    contained(fn -> started(fn -> K8s.Conn.from_service_account() end) end)
+    loaded(fn -> K8s.Conn.from_service_account() end)
     |> connected("the pod's service account (is it in a cluster?)")
   end
 
   def connect({:kubeconfig, path, context}) do
-    contained(fn ->
-      started(fn -> K8s.Conn.from_file(Path.expand(path), context: context) end)
-    end)
+    loaded(fn -> K8s.Conn.from_file(Path.expand(path), context: context) end)
     |> connected("#{path}, context #{context}")
+  end
+
+  # What `k8s` raises reading a malformed kubeconfig names the value it choked on, which may be a
+  # token: only the exception's module is said.
+  defp loaded(connect) do
+    started(connect)
+  rescue
+    exception -> {:error, {:raised, exception}}
+  catch
+    :exit, reason -> {:error, {:exit, reason}}
   end
 
   defp started(connect) do
@@ -66,10 +74,18 @@ defmodule Ehos.Cluster.ClientImpl do
     end
   end
 
-  defp connected({:ok, conn}, _source), do: {:ok, conn}
+  # Every connection carries the connect timeout in its TLS options, which `k8s` hands to Mint
+  # for discovery and requests alike.
+  defp connected({:ok, conn}, _source),
+    do: {:ok, %{conn | auth: %Ehos.Cluster.ConnectTimeout{auth: conn.auth}}}
+
+  defp connected({:error, {:raised, %module{}}}, source),
+    do: {:error, refused(source, "the Kubernetes client raised #{inspect(module)} reading it")}
 
   defp connected({:error, reason}, source),
-    do: {:error, "cannot connect to Kubernetes through #{source}: #{inspect(reason)}"}
+    do: {:error, refused(source, Ehos.Cluster.describe(reason))}
+
+  defp refused(source, reason), do: "cannot connect to Kubernetes through #{source}: #{reason}"
 
   # The request runs in a process of its own, monitored and not linked, so nothing that happens to
   # it, or to the connection processes `k8s` links to it, takes the caller down: whatever it

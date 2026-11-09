@@ -213,6 +213,27 @@ defmodule Ehos.Environments.ClusterTest do
     assert environment_status("production") == {:error, :not_configured}
   end
 
+  # A read answers with an object. A client that answers one with none, as it answers a write, is
+  # refused rather than passed on.
+  test "refuses a read the client answers with no object" do
+    mock_conn({:kubeconfig, "kubeconfig", "fake"})
+    mock_connect()
+    mock_run(:ok)
+
+    assert environment_status("production") == {:error, :no_object}
+    assert environment_statuses() == {:error, :no_object}
+
+    mock_run({:ok, %{"kind" => "Status"}})
+
+    assert environment_statuses() == {:error, :no_object}
+  end
+
   defp mock_conn(conn),
     do: Hammox.stub(Ehos.Environments.SettingsMock, :cluster_conn, fn -> conn end)
+
+  defp mock_connect,
+    do: Hammox.stub(Ehos.Cluster.ClientMock, :connect, fn _connection -> {:ok, %K8s.Conn{}} end)
+
+  defp mock_run(result),
+    do: Hammox.stub(Ehos.Cluster.ClientMock, :run, fn _conn, _operation, _timeout -> result end)
 end

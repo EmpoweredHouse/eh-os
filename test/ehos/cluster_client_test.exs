@@ -20,6 +20,28 @@ defmodule Ehos.ClusterClientTest do
 
   defp namespace(name), do: K8s.Client.get("v1", "Namespace", name: name)
 
+  describe "connect/1" do
+    test "refuses a kubeconfig it cannot read, naming the file and never what is in it",
+         %{tmp_dir: dir} do
+      path = Path.join(dir, "kubeconfig")
+      File.write!(path, "contexts: a-token-value\n")
+
+      assert connect({:kubeconfig, path, "fake"}) ==
+               {:error,
+                "cannot connect to Kubernetes through #{path}, context fake: " <>
+                  "the Kubernetes client raised Protocol.UndefinedError reading it"}
+    end
+
+    test "refuses a context the kubeconfig does not have, in the client's words", context do
+      %{kubeconfig: path} = FakeKubernetes.start!(context.tmp_dir, &respond(&1, 200, %{}))
+
+      assert connect({:kubeconfig, path, "other"}) ==
+               {:error,
+                "cannot connect to Kubernetes through #{path}, context other: " <>
+                  "Error parsing kube config. No `context` type found with name: 'other'"}
+    end
+  end
+
   describe "run/3" do
     test "answers a get with the object, and a write with :ok", context do
       conn =
@@ -65,6 +87,19 @@ defmodule Ehos.ClusterClientTest do
         end)
 
       assert run(conn, namespace("slow"), 200) == {:error, :timeout}
+    end
+
+    # The kernel completes the connection on the listening socket, and nothing answers the TLS
+    # handshake. Without a connect timeout, `k8s` would hold its one connecting process for Mint's
+    # 30 seconds, and this call would answer :timeout.
+    test "answers the client's error within its caller's time when the API server accepts and never answers",
+         %{tmp_dir: dir} do
+      {:ok, listener} = :gen_tcp.listen(0, ip: {127, 0, 0, 1})
+      {:ok, port} = :inet.port(listener)
+      {:ok, conn} = connect({:kubeconfig, FakeKubernetes.kubeconfig!(dir, port), "fake"})
+
+      assert {:error, reason} = run(conn, namespace("a"), 5_000)
+      assert Ehos.Cluster.describe(reason) == "timeout"
     end
 
     test "ends the request when its caller is gone, leaving nothing waiting on the API",
@@ -117,6 +152,10 @@ defmodule Ehos.ClusterClientTest do
     assert Ehos.Cluster.describe({:invalid, "bad"}) == "bad"
     assert Ehos.Cluster.describe(:timeout) == "the Kubernetes API did not answer in time"
     assert Ehos.Cluster.describe(:conflict) == "conflict"
+
+    assert Ehos.Cluster.describe(:no_object) ==
+             "the Kubernetes API answered a read with no object"
+
     assert Ehos.Cluster.describe(%K8s.Client.APIError{message: "boom"}) == "boom"
     assert Ehos.Cluster.describe({:exit, :badarg}) == "the Kubernetes client stopped: :badarg"
     assert Ehos.Cluster.describe({:other, 1}) == "{:other, 1}"
