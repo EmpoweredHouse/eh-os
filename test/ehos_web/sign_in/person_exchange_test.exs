@@ -148,8 +148,10 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
     test "is refused, recorded, to a person whose roles there carry no grant rule", context do
       subject = subject_token(context, context.clara)
 
-      assert %{"error" => "invalid_grant"} =
-               context |> exchange_params(subject) |> token() |> json_response(400)
+      assert context |> exchange_params(subject) |> token() |> json_response(400) == %{
+               "error" => "invalid_grant",
+               "error_description" => "the credential cannot be exchanged"
+             }
 
       assert [%{reason: "no_grant_rule", actor_id: actor}] = rows(:refused)
       assert actor == context.clara.id
@@ -179,8 +181,10 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
 
       subject = subject_token(context, ada)
 
-      assert %{"error" => "invalid_grant"} =
-               context |> exchange_params(subject) |> token() |> json_response(400)
+      assert context |> exchange_params(subject) |> token() |> json_response(400) == %{
+               "error" => "invalid_grant",
+               "error_description" => "the credential cannot be exchanged"
+             }
 
       assert [%{reason: "no_grant_rule", actor_id: actor}] = rows(:refused)
       assert actor == ada.id
@@ -190,8 +194,10 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
       subject = subject_token(context, context.grace)
       {:ok, _} = Accounts.disable_person(context.admin, context.grace)
 
-      assert %{"error" => "invalid_grant"} =
-               context |> exchange_params(subject) |> token() |> json_response(400)
+      assert context |> exchange_params(subject) |> token() |> json_response(400) == %{
+               "error" => "invalid_grant",
+               "error_description" => "the credential cannot be exchanged"
+             }
 
       assert [%{reason: "disabled"}] = rows(:refused)
     end
@@ -205,8 +211,10 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
       workload = workload(context)
 
       for token <- [another_clients.token, "not-a-credential"] do
-        assert %{"error" => "invalid_grant"} =
-                 context |> exchange_params(token) |> token() |> json_response(400)
+        assert context |> exchange_params(token) |> token() |> json_response(400) == %{
+                 "error" => "invalid_grant",
+                 "error_description" => "the credential cannot be exchanged"
+               }
       end
 
       assert [another, malformed] = rows(:refused)
@@ -222,8 +230,10 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
       {:ok, expired, _} =
         Joken.encode_and_sign(%{claims | "exp" => System.os_time(:second) - 1}, signer)
 
-      assert %{"error" => "invalid_grant"} =
-               context |> exchange_params(expired) |> token() |> json_response(400)
+      assert context |> exchange_params(expired) |> token() |> json_response(400) == %{
+               "error" => "invalid_grant",
+               "error_description" => "the credential cannot be exchanged"
+             }
 
       assert [%{reason: "expired"}] = rows(:refused)
     end
@@ -236,8 +246,10 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
       {:ok, ending, _} =
         Joken.encode_and_sign(%{claims | "exp" => System.os_time(:second) + 3}, signer)
 
-      assert %{"error" => "invalid_grant"} =
-               context |> exchange_params(ending) |> token() |> json_response(400)
+      assert context |> exchange_params(ending) |> token() |> json_response(400) == %{
+               "error" => "invalid_grant",
+               "error_description" => "the credential cannot be exchanged"
+             }
 
       assert [%{reason: "expired", actor_id: actor}] = rows(:refused)
       assert actor == context.grace.id
@@ -270,10 +282,18 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
         |> exchange_params(subject)
         |> Map.drop(["client_assertion", "client_assertion_type"])
 
-      assert %{"error" => "invalid_client"} = unauthenticated |> token() |> json_response(401)
+      assert unauthenticated |> token() |> json_response(401) == %{
+               "error" => "invalid_client",
+               "error_description" => "private_key_jwt is required"
+             }
 
       terminal = Map.put(unauthenticated, "client_id", Client.terminal_id())
-      assert %{"error" => "unauthorized_client"} = terminal |> token() |> json_response(400)
+
+      assert terminal |> token() |> json_response(400) == %{
+               "error" => "unauthorized_client",
+               "error_description" => "the terminal exchanges no credential"
+             }
+
       assert rows(:refused) == []
     end
   end
@@ -291,8 +311,10 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
       ceiling = "token:exchange:#{own}"
       stub_hits(%{claras => {:deny, 30_000}})
 
-      assert %{"error" => "slow_down"} =
-               context |> exchange_params(clara) |> token() |> json_response(429)
+      assert context |> exchange_params(clara) |> token() |> json_response(429) == %{
+               "error" => "slow_down",
+               "error_description" => "too many token requests"
+             }
 
       # Refused by the limit before anything is checked: no row, and past her own allowance,
       # nothing counted against the ceiling.
@@ -335,8 +357,10 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
       stub_hits()
 
       for token <- [another_clients.token, "not-a-credential"] do
-        assert %{"error" => "invalid_grant"} =
-                 context |> exchange_params(token) |> token() |> json_response(400)
+        assert context |> exchange_params(token) |> token() |> json_response(400) == %{
+                 "error" => "invalid_grant",
+                 "error_description" => "the credential cannot be exchanged"
+               }
 
         assert_received {:hit, "token:" <> ^own, 60_000, 60, 1}
       end
@@ -344,8 +368,10 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
       stub_hits(%{"token:#{own}" => {:deny, 30_000}})
 
       for token <- [another_clients.token, "not-a-credential"] do
-        assert %{"error" => "slow_down"} =
-                 context |> exchange_params(token) |> token() |> json_response(429)
+        assert context |> exchange_params(token) |> token() |> json_response(429) == %{
+                 "error" => "slow_down",
+                 "error_description" => "too many token requests"
+               }
 
         assert_received {:hit, "token:" <> ^own, 60_000, 60, 1}
       end
@@ -361,8 +387,10 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
       grace = subject_token(context, context.grace)
       stub_hits(%{"token:exchange:#{context.own}" => {:deny, 30_000}})
 
-      assert %{"error" => "slow_down"} =
-               context |> exchange_params(grace) |> token() |> json_response(429)
+      assert context |> exchange_params(grace) |> token() |> json_response(429) == %{
+               "error" => "slow_down",
+               "error_description" => "too many token requests"
+             }
 
       # Refused before anything is checked: no row.
       assert rows(:refused) == []
@@ -409,11 +437,14 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
       credential = exchanged(context)
       {:ok, _} = Accounts.disable_person(context.admin, context.grace)
 
-      assert %{"error" => "disabled"} =
-               build_conn()
-               |> put_req_header("authorization", "Bearer " <> credential)
-               |> get(~p"/api/v1/people")
-               |> json_response(401)
+      assert build_conn()
+             |> put_req_header("authorization", "Bearer " <> credential)
+             |> get(~p"/api/v1/people")
+             |> json_response(401) == %{
+               "error" => "disabled",
+               "message" =>
+                 "Your account is disabled. Ask someone who manages people to enable it."
+             }
 
       assert [refusal] =
                Repo.all(
@@ -446,7 +477,7 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
       scope = Scope.presented(context.grace, workload(context))
       bind_role(context.grace, "ehos.people.read")
 
-      assert {:error, :forbidden} = Accounts.list_people(scope)
+      assert Accounts.list_people(scope) == {:error, :forbidden}
     end
 
     test "is admitted by a pipeline that grants, with the person and the workload", context do

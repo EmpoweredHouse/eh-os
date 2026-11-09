@@ -7,6 +7,7 @@ defmodule EhosWeb.FirstVisitTest do
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.ClusterMocks
 
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, PersonToken, Scope}
@@ -19,8 +20,8 @@ defmodule EhosWeb.FirstVisitTest do
   @password "a password long enough"
 
   setup do
-    Hammox.stub(Ehos.Deployments.ClusterMock, :apply_application, fn _name -> :ok end)
-    Hammox.stub(Ehos.Deployments.ClusterMock, :apply_deployment, fn _spec -> :ok end)
+    mock_apply_application_ok()
+    mock_apply_deployment_ok()
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
     %{admin: Scope.for_person(administrator)}

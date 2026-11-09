@@ -72,11 +72,14 @@ defmodule EhosWeb.DomainControllerTest do
            |> json_response(200) ==
              created
 
-    assert %{"error" => "not_found"} =
-             c.conn
-             |> as(c.administrator)
-             |> get(~p"/api/v1/domains/#{c.domain}")
-             |> json_response(404)
+    assert c.conn
+           |> as(c.administrator)
+           |> get(~p"/api/v1/domains/#{c.domain}")
+           |> json_response(404) == %{
+             "error" => "not_found",
+             "message" =>
+               "EHOS does not know this application, environment or domain. Choose one that EHOS lists."
+           }
   end
 
   test "answers a refusal with its code and the console's sentence", c do
@@ -99,7 +102,10 @@ defmodule EhosWeb.DomainControllerTest do
     operator = person_fixture()
     bind_role(operator, "ehos.platform_operator")
 
-    assert %{"error" => "forbidden"} =
-             c.conn |> as(operator) |> get(~p"/api/v1/domains") |> json_response(403)
+    assert c.conn |> as(operator) |> get(~p"/api/v1/domains") |> json_response(403) == %{
+             "error" => "forbidden",
+             "message" =>
+               "Mapping a domain needs ehos.domain.manage. Ask an administrator of EHOS for the role ehos.administrator."
+           }
   end
 end

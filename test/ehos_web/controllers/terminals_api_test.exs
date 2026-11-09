@@ -77,10 +77,9 @@ defmodule EhosWeb.TerminalsAPITest do
       ended = terminal_sign_in_fixture(grace)
       kept_one = terminal_sign_in_fixture(grace)
 
-      assert %{"signed_out" => 1} =
-               conn
-               |> call(grace, :delete, "/api/v1/me/terminals/#{ended.family_id}")
-               |> json_response(200)
+      assert conn
+             |> call(grace, :delete, "/api/v1/me/terminals/#{ended.family_id}")
+             |> json_response(200) == %{"signed_out" => 1}
 
       refute live?(ended)
       assert live?(kept_one)
@@ -100,14 +99,16 @@ defmodule EhosWeb.TerminalsAPITest do
       theirs = terminal_sign_in_fixture(person_fixture())
 
       for id <- [ended.family_id, theirs.family_id, "none"] do
-        assert %{"error" => "not_found", "message" => "That terminal is signed out already."} =
-                 build_conn()
-                 |> call(grace, :delete, "/api/v1/me/terminals/#{id}")
-                 |> json_response(404)
+        assert build_conn()
+               |> call(grace, :delete, "/api/v1/me/terminals/#{id}")
+               |> json_response(404) == %{
+                 "error" => "not_found",
+                 "message" => "That terminal is signed out already."
+               }
       end
 
       assert live?(theirs)
-      assert {:error, :not_found} = Terminals.revoke(Scope.for_person(grace), grace.id, "none")
+      assert Terminals.revoke(Scope.for_person(grace), grace.id, "none") == {:error, :not_found}
       assert revocations(:allowed) == [] and revocations(:refused) == []
     end
   end
@@ -118,10 +119,9 @@ defmodule EhosWeb.TerminalsAPITest do
       first = terminal_sign_in_fixture(grace)
       second = terminal_sign_in_fixture(grace)
 
-      assert %{"signed_out" => 2} =
-               conn
-               |> call(manager, :delete, "/api/v1/people/#{grace.id}/terminals")
-               |> json_response(200)
+      assert conn
+             |> call(manager, :delete, "/api/v1/people/#{grace.id}/terminals")
+             |> json_response(200) == %{"signed_out" => 2}
 
       refute live?(first) or live?(second)
 
@@ -132,10 +132,9 @@ defmodule EhosWeb.TerminalsAPITest do
       assert %{"how" => "terminals", "count" => 2} = event.details
 
       # Done again, there is nothing left to sign out, and the decision is recorded again.
-      assert %{"signed_out" => 0} =
-               build_conn()
-               |> call(manager, :delete, "/api/v1/people/#{grace.id}/terminals")
-               |> json_response(200)
+      assert build_conn()
+             |> call(manager, :delete, "/api/v1/people/#{grace.id}/terminals")
+             |> json_response(200) == %{"signed_out" => 0}
     end
 
     test "is refused and recorded as the people page refuses and records it",
@@ -143,7 +142,7 @@ defmodule EhosWeb.TerminalsAPITest do
       issued = terminal_sign_in_fixture(grace)
       stranger = person_fixture()
 
-      assert {:error, :forbidden} = Terminals.revoke_all(Scope.for_person(stranger), grace.id)
+      assert Terminals.revoke_all(Scope.for_person(stranger), grace.id) == {:error, :forbidden}
       [console] = revocations(:refused)
 
       assert %{"error" => "forbidden", "message" => message} =
@@ -166,16 +165,21 @@ defmodule EhosWeb.TerminalsAPITest do
       stranger = person_fixture()
 
       for id <- [Ecto.UUID.generate(), "not-a-uuid"] do
-        assert %{"error" => "not_found", "message" => "That person no longer exists."} =
-                 build_conn()
-                 |> call(manager, :delete, "/api/v1/people/#{id}/terminals")
-                 |> json_response(404)
+        assert build_conn()
+               |> call(manager, :delete, "/api/v1/people/#{id}/terminals")
+               |> json_response(404) == %{
+                 "error" => "not_found",
+                 "message" => "That person no longer exists."
+               }
 
         # Refused before the id is read, so a stranger learns nothing of it, not even its form.
-        assert %{"error" => "forbidden"} =
-                 build_conn()
-                 |> call(stranger, :delete, "/api/v1/people/#{id}/terminals")
-                 |> json_response(403)
+        assert build_conn()
+               |> call(stranger, :delete, "/api/v1/people/#{id}/terminals")
+               |> json_response(403) == %{
+                 "error" => "forbidden",
+                 "message" =>
+                   "You cannot invite, rename, disable or enable people, reset their passwords, or sign out their terminals. Ask a person who manages role bindings for a role that grants ehos.people.manage."
+               }
       end
 
       refused = revocations(:refused)
@@ -189,10 +193,13 @@ defmodule EhosWeb.TerminalsAPITest do
          %{conn: conn, grace: grace} do
       issued = terminal_sign_in_fixture(grace)
 
-      assert %{"error" => "forbidden"} =
-               conn
-               |> call(grace, :delete, "/api/v1/people/#{grace.id}/terminals")
-               |> json_response(403)
+      assert conn
+             |> call(grace, :delete, "/api/v1/people/#{grace.id}/terminals")
+             |> json_response(403) == %{
+               "error" => "forbidden",
+               "message" =>
+                 "You cannot invite, rename, disable or enable people, reset their passwords, or sign out their terminals. Ask a person who manages role bindings for a role that grants ehos.people.manage."
+             }
 
       assert live?(issued)
 

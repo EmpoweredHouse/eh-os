@@ -87,7 +87,12 @@ defmodule EhosWeb.SignIn.InstallationLimitsTest do
   end
 
   test "a sign-in past the installation's absolute limit signs the person in again", context do
-    assert %{"error" => "login_required"} = authorize(context, ago(30 * 86_400 + 60))
+    assert authorize(context, ago(30 * 86_400 + 60)) == %{
+             "error" => "login_required",
+             "error_description" => "sign in again",
+             "iss" => "https://ehos.test",
+             "state" => "the-state"
+           }
   end
 
   # The clients of sign-in are exactly `clients`, by client_id.

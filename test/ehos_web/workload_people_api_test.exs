@@ -11,12 +11,13 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
   import Ehos.ResourcesFixtures
   import Ehos.RateLimits
   import Hammox
+  import Ehos.ClusterMocks
 
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
   alias Ehos.Credentials
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Deployments.Deployment
   alias Ehos.Environments.Environment
   alias Ehos.Operator.Workload, as: OperatorWorkload
   alias Ehos.People
@@ -40,9 +41,9 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
     target = environment_fixture()
     default_binding_fixture(target, resource_fixture(serves: :non_production))
 
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _spec -> :ok end)
+    mock_apply_application_ok()
+
+    mock_apply_deployment_ok()
 
     mock_fetch_from_deployments()
 
@@ -207,20 +208,27 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
     test "takes EHOS's issuer as its resource, and refuses any other and any scope", c do
       assert c |> token_request(%{"resource" => Credentials.issuer()}) |> json_response(200)
 
-      assert %{"error" => "invalid_target"} =
-               c
-               |> token_request(%{"resource" => "https://ledger.example"})
-               |> json_response(400)
+      assert c
+             |> token_request(%{"resource" => "https://ledger.example"})
+             |> json_response(400) == %{
+               "error" => "invalid_target",
+               "error_description" => "the only resource is EHOS's issuer"
+             }
 
-      assert %{"error" => "invalid_scope"} =
-               c |> token_request(%{"scope" => "openid"}) |> json_response(400)
+      assert c |> token_request(%{"scope" => "openid"}) |> json_response(400) == %{
+               "error" => "invalid_scope",
+               "error_description" => "client_credentials takes no scope"
+             }
     end
 
     test "refuses a client that cannot prove its key", c do
       {other, _public} = key()
       form = %{"client_assertion" => assertion(c, other)}
 
-      assert %{"error" => "invalid_client"} = c |> token_request(form) |> json_response(401)
+      assert c |> token_request(form) |> json_response(401) == %{
+               "error" => "invalid_client",
+               "error_description" => "client authentication failed"
+             }
     end
 
     test "refuses a client whose active deployment no longer asks for the people", c do
@@ -228,7 +236,10 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
       deployment = deploy(c.admin, c.target, people: false, sign_in: true, image: later)
       reconcile(deployment, c.public)
 
-      assert %{"error" => "unauthorized_client"} = c |> token_request() |> json_response(400)
+      assert c |> token_request() |> json_response(400) == %{
+               "error" => "unauthorized_client",
+               "error_description" => "this client may not use client_credentials"
+             }
     end
 
     test "is the only grant a client that signs nobody in may use, and it is no client of sign-in",
@@ -269,18 +280,27 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
       stub_hits(%{"token:#{c.client_id}" => {:deny, 30_000}})
 
       for _ <- 1..3 do
-        assert %{"error" => "unauthorized_client"} =
-                 c |> token_request(%{"grant_type" => "refresh_token"}) |> json_response(400)
+        assert c |> token_request(%{"grant_type" => "refresh_token"}) |> json_response(400) == %{
+                 "error" => "unauthorized_client",
+                 "error_description" => "this client may not use refresh_token"
+               }
       end
 
-      assert %{"error" => "slow_down"} = c |> token_request() |> json_response(429)
+      assert c |> token_request() |> json_response(429) == %{
+               "error" => "slow_down",
+               "error_description" => "too many token requests"
+             }
     end
 
     test "is limited per client, to 60 requests a minute", c do
       key = "token:#{c.client_id}"
       stub_hits(%{key => {:deny, 30_000}})
 
-      assert %{"error" => "slow_down"} = c |> token_request() |> json_response(429)
+      assert c |> token_request() |> json_response(429) == %{
+               "error" => "slow_down",
+               "error_description" => "too many token requests"
+             }
+
       assert_received {:hit, ^key, 60_000, 60, 1}
     end
   end
@@ -368,7 +388,7 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
       assert events("api.call", :refused) == []
 
       reader = Scope.for_person(person_fixture())
-      for _ <- 1..3, do: assert({:error, :forbidden} = People.read_person(reader, person.id))
+      for _ <- 1..3, do: assert(People.read_person(reader, person.id) == {:error, :forbidden})
       assert length(events("person.read", :refused)) == 4
     end
 

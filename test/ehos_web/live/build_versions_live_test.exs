@@ -10,13 +10,13 @@ defmodule EhosWeb.BuildVersionsLiveTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
+  import Ehos.ClusterMocks
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Builds.Build
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment}
-  alias Ehos.Environments
+  alias Ehos.Deployments.Deployment
   alias Ehos.Environments.Templates
   alias Ehos.Promotions
   alias Ehos.Repo
@@ -33,10 +33,10 @@ defmodule EhosWeb.BuildVersionsLiveTest do
   setup :verify_on_exit!
 
   setup do
-    stub(ClusterMock, :apply_application, fn _name -> :ok end)
-    stub(ClusterMock, :apply_deployment, fn _spec -> :ok end)
-    stub(Environments.ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
-    stub(Environments.ClusterMock, :apply_environment, fn _environment -> :ok end)
+    mock_apply_application_ok()
+    mock_apply_deployment_ok()
+    mock_environment_status_not_found()
+    mock_apply_environment_ok()
 
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")

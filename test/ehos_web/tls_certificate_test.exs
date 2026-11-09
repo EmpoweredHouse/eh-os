@@ -272,7 +272,7 @@ defmodule EhosWeb.TLSCertificateTest do
 
       # Thousand Island asks for the peer before the handshake, and the header is waited for then,
       # within the same bound.
-      assert {:error, :closed} = :gen_tcp.recv(socket, 0, 10_000)
+      assert :gen_tcp.recv(socket, 0, 10_000) == {:error, :closed}
     end
 
     test "closes a connection that does not finish its handshake", %{tmp_dir: dir} do
@@ -281,7 +281,7 @@ defmodule EhosWeb.TLSCertificateTest do
       :ok = :gen_tcp.send(socket, proxy_header({203, 0, 113, 7}))
 
       # The header, then nothing; the listener gives up within the bound config/test.exs sets.
-      assert {:error, :closed} = :gen_tcp.recv(socket, 0, 10_000)
+      assert :gen_tcp.recv(socket, 0, 10_000) == {:error, :closed}
     end
 
     # config/test.exs allows three per client.

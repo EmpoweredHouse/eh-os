@@ -12,10 +12,11 @@ defmodule EhosWeb.DeploymentGraphLiveTest do
   import Ehos.ResourcesFixtures
   import Hammox
   import Phoenix.LiveViewTest
+  import Ehos.ClusterMocks
 
   alias Ehos.Accounts.Scope
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Deployments.Deployment
   alias Ehos.Repo
 
   @moduletag evidence: "D-134"
@@ -32,11 +33,11 @@ defmodule EhosWeb.DeploymentGraphLiveTest do
     target = environment_fixture()
     default_binding_fixture(target, resource_fixture(serves: :non_production))
 
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _deployment -> :ok end)
+    mock_apply_application_ok()
 
-    stub(Ehos.Environments.ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
+    mock_apply_deployment_ok()
+
+    mock_environment_status_not_found()
 
     c = %{administrator: administrator, admin: admin, target: target}
 

@@ -18,7 +18,7 @@ defmodule EhosWeb.InstallationDomainControllerTest do
   setup do
     operator = person_fixture()
     bind_role(operator, "ehos.platform_operator")
-    stub(Ehos.Installation.ClusterMock, :list, fn :address_certificates -> {:ok, []} end)
+    mock_list_address_certificates([])
     %{operator: operator}
   end
 
@@ -28,7 +28,7 @@ defmodule EhosWeb.InstallationDomainControllerTest do
   end
 
   test "checks the records now and gives each with its state", c do
-    mock_values(DNSZone.values(@host))
+    mock_domain_records(DNSZone.values(@host))
     DNSZone.stub(%{DNSZone.made(@host) | {@host, :a} => ["198.51.100.7"]}, host: @host)
 
     reading =
@@ -69,7 +69,7 @@ defmodule EhosWeb.InstallationDomainControllerTest do
   end
 
   test "refuses a check within a minute of the last, with when to ask again", c do
-    mock_values(DNSZone.values(@host))
+    mock_domain_records(DNSZone.values(@host))
     DNSZone.stub(DNSZone.made(@host), host: @host)
 
     c.conn |> as(c.operator) |> post(~p"/api/v1/installation/domain/check") |> json_response(200)
@@ -80,7 +80,7 @@ defmodule EhosWeb.InstallationDomainControllerTest do
   end
 
   test "refuses a check on an installation without public certificates", c do
-    mock_values(:off)
+    mock_domain_records(:off)
 
     assert c.conn
            |> as(c.operator)
@@ -94,13 +94,16 @@ defmodule EhosWeb.InstallationDomainControllerTest do
   end
 
   test "refuses a check when the chart gave no values", c do
-    mock_values(:unknown)
+    mock_domain_records(:unknown)
 
-    assert %{"error" => "values_unknown"} =
-             c.conn
-             |> as(c.operator)
-             |> post(~p"/api/v1/installation/domain/check")
-             |> json_response(409)
+    assert c.conn
+           |> as(c.operator)
+           |> post(~p"/api/v1/installation/domain/check")
+           |> json_response(409) == %{
+             "error" => "values_unknown",
+             "message" =>
+               "EHOS does not know the values of the DNS records. Run ehosctl install again, with ehosctl 0.37 or later, to give them."
+           }
   end
 
   test "refuses someone without a platform capability", c do
@@ -110,10 +113,20 @@ defmodule EhosWeb.InstallationDomainControllerTest do
           &get(&1, ~p"/api/v1/installation/domain"),
           &post(&1, ~p"/api/v1/installation/domain/check")
         ] do
-      assert %{"error" => "forbidden"} = c.conn |> as(person) |> request.() |> json_response(403)
+      assert c.conn |> as(person) |> request.() |> json_response(403) == %{
+               "error" => "forbidden",
+               "message" =>
+                 "Reading or checking the DNS records of the installation needs one of ehos.application.register, ehos.application.deploy, ehos.release.approve, ehos.environment.manage, ehos.environment.remove_production, ehos.resource.manage."
+             }
     end
   end
 
-  defp mock_values(said),
+  defp mock_domain_records(said),
     do: stub(Ehos.Installation.SettingsMock, :domain_records, fn -> said end)
+
+  defp mock_list_address_certificates(certificates),
+    do:
+      stub(Ehos.Installation.ClusterMock, :list, fn :address_certificates ->
+        {:ok, certificates}
+      end)
 end

@@ -10,6 +10,7 @@ defmodule EhosWeb.BuildControllerTest do
   import Ehos.GitHubTokenFixtures
   import Ehos.GraphDocumentFixtures
   import Hammox
+  import Ehos.ClusterMocks
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
@@ -17,7 +18,6 @@ defmodule EhosWeb.BuildControllerTest do
   alias Ehos.Builds.Build
   alias Ehos.DeploymentIdentities
   alias Ehos.DeploymentIdentities.GitHubAccount
-  alias Ehos.Deployments.ClusterMock
   alias Ehos.Landscape.GraphDocument
   alias Ehos.Repo
   alias Ehos.SignIn
@@ -34,7 +34,7 @@ defmodule EhosWeb.BuildControllerTest do
   setup :verify_on_exit!
 
   setup do
-    stub(ClusterMock, :apply_application, fn _name -> :ok end)
+    mock_apply_application_ok()
 
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
@@ -218,8 +218,10 @@ defmodule EhosWeb.BuildControllerTest do
 
       assert %{"build" => %{"id" => ^id}} = credential |> register(parts()) |> json_response(200)
 
-      assert %{"error" => "already_registered"} =
-               credential |> register(parts(image: @other)) |> json_response(409)
+      assert credential |> register(parts(image: @other)) |> json_response(409) == %{
+               "error" => "already_registered",
+               "message" => "This run attempt registered a build with another image or bundle."
+             }
 
       assert Repo.aggregate(Build, :count) == 1
     end
@@ -299,7 +301,13 @@ defmodule EhosWeb.BuildControllerTest do
     test "is refused, and recorded, to someone who may not deploy the application", _c do
       stranger = person_fixture()
       conn = register(person_credential(stranger), parts())
-      assert %{"error" => "forbidden"} = json_response(conn, 403)
+
+      assert json_response(conn, 403) == %{
+               "error" => "forbidden",
+               "message" =>
+                 "Registering a build takes ehos.application.deploy on the application; reading them, a right to deploy, register or approve anywhere in it."
+             }
+
       assert [_refused] = events(:refused)
     end
 
@@ -308,7 +316,13 @@ defmodule EhosWeb.BuildControllerTest do
       submit_manifest!(c.administrator, rename_manifest(manifest_fixture(), other))
 
       conn = register(credential(c), parts(), other)
-      assert %{"error" => "forbidden"} = json_response(conn, 403)
+
+      assert json_response(conn, 403) == %{
+               "error" => "forbidden",
+               "message" =>
+                 "Registering a build takes ehos.application.deploy on the application; reading them, a right to deploy, register or approve anywhere in it."
+             }
+
       assert [%Event{outcome: :refused}] = events(:refused)
     end
 
@@ -325,7 +339,13 @@ defmodule EhosWeb.BuildControllerTest do
             )
 
       conn = register(person_credential(stranger), parts())
-      assert %{"error" => "forbidden"} = json_response(conn, 403)
+
+      assert json_response(conn, 403) == %{
+               "error" => "forbidden",
+               "message" =>
+                 "Registering a build takes ehos.application.deploy on the application; reading them, a right to deploy, register or approve anywhere in it."
+             }
+
       assert events(:refused) == []
     end
 
@@ -342,8 +362,10 @@ defmodule EhosWeb.BuildControllerTest do
     end
 
     test "of an application that does not exist is not found", c do
-      assert %{"error" => "not_found"} =
-               c |> credential() |> register(parts(), "none") |> json_response(404)
+      assert c |> credential() |> register(parts(), "none") |> json_response(404) == %{
+               "error" => "not_found",
+               "message" => "No such application."
+             }
     end
 
     test "past 60 a minute of the application and ref is refused, counted and not recorded", c do
@@ -428,7 +450,7 @@ defmodule EhosWeb.BuildControllerTest do
         |> put_req_header("authorization", "Bearer #{person_credential(c.grace)}")
         |> get("/api/v1/applications/ledger/builds?ref=refs/heads/main")
 
-      assert %{"builds" => []} = json_response(conn, 200)
+      assert json_response(conn, 200) == %{"builds" => []}
 
       assert {:ok, [%Build{manifest: nil}]} =
                Ehos.Builds.list(Scope.for_person(c.grace), "ledger")
@@ -440,7 +462,11 @@ defmodule EhosWeb.BuildControllerTest do
         |> put_req_header("authorization", "Bearer #{person_credential(person_fixture())}")
         |> get("/api/v1/applications/ledger/builds")
 
-      assert %{"error" => "forbidden"} = json_response(conn, 403)
+      assert json_response(conn, 403) == %{
+               "error" => "forbidden",
+               "message" =>
+                 "Registering a build takes ehos.application.deploy on the application; reading them, a right to deploy, register or approve anywhere in it."
+             }
 
       assert Repo.exists?(
                from e in Event, where: e.action == "build.read" and e.outcome == :refused
