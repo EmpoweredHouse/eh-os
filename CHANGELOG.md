@@ -27,6 +27,9 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
+- A `DATABASE_URL` that EHOS cannot read stops the start with an error that names the variable,
+  and no longer shows the password of the database.
+- EHOS no longer follows a redirect from the log store, so a query does not go to another host.
 - If EHOS refuses the quota or the limits on the page of an environment, the fields keep the
   values that you typed. Correct the refused value and save again.
 - A refusal that asks you to wait 1 second says "1 second", not "1 seconds": too many calls

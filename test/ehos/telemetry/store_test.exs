@@ -191,6 +191,27 @@ defmodule Ehos.Telemetry.StoreTest do
     assert StoreImpl.tail(:applications, @stream, "*", 0, plug: @plug) == {:error, :unavailable}
   end
 
+  # #1458: a redirect to another host would send it the query, the stream and the tenant.
+  test "a redirect is not followed, for a reading or a tail" do
+    test = self()
+
+    Req.Test.stub(Store, fn conn ->
+      send(test, {:asked, conn.request_path})
+
+      conn
+      |> Plug.Conn.put_resp_header("location", "https://elsewhere.example" <> conn.request_path)
+      |> Plug.Conn.send_resp(307, "")
+    end)
+
+    assert query() == {:error, :unavailable}
+    assert_received {:asked, "/select/logsql/query"}
+    refute_received {:asked, _path}
+
+    assert StoreImpl.tail(:applications, @stream, "*", 0, plug: @plug) == {:error, :unavailable}
+    assert_received {:asked, "/select/logsql/tail"}
+    refute_received {:asked, _path}
+  end
+
   test "takes no option that lifts a bound" do
     assert_raise ArgumentError, fn ->
       StoreImpl.query(:applications, @stream, "*", receive_timeout: 60_000)

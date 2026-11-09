@@ -138,8 +138,8 @@ end
 defmodule Ehos.Telemetry.StoreImpl do
   @moduledoc """
   VictoriaLogs over HTTP, at the address and with the password file `Ehos.Telemetry.Settings`
-  names. A request is bounded: two seconds to connect, ten to answer a reading, no retry, and at
-  most 4 MiB of a reading's lines read.
+  names. A request is bounded: two seconds to connect, ten to answer a reading, no retry, no
+  redirect, and at most 4 MiB of a reading's lines read.
 
   `query/4` and `tail/5` take, for their own test, Req.Test's `plug:`, and nothing that lifts a
   bound.
@@ -239,6 +239,8 @@ defmodule Ehos.Telemetry.StoreImpl do
           connect_options: [timeout: @connect_timeout],
           receive_timeout: receive_timeout,
           retry: false,
+          # A redirect would send the query and the tenant to another host (#1458).
+          redirect: false,
           decode_body: false
         ]
     )
