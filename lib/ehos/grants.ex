@@ -1,39 +1,39 @@
 defmodule Ehos.Grants do
   @moduledoc """
-  A person granting, through their application, a role of it that their own role's rule names, and
-  taking it away again (D-112).
+  Lets a person grant, through their application, a role of it that their own role's rule names,
+  and take it away again (D-112).
 
   The caller's scope is a person's credential a workload presented (`Ehos.Accounts.Scope.presented/2`,
   `Ehos.SignIn.PersonExchange`): the person decides, and the workload carried it. The application
-  and environment are the workload's. Each decision is taken under D-47's lock, so the rule the
-  person relies on cannot go while it is relied on, and is recorded as `role_binding.grant` or
-  `role_binding.revoke`, naming the person as the actor, the workload, the rule (the person's role
-  whose `may_grant` names the role) and the person granted as the subject.
+  and environment are the workload's. Each decision is taken under the role bindings' lock (D-47),
+  so the rule the person relies on cannot go while it is relied on, and is recorded as
+  `role_binding.grant` or `role_binding.revoke`, naming the person as the actor, the workload, the
+  rule (the person's role whose `may_grant` names the role) and the person granted as the subject.
 
   **Granting** `role` to the person an email names:
 
   - the role is one of the version in force there (`:unknown_role`), and a role bound to the
     granting person there by hand has a rule naming it (`:beyond_rule`): a role binding made from
-    an environment template's role entry is no rule to grant by (D-161, rule 5);
+    an environment template's role entry is no rule to grant by;
   - the installation sends mail (`:mail_required`), since a sign-in link must never reach an
     application;
   - the person named is not disabled (`:person_disabled`);
   - a new email registers a person, with the name given, at most 100 a day from one workload
     (`:too_many_invitations` past it); a person who has not joined is mailed a new invitation link,
-    which takes them to this application environment once they set a password (D-163), at most
-    three an hour from one workload, past which the role is still bound and no link is made, ending
-    their earlier ones (#446); one who has joined is sent nothing, and signs in as before;
+    which takes them to this application environment once they set a password, at most three an
+    hour from one workload, past which the role is still bound and no link is made, ending their
+    earlier ones; one who has joined is sent nothing, and signs in as before;
   - the role is bound there, `granted_by` the granting person, or, bound already, not bound again.
 
-  The link is mailed once the decision has committed, naming the person who granted (D-122); a relay
-  that refuses answers `:not_mailed` and keeps the binding, so asking again sends a new link.
+  The link is mailed once the decision has committed, naming the person who granted; a relay that
+  refuses answers `:not_mailed` and keeps the binding, so asking again sends a new link.
 
   Both limits are counted on each node.
 
   **Revoking** `role` from a person, named by id: the same rule, and the binding there, whoever made
   it (`:not_found` without one).
 
-  Scope values on a grant (D-40) are not carried yet: the application narrows the role.
+  Scope values on a grant are not carried yet: the application narrows the role.
   """
 
   use Boundary,

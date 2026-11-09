@@ -1,6 +1,6 @@
 defmodule Ehos.Telemetry.Store do
   @moduledoc """
-  The log store, VictoriaLogs, as the governance plane reads it (D-94, #464). Nothing else in EHOS
+  Reads the log store, VictoriaLogs, for the governance plane (D-94). Nothing else in EHOS
   names its address or its paths.
 
   Every request is narrowed twice, by the store and not by the query's text: to a tenant, by the

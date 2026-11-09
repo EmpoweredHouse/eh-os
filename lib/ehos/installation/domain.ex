@@ -1,8 +1,8 @@
 defmodule Ehos.Installation.Domain do
   @moduledoc """
-  The installation's domain (D-158, D-162; #1282): the seven DNS records a company makes for an
-  installation with public certificates, the state of each at the company's name servers from the
-  last check, and the application addresses still without a certificate.
+  Reads and checks the installation's domain (D-158, D-162): the seven DNS records a company
+  makes for an installation with public certificates, the state of each at the company's name
+  servers from the last check, and the application addresses still without a certificate.
 
   `read/1` is the one function the console's page for the domain and
   `GET /api/v1/installation/domain` call, so both show the same; the page lists the addresses

@@ -1,7 +1,7 @@
 defmodule Ehos.Environments.Cluster do
   @moduledoc """
   The governance plane's side of an environment in the cluster: it writes the `EhosEnvironment`
-  object and reads back the status the operator wrote (D-28, D-55). It writes EHOS objects in
+  object and reads back the status the operator wrote (D-55). It writes EHOS objects in
   `ehos-system` and nothing else, which is all its `Role` allows.
 
   A behaviour, so the console and its tests do not need a cluster (`Ehos.Environments.ClusterMock`
