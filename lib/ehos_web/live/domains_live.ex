@@ -1,6 +1,6 @@
 defmodule EhosWeb.DomainsLive do
   @moduledoc """
-  The domains of the company's own mapped to applications (D-155; #1371), at `/domains`: each
+  The domains of the company's own mapped to applications (D-155), at `/domains`: each
   mapping with what it is mapped to, its state, who added it and when, and a form that maps a
   domain to the public entry of an application in a production environment. Each mapping links to
   its page (`EhosWeb.DomainLive`), which shows the DNS record to make.

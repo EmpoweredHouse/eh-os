@@ -1,6 +1,6 @@
 defmodule EhosWeb.DomainController do
   @moduledoc """
-  The domains of the company's own mapped to applications, through EHOS's API (D-155; #1371): the
+  The domains of the company's own mapped to applications, through EHOS's API (D-155): the
   list, one mapping, a new mapping and a removal, from the functions the console's Domains pages
   call (`Ehos.Domains`). A refusal answers `{"error", "message"}`, with the console's sentence
   (`EhosWeb.DomainsLive.refusal/1`).

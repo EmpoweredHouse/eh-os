@@ -4,10 +4,10 @@ defmodule Ehos.Version.History do
   to write a release's `migrates` (D-92, `docs/releases.md`): the tags before a commit, and whether
   a path changed between two commits.
 
-  It runs `git`, a way out (D-160): the task's test expects `Ehos.Version.HistoryMock`. The
+  It runs `git`, a way out of EHOS: the task's test expects `Ehos.Version.HistoryMock`. The
   implementation is chosen at compile time with `config :ehos, Ehos.Version.History, impl: …`.
   Only CI's release job runs the task; it stays in the product's `lib/`, since what it writes is
-  `Ehos.Version.release/1`, which the developer tools cannot call (D-159, #1367).
+  `Ehos.Version.release/1`, which the developer tools cannot call.
   """
 
   @doc """

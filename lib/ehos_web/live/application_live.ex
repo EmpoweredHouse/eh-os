@@ -8,7 +8,7 @@ defmodule EhosWeb.ApplicationLive do
   whether the deployment in force carries it; and, for each version, whether it is the latest,
   where it is in force and deployed, how it arrived, and what changed from the version before it
   It has no action of its own: only a deployment puts a version in force, in production a
-  promotion's. An environment that still keeps a version activated by hand before D-154 is marked, until its
+  promotion's. An environment that still keeps a version activated by hand, as an older EHOS allowed, is marked, until its
   next deployment puts that deployment's version in force.
 
   The page opens to anyone who holds `ehos.application.register` or `ehos.application.deploy` within
