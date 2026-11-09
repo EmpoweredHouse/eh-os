@@ -47,12 +47,9 @@ defmodule EhosWeb.APIRefusal do
     |> refuse(
       :too_many_requests,
       :too_many_calls,
-      "Too many calls. Try again in #{wait(seconds)}."
+      "Too many calls. Try again in #{EhosWeb.Duration.seconds(seconds)}."
     )
   end
-
-  defp wait(1), do: "1 second"
-  defp wait(seconds), do: "#{seconds} seconds"
 
   @doc """
   `text`, a reason written as a fragment that starts with the field it is about ("email is

@@ -456,7 +456,9 @@ defmodule EhosWeb.InstallationDomainLive do
         "Run ehosctl install again, with ehosctl 0.37 or later, to give them."
 
   def refusal({:too_soon, seconds}),
-    do: "EHOS checked the DNS records less than a minute ago. Check again in #{seconds} seconds."
+    do:
+      "EHOS checked the DNS records less than a minute ago. " <>
+        "Check again in #{EhosWeb.Duration.seconds(seconds)}."
 
   defp guide, do: @guide
   defp providers, do: @providers
