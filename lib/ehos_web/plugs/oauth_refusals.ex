@@ -1,8 +1,7 @@
 defmodule EhosWeb.Plugs.OAuthRefusals do
   @moduledoc """
-  Runs a plug of the endpoint that may refuse a request before the router, and answers its
-  refusal at sign-in's token endpoint, its revocation endpoint (D-89) and userinfo in OAuth's JSON
-  (#168).
+  Runs a plug of the endpoint that may refuse a request before the router, and answers its refusal
+  at sign-in's token endpoint, its revocation endpoint (D-89) and userinfo in OAuth's JSON.
 
   `Plug.Parsers` raises for a body too large (413) or one it cannot decode (400), and
   `EhosWeb.StorableText` for text EHOS cannot store (400). Raised in the endpoint, Phoenix renders

@@ -1,7 +1,7 @@
 defmodule EhosWeb.GitHubAccountController do
   @moduledoc """
-  GitHub accounts linked to people through EHOS's API (D-110, #530), by the same functions as the
-  console's (`Ehos.DeploymentIdentities.GitHubAccounts`):
+  Claims, confirms and removes the GitHub accounts linked to people through EHOS's API (D-110), by
+  the same functions as the console's (`Ehos.DeploymentIdentities.GitHubAccounts`):
 
   - `GET /api/v1/me/github-accounts` lists one's own accounts, claimed or linked, and the refused
     runs one may claim an account from;
@@ -23,7 +23,11 @@ defmodule EhosWeb.GitHubAccountController do
   alias Ehos.DeploymentIdentities.{GitHubAccount, GitHubAccounts}
   alias EhosWeb.GitHubAccountsLive
 
-  @doc false
+  @doc """
+  `GET /api/v1/me/github-accounts`: the caller's own GitHub accounts and the refused runs they may
+  claim one from.
+  """
+  @spec mine(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def mine(conn, _params) do
     scope = conn.assigns.current_scope
 
@@ -33,7 +37,8 @@ defmodule EhosWeb.GitHubAccountController do
     })
   end
 
-  @doc false
+  @doc "`POST /api/v1/me/github-accounts`: claims the GitHub account a refused run names."
+  @spec claim(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def claim(conn, _params) do
     case GitHubAccounts.claim(conn.assigns.current_scope, conn.body_params["exchange"]) do
       {:ok, account} ->
@@ -47,7 +52,10 @@ defmodule EhosWeb.GitHubAccountController do
     end
   end
 
-  @doc false
+  @doc """
+  `GET /api/v1/github-accounts`: the claims of GitHub accounts that wait for a people manager.
+  """
+  @spec waiting(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def waiting(conn, _params) do
     case GitHubAccounts.waiting(conn.assigns.current_scope) do
       {:ok, waiting} ->
@@ -82,7 +90,8 @@ defmodule EhosWeb.GitHubAccountController do
     end
   end
 
-  @doc false
+  @doc "`POST /api/v1/github-accounts/:id/confirm`: confirms a claimed GitHub account."
+  @spec confirm(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def confirm(conn, %{"id" => id}) do
     case GitHubAccounts.confirm(conn.assigns.current_scope, id, conn.body_params["github_id"]) do
       {:ok, account} -> json(conn, %{account: shown(account)})
@@ -90,7 +99,11 @@ defmodule EhosWeb.GitHubAccountController do
     end
   end
 
-  @doc false
+  @doc """
+  `DELETE /api/v1/github-accounts/:id` and `/api/v1/me/github-accounts/:id`: removes a linked
+  GitHub account.
+  """
+  @spec remove(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def remove(conn, %{"id" => id}) do
     case GitHubAccounts.remove(conn.assigns.current_scope, id) do
       {:ok, account} -> json(conn, %{account: shown(account)})

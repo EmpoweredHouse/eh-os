@@ -1,6 +1,7 @@
 defmodule EhosWeb.BindingsLive do
   @moduledoc """
-  Role bindings, by principal (#703), for whoever holds `ehos.role_binding.manage` somewhere: at
+  Lists, makes and removes role bindings, by principal, for whoever holds
+  `ehos.role_binding.manage` somewhere: at
   `/bindings` each person or agent who holds a role inside the scopes the viewer manages, with how
   many and where; at `/bindings/:principal` one principal's bindings, by scope, each unbound there
   (D-31). Binding is at `?new` on either, in the list's place: where first, then any of the roles
@@ -8,7 +9,7 @@ defmodule EhosWeb.BindingsLive do
 
   A platform role is bound only by someone who holds every capability it grants in that scope; an
   application role only in one environment, as the version in force there declares it (D-32); an
-  agent never beyond its owner (FM-18). `Ehos.RoleBindings` decides each role, and the page says
+  agent never beyond its owner. `Ehos.RoleBindings` decides each role, and the page says
   why it refused.
   """
 

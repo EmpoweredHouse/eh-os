@@ -1,6 +1,6 @@
 defmodule EhosWeb.DeploymentTrustsLive do
   @moduledoc """
-  An application's trusts of GitHub repositories (D-110), at
+  Lists, sets and removes an application's trusts of GitHub repositories (D-110), at
   `/applications/:name/deployment-trusts`: which repositories' GitHub Actions may deploy its
   candidates to its ephemeral environments, on behalf of the person whose GitHub account started
   the run, and for which refs.

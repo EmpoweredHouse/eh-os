@@ -1,6 +1,7 @@
 defmodule EhosWeb.InstallationDomainController do
   @moduledoc """
-  The company's DNS records for the installation, through EHOS's API (D-158, D-162; #1282): what
+  Answers and checks the company's DNS records for the installation, through EHOS's API (D-158,
+  D-162): what
   the console's page for the installation's domain shows, from the same function,
   `Ehos.Installation.Domain.read/1`, and a check at the company's name servers now
   (`Ehos.Installation.Domain.check_now/1`). A refusal answers `{"error", "message"}`.
@@ -19,7 +20,8 @@ defmodule EhosWeb.InstallationDomainController do
   alias Ehos.Installation.Domain
   alias EhosWeb.InstallationDomainLive
 
-  @doc false
+  @doc "`GET /api/v1/installation/domain`: the installation's DNS records and their state."
+  @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def show(conn, _params) do
     case Domain.read(conn.assigns.current_scope) do
       {:ok, reading} -> json(conn, reading(reading))
@@ -27,7 +29,11 @@ defmodule EhosWeb.InstallationDomainController do
     end
   end
 
-  @doc false
+  @doc """
+  `POST /api/v1/installation/domain/check`: checks the DNS records at the company's name servers
+  now.
+  """
+  @spec check(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def check(conn, _params) do
     case Domain.check_now(conn.assigns.current_scope) do
       {:ok, reading} -> json(conn, reading(reading))

@@ -1,10 +1,10 @@
 defmodule EhosWeb.ApplicationsLive do
   @moduledoc """
-  The applications EHOS governs, and, at `?new` in the list's place, the upload of an application
-  manifest (D-32). An upload
-  creates the application when it is new, or adds a version; the same document twice changes
-  nothing. The page offers it to register a new application (#1212): after that, an application's
-  versions come with its builds (D-146, D-154), which a person deploys from its Builds tab (D-156).
+  Lists the applications EHOS governs, and, at `?new` in the list's place, uploads an application
+  manifest (D-32). An upload creates the application when it is new, or adds a version; the same
+  document twice changes nothing. The page offers it to register a new application: after that,
+  an application's versions come with its builds (D-146), which a person deploys from its Builds
+  tab.
   """
 
   use EhosWeb, :live_view

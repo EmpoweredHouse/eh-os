@@ -1,7 +1,7 @@
 defmodule Ehos.ExitingHTTPProvider do
   @moduledoc """
   A `k8s` HTTP provider whose every request exits, as a request does when the library's own
-  processes fail: for proving that `Ehos.Cluster.run/3` returns such a failure to its caller
+  processes fail: for proving that `Ehos.Cluster.ClientImpl.run/3` returns such a failure to its caller
   instead of taking the caller down.
   """
 

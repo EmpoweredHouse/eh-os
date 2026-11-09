@@ -1,12 +1,12 @@
 defmodule Ehos.People.Agreements do
   @moduledoc """
-  A people manager agreeing that an application's workload may read the company's people, in one
-  environment (D-81).
+  Records a people manager's agreement that an application's workload may read the company's
+  people, in one environment (D-81).
 
   A workload asks by `needs.people: read` in its `ehos.yaml/v3`, which its deployment's spec
   carries as `people`. Asking is not having: it reads only while an agreement is recorded and its
   active deployment there still asks (`reading?/2`). The deployment that asks is not held for it,
-  as D-70's sign-in agreements do not hold one.
+  as sign-in agreements do not hold one.
 
   - `requests/1` lists, for the people page, each application and environment where a deployment
     in force asks, and each agreement given, asked for or no longer;
@@ -14,14 +14,14 @@ defmodule Ehos.People.Agreements do
   - `agree/3` records an agreement, for someone who holds `ehos.people.manage` at the platform,
     and only to a request a deployment in force makes;
   - `withdraw/3` withdraws one, for the same people, and keeps its row marked withdrawn. It takes
-    effect at the workload's next call, since `reading?/2` is asked at each one (D-81);
+    effect at the workload's next call, since `reading?/2` is asked at each one;
   - `give_from_template/3` records the agreement an ephemeral environment gets from its
-    environment template (D-161, rule 6), and `any?/2` says whether one was given or withdrawn
+    environment template, and `any?/2` says whether one was given or withdrawn
     there, which keeps the template's from coming back.
 
   An agreement is keyed by the application's and the environment's ids, so an environment created
   again under a removed one's name inherits none. Each agreement and withdrawal is a decision in
-  the audit record, allowed or refused (D-39).
+  the audit record, allowed or refused.
   """
 
   import Ecto.Query, only: [from: 2]

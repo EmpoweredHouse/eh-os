@@ -1,6 +1,6 @@
 defmodule Ehos.Operator.DeploymentController.Apply do
   @moduledoc """
-  The workload of a deployment, applied in its order (D-55, D-56), which
+  Applies the workload of a deployment in its order (D-55, D-56), which
   `Ehos.Operator.DeploymentController` reports as `Ready`: what the workload runs with, its
   addresses, the rule admitting the ingress controller, its egress proxy, and its `Deployment`.
   The names the spec no longer carries go first, and a name another application holds is refused.

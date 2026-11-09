@@ -1,22 +1,21 @@
 defmodule EhosWeb.EnvironmentLive do
   @moduledoc """
-  One environment: its type, its namespace, what the operator reported about it, and its removal
-  (D-55, D-58).
+  Shows one environment: its type, its namespace, what the operator reported about it, and its
+  removal (D-55, D-58).
 
-  Open to whoever holds a platform capability at any scope, as the list is (D-82); the operator's
+  Open to whoever holds a platform capability at any scope, as the list is; the operator's
   message, which can quote the API server, only to those who manage environments. Removing needs
   `ehos.environment.manage` on the whole platform, and is refused while anything names the
   environment. What the operator reported is read as the list reads it, in a task.
 
-  Its resources (D-54): the default resource for a database there, and each application's own,
+  Its resources: the default resource for a database there, and each application's own,
   with its schema. Binding and removing a binding need `ehos.resource.manage` on the whole
-  platform, and only resources serving the environment's class are offered (D-57);
+  platform, and only resources serving the environment's class are offered;
   `Ehos.Resources` checks both again.
 
-  What is deployed there (D-53): each application's deployment in force, for those who may see
+  What is deployed there: each application's deployment in force, for those who may see
   that application's deployments there (`Ehos.Deployments.deployed/2`), so an application's name
-  is shown only to whom its page would show it, read again when a deployment there moves (D-65).
-  The secrets the platform generated there come later.
+  is shown only to whom its page would show it, read again when a deployment there moves.
   """
 
   use EhosWeb, :live_view

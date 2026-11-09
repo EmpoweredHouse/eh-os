@@ -1,6 +1,6 @@
 defmodule Ehos.SignIn.RefreshStore do
   @moduledoc """
-  attesto's store of refresh tokens, on EHOS's tables `sign_in_refresh_tokens` and
+  The store of refresh tokens attesto calls, on EHOS's tables `sign_in_refresh_tokens` and
   `sign_in_revoked_families` (D-64).
 
   A row is keyed by the token's hash; the token itself is never stored. A sign-in's tokens are
@@ -15,8 +15,8 @@ defmodule Ehos.SignIn.RefreshStore do
   kept for good, as `Attesto.RefreshStore` requires; there is one per detected reuse.
 
   Rows are removed at least as long after their token expired as their client's absolute limit,
-  the installation's for a workload's pages (twelve hours unless it sets another, D-113) and
-  seven days for the terminal's (D-89), by `prune/0`, which `Ehos.SignIn.Pruner` calls on a
+  the installation's for a workload's pages (twelve hours unless it sets another) and
+  seven days for the terminal's, by `prune/0`, which `Ehos.SignIn.Pruner` calls on a
   schedule. A consumed row is what tells a reused token from an unknown one, and none of its family
   can be issued later than its client's absolute limit after the sign-in: kept that long, a token
   rotated away revokes its family for as long as the family can live.

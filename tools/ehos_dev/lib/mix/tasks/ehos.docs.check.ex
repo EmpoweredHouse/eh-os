@@ -3,7 +3,7 @@ defmodule Mix.Tasks.Ehos.Docs.Check do
 
   @moduledoc """
   Lints every Markdown file the repository's `.markdownlint-cli2.jsonc` names, with the
-  `markdownlint-cli2` that `tools/markdownlint/package-lock.json` pins (#278).
+  `markdownlint-cli2` that `tools/markdownlint/package-lock.json` pins.
 
       $ mix ehos.docs.check
 

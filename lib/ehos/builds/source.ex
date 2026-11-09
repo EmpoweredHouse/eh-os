@@ -2,11 +2,11 @@ defmodule Ehos.Builds.Source do
   @moduledoc """
   Where a deployment came from, shown beside its digest (D-129): never what is approved, pinned or
   compared, which stays the digest and the authority it carries. A build takes its token's fields
-  from here too (D-146), so it sits in `Ehos.Builds`, below `Ehos.Deployments`, which uses it.
+  from here too, so it sits in `Ehos.Builds`, below `Ehos.Deployments`, which uses it.
 
   Two kinds, told apart by `"kind"`, which only EHOS sets:
 
-    * `"github_run"` — a deployment made with a pipeline's credential (D-110) keeps, from the
+    * `"github_run"` — a deployment made with a pipeline's credential keeps, from the
       exchange that issued that credential, the repository, ref, commit, event, run and attempt
       GitHub's token named. The exchange is found by the credential's `jti`, which it records;
       nothing the pipeline sends in its request is taken instead. It says which run's exchange

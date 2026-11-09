@@ -1,9 +1,9 @@
 defmodule EhosWeb.QuotaComponents do
   @moduledoc """
-  A quota and a container's limits as a form, beside the installation's values and its ceiling:
-  a template's (D-98, #986) and an environment's own (D-143), which the console sets the same way.
-  Each field's name is `resources[quota][<key>]` or `resources[limits][<resource>][<kind>]`, which
-  `EhosWeb.TemplateResources.given/1` reads back.
+  Draws a quota and a container's limits as a form, beside the installation's values and its
+  ceiling: a template's (D-98) and an environment's own (D-143), which the console sets the same
+  way. Each field's name is `resources[quota][<key>]` or `resources[limits][<resource>][<kind>]`,
+  which `EhosWeb.TemplateResources.given/1` reads back.
   """
 
   use Phoenix.Component
@@ -12,8 +12,11 @@ defmodule EhosWeb.QuotaComponents do
 
   alias EhosWeb.TemplateResources
 
-  # D-98: one row for each key the ceiling names, the only keys a template may give, beside the
-  # installation's value and the ceiling; an empty field keeps the installation's.
+  @doc """
+  The quota as a table of fields: one row for each key the ceiling names, the only keys a template
+  may give, beside the installation's value and the ceiling; an empty field keeps the
+  installation's.
+  """
   attr :id, :string, required: true
   attr :keys, :list, required: true
   attr :installation, :map, required: true
@@ -23,6 +26,7 @@ defmodule EhosWeb.QuotaComponents do
   attr :own_label, :string, default: "This template"
   attr :errors, :list, default: [], doc: "why the quota was refused, said under the table"
 
+  @spec quota_table(map()) :: Phoenix.LiveView.Rendered.t()
   def quota_table(assigns) do
     ~H"""
     <div id={@id} class="space-y-2">
@@ -56,8 +60,11 @@ defmodule EhosWeb.QuotaComponents do
     """
   end
 
-  # #986: a container's limits as fields, one row for each resource, which is the installation's
-  # while all its fields are empty and the template's own once any is given.
+  @doc """
+  A container's limits as a table of fields, one row for each resource, which is the
+  installation's while all its fields are empty, and the template's or the environment's own once
+  any is given.
+  """
   attr :id, :string, required: true
   attr :fields, :map, required: true
   attr :installation, :map, required: true
@@ -66,6 +73,7 @@ defmodule EhosWeb.QuotaComponents do
   attr :owner, :string, default: "template"
   attr :errors, :list, default: [], doc: "why the limits were refused, said under the table"
 
+  @spec limits_table(map()) :: Phoenix.LiveView.Rendered.t()
   def limits_table(assigns) do
     ~H"""
     <div id={@id} class="space-y-2">

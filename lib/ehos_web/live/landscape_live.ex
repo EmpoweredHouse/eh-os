@@ -1,27 +1,26 @@
 defmodule EhosWeb.LandscapeLive do
   @moduledoc """
-  An environment's landscape (D-123, #799): its applications as one system, a box for each domain
-  whose document an active deployment carried, empty where it publishes and subscribes to nothing
-  (#900), a dashed one for an application whose active deployment carried none, which leads to
-  its page (#1078), and between the boxes each name an event is published under, drawn
-  by eh_os_contract_graph's canvas from `Ehos.Deployments.landscape_of_environment/2`; beside it, what the
-  picture leaves out, with how many applications running there the reader may not see (D-137), and
-  each application named leads to its page. A box's domain, and a contract
-  in it, opens on the page of the deployment it is drawn from (`EhosWeb.DeploymentGraphLive`,
-  D-134).
+  Draws an environment's landscape (D-123): its applications as one system, a box for each domain
+  whose document an active deployment carried, empty where it publishes and subscribes to nothing,
+  a dashed one for an application whose active deployment carried none, which leads to its page,
+  and between the boxes each name an event is published under, drawn by eh_os_contract_graph's
+  canvas from `Ehos.Deployments.landscape_of_environment/2`; beside it, what the picture leaves
+  out, with how many applications running there the reader may not see, and each application named
+  leads to its page. A box's domain, and a contract in it, opens on the page of the deployment it
+  is drawn from (`EhosWeb.DeploymentGraphLive`).
 
-  It is a page of the console's menu, `/landscape` (#1079): `environment` names the environment,
+  It is a page of the console's menu, `/landscape`: `environment` names the environment,
   which a reader who may read the landscape of several chooses there, and `application` the
   application whose box it opens at, selected, as an application's tab links to it. The
   environment's own address, `/environments/:name/landscape`, leads here.
 
   Open to whoever may read the landscape there, as `GET /api/v1/environments/:name/landscape` is
   (`Ehos.Deployments.landscape_environment/2`): someone who holds `ehos.application.deploy` or
-  `ehos.application.register` for an application there, by D-98's rule. Someone who holds neither
+  `ehos.application.register` for an application there. Someone who holds neither
   anywhere is refused by `EhosWeb.Authorize` first, as on any console page; someone who holds one
   elsewhere is sent to the home page, and the refusal is recorded as `deployment.read`, as the
   API's is. The landscape is joined once the page is connected, not for the first render, and is
-  held by the page's process while it is open, never stored (#793).
+  held by the page's process while it is open, never stored.
   """
 
   use EhosWeb, :live_view

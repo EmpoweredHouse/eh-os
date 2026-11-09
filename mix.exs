@@ -16,6 +16,7 @@ defmodule Ehos.MixProject do
       compilers: [:boundary, :phoenix_live_view] ++ Mix.compilers(),
       listeners: [Phoenix.CodeReloader],
       dialyzer: dialyzer(),
+      docs: docs(),
       test_coverage: test_coverage(),
       # test/apps holds applications of their own, which the cluster tests build into images; their
       # dependencies' tests are not ours.
@@ -43,6 +44,43 @@ defmodule Ehos.MixProject do
     ]
   end
 
+  # The code's reference, which `mix check` builds with `--warnings-as-errors`, so a doc that names
+  # a module or a function that is gone, private or hidden fails (#1405). The test build compiles test/support
+  # too, which is not EHOS's code: its modules stay out of the reference, and a doc in lib/ that
+  # names one, such as a mock or `Ehos.DataCase`, shows the name as code rather than a link.
+  defp docs do
+    [
+      main: "Ehos",
+      # HTML alone: the reference is a check here, not a download, and its Markdown copy in doc/
+      # would be one more tree for `mix ehos.docs.check` to read.
+      formatters: ["html"],
+      source_url: "https://github.com/EmpoweredHouse/eh-os",
+      filter_modules: fn _module, metadata -> product_source?(metadata) end,
+      skip_code_autolink_to: &test_support_reference?/1
+    ]
+  end
+
+  defp product_source?(%{source_path: path}), do: under?(path, "lib")
+  defp product_source?(_metadata), do: false
+
+  # A reference is `Module`, `Module.fun/1`, `t:Module.type/0` or `c:Module.callback/1`.
+  defp test_support_reference?(reference) do
+    with [_, name] <- Regex.run(~r/^(?:[a-z]:)?((?:[A-Z]\w*)(?:\.[A-Z]\w*)*)/, reference),
+         module = Module.concat([name]),
+         {:module, ^module} <- Code.ensure_loaded(module) do
+      # A Mox mock is compiled from Mox's own source, and says what it mocks.
+      function_exported?(module, :__mock_for__, 0) or
+        under?(module.module_info(:compile)[:source], "test")
+    else
+      _not_loaded -> false
+    end
+  end
+
+  defp under?(nil, _dir), do: false
+
+  defp under?(path, dir),
+    do: path |> to_string() |> Path.relative_to(__DIR__) |> String.starts_with?(dir <> "/")
+
   defp dialyzer do
     [
       plt_local_path: "priv/plts",
@@ -58,8 +96,11 @@ defmodule Ehos.MixProject do
     [
       summary: [threshold: 94],
       ignore_modules: [
+        # Support of the cluster tests, which run only against a cluster, in CI's Cluster job.
+        Ehos.ClusterAcme,
         Ehos.ClusterBrowser,
         Ehos.ClusterCase,
+        Ehos.ClusterRelease,
         Ehos.DataCase,
         Ehos.Ehosctl,
         Ehos.ExitingHTTPProvider,
@@ -101,6 +142,7 @@ defmodule Ehos.MixProject do
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
       {:sobelow, "~> 0.14", only: [:dev, :test], runtime: false},
       {:mix_audit, "~> 2.1", only: [:dev, :test], runtime: false},
+      {:ex_doc, "~> 0.40.4", only: [:dev, :test], runtime: false},
       {:boundary, "~> 0.11", runtime: false},
       {:phoenix_live_dashboard, "~> 0.8.3"},
       {:esbuild, "~> 0.10", runtime: Mix.env() == :dev},
@@ -209,6 +251,8 @@ defmodule Ehos.MixProject do
         "ehos.tofu.check",
         "ehos.docs.check",
         "credo --strict",
+        # The code's reference: a doc that names a module or a function that is gone fails.
+        "docs --warnings-as-errors",
         "sobelow --config",
         "deps.audit",
         # Hex's own tasks are not loaded inside an alias, so this one runs as a separate command.

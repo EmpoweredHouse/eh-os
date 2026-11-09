@@ -1,7 +1,7 @@
 defmodule Ehos.Mailer.Settings do
   @moduledoc """
   Whether this installation sends mail, the address it sends from and the relay it sends through
-  (D-36, D-141), under `config :ehos, :mail`: in a release, as `config/runtime.exs` sets them from
+  (D-36), under `config :ehos, :mail`: in a release, as `config/runtime.exs` sets them from
   `from_env!/2`; in development and tests, `config/config.exs`'s, which send to the local mailbox
   and to Swoosh's test adapter.
 

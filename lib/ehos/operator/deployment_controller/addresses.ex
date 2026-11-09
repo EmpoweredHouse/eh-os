@@ -1,9 +1,9 @@
 defmodule Ehos.Operator.DeploymentController.Addresses do
   @moduledoc """
-  A deployment's addresses in `ehos-addresses` (D-117): each public entry's `Service` and
-  `Ingress`, each mapped domain's `Ingress` (D-155), their certificates, the move of an address an
-  earlier version made in the environment's namespace (#828), and the domains
-  `Ehos.Operator.DeploymentController` reports in the status.
+  Applies a deployment's addresses in `ehos-addresses` (D-117) and says which domains
+  `Ehos.Operator.DeploymentController` reports in the status: each public entry's `Service` and
+  `Ingress`, each mapped domain's `Ingress` (D-155), their certificates, and the move of an
+  address an earlier version made in the environment's namespace.
   """
 
   import Ehos.Operator.DeploymentController.Objects,

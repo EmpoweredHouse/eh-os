@@ -1,6 +1,9 @@
 defmodule Ehos.Accounts do
   @moduledoc """
-  The Accounts context.
+  People and how they sign in to the console: registering and inviting them, their sessions and the
+  links mailed to them, their passwords and addresses, and disabling them. A decision a person asks
+  for is recorded in the audit record, except a sign-in or reset link refused past the bound of
+  refusals recorded, and a reset asked for without mail, as their docs say.
   """
 
   use Boundary,
@@ -46,6 +49,7 @@ defmodule Ehos.Accounts do
       nil
 
   """
+  @spec get_person_by_email(String.t()) :: Person.t() | nil
   def get_person_by_email(email) when is_binary(email) do
     Repo.get_by(Person, email: email)
   end
@@ -62,6 +66,7 @@ defmodule Ehos.Accounts do
       nil
 
   """
+  @spec get_person_by_email_and_password(String.t(), String.t()) :: Person.t() | nil
   def get_person_by_email_and_password(email, password)
       when is_binary(email) and is_binary(password) do
     person = get_person_by_email(email)
@@ -82,6 +87,7 @@ defmodule Ehos.Accounts do
       ** (Ecto.NoResultsError)
 
   """
+  @spec get_person!(Ecto.UUID.t()) :: Person.t()
   def get_person!(id), do: Repo.get!(Person, id)
 
   @doc """
@@ -241,6 +247,7 @@ defmodule Ehos.Accounts do
       {:error, %Ecto.Changeset{}}
 
   """
+  @spec register_person(map()) :: {:ok, Person.t()} | {:error, Ecto.Changeset.t()}
   def register_person(attrs) do
     changeset = Person.email_changeset(%Person{}, attrs)
 
@@ -268,7 +275,7 @@ defmodule Ehos.Accounts do
   `ehos.people.manage`.
 
   Nothing is recorded and nothing is mailed: this is the step that `invite_person/5` and the
-  release command's `Ehos.Release.print_invitation/1` each take inside a decision that records it
+  release command's `print_invitation` each take inside a decision that records it
   (D-39). It is public because the release command is another module.
   """
   @spec invite_person(String.t()) ::
@@ -880,6 +887,7 @@ defmodule Ehos.Accounts do
   The person is in sudo mode when the last authentication was done no further
   than 20 minutes ago. The limit can be given as second argument in minutes.
   """
+  @spec sudo_mode?(Person.t() | nil, integer()) :: boolean()
   def sudo_mode?(person, minutes \\ -20)
 
   def sudo_mode?(%Person{authenticated_at: ts}, minutes) when is_struct(ts, DateTime) do
@@ -899,6 +907,7 @@ defmodule Ehos.Accounts do
       %Ecto.Changeset{data: %Person{}}
 
   """
+  @spec change_person_email(Person.t(), map(), keyword()) :: Ecto.Changeset.t()
   def change_person_email(person, attrs \\ %{}, opts \\ []) do
     Person.email_changeset(person, attrs, opts)
   end
@@ -991,6 +1000,7 @@ defmodule Ehos.Accounts do
       %Ecto.Changeset{data: %Person{}}
 
   """
+  @spec change_person_password(Person.t(), map(), keyword()) :: Ecto.Changeset.t()
   def change_person_password(person, attrs \\ %{}, opts \\ []) do
     Person.password_changeset(person, attrs, opts)
   end
@@ -1052,6 +1062,7 @@ defmodule Ehos.Accounts do
   `sign_in_sid`, so that its sign-ins through EHOS stay its own (D-64); a new session gets one of
   its own.
   """
+  @spec generate_person_session_token(Person.t(), String.t() | nil) :: binary()
   def generate_person_session_token(person, sign_in_sid \\ nil) do
     {token, person_token} = PersonToken.build_session_token(person, sign_in_sid)
     Repo.insert!(person_token)
@@ -1114,6 +1125,7 @@ defmodule Ehos.Accounts do
 
   If the token is valid `{person, token_inserted_at}` is returned, otherwise `nil` is returned.
   """
+  @spec get_person_by_session_token(binary()) :: {Person.t(), DateTime.t()} | nil
   def get_person_by_session_token(token) do
     {:ok, query} = PersonToken.verify_session_token_query(token)
     Repo.one(query)
@@ -1130,6 +1142,7 @@ defmodule Ehos.Accounts do
   @doc """
   Gets the person with the given magic link token.
   """
+  @spec get_person_by_magic_link_token(String.t()) :: Person.t() | nil
   def get_person_by_magic_link_token(token) do
     with {:ok, query} <- PersonToken.verify_magic_link_token_query(token),
          {person, _token} <- Repo.one(query) do
@@ -1157,6 +1170,8 @@ defmodule Ehos.Accounts do
      source of security pitfalls. See the "Mixing magic link and password registration" section of
      `mix help phx.gen.auth`.
   """
+  @spec login_person_by_magic_link(term()) ::
+          {:ok, {Person.t(), [PersonToken.t()]}} | {:error, :not_found | Ecto.Changeset.t()}
   # A token that is not a string, or not even Base64, is refused as one that matches nothing, so
   # the caller records it.
   def login_person_by_magic_link(token) when not is_binary(token), do: {:error, :not_found}
@@ -1378,6 +1393,7 @@ defmodule Ehos.Accounts do
   @doc """
   Deletes the signed token with the given context.
   """
+  @spec delete_person_session_token(binary()) :: :ok
   def delete_person_session_token(token) do
     Repo.delete_all(from(PersonToken, where: [token: ^token, context: "session"]))
     :ok

@@ -1,14 +1,14 @@
 defmodule EhosWeb.MeController do
   @moduledoc """
-  What a person's terminal reads of its own person (Stage 7, step 5, #328), for a caller
-  `EhosWeb.Plugs.APIAuth` has authenticated; `docs/terminal-api.md` describes each call.
+  Answers what a person's terminal reads of its own person, and makes what is the caller's own,
+  for a caller `EhosWeb.Plugs.APIAuth` has authenticated; `docs/terminal-api.md` describes each
+  call.
 
   No route needs a capability: each shows or makes only what is the caller's, through the function
   the console uses, so the API is never wider than the page. Their refusals are `APIAuth`'s, which
   records them, a parameter that does not fit, and an agent refused as My roles refuses it: its
-  name, or one past a person's 200 (#344). An allowed read is not recorded, as on the console.
-  Step 10 (#343) adds the caller's activity, in pages, and their agents; step 14 (#375) the
-  caller's terminals, which they sign out as their settings do.
+  name, or one past a person's 200. An allowed read is not recorded, as on the console. The
+  caller's activity comes in pages; the caller's terminals are signed out as their settings do.
   """
 
   use EhosWeb, :controller
@@ -25,6 +25,7 @@ defmodule EhosWeb.MeController do
   alias EhosWeb.PersonLive.Settings
 
   @doc "The roles bound to the caller and to their agents: what My roles lists."
+  @spec roles(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def roles(conn, _params) do
     roles = conn.assigns.current_scope |> RoleBindings.list_own_bindings() |> Enum.map(&role/1)
     json(conn, %{roles: roles})
@@ -35,6 +36,7 @@ defmodule EhosWeb.MeController do
   terminal renews a credential for and calls (D-89), and the capabilities granted there by kind
   (D-73).
   """
+  @spec applications(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def applications(conn, _params) do
     applications =
       conn.assigns.current_scope |> Deployments.bound_applications() |> Enum.map(&application/1)
@@ -46,6 +48,7 @@ defmodule EhosWeb.MeController do
   What was done in the caller's name or their agents', as My activity lists it (D-82), newest
   first, a page at a time, the next one named in a `Link` header.
   """
+  @spec activity(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def activity(conn, params) do
     case AuditRows.page(params) do
       {:ok, limit, before} ->
@@ -65,12 +68,14 @@ defmodule EhosWeb.MeController do
   end
 
   @doc "The caller's agents, by name, as My roles lists them."
+  @spec agents(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def agents(conn, _params) do
     agents = conn.assigns.current_scope |> Agents.list_agents() |> Enum.map(&agent/1)
     json(conn, %{agents: agents})
   end
 
   @doc "The caller's terminals signed in (D-89), newest first, as their settings list them."
+  @spec terminals(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def terminals(conn, _params) do
     scope = conn.assigns.current_scope
     json(conn, %{terminals: scope |> Terminals.list(scope.person.id) |> Enum.map(&terminal/1)})
@@ -82,6 +87,7 @@ defmodule EhosWeb.MeController do
   The scope is the caller's own, of someone not disabled (`EhosWeb.Plugs.APIAuth`), so it is never
   refused.
   """
+  @spec sign_out_terminal(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def sign_out_terminal(conn, %{"id" => id}) do
     scope = conn.assigns.current_scope
 
@@ -95,6 +101,7 @@ defmodule EhosWeb.MeController do
   end
 
   @doc "Creates an agent of the caller's, as My roles does, recorded as `agent.create`."
+  @spec create_agent(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def create_agent(conn, %{"name" => name}) when is_binary(name) do
     case Agents.create_agent(conn.assigns.current_scope, name) do
       {:ok, agent} ->
