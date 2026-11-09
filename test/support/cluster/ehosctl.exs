@@ -55,6 +55,35 @@ given = Map.new(binding())
 {:ok, _pubsub} =
   Supervisor.start_link([{Phoenix.PubSub, name: Ehos.PubSub}], strategy: :one_for_one)
 
+promoted_deployment = fn admin, candidate, production ->
+  case approved.(admin, candidate, production) do
+    {:ok, deployment} -> %{deployment: deployment.id}
+    {:error, reason} -> raise "the promotion was refused: #{inspect(reason)}"
+  end
+end
+
+bound = fn admin, person_id, role, where ->
+  case RoleBindings.bind(admin, person_id, role, where) do
+    {:ok, binding} -> %{bound: binding.id}
+    {:error, reason} -> raise "#{role} was not bound: #{inspect(reason)}"
+  end
+end
+
+issued_credential = fn person, where ->
+  case Credentials.issue(Scope.for_person(person), where) do
+    {:ok, issued} -> issued
+    {:error, reason} -> raise "the credential was refused: #{inspect(reason)}"
+  end
+end
+
+# What the console was answered; never what it was given, were it allowed.
+console_answer = fn person ->
+  case Installation.read(Scope.for_person(person)) do
+    {:error, reason} -> inspect(reason)
+    {:ok, _reading} -> "allowed"
+  end
+end
+
 {:ok, printed, _apps} =
   Ecto.Migrator.with_repo(Repo, fn _repo ->
     admin = Scope.for_person(administrator.())
@@ -128,30 +157,20 @@ given = Map.new(binding())
           candidate = active.(Repo.get!(Ehos.Deployments.Deployment, given.candidate_id))
           production = served_by_shared.(admin, "production")
 
-          case approved.(admin, candidate, production) do
-            {:ok, deployment} -> %{deployment: deployment.id}
-            {:error, reason} -> raise "the promotion was refused: #{inspect(reason)}"
-          end
+          promoted_deployment.(admin, candidate, production)
 
         "bind" ->
           {application, environment} = ledger_in_production.()
           where = {:application, application.id, environment.id}
 
-          case RoleBindings.bind(admin, given.person_id, given.role, where) do
-            {:ok, binding} -> %{bound: binding.id}
-            {:error, reason} -> raise "#{given.role} was not bound: #{inspect(reason)}"
-          end
+          bound.(admin, given.person_id, given.role, where)
 
         "credential" ->
           {application, environment} = ledger_in_production.()
           person = Accounts.get_person!(given.person_id)
           where = {:application, application.id, environment.id}
 
-          issued =
-            case Credentials.issue(Scope.for_person(person), where) do
-              {:ok, issued} -> issued
-              {:error, reason} -> raise "the credential was refused: #{inspect(reason)}"
-            end
+          issued = issued_credential.(person, where)
 
           %{
             token: issued.token,
@@ -162,14 +181,10 @@ given = Map.new(binding())
         "console" ->
           person = Accounts.get_person!(given.person_id)
 
-          # What the console was answered; never what it was given, were it allowed.
-          answered =
-            case Installation.read(Scope.for_person(person)) do
-              {:error, reason} -> inspect(reason)
-              {:ok, _reading} -> "allowed"
-            end
-
-          %{console: answered, refusals: events.(person, "installation.read", [:refused])}
+          %{
+            console: console_answer.(person),
+            refusals: events.(person, "installation.read", [:refused])
+          }
       end
 
     Jason.encode!(result)

@@ -85,22 +85,24 @@ defmodule Ehos.Cluster.SecretStoreClusterTest do
         assert second == first + 1
 
         # The governance plane cannot read what it wrote (D-99).
-        assert {:error, :unavailable} =
-                 as("governance", dir, port, fn -> SecretStore.read(path, first) end)
+        assert as("governance", dir, port, fn -> SecretStore.read(path, first) end) ==
+                 {:error, :unavailable}
 
         # The operator reads each version, the earlier one kept through the later (FM-25).
-        assert {:ok, "first"} = as("operator", dir, port, fn -> SecretStore.read(path, first) end)
+        assert as("operator", dir, port, fn -> SecretStore.read(path, first) end) ==
+                 {:ok, "first"}
 
-        assert {:ok, "second"} =
-                 as("operator", dir, port, fn -> SecretStore.read(path, second) end)
+        assert as("operator", dir, port, fn -> SecretStore.read(path, second) end) ==
+                 {:ok, "second"}
 
-        assert {:error, :unavailable} =
-                 as("operator", dir, port, fn -> SecretStore.write(path, "x") end)
+        assert as("operator", dir, port, fn -> SecretStore.write(path, "x") end) ==
+                 {:error, :unavailable}
       after
-        assert :ok = as("governance", dir, port, fn -> SecretStore.delete(path) end)
+        assert as("governance", dir, port, fn -> SecretStore.delete(path) end) == :ok
       end
 
-      assert {:error, :not_found} = as("operator", dir, port, fn -> SecretStore.read(path, 1) end)
+      assert as("operator", dir, port, fn -> SecretStore.read(path, 1) end) ==
+               {:error, :not_found}
     end)
   end
 end

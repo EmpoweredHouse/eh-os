@@ -67,7 +67,7 @@ defmodule Ehos.Operator.RolloutTest do
 
   defp condition(status, type), do: Enum.find(status["conditions"], &(&1["type"] == type))
 
-  describe "source/1" do
+  describe "the spec applied next" do
     test "is the spec while its generation has not stalled" do
       assert Rollout.source(resource(spec(@new), 2, %{"stalled" => 1})) == {:spec, spec(@new)}
     end
@@ -82,7 +82,7 @@ defmodule Ehos.Operator.RolloutTest do
     end
   end
 
-  describe "stalled?/2" do
+  describe "a generation has stalled" do
     test "when the Deployment made from this generation reports its deadline exceeded" do
       stalled =
         deployment("2", @new, ready: 0, progressing: {"False", "ProgressDeadlineExceeded"})
@@ -191,7 +191,7 @@ defmodule Ehos.Operator.RolloutTest do
       assert %{"status" => "True", "reason" => "Applying"} = condition(status, "Progressing")
     end
 
-    test "mark/3 keeps the annotations the Deployment carries" do
+    test "the Deployment applied keeps the annotations it carries" do
       manifest = %{"metadata" => %{"annotations" => %{"other" => "kept"}}, "spec" => %{}}
       marked = Rollout.mark(manifest, resource(spec(@new), 2), {:spec, spec(@new)})
 
@@ -209,7 +209,7 @@ defmodule Ehos.Operator.RolloutTest do
     end
   end
 
-  describe "mark/3" do
+  describe "the Deployment applied" do
     test "names the generation, and whether it was put back" do
       manifest = %{"metadata" => %{"name" => "ledger"}, "spec" => %{"replicas" => 1}}
       resource = resource(spec(@new), 2)
@@ -235,7 +235,7 @@ defmodule Ehos.Operator.RolloutTest do
     end
   end
 
-  describe "observe/2" do
+  describe "a rollout observed" do
     test "a complete rollout, and the digest its pods report" do
       observation = Rollout.observe(deployment("2", @new), [pod(@new)])
 
@@ -271,7 +271,7 @@ defmodule Ehos.Operator.RolloutTest do
     end
   end
 
-  describe "status/5" do
+  describe "the deployment's status" do
     test "available, with the digest, the decision and the spec kept" do
       resource = resource(spec(@new), 2)
       observation = Rollout.observe(deployment("2", @new), [pod(@new)])
@@ -388,7 +388,7 @@ defmodule Ehos.Operator.RolloutTest do
     end
   end
 
-  test "stall/2 records the generation" do
+  test "a stall records the generation that stalled" do
     assert Rollout.stall(%{"image" => "x"}, resource(spec(@new), 7)) == %{
              "image" => "x",
              "stalled" => 7
