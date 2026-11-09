@@ -32,10 +32,11 @@ GitHub (`docs/releases.md`).
   now covers what the active deployment asks. A reply domain or a wider level that a later
   deployment adds is agreed to after that deployment is active.
 - When EHOS removes a deployment, the operator now deletes the route of each entry before its
-  Service. If a pass stops between the two, the address does not answer with an error until the
-  next pass.
-- If the chart gives the quota of production but no ceiling for ephemeral environments, the
-  ceiling of ephemeral environments is now that quota, and not the default quota of the chart.
+  Service. If a pass stops between the two, no route is left that sends requests to a Service
+  that is gone.
+- An installation that sets `EHOS_ENVIRONMENT_QUOTA` without the chart, and gives no ceiling in
+  `EHOS_EPHEMERAL`, now holds ephemeral environments to the quota of production that it set. Before,
+  EHOS used the default quota of the chart. An installation from the chart does not change.
 
 ## [0.27.0] - 2026-11-08
 

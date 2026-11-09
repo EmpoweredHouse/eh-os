@@ -148,6 +148,13 @@ defmodule Ehos.Environments.EphemeralTest do
       assert settings.ceiling == %{"pods" => "10"}
     end
 
+    # #1266's review: the refusal names where the ceiling came from, which EHOS_EPHEMERAL did not set.
+    test "say that a ceiling they leave out is production's quota, when the quota is above it" do
+      assert_raise ArgumentError, ~r/production's quota \(EHOS_ENVIRONMENT_QUOTA\)/, fn ->
+        Ephemeral.from_env!(%{}, %{"requests.cpu" => "1", "pods" => "10"})
+      end
+    end
+
     test "refuse what the governance plane must not start on" do
       for {json, said} <- [
             {"[]", "not a JSON object"},
@@ -714,13 +721,14 @@ defmodule Ehos.Environments.EphemeralTest do
   end
 
   # The installation's ephemeral settings, with `over` in place of what it names.
-  defp production_quota, do: Quotas.from_env!(%{})[:settings].quota
-
   defp mock_ephemeral(over),
     do:
       Hammox.stub(SettingsMock, :ephemeral, fn ->
         Map.merge(SettingsImpl.ephemeral(), Map.new(over))
       end)
+
+  # Production's quota where the chart gives none, which an unset ephemeral ceiling is.
+  defp production_quota, do: Quotas.from_env!(%{})[:settings].quota
 
   defp mock_delete_environment_ok,
     do: stub(ClusterMock, :delete_environment, fn _name -> :ok end)

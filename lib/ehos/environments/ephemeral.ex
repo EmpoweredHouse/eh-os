@@ -137,8 +137,13 @@ defmodule Ehos.Environments.Ephemeral do
         given_quota = Quota.normalized(Map.get(object, "quota", @defaults.quota))
         {:ok, given |> Map.merge(resources) |> Map.put(:given_quota, given_quota)}
 
-      {:error, why} ->
+      {:error, why} when is_map_key(object, "ceiling") ->
         {:error, "the ephemeral #{why}"}
+
+      {:error, why} ->
+        {:error,
+         "the ephemeral #{why}; the ceiling, which EHOS_EPHEMERAL leaves out, is production's " <>
+           "quota (EHOS_ENVIRONMENT_QUOTA)"}
     end
   end
 
