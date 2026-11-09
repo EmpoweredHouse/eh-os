@@ -54,6 +54,14 @@ defmodule Ehos.ProcessEnvironmentTest do
     end
   end
 
+  test "an ArgumentError that a failed <> raises in EHOS's own function is named, without the value" do
+    assert {%RuntimeError{message: message}, printed} =
+             raised(fn -> joined(%{"EHOS_NAME" => ~c"the-token-value"}) end)
+
+    assert message == "ArgumentError in Ehos.ProcessEnvironmentTest.joined/1" <> @not_shown
+    refute printed =~ "the-token-value"
+  end
+
   test "a throw or an exit is named, without what it carried" do
     for read <- [fn -> throw(@env) end, fn -> exit({:bad, @env}) end] do
       assert {%RuntimeError{}, printed} = raised(read)
@@ -63,6 +71,9 @@ defmodule Ehos.ProcessEnvironmentTest do
 
   # A function of the test's, as a from_env!/1 is EHOS's, that fails in a built-in.
   def fetched(env), do: Map.fetch!(env, "EHOS_MISSING")
+
+  # As a from_env!/1 that joins a value it did not check to be a binary: here a charlist.
+  def joined(env), do: "EHOS_" <> env["EHOS_NAME"]
 
   # What read!/1 raised, and how Elixir prints it at start, with its stacktrace.
   defp raised(read) do

@@ -10,7 +10,7 @@ defmodule Ehos.ProcessEnvironment do
   text it refused. Any of them would print a variable, or every variable, a token among them.
 
   `read!/1` runs the reading and raises again what it raised, with no argument in the stacktrace.
-  An `ArgumentError` that EHOS's own code raised keeps its message: the refusals of the
+  An `ArgumentError` that EHOS's own code raised with `raise/2` keeps its message: the refusals of the
   `from_env!/1` functions are of that kind, and they name the variable, never its value
   (`CONTRIBUTING.md`, "Code"). Anything else, another exception, a throw or an exit, becomes a
   `RuntimeError` that names its kind and the function of EHOS's that it came from.
@@ -36,8 +36,10 @@ defmodule Ehos.ProcessEnvironment do
       reraise refused(Atom.to_string(kind), __STACKTRACE__), without_arguments(__STACKTRACE__)
   end
 
-  defp without_values(%ArgumentError{} = exception, [{module, _, _, _} | _] = stacktrace) do
-    if ehos?(module),
+  # Raised by EHOS's own code, with a message it wrote. An ArgumentError a failed `<>` or a
+  # re-raise puts in an EHOS function carries error_info, and a message that quotes the value.
+  defp without_values(%ArgumentError{} = exception, [{module, _, _, location} | _] = stacktrace) do
+    if ehos?(module) and not Keyword.has_key?(location, :error_info),
       do: exception,
       else: refused(inspect(ArgumentError), stacktrace)
   end
@@ -69,8 +71,9 @@ defmodule Ehos.ProcessEnvironment do
 
   defp without_arguments(stacktrace), do: Enum.map(stacktrace, &without_arguments_in/1)
 
+  # The file and the line only: error_info's cause can hold the value.
   defp without_arguments_in({module, function, arguments, location}),
-    do: {module, function, arity(arguments), location}
+    do: {module, function, arity(arguments), Keyword.take(location, [:file, :line])}
 
   defp arity(arguments) when is_list(arguments), do: length(arguments)
   defp arity(arity), do: arity
