@@ -241,6 +241,11 @@ defmodule EhosWeb.InstallationDomainLiveTest do
       assert render(view) =~
                "EHOS checked the DNS records less than a minute ago. Check again in 40 seconds."
     end
+
+    test "says a wait of one second in the singular" do
+      assert EhosWeb.InstallationDomainLive.refusal({:too_soon, 1}) ==
+               "EHOS checked the DNS records less than a minute ago. Check again in 1 second."
+    end
   end
 
   test "says an installation without public certificates needs no records", %{conn: conn} do
