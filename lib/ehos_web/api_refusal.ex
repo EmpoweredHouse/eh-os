@@ -25,7 +25,8 @@ defmodule EhosWeb.APIRefusal do
   """
   @spec refuse_changeset(Plug.Conn.t(), Plug.Conn.status(), Ecto.Changeset.t()) :: Plug.Conn.t()
   def refuse_changeset(conn, status, %Ecto.Changeset{} = changeset) do
-    fields = Ecto.Changeset.traverse_errors(changeset, &interpolate/1)
+    # One pass: a value a person sent that looks like `%{count}` is not read again (#1227).
+    fields = Ecto.Changeset.traverse_errors(changeset, &EhosWeb.Forms.message/1)
 
     said =
       Enum.map_join(fields, "; ", fn {field, messages} ->
@@ -35,10 +36,19 @@ defmodule EhosWeb.APIRefusal do
     refuse(conn, status, :invalid, "Some fields do not fit: #{said}.", %{fields: fields})
   end
 
-  defp interpolate({message, opts}) do
-    Enum.reduce(opts, message, fn {key, value}, acc ->
-      String.replace(acc, "%{#{key}}", fn _ -> to_string(value) end)
-    end)
+  @doc """
+  Answers that the caller made too many calls, as `docs/refusals.md` says: 429, `Retry-After`
+  with the wait in whole seconds, and a sentence that says the wait.
+  """
+  @spec too_many_calls(Plug.Conn.t(), pos_integer()) :: Plug.Conn.t()
+  def too_many_calls(conn, seconds) do
+    conn
+    |> put_resp_header("retry-after", Integer.to_string(seconds))
+    |> refuse(
+      :too_many_requests,
+      :too_many_calls,
+      "Too many calls. Try again in #{EhosWeb.Duration.seconds(seconds)}."
+    )
   end
 
   @doc """

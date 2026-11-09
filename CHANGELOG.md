@@ -27,6 +27,11 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
+- If EHOS refuses the quota or the limits on the page of an environment, the fields keep the
+  values that you typed. Correct the refused value and save again.
+- A refusal that asks you to wait 1 second says "1 second", not "1 seconds": too many calls
+  to the API, and a DNS check of the installation's domain less than a minute after the last.
+- A refusal of the API that names a value with `%{…}` in it shows the value as you sent it.
 - If the Kubernetes API server accepts a connection and does not answer, a call from EHOS now
   fails after 2 seconds with a timeout. Before, a new connection waited 30 seconds, and the other
   calls waited behind it.

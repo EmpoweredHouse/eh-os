@@ -754,27 +754,9 @@ defmodule EhosWeb.TemplatesLive do
          %{"limits" => %{} = limits}
        )
        when fields != :items,
-       do: assign(socket, :limits_fields, typed(limits))
+       do: assign(socket, :limits_fields, TemplateResources.typed(limits))
 
   defp keep_typed(socket, _params), do: socket
-
-  # The limits' fields as typed, only text kept, for whose each resource is.
-  # Only the resources and kinds the form has are kept, so a crafted change holds no more.
-  defp typed(limits) do
-    for resource <- TemplateResources.resources(),
-        %{} = kinds <- [limits[resource]],
-        into: %{} do
-      {resource, typed_kinds(kinds)}
-    end
-  end
-
-  defp typed_kinds(kinds) do
-    for {kind, _label} <- TemplateResources.kinds(),
-        value = kinds[kind],
-        is_binary(value),
-        into: %{},
-        do: {kind, value}
-  end
 
   defp applications(1), do: "1 application"
   defp applications(count), do: "#{count} applications"

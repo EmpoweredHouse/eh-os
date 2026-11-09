@@ -50,7 +50,7 @@ defmodule EhosWeb.PartsReadersTest do
 
     assert json_response(conn, 429) == %{
              "error" => "too_many_calls",
-             "message" => "Too many calls. Try again in 1 seconds."
+             "message" => "Too many calls. Try again in 1 second."
            }
 
     assert get_resp_header(conn, "retry-after") == ["1"]
@@ -106,7 +106,7 @@ defmodule EhosWeb.PartsReadersTest do
 
       assert json_response(conn, 429) == %{
                "error" => "too_many_calls",
-               "message" => "Too many calls. Try again in 1 seconds."
+               "message" => "Too many calls. Try again in 1 second."
              }
     end
   end

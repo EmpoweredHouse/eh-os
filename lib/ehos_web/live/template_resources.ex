@@ -130,6 +130,30 @@ defmodule EhosWeb.TemplateResources do
   def given(other), do: other
 
   @doc """
+  The limits' fields as a form sent them, for the form to show again before they are saved: only
+  text is kept, and only the resources and kinds the form has, so a crafted event holds no more.
+  """
+  @spec typed(term()) :: %{String.t() => %{String.t() => String.t()}}
+  def typed(limits) when is_map(limits) do
+    for resource <- resources(), %{} = kinds <- [limits[resource]], into: %{} do
+      {resource,
+       for({kind, _label} <- kinds(), is_binary(kinds[kind]), into: %{}, do: {kind, kinds[kind]})}
+    end
+  end
+
+  def typed(_other), do: %{}
+
+  @doc """
+  The quota's fields as a form sent them, for the form to show again before they are saved: only
+  text is kept, and only the `keys` the form has.
+  """
+  @spec typed_quota(term(), [String.t()]) :: %{String.t() => String.t()}
+  def typed_quota(quota, keys) when is_map(quota),
+    do: for(key <- keys, is_binary(quota[key]), into: %{}, do: {key, quota[key]})
+
+  def typed_quota(_other, _keys), do: %{}
+
+  @doc """
   The quota fields a form sent as the decision takes them: each value trimmed, an empty one the
   installation's and so left out, and nil, the installation's whole, when none is left. Fields that
   are not text, which only a crafted request sends, are kept for the decision to refuse; anything

@@ -35,7 +35,7 @@ defmodule EhosWeb.BuildController do
 
   alias Ehos.Builds
 
-  import EhosWeb.APIRefusal, only: [refuse: 4, refuse: 5]
+  import EhosWeb.APIRefusal, only: [refuse: 4, refuse: 5, too_many_calls: 2]
 
   # A build's own part and its bundle's index are small: a build states at most 100 commits, and
   # the index names at most 513 files.
@@ -150,17 +150,8 @@ defmodule EhosWeb.BuildController do
       )
 
   # In docs/refusals.md's words, as EhosWeb.Plugs.RateLimit answers.
-  defp refused(conn, {:rate_limited, retry_after_ms}) do
-    seconds = div(retry_after_ms, 1000) + 1
-
-    conn
-    |> put_resp_header("retry-after", Integer.to_string(seconds))
-    |> refuse(
-      :too_many_requests,
-      :too_many_calls,
-      "Too many calls. Try again in #{seconds} seconds."
-    )
-  end
+  defp refused(conn, {:rate_limited, retry_after_ms}),
+    do: too_many_calls(conn, div(retry_after_ms, 1000) + 1)
 
   defp refused(conn, :invalid_image),
     do:
