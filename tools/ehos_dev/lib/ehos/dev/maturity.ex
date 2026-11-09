@@ -1,7 +1,8 @@
 defmodule Ehos.Dev.Maturity do
   @moduledoc """
-  How real each concept of the architecture is (D-106), from `docs/architecture/maturity.yml`, held
-  to the repository: a badge names what makes it true, and the pages show what the file says.
+  Reads how real each concept of the architecture is (D-106) from `docs/architecture/maturity.yml`,
+  holds it to the repository and writes it into the pages: a badge names what makes it true, and
+  the pages show what the file says.
 
   | Badge | What it must name |
   | --- | --- |

@@ -1,7 +1,7 @@
 defmodule Ehos.Dev.Plugins do
   @moduledoc """
   Checks that this machine holds the Claude Code plugins a repository pins, or later ones
-  (ehos-tools T-22, ported from ehos-tools' `EhosApp.Plugins`).
+  (ehos-tools T-22).
 
   A repository pins a marketplace by the `ref` of its entry in `extraKnownMarketplaces`, in
   `.claude/settings.json`: eh-os pins `ehos-tools` at a tag `ehos-dev-vX.Y.Z`. Claude Code applies

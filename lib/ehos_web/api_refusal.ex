@@ -1,6 +1,6 @@
 defmodule EhosWeb.APIRefusal do
   @moduledoc """
-  How EHOS's API answers a refusal (`docs/refusals.md`, #314): `{"error": "<code>", "message":
+  Answers a refusal from EHOS's API (`docs/refusals.md`): `{"error": "<code>", "message":
   "<sentence>"}`, the code for a program and the sentence for a person, the same sentence the
   console says for that reason. What a caller needs beside it, a manifest's reasons or a
   deployment's state, goes in fields of its own next to them.

@@ -1,6 +1,6 @@
 defmodule EhosWeb.Health do
   @moduledoc """
-  The endpoints the cluster probes, served on their own internal port.
+  Answers the endpoints the cluster probes, served on their own internal port.
 
   They are kept off the public endpoint on purpose: health endpoints are read only by the platform
   and are never reachable from outside (docs/architecture/cross-cutting/properties.md). The port

@@ -1,6 +1,6 @@
 defmodule Ehos.Telemetry.Settings do
   @moduledoc """
-  The telemetry's settings: the log store this governance plane reads (#464), as
+  The telemetry's settings: the log store this governance plane reads, as
   `config/runtime.exs` sets it from `Ehos.Telemetry.from_env!/1`, and the constants a test changes:
   how long a live tail lasts and how often it asks again whether it may (D-97), and how often the
   API's tail sends a heartbeat.

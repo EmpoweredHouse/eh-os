@@ -1,22 +1,22 @@
 defmodule Ehos.Domains do
   @moduledoc """
   Domains of the company's own mapped to an application's public entry in a production environment
-  (D-155; #1371): who maps one, what is refused, the DNS record the company makes, and the DNS
+  (D-155): who maps one, what is refused, the DNS record the company makes, and the DNS
   check that moves a mapping from *Waiting for DNS* to *Issuing*.
 
   - `list/1` and `get/2` are what the console's Domains pages and `GET /api/v1/domains` show, from
     the same functions;
   - `choices/1` lists what a domain may be mapped to, for the console's form;
   - `map/2` makes a mapping, `remove/2` removes one, each a decision in the audit record, allowed
-    or refused (D-39);
+    or refused;
   - `check_due/1` checks the mappings whose check is due, for `Ehos.Domains.Checker`.
 
   Each needs `ehos.domain.manage` at the platform. A mapping needs the installation to have public
-  certificates and the values of its DNS records (D-158, D-162): the `CNAME` points at
+  certificates and the values of its DNS records (D-162): the `CNAME` points at
   `edge.<the console's host>`, which leads to the server's address.
 
-  A mapping reaches *Issuing* and no further yet: writing it to the cluster, the sign-in client's
-  addresses, and the states after *Issuing* come with the second part of #1371.
+  A mapping reaches *Issuing* and no further: EHOS does not yet write it to the cluster or to the
+  sign-in client's addresses, nor report the states after *Issuing*.
   """
 
   use Boundary,

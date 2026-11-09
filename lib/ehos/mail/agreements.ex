@@ -1,14 +1,14 @@
 defmodule Ehos.Mail.Agreements do
   @moduledoc """
-  Someone who holds `ehos.mail.manage` agreeing how far an application's workload may send mail
-  through EHOS, in one environment (D-140).
+  Records how far an application's workload may send mail through EHOS, in one environment, as
+  someone who holds `ehos.mail.manage` agrees it (D-140).
 
   A workload asks by `needs.mail` in its `ehos.yaml/v6`, which its deployment's spec carries as
   `mail`: a level, `internal` for the company's people only or `external` for any address as well,
   and the domains its replies go to. Asking is not sending: it sends only while a mail agreement is
   recorded and its active deployment there still asks, at the lower of the two levels and with
   replies only to the domains both name (`sending/2`). The deployment that asks is not held for
-  it, as D-70's sign-in agreements and D-81's people agreements do not hold one.
+  it, as sign-in agreements and people agreements do not hold one.
 
   - `requests/1` lists, for the Installation page, each application and environment where a
     deployment in force asks, and each agreement given, asked for or no longer;
@@ -20,7 +20,7 @@ defmodule Ehos.Mail.Agreements do
 
   An agreement is keyed by the application's and the environment's ids, so an environment created
   again under a removed one's name inherits none. Each agreement, change and withdrawal is a
-  decision in the audit record, allowed or refused (D-39).
+  decision in the audit record, allowed or refused.
   """
 
   import Ecto.Query, only: [from: 2]

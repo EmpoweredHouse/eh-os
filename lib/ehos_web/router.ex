@@ -1,4 +1,11 @@
 defmodule EhosWeb.Router do
+  @moduledoc """
+  Routes every request of the console, of sign-in's OpenID Connect endpoints and of EHOS's API to
+  its controller or LiveView. The console's routes and the authorization endpoint pass `:browser`,
+  and each API scope a pipeline that authenticates the caller, most of them with a rate limit. The
+  well-known documents, the schemas and the OAuth endpoints a client calls (`/oauth/token`,
+  `/revoke`, `/userinfo`) are public and pass no pipeline; each authenticates for itself.
+  """
   use EhosWeb, :router
 
   import EhosWeb.PersonAuth

@@ -1,7 +1,7 @@
 defmodule Ehos.Console do
   @moduledoc """
   What this installation of EHOS is called, and where its console answers: EHOS's public URL,
-  which every credential names as its issuer (D-33, D-44), and what the installer said the
+  which every credential names as its issuer (D-33), and what the installer said the
   installation is (D-90). Read by the parts of EHOS that tell a person about it, the console, the
   installation's page and every mail to a person, whatever their place in the order of the
   contexts: this context depends on none.

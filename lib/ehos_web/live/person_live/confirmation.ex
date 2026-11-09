@@ -1,4 +1,8 @@
 defmodule EhosWeb.PersonLive.Confirmation do
+  @moduledoc """
+  Shows the page a sign-in link, an invitation link or a reset link opens: it confirms the log-in,
+  or sets the person's password in the same submission, which signs them in (D-163).
+  """
   use EhosWeb, :live_view
 
   alias Ehos.Accounts

@@ -1,14 +1,14 @@
 defmodule Ehos.Promotions.Readers do
   @moduledoc """
-  A promotion's check against the applications that read its application in production, as a
-  person is told it (D-132, #725).
+  Says a promotion's check against the applications that read its application in production to
+  a person (D-132).
 
   `Ehos.Promotions.ReaderCheck.check/3` decides what the promotion breaks and what it cannot tell.
   This module says it to a person: each application they may open there
-  (`Ehos.Deployments.visible_applications/3`, D-123's rule) or whose promotions there they may
+  (`Ehos.Deployments.visible_applications/3`) or whose promotions there they may
   approve, by its name; the others once for a name, as "an application you may not open there",
   with no count. The audit record keeps the same, by application id: the person who acted reads it
-  in their own activity (D-82). A list holds at most `max_said/0` sentences, then says there are
+  in their own activity. A list holds at most `max_said/0` sentences, then says there are
   more.
   """
 

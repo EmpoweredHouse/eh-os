@@ -1,7 +1,7 @@
 defmodule Ehos.SignIn.CodeStore do
   @moduledoc """
-  attesto's store of authorization codes, on EHOS's table `sign_in_codes` (D-64), with the reuse
-  tracking `Attesto.CodeStore` makes optional.
+  The store of authorization codes attesto calls, on EHOS's table `sign_in_codes` (D-64), with
+  the reuse tracking `Attesto.CodeStore` makes optional.
 
   A row is keyed by the code's hash; the code itself is never stored. `take/1` spends a code in
   one statement, by clearing its context, so two redemptions of one code cannot both get it, and

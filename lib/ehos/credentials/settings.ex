@@ -1,6 +1,6 @@
 defmodule Ehos.Credentials.Settings do
   @moduledoc """
-  The credentials' settings: the longest credential `/.well-known/ehos-issuer` publishes (D-44),
+  The credentials' settings: the longest credential `/.well-known/ehos-issuer` publishes,
   which `config/config.exs` sets and no environment variable changes. The issuer every credential
   names, EHOS's public URL (D-33), is `Ehos.Console.Settings`' `url/0`, though it is still written
   as `config :ehos, Ehos.Credentials, issuer:`, where the start checks it.

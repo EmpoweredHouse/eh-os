@@ -12,6 +12,12 @@ defmodule Ehos.Installation.ClusterTest do
   @moduletag :tmp_dir
   @moduletag evidence: "D-90"
 
+  # The fake API server is reached through the Kubernetes client itself.
+  setup do
+    Hammox.stub_with(Ehos.Cluster.ClientMock, Ehos.Cluster.ClientImpl)
+    :ok
+  end
+
   defp serve(%{tmp_dir: dir}, handler, opts \\ []) do
     %{kubeconfig: path} = FakeKubernetes.start!(dir, handler, opts)
     mock_conn({:kubeconfig, path, "fake"})

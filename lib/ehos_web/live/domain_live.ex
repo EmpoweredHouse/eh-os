@@ -1,6 +1,6 @@
 defmodule EhosWeb.DomainLive do
   @moduledoc """
-  One mapped domain (D-155; #1371), at `/domains/:name`: the DNS record the company makes, a `CNAME`
+  One mapped domain (D-155), at `/domains/:name`: the DNS record the company makes, a `CNAME`
   to `edge.<the console's host>`, with a button that copies each value and a tab for each DNS
   provider of the installation's records page; the mapping's state and, while it waits for DNS,
   what the last check found and what to change; and a button that removes the mapping.

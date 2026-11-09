@@ -1,7 +1,7 @@
 defmodule EhosWeb.Authorize do
   @moduledoc """
-  The console's side of `Ehos.Authority.allowed?/3` (D-31): a LiveView names the capability its
-  page needs, and is mounted only for someone who holds it.
+  Mounts a console page only for someone who holds the capability it names, the console's side of
+  `Ehos.Authority.allowed?/3` (D-31).
 
       defmodule EhosWeb.PeopleLive do
         use EhosWeb, :live_view
@@ -97,6 +97,12 @@ defmodule EhosWeb.Authorize do
   def permits?(person, {capability, :anywhere}), do: Authority.scopes(person, capability) != []
 
   @doc false
+  @spec on_mount(
+          :console | {String.t() | [String.t()], :platform | :anywhere | :within_application},
+          map() | :not_mounted_at_router,
+          map(),
+          Phoenix.LiveView.Socket.t()
+        ) :: {:cont | :halt, Phoenix.LiveView.Socket.t()}
   # D-131: the console itself, for whoever holds `ehos.console.use`. Anyone else is sent to the
   # home page, which lists the applications they may open, in no console's words (D-163); the
   # refusal is recorded as any page's is.

@@ -1,7 +1,7 @@
 defmodule Ehos.Operator.DeploymentController.Secrets do
   @moduledoc """
-  The Secrets a deployment's workload runs with: its secrets read from OpenBao (D-99),
-  `SECRET_KEY_BASE` (D-56), and its client key (D-64, D-68, D-69, D-81), whose public half
+  Applies the Secrets a deployment's workload runs with: its secrets read from OpenBao (D-99),
+  `SECRET_KEY_BASE`, and its client key (D-68), whose public half
   `Ehos.Operator.DeploymentController` reports as `clientKey`.
   """
 

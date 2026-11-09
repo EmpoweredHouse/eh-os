@@ -1,6 +1,6 @@
 defmodule Ehos.Resources.Resource do
   @moduledoc """
-  Something real that satisfies a kind of need (D-54): in Stage 5, a PostgreSQL instance EHOS
+  Something real that satisfies a kind of need (D-54): a PostgreSQL instance EHOS
   manages as a CloudNativePG `Cluster` in `ehos-data`, which the chart installs and EHOS registers
   when it starts.
 

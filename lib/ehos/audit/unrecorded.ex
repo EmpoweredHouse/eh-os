@@ -1,7 +1,7 @@
 defmodule Ehos.Audit.Unrecorded do
   @moduledoc """
-  The refusals past the audit record's bound (D-145), counted on this node and written once a
-  minute to EHOS's own logs, never to the record (#1000).
+  Counts the refusals past the audit record's bound (D-145) on this node, and writes them once a
+  minute to EHOS's own logs, never to the record.
 
   `Ehos.Audit.recordable?/1` counts each refusal against its keys and records none past 60 a
   minute of one. Without this count, an auditor could not tell a principal refused 61 times in a
@@ -20,6 +20,7 @@ defmodule Ehos.Audit.Unrecorded do
   @keys_logged 100
 
   @doc false
+  @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
   @doc "The telemetry event emitted for each refusal past the bound, with its key."

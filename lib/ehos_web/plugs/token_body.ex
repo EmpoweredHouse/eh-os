@@ -1,8 +1,8 @@
 defmodule EhosWeb.Plugs.TokenBody do
   @moduledoc """
-  `Plug.Parsers`' body reader, which keeps the token endpoint's form body, the revocation
+  Reads a body for `Plug.Parsers`, and keeps the token endpoint's form body, the revocation
   endpoint's (D-89) and userinfo's, as it was sent, in `conn.private[:ehos_token_body]`, beside
-  what the parser decodes from it (#124).
+  what the parser decodes from it.
 
   `Plug.Parsers` keeps the last value of a repeated key, so `resource=A&resource=B` would be read
   as B alone, where RFC 6749 §3.2 says a parameter is sent at most once. The token endpoint reads

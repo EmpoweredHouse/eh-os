@@ -1,9 +1,9 @@
 defmodule Ehos.Principals do
   @moduledoc """
-  How each principal is shown, whatever its kind (D-31): a person, an agent (D-37), a workload
-  (D-81) or a deployment identity (D-110). Each context labels its own principals; this one, above
-  them all, puts their labels together, for any context that lists who did something, and for the
-  audit record's lists, which `Ehos.Audit` keeps below every kind of principal.
+  Labels each principal for display, whatever its kind (D-31): a person, an agent, a workload or a
+  deployment identity. Each context labels its own principals; this one, above them all, puts their
+  labels together, for any context that lists who did something, and for the audit record's lists,
+  which `Ehos.Audit` keeps below every kind of principal.
   """
 
   use Boundary,

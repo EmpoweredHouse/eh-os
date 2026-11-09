@@ -1,10 +1,10 @@
 defmodule EhosWeb.Endpoint.Nosniff do
   @moduledoc """
   Says `X-Content-Type-Options: nosniff` on every answer the endpoint gives, so a browser never
-  reads one as another type than it names (#794): the API's answers, some of which carry text other
+  reads one as another type than it names: the API's answers, some of which carry text other
   applications wrote, the console's pages, the LiveView long-poll, the static files, a plain-HTTP
-  redirect and every error the endpoint renders. Bandit's own answers to a request it cannot parse,
-  which carry no body, never reach the endpoint.
+  redirect and every error the endpoint renders. Bandit's own answers to a request it cannot
+  parse, which carry no body, never reach the endpoint.
 
   A plug in the endpoint would not reach them all: the sockets are dispatched before it, and
   Phoenix renders an error raised before the router from the connection as the endpoint received

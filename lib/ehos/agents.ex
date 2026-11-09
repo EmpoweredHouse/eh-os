@@ -1,12 +1,12 @@
 defmodule Ehos.Agents do
   @moduledoc """
-  Agents, owned by people (D-37, FM-18).
+  Creates and lists agents, each owned by a person (D-37).
 
   Anyone signed in may create an agent of their own: it holds nothing until it is bound a role,
-  and a binding never gives it more than its owner holds. Agents have no credentials in Stage 4.
+  and a binding never gives it more than its owner holds. An agent holds no credential.
 
-  A person has at most 200 agents (#344, the user's choice): a person's activity is read a page
-  per agent, and creating them is a call of EHOS's API a script can repeat.
+  A person has at most 200 agents: a person's activity is read a page per agent, and creating them
+  is a call of EHOS's API a script can repeat.
   """
 
   use Boundary,
