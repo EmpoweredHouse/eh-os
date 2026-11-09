@@ -28,8 +28,6 @@ defmodule Ehos.ConventionsTest do
       "`run/0`, the operator's database grants job, reads the process environment itself (#1365).",
     {"lib/ehos/operator/reclaim.ex", :environment, {System, :get_env}} =>
       "`run/0`, the operator's reclaim job, reads the process environment itself (#1365).",
-    {"lib/mix/tasks/ehos.release.file.ex", :program, {System, :cmd}} =>
-      "Runs `git` to find the previous release and whether its migrations changed (#1367)."
   }
 
   # What the user allowed for good, apart from the calls written before a rule.

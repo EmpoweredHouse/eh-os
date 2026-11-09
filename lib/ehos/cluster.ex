@@ -187,6 +187,14 @@ defmodule Ehos.Cluster do
   def environment_namespace(name), do: "ehos-env-" <> name
 
   @doc """
+  The namespace every environment's addresses are in, apart from what its applications hold
+  (D-117, #828): the operator writes them there, and cert-manager keeps their certificates there,
+  which the governance plane lists (D-162).
+  """
+  @spec addresses_namespace() :: String.t()
+  def addresses_namespace, do: "ehos-addresses"
+
+  @doc """
   What an application's entry is called in its environment, the name of its `Service` and, when it
   is public, of its `Ingress` and its host's first label (D-55): `<application>` for `web`,
   `<application>-<entry>` for any other. The governance plane refuses a deployment whose names

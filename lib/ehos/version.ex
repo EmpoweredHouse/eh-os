@@ -11,7 +11,8 @@ defmodule Ehos.Version do
   """
 
   use Boundary,
-    deps: [Ehos.Applications]
+    deps: [Ehos.Applications],
+    exports: [History]
 
   alias Ehos.Applications.EhosYaml
   alias Ehos.Applications.Manifest
