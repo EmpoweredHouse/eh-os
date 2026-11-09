@@ -21,8 +21,11 @@ defmodule Ehos.Cluster.ConnectTimeout do
   def timeout, do: 2_000
 
   defimpl K8s.Conn.RequestOptions do
+    alias K8s.Conn.RequestOptions
+
+    @spec generate(Ehos.Cluster.ConnectTimeout.t()) :: RequestOptions.generate_t()
     def generate(%{auth: auth}) do
-      with {:ok, options} <- K8s.Conn.RequestOptions.generate(auth) do
+      with {:ok, options} <- RequestOptions.generate(auth) do
         {:ok, %{options | ssl_options: options.ssl_options ++ [timeout: @for.timeout()]}}
       end
     end
