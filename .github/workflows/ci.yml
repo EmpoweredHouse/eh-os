@@ -1098,8 +1098,9 @@ jobs:
       # acme-dns in the cluster, and the admission of a domain mapped to an application (D-155,
       # #1250), the move of an installation from its own CA to Pebble's at another host (D-158,
       # #1301), and a domain mapped to an application end to end (D-155, #1446), about 30 minutes
-      # of its own and up to 85 when each of its waits runs to its bound. Each module switches the installation's certificates for as long as it runs, so
-      # they run after every other cluster test, and each rolls the release back when it ends.
+      # of its own in a typical run; the bound guards against a hang. Each module switches the
+      # installation's certificates for as long as it runs, so they run after every other cluster
+      # test, and each rolls the release back when it ends.
       - name: Cluster tests with public certificates
         timeout-minutes: 100
         run: mix test --only public_certificates

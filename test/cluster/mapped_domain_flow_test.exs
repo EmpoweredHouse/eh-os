@@ -188,7 +188,7 @@ defmodule Ehos.Cluster.MappedDomainFlowTest do
     assert %{"mapped" => %{"removing" => true}} =
              governance_eval!(@script, @marker, action: "remove", domain: @domain)
 
-    assert followed([], &Map.has_key?(&1, "gone"), &(&1["removal"] || "gone")) ==
+    assert followed(["canonical"], &Map.has_key?(&1, "gone"), &(&1["removal"] || "gone")) ==
              ["canonical", "rollback", "gone"]
 
     step(7, "sign-in at #{@canonical} again")
@@ -219,7 +219,9 @@ defmodule Ehos.Cluster.MappedDomainFlowTest do
 
     # The status alone, and whether there is a location: one would hold an authorization code.
     assert refused.status == 400
-    assert refused |> Req.Response.get_header("location") |> Enum.empty?()
+
+    if Req.Response.get_header(refused, "location") != [],
+      do: flunk("EHOS answered the return address at #{@domain} with a location")
   end
 
   # The step's line in CI's log, which the issue asks to show each of the eight.
