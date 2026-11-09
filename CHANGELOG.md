@@ -28,8 +28,8 @@ GitHub (`docs/releases.md`).
 ### Fixed
 
 - If the Kubernetes API server accepts a connection and does not answer, a call from EHOS now
-  fails after 2 seconds with a timeout. Before, each new connection waited 30 seconds two times,
-  and the other calls waited behind it.
+  fails after 2 seconds with a timeout. Before, a new connection waited 30 seconds, and the other
+  calls waited behind it.
 - If EHOS cannot read a kubeconfig file, its error no longer shows values from the file. The error
   names the file, the context and the kind of failure.
 - A mail agreement on the installation's page is no longer refused when the application's active
