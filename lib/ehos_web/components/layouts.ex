@@ -1,9 +1,9 @@
 defmodule EhosWeb.Layouts do
   @moduledoc """
-  The console's shell, after Shugyo's (D-42): a sidebar with the pages the signed-in person may open
-  and their account at its foot, whose menu leads to the account's settings and the system's, where
-  the colour theme is. Someone signed out sees only the name, the theme and a way to log in, in a
-  top bar.
+  Renders the console's shell, after Shugyo's (D-42): a sidebar with the pages the signed-in
+  person may open and their account at its foot, whose menu leads to the account's settings and
+  the system's, where the colour theme is. Someone signed out sees only the name, the theme and a
+  way to log in, in a top bar.
   """
   use EhosWeb, :html
 
@@ -12,6 +12,10 @@ defmodule EhosWeb.Layouts do
   # skeleton of your application, namely HTML headers
   # and other static content.
   embed_templates "layouts/*"
+
+  @doc "The HTML document every page is rendered in: its head, its assets and its body."
+  @spec root(map()) :: Phoenix.LiveView.Rendered.t()
+  def root(assigns)
 
   @doc """
   Renders your app layout.
@@ -47,6 +51,7 @@ defmodule EhosWeb.Layouts do
 
   slot :inner_block, required: true
 
+  @spec app(map()) :: Phoenix.LiveView.Rendered.t()
   def app(assigns) do
     assigns = assign(assigns, :person, assigns.current_scope && assigns.current_scope.person)
 
@@ -245,6 +250,7 @@ defmodule EhosWeb.Layouts do
   attr :flash, :map, required: true, doc: "the map of flash messages"
   attr :id, :string, default: "flash-group", doc: "the optional id of flash container"
 
+  @spec flash_group(map()) :: Phoenix.LiveView.Rendered.t()
   def flash_group(assigns) do
     ~H"""
     <div id={@id} aria-live="polite" class="fixed top-4 right-4 z-50 flex flex-col gap-2">
@@ -284,6 +290,7 @@ defmodule EhosWeb.Layouts do
   `priv/static/js/theme.js` sets `data-theme` on `<html>`, or removes it to follow the system, which
   is how the design system selects its themes. It runs before the page paints.
   """
+  @spec theme_toggle(map()) :: Phoenix.LiveView.Rendered.t()
   def theme_toggle(assigns) do
     # Each segment; the chosen one is raised by a variant on the theme `<html>` carries.
     assigns =

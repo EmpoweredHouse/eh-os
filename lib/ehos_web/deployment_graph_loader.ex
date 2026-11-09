@@ -1,8 +1,8 @@
 defmodule EhosWeb.DeploymentGraphLoader do
   @moduledoc """
-  Where `EhOsContract.GraphRenderer.Explorer` gets the documents it draws on a deployment's page
-  (D-134, #890): only those that deployment carried, by `Ehos.Landscape.document/2`, and never an
-  overlay, since what an application's log says stays in the application (D-123).
+  Loads the documents `EhOsContract.GraphRenderer.Explorer` draws on a deployment's page (D-134):
+  only those that deployment carried, by `Ehos.Landscape.document/2`, and never an overlay, since
+  what an application's log says stays in the application (D-123).
 
   Its `opts` is the deployment's id, which the page gave it once it had found the reader may see
   that deployment (`Ehos.Deployments.graph_deployment/3`).

@@ -12,9 +12,9 @@ defmodule EhosWeb.Plugs.APIAuth do
   without a session is not: nothing was decided about a principal. A verified credential is
   refused on what EHOS holds: its subject is looked up, and one who does not exist is refused as
   `unknown_principal`, with no row, and one disabled as `disabled`, which is a decision on their
-  state and is recorded as a refused `api.call` (D-46).
+  state and is recorded as a refused `api.call`.
 
-  A credential an application's workload exchanged for a person (D-112), which names the workload
+  A credential an application's workload exchanged for a person, which names the workload
   in `act`, is admitted only by a pipeline that says `grants: true`, with a scope that holds the
   person and the workload (`Ehos.Accounts.Scope.presented/2`), while the person is not disabled and
   the workload exists. On any other route it is refused (403) and recorded; a path the API does not

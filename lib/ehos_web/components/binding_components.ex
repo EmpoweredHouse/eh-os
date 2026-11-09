@@ -1,6 +1,6 @@
 defmodule EhosWeb.BindingComponents do
   @moduledoc """
-  How a role binding is shown, on the bindings page and on a person's own roles (D-31, D-32).
+  Shows a role binding, on the bindings page and on a person's own roles (D-31, D-32).
   """
 
   use Phoenix.Component
@@ -8,6 +8,7 @@ defmodule EhosWeb.BindingComponents do
   @doc "The binding's scope: the whole platform, one application, or one in one environment."
   attr :binding, :map, required: true, doc: "a role binding with its application and environment"
 
+  @spec binding_scope(map()) :: Phoenix.LiveView.Rendered.t()
   def binding_scope(assigns) do
     ~H"""
     <%= cond do %>
@@ -30,6 +31,7 @@ defmodule EhosWeb.BindingComponents do
   """
   attr :listed, :map, required: true
 
+  @spec binding_role(map()) :: Phoenix.LiveView.Rendered.t()
   def binding_role(assigns) do
     ~H"""
     <span class="font-mono text-[12.5px] text-fg">{@listed.binding.role}</span>

@@ -1,7 +1,13 @@
 defmodule EhosWeb.Telemetry do
+  @moduledoc """
+  Supervises the telemetry poller of the web layer, and names the metrics of Phoenix, Ecto and
+  the VM that a reporter may show.
+  """
   use Supervisor
   import Telemetry.Metrics
 
+  @doc "Starts the supervisor under its module's name."
+  @spec start_link(term()) :: Supervisor.on_start()
   def start_link(arg) do
     Supervisor.start_link(__MODULE__, arg, name: __MODULE__)
   end
@@ -19,6 +25,8 @@ defmodule EhosWeb.Telemetry do
     Supervisor.init(children, strategy: :one_for_one)
   end
 
+  @doc "The metrics of Phoenix, Ecto and the VM, for a reporter to show."
+  @spec metrics() :: [Telemetry.Metrics.t()]
   def metrics do
     [
       # Phoenix Metrics

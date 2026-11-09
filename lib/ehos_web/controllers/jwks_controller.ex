@@ -9,7 +9,8 @@ defmodule EhosWeb.JWKSController do
 
   alias Ehos.Credentials
 
-  @doc false
+  @doc "`GET /.well-known/jwks.json`: the public keys EHOS signs credentials with."
+  @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def show(conn, _params) do
     conn
     # After a rotation a verifier that meets an unknown kid fetches again (D-34); a cache between

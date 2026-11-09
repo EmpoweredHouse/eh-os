@@ -1,4 +1,8 @@
 defmodule EhosWeb.PageController do
+  @moduledoc """
+  Serves the home page: the console's, or, for someone who may not open the console, the
+  applications they may open (D-131).
+  """
   use EhosWeb, :controller
 
   alias Ehos.Authority

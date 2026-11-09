@@ -4,7 +4,7 @@ defmodule EhosWeb.StorableText do
   not UTF-8 (D-49).
 
   PostgreSQL refuses both in a column, in a `jsonb` document and in a query's parameter alike. The
-  error ends the decision that sent it before its refusal is recorded, against FM-21. `Plug.Parsers`
+  error ends the decision that sent it before its refusal is recorded. `Plug.Parsers`
   already answers 400 to a form or a query string that is not UTF-8, and JSON cannot carry such
   bytes. What still arrives is a NUL, which `%00` and `\\u0000` decode to, and bytes that are not
   UTF-8 in a path, whose segments are decoded without a check (`%FF`).
@@ -20,7 +20,7 @@ defmodule EhosWeb.StorableText do
       hooks, every patch's parameters and every event. Such a mount or patch is redirected home,
       and such an event is not handled; each says why in a flash.
 
-  Neither is recorded. Nothing has been decided yet, as with a request the parsers refuse (D-39).
+  Neither is recorded. Nothing has been decided yet, as with a request the parsers refuse.
   Over HTTP the request's log line says it was answered 400; over the websocket, a warning here
   names the page and, once the mount has looked them up, who is signed in. A LiveComponent's
   events do not pass the event hook, so there are none (the router's test says so). A manifest is

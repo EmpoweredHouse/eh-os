@@ -1,14 +1,13 @@
 defmodule EhosWeb.EnvironmentsLive do
   @moduledoc """
-  Every environment, with its type and what the operator reported about it, and, at `?new` in its
-  place, the form that creates one (D-55, D-57, D-58), with its default resource for a database
-  (D-54).
+  Lists every environment, with its type and what the operator reported about it, and, at `?new`
+  in its place, creates one (D-55, D-58), with its default resource for a database.
 
   Whoever holds a platform capability at any scope may see the environments, since their
-  bindings, credentials and deployments name them; nobody else does (D-82). Creating a production
+  bindings, credentials and deployments name them; nobody else does. Creating a production
   environment needs `ehos.environment.manage` on the whole platform; an ephemeral one belongs to an
   application, is made from a template and expires, and needs `ehos.application.deploy` on that
-  application (D-98). The form offers each to those who may make it, and `Ehos.Environments`
+  application. The form offers each to those who may make it, and `Ehos.Environments`
   checks again. What the operator reported is read from the
   cluster once the page is connected and every few seconds while it is open, in a task, so a slow
   cluster never holds the page up.
@@ -657,7 +656,10 @@ defmodule EhosWeb.EnvironmentsLive do
     end
   end
 
-  @doc false
+  @doc """
+  The sentence the Environments and environment pages say for a refusal, which EHOS's API answers
+  with too.
+  """
   @spec refusal(
           atom()
           | {:schema_too_long, [String.t()]}

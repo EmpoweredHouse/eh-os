@@ -1,7 +1,7 @@
 defmodule EhosWeb.Navigation do
   @moduledoc """
-  The console's navigation: the pages the signed-in person may open, assigned once per mount as
-  `@navigation` and rendered by `EhosWeb.Layouts.app/1`.
+  Builds the console's navigation: the pages the signed-in person may open, assigned once per
+  mount as `@navigation` and rendered by `EhosWeb.Layouts.app/1`.
 
   A link is shown when its page would let the person in: the capability a page names through
   `EhosWeb.Authorize` is checked here at the same scope, with `EhosWeb.Authorize.permits?/2`, so

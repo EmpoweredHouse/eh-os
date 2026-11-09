@@ -1,6 +1,6 @@
 defmodule EhosWeb.SignInController do
   @moduledoc """
-  The OpenID Connect endpoints a workload's pages sign people in through (D-64), over
+  Serves the OpenID Connect endpoints a workload's pages sign people in through (D-64), over
   `Ehos.SignIn`. Each is mounted by name in the router, so nothing else of the protocol is
   reachable: no registration, PAR, introspection, revocation, device flow or CIBA.
 
@@ -20,7 +20,11 @@ defmodule EhosWeb.SignInController do
   # what a client sends.
   @max_request_bytes 1_536
 
-  @doc false
+  @doc """
+  `GET /oauth/authorize`: the authorization endpoint, which signs the console's person in to an
+  application.
+  """
+  @spec authorize(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def authorize(conn, _params) do
     pairs = pairs(conn)
 
@@ -101,11 +105,14 @@ defmodule EhosWeb.SignInController do
     )
   end
 
-  @doc false
+  @doc """
+  `GET /oauth/authorize/continue`: makes the authorization request again after a sign-in at EHOS.
+  """
   # Where a sign-in at EHOS returns: a page that makes the request again, as a navigation of its
   # own. Returned to directly, the redirect to the application would end the redirects that
   # followed the sign-in form, and the console's `form-action 'self'` makes the browser refuse it.
   # It goes to the authorization endpoint only, which decides the request as any other.
+  @spec continue(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def continue(conn, _params) do
     render(conn, :continue, authorize: "/oauth/authorize?" <> URI.encode_query(pairs(conn)))
   end
@@ -167,7 +174,7 @@ defmodule EhosWeb.SignInController do
   @doc """
   The sign-in to an application in progress, from the session `authorize/2` left: the path it
   returns to (`:person_return_to`) and beside it `:sign_in`, the client, why the person was sent
-  to sign in (`Ehos.SignIn.outcome/0`: `"again"` is a sign-in too old, D-66) and when. Nil when
+  to sign in (`t:Ehos.SignIn.outcome/0`: `"again"` is a sign-in too old, D-66) and when. Nil when
   none is, or when it is older than 30 minutes (#178): someone who left it and signs in later for
   the console is not sent on to the application, nor told they sign in to it.
 
@@ -242,9 +249,10 @@ defmodule EhosWeb.SignInController do
     end)
   end
 
-  @doc false
+  @doc "`GET /oauth/end_session`: asks the person to confirm an application's sign-out."
   # RP-Initiated Logout 1.0 §2, by GET: a navigation of the browser, which carries the console's
   # session cookie (SameSite=Lax), where a form posted from the application's site would not.
+  @spec end_session(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def end_session(conn, _params) do
     pairs = pairs(conn)
 
@@ -276,8 +284,9 @@ defmodule EhosWeb.SignInController do
     end
   end
 
-  @doc false
+  @doc "`POST /oauth/end_session`: signs the person out on their confirmation."
   # The person's own confirmation, posted from EHOS's page with its CSRF token.
+  @spec confirm_end_session(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def confirm_end_session(conn, params) do
     case SignIn.confirm_end_session(params) do
       {:sign_out, _target} -> sign_out_from_form(conn, params)
@@ -302,8 +311,9 @@ defmodule EhosWeb.SignInController do
     |> redirect(to: ~p"/oauth/end_session/done?#{request}")
   end
 
-  @doc false
+  @doc "`GET /oauth/end_session/done`: where a sign-out ends."
   # Where a sign-out ends: the client's post-logout address, checked again here, or none.
+  @spec signed_out(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def signed_out(conn, params) do
     return_to =
       case SignIn.confirm_end_session(params) do
@@ -317,14 +327,16 @@ defmodule EhosWeb.SignInController do
   # The session's sign-in id, kept with its console token (D-64), or nil when nobody is signed in.
   defp sign_in_sid(conn), do: Ehos.Accounts.session_sign_in_sid(get_session(conn, :person_token))
 
-  @doc false
+  @doc "`GET /.well-known/openid-configuration`: the OpenID Connect discovery document."
   # Cached as the JWKS is: never answered from before a change.
+  @spec discovery(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def discovery(conn, _params),
     do: conn |> put_resp_header("cache-control", "no-cache") |> json(SignIn.discovery())
 
-  @doc false
+  @doc "`POST /oauth/token`: the token endpoint."
   # RFC 6749 §2.3.1, §3.2: the request's parameters in its form body, never in the URL, where
   # logs in front of EHOS would keep a refresh token or an assertion.
+  @spec token(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def token(conn, _params) do
     case form_params(conn) do
       {:ok, params} -> respond(conn, SignIn.token(params))
@@ -332,8 +344,9 @@ defmodule EhosWeb.SignInController do
     end
   end
 
-  @doc false
+  @doc "`POST /oauth/revoke`: revokes a refresh token."
   # RFC 7009 §2.1: a form body, as the token endpoint's, read the same way (D-89).
+  @spec revoke(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def revoke(conn, _params) do
     case form_params(conn) do
       {:ok, params} -> respond(conn, SignIn.revoke(params))
@@ -403,13 +416,15 @@ defmodule EhosWeb.SignInController do
     end
   end
 
-  @doc false
+  @doc "`GET /oauth/userinfo`: the signed-in person's claims, for a bearer token."
+  @spec userinfo(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def userinfo(conn, _params), do: userinfo_for(conn, bearer(conn))
 
-  @doc false
+  @doc "`POST /oauth/userinfo`: the signed-in person's claims, for a token in the form body."
   # RFC 6750 §2.2: from the form body only.
   # The token is read from the body as it was sent (EhosWeb.Plugs.TokenBody), since the parser
   # keeps only a repeated key's last value; a JSON or multipart body's is not read at all (#124).
+  @spec userinfo_form(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def userinfo_form(conn, _params) do
     case body_tokens(conn) do
       {:ok, sent} -> userinfo_sent(conn, bearer(conn), sent)

@@ -1,6 +1,6 @@
 defmodule EhosWeb.AuditController do
   @moduledoc """
-  `GET /api/v1/audit`: the audit record through EHOS's API (Stage 7, step 10, #343), for a caller
+  `GET /api/v1/audit`: answers the audit record through EHOS's API, for a caller
   `EhosWeb.Plugs.APIAuth` has authenticated, through the function the Audit page calls: the
   newest rows inside the scopes where they hold `ehos.audit.read`, a page at a time, the next one
   named in a `Link` header. `docs/audit-api.md` describes it.
@@ -14,7 +14,8 @@ defmodule EhosWeb.AuditController do
   alias Ehos.Principals
   alias EhosWeb.AuditRows
 
-  @doc false
+  @doc "`GET /api/v1/audit`: a page of the audit record rows the caller may read."
+  @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def index(conn, params) do
     scope = conn.assigns.current_scope
 

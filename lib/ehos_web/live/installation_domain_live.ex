@@ -1,7 +1,7 @@
 defmodule EhosWeb.InstallationDomainLive do
   @moduledoc """
-  The company's DNS records for the installation's domain (D-158, D-162; #1282), as the user asked
-  on 4 November 2026: each record with its value and a button that copies it, what it is for, and
+  Shows the company's DNS records for the installation's domain (D-158, D-162): each record with
+  its value and a button that copies it, what it is for, and
   a tab for each DNS provider of `docs/INSTALLING.md`'s guide saying how that provider takes the
   name and the value; each record's state from the last check and, for one that is not right, what
   to change; each application address still without a certificate; and a button that checks now.

@@ -1,6 +1,6 @@
 defmodule EhosWeb.Gettext do
   @moduledoc """
-  A module providing Internationalization with a gettext-based API.
+  Translates the console's words with Gettext, from the catalogues in `priv/gettext`.
 
   By using [Gettext](https://hexdocs.pm/gettext), your module compiles translations
   that you can use in your application. To use this Gettext backend module,

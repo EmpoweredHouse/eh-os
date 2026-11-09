@@ -1,4 +1,9 @@
 defmodule EhosWeb.PersonSessionController do
+  @moduledoc """
+  Signs a person in to the console and out of it: by a sign-in link, an invitation, a reset link
+  or a password, each the form of a `EhosWeb.PersonLive` page posts (D-163), and records each
+  sign-in.
+  """
   use EhosWeb, :controller
 
   alias Ehos.Accounts
@@ -8,8 +13,12 @@ defmodule EhosWeb.PersonSessionController do
   alias EhosWeb.PersonAuth
   alias EhosWeb.SignInController
 
+  @doc """
+  `POST /people/log-in`: signs a person in by a link, an invitation, a reset or a password.
+  """
   # D-163: the page of an invitation link posts here, with the password the person set, or, for
   # someone who may open the console, without one.
+  @spec create(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def create(conn, %{"_action" => "joined", "person" => %{"token" => token} = person_params})
       when is_binary(token) do
     password = Map.take(person_params, ["password", "password_confirmation"])
@@ -172,6 +181,10 @@ defmodule EhosWeb.PersonSessionController do
 
   defp log_in_path(_conn), do: ~p"/people/log-in"
 
+  @doc """
+  `POST /people/update-password`: sets the signed-in person's password and signs them in again.
+  """
+  @spec update_password(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def update_password(conn, %{"person" => person_params}) do
     scope = conn.assigns.current_scope
     true = Accounts.sudo_mode?(scope.person)
@@ -208,8 +221,10 @@ defmodule EhosWeb.PersonSessionController do
     end
   end
 
+  @doc "`DELETE /people/log-out`: signs the person out of the console."
   # From the login page of an application's sign-in, "Not you? Log out" keeps that sign-in (#179);
   # from the page refusing one, "Sign in as someone else" begins its request again (#830).
+  @spec delete(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def delete(conn, %{"continue" => "sign-in"} = params) do
     case PersonAuth.log_out_person_for_sign_in(conn, params["request"]) do
       {:ok, conn} -> put_flash(conn, :info, "You are signed out. Sign in to continue.")
@@ -223,10 +238,12 @@ defmodule EhosWeb.PersonSessionController do
     |> PersonAuth.log_out_person()
   end
 
+  @doc "`DELETE /people/log-in/sign-in`: ends a terminal's sign-in in progress."
   # #410: from the log-in page, someone signed in who did not mean to sign a terminal in ends the
   # terminal's sign-in in progress. Left in the session, it would take every later log-in back to
   # the terminal's request, which sends them to log in again, each time for another 30 minutes.
   # An application's sign-in begun since, in another tab, has replaced it and is left be.
+  @spec cancel_sign_in(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def cancel_sign_in(conn, _params) do
     pending =
       SignInController.pending_sign_in(
