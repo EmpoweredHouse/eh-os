@@ -90,7 +90,7 @@ API's answers for the same reasons take them over. What follows has only a code 
 
 | Code | Kind | Sentence |
 | --- | --- | --- |
-| `too_many_calls` | Unavailable | Too many calls. Try again in `<seconds>` seconds. |
+| `too_many_calls` | Unavailable | Too many calls. Try again in `<seconds>` seconds. A wait of 1 second says "1 second". |
 | `too_large` | Invalid | The document is larger than `<n>` bytes. |
 | text EHOS cannot store | Invalid | The request holds a NUL character, or bytes that are not UTF-8, which EHOS cannot store. |
 

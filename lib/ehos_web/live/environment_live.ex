@@ -315,7 +315,7 @@ defmodule EhosWeb.EnvironmentLive do
               keys={@quota_keys}
               installation={@installation_quota}
               ceiling={@ceiling}
-              quota={@environment.quota || %{}}
+              quota={@quota_fields}
               manage?={@manage?}
               own_label="This environment"
               errors={Forms.errors(@quota_form, :quota)}
@@ -678,8 +678,9 @@ defmodule EhosWeb.EnvironmentLive do
   # D-143: a quota's empty fields are the installation's, and limits with no fields filled the
   # installation's; limits the fields cannot show are kept. Ehos.Environments refuses the rest.
   def handle_event("quota", params, socket) do
-    # What an earlier save was refused for is not said beside this one's answer.
-    socket = assign(socket, :quota_form, quota_form())
+    # What an earlier save was refused for is not said beside this one's answer; what is typed
+    # stays in the fields until a save is accepted (#1226).
+    socket = socket |> assign(:quota_form, quota_form()) |> keep_typed(params["resources"])
     environment = socket.assigns.environment
     fields = given(params, "resources", "quota")
 
@@ -697,6 +698,7 @@ defmodule EhosWeb.EnvironmentLive do
          socket
          |> put_flash(:info, saved(updated, names))
          |> assign(:environment, preloaded(updated))
+         |> assign(:quota_fields, updated.quota || %{})
          |> assign(:limits_fields, TemplateResources.fields(updated.limits))
          |> assign(:no_longer_fit, names)}
 
@@ -926,6 +928,7 @@ defmodule EhosWeb.EnvironmentLive do
   # render as well.
   defp quota_loaded(socket, environment) do
     socket
+    |> assign(:quota_fields, environment.quota || %{})
     |> assign(:limits_fields, TemplateResources.fields(environment.limits))
     |> assign(
       :no_longer_fit,
@@ -935,6 +938,24 @@ defmodule EhosWeb.EnvironmentLive do
       )
     )
   end
+
+  # The quota and limits as typed, for whoever may change them; limits the fields cannot show stay
+  # as they are stored.
+  defp keep_typed(%{assigns: %{manage?: true}} = socket, %{} = typed) do
+    socket
+    |> assign(
+      :quota_fields,
+      TemplateResources.typed_quota(typed["quota"], socket.assigns.quota_keys)
+    )
+    |> keep_typed_limits(typed["limits"])
+  end
+
+  defp keep_typed(socket, _typed), do: socket
+
+  defp keep_typed_limits(%{assigns: %{limits_fields: :items}} = socket, _limits), do: socket
+
+  defp keep_typed_limits(socket, limits),
+    do: assign(socket, :limits_fields, TemplateResources.typed(limits))
 
   defp saved(environment, []), do: "You saved the quota and limits of #{environment.name}."
 

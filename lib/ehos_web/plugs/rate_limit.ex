@@ -24,16 +24,9 @@ defmodule EhosWeb.Plugs.RateLimit do
         conn
 
       {:deny, retry_after_ms} ->
-        seconds = div(retry_after_ms, 1000) + 1
-
         # In docs/refusals.md's words (#328).
         conn
-        |> put_resp_header("retry-after", Integer.to_string(seconds))
-        |> put_status(:too_many_requests)
-        |> Phoenix.Controller.json(%{
-          error: "too_many_calls",
-          message: "Too many calls. Try again in #{seconds} seconds."
-        })
+        |> EhosWeb.APIRefusal.too_many_calls(div(retry_after_ms, 1000) + 1)
         |> halt()
     end
   end

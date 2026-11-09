@@ -62,13 +62,5 @@ defmodule EhosWeb.PartsReaders do
     end
   end
 
-  defp busy(conn) do
-    conn
-    |> Plug.Conn.put_resp_header("retry-after", "1")
-    |> EhosWeb.APIRefusal.refuse(
-      :too_many_requests,
-      :too_many_calls,
-      "Too many calls. Try again in 1 seconds."
-    )
-  end
+  defp busy(conn), do: EhosWeb.APIRefusal.too_many_calls(conn, 1)
 end

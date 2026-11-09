@@ -27,6 +27,10 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
+- If EHOS refuses the quota or the limits on the page of an environment, the fields keep the
+  values that you typed. Correct the refused value and save again.
+- A refusal for too many calls says "Try again in 1 second", not "1 seconds".
+- A refusal of the API that names a value with `%{…}` in it shows the value as you sent it.
 - A mail agreement on the installation's page is no longer refused when the application's active
   deployment and a deployment on its way ask together for more than 8 reply domains. An agreement
   now covers what the active deployment asks. A reply domain or a wider level that a later
