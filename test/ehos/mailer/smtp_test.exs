@@ -67,12 +67,12 @@ defmodule Ehos.Mailer.SMTPTest do
 
   test "refuses settings it does not understand, and names them" do
     assert SMTP.from_env(Map.put(@base, "SMTP_TLS", "require")) ==
-             {:error, "SMTP_TLS must be one of disable, implicit, starttls, got \"require\""}
+             {:error, "SMTP_TLS must be one of disable, implicit, starttls"}
 
     assert SMTP.from_env(Map.put(@base, "SMTP_PORT", "smtp")) ==
-             {:error, "SMTP_PORT must be a port number, got \"smtp\""}
+             {:error, "SMTP_PORT must be a port number"}
 
     assert SMTP.from_env(Map.put(@base, "SMTP_PORT", "70000")) ==
-             {:error, "SMTP_PORT must be a port number, got \"70000\""}
+             {:error, "SMTP_PORT must be a port number"}
   end
 end
