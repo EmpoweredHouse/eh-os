@@ -29,7 +29,7 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
   import Ehos.ClusterAcme, only: [configmap!: 3, curl: 4, ders: 1, openssl!: 1]
 
   alias Ehos.ClusterAcme
-  alias Ehos.Dev.Cluster
+  alias Ehos.ClusterRelease
   alias EhosPlatform.PublicCertificates
 
   @moduletag :public_certificates
@@ -49,27 +49,22 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
 
   @acme_dns_namespace "ehos-acme-dns"
   @curl "curlimages/curl:8.22.0@sha256:58adaa4e8dca9c988bae2aba4ab3434a0bb2da16bbe3f92dec39ec7785166777"
-  # cert-manager v1.21.2's, which the chart's policy holds the solver's pod to.
-  @solver "quay.io/jetstack/cert-manager-acmesolver@sha256:699b40d622211ab7accad8a21b04c5fbaa1841ef7a12621e8de492dbe27b2503"
 
   setup_all do
     dir = Path.join(System.tmp_dir!(), "ehos-acme-#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)
-    revision = release_revision()
+    # It holds the release's values, which can hold a credential, and the listener CA's key; and
+    # chmod refuses a directory another user made first under this name.
+    File.chmod!(dir, 0o700)
+    revision = ClusterRelease.revision()
 
     on_exit(fn -> restore(revision, dir) end)
 
-    # A run soon after another finds its namespaces still going.
-    for namespace <- [@namespace, @acme_dns_namespace] do
-      case kubectl(["wait", "--for=delete", "namespace/#{namespace}", "--timeout=3m"]) do
-        {_output, 0} -> :ok
-        {output, _status} -> flunk("#{namespace} from an earlier run is still going:\n#{output}")
-      end
-    end
+    ClusterAcme.await_gone!([@namespace, @acme_dns_namespace])
 
     kubectl!(["create", "namespace", @namespace])
     pebble_ca = ClusterAcme.listener_certificate!(@namespace, dir)
-    target = installer()
+    target = ClusterAcme.installer(@host)
     # acme-dns's image is a private package, pulled with the credential ehos-system holds.
     :ok = PublicCertificates.pull_credential(target, nil)
     {:ok, challenge} = PublicCertificates.acme_dns(target)
@@ -79,15 +74,15 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
     ClusterAcme.pebble!(@namespace, ips, dir)
     root = ClusterAcme.root!(@namespace, dir)
     ClusterAcme.coredns!("ehos-acme-test", [@host], ips)
-    values = public_values(pebble_ca, root, dir)
+    values = ClusterAcme.chart_values(@namespace, pebble_ca, dir)
 
     {:ok, _accounts} =
-      PublicCertificates.issuers(target, fn -> {:ok, render!(values, dir)} end)
+      PublicCertificates.issuers(target, fn -> {:ok, ClusterRelease.render!(values, dir)} end)
 
-    upgrade!(values)
+    ClusterRelease.upgrade!(values)
 
     await("the console's certificate was not issued by #{@console_issuer}", 300, fn ->
-      console_issuer() == @console_issuer and console_ready?()
+      ClusterAcme.console_issued_by?(@console_issuer)
     end)
 
     # The Secret ready, the kubelet updates the pod's copy within its sync period, and the server
@@ -124,7 +119,7 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
         end)
 
       # trust-manager writes the certificates again, so they are compared, not their PEM text.
-      assert ders(given) == ders(File.read!(Path.join(dir, "pebble-root.pem")))
+      assert ders(given) == ders(File.read!(ClusterAcme.root_file(dir)))
 
       # An environment's namespace runs only the installation's images, so the workload runs
       # beside it with the same ConfigMap, as tls_test.exs does.
@@ -192,11 +187,11 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
         ]) == {"True", 0}
       end)
 
-      assert secret_issuer(@addresses, "ehos-tls-#{name}") == @addresses_issuer
+      assert ClusterAcme.secret_issuer(@addresses, "ehos-tls-#{name}") == @addresses_issuer
 
       # The Certificate ready, Traefik serves its own default certificate for the host until it
       # loads the Secret cert-manager wrote (#1348). The workload asks once that one is served.
-      assert {:ok, _certificate} = await_served(host, root)
+      assert {:ok, _certificate} = ClusterAcme.await_served(host, root)
 
       probe_ns = "ehos-acme-probe-#{System.unique_integer([:positive])}"
       kubectl!(["create", "namespace", probe_ns])
@@ -428,229 +423,26 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
     end
   end
 
-  # The release's revision before this module, which it is rolled back to.
-  # stdout alone: a warning of helm's on stderr would not parse.
-  defp release_revision do
-    {json, 0} =
-      System.cmd("helm", [
-        "--kube-context",
-        context(),
-        "-n",
-        namespace(),
-        "status",
-        "ehos",
-        "-o",
-        "json"
-      ])
-
-    json |> Jason.decode!() |> Map.fetch!("version")
-  end
-
-  defp context, do: Cluster.context(cluster())
-
   # Every step runs, whichever fails, and the module fails after them with what did, so the cluster
   # is never left on Pebble unsaid. The console is back once the installation's CA has issued its
   # certificate again; a workload that read the CA at start keeps Pebble's root until it restarts.
   defp restore(revision, dir) do
-    {rollback, rolled_back} =
-      System.cmd(
-        "helm",
-        [
-          "--kube-context",
-          context(),
-          "-n",
-          namespace(),
-          "rollback",
-          "ehos",
-          to_string(revision),
-          "--wait",
-          "--timeout",
-          "10m"
-        ],
-        stderr_to_stdout: true
-      )
-
-    steps = [
-      {"helm rollback to revision #{revision}", {rollback, rolled_back}},
-      {"CoreDNS's server block removed",
-       kubectl([
-         "-n",
-         "kube-system",
-         "patch",
-         "configmap",
-         "coredns-custom",
-         "--type=merge",
-         "-p",
-         ~S({"data":{"ehos-acme-test.server":null}})
-       ])},
-      {"CoreDNS restarted",
-       kubectl(["-n", "kube-system", "rollout", "restart", "deployment/coredns"])},
-      {"the accounts' Secrets removed",
-       kubectl([
-         "-n",
-         "cert-manager",
-         "delete",
-         "secret",
-         "ehos-acme-console",
-         "ehos-acme-addresses",
-         "ehos-acme-dns",
-         "--ignore-not-found"
-       ])},
-      {"the ACME ClusterIssuers removed",
-       kubectl([
-         "delete",
-         "clusterissuer",
-         @console_issuer,
-         @addresses_issuer,
-         "--ignore-not-found"
-       ])},
-      {"#{@namespace} removed", kubectl(["delete", "namespace", @namespace, "--wait=false"])},
-      {"#{@acme_dns_namespace} removed",
-       kubectl(["delete", "namespace", @acme_dns_namespace, "--wait=false"])}
-    ]
+    steps =
+      [{"helm rollback to revision #{revision}", ClusterRelease.rollback(revision)}] ++
+        ClusterAcme.coredns_removed("ehos-acme-test") ++
+        ClusterAcme.accounts_removed(@namespace)
 
     File.rm_rf!(dir)
-
-    failed = for {what, {output, status}} <- steps, status != 0, do: "#{what}:\n#{output}"
-    assert failed == [], "the cluster was not restored:\n" <> Enum.join(failed, "\n")
+    ClusterAcme.assert_restored!(ClusterAcme.failures(steps))
 
     await("the console's certificate was not issued by ehos-local-ca again", 300, fn ->
-      console_issuer() == "ehos-local-ca" and console_ready?()
+      ClusterAcme.console_issued_by?("ehos-local-ca")
     end)
-  end
-
-  # The installer as it runs against this cluster, for the console's host here.
-  defp installer do
-    %EhosPlatform.Install{
-      context: context(),
-      host: @host,
-      source: EhosPlatform.Source.checkout(File.cwd!()),
-      runner: EhosPlatform.CommandRunnerImpl
-    }
-  end
-
-  # What the installer gives the chart with public certificates, against Pebble and with Pebble's
-  # root as what workloads trust, over the values the release has.
-  defp public_values(pebble_ca, root, dir) do
-    root_file = Path.join(dir, "pebble-root.pem")
-    File.write!(root_file, root)
-
-    PublicCertificates.chart_values(
-      server: ClusterAcme.directory(@namespace),
-      ca_bundle: pebble_ca,
-      solver_image: @solver
-    ) ++
-      [
-        "--set",
-        "governance.ingress.annotations.cert-manager\\.io/cluster-issuer=#{@console_issuer}",
-        "--set",
-        "environments.ingress.annotations.cert-manager\\.io/cluster-issuer=#{@addresses_issuer}",
-        "--set-file",
-        "environments.caCertificate=#{root_file}"
-      ]
-  end
-
-  # The chart as the upgrade will install it, for the installer to take its issuers from.
-  defp render!(values, dir) do
-    reused = Path.join(dir, "values.json")
-
-    {json, 0} =
-      System.cmd("helm", [
-        "--kube-context",
-        context(),
-        "-n",
-        namespace(),
-        "get",
-        "values",
-        "ehos",
-        "-o",
-        "json"
-      ])
-
-    File.write!(reused, json)
-
-    {output, status} =
-      System.cmd(
-        "helm",
-        ["template", "ehos", "deploy/charts/ehos", "-n", namespace(), "-f", reused] ++ values,
-        stderr_to_stdout: true
-      )
-
-    assert status == 0, "helm template exited #{status}:\n#{output}"
-    output
-  end
-
-  defp upgrade!(values) do
-    {output, status} =
-      System.cmd(
-        "helm",
-        [
-          "--kube-context",
-          context(),
-          "-n",
-          namespace(),
-          "upgrade",
-          "ehos",
-          "deploy/charts/ehos",
-          "--reuse-values",
-          "--wait",
-          "--timeout",
-          "10m"
-        ] ++ values,
-        stderr_to_stdout: true
-      )
-
-    assert status == 0, "helm upgrade exited #{status}:\n#{output}"
   end
 
   defp handshake(cacerts), do: ClusterAcme.handshake(@host, cacerts)
 
-  # The handshake for `host` verified with `cacerts`, retried each second until it verifies or two
-  # minutes have passed; the last answer when none verified. The bound is a deadline, not a count of
-  # attempts: a handshake that stalls takes its own 10 s each time.
-  defp await_served(host, cacerts) do
-    await_served(host, cacerts, System.monotonic_time(:millisecond) + :timer.minutes(2))
-  end
-
-  defp await_served(host, cacerts, deadline) do
-    answer = ClusterAcme.handshake(host, cacerts)
-
-    if match?({:ok, _certificate}, answer) or System.monotonic_time(:millisecond) >= deadline do
-      answer
-    else
-      Process.sleep(1_000)
-      await_served(host, cacerts, deadline)
-    end
-  end
-
-  defp console_issuer, do: secret_issuer(namespace(), @console_tls)
-
-  defp secret_issuer(namespace, name) do
-    case kubectl([
-           "-n",
-           namespace,
-           "get",
-           "secret",
-           name,
-           "-o",
-           ~S'jsonpath={.metadata.annotations.cert-manager\.io/issuer-name}'
-         ]) do
-      {issuer, 0} -> issuer
-      _missing -> nil
-    end
-  end
-
-  defp console_ready? do
-    kubectl([
-      "-n",
-      namespace(),
-      "get",
-      "certificate",
-      @console_tls,
-      "-o",
-      ~S'jsonpath={.status.conditions[?(@.type=="Ready")].status}'
-    ]) == {"True", 0}
-  end
+  defp console_issuer, do: ClusterAcme.secret_issuer(namespace(), @console_tls)
 
   defp governance_pods do
     kubectl!([
@@ -813,7 +605,7 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
         "containers" => [
           %{
             "name" => "acmesolver",
-            "image" => @solver,
+            "image" => ClusterAcme.solver_image(),
             "args" => [
               "--listen-port=8089",
               "--domain=ledger.production.#{@host}",

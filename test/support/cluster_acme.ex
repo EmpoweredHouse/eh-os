@@ -7,21 +7,36 @@ defmodule Ehos.ClusterAcme do
   acme-dns. CoreDNS sends the two names its own rule leaves out of each host to Unbound, as a
   server's resolver would send them to the internet. Pebble does not check CAA records.
 
-  test/cluster/public_certificates_test.exs and test/cluster/move_test.exs share it. Nothing here
-  prints a key or a credential.
+  It also holds what those tests do around them: the chart's values for public certificates
+  against Pebble, the installer as it runs against the cluster, the issuer of a certificate, a wait
+  until Traefik serves one, and the steps that put the cluster back.
+
+  test/cluster/public_certificates_test.exs, mapped_domains_test.exs and move_test.exs share it,
+  with `Ehos.ClusterRelease` for the release and `Ehos.ClusterBrowser` for a person's requests
+  (#1311). Nothing here prints a key or a credential.
   """
 
   # Test support may reach into anything it sets up for a test.
   use Boundary, top_level?: true, check: [out: false]
 
-  import Ehos.ClusterCase, only: [await: 3, cluster: 0, kubectl!: 1, write!: 2]
-  import ExUnit.Assertions, only: [assert: 2]
+  import Ehos.ClusterCase,
+    only: [await: 3, cluster: 0, kubectl: 1, kubectl!: 1, namespace: 0, write!: 2]
+
+  import ExUnit.Assertions, only: [assert: 2, flunk: 1]
+
+  alias EhosPlatform.Install
+  alias EhosPlatform.PublicCertificates
 
   @pebble "ghcr.io/letsencrypt/pebble:2.10.1@sha256:ddf230642b1a584f519f32e347de1b05a6e4c1f6c35c1863b33effeab5f78199"
   # Unbound 1.26.2, by the digest of its index of 21 October 2026.
   @unbound "klutchell/unbound@sha256:50cbeb32b5838a829a7226b19cb151f9535bd7f9f3190f950780f452fe807478"
   @curl "curlimages/curl:8.22.0@sha256:58adaa4e8dca9c988bae2aba4ab3434a0bb2da16bbe3f92dec39ec7785166777"
   @acme_dns_namespace "ehos-acme-dns"
+  # cert-manager v1.21.2's, which the chart's policy holds the solver's pod to.
+  @solver "quay.io/jetstack/cert-manager-acmesolver@sha256:699b40d622211ab7accad8a21b04c5fbaa1841ef7a12621e8de492dbe27b2503"
+  @console_issuer "ehos-acme-console"
+  @addresses_issuer "ehos-acme-addresses"
+  @console_tls "ehos-governance-tls"
 
   @typedoc "The cluster addresses of acme-dns, Unbound and Traefik, which the zones name."
   @type ips :: %{acme_dns: String.t(), unbound: String.t(), traefik: String.t()}
@@ -33,6 +48,199 @@ defmodule Ehos.ClusterAcme do
   @doc "The URL of Pebble's ACME directory in `namespace`, as cert-manager reaches it."
   @spec directory(String.t()) :: String.t()
   def directory(namespace), do: "https://#{pebble_host(namespace)}:14000/dir"
+
+  @doc "The image of cert-manager's HTTP-01 solver that the chart's policy admits."
+  @spec solver_image() :: String.t()
+  def solver_image, do: @solver
+
+  @doc "Where `root!/2` writes Pebble's root in `dir`."
+  @spec root_file(Path.t()) :: Path.t()
+  def root_file(dir), do: Path.join(dir, "pebble-root.pem")
+
+  @doc """
+  What the installer gives the chart for public certificates against Pebble in `namespace`, under
+  the listener's CA `pebble_ca`, each certificate from its ACME account, and with Pebble's root,
+  which `root!/2` wrote in `dir`, as what workloads trust: helm's flags, over the values the release
+  has.
+  """
+  @spec chart_values(String.t(), Path.t(), Path.t()) :: [String.t()]
+  def chart_values(namespace, pebble_ca, dir) do
+    PublicCertificates.chart_values(
+      server: directory(namespace),
+      ca_bundle: pebble_ca,
+      solver_image: @solver
+    ) ++
+      [
+        "--set",
+        "governance.ingress.annotations.cert-manager\\.io/cluster-issuer=#{@console_issuer}",
+        "--set",
+        "environments.ingress.annotations.cert-manager\\.io/cluster-issuer=#{@addresses_issuer}",
+        "--set-file",
+        "environments.caCertificate=#{root_file(dir)}"
+      ]
+  end
+
+  @doc "The installer as it runs against the test cluster, for the console at `host`."
+  @spec installer(String.t()) :: Install.t()
+  def installer(host) do
+    %Install{
+      context: Ehos.ClusterRelease.context(),
+      host: host,
+      source: EhosPlatform.Source.checkout(File.cwd!()),
+      runner: EhosPlatform.CommandRunnerImpl
+    }
+  end
+
+  @doc """
+  Waits up to three minutes for each of `namespaces` to be gone: a run soon after another finds
+  them still going. Fails the test with kubectl's output otherwise.
+  """
+  @spec await_gone!([String.t()]) :: :ok
+  def await_gone!(namespaces) do
+    for namespace <- namespaces do
+      case kubectl(["wait", "--for=delete", "namespace/#{namespace}", "--timeout=3m"]) do
+        {_output, 0} -> :ok
+        {output, _status} -> flunk("#{namespace} from an earlier run is still going:\n#{output}")
+      end
+    end
+
+    :ok
+  end
+
+  @doc """
+  The issuer cert-manager names on the Secret `name` in `namespace`, the one that issued the
+  certificate it holds; `nil` when there is no such Secret.
+  """
+  @spec secret_issuer(String.t(), String.t()) :: String.t() | nil
+  def secret_issuer(namespace, name) do
+    case kubectl([
+           "-n",
+           namespace,
+           "get",
+           "secret",
+           name,
+           "-o",
+           ~S'jsonpath={.metadata.annotations.cert-manager\.io/issuer-name}'
+         ]) do
+      {issuer, 0} -> issuer
+      _missing -> nil
+    end
+  end
+
+  @doc "Whether the console's Certificate is ready and its Secret holds one `issuer` issued."
+  @spec console_issued_by?(String.t()) :: boolean()
+  def console_issued_by?(issuer) do
+    secret_issuer(namespace(), @console_tls) == issuer and
+      kubectl([
+        "-n",
+        namespace(),
+        "get",
+        "certificate",
+        @console_tls,
+        "-o",
+        ~S'jsonpath={.status.conditions[?(@.type=="Ready")].status}'
+      ]) == {"True", 0}
+  end
+
+  @doc """
+  The handshake for `host` verified with `cacerts`, as `handshake/2` makes it, retried each second
+  until it verifies or `timeout` milliseconds (two minutes by default) have passed; the last answer
+  when none verified. A Certificate ready, Traefik serves its own default certificate for the host
+  until it loads the Secret cert-manager wrote (#1348). The bound is a deadline, not a count of
+  attempts: a handshake that stalls takes its own 10 s each time.
+  """
+  @spec await_served(String.t(), String.t(), pos_integer()) :: {:ok, binary()} | {:error, term()}
+  def await_served(host, cacerts, timeout \\ :timer.minutes(2)) do
+    served_by(host, cacerts, System.monotonic_time(:millisecond) + timeout)
+  end
+
+  defp served_by(host, cacerts, deadline) do
+    answer = handshake(host, cacerts)
+
+    if match?({:ok, _certificate}, answer) or System.monotonic_time(:millisecond) >= deadline do
+      answer
+    else
+      Process.sleep(1_000)
+      served_by(host, cacerts, deadline)
+    end
+  end
+
+  @typedoc "A step of a test's restore: what it does, and what it printed with its exit status."
+  @type step :: {String.t(), {String.t(), non_neg_integer()}}
+
+  @doc """
+  The steps that take the server block `<key>.server`, which `coredns!/3` wrote, out of CoreDNS's
+  custom configuration, and restart CoreDNS so it reads that.
+  """
+  @spec coredns_removed(String.t()) :: [step()]
+  def coredns_removed(key) do
+    [
+      {"CoreDNS's server block removed",
+       kubectl([
+         "-n",
+         "kube-system",
+         "patch",
+         "configmap",
+         "coredns-custom",
+         "--type=merge",
+         "-p",
+         Jason.encode!(%{"data" => %{"#{key}.server" => nil}})
+       ])},
+      {"CoreDNS restarted",
+       kubectl(["-n", "kube-system", "rollout", "restart", "deployment/coredns"])},
+      {"CoreDNS rolled out",
+       kubectl(["-n", "kube-system", "rollout", "status", "deployment/coredns", "--timeout=2m"])}
+    ]
+  end
+
+  @doc """
+  The steps that remove what the installer made for public certificates: the Secrets of the two
+  ACME accounts and of acme-dns's, the two ACME ClusterIssuers with the objects in `also` (each
+  `kind/name`), and the namespaces of acme-dns and of the test's own stand-ins, `namespace`.
+  """
+  @spec accounts_removed(String.t(), [String.t()]) :: [step()]
+  def accounts_removed(namespace, also \\ []) do
+    [
+      {"the accounts' Secrets removed",
+       kubectl([
+         "-n",
+         "cert-manager",
+         "delete",
+         "secret",
+         @console_issuer,
+         @addresses_issuer,
+         "ehos-acme-dns",
+         "--ignore-not-found"
+       ])},
+      {"the ACME ClusterIssuers removed",
+       kubectl(
+         [
+           "delete",
+           "clusterissuer/#{@console_issuer}",
+           "clusterissuer/#{@addresses_issuer}"
+           | also
+         ] ++ ["--ignore-not-found"]
+       )},
+      {"#{namespace} removed", kubectl(["delete", "namespace", namespace, "--wait=false"])},
+      {"#{@acme_dns_namespace} removed",
+       kubectl(["delete", "namespace", @acme_dns_namespace, "--wait=false"])}
+    ]
+  end
+
+  @doc "What each of `steps` that failed printed, under what it does."
+  @spec failures([step()]) :: [String.t()]
+  def failures(steps),
+    do: for({what, {output, status}} <- steps, status != 0, do: "#{what}:\n#{output}")
+
+  @doc """
+  Fails the test with `failures` when there are any, after every step has run, so the cluster is
+  never left changed unsaid.
+  """
+  @spec assert_restored!([String.t()]) :: :ok
+  def assert_restored!(failures) do
+    assert failures == [], "the cluster was not restored:\n" <> Enum.join(failures, "\n")
+    :ok
+  end
 
   @doc """
   Pebble's ACME directory over HTTPS, under a CA of the test's own, which the chart gives
@@ -278,7 +486,7 @@ defmodule Ehos.ClusterAcme do
         end
       end)
 
-    File.write!(Path.join(dir, "pebble-root.pem"), root)
+    File.write!(root_file(dir), root)
     root
   end
 

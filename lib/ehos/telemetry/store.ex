@@ -32,6 +32,20 @@ defmodule Ehos.Telemetry.Store do
   @typedoc "The stream fields a request is narrowed to, each with its one value."
   @type stream :: %{String.t() => String.t()}
 
+  @typedoc """
+  A tail the store opened with `c:tail/4`. Only the store reads its messages, with
+  `c:read_tail/2`, and cancels it, with `c:cancel_tail/1`; a caller holds it and looks no further.
+  """
+  # Not @opaque: the implementation, a module of its own, builds it and hands it to Req, which an
+  # opaque type allows only in this module.
+  @type tail :: Req.Response.t()
+
+  @typedoc """
+  A part of a tail's reply: data as it comes, which need not end where a line does, `:done` when
+  the store ends the reply, or another part, which carries no line.
+  """
+  @type tail_part :: {:data, binary()} | :done | {atom(), term()}
+
   @doc """
   The lines the store holds for `logsql` within `tenant` and `stream`, newest first, each a map of
   its fields without the store's own stream fields, and whether the reply was read whole or `:cut`
@@ -44,10 +58,24 @@ defmodule Ehos.Telemetry.Store do
   @doc """
   Starts following `logsql` within `tenant` and `stream`, from `start_offset` seconds back, with no
   end and no wait bound (D-97): the store's reply comes to the calling process as messages, which
-  `Req.parse_message/2` reads with the response returned.
+  `c:read_tail/2` reads with the tail returned.
   """
   @callback tail(tenant(), stream(), String.t(), non_neg_integer()) ::
-              {:ok, Req.Response.t()} | {:error, :unavailable}
+              {:ok, tail()} | {:error, :unavailable}
+
+  @doc """
+  Reads `message`, which the calling process received, as a message of `tail`: its parts in order,
+  an error when the store's connection failed, or `:unknown` when the message is not the tail's.
+  Called in the process that opened the tail.
+  """
+  @callback read_tail(tail(), message :: term()) ::
+              {:ok, [tail_part()]} | {:error, Exception.t()} | :unknown
+
+  @doc """
+  Cancels `tail`: the store's connection is closed, and the tail's messages already in the calling
+  process's mailbox are dropped. Called in the process that opened the tail.
+  """
+  @callback cancel_tail(tail()) :: :ok
 
   @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
 
@@ -144,7 +172,7 @@ defmodule Ehos.Telemetry.StoreImpl do
   @doc "Follows, as `c:Ehos.Telemetry.Store.tail/4` does; `opts` take `plug:`, for a test."
   @impl true
   @spec tail(Store.tenant(), Store.stream(), String.t(), non_neg_integer(), keyword()) ::
-          {:ok, Req.Response.t()} | {:error, :unavailable}
+          {:ok, Store.tail()} | {:error, :unavailable}
   def tail(tenant, stream, logsql, start_offset, opts \\ []) do
     opts = Keyword.validate!(opts, [:plug])
 
@@ -175,6 +203,17 @@ defmodule Ehos.Telemetry.StoreImpl do
 
       {:error, :unavailable}
   end
+
+  @doc "Reads a message of a tail, as `c:Ehos.Telemetry.Store.read_tail/2` does."
+  @impl true
+  @spec read_tail(Store.tail(), term()) ::
+          {:ok, [Store.tail_part()]} | {:error, Exception.t()} | :unknown
+  def read_tail(tail, message), do: Req.parse_message(tail, message)
+
+  @doc "Cancels a tail, as `c:Ehos.Telemetry.Store.cancel_tail/1` does."
+  @impl true
+  @spec cancel_tail(Store.tail()) :: :ok
+  def cancel_tail(tail), do: Req.cancel_async_response(tail)
 
   # The request that asks the store for `logsql` within `tenant` and `stream`. `:tail` asks for
   # the lines as they come, from `start_offset` seconds back, with no end and no wait bound
