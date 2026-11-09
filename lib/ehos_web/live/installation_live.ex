@@ -391,8 +391,8 @@ defmodule EhosWeb.InstallationLive do
 
   def mail_refusal(:wider_than_asked),
     do:
-      "The deployment of that application that sends its mail asks to write to the people of " <>
-        "the company only. A wider agreement is given after a deployment that asks for it is active."
+      "What that application asks now is to write to the people of the company only. " <>
+        "EHOS gives a wider agreement after its request asks for any address."
 
   def mail_refusal(:domain_not_asked),
     do: "That application does not name all of those reply domains there."
