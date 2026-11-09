@@ -52,8 +52,6 @@ defmodule Ehos.Operator.Workload do
   alias Ehos.Cluster.V1Alpha1.EhosDeployment
   alias Ehos.Operator.{Binding, Environment}
 
-  # D-117: every environment's addresses, apart from what its applications hold (#828).
-  @addresses "ehos-addresses"
   # An address's host's first label, and the uid of the namespace of the environment it was made
   # for, by which it is found again and no environment made again under its name is given it.
   @host_label "ehos.empowered.house/host"
@@ -1263,9 +1261,9 @@ defmodule Ehos.Operator.Workload do
     end
   end
 
-  @doc "The namespace every environment's addresses are in (D-117)."
+  @doc "The namespace every environment's addresses are in (D-117), as `Ehos.Cluster` names it."
   @spec addresses_namespace() :: String.t()
-  def addresses_namespace, do: @addresses
+  defdelegate addresses_namespace, to: Ehos.Cluster
 
   @doc "The namespace every application's egress proxy is in (D-135)."
   @spec egress_namespace() :: String.t()
@@ -1388,7 +1386,7 @@ defmodule Ehos.Operator.Workload do
 
       metadata = %{
         "name" => name,
-        "namespace" => @addresses,
+        "namespace" => addresses_namespace(),
         "labels" =>
           workload
           |> labels()
@@ -1535,7 +1533,7 @@ defmodule Ehos.Operator.Workload do
       metadata =
         %{
           "name" => mapping.name,
-          "namespace" => @addresses,
+          "namespace" => addresses_namespace(),
           "labels" =>
             workload
             |> labels()
