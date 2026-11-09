@@ -27,7 +27,7 @@ both accepted by the user on 5 November 2026 in [#1201](https://github.com/Empow
 | 8 · Flat control flow | ☑ | [#1363](https://github.com/EmpoweredHouse/eh-os/issues/1363); [#1374](https://github.com/EmpoweredHouse/eh-os/pull/1374), [#1379](https://github.com/EmpoweredHouse/eh-os/pull/1379), [#1380](https://github.com/EmpoweredHouse/eh-os/pull/1380), [#1381](https://github.com/EmpoweredHouse/eh-os/pull/1381), [#1382](https://github.com/EmpoweredHouse/eh-os/pull/1382), [#1383](https://github.com/EmpoweredHouse/eh-os/pull/1383); follow-ups [#1369](https://github.com/EmpoweredHouse/eh-os/issues/1369), [#1372](https://github.com/EmpoweredHouse/eh-os/issues/1372), [#1373](https://github.com/EmpoweredHouse/eh-os/issues/1373), [#1384](https://github.com/EmpoweredHouse/eh-os/issues/1384) |
 | 9 · Documentation in the code | ☐ | |
 | 10 · Tests that read as scenarios, and properties where examples miss cases | ☐ | |
-| 11 · A test holds the rules | ◐ | [#1362](https://github.com/EmpoweredHouse/eh-os/issues/1362); [#1376](https://github.com/EmpoweredHouse/eh-os/pull/1376); follow-ups [#1364](https://github.com/EmpoweredHouse/eh-os/issues/1364), [#1365](https://github.com/EmpoweredHouse/eh-os/issues/1365), [#1366](https://github.com/EmpoweredHouse/eh-os/issues/1366), [#1367](https://github.com/EmpoweredHouse/eh-os/issues/1367), [#1368](https://github.com/EmpoweredHouse/eh-os/issues/1368) |
+| 11 · A test holds the rules | ☑ | [#1362](https://github.com/EmpoweredHouse/eh-os/issues/1362); [#1376](https://github.com/EmpoweredHouse/eh-os/pull/1376), [#1411](https://github.com/EmpoweredHouse/eh-os/pull/1411), [#1420](https://github.com/EmpoweredHouse/eh-os/pull/1420), [#1421](https://github.com/EmpoweredHouse/eh-os/pull/1421), [#1407](https://github.com/EmpoweredHouse/eh-os/pull/1407), [#1408](https://github.com/EmpoweredHouse/eh-os/pull/1408); follow-ups [#1364](https://github.com/EmpoweredHouse/eh-os/issues/1364), [#1365](https://github.com/EmpoweredHouse/eh-os/issues/1365), [#1366](https://github.com/EmpoweredHouse/eh-os/issues/1366), [#1367](https://github.com/EmpoweredHouse/eh-os/issues/1367), [#1368](https://github.com/EmpoweredHouse/eh-os/issues/1368) (fixed), [#1412](https://github.com/EmpoweredHouse/eh-os/issues/1412), [#1413](https://github.com/EmpoweredHouse/eh-os/issues/1413) |
 
 **Current:** steps 0 to 8 are done. Step 5 ended with no test changing `Application` or process
 environment outside `test/support/cluster/`; step 6 with no context listing `dirty_xrefs:`, after
@@ -36,10 +36,10 @@ the user chose the new contexts `Ehos.Review`, `Ehos.EnvironmentLifecycle` and
 `Ehos.Authority` and `Ehos.Audit` ask of a principal, with each context labelling its own (#1249). Step 7 keeps `Repo.transact/2` where
 its text says `Ecto.Multi`: under OTP 28 Dialyzer refuses every call into `Ecto.Multi` (#1215).
 Step 8 left no `case` or `with` inside another in `lib/` or the developer tools, and two
-credo checks of eh-os's own fail a new one; the 39 in the tests are #1369's (#1363). Step 11's conventions test runs in `mix check` (#1362); its list of files written before a rule
-holds 11 calls in 7 files, and each of #1364 to #1368 takes its own off.
+credo checks of eh-os's own fail a new one; the 39 in the tests are #1369's (#1363). Step 11's conventions test runs in `mix check` (#1362), and its list of files written before a rule
+is empty; CI on the last merges did not reach the tests, and the milestone's close runs them.
 
-**Next:** steps 9 and 10, each through its own issue, and step 11's follow-ups. Step 9 needs the user's rule for how
+**Next:** steps 9 and 10, each through its own issue. Step 9 needs the user's rule for how
 many records and issues a `@moduledoc` cites; step 10 needs the user's yes or no on `stream_data`.
 
 ## Context
