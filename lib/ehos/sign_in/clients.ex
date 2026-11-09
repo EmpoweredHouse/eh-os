@@ -63,10 +63,12 @@ defmodule Ehos.SignIn.ClientsImpl do
   One that only reads the people or sends mail has no addresses, and only `client_credentials`;
   one that does either has its workload's application and environment ids.
 
-  Every address is `Ehos.Deployments.web_address/2`'s, as for every application's address. The
-  key is the poller's copy of what the operator reported, so a rotated key is trusted from the pass
-  after it is reported, within an interval. One indexed query per request, and one more for its
-  agreements when it names other applications; nothing asks the cluster.
+  The addresses in `resources` are `Ehos.Deployments.web_address/2`'s, as for every application's
+  address; the hosts a sign-in returns to are `Ehos.Deployments.entry_address/3`'s and the mapped
+  domain's, as `Ehos.Domains.return_hosts/4` gives them. The key is the poller's copy of what the
+  operator reported, so a rotated key is trusted from the pass after it is reported, within an
+  interval. One indexed query per request, one more for the mapped domain when it signs people
+  in, and one more for its agreements when it names other applications; nothing asks the cluster.
   """
 
   @behaviour Ehos.SignIn.Clients
