@@ -228,6 +228,52 @@ defmodule Ehos.Mail.AgreementsTest do
              ~w(not_requested wider_than_asked domain_not_asked invalid invalid invalid invalid invalid)
   end
 
+  # #1231: two deployments in force can ask, between them, for more domains than an agreement holds.
+  test "the active deployment's request is agreed to, not one a deployment on its way adds", c do
+    active = for i <- 1..5, do: "a#{i}.example.org"
+    on_its_way = for i <- 1..5, do: "b#{i}.example.org"
+
+    c |> deploy(%{"level" => "internal", "reply_domains" => active}) |> activate()
+    deploy(c, %{"level" => "external", "reply_domains" => on_its_way}, @later)
+
+    assert {:ok, [%{asks: asks}]} = Agreements.requests(c.admin)
+    assert asks == %{level: :internal, reply_domains: active}
+
+    assert {:ok, %Agreement{reply_domains: ^active}} = agree(c, :internal, active)
+    assert agree(c, :external, active) == {:error, :wider_than_asked}
+    assert agree(c, :internal, ["b1.example.org"]) == {:error, :domain_not_asked}
+
+    # A deployment's review still compares its request with the widest in force.
+    assert %{level: :external, reply_domains: widest} = Agreements.asked(ledger(), c.target)
+    assert widest == Enum.sort(active ++ on_its_way)
+  end
+
+  test "while the active deployment asks for no mail, the newest that asks is agreed to", c do
+    c |> deploy(nil) |> activate()
+    deploy(c, @external, @later)
+
+    assert {:ok, [%{asks: %{level: :external}}]} = Agreements.requests(c.admin)
+    assert {:ok, %Agreement{level: :external}} = agree(c, :external, ~w(clients.example.org))
+  end
+
+  test "of deployments that ask while none is active, the newest is agreed to", c do
+    older = deploy(c, @internal)
+    newer = deploy(c, @external, @later)
+
+    # Both in force at once, which the pipeline can leave while the older one is still activating.
+    Repo.update_all(from(d in Ehos.Deployments.Deployment, where: d.id in ^[older.id, newer.id]),
+      set: [state: :pending]
+    )
+
+    Repo.update_all(from(d in Ehos.Deployments.Deployment, where: d.id == ^older.id),
+      set: [state: :activating]
+    )
+
+    assert {:ok, [%{asks: asks}]} = Agreements.requests(c.admin)
+    assert asks == %{level: :external, reply_domains: Enum.sort(@external["reply_domains"])}
+    assert {:ok, %Agreement{level: :external}} = agree(c, :external, ~w(clients.example.org))
+  end
+
   test "ids that name nothing, and an environment removed, are not found", c do
     deploy(c, @internal)
 

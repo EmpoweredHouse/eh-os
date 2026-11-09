@@ -14,7 +14,8 @@ defmodule Ehos.Mail.Agreements do
     deployment in force asks, and each agreement given, asked for or no longer;
   - `status/3` says, for the application's environment tab, what it asks there and what is agreed;
   - `agree/4` records an agreement, or changes one, for someone who holds `ehos.mail.manage` at the
-    platform, and only at a level and for domains a deployment in force asks;
+    platform, and only at a level and for domains that the deployment that sends asks: the active
+    one, or the newest in force that asks while the active one does not;
   - `withdraw/3` removes one, for the same people. It takes effect at the workload's next call,
     since `sending/2` is asked at each one.
 
@@ -52,8 +53,9 @@ defmodule Ehos.Mail.Agreements do
   @type reach :: %{level: level(), reply_domains: [String.t()]}
 
   @typedoc """
-  An application asking to send mail in an environment, or agreed to: what the deployments in force
-  there ask (`asks`, nil when none does), and the agreement, if one is given, with who gave it.
+  An application asking to send mail in an environment, or agreed to: what an agreement there may
+  cover (`asks`, nil when no deployment in force asks), and the agreement, if one is given, with
+  who gave it.
   """
   @type request :: %{
           application: Application.t(),
@@ -87,8 +89,7 @@ defmodule Ehos.Mail.Agreements do
     person = scope && scope.person
 
     if Authority.allowed?(person, @deploy, at) or Authority.allowed?(person, @register, at) do
-      asking = from [d] in asking_query(), where: d.application_id == ^application.id
-      asking = from [d] in asking, where: d.environment_id == ^environment_id
+      asking = asking_query(application.id, environment_id)
       agreed = from [g] in agreements_query(), where: g.application_id == ^application.id
       agreed = from [g] in agreed, where: g.environment_id == ^environment_id
 
@@ -107,7 +108,13 @@ defmodule Ehos.Mail.Agreements do
       where:
         d.state in @in_force and is_nil(e.removed_at) and
           fragment("jsonb_typeof(?->'mail') = 'object'", d.spec),
-      select: {a, e, d.spec}
+      select: {a, e, d},
+      order_by: [desc: d.inserted_at, desc: d.id]
+  end
+
+  defp asking_query(application_id, environment_id) do
+    asking = from [d] in asking_query(), where: d.application_id == ^application_id
+    from [d] in asking, where: d.environment_id == ^environment_id
   end
 
   defp agreements_query do
@@ -119,14 +126,14 @@ defmodule Ehos.Mail.Agreements do
   end
 
   # Keyed by the ids: an application and an environment are the same whichever query loaded them.
-  # What several deployments in force ask is the widest of them, as an agreement may follow either.
+  # Of several deployments in force, an agreement covers what the one that sends asks (`to_agree/1`).
   defp read_requests(asking, agreements) do
     asking =
       asking
       |> Repo.all()
-      |> Enum.group_by(fn {a, e, _spec} -> {a.id, e.id} end)
-      |> Map.new(fn {key, [{a, e, _spec} | _] = rows} ->
-        {key, {{a, e}, rows |> Enum.map(&reach(elem(&1, 2))) |> Enum.reduce(&widest/2)}}
+      |> Enum.group_by(fn {a, e, _deployment} -> {a.id, e.id} end)
+      |> Map.new(fn {key, [{a, e, _deployment} | _] = rows} ->
+        {key, {{a, e}, rows |> Enum.map(&elem(&1, 2)) |> to_agree()}}
       end)
 
     agreements = Repo.all(agreements)
@@ -163,9 +170,9 @@ defmodule Ehos.Mail.Agreements do
   end
 
   @typedoc """
-  Why an agreement or a withdrawal was refused; each is recorded. `:wider_than_asked` is a level no
-  deployment in force there asks for, `:domain_not_asked` a reply domain none of them names, and
-  `:invalid` a level or a list of domains that is not one.
+  Why an agreement or a withdrawal was refused; each is recorded. `:wider_than_asked` is a level
+  the deployment that sends does not ask for, `:domain_not_asked` a reply domain it does not name,
+  and `:invalid` a level or a list of domains that is not one.
   """
   @type refusal ::
           :forbidden
@@ -184,9 +191,11 @@ defmodule Ehos.Mail.Agreements do
   Refused, and recorded: `:forbidden` without `ehos.mail.manage` at the platform; `:not_found`
   when the application is not one, the environment was removed, or it is another application's
   ephemeral environment (D-98, #654); `:not_requested` unless a deployment of the application in
-  force there asks for mail, as `requests/1` says; `:wider_than_asked` for `:external` when it asks
-  only `:internal`; `:domain_not_asked` for a domain it does not name; `:invalid` for anything
-  that is not a level or a list of domains.
+  force there asks for mail, as `requests/1` says; `:wider_than_asked` for `:external` when the
+  deployment that sends asks only `:internal`; `:domain_not_asked` for a domain it does not name;
+  `:invalid` for anything that is not a level or a list of domains. The deployment that sends is
+  the active one, or the newest in force that asks while the active one does not: a reply domain
+  or a wider level that a deployment on its way adds is agreed to once it is active.
   """
   @spec agree(Scope.t() | nil, String.t(), String.t(), %{
           optional(:level) => term(),
@@ -207,7 +216,7 @@ defmodule Ehos.Mail.Agreements do
     decide(scope, "mail.agree", application_id, environment_id, details, fn application,
                                                                             environment ->
       with true <- changeset.valid? || {:error, :invalid},
-           %{} = asks <- asked(application, environment) || {:error, :not_requested},
+           %{} = asks <- to_agree(application, environment) || {:error, :not_requested},
            :ok <- within(level, domains, asks) do
         {:ok, upsert(scope, application, environment, changeset)}
       end
@@ -312,22 +321,34 @@ defmodule Ehos.Mail.Agreements do
 
   @doc """
   What the deployments of `application` in force in `environment` ask of mail, the widest of
-  them, or nil when none asks: what a deployment's review compares its own request with, and what
-  an agreement may cover. It checks no authority: its caller has, as `Ehos.Review.preview/3`
-  has checked `ehos.application.deploy`.
+  them, or nil when none asks: what a deployment's review compares its own request with. An
+  agreement covers less: what the deployment that sends asks (`agree/4`). It checks no authority:
+  its caller has, as `Ehos.Review.preview/3` has checked `ehos.application.deploy`.
   """
   @spec asked(Application.t(), Environment.t()) :: reach() | nil
   def asked(%Application{} = application, %Environment{} = environment) do
-    Repo.all(
-      from d in Deployment,
-        where:
-          d.application_id == ^application.id and d.environment_id == ^environment.id and
-            d.state in @in_force and fragment("jsonb_typeof(?->'mail') = 'object'", d.spec),
-        select: d.spec
-    )
-    |> Enum.map(&reach/1)
+    application.id
+    |> asking(environment.id)
+    |> Enum.map(&reach(&1.spec))
     |> Enum.reduce(nil, fn asks, wider -> if wider, do: widest(asks, wider), else: asks end)
   end
+
+  defp to_agree(%Application{} = application, %Environment{} = environment),
+    do: application.id |> asking(environment.id) |> to_agree()
+
+  # The deployments of an application in force in an environment that ask for mail, newest first.
+  defp asking(application_id, environment_id),
+    do: application_id |> asking_query(environment_id) |> Repo.all() |> Enum.map(&elem(&1, 2))
+
+  # #1231: what an agreement may cover is what the deployment that sends asks, never the union of
+  # every deployment in force, which `Ehos.Mail.Agreement` would refuse past 8 domains and which
+  # grants a deployment on its way domains it may never send with. The deployment that sends is the
+  # active one; while it asks for no mail, or none is active, the newest that asks, which sends
+  # once it is active. Each deployment given asks for mail; newest first.
+  defp to_agree([]), do: nil
+
+  defp to_agree([newest | _] = deployments),
+    do: deployments |> Enum.find(newest, &(&1.state == :active)) |> Map.fetch!(:spec) |> reach()
 
   defp within(:external, _domains, %{level: :internal}), do: {:error, :wider_than_asked}
 

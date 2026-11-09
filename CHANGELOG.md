@@ -25,6 +25,13 @@ GitHub (`docs/releases.md`).
   application addresses without a certificate a moment later, and EHOS reads their certificates
   from the cluster one time for each view of the page, not two.
 
+### Fixed
+
+- A mail agreement on the installation's page is no longer refused when the application's active
+  deployment and a deployment on its way ask together for more than 8 reply domains. An agreement
+  now covers what the active deployment asks. A reply domain or a wider level that a later
+  deployment adds is agreed to after that deployment is active.
+
 ## [0.27.0] - 2026-11-08
 
 ### Added

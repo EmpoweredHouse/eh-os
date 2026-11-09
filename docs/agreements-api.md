@@ -68,7 +68,7 @@ Each call needs `ehos.mail.manage` at the platform. `ehosctl mail agreements`, `
 
 | Call | Answer |
 | --- | --- |
-| `GET /api/v1/mail-agreements` | 200 `{"requests": [{"application", "environment", "asks", "agreed", "agreed_at", "by"}]}`: each application asking to send mail in an environment not removed, and each agreement given. `asks` is `{"level", "reply_domains"}`, the widest the deployments in force there ask, or null when none does; `agreed` is the agreement's `{"level", "reply_domains"}`, or null; `agreed_at` is when it was last given or changed |
+| `GET /api/v1/mail-agreements` | 200 `{"requests": [{"application", "environment", "asks", "agreed", "agreed_at", "by"}]}`: each application asking to send mail in an environment not removed, and each agreement given. `asks` is `{"level", "reply_domains"}`, what an agreement there may cover: what the active deployment asks, or, while it asks for no mail or none is active, the newest deployment in force that asks; null when none asks; `agreed` is the agreement's `{"level", "reply_domains"}`, or null; `agreed_at` is when it was last given or changed |
 | `POST /api/v1/applications/:name/environments/:environment/mail` | Body `{"level": "internal" \| "external", "reply_domains": [...]}`, `reply_domains` empty when left out. 200 `{"application", "environment", "agreed": true, "level", "reply_domains"}`; given again, the agreement is changed to these, and recorded again |
 | `DELETE /api/v1/applications/:name/environments/:environment/mail` | 200 `{…, "agreed": false, "level": null, "reply_domains": []}`; the workload's next message is refused |
 
@@ -78,7 +78,8 @@ more is held to the agreement, and one that asks less sends less.
 
 Refusals: 403 `forbidden`, decided before any name is looked up; 404 `not_found` as for the people;
 409 `not_requested` when no deployment of the application in force there asks, `wider_than_asked`
-for `external` when it asks only `internal`, `domain_not_asked` for a reply domain it does not name;
+for `external` when what `asks` says is only `internal`, `domain_not_asked` for a reply domain
+`asks` does not name;
 422 `invalid` for a level that is none, or reply domains that are not a list of at most 8 names.
 Each is recorded as `mail.agree` or `mail.withdraw`, allowed or refused, with the level and domains
 asked for; a refused listing is not recorded, as the page's is not.

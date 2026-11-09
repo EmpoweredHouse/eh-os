@@ -318,7 +318,7 @@ defmodule EhosWeb.InstallationLive do
   end
 
   # D-140: agreeing as asked takes the level shown and every reply domain asked; to people only,
-  # the domains too. What the deployments in force ask is read again, so a request that changed
+  # the domains too. What the deployment that sends asks is read again, so a request that changed
   # since the page was drawn is decided against what it asks now.
   @impl true
   def handle_event(
@@ -391,8 +391,8 @@ defmodule EhosWeb.InstallationLive do
 
   def mail_refusal(:wider_than_asked),
     do:
-      "That application asks to write to the people of the company only. " <>
-        "EHOS gives no wider mail agreement."
+      "What that application asks now is to write to the people of the company only. " <>
+        "EHOS gives a wider agreement after its request asks for any address."
 
   def mail_refusal(:domain_not_asked),
     do: "That application does not name all of those reply domains there."
