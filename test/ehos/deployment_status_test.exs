@@ -403,7 +403,7 @@ defmodule Ehos.DeploymentStatusTest do
     end
 
     # Where nothing is mapped, as in every environment but production, a pass reads no more.
-    test "are read once a pass, not for each deployment in force", c do
+    test "are read once a pass where nothing is mapped", c do
       in_force = deploy(c)
 
       sources = sources_of(fn -> reconcile(object(in_force, status(in_force, []))) end)
@@ -628,7 +628,11 @@ defmodule Ehos.DeploymentStatusTest do
   defp sources_of(fun) do
     test = self()
     id = {__MODULE__, make_ref()}
-    handle = fn _event, _measurements, meta, _config -> send(test, {id, meta.source}) end
+    # Only this process's: the tests running beside it query the same tables.
+    handle = fn _event, _measurements, meta, _config ->
+      if self() == test, do: send(test, {id, meta.source})
+    end
+
     :ok = :telemetry.attach(id, [:ehos, :repo, :query], handle, nil)
 
     try do
