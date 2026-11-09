@@ -27,13 +27,21 @@ defmodule Ehos.Repo.URL do
     do: raise(ArgumentError, "DATABASE_URL is missing. Set it as #{@example}.")
 
   defp url!(url) do
+    if readable?(url),
+      do: url,
+      else:
+        raise(
+          ArgumentError,
+          "DATABASE_URL is not a URL that Ecto can read. Set it as #{@example}, and " <>
+            "percent-encode each character of the password that is not a letter or a digit."
+        )
+  end
+
+  # Ecto's refusal holds the URL, so it is answered by whether there was one, never raised again.
+  defp readable?(url) do
     Ecto.Repo.Supervisor.parse_url(url)
-    url
+    true
   rescue
-    # Its message holds the URL: a new refusal, which names the variable alone.
-    Ecto.InvalidURLError ->
-      raise ArgumentError,
-            "DATABASE_URL is not a URL that Ecto can read. Set it as #{@example}, and " <>
-              "percent-encode each character of the password that is not a letter or a digit."
+    Ecto.InvalidURLError -> false
   end
 end
