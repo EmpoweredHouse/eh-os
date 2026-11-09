@@ -1,6 +1,6 @@
 defmodule Ehos.Operator.Environment do
   @moduledoc """
-  What the operator makes for an `EhosEnvironment` named `name` (D-55), as Kubernetes manifests.
+  Builds the Kubernetes manifests the operator makes for an `EhosEnvironment` named `name` (D-55).
 
   In the order it makes them:
 

@@ -1,7 +1,7 @@
 defmodule Ehos.Operator.Kube do
   @moduledoc """
-  The calls the operator's controllers make to the Kubernetes API, beyond what bonny makes for
-  them (the watch, status and events).
+  Makes the calls the operator's controllers make to the Kubernetes API, beyond what bonny makes
+  for them (the watch, status and events).
 
   A behaviour so the controllers can be tested without a cluster (`Ehos.Operator.KubeMock`); the
   implementation is `Ehos.Operator.KubeImpl`, chosen at compile time with
@@ -66,8 +66,8 @@ end
 
 defmodule Ehos.Operator.KubeImpl do
   @moduledoc """
-  `Ehos.Operator.Kube` through the `k8s` library, as the operator's field manager, each call
-  bounded by `Ehos.Operator.Kube.timeout/0` (`Ehos.Cluster.Client.run/3`).
+  Implements `Ehos.Operator.Kube` through the `k8s` library, as the operator's field manager,
+  each call bounded by `Ehos.Operator.Kube.timeout/0` (`Ehos.Cluster.Client.run/3`).
   """
 
   @behaviour Ehos.Operator.Kube
