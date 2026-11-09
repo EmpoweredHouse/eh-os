@@ -216,6 +216,7 @@ defmodule Ehos.Deployments.ClusterImpl do
 
   @behaviour Ehos.Deployments.Cluster
 
+  alias Ehos.Cluster.Client
   alias Ehos.Deployments.Cluster
   alias Ehos.Environments.Cluster, as: EnvironmentsCluster
 
@@ -303,7 +304,7 @@ defmodule Ehos.Deployments.ClusterImpl do
 
   defp run(operation) do
     with {:ok, conn} <- EnvironmentsCluster.conn() do
-      Ehos.Cluster.run(conn, operation, Cluster.timeout())
+      Client.current().run(conn, operation, Cluster.timeout())
     end
   end
 end

@@ -10,6 +10,7 @@ defmodule Ehos.Environments.Cluster do
   `timeout/0`: they are made while a person waits, inside a decision's transaction.
   """
 
+  alias Ehos.Cluster.Client
   alias Ehos.Environments.{Environment, Settings}
 
   @typedoc "What the operator reported about an environment."
@@ -59,7 +60,7 @@ defmodule Ehos.Environments.Cluster do
   def conn do
     case Settings.current().cluster_conn() do
       nil -> {:error, :not_configured}
-      connection -> Ehos.Cluster.connect(connection)
+      connection -> Client.current().connect(connection)
     end
   end
 
@@ -96,11 +97,12 @@ defmodule Ehos.Environments.ClusterImpl do
   @moduledoc """
   `Ehos.Environments.Cluster` through the Kubernetes API, as the governance plane's own service
   account in the cluster, or a kubeconfig context in development: `config :ehos,
-  Ehos.Environments.Cluster, conn: …`, as `Ehos.Cluster.connect/1` takes it.
+  Ehos.Environments.Cluster, conn: …`, as `Ehos.Cluster.Client.connect/1` takes it.
   """
 
   @behaviour Ehos.Environments.Cluster
 
+  alias Ehos.Cluster.Client
   alias Ehos.Environments.Cluster
   alias Ehos.Environments.Environment
 
@@ -164,7 +166,7 @@ defmodule Ehos.Environments.ClusterImpl do
 
   defp run(operation) do
     with {:ok, conn} <- Cluster.conn() do
-      Ehos.Cluster.run(conn, operation, Cluster.timeout())
+      Client.current().run(conn, operation, Cluster.timeout())
     end
   end
 end

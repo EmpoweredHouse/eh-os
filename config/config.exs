@@ -51,6 +51,7 @@ config :ehos, Ehos.Installation.Cluster, impl: Ehos.Installation.ClusterImpl
 config :ehos, Ehos.Environments.Cluster, impl: Ehos.Environments.ClusterImpl, conn: nil
 config :ehos, Ehos.Deployments.Cluster, impl: Ehos.Deployments.ClusterImpl
 config :ehos, Ehos.Operator.Kube, impl: Ehos.Operator.KubeImpl
+config :ehos, Ehos.Cluster.Client, impl: Ehos.Cluster.ClientImpl
 config :ehos, Ehos.Operator.JobEnvironment, impl: Ehos.Operator.JobEnvironmentImpl
 config :ehos, Ehos.Clock, impl: Ehos.ClockImpl
 # D-54: no data resource unless config/dev.exs or the chart (config/runtime.exs) names one.

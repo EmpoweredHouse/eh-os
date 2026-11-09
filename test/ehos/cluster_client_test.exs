@@ -3,6 +3,7 @@ defmodule Ehos.ClusterClientTest do
   # time, the API server's reasons become ones a caller acts on, and nothing the client does can take
   # its caller down (D-55).
   use ExUnit.Case, async: true, group: :kubernetes_api
+  use Hammox.Protect, module: Ehos.Cluster.ClientImpl, behaviour: Ehos.Cluster.Client
 
   import Ehos.FakeKubernetes, only: [respond: 3, status: 4]
 
@@ -11,9 +12,9 @@ defmodule Ehos.ClusterClientTest do
   @moduletag :tmp_dir
   @moduletag evidence: "D-55"
 
-  defp connect(%{tmp_dir: dir}, handler) do
+  defp serve(%{tmp_dir: dir}, handler) do
     %{kubeconfig: path} = FakeKubernetes.start!(dir, handler)
-    {:ok, conn} = Ehos.Cluster.connect({:kubeconfig, path, "fake"})
+    {:ok, conn} = connect({:kubeconfig, path, "fake"})
     conn
   end
 
@@ -22,21 +23,21 @@ defmodule Ehos.ClusterClientTest do
   describe "run/3" do
     test "answers a get with the object, and a write with :ok", context do
       conn =
-        connect(context, fn
+        serve(context, fn
           %{method: "GET"} = conn -> respond(conn, 200, %{"metadata" => %{"name" => "a"}})
           %{method: "DELETE"} = conn -> respond(conn, 200, %{"kind" => "Status"})
         end)
 
       assert {:ok, %{"metadata" => %{"name" => "a"}}} =
-               Ehos.Cluster.run(conn, namespace("a"), 5_000)
+               run(conn, namespace("a"), 5_000)
 
       assert :ok =
-               Ehos.Cluster.run(conn, K8s.Client.delete("v1", "Namespace", name: "a"), 5_000)
+               run(conn, K8s.Client.delete("v1", "Namespace", name: "a"), 5_000)
     end
 
     test "turns the API server's reasons into ones a caller acts on", context do
       conn =
-        connect(context, fn conn ->
+        serve(context, fn conn ->
           case conn.path_info do
             [_, _, _, "missing"] -> status(conn, 404, "NotFound", "not found")
             [_, _, _, "taken"] -> status(conn, 409, "AlreadyExists", "exists")
@@ -47,7 +48,7 @@ defmodule Ehos.ClusterClientTest do
           end
         end)
 
-      run = &Ehos.Cluster.run(conn, namespace(&1), 5_000)
+      run = &run(conn, namespace(&1), 5_000)
 
       assert run.("missing") == {:error, :not_found}
       assert run.("taken") == {:error, :already_exists}
@@ -59,12 +60,12 @@ defmodule Ehos.ClusterClientTest do
 
     test "answers :timeout when the API server does not answer in time", context do
       conn =
-        connect(context, fn conn ->
+        serve(context, fn conn ->
           Process.sleep(1_000)
           respond(conn, 200, %{})
         end)
 
-      assert Ehos.Cluster.run(conn, namespace("slow"), 200) == {:error, :timeout}
+      assert run(conn, namespace("slow"), 200) == {:error, :timeout}
     end
 
     test "ends the request when its caller is gone, leaving nothing waiting on the API",
@@ -72,13 +73,13 @@ defmodule Ehos.ClusterClientTest do
       test = self()
 
       conn =
-        connect(context, fn conn ->
+        serve(context, fn conn ->
           send(test, {:serving, self()})
           Process.sleep(:infinity)
           conn
         end)
 
-      caller = spawn(fn -> Ehos.Cluster.run(conn, namespace("slow"), 60_000) end)
+      caller = spawn(fn -> run(conn, namespace("slow"), 60_000) end)
       assert_receive {:serving, _handler}, 5_000
 
       # The process run/3 monitors, and the one making the request, linked to it.
@@ -94,20 +95,20 @@ defmodule Ehos.ClusterClientTest do
     end
 
     test "returns what the client exits with, and its caller carries on", context do
-      conn = connect(context, fn conn -> respond(conn, 200, %{}) end)
+      conn = serve(context, fn conn -> respond(conn, 200, %{}) end)
       conn = %{conn | http_provider: Ehos.ExitingHTTPProvider}
 
-      assert {:error, {:exit, _reason} = reason} = Ehos.Cluster.run(conn, namespace("a"), 5_000)
+      assert {:error, {:exit, _reason} = reason} = run(conn, namespace("a"), 5_000)
       assert Ehos.Cluster.describe(reason) =~ "the Kubernetes client stopped"
     end
 
     test "returns what the client raises, and its caller carries on", context do
-      conn = connect(context, fn conn -> respond(conn, 200, %{}) end)
+      conn = serve(context, fn conn -> respond(conn, 200, %{}) end)
 
       # A Deployment is a kind the fake API server does not serve, which k8s raises for.
       operation = K8s.Client.get("apps/v1", "Deployment", namespace: "a", name: "b")
 
-      assert {:error, reason} = Ehos.Cluster.run(conn, operation, 5_000)
+      assert {:error, reason} = run(conn, operation, 5_000)
       assert is_binary(Ehos.Cluster.describe(reason))
     end
   end
