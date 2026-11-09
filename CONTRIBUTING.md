@@ -300,11 +300,11 @@ written.
   that needs the other's application too names it uniquely, with `rename_manifest/2` or
   `rename_manifest_v2/2`. A module that starts `Ehos.FakeKubernetes` joins
   `group: :kubernetes_api`, as its moduledoc says why.
-- One run of `mix test` uses a test database at a time. `System.unique_integer/1` is unique within
+- A test database has one run of `mix test` at a time. `System.unique_integer/1` is unique within
   one run only, so two runs on one database insert the same names, and a migration test's locks
   deadlock with the other run's tests (#1418, #1423). `Ehos.TestRunLock` makes a second run wait
-  for the first and say so. To run suites at the same time, give each its own
-  `MIX_TEST_PARTITION`, and with it its own database.
+  for the first and name it. To run suites at the same time, a run of the cluster tests included,
+  give each its own `MIX_TEST_PARTITION`, and with it its own database.
 - Mocks exist only at boundaries we own a behaviour for. We do not mock what we do not own; we wrap
   it in a behaviour first. Mocks are Hammox's, every one declared in `test/support/mocks.ex`, which
   is compiled before the tests, so a behaviour read at compile time finds its mock.
