@@ -59,6 +59,13 @@ defmodule Ehos.Domains.ProgressTest do
                {:update, state: :failed, failure: "Failed: The order failed"}
     end
 
+    test "goes to Failed with no failure when cert-manager gave no reason" do
+      failed = served([report(%{"ready" => "False", "failedIssuanceAttempts" => 1})])
+
+      assert Progress.next(mapping(state: :issuing), failed, :host, @now) ==
+               {:update, state: :failed, failure: nil}
+    end
+
     test "never takes another entry's report of the same domain" do
       other = served([report(%{"ready" => "True"}, %{"entry" => "api"})])
       assert Progress.next(mapping(state: :issuing), other, :host, @now) == :none

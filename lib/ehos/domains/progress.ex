@@ -260,5 +260,10 @@ defmodule Ehos.Domains.Progress do
     |> Enum.filter(&is_binary/1)
     |> Enum.join(": ")
     |> String.slice(0, @max_failure_length)
+    |> nil_if_empty()
   end
+
+  # The CRD requires only `ready`: a failure with no reason or message has none to show.
+  defp nil_if_empty(""), do: nil
+  defp nil_if_empty(failure), do: failure
 end
