@@ -338,7 +338,8 @@ defmodule Ehos.DeploymentStatusTest do
   # D-155 (#1371): the domains mapped there go into the spec written, never into the recorded one.
   describe "the mapped domains served there" do
     setup do
-      cluster_takes_it()
+      mock_apply_application_ok()
+      mock_apply_deployment_reported()
       :ok
     end
 
