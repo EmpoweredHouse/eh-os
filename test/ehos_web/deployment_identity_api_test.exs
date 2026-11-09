@@ -13,6 +13,7 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
   import Ehos.GraphDocumentFixtures
   import Ehos.ResourcesFixtures
   import Hammox
+  import Ehos.ClusterMocks
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
@@ -22,7 +23,7 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
   alias Ehos.Credentials
   alias Ehos.DeploymentIdentities
   alias Ehos.DeploymentIdentities.{DeploymentIdentity, GitHubAccount}
-  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Deployments.Deployment
   alias Ehos.Environments
   alias Ehos.Environments.{Environment, Templates}
   alias Ehos.Landscape
@@ -39,9 +40,10 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
   setup :verify_on_exit!
 
   setup do
-    mock_deploy()
-    mock_environment_status({:error, :not_found})
-    mock_apply_environment()
+    mock_apply_application_ok()
+    mock_apply_deployment_ok()
+    mock_environment_status_not_found()
+    mock_apply_environment_ok()
     mock_delete_environment()
 
     administrator = person_fixture()
@@ -735,17 +737,6 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
 
   # The clients of sign-in are exactly `clients`, by client_id.
   defp mock_fetch(clients), do: stub(Ehos.SignIn.ClientsMock, :fetch, &Map.fetch(clients, &1))
-
-  defp mock_deploy do
-    stub(ClusterMock, :apply_application, fn _name -> :ok end)
-    stub(ClusterMock, :apply_deployment, fn _spec -> :ok end)
-  end
-
-  defp mock_environment_status(status),
-    do: stub(Environments.ClusterMock, :environment_status, fn _name -> status end)
-
-  defp mock_apply_environment,
-    do: stub(Environments.ClusterMock, :apply_environment, fn _environment -> :ok end)
 
   defp mock_delete_environment,
     do: stub(Environments.ClusterMock, :delete_environment, fn _name -> :ok end)

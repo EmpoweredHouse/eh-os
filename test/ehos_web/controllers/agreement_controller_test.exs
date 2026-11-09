@@ -9,12 +9,12 @@ defmodule EhosWeb.AgreementControllerTest do
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
   import Hammox
+  import Ehos.ClusterMocks
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Audit.Event
   alias Ehos.Deployments
-  alias Ehos.Deployments.ClusterMock
   alias Ehos.Environments.{Environment, Templates}
   alias Ehos.People
   alias Ehos.Repo
@@ -34,7 +34,9 @@ defmodule EhosWeb.AgreementControllerTest do
     target = environment_fixture()
     default_binding_fixture(target, resource_fixture(serves: :non_production))
 
-    mock_deploy()
+    mock_apply_application_ok()
+
+    mock_apply_deployment_ok()
 
     %{admin: admin, administrator: administrator, target: target}
   end
@@ -333,11 +335,5 @@ defmodule EhosWeb.AgreementControllerTest do
                "error" => "not_found",
                "message" => "That application, environment or people agreement no longer exists."
              }
-  end
-
-  defp mock_deploy do
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _spec -> :ok end)
   end
 end

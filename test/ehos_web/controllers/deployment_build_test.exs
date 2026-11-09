@@ -11,12 +11,13 @@ defmodule EhosWeb.DeploymentBuildTest do
   import Ehos.GraphDocumentFixtures
   import Ehos.ResourcesFixtures
   import Hammox
+  import Ehos.ClusterMocks
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Audit.Event
   alias Ehos.Builds.Build
-  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Deployments.Deployment
   alias Ehos.Landscape
   alias Ehos.Repo
 
@@ -30,7 +31,8 @@ defmodule EhosWeb.DeploymentBuildTest do
   setup :verify_on_exit!
 
   setup do
-    mock_deploy()
+    mock_apply_application_ok()
+    mock_apply_deployment_ok()
 
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
@@ -430,11 +432,5 @@ defmodule EhosWeb.DeploymentBuildTest do
              |> json_response(200)
 
     assert id == build.id
-  end
-
-  defp mock_deploy do
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _deployment -> :ok end)
   end
 end

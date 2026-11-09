@@ -8,6 +8,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
   import Hammox
+  import Ehos.ClusterMocks
 
   alias Ehos.Audit.Event
   alias Ehos.Environments.ClusterMock
@@ -119,7 +120,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
 
   describe "creating and removing" do
     test "creates an environment and writes its object, and removes it", c do
-      mock_environment_status({:error, :not_found})
+      mock_environment_status_not_found()
       mock_apply_environment_once()
       mock_delete_environment_once()
       name = "e#{System.unique_integer([:positive])}"
@@ -196,7 +197,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
 
     test "is set, changed and cleared, each answering the environment", c do
       env = environment_fixture(%{type: "production"})
-      mock_apply_environment()
+      mock_apply_environment_ok()
 
       assert %{
                "environment" => %{"quota" => %{"pods" => "8"}, "limits" => nil},
@@ -466,14 +467,8 @@ defmodule EhosWeb.EnvironmentControllerTest do
     end
   end
 
-  defp mock_environment_status(status),
-    do: stub(ClusterMock, :environment_status, fn _name -> status end)
-
   defp mock_apply_environment_once,
     do: expect(ClusterMock, :apply_environment, fn _environment -> :ok end)
-
-  defp mock_apply_environment,
-    do: stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
 
   defp mock_delete_environment_once,
     do: expect(ClusterMock, :delete_environment, fn _name -> :ok end)

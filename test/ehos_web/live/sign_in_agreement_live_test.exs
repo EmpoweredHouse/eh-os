@@ -10,12 +10,12 @@ defmodule EhosWeb.SignInAgreementLiveTest do
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
   import Hammox
+  import Ehos.ClusterMocks
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Audit.Event
   alias Ehos.Deployments
-  alias Ehos.Deployments.ClusterMock
   alias Ehos.Repo
   alias Ehos.SignIn.Agreements
 
@@ -33,7 +33,9 @@ defmodule EhosWeb.SignInAgreementLiveTest do
     target = environment_fixture()
     default_binding_fixture(target, resource_fixture(serves: :non_production))
 
-    mock_deploy()
+    mock_apply_application_ok()
+
+    mock_apply_deployment_ok()
 
     {:ok, _} = Deployments.deploy(admin, target, @image, manifest("tax", nil))
     tax = Applications.get_application_by_name("tax")
@@ -255,11 +257,5 @@ defmodule EhosWeb.SignInAgreementLiveTest do
                :count
              ) == 2
     end
-  end
-
-  defp mock_deploy do
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _spec -> :ok end)
   end
 end

@@ -11,11 +11,12 @@ defmodule EhosWeb.DeploymentGraphControllerTest do
   import Ehos.GraphDocumentFixtures
   import Ehos.ResourcesFixtures
   import Hammox
+  import Ehos.ClusterMocks
 
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Deployments.Deployment
   alias Ehos.Repo
 
   @moduletag evidence: "D-134"
@@ -32,7 +33,9 @@ defmodule EhosWeb.DeploymentGraphControllerTest do
     target = environment_fixture()
     default_binding_fixture(target, resource_fixture(serves: :non_production))
 
-    mock_deploy()
+    mock_apply_application_ok()
+
+    mock_apply_deployment_ok()
 
     c = %{administrator: administrator, admin: admin, target: target}
 
@@ -176,11 +179,5 @@ defmodule EhosWeb.DeploymentGraphControllerTest do
       )
 
     assert json_response(conn, 404)
-  end
-
-  defp mock_deploy do
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _deployment -> :ok end)
   end
 end

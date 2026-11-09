@@ -8,6 +8,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
   import Hammox
+  import Ehos.ClusterMocks
 
   alias Ehos.Accounts.Scope
   alias Ehos.Deployments
@@ -120,8 +121,8 @@ defmodule EhosWeb.EnvironmentsLiveTest do
     @tag evidence: "D-57"
     test "creates an environment, a second production one included", %{conn: conn} do
       mock_environment_statuses({:ok, %{}})
-      mock_environment_status({:error, :not_found})
-      mock_apply_environment()
+      mock_environment_status_not_found()
+      mock_apply_environment_ok()
 
       {:ok, view, _html} = live(conn, ~p"/environments")
 
@@ -181,8 +182,8 @@ defmodule EhosWeb.EnvironmentsLiveTest do
     } do
       # Once, when the page connects; the refresh after it is five seconds away.
       mock_environment_statuses_once()
-      mock_environment_status({:error, :not_found})
-      mock_apply_environment()
+      mock_environment_status_not_found()
+      mock_apply_environment_ok()
 
       {:ok, view, _html} = live(conn, ~p"/environments?new")
       render_async(view)
@@ -406,7 +407,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       render_async(view)
       assert has_element?(view, "#environment-state", "removing")
 
-      mock_environment_status({:error, :not_found})
+      mock_environment_status_not_found()
       send(view.pid, :refresh)
       render_async(view)
       assert has_element?(view, "#environment-state", "not in the cluster")
@@ -420,7 +421,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
     test "removes it, and goes back to the list", %{conn: conn} do
       environment_fixture(%{name: "review-6"})
       mock_environment_status({:ok, @ready})
-      mock_delete_environment("review-6")
+      mock_delete_environment_once("review-6")
 
       {:ok, view, _html} = live(conn, ~p"/environments/review-6")
       assert has_element?(view, "#environment-removal-explained", "deletes the namespace")
@@ -493,9 +494,11 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         resource_fixture(serves: :non_production)
       )
 
-      mock_environment_status({:error, :not_found})
+      mock_environment_status_not_found()
 
-      mock_deploy()
+      mock_apply_application_ok()
+
+      mock_apply_deployment_ok()
 
       image = "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
 
@@ -533,9 +536,11 @@ defmodule EhosWeb.EnvironmentsLiveTest do
     test "reads what is deployed there again when a deployment there moves", %{conn: conn} do
       environment = environment_fixture()
       default_binding_fixture(environment, resource_fixture(serves: :non_production))
-      mock_environment_status({:error, :not_found})
+      mock_environment_status_not_found()
 
-      mock_deploy()
+      mock_apply_application_ok()
+
+      mock_apply_deployment_ok()
 
       image = "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
 
@@ -594,15 +599,6 @@ defmodule EhosWeb.EnvironmentsLiveTest do
   defp mock_environment_status(name, status),
     do: stub(ClusterMock, :environment_status, fn ^name -> status end)
 
-  defp mock_apply_environment,
-    do: stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
-
-  defp mock_delete_environment(name),
+  defp mock_delete_environment_once(name),
     do: expect(ClusterMock, :delete_environment, fn ^name -> :ok end)
-
-  defp mock_deploy do
-    Deployments.ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _deployment -> :ok end)
-  end
 end

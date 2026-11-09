@@ -11,11 +11,12 @@ defmodule EhosWeb.PromotionsLiveTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
+  import Ehos.ClusterMocks
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment, Promotion}
+  alias Ehos.Deployments.{Deployment, Promotion}
   alias Ehos.Environments
   alias Ehos.Environments.Templates
   alias Ehos.Promotions
@@ -31,9 +32,10 @@ defmodule EhosWeb.PromotionsLiveTest do
   setup :verify_on_exit!
 
   setup do
-    mock_deploy()
-    mock_environment_status({:error, :not_found})
-    mock_apply_environment()
+    mock_apply_application_ok()
+    mock_apply_deployment_ok()
+    mock_environment_status_not_found()
+    mock_apply_environment_ok()
 
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
@@ -1482,17 +1484,6 @@ defmodule EhosWeb.PromotionsLiveTest do
       refute has_element?(view, "#review-compare-missing")
     end
   end
-
-  defp mock_deploy do
-    stub(ClusterMock, :apply_application, fn _name -> :ok end)
-    stub(ClusterMock, :apply_deployment, fn _spec -> :ok end)
-  end
-
-  defp mock_environment_status(status),
-    do: stub(Environments.ClusterMock, :environment_status, fn _name -> status end)
-
-  defp mock_apply_environment,
-    do: stub(Environments.ClusterMock, :apply_environment, fn _environment -> :ok end)
 
   defp mock_delete_environment,
     do: stub(Environments.ClusterMock, :delete_environment, fn _name -> :ok end)

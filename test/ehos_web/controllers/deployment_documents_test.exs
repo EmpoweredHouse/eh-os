@@ -10,9 +10,10 @@ defmodule EhosWeb.DeploymentDocumentsTest do
   import Ehos.GraphDocumentFixtures
   import Ehos.ResourcesFixtures
   import Hammox
+  import Ehos.ClusterMocks
 
   alias Ehos.Audit.Event
-  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Deployments.Deployment
   alias Ehos.Landscape
   alias Ehos.Landscape.GraphDocument
   alias Ehos.Repo
@@ -31,7 +32,9 @@ defmodule EhosWeb.DeploymentDocumentsTest do
     target = environment_fixture()
     default_binding_fixture(target, resource_fixture(serves: :non_production))
 
-    mock_deploy()
+    mock_apply_application_ok()
+
+    mock_apply_deployment_ok()
 
     {:ok, %{token: token}} = ehos_credential(administrator)
     %{token: token, target: target}
@@ -316,11 +319,5 @@ defmodule EhosWeb.DeploymentDocumentsTest do
     # Neither answer is a decision, so neither is recorded, a preview's included.
     assert nothing_deployed?()
     refute Repo.exists?(from e in Event, where: e.action == "deployment.preview")
-  end
-
-  defp mock_deploy do
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _deployment -> :ok end)
   end
 end

@@ -9,6 +9,7 @@ defmodule EhosWeb.ResourcesLiveTest do
   import Ehos.ResourcesFixtures
   import Hammox
   import Ecto.Query
+  import Ehos.ClusterMocks
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications.Application
@@ -26,7 +27,7 @@ defmodule EhosWeb.ResourcesLiveTest do
   setup %{conn: conn} do
     operator = person_fixture()
     bind_role(operator, "ehos.platform_operator")
-    mock_environment_status({:error, :not_found})
+    mock_environment_status_not_found()
     mock_environment_statuses({:ok, %{}})
     %{conn: log_in_person(conn, operator), operator: Scope.for_person(operator)}
   end
@@ -252,7 +253,7 @@ defmodule EhosWeb.ResourcesLiveTest do
       conn: conn
     } do
       environment_fixture(%{name: "review-v"})
-      mock_environment_status({:error, :not_found})
+      mock_environment_status_not_found()
 
       {:ok, view, _html} =
         live(log_in_person(conn, platform_viewer_fixture()), ~p"/environments/review-v")
@@ -335,7 +336,9 @@ defmodule EhosWeb.ResourcesLiveTest do
       default_binding_fixture(environment, resource_fixture(serves: :non_production))
       resource_fixture(name: "trial-db", serves: :non_production)
 
-      mock_deploy()
+      mock_apply_application_ok()
+
+      mock_apply_deployment_ok()
 
       {:ok, view, _html} = live(conn, ~p"/environments/review-u?#{[set: "default"]}")
 
@@ -460,7 +463,7 @@ defmodule EhosWeb.ResourcesLiveTest do
 
   describe "creating an environment" do
     test "binds the default chosen with it", %{conn: conn} do
-      mock_apply_environment()
+      mock_apply_environment_ok()
       production = resource_fixture(name: "prod-db")
       other = resource_fixture(name: "test-db", serves: :non_production)
 
@@ -566,7 +569,7 @@ defmodule EhosWeb.ResourcesLiveTest do
     end
 
     test "the creation form takes only text as its resource", %{conn: conn} do
-      mock_apply_environment()
+      mock_apply_environment_ok()
       {:ok, view, _html} = live(conn, ~p"/environments?new")
 
       render_change(view, "validate", %{
@@ -652,21 +655,9 @@ defmodule EhosWeb.ResourcesLiveTest do
     end
   end
 
-  defp mock_environment_status(status),
-    do: stub(ClusterMock, :environment_status, fn _name -> status end)
-
   defp mock_environment_statuses(statuses),
     do: stub(ClusterMock, :environment_statuses, fn -> statuses end)
 
-  defp mock_apply_environment,
-    do: stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
-
   defp mock_delete_environment(name),
     do: stub(ClusterMock, :delete_environment, fn ^name -> :ok end)
-
-  defp mock_deploy do
-    Ehos.Deployments.ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _deployment -> :ok end)
-  end
 end

@@ -304,13 +304,8 @@ defmodule EhosWeb.InstallationDomainLiveTest do
 
   # #1292: the first render does not list them, the connected page lists them once, in a task.
   test "lists the addresses' certificates once a view, once the page is connected", %{conn: conn} do
-    mock_values(:off)
-    test = self()
-
-    stub(Ehos.Installation.ClusterMock, :list, fn :address_certificates ->
-      send(test, :listed)
-      {:ok, []}
-    end)
+    mock_domain_records(:off)
+    mock_list_certificates_telling(self())
 
     first = conn |> get(~p"/installation/domain") |> html_response(200)
 
@@ -335,8 +330,8 @@ defmodule EhosWeb.InstallationDomainLiveTest do
   test "says EHOS cannot read the addresses' certificates when the cluster does not answer", %{
     conn: conn
   } do
-    mock_values(:off)
-    stub(Ehos.Installation.ClusterMock, :list, fn :address_certificates -> {:error, :timeout} end)
+    mock_domain_records(:off)
+    mock_list_certificates({:error, :timeout})
 
     {:ok, view, _html} = live(conn, ~p"/installation/domain")
     render_async(view)
@@ -349,11 +344,8 @@ defmodule EhosWeb.InstallationDomainLiveTest do
   end
 
   test "says EHOS cannot read the addresses' certificates when their list stops", %{conn: conn} do
-    mock_values(:off)
-
-    stub(Ehos.Installation.ClusterMock, :list, fn :address_certificates ->
-      raise "the list stopped"
-    end)
+    mock_domain_records(:off)
+    mock_list_certificates_raising("the list stopped")
 
     {:ok, view, _html} = live(conn, ~p"/installation/domain")
     render_async(view)
@@ -366,7 +358,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
   end
 
   test "opens from the Installation page", %{conn: conn} do
-    mock_list_nothing()
+    mock_list_empty()
 
     mock_domain_records(:off)
     {:ok, view, _html} = live(conn, ~p"/installation")
@@ -390,7 +382,21 @@ defmodule EhosWeb.InstallationDomainLiveTest do
         {:ok, certificates}
       end)
 
-  defp mock_list_nothing do
+  defp mock_list_certificates(answer),
+    do: stub(Ehos.Installation.ClusterMock, :list, fn :address_certificates -> answer end)
+
+  # Lists none, and says to the test each time it is asked.
+  defp mock_list_certificates_telling(test) do
+    stub(Ehos.Installation.ClusterMock, :list, fn :address_certificates ->
+      send(test, :listed)
+      {:ok, []}
+    end)
+  end
+
+  defp mock_list_certificates_raising(message),
+    do: stub(Ehos.Installation.ClusterMock, :list, fn :address_certificates -> raise message end)
+
+  defp mock_list_empty do
     stub(Ehos.Installation.ClusterMock, :list, fn
       :address_certificates -> {:ok, []}
       _kind -> {:ok, []}

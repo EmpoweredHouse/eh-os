@@ -9,6 +9,7 @@ defmodule EhosWeb.EnvironmentQuotaLiveTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Hammox
+  import Ehos.ClusterMocks
 
   alias Ehos.Audit.Event
   alias Ehos.Environments.ClusterMock
@@ -31,7 +32,7 @@ defmodule EhosWeb.EnvironmentQuotaLiveTest do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
     mock_environment_status({:ok, @ready})
-    mock_apply_environment()
+    mock_apply_environment_ok()
 
     %{
       conn: log_in_person(conn, administrator),
@@ -160,7 +161,4 @@ defmodule EhosWeb.EnvironmentQuotaLiveTest do
 
   defp mock_environment_status(status),
     do: stub(ClusterMock, :environment_status, fn _name -> status end)
-
-  defp mock_apply_environment,
-    do: stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
 end

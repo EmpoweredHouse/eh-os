@@ -10,11 +10,11 @@ defmodule EhosWeb.PeopleAgreementLiveTest do
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
   import Hammox
+  import Ehos.ClusterMocks
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Deployments
-  alias Ehos.Deployments.ClusterMock
   alias Ehos.People.Agreements
 
   @moduletag evidence: "D-81"
@@ -30,7 +30,9 @@ defmodule EhosWeb.PeopleAgreementLiveTest do
     target = environment_fixture()
     default_binding_fixture(target, resource_fixture(serves: :non_production))
 
-    mock_deploy()
+    mock_apply_application_ok()
+
+    mock_apply_deployment_ok()
 
     document =
       @v2
@@ -121,11 +123,5 @@ defmodule EhosWeb.PeopleAgreementLiveTest do
     {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), tab)
     assert has_element?(view, "#people-reading-state", "agreed, no longer asked")
     assert has_element?(view, "#people-reading-why", "no longer asks")
-  end
-
-  defp mock_deploy do
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _spec -> :ok end)
   end
 end

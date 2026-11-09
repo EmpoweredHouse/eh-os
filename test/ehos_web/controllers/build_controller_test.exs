@@ -10,6 +10,7 @@ defmodule EhosWeb.BuildControllerTest do
   import Ehos.GitHubTokenFixtures
   import Ehos.GraphDocumentFixtures
   import Hammox
+  import Ehos.ClusterMocks
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
@@ -17,7 +18,6 @@ defmodule EhosWeb.BuildControllerTest do
   alias Ehos.Builds.Build
   alias Ehos.DeploymentIdentities
   alias Ehos.DeploymentIdentities.GitHubAccount
-  alias Ehos.Deployments.ClusterMock
   alias Ehos.Landscape.GraphDocument
   alias Ehos.Repo
   alias Ehos.SignIn
@@ -34,7 +34,7 @@ defmodule EhosWeb.BuildControllerTest do
   setup :verify_on_exit!
 
   setup do
-    mock_apply_application()
+    mock_apply_application_ok()
 
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
@@ -480,6 +480,4 @@ defmodule EhosWeb.BuildControllerTest do
     assert get_resp_header(conn, "content-type") == ["application/schema+json; charset=utf-8"]
     assert get(build_conn(), "/schemas/ehos.bundle/v9.json").status == 404
   end
-
-  defp mock_apply_application, do: stub(ClusterMock, :apply_application, fn _name -> :ok end)
 end

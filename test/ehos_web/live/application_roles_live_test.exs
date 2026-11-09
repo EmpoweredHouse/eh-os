@@ -10,12 +10,12 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
   import Hammox
+  import Ehos.ClusterMocks
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Applications.ManifestVersion
   alias Ehos.Deployments
-  alias Ehos.Deployments.ClusterMock
   alias Ehos.Repo
 
   @moduletag evidence: "D-32"
@@ -31,7 +31,9 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
     target = environment_fixture()
     default_binding_fixture(target, resource_fixture(serves: :non_production))
 
-    mock_deploy()
+    mock_apply_application_ok()
+
+    mock_apply_deployment_ok()
 
     {:ok, deployment} = Deployments.deploy(scope, target, @image, Jason.encode!(journal()))
 
@@ -293,11 +295,5 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
              "#versions-#{c.deployed.id} .version-arrived",
              "With a deployment to #{c.target.name}"
            )
-  end
-
-  defp mock_deploy do
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _deployment -> :ok end)
   end
 end

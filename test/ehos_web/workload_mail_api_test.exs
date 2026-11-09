@@ -10,13 +10,14 @@ defmodule EhosWeb.WorkloadMailAPITest do
   import Ehos.ResourcesFixtures
   import Hammox
   import Swoosh.TestAssertions
+  import Ehos.ClusterMocks
 
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
   alias Ehos.Credentials
   alias Ehos.Credentials.Keys
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Deployments.Deployment
   alias Ehos.Mail.Agreements
   alias Ehos.Operator.Workload, as: OperatorWorkload
   alias Ehos.Repo
@@ -37,7 +38,9 @@ defmodule EhosWeb.WorkloadMailAPITest do
     target = environment_fixture()
     default_binding_fixture(target, resource_fixture(serves: :non_production))
 
-    mock_deploy()
+    mock_apply_application_ok()
+
+    mock_apply_deployment_ok()
 
     mock_fetch_from_deployments()
 
@@ -322,10 +325,4 @@ defmodule EhosWeb.WorkloadMailAPITest do
     do: stub(ClientsMock, :fetch, &ClientsImpl.fetch/1)
 
   defp mock_mail_disabled, do: Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
-
-  defp mock_deploy do
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _spec -> :ok end)
-  end
 end

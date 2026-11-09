@@ -11,12 +11,13 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
   import Ehos.ResourcesFixtures
   import Ehos.RateLimits
   import Hammox
+  import Ehos.ClusterMocks
 
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
   alias Ehos.Credentials
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Deployments.Deployment
   alias Ehos.Environments.Environment
   alias Ehos.Operator.Workload, as: OperatorWorkload
   alias Ehos.People
@@ -40,7 +41,9 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
     target = environment_fixture()
     default_binding_fixture(target, resource_fixture(serves: :non_production))
 
-    mock_deploy()
+    mock_apply_application_ok()
+
+    mock_apply_deployment_ok()
 
     mock_fetch_from_deployments()
 
@@ -470,10 +473,4 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
   # The clients of sign-in are those the deployments make, as in a release.
   defp mock_fetch_from_deployments,
     do: stub(ClientsMock, :fetch, &ClientsImpl.fetch/1)
-
-  defp mock_deploy do
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _spec -> :ok end)
-  end
 end

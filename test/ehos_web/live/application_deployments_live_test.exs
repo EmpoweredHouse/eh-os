@@ -8,6 +8,7 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
   import Hammox
+  import Ehos.ClusterMocks
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
@@ -32,7 +33,8 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     staging = environment_fixture()
     default_binding_fixture(target, resource_fixture(serves: :non_production))
 
-    mock_deploy_refusing(@failing)
+    mock_apply_application_ok()
+    mock_apply_deployment_refusing(@failing)
 
     {:ok, in_force} = Deployments.deploy(admin, target, @image, File.read!(@v2))
     {:error, {:cluster_refused, failed}} = Deployments.deploy(admin, target, @failing, v2())
@@ -306,10 +308,8 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
   end
 
   # The cluster refuses the deployment of `image`, and takes every other.
-  defp mock_deploy_refusing(image) do
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn
+  defp mock_apply_deployment_refusing(image) do
+    stub(ClusterMock, :apply_deployment, fn
       %{"image" => ^image} -> {:error, {:invalid, "spec.image: no"}}
       _deployment -> :ok
     end)

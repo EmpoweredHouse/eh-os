@@ -11,11 +11,12 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
   import Ehos.GraphDocumentFixtures
   import Ehos.ResourcesFixtures
   import Hammox
+  import Ehos.ClusterMocks
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Builds.Build
-  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Deployments.Deployment
   alias Ehos.Environments.{Environment, Templates}
   alias Ehos.Landscape
   alias Ehos.Repo
@@ -29,7 +30,8 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
   setup :verify_on_exit!
 
   setup %{conn: conn} do
-    mock_deploy()
+    mock_apply_application_ok()
+    mock_apply_deployment_ok()
 
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
@@ -501,12 +503,6 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     # With no build at all, there is no filter to point to.
     refute has_element?(view, "#builds-filter")
     refute has_element?(view, "#no-builds", "Select another ref")
-  end
-
-  defp mock_deploy do
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _deployment -> :ok end)
   end
 
   defp mock_delete_environment,

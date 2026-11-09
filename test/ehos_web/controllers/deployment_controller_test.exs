@@ -9,6 +9,7 @@ defmodule EhosWeb.DeploymentControllerTest do
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
   import Hammox
+  import Ehos.ClusterMocks
 
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
@@ -47,7 +48,8 @@ defmodule EhosWeb.DeploymentControllerTest do
   end
 
   test "deploys the image, and answers with the deployment and its digests", c do
-    mock_deploy()
+    mock_apply_application_ok()
+    mock_apply_deployment_ok()
 
     conn = deploy(c.conn, c.administrator, %{environment: c.target.name, image: @image})
 
@@ -66,7 +68,8 @@ defmodule EhosWeb.DeploymentControllerTest do
   # D-129: a person states where it came from, in a form the server checks; it is kept as theirs.
   @tag evidence: "D-129"
   test "keeps a commit and ref a person states, and none when they state neither", c do
-    mock_deploy()
+    mock_apply_application_ok()
+    mock_apply_deployment_ok()
     commit = String.duplicate("3f9c2a1b", 5)
 
     conn =
@@ -485,7 +488,8 @@ defmodule EhosWeb.DeploymentControllerTest do
 
     # One in force, one the cluster did not take, and one refused before it was decided.
     defp deployed(c) do
-      mock_deploy()
+      mock_apply_application_ok()
+      mock_apply_deployment_ok()
       scope = Scope.for_person(c.administrator)
       document = File.read!(@v2)
       {:ok, first} = Ehos.Deployments.deploy(scope, c.target, @image, document)
@@ -561,7 +565,8 @@ defmodule EhosWeb.DeploymentControllerTest do
     # #802: the deployment decided next, and what it changed.
     test "names for each deployment before the one decided next, and what it changed", c do
       {_first, failed} = deployed(c)
-      mock_deploy()
+      mock_apply_application_ok()
+      mock_apply_deployment_ok()
       scope = Scope.for_person(c.administrator)
       {:ok, last} = Ehos.Deployments.deploy(scope, c.target, @other_image, File.read!(@v2))
 
@@ -734,10 +739,4 @@ defmodule EhosWeb.DeploymentControllerTest do
 
   defp mock_apply_deployment(result),
     do: stub(ClusterMock, :apply_deployment, fn _deployment -> result end)
-
-  defp mock_deploy(result \\ :ok) do
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _deployment -> result end)
-  end
 end

@@ -5,6 +5,7 @@ defmodule EhosWeb.MyRolesLiveTest do
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.ClusterMocks
 
   alias Ehos.Accounts.Scope
   alias Ehos.Agents
@@ -144,7 +145,8 @@ defmodule EhosWeb.MyRolesLiveTest do
     @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
 
     setup do
-      mock_deploy()
+      mock_apply_application_ok()
+      mock_apply_deployment_ok()
       administrator = person_fixture()
       bind_role(administrator, "ehos.administrator")
       %{admin: Scope.for_person(administrator)}
@@ -227,10 +229,5 @@ defmodule EhosWeb.MyRolesLiveTest do
       {:ok, view, _html} = c.conn |> log_in_person(person) |> live(~p"/me")
       refute has_element?(view, "#open-#{own.id}")
     end
-  end
-
-  defp mock_deploy do
-    Hammox.stub(Ehos.Deployments.ClusterMock, :apply_application, fn _name -> :ok end)
-    Hammox.stub(Ehos.Deployments.ClusterMock, :apply_deployment, fn _spec -> :ok end)
   end
 end

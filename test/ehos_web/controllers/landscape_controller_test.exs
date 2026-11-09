@@ -11,13 +11,14 @@ defmodule EhosWeb.LandscapeControllerTest do
   import Ehos.GraphDocumentFixtures
   import Ehos.ResourcesFixtures
   import Hammox
+  import Ehos.ClusterMocks
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Applications.Application
   alias Ehos.Audit.Event
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Deployments.Deployment
   alias Ehos.Environments.{Environment, Templates}
   alias Ehos.Repo
 
@@ -34,7 +35,9 @@ defmodule EhosWeb.LandscapeControllerTest do
     target = environment_fixture()
     default_binding_fixture(target, resource_fixture(serves: :non_production))
 
-    mock_deploy()
+    mock_apply_application_ok()
+
+    mock_apply_deployment_ok()
 
     {:ok, deployment} =
       Deployments.deploy(
@@ -363,11 +366,5 @@ defmodule EhosWeb.LandscapeControllerTest do
                "message" => "You are not signed in. Run `ehosctl login`."
              }
     end
-  end
-
-  defp mock_deploy do
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _deployment -> :ok end)
   end
 end
