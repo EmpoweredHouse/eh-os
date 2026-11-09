@@ -78,9 +78,10 @@ defmodule Ehos.Domains do
 
   @typedoc """
   A mapping as the console and EHOS's API show it: the domain, what it is mapped to, its state,
-  whether it is being removed, cert-manager's reason when it failed, who mapped it and when, the record to make, the last check (`nil` before the first), when the
-  next is due, and the applications whose deployments there name this one in their `signIn`, whose
-  calls to its canonical address stop once its entry `web` is mapped.
+  whether it is being removed, cert-manager's reason when it failed, who mapped it and when, the
+  record to make, the last check (`nil` before the first), when the next is due, and the
+  applications whose deployments there name this one in their `signIn`, whose calls to its
+  canonical address stop once its entry `web` is mapped.
   """
   @type reading :: %{
           name: String.t(),
