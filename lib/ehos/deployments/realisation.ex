@@ -263,6 +263,9 @@ defmodule Ehos.Deployments.Realisation do
 
   # D-155: what the operator reports of the mapped domains moves mappings on, so it is taken only
   # from a status about a deployment of this application and environment, as the client key is.
+  # Where nothing is served, nor kept, there is nothing to take, and nothing to ask.
+  defp observed(_deployments, _object, %{domains: [], reported: [], available: []}), do: :ok
+
   defp observed([latest | _] = deployments, object, served) do
     about = get_in(object || %{}, ["status", "deployment"])
 

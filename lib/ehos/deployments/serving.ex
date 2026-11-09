@@ -120,9 +120,13 @@ defmodule Ehos.Deployments.Serving do
   environment whose entry the spec serves publicly; without the key when there are none. `served`
   is what `served/2` gives there, read here when not given.
   """
-  @spec with_domains(map(), Deployment.t(), served() | nil) :: map()
-  def with_domains(spec, %Deployment{} = deployment, served \\ nil) do
-    served = served || served(deployment.application_id, deployment.environment_id)
+  @spec with_domains(map(), Deployment.t()) :: map()
+  def with_domains(spec, %Deployment{} = deployment),
+    do:
+      with_domains(spec, deployment, served(deployment.application_id, deployment.environment_id))
+
+  @spec with_domains(map(), Deployment.t(), served()) :: map()
+  def with_domains(spec, %Deployment{}, served) do
     public = Reads.public_entries(spec)
     domains = for domain <- served.domains, domain["entry"] in public, do: domain
 
