@@ -12,6 +12,14 @@ defmodule Ehos.Dev.ChartTest do
 
   @plugins "NAME    \tVERSION\tTYPE  \nunittest\t1.1.2  \tcli/v1\n"
   @readme "# The EHOS chart\n"
+  @unittest_install [
+    "plugin",
+    "install",
+    "https://github.com/helm-unittest/helm-unittest",
+    "--version",
+    "v1.1.2",
+    "--verify=false"
+  ]
 
   # A chart directory holding only what the checks read: its README.
   setup %{tmp_dir: tmp_dir} do
@@ -25,7 +33,7 @@ defmodule Ehos.Dev.ChartTest do
     test "passes lint, the chart's tests, validation and the docs check, in that order", %{
       chart: chart
     } do
-      stub_tools()
+      mock_tools()
 
       checks = check(chart)
 
@@ -34,7 +42,7 @@ defmodule Ehos.Dev.ChartTest do
     end
 
     test "lints strictly, in ehos-system, with every required value set", %{chart: chart} do
-      stub_tools(%{["lint" | :_] => &send_args/1})
+      mock_tools(%{["lint" | :_] => &send_args/1})
 
       check(chart)
 
@@ -48,7 +56,7 @@ defmodule Ehos.Dev.ChartTest do
          %{chart: chart} do
       test_pid = self()
 
-      stub_tools(%{
+      mock_tools(%{
         kubeconform: fn args ->
           send(test_pid, {:kubeconform, args})
           {"Summary: 11 valid\n", 0}
@@ -68,71 +76,67 @@ defmodule Ehos.Dev.ChartTest do
 
   describe "check/1 reports" do
     test "a failing lint with helm's own output", %{chart: chart} do
-      stub_tools(%{["lint" | :_] => fn _args -> {"[ERROR] templates/: bad\n", 1} end})
+      mock_tools(%{["lint" | :_] => fn _args -> {"[ERROR] templates/: bad\n", 1} end})
 
-      assert [{"lint", message}] = failures(check(chart))
-      assert message =~ "`helm` failed"
-      assert message =~ "[ERROR] templates/: bad"
+      assert failures(check(chart)) == [{"lint", "`helm` failed:\n[ERROR] templates/: bad\n"}]
     end
 
     test "a missing helm-unittest plugin, and how to install it", %{chart: chart} do
-      stub_tools(%{["plugin", "list"] => fn _args -> {"NAME\tVERSION\n", 0} end})
+      mock_tools(%{["plugin", "list"] => fn _args -> {"NAME\tVERSION\n", 0} end})
 
-      assert [{"unittest", message}] =
-               failures(check(chart))
-
-      assert message =~ "helm-unittest 1.1.2 is not installed. Run `mix ehos.chart.setup`"
+      assert failures(check(chart)) == [
+               {"unittest", "helm-unittest 1.1.2 is not installed. Run `mix ehos.chart.setup`"}
+             ]
     end
 
     test "another version of helm-unittest as not installed", %{chart: chart} do
-      stub_tools(%{["plugin", "list"] => fn _args -> {"unittest\t1.0.3\tcli/v1\n", 0} end})
+      mock_tools(%{["plugin", "list"] => fn _args -> {"unittest\t1.0.3\tcli/v1\n", 0} end})
 
-      assert [{"unittest", message}] =
-               failures(check(chart))
-
-      assert message =~ "helm-unittest 1.1.2 is not installed"
+      assert failures(check(chart)) == [
+               {"unittest", "helm-unittest 1.1.2 is not installed. Run `mix ehos.chart.setup`"}
+             ]
     end
 
     test "an object kubeconform rejects", %{chart: chart} do
-      stub_tools(%{kubeconform: fn _args -> {"Deployment is invalid: bogusField\n", 1} end})
+      mock_tools(%{kubeconform: fn _args -> {"Deployment is invalid: bogusField\n", 1} end})
 
-      assert [{"kubeconform", message}] =
-               failures(check(chart))
-
-      assert message =~ "bogusField"
+      assert failures(check(chart)) == [
+               {"kubeconform", "`kubeconform` failed:\nDeployment is invalid: bogusField\n"}
+             ]
     end
 
     test "a chart that does not render, without running kubeconform", %{chart: chart} do
-      stub_tools(%{
+      mock_tools(%{
         ["template" | :_] => fn _args -> {"Error: image.digest is required\n", 1} end,
         kubeconform: fn _args -> flunk("kubeconform ran on a chart that did not render") end
       })
 
-      assert [{"kubeconform", message}] =
-               failures(check(chart))
-
-      assert message =~ "`helm` failed"
-      assert message =~ "image.digest is required"
+      assert failures(check(chart)) == [
+               {"kubeconform", "`helm` failed:\nError: image.digest is required\n"}
+             ]
     end
 
     test "a missing kubeconform, and how to install it", %{chart: chart} do
-      stub_tools(%{kubeconform: fn _args -> {:error, :not_found} end})
+      mock_tools(%{kubeconform: fn _args -> {:error, :not_found} end})
 
-      assert [{"kubeconform", message}] =
-               failures(check(chart))
-
-      assert message == "`kubeconform` is not installed. Run `asdf install` in this directory"
+      assert failures(check(chart)) == [
+               {"kubeconform",
+                "`kubeconform` is not installed. Run `asdf install` in this directory"}
+             ]
     end
 
     test "a README that differs from what helm-docs generates", %{chart: chart} do
-      stub_tools(%{docs: "# The EHOS chart\n\n| a new value |\n"})
+      mock_tools(%{docs: "# The EHOS chart\n\n| a new value |\n"})
 
-      assert [{"docs", message}] = failures(check(chart))
-      assert message =~ "README.md is out of date"
+      assert failures(check(chart)) == [
+               {"docs",
+                "#{chart}/README.md is out of date. " <>
+                  "Run `helm-docs --chart-search-root #{chart}` and commit it"}
+             ]
     end
 
     test "that the committed README is left alone", %{chart: chart} do
-      stub_tools(%{docs: "# Something else\n"})
+      mock_tools(%{docs: "# Something else\n"})
 
       check(chart)
 
@@ -142,72 +146,54 @@ defmodule Ehos.Dev.ChartTest do
 
   describe "setup/1" do
     test "does nothing when the pinned plugin is installed" do
-      expect(CommandRunnerMock, :run, fn "helm", ["plugin", "list"] -> {@plugins, 0} end)
+      mock_plugin_list(@plugins)
 
-      assert {:ok, "helm-unittest 1.1.2 is installed"} = Chart.setup(runner: CommandRunnerMock)
+      assert Chart.setup(runner: CommandRunnerMock) == {:ok, "helm-unittest 1.1.2 is installed"}
     end
 
     test "installs the pinned version, unverified because it is not signed" do
-      CommandRunnerMock
-      |> expect(:run, fn "helm", ["plugin", "list"] -> {"NAME\tVERSION\n", 0} end)
-      |> expect(:run, fn "helm", args ->
-        assert args == [
-                 "plugin",
-                 "install",
-                 "https://github.com/helm-unittest/helm-unittest",
-                 "--version",
-                 "v1.1.2",
-                 "--verify=false"
-               ]
+      mock_plugin_list("NAME\tVERSION\n")
+      mock_plugin_install({"Installed plugin: unittest\n", 0})
 
-        {"Installed plugin: unittest\n", 0}
-      end)
-
-      assert {:ok, "installed helm-unittest 1.1.2"} = Chart.setup(runner: CommandRunnerMock)
+      assert Chart.setup(runner: CommandRunnerMock) == {:ok, "installed helm-unittest 1.1.2"}
     end
 
     test "replaces another version" do
-      CommandRunnerMock
-      |> expect(:run, fn "helm", ["plugin", "list"] -> {"unittest\t1.0.3\n", 0} end)
-      |> expect(:run, fn "helm", ["plugin", "uninstall", "unittest"] -> {"", 0} end)
-      |> expect(:run, fn "helm", ["plugin", "install" | _] -> {"", 0} end)
+      mock_plugin_list("unittest\t1.0.3\n")
+      mock_plugin_uninstall({"", 0})
+      mock_plugin_install({"", 0})
 
-      assert {:ok, _message} = Chart.setup(runner: CommandRunnerMock)
+      assert Chart.setup(runner: CommandRunnerMock) == {:ok, "installed helm-unittest 1.1.2"}
     end
 
     test "reports a failed uninstall of another version instead of installing over it" do
-      CommandRunnerMock
-      |> expect(:run, fn "helm", ["plugin", "list"] -> {"unittest\t1.0.3\n", 0} end)
-      |> expect(:run, fn "helm", ["plugin", "uninstall", "unittest"] ->
-        {"permission denied\n", 1}
-      end)
+      mock_plugin_list("unittest\t1.0.3\n")
+      mock_plugin_uninstall({"permission denied\n", 1})
 
-      assert {:error, message} = Chart.setup(runner: CommandRunnerMock)
-      assert message =~ "uninstalling helm-unittest 1.0.3 failed"
-      assert message =~ "permission denied"
+      assert Chart.setup(runner: CommandRunnerMock) ==
+               {:error, "uninstalling helm-unittest 1.0.3 failed:\npermission denied\n"}
     end
 
     test "reports a failed installation with helm's output" do
-      CommandRunnerMock
-      |> expect(:run, fn "helm", ["plugin", "list"] -> {"", 0} end)
-      |> expect(:run, fn "helm", ["plugin", "install" | _] -> {"no route to host\n", 1} end)
+      mock_plugin_list("")
+      mock_plugin_install({"no route to host\n", 1})
 
-      assert {:error, message} = Chart.setup(runner: CommandRunnerMock)
-      assert message =~ "no route to host"
+      assert Chart.setup(runner: CommandRunnerMock) ==
+               {:error, "installing helm-unittest failed:\nno route to host\n"}
     end
 
     test "says how to install helm when it is missing" do
-      expect(CommandRunnerMock, :run, fn "helm", _args -> {:error, :not_found} end)
+      mock_helm_missing()
 
-      assert {:error, "`helm` is not installed. Run `asdf install` in this directory"} =
-               Chart.setup(runner: CommandRunnerMock)
+      assert Chart.setup(runner: CommandRunnerMock) ==
+               {:error, "`helm` is not installed. Run `asdf install` in this directory"}
     end
   end
 
   # Stubs every tool the checks run with a passing result. `overrides` replaces one: a helm
   # subcommand by its leading arguments (`["lint" | :_]` matches any `helm lint …`), `:kubeconform`,
   # or `:docs` with the README helm-docs writes (by default the committed one).
-  defp stub_tools(overrides \\ %{}) do
+  defp mock_tools(overrides \\ %{}) do
     stub(CommandRunnerMock, :run, fn
       "helm", args ->
         overrides
@@ -250,4 +236,20 @@ defmodule Ehos.Dev.ChartTest do
   end
 
   defp failures(checks), do: for({:error, name, message} <- checks, do: {name, message})
+
+  defp mock_plugin_list(output),
+    do: expect(CommandRunnerMock, :run, fn "helm", ["plugin", "list"] -> {output, 0} end)
+
+  # The pinned version, unverified because it is not signed.
+  defp mock_plugin_install(answer),
+    do: expect(CommandRunnerMock, :run, fn "helm", @unittest_install -> answer end)
+
+  defp mock_plugin_uninstall(answer),
+    do:
+      expect(CommandRunnerMock, :run, fn "helm", ["plugin", "uninstall", "unittest"] ->
+        answer
+      end)
+
+  defp mock_helm_missing,
+    do: expect(CommandRunnerMock, :run, fn "helm", _args -> {:error, :not_found} end)
 end

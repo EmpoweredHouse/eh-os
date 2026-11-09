@@ -801,7 +801,7 @@ defmodule Ehos.Dev.MaturityTest do
     assert reason =~ "is not YAML"
 
     File.write!(file, "areas: {x: X}\n")
-    assert {:error, _no_concepts} = Maturity.read(file)
+    assert Maturity.read(file) == {:error, "#{file} has no mapping of areas and of concepts"}
 
     File.write!(file, "areas: {x: X\nconcepts: [")
     assert {:error, reason} = Maturity.read(file)

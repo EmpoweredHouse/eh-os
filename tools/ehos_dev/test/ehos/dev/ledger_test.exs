@@ -17,7 +17,7 @@ defmodule Ehos.Dev.LedgerTest do
 
   describe "deploy/1" do
     test "fetches the dependencies on this machine, builds the image, and applies it by digest" do
-      calls = record_calls()
+      calls = mock_programs_recording()
 
       assert {:ok, "ledger is running in ledger-staging (image #{@digest})"} == deploy()
 
@@ -36,12 +36,12 @@ defmodule Ehos.Dev.LedgerTest do
     end
 
     test "applies the manifest with the image it pushed, and the CA's certificate beside it" do
-      calls = record_calls()
+      calls = mock_programs_recording()
 
-      assert {:ok, _message} = deploy()
+      assert deploy() == {:ok, "ledger is running in ledger-staging (image #{@digest})"}
 
       assert [files] = for({:applied, files} <- calls.(), do: files)
-      assert ["1-ledger.json", "2-ehos-ca.json"] = files |> Map.keys() |> Enum.sort()
+      assert files |> Map.keys() |> Enum.sort() == ["1-ledger.json", "2-ehos-ca.json"]
 
       assert %{"kind" => "List", "items" => [%{"kind" => "Namespace"} | _] = items} =
                Jason.decode!(files["1-ledger.json"])
@@ -57,25 +57,30 @@ defmodule Ehos.Dev.LedgerTest do
     end
 
     test "refuses before building when there is no cluster" do
-      calls = record_calls(exists: false)
+      calls = mock_programs_recording(exists: false)
 
-      assert {:error, "There is no cluster ehos. Run `mix ehos.cluster up`"} = deploy()
+      assert deploy() == {:error, "There is no cluster ehos. Run `mix ehos.cluster up`"}
       refute Enum.any?(calls.(), &match?({"docker", _}, &1))
     end
 
     test "stops, with Mix's output, when the dependencies cannot be fetched" do
-      calls = record_calls(deps: {"could not read Username for 'https://github.com'\n", 1})
+      calls =
+        mock_programs_recording(deps: {"could not read Username for 'https://github.com'\n", 1})
 
-      assert {:error, "`mix deps.get` failed with exit status 1:\ncould not read Username" <> _} =
-               deploy()
+      assert deploy() ==
+               {:error,
+                "`mix deps.get` failed with exit status 1:\n" <>
+                  "could not read Username for 'https://github.com'\n"}
 
       refute Enum.any?(calls.(), &match?({"docker", _}, &1))
     end
 
     test "fails with kubectl's output when ledger does not become ready" do
-      record_calls(rollout: {"error: timed out waiting for the condition\n", 1})
+      mock_programs_recording(rollout: {"error: timed out waiting for the condition\n", 1})
 
-      assert {:error, "`kubectl` failed with exit status 1:\nerror: timed out" <> _} = deploy()
+      assert deploy() ==
+               {:error,
+                "`kubectl` failed with exit status 1:\nerror: timed out waiting for the condition\n"}
     end
   end
 
@@ -218,8 +223,8 @@ defmodule Ehos.Dev.LedgerTest do
             "apiVersion: v1\nkind: Service\n",
             "# LEDGER_IMAGE is replaced\napiVersion: v1\nkind: Service\n"
           ] do
-        assert {:error, "test/apps/ledger/deploy/ledger.yaml names no image LEDGER_IMAGE"} =
-                 Ledger.render(manifest, @image)
+        assert Ledger.render(manifest, @image) ==
+                 {:error, "test/apps/ledger/deploy/ledger.yaml names no image LEDGER_IMAGE"}
       end
     end
 
@@ -256,7 +261,7 @@ defmodule Ehos.Dev.LedgerTest do
   #   * `:exists` — whether `k3d cluster get` finds the cluster (by default, it does);
   #   * `:deps` — what `mix deps.get` returns;
   #   * `:rollout` — what `kubectl rollout status` returns.
-  defp record_calls(opts \\ []) do
+  defp mock_programs_recording(opts \\ []) do
     {:ok, agent} = Agent.start_link(fn -> [] end)
     record = fn call -> Agent.update(agent, &[call | &1]) end
     exists? = Keyword.get(opts, :exists, true)
