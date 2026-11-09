@@ -13,8 +13,14 @@ defmodule Ehos.Domains.Mapping do
     * `:failed` — no certificate was issued;
     * `:lost` — the DNS stopped agreeing after the mapping was switched.
 
+  `switched` is the mark D-155 puts in the spec once sign-in accepts the domain, so the workload
+  runs there; `removal` the step of removing a switched mapping, `:canonical` while the entry's
+  canonical address comes back and `:rollback` while the workload rolls back to it, `nil` for a
+  mapping not being removed; `failure` cert-manager's reason for a failed one.
+
   `check` is the last check as `Ehos.Domains.Check` gives it, kept as JSON; `next_check_at` when
-  the next is due, and `disagreed` how many checks in a row did not agree.
+  the next is due; `disagreed` how many checks in a row disagreed, `not_agreed` how many did not
+  agree, unknown ones included, and `agreed` how many agreed.
   """
 
   use Ecto.Schema
@@ -24,6 +30,8 @@ defmodule Ehos.Domains.Mapping do
   alias Ehos.Environments.Environment
 
   @type state :: :waiting_for_dns | :issuing | :switching | :active | :failed | :lost
+
+  @type removal :: :canonical | :rollback
 
   @type t :: %__MODULE__{}
 
@@ -42,6 +50,11 @@ defmodule Ehos.Domains.Mapping do
     field :checked_at, :utc_datetime_usec
     field :next_check_at, :utc_datetime_usec
     field :disagreed, :integer, default: 0
+    field :not_agreed, :integer, default: 0
+    field :agreed, :integer, default: 0
+    field :switched, :boolean, default: false
+    field :removal, Ecto.Enum, values: [:canonical, :rollback]
+    field :failure, :string
 
     timestamps(type: :utc_datetime_usec)
   end

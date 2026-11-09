@@ -16,8 +16,14 @@ applications it deploys and for `ehosctl`, and for nothing else ([D-64](../../ad
 
 An application signs people in only when its `ehos.yaml` says so, and it must then serve pages
 ([D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md)). Nobody registers it as a client: EHOS derives the client from the deployment in
-force, with its one address to return to, and gives the workload a private key of its own to prove
+force, with the address to return to, and gives the workload a private key of its own to prove
 itself with ([D-68](../../adr/0068-a-workload-that-serves-pages-is-given-a-jwk-and-the-other-applications-addresses-and-signs-out-to-its-root.md)). A deployment that stops asking stops being a client.
+In a production environment, a domain mapped to the entry `PHX_HOST` names changes that address:
+the client returns to the domain alone once the mapping is *Active*, and to both while the mapping
+moves the workload. It accepts the domain only after the governance plane's own DNS check at
+*Switching* agreed, and stops when two checks in a row disagree. What the operator reports moves a
+mapping between states, but never past that check ([D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md),
+[`lib/ehos/domains/progress.ex`](../../../lib/ehos/domains/progress.ex)).
 
 ## How a sign-in goes
 

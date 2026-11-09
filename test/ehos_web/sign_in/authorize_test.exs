@@ -147,6 +147,29 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
       refute Repo.exists?(from c in Code, where: c.code_hash == ^code)
     end
 
+    # D-155: while a mapping moves the workload, a sign-in may return to either host, and to no
+    # other.
+    @tag evidence: "D-155"
+    test "is sent back to the other host the client accepts while a mapping moves it", context do
+      mapped = "https://ledger.client.example/auth/ehos/callback"
+      client = %{context.client | other_redirect_uris: [mapped]}
+      mock_fetch(%{context.own => client})
+      context = %{context | client: client}
+
+      {address, query} =
+        context |> signed_in() |> authorize(context, %{"redirect_uri" => mapped}) |> returned()
+
+      assert address == mapped
+      assert %{"code" => _code, "state" => "the-state"} = query
+
+      conn =
+        context
+        |> signed_in()
+        |> authorize(context, %{"redirect_uri" => "https://elsewhere.example/auth/ehos/callback"})
+
+      refute conn.status == 302
+    end
+
     @tag evidence: "FM-21"
     test "is recorded as signed in, naming the client and the granted set", context do
       # D-88: the other application is in it, though the request does not name it.

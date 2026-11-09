@@ -1,22 +1,27 @@
 defmodule Ehos.Domains do
   @moduledoc """
   Domains of the company's own mapped to an application's public entry in a production environment
-  (D-155): who maps one, what is refused, the DNS record the company makes, and the DNS
-  check that moves a mapping from *Waiting for DNS* to *Issuing*.
+  (D-155): who maps one, what is refused, the DNS record the company makes, the DNS check, and
+  how a mapping reaches the cluster and moves on from there.
 
   - `list/1` and `get/2` are what the console's Domains pages and `GET /api/v1/domains` show, from
     the same functions;
   - `choices/1` lists what a domain may be mapped to, for the console's form;
   - `map/2` makes a mapping, `remove/2` removes one, each a decision in the audit record, allowed
     or refused;
-  - `check_due/1` checks the mappings whose check is due, for `Ehos.Domains.Checker`.
+  - `check_due/1` checks the mappings whose DNS check is due, and `advance/0` moves on those the
+    cluster's report moves, each for `Ehos.Domains.Checker`;
+  - `return_hosts/4` says where a sign-in of a mapped application may return, for
+    `Ehos.SignIn.Clients`.
 
   Each needs `ehos.domain.manage` at the platform. A mapping needs the installation to have public
   certificates and the values of its DNS records (D-162): the `CNAME` points at
   `edge.<the console's host>`, which leads to the server's address.
 
-  A mapping reaches *Issuing* and no further: EHOS does not yet write it to the cluster or to the
-  sign-in client's addresses, nor report the states after *Issuing*.
+  From *Issuing*, a mapping is in the `spec.domains` the deployments of its application write in
+  its environment (`Ehos.Deployments.serve_domains/3`), *Failed* and *Waiting for DNS* ones not;
+  `Ehos.Domains.Progress` decides each move from what the operator reports. A switched mapping is
+  removed in steps, its row kept until the workload is back at its canonical address.
   """
 
   use Boundary,
@@ -43,7 +48,7 @@ defmodule Ehos.Domains do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Deployments
-  alias Ehos.Domains.{Check, Mapping, Name}
+  alias Ehos.Domains.{Check, Mapping, Name, Progress}
   alias Ehos.Environments
   alias Ehos.Environments.Environment
   alias Ehos.Installation.Domain
@@ -55,10 +60,9 @@ defmodule Ehos.Domains do
 
   @manage "ehos.domain.manage"
 
-  # D-155: while it waits for DNS, a mapping is checked a minute after it is made, then at twice the
-  # wait after each check that does not agree, at most an hour apart.
-  @first_wait_seconds 60
-  @longest_wait_seconds 60 * 60
+  # D-155: a mapping's first DNS check comes a minute after it is made; the backoff after it is
+  # Ehos.Domains.Progress.waited/2's.
+  @first_check_seconds 60
 
   # A node holds a claimed check this long; a check ends within seconds (Ehos.DNS).
   @claim_seconds 5 * 60
@@ -66,14 +70,18 @@ defmodule Ehos.Domains do
   # At most so many checks in one pass of the checker: each asks a few name servers.
   @checks_per_pass 20
 
+  # The states whose DNS the checker asks: waiting for it, at Switching, and switched.
+  @checked [:waiting_for_dns, :switching, :active, :lost]
+
   @typedoc "The DNS record the company makes for a mapping: a `CNAME` to `edge.<host>`."
   @type dns_record :: %{name: String.t(), type: String.t(), value: String.t()}
 
   @typedoc """
   A mapping as the console and EHOS's API show it: the domain, what it is mapped to, its state,
-  who mapped it and when, the record to make, the last check (`nil` before the first), when the
-  next is due, and the applications whose deployments there name this one in their `signIn`, whose
-  calls to its canonical address stop once its entry `web` is mapped.
+  whether it is being removed, cert-manager's reason when it failed, who mapped it and when, the
+  record to make, the last check (`nil` before the first), when the next is due, and the
+  applications whose deployments there name this one in their `signIn`, whose calls to its
+  canonical address stop once its entry `web` is mapped.
   """
   @type reading :: %{
           name: String.t(),
@@ -81,6 +89,8 @@ defmodule Ehos.Domains do
           environment: String.t(),
           entry: String.t(),
           state: Mapping.state(),
+          removing: boolean(),
+          failure: String.t() | nil,
           mapped_by: String.t() | nil,
           mapped_at: DateTime.t(),
           record: dns_record(),
@@ -370,7 +380,7 @@ defmodule Ehos.Domains do
       entry: entry,
       state: :waiting_for_dns,
       mapped_by_id: scope.person.id,
-      next_check_at: DateTime.add(now, @first_wait_seconds)
+      next_check_at: DateTime.add(now, @first_check_seconds)
     }
     |> Ecto.Changeset.change()
     |> Ecto.Changeset.unique_constraint(:name, name: :domain_mappings_name_index)
@@ -386,9 +396,12 @@ defmodule Ehos.Domains do
   end
 
   @doc """
-  Removes, as a decision of `scope`, the mapping of the domain `name`. Nothing of a mapping is in
-  the cluster yet, so it goes at once; the company then deletes its DNS record. Refused, and
-  recorded, as `:forbidden` or `:not_found`.
+  Removes, as a decision of `scope`, the mapping of the domain `name`. One never switched goes at
+  once, and leaves the spec of its application's deployments. A switched one is removed in steps
+  (D-155), its row kept meanwhile: the entry's canonical address comes back, the workload rolls
+  back to it, then the domain leaves the spec. A mapping being removed already is left as it is.
+  The company then deletes its DNS record. Refused, and recorded, as `:forbidden` or
+  `:not_found`.
   """
   @spec remove(Scope.t() | nil, term()) :: {:ok, reading()} | {:error, :forbidden | :not_found}
   def remove(scope, name) do
@@ -402,8 +415,8 @@ defmodule Ehos.Domains do
         with :ok <- allowed(scope),
              {:ok, normal} <- found_name(name),
              %Mapping{} = mapping <- locked(normal) || {:error, :not_found} do
-          [reading] = readings([Repo.preload(mapping, [:application, :environment])])
-          Repo.delete!(mapping)
+          mapping = Repo.preload(mapping, [:application, :environment])
+          [reading] = readings([removed(mapping)])
           {:ok, reading, details: details(reading)}
         end
       end
@@ -412,11 +425,27 @@ defmodule Ehos.Domains do
 
   defp locked(name), do: Repo.one(from m in Mapping, where: m.name == ^name, lock: "FOR UPDATE")
 
+  defp removed(%Mapping{removal: removal} = mapping) when not is_nil(removal), do: mapping
+
+  defp removed(%Mapping{switched: true} = mapping) do
+    removing = mapping |> Ecto.Changeset.change(removal: :canonical) |> Repo.update!()
+    :ok = serve(mapping.application_id, mapping.environment_id)
+    removing
+  end
+
+  defp removed(%Mapping{} = mapping) do
+    _deleted = Repo.delete!(mapping)
+    :ok = serve(mapping.application_id, mapping.environment_id)
+    mapping
+  end
+
   @doc """
-  Checks, with `dns`, at most twenty mappings waiting for DNS whose check is due, one at a time,
-  each claimed first, so that two nodes never check one together: the number checked. A check that
-  agrees moves the mapping to *Issuing*; one that does not waits twice as long as the last, at most
-  an hour. A mapping whose installation lost its public certificates or its values waits.
+  Checks, with `dns`, at most twenty mappings whose DNS check is due, one at a time, each claimed
+  first, so that two nodes never check one together: the number checked. They are those waiting
+  for DNS, those at *Switching* whose DNS is checked again before the mark, and the switched ones,
+  every hour, a removal's steps included, so that a domain lost meanwhile stops sign-in there; what
+  each outcome changes is `Ehos.Domains.Progress.checked/4`'s. A mapping whose installation lost
+  its public certificates or its values waits.
   """
   @spec check_due(module()) :: non_neg_integer()
   def check_due(dns \\ Ehos.DNS.current()) do
@@ -443,7 +472,7 @@ defmodule Ehos.Domains do
 
     Repo.all(
       from m in Mapping,
-        where: m.state == :waiting_for_dns and m.next_check_at <= ^now,
+        where: m.state in @checked and m.next_check_at <= ^now,
         order_by: m.next_check_at,
         limit: @checks_per_pass,
         select: m.id
@@ -469,7 +498,7 @@ defmodule Ehos.Domains do
 
     case Repo.update_all(
            from(m in Mapping,
-             where: m.id == ^id and m.state == :waiting_for_dns and m.next_check_at <= ^now,
+             where: m.id == ^id and m.state in @checked and m.next_check_at <= ^now,
              select: m
            ),
            set: [next_check_at: DateTime.add(now, @claim_seconds)]
@@ -479,39 +508,168 @@ defmodule Ehos.Domains do
     end
   end
 
+  # The result is kept only while the mapping is as the check found it, and the spec of its
+  # application's deployments follows a move into it or out of it, or a new mark.
   defp recorded(mapping, result) do
     now = Ehos.Clock.current().utc_now()
 
     if result.outcome == :unknown,
       do: Logger.warning("The DNS of #{mapping.name} was not checked: #{result.error}")
 
-    {state, disagreed, next} =
-      case result.outcome do
-        :agrees -> {:issuing, 0, DateTime.add(now, @longest_wait_seconds)}
-        _other -> {:waiting_for_dns, mapping.disagreed + 1, waited(now, mapping.disagreed)}
-      end
+    served = Deployments.served_domains(mapping.application_id, mapping.environment_id)
+    changes = Progress.checked(mapping, result.outcome, served, now)
 
-    {_count, _rows} =
-      Repo.update_all(
-        from(m in Mapping, where: m.id == ^mapping.id and m.state == :waiting_for_dns),
-        set: [
-          state: state,
-          check: stored(result),
-          checked_at: now,
-          disagreed: disagreed,
-          next_check_at: next,
-          updated_at: now
-        ]
-      )
+    {:ok, :ok} =
+      Repo.transact(fn ->
+        {count, _rows} =
+          Repo.update_all(
+            from(m in Mapping,
+              where:
+                m.id == ^mapping.id and m.state == ^mapping.state and
+                  m.switched == ^mapping.switched
+            )
+            |> same_removal(mapping.removal),
+            set: [check: stored(result), checked_at: now, updated_at: now] ++ changes
+          )
+
+        if count == 1 and serves_other?(mapping, changes),
+          do: :ok = serve(mapping.application_id, mapping.environment_id)
+
+        {:ok, :ok}
+      end)
 
     :ok
   end
 
-  defp waited(now, disagreed) do
-    seconds =
-      min(@first_wait_seconds * Integer.pow(2, min(disagreed + 1, 12)), @longest_wait_seconds)
+  defp same_removal(query, nil), do: from(m in query, where: is_nil(m.removal))
+  defp same_removal(query, removal), do: from(m in query, where: m.removal == ^removal)
 
-    DateTime.add(now, seconds)
+  defp serves_other?(mapping, changes) do
+    Keyword.get(changes, :switched, mapping.switched) != mapping.switched or
+      served?(Keyword.get(changes, :state, mapping.state)) != served?(mapping.state)
+  end
+
+  @doc """
+  Moves on, from what the operator last reported (`Ehos.Deployments.served_domains/2`), each
+  mapping the cluster can move: at *Issuing*, switched at *Switching*, or being removed, as
+  `Ehos.Domains.Progress.next/4` decides; the number moved. Each move is made only while the
+  mapping is as it was read, so two nodes passing at once move it once, and the spec of its
+  application's deployments follows it.
+  """
+  @spec advance() :: non_neg_integer()
+  def advance do
+    now = Ehos.Clock.current().utc_now()
+
+    Repo.all(
+      from m in Mapping,
+        where:
+          m.state == :issuing or (m.state == :switching and m.switched) or not is_nil(m.removal),
+        order_by: [m.application_id, m.environment_id, m.name]
+    )
+    |> Enum.chunk_by(&{&1.application_id, &1.environment_id})
+    |> Enum.flat_map(&advanced(&1, now))
+    |> Enum.count(& &1)
+  end
+
+  defp advanced([first | _] = mappings, now) do
+    served = Deployments.served_domains(first.application_id, first.environment_id)
+
+    entries = Deployments.public_entries_in_production(first.application_id, first.environment_id)
+    host = Deployments.host_entry(entries)
+
+    for mapping <- mappings,
+        change = Progress.next(mapping, served, entry(mapping, host, entries, served), now),
+        change != :none,
+        do: moved?(mapping, change)
+  end
+
+  # An entry the deployment in force no longer serves publicly is gone only once the workload no
+  # longer runs with its domain either: a deployment that drops it may still be rolling out.
+  defp entry(%Mapping{entry: host}, host, _entries, _served), do: :host
+
+  defp entry(mapping, _host, entries, served) do
+    if mapping.entry in entries or Enum.any?(served.available, &(&1["name"] == mapping.name)),
+      do: :other,
+      else: :gone
+  end
+
+  defp moved?(mapping, change) do
+    {:ok, moved?} =
+      Repo.transact(fn ->
+        case Repo.one(
+               from m in Mapping,
+                 where: m.id == ^mapping.id and m.updated_at == ^mapping.updated_at,
+                 lock: "FOR UPDATE"
+             ) do
+          nil -> {:ok, false}
+          unchanged -> {:ok, changed(unchanged, change)}
+        end
+      end)
+
+    moved?
+  end
+
+  defp changed(mapping, :delete) do
+    _deleted = Repo.delete!(mapping)
+    :ok = serve(mapping.application_id, mapping.environment_id)
+    true
+  end
+
+  defp changed(mapping, {:update, fields}) do
+    _updated = mapping |> Ecto.Changeset.change(fields) |> Repo.update!()
+    :ok = serve(mapping.application_id, mapping.environment_id)
+    true
+  end
+
+  # D-155: from Issuing on, a mapping is in the spec, its mark and its removal with it; a failed one
+  # leaves it, so the operator withdraws its route and its certificate.
+  defp served?(state), do: state in [:issuing, :switching, :active, :lost]
+
+  # Under a lock of the application and environment until the transaction ends, so that two moves
+  # there at once write the domains one after the other, the second reading the first's.
+  defp serve(application_id, environment_id) do
+    :ok = Deployments.lock_served_domains(application_id, environment_id)
+
+    domains =
+      Repo.all(
+        from m in Mapping,
+          where: m.application_id == ^application_id and m.environment_id == ^environment_id,
+          order_by: m.entry
+      )
+      |> Enum.filter(&served?(&1.state))
+      |> Enum.map(
+        &%{
+          "entry" => &1.entry,
+          "name" => &1.name,
+          "switched" => &1.switched,
+          "removing" => not is_nil(&1.removal)
+        }
+      )
+
+    Deployments.serve_domains(application_id, environment_id, domains)
+  end
+
+  @doc """
+  Where a sign-in of the application `application_id` in `environment_id` returns, for its entry
+  `entry`, the one `PHX_HOST` names, whose own address is `canonical`: the host its pages are at,
+  and the other one it may return to as well while a mapping moves the workload, as
+  `Ehos.Domains.Progress.accepted/1` says.
+  """
+  @spec return_hosts(Ecto.UUID.t(), Ecto.UUID.t(), String.t(), String.t()) ::
+          {String.t(), [String.t()]}
+  def return_hosts(application_id, environment_id, entry, canonical) do
+    mapping =
+      Repo.get_by(Mapping,
+        application_id: application_id,
+        environment_id: environment_id,
+        entry: entry
+      )
+
+    case Progress.accepted(mapping) do
+      :canonical -> {canonical, []}
+      :mapped -> {"https://" <> mapping.name, []}
+      :both -> {canonical, ["https://" <> mapping.name]}
+    end
   end
 
   defp readings(mappings) do
@@ -531,6 +689,8 @@ defmodule Ehos.Domains do
         environment: mapping.environment.name,
         entry: mapping.entry,
         state: mapping.state,
+        removing: not is_nil(mapping.removal),
+        failure: mapping.failure,
         mapped_by: label(labels, mapping.mapped_by_id),
         mapped_at: mapping.inserted_at,
         record: record(mapping.name, host),
