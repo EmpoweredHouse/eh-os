@@ -39,9 +39,7 @@ In ehos-tools only `ehosctl`'s release is marked latest, because mise installs `
   `0.4.0`. SemVer orders `0.5.0-dev` after `0.4.0` and before `0.5.0`, so a requirement
   `>= 0.5.0-dev` is met by the builds on the way to 0.5.0 and by 0.5.0 itself.
 - Only a release's pull request sets a version without `-dev`, and only the pull request after
-  its tag moves to the next `-dev`. A feature's pull request never changes the version. In eh-os
-  both are commits pushed to `main` directly, without a pull request (`CONTRIBUTING.md`, "Commits
-  and pull requests").
+  its tag moves to the next `-dev`. A feature's pull request never changes the version.
 - In eh-os the chart's `version` and `appVersion` are EHOS's version (`deploy/charts/ehos/Chart.yaml`),
   and a release pushes the chart to `oci://ghcr.io/empoweredhouse/charts/ehos` under that version.
 
