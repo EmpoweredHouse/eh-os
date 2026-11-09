@@ -240,7 +240,7 @@ defmodule Ehos.Cluster do
 
   @typedoc """
   How a node reaches the Kubernetes API: the pod's own service account, in the cluster, or a
-  kubeconfig file and one of its contexts, in development (`Ehos.Cluster.Client.connect/1`).
+  kubeconfig file and one of its contexts, in development (`c:Ehos.Cluster.Client.connect/1`).
   """
   @type connection :: :service_account | {:kubeconfig, Path.t(), String.t()}
 
@@ -254,7 +254,7 @@ defmodule Ehos.Cluster do
           | :timeout
           | term()
 
-  @doc "Describes a failure `Ehos.Cluster.Client.run/3` returned, for a log line or a condition's message."
+  @doc "Describes a failure `c:Ehos.Cluster.Client.run/3` returned, for a log line or a condition's message."
   @spec describe(error()) :: String.t()
   def describe({:forbidden, message}), do: message
   def describe({:invalid, message}), do: message

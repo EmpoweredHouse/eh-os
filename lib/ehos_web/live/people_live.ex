@@ -1,19 +1,19 @@
 defmodule EhosWeb.PeopleLive do
   @moduledoc """
-  The installation's people, invited or joined, and disabled for a people manager, and, in the
-  list's place, the invitation of new ones at `?new` (D-35) and one person's name, terminals and
+  Lists the installation's people, invited or joined, and disabled for a people manager, and, in
+  the list's place, invites new ones at `?new` (D-35) and changes one person's name, terminals and
   sign-in at `?edit=<id>`.
   Seeing them needs `ehos.people.read`, which `ehos.people.manage` implies (D-80); inviting,
-  renaming, disabling and re-enabling need `ehos.people.manage` (D-31), and are shown only to its
+  renaming, disabling and re-enabling need `ehos.people.manage`, and are shown only to its
   holders.
 
-  An invitation is mailed when the installation sends mail. When it does not (D-36), the page
+  An invitation is mailed when the installation sends mail. When it does not, the page
   shows the sign-in link once, for the person inviting to pass on, as the release command prints
   it. Disabling someone ends their sessions at once, open pages included.
 
   A manager also sees the applications that ask to read the people, per environment, and agrees
-  or withdraws there (D-81), and, when people claimed GitHub accounts that wait for a people
-  manager, how many and where they confirm them (D-110, #1094).
+  or withdraws there, and, when people claimed GitHub accounts that wait for a people
+  manager, how many and where they confirm them.
   """
 
   use EhosWeb, :live_view

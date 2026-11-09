@@ -2,7 +2,7 @@ defmodule Ehos.Console.Settings do
   @moduledoc """
   What the installation's chart says of EHOS itself: its public URL, as `config/runtime.exs` sets
   it for the credentials' issuer (D-33), and what the installer said the installation is, from
-  `Ehos.Console.from_env!/1` (D-90).
+  `Ehos.Console.from_env!/1`.
 
   A test that needs another URL or description stubs `Ehos.Console.SettingsMock`; `Ehos.DataCase`
   stubs it with `Ehos.Console.SettingsImpl` for the rest (D-160). The implementation is chosen at
@@ -33,7 +33,7 @@ end
 defmodule Ehos.Console.SettingsImpl do
   @moduledoc """
   What the configuration set: the URL is `config :ehos, Ehos.Credentials, issuer:`, where the
-  chart writes it and `Ehos.Application`'s start checks it (D-33, #118); the description is
+  chart writes it and `Ehos.Application`'s start checks it (D-33); the description is
   `config :ehos, Ehos.Console`.
   """
 

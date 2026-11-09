@@ -5,8 +5,10 @@ defimpl Ehos.Authority.Holder, for: Ehos.Accounts.Person do
 
   alias Ehos.Accounts.Person
 
+  @spec id(Person.t()) :: Ecto.UUID.t()
   def id(%Person{id: id}), do: id
 
+  @spec counting(Person.t(), Ecto.Query.t()) :: Ecto.Query.t()
   # A disabled person's role bindings stay, and count again once they are enabled.
   def counting(%Person{}, bindings) do
     from b in bindings,
@@ -15,5 +17,6 @@ defimpl Ehos.Authority.Holder, for: Ehos.Accounts.Person do
       where: is_nil(p.disabled_at)
   end
 
+  @spec owner(Person.t()) :: nil
   def owner(%Person{}), do: nil
 end

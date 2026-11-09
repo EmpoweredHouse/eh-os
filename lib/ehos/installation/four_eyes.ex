@@ -2,7 +2,7 @@ defmodule Ehos.Installation.FourEyes do
   @moduledoc """
   Four eyes on promotions, the installation's setting (D-105, D-128): read from the environment
   at boot, enforced through `Ehos.Installation.Settings`, and recorded in the audit record when a
-  server starts with a value other than the last one recorded (#749). `Ehos.Installation` holds
+  server starts with a value other than the last one recorded. `Ehos.Installation` holds
   the API; each function here is documented there.
   """
 

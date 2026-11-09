@@ -1,7 +1,7 @@
 defmodule Ehos.Environments.Cluster do
   @moduledoc """
   The governance plane's side of an environment in the cluster: it writes the `EhosEnvironment`
-  object and reads back the status the operator wrote (D-28, D-55). It writes EHOS objects in
+  object and reads back the status the operator wrote (D-55). It writes EHOS objects in
   `ehos-system` and nothing else, which is all its `Role` allows.
 
   A behaviour, so the console and its tests do not need a cluster (`Ehos.Environments.ClusterMock`
@@ -97,7 +97,7 @@ defmodule Ehos.Environments.ClusterImpl do
   @moduledoc """
   `Ehos.Environments.Cluster` through the Kubernetes API, as the governance plane's own service
   account in the cluster, or a kubeconfig context in development: `config :ehos,
-  Ehos.Environments.Cluster, conn: …`, as `Ehos.Cluster.Client.connect/1` takes it.
+  Ehos.Environments.Cluster, conn: …`, as `c:Ehos.Cluster.Client.connect/1` takes it.
   """
 
   @behaviour Ehos.Environments.Cluster

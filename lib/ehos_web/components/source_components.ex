@@ -1,11 +1,11 @@
 defmodule EhosWeb.SourceComponents do
   @moduledoc """
-  Where a deployment came from, beside its digest (D-129): the GitHub run its credential was
+  Shows where a deployment came from, beside its digest (D-129): the GitHub run its credential was
   exchanged for, or what its deployer stated; and a build, what GitHub's token named of the run
-  that registered it and what that run or its registrant stated (D-146). Who vouches for it is a label this module writes, from
-  the kind EHOS set, never from the text that follows it; a statement's label names its stater as
-  EHOS kept them; only a run's commit, pull request and run are linked, and
-  only from the repository, the merge ref and the numeric run id its token named.
+  that registered it and what that run or its registrant stated (D-146). Who vouches for it is a
+  label this module writes, from the kind EHOS set, never from the text that follows it; a
+  statement's label names its stater as EHOS kept them; only a run's commit, pull request and run
+  are linked, and only from the repository, the merge ref and the numeric run id its token named.
   """
 
   use Phoenix.Component
@@ -22,6 +22,7 @@ defmodule EhosWeb.SourceComponents do
   attr :by, :string, default: nil, doc: "who deployed it, for a stated source"
 
   @doc "A deployment's source, or nothing when it has none."
+  @spec source(map()) :: Phoenix.LiveView.Rendered.t()
   def source(%{source: %{"kind" => "github_run"}} = assigns) do
     ~H"""
     <span id={@id} class="block text-xs text-fg-secondary" data-kind="github_run">
@@ -82,6 +83,7 @@ defmodule EhosWeb.SourceComponents do
   Where a deployment came from, wherever a version is listed (D-146): the build it was made from,
   when it was made from one and that is loaded; otherwise its source, as `source/1` shows it.
   """
+  @spec origin(map()) :: Phoenix.LiveView.Rendered.t()
   def origin(%{deployment: %{build: %{id: _} = build}} = assigns) do
     assigns = assign(assigns, :build, build)
 
@@ -119,6 +121,7 @@ defmodule EhosWeb.SourceComponents do
   A build (D-146): what GitHub's token named of its run, linked as a deployment's run is, and what
   the run or the person stated of its commit, under a label of its own and never linked.
   """
+  @spec build(map()) :: Phoenix.LiveView.Rendered.t()
   def build(assigns) do
     ~H"""
     <span id={@id} class="block text-xs text-fg-secondary" data-kind="build">
@@ -178,6 +181,7 @@ defmodule EhosWeb.SourceComponents do
   registered, what was stated of them. It links to the build in its application's Builds tab, when
   the application is given, and its title holds the title its run or registrant stated.
   """
+  @spec build_link(map()) :: Phoenix.LiveView.Rendered.t()
   def build_link(assigns) do
     assigns =
       assign(assigns,

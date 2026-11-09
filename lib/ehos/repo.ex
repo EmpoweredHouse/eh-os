@@ -1,4 +1,8 @@
 defmodule Ehos.Repo do
+  @moduledoc """
+  EHOS's Ecto repository, on PostgreSQL. A context queries the tables it owns through it.
+  """
+
   use Boundary, exports: [Prune]
 
   use Ecto.Repo,

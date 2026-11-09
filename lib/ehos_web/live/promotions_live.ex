@@ -1,6 +1,7 @@
 defmodule EhosWeb.PromotionsLive do
   @moduledoc """
-  An application's candidates and their promotions to production (D-105), at
+  Lists an application's candidates and asks for, reviews and decides their promotions to
+  production (D-105), at
   `/applications/:name/promotions`, for whoever holds `ehos.application.deploy`,
   `ehos.application.register` or `ehos.release.approve` within the application, as
   `Ehos.Promotions.overview/3` reads them.
@@ -9,16 +10,16 @@ defmodule EhosWeb.PromotionsLive do
   its address, to try it, and "Promote to <environment>" for each production environment where the
   person may deploy. Where a promotion of that candidate already waits, the row links its review
   instead, for anyone who reads the page, so an approver is led to it rather than to a request of
-  their own (#649); one the version in force has moved past is linked beside "Promote". Asking
+  their own; one the version in force has moved past is linked beside "Promote". Asking
   while someone else's request waits there is refused until the person says, on a notice that
   names it, that theirs replaces that one.
 
-  A promotion is reviewed on a page of its own, `/applications/:name/promotions/:id` (#764), and
+  A promotion is reviewed on a page of its own, `/applications/:name/promotions/:id`, and
   the list only lists; the address it had below the list, `?promotion=<id>`, patches there, so
   links in mail and bookmarks keep leading to it. Its review shows what its approval binds to (the candidate's image
   and manifest digests, and the authority it puts in force against the version in force now), why
   production would refuse it today, what was not checked, and whether four eyes holds. A candidate
-  made from a build shows the build (D-146), and, to whoever sees production's side, the review
+  made from a build shows the build, and, to whoever sees production's side, the review
   lists the commits its run stated between production's commit and its own, under GitHub's
   comparison. Approving,
   refusing with a reason and withdrawing go through `Ehos.Promotions`, which checks and records

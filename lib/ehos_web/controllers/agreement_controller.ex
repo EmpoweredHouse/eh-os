@@ -1,20 +1,21 @@
 defmodule EhosWeb.AgreementController do
   @moduledoc """
-  The two agreements the console makes, through EHOS's API (P-4, #374), for a caller
-  `EhosWeb.Plugs.APIAuth` has authenticated. Each call goes through the function the console calls,
-  which authorizes, decides and records, so a refusal leaves the record the console's leaves:
+  Makes, through EHOS's API, the three agreements the console makes, for a caller
+  `EhosWeb.Plugs.APIAuth` has authenticated. Each call goes through the function the console
+  calls, which authorizes, decides and records, so a refusal leaves the record the console's
+  leaves. The context module of each agreement names the records that define it:
 
-  - **Sign-in** (D-64, D-70): that another application's pages may get credentials for an
+  - **Sign-in**: that another application's pages may get credentials for an
     application in an environment, as the application's environment tab agrees. Listed with
     `GET /api/v1/applications/:name/environments/:environment/sign-in`, agreed with `POST` and
     withdrawn with `DELETE` on `…/sign-in/:client`, for someone who holds
     `ehos.application.deploy` for the application there, or, to list, `ehos.application.register`
     (`Ehos.SignIn.Agreements`);
-  - **The people** (D-81): that an application's workload may read the company's people in an
+  - **The people**: that an application's workload may read the company's people in an
     environment, as the people page agrees. Listed with `GET /api/v1/people-agreements`, agreed with
     `POST` and withdrawn with `DELETE` on `/api/v1/applications/:name/environments/:environment/people`,
     for someone who holds `ehos.people.manage` at the platform (`Ehos.People.Agreements`);
-  - **Mail** (D-140): how far an application's workload may send mail through EHOS in an
+  - **Mail**: how far an application's workload may send mail through EHOS in an
     environment, as the Installation page agrees. Listed with `GET /api/v1/mail-agreements`, agreed
     or changed with `POST` and withdrawn with `DELETE` on
     `/api/v1/applications/:name/environments/:environment/mail`, for someone who holds
@@ -46,6 +47,7 @@ defmodule EhosWeb.AgreementController do
   alias EhosWeb.PeopleLive
 
   @doc "Each application whose pages ask for the application there, or are agreed to."
+  @spec sign_in_requests(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def sign_in_requests(conn, params) do
     sign_in_named(conn, params, &listing_refusal/2, fn application, environment ->
       case SignIn.requests(conn.assigns.current_scope, application, environment) do
@@ -68,9 +70,11 @@ defmodule EhosWeb.AgreementController do
         "ehos.application.deploy or ehos.application.register for it there."
 
   @doc "Agrees that the client's pages may get credentials for the application there."
+  @spec sign_in_agree(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def sign_in_agree(conn, params), do: sign_in_decide(conn, params, "agree", &SignIn.agree/4)
 
   @doc "Withdraws that agreement."
+  @spec sign_in_withdraw(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def sign_in_withdraw(conn, params),
     do: sign_in_decide(conn, params, "withdraw", &SignIn.withdraw/4)
 
@@ -98,6 +102,7 @@ defmodule EhosWeb.AgreementController do
   end
 
   @doc "Each application asking to read the people in an environment, or agreed to."
+  @spec people_requests(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def people_requests(conn, _params) do
     case People.requests(conn.assigns.current_scope) do
       {:ok, requests} ->
@@ -114,9 +119,11 @@ defmodule EhosWeb.AgreementController do
   end
 
   @doc "Agrees that the application's workload may read the people there."
+  @spec people_agree(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def people_agree(conn, params), do: people_decide(conn, params, "agree", &People.agree/3)
 
   @doc "Withdraws that agreement."
+  @spec people_withdraw(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def people_withdraw(conn, params),
     do: people_decide(conn, params, "withdraw", &People.withdraw/3)
 
@@ -142,6 +149,7 @@ defmodule EhosWeb.AgreementController do
   end
 
   @doc "Each application asking to send mail in an environment, or agreed to."
+  @spec mail_requests(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def mail_requests(conn, _params) do
     case Mail.requests(conn.assigns.current_scope) do
       {:ok, requests} ->
@@ -153,12 +161,14 @@ defmodule EhosWeb.AgreementController do
   end
 
   @doc "Agrees how far the application's workload may send mail there, or changes it."
+  @spec mail_agree(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def mail_agree(conn, params) do
     agreed = %{level: params["level"], reply_domains: Map.get(params, "reply_domains", [])}
     mail_decide(conn, params, "agree", &Mail.agree(&1, &2, &3, agreed))
   end
 
   @doc "Withdraws that agreement."
+  @spec mail_withdraw(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def mail_withdraw(conn, params), do: mail_decide(conn, params, "withdraw", &Mail.withdraw/3)
 
   # As for the people, the decision is the context's from the first step, which checks

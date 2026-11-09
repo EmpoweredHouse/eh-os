@@ -1,12 +1,12 @@
 defmodule Ehos.SignIn.Agreements do
   @moduledoc """
-  Application B's side agreeing that the pages of another application's workload may get
-  credentials for B, in one environment (D-64, D-70).
+  Records application B's side agreeing that the pages of another application's workload may get
+  credentials for B, in one environment (D-70).
 
-  A workload asks by naming B in its `ehos.yaml/v2`'s `sign_in.applications` (D-69), which its
+  A workload asks by naming B in its `ehos.yaml/v2`'s `sign_in.applications`, which its
   deployment's spec carries as `signIn`. Declaring is asking, never granting: B joins the client's
   `resources` (`Ehos.SignIn.ClientsImpl`) only while an agreement is recorded and the
-  client's active deployment names B. The deployment that asks is not held for it (D-70).
+  client's active deployment names B. The deployment that asks is not held for it.
 
   - `requests/3` lists, for B's tab of an environment, each application whose deployment in force
     there names B, and each agreement given for B there, named or not;
@@ -14,9 +14,9 @@ defmodule Ehos.SignIn.Agreements do
     and only to a request a deployment in force makes;
   - `withdraw/4` removes one, for the same people. It takes effect at the next authorization
     request, code exchange or renewal that names B; a credential already issued lives out its
-    ten minutes (D-33).
+    ten minutes.
 
-  Each is a decision in the audit record, allowed or refused (D-39).
+  Each is a decision in the audit record, allowed or refused.
   """
 
   import Ecto.Query, only: [from: 2]

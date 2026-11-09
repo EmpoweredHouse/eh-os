@@ -1,7 +1,7 @@
 defmodule Ehos.Telemetry.Follower do
   @moduledoc """
   One live tail of the logs, for one subscriber: the console's Logs view, or a request to the API
-  (D-97, #464). Started by `Ehos.Telemetry.follow/4` once it has checked the reading.
+  (D-97). Started by `Ehos.Telemetry.follow/4` once it has checked the reading.
 
   It holds the store's tail and sends the subscriber the lines as they come, as
   `{Ehos.Telemetry, follower, {:lines, lines}}`, newest last. It ends with
@@ -10,8 +10,8 @@ defmodule Ehos.Telemetry.Follower do
     * `:refused` - the binding that let it read is gone; it is asked again every 15 seconds, and
       the refusal is recorded;
     * `:expired` - an hour has passed;
-    * `:credential_expired` - what opened it, the API's credential, has expired (D-97's
-      clarification); a client renews it and resumes;
+    * `:credential_expired` - what opened it, the API's credential, has expired; a client renews it
+      and resumes;
     * `:unavailable` - the store did not answer, stopped answering, or sent a line past the bound;
     * `:too_slow` - the subscriber did not take the lines as fast as they came.
 
@@ -53,6 +53,7 @@ defmodule Ehos.Telemetry.Follower do
         }
 
   @doc false
+  @spec start_link(spec()) :: GenServer.on_start()
   def start_link(spec), do: GenServer.start_link(__MODULE__, spec)
 
   @doc """

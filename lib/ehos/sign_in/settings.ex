@@ -1,7 +1,7 @@
 defmodule Ehos.SignIn.Settings do
   @moduledoc """
   The installation's sign-in settings, as `config/runtime.exs` sets them from
-  `Ehos.SignIn.Client.from_env!/1`: how long a workload's sign-in lasts (D-66, D-113).
+  `Ehos.SignIn.Client.from_env!/1`: how long a workload's sign-in lasts (D-113).
 
   A test that needs other limits stubs them of `Ehos.SignIn.SettingsMock`; `Ehos.DataCase` stubs
   it with `Ehos.SignIn.SettingsImpl` for the rest (D-160). The implementation is chosen at compile

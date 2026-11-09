@@ -1,6 +1,6 @@
 defmodule EhosWeb.ResourceController do
   @moduledoc """
-  The resources through EHOS's API (Stage 7, step 8, #337), for a caller
+  Lists and classifies the resources through EHOS's API, for a caller
   `EhosWeb.Plugs.APIAuth` has authenticated: listing them, as the Resources page does, and
   classifying one (D-57). Registering a resource stays a platform operation. A refusal answers
   `{"error", "message"}` with the Resources page's sentence (`EhosWeb.ResourcesLive.refusal/1`).
@@ -14,7 +14,8 @@ defmodule EhosWeb.ResourceController do
   alias Ehos.Resources.Resource
   alias EhosWeb.ResourcesLive
 
-  @doc false
+  @doc "`GET /api/v1/resources`: the registered data resources."
+  @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def index(conn, _params) do
     case Resources.list(conn.assigns.current_scope) do
       {:ok, resources} ->
@@ -32,6 +33,7 @@ defmodule EhosWeb.ResourceController do
   end
 
   @doc "Sets the class of the resource named `name`: `serves`, `production` or `non_production`."
+  @spec classify(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def classify(conn, %{"name" => name} = params) do
     scope = conn.assigns.current_scope
 

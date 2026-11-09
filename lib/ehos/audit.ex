@@ -1,6 +1,6 @@
 defmodule Ehos.Audit do
   @moduledoc """
-  The record of every decision the platform makes, allowed or refused (D-24, D-39, FM-21).
+  Records every decision the platform makes, allowed or refused, and reads the record (D-39).
 
   A context function that decides wraps its decision in `decide/4`:
 
@@ -20,10 +20,10 @@ defmodule Ehos.Audit do
   An action is named from `actions/0`, as a capability is from `Ehos.Authority.catalogue/0`.
   Reading the record needs `ehos.audit.read`, and shows the scopes where it is held.
 
-  A row keeps what a caller sent only as far as `given/1` cuts it (D-46): the record is kept
-  longest of all, and a console's input can be anything of any length. Behind that cut, every
-  string in a row's `details`, a map's keys included, is kept to 1,024 code points: a backstop for
-  a call site that forgot it, above anything EHOS bounds.
+  A row keeps what a caller sent only as far as `given/1` cuts it: the record is kept longest of
+  all, and a console's input can be anything of any length. Behind that cut, every string in a
+  row's `details`, a map's keys included, is kept to 1,024 code points: a backstop for a call site
+  that forgot it, above anything EHOS bounds.
 
   The backstop changes a string that is longer than that, holds a NUL, is not UTF-8, or already
   ends as a changed one does. It keeps its first 959 code points, a NUL as U+FFFD, or, for bytes

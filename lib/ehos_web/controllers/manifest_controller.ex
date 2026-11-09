@@ -8,12 +8,12 @@ defmodule EhosWeb.ManifestController do
   | --- | --- |
   | 201 | A new version was recorded |
   | 200 | The application already had a version with this digest; nothing was created |
-  | 403 | `forbidden`: the caller does not hold `ehos.application.register` where it is needed, or at no platform or application, whatever the document (D-50) |
+  | 403 | `forbidden`: the caller does not hold `ehos.application.register` where it is needed, or at no platform or application, whatever the document |
   | 413 | `too_large`: the body is larger than a manifest may be (`EhosWeb.Plugs.RawBody`) |
   | 422 | `invalid`: the document is refused; `reasons` names the fields: the first 50 reasons, sorted and each cut to 256 code points, then a line counting any more |
 
   A refusal answers `{"error", "message"}` (`docs/refusals.md`), with the Applications page's
-  sentence (`EhosWeb.ApplicationsLive.refusal/1`), as Stage 7's step 9 (#340) moved it.
+  sentence (`EhosWeb.ApplicationsLive.refusal/1`).
   """
 
   use EhosWeb, :controller
@@ -23,7 +23,8 @@ defmodule EhosWeb.ManifestController do
   alias Ehos.Applications
   alias EhosWeb.ApplicationsLive
 
-  @doc false
+  @doc "`POST /api/v1/applications/manifests`: submits an application manifest."
+  @spec create(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def create(conn, _params) do
     case Applications.submit_manifest(conn.assigns.current_scope, conn.private.ehos_raw_body) do
       {:ok, version, outcome} ->

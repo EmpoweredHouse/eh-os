@@ -1,8 +1,8 @@
 defmodule EhosWeb.RoleBindingController do
   @moduledoc """
-  Role bindings through EHOS's API (Stage 7, step 9, #340), for a caller `EhosWeb.Plugs.APIAuth`
-  has authenticated. Each call goes through the function the Role bindings page calls, which authorizes,
-  decides and records (D-31), so the API is never wider than the console;
+  Lists, makes and removes role bindings through EHOS's API, for a caller `EhosWeb.Plugs.APIAuth`
+  has authenticated. Each call goes through the function the Role bindings page calls, which
+  authorizes, decides and records (D-31), so the API is never wider than the console;
   `docs/role-bindings-api.md` describes each one.
 
   A principal and a binding are named by their ids, which the listings give; an application and an
@@ -19,7 +19,8 @@ defmodule EhosWeb.RoleBindingController do
   alias Ehos.RoleBindings
   alias EhosWeb.BindingsLive
 
-  @doc false
+  @doc "`GET /api/v1/role-bindings`: the role bindings the caller may manage."
+  @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def index(conn, _params) do
     scope = conn.assigns.current_scope
 
@@ -36,6 +37,7 @@ defmodule EhosWeb.RoleBindingController do
   includes, where it may be bound, and each capability it grants. They are code, the same in every
   installation, so any caller may read them.
   """
+  @spec roles(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def roles(conn, _params) do
     catalogue = Map.new(Authority.catalogue(), &{&1.name, &1.description})
 
@@ -56,6 +58,7 @@ defmodule EhosWeb.RoleBindingController do
   end
 
   @doc "Whom a binding may name, as the Role bindings page's form offers them."
+  @spec principals(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def principals(conn, _params) do
     case RoleBindings.principals(conn.assigns.current_scope) do
       {:ok, principals} -> json(conn, %{principals: Enum.map(principals, &principal/1)})
@@ -63,7 +66,8 @@ defmodule EhosWeb.RoleBindingController do
     end
   end
 
-  @doc false
+  @doc "`POST /api/v1/role-bindings`: binds a role to a principal."
+  @spec create(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def create(conn, params) do
     with {:ok, principal, role, application, environment} <- given(params),
          {:ok, binding} <-
@@ -81,7 +85,8 @@ defmodule EhosWeb.RoleBindingController do
     end
   end
 
-  @doc false
+  @doc "`DELETE /api/v1/role-bindings/:id`: removes a role binding."
+  @spec delete(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def delete(conn, %{"id" => id}) do
     case RoleBindings.unbind(conn.assigns.current_scope, id) do
       {:ok, binding} -> json(conn, %{role_binding: %{id: binding.id, role: binding.role}})

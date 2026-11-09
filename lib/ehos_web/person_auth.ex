@@ -1,6 +1,6 @@
 defmodule EhosWeb.PersonAuth do
   @moduledoc """
-  Signing people in and out of the console: the session plugs and LiveView hooks that
+  Signs people in and out of the console: the session plugs and LiveView hooks that
   `mix phx.gen.auth` generates, kept as generated (D-24).
   """
 
@@ -38,6 +38,7 @@ defmodule EhosWeb.PersonAuth do
   or falls back to the `signed_in_path/1`. `landing: {application_id, environment_id}` names the
   application environment the home page takes them to, when nothing else returns (D-163).
   """
+  @spec log_in_person(Plug.Conn.t(), Ehos.Accounts.Person.t(), map(), keyword()) :: Plug.Conn.t()
   def log_in_person(conn, person, params \\ %{}, opts \\ []) do
     person_return_to = return_to(conn)
     pending = if Keyword.get(opts, :password, false), do: pending_sign_in(conn)
@@ -137,6 +138,7 @@ defmodule EhosWeb.PersonAuth do
 
   It clears all session data for safety. See renew_session.
   """
+  @spec log_out_person(Plug.Conn.t(), keyword()) :: Plug.Conn.t()
   def log_out_person(conn, redirect \\ [to: ~p"/"]) do
     conn
     |> sign_out_person()
@@ -194,6 +196,7 @@ defmodule EhosWeb.PersonAuth do
   What `log_out_person/2` does before it redirects: the session's token deleted, what it signed in
   to through EHOS ended, its live views disconnected, and the session cleared.
   """
+  @spec sign_out_person(Plug.Conn.t()) :: Plug.Conn.t()
   def sign_out_person(conn) do
     person_token = get_session(conn, :person_token)
     _ = person_token && Ehos.SignIn.end_console_session(person_token)
@@ -214,6 +217,7 @@ defmodule EhosWeb.PersonAuth do
 
   Will reissue the session token if it is older than the configured age.
   """
+  @spec fetch_current_scope_for_person(Plug.Conn.t(), term()) :: Plug.Conn.t()
   def fetch_current_scope_for_person(conn, _opts) do
     with {token, conn} <- ensure_person_token(conn),
          {person, token_inserted_at} <- Accounts.get_person_by_session_token(token) do
@@ -365,6 +369,7 @@ defmodule EhosWeb.PersonAuth do
   @doc """
   Disconnects existing sockets for the given tokens.
   """
+  @spec disconnect_sessions([Ehos.Accounts.PersonToken.t()]) :: :ok
   def disconnect_sessions(tokens) do
     Enum.each(tokens, fn %{token: token} ->
       EhosWeb.Endpoint.broadcast(person_session_topic(token), "disconnect", %{})
@@ -419,6 +424,12 @@ defmodule EhosWeb.PersonAuth do
         live "/profile", ProfileLive, :index
       end
   """
+  @spec on_mount(
+          :mount_current_scope | :require_authenticated | :require_sudo_mode,
+          map() | :not_mounted_at_router,
+          map(),
+          Phoenix.LiveView.Socket.t()
+        ) :: {:cont | :halt, Phoenix.LiveView.Socket.t()}
   def on_mount(:mount_current_scope, _params, session, socket) do
     {:cont, mount_current_scope(socket, session)}
   end
@@ -465,6 +476,7 @@ defmodule EhosWeb.PersonAuth do
   end
 
   @doc "Returns the path to redirect to after log in."
+  @spec signed_in_path(Plug.Conn.t()) :: String.t()
   # the person was already logged in, redirect to settings
   def signed_in_path(%Plug.Conn{assigns: %{current_scope: %Scope{person: %Accounts.Person{}}}}) do
     ~p"/people/settings"
@@ -475,6 +487,7 @@ defmodule EhosWeb.PersonAuth do
   @doc """
   Plug for routes that require the person to be authenticated.
   """
+  @spec require_authenticated_person(Plug.Conn.t(), term()) :: Plug.Conn.t()
   def require_authenticated_person(conn, _opts) do
     if conn.assigns.current_scope && conn.assigns.current_scope.person do
       conn

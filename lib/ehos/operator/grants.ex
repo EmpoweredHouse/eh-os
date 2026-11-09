@@ -1,6 +1,6 @@
 defmodule Ehos.Operator.Grants do
   @moduledoc """
-  The grants CloudNativePG does not manage (D-54), run by the grants Job in an environment's
+  Runs the grants CloudNativePG does not manage (D-54), from the grants Job in an environment's
   namespace, connected as the schema's owner role, which may grant on its own schema, so nothing
   needs the superuser:
 
@@ -14,12 +14,12 @@ defmodule Ehos.Operator.Grants do
       runtime role has and no more (D-116);
     * `EXECUTE` on the schema's routines taken from `PUBLIC`, on what exists and through the
       owner's own default privileges, which a schema's cannot take away, and given to the runtime
-      role, so a session's role calls no routine the migrations made (D-116);
+      role, so a session's role calls no routine the migrations made;
     * the owner's `search_path`, its schema, so its migrations create nothing elsewhere.
 
   Every statement runs in one transaction, and is safe to run again. The connection verifies the
-  server's certificate against the data CA's copy (D-59); it has no channel binding, which
-  Postgrex does not offer (D-61).
+  server's certificate against the data CA's copy; it has no channel binding, which Postgrex does
+  not offer.
 
       $ bin/ehos eval "Ehos.Operator.Grants.run()"
 

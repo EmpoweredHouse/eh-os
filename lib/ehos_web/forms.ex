@@ -1,6 +1,6 @@
 defmodule EhosWeb.Forms do
   @moduledoc """
-  The console's forms whose fields no schema holds, built from a schemaless changeset (#1215), so
+  Builds the console's forms whose fields no schema holds from a schemaless changeset, so
   `<.input>` shows a refused value under its own field.
 
   The context still decides: a page hands it what the form gave, and turns a refusal that names a
