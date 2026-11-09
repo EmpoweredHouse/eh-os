@@ -1,9 +1,9 @@
 defmodule EhosWeb.ApplicationLive.Secrets do
   @moduledoc """
-  The secrets on an application's page (`EhosWeb.ApplicationLive`): those of an environment, on
-  its tab, and those for the ephemeral environments made from each environment template, on a tab
-  of their own (D-98, D-99, D-103); each set on a form of its own, which never keeps a value; and
-  what the page and EHOS's API say of a refused change.
+  Shows and sets the secrets on an application's page (`EhosWeb.ApplicationLive`): those of an
+  environment, on its tab, and those for the ephemeral environments made from each environment
+  template, on a tab of their own (D-99, D-103); each set on a form of its own, which never keeps
+  a value; and what the page and EHOS's API say of a refused change.
   """
 
   use EhosWeb, :html

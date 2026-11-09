@@ -5,16 +5,16 @@ defmodule Ehos.Environments.Quotas do
   (`Ehos.Operator.Environment.resources/2`):
 
     * an ephemeral environment's are its own, filled with the chart's ephemeral ceiling and limits
-      (D-98, `Ehos.Environments.Ephemeral`);
+      (`Ehos.Environments.Ephemeral`);
     * every other environment's are its own, set through EHOS, merged over the chart's
-      `environments.quota` and `environments.limits`, or the chart's alone (D-55, D-143).
+      `environments.quota` and `environments.limits`, or the chart's alone.
 
   Each is held to its ceiling as the operator holds it: a key above it at the ceiling's value, and
   the limits within that quota (`Ehos.Cluster.Quota.applied/3`).
 
   The chart gives the production settings as `EHOS_ENVIRONMENT_QUOTA`, a JSON object
-  `{"quota", "limits", "ceiling"}`, held as the operator holds them (`Ehos.Cluster.Quota`); a chart
-  before D-143 gives no ceiling, which is then the quota. Without it, as from a chart before it,
+  `{"quota", "limits", "ceiling"}`, held as the operator holds them (`Ehos.Cluster.Quota`); an
+  older chart gives no ceiling, which is then the quota. Without it, as from an older chart still,
   the chart's defaults. Read when the governance plane starts, which refuses to start on anything
   else, as it does on `EHOS_EPHEMERAL`.
   """

@@ -11,7 +11,7 @@ defmodule Ehos.Environments.Templates do
   template is the installation's default. Removing a template keeps its row, which environments
   made from it name, and frees its name.
 
-  Whoever may read the environments may read the templates (D-82).
+  Whoever may read the environments may read the templates.
   """
 
   import Ecto.Query, warn: false

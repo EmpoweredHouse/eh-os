@@ -1,14 +1,15 @@
 defmodule EhosWeb.PeopleController do
   @moduledoc """
-  The people through EHOS's API (D-80), for a caller `EhosWeb.Plugs.APIAuth` has authenticated and
-  `EhosWeb.Plugs.RateLimit` has let through. `Ehos.People` authorizes and records the reads, which
-  an application's workload may make too (D-81), and `Ehos.Accounts` the changes, as it does for
+  Reads and changes the people through EHOS's API (D-80, D-81), for a caller
+  `EhosWeb.Plugs.APIAuth` has authenticated and `EhosWeb.Plugs.RateLimit` has let through.
+  `Ehos.People` authorizes and records the reads, which an application's workload may make too,
+  and `Ehos.Accounts` the changes, as it does for
   the console; `docs/people-api.md` describes each call.
 
   A person is `{id, email, name, state}`. Every write and every refusal is recorded with
   `via: api`; an allowed read is not. A request that is not well formed is answered 422 and
   recorded nowhere, as no decision was made about anyone. A refusal answers `{"error",
-  "message"}` with `docs/refusals.md`'s code and the console's sentence (#335).
+  "message"}` with `docs/refusals.md`'s code and the console's sentence.
   """
 
   use EhosWeb, :controller
@@ -29,7 +30,8 @@ defmodule EhosWeb.PeopleController do
   # one character a person sees can hold any number of code points (D-75).
   @max_q_bytes 2048
 
-  @doc false
+  @doc "`GET /api/v1/people`: a page of the people."
+  @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def index(conn, params) do
     case page_query(params) do
       {:ok, query} ->
@@ -50,7 +52,8 @@ defmodule EhosWeb.PeopleController do
         "Reading the people needs ehos.people.read, and ehos.people.manage for disabled people."
       )
 
-  @doc false
+  @doc "`GET /api/v1/people/:id`: one person."
+  @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def show(conn, %{"id" => id}) do
     case People.read_person(conn.assigns.current_scope, id) do
       {:ok, person} -> json(conn, %{person: person(person)})
@@ -59,7 +62,8 @@ defmodule EhosWeb.PeopleController do
     end
   end
 
-  @doc false
+  @doc "`POST /api/v1/people`: invites a person."
+  @spec create(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def create(conn, params) do
     # Refused before the body is read and before the invitation takes D-47's lock, so a caller who
     # may not invite is answered 403 and recorded whatever they send, and cannot hold every change
@@ -78,7 +82,8 @@ defmodule EhosWeb.PeopleController do
     end
   end
 
-  @doc false
+  @doc "`PATCH /api/v1/people/:id`: renames a person."
+  @spec update(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def update(conn, %{"id" => id}) do
     scope = conn.assigns.current_scope
 
@@ -105,7 +110,8 @@ defmodule EhosWeb.PeopleController do
     end
   end
 
-  @doc false
+  @doc "`POST /api/v1/people/:id/disable`: disables a person and ends their sessions."
+  @spec disable(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def disable(conn, %{"id" => id}) do
     scope = conn.assigns.current_scope
 
@@ -119,7 +125,8 @@ defmodule EhosWeb.PeopleController do
     end
   end
 
-  @doc false
+  @doc "`POST /api/v1/people/:id/enable`: enables a disabled person again."
+  @spec enable(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def enable(conn, %{"id" => id}) do
     scope = conn.assigns.current_scope
 
@@ -136,6 +143,7 @@ defmodule EhosWeb.PeopleController do
   answers `202` with the person and `"delivery": "mailed"`. The link goes to the person only:
   without mail the reset is refused as `mail_required`.
   """
+  @spec reset_password(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def reset_password(conn, %{"id" => id}) do
     scope = conn.assigns.current_scope
 
@@ -170,6 +178,7 @@ defmodule EhosWeb.PeopleController do
   (#375), and answers how many sign-ins it ended. It needs `ehos.people.manage` whoever is named,
   the caller included, and is refused without it before the id is read.
   """
+  @spec sign_out_terminals(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def sign_out_terminals(conn, %{"id" => id}) do
     case Terminals.revoke_all(conn.assigns.current_scope, id) do
       {:ok, count} -> json(conn, %{signed_out: count})

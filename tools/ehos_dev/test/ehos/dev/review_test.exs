@@ -2,9 +2,15 @@ defmodule Ehos.Dev.ReviewTest do
   # Runs real git in a throwaway repository: the marks live where git says they do.
   use ExUnit.Case, async: true
 
+  import Hammox
+
+  alias Ehos.Dev.CommandRunnerMock
   alias Ehos.Dev.Review
+  alias EhosPlatform.CommandRunnerImpl
 
   doctest Review
+
+  setup :verify_on_exit!
 
   @moduletag :tmp_dir
 
@@ -112,13 +118,102 @@ defmodule Ehos.Dev.ReviewTest do
     test "opens one from a reviewed commit, following a leading cd", %{repo: repo} do
       {:ok, _message} = Review.record(dir: repo)
 
-      assert Review.gate(hook("/somewhere/else", "cd #{repo} && gh pr create --fill")) == :ok
+      # The repository pins no plugin, so `claude` is not asked.
+      assert Review.gate(hook("/somewhere/else", "cd #{repo} && gh pr create --fill"),
+               project: repo
+             ) ==
+               :ok
     end
 
     test "refuses what it cannot read rather than letting it through" do
       assert {:error, _message} = Review.gate("not json")
       assert {:error, _message} = Review.gate(~s([1, 2]))
       assert {:error, _message} = Review.gate(~s({"tool_input": {"command": "gh pr create"}}))
+    end
+  end
+
+  describe "the plugins this machine holds" do
+    # git runs for real; `claude` answers what the test says the machine holds.
+    setup do
+      stub(CommandRunnerMock, :run, &CommandRunnerImpl.run/2)
+      :ok
+    end
+
+    test "refuses to record while the machine holds an older tag than the tree pins", %{
+      repo: repo
+    } do
+      pin_marketplace!(repo)
+      mock_held("ehos-dev-v0.11.0")
+
+      assert Review.record(dir: repo, runner: CommandRunnerMock) == {:error, older()}
+
+      assert {:error, _unreviewed} = Review.check(dir: repo)
+    end
+
+    test "refuses a reviewed commit while the machine holds an older tag than the session's tree pins",
+         %{repo: repo} do
+      pin_marketplace!(repo)
+      mock_held("ehos-dev-v0.12.0")
+      mock_installed()
+      {:ok, _message} = Review.record(dir: repo, runner: CommandRunnerMock)
+
+      mock_held("ehos-dev-v0.11.0")
+
+      assert Review.gate(hook(repo, "gh pr create --fill"),
+               runner: CommandRunnerMock,
+               project: repo
+             ) == {:error, older()}
+    end
+
+    test "opens a pull request while the machine holds a later tag, which is a note", %{
+      repo: repo
+    } do
+      pin_marketplace!(repo)
+      mock_held("ehos-dev-v0.12.0")
+      mock_installed()
+      {:ok, _message} = Review.record(dir: repo, runner: CommandRunnerMock)
+
+      mock_held("ehos-dev-v0.13.0")
+      mock_installed()
+
+      assert Review.gate(hook(repo, "gh pr create --fill"),
+               runner: CommandRunnerMock,
+               project: repo
+             ) == :ok
+    end
+
+    test "reads the pins of the session's project, not of the directory the session is in", %{
+      repo: repo,
+      tmp_dir: tmp_dir
+    } do
+      {:ok, _message} = Review.record(dir: repo, runner: CommandRunnerMock)
+
+      project = Path.join(tmp_dir, "project")
+      File.mkdir_p!(project)
+      git!(project, ["init", "--quiet", "--initial-branch=main"])
+      pin_marketplace!(project)
+      mock_held("ehos-dev-v0.11.0")
+
+      assert Review.gate(hook(repo, "gh pr create --fill"),
+               runner: CommandRunnerMock,
+               project: project
+             ) == {:error, older()}
+    end
+
+    test "reads the pins at the top of the working tree, from any directory in it", %{repo: repo} do
+      pin_marketplace!(repo)
+      sub = Path.join(repo, "sub")
+      File.mkdir_p!(sub)
+      mock_held("ehos-dev-v0.13.0")
+      mock_installed()
+
+      assert Review.plugins(dir: sub, runner: CommandRunnerMock) ==
+               {:ok,
+                [
+                  "This machine has the marketplace ehos-tools at ehos-dev-v0.13.0, a later " <>
+                    "tag than ehos-dev-v0.12.0, which this repository pins. Its sessions load " <>
+                    "the plugins of ehos-dev-v0.13.0."
+                ]}
     end
   end
 
@@ -140,6 +235,37 @@ defmodule Ehos.Dev.ReviewTest do
 
     refute File.exists?(stale)
     assert length(File.ls!(marks)) == 2
+  end
+
+  defp older do
+    "This machine has the marketplace ehos-tools at ehos-dev-v0.11.0, and this repository " <>
+      "pins it at ehos-dev-v0.12.0 from EmpoweredHouse/ehos-tools. Claude Code loads the " <>
+      "plugins of the tag the machine has. To move the machine to the pinned tag:\n\n" <>
+      "1. In a directory outside every checkout, run " <>
+      "`claude plugin marketplace remove ehos-tools`. In a checkout, this command also " <>
+      "deletes the marketplace from the checkout's `.claude/settings.json`.\n" <>
+      "2. Run `claude plugin marketplace add EmpoweredHouse/ehos-tools#ehos-dev-v0.12.0`.\n" <>
+      "3. In this checkout, run `claude plugin install ehos-dev@ehos-tools --scope project`.\n" <>
+      "4. Restart Claude Code."
+  end
+
+  defp pin_marketplace!(repo) do
+    File.mkdir_p!(Path.join(repo, ".claude"))
+
+    File.write!(
+      Path.join([repo, ".claude", "settings.json"]),
+      Jason.encode!(%{
+        "extraKnownMarketplaces" => %{
+          "ehos-tools" => %{
+            "source" => %{"repo" => "EmpoweredHouse/ehos-tools", "ref" => "ehos-dev-v0.12.0"}
+          }
+        },
+        "enabledPlugins" => %{"ehos-dev@ehos-tools" => true}
+      })
+    )
+
+    git!(repo, ["add", ".claude"])
+    commit!(repo, "pins a marketplace")
   end
 
   defp hook(cwd, command),
@@ -169,5 +295,21 @@ defmodule Ehos.Dev.ReviewTest do
   defp git!(repo, args) do
     {output, 0} = System.cmd("git", ["-C", repo | args], stderr_to_stdout: true)
     String.trim(output)
+  end
+
+  defp mock_held(ref) do
+    expect(CommandRunnerMock, :run_bounded, fn "claude",
+                                               ["plugin", "marketplace", "list", "--json"],
+                                               _timeout ->
+      {Jason.encode!([
+         %{"name" => "ehos-tools", "repo" => "EmpoweredHouse/ehos-tools", "ref" => ref}
+       ]), 0}
+    end)
+  end
+
+  defp mock_installed do
+    expect(CommandRunnerMock, :run_bounded, fn "claude", ["plugin", "list", "--json"], _timeout ->
+      {Jason.encode!([%{"id" => "ehos-dev@ehos-tools", "version" => "0.12.0"}]), 0}
+    end)
   end
 end

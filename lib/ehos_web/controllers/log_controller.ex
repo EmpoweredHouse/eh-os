@@ -1,17 +1,18 @@
 defmodule EhosWeb.LogController do
   @moduledoc """
-  The logs EHOS keeps, through its API (D-93, #464), for a caller `EhosWeb.Plugs.APIAuth` has
-  authenticated, read by the same function as the console's Logs view (`Ehos.Telemetry.read/3`):
+  Reads and follows the logs EHOS keeps, through its API (D-93), for a caller
+  `EhosWeb.Plugs.APIAuth` has authenticated, by the same function as the console's Logs view
+  (`Ehos.Telemetry.read/3`):
 
   - `GET /api/v1/applications/:name/environments/:environment/logs`, an application's in one
     environment, for whoever holds `ehos.telemetry.read` there;
   - `GET /api/v1/platform/logs`, EHOS's own, for whoever holds `ehos.platform_telemetry.read` at
-    the whole platform (D-102).
+    the whole platform.
 
   Both take `deployment` (an application's only), `since`, `grep`, `limit` and `after`, and answer
   the newest lines first, a page at a time, the next one named in a `Link` header.
 
-  `…/logs/tail` follows the same logs as they come, as server-sent events (D-97), narrowed by
+  `…/logs/tail` follows the same logs as they come, as server-sent events, narrowed by
   `deployment` and `grep`:
 
   - `event: line`, whose `data` is a line as a reading gives it and whose `id` is its time;
@@ -34,25 +35,35 @@ defmodule EhosWeb.LogController do
   alias Ehos.Telemetry
   alias EhosWeb.LogsPage
 
-  @doc false
+  @doc """
+  `GET /api/v1/applications/:name/environments/:environment/logs`: a page of an application's
+  logs.
+  """
+  @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def index(conn, %{"name" => name, "environment" => environment} = params) do
     conn
     |> read({name, environment}, params)
     |> answer(conn, params, %{application: name, environment: environment})
   end
 
-  @doc false
+  @doc "`GET /api/v1/platform/logs`: a page of EHOS's own logs."
+  @spec platform(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def platform(conn, params) do
     conn
     |> read(:platform, params)
     |> answer(conn, params, %{application: "ehos"})
   end
 
-  @doc false
+  @doc """
+  `GET /api/v1/applications/:name/environments/:environment/logs/tail`: follows an application's
+  logs as server-sent events.
+  """
+  @spec tail(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def tail(conn, %{"name" => name, "environment" => environment} = params),
     do: follow(conn, {name, environment}, params, %{application: name, environment: environment})
 
-  @doc false
+  @doc "`GET /api/v1/platform/logs/tail`: follows EHOS's own logs as server-sent events."
+  @spec platform_tail(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def platform_tail(conn, params), do: follow(conn, :platform, params, %{application: "ehos"})
 
   defp follow(conn, target, params, about) do

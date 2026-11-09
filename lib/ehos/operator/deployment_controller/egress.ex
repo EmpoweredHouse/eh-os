@@ -1,8 +1,8 @@
 defmodule Ehos.Operator.DeploymentController.Egress do
   @moduledoc """
-  A deployment's egress proxy in `ehos-egress` (D-135): the proxy for the hosts its spec names, the
-  rule admitting its pods to it, the installation's pull credential's copy there, and their
-  removal.
+  Applies and removes a deployment's egress proxy in `ehos-egress` (D-135): the proxy for the
+  hosts its spec names, the rule admitting its pods to it, and the installation's pull
+  credential's copy there.
   """
 
   import Ehos.Operator.DeploymentController.Objects,

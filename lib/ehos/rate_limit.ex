@@ -5,7 +5,7 @@ defmodule Ehos.RateLimit do
   forgets its counts, and two nodes count apart, so a limit bounds the work one caller makes a
   node do, not an exact rate.
 
-  Each key's window starts at its first call, not on the clock's minute (#418): calls made close
+  Each key's window starts at its first call, not on the clock's minute: calls made close
   together count together, and callers' windows do not all open again at the same instant.
 
   A behaviour, so a test of a limited call says the limiter refuses it rather than calling past

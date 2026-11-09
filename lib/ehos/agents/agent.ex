@@ -2,8 +2,8 @@ defmodule Ehos.Agents.Agent do
   @moduledoc """
   A principal that decides what to do and acts for the person who owns it (docs/architecture/authority/principals.md).
 
-  Its id is its principal's (D-37), as a person's is. It never signs in, and in Stage 4 it has no
-  credentials; it can be bound roles, never beyond what its owner holds (FM-18).
+  Its id is its principal's (D-37), as a person's is. It never signs in and holds no credential; it
+  can be bound roles, never beyond what its owner holds (FM-18).
   """
 
   use Ecto.Schema

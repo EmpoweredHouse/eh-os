@@ -1,6 +1,6 @@
 defmodule Ehos.Operator.Grants do
   @moduledoc """
-  The grants CloudNativePG does not manage (D-54), run by the grants Job in an environment's
+  Runs the grants CloudNativePG does not manage (D-54), from the grants Job in an environment's
   namespace, connected as the schema's owner role, which may grant on its own schema, so nothing
   needs the superuser:
 
@@ -14,30 +14,32 @@ defmodule Ehos.Operator.Grants do
       runtime role has and no more (D-116);
     * `EXECUTE` on the schema's routines taken from `PUBLIC`, on what exists and through the
       owner's own default privileges, which a schema's cannot take away, and given to the runtime
-      role, so a session's role calls no routine the migrations made (D-116);
+      role, so a session's role calls no routine the migrations made;
     * the owner's `search_path`, its schema, so its migrations create nothing elsewhere.
 
   Every statement runs in one transaction, and is safe to run again. The connection verifies the
-  server's certificate against the data CA's copy (D-59); it has no channel binding, which
-  Postgrex does not offer (D-61).
+  server's certificate against the data CA's copy; it has no channel binding, which Postgrex does
+  not offer.
 
       $ bin/ehos eval "Ehos.Operator.Grants.run()"
 
   It reads libpq's variables, `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD` and
-  `PGSSLROOTCERT`, and `EHOS_SCHEMA` and `EHOS_RUNTIME_ROLE`, which `Ehos.Operator.Binding` sets.
+  `PGSSLROOTCERT`, and `EHOS_SCHEMA` and `EHOS_RUNTIME_ROLE`, which `Ehos.Operator.Binding` sets,
+  through `Ehos.Operator.JobEnvironment`.
   """
 
   alias Ehos.Operator.Binding
+  alias Ehos.Operator.JobEnvironment
 
   # Names the binding derives and the definition checks; quoted all the same.
   @identifier ~r/\A[a-z][a-z0-9_]{0,62}\z/
 
   @doc "Runs the grants from the environment's variables, and raises when any fails."
   @spec run() :: :ok
-  def run, do: run(System.get_env(), &Postgrex.start_link/1)
+  def run, do: run(JobEnvironment.current().variables(), &Postgrex.start_link/1)
 
   @doc false
-  # `env` as System.get_env/0 returns it, and how to connect with connection/1's options.
+  # `env` as JobEnvironment.variables/0 returns it, and how to connect with connection/1's options.
   @spec run(%{String.t() => String.t()}, (keyword() -> GenServer.on_start())) :: :ok
   def run(env, connect) do
     {:ok, _started} = Application.ensure_all_started(:postgrex)

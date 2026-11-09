@@ -1,10 +1,10 @@
 defmodule EhosWeb.VersionController do
   @moduledoc """
-  An application's versions and a review of one in an environment, through EHOS's API (Stage 7,
-  step 9, #340), for a caller `EhosWeb.Plugs.APIAuth` has authenticated. The listing is what the
+  Lists an application's versions and reviews one in an environment, through EHOS's API, for a
+  caller `EhosWeb.Plugs.APIAuth` has authenticated. The listing is what the
   application page's Roles tab shows; the review compares a version with the one in force, which
   only a deployment changes (D-154). Each call goes through `Ehos.Applications`, which authorizes,
-  decides and records (D-32, D-52); `docs/versions-api.md` describes each one. Submitting a
+  decides and records (D-32); `docs/versions-api.md` describes each one. Submitting a
   manifest is `EhosWeb.ManifestController`'s.
 
   An application and an environment are named by their names, a version by its digest. A refusal
@@ -23,6 +23,7 @@ defmodule EhosWeb.VersionController do
   The application's versions, newest first, each with its roles, and the environments where the
   caller may review one, each with the version in force there.
   """
+  @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def index(conn, %{"name" => name}) do
     case Deployments.application_versions(conn.assigns.current_scope, name) do
       {:ok, application, overview} ->
@@ -46,6 +47,7 @@ defmodule EhosWeb.VersionController do
   end
 
   @doc "What the version changes against the version in force in the environment."
+  @spec review(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def review(conn, %{"name" => name, "digest" => digest} = params) do
     with {:ok, environment} <- environment(params),
          {:ok, review} <-

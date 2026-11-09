@@ -2,16 +2,17 @@ defmodule Ehos.Applications.Manifest do
   @moduledoc """
   An application manifest: what an application offers, as capabilities and the roles made of them
   (D-32), and, from `ehos.manifest/v2` on, what its workload needs, what it serves and where it is
-  probed (D-52). The schemas are published in `docs/manifest.md`.
+  probed. The schemas are published in `docs/manifest.md`.
 
   This module is `ehos.manifest/v1`, and reads every version. `parse/1` takes the document as
   submitted, validates it strictly as the version its `schema` names (v2 in
-  `Ehos.Applications.Manifest.V2`), and returns its canonical form and two digests (D-38, D-52):
+  `Ehos.Applications.Manifest.V2`), and returns its canonical form and two digests (D-38):
 
   1. the lists that are sets of declarations are sorted by name, and so are the strings in a
-     role's capabilities and grant rule and a capability's principals. In v2 they are under `offers`, `serves` is
-     sorted by name too, `needs.egress` by host and port, `needs.mail.reply_domains` by name, and
-     `migrate` keeps its order, since it is a command and its arguments;
+     role's capabilities and grant rule and a capability's principals. In v2 they are under
+     `offers`, `serves` is sorted by name too, `needs.egress` by host and port,
+     `needs.mail.reply_domains` by name, and `migrate` keeps its order, since it is a command and
+     its arguments;
   2. the result is serialised with RFC 8785;
   3. the manifest digest is `sha256:` and the lowercase hex SHA-256 of those bytes;
   4. the authority digest is the same of the authority form (`authority_form/1`), which is built

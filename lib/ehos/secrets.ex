@@ -1,16 +1,16 @@
 defmodule Ehos.Secrets do
   @moduledoc """
-  The secrets people supply for an application (D-99, D-103): set, rotated, listed and deleted
-  here, kept in OpenBao, and never read back by anyone (FM-24).
+  Sets, rotates, lists and deletes the secrets people supply for an application (D-99, D-103),
+  kept in OpenBao, and never read back by anyone (FM-24).
 
   A secret is an application's, `where` it applies:
 
     * `{:environment, name}` — in that environment, at `{:application, app, env}`;
     * `{:template, name}` — as that template's default for the application, at
       `{:application, app}`, which an ephemeral environment made from it resolves to when it has
-      no value of its own (D-98).
+      no value of its own.
 
-  Setting and deleting need `ehos.secret.manage` there (D-103). Listing needs it, or
+  Setting and deleting need `ehos.secret.manage` there. Listing needs it, or
   `ehos.application.deploy`, since a deployer sees what is missing before a deployment is refused
   for it. A value passes through `set/5` once, to OpenBao, and is kept in no row, assign or log;
   what is recorded is the secret's name, where, and the version OpenBao gave.

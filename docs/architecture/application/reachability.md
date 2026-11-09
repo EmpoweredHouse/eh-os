@@ -45,9 +45,12 @@ expose it to whoever deploys.
   domains, admission that holds a mapped route and its certificate to them, and the operator, which
   serves a mapping the deployment carries and withdraws the address under the environment's name
   ([`operator-admission.yaml`](../../../deploy/charts/ehos/templates/operator-admission.yaml),
-  `test/cluster/mapped_domains_test.exs`). Nothing makes a mapping yet: the governance plane's
-  record of it, its DNS check and sign-in's mapped return address are not built
-  ([plan](../../plans/an-installation-at-the-company-s-domain.md)).
+  `test/cluster/mapped_domains_test.exs`). The governance plane's record of a mapping is built: a
+  person with that capability makes one in the console or through EHOS's API, the governance plane
+  refuses what the record refuses, and it checks the mapping's DNS at the domain's own name servers
+  until it agrees ([`lib/ehos/domains.ex`](../../../lib/ehos/domains.ex)). It does not give a
+  mapping to the cluster yet, and sign-in's mapped return address is not built
+  ([#1371](https://github.com/EmpoweredHouse/eh-os/issues/1371)).
 - **Signing in** is offered only when the workload declares it, and only on a public entry for its
   pages ([D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md)).
 

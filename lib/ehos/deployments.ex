@@ -1,13 +1,14 @@
 defmodule Ehos.Deployments do
   @moduledoc """
-  Deploying an application's image, with its manifest, to an environment (D-52, D-53, D-54, D-55).
+  Deploys an application's image, with its manifest, to an environment (D-52, D-53).
 
   `preview/3` is the check before a person confirms a deployment: what the manifest's authority
   adds or takes away in that environment, which of its needs binds to what, and why the
   deployment would be refused. It decides nothing, so it changes nothing, and a preview allowed is
-  not recorded; one refused for want of `ehos.application.deploy` is (D-46).
+  not recorded; one refused for want of `ehos.application.deploy`, or in production, where only a
+  promotion deploys (`:promotion_required`), is.
 
-  `deploy/4` is the decision: in one transaction it keeps the manifest as a version, puts it in
+  `deploy/5` is the decision: in one transaction it keeps the manifest as a version, puts it in
   force, binds each need and records the deployment `pending` with both digests; or it refuses and
   records why, and nothing reaches the cluster (FM-28). Once it has committed, the `EhosApplication`
   and `EhosDeployment` objects the operator realises are written, and the deployment is
@@ -634,6 +635,38 @@ defmodule Ehos.Deployments do
   """
   @spec in_force_by_environment(Ecto.UUID.t()) :: %{Ecto.UUID.t() => Deployment.t()}
   defdelegate in_force_by_environment(application_id), to: Reads
+
+  @doc """
+  The public entries of each application's deployment in force in each production environment
+  not removed, sorted by the application's and the environment's name; an application with no
+  public entry there is left out. What a domain may be mapped to (D-155).
+  """
+  @spec public_entries_in_production() :: [
+          %{application: Application.t(), environment: Environment.t(), entries: [String.t()]}
+        ]
+  def public_entries_in_production, do: Reads.public_entries_in_production(:all)
+
+  @doc """
+  The public entries of the deployment in force of the application `application_id` in the
+  production environment `environment_id`, as `public_entries_in_production/0` gives them, or
+  `[]`.
+  """
+  @spec public_entries_in_production(Ecto.UUID.t(), Ecto.UUID.t()) :: [String.t()]
+  def public_entries_in_production(application_id, environment_id) do
+    case Reads.public_entries_in_production({application_id, environment_id}) do
+      [%{entries: entries}] -> entries
+      [] -> []
+    end
+  end
+
+  @doc """
+  In each of the environments `environment_ids`, the names of the applications whose deployment
+  in force there names another application in its `signIn`, by `{environment_id, name named}`,
+  sorted: those given its canonical address (D-68), whose calls there stop once its entry `web` is
+  mapped (D-155). One query for them all.
+  """
+  @spec naming_in_sign_in([Ecto.UUID.t()]) :: %{{Ecto.UUID.t(), String.t()} => [String.t()]}
+  defdelegate naming_in_sign_in(environment_ids), to: Reads
 
   @doc """
   The first deployment of each of an application's versions that a deployment carried, by the

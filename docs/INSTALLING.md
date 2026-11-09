@@ -518,6 +518,37 @@ the console.
 
 A move from public certificates to another host is not possible yet.
 
+### Map a domain to an application
+
+A domain of your company can show a production application in place of its own address. For
+example, your company's people open `ledger.client.example` in place of
+`ledger.production.ehos.client.example`. The installation needs public certificates, and the
+installation administrator lists the domains of the company that EHOS may map.
+
+> **A mapped domain does not show the application yet.** EHOS checks the record and stops at
+> **Issuing**: it does not give the mapping to the cluster yet. Do not move a domain that people
+> use now to EHOS. Its service stops until EHOS serves mapped domains.
+
+1. Set the domains in the chart's `environments.domains.allowed`, for example `client.example`.
+   EHOS then maps names under them only. `ehosctl install` does not take this list yet.
+2. In the console, open **Installation**, then **Domains**. This needs the role
+   `ehos.administrator`.
+3. Type the domain, choose the application and its production environment, and select **Map
+   domain**.
+4. Make the CNAME record that the page of the domain shows, at the DNS provider of the domain.
+   Choose your provider on the page to see how it takes the name and the value.
+
+The result: EHOS checks the record at the name servers of the domain. The state of the mapping
+changes from **Waiting for DNS** to **Issuing**. If the record is not correct, the page says what
+to change.
+
+Before you map the entry `web`, read the warning of the form. It lists the applications that get
+credentials for this application at its own address. That address stops when the domain shows the
+application.
+
+To remove a mapping, open the page of the domain and select **Remove mapping**. Then delete the
+CNAME record at your DNS provider.
+
 ## 4 · Invite the first person
 
 Open the console once, and trust its CA or click through the warning of the browser as step 3
@@ -1049,6 +1080,8 @@ it was making, which the console then shows. If even that is lost, every resourc
 
 Each is an issue, and none of it is needed for a trial:
 
+- **A mapped domain that shows its application**: a mapping waits for its DNS record and then for
+  its certificate, and EHOS does not give it to the cluster yet (#1371).
 - **A move from public certificates to another host**, or back to sslip.io: `install` moves an
   installation only from its own CA ([Move an installation to public
   certificates](#move-an-installation-to-public-certificates)).

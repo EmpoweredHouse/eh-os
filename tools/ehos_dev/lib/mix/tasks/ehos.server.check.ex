@@ -2,14 +2,14 @@ defmodule Mix.Tasks.Ehos.Server.Check do
   @shortdoc "Makes a server from nothing with ehosctl, installs a release of EHOS and checks it"
 
   @moduledoc """
-  Stage 10's checks on a server made from nothing, without a person (#259, D-85), as the
+  Checks a server made from nothing, without a person (D-85), as the
   installation administrator does them (D-109), with the server's and the cluster's own access,
   which also reaches the console's functions as the platform's administrator. They run the released
-  `ehosctl` this repository pins (`Ehos.Dev.Ehosctl`) and a released EHOS, by version (#429).
+  `ehosctl` this repository pins (`Ehos.Dev.Ehosctl`) and a released EHOS, by version.
   `ehosctl doctor`, the server, the tunnel and its state, EHOS installed, `ehos-ledger` deployed
   through the console's functions, the governance plane down, G-23 measured and a restart, each
   step timed; with `--upgrade-to`, the upgrade to a later release too, ledger still serving, and a
-  downgrade refused (Stage 13's closing test). See
+  downgrade refused. See
   `Ehos.Dev.ServerCheck`. CI's Server check workflow runs it; it runs from a workstation too.
 
       $ mix ehos.server.check --version 0.17.0 --provider oci --upgrade-to 0.18.0  # make and check
@@ -29,7 +29,7 @@ defmodule Mix.Tasks.Ehos.Server.Check do
     * the provider's credentials: on Oracle, `~/.oci/config`, or `OCI_TENANCY_OCID`,
       `OCI_USER_OCID`, `OCI_FINGERPRINT`, `OCI_REGION` and `OCI_PRIVATE_KEY`, from which it is
       written (`Ehos.Dev.ServerCheck.oci_credentials/1`) only for a run or a `down` on Oracle
-      (`Ehos.Dev.ServerCheck.oracle?/2`, #740); on AWS and GCP, as `ehosctl server` reads them;
+      (`Ehos.Dev.ServerCheck.oracle?/2`); on AWS and GCP, as `ehosctl server` reads them;
     * mise, which `ehosctl` runs OpenTofu, Helm and kubectl through, at the versions it pins.
 
   ## Options
@@ -44,7 +44,7 @@ defmodule Mix.Tasks.Ehos.Server.Check do
     * `--summary` — a file the run's Markdown summary is appended to. Unless given,
       `GITHUB_STEP_SUMMARY` when set, as in a GitHub Actions job.
     * `--provider` — the cloud the server is made in, `oci`, `aws` or `gcp`: required for a run,
-      since `ehosctl server up` chooses none (ehos-tools#343).
+      since `ehosctl server up` chooses none.
     * `--region`, `--aws-profile`, `--gcp-project`, `--ssh-from`, `--availability-domain` — as
       for `ehosctl server up`.
   """
@@ -53,6 +53,7 @@ defmodule Mix.Tasks.Ehos.Server.Check do
   use Boundary, classify_to: Ehos.Dev
 
   alias Ehos.Dev.Ehosctl
+  alias Ehos.Dev.EnvironmentImpl
   alias Ehos.Dev.Release
   alias Ehos.Dev.ServerCheck
 
@@ -74,7 +75,19 @@ defmodule Mix.Tasks.Ehos.Server.Check do
            "mix ehos.server.check down"
 
   @impl Mix.Task
-  def run(args) do
+  def run(args), do: run(args, [])
+
+  @doc """
+  Runs the task with `args`, as `run/1` does.
+
+  ## Options
+
+    * `:environment` — the `Ehos.Dev.Environment` the tokens, Oracle's credentials and
+      `GITHUB_STEP_SUMMARY` are read from. Defaults to `Ehos.Dev.EnvironmentImpl`; for tests.
+  """
+  @spec run([String.t()], keyword()) :: :ok
+  def run(args, run_opts) do
+    environment = Keyword.get(run_opts, :environment, EnvironmentImpl)
     {options, commands} = OptionParser.parse!(args, strict: @switches)
     progress = fn line -> Mix.shell().info([:cyan, "==> ", :reset, line]) end
     name = Keyword.get(options, :name, ServerCheck.default_name())
@@ -95,8 +108,8 @@ defmodule Mix.Tasks.Ehos.Server.Check do
 
     result =
       with :ok <- check_command(commands, opts),
-           :ok <- oci_credentials(commands, opts),
-           do: command(commands, options, opts)
+           :ok <- oci_credentials(commands, opts, environment),
+           do: command(commands, options, opts, environment)
 
     case result do
       :ok -> :ok
@@ -120,15 +133,18 @@ defmodule Mix.Tasks.Ehos.Server.Check do
   defp check_command(_other, _opts), do: Mix.raise(@usage)
 
   # Oracle's key is written only for what acts on Oracle (#740).
-  defp oci_credentials(commands, opts) do
+  defp oci_credentials(commands, opts, environment) do
     command = if commands == ["down"], do: :down, else: :run
-    if ServerCheck.oracle?(command, opts), do: ServerCheck.oci_credentials(), else: :ok
+
+    if ServerCheck.oracle?(command, opts),
+      do: ServerCheck.oci_credentials(env: &environment.get/1),
+      else: :ok
   end
 
   # The pinned release's binary, in this checkout's `_build`, checked by its SHA-256: the one
   # there already, as after a check on this machine, or downloaded with EHOSCTL_RELEASE_TOKEN.
-  defp ehosctl do
-    case Ehosctl.binary(Ehosctl.dir(), System.get_env("EHOSCTL_RELEASE_TOKEN")) do
+  defp ehosctl(environment) do
+    case Ehosctl.binary(Ehosctl.dir(), environment.get("EHOSCTL_RELEASE_TOKEN")) do
       {:error, :no_token} ->
         {:error, Ehosctl.no_token_message()}
 
@@ -139,22 +155,25 @@ defmodule Mix.Tasks.Ehos.Server.Check do
 
   # The binary only when a server was made, so `down` after a run that made nothing needs no
   # token.
-  defp command(["down"], _options, opts) do
-    with {:ok, message} <- ServerCheck.down(Keyword.put(opts, :binary, &ehosctl/0)),
+  defp command(["down"], _options, opts, environment) do
+    binary = fn -> ehosctl(environment) end
+
+    with {:ok, message} <- ServerCheck.down(Keyword.put(opts, :binary, binary)),
          do: Mix.shell().info(message)
   end
 
-  defp command([], options, opts) do
+  defp command([], options, opts, environment) do
     key = Keyword.get(options, :ssh_key, "~/.ssh/ehos_#{opts[:name]}")
+    token = environment.get("GITHUB_TOKEN") || ""
 
-    with :ok <- given(System.get_env("GITHUB_TOKEN", "")),
-         {:ok, binary} <- ehosctl(),
-         {:ok, opts} <- releases(opts),
+    with :ok <- given(token),
+         {:ok, binary} <- ehosctl(environment),
+         {:ok, opts} <- releases(opts, token),
          {:ok, key} <- ServerCheck.ssh_key(key) do
       {outcome, steps} = ServerCheck.run(Keyword.merge(opts, ssh_key: key, binary: binary))
       summary = ServerCheck.summary(steps, Keyword.take(opts, [:version, :upgrade_to, :provider]))
       Mix.shell().info(summary)
-      write_summary(options[:summary] || System.get_env("GITHUB_STEP_SUMMARY"), summary)
+      write_summary(options[:summary] || environment.get("GITHUB_STEP_SUMMARY"), summary)
       check_result(outcome, steps)
     end
   end
@@ -170,9 +189,7 @@ defmodule Mix.Tasks.Ehos.Server.Check do
   # server is made, which a version refused only at the install would waste; and the upgrade goes
   # up. The version is named, never `newest`, so `down` is given the same one the check made the
   # server from; `--upgrade-to newest` is resolved here.
-  defp releases(opts) do
-    token = System.get_env("GITHUB_TOKEN", "")
-
+  defp releases(opts, token) do
     with {:ok, from} <- release(opts[:version], "--version", token),
          {:ok, to} <- upgrade_release(from, opts[:upgrade_to], token) do
       {:ok, Keyword.merge(opts, version: from.version, upgrade_to: to)}

@@ -20,6 +20,15 @@ skill says that a gate also refuses `--head`, `--repo`, `GH_REPO` and a commit, 
 in the same command: eh-os's gate refuses none of these, and does not see `gh pr new`. Do not use
 them.
 
+The gate and `mix ehos.review record` also refuse when this machine has an older tag of a pinned
+marketplace than `.claude/settings.json` pins. They also refuse when a plugin that the tag names
+has an older version. The gate reads the pins of the project that the session started in. A
+later tag passes, with a note. Run `mix ehos.review plugins` to see what the machine has and the
+commands that move it to the pinned tag. A `SessionStart` hook runs the same check when a session
+starts. The check reads what the machine has, not what a session loaded: a session that started
+before the machine moved keeps the older skills, and the gate does not see it. Restart such a
+session before its review.
+
 ## Documentation alone
 
 Markdown, and images beside it, that no code reads and that sets no rule a review or an agent
@@ -44,6 +53,12 @@ Authentication and authorization, injection, secrets and keys, trust in fetched 
 certificates (TLS, redirects, sizes, name constraints), what is served over plain HTTP and which
 cookies, personal data at rest, unbounded work or growth, work repeated per request, missing
 indexes.
+
+The trust boundaries of [the threat model](../docs/architecture/cross-cutting/threat-model.md)
+(D-164): a change that touches a boundary there is read against its row. Each guard still holds, the
+code or test the row cites still shows it, and the change adds nothing that crosses the boundary.
+A guard the change weakens is a finding even with no full path to harm. A change that alters a
+boundary, or what crosses it, changes its row in the same pull request.
 
 ## The checks
 

@@ -1,6 +1,6 @@
 defmodule Ehos.Environments do
   @moduledoc """
-  The environments EHOS knows about, and their objects in the cluster (D-55, D-58).
+  Keeps the environments EHOS knows about, and their objects in the cluster (D-55, D-58).
 
   An environment is a row that bindings and credentials name, and an `EhosEnvironment` object in
   `ehos-system`, which the operator realises as the namespace `ehos-env-<name>`. Extending one is a
@@ -11,7 +11,7 @@ defmodule Ehos.Environments do
   is recorded, allowed or refused. The object is written inside the decision's transaction, so an
   API server that refuses it or cannot be reached refuses the decision and changes nothing here.
 
-  Who decides (D-98, D-100):
+  Who decides:
 
     * a production environment is created by whoever holds `ehos.environment.manage` on the whole
       platform, and removed only by whoever holds `ehos.environment.remove_production` there;
@@ -19,16 +19,16 @@ defmodule Ehos.Environments do
       `ehos.application.deploy` on it creates it from a template, extends it (`extend/3`) and
       removes it; the installation caps how many there are (`Ehos.Environments.Ephemeral`);
     * an ephemeral environment of no application, which only the release command makes (and
-      which one made before D-98 is), is extended and removed by whoever holds
-      `ehos.environment.manage` on the whole platform (D-133).
+      which an older installation may have), is extended and removed by whoever holds
+      `ehos.environment.manage` on the whole platform.
 
   Removing an ephemeral environment, or its expiry, takes it down whole: every deployment there
-  withdrawn, whichever application it is of (D-100, D-133). A person removing an environment
-  confirms it by its name, so none is removed by a stray click (D-100).
+  withdrawn, whichever application it is of. A person removing an environment confirms it by its
+  name, so none is removed by a stray click.
 
   A removed environment keeps its row, which the audit record references, with `removed_at` set.
   Every function here that finds or lists environments leaves it out, and its name is free again
-  once its object is gone from the cluster (D-58).
+  once its object is gone from the cluster.
   """
 
   use Boundary,

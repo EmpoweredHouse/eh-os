@@ -1,7 +1,7 @@
 defmodule Ehos.Deployments.Deployment do
   @moduledoc """
   A deployment: one application's image, by digest, with the manifest it was deployed with, in one
-  environment, decided by a person (D-52).
+  environment, decided by a person, a pipeline or the governance plane (D-52).
 
   Its state follows D-53's lifecycle: `pending` from the decision until the governance plane has
   written its `EhosDeployment`, `activating` from then until the operator's status confirms it
@@ -9,20 +9,20 @@ defmodule Ehos.Deployments.Deployment do
   application in the same environment is `active`. The decision records it `pending` and commits;
   the objects are written after, so no lock is held while the cluster is asked, and the deployment
   is then `activating`, or `failed` with the cluster's answer as its `failure`. The governance
-  plane's poller moves an activating one on from the status the operator writes, and writes the
-  objects of a pending one whose writer died (D-65, `Ehos.Deployments.Poller`).
+  plane's poller (`Ehos.Deployments.Poller`) moves an activating one on from the status the
+  operator writes, and writes the objects of a pending one whose writer died.
 
   `spec` is the spec the decision wrote to its `EhosDeployment`, with its own id as
-  `deployment`, which the poller writes again exactly. A deployment decided before Stage 5's step
-  7b has none.
+  `deployment`, which the poller writes again exactly. A deployment decided before EHOS kept the
+  spec has none.
 
   `names` are what its entries are called in the environment, `<application>` for `web` and
-  `<application>-<entry>` otherwise (D-55), which no other application's there may be; `object` is
-  its `EhosDeployment`'s name in `ehos-system`, `<application>-<environment>`, which no other
-  pair's may be.
+  `<application>-<entry>` otherwise, which no other application's there may be; `object` is its
+  `EhosDeployment`'s name in `ehos-system`, `<application>-<environment>`, which no other pair's
+  may be.
 
-  `build` is the build it was made from (D-146), nil for one made from files: a promotion of it
-  and its rotations keep it, as they keep its `source`.
+  `build` is the build it was made from, nil for one made from files: a promotion of it and its
+  rotations keep it, as they keep its `source`.
   """
 
   use Ecto.Schema

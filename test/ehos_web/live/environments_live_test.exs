@@ -469,7 +469,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       assert has_element?(
                view,
                "#flash-error",
-               "role bindings, versions, resource bindings and secrets"
+               "resource bindings, secrets and mapped domains"
              )
 
       assert Environments.get_environment_by_name("review-9")

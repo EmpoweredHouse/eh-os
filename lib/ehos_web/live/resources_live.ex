@@ -1,11 +1,11 @@
 defmodule EhosWeb.ResourcesLive do
   @moduledoc """
-  The register of data resources (D-54): each resource the chart installs, its kind, provider and
-  PostgreSQL version, and whether it serves production environments or non-production ones
-  (D-57).
+  Shows the register of data resources (D-54) and sets a resource's class: each resource the
+  chart installs, its kind, provider and PostgreSQL version, and whether it serves production
+  environments or non-production ones (D-57).
 
   Whoever holds a platform capability at any scope may see it, as the environments, whose pages
-  name the resources they bind (D-82). Setting a resource's class needs `ehos.resource.manage` on
+  name the resources they bind. Setting a resource's class needs `ehos.resource.manage` on
   the whole platform: the form, at `?classify=<name>` in the list's place, is shown only to its
   holders, and only for a resource whose class is not set, since it is set once. `Ehos.Resources.classify/3` checks both again.
   """
@@ -226,7 +226,9 @@ defmodule EhosWeb.ResourcesLive do
   def serves(:production), do: "production environments"
   def serves(:non_production), do: "non-production environments"
 
-  @doc false
+  @doc """
+  The sentence the Resources page says for a refusal, which EHOS's API answers with too.
+  """
   @spec refusal(atom() | {:schema_too_long_elsewhere, [String.t()]} | Ecto.Changeset.t()) ::
           String.t()
   def refusal(:forbidden),

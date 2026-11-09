@@ -1,7 +1,7 @@
 defmodule Ehos.SignInSessions.RevokedFamily do
   @moduledoc """
   A family of refresh tokens revoked for good, because one of them was used twice or the sign-in
-  ended: no token is inserted into it again (`Attesto.RefreshStore.revoke_family/1`).
+  ended: no token is inserted into it again (`c:Attesto.RefreshStore.revoke_family/1`).
   """
 
   use Ecto.Schema

@@ -1,11 +1,11 @@
 defmodule EhosWeb.WaitingPromotionsLive do
   @moduledoc """
-  The promotions waiting for the signed-in person's approval (D-105), at `/promotions`, for whoever
-  holds `ehos.release.approve` anywhere: a process owner holds nothing else, so the applications'
-  list does not lead them there. Each links to its review on the application's promotions page
-  (`EhosWeb.PromotionsLive`). The menu calls it Approvals, for what it holds; when it holds
-  nothing, it says where promotions are asked for and listed, linked for whoever may open the
-  applications (#1095).
+  Lists the promotions waiting for the signed-in person's approval (D-105), at `/promotions`, for
+  whoever holds `ehos.release.approve` anywhere: a process owner holds nothing else, so the
+  applications' list does not lead them there. Each links to its review on the application's
+  promotions page (`EhosWeb.PromotionsLive`). The menu calls it Approvals, for what it holds; when
+  it holds nothing, it says where promotions are asked for and listed, linked for whoever may open
+  the applications.
   """
 
   use EhosWeb, :live_view

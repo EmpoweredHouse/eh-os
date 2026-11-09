@@ -1,9 +1,9 @@
 defmodule EhosWeb.ApplicationLive.Builds do
   @moduledoc """
-  The Builds tab of an application's page (`EhosWeb.ApplicationLive`, D-146): the builds its CI
-  registered, newest first, filtered by a ref; where each runs (D-156); and, for each, "Deploy to
-  an ephemeral environment" or the removal of the ephemeral environments it runs in (#1221), with
-  what the tab reads to offer them.
+  Shows the Builds tab of an application's page (`EhosWeb.ApplicationLive`, D-146): the builds its
+  CI registered, newest first, filtered by a ref; where each runs (D-156); and, for each, "Deploy
+  to an ephemeral environment" or the removal of the ephemeral environments it runs in, with what
+  the tab reads to offer them.
   """
 
   use EhosWeb, :html

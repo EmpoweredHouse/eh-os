@@ -9,10 +9,17 @@ defmodule Ehos.Operator.KubeTest do
   import Ehos.FakeKubernetes, only: [respond: 3, status: 4]
   import Plug.Conn, only: [get_req_header: 2]
 
+  alias Ehos.Cluster.ClientImpl
   alias Ehos.FakeKubernetes
 
   @moduletag :tmp_dir
   @moduletag evidence: "D-55"
+
+  # The fake API server is reached through the Kubernetes client itself.
+  setup do
+    Hammox.stub_with(Ehos.Cluster.ClientMock, ClientImpl)
+    :ok
+  end
 
   test "creates, applies as the operator, gets and deletes", context do
     test = self()
@@ -169,7 +176,7 @@ defmodule Ehos.Operator.KubeTest do
 
   defp connect(%{tmp_dir: dir}, handler) do
     %{kubeconfig: path} = FakeKubernetes.start!(dir, handler)
-    {:ok, conn} = Ehos.Cluster.connect({:kubeconfig, path, "fake"})
+    {:ok, conn} = ClientImpl.connect({:kubeconfig, path, "fake"})
     conn
   end
 end

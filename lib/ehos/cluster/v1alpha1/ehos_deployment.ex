@@ -29,21 +29,21 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
   workload starts, so it needs `data`.
 
   `seed` is the application's seed command, with the seed profile its environment's template
-  named, if any (D-98). The governance plane writes it in an ephemeral environment only; the
+  named, if any. The governance plane writes it in an ephemeral environment only; the
   operator runs it after `migrate`, as the schema's owner, so it needs `data`, and refuses it in an
   environment whose `EhosEnvironment` does not say it is ephemeral.
 
-  `secrets` are the secrets the manifest declares (D-99), each with the path in OpenBao and the
+  `secrets` are the secrets the manifest declares, each with the path in OpenBao and the
   version the governance plane resolved it to, and whether the manifest pinned it, never a value.
   The operator reads a path only when it is the application's own, in this environment or in a
   template, with its own role, and gives the workload each value as the name in upper case.
 
-  `egress` are the hosts outside the installation the manifest names, each with its port (D-135),
+  `egress` are the hosts outside the installation the manifest names, each with its port,
   held to `ehos.yaml/v5`'s rules: a DNS name, never an address, a pattern or a name only a network
   inside answers, each host and port once. The operator gives the workload a proxy that admits
   them and nothing else.
 
-  `domains` are the domains of the company's own mapped to its public entries (D-155), which the
+  `domains` are the domains of the company's own mapped to its public entries, which the
   governance plane writes from its own record of each mapping, never from a manifest: the entry,
   the domain, and its two marks, `switched` once sign-in returns to the domain, so the workload
   runs there, and `removing` while the mapping is removed, so the entry's canonical address serves
@@ -51,9 +51,9 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
   address once the spec that marks it switched is available; it reports each domain's certificate
   in `status.domains`.
 
-  `data` is the binding the governance plane resolved for the manifest's database (D-54): the data
+  `data` is the binding the governance plane resolved for the manifest's database: the data
   resource, a CloudNativePG `Cluster` in `ehos-data`, and the schema,
-  `ehos_<application>_<environment>` (D-63), which also names its two roles, `<schema>_owner` and
+  `ehos_<application>_<environment>`, which also names its two roles, `<schema>_owner` and
   `<schema>_app`. The operator provisions it (D-55). Without it the deployment needs no database.
   """
 

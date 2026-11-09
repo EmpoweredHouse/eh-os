@@ -1,7 +1,7 @@
 defmodule Ehos.Operator.Taken do
   @moduledoc """
-  Which EHOS objects a pass holds now, for `Ehos.Operator.OneAtATime`, and which another pass
-  found taken meanwhile.
+  Keeps which EHOS objects a pass holds now, for `Ehos.Operator.OneAtATime`, and which another
+  pass found taken meanwhile.
 
   It monitors the passes that took an object, so one that crashes gives it back; a mark it held is
   then left to the periodic reconciliation. Only one replica of the operator acts at a time (the

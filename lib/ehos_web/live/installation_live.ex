@@ -1,15 +1,15 @@
 defmodule EhosWeb.InstallationLive do
   @moduledoc """
-  Where the installation runs and what it uses (D-87, D-90; Stage 7, step 11, #349): what the
+  Shows where the installation runs and what it uses (D-87, D-90): what the
   installer said it is, which EHOS runs, from which commit and since when it is installed, each
   node's capacity and use, and each environment's and application's use
   against its quota. `ehosctl installation` reads the same, from the same function,
   `Ehos.Installation.read/1`.
 
   Someone who holds `ehos.mail.manage` also sees the applications that ask to send mail, and
-  agrees how far each may, per environment, or withdraws it (D-140, #972).
+  agrees how far each may, per environment, or withdraws it.
 
-  Whoever holds a platform capability at any scope may see it, as the environments (D-82). The
+  Whoever holds a platform capability at any scope may see it, as the environments. The
   cluster is read once the page is connected and every 15 seconds while it is open, about as often
   as metrics-server reads the nodes, in a task, so a slow cluster never holds the page up.
   """
@@ -41,6 +41,10 @@ defmodule EhosWeb.InstallationLive do
         <:actions>
           <.button id="domain-records-link" navigate={~p"/installation/domain"}>
             DNS records
+          </.button>
+          <%!-- D-155 (#1371): the domains of the company mapped to applications. --%>
+          <.button :if={@maps_domains?} id="domains-link" navigate={~p"/domains"}>
+            Domains
           </.button>
         </:actions>
       </.header>
@@ -291,6 +295,7 @@ defmodule EhosWeb.InstallationLive do
      |> assign(:description, Installation.description())
      |> assign(:ehos, Installation.ehos())
      |> assign(:four_eyes, Installation.four_eyes())
+     |> assign(:maps_domains?, Ehos.Domains.manages?(socket.assigns.current_scope))
      # `_` is in no name of a node, an environment or an application, so it parts a row's id from
      # the names in it and from its cells' ids: no two rows or cells share one.
      |> stream_configure(:nodes, dom_id: &"node_#{&1.name}")

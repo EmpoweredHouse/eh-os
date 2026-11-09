@@ -1,8 +1,8 @@
 defmodule Ehos.SignIn.PersonExchange do
   @moduledoc """
-  The exchange of a signed-in person's credential, presented by their application's workload, for
-  one to grant a role through it (D-112): RFC 8693 token exchange at `/oauth/token`, beside
-  D-110's, told apart from it by `subject_token_type`.
+  Exchanges a signed-in person's credential, presented by their application's workload, for one
+  to grant a role through it (D-112): RFC 8693 token exchange at `/oauth/token`, beside the
+  deployment identity's, told apart from it by `subject_token_type`.
 
   The workload's client authenticates as at its sign-in, with `private_key_jwt`
   (`Ehos.SignIn.Token`); the terminal may not exchange. The request names `subject_token`, the
@@ -16,13 +16,13 @@ defmodule Ehos.SignIn.PersonExchange do
      `may_grant`: a role binding made from an environment template's role entry is no rule to
      grant by (D-161, rule 5).
 
-  The second and third are decided under D-47's lock, shared. The credential
+  The second and third are decided under the role bindings' lock, shared. The credential
   (`Ehos.Credentials.issue_for_grant/4`) names the person as `sub` and the workload as `act`, lives
   a minute at most and never past the subject token, and is admitted by EHOS's API only on the
   routes that grant a role under a rule (`EhosWeb.Plugs.APIAuth`).
 
   An exchange is counted once its client has authenticated and may exchange, before the request
-  is checked further (#777). Its subject token is verified first, once, and decides what it is
+  is checked further. Its subject token is verified first, once, and decides what it is
   counted against: one that verifies as in the first condition, against the person it names,
   apart from every other person's and from the client's own requests, and against a ceiling of
   all its persons' together (`Ehos.SignIn.Token`); any other, expired or another client's

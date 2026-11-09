@@ -1,11 +1,11 @@
 defmodule Ehos.Telemetry do
   @moduledoc """
-  Reading the logs EHOS keeps (D-93, D-94, #464): an application's in one environment, or EHOS's
-  own. The console's Logs view and `/api/v1`'s logs call the same functions, so both read the same
+  Reads the logs EHOS keeps (D-93, D-94): an application's in one environment, or EHOS's own.
+  The console's Logs view and `/api/v1`'s logs call the same functions, so both read the same
   lines and are refused alike (P-4).
 
   A reading needs `ehos.telemetry.read` at the application × environment it reads, or
-  `ehos.platform_telemetry.read` at the whole platform for EHOS's own (D-102): reading an
+  `ehos.platform_telemetry.read` at the whole platform for EHOS's own: reading an
   application's logs is never a side effect of running the platform. The store is asked only for
   the tenant and the stream fields of the scope just checked (`Ehos.Telemetry.Store`); what a
   person sends goes into the query alone, which those bound.

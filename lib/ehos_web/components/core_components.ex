@@ -1,6 +1,7 @@
 defmodule EhosWeb.CoreComponents do
   @moduledoc """
-  Provides core UI components.
+  Provides the console's core UI components: flashes, buttons, inputs, headers, sections, tables,
+  lists, badges, notices and icons, imported into every page by `use EhosWeb, :html`.
 
   At first glance, this module may seem daunting, but its goal is to provide
   core building blocks for your application, such as tables, forms, and
@@ -51,6 +52,7 @@ defmodule EhosWeb.CoreComponents do
 
   slot :inner_block, doc: "the optional inner block that renders the flash message"
 
+  @spec flash(map()) :: Phoenix.LiveView.Rendered.t()
   def flash(assigns) do
     assigns = assign_new(assigns, :id, fn -> "flash-#{assigns.kind}" end)
 
@@ -113,6 +115,7 @@ defmodule EhosWeb.CoreComponents do
   attr :variant, :string, values: ~w(primary danger)
   slot :inner_block, required: true
 
+  @spec button(map()) :: Phoenix.LiveView.Rendered.t()
   def button(%{rest: rest} = assigns) do
     variants = %{
       "primary" => "btn-primary",
@@ -199,6 +202,7 @@ defmodule EhosWeb.CoreComponents do
     include: ~w(accept autocomplete capture cols disabled form list max maxlength min minlength
                 multiple pattern placeholder readonly required rows size step)
 
+  @spec input(map()) :: Phoenix.LiveView.Rendered.t()
   def input(%{field: %Phoenix.HTML.FormField{} = field} = assigns) do
     errors = if Phoenix.Component.used_input?(field), do: field.errors, else: []
 
@@ -309,6 +313,7 @@ defmodule EhosWeb.CoreComponents do
   attr :errors, :list, required: true
   attr :class, :string, default: nil
 
+  @spec field_errors(map()) :: Phoenix.LiveView.Rendered.t()
   def field_errors(assigns) do
     ~H"""
     <div :if={@errors != []} id={@id} class={@class}>
@@ -330,6 +335,7 @@ defmodule EhosWeb.CoreComponents do
   attr :rest, :global
   slot :inner_block, required: true
 
+  @spec docs_link(map()) :: Phoenix.LiveView.Rendered.t()
   def docs_link(assigns) do
     ~H"""
     <a
@@ -351,6 +357,7 @@ defmodule EhosWeb.CoreComponents do
   slot :subtitle
   slot :actions
 
+  @spec header(map()) :: Phoenix.LiveView.Rendered.t()
   def header(assigns) do
     ~H"""
     <header class={[@actions != [] && "flex items-center justify-between gap-6", "pb-2"]}>
@@ -389,6 +396,7 @@ defmodule EhosWeb.CoreComponents do
   slot :actions
   slot :inner_block
 
+  @spec section(map()) :: Phoenix.LiveView.Rendered.t()
   def section(assigns) do
     ~H"""
     <section id={@id} class="space-y-3">
@@ -448,6 +456,7 @@ defmodule EhosWeb.CoreComponents do
   slot :empty, doc: "what the table says when it has no rows"
   slot :detail, doc: "what a row opens in a row of its own under it, given the row's item"
 
+  @spec table(map()) :: Phoenix.LiveView.Rendered.t()
   def table(assigns) do
     assigns =
       with %{rows: %Phoenix.LiveView.LiveStream{}} <- assigns do
@@ -626,6 +635,7 @@ defmodule EhosWeb.CoreComponents do
   attr :for, :string, required: true, doc: "the id of the row"
   slot :inner_block, required: true
 
+  @spec detail_toggle(map()) :: Phoenix.LiveView.Rendered.t()
   def detail_toggle(assigns) do
     ~H"""
     <button
@@ -680,6 +690,7 @@ defmodule EhosWeb.CoreComponents do
     attr :title, :string, required: true
   end
 
+  @spec list(map()) :: Phoenix.LiveView.Rendered.t()
   def list(assigns) do
     ~H"""
     <dl class="rounded-lg border border-line-faint bg-surface-1 px-5">
@@ -714,6 +725,7 @@ defmodule EhosWeb.CoreComponents do
   attr :rest, :global
   slot :inner_block, required: true
 
+  @spec badge(map()) :: Phoenix.LiveView.Rendered.t()
   def badge(assigns) do
     ~H"""
     <span
@@ -745,6 +757,7 @@ defmodule EhosWeb.CoreComponents do
   attr :rest, :global
   slot :inner_block, required: true
 
+  @spec notice(map()) :: Phoenix.LiveView.Rendered.t()
   def notice(assigns) do
     ~H"""
     <div
@@ -775,6 +788,7 @@ defmodule EhosWeb.CoreComponents do
   attr :rest, :global
   slot :inner_block, required: true
 
+  @spec disclosure(map()) :: Phoenix.LiveView.Rendered.t()
   def disclosure(assigns) do
     ~H"""
     <details
@@ -821,14 +835,17 @@ defmodule EhosWeb.CoreComponents do
   attr :name, :string, required: true
   attr :class, :string, default: "size-4"
 
+  @spec icon(map()) :: Phoenix.LiveView.Rendered.t()
   def icon(%{name: "hero-" <> _} = assigns) do
     ~H"""
     <span class={[@name, @class]} />
     """
   end
 
-  ## JS Commands
-
+  @doc "Shows the element at `selector`, sliding and fading it in, added to `js`."
+  # `map()`, not `JS.t()`: dialyzer refuses the opaque `%JS{}` of the default argument.
+  @spec show(String.t()) :: map()
+  @spec show(map(), String.t()) :: map()
   def show(js \\ %JS{}, selector) do
     JS.show(js,
       to: selector,
@@ -840,6 +857,9 @@ defmodule EhosWeb.CoreComponents do
     )
   end
 
+  @doc "Hides the element at `selector`, sliding and fading it out, added to `js`."
+  @spec hide(String.t()) :: map()
+  @spec hide(map(), String.t()) :: map()
   def hide(js \\ %JS{}, selector) do
     JS.hide(js,
       to: selector,
@@ -853,6 +873,7 @@ defmodule EhosWeb.CoreComponents do
   @doc """
   Translates an error message using gettext.
   """
+  @spec translate_error({String.t(), keyword()}) :: String.t()
   def translate_error({msg, opts}) do
     # When using gettext, we typically pass the strings we want
     # to translate as a static argument:
@@ -874,6 +895,7 @@ defmodule EhosWeb.CoreComponents do
   @doc """
   Translates the errors for a field from a keyword list of errors.
   """
+  @spec translate_errors(keyword(), atom()) :: [String.t()]
   def translate_errors(errors, field) when is_list(errors) do
     for {^field, {msg, opts}} <- errors, do: translate_error({msg, opts})
   end

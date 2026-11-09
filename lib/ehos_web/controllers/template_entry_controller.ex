@@ -1,8 +1,8 @@
 defmodule EhosWeb.TemplateEntryController do
   @moduledoc """
-  What an environment template holds for one application about who may use an ephemeral
-  environment made from it (D-161), through EHOS's API, for a caller `EhosWeb.Plugs.APIAuth` has
-  authenticated, by the functions of `Ehos.TemplateEntries`:
+  Reads and changes what an environment template holds for one application about who may use an
+  ephemeral environment made from it (D-161), through EHOS's API, for a caller
+  `EhosWeb.Plugs.APIAuth` has authenticated, by the functions of `Ehos.TemplateEntries`:
 
   - `GET …/role-entries` lists the role entries: each person, role, and who set it;
   - `POST …/role-entries` with `{"person": "<principal id>", "role": "<application>.<role>"}` sets
@@ -21,7 +21,11 @@ defmodule EhosWeb.TemplateEntryController do
   alias Ehos.Environments.{TemplatePeopleAgreement, TemplateRoleEntry}
   alias Ehos.TemplateEntries
 
-  @doc false
+  @doc """
+  `GET /api/v1/applications/:name/templates/:template/role-entries`: the template's role entries
+  for the application.
+  """
+  @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def index(conn, %{"name" => application, "template" => template}) do
     case TemplateEntries.role_entries(conn.assigns.current_scope, application, template) do
       {:ok, entries} ->
@@ -36,7 +40,8 @@ defmodule EhosWeb.TemplateEntryController do
     end
   end
 
-  @doc false
+  @doc "`POST /api/v1/applications/:name/templates/:template/role-entries`: adds a role entry."
+  @spec create(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def create(conn, %{"name" => application, "template" => template} = params) do
     scope = conn.assigns.current_scope
 
@@ -55,7 +60,10 @@ defmodule EhosWeb.TemplateEntryController do
     end
   end
 
-  @doc false
+  @doc """
+  `DELETE /api/v1/applications/:name/templates/:template/role-entries/:id`: removes a role entry.
+  """
+  @spec delete(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def delete(conn, %{"name" => application, "template" => template, "id" => id}) do
     case TemplateEntries.remove_role_entry(conn.assigns.current_scope, application, template, id) do
       {:ok, entry} -> json(conn, %{role_entry: entry(entry)})
@@ -63,7 +71,11 @@ defmodule EhosWeb.TemplateEntryController do
     end
   end
 
-  @doc false
+  @doc """
+  `GET /api/v1/applications/:name/templates/:template/people`: whether the application may read
+  the people in the template's environments.
+  """
+  @spec people(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def people(conn, %{"name" => application, "template" => template}) do
     case TemplateEntries.people_agreement(conn.assigns.current_scope, application, template) do
       {:ok, nil} ->
@@ -80,7 +92,8 @@ defmodule EhosWeb.TemplateEntryController do
     end
   end
 
-  @doc false
+  @doc "`POST /api/v1/applications/:name/templates/:template/people`: agrees that it may."
+  @spec people_agree(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def people_agree(conn, %{"name" => application, "template" => template}) do
     case TemplateEntries.agree_people(conn.assigns.current_scope, application, template) do
       {:ok, agreement} -> json(conn, agreed(application, template, shown(agreement)))
@@ -88,7 +101,10 @@ defmodule EhosWeb.TemplateEntryController do
     end
   end
 
-  @doc false
+  @doc """
+  `DELETE /api/v1/applications/:name/templates/:template/people`: withdraws that agreement.
+  """
+  @spec people_withdraw(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def people_withdraw(conn, %{"name" => application, "template" => template}) do
     case TemplateEntries.withdraw_people(conn.assigns.current_scope, application, template) do
       {:ok, agreement} -> json(conn, agreed(application, template, shown(agreement)))

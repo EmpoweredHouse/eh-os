@@ -1,18 +1,18 @@
 defmodule EhosWeb.Plugs.DeploymentParts do
   @moduledoc """
   Reads a deployment's `multipart/form-data` body, the manifest with the application's graph
-  documents (D-123, #785), which `EhosWeb.Plugs.RawBody` set aside unread. It runs in
+  documents (D-123), which `EhosWeb.Plugs.RawBody` set aside unread. It runs in
   `EhosWeb.DeploymentController`, after the router's pipeline has authenticated the caller and the
   controller has asked whether they may deploy anywhere that reaches the environment
-  (`Ehos.Deployments.deploys_there/3`, #786), so nobody without a credential, or without the right
+  (`Ehos.Deployments.deploys_there/3`), so nobody without a credential, or without the right
   to deploy there, makes EHOS read the parts.
 
   With `leading:`, a list of `{name, limit}`, the body starts with those parts, in that order, each
-  kept by name in `conn.private[:ehos_leading_parts]`: a build's `build` and `bundle` (D-146).
+  kept by name in `conn.private[:ehos_leading_parts]`: a build's `build` and `bundle`.
   Then a part is named `manifest`, its bytes as they are, kept as `conn.private[:ehos_raw_body]`
   as a body of `application/json` is; each part after it is named `graph`, one graph document,
   kept in order as `conn.private[:ehos_graph_documents]`. Each is read under a limit of its own, and
-  the documents under `:total` in all (D-134), a chunk of `@read_length` at a time, so at most two
+  the documents under `:total` in all, a chunk of `@read_length` at a time, so at most two
   chunks past either are held. Parts stop being read
   once there is one
   document more than `:most`, which `Ehos.Deployments.deploy/5` then refuses, recorded; with

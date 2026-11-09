@@ -1,4 +1,8 @@
 defmodule EhosWeb.PersonLive.Settings do
+  @moduledoc """
+  Changes the signed-in person's settings: their name, email address, password and the terminals
+  they signed in, each of which they may sign out. It opens only in sudo mode, a recent log-in.
+  """
   use EhosWeb, :live_view
 
   on_mount {EhosWeb.PersonAuth, :require_sudo_mode}

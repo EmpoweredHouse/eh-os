@@ -1,6 +1,6 @@
 defmodule EhosWeb.EnvironmentComponents do
   @moduledoc """
-  How the console shows what the operator reported about an environment (D-55): `Ready` as the
+  Shows what the operator reported about an environment (D-55): `Ready` as the
   one state that matters, anything else with its reason; and the ephemeral environments that hold
   a count, when one refused a new environment (D-156).
   """
@@ -44,6 +44,7 @@ defmodule EhosWeb.EnvironmentComponents do
   attr :state, :any, required: true
   attr :id, :string, default: nil
 
+  @spec status_badge(map()) :: Phoenix.LiveView.Rendered.t()
   def status_badge(assigns) do
     ~H"""
     <%= case @state do %>
@@ -75,7 +76,7 @@ defmodule EhosWeb.EnvironmentComponents do
   The inner block goes under the table, where the typed confirmation opens.
   """
   attr :id, :string, required: true
-  attr :at_count, :map, required: true, doc: "an `Ehos.EnvironmentLifecycle.at_count/0`"
+  attr :at_count, :map, required: true, doc: "an `t:Ehos.EnvironmentLifecycle.at_count/0`"
 
   attr :removable, :any,
     default: MapSet.new(),
@@ -87,6 +88,7 @@ defmodule EhosWeb.EnvironmentComponents do
 
   slot :inner_block, doc: "under the table, such as the form that Remove opens"
 
+  @spec at_count(map()) :: Phoenix.LiveView.Rendered.t()
   def at_count(assigns) do
     ~H"""
     <.section id={@id} title="Ephemeral environments that count">
@@ -186,6 +188,7 @@ defmodule EhosWeb.EnvironmentComponents do
   attr :name, :string, required: true
   attr :refused, :string, default: nil, doc: "why the name typed was refused, under the field"
 
+  @spec remove_form(map()) :: Phoenix.LiveView.Rendered.t()
   def remove_form(assigns) do
     errors = if assigns.refused, do: [confirm: assigns.refused], else: []
 
@@ -242,6 +245,7 @@ defmodule EhosWeb.EnvironmentComponents do
   attr :class, :string, default: nil
   attr :label, :string, default: "Remove"
 
+  @spec remove_button(map()) :: Phoenix.LiveView.Rendered.t()
   def remove_button(assigns) do
     ~H"""
     <.button
@@ -266,6 +270,7 @@ defmodule EhosWeb.EnvironmentComponents do
   attr :name, :string, required: true
   attr :class, :string, default: nil
 
+  @spec remove_on_own_page(map()) :: Phoenix.LiveView.Rendered.t()
   def remove_on_own_page(assigns) do
     ~H"""
     <.button
@@ -287,6 +292,7 @@ defmodule EhosWeb.EnvironmentComponents do
   attr :name, :string, required: true
   attr :refused, :string, default: nil, doc: "why the name typed was refused, under the field"
 
+  @spec removal(map()) :: Phoenix.LiveView.Rendered.t()
   def removal(assigns) do
     ~H"""
     <div id={@id} class="space-y-3 rounded-lg border border-line-faint bg-surface-1 px-4 py-4">

@@ -51,6 +51,7 @@ defmodule EhosWeb.MailController do
   }
 
   @doc "Sends the message, one to each recipient."
+  @spec create(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def create(conn, params) do
     message = Map.drop(params, ["format"])
 

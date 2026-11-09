@@ -1,20 +1,24 @@
 defmodule EhosWeb.InstallationDomainLive do
   @moduledoc """
-  The company's DNS records for the installation's domain (D-158, D-162; #1282), as the user asked
-  on 4 November 2026: each record with its value and a button that copies it, what it is for, and
+  Shows the company's DNS records for the installation's domain (D-158, D-162): each record with
+  its value and a button that copies it, what it is for, and
   a tab for each DNS provider of `docs/INSTALLING.md`'s guide saying how that provider takes the
   name and the value; each record's state from the last check and, for one that is not right, what
   to change; each application address still without a certificate; and a button that checks now.
   `GET /api/v1/installation/domain` gives the same, from the same function,
-  `Ehos.Installation.Domain.read/1`.
+  `Ehos.Installation.Domain.read/1`; the page lists the addresses through
+  `Ehos.Installation.Domain.addresses/1`, which lists them as `read/1` does.
 
   Whoever may open the Installation page may open it. The provider's tab is in the address,
   `?provider=route53`, `cloud-dns`, `cloudflare`, `godaddy` or `other`, the default. A check runs in a task,
-  so the page answers while EHOS asks the name servers.
+  so the page answers while EHOS asks the name servers. The addresses' certificates are listed
+  once a view, in a task once the page is connected: the first render shows the records alone.
   """
 
   use EhosWeb, :live_view
   use EhosWeb.Authorize, capability: :platform_capabilities, scope: :anywhere
+
+  import EhosWeb.DNSComponents, only: [dns_value: 1]
 
   alias Ehos.Installation.Domain
 
@@ -130,7 +134,7 @@ defmodule EhosWeb.InstallationDomainLive do
           >
             <:col :let={{record, index}} label="Name">
               <div class="flex items-center gap-2">
-                <.form_value
+                <.dns_value
                   wrap={false}
                   id={"record-#{index}-name-#{param(@provider)}"}
                   value={name_for(@provider, record.name, zone(@reading))}
@@ -140,7 +144,7 @@ defmodule EhosWeb.InstallationDomainLive do
               <span class="eh-record mt-1 block text-fg-tertiary">{record.type}</span>
             </:col>
             <:col :let={{record, index}} label="Value">
-              <.form_value
+              <.dns_value
                 :for={{field, shown, value} <- value_for(@provider, record)}
                 id={"record-#{index}-#{field}-#{param(@provider)}"}
                 value={value}
@@ -208,9 +212,7 @@ defmodule EhosWeb.InstallationDomainLive do
           <:col :let={{address, _index}} label="Message">{address.message}</:col>
           <:empty>
             <span id="no-addresses">
-              {if @reading.addresses == :unavailable,
-                do: "EHOS cannot read the certificates of the addresses now.",
-                else: "Each address of an application has its certificate."}
+              {addresses_empty(@reading.addresses)}
             </span>
           </:empty>
         </.table>
@@ -337,62 +339,11 @@ defmodule EhosWeb.InstallationDomainLive do
     """
   end
 
-  attr :id, :string, required: true
-  attr :value, :string, required: true
-  attr :label, :string, required: true
-  attr :field, :string, default: nil, doc: "the field's label, when the value is one of several"
-  attr :wrap, :boolean, default: true, doc: "whether a long value may break, as a name may not"
-
-  # A value to type at the provider, and a button that copies it (the colocated `.Copy` hook).
-  defp form_value(assigns) do
-    ~H"""
-    <div :if={@value == ""} id={"#{@id}-text"} class="text-fg-tertiary">Leave it empty</div>
-    <div :if={@value != ""} class="flex items-start gap-2">
-      <span :if={@field} class="eh-eyebrow mt-1 shrink-0">{@field}</span>
-      <span
-        id={"#{@id}-text"}
-        class={["font-mono text-fg", if(@wrap, do: "break-all", else: "whitespace-nowrap")]}
-      >
-        {@value}
-      </span>
-      <button
-        type="button"
-        id={"#{@id}-copy"}
-        phx-hook=".Copy"
-        phx-update="ignore"
-        data-value={@value}
-        aria-label={"Copy #{@label}"}
-        title="Copy"
-        class="shrink-0 rounded-sm px-1 text-fg-tertiary transition-colors duration-200 ease-eh hover:text-fg"
-      >
-        <.icon name="hero-clipboard-document" class="size-4" />
-      </button>
-    </div>
-    <script :type={Phoenix.LiveView.ColocatedHook} name=".Copy">
-      // #1282: copies the value beside the button, and says so on the button for 2 seconds.
-      export default {
-        mounted() {
-          this.el.addEventListener("click", () => {
-            navigator.clipboard.writeText(this.el.dataset.value).then(() => {
-              this.el.setAttribute("title", "Copied")
-              this.el.dataset.copied = "true"
-              setTimeout(() => {
-                this.el.setAttribute("title", "Copy")
-                delete this.el.dataset.copied
-              }, 2000)
-            })
-          })
-        }
-      }
-    </script>
-    """
-  end
-
   @impl true
   def mount(_params, _session, socket) do
-    case Domain.read(socket.assigns.current_scope) do
+    case Domain.read(socket.assigns.current_scope, addresses: false) do
       {:ok, reading} ->
-        {:ok, assign(socket, checking: false, reading: reading)}
+        {:ok, socket |> assign(checking: false, reading: reading) |> list_addresses()}
 
       {:error, :forbidden} ->
         {:ok, socket |> put_flash(:error, refusal(:forbidden)) |> redirect(to: ~p"/")}
@@ -423,6 +374,23 @@ defmodule EhosWeb.InstallationDomainLive do
   end
 
   @impl true
+  def handle_async(
+        :addresses,
+        {:ok, {:ok, addresses}},
+        %{assigns: %{reading: %{addresses: :unlisted}}} = socket
+      ),
+      do: {:noreply, addresses(socket, addresses)}
+
+  # A check that ended first listed them with its reading, later than this list.
+  def handle_async(:addresses, {:ok, {:ok, _addresses}}, socket), do: {:noreply, socket}
+
+  # A person whose right went while the page is open, or a list that stopped: the page says EHOS
+  # cannot read them.
+  def handle_async(:addresses, _failed, %{assigns: %{reading: %{addresses: :unlisted}}} = socket),
+    do: {:noreply, addresses(socket, :unavailable)}
+
+  def handle_async(:addresses, _failed, socket), do: {:noreply, socket}
+
   def handle_async(:check, {:ok, {:ok, %{error: nil} = reading}}, socket) do
     {:noreply,
      socket
@@ -447,6 +415,19 @@ defmodule EhosWeb.InstallationDomainLive do
      |> assign(:checking, false)
      |> put_flash(:error, "EHOS could not check the DNS records. Check them again.")}
   end
+
+  # Once a view: the first render, which is not connected, shows the page without them.
+  defp list_addresses(socket) do
+    if connected?(socket) do
+      scope = socket.assigns.current_scope
+      start_async(socket, :addresses, fn -> Domain.addresses(scope) end)
+    else
+      socket
+    end
+  end
+
+  defp addresses(socket, addresses),
+    do: update(socket, :reading, &%{&1 | addresses: addresses})
 
   # A person whose right went while the page is open keeps what the page showed.
   defp read(socket) do
@@ -522,6 +503,13 @@ defmodule EhosWeb.InstallationDomainLive do
     do: [{"value", nil, String.trim_trailing(value, ".")}]
 
   defp value_for(_provider, %{value: value}), do: [{"value", nil, value}]
+
+  defp addresses_empty(:unlisted), do: "EHOS lists the certificates of the addresses."
+
+  defp addresses_empty(:unavailable),
+    do: "EHOS cannot read the certificates of the addresses now."
+
+  defp addresses_empty(_none), do: "Each address of an application has its certificate."
 
   defp state_label(:there), do: "Correct"
   defp state_label(:missing), do: "Missing"
