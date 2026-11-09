@@ -27,8 +27,11 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
-- If the Kubernetes API answers the list of environments with no items, EHOS reads no
-  environments. Before, the read of the environments failed.
+- If the Kubernetes API answers a list with no items (`"items": null`), EHOS reads an empty list.
+  Before, the list of environments failed, and the installation's page showed an error.
+- If the Kubernetes API answers a list request without a list, EHOS shows an error, and the
+  operator and the governance plane try that step again later. Before, the operator, the
+  removal of deployments and the list of environments read it as an empty list.
 - If EHOS refuses the quota or the limits on the page of an environment, the fields keep the
   values that you typed. Correct the refused value and save again.
 - A refusal that asks you to wait 1 second says "1 second", not "1 seconds": too many calls
