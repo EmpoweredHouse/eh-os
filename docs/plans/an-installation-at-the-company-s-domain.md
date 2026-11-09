@@ -27,7 +27,7 @@ its own when it starts.
 | 4 · The governance plane checks the company's records, and the console shows them on a page of their own | ☑ | [#1282](https://github.com/EmpoweredHouse/eh-os/issues/1282), [#1293](https://github.com/EmpoweredHouse/eh-os/pull/1293); ehos-tools [#833](https://github.com/EmpoweredHouse/ehos-tools/pull/833) |
 | 5 · An installation moves from sslip.io once | ☑ | [#1301](https://github.com/EmpoweredHouse/eh-os/issues/1301), [#1312](https://github.com/EmpoweredHouse/eh-os/pull/1312), [#1337](https://github.com/EmpoweredHouse/eh-os/pull/1337); ehos-tools [#838](https://github.com/EmpoweredHouse/ehos-tools/pull/838), [#842](https://github.com/EmpoweredHouse/ehos-tools/pull/842) (`ehos_platform` 0.15.0) |
 | 6 · The chart and the operator serve a mapped domain | ☑ | [#1250](https://github.com/EmpoweredHouse/eh-os/issues/1250), [#1258](https://github.com/EmpoweredHouse/eh-os/pull/1258), [#1280](https://github.com/EmpoweredHouse/eh-os/pull/1280), [#1296](https://github.com/EmpoweredHouse/eh-os/pull/1296), [#1358](https://github.com/EmpoweredHouse/eh-os/pull/1358) |
-| 7 · A person maps a domain in the console and through the API | ◐ | [#1371](https://github.com/EmpoweredHouse/eh-os/issues/1371) |
+| 7 · A person maps a domain in the console and through the API | ◐ | [#1371](https://github.com/EmpoweredHouse/eh-os/issues/1371), [#1378](https://github.com/EmpoweredHouse/eh-os/pull/1378), [#1430](https://github.com/EmpoweredHouse/eh-os/pull/1430); the Cluster test in [#1446](https://github.com/EmpoweredHouse/eh-os/issues/1446), [#1448](https://github.com/EmpoweredHouse/eh-os/pull/1448) |
 | 8 · `ehosctl` | ☐ | |
 | 9 · On a server: an installation moved to the company's domain, an application mapped | ☐ | |
 
