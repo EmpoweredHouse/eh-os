@@ -39,8 +39,7 @@ defmodule Ehos.Repo.URL do
 
   # Ecto's refusal holds the URL, so it is answered by whether there was one, never raised again.
   defp readable?(url) do
-    Ecto.Repo.Supervisor.parse_url(url)
-    true
+    is_list(Ecto.Repo.Supervisor.parse_url(url))
   rescue
     Ecto.InvalidURLError -> false
   end
