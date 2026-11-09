@@ -86,7 +86,7 @@ defmodule Ehos.Operator.KubeImpl do
 
   @impl true
   def get(conn, api_version, kind, namespace, name) do
-    api_version |> K8s.Client.get(kind, path(namespace, name)) |> run(conn) |> Ehos.Cluster.read()
+    api_version |> K8s.Client.get(kind, path(namespace, name)) |> read(conn)
   end
 
   @impl true
@@ -98,7 +98,7 @@ defmodule Ehos.Operator.KubeImpl do
     operation =
       api_version |> K8s.Client.list(kind, namespace: namespace) |> K8s.Selector.label(labels)
 
-    with {:ok, list} <- operation |> run(conn) |> Ehos.Cluster.read(),
+    with {:ok, list} <- read(operation, conn),
          do: {:ok, list["items"] || []}
   end
 
@@ -152,5 +152,6 @@ defmodule Ehos.Operator.KubeImpl do
   defp path(nil, name), do: [name: name]
   defp path(namespace, name), do: [namespace: namespace, name: name]
 
+  defp read(operation, conn), do: Client.current().read(conn, operation, Kube.timeout())
   defp run(operation, conn), do: Client.current().run(conn, operation, Kube.timeout())
 end

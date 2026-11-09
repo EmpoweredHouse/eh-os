@@ -90,5 +90,5 @@ defmodule Ehos.Installation.ClusterImpl do
   end
 
   defp read(conn, operation),
-    do: Ehos.Cluster.read(Client.current().run(conn, operation, EnvironmentsCluster.timeout()))
+    do: Client.current().read(conn, operation, EnvironmentsCluster.timeout())
 end

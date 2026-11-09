@@ -94,18 +94,28 @@ defmodule Ehos.ClusterClientTest do
     end
   end
 
-  describe "run/3" do
-    test "answers a get with the object, and a write with :ok", context do
+  describe "read/3 and run/3" do
+    test "a read answers with the object, and a write with :ok", context do
       conn =
         serve(context, fn
           %{method: "GET"} = conn -> respond(conn, 200, %{"metadata" => %{"name" => "a"}})
           %{method: "DELETE"} = conn -> respond(conn, 200, %{"kind" => "Status"})
         end)
 
-      assert {:ok, %{"metadata" => %{"name" => "a"}}} =
-               run(conn, namespace("a"), 5_000)
-
+      assert read(conn, namespace("a"), 5_000) == {:ok, %{"metadata" => %{"name" => "a"}}}
       assert run(conn, K8s.Client.delete("v1", "Namespace", name: "a"), 5_000) == :ok
+    end
+
+    # A read that came back as :ok, as a write does, would pass a caller's `with` unseen.
+    test "refuses a write sent as a read, and a read sent as a write, before any request",
+         context do
+      conn = serve(context, fn conn -> flunk("no request was to be sent: #{conn.method}") end)
+
+      assert_raise FunctionClauseError, fn ->
+        read(conn, K8s.Client.delete("v1", "Namespace", name: "a"), 5_000)
+      end
+
+      assert_raise FunctionClauseError, fn -> run(conn, namespace("a"), 5_000) end
     end
 
     test "turns the API server's reasons into ones a caller acts on", context do
@@ -121,14 +131,14 @@ defmodule Ehos.ClusterClientTest do
           end
         end)
 
-      run = &run(conn, namespace(&1), 5_000)
+      read = &read(conn, namespace(&1), 5_000)
 
-      assert run.("missing") == {:error, :not_found}
-      assert run.("taken") == {:error, :already_exists}
-      assert run.("stale") == {:error, :conflict}
-      assert run.("refused") == {:error, {:forbidden, "denied request: no"}}
-      assert run.("invalid") == {:error, {:invalid, "spec: bad"}}
-      assert {:error, %K8s.Client.APIError{reason: "InternalError"}} = run.("broken")
+      assert read.("missing") == {:error, :not_found}
+      assert read.("taken") == {:error, :already_exists}
+      assert read.("stale") == {:error, :conflict}
+      assert read.("refused") == {:error, {:forbidden, "denied request: no"}}
+      assert read.("invalid") == {:error, {:invalid, "spec: bad"}}
+      assert {:error, %K8s.Client.APIError{reason: "InternalError"}} = read.("broken")
     end
 
     test "answers :timeout when the API server does not answer in time", context do
@@ -138,7 +148,7 @@ defmodule Ehos.ClusterClientTest do
           respond(conn, 200, %{})
         end)
 
-      assert run(conn, namespace("slow"), 200) == {:error, :timeout}
+      assert read(conn, namespace("slow"), 200) == {:error, :timeout}
     end
 
     # The kernel completes the connection on the listening socket, and nothing answers the TLS
@@ -150,7 +160,7 @@ defmodule Ehos.ClusterClientTest do
       {:ok, port} = :inet.port(listener)
       {:ok, conn} = connect({:kubeconfig, FakeKubernetes.kubeconfig!(dir, port), "fake"})
 
-      assert {:error, reason} = run(conn, namespace("a"), 5_000)
+      assert {:error, reason} = read(conn, namespace("a"), 5_000)
       assert Ehos.Cluster.describe(reason) == "timeout"
     end
 
@@ -165,7 +175,7 @@ defmodule Ehos.ClusterClientTest do
           conn
         end)
 
-      caller = spawn(fn -> run(conn, namespace("slow"), 60_000) end)
+      caller = spawn(fn -> read(conn, namespace("slow"), 60_000) end)
       assert_receive {:serving, _handler}, 5_000
 
       # The process run/3 monitors, and the one making the request, linked to it.
@@ -184,7 +194,7 @@ defmodule Ehos.ClusterClientTest do
       conn = serve(context, fn conn -> respond(conn, 200, %{}) end)
       conn = %{conn | http_provider: Ehos.ExitingHTTPProvider}
 
-      assert {:error, {:exit, _reason} = reason} = run(conn, namespace("a"), 5_000)
+      assert {:error, {:exit, _reason} = reason} = read(conn, namespace("a"), 5_000)
       assert Ehos.Cluster.describe(reason) =~ "the Kubernetes client stopped"
     end
 
@@ -194,15 +204,9 @@ defmodule Ehos.ClusterClientTest do
       # A Deployment is a kind the fake API server does not serve, which k8s raises for.
       operation = K8s.Client.get("apps/v1", "Deployment", namespace: "a", name: "b")
 
-      assert {:error, reason} = run(conn, operation, 5_000)
+      assert {:error, reason} = read(conn, operation, 5_000)
       assert is_binary(Ehos.Cluster.describe(reason))
     end
-  end
-
-  test "a read answered with no object is an error, and any other answer is kept" do
-    assert Ehos.Cluster.read({:ok, %{"kind" => "Namespace"}}) == {:ok, %{"kind" => "Namespace"}}
-    assert Ehos.Cluster.read({:error, :not_found}) == {:error, :not_found}
-    assert Ehos.Cluster.read(:ok) == {:error, :no_object}
   end
 
   test "an error of the cluster says what went wrong in words" do
@@ -210,9 +214,6 @@ defmodule Ehos.ClusterClientTest do
     assert Ehos.Cluster.describe({:invalid, "bad"}) == "bad"
     assert Ehos.Cluster.describe(:timeout) == "the Kubernetes API did not answer in time"
     assert Ehos.Cluster.describe(:conflict) == "conflict"
-
-    assert Ehos.Cluster.describe(:no_object) ==
-             "the Kubernetes API answered a read with no object"
 
     assert Ehos.Cluster.describe(%K8s.Client.APIError{message: "boom"}) == "boom"
     assert Ehos.Cluster.describe({:exit, :badarg}) == "the Kubernetes client stopped: :badarg"

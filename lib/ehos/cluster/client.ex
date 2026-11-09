@@ -19,14 +19,22 @@ defmodule Ehos.Cluster.Client do
   @callback connect(Ehos.Cluster.connection()) :: {:ok, K8s.Conn.t()} | {:error, String.t()}
 
   @doc """
-  Runs `operation` against the API through `conn`, and answers within `timeout` milliseconds or
-  with `{:error, :timeout}`. A `get` or `list`, in one namespace or all, answers `{:ok, object}`,
-  any other verb `:ok`. The API server's reasons that a caller acts on are atoms; a refusal keeps
-  the API server's message. Nothing that happens to the request takes the caller down: it is
-  returned as an error, which `Ehos.Cluster.describe/1` says.
+  Reads through `conn` what `operation`, a `get` or a `list` in one namespace or all, names, and
+  answers with the object or the list within `timeout` milliseconds, or with
+  `{:error, :timeout}`. Its errors are `run/3`'s.
+  """
+  @callback read(K8s.Conn.t(), K8s.Operation.t(), timeout :: pos_integer()) ::
+              {:ok, map()} | {:error, Ehos.Cluster.error()}
+
+  @doc """
+  Runs `operation`, a write such as an `apply`, a `create`, a `patch` or a `delete`, against the
+  API through `conn`, and answers `:ok` within `timeout` milliseconds, or `{:error, :timeout}`.
+  The API server's reasons that a caller acts on are atoms; a refusal keeps the API server's
+  message. Nothing that happens to the request takes the caller down: it is returned as an error,
+  which `Ehos.Cluster.describe/1` says.
   """
   @callback run(K8s.Conn.t(), K8s.Operation.t(), timeout :: pos_integer()) ::
-              :ok | {:ok, map()} | {:error, Ehos.Cluster.error()}
+              :ok | {:error, Ehos.Cluster.error()}
 
   @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
 
@@ -42,6 +50,8 @@ defmodule Ehos.Cluster.ClientImpl do
   """
 
   @behaviour Ehos.Cluster.Client
+
+  @reads [:get, :list, :list_all_namespaces]
 
   # It starts the `k8s` application first: a service account's token is renewed by a process it
   # supervises, and a release command run with `bin/ehos eval` starts no application of its own.
@@ -99,14 +109,24 @@ defmodule Ehos.Cluster.ClientImpl do
 
   defp unread(reason), do: Ehos.Cluster.describe(reason)
 
+  # A read and a write are told apart by the verb, so a write sent as a read, or a read as a
+  # write, fails in its caller rather than answering what its caller does not expect.
+  @impl true
+  def read(conn, %K8s.Operation{verb: verb} = operation, timeout) when verb in @reads,
+    do: answered(conn, operation, timeout)
+
+  @impl true
+  def run(conn, %K8s.Operation{verb: verb} = operation, timeout) when verb not in @reads do
+    with {:ok, _object} <- answered(conn, operation, timeout), do: :ok
+  end
+
   # The request runs in a process of its own, monitored and not linked, so nothing that happens to
   # it, or to the connection processes `k8s` links to it, takes the caller down: whatever it
   # raises, exits with or dies of is returned as an error. That process watches the caller in
   # turn, and ends the request when the caller is gone, so a page closed while the API server
   # hangs leaves nothing waiting behind it. It needs no supervisor, so a release command can call
   # it too.
-  @impl true
-  def run(conn, %K8s.Operation{} = operation, timeout) do
+  defp answered(conn, operation, timeout) do
     caller = self()
     tag = make_ref()
 
@@ -115,7 +135,7 @@ defmodule Ehos.Cluster.ClientImpl do
     receive do
       {^tag, result} ->
         Process.demonitor(monitor, [:flush])
-        result(operation.verb, result)
+        result(result)
 
       {:DOWN, ^monitor, :process, ^pid, reason} ->
         {:error, {:exit, reason}}
@@ -164,12 +184,9 @@ defmodule Ehos.Cluster.ClientImpl do
     :exit, reason -> {:error, {:exit, reason}}
   end
 
-  defp result(verb, {:ok, object}) when verb in [:get, :list, :list_all_namespaces],
-    do: {:ok, object}
-
-  defp result(_verb, {:ok, _object}), do: :ok
-  defp result(_verb, {:error, %K8s.Client.APIError{} = error}), do: {:error, reason(error)}
-  defp result(_verb, {:error, reason}), do: {:error, reason}
+  defp result({:ok, object}), do: {:ok, object}
+  defp result({:error, %K8s.Client.APIError{} = error}), do: {:error, reason(error)}
+  defp result({:error, reason}), do: {:error, reason}
 
   defp reason(%{reason: "NotFound"}), do: :not_found
   defp reason(%{reason: "AlreadyExists"}), do: :already_exists

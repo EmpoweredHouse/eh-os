@@ -27,6 +27,8 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
+- If the Kubernetes API answers the list of environments with no items, EHOS reads no
+  environments. Before, the read of the environments failed.
 - If EHOS refuses the quota or the limits on the page of an environment, the fields keep the
   values that you typed. Correct the refused value and save again.
 - A refusal that asks you to wait 1 second says "1 second", not "1 seconds": too many calls

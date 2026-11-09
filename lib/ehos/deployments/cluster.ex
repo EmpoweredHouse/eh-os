@@ -273,7 +273,7 @@ defmodule Ehos.Deployments.ClusterImpl do
         name: name
       )
 
-    with {:ok, object} <- operation |> run() |> Ehos.Cluster.read(),
+    with {:ok, object} <- read(operation),
          do: {:ok, object["spec"] || %{}}
   end
 
@@ -283,7 +283,7 @@ defmodule Ehos.Deployments.ClusterImpl do
       K8s.Client.list(@api_version, "EhosDeployment", namespace: Ehos.Cluster.namespace())
 
     # An empty list may come back as `"items": null`.
-    with {:ok, list} <- operation |> run() |> Ehos.Cluster.read() do
+    with {:ok, list} <- read(operation) do
       {:ok, Map.new(List.wrap(list["items"]), &{get_in(&1, ["metadata", "name"]), &1})}
     end
   end
@@ -297,9 +297,15 @@ defmodule Ehos.Deployments.ClusterImpl do
       )
 
     case run(operation) do
-      {:ok, _object} -> :ok
+      :ok -> :ok
       {:error, :not_found} -> :ok
-      error -> error
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp read(operation) do
+    with {:ok, conn} <- EnvironmentsCluster.conn() do
+      Client.current().read(conn, operation, Cluster.timeout())
     end
   end
 
