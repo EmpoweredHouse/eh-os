@@ -48,7 +48,7 @@ defmodule Ehos.TestRunLock do
   defp wait(conn, database) do
     IO.puts(
       :stderr,
-      "Another test run (#{holder(conn)}) uses the database #{database}. " <>
+      "Another test run#{holder(conn)} uses the database #{database}. " <>
         "This run waits until it ends. To run beside it, set MIX_TEST_PARTITION."
     )
 
@@ -60,17 +60,25 @@ defmodule Ehos.TestRunLock do
     :ok
   end
 
-  # The other runs' connections that take this lock, by the name each gives its connection.
-  defp holder(conn) do
-    %{rows: rows} =
-      Postgrex.query!(
-        conn,
-        "SELECT application_name, to_char(backend_start AT TIME ZONE 'UTC', 'HH24:MI:SS') FROM pg_stat_activity " <>
-          "WHERE datname = current_database() AND starts_with(application_name, $1) " <>
-          "AND pid <> pg_backend_pid()",
-        [@name]
-      )
+  # The connection that holds the lock, not another that waits for it, by the name each run gives
+  # its connection; nothing when it has ended meanwhile.
+  @holder """
+  SELECT a.application_name, a.pid,
+         to_char(a.backend_start AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')
+  FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+  WHERE l.locktype = 'advisory' AND l.granted AND l.objsubid = 1
+    AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database())
+    AND ((l.classid::bigint << 32) | l.objid::bigint) = hashtextextended($1, 0)
+  """
 
-    Enum.map_join(rows, ", ", fn [name, started] -> "#{name}, started at #{started} UTC" end)
+  defp holder(conn) do
+    case Postgrex.query!(conn, @holder, [@key]).rows do
+      [[name, pid, started] | _] -> " (#{named(name, pid)}, started #{started} UTC)"
+      [] -> ""
+    end
   end
+
+  # A run of a checkout older than this module gives its connection no name.
+  defp named("", pid), do: "PostgreSQL connection #{pid}"
+  defp named(name, _pid), do: name
 end
