@@ -19,12 +19,7 @@ defmodule Ehos.ConventionsTest do
 
   # Each call written before a rule, with the issue that moves it. An entry leaves the list when
   # its area moves, and the list is empty once those issues are closed.
-  @before_the_rule %{
-    {"lib/ehos/operator/grants.ex", :environment, {System, :get_env}} =>
-      "`run/0`, the operator's database grants job, reads the process environment itself (#1365).",
-    {"lib/ehos/operator/reclaim.ex", :environment, {System, :get_env}} =>
-      "`run/0`, the operator's reclaim job, reads the process environment itself (#1365)."
-  }
+  @before_the_rule %{}
 
   # What the user allowed for good, apart from the calls written before a rule.
   @allowed %{
