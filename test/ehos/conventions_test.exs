@@ -27,11 +27,7 @@ defmodule Ehos.ConventionsTest do
     {"lib/ehos/operator/grants.ex", :environment, {System, :get_env}} =>
       "`run/0`, the operator's database grants job, reads the process environment itself (#1365).",
     {"lib/ehos/operator/reclaim.ex", :environment, {System, :get_env}} =>
-      "`run/0`, the operator's reclaim job, reads the process environment itself (#1365).",
-    {"lib/ehos/telemetry/follower.ex", :network, {Req, :parse_message}} =>
-      "Reads the log store's streamed response, which `Ehos.Telemetry.StoreImpl` started (#1366).",
-    {"lib/ehos/telemetry/follower.ex", :network, {Req, :cancel_async_response}} =>
-      "Cancels the log store's streamed response when the follower stops (#1366)."
+      "`run/0`, the operator's reclaim job, reads the process environment itself (#1365)."
   }
 
   # What the user allowed for good, apart from the calls written before a rule.
