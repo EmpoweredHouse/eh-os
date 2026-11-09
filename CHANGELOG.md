@@ -32,6 +32,10 @@ GitHub (`docs/releases.md`).
 - A refusal that asks you to wait 1 second says "1 second", not "1 seconds": too many calls
   to the API, and a DNS check of the installation's domain less than a minute after the last.
 - A refusal of the API that names a value with `%{…}` in it shows the value as you sent it.
+- An error when EHOS reads its settings at start no longer shows all the variables of the
+  environment, a token among them. The grants and reclaim jobs name a missing variable and do not
+  show the password of the database. The SMTP settings that EHOS refuses no longer show their value.
+- EHOS no longer follows a redirect from OpenBao, so its token does not go to another host.
 - A mail agreement on the installation's page is no longer refused when the application's active
   deployment and a deployment on its way ask together for more than 8 reply domains. An agreement
   now covers what the active deployment asks. A reply domain or a wider level that a later
