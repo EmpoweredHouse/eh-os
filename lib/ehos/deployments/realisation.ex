@@ -186,6 +186,8 @@ defmodule Ehos.Deployments.Realisation do
   def reconcile(objects, opts \\ []) when is_map(objects) do
     now = Keyword.get_lazy(opts, :now, &DateTime.utc_now/0)
     pending_after = Keyword.fetch!(opts, :pending_after)
+    # D-155: the mapped domains of every pair, read once for the pass.
+    all_served = Serving.all_served()
 
     Repo.all(
       from d in Deployment,
@@ -194,13 +196,14 @@ defmodule Ehos.Deployments.Realisation do
         order_by: [asc: d.environment_id, asc: d.application_id, desc: d.inserted_at, desc: d.id]
     )
     |> Enum.chunk_by(&{&1.environment_id, &1.application_id})
-    |> Enum.flat_map(&compared_pair(&1, objects, now, pending_after))
+    |> Enum.flat_map(&compared_pair(&1, objects, all_served, now, pending_after))
   end
 
   # One application's deployments in one environment, the latest first. What one comparison
   # raises is logged, and the others are made all the same: what moved before it is broadcast.
-  defp compared_pair([latest | _earlier] = deployments, objects, now, pending_after) do
+  defp compared_pair([latest | _earlier] = deployments, objects, all_served, now, pending_after) do
     object = objects[latest.object]
+    served = Map.get(all_served, {latest.application_id, latest.environment_id}, Serving.none())
 
     moved =
       for deployment <- deployments,
@@ -208,9 +211,9 @@ defmodule Ehos.Deployments.Realisation do
           do: moved
 
     # Once one has moved, the one in force may be another: it is put right on the next pass.
-    _put_right = if moved == [], do: guarded(latest, fn -> put_right(latest, object) end)
+    _put_right = if moved == [], do: guarded(latest, fn -> put_right(latest, object, served) end)
     _kept = guarded(latest, fn -> kept_client_key(deployments, object) end)
-    _observed = guarded(latest, fn -> Serving.observed(latest, object) end)
+    _observed = guarded(latest, fn -> Serving.observed(latest, object, served) end)
 
     # One message for the pair, as soon as it has moved: a page reads it again whatever moved.
     :ok = broadcast(Enum.take(moved, 1))
@@ -370,9 +373,9 @@ defmodule Ehos.Deployments.Realisation do
   # available spec back, or scaled the workload to zero when that spec cannot be put back, as one
   # with other data cannot (D-65), and writing over it from here would undo that. So is one whose
   # mapped domains are not those served there now (D-155): a mapping moved on since it was written.
-  defp put_right(%Deployment{state: state} = deployment, %{} = object)
+  defp put_right(%Deployment{state: state} = deployment, %{} = object, served)
        when state in [:activating, :active] do
-    with false <- carries?(object, deployment),
+    with false <- carries?(object, deployment, served),
          false <- stalled?(object),
          {:ok, {:error, reason}} <- Repo.transact(fn -> written_again(deployment) end) do
       Logger.warning(
@@ -384,13 +387,13 @@ defmodule Ehos.Deployments.Realisation do
     end
   end
 
-  defp put_right(_deployment, _object), do: :ok
+  defp put_right(_deployment, _object, _served), do: :ok
 
-  defp carries?(object, deployment) do
+  defp carries?(object, deployment, served) do
     spec = object["spec"] || %{}
 
     spec["deployment"] == deployment.id and
-      spec["domains"] == Serving.with_domains(deployment.spec, deployment)["domains"]
+      spec["domains"] == Serving.with_domains(deployment.spec, deployment, served)["domains"]
   end
 
   # D-67: the operator records the generation whose rollout stalled, and acts on that one (D-65).

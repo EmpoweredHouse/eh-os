@@ -6,8 +6,8 @@ defmodule Ehos.Deployments.Serving do
   - `serve/3` sets the `spec.domains` the governance plane wants there, for `Ehos.Domains`;
   - `with_domains/2` is the spec a deployment is written with: its recorded spec, which stays as
     it was decided, with those domains;
-  - `observed/2` keeps what the operator reported of them, for the deployments' poller;
-  - `served/2` reads all three.
+  - `observed/3` keeps what the operator reported of them, for the deployments' poller;
+  - `served/2` reads all three, and `all_served/0` reads them everywhere, once a pass.
 
   A domain is written only beside the public entry it is mapped to: a deployment whose manifest no
   longer serves that entry publicly is written without it, so the operator does not refuse its
@@ -16,7 +16,7 @@ defmodule Ehos.Deployments.Serving do
 
   import Ecto.Query, only: [from: 2]
 
-  alias Ehos.Deployments.{Deployment, ServedDomains}
+  alias Ehos.Deployments.{Deployment, Reads, ServedDomains}
   alias Ehos.Repo
 
   @typedoc """
@@ -34,10 +34,22 @@ defmodule Ehos.Deployments.Serving do
   Sets the domains the deployments of `application_id` in `environment_id` are written with. The
   poller writes the deployment in force again with them on its next pass, and each deployment
   written there after it carries them. What the operator reported of a domain no longer among them
-  is dropped, so a domain mapped again never inherits the old mapping's report.
+  is dropped, so a domain mapped again never inherits the old mapping's report. Runs under
+  `lock/2`, in the caller's transaction where there is one, so it reads what `observed/3` last
+  wrote.
   """
   @spec serve(Ecto.UUID.t(), Ecto.UUID.t(), [domain()]) :: :ok
   def serve(application_id, environment_id, domains) when is_list(domains) do
+    {:ok, :ok} =
+      Repo.transact(fn ->
+        :ok = lock(application_id, environment_id)
+        {:ok, served_now(application_id, environment_id, domains)}
+      end)
+
+    :ok
+  end
+
+  defp served_now(application_id, environment_id, domains) do
     now = DateTime.utc_now()
     before = served(application_id, environment_id)
     reported = kept(before.reported, domains)
@@ -63,8 +75,8 @@ defmodule Ehos.Deployments.Serving do
 
   @doc """
   Holds the mapped domains of `application_id` in `environment_id` until the transaction it runs
-  in ends, so that two writers there, `serve/3`'s caller and `observed/2`, write one after the
-  other, the second reading the first's.
+  in ends, so that two writers there, `serve/3` and `observed/3`, write one after the other, the
+  second reading the first's. A caller that reads before `serve/3` takes it first.
   """
   @spec lock(Ecto.UUID.t(), Ecto.UUID.t()) :: :ok
   def lock(application_id, environment_id) do
@@ -76,30 +88,43 @@ defmodule Ehos.Deployments.Serving do
     :ok
   end
 
-  @doc "What `serve/3` set there, and what `observed/2` kept: empty lists for neither."
+  @doc "What `serve/3` set there, and what `observed/3` kept: `none/0` for neither."
   @spec served(Ecto.UUID.t(), Ecto.UUID.t()) :: served()
   def served(application_id, environment_id) do
     case Repo.get_by(ServedDomains,
            application_id: application_id,
            environment_id: environment_id
          ) do
-      nil -> %{domains: [], reported: [], available: []}
-      row -> %{domains: row.domains, reported: row.reported, available: row.available}
+      nil -> none()
+      row -> read(row)
     end
   end
 
   @doc """
-  `spec`, the recorded spec of `deployment`, with the domains `serve/3` set for its application and
-  environment whose entry the spec serves publicly; without the key when there are none.
+  `served/2` of every application and environment that has a row, by application and environment
+  id, in one query: the poller reads it once a pass rather than twice for each deployment in force.
   """
-  @spec with_domains(map(), Deployment.t()) :: map()
-  def with_domains(spec, %Deployment{} = deployment) do
-    public = for %{"name" => name, "public" => true} <- spec["serves"] || [], do: name
+  @spec all_served() :: %{{Ecto.UUID.t(), Ecto.UUID.t()} => served()}
+  def all_served do
+    Map.new(Repo.all(ServedDomains), &{{&1.application_id, &1.environment_id}, read(&1)})
+  end
 
-    domains =
-      for domain <- served(deployment.application_id, deployment.environment_id).domains,
-          domain["entry"] in public,
-          do: domain
+  @doc "What `served/2` gives where nothing was ever served."
+  @spec none() :: served()
+  def none, do: %{domains: [], reported: [], available: []}
+
+  defp read(row), do: %{domains: row.domains, reported: row.reported, available: row.available}
+
+  @doc """
+  `spec`, the recorded spec of `deployment`, with the domains `serve/3` set for its application and
+  environment whose entry the spec serves publicly; without the key when there are none. `served`
+  is what `served/2` gives there, read here when not given.
+  """
+  @spec with_domains(map(), Deployment.t(), served() | nil) :: map()
+  def with_domains(spec, %Deployment{} = deployment, served \\ nil) do
+    served = served || served(deployment.application_id, deployment.environment_id)
+    public = Reads.public_entries(spec)
+    domains = for domain <- served.domains, domain["entry"] in public, do: domain
 
     if domains == [], do: Map.delete(spec, "domains"), else: Map.put(spec, "domains", domains)
   end
@@ -108,22 +133,19 @@ defmodule Ehos.Deployments.Serving do
   Keeps what the `EhosDeployment` of `deployment`'s application and environment reports of its
   domains: `status.domains`, and the domains of `status.lastAvailable`, each only for a domain
   served there now and with only the fields EHOS reads, as the operator's status is not trusted to
-  be small. Written only where a domain was ever served, and only when it changed. A missing
-  object changes nothing.
+  be small. Written only where a domain was ever served, as `served`, what `served/2` gave there
+  this pass, says, and only when it changed. A missing object changes nothing. The caller takes
+  the object only once its status is about a deployment of that application and environment.
   """
-  @spec observed(Deployment.t(), map() | nil) :: :ok
-  def observed(_deployment, nil), do: :ok
+  @spec observed(Deployment.t(), map() | nil, served()) :: :ok
+  def observed(_deployment, nil, _served), do: :ok
 
-  def observed(%Deployment{} = deployment, object) do
-    case served(deployment.application_id, deployment.environment_id) do
-      # Nothing served there, nor kept: the common case, which needs no lock.
-      %{domains: [], reported: [], available: []} ->
-        :ok
+  # Nothing served there, nor kept: the common case, which needs no lock.
+  def observed(_deployment, _object, %{domains: [], reported: [], available: []}), do: :ok
 
-      _served ->
-        {:ok, :ok} = Repo.transact(fn -> {:ok, kept_observed(deployment, object)} end)
-        :ok
-    end
+  def observed(%Deployment{} = deployment, object, _served) do
+    {:ok, :ok} = Repo.transact(fn -> {:ok, kept_observed(deployment, object)} end)
+    :ok
   end
 
   defp kept_observed(deployment, object) do

@@ -384,6 +384,15 @@ defmodule Ehos.DeploymentStatusTest do
       assert Deployments.served_domains(in_force.application_id, in_force.environment_id) ==
                %{domains: [web], reported: [report], available: [web]}
     end
+
+    # Where nothing is mapped, as in every environment but production, a pass reads no more.
+    test "are read once a pass, not for each deployment in force", c do
+      in_force = deploy(c)
+
+      sources = sources_of(fn -> reconcile(object(in_force, status(in_force, []))) end)
+
+      assert Enum.count(sources, &(&1 == "served_domains")) == 1
+    end
   end
 
   describe "an object a late write overwrote" do
@@ -597,4 +606,27 @@ defmodule Ehos.DeploymentStatusTest do
 
   defp mock_deployment_objects_once(answer),
     do: expect(ClusterMock, :deployment_objects, fn -> answer end)
+
+  # The tables the queries this process makes while `fun` runs read, in order.
+  defp sources_of(fun) do
+    test = self()
+    id = {__MODULE__, make_ref()}
+    handle = fn _event, _measurements, meta, _config -> send(test, {id, meta.source}) end
+    :ok = :telemetry.attach(id, [:ehos, :repo, :query], handle, nil)
+
+    try do
+      fun.()
+      collected(id, [])
+    after
+      :telemetry.detach(id)
+    end
+  end
+
+  defp collected(id, sources) do
+    receive do
+      {^id, source} -> collected(id, [source | sources])
+    after
+      0 -> Enum.reverse(sources)
+    end
+  end
 end

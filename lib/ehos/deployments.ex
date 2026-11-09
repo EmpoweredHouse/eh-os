@@ -674,7 +674,9 @@ defmodule Ehos.Deployments do
 
   @doc """
   Sets the mapped domains the deployments of `application_id` in `environment_id` are written
-  with, in `spec.domains` (D-155), as `Ehos.Deployments.Serving.serve/3` does.
+  with, in `spec.domains` (D-155), as `Ehos.Deployments.Serving.serve/3` does, under
+  `lock_served_domains/2`. A caller that reads what it serves before the call takes that lock
+  first, in the same transaction.
   """
   @spec serve_domains(Ecto.UUID.t(), Ecto.UUID.t(), [Serving.domain()]) :: :ok
   defdelegate serve_domains(application_id, environment_id, domains), to: Serving, as: :serve
