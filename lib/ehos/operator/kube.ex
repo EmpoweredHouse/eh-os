@@ -86,7 +86,7 @@ defmodule Ehos.Operator.KubeImpl do
 
   @impl true
   def get(conn, api_version, kind, namespace, name) do
-    api_version |> K8s.Client.get(kind, path(namespace, name)) |> run(conn)
+    api_version |> K8s.Client.get(kind, path(namespace, name)) |> run(conn) |> Ehos.Cluster.read()
   end
 
   @impl true
@@ -98,7 +98,8 @@ defmodule Ehos.Operator.KubeImpl do
     operation =
       api_version |> K8s.Client.list(kind, namespace: namespace) |> K8s.Selector.label(labels)
 
-    with {:ok, list} <- run(operation, conn), do: {:ok, list["items"] || []}
+    with {:ok, list} <- operation |> run(conn) |> Ehos.Cluster.read(),
+         do: {:ok, list["items"] || []}
   end
 
   # Background propagation: a Job's pods go with it, where the API's default for Jobs leaves them.

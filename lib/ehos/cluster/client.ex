@@ -66,10 +66,38 @@ defmodule Ehos.Cluster.ClientImpl do
     end
   end
 
-  defp connected({:ok, conn}, _source), do: {:ok, conn}
+  # Every connection carries the connect timeout in its TLS options, which `k8s` hands to Mint
+  # for discovery and requests alike.
+  defp connected({:ok, conn}, _source),
+    do: {:ok, %{conn | auth: %Ehos.Cluster.ConnectTimeout{auth: conn.auth}}}
 
   defp connected({:error, reason}, source),
-    do: {:error, "cannot connect to Kubernetes through #{source}: #{inspect(reason)}"}
+    do: {:error, "cannot connect to Kubernetes through #{source}: #{unread(reason)}"}
+
+  # What `k8s` and the YAML parser raise or return about a kubeconfig quotes the file: a name a
+  # context gives, the value a parser choked on, either of which may be a token. Each is said by its
+  # kind, never by its message.
+  defp unread(%K8s.Conn.Error{message: "Error parsing kube config. No `context`" <> _rest}),
+    do: "the file has no such context"
+
+  defp unread(%K8s.Conn.Error{message: "Error parsing kube config. No `" <> rest}) do
+    [kind | _name] = String.split(rest, "`", parts: 2)
+    "the file has no #{kind} that the context names"
+  end
+
+  # The rest of k8s's own messages about a kubeconfig are fixed text.
+  defp unread(%K8s.Conn.Error{message: message}) when is_binary(message), do: message
+
+  defp unread(%YamlElixir.FileNotFoundError{}), do: "the file cannot be opened"
+
+  defp unread(%YamlElixir.ParsingError{line: line, column: column})
+       when is_integer(line) and is_integer(column),
+       do: "the file is not valid YAML (line #{line}, column #{column})"
+
+  defp unread(%module{__exception__: true}),
+    do: "the Kubernetes client failed with #{inspect(module)}"
+
+  defp unread(reason), do: Ehos.Cluster.describe(reason)
 
   # The request runs in a process of its own, monitored and not linked, so nothing that happens to
   # it, or to the connection processes `k8s` links to it, takes the caller down: whatever it

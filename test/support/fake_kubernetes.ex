@@ -82,6 +82,15 @@ defmodule Ehos.FakeKubernetes do
       )
 
     {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
+    %{kubeconfig: kubeconfig!(dir, port), port: port}
+  end
+
+  @doc """
+  Writes a kubeconfig into `dir` whose context `fake` reaches an API server on `port` of the
+  loopback address over HTTPS, skipping its certificate's check, and returns its path.
+  """
+  @spec kubeconfig!(Path.t(), pos_integer()) :: Path.t()
+  def kubeconfig!(dir, port) do
     path = Path.join(dir, "kubeconfig")
 
     File.write!(path, """
@@ -99,7 +108,7 @@ defmodule Ehos.FakeKubernetes do
     current-context: fake
     """)
 
-    %{kubeconfig: path, port: port}
+    path
   end
 
   @doc "Answers `status` with `body` as JSON."

@@ -27,6 +27,11 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
+- If the Kubernetes API server accepts a connection and does not answer, a call from EHOS now
+  fails after 2 seconds with a timeout. Before, a new connection waited 30 seconds, and the other
+  calls waited behind it.
+- If EHOS cannot read a kubeconfig file, its error no longer shows values from the file. The error
+  names the file, the context and the kind of failure.
 - An error when EHOS reads its settings at start no longer shows all the variables of the
   environment, a token among them. The grants and reclaim jobs name a missing variable and do not
   show the password of the database. The SMTP settings that EHOS refuses no longer show their value.
