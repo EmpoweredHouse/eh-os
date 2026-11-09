@@ -10,6 +10,10 @@ defmodule Ehos.ProcessEnvironmentTest do
 
   @env %{"EHOS_EGRESS_PROXY" => "no-port", "A_TOKEN" => "the-token-value"}
 
+  @not_shown " while EHOS read its settings from the environment. EHOS does not show the " <>
+               "message, because it can contain the values of the environment. Call the " <>
+               "function in a test to see the message."
+
   test "a refusal of GitHubKeys.from_env!/1 names the variable, and prints no value" do
     assert {%ArgumentError{message: "EHOS_EGRESS_PROXY must be host:port"}, printed} =
              raised(fn -> GitHubKeys.from_env!(@env) end)
@@ -23,28 +27,49 @@ defmodule Ehos.ProcessEnvironmentTest do
     # does not refuse the call.
     gone = Function.capture(GitHubKeys, :from_env_gone!, 1)
 
-    assert {%RuntimeError{message: message}, printed} =
-             raised(fn -> gone.(@env) end)
+    assert {%RuntimeError{message: message}, printed} = raised(fn -> gone.(@env) end)
 
-    assert message =~
-             "UndefinedFunctionError in Ehos.DeploymentIdentities.GitHubKeys.from_env_gone!/1"
+    assert message ==
+             "UndefinedFunctionError in " <>
+               "Ehos.DeploymentIdentities.GitHubKeys.from_env_gone!/1" <> @not_shown
 
     refute printed =~ "the-token-value"
   end
 
-  test "an error that holds its term is named by its kind, without the term" do
-    assert {%RuntimeError{message: message}, printed} =
-             raised(fn -> Map.fetch!(@env, "EHOS_MISSING") end)
+  test "an error that holds its term is named by its kind and EHOS's function, without the term" do
+    assert {%RuntimeError{message: message}, printed} = raised(fn -> fetched(@env) end)
 
-    assert message =~ "KeyError in "
+    assert message == "KeyError in Ehos.ProcessEnvironmentTest.fetched/1" <> @not_shown
     refute printed =~ "the-token-value"
   end
+
+  test "an ArgumentError that Elixir or a library raised is named, without the text it quotes" do
+    # Date's message quotes the text, and :erlang.binary_to_integer/1's frame holds it.
+    for read <- [
+          fn -> Date.from_iso8601!(@env["A_TOKEN"]) end,
+          fn -> String.to_integer(@env["A_TOKEN"]) end
+        ] do
+      assert {%RuntimeError{message: "ArgumentError in " <> _}, printed} = raised(read)
+      refute printed =~ "the-token-value"
+    end
+  end
+
+  test "a throw or an exit is named, without what it carried" do
+    for read <- [fn -> throw(@env) end, fn -> exit({:bad, @env}) end] do
+      assert {%RuntimeError{}, printed} = raised(read)
+      refute printed =~ "the-token-value"
+    end
+  end
+
+  # A function of the test's, as a from_env!/1 is EHOS's, that fails in a built-in.
+  def fetched(env), do: Map.fetch!(env, "EHOS_MISSING")
 
   # What read!/1 raised, and how Elixir prints it at start, with its stacktrace.
   defp raised(read) do
     ProcessEnvironment.read!(read)
     flunk("read!/1 raised nothing")
   rescue
-    exception -> {exception, Exception.format(:error, exception, __STACKTRACE__)}
+    exception in [ArgumentError, RuntimeError] ->
+      {exception, Exception.format(:error, exception, __STACKTRACE__)}
   end
 end

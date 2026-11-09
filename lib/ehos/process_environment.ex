@@ -5,19 +5,22 @@ defmodule Ehos.ProcessEnvironment do
 
   `config/runtime.exs` holds `System.get_env/0`'s map and gives it to each module's `from_env!/1`.
   Some errors print what they were given: a call that fails before its function runs (a function
-  that a stale build lacks, a clause that does not match) prints its arguments, and a `KeyError` or
-  a `MatchError` prints its term. Any of them would print every variable, a token among them.
+  that a stale build lacks, a clause that does not match) prints its arguments, a `KeyError` or a
+  `MatchError` prints its term, and an `ArgumentError` of Elixir's or a library's can quote the
+  text it refused. Any of them would print a variable, or every variable, a token among them.
 
   `read!/1` runs the reading and raises again what it raised, with no argument in the stacktrace.
-  An `ArgumentError` keeps its message: the refusals of the `from_env!/1` functions are of that
-  kind, and they name the variable, never its value (`CONTRIBUTING.md`, "Code"). Any other
-  exception becomes a `RuntimeError` that names its kind and the function that raised it.
+  An `ArgumentError` that EHOS's own code raised keeps its message: the refusals of the
+  `from_env!/1` functions are of that kind, and they name the variable, never its value
+  (`CONTRIBUTING.md`, "Code"). Anything else, another exception, a throw or an exit, becomes a
+  `RuntimeError` that names its kind and the function of EHOS's that it came from.
   """
 
   use Boundary
 
   @doc """
-  Runs `read`, and raises again what it raises without the values it could carry.
+  Runs `read`, and raises again what it raises, throws or exits with, without the values it could
+  carry.
 
       iex> Ehos.ProcessEnvironment.read!(fn -> :read end)
       :read
@@ -28,22 +31,41 @@ defmodule Ehos.ProcessEnvironment do
   rescue
     exception ->
       reraise without_values(exception, __STACKTRACE__), without_arguments(__STACKTRACE__)
+  catch
+    kind, _reason ->
+      reraise refused(Atom.to_string(kind), __STACKTRACE__), without_arguments(__STACKTRACE__)
   end
 
-  defp without_values(%ArgumentError{} = exception, _stacktrace), do: exception
+  defp without_values(%ArgumentError{} = exception, [{module, _, _, _} | _] = stacktrace) do
+    if ehos?(module),
+      do: exception,
+      else: refused(inspect(ArgumentError), stacktrace)
+  end
 
-  defp without_values(exception, stacktrace) do
+  defp without_values(exception, stacktrace),
+    do: refused(inspect(exception.__struct__), stacktrace)
+
+  defp refused(kind, stacktrace) do
     RuntimeError.exception(
-      "#{inspect(exception.__struct__)} in #{raised_in(stacktrace)} while EHOS read its settings " <>
-        "from the environment. EHOS does not show the message, because it can contain the " <>
-        "values of the environment. Call the function in a test to see the message."
+      "#{kind} in #{raised_in(stacktrace)} while EHOS read its settings from the environment. " <>
+        "EHOS does not show the message, because it can contain the values of the environment. " <>
+        "Call the function in a test to see the message."
     )
   end
 
-  defp raised_in([{module, function, arguments, _location} | _frames]),
+  # The function of EHOS's that failed, rather than the built-in it called, which says nothing of
+  # which setting it was.
+  defp raised_in(stacktrace),
+    do: stacktrace |> Enum.find(List.first(stacktrace), &ehos?(elem(&1, 0))) |> named()
+
+  defp named({module, function, arguments, _location}),
     do: Exception.format_mfa(module, function, arity(arguments))
 
-  defp raised_in([]), do: "an unknown function"
+  defp named(nil), do: "an unknown function"
+
+  # Not this module: read!/1's own frame names no setting.
+  defp ehos?(__MODULE__), do: false
+  defp ehos?(module), do: String.starts_with?(Atom.to_string(module), "Elixir.Ehos.")
 
   defp without_arguments(stacktrace), do: Enum.map(stacktrace, &without_arguments_in/1)
 
