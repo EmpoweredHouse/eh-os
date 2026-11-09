@@ -1,7 +1,7 @@
 defmodule Ehos.Environments.Settings do
   @moduledoc """
   The installation's settings for environments, as `config/runtime.exs` sets them: those of
-  ephemeral environments (`Ehos.Environments.Ephemeral.from_env!/1`) and production's quota,
+  ephemeral environments (`Ehos.Environments.Ephemeral.from_env!/2`) and production's quota,
   limits and ceiling (`Ehos.Environments.Quotas.from_env!/1`), each with the chart's
   defaults filled in there.
 

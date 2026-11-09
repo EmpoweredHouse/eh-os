@@ -2437,6 +2437,26 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       end
     end
 
+    # #1306: a pass that stops between the two leaves no route to a Service that is gone.
+    test "a deletion removes an entry's route before its Service", %{cluster: cluster} do
+      granted(cluster)
+      earlier_route(cluster, "ledger")
+
+      for kind <- ["Ingress", "Service"] do
+        update(cluster, kind, "ehos-env-production", "ledger", fn object ->
+          put_in(object, ["metadata", "labels"], %{"relabelled" => "true"})
+        end)
+      end
+
+      _before = entry_deletes("ledger")
+      run(:modify, deployment(deleting: true))
+
+      assert_received {:finalizers, []}
+
+      assert Enum.filter(entry_deletes("ledger"), &(&1 in ["Ingress", "Service"])) ==
+               ["Ingress", "Service"]
+    end
+
     test "a deletion whose objects cannot be listed keeps the finalizer, and says so" do
       mock_every_list({:error, :timeout})
 
@@ -2845,6 +2865,16 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       send(test, {:status_applied, object["metadata"]["name"], object["status"]})
       :ok
     end)
+  end
+
+  # The kinds deleted under `name` in the environment's namespace, in the order they went.
+  defp entry_deletes(name) do
+    receive do
+      {:wrote, :delete, {kind, "ehos-env-production", ^name}} ->
+        [kind | entry_deletes(name)]
+    after
+      0 -> []
+    end
   end
 
   defp mock_get(cluster) do

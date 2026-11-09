@@ -22,6 +22,7 @@ defmodule Ehos.Environments.EphemeralTest do
     ClusterMock,
     Environment,
     Ephemeral,
+    Quotas,
     SettingsImpl,
     SettingsMock,
     Templates
@@ -77,30 +78,39 @@ defmodule Ehos.Environments.EphemeralTest do
   describe "the settings" do
     test "are read from the chart's JSON, over the defaults" do
       assert {:ok, %{default_hours: 12, per_application: 2}} =
-               Ephemeral.settings(~s({"defaultHours": 12, "perApplication": 2}))
+               Ephemeral.settings(
+                 ~s({"defaultHours": 12, "perApplication": 2}),
+                 production_quota()
+               )
 
-      assert {:ok, %{}} = Ephemeral.settings("{}")
+      assert {:ok, %{}} = Ephemeral.settings("{}", production_quota())
     end
 
     test "are configured from EHOS_EPHEMERAL over the defaults, the defaults when it is unset, and refused otherwise" do
-      assert [settings: defaults] = Ephemeral.from_env!(%{})
-      assert Ephemeral.from_env!(%{"EHOS_EPHEMERAL" => "{}"}) == [settings: defaults]
+      assert [settings: defaults] = Ephemeral.from_env!(%{}, production_quota())
 
-      assert Ephemeral.from_env!(%{"EHOS_EPHEMERAL" => ~s({"defaultHours": 12})}) ==
+      assert Ephemeral.from_env!(%{"EHOS_EPHEMERAL" => "{}"}, production_quota()) == [
+               settings: defaults
+             ]
+
+      assert Ephemeral.from_env!(
+               %{"EHOS_EPHEMERAL" => ~s({"defaultHours": 12})},
+               production_quota()
+             ) ==
                [settings: %{defaults | default_hours: 12}]
 
       assert_raise ArgumentError, ~r/^EHOS_EPHEMERAL: /, fn ->
-        Ephemeral.from_env!(%{"EHOS_EPHEMERAL" => "[]"})
+        Ephemeral.from_env!(%{"EHOS_EPHEMERAL" => "[]"}, production_quota())
       end
     end
 
     # D-160: the defaults, which hold where the chart gives no EHOS_EPHEMERAL, are the chart's own;
-    # its empty ceiling is production's quota.
+    # its empty ceiling is production's quota, which Ehos.Environments.Quotas holds alone (#1266).
     test "default to the chart's environments.ephemeral" do
-      %{"environments" => %{"ephemeral" => chart, "quota" => production}} =
+      %{"environments" => %{"ephemeral" => chart}} =
         YamlElixir.read_from_file!("deploy/charts/ehos/values.yaml")
 
-      [settings: defaults] = Ephemeral.from_env!(%{})
+      [settings: defaults] = Ephemeral.from_env!(%{}, production_quota())
 
       assert Map.take(defaults, [:default_hours, :max_hours, :per_application, :per_installation]) ==
                %{
@@ -113,8 +123,29 @@ defmodule Ehos.Environments.EphemeralTest do
       assert defaults.given_quota == Quota.normalized(chart["quota"])
       assert defaults.quota == Quota.filled(defaults.given_quota, defaults.ceiling)
       assert defaults.limits == Quota.normalized_limits(chart["limits"])
-      assert defaults.ceiling == Quota.normalized(production)
+      assert defaults.ceiling == production_quota()
       assert chart["ceiling"] == %{}
+    end
+
+    # #1266: a ceiling the chart leaves out follows production's quota, whatever it is.
+    test "hold an ephemeral quota to production's quota where they give no ceiling" do
+      production = %{
+        "requests.cpu" => "8",
+        "requests.memory" => "16Gi",
+        "limits.memory" => "32Gi",
+        "pods" => "40"
+      }
+
+      [settings: settings] =
+        Ephemeral.from_env!(%{"EHOS_EPHEMERAL" => ~s({"quota": {"pods": "30"}})}, production)
+
+      assert settings.ceiling == production
+      assert settings.quota == %{production | "pods" => "30"}
+
+      given = ~s({"ceiling": {"pods": "10"}, "quota": {"pods": "5"}})
+      [settings: settings] = Ephemeral.from_env!(%{"EHOS_EPHEMERAL" => given}, production)
+
+      assert settings.ceiling == %{"pods" => "10"}
     end
 
     test "refuse what the governance plane must not start on" do
@@ -136,7 +167,7 @@ defmodule Ehos.Environments.EphemeralTest do
             {~s({"limits": [{"type": "Container", "defaultRequest": {"cpu": "100m", "memory": "128Mi"}, "default": {"memory": "256Mi"}, "max": {"memory": "3Gi"}}]}),
              "the ephemeral limits: a container's max.memory is more than the quota's limits.memory"}
           ] do
-        assert {:error, message} = Ephemeral.settings(json)
+        assert {:error, message} = Ephemeral.settings(json, production_quota())
         assert message =~ said
       end
     end
@@ -151,7 +182,7 @@ defmodule Ehos.Environments.EphemeralTest do
                 ceiling: %{"pods" => "40"},
                 quota: %{"pods" => "40", "limits.memory" => "8Gi"},
                 limits: [%{"default" => %{"memory" => "1073741824"}}]
-              }} = Ephemeral.settings(json)
+              }} = Ephemeral.settings(json, production_quota())
     end
 
     @tag evidence: "D-98"
@@ -160,7 +191,7 @@ defmodule Ehos.Environments.EphemeralTest do
         ~s({"ceiling": {"pods": "20", "services.loadbalancers": "0"}, "quota": {"pods": "6"}})
 
       assert {:ok, %{quota: %{"pods" => "6", "services.loadbalancers" => "0"}}} =
-               Ephemeral.settings(json)
+               Ephemeral.settings(json, production_quota())
     end
 
     @tag evidence: "D-98"
@@ -187,7 +218,8 @@ defmodule Ehos.Environments.EphemeralTest do
             "ceiling" => %{"pods" => "20", "limits.ephemeral-storage" => "20Gi"},
             "quota" => %{"pods" => "6"},
             "limits" => [%{"type" => "Container", "default" => %{"ephemeral-storage" => "1Gi"}}]
-          })
+          }),
+          production_quota()
         )
 
       mock_ephemeral(settings)
@@ -682,6 +714,8 @@ defmodule Ehos.Environments.EphemeralTest do
   end
 
   # The installation's ephemeral settings, with `over` in place of what it names.
+  defp production_quota, do: Quotas.from_env!(%{})[:settings].quota
+
   defp mock_ephemeral(over),
     do:
       Hammox.stub(SettingsMock, :ephemeral, fn ->

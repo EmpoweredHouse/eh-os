@@ -17,7 +17,8 @@ defmodule Ehos.Environments.Ephemeral do
 
   # The chart's defaults (deploy/charts/ehos/values.yaml, `environments.ephemeral`): the settings
   # where the chart gives none, and under what an older chart's settings leave out. The chart's
-  # empty ceiling stands for `environments.quota`, which is written out here.
+  # empty ceiling stands for `environments.quota`, production's quota, which `from_env!/2` and
+  # `settings/2` are given (#1266): it is written once, in `Ehos.Environments.Quotas`.
   @defaults %{
     default_hours: 24,
     max_hours: 168,
@@ -42,15 +43,7 @@ defmodule Ehos.Environments.Ephemeral do
         "default" => %{"memory" => "512Mi", "ephemeral-storage" => "1Gi"},
         "max" => %{"memory" => "1Gi", "ephemeral-storage" => "1Gi"}
       }
-    ],
-    ceiling: %{
-      "requests.cpu" => "2",
-      "requests.memory" => "4Gi",
-      "limits.memory" => "8Gi",
-      "requests.ephemeral-storage" => "2Gi",
-      "limits.ephemeral-storage" => "20Gi",
-      "pods" => "20"
-    }
+    ]
   }
 
   @fields %{
@@ -86,13 +79,14 @@ defmodule Ehos.Environments.Ephemeral do
   @doc """
   The configuration `config/runtime.exs` gives this module from the environment `env`
   (`System.get_env/0`'s map): `settings:`, what `EHOS_EPHEMERAL` gives over the chart's defaults,
-  or the defaults when it is unset. Raises `ArgumentError` on settings `settings/1` refuses.
+  or the defaults when it is unset. A ceiling it does not give is `production_quota`, as the
+  chart's is. Raises `ArgumentError` on settings `settings/2` refuses.
   """
-  @spec from_env!(%{String.t() => String.t()}) :: [settings: t()]
-  def from_env!(env) do
+  @spec from_env!(%{String.t() => String.t()}, Quota.quota()) :: [settings: t()]
+  def from_env!(env, production_quota) do
     # Unset is the chart's defaults, read as given ones are, so the quota is filled as a namespace
     # gets it.
-    case settings(env["EHOS_EPHEMERAL"] || "{}") do
+    case settings(env["EHOS_EPHEMERAL"] || "{}", production_quota) do
       {:ok, given} -> [settings: Map.merge(@defaults, given)]
       {:error, message} -> raise ArgumentError, "EHOS_EPHEMERAL: #{message}"
     end
@@ -101,14 +95,14 @@ defmodule Ehos.Environments.Ephemeral do
   @doc """
   Reads `EHOS_EPHEMERAL`. Refused, with a sentence for the log, unless it is a JSON object whose
   known fields are whole numbers from 1, the hours at most #{@longest_hours}, and the default at
-  most the maximum; whose ceiling is an object of quantities, whose quota is held to it and whose
-  limits are a container's, within the quota.
+  most the maximum; whose ceiling, `production_quota` when it gives none, is an object of
+  quantities, whose quota is held to it and whose limits are a container's, within the quota.
   """
-  @spec settings(String.t()) :: {:ok, map()} | {:error, String.t()}
-  def settings(json) when is_binary(json) do
+  @spec settings(String.t(), Quota.quota()) :: {:ok, map()} | {:error, String.t()}
+  def settings(json, production_quota) when is_binary(json) do
     with {:ok, object} when is_map(object) <- Jason.decode(json),
          {:ok, given} <- fields(object),
-         {:ok, given} <- resources(object, given),
+         {:ok, given} <- resources(object, given, production_quota),
          :ok <- in_order(Map.merge(@defaults, given)) do
       {:ok, given}
     else
@@ -133,9 +127,9 @@ defmodule Ehos.Environments.Ephemeral do
   end
 
   # D-98: as the operator holds them (`Ehos.Cluster.Quota.settings/3`).
-  defp resources(object, given) do
+  defp resources(object, given, production_quota) do
     case Quota.settings(
-           Map.get(object, "ceiling", @defaults.ceiling),
+           Map.get(object, "ceiling", production_quota),
            Map.get(object, "quota", @defaults.quota),
            Map.get(object, "limits", @defaults.limits)
          ) do
