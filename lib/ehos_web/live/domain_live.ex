@@ -269,7 +269,8 @@ defmodule EhosWeb.DomainLive do
   defp state_sentence(%{removing: true} = mapping),
     do:
       "EHOS moves #{mapping.application} back to its own address. Then the mapping goes, and " <>
-        "you can delete the DNS record."
+        "you can delete the DNS record. If the last deployment of #{mapping.application} " <>
+        "failed in its rollout, the move waits for the next deployment."
 
   defp state_sentence(%{state: :waiting_for_dns} = mapping),
     do:

@@ -557,8 +557,9 @@ application.
 
 To remove a mapping, open the page of the domain and select **Remove mapping**. If the
 application answers at the domain, EHOS first moves it back to its own address, and the state is
-**Removing** until then. When the mapping is gone from the list, delete the CNAME record at your
-DNS provider.
+**Removing** until then. If the last deployment of the application failed in its rollout, the move
+waits for the next deployment. When the mapping is gone from the list, delete the CNAME record at
+your DNS provider.
 
 ## 4 · Invite the first person
 
