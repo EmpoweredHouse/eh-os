@@ -20,7 +20,8 @@ if System.get_env("PHX_SERVER") do
   config :ehos, EhosWeb.Endpoint, server: true
 end
 
-# The environment, read once: the settings below are each read from it by the module they are for.
+# The environment, read once: the settings below are each read from it by the module they are for,
+# inside Ehos.ProcessEnvironment.read!/1, so that an error prints none of its values (#1398).
 env = System.get_env()
 
 # D-26: one image, two roles. The operator needs neither a database nor an endpoint, so the
@@ -41,7 +42,7 @@ end
 # development, it has none, and reports each environment `NotConfigured` instead. Tests stub them
 # (Ehos.Operator.Settings).
 if config_env() != :test and role == :operator do
-  case Ehos.Operator.Environment.from_env(env) do
+  case Ehos.ProcessEnvironment.read!(fn -> Ehos.Operator.Environment.from_env(env) end) do
     {:ok, settings} ->
       config :ehos, Ehos.Operator, environment: settings
 
@@ -75,30 +76,32 @@ end
 # (`ehos.governanceEnv`); unset, each is its module's default, but the data resources, which
 # config/config.exs (none) and config/dev.exs name.
 
-# D-54: the data resources the chart installs, which bin/migrate registers.
-config :ehos, Ehos.Resources, Ehos.Resources.from_env!(env)
-# D-98: how long ephemeral environments live and how many there may be.
-config :ehos, Ehos.Environments.Ephemeral, Ehos.Environments.Ephemeral.from_env!(env)
-# D-143: production's quota and limits, which a deployment is counted against.
-config :ehos, Ehos.Environments.Quotas, Ehos.Environments.Quotas.from_env!(env)
-# D-113: how long a sign-in to an application lasts, as the chart's `governance.signIn` sets it.
-config :ehos, Ehos.SignIn.Client, Ehos.SignIn.Client.from_env!(env)
-# D-125: the governance plane reaches the internet only through the chart's proxy, which admits
-# GitHub's token host; TLS is still verified against GitHub's name, through the tunnel.
-config :ehos,
-       Ehos.DeploymentIdentities.GitHubKeys,
-       Ehos.DeploymentIdentities.GitHubKeys.from_env!(env)
+Ehos.ProcessEnvironment.read!(fn ->
+  # D-54: the data resources the chart installs, which bin/migrate registers.
+  config :ehos, Ehos.Resources, Ehos.Resources.from_env!(env)
+  # D-98: how long ephemeral environments live and how many there may be.
+  config :ehos, Ehos.Environments.Ephemeral, Ehos.Environments.Ephemeral.from_env!(env)
+  # D-143: production's quota and limits, which a deployment is counted against.
+  config :ehos, Ehos.Environments.Quotas, Ehos.Environments.Quotas.from_env!(env)
+  # D-113: how long a sign-in to an application lasts, as the chart's `governance.signIn` sets it.
+  config :ehos, Ehos.SignIn.Client, Ehos.SignIn.Client.from_env!(env)
+  # D-125: the governance plane reaches the internet only through the chart's proxy, which admits
+  # GitHub's token host; TLS is still verified against GitHub's name, through the tunnel.
+  config :ehos,
+         Ehos.DeploymentIdentities.GitHubKeys,
+         Ehos.DeploymentIdentities.GitHubKeys.from_env!(env)
 
-# #464: the log store the chart runs, when the installation keeps logs. The password is read at
-# each reading, so a new one needs no restart.
-config :ehos, Ehos.Telemetry, Ehos.Telemetry.from_env!(env)
-# D-162: the values of the company's DNS records; D-105, D-128: four eyes on promotions, off
-# unless the chart turns it on.
-config :ehos, Ehos.Installation, Ehos.Installation.from_env!(env)
-# D-90: what the installer said the installation is, shown on the Installation page and in mail.
-config :ehos, Ehos.Console, Ehos.Console.from_env!(env)
-# D-91: the commit the image was built from, which its build gives it.
-config :ehos, Ehos.Version, Ehos.Version.from_env!(env)
+  # #464: the log store the chart runs, when the installation keeps logs. The password is read at
+  # each reading, so a new one needs no restart.
+  config :ehos, Ehos.Telemetry, Ehos.Telemetry.from_env!(env)
+  # D-162: the values of the company's DNS records; D-105, D-128: four eyes on promotions, off
+  # unless the chart turns it on.
+  config :ehos, Ehos.Installation, Ehos.Installation.from_env!(env)
+  # D-90: what the installer said the installation is, shown on the Installation page and in mail.
+  config :ehos, Ehos.Console, Ehos.Console.from_env!(env)
+  # D-91: the commit the image was built from, which its build gives it.
+  config :ehos, Ehos.Version, Ehos.Version.from_env!(env)
+end)
 
 if config_env() == :prod and role == :governance do
   # D-55: the server writes EHOS objects as its own service account.
@@ -238,7 +241,9 @@ if config_env() == :prod and role == :governance do
 
   # D-36: mail goes over SMTP, verified TLS unless SMTP_TLS=disable. Without SMTP_HOST nothing is
   # sent, and the console says so where it would have mailed.
-  {mailer, mail} = Ehos.Mailer.Settings.from_env!(env, host)
+  {mailer, mail} =
+    Ehos.ProcessEnvironment.read!(fn -> Ehos.Mailer.Settings.from_env!(env, host) end)
+
   if mailer, do: config(:ehos, Ehos.Mailer, mailer)
   config :ehos, :mail, mail
 end

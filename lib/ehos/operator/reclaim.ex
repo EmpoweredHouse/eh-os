@@ -35,11 +35,15 @@ defmodule Ehos.Operator.Reclaim do
   def run(env, connect) do
     {:ok, _started} = Application.ensure_all_started(:postgrex)
     {:ok, conn} = connect.(Grants.connection(env))
-    schema = Map.fetch!(env, "EHOS_SCHEMA")
+    schema = JobEnvironment.fetch!(env, "EHOS_SCHEMA")
 
     {:ok, :ok} =
       Postgrex.transaction(conn, fn conn ->
-        Enum.each(statements(schema, Map.fetch!(env, "PGUSER")), &Postgrex.query!(conn, &1, []))
+        Enum.each(
+          statements(schema, JobEnvironment.fetch!(env, "PGUSER")),
+          &Postgrex.query!(conn, &1, [])
+        )
+
         :ok
       end)
 

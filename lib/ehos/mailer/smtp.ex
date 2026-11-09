@@ -85,7 +85,7 @@ defmodule Ehos.Mailer.SMTP do
   defp port(env) do
     case Integer.parse(Map.get(env, "SMTP_PORT", "587")) do
       {port, ""} when port in 1..65_535 -> {:ok, port}
-      _ -> {:error, "SMTP_PORT must be a port number, got #{inspect(env["SMTP_PORT"])}"}
+      _ -> {:error, "SMTP_PORT must be a port number"}
     end
   end
 
@@ -98,7 +98,7 @@ defmodule Ehos.Mailer.SMTP do
 
       :error ->
         accepted = @tls_modes |> Map.keys() |> Enum.sort() |> Enum.join(", ")
-        {:error, "SMTP_TLS must be one of #{accepted}, got #{inspect(value)}"}
+        {:error, "SMTP_TLS must be one of #{accepted}"}
     end
   end
 
