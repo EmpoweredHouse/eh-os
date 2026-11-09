@@ -521,6 +521,33 @@ defmodule Ehos.SecretsTest do
                Secrets.delete(c.admin, c.application.name, where, "key", fn _path -> [] end)
     end
 
+    # #1318: the refusal names what the check found under the lock, which it asks once: a
+    # deployment that leaves the states in force after it is still named.
+    test "a deletion refused in_use names the deployments its check found under the lock", c do
+      stub_openbao()
+      where = {:environment, c.production.name}
+      {:ok, _} = Secrets.set(c.admin, c.application.name, where, "key", @value)
+      test = self()
+      id = Ecto.UUID.generate()
+      answers = start_supervised!({Agent, fn -> [[id], []] end})
+
+      using = fn _path ->
+        send(test, :asked)
+        Agent.get_and_update(answers, fn [answer | rest] -> {answer, rest} end)
+      end
+
+      assert Secrets.delete(c.admin, c.application.name, where, "key", using) ==
+               {:error, {:in_use, [id]}}
+
+      assert_received :asked
+      refute_received :asked
+
+      path = "environments/#{c.production.name}/#{c.application.name}/key"
+
+      assert [%{reason: "in_use", details: %{"path" => ^path}}] =
+               Enum.filter(events("secret.delete"), &(&1.outcome == :refused))
+    end
+
     test "of a secret that is none is not_found", c do
       assert Deployments.delete_secret(
                c.admin,

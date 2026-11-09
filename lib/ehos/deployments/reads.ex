@@ -26,11 +26,6 @@ defmodule Ehos.Deployments.Reads do
   # Literal in the queries, so that the partial indexes on these states serve every plan of them.
   @in_force Deployment.in_force()
 
-  # The reasons the decision records, as Refusal.sentence/3 knows them; the record keeps them as text.
-  @recorded ~w(forbidden unbound name_too_long host_too_long name_taken object_taken
-               database_kept schema_taken binding_moved changed not_found no_room)a
-            |> Map.new(&{Atom.to_string(&1), &1})
-
   # How many deployments, and how many refusals, an application's page shows in an environment.
   @history_limit 50
 
@@ -413,12 +408,6 @@ defmodule Ehos.Deployments.Reads do
     }
 
   defp listed_refusal(event, labels, about) do
-    why =
-      case Map.fetch(@recorded, event.reason) do
-        {:ok, reason} -> Refusal.sentence(reason, event.details, about)
-        :error -> "refused: #{event.reason}"
-      end
-
     %{
       kind: :refused,
       at: event.occurred_at,
@@ -426,7 +415,7 @@ defmodule Ehos.Deployments.Reads do
       image: text(event.details["image"]),
       digest: text(event.details["digest"]),
       by: label(labels, event.actor_id),
-      why: why
+      why: Refusal.sentence(event.reason, event.details, about)
     }
   end
 
