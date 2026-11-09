@@ -1,4 +1,9 @@
 defmodule Ehos.Accounts.Person do
+  @moduledoc """
+  A person who signs in to the console: their address, name, password hash and whether they are
+  confirmed or disabled. Its changesets validate what a person sets; `Ehos.Accounts` writes it.
+  """
+
   use Ecto.Schema
   import Ecto.Changeset
 
@@ -34,6 +39,7 @@ defmodule Ehos.Accounts.Person do
       uniqueness of the email, useful when displaying live validations.
       Defaults to `true`.
   """
+  @spec email_changeset(t(), map(), keyword()) :: Ecto.Changeset.t()
   def email_changeset(person, attrs, opts \\ []) do
     person
     |> cast(attrs, [:email])
@@ -83,6 +89,7 @@ defmodule Ehos.Accounts.Person do
       validations on a LiveView form), this option can be set to `false`.
       Defaults to `true`.
   """
+  @spec password_changeset(t(), map(), keyword()) :: Ecto.Changeset.t()
   def password_changeset(person, attrs, opts \\ []) do
     person
     |> cast(attrs, [:password])
@@ -132,6 +139,7 @@ defmodule Ehos.Accounts.Person do
   @doc """
   Confirms the account by setting `confirmed_at`.
   """
+  @spec confirm_changeset(t()) :: Ecto.Changeset.t()
   def confirm_changeset(person) do
     now = DateTime.utc_now(:second)
     change(person, confirmed_at: now)
@@ -187,6 +195,7 @@ defmodule Ehos.Accounts.Person do
   NUL, so "\0" would match a password set as "\0" and twelve characters before such passwords were
   refused.
   """
+  @spec valid_password?(t() | nil, String.t()) :: boolean()
   def valid_password?(%Ehos.Accounts.Person{hashed_password: hashed_password}, password)
       when is_binary(hashed_password) and byte_size(password) > 0 do
     if nul?(password) do

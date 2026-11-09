@@ -123,7 +123,7 @@ defmodule EhosWeb.NavigationTest do
     bind_role(administrator, "ehos.administrator")
     conn = log_in_person(conn, administrator)
     # /environments reads what the operator reported.
-    Hammox.stub(Ehos.Environments.ClusterMock, :environment_statuses, fn -> {:ok, %{}} end)
+    mock_environment_statuses({:ok, %{}})
     # /installation reads the cluster's nodes, quotas and metrics.
     Ehos.InstallationCluster.mock_list(%{})
     # /logs reads the log store.
@@ -184,4 +184,7 @@ defmodule EhosWeb.NavigationTest do
     refute has_element?(view, "#navigation")
     refute has_element?(view, "#sidebar")
   end
+
+  defp mock_environment_statuses(statuses),
+    do: Hammox.stub(Ehos.Environments.ClusterMock, :environment_statuses, fn -> statuses end)
 end

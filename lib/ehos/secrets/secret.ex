@@ -5,7 +5,7 @@ defmodule Ehos.Secrets.Secret do
 
   A secret is an application's, either in one environment or as a template's default for that
   application, which an ephemeral environment made from the template resolves to when it has no
-  value of its own (D-98).
+  value of its own.
   """
 
   use Ecto.Schema

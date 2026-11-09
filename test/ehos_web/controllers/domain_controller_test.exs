@@ -1,0 +1,111 @@
+defmodule EhosWeb.DomainControllerTest do
+  # D-155 (#1371): the domains mapped to applications through EHOS's API, from the functions the
+  # console's Domains pages call: list, one mapping, a new mapping and a removal.
+  use EhosWeb.ConnCase, async: true
+
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.DomainsFixtures
+  import Hammox
+
+  alias Ehos.DNSZone
+
+  @moduletag :capture_log
+  @moduletag evidence: "D-155"
+
+  setup :verify_on_exit!
+
+  setup do
+    public_installation()
+    DNSZone.stub(%{}, host: "ehos.test", zones: ["client.example"])
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    production = production_fixture()
+    application = deployed!(administrator, production)
+
+    %{
+      administrator: administrator,
+      application: application,
+      production: production,
+      domain: "#{application.name}.client.example"
+    }
+  end
+
+  defp as(conn, person) do
+    {:ok, %{token: token}} = ehos_credential(person)
+    put_req_header(conn, "authorization", "Bearer #{token}")
+  end
+
+  test "maps a domain, shows it, lists it and removes it", c do
+    body = %{
+      "domain" => c.domain,
+      "application" => c.application.name,
+      "environment" => c.production.name
+    }
+
+    created =
+      c.conn |> as(c.administrator) |> post(~p"/api/v1/domains", body) |> json_response(201)
+
+    assert %{
+             "name" => name,
+             "entry" => "web",
+             "state" => "waiting_for_dns",
+             "record" => %{"name" => name, "type" => "CNAME", "value" => "edge.ehos.test."},
+             "check" => nil,
+             "named_by" => []
+           } = created
+
+    assert name == c.domain
+
+    assert c.conn
+           |> as(c.administrator)
+           |> get(~p"/api/v1/domains/#{c.domain}")
+           |> json_response(200) ==
+             created
+
+    assert %{"domains" => [^created]} =
+             c.conn |> as(c.administrator) |> get(~p"/api/v1/domains") |> json_response(200)
+
+    assert c.conn
+           |> as(c.administrator)
+           |> delete(~p"/api/v1/domains/#{c.domain}")
+           |> json_response(200) ==
+             created
+
+    assert c.conn
+           |> as(c.administrator)
+           |> get(~p"/api/v1/domains/#{c.domain}")
+           |> json_response(404) == %{
+             "error" => "not_found",
+             "message" =>
+               "EHOS does not know this application, environment or domain. Choose one that EHOS lists."
+           }
+  end
+
+  test "answers a refusal with its code and the console's sentence", c do
+    body = %{
+      "domain" => "ledger.other.example",
+      "application" => c.application.name,
+      "environment" => c.production.name
+    }
+
+    assert c.conn |> as(c.administrator) |> post(~p"/api/v1/domains", body) |> json_response(422) ==
+             %{
+               "error" => "not_allowed",
+               "message" =>
+                 "The installation does not allow this domain. Use a name under an allowed domain."
+             }
+  end
+
+  @tag evidence: "FM-21"
+  test "refuses a person without ehos.domain.manage", c do
+    operator = person_fixture()
+    bind_role(operator, "ehos.platform_operator")
+
+    assert c.conn |> as(operator) |> get(~p"/api/v1/domains") |> json_response(403) == %{
+             "error" => "forbidden",
+             "message" =>
+               "Mapping a domain needs ehos.domain.manage. Ask an administrator of EHOS for the role ehos.administrator."
+           }
+  end
+end

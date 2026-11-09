@@ -26,38 +26,7 @@ defmodule Ehos.Operator.MappedDomainTest do
   setup do
     {:ok, cluster} = Agent.start_link(fn -> %{} end)
 
-    KubeMock
-    |> stub(:get, fn _conn, _api, kind, namespace, name ->
-      case Agent.get(cluster, &Map.get(&1, {kind, namespace, name})) do
-        nil -> {:error, :not_found}
-        object -> {:ok, object}
-      end
-    end)
-    |> stub(:create, fn _conn, manifest ->
-      Agent.update(cluster, &Map.put(&1, key(manifest), manifest))
-    end)
-    |> stub(:apply, fn _conn, manifest ->
-      Agent.update(cluster, &Map.put(&1, key(manifest), manifest))
-    end)
-    |> stub(:list, fn _conn, _api, kind, namespace, labels ->
-      {:ok,
-       cluster
-       |> Agent.get(& &1)
-       |> Enum.filter(fn {{k, ns, _name}, object} ->
-         k == kind and ns == namespace and
-           Enum.all?(labels, fn {key, value} -> object["metadata"]["labels"][key] == value end)
-       end)
-       |> Enum.map(fn {_key, object} -> object end)}
-    end)
-    |> stub(:delete, fn _conn, _api, kind, namespace, name ->
-      Agent.get_and_update(cluster, fn state ->
-        if Map.has_key?(state, {kind, namespace, name}),
-          do: {:ok, Map.delete(state, {kind, namespace, name})},
-          else: {{:error, :not_found}, state}
-      end)
-    end)
-    |> stub(:put_finalizers, fn _conn, _object, _finalizers -> :ok end)
-    |> stub(:apply_status, fn _conn, _object -> :ok end)
+    mock_cluster(cluster)
 
     put(cluster, put_in(Environment.namespace("production"), ["metadata", "uid"], @namespace_uid))
     put(cluster, environment("production"))
@@ -171,12 +140,7 @@ defmodule Ehos.Operator.MappedDomainTest do
       run(:reconcile, resource)
       refute fetch(cluster, "Ingress", "ehos-addresses", address())
 
-      test = self()
-
-      stub(KubeMock, :delete, fn _conn, _api, kind, namespace, name ->
-        send(test, {:deleted, kind, namespace, name})
-        {:error, :not_found}
-      end)
+      mock_delete_reported(self(), {:error, :not_found})
 
       run(:reconcile, resource)
 
@@ -189,12 +153,7 @@ defmodule Ehos.Operator.MappedDomainTest do
       labelled = put_in(mapped_ingress(), ["metadata", "labels", "cost-centre"], "sales")
       put(cluster, labelled)
 
-      test = self()
-
-      stub(KubeMock, :delete, fn _conn, _api, kind, namespace, name ->
-        send(test, {:deleted, kind, namespace, name})
-        :ok
-      end)
+      mock_delete_reported(self(), :ok)
 
       run(:modify, deployment([mapping()]))
 
@@ -390,7 +349,7 @@ defmodule Ehos.Operator.MappedDomainTest do
 
       put(cluster, left)
 
-      labels_kept(cluster)
+      mock_apply_keeping_labels(cluster)
 
       assert %{"status" => "True"} = ready(run(:add, deployment([mapping()])))
       assert fetch(cluster, "Ingress", "ehos-addresses", @domain) == mapped_ingress()
@@ -406,7 +365,7 @@ defmodule Ehos.Operator.MappedDomainTest do
         )
       )
 
-      labels_kept(cluster)
+      mock_apply_keeping_labels(cluster)
 
       assert %{"status" => "True"} = ready(run(:add, deployment([mapping()])))
       assert fetch(cluster, "Ingress", "ehos-addresses", @domain) == mapped_ingress()
@@ -459,12 +418,7 @@ defmodule Ehos.Operator.MappedDomainTest do
 
   # A pass reads the mapped domains its spec names and its own, never every one in the installation.
   test "a deployment reads no other deployment's mapped domains" do
-    test = self()
-
-    stub(KubeMock, :list, fn _conn, _api, kind, namespace, labels ->
-      send(test, {:listed, kind, namespace, labels})
-      {:ok, []}
-    end)
+    mock_list_reported(self())
 
     run(:add, deployment([mapping()]))
 
@@ -517,21 +471,6 @@ defmodule Ehos.Operator.MappedDomainTest do
                inspect(name)
       end
     end
-  end
-
-  # As the operator's admission policy does: an address in ehos-addresses keeps its labels.
-  defp labels_kept(cluster) do
-    stub(KubeMock, :apply, fn _conn, manifest ->
-      %{"metadata" => %{"name" => name, "labels" => wanted}} = manifest
-
-      case fetch(cluster, "Ingress", "ehos-addresses", name) do
-        %{"metadata" => %{"labels" => labels}} when labels != wanted ->
-          {:error, {:invalid, "An address keeps its labels."}}
-
-        _other ->
-          put(cluster, manifest)
-      end
-    end)
   end
 
   defp mapping(opts \\ []) do
@@ -660,4 +599,73 @@ defmodule Ehos.Operator.MappedDomainTest do
 
   defp fetch(cluster, kind, namespace, name),
     do: Agent.get(cluster, &Map.get(&1, {kind, namespace, name}))
+
+  # An in-memory cluster: what the operator writes it holds, and what it lists it filters by labels.
+  defp mock_cluster(cluster) do
+    KubeMock
+    |> stub(:get, fn _conn, _api, kind, namespace, name ->
+      case Agent.get(cluster, &Map.get(&1, {kind, namespace, name})) do
+        nil -> {:error, :not_found}
+        object -> {:ok, object}
+      end
+    end)
+    |> stub(:create, fn _conn, manifest ->
+      Agent.update(cluster, &Map.put(&1, key(manifest), manifest))
+    end)
+    |> stub(:apply, fn _conn, manifest ->
+      Agent.update(cluster, &Map.put(&1, key(manifest), manifest))
+    end)
+    |> stub(:list, fn _conn, _api, kind, namespace, labels ->
+      {:ok,
+       cluster
+       |> Agent.get(& &1)
+       |> Enum.filter(fn {{k, ns, _name}, object} ->
+         k == kind and ns == namespace and
+           Enum.all?(labels, fn {key, value} -> object["metadata"]["labels"][key] == value end)
+       end)
+       |> Enum.map(fn {_key, object} -> object end)}
+    end)
+    |> stub(:delete, fn _conn, _api, kind, namespace, name ->
+      Agent.get_and_update(cluster, &removed(&1, {kind, namespace, name}))
+    end)
+    |> stub(:put_finalizers, fn _conn, _object, _finalizers -> :ok end)
+    |> stub(:apply_status, fn _conn, _object -> :ok end)
+  end
+
+  defp removed(state, key) do
+    if Map.has_key?(state, key),
+      do: {:ok, Map.delete(state, key)},
+      else: {{:error, :not_found}, state}
+  end
+
+  # As the operator's admission policy does: an address in ehos-addresses keeps its labels.
+  defp mock_apply_keeping_labels(cluster) do
+    stub(KubeMock, :apply, fn _conn, manifest ->
+      %{"metadata" => %{"name" => name, "labels" => wanted}} = manifest
+
+      case fetch(cluster, "Ingress", "ehos-addresses", name) do
+        %{"metadata" => %{"labels" => labels}} when labels != wanted ->
+          {:error, {:invalid, "An address keeps its labels."}}
+
+        _other ->
+          put(cluster, manifest)
+      end
+    end)
+  end
+
+  # Every deletion answers `answer`, and `test` receives what it named.
+  defp mock_delete_reported(test, answer) do
+    stub(KubeMock, :delete, fn _conn, _api, kind, namespace, name ->
+      send(test, {:deleted, kind, namespace, name})
+      answer
+    end)
+  end
+
+  # Every list is empty, and `test` receives what it asked for.
+  defp mock_list_reported(test) do
+    stub(KubeMock, :list, fn _conn, _api, kind, namespace, labels ->
+      send(test, {:listed, kind, namespace, labels})
+      {:ok, []}
+    end)
+  end
 end

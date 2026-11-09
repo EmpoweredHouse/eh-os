@@ -112,6 +112,9 @@
           {Credo.Check.Readability.PreferImplicitTry, []},
           {Credo.Check.Readability.RedundantBlankLines, []},
           {Credo.Check.Readability.Semicolons, []},
+          # Every public function of the code has a @spec (CONTRIBUTING.md, "Code"); the tests'
+          # helpers are not the code's interface.
+          {Credo.Check.Readability.Specs, files: %{excluded: ["test/", "conformance/"]}},
           {Credo.Check.Readability.SpaceAfterCommas, []},
           {Credo.Check.Readability.StringSigils, []},
           {Credo.Check.Readability.TrailingBlankLine, []},
@@ -170,31 +173,7 @@
           #
           ## eh-os's own checks, in tools/ehos_dev/credo/ (#1363)
           #
-          # The files that still nest one when it was turned on; each pull request of #1363 that
-          # flattens an area takes its files off, and #1369 the tests'. The developer tools' paths
-          # are as credo sees them from tools/ehos_dev.
-          {Ehos.Dev.Credo.NestedCaseOrWith,
-           [
-             files: %{
-               excluded: [
-                 # lib/
-                 # test/
-                 "test/cluster/ehosctl_test.exs",
-                 "test/cluster/local_ca_test.exs",
-                 "test/support/cluster/browser_sign_in.exs",
-                 "test/support/cluster/compute.exs",
-                 "test/support/cluster/deployments.exs",
-                 "test/support/cluster/ehosctl.exs",
-                 "test/support/cluster/environment.exs",
-                 "test/support/cluster/isolation.exs",
-                 "test/support/cluster/landscape.exs",
-                 "test/support/cluster/people_directory.exs",
-                 "test/support/cluster/promotion.exs",
-                 "test/support/cluster_case.ex",
-                 "test/support/ehosctl.ex"
-               ]
-             }
-           ]},
+          {Ehos.Dev.Credo.NestedCaseOrWith, []},
           {Ehos.Dev.Credo.PassThroughElse, []}
         ],
         disabled: [
@@ -220,7 +199,6 @@
           {Credo.Check.Readability.SeparateAliasRequire, []},
           {Credo.Check.Readability.SingleFunctionToBlockPipe, []},
           {Credo.Check.Readability.SinglePipe, []},
-          {Credo.Check.Readability.Specs, []},
           {Credo.Check.Readability.StrictModuleLayout, []},
           {Credo.Check.Readability.WithCustomTaggedTuple, []},
           {Credo.Check.Refactor.ABCSize, []},

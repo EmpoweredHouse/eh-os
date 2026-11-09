@@ -48,7 +48,7 @@ defmodule Ehos.AgentsRaceTest do
     await_waiting_on_lock(second, backend, "transactionid")
     commit(holder)
 
-    assert {:error, :too_many_agents} = Task.await(second)
+    assert Task.await(second) == {:error, :too_many_agents}
 
     assert Unboxed.run(fn ->
              Repo.aggregate(from(a in Agent, where: a.owner_id == ^owner.id), :count)

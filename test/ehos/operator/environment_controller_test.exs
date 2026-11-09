@@ -15,6 +15,19 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
   @finalizer "ehos.empowered.house/environment"
   @namespace_uid "6c1f0e3a-0000-4000-8000-000000000000"
 
+  # D-117, #828: what an environment's deployments left in ehos-addresses, found by its namespace's
+  # uid, so none of an environment made again under its name; and, once that namespace is gone, by
+  # the environment's name alone.
+  @addresses %{
+    "app.kubernetes.io/managed-by" => "ehos-operator",
+    "ehos.empowered.house/environment" => "production",
+    "ehos.empowered.house/namespace-uid" => @namespace_uid
+  }
+  @left %{
+    "app.kubernetes.io/managed-by" => "ehos-operator",
+    "ehos.empowered.house/environment" => "production"
+  }
+
   setup :verify_on_exit!
   setup {Ehos.SettingsStubs, :real}
 
@@ -61,27 +74,6 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       else: namespace
   end
 
-  # Every write succeeds; `made` receives each manifest in the order it was written.
-  defp expect_realised(made) do
-    KubeMock
-    |> expect(:create, 2, fn _conn, manifest ->
-      send(made, {:made, manifest["kind"], manifest["metadata"]["name"]})
-      :ok
-    end)
-    |> expect(:apply, 6, fn _conn, manifest ->
-      send(made, {:made, manifest["kind"], manifest["metadata"]["name"]})
-      :ok
-    end)
-    |> expect_no_pull_credential()
-  end
-
-  # The installation has no pull credential (the tests' settings), and the namespace holds no copy.
-  defp expect_no_pull_credential(mock) do
-    expect(mock, :get, fn _conn, "v1", "Secret", "ehos-env-production", "ehos-pull" ->
-      {:error, :not_found}
-    end)
-  end
-
   defp made do
     receive do
       {:made, kind, name} -> [{kind, name} | made()]
@@ -92,15 +84,8 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
   describe "a new environment" do
     test "gets the finalizer, then its namespace, its binding and the rest, in that order" do
-      test = self()
-
-      expect(KubeMock, :put_finalizers, fn _conn, object, finalizers ->
-        assert object["metadata"]["resourceVersion"] == "7"
-        assert finalizers == [@finalizer]
-        :ok
-      end)
-
-      expect_realised(test)
+      mock_finalizer_added()
+      mock_realised(self())
 
       result = run(:add, environment(3))
 
@@ -126,21 +111,8 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
     defp ephemeral(spec), do: put_in(environment(3, finalizers: [@finalizer]), ["spec"], spec)
 
-    # Every write succeeds; `test` receives the LimitRange's and the ResourceQuota's specs.
-    defp expect_resources(test) do
-      KubeMock
-      |> expect(:create, 2, fn _conn, _manifest -> :ok end)
-      |> expect(:apply, 6, fn _conn, manifest ->
-        if manifest["kind"] in ["ResourceQuota", "LimitRange"],
-          do: send(test, {manifest["kind"], manifest["spec"]})
-
-        :ok
-      end)
-      |> expect_no_pull_credential()
-    end
-
     test "its own, within the chart's ceiling, are applied" do
-      expect_resources(self())
+      mock_resources(self())
 
       limits = [
         %{
@@ -174,7 +146,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     end
 
     test "a key the ceiling bounds that its quota leaves out gets the ceiling's, and one it no longer names is kept" do
-      expect_resources(self())
+      mock_resources(self())
 
       limits = [
         %{
@@ -209,7 +181,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     # #586: an environment made before the chart bounded ephemeral-storage names none in its
     # limits, which its quota, filled with the ceiling's, would otherwise refuse every pod for.
     test "limits that name a resource nowhere get the chart's for it, and keep their own" do
-      expect_resources(self())
+      mock_resources(self())
 
       limits = [
         %{
@@ -242,7 +214,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     end
 
     test "without any of its own, the chart's ephemeral ones are applied" do
-      expect_resources(self())
+      mock_resources(self())
 
       assert %{"status" => "True"} = ready(run(:add, ephemeral(%{"type" => "ephemeral"})))
       assert_received {"ResourceQuota", %{"hard" => %{"pods" => "6", "requests.cpu" => "500m"}}}
@@ -251,7 +223,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     # D-143 amends D-98: a spec above a ceiling lowered under it is applied at the ceiling's values.
     @tag evidence: "D-143"
     test "above the ceiling are applied at the ceiling's values, and reported clamped" do
-      expect_resources(self())
+      mock_resources(self())
 
       spec = %{
         "type" => "ephemeral",
@@ -281,12 +253,9 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
     # #1013's second review: a failure after the quota is applied keeps saying it is clamped.
     test "a clamp is still said when the pull credential fails after the quota is applied" do
-      KubeMock
-      |> expect(:create, 2, fn _conn, _manifest -> :ok end)
-      |> expect(:apply, 6, fn _conn, _manifest -> :ok end)
-      |> expect(:get, fn _conn, "v1", "Secret", "ehos-env-production", "ehos-pull" ->
-        {:error, :timeout}
-      end)
+      mock_create(2, :ok)
+      mock_apply(6, :ok)
+      mock_pull_credential({:error, :timeout})
 
       result = run(:add, ephemeral(%{"type" => "ephemeral", "quota" => %{"pods" => "30"}}))
 
@@ -295,7 +264,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     end
 
     test "within the ceiling are reported as applied" do
-      expect_resources(self())
+      mock_resources(self())
 
       result = run(:add, ephemeral(%{"type" => "ephemeral", "quota" => %{"pods" => "5"}}))
 
@@ -305,7 +274,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     # #1013's review: a CPU limit an older template gave is left out, which is no clamp, and its
     # CPU request kept.
     test "a CPU limit is left out and said so, and reported as no clamp" do
-      expect_resources(self())
+      mock_resources(self())
 
       spec = %{
         "type" => "ephemeral",
@@ -361,7 +330,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       do: put_in(environment(3, finalizers: [@finalizer]), ["spec"], spec)
 
     test "is merged over the chart's, and its limits replace the chart's for what they name" do
-      expect_resources(self())
+      mock_resources(self())
 
       limits = [
         %{
@@ -399,14 +368,14 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     end
 
     test "without one, gets the chart's" do
-      expect_resources(self())
+      mock_resources(self())
 
       assert %{"status" => "True"} = ready(run(:add, production(%{"type" => "production"})))
       assert_received {"ResourceQuota", %{"hard" => %{"pods" => "20", "requests.cpu" => "2"}}}
     end
 
     test "above the ceiling is applied at the ceiling's values, and reported clamped" do
-      expect_resources(self())
+      mock_resources(self())
 
       spec = %{"type" => "production", "quota" => %{"requests.memory" => "16Gi"}}
       result = run(:add, production(spec))
@@ -420,13 +389,10 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
   end
 
   test "periodic reconciliation finds everything in place, and publishes no event" do
-    KubeMock
-    |> expect(:create, 2, fn _conn, _manifest -> {:error, :already_exists} end)
-    |> expect(:get, fn _conn, "v1", "Namespace", nil, "ehos-env-production" ->
-      {:ok, our_namespace()}
-    end)
-    |> expect(:apply, 6, fn _conn, _manifest -> :ok end)
-    |> expect_no_pull_credential()
+    mock_create(2, {:error, :already_exists})
+    mock_namespace({:ok, our_namespace()})
+    mock_apply(6, :ok)
+    mock_no_pull_credential()
 
     result =
       run(
@@ -440,35 +406,26 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
   describe "without a pull credential" do
     test "a copy the operator made before is removed, so a credential taken away is not kept" do
-      KubeMock
-      |> expect(:create, 2, fn _conn, _manifest -> :ok end)
-      |> expect(:apply, 6, fn _conn, _manifest -> :ok end)
-      |> expect(:get, fn _conn, "v1", "Secret", "ehos-env-production", "ehos-pull" ->
-        {:ok, Environment.pull_secret("production", "{}")}
-      end)
-      |> expect(:delete, fn _conn, "v1", "Secret", "ehos-env-production", "ehos-pull" -> :ok end)
+      mock_create(2, :ok)
+      mock_apply(6, :ok)
+      mock_pull_credential({:ok, Environment.pull_secret("production", "{}")})
+      mock_delete("Secret", "ehos-env-production", "ehos-pull", :ok)
 
       assert %{"status" => "True"} = ready(run(:add, environment(1, finalizers: [@finalizer])))
     end
 
     test "a Secret of that name the operator did not make is left alone" do
-      KubeMock
-      |> expect(:create, 2, fn _conn, _manifest -> :ok end)
-      |> expect(:apply, 6, fn _conn, _manifest -> :ok end)
-      |> expect(:get, fn _conn, "v1", "Secret", "ehos-env-production", "ehos-pull" ->
-        {:ok, %{"kind" => "Secret", "metadata" => %{"name" => "ehos-pull"}}}
-      end)
+      mock_create(2, :ok)
+      mock_apply(6, :ok)
+      mock_pull_credential({:ok, %{"kind" => "Secret", "metadata" => %{"name" => "ehos-pull"}}})
 
       assert %{"status" => "True"} = ready(run(:add, environment(1, finalizers: [@finalizer])))
     end
   end
 
   test "a namespace of that name that is not this environment's is left alone" do
-    KubeMock
-    |> expect(:create, fn _conn, _namespace -> {:error, :already_exists} end)
-    |> expect(:get, fn _conn, "v1", "Namespace", nil, "ehos-env-production" ->
-      {:ok, %{"metadata" => %{"name" => "ehos-env-production", "labels" => %{}}}}
-    end)
+    mock_create({:error, :already_exists})
+    mock_namespace({:ok, %{"metadata" => %{"name" => "ehos-env-production", "labels" => %{}}}})
 
     result = run(:add, environment(1, finalizers: [@finalizer]))
 
@@ -477,9 +434,8 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
   end
 
   test "a namespace still being deleted is waited for" do
-    KubeMock
-    |> expect(:create, fn _conn, _namespace -> {:error, :already_exists} end)
-    |> expect(:get, fn _conn, _api, _kind, _ns, _name -> {:ok, our_namespace(deleting: true)} end)
+    mock_create({:error, :already_exists})
+    mock_namespace({:ok, our_namespace(deleting: true)})
 
     result = run(:add, environment(1, finalizers: [@finalizer]))
 
@@ -487,25 +443,9 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
   end
 
   test "a write refused until the new binding takes effect is asked again" do
-    test = self()
-    attempts = :counters.new(1, [])
-
-    KubeMock
-    |> expect(:create, 2, fn _conn, _manifest -> :ok end)
-    |> stub(:apply, fn _conn, manifest ->
-      :counters.add(attempts, 1, 1)
-
-      if manifest["kind"] == "LimitRange" and :counters.get(attempts, 1) == 1 do
-        {:error,
-         {:forbidden,
-          ~s(limitranges "ehos-environment" is forbidden: User "system:serviceaccount:) <>
-            ~s(ehos-system:ehos-operator" cannot patch resource "limitranges")}}
-      else
-        send(test, {:made, manifest["kind"], manifest["metadata"]["name"]})
-        :ok
-      end
-    end)
-    |> expect_no_pull_credential()
+    mock_create(2, :ok)
+    mock_apply_forbidden_until_bound(self())
+    mock_no_pull_credential()
 
     result = run(:add, environment(1, finalizers: [@finalizer]))
 
@@ -514,11 +454,11 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
   end
 
   test "an admission policy's refusal is final, and is not asked again" do
-    KubeMock
-    |> expect(:create, 2, fn _conn, _manifest -> :ok end)
-    |> expect(:apply, fn _conn, _quota ->
+    mock_create(2, :ok)
+
+    mock_apply(
       {:error, {:forbidden, "ValidatingAdmissionPolicy 'x' with binding 'x' denied request: no"}}
-    end)
+    )
 
     result = run(:add, environment(1, finalizers: [@finalizer]))
 
@@ -527,9 +467,8 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
   end
 
   test "a write the API server refuses leaves the environment not ready, saying which" do
-    KubeMock
-    |> expect(:create, 2, fn _conn, _manifest -> :ok end)
-    |> expect(:apply, fn _conn, _limits -> {:error, {:invalid, "spec.limits: Invalid value"}} end)
+    mock_create(2, :ok)
+    mock_apply({:error, {:invalid, "spec.limits: Invalid value"}})
 
     result = run(:modify, environment(2, finalizers: [@finalizer]))
 
@@ -538,7 +477,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
   end
 
   test "a namespace the API server does not create is reported, and nothing else is tried" do
-    expect(KubeMock, :create, fn _conn, _namespace -> {:error, :timeout} end)
+    mock_create({:error, :timeout})
 
     result = run(:add, environment(1, finalizers: [@finalizer]))
 
@@ -547,25 +486,23 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
   end
 
   test "a namespace that exists but cannot be read is reported" do
-    KubeMock
-    |> expect(:create, fn _conn, _namespace -> {:error, :already_exists} end)
-    |> expect(:get, fn _conn, _api, _kind, _ns, _name -> {:error, :timeout} end)
+    mock_create({:error, :already_exists})
+    mock_namespace({:error, :timeout})
 
     assert %{"reason" => "NamespaceUnreadable"} =
              ready(run(:add, environment(1, finalizers: [@finalizer])))
   end
 
   test "a RoleBinding the API server refuses is reported, and nothing more is written" do
-    KubeMock
-    |> expect(:create, fn _conn, _namespace -> :ok end)
-    |> expect(:create, fn _conn, _binding -> {:error, {:forbidden, "denied request"}} end)
+    mock_create(:ok)
+    mock_create({:error, {:forbidden, "denied request"}})
 
     assert %{"reason" => "RoleBindingNotCreated", "message" => "denied request"} =
              ready(run(:add, environment(1, finalizers: [@finalizer])))
   end
 
   test "a finalizer that cannot be added stops the environment before anything is made" do
-    expect(KubeMock, :put_finalizers, fn _conn, _object, _finalizers -> {:error, :conflict} end)
+    mock_put_finalizers([@finalizer], {:error, :conflict})
 
     result = run(:add, environment(1))
 
@@ -585,38 +522,23 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
   describe "a deleted environment" do
     test "has its namespace deleted, and keeps its finalizer until the namespace is gone" do
-      test = self()
+      mock_namespace({:ok, our_namespace()})
+      # Another environment's deployment does not hold this one's namespace.
+      mock_deployments({:ok, [%{"spec" => %{"environment" => "staging"}}]})
 
-      # D-117, #828: what its deployments left in ehos-addresses, found by its namespace's uid, so
-      # none of an environment made again under its name.
-      addresses = %{
-        "app.kubernetes.io/managed-by" => "ehos-operator",
-        "ehos.empowered.house/environment" => "production",
-        "ehos.empowered.house/namespace-uid" => @namespace_uid
-      }
+      mock_addresses(
+        "Ingress",
+        @addresses,
+        {:ok, [%{"metadata" => %{"name" => "ehos-address-left"}}]}
+      )
 
-      KubeMock
-      |> expect(:get, fn _conn, "v1", "Namespace", nil, "ehos-env-production" ->
-        {:ok, our_namespace()}
-      end)
-      |> expect(:list, fn _conn,
-                          _api,
-                          "EhosDeployment",
-                          "ehos-system",
-                          %{"ehos.empowered.house/environment" => "production"} ->
-        # Another environment's deployment does not hold this one's namespace.
-        {:ok, [%{"spec" => %{"environment" => "staging"}}]}
-      end)
-      |> expect(:list, fn _conn, _api, "Ingress", "ehos-addresses", ^addresses ->
+      mock_addresses(
+        "Service",
+        @addresses,
         {:ok, [%{"metadata" => %{"name" => "ehos-address-left"}}]}
-      end)
-      |> expect(:list, fn _conn, _api, "Service", "ehos-addresses", ^addresses ->
-        {:ok, [%{"metadata" => %{"name" => "ehos-address-left"}}]}
-      end)
-      |> expect(:delete, 3, fn _conn, _api, kind, namespace, name ->
-        send(test, {:deleted, kind, namespace, name})
-        :ok
-      end)
+      )
+
+      mock_deletes(3, self())
 
       result = run(:modify, environment(2, finalizers: [@finalizer], deleting: true))
 
@@ -629,21 +551,18 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     end
 
     test "keeps its namespace while its addresses cannot be listed or removed" do
-      KubeMock
-      |> expect(:get, 2, fn _conn, "v1", "Namespace", nil, "ehos-env-production" ->
-        {:ok, our_namespace()}
-      end)
-      |> expect(:list, fn _conn, _api, "EhosDeployment", _ns, _labels -> {:ok, []} end)
-      |> expect(:list, fn _conn, _api, "Ingress", "ehos-addresses", _labels ->
-        {:error, :timeout}
-      end)
-      |> expect(:list, fn _conn, _api, "EhosDeployment", _ns, _labels -> {:ok, []} end)
-      |> expect(:list, fn _conn, _api, "Ingress", "ehos-addresses", _labels ->
+      mock_namespace(2, {:ok, our_namespace()})
+      mock_deployments({:ok, []})
+      mock_addresses("Ingress", @addresses, {:error, :timeout})
+      mock_deployments({:ok, []})
+
+      mock_addresses(
+        "Ingress",
+        @addresses,
         {:ok, [%{"metadata" => %{"name" => "ehos-address-left"}}]}
-      end)
-      |> expect(:delete, fn _conn, _api, "Ingress", "ehos-addresses", _name ->
-        {:error, {:forbidden, "no"}}
-      end)
+      )
+
+      mock_delete("Ingress", "ehos-addresses", "ehos-address-left", {:error, {:forbidden, "no"}})
 
       deleted = environment(2, finalizers: [@finalizer], deleting: true)
 
@@ -652,17 +571,8 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
     @tag evidence: "D-100"
     test "keeps its namespace while a deployment there is still being removed" do
-      KubeMock
-      |> expect(:get, fn _conn, "v1", "Namespace", nil, "ehos-env-production" ->
-        {:ok, our_namespace()}
-      end)
-      |> expect(:list, fn _conn,
-                          _api,
-                          "EhosDeployment",
-                          "ehos-system",
-                          %{"ehos.empowered.house/environment" => "production"} ->
-        {:ok, [%{"spec" => %{"environment" => "production"}}]}
-      end)
+      mock_namespace({:ok, our_namespace()})
+      mock_deployments({:ok, [%{"spec" => %{"environment" => "production"}}]})
 
       result = run(:reconcile, environment(2, finalizers: [@finalizer], deleting: true))
 
@@ -671,25 +581,14 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     end
 
     test "keeps its namespace when its deployments cannot be listed" do
-      KubeMock
-      |> expect(:get, fn _conn, "v1", "Namespace", nil, "ehos-env-production" ->
-        {:ok, our_namespace()}
-      end)
-      |> expect(:list, fn _conn,
-                          _api,
-                          "EhosDeployment",
-                          "ehos-system",
-                          %{"ehos.empowered.house/environment" => "production"} ->
-        {:error, :timeout}
-      end)
+      mock_namespace({:ok, our_namespace()})
+      mock_deployments({:error, :timeout})
 
       assert run(:reconcile, environment(2, finalizers: [@finalizer], deleting: true)).halted
     end
 
     test "waits while its namespace is being deleted" do
-      expect(KubeMock, :get, fn _conn, _api, _kind, _ns, _name ->
-        {:ok, our_namespace(deleting: true)}
-      end)
+      mock_namespace({:ok, our_namespace(deleting: true)})
 
       result = run(:reconcile, environment(2, finalizers: [@finalizer], deleting: true))
 
@@ -700,25 +599,12 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     test "is let go once its namespace is gone, keeping anyone else's finalizers" do
       # D-117: what was left in ehos-addresses goes first, found by the environment's name alone,
       # since its namespace, whose uid names them, is gone.
-      left = %{
-        "app.kubernetes.io/managed-by" => "ehos-operator",
-        "ehos.empowered.house/environment" => "production"
-      }
-
-      KubeMock
-      |> expect(:get, fn _conn, _api, _kind, _ns, _name -> {:error, :not_found} end)
-      |> expect(:list, fn _conn, _api, "EhosDeployment", _ns, _labels -> {:ok, []} end)
-      |> expect(:list, fn _conn, _api, "Ingress", "ehos-addresses", ^left ->
-        {:ok, [%{"metadata" => %{"name" => "ehos-address-left"}}]}
-      end)
-      |> expect(:delete, fn _conn, _api, "Ingress", "ehos-addresses", "ehos-address-left" ->
-        :ok
-      end)
-      |> expect(:list, fn _conn, _api, "Service", "ehos-addresses", ^left -> {:ok, []} end)
-      |> expect(:put_finalizers, fn _conn, _object, finalizers ->
-        assert finalizers == ["example.com/other"]
-        :ok
-      end)
+      mock_namespace({:error, :not_found})
+      mock_deployments({:ok, []})
+      mock_addresses("Ingress", @left, {:ok, [%{"metadata" => %{"name" => "ehos-address-left"}}]})
+      mock_delete("Ingress", "ehos-addresses", "ehos-address-left", :ok)
+      mock_addresses("Service", @left, {:ok, []})
+      mock_put_finalizers(["example.com/other"], :ok)
 
       result =
         run(
@@ -730,26 +616,22 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     end
 
     test "never deletes a namespace it did not make" do
-      KubeMock
-      |> expect(:get, fn _conn, _api, _kind, _ns, _name ->
-        {:ok, %{"metadata" => %{"name" => "ehos-env-production", "labels" => %{}}}}
-      end)
-      |> expect(:put_finalizers, fn _conn, _object, [] -> :ok end)
+      mock_namespace({:ok, %{"metadata" => %{"name" => "ehos-env-production", "labels" => %{}}}})
+      mock_put_finalizers([], :ok)
 
       assert run(:modify, environment(2, finalizers: [@finalizer], deleting: true)).halted
     end
 
     test "keeps its finalizer when the namespace cannot be read, deleted, or the finalizer removed" do
-      KubeMock
-      |> expect(:get, fn _conn, _api, _kind, _ns, _name -> {:error, :timeout} end)
-      |> expect(:get, fn _conn, _api, _kind, _ns, _name -> {:ok, our_namespace()} end)
-      |> expect(:list, fn _conn, _api, "EhosDeployment", _ns, _labels -> {:ok, []} end)
-      |> expect(:list, 2, fn _conn, _api, _kind, "ehos-addresses", _labels -> {:ok, []} end)
-      |> expect(:delete, fn _conn, _api, _kind, _ns, _name -> {:error, {:forbidden, "no"}} end)
-      |> expect(:get, fn _conn, _api, _kind, _ns, _name -> {:error, :not_found} end)
-      |> expect(:list, fn _conn, _api, "EhosDeployment", _ns, _labels -> {:ok, []} end)
-      |> expect(:list, 2, fn _conn, _api, _kind, "ehos-addresses", _labels -> {:ok, []} end)
-      |> expect(:put_finalizers, fn _conn, _object, [] -> {:error, :conflict} end)
+      mock_namespace({:error, :timeout})
+      mock_namespace({:ok, our_namespace()})
+      mock_deployments({:ok, []})
+      mock_no_addresses(@addresses)
+      mock_delete("Namespace", nil, "ehos-env-production", {:error, {:forbidden, "no"}})
+      mock_namespace({:error, :not_found})
+      mock_deployments({:ok, []})
+      mock_no_addresses(@left)
+      mock_put_finalizers([], {:error, :conflict})
 
       deleted = environment(2, finalizers: [@finalizer], deleting: true)
 
@@ -773,5 +655,121 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       assert events(result) == []
       refute Map.has_key?(status(result) || %{}, "conditions")
     end
+  end
+
+  # The finalizer is added to the environment as it was read.
+  defp mock_finalizer_added do
+    expect(KubeMock, :put_finalizers, fn _conn,
+                                         %{"metadata" => %{"resourceVersion" => "7"}},
+                                         [@finalizer] ->
+      :ok
+    end)
+  end
+
+  defp mock_put_finalizers(finalizers, answer),
+    do: expect(KubeMock, :put_finalizers, fn _conn, _object, ^finalizers -> answer end)
+
+  # Every write succeeds; `made` receives each manifest in the order it was written.
+  defp mock_realised(made) do
+    KubeMock
+    |> expect(:create, 2, fn _conn, manifest ->
+      send(made, {:made, manifest["kind"], manifest["metadata"]["name"]})
+      :ok
+    end)
+    |> expect(:apply, 6, fn _conn, manifest ->
+      send(made, {:made, manifest["kind"], manifest["metadata"]["name"]})
+      :ok
+    end)
+
+    mock_no_pull_credential()
+  end
+
+  # Every write succeeds; `test` receives the LimitRange's and the ResourceQuota's specs.
+  defp mock_resources(test) do
+    mock_create(2, :ok)
+
+    expect(KubeMock, :apply, 6, fn _conn, manifest ->
+      if manifest["kind"] in ["ResourceQuota", "LimitRange"],
+        do: send(test, {manifest["kind"], manifest["spec"]})
+
+      :ok
+    end)
+
+    mock_no_pull_credential()
+  end
+
+  defp mock_create(times \\ 1, answer),
+    do: expect(KubeMock, :create, times, fn _conn, _manifest -> answer end)
+
+  defp mock_apply(times \\ 1, answer),
+    do: expect(KubeMock, :apply, times, fn _conn, _manifest -> answer end)
+
+  # The first write, the LimitRange's, is refused until the operator's new binding takes effect;
+  # `test` receives each write that is not.
+  defp mock_apply_forbidden_until_bound(test) do
+    attempts = :counters.new(1, [])
+
+    stub(KubeMock, :apply, fn _conn, manifest ->
+      :counters.add(attempts, 1, 1)
+
+      if manifest["kind"] == "LimitRange" and :counters.get(attempts, 1) == 1 do
+        {:error,
+         {:forbidden,
+          ~s(limitranges "ehos-environment" is forbidden: User "system:serviceaccount:) <>
+            ~s(ehos-system:ehos-operator" cannot patch resource "limitranges")}}
+      else
+        send(test, {:made, manifest["kind"], manifest["metadata"]["name"]})
+        :ok
+      end
+    end)
+  end
+
+  # The installation has no pull credential (the tests' settings), and the namespace holds no copy.
+  defp mock_no_pull_credential, do: mock_pull_credential({:error, :not_found})
+
+  defp mock_pull_credential(answer) do
+    expect(KubeMock, :get, fn _conn, "v1", "Secret", "ehos-env-production", "ehos-pull" ->
+      answer
+    end)
+  end
+
+  defp mock_namespace(times \\ 1, answer) do
+    expect(KubeMock, :get, times, fn _conn, "v1", "Namespace", nil, "ehos-env-production" ->
+      answer
+    end)
+  end
+
+  defp mock_deployments(answer) do
+    expect(KubeMock, :list, fn _conn,
+                               _api,
+                               "EhosDeployment",
+                               "ehos-system",
+                               %{"ehos.empowered.house/environment" => "production"} ->
+      answer
+    end)
+  end
+
+  defp mock_addresses(kind, labels, answer) do
+    expect(KubeMock, :list, fn _conn, _api, ^kind, "ehos-addresses", ^labels -> answer end)
+  end
+
+  # Neither the routes nor the services in ehos-addresses hold anything of the environment's.
+  defp mock_no_addresses(labels) do
+    expect(KubeMock, :list, 2, fn _conn, _api, kind, "ehos-addresses", ^labels
+                                  when kind in ["Ingress", "Service"] ->
+      {:ok, []}
+    end)
+  end
+
+  defp mock_delete(kind, namespace, name, answer) do
+    expect(KubeMock, :delete, fn _conn, _api, ^kind, ^namespace, ^name -> answer end)
+  end
+
+  # Each of `times` deletions succeeds, and `test` receives what it deleted.
+  defp mock_deletes(times, test) do
+    expect(KubeMock, :delete, times, fn _conn, _api, kind, namespace, name ->
+      send(test, {:deleted, kind, namespace, name})
+      :ok
+    end)
   end
 end

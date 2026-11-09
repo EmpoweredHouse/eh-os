@@ -1,7 +1,7 @@
 defmodule Ehos.Operator.DeploymentController.Jobs do
   @moduledoc """
-  The state of a Job the operator runs for a deployment, the grants Job or the reclaim Job: whether
-  it failed, and why it is still running.
+  Reads the state of a Job the operator runs for a deployment, the grants Job or the reclaim Job:
+  whether it failed, and why it is still running.
   """
 
   alias Ehos.Operator.DeploymentController.Objects

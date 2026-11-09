@@ -1,11 +1,11 @@
 defmodule Ehos.SignIn.Terminals do
   @moduledoc """
-  A person's sign-ins from the terminal (D-89), as the console lists them: when each was made, when
-  it was last used and when it ends at the latest. The person revokes any of theirs, a lost
-  laptop's for one, and a people manager revokes a person's, as they can disable the person. Each
-  revocation is recorded as `sign_in.revoke`, like `ehosctl logout`'s, with `how: "terminals"`
-  where `ehosctl logout`'s says `"logout"`: the console and EHOS's API (P-4, #375) revoke the same
-  way, and the record's `via` says which of them asked.
+  Lists and revokes a person's sign-ins from the terminal (D-89), as the console shows them: when
+  each was made, when it was last used and when it ends at the latest. The person revokes any of
+  theirs, a lost laptop's for one, and a people manager revokes a person's, as they can disable the
+  person. Each revocation is recorded as `sign_in.revoke`, like `ehosctl logout`'s, with
+  `how: "terminals"` where `ehosctl logout`'s says `"logout"`: the console and EHOS's API (P-4)
+  revoke the same way, and the record's `via` says which of them asked.
 
   A sign-in is one family of refresh tokens of the client `ehosctl`; its one live token says when
   it was last renewed.

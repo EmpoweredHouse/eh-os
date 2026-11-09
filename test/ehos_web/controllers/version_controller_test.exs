@@ -115,11 +115,13 @@ defmodule EhosWeb.VersionControllerTest do
     end
 
     test "tells an unknown application only to someone who could see every application", c do
-      assert %{"error" => "not_found"} =
-               c.conn
-               |> as(c.administrator)
-               |> get(~p"/api/v1/applications/nothing-here/versions")
-               |> json_response(404)
+      assert c.conn
+             |> as(c.administrator)
+             |> get(~p"/api/v1/applications/nothing-here/versions")
+             |> json_response(404) == %{
+               "error" => "not_found",
+               "message" => "No application is named nothing-here."
+             }
 
       for name <- ["nothing-here", "office"] do
         assert %{"error" => "forbidden"} =
@@ -263,15 +265,19 @@ defmodule EhosWeb.VersionControllerTest do
             {c.version, "nowhere"},
             {c.version, c.staging.id}
           ] do
-        assert %{"error" => "not_found"} =
-                 c.conn |> review(c.administrator, version, environment) |> json_response(404)
+        assert c.conn |> review(c.administrator, version, environment) |> json_response(404) == %{
+                 "error" => "not_found",
+                 "message" => "That version or environment does not exist."
+               }
       end
 
-      assert %{"error" => "invalid"} =
-               c.conn
-               |> as(c.administrator)
-               |> get(~p"/api/v1/applications/office/versions/#{c.version.digest}/review")
-               |> json_response(422)
+      assert c.conn
+             |> as(c.administrator)
+             |> get(~p"/api/v1/applications/office/versions/#{c.version.digest}/review")
+             |> json_response(422) == %{
+               "error" => "invalid",
+               "message" => "environment is required."
+             }
     end
   end
 

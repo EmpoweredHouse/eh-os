@@ -217,7 +217,7 @@ defmodule Ehos.Landscape.KeepingTest do
       assert {:ok, from} = deploy(c, [ledger_graph(), ledger_contract_graph()])
       assert {:ok, to} = deploy(c, [])
 
-      assert :ok = Landscape.carry(from, to)
+      assert Landscape.carry(from, to) == :ok
       assert Landscape.documents(to) == Landscape.documents(from)
       assert [%{kind: "domain"}, %{kind: "contract"}] = Landscape.documents(to)
     end

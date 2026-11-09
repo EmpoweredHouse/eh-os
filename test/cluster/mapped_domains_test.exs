@@ -20,7 +20,8 @@ defmodule Ehos.Cluster.MappedDomainsTest do
 
   import Ehos.ClusterCase
 
-  alias Ehos.Dev.Cluster
+  alias Ehos.ClusterAcme
+  alias Ehos.ClusterRelease
 
   @moduletag :public_certificates
   @moduletag evidence: "D-155"
@@ -33,7 +34,6 @@ defmodule Ehos.Cluster.MappedDomainsTest do
   @domain "ledger.client.test"
   @issuer "ehos-acme-addresses"
   @console_issuer "ehos-acme-console"
-  @console_tls "ehos-governance-tls"
   # An address's ExternalName Service, by the form of its name (Ehos.Operator.Workload).
   @address "ehos-address-" <> String.duplicate("0", 20)
   @solver_label %{"acme.cert-manager.io/http01-solver" => "true"}
@@ -41,7 +41,7 @@ defmodule Ehos.Cluster.MappedDomainsTest do
   setup_all do
     dir = Path.join(System.tmp_dir!(), "ehos-mapped-#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)
-    revision = release_revision()
+    revision = ClusterRelease.revision()
 
     on_exit(fn -> restore(revision, dir) end)
 
@@ -212,40 +212,11 @@ defmodule Ehos.Cluster.MappedDomainsTest do
     end
   end
 
-  defp context, do: Cluster.context(cluster())
-
-  defp helm(args),
-    do:
-      System.cmd("helm", ["--kube-context", context(), "-n", namespace() | args],
-        stderr_to_stdout: true
-      )
-
-  # stdout alone: a warning of helm's on stderr would not parse.
-  defp release_revision do
-    {json, 0} =
-      System.cmd("helm", [
-        "--kube-context",
-        context(),
-        "-n",
-        namespace(),
-        "status",
-        "ehos",
-        "-o",
-        "json"
-      ])
-
-    json |> Jason.decode!() |> Map.fetch!("version")
-  end
-
   # The release with public certificates from an ACME directory that is not there, and one allowed
   # domain, over the values it has.
   defp upgrade! do
-    {output, status} =
-      helm([
-        "upgrade",
-        "ehos",
-        "deploy/charts/ehos",
-        "--reuse-values",
+    ClusterRelease.upgrade!(
+      [
         "--set",
         "publicCertificates.enabled=true",
         "--set",
@@ -259,15 +230,12 @@ defmodule Ehos.Cluster.MappedDomainsTest do
         "--set",
         "governance.ingress.annotations.cert-manager\\.io/cluster-issuer=#{@console_issuer}",
         "--set",
-        "environments.ingress.annotations.cert-manager\\.io/cluster-issuer=#{@issuer}",
-        # Workloads, not custom resources: the console's Certificate and the two ACME ClusterIssuers
-        # are never ready against a directory that is not there, and `--wait` alone waits for them.
-        "--wait=legacy",
-        "--timeout",
-        "10m"
-      ])
-
-    assert status == 0, "helm upgrade exited #{status}:\n#{output}"
+        "environments.ingress.annotations.cert-manager\\.io/cluster-issuer=#{@issuer}"
+      ],
+      # Workloads, not custom resources: the console's Certificate and the two ACME ClusterIssuers
+      # are never ready against a directory that is not there, and `--wait` alone waits for them.
+      wait: :workloads
+    )
   end
 
   # Admission policies are not workloads, and the API server takes a moment to enforce a new one.
@@ -301,22 +269,12 @@ defmodule Ehos.Cluster.MappedDomainsTest do
   defp restore(revision, dir) do
     File.rm_rf!(dir)
 
-    {output, status} =
-      helm(["rollback", "ehos", to_string(revision), "--wait=legacy", "--timeout", "10m"])
-
+    {output, status} = ClusterRelease.rollback(revision, wait: :workloads)
     assert status == 0, "helm rollback to revision #{revision} exited #{status}:\n#{output}"
 
     # As public_certificates_test.exs leaves it, for the module that runs after this one.
     await("the console's certificate was not issued by ehos-local-ca again", 300, fn ->
-      kubectl([
-        "-n",
-        namespace(),
-        "get",
-        "certificate",
-        @console_tls,
-        "-o",
-        ~S'jsonpath={.spec.issuerRef.name} {.status.conditions[?(@.type=="Ready")].status}'
-      ]) == {"ehos-local-ca True", 0}
+      ClusterAcme.console_issued_by?("ehos-local-ca")
     end)
   end
 

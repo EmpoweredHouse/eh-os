@@ -1,12 +1,12 @@
 defmodule EhosWeb.LogsPage do
   @moduledoc """
-  What the console's two pages of logs share (#464): an application's in an environment
-  (`EhosWeb.LogsLive`) and EHOS's own (`EhosWeb.PlatformLogsLive`). Both read through
-  `Ehos.Telemetry`, as the API does, so a reading is checked and recorded alike (P-4).
+  Reads, filters and follows logs for the console's two pages of logs: an application's in an
+  environment (`EhosWeb.LogsLive`) and EHOS's own (`EhosWeb.PlatformLogsLive`). Both read through
+  `Ehos.Telemetry`, as the API does, so a reading is checked and recorded alike (D-93).
 
   The filters are the page's address: `since`, `grep` and, for an application, `deployment`, so a
   reading can be linked to. The newest lines come first; "Older" reads the next page of the same
-  range. "Follow" holds a tail (D-97) and puts each new line at the top, keeping the newest
+  range. "Follow" holds a tail and puts each new line at the top, keeping the newest
   500; it ends when the person stops it, leaves, loses the binding, or after an hour.
   """
 
@@ -230,6 +230,7 @@ defmodule EhosWeb.LogsPage do
     default: nil,
     doc: "an application's, to narrow to one; nil for EHOS's"
 
+  @spec logs(map()) :: Phoenix.LiveView.Rendered.t()
   def logs(assigns) do
     ~H"""
     <.form

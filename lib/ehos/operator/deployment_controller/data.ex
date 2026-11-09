@@ -1,10 +1,9 @@
 defmodule Ehos.Operator.DeploymentController.Data do
   @moduledoc """
-  The data binding of a deployment (D-54, D-55), which `Ehos.Operator.DeploymentController`
-  reports as `DataReady`: the schema's roles checked to be this binding's, each role's password
-  and its copy, the two `DatabaseRole`s, the schema in the resource's `apps` `Database`, the
-  instance's managing role `ehos_sessions` (D-116, D-150), the rule to the instance, and the grants
-  Job.
+  Applies a deployment's data binding (D-54), which `Ehos.Operator.DeploymentController` reports
+  as `DataReady`: the schema's roles checked to be this binding's, each role's password and its
+  copy, the two `DatabaseRole`s, the schema in the resource's `apps` `Database`, the instance's
+  managing role `ehos_sessions`, the rule to the instance, and the grants Job.
   """
 
   import Ehos.Operator.DeploymentController.Objects,

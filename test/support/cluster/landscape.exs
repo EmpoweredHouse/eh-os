@@ -73,18 +73,26 @@ given = Map.new(binding())
       end
     end
 
+    submitted = fn manifest ->
+      case Applications.submit_manifest(admin, manifest) do
+        {:ok, version, _changes} -> Repo.get!(App, version.application_id)
+        {:error, reason} -> raise "the manifest was refused: #{inspect(reason)}"
+      end
+    end
+
+    issued = fn person ->
+      case Credentials.issue(Scope.for_person(person), :ehos) do
+        {:ok, issued} -> %{token: issued.token}
+        {:error, reason} -> raise "no credential was issued: #{inspect(reason)}"
+      end
+    end
+
     result =
       case given.action do
         "setup" ->
           environment = served_by_trial.(admin, given.environment)
 
-          applications =
-            for manifest <- given.manifests do
-              case Applications.submit_manifest(admin, manifest) do
-                {:ok, version, _changes} -> Repo.get!(App, version.application_id)
-                {:error, reason} -> raise "the manifest was refused: #{inspect(reason)}"
-              end
-            end
+          applications = for manifest <- given.manifests, do: submitted.(manifest)
 
           {deployer, deployer_password} = person.("deployer")
           bind.(deployer, "ehos.platform_operator", :platform)
@@ -106,10 +114,7 @@ given = Map.new(binding())
         "credential" ->
           person = Repo.get!(Accounts.Person, given.person_id)
 
-          case Credentials.issue(Scope.for_person(person), :ehos) do
-            {:ok, issued} -> %{token: issued.token}
-            {:error, reason} -> raise "no credential was issued: #{inspect(reason)}"
-          end
+          issued.(person)
 
         "kept" ->
           environment = Repo.get_by!(Environment, name: given.environment)

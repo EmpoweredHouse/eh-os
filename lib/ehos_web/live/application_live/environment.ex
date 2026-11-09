@@ -1,9 +1,9 @@
 defmodule EhosWeb.ApplicationLive.Environment do
   @moduledoc """
-  An environment's tab of an application's page (`EhosWeb.ApplicationLive`): its logs and its
-  landscape, the deployment in force and those before it (D-52, D-53), and the agreements the
-  application's deployment there asks for: other applications' sign-in (D-70), the company's
-  people (D-81) and mail (D-140). The tab's secrets are `EhosWeb.ApplicationLive.Secrets`'.
+  Shows an environment's tab of an application's page (`EhosWeb.ApplicationLive`): its logs and
+  its landscape, the deployment in force and those before it (D-52, D-53), and the agreements the
+  application's deployment there asks for: other applications' sign-in, the company's people and
+  mail. The tab's secrets are `EhosWeb.ApplicationLive.Secrets`'.
   """
 
   use EhosWeb, :html

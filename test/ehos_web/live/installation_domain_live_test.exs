@@ -28,7 +28,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
   test "shows each record with its value, a button that copies it and what it is for", %{
     conn: conn
   } do
-    mock_values(DNSZone.values(@host))
+    mock_domain_records(DNSZone.values(@host))
 
     {:ok, view, _html} = live(conn, ~p"/installation/domain")
 
@@ -68,7 +68,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
 
   describe "the provider tabs" do
     setup do
-      mock_values(DNSZone.values(@host))
+      mock_domain_records(DNSZone.values(@host))
       :ok
     end
 
@@ -134,7 +134,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
       conn: conn,
       person: person
     } do
-      mock_values(DNSZone.values(@host))
+      mock_domain_records(DNSZone.values(@host))
       DNSZone.stub(DNSZone.made(@host), host: @host)
 
       {:ok, view, _html} = live(conn, ~p"/installation/domain")
@@ -152,7 +152,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
     end
 
     test "says, for each record that is not right, what to change", %{conn: conn} do
-      mock_values(DNSZone.values(@host))
+      mock_domain_records(DNSZone.values(@host))
 
       DNSZone.stub(
         DNSZone.made(@host)
@@ -191,7 +191,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
     end
 
     test "lists a record to remove", %{conn: conn} do
-      mock_values(DNSZone.values(@host))
+      mock_domain_records(DNSZone.values(@host))
       DNSZone.stub(Map.put(DNSZone.made(@host), {@host, :aaaa}, ["2001:db8::10"]), host: @host)
 
       {:ok, view, _html} = live(conn, ~p"/installation/domain")
@@ -206,7 +206,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
     end
 
     test "says why nothing was checked when the name server gives no answer", %{conn: conn} do
-      mock_values(DNSZone.values(@host))
+      mock_domain_records(DNSZone.values(@host))
       DNSZone.stub(DNSZone.made(@host), host: @host, silent: true)
 
       {:ok, view, _html} = live(conn, ~p"/installation/domain")
@@ -225,16 +225,16 @@ defmodule EhosWeb.InstallationDomainLiveTest do
     end
 
     test "is refused again within a minute, with the seconds to wait", %{conn: conn} do
-      mock_values(DNSZone.values(@host))
+      mock_domain_records(DNSZone.values(@host))
       DNSZone.stub(DNSZone.made(@host), host: @host)
       now = ~U[2026-11-06 10:00:00.000000Z]
-      stub(Ehos.ClockMock, :utc_now, fn -> now end)
+      mock_utc_now(now)
 
       {:ok, view, _html} = live(conn, ~p"/installation/domain")
       view |> element("#check-now") |> render_click()
       render_async(view)
 
-      stub(Ehos.ClockMock, :utc_now, fn -> DateTime.add(now, 20) end)
+      mock_utc_now(DateTime.add(now, 20))
       view |> element("#check-now") |> render_click()
       render_async(view)
 
@@ -244,7 +244,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
   end
 
   test "says an installation without public certificates needs no records", %{conn: conn} do
-    mock_values(:off)
+    mock_domain_records(:off)
 
     {:ok, view, _html} = live(conn, ~p"/installation/domain")
 
@@ -254,7 +254,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
   end
 
   test "says how to give the values when EHOS does not know them", %{conn: conn} do
-    mock_values(:unknown)
+    mock_domain_records(:unknown)
 
     {:ok, view, _html} = live(conn, ~p"/installation/domain")
 
@@ -263,7 +263,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
   end
 
   test "lists each address whose certificate is not issued yet", %{conn: conn} do
-    mock_values(:off)
+    mock_domain_records(:off)
 
     mock_certificates([
       %{
@@ -283,15 +283,17 @@ defmodule EhosWeb.InstallationDomainLiveTest do
     ])
 
     {:ok, view, _html} = live(conn, ~p"/installation/domain")
+    render_async(view)
 
     assert has_element?(view, "#address-0", "ledger.staging.ehos.test")
     assert has_element?(view, "#address-0", "Issuing")
   end
 
   test "says each address has its certificate", %{conn: conn} do
-    mock_values(:off)
+    mock_domain_records(:off)
 
     {:ok, view, _html} = live(conn, ~p"/installation/domain")
+    render_async(view)
 
     assert has_element?(
              view,
@@ -300,13 +302,65 @@ defmodule EhosWeb.InstallationDomainLiveTest do
            )
   end
 
-  test "opens from the Installation page", %{conn: conn} do
-    stub(Ehos.Installation.ClusterMock, :list, fn
-      :address_certificates -> {:ok, []}
-      _kind -> {:ok, []}
-    end)
+  # #1292: the first render does not list them, the connected page lists them once, in a task.
+  test "lists the addresses' certificates once a view, once the page is connected", %{conn: conn} do
+    mock_domain_records(:off)
+    mock_list_certificates_telling(self())
 
-    mock_values(:off)
+    first = conn |> get(~p"/installation/domain") |> html_response(200)
+
+    assert first |> LazyHTML.from_document() |> LazyHTML.query("#no-addresses") |> LazyHTML.text() =~
+             "EHOS lists the certificates of the addresses."
+
+    refute_received :listed
+
+    {:ok, view, _html} = live(conn, ~p"/installation/domain")
+    render_async(view)
+
+    assert has_element?(
+             view,
+             "#no-addresses",
+             "Each address of an application has its certificate."
+           )
+
+    assert_received :listed
+    refute_received :listed
+  end
+
+  test "says EHOS cannot read the addresses' certificates when the cluster does not answer", %{
+    conn: conn
+  } do
+    mock_domain_records(:off)
+    mock_list_certificates({:error, :timeout})
+
+    {:ok, view, _html} = live(conn, ~p"/installation/domain")
+    render_async(view)
+
+    assert has_element?(
+             view,
+             "#no-addresses",
+             "EHOS cannot read the certificates of the addresses now."
+           )
+  end
+
+  test "says EHOS cannot read the addresses' certificates when their list stops", %{conn: conn} do
+    mock_domain_records(:off)
+    mock_list_certificates_raising("the list stopped")
+
+    {:ok, view, _html} = live(conn, ~p"/installation/domain")
+    render_async(view)
+
+    assert has_element?(
+             view,
+             "#no-addresses",
+             "EHOS cannot read the certificates of the addresses now."
+           )
+  end
+
+  test "opens from the Installation page", %{conn: conn} do
+    mock_list_empty()
+
+    mock_domain_records(:off)
     {:ok, view, _html} = live(conn, ~p"/installation")
 
     # Not followed: the Installation page's reading of the cluster, in a task, can still hold a
@@ -319,7 +373,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
              conn |> log_in_person(person_fixture()) |> live(~p"/installation/domain")
   end
 
-  defp mock_values(said),
+  defp mock_domain_records(said),
     do: stub(Ehos.Installation.SettingsMock, :domain_records, fn -> said end)
 
   defp mock_certificates(certificates),
@@ -327,4 +381,27 @@ defmodule EhosWeb.InstallationDomainLiveTest do
       stub(Ehos.Installation.ClusterMock, :list, fn :address_certificates ->
         {:ok, certificates}
       end)
+
+  defp mock_list_certificates(answer),
+    do: stub(Ehos.Installation.ClusterMock, :list, fn :address_certificates -> answer end)
+
+  # Lists none, and says to the test each time it is asked.
+  defp mock_list_certificates_telling(test) do
+    stub(Ehos.Installation.ClusterMock, :list, fn :address_certificates ->
+      send(test, :listed)
+      {:ok, []}
+    end)
+  end
+
+  defp mock_list_certificates_raising(message),
+    do: stub(Ehos.Installation.ClusterMock, :list, fn :address_certificates -> raise message end)
+
+  defp mock_list_empty do
+    stub(Ehos.Installation.ClusterMock, :list, fn
+      :address_certificates -> {:ok, []}
+      _kind -> {:ok, []}
+    end)
+  end
+
+  defp mock_utc_now(now), do: stub(Ehos.ClockMock, :utc_now, fn -> now end)
 end

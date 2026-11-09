@@ -193,11 +193,10 @@ defmodule Ehos.Mail.AgreementsTest do
     assert [%{details: %{"level" => "internal", "reply_domains" => [^long]}}] =
              events("mail.withdraw")
 
-    assert {:error, :forbidden} =
-             Agreements.agree(c.operator, ledger().id, c.target.id, %{
-               level: :internal,
-               reply_domains: [long]
-             })
+    assert Agreements.agree(c.operator, ledger().id, c.target.id, %{
+             level: :internal,
+             reply_domains: [long]
+           }) == {:error, :forbidden}
 
     assert [_allowed, %{outcome: :refused, details: %{"reply_domains" => [cut]}}] =
              events("mail.agree")
@@ -250,7 +249,7 @@ defmodule Ehos.Mail.AgreementsTest do
     )
 
     assert agree(c, :internal) == {:error, :not_found}
-    assert {:ok, []} = Agreements.requests(c.admin)
+    assert Agreements.requests(c.admin) == {:ok, []}
   end
 
   describe "sending" do

@@ -1,7 +1,7 @@
 defmodule Ehos.Operator.OneAtATime do
   @moduledoc """
-  A step of the operator's pipeline: one pass at a time for each EHOS object, each from the object
-  as it is now (D-65).
+  Runs one pass at a time for each EHOS object, each from the object as it is now (D-65), as a step
+  of the operator's pipeline.
 
   A deployment's pass comes from its own watch, from the periodic reconciliation and from a change
   to anything the operator made for it (`Ehos.Operator.OwnedController`), so two can overlap. Each

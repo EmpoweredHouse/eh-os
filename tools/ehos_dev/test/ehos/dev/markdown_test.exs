@@ -10,6 +10,8 @@ defmodule Ehos.Dev.MarkdownTest do
 
   @moduletag :tmp_dir
 
+  @linted {:ok, "the Markdown follows .markdownlint-cli2.jsonc"}
+
   setup %{tmp_dir: tmp_dir} do
     tool = Path.join(tmp_dir, "tool")
     File.mkdir_p!(tool)
@@ -18,30 +20,12 @@ defmodule Ehos.Dev.MarkdownTest do
     %{opts: [runner: CommandRunnerMock, root: tmp_dir, tool: tool, build: tmp_dir], tool: tool}
   end
 
-  # What `npm ci --prefix <dir>` leaves behind: the binary the check then runs.
-  defp installed(args) do
-    [prefix] = for {"--prefix", dir} <- Enum.zip(args, tl(args) ++ [nil]), do: dir
-    bin = Path.join([prefix, "node_modules", ".bin", "markdownlint-cli2"])
-    File.mkdir_p!(Path.dirname(bin))
-    File.write!(bin, "")
-    {"added 60 packages", 0}
-  end
-
   test "installs the pinned tool once, from its lock file, then lints with the configuration",
        %{opts: opts, tmp_dir: tmp_dir} do
-    test_pid = self()
+    mock_npm_ci_reported()
+    mock_lint_reported(2)
 
-    expect(CommandRunnerMock, :run, fn "npm", args ->
-      send(test_pid, {:npm, args})
-      installed(args)
-    end)
-
-    expect(CommandRunnerMock, :run_in, 2, fn dir, binary, args ->
-      send(test_pid, {:lint, dir, binary, args})
-      {"Summary: 0 issues in 0 files", 0}
-    end)
-
-    assert {:ok, _message} = Markdown.check(opts)
+    assert Markdown.check(opts) == @linted
     assert_received {:npm, ["ci", "--prefix", _install, "--ignore-scripts", "--no-audit" | _]}
     # In the repository's root, where its configuration is, whatever the caller's directory.
     assert_received {:lint, dir, binary, ["**/*.md"]}
@@ -55,18 +39,8 @@ defmodule Ehos.Dev.MarkdownTest do
     assert File.ls!(Path.join(tmp_dir, "markdownlint")) == [digest(opts)]
 
     # Installed for this lock file: the next run only lints.
-    assert {:ok, _message} = Markdown.check(opts)
+    assert Markdown.check(opts) == @linted
     refute_received {:npm, _args}
-  end
-
-  # The name an install of the tool's package files is made under: their digest, each file's
-  # length before it.
-  defp digest(opts) do
-    ["package.json", "package-lock.json"]
-    |> Enum.map(&File.read!(Path.join(opts[:tool], &1)))
-    |> Enum.map(&[<<byte_size(&1)::64>>, &1])
-    |> then(&:crypto.hash(:sha256, &1))
-    |> Base.encode16(case: :lower)
   end
 
   # #845: an install was renamed aside and the new one renamed in, a moment with none, and a
@@ -74,26 +48,13 @@ defmodule Ehos.Dev.MarkdownTest do
   @tag evidence: "#845"
   test "never takes an install away while it is in place: a newer one is made beside it",
        %{opts: opts, tool: tool, tmp_dir: tmp_dir} do
-    test_pid = self()
     first = Path.join([tmp_dir, "markdownlint", digest(opts)])
+    mock_npm_ci_watching(first)
+    mock_lint_reporting_binary()
 
-    stub(CommandRunnerMock, :run, fn "npm", args ->
-      # While the second is being installed, the first is still whole where a check reads it.
-      if Process.get(:installed),
-        do: send(test_pid, {:first, File.exists?(Path.join(first, ".package-files-sha256"))})
-
-      Process.put(:installed, true)
-      installed(args)
-    end)
-
-    stub(CommandRunnerMock, :run_in, fn _dir, binary, _args ->
-      send(test_pid, {:lint, binary})
-      {"", 0}
-    end)
-
-    assert {:ok, _} = Markdown.check(opts)
+    assert Markdown.check(opts) == @linted
     File.write!(Path.join(tool, "package-lock.json"), ~s({"lockfileVersion": 3, "x": 1}))
-    assert {:ok, _} = Markdown.check(opts)
+    assert Markdown.check(opts) == @linted
 
     assert_received {:first, true}
     second = Path.join([tmp_dir, "markdownlint", digest(opts)])
@@ -105,7 +66,7 @@ defmodule Ehos.Dev.MarkdownTest do
              Enum.sort([Path.basename(first), digest(opts)])
 
     File.touch!(Path.join(first, ".package-files-sha256"), System.os_time(:second) - 3_700)
-    assert {:ok, _} = Markdown.check(opts)
+    assert Markdown.check(opts) == @linted
     assert File.ls!(Path.join(tmp_dir, "markdownlint")) == [digest(opts)]
   end
 
@@ -114,23 +75,10 @@ defmodule Ehos.Dev.MarkdownTest do
     tmp_dir: tmp_dir
   } do
     target = Path.join([tmp_dir, "markdownlint", digest(opts)])
+    mock_npm_ci_racing(target, digest(opts))
+    mock_lint_from(target)
 
-    expect(CommandRunnerMock, :run, fn "npm", args ->
-      # Another run renames its own install in while this one is installing.
-      other = target <> ".other"
-      File.mkdir_p!(other)
-      _ = installed(["--prefix", other])
-      File.write!(Path.join(other, ".package-files-sha256"), digest(opts))
-      File.rename!(other, target)
-      installed(args)
-    end)
-
-    stub(CommandRunnerMock, :run_in, fn _dir, binary, _args ->
-      assert String.starts_with?(binary, target <> "/")
-      {"", 0}
-    end)
-
-    assert {:ok, _} = Markdown.check(opts)
+    assert Markdown.check(opts) == @linted
     assert File.ls!(Path.join(tmp_dir, "markdownlint")) == [digest(opts)]
   end
 
@@ -157,10 +105,10 @@ defmodule Ehos.Dev.MarkdownTest do
       File.touch!(stamp, time)
     end
 
-    expect(CommandRunnerMock, :run, fn "npm", args -> installed(args) end)
-    stub(CommandRunnerMock, :run_in, fn _dir, _binary, _args -> {"", 0} end)
+    mock_npm_ci()
+    mock_lint({"", 0})
 
-    assert {:ok, _} = Markdown.check(opts)
+    assert Markdown.check(opts) == @linted
     # Another run's making it now, another's placed now, and a name this module never makes, stay.
     assert Enum.sort(File.ls!(root)) ==
              Enum.sort([
@@ -181,10 +129,10 @@ defmodule Ehos.Dev.MarkdownTest do
     File.mkdir_p!(Path.join(root, digest(opts)))
     File.write!(Path.join([root, digest(opts), ".package-files-sha256"]), digest(opts))
 
-    expect(CommandRunnerMock, :run, fn "npm", args -> installed(args) end)
-    stub(CommandRunnerMock, :run_in, fn _dir, _binary, _args -> {"", 0} end)
+    mock_npm_ci()
+    mock_lint({"", 0})
 
-    assert {:ok, _} = Markdown.check(opts)
+    assert Markdown.check(opts) == @linted
     assert File.ls!(root) == [digest(opts)]
 
     assert File.exists?(
@@ -194,6 +142,133 @@ defmodule Ehos.Dev.MarkdownTest do
 
   test "installs again when package.json or its lock file changes",
        %{opts: opts, tool: tool} do
+    mock_npm_ci_counted()
+    mock_lint({"", 0})
+
+    assert Markdown.check(opts) == @linted
+    File.write!(Path.join(tool, "package-lock.json"), ~s({"lockfileVersion": 3, "x": 1}))
+    assert Markdown.check(opts) == @linted
+    # A package.json changed without its lock file is installed again too, where `npm ci` says so.
+    File.write!(Path.join(tool, "package.json"), ~s({"dependencies": {"x": "1"}}))
+    assert Markdown.check(opts) == @linted
+
+    for _run <- 1..3, do: assert_received(:npm)
+  end
+
+  test "shows the findings, not the files it looked at", %{opts: opts} do
+    mock_npm_ci_each_run()
+
+    mock_lint(
+      {"Finding: **/*.md\nLinting: 95 files\nSummary: 1 issue in 1 file\n" <>
+         "guide/a.md:9:1 error MD018/no-missing-space-atx No space after hash\n" <>
+         "guide/a.md:12 warning MD040/fenced-code-language Fenced code blocks should have a language",
+       1}
+    )
+
+    assert Markdown.check(opts) ==
+             {:error,
+              "markdownlint-cli2 exited with 1:\n" <>
+                "guide/a.md:9:1 error MD018/no-missing-space-atx No space after hash\n" <>
+                "guide/a.md:12 warning MD040/fenced-code-language Fenced code blocks should have a language"}
+  end
+
+  test "shows why npm ci failed, and installs again on the next run", %{opts: opts} do
+    mock_npm_ci_failing_once()
+    mock_lint({"", 0})
+
+    assert Markdown.check(opts) == {:error, "`npm ci` exited with 1:\nnpm error code EINTEGRITY"}
+    assert Markdown.check(opts) == @linted
+    assert_received :npm
+    assert_received :npm
+  end
+
+  test "says how to get Node.js when npm is missing", %{opts: opts} do
+    mock_npm_missing()
+
+    assert Markdown.check(opts) ==
+             {:error,
+              "`npm` is not installed. Install Node.js at the version in .tool-versions " <>
+                "(`asdf install nodejs`); run `mix ehos.doctor` to see what else is missing"}
+  end
+
+  test "shows the whole output when a failed run names no finding", %{opts: opts} do
+    mock_npm_ci_each_run()
+    mock_lint({"Error: cannot read config", 2})
+
+    assert Markdown.check(opts) ==
+             {:error, "markdownlint-cli2 exited with 2:\nError: cannot read config"}
+  end
+
+  test "says how to get Node.js when the installed tool cannot be run", %{opts: opts} do
+    mock_npm_ci_each_run()
+    mock_lint({:error, :not_found})
+
+    assert Markdown.check(opts) ==
+             {:error,
+              "`markdownlint-cli2` is not installed. Install Node.js at the version in " <>
+                ".tool-versions (`asdf install nodejs`); run `mix ehos.doctor` to see what " <>
+                "else is missing"}
+  end
+
+  # What `npm ci --prefix <dir>` leaves behind: the binary the check then runs.
+  defp installed(args) do
+    [prefix] = for {"--prefix", dir} <- Enum.zip(args, tl(args) ++ [nil]), do: dir
+    bin = Path.join([prefix, "node_modules", ".bin", "markdownlint-cli2"])
+    File.mkdir_p!(Path.dirname(bin))
+    File.write!(bin, "")
+    {"added 60 packages", 0}
+  end
+
+  # The name an install of the tool's package files is made under: their digest, each file's
+  # length before it.
+  defp digest(opts) do
+    ["package.json", "package-lock.json"]
+    |> Enum.map(&File.read!(Path.join(opts[:tool], &1)))
+    |> Enum.map(&[<<byte_size(&1)::64>>, &1])
+    |> then(&:crypto.hash(:sha256, &1))
+    |> Base.encode16(case: :lower)
+  end
+
+  defp mock_npm_ci, do: expect(CommandRunnerMock, :run, fn "npm", args -> installed(args) end)
+
+  defp mock_npm_ci_each_run,
+    do: stub(CommandRunnerMock, :run, fn "npm", args -> installed(args) end)
+
+  defp mock_npm_ci_reported do
+    test_pid = self()
+
+    expect(CommandRunnerMock, :run, fn "npm", args ->
+      send(test_pid, {:npm, args})
+      installed(args)
+    end)
+  end
+
+  defp mock_npm_ci_watching(first) do
+    test_pid = self()
+
+    stub(CommandRunnerMock, :run, fn "npm", args ->
+      # While the second is being installed, the first is still whole where a check reads it.
+      if Process.get(:installed),
+        do: send(test_pid, {:first, File.exists?(Path.join(first, ".package-files-sha256"))})
+
+      Process.put(:installed, true)
+      installed(args)
+    end)
+  end
+
+  defp mock_npm_ci_racing(target, digest) do
+    expect(CommandRunnerMock, :run, fn "npm", args ->
+      # Another run renames its own install in while this one is installing.
+      other = target <> ".other"
+      File.mkdir_p!(other)
+      _ = installed(["--prefix", other])
+      File.write!(Path.join(other, ".package-files-sha256"), digest)
+      File.rename!(other, target)
+      installed(args)
+    end)
+  end
+
+  defp mock_npm_ci_counted do
     test_pid = self()
 
     stub(CommandRunnerMock, :run, fn
@@ -204,35 +279,9 @@ defmodule Ehos.Dev.MarkdownTest do
       _binary, _args ->
         flunk("the lint runs in the repository's root")
     end)
-
-    stub(CommandRunnerMock, :run_in, fn _dir, _binary, _args -> {"", 0} end)
-
-    assert {:ok, _} = Markdown.check(opts)
-    File.write!(Path.join(tool, "package-lock.json"), ~s({"lockfileVersion": 3, "x": 1}))
-    assert {:ok, _} = Markdown.check(opts)
-    # A package.json changed without its lock file is installed again too, where `npm ci` says so.
-    File.write!(Path.join(tool, "package.json"), ~s({"dependencies": {"x": "1"}}))
-    assert {:ok, _} = Markdown.check(opts)
-
-    for _run <- 1..3, do: assert_received(:npm)
   end
 
-  test "shows the findings, not the files it looked at", %{opts: opts} do
-    stub(CommandRunnerMock, :run, fn "npm", args -> installed(args) end)
-
-    stub(CommandRunnerMock, :run_in, fn _dir, _binary, _args ->
-      {"Finding: **/*.md\nLinting: 95 files\nSummary: 1 issue in 1 file\n" <>
-         "guide/a.md:9:1 error MD018/no-missing-space-atx No space after hash\n" <>
-         "guide/a.md:12 warning MD040/fenced-code-language Fenced code blocks should have a language",
-       1}
-    end)
-
-    assert {:error, message} = Markdown.check(opts)
-    assert message =~ "guide/a.md:9:1 error MD018" and message =~ "guide/a.md:12 warning MD040"
-    refute message =~ "Linting: 95 files"
-  end
-
-  test "shows why npm ci failed, and installs again on the next run", %{opts: opts} do
+  defp mock_npm_ci_failing_once do
     test_pid = self()
 
     stub(CommandRunnerMock, :run, fn
@@ -251,40 +300,36 @@ defmodule Ehos.Dev.MarkdownTest do
       _binary, _args ->
         flunk("the lint runs in the repository's root")
     end)
-
-    stub(CommandRunnerMock, :run_in, fn _dir, _binary, _args -> {"", 0} end)
-
-    assert {:error, message} = Markdown.check(opts)
-    assert message =~ "`npm ci` exited with 1" and message =~ "EINTEGRITY"
-    assert {:ok, _} = Markdown.check(opts)
-    assert_received :npm
-    assert_received :npm
   end
 
-  test "says how to get Node.js when npm is missing", %{opts: opts} do
-    stub(CommandRunnerMock, :run, fn "npm", _args -> {:error, :not_found} end)
+  defp mock_npm_missing,
+    do: stub(CommandRunnerMock, :run, fn "npm", _args -> {:error, :not_found} end)
 
-    assert {:error, message} = Markdown.check(opts)
-    assert message =~ "Node.js" and message =~ ".tool-versions"
-  end
+  defp mock_lint(answer),
+    do: stub(CommandRunnerMock, :run_in, fn _dir, _binary, _args -> answer end)
 
-  test "shows the whole output when a failed run names no finding", %{opts: opts} do
-    stub(CommandRunnerMock, :run, fn "npm", args -> installed(args) end)
+  defp mock_lint_reported(times) do
+    test_pid = self()
 
-    stub(CommandRunnerMock, :run_in, fn _dir, _binary, _args ->
-      {"Error: cannot read config", 2}
+    expect(CommandRunnerMock, :run_in, times, fn dir, binary, args ->
+      send(test_pid, {:lint, dir, binary, args})
+      {"Summary: 0 issues in 0 files", 0}
     end)
-
-    assert {:error, message} = Markdown.check(opts)
-    assert message =~ "markdownlint-cli2 exited with 2"
-    assert message =~ "Error: cannot read config"
   end
 
-  test "says how to get Node.js when the installed tool cannot be run", %{opts: opts} do
-    stub(CommandRunnerMock, :run, fn "npm", args -> installed(args) end)
-    stub(CommandRunnerMock, :run_in, fn _dir, _binary, _args -> {:error, :not_found} end)
+  defp mock_lint_reporting_binary do
+    test_pid = self()
 
-    assert {:error, message} = Markdown.check(opts)
-    assert message =~ "`markdownlint-cli2` is not installed"
+    stub(CommandRunnerMock, :run_in, fn _dir, binary, _args ->
+      send(test_pid, {:lint, binary})
+      {"", 0}
+    end)
+  end
+
+  defp mock_lint_from(target) do
+    stub(CommandRunnerMock, :run_in, fn _dir, binary, _args ->
+      assert String.starts_with?(binary, target <> "/")
+      {"", 0}
+    end)
   end
 end

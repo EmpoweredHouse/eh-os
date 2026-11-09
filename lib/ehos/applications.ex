@@ -1,12 +1,12 @@
 defmodule Ehos.Applications do
   @moduledoc """
-  The applications EHOS governs, the versions of their manifests, and which version is in force in
-  each environment (D-32, D-38).
+  Registers the applications EHOS governs and the versions of their manifests, and answers which
+  version is in force in each environment (D-32, D-38).
 
   A manifest is submitted by someone who holds `ehos.application.register`: at the whole platform
   for an application that does not exist yet, which the first submission creates, and for the
-  application for a later one. Only a deployment puts a version in force in an environment, in
-  production a promotion's (D-52, D-105, D-154); nobody puts one in force by hand. A version can be
+  application for a later one. Only a deployment puts a version in force in an environment, and in
+  production only the deployment of a promotion; nobody puts one in force by hand. A version can be
   compared with the one in force (`review_named/4`), which changes nothing.
   """
 

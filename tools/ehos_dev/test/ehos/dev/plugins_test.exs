@@ -59,11 +59,9 @@ defmodule Ehos.Dev.PluginsTest do
   test "reads the answer after a warning that claude prints on standard error", %{tmp_dir: dir} do
     write_settings!(dir, @settings)
 
-    expect(CommandRunnerMock, :run_bounded, fn "claude",
-                                               ["plugin", "marketplace", "list", "--json"],
-                                               10_000 ->
+    mock_marketplace_list(
       {"Warning: a newer version of Claude Code is available\n" <> Jason.encode!([@held]), 0}
-    end)
+    )
 
     mock_plugins(installed(dir, "0.12.0"))
 
@@ -201,19 +199,19 @@ defmodule Ehos.Dev.PluginsTest do
   test "passes where claude is not installed, as in CI", %{tmp_dir: dir} do
     write_settings!(dir, @settings)
 
-    expect(CommandRunnerMock, :run_bounded, fn "claude", _args, 10_000 -> {:error, :not_found} end)
+    mock_marketplace_list({:error, :not_found})
 
     assert Plugins.check(dir, runner: CommandRunnerMock) == {:ok, []}
   end
 
   test "refuses when claude fails or does not answer", %{tmp_dir: dir} do
     write_settings!(dir, @settings)
-    expect(CommandRunnerMock, :run_bounded, fn "claude", _args, 10_000 -> {"boom", 1} end)
+    mock_marketplace_list({"boom", 1})
 
     assert Plugins.check(dir, runner: CommandRunnerMock) ==
              {:error, "`claude plugin marketplace list --json` failed with status 1"}
 
-    expect(CommandRunnerMock, :run_bounded, fn "claude", _args, 10_000 -> {:error, :timeout} end)
+    mock_marketplace_list({:error, :timeout})
 
     assert Plugins.check(dir, runner: CommandRunnerMock) ==
              {:error, "`claude plugin marketplace list --json` did not answer in time"}
@@ -222,9 +220,7 @@ defmodule Ehos.Dev.PluginsTest do
   test "refuses an answer whose shape it cannot read, rather than passing it", %{tmp_dir: dir} do
     write_settings!(dir, @settings)
 
-    expect(CommandRunnerMock, :run_bounded, fn "claude", _args, 10_000 ->
-      {~s({"marketplaces": []}), 0}
-    end)
+    mock_marketplace_list({~s({"marketplaces": []}), 0})
 
     assert Plugins.check(dir, runner: CommandRunnerMock) ==
              {:error,
@@ -311,11 +307,13 @@ defmodule Ehos.Dev.PluginsTest do
       "4. Restart Claude Code."
   end
 
-  defp mock_marketplaces(held) do
+  defp mock_marketplaces(held), do: mock_marketplace_list({Jason.encode!(held), 0})
+
+  defp mock_marketplace_list(answer) do
     expect(CommandRunnerMock, :run_bounded, fn "claude",
                                                ["plugin", "marketplace", "list", "--json"],
                                                10_000 ->
-      {Jason.encode!(held), 0}
+      answer
     end)
   end
 

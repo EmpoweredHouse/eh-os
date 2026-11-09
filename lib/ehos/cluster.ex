@@ -20,6 +20,7 @@ defmodule Ehos.Cluster do
     exports: [
       Quantity,
       Quota,
+      Client,
       Room,
       SecretStore,
       V1Alpha1.EhosApplication,
@@ -187,6 +188,14 @@ defmodule Ehos.Cluster do
   def environment_namespace(name), do: "ehos-env-" <> name
 
   @doc """
+  The namespace every environment's addresses are in, apart from what its applications hold
+  (D-117, #828): the operator writes them there, and cert-manager keeps their certificates there,
+  which the governance plane lists (D-162).
+  """
+  @spec addresses_namespace() :: String.t()
+  def addresses_namespace, do: "ehos-addresses"
+
+  @doc """
   What an application's entry is called in its environment, the name of its `Service` and, when it
   is public, of its `Ingress` and its host's first label (D-55): `<application>` for `web`,
   `<application>-<entry>` for any other. The governance plane refuses a deployment whose names
@@ -200,6 +209,21 @@ defmodule Ehos.Cluster do
   @spec entry_name(String.t(), String.t()) :: String.t()
   def entry_name(application, "web"), do: application
   def entry_name(application, entry), do: "#{application}-#{entry}"
+
+  @doc """
+  The public entry whose host is `PHX_HOST`, among `entries`, a workload's public entries in the
+  order it serves them (D-56): `web` when it is one, otherwise the first; `nil` for none. The
+  operator sets `PHX_HOST` from it, and the governance plane maps sign-in to the same one (D-155).
+
+      iex> Ehos.Cluster.host_entry(["api", "web"])
+      "web"
+      iex> Ehos.Cluster.host_entry(["api", "admin"])
+      "api"
+      iex> Ehos.Cluster.host_entry([])
+      nil
+  """
+  @spec host_entry([String.t()]) :: String.t() | nil
+  def host_entry(entries), do: if("web" in entries, do: "web", else: List.first(entries))
 
   @doc "The custom resource definitions for every EHOS kind, in a stable order."
   @spec crds() :: [CRD.t()]
@@ -231,42 +255,9 @@ defmodule Ehos.Cluster do
 
   @typedoc """
   How a node reaches the Kubernetes API: the pod's own service account, in the cluster, or a
-  kubeconfig file and one of its contexts, in development.
+  kubeconfig file and one of its contexts, in development (`c:Ehos.Cluster.Client.connect/1`).
   """
   @type connection :: :service_account | {:kubeconfig, Path.t(), String.t()}
-
-  @doc """
-  A connection to the Kubernetes API, built from the pod's service account or a kubeconfig file.
-  Nothing here contacts the API server: a cluster that cannot be reached shows up at the first call.
-  """
-  #
-  # It starts the `k8s` application first: a service account's token is renewed by a process it
-  # supervises, and a release command run with `bin/ehos eval` starts no application of its own.
-  # What `k8s` exits with here is returned, like any other failure.
-  @spec connect(connection()) :: {:ok, K8s.Conn.t()} | {:error, String.t()}
-  def connect(:service_account) do
-    contained(fn -> started(fn -> K8s.Conn.from_service_account() end) end)
-    |> connected("the pod's service account (is it in a cluster?)")
-  end
-
-  def connect({:kubeconfig, path, context}) do
-    contained(fn ->
-      started(fn -> K8s.Conn.from_file(Path.expand(path), context: context) end)
-    end)
-    |> connected("#{path}, context #{context}")
-  end
-
-  defp started(connect) do
-    case Application.ensure_all_started(:k8s) do
-      {:ok, _started} -> connect.()
-      {:error, reason} -> {:error, {:k8s_not_started, reason}}
-    end
-  end
-
-  defp connected({:ok, conn}, _source), do: {:ok, conn}
-
-  defp connected({:error, reason}, source),
-    do: {:error, "cannot connect to Kubernetes through #{source}: #{inspect(reason)}"}
 
   @typedoc "Why a call failed: the API server's reason, or `:timeout`."
   @type error ::
@@ -278,95 +269,7 @@ defmodule Ehos.Cluster do
           | :timeout
           | term()
 
-  @doc """
-  Runs `operation` against the API through `conn`, and answers within `timeout` milliseconds or
-  with `{:error, :timeout}`: the `k8s` library sets no timeout of its own, so the request runs in a
-  task that is killed when the time is up.
-
-  A `get` or `list`, in one namespace or all, answers `{:ok, object}`, any other verb `:ok`. The API
-  server's reasons that a caller acts on are atoms; a refusal keeps the API server's message.
-
-  The request runs in a process of its own, monitored and not linked, so nothing that happens to
-  it, or to the connection processes `k8s` links to it, takes the caller down: whatever it raises,
-  exits with or dies of is returned as an error. That process watches the caller in turn, and ends
-  the request when the caller is gone, so a page closed while the API server hangs leaves nothing
-  waiting behind it. It needs no supervisor, so a release command can call it too.
-  """
-  @spec run(K8s.Conn.t(), K8s.Operation.t(), pos_integer()) ::
-          :ok | {:ok, map()} | {:error, error()}
-  def run(conn, %K8s.Operation{} = operation, timeout) do
-    caller = self()
-    tag = make_ref()
-
-    {pid, monitor} = spawn_monitor(fn -> request(caller, tag, conn, operation) end)
-
-    receive do
-      {^tag, result} ->
-        Process.demonitor(monitor, [:flush])
-        result(operation.verb, result)
-
-      {:DOWN, ^monitor, :process, ^pid, reason} ->
-        {:error, {:exit, reason}}
-    after
-      timeout ->
-        Process.exit(pid, :kill)
-
-        # The kill is asynchronous: the process may still answer. Once it is down, any answer it
-        # sent is already here, and is dropped, since the caller has given up on it.
-        receive do
-          {:DOWN, ^monitor, :process, ^pid, _reason} -> :ok
-        end
-
-        receive do
-          {^tag, _late} -> :ok
-        after
-          0 -> :ok
-        end
-
-        {:error, :timeout}
-    end
-  end
-
-  # Runs the request in a process linked to this one, and waits for it or for the caller to go. On
-  # either exit, the link takes the request down with this process.
-  defp request(caller, tag, conn, operation) do
-    watch = Process.monitor(caller)
-    this = self()
-
-    _worker =
-      spawn_link(fn ->
-        send(this, {:answer, contained(fn -> K8s.Client.run(conn, operation) end)})
-      end)
-
-    receive do
-      {:answer, result} -> send(caller, {tag, result})
-      {:DOWN, ^watch, :process, _caller, _reason} -> exit(:caller_gone)
-    end
-  end
-
-  defp contained(call) do
-    call.()
-  rescue
-    exception -> {:error, exception}
-  catch
-    :exit, reason -> {:error, {:exit, reason}}
-  end
-
-  defp result(verb, {:ok, object}) when verb in [:get, :list, :list_all_namespaces],
-    do: {:ok, object}
-
-  defp result(_verb, {:ok, _object}), do: :ok
-  defp result(_verb, {:error, %K8s.Client.APIError{} = error}), do: {:error, reason(error)}
-  defp result(_verb, {:error, reason}), do: {:error, reason}
-
-  defp reason(%{reason: "NotFound"}), do: :not_found
-  defp reason(%{reason: "AlreadyExists"}), do: :already_exists
-  defp reason(%{reason: "Conflict"}), do: :conflict
-  defp reason(%{reason: "Forbidden", message: message}), do: {:forbidden, message}
-  defp reason(%{reason: "Invalid", message: message}), do: {:invalid, message}
-  defp reason(error), do: error
-
-  @doc "Describes a failure `run/3` returned, for a log line or a condition's message."
+  @doc "Describes a failure `c:Ehos.Cluster.Client.run/3` returned, for a log line or a condition's message."
   @spec describe(error()) :: String.t()
   def describe({:forbidden, message}), do: message
   def describe({:invalid, message}), do: message

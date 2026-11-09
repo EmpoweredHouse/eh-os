@@ -10,7 +10,7 @@ defmodule EhosWeb.Plugs.ForceSSL do
   plain-HTTP listener and a redirect would loop; that proxy redirects. So it is on only when the
   release ends TLS itself (`EHOS_TLS_DIR`, which the chart sets with
   `governance.ingress.tls.secretName`), and off in development and tests, as
-  `EhosWeb.Settings.force_ssl?/0` says at each request. It takes no options.
+  `c:EhosWeb.Settings.force_ssl?/0` says at each request. It takes no options.
   """
 
   @behaviour Plug

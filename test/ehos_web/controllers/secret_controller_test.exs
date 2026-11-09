@@ -46,17 +46,21 @@ defmodule EhosWeb.SecretControllerTest do
     stub_openbao()
     url = base(c)
 
-    assert %{"secret" => %{"name" => "smtp_password", "version" => 1}} =
-             conn
-             |> as(c.administrator)
-             |> put(url <> "/smtp_password", Jason.encode!(%{value: @value}))
-             |> json_response(200)
+    assert conn
+           |> as(c.administrator)
+           |> put(url <> "/smtp_password", Jason.encode!(%{value: @value}))
+           |> json_response(200) == %{
+             "rotated" => [],
+             "secret" => %{"name" => "smtp_password", "version" => 1}
+           }
 
-    assert %{"secret" => %{"version" => 2}} =
-             conn
-             |> as(c.administrator)
-             |> put(url <> "/smtp_password", Jason.encode!(%{value: "next"}))
-             |> json_response(200)
+    assert conn
+           |> as(c.administrator)
+           |> put(url <> "/smtp_password", Jason.encode!(%{value: "next"}))
+           |> json_response(200) == %{
+             "rotated" => [],
+             "secret" => %{"name" => "smtp_password", "version" => 2}
+           }
 
     listed = conn |> as(c.administrator) |> get(url)
     assert get_resp_header(listed, "cache-control") == ["no-store"]
@@ -69,21 +73,26 @@ defmodule EhosWeb.SecretControllerTest do
     assert v1["set_by"] == c.administrator.email
     refute Jason.encode!(body) =~ @value
 
-    assert %{"secret" => %{"name" => "smtp_password"}} =
-             conn |> as(c.administrator) |> delete(url <> "/smtp_password") |> json_response(200)
+    assert conn |> as(c.administrator) |> delete(url <> "/smtp_password") |> json_response(200) ==
+             %{"secret" => %{"name" => "smtp_password", "version" => 2}}
 
-    assert %{"secrets" => []} = conn |> as(c.administrator) |> get(url) |> json_response(200)
+    assert conn |> as(c.administrator) |> get(url) |> json_response(200) == %{
+             "application" => "office",
+             "secrets" => []
+           }
   end
 
   test "a template's default is set under the template's path", %{conn: conn} = c do
     stub_openbao()
     url = "/api/v1/applications/#{c.application.name}/templates/sandbox/secrets"
 
-    assert %{"secret" => %{"version" => 1}} =
-             conn
-             |> as(c.administrator)
-             |> put(url <> "/smtp_password", Jason.encode!(%{value: @value}))
-             |> json_response(200)
+    assert conn
+           |> as(c.administrator)
+           |> put(url <> "/smtp_password", Jason.encode!(%{value: @value}))
+           |> json_response(200) == %{
+             "rotated" => [],
+             "secret" => %{"name" => "smtp_password", "version" => 1}
+           }
 
     assert %{"secrets" => [%{"name" => "smtp_password"}]} =
              conn |> as(c.administrator) |> get(url) |> json_response(200)
@@ -92,11 +101,14 @@ defmodule EhosWeb.SecretControllerTest do
   test "a value in the address is refused, and nothing is set", %{conn: conn} = c do
     stub_openbao_unasked()
 
-    assert %{"error" => "value_in_query"} =
-             conn
-             |> as(c.administrator)
-             |> put(base(c) <> "/smtp_password?value=" <> @value, "{}")
-             |> json_response(400)
+    assert conn
+           |> as(c.administrator)
+           |> put(base(c) <> "/smtp_password?value=" <> @value, "{}")
+           |> json_response(400) == %{
+             "error" => "value_in_query",
+             "message" =>
+               "A secret's value goes in the request's body, as {\"value\": \"…\"}, never in its address."
+           }
   end
 
   test "an invalid name or value is told with the rule", %{conn: conn} = c do
@@ -157,11 +169,14 @@ defmodule EhosWeb.SecretControllerTest do
   test "an unreachable store is 503 secrets_unavailable (FM-29)", %{conn: conn} = c do
     stub_openbao_unavailable()
 
-    assert %{"error" => "secrets_unavailable"} =
-             conn
-             |> as(c.administrator)
-             |> put(base(c) <> "/key", Jason.encode!(%{value: @value}))
-             |> json_response(503)
+    assert conn
+           |> as(c.administrator)
+           |> put(base(c) <> "/key", Jason.encode!(%{value: @value}))
+           |> json_response(503) == %{
+             "error" => "secrets_unavailable",
+             "message" =>
+               "The secret store did not answer, so EHOS did not make the change. Try again."
+           }
   end
 
   test "a crash while setting is 503 secrets_unavailable, and no log carries the value (#506)",
@@ -172,11 +187,14 @@ defmodule EhosWeb.SecretControllerTest do
 
     log =
       ExUnit.CaptureLog.capture_log(fn ->
-        assert %{"error" => "secrets_unavailable"} =
-                 conn
-                 |> as(c.administrator)
-                 |> put(base(c) <> "/key", Jason.encode!(%{value: @value}))
-                 |> json_response(503)
+        assert conn
+               |> as(c.administrator)
+               |> put(base(c) <> "/key", Jason.encode!(%{value: @value}))
+               |> json_response(503) == %{
+                 "error" => "secrets_unavailable",
+                 "message" =>
+                   "The secret store did not answer, so EHOS did not make the change. Try again."
+               }
       end)
 
     assert log =~ "Setting a secret failed: ArgumentError"
@@ -240,20 +258,26 @@ defmodule EhosWeb.SecretControllerTest do
       expires_at: DateTime.add(DateTime.utc_now(:second), 3600)
     })
 
-    assert %{"error" => "not_found"} =
-             conn
-             |> as(c.administrator)
-             |> put(
-               "/api/v1/applications/#{c.application.name}/environments/other-pr-1/secrets/key",
-               Jason.encode!(%{value: @value})
-             )
-             |> json_response(404)
+    assert conn
+           |> as(c.administrator)
+           |> put(
+             "/api/v1/applications/#{c.application.name}/environments/other-pr-1/secrets/key",
+             Jason.encode!(%{value: @value})
+           )
+           |> json_response(404) == %{
+             "error" => "not_found",
+             "message" =>
+               "EHOS has no application office, no environment other-pr-1, or no secret key there. Check the names."
+           }
 
-    assert %{"error" => "not_found"} =
-             build_conn()
-             |> as(c.administrator)
-             |> get("/api/v1/applications/#{c.application.name}/environments/other-pr-1/secrets")
-             |> json_response(404)
+    assert build_conn()
+           |> as(c.administrator)
+           |> get("/api/v1/applications/#{c.application.name}/environments/other-pr-1/secrets")
+           |> json_response(404) == %{
+             "error" => "not_found",
+             "message" =>
+               "EHOS has no application office, or no environment other-pr-1. Check the names."
+           }
   end
 
   # The store logs in, then raises with what it was sent, value included.

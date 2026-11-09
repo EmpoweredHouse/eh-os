@@ -1,6 +1,7 @@
 defmodule EhosWeb.TLSTransport do
   @moduledoc """
-  Thousand Island's transport for the console's HTTPS listener (D-117): a TCP connection from the
+  Accepts the console's HTTPS connections, as Thousand Island's transport for its listener
+  (D-117): a TCP connection from the
   ingress controller, which opens with a PROXY protocol v2 header naming the client, then TLS.
 
   The governance plane ends the console's TLS itself and the ingress controller passes the

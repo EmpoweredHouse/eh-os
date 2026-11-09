@@ -11,9 +11,11 @@ defmodule Ehos.SignIn.ClientsTest do
   import Hammox
 
   alias Ehos.Accounts.Scope
+  alias Ehos.Authority.Principal
   alias Ehos.Credentials
   alias Ehos.Deployments
   alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Domains.Mapping
   alias Ehos.Environments.Environment
   alias Ehos.Operator.Workload
   alias Ehos.SignIn
@@ -123,6 +125,45 @@ defmodule Ehos.SignIn.ClientsTest do
                   # pages is named, and not agreed (D-70).
                   resources: %{address => client_id(c)}
                 }}
+    end
+
+    @tag evidence: "D-155"
+    test "returns to both hosts while a mapping switches it, then to the domain alone", c do
+      {_private, public} = key()
+      deployment = deploy(c, manifest())
+      reconcile(reported(deployment, public))
+      address = "https://ledger.#{c.target.name}.#{URI.parse(Credentials.issuer()).host}"
+
+      mapping =
+        Repo.insert!(%Mapping{
+          name: "ledger.client.example",
+          application_id: deployment.application_id,
+          environment_id: deployment.environment_id,
+          entry: "web",
+          state: :switching,
+          switched: true,
+          mapped_by_id: Repo.one(from p in Principal, limit: 1, select: p.id),
+          next_check_at: DateTime.utc_now()
+        })
+
+      assert {:ok, switching} = fetch(client_id(c))
+
+      assert Client.redirect_uris(switching) == [
+               address <> "/auth/ehos/callback",
+               "https://ledger.client.example/auth/ehos/callback"
+             ]
+
+      assert Client.post_logout_redirect_uris(switching) ==
+               [address <> "/", "https://ledger.client.example/"]
+
+      _active = mapping |> Ecto.Changeset.change(state: :active) |> Repo.update!()
+      assert {:ok, active} = fetch(client_id(c))
+
+      assert {Client.redirect_uris(active), Client.post_logout_redirect_uris(active)} ==
+               {["https://ledger.client.example/auth/ehos/callback"],
+                ["https://ledger.client.example/"]}
+
+      assert active.resources == %{address => client_id(c)}
     end
 
     test "is no client before it is active, or before its key is known", c do

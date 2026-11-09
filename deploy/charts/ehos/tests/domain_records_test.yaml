@@ -30,6 +30,33 @@ tests:
             name: EHOS_DOMAIN_RECORDS
             value: '{"address":"203.0.113.10","addressesAccount":"https://acme-v02.api.letsencrypt.org/acme/acct/2","challenge":"4f2c._acme-dns.ehos.client.example","consoleAccount":"https://acme-v02.api.letsencrypt.org/acme/acct/1"}'
 
+  - it: gives the governance plane the domains a person may map, as the operator gets them (D-155, #1371)
+    template: templates/governance.yaml
+    set:
+      environments.ingress.httpsOnly: true
+      environments.domains.allowed: [client.example, other.example]
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_DOMAINS_ALLOWED
+            value: '["client.example","other.example"]'
+
+  - it: gives an empty list of domains when none is allowed
+    template: templates/governance.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_DOMAINS_ALLOWED
+            value: "[]"
+
   - it: gives an empty object when the installer gave none
     template: templates/governance.yaml
     set:

@@ -1,6 +1,6 @@
 defmodule EhosWeb.DevGraphLive do
   @moduledoc """
-  A page that exists in development only, at `/dev/graph`: eh_os_contract_graph's canvas drawing
+  Shows, in development only, at `/dev/graph`, eh_os_contract_graph's canvas drawing
   the package's own example documents, one domain's system and two domains joined into a
   landscape, under the console's content security policy (D-123).
 

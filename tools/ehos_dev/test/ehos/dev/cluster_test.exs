@@ -19,9 +19,6 @@ defmodule Ehos.Dev.ClusterTest do
     :ok
   end
 
-  # Where this test's deploys write the CA's certificate, unless it names another.
-  defp ca_file, do: Process.get({__MODULE__, :ca_file})
-
   @digest "sha256:" <> String.duplicate("ab", 32)
   @commit String.duplicate("c0ffee12", 5)
   # A test CA, its certificate only, whose name constraints exclude every IP address, as the
@@ -116,14 +113,13 @@ defmodule Ehos.Dev.ClusterTest do
   describe "up/1 on a machine without the cluster" do
     test "creates it, installs CloudNativePG, cert-manager, trust-manager and Traefik, then builds, pushes and installs EHOS",
          %{tmp_dir: dir} do
-      calls = record_calls(exists: false)
+      calls = mock_programs_recording(exists: false)
       ca_file = Path.join(dir, "k3d/ca.crt")
 
-      assert {:ok, message} = up(ca_file: ca_file)
-
-      assert message ==
-               "EHOS is running at https://ehos.localhost (image #{@digest}). Its certificate " <>
-                 "is signed by the cluster's CA, in #{ca_file}"
+      assert up(ca_file: ca_file) ==
+               {:ok,
+                "EHOS is running at https://ehos.localhost (image #{@digest}). Its certificate " <>
+                  "is signed by the cluster's CA, in #{ca_file}"}
 
       assert [
                {"k3d", ["cluster", "get", "ehos"]},
@@ -232,7 +228,7 @@ defmodule Ehos.Dev.ClusterTest do
       assert ["--for=condition=Ready", "certificate/ehos-local-ca", "-n", "cert-manager" | _] =
                wait_ca
 
-      assert [
+      assert old_ca == [
                "issuer/ehos-local-ca",
                "issuer/ehos-local-selfsigned",
                "certificate/ehos-local-ca",
@@ -240,7 +236,7 @@ defmodule Ehos.Dev.ClusterTest do
                "-n",
                "ehos-system",
                "--ignore-not-found"
-             ] = old_ca
+             ]
 
       assert "--wait" in ehos
       assert context_of(ehos) == "k3d-ehos"
@@ -281,14 +277,14 @@ defmodule Ehos.Dev.ClusterTest do
     end
 
     test "refuses to start when a port the cluster needs is taken, and says which" do
-      record_calls(exists: false)
+      mock_programs_recording(exists: false)
 
       assert {:error, message} = up(port_free?: &(&1 != 443))
       assert message =~ "Port 443 is in use, or could not be checked"
     end
 
     test "stops at the first step that fails, with its output" do
-      calls = record_calls(exists: false, fail: {"helm", "upgrade"})
+      calls = mock_programs_recording(exists: false, fail: {"helm", "upgrade"})
 
       assert {:error, message} = up()
       assert message =~ "`helm` failed with exit status 1"
@@ -302,52 +298,11 @@ defmodule Ehos.Dev.ClusterTest do
     @release_chart "oci://ghcr.io/empoweredhouse/charts/ehos@sha256:" <>
                      String.duplicate("c", 64)
 
-    # GitHub's API, as Ehos.Dev.ReleaseTest has it: the newest release and its release.json.
-    defp github_release(version \\ "0.17.0") do
-      test = self()
-
-      Req.Test.stub(__MODULE__, fn conn ->
-        send(test, {:github, conn.request_path, Plug.Conn.get_req_header(conn, "authorization")})
-
-        case conn.request_path do
-          "/repos/EmpoweredHouse/eh-os/releases/latest" ->
-            Req.Test.json(conn, %{
-              "tag_name" => "v" <> version,
-              "assets" => [
-                %{
-                  "name" => "release.json",
-                  "url" => "https://api.github.com/repos/EmpoweredHouse/eh-os/releases/assets/7"
-                }
-              ]
-            })
-
-          "/repos/EmpoweredHouse/eh-os/releases/assets/7" ->
-            Req.Test.json(conn, %{
-              "schema" => "ehos.release/v1",
-              "component" => "ehos",
-              "version" => version,
-              "image" => @release_image,
-              "chart" => @release_chart
-            })
-        end
-      end)
-    end
-
-    defp from_release(opts \\ []) do
-      env = Keyword.get(opts, :env, %{"GHCR_USERNAME" => "octocat", "GHCR_TOKEN" => "ghs_job"})
-
-      up(
-        from_release: "newest",
-        env: &Map.get(env, &1),
-        req_options: [plug: {Req.Test, __MODULE__}]
-      )
-    end
-
     test "installs the release from GHCR by digest, invites the administrator, then upgrades it to the build" do
-      github_release()
-      calls = record_calls(exists: false)
+      mock_latest_release()
+      calls = mock_programs_recording(exists: false)
 
-      assert {:ok, _message} = from_release()
+      assert from_release() == running(ca_file())
       calls = calls.()
 
       # Asked whether EHOS is there before anything is installed, after the cluster is made.
@@ -396,8 +351,8 @@ defmodule Ehos.Dev.ClusterTest do
     end
 
     test "reads the release with EHOS_RELEASE_TOKEN, else the build's GitHub token, and pulls with GHCR_TOKEN" do
-      github_release()
-      calls = record_calls(exists: false)
+      mock_latest_release()
+      calls = mock_programs_recording(exists: false)
 
       env = %{
         "GHCR_USERNAME" => "octocat",
@@ -405,7 +360,7 @@ defmodule Ehos.Dev.ClusterTest do
         "EHOS_RELEASE_TOKEN" => "ghs_release"
       }
 
-      assert {:ok, _message} = from_release(env: env)
+      assert from_release(env: env) == running(ca_file())
 
       assert_received {:github, "/repos/EmpoweredHouse/eh-os/releases/latest",
                        ["Bearer ghs_release"]}
@@ -413,16 +368,16 @@ defmodule Ehos.Dev.ClusterTest do
       # GHCR_TOKEN, trimmed, is the pull credential, written from a file: not on a command line.
       refute Enum.any?(calls.(), fn {_program, args} -> Enum.any?(args, &(&1 =~ "ghs_")) end)
 
-      github_release()
-      record_calls(exists: false)
-      assert {:ok, _message} = from_release()
+      mock_latest_release()
+      mock_programs_recording(exists: false)
+      assert from_release() == running(ca_file())
       assert_received {:github, "/repos/EmpoweredHouse/eh-os/releases/latest", ["Bearer a-token"]}
     end
 
     # #890's review: ehos_platform 0.10.0's Traefik reads no route an EHOS before 0.17.0 keeps (#846).
     test "refuses a release the cluster's Traefik cannot serve, before installing anything" do
-      github_release("0.16.0")
-      calls = record_calls(exists: false)
+      mock_latest_release("0.16.0")
+      calls = mock_programs_recording(exists: false)
 
       assert {:error, message} = from_release()
       assert message =~ "Install 0.17.0 or later"
@@ -431,8 +386,8 @@ defmodule Ehos.Dev.ClusterTest do
     end
 
     test "refuses where kubectl cannot say whether EHOS is installed, before installing anything" do
-      github_release()
-      calls = record_calls(exists: true, installed: :unreachable)
+      mock_latest_release()
+      calls = mock_programs_recording(exists: true, installed: :unreachable)
 
       assert {:error, message} = from_release()
       assert message =~ "kubectl could not say whether EHOS is installed"
@@ -440,8 +395,8 @@ defmodule Ehos.Dev.ClusterTest do
     end
 
     test "refuses a cluster where EHOS is installed, before installing anything" do
-      github_release()
-      calls = record_calls(exists: true, installed: true)
+      mock_latest_release()
+      calls = mock_programs_recording(exists: true, installed: true)
 
       assert {:error, message} = from_release()
 
@@ -452,7 +407,7 @@ defmodule Ehos.Dev.ClusterTest do
     end
 
     test "refuses without GHCR_USERNAME and GHCR_TOKEN before making the cluster" do
-      calls = record_calls(exists: false)
+      calls = mock_programs_recording(exists: false)
 
       for env <- [
             %{"GHCR_TOKEN" => "ghs_job"},
@@ -469,7 +424,7 @@ defmodule Ehos.Dev.ClusterTest do
 
   describe "up/1 on a machine with a cluster from before D-45" do
     test "refuses it, since it publishes no 443, before installing anything" do
-      calls = record_calls(exists: true, published: [8080])
+      calls = mock_programs_recording(exists: true, published: [8080])
 
       assert {:error, message} = up()
 
@@ -484,31 +439,27 @@ defmodule Ehos.Dev.ClusterTest do
 
   describe "up/1 when k3d's description cannot be read" do
     test "says so, instead of calling the cluster one from before D-45" do
-      stub(CommandRunnerMock, :run, fn
-        "k3d", ["cluster", "get", _name, "--output", "json"] -> {"[]", 0}
-        "k3d", _args -> {"", 0}
-      end)
+      mock_k3d_describing("[]")
 
-      assert {:error, "`k3d cluster get` did not describe a load balancer:\n[]"} = up()
+      assert up() == {:error, "`k3d cluster get` did not describe a load balancer:\n[]"}
     end
   end
 
   describe "up/1 on a machine with the cluster" do
     test "keeps it, without checking its ports", %{tmp_dir: dir} do
-      calls = record_calls(exists: true)
+      calls = mock_programs_recording(exists: true)
 
-      assert {:ok, _message} =
-               up(
-                 port_free?: fn _port -> flunk("checked a port") end,
-                 ca_file: Path.join(dir, "ca.crt")
-               )
+      assert up(
+               port_free?: fn _port -> flunk("checked a port") end,
+               ca_file: Path.join(dir, "ca.crt")
+             ) == running(Path.join(dir, "ca.crt"))
 
       refute Enum.any?(calls.(), &match?({"k3d", ["cluster", "create" | _]}, &1))
     end
 
     test "refuses one created before EHOS installed its own Traefik, and says how to make it again",
          %{tmp_dir: dir} do
-      calls = record_calls(exists: true, bundled_traefik: true)
+      calls = mock_programs_recording(exists: true, bundled_traefik: true)
 
       assert {:error, message} = up(ca_file: Path.join(dir, "ca.crt"))
       assert message =~ "runs k3s's Traefik"
@@ -521,7 +472,7 @@ defmodule Ehos.Dev.ClusterTest do
     # D-117 (#762): deployed to, its applications would admit a Traefik in ehos-ingress that is
     # not there, while k3s's in kube-system went on serving the console.
     test "is refused before the build, with what to do", %{tmp_dir: dir} do
-      calls = record_calls(exists: true, bundled_traefik: true)
+      calls = mock_programs_recording(exists: true, bundled_traefik: true)
 
       assert {:error, message} = deploy(ca_file: Path.join(dir, "ca.crt"))
       assert message =~ "`mix ehos.cluster down`, then `mix ehos.cluster up`"
@@ -532,7 +483,7 @@ defmodule Ehos.Dev.ClusterTest do
     test "stops when the cluster cannot be asked, rather than taking it for one without", %{
       tmp_dir: dir
     } do
-      calls = record_calls(exists: true, fail: {"kubectl", "--context"})
+      calls = mock_programs_recording(exists: true, fail: {"kubectl", "--context"})
 
       assert {:error, message} = deploy(ca_file: Path.join(dir, "ca.crt"))
       assert message =~ "`kubectl` failed"
@@ -544,7 +495,7 @@ defmodule Ehos.Dev.ClusterTest do
     # D-148 (#923): k3d cannot move a cluster to another image, and on Kubernetes 1.36 a policy
     # made again refuses every new environment's pods until the API server restarts.
     test "is refused before the build, naming both versions and what to do", %{tmp_dir: dir} do
-      calls = record_calls(exists: true, k3s_running: "v1.36.4+k3s1")
+      calls = mock_programs_recording(exists: true, k3s_running: "v1.36.4+k3s1")
 
       assert {:error, message} = deploy(ca_file: Path.join(dir, "ca.crt"))
       assert message =~ "runs k3s v1.36.4+k3s1, older than the v1.37.1+k3s1"
@@ -553,8 +504,8 @@ defmodule Ehos.Dev.ClusterTest do
       refute Enum.any?(calls.(), &match?({"helm", _}, &1))
     end
 
-    test "is refused by up/1 before anything is installed", %{tmp_dir: dir} do
-      calls = record_calls(exists: true, k3s_running: "v1.36.4+k3s1")
+    test "is refused by up too, before anything is installed", %{tmp_dir: dir} do
+      calls = mock_programs_recording(exists: true, k3s_running: "v1.36.4+k3s1")
 
       assert {:error, message} = up(ca_file: Path.join(dir, "ca.crt"))
       assert message =~ "older than the v1.37.1+k3s1"
@@ -566,7 +517,7 @@ defmodule Ehos.Dev.ClusterTest do
       tmp_dir: dir
     } do
       for {running, said} <- [{"", "No node"}, {"v1.37.1+k3s1 latest", ~s("latest")}] do
-        calls = record_calls(exists: true, k3s_running: running)
+        calls = mock_programs_recording(exists: true, k3s_running: running)
 
         assert {:error, message} = deploy(ca_file: Path.join(dir, "ca.crt"))
         assert message =~ said
@@ -578,9 +529,9 @@ defmodule Ehos.Dev.ClusterTest do
       tmp_dir: dir
     } do
       for running <- ["v1.37.1+k3s1", "v1.37.1+k3s2", "v1.38.0+k3s1"] do
-        calls = record_calls(exists: true, k3s_running: running)
+        calls = mock_programs_recording(exists: true, k3s_running: running)
 
-        assert {:ok, _message} = deploy(ca_file: Path.join(dir, "ca.crt"))
+        assert deploy(ca_file: Path.join(dir, "ca.crt")) == running(Path.join(dir, "ca.crt"))
         assert Enum.any?(calls.(), &match?({"docker", ["build" | _]}, &1)), running
       end
     end
@@ -588,9 +539,9 @@ defmodule Ehos.Dev.ClusterTest do
 
   describe "ca_certificate/1" do
     test "reads only the certificate from the CA's secret, in the cluster's context" do
-      calls = record_calls(exists: true)
+      calls = mock_programs_recording(exists: true)
 
-      assert {:ok, @ca_pem} = Cluster.ca_certificate(runner: CommandRunnerMock)
+      assert Cluster.ca_certificate(runner: CommandRunnerMock) == {:ok, @ca_pem}
 
       assert [{"kubectl", args}] = calls.()
 
@@ -608,25 +559,23 @@ defmodule Ehos.Dev.ClusterTest do
     end
 
     test "reads the value past a warning kubectl prints first" do
-      record_calls(
+      mock_programs_recording(
         exists: true,
         ca_output: "Warning: something is deprecated\n" <> Base.encode64(@ca_pem)
       )
 
-      assert {:ok, @ca_pem} = Cluster.ca_certificate(runner: CommandRunnerMock)
+      assert Cluster.ca_certificate(runner: CommandRunnerMock) == {:ok, @ca_pem}
     end
 
     test "fails when the secret holds no certificate" do
-      record_calls(exists: true, ca_output: Base.encode64("not a certificate"))
+      mock_programs_recording(exists: true, ca_output: Base.encode64("not a certificate"))
 
-      assert {:error, "The secret ehos-local-ca holds no CA certificate"} =
-               Cluster.ca_certificate(runner: CommandRunnerMock)
+      assert Cluster.ca_certificate(runner: CommandRunnerMock) ==
+               {:error, "The secret ehos-local-ca holds no CA certificate"}
     end
 
     test "says to run up when the secret is not where D-62 keeps it" do
-      stub(CommandRunnerMock, :run, fn "kubectl", _args ->
-        {~s|Error from server (NotFound): secrets "ehos-local-ca" not found\n|, 1}
-      end)
+      mock_kubectl({~s|Error from server (NotFound): secrets "ehos-local-ca" not found\n|, 1})
 
       assert {:error, message} = Cluster.ca_certificate(runner: CommandRunnerMock)
       assert message =~ "a cluster made before D-62 keeps it in ehos-system"
@@ -634,7 +583,7 @@ defmodule Ehos.Dev.ClusterTest do
     end
 
     test "fails with kubectl's output when the secret is missing" do
-      record_calls(exists: true, fail: {"kubectl", "--context"})
+      mock_programs_recording(exists: true, fail: {"kubectl", "--context"})
 
       assert {:error, message} = Cluster.ca_certificate(runner: CommandRunnerMock)
       assert message =~ "`kubectl` failed with exit status 1:\nboom"
@@ -643,7 +592,7 @@ defmodule Ehos.Dev.ClusterTest do
 
   describe "up/1 without a GitHub token" do
     test "says so before it creates or installs anything" do
-      calls = record_calls(exists: false, gh: {"", 1})
+      calls = mock_programs_recording(exists: false, gh: {"", 1})
 
       assert {:error, message} = up(github_token: nil)
       assert message =~ "Set GITHUB_TOKEN"
@@ -652,23 +601,12 @@ defmodule Ehos.Dev.ClusterTest do
   end
 
   describe "deploy/1" do
-    test "stops when the cluster cannot say whether it holds the pull credential (ehos-tools#174)" do
-      calls = record_calls(exists: true, pull_credential: :unreachable)
-
-      assert {:error, message} =
-               Cluster.deploy(runner: CommandRunnerMock, github_token: "t", ca_file: ca_file())
-
-      assert message =~ "kubectl could not say whether ehos-system holds the pull credential"
-      refute Enum.any?(calls.(), &match?({"helm", ["upgrade" | _]}, &1))
-    end
-
     test "gives environments the pull credential the developer made in ehos-system (D-55)", %{
       tmp_dir: dir
     } do
-      calls = record_calls(exists: true, pull_credential: true)
+      calls = mock_programs_recording(exists: true, pull_credential: true)
 
-      assert {:ok, _message} =
-               deploy(ca_file: Path.join(dir, "ca.crt"))
+      assert deploy(ca_file: Path.join(dir, "ca.crt")) == running(Path.join(dir, "ca.crt"))
 
       assert [ehos] =
                for({"helm", ["upgrade", "--install", "ehos" | args]} <- calls.(), do: args)
@@ -678,18 +616,18 @@ defmodule Ehos.Dev.ClusterTest do
 
     # D-91, #366: GET /api/v1 and `ehosctl versions` tell one local build from another.
     test "builds the image with the commit of a checkout that is that commit", %{tmp_dir: dir} do
-      calls = record_calls(exists: true)
+      calls = mock_programs_recording(exists: true)
 
-      assert {:ok, _message} = deploy(ca_file: Path.join(dir, "ca.crt"))
+      assert deploy(ca_file: Path.join(dir, "ca.crt")) == running(Path.join(dir, "ca.crt"))
       assert ["EHOS_COMMIT=" <> @commit] = build_args(calls.())
     end
 
     test "names no commit for a checkout with changes, and says so", %{tmp_dir: dir} do
       for git_status <- [{" M lib/ehos.ex\n", 0}, {"?? lib/new_file.ex\n", 0}] do
-        calls = record_calls(exists: true, git_status: git_status)
+        calls = mock_programs_recording(exists: true, git_status: git_status)
 
-        assert {:ok, _message} =
-                 deploy(ca_file: Path.join(dir, "ca.crt"), progress: progress_to(self()))
+        assert deploy(ca_file: Path.join(dir, "ca.crt"), progress: progress_to(self())) ==
+                 running(Path.join(dir, "ca.crt"))
 
         assert build_args(calls.()) == []
         assert_received {:progress, "The checkout has changes, so the image names no commit"}
@@ -703,10 +641,10 @@ defmodule Ehos.Dev.ClusterTest do
             {"warning: refname 'HEAD' is ambiguous.\n#{@commit}\n", 0},
             {:error, :not_found}
           ] do
-        calls = record_calls(exists: true, head: head)
+        calls = mock_programs_recording(exists: true, head: head)
 
-        assert {:ok, _message} =
-                 deploy(ca_file: Path.join(dir, "ca.crt"), progress: progress_to(self()))
+        assert deploy(ca_file: Path.join(dir, "ca.crt"), progress: progress_to(self())) ==
+                 running(Path.join(dir, "ca.crt"))
 
         assert build_args(calls.()) == []
         assert_received {:progress, "git did not say which commit the checkout is" <> _}
@@ -716,9 +654,9 @@ defmodule Ehos.Dev.ClusterTest do
     # #382: a test's deploy never writes the developer's own CA certificate.
     test "writes the CA's certificate into the test's own directory, not _build/k3d/ca.crt" do
       before = File.read(Cluster.ca_file())
-      calls = record_calls(exists: true)
+      calls = mock_programs_recording(exists: true)
 
-      assert {:ok, _message} = deploy()
+      assert deploy() == running(ca_file())
 
       assert File.read!(ca_file()) == @ca_pem
       assert File.read(Cluster.ca_file()) == before
@@ -731,9 +669,9 @@ defmodule Ehos.Dev.ClusterTest do
     # D-72, D-123: the Dockerfile fetches ehos_design from ehos-tools and eh_os_contract_graph from
     # eh-os-contract, which are private.
     test "builds the image with the GitHub token as a build secret, in a file only this user reads" do
-      record_calls(exists: true)
+      mock_programs_recording(exists: true)
 
-      assert {:ok, _message} = deploy(github_token: "token-from-env\r\n")
+      assert deploy(github_token: "token-from-env\r\n") == running(ca_file())
 
       assert_received {:secret, "token-from-env", mode, dir_mode, src}
       assert Bitwise.band(mode, 0o777) == 0o600
@@ -743,7 +681,7 @@ defmodule Ehos.Dev.ClusterTest do
 
     test "takes the token out of what a failed build printed" do
       output = "fatal: unable to access 'https://x-access-token:gho_secret@github.com/'\n"
-      record_calls(exists: true, build: {output, 1})
+      mock_programs_recording(exists: true, build: {output, 1})
 
       assert {:error, message} = deploy(github_token: "gho_secret")
       refute message =~ "gho_secret"
@@ -753,9 +691,9 @@ defmodule Ehos.Dev.ClusterTest do
     end
 
     test "takes the GitHub CLI's token when it is given none" do
-      calls = record_calls(exists: true)
+      calls = mock_programs_recording(exists: true)
 
-      assert {:ok, _message} = deploy(github_token: nil)
+      assert deploy(github_token: nil) == running(ca_file())
 
       assert {"gh", ["auth", "token"]} in calls.()
       assert_received {:secret, "gho_from_gh", _mode, _dir_mode, _src}
@@ -763,10 +701,20 @@ defmodule Ehos.Dev.ClusterTest do
 
     test "takes the GitHub CLI's token from among the warnings it prints" do
       output = "! a warning first\ngho_abc123\nA new release of gh is available: 2.0.0\n"
-      record_calls(exists: true, gh: {output, 0})
+      mock_programs_recording(exists: true, gh: {output, 0})
 
-      assert {:ok, _message} = deploy(github_token: nil)
+      assert deploy(github_token: nil) == running(ca_file())
       assert_received {:secret, "gho_abc123", _mode, _dir_mode, _src}
+    end
+
+    test "stops when the cluster cannot say whether it holds the pull credential (ehos-tools#174)" do
+      calls = mock_programs_recording(exists: true, pull_credential: :unreachable)
+
+      assert {:error, message} =
+               Cluster.deploy(runner: CommandRunnerMock, github_token: "t", ca_file: ca_file())
+
+      assert message =~ "kubectl could not say whether ehos-system holds the pull credential"
+      refute Enum.any?(calls.(), &match?({"helm", ["upgrade" | _]}, &1))
     end
 
     test "refuses before building when there is no token, and says how to give one" do
@@ -776,7 +724,7 @@ defmodule Ehos.Dev.ClusterTest do
             {"not a token\n", 0},
             {:error, :not_found}
           ] do
-        calls = record_calls(exists: true, gh: gh)
+        calls = mock_programs_recording(exists: true, gh: gh)
 
         assert {:error, message} = deploy(github_token: "")
         assert message =~ "Set GITHUB_TOKEN, or sign in with `gh auth login`"
@@ -785,61 +733,52 @@ defmodule Ehos.Dev.ClusterTest do
     end
 
     test "refuses a cluster from before D-45 before building" do
-      calls = record_calls(exists: true, published: [8080])
+      calls = mock_programs_recording(exists: true, published: [8080])
 
-      assert {:error, "The cluster ehos does not publish port 443" <> _} =
-               deploy()
+      assert deploy() ==
+               {:error,
+                "The cluster ehos does not publish port 443: it was created before EHOS was " <>
+                  "served at https://ehos.localhost (D-45). Run `mix ehos.cluster down`, then " <>
+                  "`mix ehos.cluster up`"}
 
       refute Enum.any?(calls.(), &match?({"docker", ["build" | _]}, &1))
     end
 
     test "refuses before building when there is no cluster" do
-      calls = record_calls(exists: false)
+      calls = mock_programs_recording(exists: false)
 
-      assert {:error, "There is no cluster ehos. Run `mix ehos.cluster up`"} =
-               deploy()
+      assert deploy() == {:error, "There is no cluster ehos. Run `mix ehos.cluster up`"}
 
       refute Enum.any?(calls.(), &match?({"docker", _}, &1))
     end
 
     test "fails when docker push reports no digest" do
-      record_calls(exists: true, push_output: "pushed\n")
+      mock_programs_recording(exists: true, push_output: "pushed\n")
 
       assert {:error, message} = deploy()
       assert message =~ "did not report a digest"
     end
 
     test "says how to find a missing tool" do
-      stub(CommandRunnerMock, :run, fn
-        "k3d", ["cluster", "get", _name, "--output", "json"] -> {k3d_description([443]), 0}
-        "k3d", _args -> {"", 0}
-        "kubectl", [_, _, "get", "nodes" | _] -> {"v1.37.1+k3s1", 0}
-        "kubectl", _args -> {"", 0}
-        _program, _args -> {:error, :not_found}
-      end)
+      mock_programs_without_docker()
 
-      assert {:error, "`docker` is not installed. Run `mix ehos.doctor` to see what is missing"} =
-               deploy()
+      assert deploy() ==
+               {:error, "`docker` is not installed. Run `mix ehos.doctor` to see what is missing"}
     end
   end
 
   describe "down/1" do
     test "deletes the cluster and the registry created with it, once confirmed" do
-      CommandRunnerMock
-      |> expect(:run, fn "k3d", ["cluster", "list", "--output", "json"] ->
-        {~s([{"name":"other"},{"name":"ehos"}]), 0}
-      end)
-      |> expect(:run, fn "k3d", ["cluster", "delete", "--config", @config] ->
-        {"", 0}
-      end)
+      mock_cluster_list(~s([{"name":"other"},{"name":"ehos"}]))
+      mock_cluster_delete()
 
       confirm = fn consequences ->
         send(self(), {:asked, consequences})
         true
       end
 
-      assert {:ok, "The cluster ehos and its registry are deleted"} =
-               Cluster.down(runner: CommandRunnerMock, confirm: confirm)
+      assert Cluster.down(runner: CommandRunnerMock, confirm: confirm) ==
+               {:ok, "The cluster ehos and its registry are deleted"}
 
       assert_received {:asked, consequences}
       assert consequences =~ "the cluster ehos and its registry k3d-ehos-registry.localhost"
@@ -848,42 +787,37 @@ defmodule Ehos.Dev.ClusterTest do
     end
 
     test "keeps the cluster when the deletion is not confirmed" do
-      expect(CommandRunnerMock, :run, fn "k3d", ["cluster", "list", "--output", "json"] ->
-        {~s([{"name":"ehos"}]), 0}
-      end)
+      mock_cluster_list(~s([{"name":"ehos"}]))
 
-      assert {:error, message} =
-               Cluster.down(runner: CommandRunnerMock, confirm: fn _consequences -> false end)
-
-      assert message ==
-               "The cluster ehos is kept. Run `mix ehos.cluster down --yes` to delete it " <>
-                 "without being asked"
+      assert Cluster.down(runner: CommandRunnerMock, confirm: fn _consequences -> false end) ==
+               {:error,
+                "The cluster ehos is kept. Run `mix ehos.cluster down --yes` to delete it " <>
+                  "without being asked"}
     end
 
     test "keeps the cluster when it is given no way to confirm" do
-      expect(CommandRunnerMock, :run, fn "k3d", ["cluster", "list", "--output", "json"] ->
-        {~s([{"name":"ehos"}]), 0}
-      end)
+      mock_cluster_list(~s([{"name":"ehos"}]))
 
-      assert {:error, "The cluster ehos is kept." <> _hint} =
-               Cluster.down(runner: CommandRunnerMock)
+      assert Cluster.down(runner: CommandRunnerMock) ==
+               {:error,
+                "The cluster ehos is kept. Run `mix ehos.cluster down --yes` to delete it " <>
+                  "without being asked"}
     end
 
     test "asks nothing and deletes nothing when k3d lists no such cluster" do
-      expect(CommandRunnerMock, :run, fn "k3d", ["cluster", "list", "--output", "json"] ->
-        {"WARN[0000] a warning k3d merged in\n[{\"name\":\"other\"}]\n", 0}
-      end)
+      mock_cluster_list(~s(WARN[0000] a warning k3d merged in\n[{"name":"other"}]\n))
 
-      assert {:ok, "There is no cluster ehos; nothing is deleted"} =
-               Cluster.down(runner: CommandRunnerMock, confirm: fn _ -> flunk("asked") end)
+      assert Cluster.down(runner: CommandRunnerMock, confirm: fn _ -> flunk("asked") end) ==
+               {:ok, "There is no cluster ehos; nothing is deleted"}
     end
 
     test "says why when k3d cannot list its clusters, and deletes nothing" do
       # What k3d 5.9 prints with Docker stopped, where `k3d cluster get` says "No nodes found".
-      expect(CommandRunnerMock, :run, fn "k3d", ["cluster", "list", "--output", "json"] ->
-        {"FATA[0000] runtime failed to list nodes: ... Cannot connect to the Docker daemon at " <>
-           "unix:///var/run/docker.sock. Is the docker daemon running?\n", 1}
-      end)
+      mock_cluster_list(
+        "FATA[0000] runtime failed to list nodes: ... Cannot connect to the Docker daemon at " <>
+          "unix:///var/run/docker.sock. Is the docker daemon running?\n",
+        1
+      )
 
       assert {:error, message} =
                Cluster.down(runner: CommandRunnerMock, confirm: fn _ -> flunk("asked") end)
@@ -892,31 +826,27 @@ defmodule Ehos.Dev.ClusterTest do
     end
 
     test "says that k3d is missing, and deletes nothing" do
-      expect(CommandRunnerMock, :run, fn "k3d", _args -> {:error, :not_found} end)
+      mock_k3d_missing()
 
-      assert {:error, "`k3d` is not installed. Run `mix ehos.doctor` to see what is missing"} =
-               Cluster.down(runner: CommandRunnerMock, confirm: fn _ -> flunk("asked") end)
+      assert Cluster.down(runner: CommandRunnerMock, confirm: fn _ -> flunk("asked") end) ==
+               {:error, "`k3d` is not installed. Run `mix ehos.doctor` to see what is missing"}
     end
   end
 
   describe "status/1" do
     test "shows EHOS's pods in the cluster's own context" do
-      CommandRunnerMock
-      |> expect(:run, fn "k3d", ["cluster", "get", "ehos"] -> {"", 0} end)
-      |> expect(:run, fn "kubectl", args ->
-        assert args == ["--context", "k3d-ehos", "get", "pods", "-n", "ehos-system"]
-        {"ehos-governance-1   1/1   Running\n", 0}
-      end)
+      mock_cluster_get({"", 0})
+      mock_pods("ehos-governance-1   1/1   Running\n")
 
-      assert {:ok, "https://ehos.localhost\nehos-governance-1   1/1   Running\n"} =
-               Cluster.status(runner: CommandRunnerMock)
+      assert Cluster.status(runner: CommandRunnerMock) ==
+               {:ok, "https://ehos.localhost\nehos-governance-1   1/1   Running\n"}
     end
 
     test "says how to create the cluster when there is none" do
-      expect(CommandRunnerMock, :run, fn "k3d", ["cluster", "get", "ehos"] -> {"not found", 1} end)
+      mock_cluster_get({"not found", 1})
 
-      assert {:ok, "There is no cluster ehos. Run `mix ehos.cluster up`"} =
-               Cluster.status(runner: CommandRunnerMock)
+      assert Cluster.status(runner: CommandRunnerMock) ==
+               {:ok, "There is no cluster ehos. Run `mix ehos.cluster up`"}
     end
   end
 
@@ -1023,7 +953,7 @@ defmodule Ehos.Dev.ClusterTest do
   #
   # `docker build` sends the test `{:secret, contents, file_mode, dir_mode, path}` of the file its
   # build secret names.
-  defp record_calls(opts) do
+  defp mock_programs_recording(opts) do
     test = self()
     {:ok, agent} = Agent.start_link(fn -> %{calls: [], exists: opts[:exists]} end)
     fail = Keyword.get(opts, :fail)
@@ -1198,5 +1128,108 @@ defmodule Ehos.Dev.ClusterTest do
 
   defp value_of(args, flag) do
     args |> Enum.drop_while(&(&1 != flag)) |> Enum.at(1)
+  end
+
+  # Where this test's deploys write the CA's certificate, unless it names another.
+  defp ca_file, do: Process.get({__MODULE__, :ca_file})
+
+  # What `up` and `deploy` say once the build runs, its certificate's CA written to `ca_file`.
+  defp running(ca_file) do
+    {:ok,
+     "EHOS is running at https://ehos.localhost (image #{@digest}). Its certificate is signed " <>
+       "by the cluster's CA, in #{ca_file}"}
+  end
+
+  defp mock_k3d_describing(description) do
+    stub(CommandRunnerMock, :run, fn
+      "k3d", ["cluster", "get", _name, "--output", "json"] -> {description, 0}
+      "k3d", _args -> {"", 0}
+    end)
+  end
+
+  defp mock_kubectl(answer), do: stub(CommandRunnerMock, :run, fn "kubectl", _args -> answer end)
+
+  # The cluster answers, and every other program is missing.
+  defp mock_programs_without_docker do
+    stub(CommandRunnerMock, :run, fn
+      "k3d", ["cluster", "get", _name, "--output", "json"] -> {k3d_description([443]), 0}
+      "k3d", _args -> {"", 0}
+      "kubectl", [_, _, "get", "nodes" | _] -> {"v1.37.1+k3s1", 0}
+      "kubectl", _args -> {"", 0}
+      _program, _args -> {:error, :not_found}
+    end)
+  end
+
+  defp mock_cluster_list(output, status \\ 0) do
+    expect(CommandRunnerMock, :run, fn "k3d", ["cluster", "list", "--output", "json"] ->
+      {output, status}
+    end)
+  end
+
+  defp mock_cluster_delete do
+    expect(CommandRunnerMock, :run, fn "k3d", ["cluster", "delete", "--config", @config] ->
+      {"", 0}
+    end)
+  end
+
+  defp mock_k3d_missing,
+    do: expect(CommandRunnerMock, :run, fn "k3d", _args -> {:error, :not_found} end)
+
+  defp mock_cluster_get(answer),
+    do: expect(CommandRunnerMock, :run, fn "k3d", ["cluster", "get", "ehos"] -> answer end)
+
+  defp mock_pods(output) do
+    expect(CommandRunnerMock, :run, fn "kubectl",
+                                       [
+                                         "--context",
+                                         "k3d-ehos",
+                                         "get",
+                                         "pods",
+                                         "-n",
+                                         "ehos-system"
+                                       ] ->
+      {output, 0}
+    end)
+  end
+
+  # GitHub's API, as Ehos.Dev.ReleaseTest has it: the newest release and its release.json.
+  defp mock_latest_release(version \\ "0.17.0") do
+    test = self()
+
+    Req.Test.stub(__MODULE__, fn conn ->
+      send(test, {:github, conn.request_path, Plug.Conn.get_req_header(conn, "authorization")})
+
+      case conn.request_path do
+        "/repos/EmpoweredHouse/eh-os/releases/latest" ->
+          Req.Test.json(conn, %{
+            "tag_name" => "v" <> version,
+            "assets" => [
+              %{
+                "name" => "release.json",
+                "url" => "https://api.github.com/repos/EmpoweredHouse/eh-os/releases/assets/7"
+              }
+            ]
+          })
+
+        "/repos/EmpoweredHouse/eh-os/releases/assets/7" ->
+          Req.Test.json(conn, %{
+            "schema" => "ehos.release/v1",
+            "component" => "ehos",
+            "version" => version,
+            "image" => @release_image,
+            "chart" => @release_chart
+          })
+      end
+    end)
+  end
+
+  defp from_release(opts \\ []) do
+    env = Keyword.get(opts, :env, %{"GHCR_USERNAME" => "octocat", "GHCR_TOKEN" => "ghs_job"})
+
+    up(
+      from_release: "newest",
+      env: &Map.get(env, &1),
+      req_options: [plug: {Req.Test, __MODULE__}]
+    )
   end
 end

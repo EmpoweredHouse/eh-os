@@ -14,7 +14,7 @@ defmodule EhosWeb.Plugs.RawBody do
   and the request goes no further.
 
   On a path of `multipart`, a body of `multipart/form-data` is a deployment's manifest with its
-  graph documents (D-123, #785), which `EhosWeb.Plugs.DeploymentParts` reads part by part once the
+  graph documents, which `EhosWeb.Plugs.DeploymentParts` reads part by part once the
   caller is authenticated. Here nothing of it is read: its content type is moved to
   `conn.private[:ehos_multipart]`, so `Plug.Parsers` leaves the body to that plug, and an answer
   given before that plug read it to its end closes the connection.
@@ -22,7 +22,7 @@ defmodule EhosWeb.Plugs.RawBody do
       plug EhosWeb.Plugs.RawBody, paths: […], length: 1_048_576, multipart: [["api", "v1", "deployments"]]
 
   A segment of a `multipart` path may be `:any`, which takes any one segment there, as a route's
-  parameter does: a build's body at `/api/v1/applications/:name/builds` (D-146).
+  parameter does: a build's body at `/api/v1/applications/:name/builds`.
   """
 
   @behaviour Plug

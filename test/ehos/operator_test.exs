@@ -3,6 +3,12 @@ defmodule Ehos.OperatorTest do
 
   @moduletag evidence: "D-26"
 
+  # The manager is connected through the Kubernetes client itself.
+  setup do
+    Hammox.stub_with(Ehos.Cluster.ClientMock, Ehos.Cluster.ClientImpl)
+    :ok
+  end
+
   @kubeconfig """
   apiVersion: v1
   kind: Config
@@ -35,7 +41,7 @@ defmodule Ehos.OperatorTest do
     assert Bonny.Config.name() == "ehos-operator"
   end
 
-  describe "children/1" do
+  describe "the operator's processes" do
     @describetag :tmp_dir
 
     test "starts no manager when told not to" do

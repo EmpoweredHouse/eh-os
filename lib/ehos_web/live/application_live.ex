@@ -1,42 +1,42 @@
 defmodule EhosWeb.ApplicationLive do
   @moduledoc """
-  One application: its roles, as the versions of its manifest in force in each environment (D-32);
-  a tab for each environment, with what is deployed there (D-52, D-53); and a tab for what each
-  environment template gives its ephemeral environments: secrets (D-98, D-99), role entries and a
-  standing people agreement (D-161).
+  Shows one application: its builds; its roles, as the versions of its manifest in force in each
+  environment (D-32); a tab for each environment, with what is deployed there (D-52); and a tab
+  for what each environment template gives its ephemeral environments: secrets, role entries and
+  a standing people agreement (D-161).
 
   The Roles tab says, for each environment, which version is in force, how it came there, and
   whether the deployment in force carries it; and, for each version, whether it is the latest,
   where it is in force and deployed, how it arrived, and what changed from the version before it
-  (#1129). It has no action of its own: only a deployment puts a version in force, in production a
-  promotion's (D-154). An environment that still keeps a version activated by hand before D-154 is
-  marked, until its next deployment puts that deployment's version in force.
+  It has no action of its own: only a deployment puts a version in force, in production a
+  promotion's. An environment that still keeps a version activated by hand, as an older EHOS allowed, is marked, until its
+  next deployment puts that deployment's version in force.
 
   The page opens to anyone who holds `ehos.application.register` or `ehos.application.deploy` within
-  the application, on its Builds tab for whoever may read its builds (#1208); the tabs are Builds,
-  Roles and Environment templates, then the environments: production first, apart from the ephemeral
-  ones, each of which says when it expires. The Roles tab, `?tab=roles`, is for holders of the
-  first, where they hold it; a version's roles open in a row of their own under it (#1209). The
+  the application, on its Builds tab for whoever may read its builds; the tabs are Builds,
+  Roles and Environment templates, then the environments: production first, apart from the
+  ephemeral ones, each of which says when it expires. The Roles tab, `?tab=roles`, is for holders
+  of the first, where they hold it; a version's roles open in a row of their own under it. The
   environment templates' tab, `?tab=template-defaults` (the address keeps the API's name for its
-  secrets, secret defaults; #1134), is for whoever may manage the application's secrets, set its
-  role entries or set its standing people agreement, each part for its own holders. An
+  secrets, secret defaults), is for whoever may manage the application's secrets, set its role
+  entries or set its standing people agreement, each part for its own holders. An
   environment's tab, `?environment=<name>`, is for holders of either there: the deployment in force,
   with its image and manifest digests, its state and its address, then the deployments and refusals
   before it, with why each failed or was refused, and "Deploy" for a holder of
   `ehos.application.deploy` there. The open tab is read again when one of the application's
-  deployments there moves (D-65).
+  deployments there moves.
 
-  The Builds tab, `?tab=builds`, is for whoever may read the application's builds (D-146): the
+  The Builds tab, `?tab=builds`, is for whoever may read the application's builds: the
   builds its CI registered, newest first, filtered by a ref GitHub's token named (`&ref=`), each
   with what the token named, linked, and what the run stated, as text; and, for a holder of
   `ehos.application.deploy` in one of the application's ephemeral environments, "Deploy to an
   ephemeral environment", which opens the deploy page for that build (`EhosWeb.DeployLive`). A build
   that runs in one of the application's ephemeral environments offers "Remove <environment>" in its
-  place, to whoever may remove it, which opens the typed removal under the builds (#1221).
+  place, to whoever may remove it, which opens the typed removal under the builds.
 
   An environment's tab also lists the other applications whose pages ask, by their deployment in
   force there, for credentials for this one, and those agreed to, with "Agree" and "Withdraw" for
-  a holder of `ehos.application.deploy` there (D-64, D-70).
+  a holder of `ehos.application.deploy` there.
 
   This module reads, decides and moves between tabs; each tab's part is shown by its own module
   beside it: `EhosWeb.ApplicationLive.Builds`, `EhosWeb.ApplicationLive.Roles`,

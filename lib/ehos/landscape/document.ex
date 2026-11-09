@@ -1,14 +1,14 @@
 defmodule Ehos.Landscape.Document do
   @moduledoc """
   Reads one graph document, the `graph.v1` document an application's pipeline writes with
-  `mix eh_os_contract.graph`, as EHOS takes it with a deployment: a domain's (D-123, #702), or a
-  contract's or a process module's (D-134, #884).
+  `mix eh_os_contract.graph`, as EHOS takes it with a deployment: a domain's (D-123), or a
+  contract's or a process module's (D-134).
 
   An application wrote the document, so nothing in it is trusted. `read/2` takes the
   application's name and the document's bytes, and in this order:
 
   1. refuses more than `max_bytes/0`, then decodes it;
-  2. refuses a NUL anywhere, which EHOS cannot store (D-49), before any reason quotes the document;
+  2. refuses a NUL anywhere, which EHOS cannot store, before any reason quotes the document;
   3. bounds it before anything else reads it: at most `max_depth/0` levels, `max_items/0` entries
      in a list, `max_keys/0` keys in an object and `max_values/0` lists and objects in all, and,
      once its version and kind are known, `max_entry_values/0` values of every kind in one node,

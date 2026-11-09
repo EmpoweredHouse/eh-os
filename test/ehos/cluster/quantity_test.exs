@@ -73,7 +73,7 @@ defmodule Ehos.Cluster.QuantityTest do
   end
 
   # #1021: exactly, for holding one bound to another.
-  test "reads a quantity exactly, and only what millicores/1 takes" do
+  test "reads a quantity exactly, and only one millicores also reads" do
     assert Quantity.exact("2.0004") == {:ok, Decimal.new("2.0004")}
     assert {:ok, exact} = Quantity.exact("1Gi")
     assert Decimal.equal?(exact, 1_073_741_824)

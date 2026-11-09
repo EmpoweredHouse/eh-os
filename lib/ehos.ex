@@ -10,7 +10,7 @@ defmodule Ehos do
   and `Ehos.Audit` at the bottom to `Ehos.Promotions`, `Ehos.SignIn`, `Ehos.Review` and
   `Ehos.EnvironmentLifecycle` at the top, with `Ehos.Principals` above every kind of principal.
   No context lists `dirty_xrefs:`, so a call or a struct that runs against that order does not
-  compile (#1249). A context that needs a fact of one above it asks through a protocol of its own,
+  compile. A context that needs a fact of one above it asks through a protocol of its own,
   which the context above implements (`Ehos.Audit.Actor`, `Ehos.Authority.Holder`,
   `Ehos.Authority.Delegate`), or takes a function from the caller that gives it
   (`Ehos.Secrets.delete/5`). `boundary` does not check a module named only as an alias, such as a
@@ -50,6 +50,8 @@ defmodule Ehos do
       DeploymentIdentities.GitHubAccount,
       DeploymentIdentities.GitHubAccounts,
       Deployments,
+      Domains,
+      Domains.Checker,
       Deployments.Poller,
       Deployments.Promotion,
       EnvironmentLifecycle,

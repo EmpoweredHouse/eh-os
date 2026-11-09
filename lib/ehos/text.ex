@@ -1,12 +1,12 @@
 defmodule Ehos.Text do
   @moduledoc """
-  Whether a string is text PostgreSQL can hold (FM-21).
+  Says whether a string is text PostgreSQL can hold (FM-21).
 
   PostgreSQL refuses a NUL (U+0000) and bytes that are not UTF-8, in a column, in a `jsonb`
   document and in a query's parameter alike, with an error that would end a decision before its
   refusal is recorded (D-39). What a request sends is checked where it enters, by
   `EhosWeb.StorableText`, and a manifest, read from its bytes, where it is decoded (D-49); a row's
-  `details` are kept writable by `Ehos.Audit` (D-46).
+  `details` are kept writable by `Ehos.Audit`.
   """
 
   use Boundary

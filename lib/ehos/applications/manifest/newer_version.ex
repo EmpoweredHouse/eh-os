@@ -1,6 +1,6 @@
 defmodule Ehos.Applications.Manifest.NewerVersion do
   @moduledoc """
-  Raised when a stored manifest names a version newer than this EHOS reads (#895).
+  Raised when a stored manifest names a version newer than this EHOS reads.
 
   While EHOS is upgraded, a pod of the release before can read a manifest a pod of the new one
   stored. It cannot say what that manifest grants, so it answers 503 with this message rather than

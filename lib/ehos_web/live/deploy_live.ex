@@ -1,8 +1,8 @@
 defmodule EhosWeb.DeployLive do
   @moduledoc """
-  Deploying an application's image, by digest, with its `ehos.manifest/v2` or later, to an
+  Deploys an application's image, by digest, with its `ehos.manifest/v2` or later, to an
   environment that is not a production one (D-52), as `POST /api/v1/deployments` does. Production
-  is reached only by promoting a candidate deployed here (D-105, `EhosWeb.PromotionsLive`).
+  is reached only by promoting a candidate deployed here (`EhosWeb.PromotionsLive`).
 
   The person chooses one of the environments their `ehos.application.deploy` reaches, but
   production, names the
@@ -21,9 +21,8 @@ defmodule EhosWeb.DeployLive do
   id (`Ehos.Deployments.deploy_build/5`), with the same `in_force:`.
 
   For a build, a person who may make an ephemeral environment of its application can choose a new
-  one (D-156): its name and environment template, with the template's defaults, and whether it
-  takes the role bindings and people agreement the template holds for the application (D-161,
-  rule 8). Previewing then
+  one: its name and environment template, with the template's defaults, and whether it takes the
+  role bindings and people agreement the template holds for the application. Previewing then
   makes it (`Ehos.EnvironmentLifecycle.create_ephemeral/2`), and confirming deploys to it: two
   decisions, each recorded, and the environment stays if the deployment is refused. At the count,
   the page lists the environments that hold it, each with its Remove where the person may remove

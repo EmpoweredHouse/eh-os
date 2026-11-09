@@ -18,9 +18,9 @@ defmodule Ehos.Installation.Cluster do
     * `:node_metrics` — `metrics.k8s.io`'s `NodeMetrics`;
     * `:quotas` — the `ResourceQuota` objects the operator made, one per environment;
     * `:pod_metrics` — `metrics.k8s.io`'s `PodMetrics` for the pods the operator made;
-    * `:address_certificates` — cert-manager's `Certificate`s in `ehos-addresses`, one for each
-      application address (D-117), whose Role `ehos-governance-addresses` allows `list` alone
-      (D-162).
+    * `:address_certificates` — cert-manager's `Certificate`s in the addresses' namespace
+      (`Ehos.Cluster.addresses_namespace/0`), one for each application address (D-117), whose
+      Role `ehos-governance-addresses` allows `list` alone (D-162).
   """
   @type kind :: :nodes | :node_metrics | :quotas | :pod_metrics | :address_certificates
 
@@ -49,6 +49,7 @@ defmodule Ehos.Installation.ClusterImpl do
 
   @behaviour Ehos.Installation.Cluster
 
+  alias Ehos.Cluster.Client
   alias Ehos.Environments.Cluster, as: EnvironmentsCluster
 
   @managed_by %{"app.kubernetes.io/managed-by" => "ehos-operator"}
@@ -72,17 +73,16 @@ defmodule Ehos.Installation.ClusterImpl do
     |> items()
   end
 
-  # D-117: the namespace of every application's address, where cert-manager keeps its certificate.
   def list(:address_certificates) do
     "cert-manager.io/v1"
-    |> K8s.Client.list("Certificate", namespace: "ehos-addresses")
+    |> K8s.Client.list("Certificate", namespace: Ehos.Cluster.addresses_namespace())
     |> items()
   end
 
   defp items(operation) do
     with {:ok, conn} <- EnvironmentsCluster.conn(),
          {:ok, %{"items" => items}} when is_list(items) <-
-           Ehos.Cluster.run(conn, operation, EnvironmentsCluster.timeout()) do
+           Client.current().run(conn, operation, EnvironmentsCluster.timeout()) do
       {:ok, items}
     else
       {:ok, _other} -> {:error, :not_a_list}

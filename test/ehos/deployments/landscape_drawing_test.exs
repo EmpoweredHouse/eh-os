@@ -11,12 +11,13 @@ defmodule Ehos.Deployments.LandscapeDrawingTest do
   import Ehos.AuthorityFixtures
   import Ehos.GraphDocumentFixtures
   import Ehos.ResourcesFixtures
+  import Ehos.ClusterMocks
   import Hammox
 
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Deployments.Deployment
   alias Ehos.Environments.{Environment, SettingsImpl, SettingsMock, Templates}
   alias Ehos.Landscape
   alias Ehos.Landscape.Document
@@ -49,9 +50,8 @@ defmodule Ehos.Deployments.LandscapeDrawingTest do
     target = environment_fixture()
     default_binding_fixture(target, resource_fixture(serves: :non_production))
 
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _deployment -> :ok end)
+    mock_apply_application_ok()
+    mock_apply_deployment_ok()
 
     %{admin: admin, target: target}
   end
@@ -195,7 +195,7 @@ defmodule Ehos.Deployments.LandscapeDrawingTest do
       moved(first, :superseded)
       moved(rotation, :active)
 
-      assert ["ledger"] = boxes(Deployments.landscape_of_environment(c.admin, c.target))
+      assert boxes(Deployments.landscape_of_environment(c.admin, c.target)) == ["ledger"]
     end
   end
 

@@ -332,8 +332,10 @@ defmodule EhosWeb.PeopleControllerTest do
     test "nobody disables themselves; a reader is refused; a missing id is 404", c do
       conn = c.conn |> as(c.administrator) |> post("/api/v1/people/#{c.administrator.id}/disable")
 
-      assert %{"error" => "self", "message" => "You cannot disable yourself."} =
-               json_response(conn, 409)
+      assert json_response(conn, 409) == %{
+               "error" => "self",
+               "message" => "You cannot disable yourself."
+             }
 
       assert %{
                "error" => "forbidden",

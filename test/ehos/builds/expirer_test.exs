@@ -223,7 +223,7 @@ defmodule Ehos.Builds.ExpirerTest do
     {:ok, set} = Ehos.Landscape.read(c.name, [domain_graph(c.name, [], [])])
 
     Repo.query!("SET LOCAL ROLE ehos_app")
-    assert :ok = Ehos.Landscape.keep_for_build(young.id, c.application_id, set)
+    assert Ehos.Landscape.keep_for_build(young.id, c.application_id, set) == :ok
   end
 
   test "shares a pass's pages across nodes: a build another node is removing is left to it", c do

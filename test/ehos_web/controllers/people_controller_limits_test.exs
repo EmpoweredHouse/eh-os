@@ -44,7 +44,7 @@ defmodule EhosWeb.PeopleControllerLimitsTest do
   end
 
   test "a principal over the limit is answered 429 with Retry-After, and reaches nothing", c do
-    mock_hit("people_api:#{c.administrator.id}", {:deny, 59_000})
+    mock_hit_once("people_api:#{c.administrator.id}", {:deny, 59_000})
 
     conn = c.conn |> as(c.administrator) |> get("/api/v1/people")
 
@@ -56,12 +56,12 @@ defmodule EhosWeb.PeopleControllerLimitsTest do
   test "counts each principal apart", c do
     other = person_fixture()
     bind_role(other, "ehos.people_reader")
-    mock_hit("people_api:#{other.id}", {:allow, 1})
+    mock_hit_once("people_api:#{other.id}", {:allow, 1})
 
     assert c.conn |> as(other) |> get("/api/v1/people") |> json_response(200)
   end
 
-  defp mock_hit(key, answer),
+  defp mock_hit_once(key, answer),
     do: expect(Ehos.RateLimitMock, :hit, fn ^key, 60_000, 600, 1 -> answer end)
 
   defp mock_mail_disabled, do: Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)

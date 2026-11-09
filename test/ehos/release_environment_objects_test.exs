@@ -30,12 +30,8 @@ defmodule Ehos.ReleaseEnvironmentObjectsTest do
 
     Ehos.AuthorityFixtures.environment_fixture(%{name: "leaving"})
 
-    stub(ClusterMock, :environment_status, fn "leaving" ->
-      {:ok,
-       %{type: "ephemeral", ready: true, reason: nil, message: nil, clamped: nil, deleting: true}}
-    end)
-
-    stub(ClusterMock, :apply_environment, fn environment -> flunk("wrote #{environment.name}") end)
+    mock_environment_status_deleting("leaving")
+    mock_no_apply_environment()
 
     output =
       capture_io(fn ->
@@ -47,4 +43,17 @@ defmodule Ehos.ReleaseEnvironmentObjectsTest do
     assert output =~ "Could not write the object of #{long}: its name is longer than 54"
     assert output =~ "Could not write the object of leaving: its object is being deleted"
   end
+
+  defp mock_environment_status_deleting(name) do
+    stub(ClusterMock, :environment_status, fn ^name ->
+      {:ok,
+       %{type: "ephemeral", ready: true, reason: nil, message: nil, clamped: nil, deleting: true}}
+    end)
+  end
+
+  defp mock_no_apply_environment,
+    do:
+      stub(ClusterMock, :apply_environment, fn environment ->
+        flunk("wrote #{environment.name}")
+      end)
 end

@@ -10,6 +10,7 @@ defmodule Ehos.DeploymentSecretsTest do
   import Ehos.AuthorityFixtures
   import Ehos.GraphDocumentFixtures
   import Ehos.ResourcesFixtures
+  import Ehos.ClusterMocks
   import Hammox
 
   alias Ehos.Accounts.Scope
@@ -18,7 +19,6 @@ defmodule Ehos.DeploymentSecretsTest do
   alias Ehos.Builds.Build
   alias Ehos.Deployments
   alias Ehos.Deployments.{ClusterMock, Deployment}
-  alias Ehos.Environments
   alias Ehos.Environments.Templates
   alias Ehos.Landscape
   alias Ehos.Secrets
@@ -43,14 +43,8 @@ defmodule Ehos.DeploymentSecretsTest do
     {:ok, _} = put_in_force(admin, version, target)
 
     stub_openbao()
-    test = self()
-
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn spec ->
-      send(test, {:deployment, spec})
-      :ok
-    end)
+    mock_apply_application_ok()
+    mock_apply_deployment_reported()
 
     %{admin: admin, target: target}
   end
@@ -88,9 +82,8 @@ defmodule Ehos.DeploymentSecretsTest do
     {:ok, _} =
       Ehos.Resources.bind_template(c.admin, template, resource_fixture(serves: :non_production))
 
-    Environments.ClusterMock
-    |> stub(:environment_status, fn _name -> {:error, :not_found} end)
-    |> stub(:apply_environment, fn _environment -> :ok end)
+    mock_environment_status_not_found()
+    mock_apply_environment_ok()
 
     {:ok, environment} =
       Ehos.EnvironmentLifecycle.create_ephemeral(c.admin, %{
@@ -151,24 +144,22 @@ defmodule Ehos.DeploymentSecretsTest do
 
       assert [%{"version" => 2, "pinned" => true}] = deployment.spec["secrets"]
 
-      assert {:error, :secret_unresolved} =
-               deploy(
-                 c.admin,
-                 c.target,
-                 declaring([%{"name" => "smtp_password", "version" => 7}])
-               )
+      assert deploy(
+               c.admin,
+               c.target,
+               declaring([%{"name" => "smtp_password", "version" => 7}])
+             ) == {:error, :secret_unresolved}
     end
 
     test "is refused, and the refusal recorded, while a secret has no value there", c do
       :ok = set(c, {:environment, c.target.name}, "api_key")
       before = Repo.aggregate(Deployment, :count)
 
-      assert {:error, :secret_unresolved} =
-               deploy(
-                 c.admin,
-                 c.target,
-                 declaring([%{"name" => "api_key"}, %{"name" => "smtp_password"}])
-               )
+      assert deploy(
+               c.admin,
+               c.target,
+               declaring([%{"name" => "api_key"}, %{"name" => "smtp_password"}])
+             ) == {:error, :secret_unresolved}
 
       assert [event] = refusals("secret_unresolved")
       assert event.details["secrets"] == ["smtp_password"]
@@ -180,8 +171,8 @@ defmodule Ehos.DeploymentSecretsTest do
       :ok = set(c, {:environment, c.target.name}, "api_key")
       stub_openbao_unavailable()
 
-      assert {:error, :secrets_unavailable} =
-               deploy(c.admin, c.target, declaring([%{"name" => "api_key"}]))
+      assert deploy(c.admin, c.target, declaring([%{"name" => "api_key"}])) ==
+               {:error, :secrets_unavailable}
 
       assert [_event] = refusals("secrets_unavailable")
     end
@@ -199,7 +190,7 @@ defmodule Ehos.DeploymentSecretsTest do
         |> Map.merge(%{"schema" => "ehos.manifest/v6", "ehos_yaml" => "ehos.yaml/v5"})
         |> put_in(["needs", "egress"], [%{"host" => "registry.example.org"}])
 
-      assert {:error, :secrets_unavailable} = deploy(c.admin, c.target, reaching)
+      assert deploy(c.admin, c.target, reaching) == {:error, :secrets_unavailable}
       assert [event] = refusals("secrets_unavailable")
       assert event.details["egress"] == ["registry.example.org:443"]
     end
@@ -273,8 +264,8 @@ defmodule Ehos.DeploymentSecretsTest do
       {:ok, _template} = Templates.create(c.admin, %{"name" => "sandbox"})
       :ok = set(c, {:template, "sandbox"}, "smtp_password")
 
-      assert {:error, :secret_unresolved} =
-               deploy(c.admin, c.target, declaring([%{"name" => "smtp_password"}]))
+      assert deploy(c.admin, c.target, declaring([%{"name" => "smtp_password"}])) ==
+               {:error, :secret_unresolved}
     end
   end
 
@@ -515,19 +506,13 @@ defmodule Ehos.DeploymentSecretsTest do
       assert_received {:deployment, _running}
 
       # A later deployment the cluster refused leaves the running one's objects.
-      ClusterMock
-      |> stub(:apply_deployment, fn _spec -> {:error, :timeout} end)
-      |> stub(:deployment_spec, fn _name -> {:error, :not_found} end)
+      mock_apply_deployment_timeout()
+      mock_deployment_spec_not_found()
 
       {:error, {:cluster_refused, _failed}} =
         deploy(c.admin, c.target, declaring([%{"name" => "smtp_password"}]))
 
-      test = self()
-
-      stub(ClusterMock, :apply_deployment, fn spec ->
-        send(test, {:deployment, spec})
-        :ok
-      end)
+      mock_apply_deployment_reported()
 
       assert {:ok, %{rotated: [rotated]}} =
                Deployments.set_secret(
@@ -618,9 +603,8 @@ defmodule Ehos.DeploymentSecretsTest do
       assert_received {:deployment, _running}
 
       # The cluster refuses the rotation's write.
-      ClusterMock
-      |> stub(:apply_deployment, fn _spec -> {:error, :timeout} end)
-      |> stub(:deployment_spec, fn _name -> {:error, :not_found} end)
+      mock_apply_deployment_timeout()
+      mock_deployment_spec_not_found()
 
       assert {:ok, %{rotated: [rotated]}} =
                Deployments.set_secret(
@@ -711,4 +695,19 @@ defmodule Ehos.DeploymentSecretsTest do
       written_by_rotation(rotated)
     end
   end
+
+  defp mock_apply_deployment_reported do
+    test = self()
+
+    stub(ClusterMock, :apply_deployment, fn spec ->
+      send(test, {:deployment, spec})
+      :ok
+    end)
+  end
+
+  defp mock_apply_deployment_timeout,
+    do: stub(ClusterMock, :apply_deployment, fn _spec -> {:error, :timeout} end)
+
+  defp mock_deployment_spec_not_found,
+    do: stub(ClusterMock, :deployment_spec, fn _name -> {:error, :not_found} end)
 end

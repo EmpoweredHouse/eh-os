@@ -49,7 +49,7 @@ defmodule Ehos.JsonSchemaTest do
     test "a schema JSV builds from it refuses a final line break, and takes the same text without" do
       root = JSV.build!(JsonSchema.ecma(%{"type" => "string", "pattern" => "^[0-9a-f]+$"}))
 
-      assert {:ok, "ab12"} = JSV.validate("ab12", root)
+      assert JSV.validate("ab12", root) == {:ok, "ab12"}
       assert {:error, _} = JSV.validate("ab12\n", root)
       assert {:error, _} = JSV.validate("ab12\nff", root)
 

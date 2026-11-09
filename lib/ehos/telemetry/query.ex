@@ -1,13 +1,13 @@
 defmodule Ehos.Telemetry.Query do
   @moduledoc """
-  What a person asks of the logs, checked and written as LogsQL (#464).
+  Checks what a person asks of the logs, and writes it as LogsQL.
 
   A filter given is refused when it is not one EHOS writes into a query, rather than passed on: a
   duration or a time for `since`, a cursor this module gave for `after`, a limit within bounds.
   Text is quoted, so it is matched as text. None of this is the boundary between applications:
   the store applies the tenant and the stream filter to whatever the query says (D-94).
 
-  A reading without `since` reads the last hour (the user's choice, #464): the whole retention,
+  A reading without `since` reads the last hour: the whole retention,
   seven days, is read only when asked for. A duration is turned into the time it names when the
   first page is read, so every later page reads the same range.
   """

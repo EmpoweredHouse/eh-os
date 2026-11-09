@@ -1,12 +1,11 @@
 defmodule Ehos.EnvironmentLifecycle do
   @moduledoc """
-  The decisions that make an environment and end it (D-58, D-98, D-100): its creation, from a
-  template for an ephemeral one under the installation's caps; the quota of one that is not
-  ephemeral (D-143); its removal, as a decision of a person or the release command; and an
-  ephemeral environment's expiry, as the governance plane's own. An ephemeral environment is taken
-  down whole: what is deployed there withdrawn, what names it deleted, its deployments' objects and
-  its secrets deleted once the decision commits, and their promotions told of. Any other is
-  refused while anything names it.
+  Makes and ends environments (D-58, D-98): its creation, from a template for an ephemeral one
+  under the installation's caps; the quota of one that is not ephemeral; its removal, as a
+  decision of a person or the release command; and an ephemeral environment's expiry, as the
+  governance plane's own. An ephemeral environment is taken down whole: what is deployed there
+  withdrawn, what names it deleted, its deployments' objects and its secrets deleted once the
+  decision commits, and their promotions told of. Any other is refused while anything names it.
 
   Above every context its decisions reach, so it may ask them: `Ehos.Environments` keeps the
   environment's record, who may decide and its object in the cluster; `Ehos.Applications` the
@@ -25,6 +24,7 @@ defmodule Ehos.EnvironmentLifecycle do
       Ehos.Builds,
       Ehos.Clock,
       Ehos.Deployments,
+      Ehos.Domains,
       Ehos.Environments,
       Ehos.Mail,
       Ehos.People,
@@ -552,9 +552,9 @@ defmodule Ehos.EnvironmentLifecycle do
   An ephemeral environment is taken down whole (D-100, D-133): every deployment there that may be
   in force is withdrawn, whichever application it is of, and what names the environment is
   removed with it. Any other is refused while anything names it: a role binding, a version in
-  force, a resource binding, a secret or a deployment that may be in force, each removed first by
-  its own decision. Refused too when it is already removed, without the confirmation, and when the
-  API server refuses the deletion or cannot be reached.
+  force, a resource binding, a secret, a deployment that may be in force or a mapped domain
+  (D-155), each removed first by its own decision. Refused too when it is already removed, without
+  the confirmation, and when the API server refuses the deletion or cannot be reached.
   """
   @spec remove(Scope.t() | nil, Environment.t(), term()) ::
           {:ok, Environment.t()} | {:error, refusal()}
@@ -783,6 +783,9 @@ defmodule Ehos.EnvironmentLifecycle do
           ],
           Repo.exists?(from r in query, where: r.environment_id == ^id),
           do: Atom.to_string(what)
+
+    # D-155: a domain mapped there, removed first, as its DNS record is.
+    named_by = if Ehos.Domains.mapped_in?(id), do: named_by ++ ["domain_mappings"], else: named_by
 
     if named_by == [],
       do: :ok,

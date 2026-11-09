@@ -13,6 +13,7 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
   import Ehos.GraphDocumentFixtures
   import Ehos.ResourcesFixtures
   import Hammox
+  import Ehos.ClusterMocks
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
@@ -22,7 +23,7 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
   alias Ehos.Credentials
   alias Ehos.DeploymentIdentities
   alias Ehos.DeploymentIdentities.{DeploymentIdentity, GitHubAccount}
-  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Deployments.Deployment
   alias Ehos.Environments
   alias Ehos.Environments.{Environment, Templates}
   alias Ehos.Landscape
@@ -39,11 +40,11 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
   setup :verify_on_exit!
 
   setup do
-    stub(ClusterMock, :apply_application, fn _name -> :ok end)
-    stub(ClusterMock, :apply_deployment, fn _spec -> :ok end)
-    stub(Environments.ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
-    stub(Environments.ClusterMock, :apply_environment, fn _environment -> :ok end)
-    stub(Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
+    mock_apply_application_ok()
+    mock_apply_deployment_ok()
+    mock_environment_status_not_found()
+    mock_apply_environment_ok()
+    mock_delete_environment()
 
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
@@ -343,7 +344,12 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
     @tag evidence: "FM-17"
     test "it is refused where a workload's credential is admitted", c do
       conn = build_conn() |> as(c.credential) |> get(~p"/api/v1/people")
-      assert %{"error" => "deployment_identity"} = json_response(conn, 403)
+
+      assert json_response(conn, 403) == %{
+               "error" => "deployment_identity",
+               "message" =>
+                 "A pipeline's credential may only make, deploy to and remove its application's ephemeral environments."
+             }
     end
 
     @tag evidence: "FM-17"
@@ -477,7 +483,11 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
           template: c.template
         })
 
-      assert %{"error" => "name_not_its_own"} = json_response(made, 422)
+      assert json_response(made, 422) == %{
+               "error" => "name_not_its_own",
+               "message" =>
+                 "A pipeline can create only environments named <application>-<anything>, such as ledger-pr-12. The pipeline run of a pull request can create only <application>-pr-<number>."
+             }
 
       mine =
         build_conn()
@@ -536,7 +546,11 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
       end
 
       # Refused as an environment it cannot see, before the build is sought, and nothing made.
-      assert %{"error" => "not_found"} = by_build.(colleagues) |> json_response(404)
+      assert by_build.(colleagues) |> json_response(404) == %{
+               "error" => "not_found",
+               "message" => "EHOS has no environment named ledger-pr-8. Check the name."
+             }
+
       theirs = Repo.get_by!(Environment, name: colleagues)
       refute Repo.exists?(from d in Deployment, where: d.environment_id == ^theirs.id)
 
@@ -557,10 +571,20 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
 
     test "it makes only names after its application, so a taken name tells it of no other's", c do
       {conn, _name} = ephemeral(c, c.production.name)
-      assert %{"error" => "name_not_its_own"} = json_response(conn, 422)
+
+      assert json_response(conn, 422) == %{
+               "error" => "name_not_its_own",
+               "message" =>
+                 "A pipeline can create only environments named <application>-<anything>, such as ledger-pr-12. The pipeline run of a pull request can create only <application>-pr-<number>."
+             }
 
       {conn, _name} = ephemeral(c, "staging")
-      assert %{"error" => "name_not_its_own"} = json_response(conn, 422)
+
+      assert json_response(conn, 422) == %{
+               "error" => "name_not_its_own",
+               "message" =>
+                 "A pipeline can create only environments named <application>-<anything>, such as ledger-pr-12. The pipeline run of a pull request can create only <application>-pr-<number>."
+             }
     end
 
     test "looping refused credentials write at most 60 rows a minute of their identity, and stay refused",
@@ -578,7 +602,13 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
   describe "checked on each call" do
     defp refused_now(c) do
       {conn, _name} = ephemeral(c)
-      assert %{"error" => "revoked"} = json_response(conn, 401)
+
+      assert json_response(conn, 401) == %{
+               "error" => "revoked",
+               "message" =>
+                 "This pipeline's credential no longer holds: its trust was removed, or the person it acts for was disabled, unlinked from the GitHub account, or lost ehos.application.deploy."
+             }
+
       assert Enum.any?(api_calls(c), &(&1.reason == "revoked"))
     end
 
@@ -624,8 +654,7 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
     {:ok, promotion} =
       Promotions.request(Scope.for_person(requester), c.application.name, id, c.production.name)
 
-    assert {:error, :self_approval} =
-             Promotions.approve(Scope.for_person(c.grace), promotion.id)
+    assert Promotions.approve(Scope.for_person(c.grace), promotion.id) == {:error, :self_approval}
   end
 
   describe "Ehos.Authority, the second lock" do
@@ -708,4 +737,7 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
 
   # The clients of sign-in are exactly `clients`, by client_id.
   defp mock_fetch(clients), do: stub(Ehos.SignIn.ClientsMock, :fetch, &Map.fetch(clients, &1))
+
+  defp mock_delete_environment,
+    do: stub(Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
 end

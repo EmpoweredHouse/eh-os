@@ -14,7 +14,7 @@ defmodule Ehos.Application do
   alias Ehos.Installation.Domain.Checker, as: DomainChecker
   alias Ehos.SignIn.Pruner
 
-  # D-65, D-98, D-146, D-158, #129, D-110, D-145: the processes a governance node starts beside the ones
+  # D-65, D-98, D-146, D-158, D-155, #129, D-110, D-145: the processes a governance node starts beside the ones
   # it always does, each on in a release. config/dev.exs, config/conformance.exs and
   # config/test.exs turn some off with `config :ehos, Ehos.Application, starts: [...]`, so EHOS run
   # from source does not poll or expire what the cluster's governance plane owns, and a test runs a
@@ -24,6 +24,7 @@ defmodule Ehos.Application do
     environment_expirer: true,
     build_expirer: true,
     domain_checker: true,
+    mapping_checker: true,
     pruner: true,
     trusted: true,
     refusals_flush: true,
@@ -36,6 +37,7 @@ defmodule Ehos.Application do
           environment_expirer: boolean(),
           build_expirer: boolean(),
           domain_checker: boolean(),
+          mapping_checker: boolean(),
           pruner: boolean(),
           trusted: boolean(),
           refusals_flush: boolean(),
@@ -185,7 +187,8 @@ defmodule Ehos.Application do
       started_if(settings.starts.environment_expirer, Expirer) ++
       started_if(settings.starts.build_expirer, Ehos.Builds.Expirer) ++
       started_if(settings.starts.pruner, Pruner) ++
-      started_if(settings.starts.domain_checker, DomainChecker)
+      started_if(settings.starts.domain_checker, DomainChecker) ++
+      started_if(settings.starts.mapping_checker, Ehos.Domains.Checker)
   end
 
   def children(%{role: :operator}), do: [Ehos.Operator]
@@ -228,6 +231,7 @@ defmodule Ehos.Application do
 
   @doc false
   # HTTP/1.1 only, as the endpoint is (config/config.exs): the kubelet's probes need no more.
+  @spec health_server_options(:inet.port_number()) :: keyword()
   def health_server_options(port) do
     http_2 = get_in(Application.fetch_env!(:ehos, EhosWeb.Endpoint), [:http, :http_2_options])
     [plug: EhosWeb.Health, port: port, http_2_options: http_2 || [enabled: false]]
@@ -237,6 +241,7 @@ defmodule Ehos.Application do
   # #749: the four eyes this server enforces, recorded once as it starts when the chart changed
   # them. Only a server that serves does, as the probes' listener: not `mix run`, nor the tests.
   # Temporary: one that gives up is not restarted, and the next start records them.
+  @spec four_eyes_recorded(boolean()) :: [Supervisor.child_spec() | {module(), term()}]
   def four_eyes_recorded(true), do: [{Task, &Ehos.Installation.record_four_eyes_at_start/0}]
   def four_eyes_recorded(false), do: []
 

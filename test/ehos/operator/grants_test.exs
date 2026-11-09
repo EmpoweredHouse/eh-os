@@ -4,11 +4,15 @@ defmodule Ehos.Operator.GrantsTest do
   # makes are rolled back with it.
   use Ehos.DataCase, async: true
 
+  import Hammox
+
   alias Ehos.Operator.Grants
 
   @moduletag evidence: "D-54"
 
   doctest Grants
+
+  setup :verify_on_exit!
 
   setup do
     suffix = System.unique_integer([:positive])
@@ -201,7 +205,14 @@ defmodule Ehos.Operator.GrantsTest do
     assert options[:connect_timeout] == 10_000
   end
 
-  describe "run/2" do
+  test "the Job reads its variables through JobEnvironment, and stops before connecting without PGHOST" do
+    mock_variables(%{})
+
+    error = assert_raise KeyError, &Grants.run/0
+    assert error.key == "PGHOST"
+  end
+
+  describe "the grants Job" do
     # Outside the sandbox, as the Job connects: the test database has no TLS, so the connection
     # the Job would make is changed only in that.
     @describetag :tmp_dir
@@ -279,4 +290,7 @@ defmodule Ehos.Operator.GrantsTest do
                )
     end
   end
+
+  defp mock_variables(variables),
+    do: expect(Ehos.Operator.JobEnvironmentMock, :variables, fn -> variables end)
 end

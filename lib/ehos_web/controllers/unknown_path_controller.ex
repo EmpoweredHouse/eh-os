@@ -1,6 +1,6 @@
 defmodule EhosWeb.UnknownPathController do
   @moduledoc """
-  A call to a path EHOS's API does not have (#1147): the router's last route under `/api/v1` and
+  Refuses a call to a path EHOS's API does not have: the router's last route under `/api/v1` and
   `/api`, which answers it as the API refuses, `no_route`, rather than with the error page an
   unrouted path gets. The code is its own, not `not_found`, so `ehosctl` tells a route this EHOS
   lacks, which a later EHOS may have, from something a route did not find. It runs behind
@@ -12,7 +12,7 @@ defmodule EhosWeb.UnknownPathController do
 
   import EhosWeb.APIRefusal, only: [refuse: 4]
 
-  @doc false
+  @doc "Refuses a call under `/api/v1` or `/api` that no route matches: `404` with `no_route`."
   @spec no_route(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def no_route(conn, _params) do
     refuse(

@@ -1,32 +1,33 @@
 defmodule Ehos.Resources do
   @moduledoc """
-  The register of resources, and which of them satisfies a need in each environment (D-54, D-57).
+  Keeps the register of resources, and which of them satisfies a need in each environment
+  (D-54, D-57).
 
   A resource is registered from the chart's list when EHOS is installed or upgraded
-  (`register/1`, run by `bin/migrate`): in Stage 5, each managed PostgreSQL instance in `ehos-data`.
+  (`register/1`, run by `bin/migrate`): each managed PostgreSQL instance in `ehos-data`.
   A person holding `ehos.resource.manage` then sets, once, whether it serves production
   environments or non-production ones (`classify/3`), and a resource whose class is not set is
   bound nowhere.
 
   A binding says which resource satisfies a kind of need in an environment: its default
   (`bind_default/3`), or one application's own there (`bind_application/4`), which overrides the
-  default and carries the schema's name, `ehos_<application>_<environment>` (D-63). A binding
-  across D-57's line, a production environment to a non-production resource or the reverse, is
-  refused. So is an application's binding whose schema's name another binding has or that is
-  longer than 57 characters, and an application's first binding when its schema would be longer
-  than 57 characters in another environment there is (D-63). A name PostgreSQL reserves (`pg_…`,
-  `information_schema`) is refused too, though the prefix means none can be derived any more: the
-  check stays in case the name's form changes. Once a deployment has used a binding it does not
-  move. Every one of these is a decision, recorded allowed or refused.
+  default and carries the schema's name, `ehos_<application>_<environment>`. A binding
+  across the line between the two classes, a production environment to a non-production resource
+  or the reverse, is refused. So is an application's binding whose schema's name another binding
+  has or that is longer than 57 characters, and an application's first binding when its schema
+  would be longer than 57 characters in another environment there is. A name PostgreSQL reserves
+  (`pg_…`, `information_schema`) is refused too, though the prefix means none can be derived any
+  more: the check stays in case the name's form changes. Once a deployment has used a binding it
+  does not move. Every one of these is a decision, recorded allowed or refused.
 
   `resolve/4` answers which resource, and which schema, a deployment's need would get. An
   application served by the environment's default has no binding of its own until its first
-  deployment, which inserts it with the schema's name (step 6): the unique index on that name is
+  deployment, which inserts it with the schema's name: the unique index on that name is
   what keeps two applications, `a-b` in `c` and `a` in `b-c`, from sharing `ehos_a_b_c`.
 
   An environment is checked from the other side: `too_long_in/1` names the applications with a
   binding of their own whose schema would not fit in it, which
-  `Ehos.EnvironmentLifecycle.create/2` refuses (D-63).
+  `Ehos.EnvironmentLifecycle.create/2` refuses.
   """
 
   use Boundary,
@@ -54,7 +55,7 @@ defmodule Ehos.Resources do
 
   @manage Authority.capability!("ehos.resource.manage")
 
-  # The kinds of resource there are, and the providers of each. Stage 5 has one of each.
+  # The kinds of resource there are, and the providers of each.
   @kinds %{"postgres" => ["cloudnativepg"]}
 
   # A CloudNativePG Cluster's name, which its Services and pods extend.

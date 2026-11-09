@@ -1,8 +1,9 @@
 defmodule EhosWeb.MyActivityLive do
   @moduledoc """
-  What was done in the signed-in person's name (D-82): the rows of the audit record whose actor is
-  them or one of their agents, allowed and refused, newest first, in pages. It needs no capability:
-  it shows only what is the viewer's, and never a row where someone else acted on them.
+  Shows what was done in the signed-in person's name (D-82): the rows of the audit record whose
+  actor is them or one of their agents, allowed and refused, newest first, in pages. It needs no
+  capability: it shows only what is the viewer's, and never a row where someone else acted on
+  them.
   """
 
   use EhosWeb, :live_view

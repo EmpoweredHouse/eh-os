@@ -34,11 +34,11 @@ defmodule Ehos.AuthorityTest do
 
       # Each of these is about people, bindings, the record, the logs or an application's secrets,
       # not the platform's infrastructure (D-103 for the secrets).
-      # D-131: opening the console is not running the platform.
+      # D-131: opening the console is not running the platform. D-155: a domain is not either.
       does_not =
         ~w(ehos.people.manage ehos.people.read ehos.role_binding.manage ehos.audit.read
            ehos.telemetry.read ehos.platform_telemetry.read ehos.secret.manage ehos.console.use
-           ehos.mail.manage)
+           ehos.mail.manage ehos.domain.manage)
 
       assert Enum.sort(opens ++ does_not) == Enum.sort(Enum.map(Authority.catalogue(), & &1.name))
     end
@@ -326,7 +326,7 @@ defmodule Ehos.AuthorityTest do
     test "makes the first person administrator of the whole platform" do
       person = person_fixture()
 
-      assert {:ok, :bound} = Authority.bind_first_administrator(person)
+      assert Authority.bind_first_administrator(person) == {:ok, :bound}
 
       for %{name: capability} <- Authority.catalogue() do
         assert Authority.allowed?(person, capability, :platform)
@@ -339,9 +339,9 @@ defmodule Ehos.AuthorityTest do
       first = person_fixture()
       second = person_fixture()
 
-      assert {:ok, :bound} = Authority.bind_first_administrator(first)
-      assert {:ok, :administrator_exists} = Authority.bind_first_administrator(second)
-      assert {:ok, :administrator_exists} = Authority.bind_first_administrator(first)
+      assert Authority.bind_first_administrator(first) == {:ok, :bound}
+      assert Authority.bind_first_administrator(second) == {:ok, :administrator_exists}
+      assert Authority.bind_first_administrator(first) == {:ok, :administrator_exists}
 
       refute Authority.allowed?(second, "ehos.people.manage", :platform)
       assert Repo.aggregate(RoleBinding, :count) == 1
@@ -357,7 +357,7 @@ defmodule Ehos.AuthorityTest do
       )
 
       first = person_fixture()
-      assert {:ok, :bound} = Authority.bind_first_administrator(first)
+      assert Authority.bind_first_administrator(first) == {:ok, :bound}
       assert Authority.allowed?(first, "ehos.people.manage", :platform)
     end
 
@@ -365,7 +365,7 @@ defmodule Ehos.AuthorityTest do
       operator = person_fixture()
       bind_role(operator, "ehos.platform_operator")
 
-      assert {:ok, :bound} = Authority.bind_first_administrator(person_fixture())
+      assert Authority.bind_first_administrator(person_fixture()) == {:ok, :bound}
     end
   end
 

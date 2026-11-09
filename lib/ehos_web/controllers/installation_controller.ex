@@ -1,8 +1,8 @@
 defmodule EhosWeb.InstallationController do
   @moduledoc """
-  Where the installation runs and what it uses, through EHOS's API (Stage 7, step 11, #349): the
-  reading the console's Installation page shows, from the same function, `Ehos.Installation.read/1`
-  (D-90). A refusal answers `{"error", "message"}`, naming the capabilities, as the environments'
+  Answers where the installation runs and what it uses, through EHOS's API: the reading the
+  console's Installation page shows, from the same function, `Ehos.Installation.read/1` (D-90). A
+  refusal answers `{"error", "message"}`, naming the capabilities, as the environments'
   and resources' do.
 
   `ehos` is the EHOS that runs: its version, its commit and when it was installed, in ISO 8601, each
@@ -16,7 +16,8 @@ defmodule EhosWeb.InstallationController do
 
   alias Ehos.Installation
 
-  @doc false
+  @doc "`GET /api/v1/installation`: where the installation runs and what it uses."
+  @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def show(conn, _params) do
     case Installation.read(conn.assigns.current_scope) do
       {:ok, reading} ->

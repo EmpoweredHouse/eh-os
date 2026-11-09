@@ -1,24 +1,24 @@
 defmodule Ehos.SignIn do
   @moduledoc """
-  EHOS as an OpenID Connect provider for the workloads it deploys that sign people in (D-64, as
-  amended by D-66 and D-69): the decisions behind the endpoints, on the protocol core of `attesto`, whose
-  stores are EHOS's tables.
+  Decides sign-ins as the OpenID Connect provider of the workloads EHOS deploys that sign people
+  in (D-64): the decisions behind the endpoints, on the protocol core of `attesto`, whose stores
+  are EHOS's tables.
 
   **The authorization endpoint.** `authorize/2` decides a request against the console's sign-in:
 
-  - its client is one `Ehos.SignIn.Clients` knows, and its `redirect_uri` is that client's one
-    address, compared as an exact string; otherwise EHOS shows its own page and redirects nowhere;
+  - its client is one `Ehos.SignIn.Clients` knows, and its `redirect_uri` is one of that client's
+    addresses, compared as an exact string; otherwise EHOS shows its own page and redirects
+    nowhere;
   - the code flow only, with PKCE (`S256`), `state` and `nonce` required, the scope `openid` and,
-    beside it, `email` and `profile` (D-80), any other ignored, the default response mode, and no
+    beside it, `email` and `profile`, any other ignored, the default response mode, and no
     request objects;
   - the **granted set** is the client's own application, the applications the request names as
     `resource` (RFC 8707), then every other application the client may get credentials for, its
-    `resources` (D-70), whether or not the request names them (D-88); a `resource` outside them is
+    `resources`, whether or not the request names them; a `resource` outside them is
     `invalid_target`, recorded;
   - the person signs in at EHOS when nobody is signed in, when `prompt=login` asks it, and when the
     sign-in is past `max_age` or past the absolute limit from `auth_time`, the installation's,
-    twelve hours unless it sets another (D-66, D-113);
-    so a fresh code never extends a sign-in;
+    twelve hours unless it sets another, so a fresh code never extends a sign-in;
   - a person with no role in the client's own application or any the request names is refused,
     on EHOS's page, or sent back `access_denied` when the request asked `prompt=none`, and the
     refusal is recorded (FM-16, FM-21); otherwise a code is issued, recorded in the same
@@ -44,6 +44,7 @@ defmodule Ehos.SignIn do
       Ehos.Credentials,
       Ehos.DeploymentIdentities,
       Ehos.Deployments,
+      Ehos.Domains,
       Ehos.Environments,
       Ehos.Grants,
       Ehos.Installation,
@@ -275,8 +276,8 @@ defmodule Ehos.SignIn do
 
   An `id_token_hint` must be an ID token EHOS issued, expired or not, never a credential; its
   `aud` names the client, and a `client_id` sent beside it must agree. A
-  `post_logout_redirect_uri` is honoured only when it is exactly the client's derived one. With a
-  hint naming the person signed in, or with nobody signed in, the request is served at once;
+  `post_logout_redirect_uri` is honoured only when it is exactly one of the client's derived ones.
+  With a hint naming the person signed in, or with nobody signed in, the request is served at once;
   otherwise the person confirms, so that a page elsewhere cannot sign them out everywhere.
   """
   @spec end_session(map(), Scope.t() | nil, {String.t(), DateTime.t()} | nil) :: end_session()
@@ -433,7 +434,7 @@ defmodule Ehos.SignIn do
   defp post_logout_target(%EndSession{client_id: client_id} = request) do
     case signing_in(client_id) do
       {:ok, %Client{} = client} ->
-        EndSession.confirm_redirect(request, [client.post_logout_redirect_uri])
+        EndSession.confirm_redirect(request, Client.post_logout_redirect_uris(client))
 
       # A client gone since its ID token was issued may still sign the person out, to EHOS's page.
       :error when is_nil(request.post_logout_redirect_uri) ->
@@ -561,12 +562,12 @@ defmodule Ehos.SignIn do
   end
 
   # D-89: the terminal returns to the loopback address it names, on any port, when it is one; a
-  # workload's pages to their one address.
+  # workload's pages to their address, and to its mapped domain's while a mapping moves (D-155).
   defp registered_redirect_uris(%Client{kind: :terminal}, params) do
     if Client.loopback?(params["redirect_uri"]), do: [params["redirect_uri"]], else: []
   end
 
-  defp registered_redirect_uris(%Client{redirect_uri: redirect_uri}, _params), do: [redirect_uri]
+  defp registered_redirect_uris(%Client{} = client, _params), do: Client.redirect_uris(client)
 
   defp request_object(%{"request" => _object}),
     do: {"request_not_supported", "request objects are not supported"}

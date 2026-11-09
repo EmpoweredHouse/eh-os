@@ -1,6 +1,6 @@
 defmodule EhosWeb.Docs do
   @moduledoc """
-  Where the console links to EHOS's documentation: the repository's `docs/`, on GitHub, as it is
+  Links the console to EHOS's documentation: the repository's `docs/`, on GitHub, as it is
   at the version that runs. A release links to its tag, so the page describes what runs; a build
   between releases (`-dev`) links to the commit it was built from, or to `main` when it does not
   know it, as a build from a working tree does not. A commit built locally and never pushed is not

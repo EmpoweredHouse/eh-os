@@ -154,9 +154,11 @@ machine; on several it would cross the network
   admitted it ([EmpoweredHouse/ehos-tools#838](https://github.com/EmpoweredHouse/ehos-tools/pull/838)).
   A test against Let's Encrypt's test server moves an installation so, and sees a move whose
   console certificate is never issued leave the old host served
-  ([#1301](https://github.com/EmpoweredHouse/eh-os/issues/1301)). The record of a mapped domain is
-  not built; admission already holds the addresses' account to the
-  allowed domains beside the addresses' names
+  ([#1301](https://github.com/EmpoweredHouse/eh-os/issues/1301)). The governance plane gives a
+  mapped domain to the cluster once its DNS agrees, and withdraws one whose issuance failed, so
+  cert-manager's backoff spends no more of Let's Encrypt's limits; no test issues a mapped domain's
+  certificate yet ([#1371](https://github.com/EmpoweredHouse/eh-os/issues/1371)). Admission holds
+  the addresses' account to the allowed domains beside the addresses' names
   ([plan](../../plans/an-installation-at-the-company-s-domain.md)). That DNS server answers the internet on port 53, with no
   rate limit of its own, and every address the public authority signs, an ephemeral environment's
   included, is published in the Certificate Transparency logs ([D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md),

@@ -21,10 +21,34 @@ GitHub (`docs/releases.md`).
 - The forms that make an ephemeral environment, on the Environments page and on the Deploy page,
   have a box that gives the role bindings and the people agreement of the environment template.
   The box is set at first. If a person clears it, the environment never gets them.
+- A mapped domain shows its application. Once the DNS record is correct, EHOS gives the domain to
+  the cluster, and Let's Encrypt issues its certificate. EHOS then moves the application to the
+  domain and its sign-in with it, and the application's own address stops. A mapping of another
+  public entry keeps the entry's own address. The console and `/api/v1/domains` show each state:
+  **Switching**, **Active**, **Failed** with cert-manager's reason, **Lost** when the DNS record
+  of an active domain changes, and **Removing** while EHOS moves the application back to its own
+  address before the mapping goes.
+
+### Changed
+
+- The console's page of the installation's DNS records shows the records first. It lists the
+  application addresses without a certificate a moment later, and EHOS reads their certificates
+  from the cluster one time for each view of the page, not two.
 
 ## [0.27.0] - 2026-11-08
 
 ### Added
+
+- An administrator maps a domain of the company, such as `ledger.client.example`, to a public
+  entry of an application in a production environment, on the console's new **Domains** page or
+  with `GET`, `POST` and `DELETE` on `/api/v1/domains`. EHOS refuses a domain outside the chart's
+  `environments.domains.allowed`, a public suffix, the console's host, a zone's apex, and a domain
+  or an entry mapped already. The page of a domain shows the CNAME record to make, with a guide per
+  DNS provider, and what to change. EHOS checks the record at the name servers of the domain until
+  it is correct. The application does not answer at the domain yet. The new capability
+  `ehos.domain.manage` is granted by `ehos.administrator` alone, and EHOS records each mapping and
+  removal. EHOS refuses to remove a production environment that has a mapped domain: remove the
+  mapping first.
 
 - A person who forgot their password selects **Forgot your password?** on the log-in page. EHOS
   mails them a link that works for 1 hour and sets a new password. Their old password works until
@@ -79,8 +103,7 @@ GitHub (`docs/releases.md`).
   host or under it. The list needs `publicCertificates.enabled` and
   `environments.ingress.httpsOnly`. Plain HTTP to each allowed domain is redirected to HTTPS.
   Admission policies refuse a route, a certificate or an HTTP-01 challenge for a domain of the
-  company's own that is not on the list. A person cannot map a domain yet: the console and EHOS's
-  API will make mappings.
+  company's own that is not on the list.
 - The operator serves a domain that the `EhosDeployment` maps to a public entry: a route of its own
   beside the entry's address, `PHX_HOST` set to the domain once the mapping is switched, and the
   address withdrawn once that rollout is complete. It reports the certificate of each domain in the

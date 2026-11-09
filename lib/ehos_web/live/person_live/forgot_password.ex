@@ -1,6 +1,6 @@
 defmodule EhosWeb.PersonLive.ForgotPassword do
   @moduledoc """
-  "Forgot your password?" (D-163): a person gives their email address, and EHOS mails a link that
+  Shows "Forgot your password?" (D-163): a person gives their email address, and EHOS mails a link that
   sets a new password to it, when the address is someone's. The page answers the same for any
   address, and asks EHOS for the link in a task of its own (`EhosWeb.LinkRequests`), so neither its
   words nor its time say whether the address is someone's.

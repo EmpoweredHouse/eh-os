@@ -182,14 +182,15 @@ defmodule Ehos.Ehosctl do
   @spec json!(terminal(), [String.t()]) :: map()
   def json!(terminal, args) do
     case run(terminal, args ++ ["--json"]) do
-      {0, output} ->
-        case json(output) do
-          %{} = printed -> printed
-          nil -> flunk("ehosctl #{hd(args)} printed no JSON:\n#{shown(output)}")
-        end
+      {0, output} -> printed_json!(args, output)
+      {status, output} -> flunk("ehosctl #{hd(args)} exited #{status}:\n#{shown(output)}")
+    end
+  end
 
-      {status, output} ->
-        flunk("ehosctl #{hd(args)} exited #{status}:\n#{shown(output)}")
+  defp printed_json!(args, output) do
+    case json(output) do
+      %{} = printed -> printed
+      nil -> flunk("ehosctl #{hd(args)} printed no JSON:\n#{shown(output)}")
     end
   end
 

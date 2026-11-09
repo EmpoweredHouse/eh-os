@@ -1,14 +1,15 @@
 defmodule EhosWeb.Plugs.Parsers do
   @moduledoc """
-  The endpoint's `Plug.Parsers`, with one exception (D-140): `POST /api/v1/mail` with a credential
+  Parses the endpoint's request bodies with `Plug.Parsers`, with one exception (D-140): `POST
+  /api/v1/mail` with a credential
   an application's workload holds reads a JSON body up to `Ehos.Mail.max_body_bytes/0`, which
   holds the attachments of one message in base64. Every other request, that route's without a
-  workload's credential included, is parsed under `Plug.Parsers`' own limit of 8 MB, as before.
+  workload's credential included, is parsed under `Plug.Parsers`' own limit of 8 MB.
 
   The credential is verified here, before the body is read, so a caller without one does not make
   a node read the larger body; `EhosWeb.Plugs.APIAuth` verifies it again, and decides, in the
   router. With a credential that does not verify, or none, a body past the default limit is
-  answered as `APIAuth` answers that credential, 401 with its challenge, rather than 413 (#980): a
+  answered as `APIAuth` answers that credential, 401 with its challenge, rather than 413: a
   workload whose credential EHOS no longer accepts, as after its keys rotate, learns to take a new
   one, rather than that a message the larger limit takes is too large.
   """

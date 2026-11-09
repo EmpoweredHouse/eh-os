@@ -13,11 +13,12 @@ defmodule EhosWeb.LandscapeLiveTest do
   import Ehos.ResourcesFixtures
   import Hammox
   import Phoenix.LiveViewTest
+  import Ehos.ClusterMocks
 
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Deployments.Deployment
   alias Ehos.Repo
 
   @moduletag evidence: "D-123"
@@ -34,12 +35,12 @@ defmodule EhosWeb.LandscapeLiveTest do
     target = environment_fixture()
     default_binding_fixture(target, resource_fixture(serves: :non_production))
 
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _deployment -> :ok end)
+    mock_apply_application_ok()
+
+    mock_apply_deployment_ok()
 
     # The environment's page reads what the operator reports of it.
-    stub(Ehos.Environments.ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
+    mock_environment_status_not_found()
 
     c = %{administrator: administrator, admin: admin, target: target}
     ledger = deploy(c, "ledger", [ledger_graph()], :active)

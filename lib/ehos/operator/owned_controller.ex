@@ -3,14 +3,14 @@ defmodule Ehos.Operator.OwnedController do
   Watches what the operator made for deployments, the `Deployment`, the `Service`s, the
   `Ingress`es, the network rule and the Jobs in each environment's namespace, and reconciles their
   owner on any change (D-55): a `kubectl` edit is undone, a `Deployment` whose rollout moves is
-  reported, and an owner being removed takes its next step once its Deployment or a Job has moved
-  (#652), each within one pass rather than at the owner's next periodic one. Pods and what
-  CloudNativePG drops in the data's namespace are not watched: a removal waiting on them still
-  takes its next step at the periodic pass.
+  reported, and an owner being removed takes its next step once its Deployment or a Job has moved,
+  each within one pass rather than at the owner's next periodic one. Pods and what CloudNativePG
+  drops in the data's namespace are not watched: a removal waiting on them still takes its next
+  step at the periodic pass.
 
   The objects carry no owner reference, which cannot cross namespaces, so the owner is found by
   their labels: the `EhosDeployment` `<application>-<environment>` in EHOS's namespace, for an
-  object in that environment's namespace or, an address, in `ehos-addresses` (D-117, #828).
+  object in that environment's namespace or, an address, in `ehos-addresses` (D-117).
   Anything else, an object without both labels or in another namespace, is left alone.
 
   The periodic list of these objects is not acted on: each owner's own periodic pass covers it.

@@ -61,7 +61,7 @@ defmodule Ehos.RoleBindingsLockTest do
     await_waiting_on_lock(binding, backend)
     Ehos.Unboxed.commit(holder)
 
-    assert {:error, :forbidden} = Task.await(binding)
+    assert Task.await(binding) == {:error, :forbidden}
 
     Ehos.Unboxed.run(fn ->
       refute Authority.allowed?(target, "ehos.environment.manage", :platform)
@@ -93,7 +93,7 @@ defmodule Ehos.RoleBindingsLockTest do
     await_waiting_on_lock(binding, backend)
     Ehos.Unboxed.commit(holder)
 
-    assert {:error, :unknown_principal} = Task.await(binding)
+    assert Task.await(binding) == {:error, :unknown_principal}
 
     Ehos.Unboxed.run(fn ->
       refute Repo.get_by(RoleBinding, principal_id: target.id)
@@ -132,7 +132,7 @@ defmodule Ehos.RoleBindingsLockTest do
 
     # Read before the lock, the owner not yet disabled would let the agent through as someone, and
     # it would be refused only later, as beyond its owner.
-    assert {:error, :unknown_principal} = Task.await(binding)
+    assert Task.await(binding) == {:error, :unknown_principal}
 
     Ehos.Unboxed.run(fn ->
       refute Repo.get_by(RoleBinding, principal_id: agent.id)
@@ -191,7 +191,7 @@ defmodule Ehos.RoleBindingsLockTest do
     await_waiting_on_lock(disabling, backend)
     Ehos.Unboxed.commit(holder)
 
-    assert {:error, :forbidden} = Task.await(disabling)
+    assert Task.await(disabling) == {:error, :forbidden}
   end
 
   test "re-enabling waits for the removal of the enabler's own binding, and is then refused", %{
@@ -215,6 +215,6 @@ defmodule Ehos.RoleBindingsLockTest do
     await_waiting_on_lock(enabling, backend)
     Ehos.Unboxed.commit(holder)
 
-    assert {:error, :forbidden} = Task.await(enabling)
+    assert Task.await(enabling) == {:error, :forbidden}
   end
 end

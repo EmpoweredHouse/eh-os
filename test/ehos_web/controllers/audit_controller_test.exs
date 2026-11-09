@@ -250,8 +250,8 @@ defmodule EhosWeb.AuditControllerTest do
                |> json_response(422)
 
       for body <- [%{}, %{name: 7}] do
-        assert %{"error" => "invalid"} =
-                 c.conn |> as(c.nobody) |> post(~p"/api/v1/me/agents", body) |> json_response(422)
+        assert c.conn |> as(c.nobody) |> post(~p"/api/v1/me/agents", body) |> json_response(422) ==
+                 %{"error" => "invalid", "message" => "name is required, as text."}
       end
 
       assert [%Event{reason: "invalid", via: :api}] = refused("agent.create")

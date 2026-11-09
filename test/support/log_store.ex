@@ -78,7 +78,7 @@ defmodule Ehos.LogStore do
       )
     end)
 
-    :ok
+    stub_tail_reading()
   end
 
   @doc "A store that does not answer, a reading or a tail."
@@ -118,6 +118,13 @@ defmodule Ehos.LogStore do
   def stub_log_store_over_http do
     Hammox.stub(StoreMock, :query, &StoreImpl.query/3)
     Hammox.stub(StoreMock, :tail, &StoreImpl.tail/4)
+    stub_tail_reading()
+  end
+
+  # A tail the implementation opened is read and cancelled by the implementation.
+  defp stub_tail_reading do
+    Hammox.stub(StoreMock, :read_tail, &StoreImpl.read_tail/2)
+    Hammox.stub(StoreMock, :cancel_tail, &StoreImpl.cancel_tail/1)
     :ok
   end
 end

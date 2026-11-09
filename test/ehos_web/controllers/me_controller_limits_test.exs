@@ -11,7 +11,7 @@ defmodule EhosWeb.MeControllerLimitsTest do
        %{conn: conn} do
     person = person_fixture()
     {:ok, %{token: token}} = ehos_credential(person)
-    mock_hit("me_api:#{person.id}", {:deny, 30_000})
+    mock_hit_once("me_api:#{person.id}", {:deny, 30_000})
 
     refused =
       conn |> put_req_header("authorization", "Bearer #{token}") |> get(~p"/api/v1/me/roles")
@@ -24,6 +24,6 @@ defmodule EhosWeb.MeControllerLimitsTest do
            }
   end
 
-  defp mock_hit(key, answer),
+  defp mock_hit_once(key, answer),
     do: expect(Ehos.RateLimitMock, :hit, fn ^key, 60_000, 600, 1 -> answer end)
 end

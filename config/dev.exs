@@ -108,7 +108,13 @@ config :ehos, Ehos.Environments.Cluster,
 # from source either, nor the DNS records checked (D-158), for the same reason: the cluster's
 # governance plane does.
 config :ehos, Ehos.Application,
-  starts: [poller: false, environment_expirer: false, build_expirer: false, domain_checker: false]
+  starts: [
+    poller: false,
+    environment_expirer: false,
+    build_expirer: false,
+    domain_checker: false,
+    mapping_checker: false
+  ]
 
 # D-54: the data resource the chart installs by default in the local cluster, which
 # `mix ehos.resources.register` registers in the console running from source.

@@ -1,6 +1,6 @@
 defmodule Ehos.RoleBindings do
   @moduledoc """
-  Binding roles to principals, and removing them, in the console (D-31).
+  Binds roles to principals, and removes them, in the console (D-31).
 
   A binding is refused unless the binder holds `ehos.role_binding.manage` over a scope that
   contains the binding's. Beyond that:
@@ -9,17 +9,17 @@ defmodule Ehos.RoleBindings do
     capability it grants. Without this an application administrator could make themselves
     `ehos.administrator` of their application. This is Kubernetes RBAC's escalation rule.
   - **An application role** is bound in one application × environment (P-6). Its namespace must be
-    that application's name, and it must be a role of the version in force there (D-32).
+    that application's name, and it must be a role of the version in force there.
     `ehos.role_binding.manage` over that scope is enough: nobody holds an application's
     capabilities before its first binding, so requiring them would leave the role unbindable.
-    This is how D-31's rule reads for application roles.
+    This is how the rule above reads for application roles.
   - **An agent** is never bound a role that grants a capability its owner does not hold in that
     scope, platform or application alike (FM-18).
 
   A binding names a role, and an application role means what the version in force says. When a
   later version drops the role, the binding stays and grants nothing, and it is listed as gone.
 
-  Every decision, a refusal as well as a binding, is in the audit record (D-39).
+  Every decision, a refusal as well as a binding, is in the audit record.
   """
 
   use Boundary,

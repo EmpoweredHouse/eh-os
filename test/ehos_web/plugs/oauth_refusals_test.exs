@@ -27,7 +27,12 @@ defmodule EhosWeb.Plugs.OAuthRefusalsTest do
 
     assert conn.halted
     assert conn.status == 413
-    assert %{"error" => "invalid_request"} = Jason.decode!(conn.resp_body)
+
+    assert Jason.decode!(conn.resp_body) == %{
+             "error" => "invalid_request",
+             "error_description" => "the request body is too large"
+           }
+
     assert Plug.Conn.get_resp_header(conn, "www-authenticate") == []
     # What is left of the body is never read as the next request.
     assert Plug.Conn.get_resp_header(conn, "connection") == ["close"]

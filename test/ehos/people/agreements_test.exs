@@ -177,7 +177,7 @@ defmodule Ehos.People.AgreementsTest do
     assert Agreements.agree(c.admin, ledger().id, c.target.id) ==
              {:error, :not_requested}
 
-    assert {:ok, []} = Agreements.requests(c.admin)
+    assert Agreements.requests(c.admin) == {:ok, []}
     assert [%{outcome: :refused, reason: "not_requested"}] = events("people.agree")
   end
 
@@ -202,7 +202,7 @@ defmodule Ehos.People.AgreementsTest do
     )
 
     assert Agreements.agree(c.admin, ledger().id, c.target.id) == {:error, :not_found}
-    assert {:ok, []} = Agreements.requests(c.admin)
+    assert Agreements.requests(c.admin) == {:ok, []}
 
     assert Enum.all?(events("people.agree"), &(&1.reason == "not_found"))
     assert [%{reason: "not_found"}] = events("people.withdraw")
