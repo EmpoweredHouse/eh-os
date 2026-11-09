@@ -11,9 +11,10 @@ defmodule Ehos.Environments.Environment do
 
   A removed environment keeps its row, with `removed_at`, because the audit record names it (D-58).
 
-  An ephemeral environment names the application it belongs to, the template it was made from, who
-  made it, and when it expires; a production environment has none of these, which the database
-  checks too. These are set by `Ehos.Environments`, never cast from a request.
+  An ephemeral environment that an application's member made names the application it belongs to,
+  the template it was made from, who made it and when it expires; one the release command made
+  may lack them. A production environment has none of these, which the database checks too. `Ehos.EnvironmentLifecycle` sets them, never cast from a
+  request.
   """
 
   use Ecto.Schema

@@ -40,7 +40,8 @@ defmodule Ehos.SignIn.ClientsImpl do
   The clients of EHOS's provider, derived from the deployments EHOS has made (D-64):
   `<application>/<environment>` is a client while that application's active deployment there, in
   an environment not removed, has a client key the operator reported for it and a spec that
-  signs people in (`signIn`), asks to read the people (`people`), or both. What it may
+  signs people in (`signIn`), asks to read the people (`people`), sends mail (`mail`), or more than
+  one of these. What it may
   do is read from that one row: a key alone never says the deployment still asks, since the poller
   copies a reported key to every deployment in force.
 
@@ -55,8 +56,8 @@ defmodule Ehos.SignIn.ClientsImpl do
     audience, `<other>/<environment>`. One named and not agreed is not there, so a request naming
     it is `invalid_target`; one agreed and no longer named is not there either.
 
-  One that only reads the people has no addresses, and only `client_credentials`; one that reads
-  them has its workload's application and environment ids.
+  One that only reads the people or sends mail has no addresses, and only `client_credentials`;
+  one that does either has its workload's application and environment ids.
 
   Every address is `Ehos.Deployments.web_address/2`'s, as for every application's address. The
   key is the poller's copy of what the operator reported, so a rotated key is trusted from the pass

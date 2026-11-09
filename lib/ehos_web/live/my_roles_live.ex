@@ -1,6 +1,6 @@
 defmodule EhosWeb.MyRolesLive do
   @moduledoc """
-  Shows the signed-in person's own roles, and makes and removes their agents (D-31, D-37).
+  Shows the signed-in person's own roles, and lists and makes their agents (D-31, D-37).
 
   It needs no capability: it shows only what is the viewer's, and anyone signed in may create an
   agent, which holds nothing until someone who manages bindings binds it a role, never beyond what
