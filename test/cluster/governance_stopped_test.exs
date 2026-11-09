@@ -93,7 +93,9 @@ defmodule Ehos.Cluster.GovernanceStoppedTest do
       match?([%{"metadata" => %{"name" => name}}] when name != old, serving_pods())
     end)
 
-    assert {200, _recorded} = record_entry(clerk["token"])
+    # #1425: the ingress routes to the new pod a moment after it is ready, and answers 502 until it
+    # does, so the first answer of the new pod is waited for, not the first answer.
+    await_entry_recorded(clerk)
   end
 
   # The operator undoes a change to what it made by itself (D-55, D-65): the Deployment's replicas,
@@ -128,7 +130,14 @@ defmodule Ehos.Cluster.GovernanceStoppedTest do
       match?({_output, 0}, kubectl(["-n", "ehos-addresses", "get", "ingress", route]))
     end)
 
-    assert {200, _recorded} = record_entry(clerk["token"])
+    # Traefik takes up the Ingress made again a moment later, and answers 404 until it does.
+    await_entry_recorded(clerk)
+  end
+
+  defp await_entry_recorded(clerk) do
+    await("ledger did not record the clerk's entry", 60, fn ->
+      match?({200, _recorded}, record_entry(clerk["token"]))
+    end)
   end
 
   defp replicas,
