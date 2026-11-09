@@ -14,8 +14,8 @@ defmodule Ehos.ReleaseTest do
     end
   end
 
-  describe "await/3" do
-    test "returns as soon as the database answers" do
+  describe "waiting for the database" do
+    test "is over as soon as the database answers" do
       {:ok, calls} = Agent.start_link(fn -> 0 end)
 
       check = fn ->

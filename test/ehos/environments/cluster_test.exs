@@ -83,34 +83,32 @@ defmodule Ehos.Environments.ClusterTest do
       }
     ]
 
-    assert :ok =
-             apply_environment(%Environment{
-               name: "ledger-pr-1",
-               type: :ephemeral,
-               quota: %{"pods" => "6"},
-               limits: limits
-             })
+    assert apply_environment(%Environment{
+             name: "ledger-pr-1",
+             type: :ephemeral,
+             quota: %{"pods" => "6"},
+             limits: limits
+           }) == :ok
 
     assert_received {:body, %{"spec" => spec}}
     assert spec == %{"type" => "ephemeral", "quota" => %{"pods" => "6"}, "limits" => limits}
 
     # One made before D-98 has neither, and gets the chart's ephemeral ones.
-    assert :ok = apply_environment(%Environment{name: "old", type: :ephemeral})
+    assert apply_environment(%Environment{name: "old", type: :ephemeral}) == :ok
     assert_received {:body, %{"spec" => %{"type" => "ephemeral"} = spec}}
     refute Map.has_key?(spec, "quota")
 
     # D-143: a production environment's own, as it names them, and none once it is cleared.
-    assert :ok =
-             apply_environment(%Environment{
-               name: "eu",
-               type: :production,
-               quota: %{"pods" => "8"}
-             })
+    assert apply_environment(%Environment{
+             name: "eu",
+             type: :production,
+             quota: %{"pods" => "8"}
+           }) == :ok
 
     assert_received {:body, %{"spec" => spec}}
     assert spec == %{"type" => "production", "quota" => %{"pods" => "8"}}
 
-    assert :ok = apply_environment(%Environment{name: "eu", type: :production})
+    assert apply_environment(%Environment{name: "eu", type: :production}) == :ok
     assert_received {:body, %{"spec" => %{"type" => "production"} = spec}}
     assert spec == %{"type" => "production"}
   end

@@ -142,7 +142,10 @@ defmodule EhosWeb.LogTailTest do
     for _tail <- 1..3,
         do: {:ok, _follower} = Telemetry.follow(scope, target, %{}, subscriber: holder)
 
-    assert %{"error" => "too_many_tails"} = c.conn |> get(c.tail) |> json_response(429)
+    assert c.conn |> get(c.tail) |> json_response(429) == %{
+             "error" => "too_many_tails",
+             "message" => "You already follow 3 logs. Stop one to follow another."
+           }
 
     # Let go of the three, and wait for each to go, before the test's sandbox goes.
     :ok = Ehos.Followers.let_go(c.reader.id)

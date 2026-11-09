@@ -6,13 +6,13 @@ defmodule Ehos.PromotionsMailRelayTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
+  import Ehos.ClusterMocks
   import Hammox
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment}
-  alias Ehos.Environments
+  alias Ehos.Deployments.Deployment
   alias Ehos.Environments.Templates
   alias Ehos.Promotions
 
@@ -43,13 +43,11 @@ defmodule Ehos.PromotionsMailRelayTest do
     developer = Scope.for_person(person_fixture())
     bind_role(developer.person, "ehos.application_administrator", {:application, application.id})
 
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _spec -> :ok end)
+    mock_apply_application_ok()
+    mock_apply_deployment_ok()
 
-    Environments.ClusterMock
-    |> stub(:environment_status, fn _name -> {:error, :not_found} end)
-    |> stub(:apply_environment, fn _environment -> :ok end)
+    mock_environment_status_not_found()
+    mock_apply_environment_ok()
 
     {:ok, template} =
       Templates.create(admin, %{"name" => "sandbox-#{System.unique_integer([:positive])}"})

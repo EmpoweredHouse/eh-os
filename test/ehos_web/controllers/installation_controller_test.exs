@@ -103,8 +103,25 @@ defmodule EhosWeb.InstallationControllerTest do
   test "answers null nodes when they could not be listed", c do
     mock_list(%{nodes: {:error, :timeout}})
 
-    assert %{"nodes" => nil, "quotas" => "available"} =
-             c.conn |> as(c.operator) |> get(~p"/api/v1/installation") |> json_response(200)
+    assert c.conn |> as(c.operator) |> get(~p"/api/v1/installation") |> json_response(200) == %{
+             "ehos" => %{
+               "commit" => nil,
+               "installed_at" => nil,
+               "version" => Ehos.Version.version()
+             },
+             "environments" => [],
+             "four_eyes" => %{"on" => true, "since" => nil},
+             "installation" => %{
+               "console" => "https://ehos.test",
+               "name" => nil,
+               "provider" => nil,
+               "region" => nil,
+               "size" => nil
+             },
+             "nodes" => nil,
+             "quotas" => "available",
+             "usage" => "available"
+           }
   end
 
   test "refuses someone with no platform capability, recorded as the API's, and asks nothing",

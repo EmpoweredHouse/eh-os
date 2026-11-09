@@ -390,21 +390,24 @@ defmodule Ehos.ClusterCase do
   @spec ca_file() :: Path.t()
   def ca_file do
     case :persistent_term.get({__MODULE__, :ca_file}, nil) do
-      nil ->
-        pem =
-          case Cluster.ca_certificate() do
-            {:ok, pem} -> pem
-            {:error, message} -> ExUnit.Assertions.flunk("The cluster's CA: #{message}")
-          end
+      nil -> written_ca_file()
+      path -> path
+    end
+  end
 
-        path = Cluster.ca_file()
-        File.mkdir_p!(Path.dirname(path))
-        File.write!(path, pem)
-        :persistent_term.put({__MODULE__, :ca_file}, path)
-        path
+  defp written_ca_file do
+    pem = cluster_ca_certificate()
+    path = Cluster.ca_file()
+    File.mkdir_p!(Path.dirname(path))
+    File.write!(path, pem)
+    :persistent_term.put({__MODULE__, :ca_file}, path)
+    path
+  end
 
-      path ->
-        path
+  defp cluster_ca_certificate do
+    case Cluster.ca_certificate() do
+      {:ok, pem} -> pem
+      {:error, message} -> ExUnit.Assertions.flunk("The cluster's CA: #{message}")
     end
   end
 

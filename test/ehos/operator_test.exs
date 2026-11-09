@@ -41,7 +41,7 @@ defmodule Ehos.OperatorTest do
     assert Bonny.Config.name() == "ehos-operator"
   end
 
-  describe "children/1" do
+  describe "the operator's processes" do
     @describetag :tmp_dir
 
     test "starts no manager when told not to" do

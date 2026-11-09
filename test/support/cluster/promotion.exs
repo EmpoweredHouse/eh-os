@@ -85,6 +85,57 @@ deployment = fn d ->
   ])
 end
 
+# D-105: production is reached by promotion alone, whoever asks.
+deployed_directly = fn admin, production ->
+  case Deployments.deploy(admin, production, given.image, given.manifest) do
+    {:ok, made} -> %{deployed: made.id}
+    {:error, reason} -> %{refused: inspect(reason)}
+  end
+end
+
+owner_bound = fn admin, owner, role, where ->
+  case RoleBindings.bind(admin, owner.id, role, where) do
+    {:ok, _binding} -> :ok
+    {:error, :already_bound} -> :ok
+  end
+end
+
+approved_by = fn scope, promotion ->
+  case Promotions.approve(scope, promotion.id) do
+    {:ok, _approved} -> %{approved: true}
+    {:error, reason} -> %{refused: inspect(reason)}
+  end
+end
+
+ephemeral_made = fn admin, application ->
+  case Ehos.EnvironmentLifecycle.create_ephemeral(admin, %{
+         "name" => given.ephemeral,
+         "application" => application.name,
+         "template" => "candidates"
+       }) do
+    {:ok, created} -> created
+    {:error, reason} -> raise "#{given.ephemeral} was refused: #{inspect(reason)}"
+  end
+end
+
+deployed_in = fn admin, environment ->
+  case Deployments.deploy(admin, environment, given.image, given.manifest) do
+    {:ok, made} -> active.(made)
+    {:error, reason} -> raise "ledger was refused there: #{inspect(reason)}"
+  end
+end
+
+ephemeral_removed = fn
+  _admin, nil ->
+    %{removed: false}
+
+  admin, %Environment{} = environment ->
+    case Ehos.EnvironmentLifecycle.remove(admin, environment, given.ephemeral) do
+      {:ok, _removed} -> %{removed: true}
+      {:error, reason} -> %{refused: inspect(reason)}
+    end
+end
+
 {:ok, printed, _apps} =
   Ecto.Migrator.with_repo(Repo, fn _repo ->
     admin = Scope.for_person(administrator.())
@@ -95,12 +146,7 @@ end
         "promote" ->
           production = served_by_shared.(admin, given.production)
 
-          # D-105: production is reached by promotion alone, whoever asks.
-          direct =
-            case Deployments.deploy(admin, production, given.image, given.manifest) do
-              {:ok, made} -> %{deployed: made.id}
-              {:error, reason} -> %{refused: inspect(reason)}
-            end
+          direct = deployed_directly.(admin, production)
 
           candidate = candidate.(admin, given.manifest, given.image)
           application = Repo.get!(App, candidate.application_id)
@@ -112,20 +158,13 @@ end
                 {"ehos.process_owner", {:application, application.id}},
                 {"ehos.registrar", {:application, application.id, production.id}}
               ] do
-            case RoleBindings.bind(admin, owner.id, role, where) do
-              {:ok, _binding} -> :ok
-              {:error, :already_bound} -> :ok
-            end
+            owner_bound.(admin, owner, role, where)
           end
 
           {:ok, promotion} =
             Promotions.request(admin, application.name, candidate.id, production.name)
 
-          own =
-            case Promotions.approve(admin, promotion.id) do
-              {:ok, _approved} -> %{approved: true}
-              {:error, reason} -> %{refused: inspect(reason)}
-            end
+          own = approved_by.(admin, promotion)
 
           {:ok, approved} = Promotions.approve(Scope.for_person(owner), promotion.id)
 
@@ -168,21 +207,8 @@ end
             Ehos.EnvironmentLifecycle.remove(admin, leftover, leftover.name)
           end
 
-          environment =
-            case Ehos.EnvironmentLifecycle.create_ephemeral(admin, %{
-                   "name" => given.ephemeral,
-                   "application" => application.name,
-                   "template" => "candidates"
-                 }) do
-              {:ok, created} -> created
-              {:error, reason} -> raise "#{given.ephemeral} was refused: #{inspect(reason)}"
-            end
-
-          deployed =
-            case Deployments.deploy(admin, environment, given.image, given.manifest) do
-              {:ok, made} -> active.(made)
-              {:error, reason} -> raise "ledger was refused there: #{inspect(reason)}"
-            end
+          environment = ephemeral_made.(admin, application)
+          deployed = deployed_in.(admin, environment)
 
           environment
           |> Ecto.Changeset.change(
@@ -210,16 +236,7 @@ end
           }
 
         "remove" ->
-          case Environments.get_environment_by_name(given.ephemeral) do
-            nil ->
-              %{removed: false}
-
-            %Environment{} = environment ->
-              case Ehos.EnvironmentLifecycle.remove(admin, environment, given.ephemeral) do
-                {:ok, _removed} -> %{removed: true}
-                {:error, reason} -> %{refused: inspect(reason)}
-              end
-          end
+          ephemeral_removed.(admin, Environments.get_environment_by_name(given.ephemeral))
       end
 
     Jason.encode!(result)

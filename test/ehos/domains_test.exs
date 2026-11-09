@@ -168,10 +168,7 @@ defmodule Ehos.DomainsTest do
       zone(%{{apex, :ns} => ["ns1.dns.example"]})
       answerer = DNSZone.answerer()
 
-      stub(Ehos.DNSMock, :query, fn name, type, server ->
-        Process.sleep(20)
-        answerer.(name, type, server)
-      end)
+      mock_slow_query(answerer)
 
       assert Check.apex(apex, "client.example", Ehos.DNSMock, deadline: 10) == :unknown
       assert Check.apex(apex, "client.example", Ehos.DNSMock) == true
@@ -181,12 +178,7 @@ defmodule Ehos.DomainsTest do
       deep = "a.b.c.d.e.f.g.h.#{c.domain}"
       DNSZone.stub(%{}, host: @host, zones: ["client.example", "g.h.#{c.domain}"])
       answerer = DNSZone.answerer()
-      test = self()
-
-      stub(Ehos.DNSMock, :query, fn name, type, server ->
-        if type == :soa, do: send(test, {:soa, name})
-        answerer.(name, type, server)
-      end)
+      mock_query_told(answerer, self())
 
       assert {:ok, %{name: ^deep}} = Domains.map(c.admin, params(c, %{"domain" => deep}))
 
@@ -229,10 +221,10 @@ defmodule Ehos.DomainsTest do
 
     test "refuses every mapping without public certificates or the values of the records", c do
       zone()
-      stub(Ehos.Installation.SettingsMock, :domain_records, fn -> :off end)
+      mock_domain_records(:off)
       assert Domains.map(c.admin, params(c)) == {:error, :not_public}
 
-      stub(Ehos.Installation.SettingsMock, :domain_records, fn -> :unknown end)
+      mock_domain_records(:unknown)
       assert Domains.map(c.admin, params(c)) == {:error, :values_unknown}
     end
 
@@ -300,7 +292,8 @@ defmodule Ehos.DomainsTest do
         |> Map.put("domains", [c.domain])
         |> Jason.encode!()
 
-      assert {:error, _invalid} = Ehos.Applications.submit_manifest(c.admin, document)
+      assert Ehos.Applications.submit_manifest(c.admin, document) ==
+               {:error, ["\"domains\" is not a field of ehos.manifest/v2"]}
     end
   end
 
@@ -453,7 +446,7 @@ defmodule Ehos.DomainsTest do
 
     test "checks nothing that is not due, and nothing without public certificates", c do
       zone(made(c.domain))
-      stub(Ehos.Installation.SettingsMock, :domain_records, fn -> :off end)
+      mock_domain_records(:off)
       assert Domains.check_due() == 0
 
       public_installation()
@@ -671,4 +664,21 @@ defmodule Ehos.DomainsTest do
 
   defp events(action),
     do: Repo.all(from e in Event, where: e.action == ^action, order_by: e.occurred_at)
+
+  defp mock_domain_records(said),
+    do: stub(Ehos.Installation.SettingsMock, :domain_records, fn -> said end)
+
+  defp mock_slow_query(answerer) do
+    stub(Ehos.DNSMock, :query, fn name, type, server ->
+      Process.sleep(20)
+      answerer.(name, type, server)
+    end)
+  end
+
+  defp mock_query_told(answerer, test) do
+    stub(Ehos.DNSMock, :query, fn name, type, server ->
+      if type == :soa, do: send(test, {:soa, name})
+      answerer.(name, type, server)
+    end)
+  end
 end

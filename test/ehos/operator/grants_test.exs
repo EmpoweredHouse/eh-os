@@ -205,14 +205,14 @@ defmodule Ehos.Operator.GrantsTest do
     assert options[:connect_timeout] == 10_000
   end
 
-  test "run/0 reads the Job's variables through JobEnvironment, and stops before connecting without PGHOST" do
+  test "the Job reads its variables through JobEnvironment, and stops before connecting without PGHOST" do
     mock_variables(%{})
 
     error = assert_raise KeyError, &Grants.run/0
     assert error.key == "PGHOST"
   end
 
-  describe "run/2" do
+  describe "the grants Job" do
     # Outside the sandbox, as the Job connects: the test database has no TLS, so the connection
     # the Job would make is changed only in that.
     @describetag :tmp_dir

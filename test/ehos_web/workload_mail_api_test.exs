@@ -10,13 +10,14 @@ defmodule EhosWeb.WorkloadMailAPITest do
   import Ehos.ResourcesFixtures
   import Hammox
   import Swoosh.TestAssertions
+  import Ehos.ClusterMocks
 
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
   alias Ehos.Credentials
   alias Ehos.Credentials.Keys
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Deployments.Deployment
   alias Ehos.Mail.Agreements
   alias Ehos.Operator.Workload, as: OperatorWorkload
   alias Ehos.Repo
@@ -37,9 +38,9 @@ defmodule EhosWeb.WorkloadMailAPITest do
     target = environment_fixture()
     default_binding_fixture(target, resource_fixture(serves: :non_production))
 
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _spec -> :ok end)
+    mock_apply_application_ok()
+
+    mock_apply_deployment_ok()
 
     mock_fetch_from_deployments()
 
@@ -177,7 +178,16 @@ defmodule EhosWeb.WorkloadMailAPITest do
     assert_email_sent(to: [{"", c.administrator.email}])
 
     {:ok, _} = Agreements.withdraw(c.admin, c.ledger.id, c.target.id)
-    assert %{"error" => "not_agreed"} = token |> send_mail(body(c)) |> json_response(403)
+
+    assert token |> send_mail(body(c)) |> json_response(403) == %{
+             "error" => "not_agreed",
+             "message" =>
+               "No mail agreement is in force for this application here. Someone who holds ehos.mail.manage gives one on the Installation page.",
+             "reasons" => [
+               "no mail agreement is in force for this application in this environment"
+             ]
+           }
+
     assert_no_email_sent()
   end
 
@@ -190,7 +200,7 @@ defmodule EhosWeb.WorkloadMailAPITest do
 
     first = token |> send_mail(body(c), key) |> json_response(200)
     assert_email_sent(to: [{"", c.administrator.email}])
-    assert ^first = token |> send_mail(body(c), key) |> json_response(200)
+    assert token |> send_mail(body(c), key) |> json_response(200) == first
     assert_no_email_sent()
 
     assert %{"error" => "idempotency_key_reused", "reasons" => [_]} =
@@ -208,7 +218,11 @@ defmodule EhosWeb.WorkloadMailAPITest do
     {:ok, _} = Agreements.agree(c.admin, c.ledger.id, c.target.id, %{level: :internal})
     {:ok, %{token: person}} = ehos_credential(c.administrator)
 
-    assert %{"error" => "forbidden"} = person |> send_mail(body(c)) |> json_response(403)
+    assert person |> send_mail(body(c)) |> json_response(403) == %{
+             "error" => "forbidden",
+             "message" => "Only an application's workload sends mail through EHOS.",
+             "reasons" => ["only an application's workload sends mail through EHOS"]
+           }
 
     token = credential(c)
 
@@ -299,8 +313,11 @@ defmodule EhosWeb.WorkloadMailAPITest do
     {:ok, _} = Agreements.agree(c.admin, c.ledger.id, c.target.id, %{level: :internal})
     mock_mail_disabled()
 
-    assert %{"error" => "mail_disabled"} =
-             c |> credential() |> send_mail(body(c)) |> json_response(503)
+    assert c |> credential() |> send_mail(body(c)) |> json_response(503) == %{
+             "error" => "mail_disabled",
+             "message" => "This installation sends no mail.",
+             "reasons" => ["this installation sends no mail"]
+           }
   end
 
   # The clients of sign-in are those the deployments make, as in a release.

@@ -10,6 +10,7 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Hammox
+  import Ehos.ClusterMocks
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications.Application
@@ -22,10 +23,10 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
   setup :verify_on_exit!
 
   setup do
-    stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
-    stub(ClusterMock, :environment_statuses, fn -> {:ok, %{}} end)
-    stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
-    stub(ClusterMock, :delete_environment, fn _name -> :ok end)
+    mock_environment_status_not_found()
+    mock_environment_statuses({:ok, %{}})
+    mock_apply_environment_ok()
+    mock_delete_environment()
 
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
@@ -519,4 +520,9 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
       Hammox.stub(SettingsMock, :ephemeral, fn ->
         Map.merge(SettingsImpl.ephemeral(), Map.new(over))
       end)
+
+  defp mock_environment_statuses(statuses),
+    do: stub(ClusterMock, :environment_statuses, fn -> statuses end)
+
+  defp mock_delete_environment, do: stub(ClusterMock, :delete_environment, fn _name -> :ok end)
 end

@@ -94,8 +94,10 @@ defmodule EhosWeb.TemplateEntryControllerTest do
     body = %{"person" => c.tester.id, "role" => "#{c.application}.accountant"}
     c.conn |> as(c.binder) |> post(entries_path(c), body) |> json_response(201)
 
-    assert %{"error" => "already_set"} =
-             c.conn |> as(c.binder) |> post(entries_path(c), body) |> json_response(409)
+    assert c.conn |> as(c.binder) |> post(entries_path(c), body) |> json_response(409) == %{
+             "error" => "already_set",
+             "message" => "The environment template already holds this role entry."
+           }
 
     assert %{"error" => "forbidden"} =
              c.conn |> as(c.tester) |> post(entries_path(c), body) |> json_response(403)

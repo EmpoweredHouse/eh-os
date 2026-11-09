@@ -326,7 +326,7 @@ defmodule Ehos.AuthorityTest do
     test "makes the first person administrator of the whole platform" do
       person = person_fixture()
 
-      assert {:ok, :bound} = Authority.bind_first_administrator(person)
+      assert Authority.bind_first_administrator(person) == {:ok, :bound}
 
       for %{name: capability} <- Authority.catalogue() do
         assert Authority.allowed?(person, capability, :platform)
@@ -339,9 +339,9 @@ defmodule Ehos.AuthorityTest do
       first = person_fixture()
       second = person_fixture()
 
-      assert {:ok, :bound} = Authority.bind_first_administrator(first)
-      assert {:ok, :administrator_exists} = Authority.bind_first_administrator(second)
-      assert {:ok, :administrator_exists} = Authority.bind_first_administrator(first)
+      assert Authority.bind_first_administrator(first) == {:ok, :bound}
+      assert Authority.bind_first_administrator(second) == {:ok, :administrator_exists}
+      assert Authority.bind_first_administrator(first) == {:ok, :administrator_exists}
 
       refute Authority.allowed?(second, "ehos.people.manage", :platform)
       assert Repo.aggregate(RoleBinding, :count) == 1
@@ -357,7 +357,7 @@ defmodule Ehos.AuthorityTest do
       )
 
       first = person_fixture()
-      assert {:ok, :bound} = Authority.bind_first_administrator(first)
+      assert Authority.bind_first_administrator(first) == {:ok, :bound}
       assert Authority.allowed?(first, "ehos.people.manage", :platform)
     end
 
@@ -365,7 +365,7 @@ defmodule Ehos.AuthorityTest do
       operator = person_fixture()
       bind_role(operator, "ehos.platform_operator")
 
-      assert {:ok, :bound} = Authority.bind_first_administrator(person_fixture())
+      assert Authority.bind_first_administrator(person_fixture()) == {:ok, :bound}
     end
   end
 

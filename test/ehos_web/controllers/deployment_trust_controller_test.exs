@@ -55,7 +55,7 @@ defmodule EhosWeb.DeploymentTrustControllerTest do
     assert removed_at
 
     conn = build_conn() |> as(c.administrator) |> get(path(c.application))
-    assert %{"trusts" => []} = json_response(conn, 200)
+    assert json_response(conn, 200) == %{"application" => "office", "trusts" => []}
 
     conn = build_conn() |> as(c.administrator) |> get(path(c.application) <> "?removed=true")
     assert %{"trusts" => [%{"id" => ^id}]} = json_response(conn, 200)
@@ -96,22 +96,33 @@ defmodule EhosWeb.DeploymentTrustControllerTest do
     bind_role(deployer, "ehos.platform_operator", {:application, c.application.id})
 
     conn = c.conn |> as(deployer) |> post(path(c.application), Jason.encode!(@trust))
-    assert %{"error" => "forbidden"} = json_response(conn, 403)
+
+    assert json_response(conn, 403) == %{
+             "error" => "forbidden",
+             "message" =>
+               "Setting and removing office's trusts needs ehos.role_binding.manage and ehos.application.deploy on it; seeing them needs either."
+           }
 
     conn = build_conn() |> as(deployer) |> get(path(c.application))
-    assert %{"trusts" => []} = json_response(conn, 200)
+    assert json_response(conn, 200) == %{"application" => "office", "trusts" => []}
 
     conn =
       build_conn() |> as(c.administrator) |> get("/api/v1/applications/nothing/deployment-trusts")
 
-    assert %{"error" => "not_found"} = json_response(conn, 404)
+    assert json_response(conn, 404) == %{
+             "error" => "not_found",
+             "message" => "No application is named nothing, or it has no such trust in force."
+           }
 
     conn =
       build_conn()
       |> as(c.administrator)
       |> delete(path(c.application) <> "/#{Ecto.UUID.generate()}")
 
-    assert %{"error" => "not_found"} = json_response(conn, 404)
+    assert json_response(conn, 404) == %{
+             "error" => "not_found",
+             "message" => "No application is named office, or it has no such trust in force."
+           }
   end
 
   test "no field the server sets can be sent", c do

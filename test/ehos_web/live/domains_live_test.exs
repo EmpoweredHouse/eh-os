@@ -165,7 +165,7 @@ defmodule EhosWeb.DomainsLiveTest do
   end
 
   test "says why no domain can be mapped on an installation without public certificates", c do
-    stub(Ehos.Installation.SettingsMock, :domain_records, fn -> :off end)
+    mock_domain_records(:off)
 
     {:ok, view, _html} = live(c.conn, ~p"/domains")
 
@@ -271,4 +271,7 @@ defmodule EhosWeb.DomainsLiveTest do
 
     assert {:error, {:redirect, %{to: "/"}}} = live(conn, ~p"/domains")
   end
+
+  defp mock_domain_records(records),
+    do: stub(Ehos.Installation.SettingsMock, :domain_records, fn -> records end)
 end

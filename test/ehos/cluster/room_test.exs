@@ -201,10 +201,9 @@ defmodule Ehos.Cluster.RoomTest do
 
     assert Room.footprint(%{"requests" => %{"cpu" => "0.0001"}})["requests.cpu"] == 1
 
-    assert ["memory 2Gi is more than the most one container may have there, 2147483647.9"] =
-             Room.refusals(
-               %{"requests" => %{}, "limits" => %{"memory" => "2Gi"}},
-               [%{"type" => "Container", "max" => %{"memory" => "2147483647.9"}}]
-             )
+    assert Room.refusals(
+             %{"requests" => %{}, "limits" => %{"memory" => "2Gi"}},
+             [%{"type" => "Container", "max" => %{"memory" => "2147483647.9"}}]
+           ) == ["memory 2Gi is more than the most one container may have there, 2147483647.9"]
   end
 end

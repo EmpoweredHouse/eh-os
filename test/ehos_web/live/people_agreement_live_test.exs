@@ -10,11 +10,11 @@ defmodule EhosWeb.PeopleAgreementLiveTest do
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
   import Hammox
+  import Ehos.ClusterMocks
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Deployments
-  alias Ehos.Deployments.ClusterMock
   alias Ehos.People.Agreements
 
   @moduletag evidence: "D-81"
@@ -30,9 +30,9 @@ defmodule EhosWeb.PeopleAgreementLiveTest do
     target = environment_fixture()
     default_binding_fixture(target, resource_fixture(serves: :non_production))
 
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _spec -> :ok end)
+    mock_apply_application_ok()
+
+    mock_apply_deployment_ok()
 
     document =
       @v2

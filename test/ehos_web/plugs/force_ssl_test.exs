@@ -16,7 +16,7 @@ defmodule EhosWeb.Plugs.ForceSSLTest do
 
   # As a release that ends the console's TLS itself says it, or one that does not.
   defp call(conn, enabled?) do
-    Hammox.stub(EhosWeb.SettingsMock, :force_ssl?, fn -> enabled? end)
+    mock_force_ssl(enabled?)
     ForceSSL.call(conn, ForceSSL.init([]))
   end
 
@@ -82,4 +82,7 @@ defmodule EhosWeb.Plugs.ForceSSLTest do
   test "is off unless the release ends the console's TLS itself" do
     refute ForceSSL.enabled?()
   end
+
+  defp mock_force_ssl(enabled?),
+    do: Hammox.stub(EhosWeb.SettingsMock, :force_ssl?, fn -> enabled? end)
 end

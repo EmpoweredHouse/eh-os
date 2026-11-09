@@ -285,15 +285,10 @@ approved = fn admin, candidate, production ->
 
   application = Ehos.Repo.get!(Ehos.Applications.Application, candidate.application_id)
 
-  case Promotions.request(admin, application.name, candidate.id, production.name) do
-    {:ok, promotion} ->
-      case Promotions.approve(Scope.for_person(owner), promotion.id) do
-        {:ok, approved} -> {:ok, approved.deployment}
-        {:error, reason} -> {:error, reason}
-      end
-
-    {:error, reason} ->
-      {:error, reason}
+  with {:ok, promotion} <-
+         Promotions.request(admin, application.name, candidate.id, production.name),
+       {:ok, approved} <- Promotions.approve(Scope.for_person(owner), promotion.id) do
+    {:ok, approved.deployment}
   end
 end
 

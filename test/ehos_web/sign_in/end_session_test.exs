@@ -189,7 +189,12 @@ defmodule EhosWeb.SignIn.EndSessionTest do
       assert redirected_to(browser, 302) == client.post_logout_redirect_uri <> "?state=after"
       refute alive?(ledger)
       refute alive?(pages)
-      assert %{"error" => "invalid_grant"} = context.ledger |> renew(ledger) |> json_response(400)
+
+      assert context.ledger |> renew(ledger) |> json_response(400) == %{
+               "error" => "invalid_grant",
+               "error_description" => "unknown refresh token"
+             }
+
       refute signed_in_to_console?(browser)
     end
 
@@ -252,8 +257,10 @@ defmodule EhosWeb.SignIn.EndSessionTest do
         "code_verifier" => @verifier
       }
 
-      assert %{"error" => "invalid_grant"} =
-               context.ledger |> token(exchange) |> json_response(400)
+      assert context.ledger |> token(exchange) |> json_response(400) == %{
+               "error" => "invalid_grant",
+               "error_description" => "invalid grant"
+             }
     end
   end
 
@@ -605,8 +612,10 @@ defmodule EhosWeb.SignIn.EndSessionTest do
       sid = Ehos.Accounts.session_sign_in_sid(get_session(browser, :person_token))
       Repo.insert!(%Ehos.SignInSessions.EndedSession{sid: sid, ended_at: System.os_time(:second)})
 
-      assert %{"error" => "invalid_grant", "error_description" => "the session signed out"} =
-               context.ledger |> renew(ledger) |> json_response(400)
+      assert context.ledger |> renew(ledger) |> json_response(400) == %{
+               "error" => "invalid_grant",
+               "error_description" => "the session signed out"
+             }
     end
 
     @tag evidence: "FM-20"
@@ -657,8 +666,10 @@ defmodule EhosWeb.SignIn.EndSessionTest do
         "code_verifier" => @verifier
       }
 
-      assert %{"error" => "invalid_grant", "error_description" => "the session signed out"} =
-               context.ledger |> token(exchange) |> json_response(400)
+      assert context.ledger |> token(exchange) |> json_response(400) == %{
+               "error" => "invalid_grant",
+               "error_description" => "the session signed out"
+             }
     end
   end
 

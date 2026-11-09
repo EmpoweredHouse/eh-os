@@ -6,13 +6,13 @@ defmodule Ehos.Promotions.WaitingMailTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
+  import Ehos.ClusterMocks
   import Hammox
 
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Applications
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment}
-  alias Ehos.Environments
+  alias Ehos.Deployments.Deployment
   alias Ehos.Environments.Templates
   alias Ehos.Promotions
   alias Ehos.Promotions.WaitingMail
@@ -27,10 +27,10 @@ defmodule Ehos.Promotions.WaitingMailTest do
   # Production runs the candidate's authority already, so a process owner alone may approve it
   # (D-119).
   setup do
-    stub(ClusterMock, :apply_application, fn _name -> :ok end)
-    stub(ClusterMock, :apply_deployment, fn _spec -> :ok end)
-    stub(Environments.ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
-    stub(Environments.ClusterMock, :apply_environment, fn _environment -> :ok end)
+    mock_apply_application_ok()
+    mock_apply_deployment_ok()
+    mock_environment_status_not_found()
+    mock_apply_environment_ok()
 
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
@@ -109,7 +109,7 @@ defmodule Ehos.Promotions.WaitingMailTest do
   # The mail works out whom to tell after the request returned, and four eyes is read before, on
   # the requesting process: a second read, in the task, finds no expectation and mails nobody.
   test "four eyes is read once, as the mail starts, not while it is sent", c do
-    expect(Ehos.Installation.SettingsMock, :four_eyes?, 1, fn -> true end)
+    mock_four_eyes_read_once()
     request(c, c.developer)
 
     assert_receive {:email, email}, 2_000
@@ -172,4 +172,7 @@ defmodule Ehos.Promotions.WaitingMailTest do
   end
 
   defp mock_four_eyes(on?), do: stub(Ehos.Installation.SettingsMock, :four_eyes?, fn -> on? end)
+
+  defp mock_four_eyes_read_once,
+    do: expect(Ehos.Installation.SettingsMock, :four_eyes?, 1, fn -> true end)
 end

@@ -156,7 +156,12 @@ defmodule EhosWeb.LogControllerTest do
     stub_log_store_unavailable()
 
     conn = c.conn |> as(c.reader) |> get(logs(c, c.staging))
-    assert %{"error" => "logs_unavailable"} = json_response(conn, 503)
+
+    assert json_response(conn, 503) == %{
+             "error" => "logs_unavailable",
+             "message" =>
+               "EHOS cannot read the logs now. The log store did not answer, or this installation keeps no logs. Try again later."
+           }
   end
 
   test "reads EHOS's own lines at the whole platform only", c do

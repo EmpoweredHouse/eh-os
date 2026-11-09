@@ -62,9 +62,10 @@ built to be read, reviewed and eventually opened by people who were not in the r
   a skill as optional, do that skill's work without it, as the other skill says, and say so in the
   pull request.
 - Merge your own pull request once its checks pass; wait for Cluster only when the change touches
-  what it installs or runs. A commit that changes no code (a plan's status, a release's version and
-  changelog, the next `-dev`) goes to `main` directly. `CONTRIBUTING.md`, "Commits and pull
-  requests", has the lists.
+  what it installs or runs. A change that touches no code (a plan's status, a release's version and
+  changelog, the next `-dev`) also goes through a pull request: `main`'s ruleset refuses a push, and
+  merges a branch only when it is up to date with `main` (`gh pr update-branch`, then the checks
+  again). `CONTRIBUTING.md`, "Commits and pull requests", has the lists.
 - A change a user of EHOS can see gets a line under `## [Unreleased]` in `CHANGELOG.md` in the
   same pull request, or the description says `No changelog: <why>`; never change the version
   outside a release (`docs/releases.md`, which also says how to make one; the `ehos-dev:release` skill

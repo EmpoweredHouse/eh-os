@@ -59,9 +59,7 @@ defmodule Ehos.Operator.OwnedControllerTest do
   end
 
   test "an owner already gone is left alone" do
-    expect(KubeMock, :get, fn _conn, _api, "EhosDeployment", "ehos-system", "ledger-production" ->
-      {:error, :not_found}
-    end)
+    mock_owner({:error, :not_found})
 
     :modify
     |> axn(resource: object(@labels), conn: %K8s.Conn{})
@@ -71,9 +69,9 @@ defmodule Ehos.Operator.OwnedControllerTest do
   # #652: each step of a removal waited for the owner's periodic pass; a change to what it waits
   # for, its Deployment scaled to none or a Job done, now wakes it to take the next.
   test "an owner being deleted is reconciled too, which goes on with its removal" do
-    expect(KubeMock, :get, fn _conn, _api, "EhosDeployment", "ehos-system", "ledger-production" ->
+    mock_owner(
       {:ok, %{"metadata" => %{"name" => "ledger-production", "deletionTimestamp" => "now"}}}
-    end)
+    )
 
     :modify
     |> axn(resource: object(@labels), conn: %K8s.Conn{}, operator: Ehos.RecordingOperator)
@@ -109,5 +107,12 @@ defmodule Ehos.Operator.OwnedControllerTest do
       assert [%{"key" => "ehos.empowered.house/application", "operator" => "Exists"}] =
                selector.match_expressions
     end
+  end
+
+  # The owner, ledger's production deployment, is read once and answers `answer`.
+  defp mock_owner(answer) do
+    expect(KubeMock, :get, fn _conn, _api, "EhosDeployment", "ehos-system", "ledger-production" ->
+      answer
+    end)
   end
 end

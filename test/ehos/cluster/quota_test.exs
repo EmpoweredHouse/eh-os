@@ -18,41 +18,40 @@ defmodule Ehos.Cluster.QuotaTest do
 
   describe "a quota" do
     test "within the ceiling, in any unit Kubernetes writes, is taken" do
-      assert :ok =
-               Quota.check(
-                 %{"requests.cpu" => "2000m", "requests.memory" => "4096Mi", "pods" => 20},
-                 @ceiling
-               )
+      assert Quota.check(
+               %{"requests.cpu" => "2000m", "requests.memory" => "4096Mi", "pods" => 20},
+               @ceiling
+             ) == :ok
     end
 
     test "above the ceiling, by the smallest step, is refused, naming the key and the ceiling" do
-      assert {:error, "requests.memory is more than the ceiling's 4Gi"} =
-               Quota.check(%{"requests.memory" => "4294967297"}, @ceiling)
+      assert Quota.check(%{"requests.memory" => "4294967297"}, @ceiling) ==
+               {:error, "requests.memory is more than the ceiling's 4Gi"}
 
-      assert {:error, "requests.cpu is more than the ceiling's 2"} =
-               Quota.check(%{"requests.cpu" => "2001m"}, @ceiling)
+      assert Quota.check(%{"requests.cpu" => "2001m"}, @ceiling) ==
+               {:error, "requests.cpu is more than the ceiling's 2"}
     end
 
     test "naming a key the ceiling does not is refused, as nothing would bound it" do
-      assert {:error, "requests.storage is not a key the ceiling names"} =
-               Quota.check(%{"requests.storage" => "1Gi"}, @ceiling)
+      assert Quota.check(%{"requests.storage" => "1Gi"}, @ceiling) ==
+               {:error, "requests.storage is not a key the ceiling names"}
     end
 
     test "that is not an object of quantities is refused" do
-      assert {:error, "pods is not a quantity"} = Quota.check(%{"pods" => "many"}, @ceiling)
-      assert {:error, "pods is not a quantity"} = Quota.check(%{"pods" => "-1"}, @ceiling)
-      assert {:error, "pods is not a quantity"} = Quota.check(%{"pods" => [1]}, @ceiling)
-      assert {:error, "is not an object of quantities"} = Quota.check(["pods"], @ceiling)
+      assert Quota.check(%{"pods" => "many"}, @ceiling) == {:error, "pods is not a quantity"}
+      assert Quota.check(%{"pods" => "-1"}, @ceiling) == {:error, "pods is not a quantity"}
+      assert Quota.check(%{"pods" => [1]}, @ceiling) == {:error, "pods is not a quantity"}
+      assert Quota.check(["pods"], @ceiling) == {:error, "is not an object of quantities"}
 
       many = Map.new(1..17, &{"k#{&1}", "1"})
-      assert {:error, "names more than 16 keys"} = Quota.check(many, @ceiling)
+      assert Quota.check(many, @ceiling) == {:error, "names more than 16 keys"}
     end
 
     test "is written with each value a string, a number from a values file included" do
       assert Quota.normalized(%{"pods" => 6, "requests.cpu" => 0.5, "limits.memory" => "1Gi"}) ==
                %{"pods" => "6", "requests.cpu" => "0.5", "limits.memory" => "1Gi"}
 
-      assert :ok = Quota.check(%{"requests.cpu" => 1.5}, @ceiling)
+      assert Quota.check(%{"requests.cpu" => 1.5}, @ceiling) == :ok
       assert Quota.normalized(nil) == nil
 
       assert Quota.normalized_limits([
@@ -77,13 +76,13 @@ defmodule Ehos.Cluster.QuotaTest do
     ]
 
     test "in the chart's shape, within the quota, are taken" do
-      assert :ok = Quota.check_limits(@limits, %{"limits.memory" => "2Gi"})
-      assert :ok = Quota.check_limits([], %{"pods" => "6"})
+      assert Quota.check_limits(@limits, %{"limits.memory" => "2Gi"}) == :ok
+      assert Quota.check_limits([], %{"pods" => "6"}) == :ok
     end
 
     test "with a container's max.memory above the quota's limits.memory are refused" do
-      assert {:error, "a container's max.memory is more than the quota's limits.memory, 512Mi"} =
-               Quota.check_limits(@limits, %{"limits.memory" => "512Mi"})
+      assert Quota.check_limits(@limits, %{"limits.memory" => "512Mi"}) ==
+               {:error, "a container's max.memory is more than the quota's limits.memory, 512Mi"}
     end
 
     test "the API server would refuse, or that would leave a container refused, are refused" do
@@ -121,66 +120,64 @@ defmodule Ehos.Cluster.QuotaTest do
             {[%{"type" => "Container", "default" => %{"memory" => "256Mi"}}],
              "give no default for requests.cpu, which the quota bounds, so a container naming none would be refused"}
           ] do
-        assert {:error, ^message} = Quota.check_limits(limits, quota)
+        assert Quota.check_limits(limits, quota) == {:error, message}
       end
 
       # ... so a default with no default request is held to the quota's requests as well.
-      assert {:error,
-              "a container's defaultRequest.memory is more than the quota's requests.memory, 1Gi"} =
-               Quota.check_limits(
-                 [
-                   %{
-                     "type" => "Container",
-                     "defaultRequest" => %{"cpu" => "100m"},
-                     "default" => %{"memory" => "2Gi"}
-                   }
-                 ],
-                 quota
-               )
+      assert Quota.check_limits(
+               [
+                 %{
+                   "type" => "Container",
+                   "defaultRequest" => %{"cpu" => "100m"},
+                   "default" => %{"memory" => "2Gi"}
+                 }
+               ],
+               quota
+             ) ==
+               {:error,
+                "a container's defaultRequest.memory is more than the quota's requests.memory, 1Gi"}
 
       # Every container requests at least min, so min is held to the quota's requests.
-      assert {:error, "a container's min.memory is more than the quota's requests.memory, 1Gi"} =
-               Quota.check_limits(
-                 [
-                   %{
-                     "type" => "Container",
-                     "min" => %{"memory" => "2Gi"},
-                     "defaultRequest" => %{"cpu" => "100m", "memory" => "512Mi"},
-                     "default" => %{"memory" => "2Gi"}
-                   }
-                 ],
-                 quota
-               )
+      assert Quota.check_limits(
+               [
+                 %{
+                   "type" => "Container",
+                   "min" => %{"memory" => "2Gi"},
+                   "defaultRequest" => %{"cpu" => "100m", "memory" => "512Mi"},
+                   "default" => %{"memory" => "2Gi"}
+                 }
+               ],
+               quota
+             ) ==
+               {:error, "a container's min.memory is more than the quota's requests.memory, 1Gi"}
 
       # A max alone defaults the default, and so the default request, as Kubernetes takes it.
-      assert :ok =
-               Quota.check_limits(
-                 [
-                   %{
-                     "type" => "Container",
-                     "defaultRequest" => %{"cpu" => "100m"},
-                     "max" => %{"memory" => "256Mi"}
-                   }
-                 ],
-                 quota
-               )
+      assert Quota.check_limits(
+               [
+                 %{
+                   "type" => "Container",
+                   "defaultRequest" => %{"cpu" => "100m"},
+                   "max" => %{"memory" => "256Mi"}
+                 }
+               ],
+               quota
+             ) == :ok
 
       # A quota's cpu bounds requests as requests.cpu does.
       assert {:error, "give no default for cpu, which the quota bounds" <> _} =
                Quota.check_limits([], %{"cpu" => "1"})
 
       # A default limit is a default request too, as Kubernetes takes it.
-      assert :ok =
-               Quota.check_limits(
-                 [
-                   %{
-                     "type" => "Container",
-                     "defaultRequest" => %{"cpu" => "100m"},
-                     "default" => %{"memory" => "256Mi"}
-                   }
-                 ],
-                 quota
-               )
+      assert Quota.check_limits(
+               [
+                 %{
+                   "type" => "Container",
+                   "defaultRequest" => %{"cpu" => "100m"},
+                   "default" => %{"memory" => "256Mi"}
+                 }
+               ],
+               quota
+             ) == :ok
     end
 
     test "of another shape are refused" do
@@ -209,7 +206,7 @@ defmodule Ehos.Cluster.QuotaTest do
              ], "a container's max names more than cpu, memory, ephemeral-storage"},
             {List.duplicate(%{"type" => "Container"}, 17), "has more than 16 items"}
           ] do
-        assert {:error, ^message} = Quota.check_limits(limits, %{})
+        assert Quota.check_limits(limits, %{}) == {:error, message}
       end
     end
   end
@@ -230,18 +227,18 @@ defmodule Ehos.Cluster.QuotaTest do
         "max" => %{"ephemeral-storage" => "2Gi"}
       }
 
-      assert :ok = Quota.check_limits([item], @quota)
+      assert Quota.check_limits([item], @quota) == :ok
 
-      assert {:error,
-              "a container's max.ephemeral-storage is more than the quota's limits.ephemeral-storage, 1Gi"} =
-               Quota.check_limits([item], %{@quota | "limits.ephemeral-storage" => "1Gi"})
+      assert Quota.check_limits([item], %{@quota | "limits.ephemeral-storage" => "1Gi"}) ==
+               {:error,
+                "a container's max.ephemeral-storage is more than the quota's limits.ephemeral-storage, 1Gi"}
 
-      assert {:error,
-              "a container's defaultRequest.ephemeral-storage is more than the quota's requests.ephemeral-storage, 512Mi"} =
-               Quota.check_limits(
-                 [put_in(item, ["defaultRequest", "ephemeral-storage"], "4Gi")],
-                 @quota
-               )
+      assert Quota.check_limits(
+               [put_in(item, ["defaultRequest", "ephemeral-storage"], "4Gi")],
+               @quota
+             ) ==
+               {:error,
+                "a container's defaultRequest.ephemeral-storage is more than the quota's requests.ephemeral-storage, 512Mi"}
 
       assert {:error, "give no default for limits.ephemeral-storage, which the quota bounds" <> _} =
                Quota.check_limits(
@@ -298,7 +295,7 @@ defmodule Ehos.Cluster.QuotaTest do
       assert Quota.filled_limits(own, @installation) == own
     end
 
-    test "gives empty limits the installation's whole, and leaves others for check_limits/2" do
+    test "gives empty limits the installation's whole, and leaves others for the check of limits" do
       assert Quota.filled_limits([], @installation) == @installation
 
       for odd <- [
@@ -366,21 +363,20 @@ defmodule Ehos.Cluster.QuotaTest do
         ]
 
         expected = "a container's #{kind}.cpu gives it a CPU limit, which EHOS sets none of"
-        assert {:error, ^expected} = Quota.check_limits(limits, quota)
+        assert Quota.check_limits(limits, quota) == {:error, expected}
       end
 
-      assert :ok =
-               Quota.check_limits(
-                 [
-                   %{
-                     "type" => "Container",
-                     "min" => %{"cpu" => "10m"},
-                     "defaultRequest" => %{"cpu" => "100m", "memory" => "256Mi"},
-                     "default" => %{"memory" => "512Mi"}
-                   }
-                 ],
-                 quota
-               )
+      assert Quota.check_limits(
+               [
+                 %{
+                   "type" => "Container",
+                   "min" => %{"cpu" => "10m"},
+                   "defaultRequest" => %{"cpu" => "100m", "memory" => "256Mi"},
+                   "default" => %{"memory" => "512Mi"}
+                 }
+               ],
+               quota
+             ) == :ok
     end
 
     test "a quota bounding limits.cpu is refused, since no container may be given one" do
@@ -405,7 +401,7 @@ defmodule Ehos.Cluster.QuotaTest do
                )
     end
 
-    test "leaves a value that is not a quantity for check/2 to refuse" do
+    test "leaves a value that is not a quantity for the check to refuse" do
       assert {%{"pods" => "lots"}, []} = Quota.clamped(%{"pods" => "lots"}, %{"pods" => "20"})
     end
   end
@@ -437,14 +433,14 @@ defmodule Ehos.Cluster.QuotaTest do
       assert dropped == ["a container's default.cpu is not applied: EHOS sets no CPU limit"]
       assert "a container's max.memory 4Gi is held to 512Mi" in held
       assert "a container's defaultRequest.memory 1Gi is held to 512Mi" in held
-      assert :ok = Quota.check_limits([clamped], quota)
+      assert Quota.check_limits([clamped], quota) == :ok
     end
 
     test "changes nothing within the quota, and leaves limits of another shape" do
       limits = [%{"type" => "Container", "defaultRequest" => %{"cpu" => "100m"}}]
-      assert {^limits, []} = Quota.clamped_limits(limits, %{"requests.cpu" => "1"})
+      assert Quota.clamped_limits(limits, %{"requests.cpu" => "1"}) == {limits, []}
       assert {[%{"type" => "Pod"}], []} = Quota.clamped_limits([%{"type" => "Pod"}], %{})
-      assert {:nope, []} = Quota.clamped_limits(:nope, %{})
+      assert Quota.clamped_limits(:nope, %{}) == {:nope, []}
     end
   end
 
@@ -462,7 +458,7 @@ defmodule Ehos.Cluster.QuotaTest do
 
       assert item["defaultRequest"] == %{"memory" => "256Mi", "cpu" => "500m"}
       assert item["default"] == %{"memory" => "512Mi"}
-      assert :ok = Quota.check_limits([item], %{"requests.cpu" => "2"})
+      assert Quota.check_limits([item], %{"requests.cpu" => "2"}) == :ok
 
       assert {[item], [_max]} =
                Quota.without_cpu_limit([
@@ -477,8 +473,8 @@ defmodule Ehos.Cluster.QuotaTest do
       assert item["max"] == %{}
 
       limits = [%{"type" => "Container", "defaultRequest" => %{"cpu" => "100m"}}]
-      assert {^limits, []} = Quota.without_cpu_limit(limits)
-      assert {:nope, []} = Quota.without_cpu_limit(:nope)
+      assert Quota.without_cpu_limit(limits) == {limits, []}
+      assert Quota.without_cpu_limit(:nope) == {:nope, []}
     end
   end
 
@@ -495,30 +491,29 @@ defmodule Ehos.Cluster.QuotaTest do
                  %{"pods" => "20", "requests.memory" => "4Gi", "services.loadbalancers" => "0"}
                )
 
-      assert {"six", []} = Quota.own("six", [], %{}, [], %{})
+      assert Quota.own("six", [], %{}, [], %{}) == {"six", []}
     end
   end
 
   # #1021: a value a fraction of a thousandth above a bound is above it, as Kubernetes holds it.
   describe "a value a fraction above a bound" do
-    test "is refused by check/2 and clamped by clamped/2" do
-      assert {:error, "requests.cpu is more than the ceiling's 2"} =
-               Quota.check(%{"requests.cpu" => "2.0004"}, %{"requests.cpu" => "2"})
+    test "is refused by the check and held to the bound when clamped" do
+      assert Quota.check(%{"requests.cpu" => "2.0004"}, %{"requests.cpu" => "2"}) ==
+               {:error, "requests.cpu is more than the ceiling's 2"}
 
       assert {%{"requests.cpu" => "2"}, ["requests.cpu 2.0004 is held to the ceiling's 2"]} =
                Quota.clamped(%{"requests.cpu" => "2.0004"}, %{"requests.cpu" => "2"})
 
       # The same amount written two ways is equal, and within its bound.
-      assert :ok = Quota.check(%{"requests.memory" => "1024Mi"}, %{"requests.memory" => "1Gi"})
+      assert Quota.check(%{"requests.memory" => "1024Mi"}, %{"requests.memory" => "1Gi"}) == :ok
       assert {%{"pods" => "20"}, []} = Quota.clamped(%{"pods" => "20"}, %{"pods" => "2e1"})
     end
 
     test "in limits, is held to the quota" do
-      assert {:error, "a container's max.memory is more than the quota's limits.memory, 1Gi"} =
-               Quota.check_limits(
-                 [%{"type" => "Container", "max" => %{"memory" => "1073741824.0004"}}],
-                 %{"limits.memory" => "1Gi"}
-               )
+      assert Quota.check_limits(
+               [%{"type" => "Container", "max" => %{"memory" => "1073741824.0004"}}],
+               %{"limits.memory" => "1Gi"}
+             ) == {:error, "a container's max.memory is more than the quota's limits.memory, 1Gi"}
     end
   end
 end

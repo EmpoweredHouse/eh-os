@@ -76,8 +76,8 @@ defmodule Ehos.Operator.KubeTest do
         respond(conn, 200, %{"items" => []})
       end)
 
-    assert {:error, {:invalid, _message}} =
-             list(conn, "v1", "ResourceQuota", "ehos-env-a", %{})
+    assert list(conn, "v1", "ResourceQuota", "ehos-env-a", %{}) ==
+             {:error, {:invalid, "a list names at least one label"}}
 
     refute_received {:requested, "/api/v1/namespaces/ehos-env-a/resourcequotas"}
   end

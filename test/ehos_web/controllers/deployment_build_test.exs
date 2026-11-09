@@ -11,12 +11,13 @@ defmodule EhosWeb.DeploymentBuildTest do
   import Ehos.GraphDocumentFixtures
   import Ehos.ResourcesFixtures
   import Hammox
+  import Ehos.ClusterMocks
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Audit.Event
   alias Ehos.Builds.Build
-  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Deployments.Deployment
   alias Ehos.Landscape
   alias Ehos.Repo
 
@@ -30,9 +31,8 @@ defmodule EhosWeb.DeploymentBuildTest do
   setup :verify_on_exit!
 
   setup do
-    ClusterMock
-    |> stub(:apply_application, fn _name -> :ok end)
-    |> stub(:apply_deployment, fn _deployment -> :ok end)
+    mock_apply_application_ok()
+    mock_apply_deployment_ok()
 
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
@@ -191,17 +191,23 @@ defmodule EhosWeb.DeploymentBuildTest do
     build = build!(c, run(41))
     unbindable = environment_fixture()
 
-    assert %{"error" => "unbound"} =
-             c.administrator
-             |> deploy(%{environment: unbindable.name, application: "ledger", build: build.id})
-             |> json_response(409)
+    assert c.administrator
+           |> deploy(%{environment: unbindable.name, application: "ledger", build: build.id})
+           |> json_response(409) == %{
+             "error" => "unbound",
+             "message" =>
+               "EHOS refused the deployment: the environment cannot bind what the manifest needs; its preview says why."
+           }
 
     production = environment_fixture(%{type: "production"})
 
-    assert %{"error" => "promotion_required"} =
-             c.administrator
-             |> deploy(%{environment: production.name, application: "ledger", build: build.id})
-             |> json_response(409)
+    assert c.administrator
+           |> deploy(%{environment: production.name, application: "ledger", build: build.id})
+           |> json_response(409) == %{
+             "error" => "promotion_required",
+             "message" =>
+               "EHOS refused the deployment: production is reached only by promoting a candidate tried in an ephemeral environment."
+           }
 
     refute Repo.exists?(from d in Deployment, where: d.build_id == ^build.id)
   end
@@ -223,10 +229,17 @@ defmodule EhosWeb.DeploymentBuildTest do
     other = submit_manifest!(c.administrator, rename_manifest(manifest_fixture(), "elsewhere"))
     theirs = build!(c, run(41), application_id: other.application_id)
 
-    assert %{"error" => "build_not_found"} = c |> by_build(theirs.id) |> json_response(404)
+    assert c |> by_build(theirs.id) |> json_response(404) == %{
+             "error" => "build_not_found",
+             "message" =>
+               "EHOS refused the deployment: the application has no such build, or it was removed."
+           }
 
-    assert %{"error" => "build_not_found"} =
-             c |> by_build(Ecto.UUID.generate()) |> json_response(404)
+    assert c |> by_build(Ecto.UUID.generate()) |> json_response(404) == %{
+             "error" => "build_not_found",
+             "message" =>
+               "EHOS refused the deployment: the application has no such build, or it was removed."
+           }
 
     assert [%Event{reason: "build_not_found"}, %Event{reason: "build_not_found"}] = refusals()
   end
@@ -248,25 +261,39 @@ defmodule EhosWeb.DeploymentBuildTest do
     stated = %{"commit" => @commit, "ref" => "refs/heads/main"}
     _theirs = build!(c, %{}, stated: stated)
 
-    assert %{"error" => "build_not_found"} = c |> by_build(@commit) |> json_response(404)
+    assert c |> by_build(@commit) |> json_response(404) == %{
+             "error" => "build_not_found",
+             "message" =>
+               "EHOS refused the deployment: the application has no such build, or it was removed."
+           }
 
-    assert %{"error" => "build_not_found"} =
-             c |> by_build("latest", %{ref: "refs/heads/main"}) |> json_response(404)
+    assert c |> by_build("latest", %{ref: "refs/heads/main"}) |> json_response(404) == %{
+             "error" => "build_not_found",
+             "message" =>
+               "EHOS refused the deployment: the application has no such build, or it was removed."
+           }
   end
 
   test "needs the repository when builds of more than one match, and resolves within it", c do
     ours = build!(c, run(41))
     _fork = build!(c, run(90, 1, %{repository_id: 8, repository: "acme/ledger"}))
 
-    assert %{"error" => "repository_required"} = c |> by_build(@commit) |> json_response(422)
+    assert c |> by_build(@commit) |> json_response(422) == %{
+             "error" => "repository_required",
+             "message" =>
+               "EHOS refused the deployment: builds of more than one repository match, so the request must name the repository."
+           }
 
     assert %{"build" => id} =
              c |> by_build(@commit, %{repository: "empoweredhouse/LEDGER"}) |> json_response(201)
 
     assert id == ours.id
 
-    assert %{"error" => "build_not_found"} =
-             c |> by_build(@commit, %{repository: "acme/other"}) |> json_response(404)
+    assert c |> by_build(@commit, %{repository: "acme/other"}) |> json_response(404) == %{
+             "error" => "build_not_found",
+             "message" =>
+               "EHOS refused the deployment: the application has no such build, or it was removed."
+           }
   end
 
   test "takes the repository that last registered under the name it is named by", c do
@@ -287,8 +314,12 @@ defmodule EhosWeb.DeploymentBuildTest do
 
     _newer = build!(c, run(51, 1, %{repository_id: 9, ref: "refs/pull/3/merge"}))
 
-    assert %{"error" => "build_not_found"} =
-             c |> by_build("latest", Map.put(named, :ref, "refs/tags/v1")) |> json_response(404)
+    assert c |> by_build("latest", Map.put(named, :ref, "refs/tags/v1")) |> json_response(404) ==
+             %{
+               "error" => "build_not_found",
+               "message" =>
+                 "EHOS refused the deployment: the application has no such build, or it was removed."
+             }
   end
 
   test "makes a deployment that keeps a build from that build's files alone", c do
@@ -334,8 +365,11 @@ defmodule EhosWeb.DeploymentBuildTest do
     build = build!(c, run(41))
     query = %{environment: c.target.name, application: "ledger", build: build.id}
 
-    assert %{"error" => "invalid"} =
-             c.administrator |> deploy(query, File.read!(@v2)) |> json_response(422)
+    assert c.administrator |> deploy(query, File.read!(@v2)) |> json_response(422) == %{
+             "error" => "invalid",
+             "message" =>
+               "A deployment of a build has no body: the build holds its manifest and graph documents."
+           }
 
     for extra <- [
           %{image: @image},
@@ -375,7 +409,12 @@ defmodule EhosWeb.DeploymentBuildTest do
         "--b\r\ncontent-disposition: form-data; name=\"manifest\"\r\n\r\n{}\r\n--b--\r\n"
       )
 
-    assert %{"error" => "invalid"} = json_response(conn, 422)
+    assert json_response(conn, 422) == %{
+             "error" => "invalid",
+             "message" =>
+               "A deployment of a build has no body: the build holds its manifest and graph documents."
+           }
+
     refute Repo.exists?(Deployment)
   end
 

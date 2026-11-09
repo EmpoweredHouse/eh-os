@@ -295,11 +295,11 @@ defmodule Ehos.Operator.EnvironmentTest do
 
       assert {:ok, %Environment{allowed_domains: []}} = read.(:none)
 
-      assert {:error, "the environment settings' domains.allowed is not a list of DNS names"} =
-               read.(%{"allowed" => ["Client.example"]})
+      assert read.(%{"allowed" => ["Client.example"]}) ==
+               {:error, "the environment settings' domains.allowed is not a list of DNS names"}
 
-      assert {:error, "the environment settings' domains is not an object with a list allowed"} =
-               read.(%{"allowed" => "client.example"})
+      assert read.(%{"allowed" => "client.example"}) ==
+               {:error, "the environment settings' domains is not an object with a list allowed"}
     end
 
     # #1013's review: a ceiling leaving a key out holds it at the quota's value, so the operator
@@ -317,16 +317,17 @@ defmodule Ehos.Operator.EnvironmentTest do
       assert {:ok, %Environment{ceiling: %{"pods" => "20", "requests.memory" => "16Gi"}}} =
                read.(%{"requests.memory" => "16Gi"})
 
-      assert {:error,
-              "the environment settings' quota: requests.memory is more than the ceiling's 2Gi"} =
-               read.(%{"requests.memory" => "2Gi"})
+      assert read.(%{"requests.memory" => "2Gi"}) ==
+               {:error,
+                "the environment settings' quota: requests.memory is more than the ceiling's 2Gi"}
 
       # #1013's second review: a key only the ceiling names reaches every production namespace, so
       # the limits must give a default for it.
       assert {:error, "the environment settings' limits: give no default for limits.cpu" <> _} =
                read.(%{"limits.cpu" => "4"})
 
-      assert {:error, "the environment settings' ceiling: is not an object"} = read.([])
+      assert read.([]) ==
+               {:error, "the environment settings' ceiling: is not an object"}
 
       # A production spec cannot raise a key the chart's ceiling left out above the quota's.
       {:ok, settings} = read.(%{"requests.memory" => "16Gi"})
@@ -371,16 +372,16 @@ defmodule Ehos.Operator.EnvironmentTest do
       assert {:ok, %Environment{telemetry: ^collector}} = read.(collector)
       assert {:ok, %Environment{telemetry: nil}} = read.(nil)
 
-      assert {:error,
-              "the environment settings' telemetry.endpoint is missing or not an http or https URL"} =
-               read.(Map.put(collector, "endpoint", "collector:4318"))
+      assert read.(Map.put(collector, "endpoint", "collector:4318")) ==
+               {:error,
+                "the environment settings' telemetry.endpoint is missing or not an http or https URL"}
 
-      assert {:error, "the environment settings' telemetry.ports is missing or not a list"} =
-               read.(Map.delete(collector, "ports"))
+      assert read.(Map.delete(collector, "ports")) ==
+               {:error, "the environment settings' telemetry.ports is missing or not a list"}
 
-      assert {:error,
-              "the environment settings' telemetry.traces is missing or not true or false"} =
-               read.(Map.delete(collector, "traces"))
+      assert read.(Map.delete(collector, "traces")) ==
+               {:error,
+                "the environment settings' telemetry.traces is missing or not true or false"}
     end
 
     test "are read from the chart's JSON" do
@@ -453,10 +454,11 @@ defmodule Ehos.Operator.EnvironmentTest do
         assert reason =~ message
       end
 
-      assert {:error, "the environment settings are not a JSON object"} =
-               Environment.settings("[]", {"ns", "sa"}, "role", @image)
+      assert Environment.settings("[]", {"ns", "sa"}, "role", @image) ==
+               {:error, "the environment settings are not a JSON object"}
 
-      assert {:error, _} = Environment.settings("{", {"ns", "sa"}, "role", @image)
+      assert Environment.settings("{", {"ns", "sa"}, "role", @image) ==
+               {:error, "the environment settings are not a JSON object"}
     end
 
     test "are read from the operator pod's environment, which must name all five variables" do
@@ -488,7 +490,8 @@ defmodule Ehos.Operator.EnvironmentTest do
 
       assert message =~ "lacks EHOS_NAMESPACE_ROLE, BONNY_POD_NAMESPACE"
 
-      assert {:error, _} = Environment.from_env(Map.put(env, "EHOS_OPERATOR_SERVICE_ACCOUNT", ""))
+      assert Environment.from_env(Map.put(env, "EHOS_OPERATOR_SERVICE_ACCOUNT", "")) ==
+               {:error, "the operator's environment lacks EHOS_OPERATOR_SERVICE_ACCOUNT"}
     end
   end
 
