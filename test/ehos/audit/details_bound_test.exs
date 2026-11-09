@@ -23,7 +23,8 @@ defmodule Ehos.Audit.DetailsBoundTest do
 
   describe "a row's details" do
     property "keep every string storable and within the bound, and two strings apart", c do
-      check all texts <- uniq_list_of(text(), min_length: 1, max_length: 4), max_runs: 50 do
+      check all texts <- one_of([uniq_list_of(text(), min_length: 1, max_length: 4), alike()]),
+                max_runs: 50 do
         details = %{"texts" => texts, "keyed" => Map.new(texts, &{&1, 1})}
 
         kept = recorded(c.admin, details)
@@ -107,6 +108,16 @@ defmodule Ehos.Audit.DetailsBoundTest do
       map(string(:utf8, max_length: 10), &(&1 <> <<0>>)),
       binary(min_length: 1, max_length: 20)
     ])
+  end
+
+  # Two to four strings alike for longer than the bound, so only the digest keeps them apart.
+  defp alike do
+    map(
+      uniq_list_of(string(?a..?z, min_length: 1, max_length: 30), min_length: 2, max_length: 4),
+      fn
+        suffixes -> Enum.map(suffixes, &(String.duplicate("a", 1_020) <> &1))
+      end
+    )
   end
 
   defp digest_ended?(text), do: String.match?(text, ~r/#[0-9a-f]{64}\z/)

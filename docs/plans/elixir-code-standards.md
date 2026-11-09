@@ -41,7 +41,7 @@ is empty; CI on the last merges did not reach the tests, and the milestone's clo
 Step 9 left every moduledoc in `lib/` with two records at most and no issue, as the user decided,
 and `mix check` holds every public function's `@spec` and every doc's references (#1405).
 
-**Next:** step 10, through its own issue; it needs the user's yes or no on `stream_data`.
+**Next:** step 10, through #1403: the user chose `stream_data` (8 November 2026); its pull requests, one per area, are open.
 
 ## Context
 
