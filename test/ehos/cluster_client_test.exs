@@ -44,6 +44,30 @@ defmodule Ehos.ClusterClientTest do
                   "the file is not valid YAML (line 2, column 4)"}
     end
 
+    test "refuses a kubeconfig that is not there", %{tmp_dir: dir} do
+      path = Path.join(dir, "missing")
+
+      assert connect({:kubeconfig, path, "fake"}) ==
+               {:error,
+                "cannot connect to Kubernetes through #{path}, context fake: " <>
+                  "the file cannot be opened"}
+    end
+
+    test "refuses a kubeconfig whose certificate data is not base64, in the client's words",
+         %{tmp_dir: dir} do
+      path = Path.join(dir, "kubeconfig")
+
+      File.write!(path, """
+      clusters: [{name: c, cluster: {server: "https://127.0.0.1:1", certificate-authority-data: "!"}}]
+      contexts: [{name: fake, context: {cluster: c, user: u}}]
+      users: [{name: u, user: {token: t}}]
+      """)
+
+      assert connect({:kubeconfig, path, "fake"}) ==
+               {:error,
+                "cannot connect to Kubernetes through #{path}, context fake: Invalid Base64"}
+    end
+
     test "refuses a context the kubeconfig does not have", context do
       %{kubeconfig: path} = FakeKubernetes.start!(context.tmp_dir, &respond(&1, 200, %{}))
 

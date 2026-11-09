@@ -85,6 +85,11 @@ defmodule Ehos.Cluster.ClientImpl do
     "the file has no #{kind} that the context names"
   end
 
+  # The rest of k8s's own messages about a kubeconfig are fixed text.
+  defp unread(%K8s.Conn.Error{message: message}) when is_binary(message), do: message
+
+  defp unread(%YamlElixir.FileNotFoundError{}), do: "the file cannot be opened"
+
   defp unread(%YamlElixir.ParsingError{line: line, column: column})
        when is_integer(line) and is_integer(column),
        do: "the file is not valid YAML (line #{line}, column #{column})"
