@@ -47,9 +47,9 @@ defmodule Ehos.Operator.Grants do
 
     statements =
       statements(
-        Map.fetch!(env, "EHOS_SCHEMA"),
-        Map.fetch!(env, "PGUSER"),
-        Map.fetch!(env, "EHOS_RUNTIME_ROLE")
+        JobEnvironment.fetch!(env, "EHOS_SCHEMA"),
+        JobEnvironment.fetch!(env, "PGUSER"),
+        JobEnvironment.fetch!(env, "EHOS_RUNTIME_ROLE")
       )
 
     {:ok, :ok} =
@@ -68,16 +68,16 @@ defmodule Ehos.Operator.Grants do
   """
   @spec connection(%{String.t() => String.t()}) :: keyword()
   def connection(env) do
-    host = Map.fetch!(env, "PGHOST")
+    host = JobEnvironment.fetch!(env, "PGHOST")
 
     [
       hostname: host,
       port: env |> Map.get("PGPORT", "5432") |> String.to_integer(),
-      database: Map.fetch!(env, "PGDATABASE"),
-      username: Map.fetch!(env, "PGUSER"),
-      password: Map.fetch!(env, "PGPASSWORD"),
+      database: JobEnvironment.fetch!(env, "PGDATABASE"),
+      username: JobEnvironment.fetch!(env, "PGUSER"),
+      password: JobEnvironment.fetch!(env, "PGPASSWORD"),
       # Postgrex adds verify_peer and the host name check for a CA file (Ehos.Repo.TLS).
-      ssl: [cacertfile: Map.fetch!(env, "PGSSLROOTCERT")],
+      ssl: [cacertfile: JobEnvironment.fetch!(env, "PGSSLROOTCERT")],
       connect_timeout: 10_000,
       timeout: 30_000,
       pool_size: 1,

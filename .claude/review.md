@@ -177,6 +177,13 @@ Look for these on purpose; each one has already happened here.
 - A constant that has a function is not repeated: the namespace is `Ehos.Cluster.namespace/0`.
 - Documentation says what the code does. A moduledoc that claims to follow something must match
   its semantics.
+- An error prints what it was given, not only its message: a call that fails before its function
+  runs (a function a stale build lacks, a clause that does not match) prints its arguments in the
+  stacktrace, a `KeyError` or `MatchError` its term, an Elixir or library `ArgumentError` the text
+  it refused. A map of the whole environment, or a credential, given to a function is a finding
+  where such an error can reach a log: `config/runtime.exs` reads inside
+  `Ehos.ProcessEnvironment.read!/1`, and a Job takes a variable with `JobEnvironment.fetch!/2`
+  (#1398, #1400).
 - credo and sobelow are not silenced without a comment saying why the finding is a false
   positive.
 - Data that arrives already decoded skips the bounds a reader keeps on a file. A manifest's
