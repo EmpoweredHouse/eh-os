@@ -43,18 +43,12 @@ defmodule Ehos.ProcessEnvironment do
   defp raised_in([{module, function, arguments, _location} | _frames]),
     do: Exception.format_mfa(module, function, arity(arguments))
 
-  defp raised_in([{function, arguments, _location} | _frames]),
-    do: Exception.format_fa(function, arity(arguments))
-
   defp raised_in([]), do: "an unknown function"
 
   defp without_arguments(stacktrace), do: Enum.map(stacktrace, &without_arguments_in/1)
 
   defp without_arguments_in({module, function, arguments, location}),
     do: {module, function, arity(arguments), location}
-
-  defp without_arguments_in({function, arguments, location}),
-    do: {function, arity(arguments), location}
 
   defp arity(arguments) when is_list(arguments), do: length(arguments)
   defp arity(arity), do: arity
