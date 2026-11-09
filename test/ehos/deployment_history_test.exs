@@ -252,6 +252,30 @@ defmodule Ehos.DeploymentHistoryTest do
                )
     end
 
+    # #1284: as the preview says it, not by its code.
+    test "say that an environment refused is another application's ephemeral one", c do
+      mock_apply_application_ok()
+      mock_apply_deployment_ok()
+      {:ok, _} = deploy(c.admin, c.target, v2())
+
+      other = Repo.insert!(%Applications.Application{name: "other1"})
+
+      theirs =
+        Repo.insert!(%Ehos.Environments.Environment{
+          name: "other-pr-1",
+          type: :ephemeral,
+          application_id: other.id,
+          template_id: Repo.insert!(%Ehos.Environments.Template{name: "plain"}).id,
+          created_by_id: c.admin.person.id,
+          expires_at: DateTime.add(DateTime.utc_now(:second), 3600)
+        })
+
+      assert deploy(c.admin, theirs, v2()) == {:error, :not_its_environment}
+
+      assert {:ok, %{before: [refused]}} = Deployments.history(c.admin, ledger(), theirs)
+      assert refused.why == "other-pr-1 is an ephemeral environment of another application"
+    end
+
     test "leave out the refusals of an environment of that name removed before", c do
       mock_apply_application_ok()
       mock_apply_deployment_ok()

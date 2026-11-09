@@ -23,6 +23,7 @@ defmodule Ehos.Cluster.BrowserSignInTest do
   # CI's log.
   use Ehos.ClusterCase, async: false
 
+  alias Ehos.ClusterSignIn
   alias Ehos.Dev.Cluster
 
   @moduletag timeout: :timer.minutes(30)
@@ -30,13 +31,8 @@ defmodule Ehos.Cluster.BrowserSignInTest do
 
   @script "test/support/cluster/browser_sign_in.exs"
   @marker "BROWSER_SIGN_IN"
-  # ehos-ledger's CI on 702b80d (run 39503473425, EmpoweredHouse/ehos-ledger#11) pushed this index,
-  # whose pages grant and revoke a role under the person's rule.
-  @image "ghcr.io/empoweredhouse/ehos-ledger@sha256:e1efae4130afe63adc2e1d5d313d022971071210f17c1c2c0801e0ed98d1dbfb"
-  # journal's: the image from before eh_os_contract_auth refused to start under an application
-  # name other than its domain's (eh-os-contract #180), which ledger's image now does.
-  @journal_image "ghcr.io/empoweredhouse/ehos-ledger@sha256:b05ff29313806d477670ef96ba1dfa50617e5f2303076546460653802be4cf5c"
-  @environment "signin"
+  @image ClusterSignIn.images()["ledger"]
+  @environment ClusterSignIn.environment()
   @env_namespace "ehos-env-#{@environment}"
   @ledger "ledger.#{@environment}.ehos.localhost"
   @journal "journal.#{@environment}.ehos.localhost"
@@ -50,8 +46,8 @@ defmodule Ehos.Cluster.BrowserSignInTest do
       governance_eval!(@script, @marker,
         action: "deploy",
         environment: @environment,
-        images: %{"ledger" => @image, "journal" => @journal_image},
-        manifests: %{"ledger" => manifest("ledger"), "journal" => manifest("journal")}
+        images: ClusterSignIn.images(),
+        manifests: ClusterSignIn.manifests()
       )
 
     # An earlier run may have left its agreement in place.
@@ -86,45 +82,6 @@ defmodule Ehos.Cluster.BrowserSignInTest do
 
     context
   end
-
-  # ehos-ledger's manifest, under `name`, from its `ehos.yaml/v2`: `ledger` signs people in, names
-  # `journal`, whose pages it calls (D-69, D-70), and lets a clerk grant `ledger.auditor`, as its
-  # domain's `may_grant:` does, which makes it an `ehos.manifest/v5` (D-112); `journal` signs nobody
-  # in, and stays a v2.
-  defp manifest(name) do
-    document =
-      Ehos.FirstDeployment.manifest()
-      |> File.read!()
-      |> Jason.decode!()
-      |> rename(name)
-      |> Map.put("ehos_yaml", "ehos.yaml/v2")
-
-    if name == "ledger" do
-      document
-      |> Map.put("schema", "ehos.manifest/v5")
-      |> Map.put("sign_in", %{"applications" => ["journal"]})
-      |> update_in(["offers", "roles"], &Enum.map(&1, fn role -> with_rule(role) end))
-      |> tap(&ruled!/1)
-      |> Jason.encode!()
-    else
-      Jason.encode!(document)
-    end
-  end
-
-  defp with_rule(%{"name" => "ledger.clerk"} = role),
-    do: Map.put(role, "may_grant", ["ledger.auditor"])
-
-  defp with_rule(role), do: role
-
-  # A fixture without `ledger.clerk` would deploy no rule, and every grant would be refused at the
-  # exchange for a reason it does not say.
-  defp ruled!(document) do
-    unless Enum.any?(document["offers"]["roles"], &Map.has_key?(&1, "may_grant")),
-      do: flunk("ledger's manifest has no ledger.clerk to give the grant rule to")
-  end
-
-  defp rename(document, "ledger"), do: document
-  defp rename(document, name), do: Ehos.AuthorityFixtures.rename_manifest_v2(document, name)
 
   defp decide(action, context) do
     governance_eval!(@script, @marker,
