@@ -50,6 +50,36 @@ given = Map.new(binding())
 
 template_name = "role-entries"
 
+# What `decision` made, or the script stops, saying what was refused.
+made = fn decision, what ->
+  case decision do
+    {:ok, made} -> made
+    {:error, reason} -> raise "#{what} was refused: #{inspect(reason)}"
+  end
+end
+
+# The template, made on the first run and kept, served by `trial`.
+template_served = fn admin, trial ->
+  template =
+    Templates.get_template_by_name(template_name) ||
+      made.(Templates.create(admin, %{"name" => template_name}), "the template")
+
+  {:ok, _binding} = Ehos.Resources.bind_template(admin, template, trial)
+  template
+end
+
+# What a preview's removal answers: whether there was one to remove.
+removed = fn admin, name ->
+  case Environments.get_environment_by_name(name) do
+    nil ->
+      false
+
+    environment ->
+      _removed = made.(Ehos.EnvironmentLifecycle.remove(admin, environment, name), name)
+      true
+  end
+end
+
 # Invited as the console invites when it sends no mail, then joined through the invitation's link
 # with a password of their own, as the invitation's page takes it (D-163).
 joined = fn admin, email ->
@@ -92,25 +122,13 @@ end
             Ehos.EnvironmentLifecycle.remove(admin, leftover, leftover.name)
           end
 
-          trial = classified_trial.(admin)
-
-          template =
-            Templates.get_template_by_name(template_name) ||
-              case Templates.create(admin, %{"name" => template_name}) do
-                {:ok, template} -> template
-                {:error, reason} -> raise "the template was refused: #{inspect(reason)}"
-              end
-
-          {:ok, _binding} = Ehos.Resources.bind_template(admin, template, trial)
+          template = template_served.(admin, classified_trial.(admin))
 
           {developer, password} = joined.(admin, "developer-#{given.run}@template-entries.test")
           {colleague, _password} = joined.(admin, "colleague-#{given.run}@template-entries.test")
 
           for role <- ["ehos.platform_operator", "ehos.application_administrator"] do
-            case RoleBindings.bind(admin, developer.id, role, :platform) do
-              {:ok, _binding} -> :ok
-              {:error, reason} -> raise "#{role} was not bound: #{inspect(reason)}"
-            end
+            made.(RoleBindings.bind(admin, developer.id, role, :platform), role)
           end
 
           {:ok, earlier} = TemplateEntries.role_entries(admin, application.name, template.name)
@@ -120,21 +138,20 @@ end
               TemplateEntries.remove_role_entry(admin, application.name, template.name, entry.id)
           end
 
-          case TemplateEntries.set_role_entry(
-                 admin,
-                 application.name,
-                 template.name,
-                 colleague.id,
-                 "ledger.auditor"
-               ) do
-            {:ok, _entry} -> :ok
-            {:error, reason} -> raise "the role entry was refused: #{inspect(reason)}"
-          end
+          _entry =
+            admin
+            |> TemplateEntries.set_role_entry(
+              application.name,
+              template.name,
+              colleague.id,
+              "ledger.auditor"
+            )
+            |> made.("the role entry")
 
-          case TemplateEntries.agree_people(admin, application.name, template.name) do
-            {:ok, _agreement} -> :ok
-            {:error, reason} -> raise "the people agreement was refused: #{inspect(reason)}"
-          end
+          _agreement =
+            admin
+            |> TemplateEntries.agree_people(application.name, template.name)
+            |> made.("the people agreement")
 
           %{
             template: template.name,
@@ -174,16 +191,7 @@ end
           }
 
         "remove" ->
-          case Environments.get_environment_by_name(given.environment) do
-            nil ->
-              %{removed: false}
-
-            environment ->
-              {:ok, _removed} =
-                Ehos.EnvironmentLifecycle.remove(admin, environment, environment.name)
-
-              %{removed: true}
-          end
+          %{removed: removed.(admin, given.environment)}
       end
 
     Jason.encode!(result)
