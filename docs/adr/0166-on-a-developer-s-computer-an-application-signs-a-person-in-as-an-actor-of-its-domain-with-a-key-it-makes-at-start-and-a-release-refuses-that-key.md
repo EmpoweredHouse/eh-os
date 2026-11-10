@@ -1,0 +1,164 @@
+---
+status: proposed
+date: 2026-11-10
+decision-makers: []
+consulted: []
+---
+
+# D-166 · On a developer's computer an application signs a person in as an actor of its domain with a key it makes at start, and a release refuses that key
+
+## Context and problem statement
+
+An application that `ehos_app` generates signs people in only through EHOS
+([D-24](0024-identity-issued-by-ehos.md), [D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md)),
+and verifies each credential against EHOS's keys
+([credentials and keys](../architecture/authority/credentials-and-keys.md)). On a developer's
+computer, `mix phx.server` runs the application with no EHOS. There `/auth/ehos/sign-in` answers
+503, so no page behind the session plug opens, and no command is accepted. The developer sees the
+application only as a visitor.
+
+Today the developer has two ways to see it as a person with a role. The first is to deploy what CI
+built from `main` to the local EHOS in k3d, a dozen steps the first time
+([the guide](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/local-ehos.md)). The
+second is a preview of a pull request on an installation. Each takes minutes per change, and neither
+runs the code on the developer's computer. The loop that Phoenix gives, edit and reload, does not
+reach any page that needs a person.
+
+The tests already have what this needs. `EhOsContract.Auth.Testing` signs credentials with an
+Ed25519 key made per test run and pinned in `EhOsContract.Auth.Keys`, writes a browser session
+through a stand-in for the sign-in child that never calls EHOS, and answers the people directory,
+grants and mail locally. `pin_keys: true` holds all of it to the test environment, and each part
+raises anywhere else. The question is whether the same parts may serve `mix phx.server` in
+development, and what keeps them out of an installation.
+
+## Decision drivers
+
+- **No installation ever trusts a key that EHOS did not issue.** The key that signs credentials is
+  the first thing EHOS protects ([the threat model](../architecture/cross-cutting/threat-model.md)).
+  A mode that trusts another key must not be reachable in a release, by configuration or by
+  mistake.
+- **The developer sees what a person with a role sees.** The credential carries the capabilities
+  that the domain grants an actor, and the request goes through the same plugs and the same check
+  in the engine as in production.
+- **One code path.** What runs on the computer differs from production only in who signs the
+  credential, not in how the application verifies and authorizes it.
+- **Reuse what the tests prove.** The parts of `EhOsContract.Auth.Testing` already have tests; a
+  second copy would drift from them.
+- **The local EHOS stays the check of the whole flow.** Renewal, sign-out at EHOS and grants are
+  EHOS's, and the developer still checks them before a pull request.
+
+## Considered options
+
+1. **A development mode in `eh_os_contract_auth`:** a key made at each start, a page that signs a
+   person in as an actor of the domain, and a refusal inside a release.
+2. **Only the local EHOS in k3d and previews**, as now.
+3. **A mock OpenID Connect provider** in Docker, such as `mock-oauth2-server`, that the application
+   signs in with.
+4. **A plug in the application that assigns an actor** in development, with no credential.
+
+## Decision outcome
+
+Chosen option: **"A development mode in `eh_os_contract_auth`"**, because it is the only option
+that gives the developer the pages and commands of a role on their own computer through the same
+verification as production, and because the parts it needs already exist and are tested.
+
+The mode has these properties:
+
+1. **The key.** The application makes an Ed25519 key when it starts, holds it in memory, and pins
+   it in `EhOsContract.Auth.Keys` as the test key is pinned. Nothing writes it to disk or to the
+   table of keys. A restart makes a new key, and ends every session signed with the old one.
+2. **The refusal.** `eh_os_contract_auth` refuses to start the mode inside a release, whatever the
+   configuration says. A release has no Mix, and the check reads that, not a setting that a release
+   could carry. The configuration that turns the mode on is in `config/dev.exs` alone.
+3. **The page.** `ehos_app` writes a page, `/dev/sign-in`, in the router's `dev_routes` block,
+   which Phoenix compiles only in development. The developer chooses an actor of the domain and a
+   person. The page signs a credential with the capabilities that the domain grants that actor, as
+   the manifest declares them, and writes a session as signing in through EHOS does.
+4. **The rest of EHOS.** In development, the people directory, grants and mail use their local
+   implementations, `EhOsContract.Auth.People.Directory.Static`, `EhOsContract.Auth.Grants.Local`
+   and `EhOsContract.Auth.Mail.Local`, set in `config/dev.exs`.
+5. **A command from the terminal.** A Mix task prints a credential for an actor, for `curl`, as
+   `ehosctl credential` does on an installation.
+
+A setting per environment in `config/dev.exs` is not a test that swaps an implementation, which
+[D-160](0160-eh-os-s-code-is-behaviour-driven-as-ehos-tools-is-a-collaborator-or-a-setting-a-test-replaces-is-a-behaviour-mocked-with-hammox.md)
+forbids. The test environment keeps `pin_keys: true` and its own helpers.
+
+### Consequences
+
+- Good, because a developer signs in and uses each role of the domain in seconds, with
+  `mix phx.server` and a reload, and with no cluster.
+- Good, because the credential goes through `EhOsContract.Auth.Session`, `EhOsContract.Auth.Plug`
+  and the engine's check, so a capability the domain does not grant is refused on the computer as
+  in production.
+- Good, because the mode reuses the key, the session and the stand-ins that the tests already
+  prove.
+- Bad, because the authentication library gets one more way to trust a key. A defect in the
+  refusal would let a release trust a key that EHOS did not issue. Mitigation: the refusal reads
+  whether Mix is loaded, not a setting; a test proves that the mode raises without Mix; and the
+  generated Dockerfile builds with `MIX_ENV=prod`, where `dev_routes` is not compiled.
+- Bad, because a person on the computer is not a person of EHOS. Renewal after 10 minutes, a
+  sign-out at EHOS, a real grant and a real message do not happen. Mitigation: the generated
+  `DEVELOPMENT.md` says so, and points to the local EHOS and to previews for these.
+- Bad, because a developer can sign in as any actor on their computer. This is the purpose, and it
+  gives nothing on an installation, where the key is not trusted.
+- Neutral: the threat model gets no new boundary in an installation, since the mode cannot start
+  in a release. Its page names the refusal as the control that keeps it so.
+
+### Confirmation
+
+None of these tests exist yet. Each must be written with the code:
+
+- In eh-os-contract, a test that starting the mode without Mix raises, and one that a credential
+  signed with the development key is refused by a verifier that did not pin it.
+- In ehos-tools, a test of the generated project that `/dev/sign-in` is compiled only where
+  `dev_routes` is set, and that `config/runtime.exs` and `config/prod.exs` do not turn the mode on.
+- In the generated project, a test that a session from `/dev/sign-in` opens a page behind the
+  session plug, and that a command outside the actor's capabilities is refused.
+
+## Pros and cons of the options
+
+### A development mode in `eh_os_contract_auth`
+
+- Good, because the developer sees each role through the same verification as production.
+- Good, because it builds on parts that are tested and used by every generated test suite.
+- Bad, because the library must keep the refusal correct, and the threat model must name it.
+- Bad, because OpenID Connect itself, renewal and sign-out are not exercised.
+
+### Only the local EHOS in k3d and previews
+
+- Good, because nothing new trusts another key.
+- Good, because it exercises the whole flow, renewal and sign-out included.
+- Bad, because the first run takes a dozen steps and a GitHub token, and each change waits for CI
+  on `main`.
+- Bad, because it runs the image, not the code on the computer, so a reload shows nothing.
+
+### A mock OpenID Connect provider
+
+- Good, because the application's own sign-in code runs, redirects included.
+- Bad, because EHOS's credential is not a plain OIDC token: it carries the capabilities and scopes
+  of the actor and EHOS's issuer and audience. The mock must be taught EHOS's claims and discovery
+  document, which is a second issuer to keep equal to EHOS.
+- Bad, because it adds a container and its configuration to every generated project.
+
+### A plug in the application that assigns an actor
+
+- Good, because it is a few lines in the application.
+- Bad, because the request does not go through `EhOsContract.Auth.Session` and
+  `EhOsContract.Auth.Plug`, so a defect in how the application uses them is not seen on the
+  computer.
+- Bad, because the bypass is in the application's code, where a change to the router or the
+  configuration can carry it into a release; nothing in the library refuses it.
+
+## More information
+
+No issue holds the discussion. The work is filed as
+[EmpoweredHouse/eh-os-contract#619](https://github.com/EmpoweredHouse/eh-os-contract/issues/619),
+for the mode, and [EmpoweredHouse/ehos-tools#882](https://github.com/EmpoweredHouse/ehos-tools/issues/882),
+for the page and the generated `DEVELOPMENT.md`. Both wait for this record to be accepted.
+
+The guide to the local EHOS, which this record leaves in place for the whole flow, came with
+[EmpoweredHouse/ehos-tools#881](https://github.com/EmpoweredHouse/ehos-tools/pull/881).
+
+Revisit this record if EHOS issues credentials that an application cannot sign for itself, such as
+credentials bound to a key of the person's device, or if a release can carry Mix.

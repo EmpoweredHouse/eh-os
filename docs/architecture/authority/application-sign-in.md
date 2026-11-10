@@ -71,6 +71,11 @@ returning to a port on the person's machine ([D-89](../../adr/0089-ehosctl-signs
 terminal sign-in, and the terminal's sign-in is separate from the browser's. What it keeps is
 described in [`ehosctl` and its two planes](../platform/ehosctl-planes.md).
 
+## On a developer's computer
+
+With no EHOS, an application signs nobody in. A sign-in on a developer's computer, with a key the
+application makes at start and that a release refuses, is proposed in [D-166](../../adr/0166-on-a-developer-s-computer-an-application-signs-a-person-in-as-an-actor-of-its-domain-with-a-key-it-makes-at-start-and-a-release-refuses-that-key.md).
+
 ## How it is proven
 
 The provider is checked in CI against the OpenID Foundation's conformance suite, with the modules
