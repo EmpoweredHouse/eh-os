@@ -114,6 +114,12 @@ Look for these on purpose; each one has already happened here.
   job alone: `mix precommit` neither compiles nor runs those scripts. Their aliases are often
   local to one function, so a short name that another function aliases is undefined in this one
   (#1350 left `Resources.bind_template/3` so, and every Cluster run failed on it).
+  A new call in such a script is checked against the function it calls: its result's shape and
+  which kind of link or token it hands back. #1474's first script took the sign-in link an
+  invitation without mail hands over for an invitation link, and `update_person_password/2`'s
+  `{:ok, {person, ended}}` for `{:ok, person}`, which would have stopped every run in setup.
+  Evaluate the script's closures against the test database in a throwaway test before the Cluster
+  job does.
 
 - A function that takes its check as an argument (`Ehos.Secrets.delete/5`,
   `Ehos.Accounts.invite_person/5`, `Ehos.Environments.Templates.bind/4` and `remove/3`) holds its
