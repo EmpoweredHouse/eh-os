@@ -776,7 +776,7 @@ defmodule Ehos.ClusterCase do
 
   @doc """
   The address of a running pod in `namespace` that the label selector `selector` matches, waiting
-  up to a minute for one; fails the test with kubectl's last answer otherwise.
+  up to 45 s for one; fails the test with kubectl's last answer otherwise.
 
   The address is read from kubectl's stdout alone and from a pod that is running and not being
   deleted: a notice kubectl writes to stderr, a pod not scheduled yet or one terminating after a
@@ -794,23 +794,30 @@ defmodule Ehos.ClusterCase do
     running_pod_ip!(["-n", namespace, "get", "pod", pod, "-o", "json"])
   end
 
+  # A minute is the default timeout of the test that waits: the wait and its last kubectl call,
+  # bounded by `--request-timeout`, end before it, so the test fails with kubectl's answer.
+  @pod_ip_wait :timer.seconds(45)
+
   defp running_pod_ip!(args) do
-    answer =
-      Enum.reduce_while(1..60, nil, fn attempt, _answer ->
-        if attempt > 1, do: Process.sleep(1_000)
-        answer = kubectl_stdout(args)
+    wait_for_pod_ip(
+      args ++ ["--request-timeout=10s"],
+      System.monotonic_time(:millisecond) + @pod_ip_wait
+    )
+  end
 
-        case running_ip(answer) do
-          nil -> {:cont, answer}
-          ip -> {:halt, {:ip, ip}}
-        end
-      end)
+  defp wait_for_pod_ip(args, deadline) do
+    answer = kubectl_stdout(args)
+    ip = running_ip(answer)
 
-    case answer do
-      {:ip, ip} ->
+    cond do
+      ip ->
         ip
 
-      answer ->
+      System.monotonic_time(:millisecond) < deadline ->
+        Process.sleep(1_000)
+        wait_for_pod_ip(args, deadline)
+
+      true ->
         ExUnit.Assertions.flunk(no_running_pod(args, answer))
     end
   end
@@ -821,7 +828,7 @@ defmodule Ehos.ClusterCase do
   @spec no_running_pod([String.t()], {String.t(), String.t(), non_neg_integer()}) :: String.t()
   def no_running_pod(args, {stdout, stderr, status}) do
     """
-    no running pod with an address within 60 s: kubectl #{Enum.join(args, " ")} exited #{status}
+    no running pod with an address within 45 s: kubectl #{Enum.join(args, " ")} exited #{status}
     pods:
     #{pods(stdout, status)}
     stderr:

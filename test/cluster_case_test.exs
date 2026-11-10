@@ -76,7 +76,7 @@ defmodule Ehos.ClusterCaseTest do
                ["get", "pods"],
                {Jason.encode!(pods), "a warning", 0}
              ) == """
-             no running pod with an address within 60 s: kubectl get pods exited 0
+             no running pod with an address within 45 s: kubectl get pods exited 0
              pods:
              governance-1: phase "Pending", address nil, deleting since nil
              governance-0: phase "Running", address "10.42.0.7", deleting since "2026-11-10T10:00:00Z"
@@ -87,7 +87,7 @@ defmodule Ehos.ClusterCaseTest do
 
     test "says only what kubectl printed to stderr when it failed" do
       assert ClusterCase.no_running_pod(["get", "pod", "p"], {"", "NotFound", 1}) == """
-             no running pod with an address within 60 s: kubectl get pod p exited 1
+             no running pod with an address within 45 s: kubectl get pod p exited 1
              pods:
              (none)
              stderr:
