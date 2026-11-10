@@ -52,4 +52,47 @@ defmodule Ehos.ClusterCaseTest do
       end
     end
   end
+
+  describe "what pod_ip!/2 fails with (#1349)" do
+    test "names each pod's phase, address and deletion, and never its spec" do
+      pods = %{
+        "items" => [
+          %{
+            "metadata" => %{"name" => "governance-1"},
+            "spec" => %{"containers" => [%{"env" => [%{"name" => "TOKEN", "value" => "s3cret"}]}]},
+            "status" => %{"phase" => "Pending"}
+          },
+          %{
+            "metadata" => %{
+              "name" => "governance-0",
+              "deletionTimestamp" => "2026-11-10T10:00:00Z"
+            },
+            "status" => %{"phase" => "Running", "podIP" => "10.42.0.7"}
+          }
+        ]
+      }
+
+      assert ClusterCase.no_running_pod(
+               ["get", "pods"],
+               {Jason.encode!(pods), "a warning", 0}
+             ) == """
+             no running pod with an address within 60 s: kubectl get pods exited 0
+             pods:
+             governance-1: phase "Pending", address nil, deleting since nil
+             governance-0: phase "Running", address "10.42.0.7", deleting since "2026-11-10T10:00:00Z"
+             stderr:
+             a warning\
+             """
+    end
+
+    test "says only what kubectl printed to stderr when it failed" do
+      assert ClusterCase.no_running_pod(["get", "pod", "p"], {"", "NotFound", 1}) == """
+             no running pod with an address within 60 s: kubectl get pod p exited 1
+             pods:
+             (none)
+             stderr:
+             NotFound\
+             """
+    end
+  end
 end

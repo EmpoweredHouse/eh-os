@@ -810,15 +810,38 @@ defmodule Ehos.ClusterCase do
       {:ip, ip} ->
         ip
 
-      {stdout, stderr, status} ->
-        ExUnit.Assertions.flunk("""
-        no running pod with an address within 60 s: kubectl #{Enum.join(args, " ")} exited \
-        #{status}:
-        #{stdout}
-        stderr:
-        #{stderr}\
-        """)
+      answer ->
+        ExUnit.Assertions.flunk(no_running_pod(args, answer))
     end
+  end
+
+  @doc false
+  # What `pod_ip!/2` fails with: each pod's name, phase, address and deletion, never kubectl's whole
+  # answer, whose specs may carry a credential to CI's log. Public for its test only.
+  @spec no_running_pod([String.t()], {String.t(), String.t(), non_neg_integer()}) :: String.t()
+  def no_running_pod(args, {stdout, stderr, status}) do
+    """
+    no running pod with an address within 60 s: kubectl #{Enum.join(args, " ")} exited #{status}
+    pods:
+    #{pods(stdout, status)}
+    stderr:
+    #{stderr}\
+    """
+  end
+
+  defp pods(stdout, 0) do
+    case Jason.decode(stdout) do
+      {:ok, answer} -> answer |> Map.get("items", [answer]) |> Enum.map_join("\n", &pod/1)
+      {:error, _error} -> "(not JSON, #{byte_size(stdout)} bytes)"
+    end
+  end
+
+  defp pods(_stdout, _status), do: "(none)"
+
+  defp pod(pod) do
+    "#{get_in(pod, ["metadata", "name"])}: phase #{inspect(get_in(pod, ["status", "phase"]))}, " <>
+      "address #{inspect(get_in(pod, ["status", "podIP"]))}, " <>
+      "deleting since #{inspect(get_in(pod, ["metadata", "deletionTimestamp"]))}"
   end
 
   defp running_ip({stdout, _stderr, 0}) do
