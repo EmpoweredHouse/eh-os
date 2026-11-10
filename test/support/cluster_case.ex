@@ -809,18 +809,19 @@ defmodule Ehos.ClusterCase do
 
   defp wait_for_pod_ip(args, deadline) do
     answer = kubectl_stdout(args)
-    ip = running_ip(answer)
 
-    cond do
-      ip ->
-        ip
+    case running_ip(answer) do
+      nil -> wait_again(args, deadline, answer)
+      ip -> ip
+    end
+  end
 
-      System.monotonic_time(:millisecond) < deadline ->
-        Process.sleep(1_000)
-        wait_for_pod_ip(args, deadline)
-
-      true ->
-        ExUnit.Assertions.flunk(no_running_pod(args, answer))
+  defp wait_again(args, deadline, answer) do
+    if System.monotonic_time(:millisecond) < deadline do
+      Process.sleep(1_000)
+      wait_for_pod_ip(args, deadline)
+    else
+      ExUnit.Assertions.flunk(no_running_pod(args, answer))
     end
   end
 
@@ -856,20 +857,26 @@ defmodule Ehos.ClusterCase do
       "deleting since #{inspect(get_in(pod, ["metadata", "deletionTimestamp"]))}"
   end
 
-  defp running_ip({stdout, _stderr, 0}) do
-    stdout
-    |> Jason.decode!()
-    |> then(&Map.get(&1, "items", [&1]))
-    |> Enum.find_value(fn pod ->
-      ip = get_in(pod, ["status", "podIP"])
-
-      if pod["status"]["phase"] == "Running" and is_nil(pod["metadata"]["deletionTimestamp"]) and
-           is_binary(ip) and ip =~ ~r/^\d+\.\d+\.\d+\.\d+$/,
-         do: ip
-    end)
+  @doc false
+  # The address `pod_ip!/2` takes from kubectl's `answer`, or `nil` to ask again: an answer that is
+  # not JSON is asked again too, so the wait ends with `no_running_pod/2`. Public for its test only.
+  @spec running_ip({String.t(), String.t(), non_neg_integer()}) :: String.t() | nil
+  def running_ip({stdout, _stderr, 0}) do
+    case Jason.decode(stdout) do
+      {:ok, answer} -> answer |> Map.get("items", [answer]) |> Enum.find_value(&running_address/1)
+      {:error, _error} -> nil
+    end
   end
 
-  defp running_ip({_stdout, _stderr, _status}), do: nil
+  def running_ip({_stdout, _stderr, _status}), do: nil
+
+  defp running_address(pod) do
+    ip = get_in(pod, ["status", "podIP"])
+
+    if pod["status"]["phase"] == "Running" and is_nil(pod["metadata"]["deletionTimestamp"]) and
+         is_binary(ip) and ip =~ ~r/^\d+\.\d+\.\d+\.\d+$/,
+       do: ip
+  end
 
   @doc """
   The last line of `output`; empty when none.

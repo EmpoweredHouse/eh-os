@@ -104,4 +104,27 @@ defmodule Ehos.ClusterCaseTest do
              """
     end
   end
+
+  describe "which address pod_ip!/2 takes (#1349)" do
+    test "takes the first pod that is running, not being deleted, with an IPv4 address" do
+      pods = %{
+        "items" => [
+          %{"metadata" => %{}, "status" => %{"phase" => "Pending"}},
+          %{
+            "metadata" => %{"deletionTimestamp" => "2026-11-10T10:00:00Z"},
+            "status" => %{"phase" => "Running", "podIP" => "10.42.0.6"}
+          },
+          %{"metadata" => %{}, "status" => %{"phase" => "Running", "podIP" => "10.42.0.7"}}
+        ]
+      }
+
+      assert ClusterCase.running_ip({Jason.encode!(pods), "a warning", 0}) == "10.42.0.7"
+    end
+
+    test "asks again when kubectl failed or printed no JSON" do
+      assert ClusterCase.running_ip({"", "NotFound", 1}) == nil
+      assert ClusterCase.running_ip({"", "", 0}) == nil
+      assert ClusterCase.running_ip({"not json", "", 0}) == nil
+    end
+  end
 end
