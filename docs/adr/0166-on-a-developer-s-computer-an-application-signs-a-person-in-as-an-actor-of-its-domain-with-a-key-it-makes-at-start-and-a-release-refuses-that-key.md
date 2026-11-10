@@ -78,8 +78,13 @@ The mode has these properties:
      `mix phx.server` and `iex -S mix` have them;
    - the process is not a release: `RELEASE_NAME` and `RELEASE_ROOT` are not set;
    - EHOS did not configure the workload: neither `EHOS_ISSUER` nor `EHOS_AUDIENCE` is set, which
-     EHOS sets in every container it starts, and neither `sign_in:` nor `workload:` is configured,
-     the settings by which `EhOsContract.Auth.Choice.choose!/1` already refuses the stand-ins.
+     EHOS sets in every container it starts, and neither `sign_in:` nor `workload:` (or its older
+     name `people:`) is configured, the settings by which `EhOsContract.Auth.Choice.choose!/1`
+     already refuses the stand-ins.
+
+   The refusal reads the started applications, the Mix project, Mix's environment and the
+   process's environment directly. It has no option or behaviour that a host could set to make a
+   condition hold.
 
    Mix alone is not the guard. A release can carry Mix, through `extra_applications` or a
    dependency, and there Mix's environment is `:dev` when `MIX_ENV` is not set. The other two
@@ -139,16 +144,30 @@ forbids. The test environment keeps `pin_keys: true` and its own helpers.
 
 None of these tests exist yet. Each must be written with the code:
 
-- In eh-os-contract, the mode is refused, with the switch set, in each case: `:mix` started with
-  `MIX_ENV` unset and no project loaded; `RELEASE_NAME` set; `EHOS_ISSUER` set under
-  `mix phx.server`; `sign_in:` configured. A credential signed with the development key is refused
-  by a verifier that did not pin it.
+- In eh-os-contract, each case runs in a child process of its own, started from a fixture project
+  with the environment the case needs, since a `mix test` process always has Mix, a project and
+  the `:test` environment. With the switch set, the mode is refused in each case alone, every
+  other condition holding: `:mix` not started (with the release and EHOS conditions holding);
+  `:mix` started with no project loaded; a project loaded with `Mix.env()` other than `:dev`;
+  `RELEASE_NAME` set; `RELEASE_ROOT` set; `EHOS_ISSUER` set; `EHOS_AUDIENCE` set; `sign_in:`
+  configured; `workload:` configured; `people:` configured. With every condition holding, the
+  mode starts.
+- In eh-os-contract, `Keys.pin/2` refuses the development key where the mode has not started;
+  `pin_keys: true` without the switch does not start the mode; the switch without `pin_keys` does
+  not admit the test stand-ins or a `plug:` key set. A credential signed with the development key
+  is refused by a verifier that did not pin it.
+- In eh-os-contract, after a restart, which makes a new key, a development session is signed out
+  and sent to `/dev/sign-in`; where the mode has not started, no session is renewed by the
+  development signer and no key is made.
 - In ehos-tools, an end-to-end test builds a generated project as a release with `MIX_ENV=dev`,
   the switch set and `:mix` added to the release, and `bin/<application> start` refuses to start
   the mode.
-- In ehos-tools, a test of the generated project that `/dev/sign-in` is compiled only where
-  `dev_routes` is set, that it refuses a request without the token, from an address other than
-  loopback or with another `Host`, and that `config/prod.exs` and `config/runtime.exs` do not set the switch.
+- In ehos-tools, a test of the generated project that `/dev/sign-in` and the terminal's endpoint
+  are compiled only where `dev_routes` is set, and that `config/prod.exs` and `config/runtime.exs`
+  do not set the switch. For the page and for the endpoint, each check is tested alone, the other
+  checks holding: no token; a wrong token; an address other than loopback; another `Host`. A
+  request that passes every check is answered, and no answer carries an `Access-Control-Allow-`
+  header.
 - In the generated project, a session from `/dev/sign-in` opens a page behind the session plug,
   still opens it after the first credential expires, and a command outside the chosen actors'
   capabilities is refused.
