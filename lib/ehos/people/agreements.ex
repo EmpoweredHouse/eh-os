@@ -50,14 +50,16 @@ defmodule Ehos.People.Agreements do
 
   @typedoc """
   An application asking to read the people in an environment, or agreed to: whether a deployment
-  of it in force there asks (`asks`), and the agreement, if one is given, with who gave it.
+  of it in force there asks (`asks`), and the agreement, if one is given, with who gave it and the
+  environment template it came from, if it did (D-161).
   """
   @type request :: %{
           application: Application.t(),
           environment: Environment.t(),
           asks: boolean(),
           agreement: Agreement.t() | nil,
-          by: String.t() | nil
+          by: String.t() | nil,
+          from_template: String.t() | nil
         }
 
   @doc """
@@ -123,6 +125,9 @@ defmodule Ehos.People.Agreements do
   defp read_requests(asking, agreements) do
     asking = Map.new(Repo.all(asking), fn {a, e} -> {{a.id, e.id}, {a, e}} end)
     agreements = Repo.all(agreements)
+    # The environment template each came from (D-161), in one query for them all.
+    preloaded = agreements |> Enum.map(&elem(&1, 1)) |> Repo.preload(:from_template)
+    agreements = Enum.zip_with(agreements, preloaded, fn {pair, _g}, g -> {pair, g} end)
 
     labels =
       agreements |> Enum.map(fn {_pair, g} -> g.agreed_by_id end) |> Principals.labels()
@@ -142,7 +147,8 @@ defmodule Ehos.People.Agreements do
         environment: environment,
         asks: Map.has_key?(asking, key),
         agreement: agreement,
-        by: agreement && label(labels, agreement.agreed_by_id)
+        by: agreement && label(labels, agreement.agreed_by_id),
+        from_template: agreement && agreement.from_template && agreement.from_template.name
       }
     end)
   end

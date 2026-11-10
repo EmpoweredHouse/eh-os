@@ -127,7 +127,8 @@ defmodule EhosWeb.RoleBindingController do
       included_by: including(listed.included_by),
       granted_by: listed.granted_by,
       rule: listed.grant && listed.grant.rule,
-      through: listed.grant && listed.grant.through
+      through: listed.grant && listed.grant.through,
+      from_template: listed.from_template
     }
   end
 

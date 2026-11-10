@@ -224,6 +224,13 @@ defmodule EhosWeb.PeopleLive do
               <.badge kind={:neutral}>asks</.badge>
           <% end %>
           <span :if={request.by} class="mt-1 block text-fg-tertiary">by {request.by}</span>
+          <span
+            :if={request.from_template}
+            id={"from-template-#{key(request)}"}
+            class="mt-1 block text-fg-tertiary"
+          >
+            From the environment template {request.from_template}. While a deployment by a pipeline is in force there, the application cannot read the people through it.
+          </span>
         </:col>
         <:col :let={request} label="">
           <.button
