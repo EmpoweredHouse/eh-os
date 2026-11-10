@@ -80,25 +80,28 @@ removed = fn admin, name ->
   end
 end
 
-# Invited as the console invites when it sends no mail, then joined through the invitation's link
-# with a password of their own, as the invitation's page takes it (D-163).
+# Invited as the console invites when it sends no mail, which hands the inviter a sign-in link,
+# not an invitation link (D-163); joined by following it, as its page signs them in; then given a
+# password of their own, as the settings page sets it, since only a password signs a terminal in
+# (D-89).
 joined = fn admin, email ->
-  {person, token} =
+  token =
     case Ehos.People.invite_person(admin, email, & &1) do
-      {:ok, person, {:link, token}} -> {person, token}
+      {:ok, _person, {:link, token}} -> token
       {:ok, _person, other} -> raise "the invitation was delivered as #{inspect(other)}"
       {:error, reason} -> raise "the invitation was refused: #{inspect(reason)}"
     end
 
+  {person, _ended} = made.(Accounts.login_person_by_magic_link(token), "#{email}'s sign-in")
+
   # Well past the 12 characters a password needs, and nothing a form encoding mangles.
   password = 24 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false)
 
-  case Accounts.accept_invitation(token, %{
-         "password" => password,
-         "password_confirmation" => password
-       }) do
-    {:ok, _accepted} -> {person, password}
-    {:error, _refused} -> raise "#{email} did not join"
+  attrs = %{"password" => password, "password_confirmation" => password}
+
+  case Accounts.update_person_password(Scope.for_person(person), attrs) do
+    {:ok, {joined, _ended}} -> {joined, password}
+    {:error, _refused} -> raise "#{email}'s password was not set"
   end
 end
 
