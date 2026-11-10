@@ -70,7 +70,8 @@ GitHub (`docs/releases.md`).
 - A refusal of the API that names a value with `%{…}` in it shows the value as you sent it.
 - If the Kubernetes API server accepts a connection and does not answer, EHOS now stops each
   attempt to connect after 2 seconds, and the call fails with a timeout. Before, a new connection
-  waited 30 seconds. Calls made together still wait for each other's connections.
+  waited 30 seconds. Calls made together still wait for each other's connections, now 2 seconds
+  for each attempt and not 30.
 - A mail agreement on the installation's page is no longer refused when the application's active
   deployment and a deployment on its way ask together for more than 8 reply domains. An agreement
   now covers what the active deployment asks. A reply domain or a wider level that a later
@@ -92,15 +93,25 @@ GitHub (`docs/releases.md`).
 - A `DATABASE_URL` that EHOS cannot read stops the start with an error that names the variable,
   and no longer shows the password of the database.
 - EHOS no longer follows a redirect from the log store, so a query does not go to another host.
-- If EHOS cannot read a kubeconfig file, its error no longer shows values from the file. The error
-  names the file, the context and the kind of failure.
+- If EHOS runs from a checkout and cannot read its kubeconfig file, its error no longer shows
+  values from the file. The error names the file, the context and the kind of failure. An
+  installation from the chart reads no kubeconfig file.
 - An error when EHOS reads its settings at start no longer shows all the variables of the
-  environment, a token among them. The grants and reclaim jobs name a missing variable and do not
-  show the password of the database. The SMTP settings that EHOS refuses no longer show their value.
+  environment. The grants and reclaim jobs name a missing variable and do not show the password of
+  the database. The SMTP settings that EHOS refuses no longer show their value.
 - EHOS no longer follows a redirect from OpenBao, so its token does not go to another host.
-- The logs of an earlier version can hold the values that these errors showed: the password of
-  the database, the variables of the environment at start, and values from a kubeconfig file. If
-  such an error is in your logs, change those secrets.
+- An earlier version could write secrets into the logs of its pods in these errors:
+  - an error at start: the variables of the governance plane, with `DATABASE_URL`,
+    `DATABASE_PASSWORD`, `SECRET_KEY_BASE` and `SMTP_PASSWORD`;
+  - an error in the grants or reclaim job of an environment: `PGPASSWORD`, the password of the
+    owner role of the database of the application in that environment.
+
+  EHOS's log store keeps the logs of the pods, 7 days by default (`telemetry.store.retention`),
+  and sends them to `telemetry.destination` if it is set. If such an error is in those logs or in
+  `kubectl logs`, change those secrets. EHOS has no command yet that changes the password of an
+  owner role.
+- The redirects that EHOS no longer follows wrote nothing into the logs, and need no change of a
+  secret.
 
 ## [0.27.0] - 2026-11-08
 
