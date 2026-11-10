@@ -252,19 +252,8 @@ defmodule Ehos.Cluster.EnvironmentTest do
 
     # Traefik's plain entrypoint: no rule of its own closes it, and an environment's rules admit
     # Traefik's TLS port alone. Not the governance plane, which admits Traefik alone (#778).
-    target =
-      kubectl!([
-        "-n",
-        "ehos-ingress",
-        "get",
-        "pods",
-        "-l",
-        # The release's own pods: probes elsewhere carry Traefik's name label.
-        "app.kubernetes.io/instance=traefik-ehos-ingress",
-        "-o",
-        "jsonpath={.items[0].status.podIP}"
-      ])
-      |> last_line()
+    # The release's own pods: probes elsewhere carry Traefik's name label.
+    target = pod_ip!("ehos-ingress", "app.kubernetes.io/instance=traefik-ehos-ingress")
 
     assert probe(elsewhere, target, 8000, dir) =~ "reached"
 

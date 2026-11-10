@@ -60,19 +60,8 @@ defmodule Ehos.Cluster.ApplicationEgressTest do
     end)
 
     controller =
-      kubectl!([
-        "-n",
-        "ehos-ingress",
-        "get",
-        "pod",
-        "-l",
-        "app.kubernetes.io/name=traefik",
-        "-o",
-        "jsonpath={.items[0].status.podIP}"
-      ])
-      |> last_line()
+      pod_ip!("ehos-ingress", "app.kubernetes.io/name=traefik")
 
-    assert controller =~ ~r/^\d+\.\d+\.\d+\.\d+$/
     inside = String.replace(controller, ".", "-") <> ".sslip.io"
 
     hosts = [
