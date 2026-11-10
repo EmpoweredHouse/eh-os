@@ -28,17 +28,17 @@ its own when it starts.
 | 5 · An installation moves from sslip.io once | ☑ | [#1301](https://github.com/EmpoweredHouse/eh-os/issues/1301), [#1312](https://github.com/EmpoweredHouse/eh-os/pull/1312), [#1337](https://github.com/EmpoweredHouse/eh-os/pull/1337); ehos-tools [#838](https://github.com/EmpoweredHouse/ehos-tools/pull/838), [#842](https://github.com/EmpoweredHouse/ehos-tools/pull/842) (`ehos_platform` 0.15.0) |
 | 6 · The chart and the operator serve a mapped domain | ☑ | [#1250](https://github.com/EmpoweredHouse/eh-os/issues/1250), [#1258](https://github.com/EmpoweredHouse/eh-os/pull/1258), [#1280](https://github.com/EmpoweredHouse/eh-os/pull/1280), [#1296](https://github.com/EmpoweredHouse/eh-os/pull/1296), [#1358](https://github.com/EmpoweredHouse/eh-os/pull/1358) |
 | 7 · A person maps a domain in the console and through the API | ☑ | [#1371](https://github.com/EmpoweredHouse/eh-os/issues/1371), [#1378](https://github.com/EmpoweredHouse/eh-os/pull/1378), [#1430](https://github.com/EmpoweredHouse/eh-os/pull/1430); the Cluster test in [#1446](https://github.com/EmpoweredHouse/eh-os/issues/1446), [#1448](https://github.com/EmpoweredHouse/eh-os/pull/1448) |
-| 8 · `ehosctl` | ☐ | |
+| 8 · `ehosctl` | ☑ | ehos-tools [#853](https://github.com/EmpoweredHouse/ehos-tools/issues/853), [#832](https://github.com/EmpoweredHouse/ehos-tools/issues/832), [#861](https://github.com/EmpoweredHouse/ehos-tools/pull/861); [#1437](https://github.com/EmpoweredHouse/eh-os/pull/1437); a move with a mapping not yet served is [#1467](https://github.com/EmpoweredHouse/eh-os/issues/1467) |
 | 9 · On a server: an installation moved to the company's domain, an application mapped | ☐ | |
 
-**Current:** step 7 is done
-([#1371](https://github.com/EmpoweredHouse/eh-os/issues/1371)): a person maps a domain in the
-console and through the API, and CI's Cluster job runs a mapped domain end to end against Pebble
-([#1446](https://github.com/EmpoweredHouse/eh-os/issues/1446)). Step 8 is next.
+**Current:** step 8 is done
+([ehos-tools#853](https://github.com/EmpoweredHouse/ehos-tools/issues/853)): `ehosctl` allows domains at install,
+and lists, maps, shows and removes a mapping, and checks the installation's DNS records. A move
+is refused only while a mapping is served; one that waits for DNS or has failed does not stop it,
+as the user decided on 10 November 2026 ([#1467](https://github.com/EmpoweredHouse/eh-os/issues/1467)). It reaches people with the
+next `ehosctl` release, which is the user's.
 
-**Next:** step 8, `ehosctl`
-([ehos-tools#853](https://github.com/EmpoweredHouse/ehos-tools/issues/853)); then step 9, on a
-server.
+**Next:** step 9, on a server, with a domain the user names.
 
 ## Context
 
