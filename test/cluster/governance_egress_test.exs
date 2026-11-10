@@ -61,7 +61,7 @@ defmodule Ehos.Cluster.GovernanceEgressTest do
     end
 
     test "not another namespace's pods: the ingress controller, beside the console" do
-      traefik = pod_ip!("ehos-ingress", "app.kubernetes.io/name=traefik")
+      traefik = pod_ip!("ehos-ingress", "app.kubernetes.io/instance=traefik-ehos-ingress")
       assert connect(traefik, 8000) == "blocked"
     end
   end

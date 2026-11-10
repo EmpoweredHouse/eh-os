@@ -60,7 +60,7 @@ defmodule Ehos.Cluster.ApplicationEgressTest do
     end)
 
     controller =
-      pod_ip!("ehos-ingress", "app.kubernetes.io/name=traefik")
+      pod_ip!("ehos-ingress", "app.kubernetes.io/instance=traefik-ehos-ingress")
 
     inside = String.replace(controller, ".", "-") <> ".sslip.io"
 

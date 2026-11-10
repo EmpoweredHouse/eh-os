@@ -50,7 +50,7 @@ defmodule Ehos.Cluster.OperatorNetworkTest do
   # Each refusal below is the operator's rule's alone: Traefik and CoreDNS have no rule of their own
   # that admits or refuses it, and CoreDNS answers it on 53, which the rule names, not on 9153.
   test "not another namespace's pods, CoreDNS but on its DNS port included" do
-    traefik = pod_ip!("ehos-ingress", "app.kubernetes.io/name=traefik")
+    traefik = pod_ip!("ehos-ingress", "app.kubernetes.io/instance=traefik-ehos-ingress")
     coredns = pod_ip!("kube-system", "k8s-app=kube-dns")
 
     assert connect(traefik, 8000) == "blocked"
