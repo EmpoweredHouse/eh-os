@@ -12,11 +12,12 @@
 #   registered from the manifest, and the template `role-entries`, served by `trial`
 #   (environment.exs), holding for ledger one role entry, `ledger.auditor` for a colleague, and the
 #   standing people agreement; the entries earlier runs left removed first, since a template holds
-#   at most 200 for an application. Two people invited, each joining with a password of their own,
-#   as the invitation's page takes it, since a template skips a person who has not joined: the
-#   developer, bound `ehos.platform_operator` and `ehos.application_administrator` at the whole
-#   platform, who registers ledger's build and makes and deploys to its previews, and the colleague,
-#   bound nothing. Previews of an earlier run older than an hour are removed, so they do not hold
+#   at most 200 for an application. Two people invited, each joined through the sign-in link the
+#   console hands over and given a password of their own, since a template skips a person who has
+#   not joined and only a password signs a terminal in: the developer, bound
+#   `ehos.platform_operator` and `ehos.application_administrator` at the whole platform, who
+#   registers ledger's build and makes and deploys to its previews, and the colleague, bound
+#   nothing. Previews of an earlier run older than an hour are removed, so they do not hold
 #   ledger's ephemeral environments. Prints the developer's id, address and password, which is a
 #   credential the test never prints, and the colleague's id.
 # - `"given"`, with `environment`: what that preview holds from where it came from: whether it was
