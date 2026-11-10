@@ -24,7 +24,8 @@ accepted on 5 November 2026 in [#1204](https://github.com/EmpoweredHouse/eh-os/p
 | 6 · `ehosctl` end to end | ☑ | [#1474](https://github.com/EmpoweredHouse/eh-os/issues/1474); [#1475](https://github.com/EmpoweredHouse/eh-os/pull/1475) |
 | 7 · The architecture, the changelog and the release | ◐ | [#1477](https://github.com/EmpoweredHouse/eh-os/issues/1477) |
 
-**Current:** steps 1 to 6 are done, by 10 November 2026, in no release yet. A new ephemeral
+**Current:** steps 1 to 6 are done, by 10 November 2026: steps 1 to 4 in EHOS 0.27.0, steps 5 and 6 in
+no release yet. A new ephemeral
 environment made with its template's entries gets the role entries for its application as role
 bindings when its first version is in force there, and the template's people agreement when a person
 deploys a version that asks to read people. Such a role binding gives its role's capabilities and no
