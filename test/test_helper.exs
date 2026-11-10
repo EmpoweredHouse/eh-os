@@ -1,7 +1,8 @@
 # :cluster tests need a running local cluster and run with `mix test --only cluster`.
 # :public_certificates tests (#1195) need one too, and switch its installation to public
 # certificates for as long as they run, so they run after the others, with
-# `mix test --only public_certificates`. They pull acme-dns's private image with the cluster's
+# `mix test --only public_certificates --timeout 1200000`, which gives each module's restore the
+# time a helm rollback takes (#1447). They pull acme-dns's private image with the cluster's
 # `ehos-system/ehos-pull-credential` (#1236), which must read ghcr.io/empoweredhouse/acme-dns.
 # :known_defect tests assert correct behaviour the code does not have yet; they stay visible and
 # run with `mix test --include known_defect`. Tests proving a property or failure mode from

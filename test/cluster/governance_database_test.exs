@@ -70,17 +70,7 @@ defmodule Ehos.Cluster.GovernanceDatabaseTest do
 
     setup do
       target =
-        kubectl!([
-          "-n",
-          namespace(),
-          "get",
-          "pod",
-          "-l",
-          "cnpg.io/cluster=ehos-governance-db,cnpg.io/instanceRole=primary",
-          "-o",
-          "jsonpath={.items[0].status.podIP}"
-        ])
-        |> last_line()
+        pod_ip!(namespace(), "cnpg.io/cluster=ehos-governance-db,cnpg.io/instanceRole=primary")
 
       %{target: target}
     end

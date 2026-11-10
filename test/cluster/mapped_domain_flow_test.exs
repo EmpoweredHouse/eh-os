@@ -60,6 +60,7 @@ defmodule Ehos.Cluster.MappedDomainFlowTest do
   @sign_in_marker "BROWSER_SIGN_IN"
 
   setup_all do
+    ClusterAcme.assert_restore_time!()
     dir = Path.join(System.tmp_dir!(), "ehos-mapped-flow-#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)
     # It holds the release's values, which can hold a credential, and the listener CA's key.

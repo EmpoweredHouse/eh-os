@@ -52,4 +52,86 @@ defmodule Ehos.ClusterCaseTest do
       end
     end
   end
+
+  describe "what pod_ip!/2 fails with (#1349)" do
+    test "names each pod's phase, address and deletion, and never its spec" do
+      pods = %{
+        "items" => [
+          %{
+            "metadata" => %{"name" => "governance-1"},
+            "spec" => %{"containers" => [%{"env" => [%{"name" => "TOKEN", "value" => "s3cret"}]}]},
+            "status" => %{"phase" => "Pending"}
+          },
+          %{
+            "metadata" => %{
+              "name" => "governance-0",
+              "deletionTimestamp" => "2026-11-10T10:00:00Z"
+            },
+            "status" => %{"phase" => "Running", "podIP" => "10.42.0.7"}
+          }
+        ]
+      }
+
+      assert ClusterCase.no_running_pod(
+               ["get", "pods"],
+               {Jason.encode!(pods), "a warning", 0}
+             ) == """
+             no running pod with an address within 90 s: kubectl get pods exited 0
+             pods:
+             governance-1: phase "Pending", address nil, deleting since nil
+             governance-0: phase "Running", address "10.42.0.7", deleting since "2026-11-10T10:00:00Z"
+             stderr:
+             a warning\
+             """
+    end
+
+    test "says there was no pod when the selector matched none" do
+      assert ClusterCase.no_running_pod(["get", "pods"], {~s({"items": []}), "", 0}) == """
+             no running pod with an address within 90 s: kubectl get pods exited 0
+             pods:
+             (none)
+             stderr:
+             """
+    end
+
+    test "says only what kubectl printed to stderr when it failed" do
+      assert ClusterCase.no_running_pod(["get", "pod", "p"], {"", "NotFound", 1}) == """
+             no running pod with an address within 90 s: kubectl get pod p exited 1
+             pods:
+             (none)
+             stderr:
+             NotFound\
+             """
+    end
+  end
+
+  describe "which address pod_ip!/2 takes (#1349)" do
+    test "takes the first pod that is running, not being deleted, with an IPv4 address" do
+      pods = %{
+        "items" => [
+          %{"metadata" => %{}, "status" => %{"phase" => "Pending"}},
+          %{
+            "metadata" => %{"deletionTimestamp" => "2026-11-10T10:00:00Z"},
+            "status" => %{"phase" => "Running", "podIP" => "10.42.0.6"}
+          },
+          %{"metadata" => %{}, "status" => %{"phase" => "Running", "podIP" => "fd00::7"}},
+          %{"metadata" => %{}, "status" => %{"phase" => "Running", "podIP" => "10.42.0.7"}}
+        ]
+      }
+
+      assert ClusterCase.running_ip({Jason.encode!(pods), "a warning", 0}) == "10.42.0.7"
+    end
+
+    test "takes the address of the one pod that named_pod_ip!/2 asks for" do
+      pod = %{"metadata" => %{}, "status" => %{"phase" => "Running", "podIP" => "10.42.0.8"}}
+
+      assert ClusterCase.running_ip({Jason.encode!(pod), "", 0}) == "10.42.0.8"
+    end
+
+    test "asks again when kubectl failed or printed no JSON" do
+      assert ClusterCase.running_ip({"", "NotFound", 1}) == nil
+      assert ClusterCase.running_ip({"", "", 0}) == nil
+      assert ClusterCase.running_ip({"not json", "", 0}) == nil
+    end
+  end
 end

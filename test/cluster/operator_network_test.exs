@@ -20,27 +20,8 @@ defmodule Ehos.Cluster.OperatorNetworkTest do
     |> last_line()
   end
 
-  # A pod's address, never empty: a missing pod would make every refusal pass.
-  defp pod_ip(ns, selector) do
-    ip =
-      kubectl!([
-        "-n",
-        ns,
-        "get",
-        "pod",
-        "-l",
-        selector,
-        "-o",
-        "jsonpath={.items[0].status.podIP}"
-      ])
-      |> last_line()
-
-    assert ip =~ ~r/^\d+\.\d+\.\d+\.\d+$/, "no pod in #{ns} for #{selector}"
-    ip
-  end
-
   test "it reaches the API server and OpenBao, which it watches and reads" do
-    openbao = pod_ip(namespace(), "app.kubernetes.io/component=openbao")
+    openbao = pod_ip!(namespace(), "app.kubernetes.io/component=openbao")
 
     assert connect("kubernetes.default.svc.cluster.local", 443) == "reached"
     assert connect(openbao, 8200) == "reached"
@@ -53,13 +34,14 @@ defmodule Ehos.Cluster.OperatorNetworkTest do
 
   test "not the cloud's metadata service, nor the node's kubelet" do
     node =
-      kubectl!([
+      kubectl_stdout!([
         "get",
         "nodes",
         "-o",
         "jsonpath={.items[0].status.addresses[?(@.type==\"InternalIP\")].address}"
       ])
-      |> last_line()
+
+    assert node =~ ~r/^\d+\.\d+\.\d+\.\d+$/, "no node address"
 
     assert connect("169.254.169.254", 80) == "blocked"
     assert connect(node, 10_250) == "blocked"
@@ -68,8 +50,8 @@ defmodule Ehos.Cluster.OperatorNetworkTest do
   # Each refusal below is the operator's rule's alone: Traefik and CoreDNS have no rule of their own
   # that admits or refuses it, and CoreDNS answers it on 53, which the rule names, not on 9153.
   test "not another namespace's pods, CoreDNS but on its DNS port included" do
-    traefik = pod_ip("ehos-ingress", "app.kubernetes.io/name=traefik")
-    coredns = pod_ip("kube-system", "k8s-app=kube-dns")
+    traefik = pod_ip!("ehos-ingress", "app.kubernetes.io/instance=traefik-ehos-ingress")
+    coredns = pod_ip!("kube-system", "k8s-app=kube-dns")
 
     assert connect(traefik, 8000) == "blocked"
     assert connect(coredns, 9153) == "blocked"
@@ -100,7 +82,7 @@ defmodule Ehos.Cluster.OperatorNetworkTest do
   # CoreDNS's answer shows the probe can say `reached`: its `blocked` is the rule's, not a broken
   # probe's.
   test "no address outside over UDP, DNS asked of 1.1.1.1 directly included" do
-    coredns = pod_ip("kube-system", "k8s-app=kube-dns")
+    coredns = pod_ip!("kube-system", "k8s-app=kube-dns")
 
     assert ask_over_udp(coredns) == "reached"
     assert ask_over_udp("1.1.1.1") == "blocked"

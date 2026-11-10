@@ -12,26 +12,7 @@ defmodule Ehos.Cluster.IngressControllerTest do
   @controller "ehos-ingress"
   @traefik %{"app.kubernetes.io/name" => "traefik"}
 
-  # A pod's address, never empty: a missing pod would make every refusal pass.
-  defp pod_ip(ns, selector) do
-    ip =
-      kubectl!([
-        "-n",
-        ns,
-        "get",
-        "pod",
-        "-l",
-        selector,
-        "-o",
-        "jsonpath={.items[0].status.podIP}"
-      ])
-      |> last_line()
-
-    assert ip =~ ~r/^\d+\.\d+\.\d+\.\d+$/, "no pod in #{ns} for #{selector}"
-    ip
-  end
-
-  defp governance, do: pod_ip(namespace(), "app.kubernetes.io/component=governance")
+  defp governance, do: pod_ip!(namespace(), "app.kubernetes.io/component=governance")
 
   describe "what Traefik reaches in ehos-system" do
     @describetag :tmp_dir
@@ -52,7 +33,7 @@ defmodule Ehos.Cluster.IngressControllerTest do
             {"app.kubernetes.io/component=openbao", 8200},
             {"app.kubernetes.io/component=telemetry-store", 9428}
           ] do
-        output = probe(@controller, pod_ip(namespace(), selector), port, dir, @traefik)
+        output = probe(@controller, pod_ip!(namespace(), selector), port, dir, @traefik)
         assert output =~ "dns-ok"
         assert output =~ "blocked", "Traefik reached #{selector} on #{port}"
       end
@@ -62,7 +43,7 @@ defmodule Ehos.Cluster.IngressControllerTest do
     # has no rule of its own, and Traefik reaches it on DNS's port only.
     test "nor what only its own rule closes: another port of a pod it reaches",
          %{tmp_dir: dir} do
-      dns = pod_ip("kube-system", "k8s-app=kube-dns")
+      dns = pod_ip!("kube-system", "k8s-app=kube-dns")
       assert probe(@controller, dns, 9153, dir) =~ "reached"
 
       output = probe(@controller, dns, 9153, dir, @traefik)

@@ -25,32 +25,13 @@ defmodule Ehos.Cluster.GovernanceEgressTest do
     |> last_line()
   end
 
-  # A pod's address, never empty: a missing pod would make every refusal pass.
-  defp pod_ip(ns, selector) do
-    ip =
-      kubectl!([
-        "-n",
-        ns,
-        "get",
-        "pod",
-        "-l",
-        selector,
-        "-o",
-        "jsonpath={.items[0].status.podIP}"
-      ])
-      |> last_line()
-
-    assert ip =~ ~r/^\d+\.\d+\.\d+\.\d+$/, "no pod in #{ns} for #{selector}"
-    ip
-  end
-
   describe "what it names" do
     test "it reaches its database, OpenBao, the log store and the API server" do
       database =
-        pod_ip(namespace(), "cnpg.io/cluster=ehos-governance-db,cnpg.io/instanceRole=primary")
+        pod_ip!(namespace(), "cnpg.io/cluster=ehos-governance-db,cnpg.io/instanceRole=primary")
 
-      openbao = pod_ip(namespace(), "app.kubernetes.io/component=openbao")
-      store = pod_ip(namespace(), "app.kubernetes.io/component=telemetry-store")
+      openbao = pod_ip!(namespace(), "app.kubernetes.io/component=openbao")
+      store = pod_ip!(namespace(), "app.kubernetes.io/component=telemetry-store")
 
       assert connect(database, 5432) == "reached"
       assert connect(openbao, 8200) == "reached"
@@ -80,7 +61,7 @@ defmodule Ehos.Cluster.GovernanceEgressTest do
     end
 
     test "not another namespace's pods: the ingress controller, beside the console" do
-      traefik = pod_ip("ehos-ingress", "app.kubernetes.io/name=traefik")
+      traefik = pod_ip!("ehos-ingress", "app.kubernetes.io/instance=traefik-ehos-ingress")
       assert connect(traefik, 8000) == "blocked"
     end
   end

@@ -39,6 +39,7 @@ defmodule Ehos.Cluster.MappedDomainsTest do
   @solver_label %{"acme.cert-manager.io/http01-solver" => "true"}
 
   setup_all do
+    ClusterAcme.assert_restore_time!()
     dir = Path.join(System.tmp_dir!(), "ehos-mapped-#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)
     revision = ClusterRelease.revision()
