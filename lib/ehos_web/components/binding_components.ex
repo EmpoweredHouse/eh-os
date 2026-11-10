@@ -27,7 +27,8 @@ defmodule EhosWeb.BindingComponents do
   grants nothing (D-32). An agent's binding is also marked when it grants something its owner does
   not hold there, which the agent then does not hold either (D-47). One a person made through their
   application under their role's rule says so, who made it, through which application and under
-  which rule (D-112).
+  which rule (D-112). One an environment template's role entry made names the template and who
+  set the entry, and says it is no rule to grant by (D-161).
   """
   attr :listed, :map, required: true
 
@@ -58,6 +59,13 @@ defmodule EhosWeb.BindingComponents do
     >
       {"granted by #{@listed.granted_by} through #{@listed.grant.through}, under the rule of"}
       <span class="font-mono">{@listed.grant.rule}</span>
+    </span>
+    <span
+      :if={@listed.from_template}
+      class="from-template block text-[12.5px] text-fg-tertiary"
+      data-template={@listed.from_template}
+    >
+      {"from the environment template #{@listed.from_template}#{if @listed.granted_by, do: ", set by #{@listed.granted_by}"}. It gives no right to grant roles through the application."}
     </span>
     """
   end

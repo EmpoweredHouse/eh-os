@@ -32,7 +32,7 @@ defmodule Ehos.People.Agreements do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Environments
-  alias Ehos.Environments.Environment
+  alias Ehos.Environments.{Environment, Templates}
   alias Ehos.People.Agreement
   alias Ehos.Principals
   alias Ehos.Repo
@@ -50,14 +50,16 @@ defmodule Ehos.People.Agreements do
 
   @typedoc """
   An application asking to read the people in an environment, or agreed to: whether a deployment
-  of it in force there asks (`asks`), and the agreement, if one is given, with who gave it.
+  of it in force there asks (`asks`), and the agreement, if one is given, with who gave it and the
+  environment template it came from, if it did (D-161).
   """
   @type request :: %{
           application: Application.t(),
           environment: Environment.t(),
           asks: boolean(),
           agreement: Agreement.t() | nil,
-          by: String.t() | nil
+          by: String.t() | nil,
+          from_template: String.t() | nil
         }
 
   @doc """
@@ -115,7 +117,9 @@ defmodule Ehos.People.Agreements do
     from g in Agreement,
       join: a in assoc(g, :application),
       join: e in assoc(g, :environment),
+      left_join: t in assoc(g, :from_template),
       where: is_nil(e.removed_at) and is_nil(g.withdrawn_at),
+      preload: [from_template: t],
       select: {{a, e}, g}
   end
 
@@ -142,7 +146,8 @@ defmodule Ehos.People.Agreements do
         environment: environment,
         asks: Map.has_key?(asking, key),
         agreement: agreement,
-        by: agreement && label(labels, agreement.agreed_by_id)
+        by: agreement && label(labels, agreement.agreed_by_id),
+        from_template: agreement && Templates.origin(agreement.from_template)
       }
     end)
   end

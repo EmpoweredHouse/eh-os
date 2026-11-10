@@ -284,7 +284,8 @@ defmodule EhosWeb.AgreementController do
       asks: request.asks,
       agreed: request.agreement != nil,
       agreed_at: request.agreement && request.agreement.inserted_at,
-      by: request.by
+      by: request.by,
+      from_template: request.from_template
     }
   end
 end

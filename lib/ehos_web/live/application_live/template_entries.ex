@@ -42,7 +42,7 @@ defmodule EhosWeb.ApplicationLive.TemplateEntries do
           A role entry is a person and a role. When the first version of {@application.name} is in force in such an environment, EHOS binds the role to the person there. EHOS skips an entry if that version does not declare the role, if the person holds it there already, if the person who set the entry can no longer bind the role, or if the person of the entry is disabled or has not joined. A role binding from a role entry gives no right to grant roles through the application.
         </span>
         <span :if={@entries.people?}>
-          When a person deploys a version that asks to read the people to such an environment, EHOS gives the people agreement there. EHOS does not give it if a people agreement for {@application.name} was withdrawn there before, or if the person who gave the standing people agreement no longer manages people. While a deployment by a pipeline is in force there, the application cannot read the people through it.
+          When a person deploys a version that asks to read the people to such an environment, EHOS gives the people agreement there. EHOS does not give it if a people agreement for {@application.name} was withdrawn there before, or if the person who gave the standing people agreement no longer manages people. While a deployment by a pipeline is in force there, or one failed after the active deployment, the application cannot read the people through it.
         </span>
         <span :if={@entries.entries?}>
           A change to a role entry does not change an ephemeral environment that had a version in force already.

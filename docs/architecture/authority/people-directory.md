@@ -67,7 +67,8 @@ whole platform, or after a people manager withdrew a people agreement there. A p
 permits a read only while the deployment in force was made by a person, not by a pipeline; a people
 agreement that a people manager gives by hand for that environment does not have this limit ([D-161](../../adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)). A read through
 one is refused while any deployment there made by a pipeline is in force, also while it rolls out,
-since its pods run as the same workload. A people manager who agrees by hand over it makes it their
+and while one failed after the active deployment, since its pods run as the same workload until the
+operator takes them down. A people manager who agrees by hand over it makes it their
 own, without this limit ([#1361](https://github.com/EmpoweredHouse/eh-os/issues/1361)).
 
 A withdrawn people agreement refuses the next read. Of EHOS's API, the workload principal reaches
