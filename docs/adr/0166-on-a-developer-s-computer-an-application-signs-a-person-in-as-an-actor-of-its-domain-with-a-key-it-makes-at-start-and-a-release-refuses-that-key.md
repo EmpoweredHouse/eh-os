@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-10
-decision-makers: []
+decision-makers: [Emil]
 consulted: []
 ---
 
@@ -132,8 +132,8 @@ forbids. The test environment keeps `pin_keys: true` and its own helpers.
   EHOS, a real grant and a real message do not happen. Mitigation: the generated `DEVELOPMENT.md`
   says so, and points to the local EHOS and to previews for these.
 - Neutral: when the mode is built, the threat model's row for a credential to an application names
-  the refusal as the control that keeps the development key out of an installation. This record
-  changes no row while it is proposed.
+  the refusal as the control that keeps the development key out of an installation. Until the
+  mode is built, the row is unchanged.
 
 ### Confirmation
 
@@ -196,7 +196,7 @@ None of these tests exist yet. Each must be written with the code:
 No issue holds the discussion. The work is filed as
 [EmpoweredHouse/eh-os-contract#619](https://github.com/EmpoweredHouse/eh-os-contract/issues/619),
 for the mode, and [EmpoweredHouse/ehos-tools#882](https://github.com/EmpoweredHouse/ehos-tools/issues/882),
-for the page and the generated `DEVELOPMENT.md`. Both wait for this record to be accepted.
+for the page and the generated `DEVELOPMENT.md`.
 
 Revisit this record if EHOS issues credentials that an application cannot sign for itself, such as
 credentials bound to a key of the person's device.
