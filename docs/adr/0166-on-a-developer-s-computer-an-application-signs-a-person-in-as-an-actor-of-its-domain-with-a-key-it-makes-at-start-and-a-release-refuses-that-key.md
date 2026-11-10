@@ -77,26 +77,32 @@ The mode has these properties:
    - the `:mix` application is started, a Mix project is loaded, and `Mix.env()` is `:dev`, as
      `mix phx.server` and `iex -S mix` have them;
    - the process is not a release: `RELEASE_NAME` and `RELEASE_ROOT` are not set;
-   - EHOS did not configure the workload: none of the variables EHOS starts an application with,
-     such as `EHOS_ISSUER` and `EHOS_AUDIENCE`, is set, and `sign_in:` is not configured, as
-     `EhOsContract.Auth.Choice.choose!/1` already refuses the stand-ins there.
+   - EHOS did not configure the workload: neither `EHOS_ISSUER` nor `EHOS_AUDIENCE` is set, which
+     EHOS sets in every container it starts, and neither `sign_in:` nor `workload:` is configured,
+     the settings by which `EhOsContract.Auth.Choice.choose!/1` already refuses the stand-ins.
 
    Mix alone is not the guard. A release can carry Mix, through `extra_applications` or a
    dependency, and there Mix's environment is `:dev` when `MIX_ENV` is not set. The other two
    conditions hold for that case, and for an image that runs `mix phx.server`.
 4. **The page.** `ehos_app` writes a page, `/dev/sign-in`, in the router's `dev_routes` block, which
    Phoenix compiles only in development. The page answers only a request from a loopback address
-   with a `Host` of `localhost`, `127.0.0.1` or `[::1]`, whatever address the endpoint listens on.
+   with a `Host` of `localhost`, `127.0.0.1` or `[::1]`, whatever address the endpoint listens on,
+   and that carries a token the mode makes at start and prints in the terminal, as Livebook does. A
+   proxy or a tunnel on the same computer can pass the address and `Host` check; it does not have
+   the token. The page sends no CORS headers.
    The developer chooses a person, one or more actors of the domain, and a value for each scope of
    the capabilities those actors hold. The page signs a credential with the union of the
    capabilities that the domain grants those actors, as the manifest declares them
    (`EhOsContract.Model.capabilities/1`), and writes a session as signing in through EHOS does.
 5. **Renewal.** While the session lasts, the mode signs a new credential when the old one
-   expires, as EHOS renews one. A development session does not answer 503 after 10 minutes. A
+   expires, as EHOS renews one. Renewal goes through the mode's own process, which exists only
+   after the refusal has passed: nothing in a session chooses it, and no key is made outside the
+   mode's start. A development session does not answer 503 after 10 minutes. A
    session that the mode cannot renew, after a restart for one, is signed out, and the browser is
    sent to `/dev/sign-in`.
 6. **A command from the terminal.** A Mix task asks the running application for a credential,
-   through an endpoint under `dev_routes` with the same loopback check, and prints it for `curl`.
+   through an endpoint under `dev_routes` with the same checks and token, and prints it for
+   `curl`.
    The key never leaves the application's memory.
 7. **The rest of EHOS.** The generated `config/dev.exs` sets `People.Directory.Static`,
    `Grants.Local` and `Mail.Local`, which exist for development today.
@@ -119,9 +125,9 @@ forbids. The test environment keeps `pin_keys: true` and its own helpers.
   has three independent conditions, none of which a configuration file can satisfy alone, and a
   test runs each case it refuses, a real release among them.
 - Bad, because the page makes the developer's computer worth attacking: whoever reaches it signs
-  in as any actor, against a database that may hold copied data. Mitigation: the loopback and
-  `Host` check, whatever the endpoint listens on, which also refuses a page that DNS rebinding
-  points at `localhost`.
+  in as any actor, against a database that may hold copied data. Mitigation: the token printed
+  in the terminal, which a computer on the network, a proxy or a tunnel does not have, and the
+  loopback and `Host` check, which also refuses a page that DNS rebinding points at `localhost`.
 - Bad, because a person on the computer is not a person of EHOS. OpenID Connect, a sign-out at
   EHOS, a real grant and a real message do not happen. Mitigation: the generated `DEVELOPMENT.md`
   says so, and points to the local EHOS and to previews for these.
@@ -137,11 +143,12 @@ None of these tests exist yet. Each must be written with the code:
   `MIX_ENV` unset and no project loaded; `RELEASE_NAME` set; `EHOS_ISSUER` set under
   `mix phx.server`; `sign_in:` configured. A credential signed with the development key is refused
   by a verifier that did not pin it.
-- In ehos-tools, an end-to-end test builds a generated project as a release with `MIX_ENV=dev`
-  and the switch set, and `bin/<application> start` refuses to start the mode.
+- In ehos-tools, an end-to-end test builds a generated project as a release with `MIX_ENV=dev`,
+  the switch set and `:mix` added to the release, and `bin/<application> start` refuses to start
+  the mode.
 - In ehos-tools, a test of the generated project that `/dev/sign-in` is compiled only where
-  `dev_routes` is set, that it refuses a request from an address other than loopback or with
-  another `Host`, and that `config/prod.exs` and `config/runtime.exs` do not set the switch.
+  `dev_routes` is set, that it refuses a request without the token, from an address other than
+  loopback or with another `Host`, and that `config/prod.exs` and `config/runtime.exs` do not set the switch.
 - In the generated project, a session from `/dev/sign-in` opens a page behind the session plug,
   still opens it after the first credential expires, and a command outside the chosen actors'
   capabilities is refused.
