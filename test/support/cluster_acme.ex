@@ -242,7 +242,8 @@ defmodule Ehos.ClusterAcme do
   @doc """
   The bound, in milliseconds, that the run must give a module's `on_exit` callbacks, in which each
   module restores the cluster: ExUnit runs them under the run's `timeout`, not the module's
-  `@moduletag timeout`, and that is 60 s unless `mix test --timeout` says otherwise (#1447).
+  `@moduletag timeout`, and that is 60 s unless `mix test --timeout` says otherwise, or none under
+  `--trace` (#1447).
   """
   @spec restore_timeout() :: pos_integer()
   def restore_timeout, do: @restore_timeout
