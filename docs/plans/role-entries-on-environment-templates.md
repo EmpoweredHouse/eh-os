@@ -22,7 +22,7 @@ accepted on 5 November 2026 in [#1204](https://github.com/EmpoweredHouse/eh-os/p
 | 4 · A role binding from an environment template is no rule to grant by | ☑ | [#1359](https://github.com/EmpoweredHouse/eh-os/issues/1359); [#1360](https://github.com/EmpoweredHouse/eh-os/pull/1360) |
 | 5 · The console | ☑ | [#1402](https://github.com/EmpoweredHouse/eh-os/issues/1402); [#1445](https://github.com/EmpoweredHouse/eh-os/pull/1445), [#1472](https://github.com/EmpoweredHouse/eh-os/pull/1472), [ehos-tools#879](https://github.com/EmpoweredHouse/ehos-tools/pull/879) |
 | 6 · `ehosctl` end to end | ☑ | [#1474](https://github.com/EmpoweredHouse/eh-os/issues/1474); [#1475](https://github.com/EmpoweredHouse/eh-os/pull/1475) |
-| 7 · The architecture, the changelog and the release | ☐ | |
+| 7 · The architecture, the changelog and the release | ◐ | [#1477](https://github.com/EmpoweredHouse/eh-os/issues/1477) |
 
 **Current:** steps 1 to 6 are done, by 10 November 2026, in no release yet. A new ephemeral
 environment made with its template's entries gets the role entries for its application as role

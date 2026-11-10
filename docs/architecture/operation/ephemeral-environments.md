@@ -87,8 +87,12 @@ It gets neither if the person who made the environment opted out, with `--no-rol
 console or the API. It does not get the people agreement if the person who gave it in advance no
 longer manages people for the whole platform, or if a people agreement for that application was
 withdrawn there before. The opt-out and a withdrawal both hold for every later deployment there.
-A people agreement from the environment template permits a read only while the deployment in
-force there was made by a person, not by a pipeline ([#1332](https://github.com/EmpoweredHouse/eh-os/issues/1332), [#1361](https://github.com/EmpoweredHouse/eh-os/issues/1361)).
+A people agreement from the environment template permits no read while a deployment there made by
+a pipeline is in force, or one failed after the active deployment
+([people directory](../authority/people-directory.md)). The console, the API and `ehosctl` name
+the environment template that each such role binding and people agreement came from, and the
+application's page sets its role entries and its people agreement on each environment template
+([#1332](https://github.com/EmpoweredHouse/eh-os/issues/1332), [#1361](https://github.com/EmpoweredHouse/eh-os/issues/1361), [#1402](https://github.com/EmpoweredHouse/eh-os/issues/1402)).
 
 An environment template whose applications have
 secret defaults, role entries or a people agreement cannot be removed, and a removed one keeps its
