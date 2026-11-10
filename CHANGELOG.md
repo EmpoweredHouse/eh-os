@@ -17,8 +17,8 @@ GitHub (`docs/releases.md`).
   environment template says that it gives no right to grant roles through the application. A
   people agreement from an environment template says that the application cannot read the people
   through it while a deployment by a pipeline is in force, or one failed after the active
-  deployment. `GET /api/v1/role-bindings`, `GET /api/v1/people-agreements` and
-  `GET /api/v1/me/roles` give the name as `from_template`.
+  deployment. `GET /api/v1/role-bindings` and `GET /api/v1/people-agreements` give the name as
+  `from_template`, and `GET /api/v1/me/roles` gives it with who set the role entry.
 
 - The page of an application has a tab **Environment templates**, which the tab **Ephemeral
   secrets** was. It shows, for each environment template, the secrets for ephemeral environments,

@@ -74,7 +74,7 @@ The roles bound to the caller and to their agents, as My roles lists them:
 - `from_template`: for a role an ephemeral environment got from an environment template's role
   entry ([D-161](adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)),
   `{"template", "by"}`: the template's name, marked `(removed)` when it is removed, and who set the
-  entry; null otherwise. Such a role gives no right to grant roles through the application.
+  entry, or null for someone EHOS no longer names; null otherwise. Such a role gives no right to grant roles through the application.
 
 ## `GET /api/v1/me/applications`
 
