@@ -256,6 +256,10 @@ Look for these on purpose; each one has already happened here.
 - kubectl merges its warnings into the output a test reads: parse the value, not the whole
   output (the last line, or the lines that are JSON).
 - A failure message can reach CI's log: never put a credential or a sign-in link in it.
+- A label selector that finds a pod to test against matches only that pod's release: probes carry
+  a component's name label to pass its network rules, and a test running at the same time can get
+  a probe's address instead (#1349). A failure message names the pods kubectl found, never their
+  whole JSON, whose specs reach CI's log.
 
 **CI and tooling**
 
