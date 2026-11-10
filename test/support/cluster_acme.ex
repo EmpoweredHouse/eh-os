@@ -254,13 +254,23 @@ defmodule Ehos.ClusterAcme do
   """
   @spec assert_restore_time!() :: :ok
   def assert_restore_time! do
-    timeout = ExUnit.configuration()[:timeout]
+    config = ExUnit.configuration()
 
-    assert timeout == :infinity or timeout >= @restore_timeout,
-           "a restore can take #{div(@restore_timeout, 60_000)} minutes and the run gives it " <>
-             "#{timeout} ms: run `mix test --only public_certificates --timeout #{@restore_timeout}`"
+    assert restore_time?(config),
+           "a restore can take #{div(restore_timeout(), 60_000)} minutes and the run gives it " <>
+             "#{config[:timeout]} ms: run " <>
+             "`mix test --only public_certificates --timeout #{restore_timeout()}`"
 
     :ok
+  end
+
+  @doc false
+  # Whether a run with ExUnit's `config` gives a restore `restore_timeout/0`. Under `--trace`
+  # ExUnit runs every callback with no bound, whatever `:timeout` says. Public for its test only.
+  @spec restore_time?(keyword()) :: boolean()
+  def restore_time?(config) do
+    config[:trace] == true or config[:timeout] == :infinity or
+      config[:timeout] >= restore_timeout()
   end
 
   @doc "What each of `steps` that failed printed, under what it does."
