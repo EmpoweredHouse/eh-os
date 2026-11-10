@@ -10,7 +10,7 @@ defmodule EhosWeb.TemplateOriginTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Authority.RoleBinding
-  alias Ehos.Environments.Templates
+  alias Ehos.Environments.{Template, Templates}
   alias Ehos.People.Agreement
   alias Ehos.Repo
 
@@ -75,7 +75,7 @@ defmodule EhosWeb.TemplateOriginTest do
     assert has_element?(view, ".from-template[data-template='#{c.template}']", said)
   end
 
-  test "a role binding bound by hand names no template", c do
+  test "a role binding with no template origin names none", c do
     Repo.update_all(RoleBinding, set: [from_template_id: nil])
 
     {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/bindings/#{c.ada.id}")
@@ -90,7 +90,7 @@ defmodule EhosWeb.TemplateOriginTest do
     assert has_element?(
              view,
              "[id^='from-template-']",
-             "From the environment template #{c.template}. While a deployment by a pipeline is in force there"
+             "From the environment template #{c.template}. While a deployment by a pipeline is in force there, or one failed after the active deployment"
            )
 
     {:ok, view, _html} =
@@ -104,6 +104,30 @@ defmodule EhosWeb.TemplateOriginTest do
              "#people-reading-from-template",
              "came from the environment template #{c.template}"
            )
+  end
+
+  # A later template may take a removed one's name.
+  test "a removed environment template is named as removed", c do
+    Repo.update_all(Template, set: [removed_at: DateTime.utc_now(:second)])
+
+    {:ok, view, _html} =
+      live(log_in_person(c.conn, c.administrator), ~p"/bindings/#{c.ada.id}")
+
+    assert has_element?(
+             view,
+             ".from-template[data-template='#{c.template} (removed)']",
+             "from the environment template #{c.template} (removed)"
+           )
+
+    assert [request] =
+             c.conn
+             |> as(c.administrator)
+             |> get(~p"/api/v1/people-agreements")
+             |> json_response(200)
+             |> Map.fetch!("requests")
+             |> Enum.filter(&(&1["environment"] == c.environment.name))
+
+    assert request["from_template"] == "#{c.template} (removed)"
   end
 
   test "EHOS's API names the template of a role binding and of a people agreement", c do
@@ -129,6 +153,16 @@ defmodule EhosWeb.TemplateOriginTest do
              |> json_response(200)
              |> Map.fetch!("requests")
              |> Enum.filter(&(&1["environment"] == c.environment.name))
+
+    assert [mine] =
+             c.conn
+             |> as(c.ada)
+             |> get(~p"/api/v1/me/roles")
+             |> json_response(200)
+             |> Map.fetch!("roles")
+             |> Enum.filter(&(&1["role"] == "office.accountant"))
+
+    assert mine["from_template"] == %{"template" => c.template, "by" => c.administrator.email}
 
     assert Map.take(request, ["application", "agreed", "by", "from_template"]) == %{
              "application" => "office",

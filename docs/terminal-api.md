@@ -51,9 +51,11 @@ The roles bound to the caller and to their agents, as My roles lists them:
 {"roles": [
   {"role": "ledger.clerk", "held_by": {"kind": "person", "name": "ada@example.com"},
    "application": "ledger", "environment": "staging", "gone": false, "beyond_owner": false,
-   "grant": {"by": "grace@example.com", "rule": "ledger.manager", "through": "ledger"}},
+   "grant": {"by": "grace@example.com", "rule": "ledger.manager", "through": "ledger"},
+   "from_template": null},
   {"role": "ehos.people_reader", "held_by": {"kind": "person", "name": "ada@example.com"},
-   "application": null, "environment": null, "gone": false, "beyond_owner": false, "grant": null}
+   "application": null, "environment": null, "gone": false, "beyond_owner": false, "grant": null,
+   "from_template": null}
 ]}
 ```
 
@@ -69,6 +71,10 @@ The roles bound to the caller and to their agents, as My roles lists them:
   rule ([D-112](adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)),
   who gave it, the role of theirs whose rule named it, and the application; null for a role bound
   in the console or with `ehosctl`, whose binder is not named here.
+- `from_template`: for a role an ephemeral environment got from an environment template's role
+  entry ([D-161](adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)),
+  `{"template", "by"}`: the template's name, marked `(removed)` when it is removed, and who set the
+  entry; null otherwise. Such a role gives no right to grant roles through the application.
 
 ## `GET /api/v1/me/applications`
 

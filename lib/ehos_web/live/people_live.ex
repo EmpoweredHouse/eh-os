@@ -229,7 +229,7 @@ defmodule EhosWeb.PeopleLive do
             id={"from-template-#{key(request)}"}
             class="mt-1 block text-fg-tertiary"
           >
-            From the environment template {request.from_template}. While a deployment by a pipeline is in force there, the application cannot read the people through it.
+            From the environment template {request.from_template}. While a deployment by a pipeline is in force there, or one failed after the active deployment, the application cannot read the people through it.
           </span>
         </:col>
         <:col :let={request} label="">

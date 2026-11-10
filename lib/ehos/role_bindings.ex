@@ -46,7 +46,7 @@ defmodule Ehos.RoleBindings do
   alias Ehos.Authority.Principal
   alias Ehos.Authority.RoleBinding
   alias Ehos.Environments
-  alias Ehos.Environments.Environment
+  alias Ehos.Environments.{Environment, Templates}
   alias Ehos.Repo
 
   @manage "ehos.role_binding.manage"
@@ -964,7 +964,7 @@ defmodule Ehos.RoleBindings do
         included_by: Map.get(including, binding.id),
         granted_by: get_in(labels, [binding.granted_by_id, :label]),
         grant: grant(binding),
-        from_template: binding.from_template && binding.from_template.name
+        from_template: Templates.origin(binding.from_template)
       }
     end
   end

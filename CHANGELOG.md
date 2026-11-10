@@ -16,8 +16,9 @@ GitHub (`docs/releases.md`).
   person's own roles, on the People page and on the tab of the environment. A role binding from an
   environment template says that it gives no right to grant roles through the application. A
   people agreement from an environment template says that the application cannot read the people
-  through it while a deployment by a pipeline is in force. `GET /api/v1/role-bindings` and
-  `GET /api/v1/people-agreements` give the name as `from_template`.
+  through it while a deployment by a pipeline is in force, or one failed after the active
+  deployment. `GET /api/v1/role-bindings`, `GET /api/v1/people-agreements` and
+  `GET /api/v1/me/roles` give the name as `from_template`.
 
 - The page of an application has a tab **Environment templates**, which the tab **Ephemeral
   secrets** was. It shows, for each environment template, the secrets for ephemeral environments,

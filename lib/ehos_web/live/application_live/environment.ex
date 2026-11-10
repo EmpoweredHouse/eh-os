@@ -348,7 +348,7 @@ defmodule EhosWeb.ApplicationLive.Environment do
         </span>
       </p>
       <p :if={@request.from_template} id="people-reading-from-template" class="text-sm">
-        This people agreement came from the environment template {@request.from_template}. While a deployment by a pipeline is in force in {@environment.name}, {@application.name} cannot read the people through it.
+        This people agreement came from the environment template {@request.from_template}. While a deployment by a pipeline is in force in {@environment.name}, or one failed after the active deployment, {@application.name} cannot read the people through it.
       </p>
     </.section>
     """

@@ -79,7 +79,8 @@ A listed binding is:
   [grants-api.md](grants-api.md)), the role of theirs whose `may_grant` named it and that
   application's name. Both are null for a binding made here or in the console.
 - `from_template`: the name of the environment template whose role entry made the binding in an
-  ephemeral environment, or null
+  ephemeral environment, or null; the name is marked `(removed)` when that template is removed,
+  since a later template can take its name
   ([D-161](adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)).
   `granted_by` is then the person who set the role entry. Such a binding gives no rule to grant
   by. When a person who manages role bindings binds the same role there, the binding is theirs,

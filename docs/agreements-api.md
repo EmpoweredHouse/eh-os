@@ -50,7 +50,7 @@ Each call needs `ehos.people.manage` at the platform.
 
 | Call | Answer |
 | --- | --- |
-| `GET /api/v1/people-agreements` | 200 `{"requests": [{"application", "environment", "asks", "agreed", "agreed_at", "by", "from_template"}]}`: each application asking to read the people in an environment not removed, and each agreement given. `from_template` is the name of the environment template the agreement came from, or null; while a deployment by a pipeline is in force there, the application cannot read the people through such an agreement |
+| `GET /api/v1/people-agreements` | 200 `{"requests": [{"application", "environment", "asks", "agreed", "agreed_at", "by", "from_template"}]}`: each application asking to read the people in an environment not removed, and each agreement given. `from_template` is the name of the environment template the agreement came from, or null, and is marked `(removed)` when that template is removed; while a deployment by a pipeline is in force there, or one failed after the active deployment, the application cannot read the people through such an agreement |
 | `POST /api/v1/applications/:name/environments/:environment/people` | 200 `{"application", "environment", "agreed": true}` |
 | `DELETE /api/v1/applications/:name/environments/:environment/people` | 200 `{…, "agreed": false}`; the workload's next reading is refused |
 

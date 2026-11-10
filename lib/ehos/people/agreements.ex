@@ -32,7 +32,7 @@ defmodule Ehos.People.Agreements do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Environments
-  alias Ehos.Environments.Environment
+  alias Ehos.Environments.{Environment, Templates}
   alias Ehos.People.Agreement
   alias Ehos.Principals
   alias Ehos.Repo
@@ -117,7 +117,9 @@ defmodule Ehos.People.Agreements do
     from g in Agreement,
       join: a in assoc(g, :application),
       join: e in assoc(g, :environment),
+      left_join: t in assoc(g, :from_template),
       where: is_nil(e.removed_at) and is_nil(g.withdrawn_at),
+      preload: [from_template: t],
       select: {{a, e}, g}
   end
 
@@ -125,9 +127,6 @@ defmodule Ehos.People.Agreements do
   defp read_requests(asking, agreements) do
     asking = Map.new(Repo.all(asking), fn {a, e} -> {{a.id, e.id}, {a, e}} end)
     agreements = Repo.all(agreements)
-    # The environment template each came from (D-161), in one query for them all.
-    preloaded = agreements |> Enum.map(&elem(&1, 1)) |> Repo.preload(:from_template)
-    agreements = Enum.zip_with(agreements, preloaded, fn {pair, _g}, g -> {pair, g} end)
 
     labels =
       agreements |> Enum.map(fn {_pair, g} -> g.agreed_by_id end) |> Principals.labels()
@@ -148,7 +147,7 @@ defmodule Ehos.People.Agreements do
         asks: Map.has_key?(asking, key),
         agreement: agreement,
         by: agreement && label(labels, agreement.agreed_by_id),
-        from_template: agreement && agreement.from_template && agreement.from_template.name
+        from_template: agreement && Templates.origin(agreement.from_template)
       }
     end)
   end
