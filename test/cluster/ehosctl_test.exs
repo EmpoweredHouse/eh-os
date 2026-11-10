@@ -168,11 +168,19 @@ defmodule Ehos.Cluster.EhosctlTest do
   @tag evidence: "D-89"
   test "login signs each person in through EHOS's log-in page with their password, and whoami says who",
        %{signed_in: signed_in, terminals: terminals, url: url} = context do
+    # ehosctl keeps a new installation under the name it gives itself, the cluster's (since
+    # ehosctl 0.34.0), when the terminal has none by that name.
+    installation = cluster().name
+
     for who <- [:developer, :colleague] do
       email = context[who]["email"]
 
-      assert %{"installation" => "local", "url" => ^url, "email" => ^email, "subject" => subject} =
-               signed_in[who]
+      assert %{
+               "installation" => ^installation,
+               "url" => ^url,
+               "email" => ^email,
+               "subject" => subject
+             } = signed_in[who]
 
       assert subject == context[who]["id"]
       assert %{"email" => ^email} = json!(terminals[who], ["whoami"])
