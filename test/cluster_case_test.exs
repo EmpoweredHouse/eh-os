@@ -114,11 +114,18 @@ defmodule Ehos.ClusterCaseTest do
             "metadata" => %{"deletionTimestamp" => "2026-11-10T10:00:00Z"},
             "status" => %{"phase" => "Running", "podIP" => "10.42.0.6"}
           },
+          %{"metadata" => %{}, "status" => %{"phase" => "Running", "podIP" => "fd00::7"}},
           %{"metadata" => %{}, "status" => %{"phase" => "Running", "podIP" => "10.42.0.7"}}
         ]
       }
 
       assert ClusterCase.running_ip({Jason.encode!(pods), "a warning", 0}) == "10.42.0.7"
+    end
+
+    test "takes the address of the one pod that named_pod_ip!/2 asks for" do
+      pod = %{"metadata" => %{}, "status" => %{"phase" => "Running", "podIP" => "10.42.0.8"}}
+
+      assert ClusterCase.running_ip({Jason.encode!(pod), "", 0}) == "10.42.0.8"
     end
 
     test "asks again when kubectl failed or printed no JSON" do
