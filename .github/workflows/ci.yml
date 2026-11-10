@@ -1100,10 +1100,12 @@ jobs:
       # #1301), and a domain mapped to an application end to end (D-155, #1446), about 30 minutes
       # of its own in a typical run; the bound guards against a hang. Each module switches the
       # installation's certificates for as long as it runs, so they run after every other cluster
-      # test, and each rolls the release back when it ends.
+      # test, and each rolls the release back when it ends. It does so in an on_exit of setup_all,
+      # which ExUnit bounds by the run's --timeout, not the module's tag: Ehos.ClusterAcme's
+      # restore_timeout/0, which each module checks before it starts (#1447).
       - name: Cluster tests with public certificates
         timeout-minutes: 100
-        run: mix test --only public_certificates
+        run: mix test --only public_certificates --timeout 1200000
 
       # Also when the job's bound cancels it, the hang the bound is for.
       - name: Show the cluster's state

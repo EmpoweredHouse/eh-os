@@ -235,6 +235,34 @@ defmodule Ehos.ClusterAcme do
     ]
   end
 
+  # A restore's worst case: a helm rollback of up to ten minutes, CoreDNS's rollout of up to two,
+  # and a wait of up to five for the console's certificate, with room for the steps between.
+  @restore_timeout :timer.minutes(20)
+
+  @doc """
+  The bound, in milliseconds, that the run must give a module's `on_exit` callbacks, in which each
+  module restores the cluster: ExUnit runs them under the run's `timeout`, not the module's
+  `@moduletag timeout`, and that is 60 s unless `mix test --timeout` says otherwise (#1447).
+  """
+  @spec restore_timeout() :: pos_integer()
+  def restore_timeout, do: @restore_timeout
+
+  @doc """
+  Fails the module, before it changes the cluster, when the run gives its restore less than
+  `restore_timeout/0`: ExUnit would stop the restore partway and leave the cluster changed for the
+  next module.
+  """
+  @spec assert_restore_time!() :: :ok
+  def assert_restore_time! do
+    timeout = ExUnit.configuration()[:timeout]
+
+    assert timeout == :infinity or timeout >= @restore_timeout,
+           "a restore can take #{div(@restore_timeout, 60_000)} minutes and the run gives it " <>
+             "#{timeout} ms: run `mix test --only public_certificates --timeout #{@restore_timeout}`"
+
+    :ok
+  end
+
   @doc "What each of `steps` that failed printed, under what it does."
   @spec failures([step()]) :: [String.t()]
   def failures(steps),

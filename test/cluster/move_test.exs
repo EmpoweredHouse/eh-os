@@ -52,6 +52,7 @@ defmodule Ehos.Cluster.MoveTest do
   @unissued_wait_ms 90_000
 
   setup_all do
+    ClusterAcme.assert_restore_time!()
     dir = Path.join(System.tmp_dir!(), "ehos-move-#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)
     # It holds the CA's key while the module puts it back.

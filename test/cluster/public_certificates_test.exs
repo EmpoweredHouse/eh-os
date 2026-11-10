@@ -51,6 +51,7 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
   @curl "curlimages/curl:8.22.0@sha256:58adaa4e8dca9c988bae2aba4ab3434a0bb2da16bbe3f92dec39ec7785166777"
 
   setup_all do
+    ClusterAcme.assert_restore_time!()
     dir = Path.join(System.tmp_dir!(), "ehos-acme-#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)
     # It holds the release's values, which can hold a credential, and the listener CA's key; and
