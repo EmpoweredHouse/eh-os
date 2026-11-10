@@ -98,7 +98,7 @@ defmodule Ehos.Cluster.TemplateEntriesTest do
         "--no-role-bindings"
       ])
 
-    assert first["created_environment"] != nil
+    assert %{"name" => ^name} = first["created_environment"]
     _again = deployed!(context, name, [])
 
     assert given(name) == %{
@@ -114,7 +114,7 @@ defmodule Ehos.Cluster.TemplateEntriesTest do
     on_exit(fn -> removed(name) end)
 
     first = deployed!(context, name, ["--create-env", "--template", context.template])
-    assert first["created_environment"] != nil
+    assert %{"name" => ^name} = first["created_environment"]
 
     assert given(name) == %{
              "template_entries" => true,
