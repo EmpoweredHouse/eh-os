@@ -96,7 +96,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     |> render_submit()
 
     environment = Environments.get_environment_by_name("ledger-try")
-    assert environment.application_id == c.application.id
+    assert {environment.application_id, environment.template_entries} == {c.application.id, true}
     assert has_element?(deploy, "#flash-info", "You created the ephemeral environment ledger-try")
     assert has_element?(deploy, "#deploy-preview")
     refute has_element?(deploy, "#deploy-pull-request-environment")
@@ -118,6 +118,47 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
                order_by: e.occurred_at,
                select: e.action
            ) == ["environment.create", "deployment.deploy"]
+  end
+
+  # D-161, rule 8: the box, ticked at first, makes it without the template's role bindings and
+  # people agreement when it is cleared.
+  test "makes the new environment without the template's entries when the box is cleared", c do
+    build = build!(c, %{})
+
+    {:ok, deploy, _html} =
+      live(
+        log_in_person(c.conn, c.deployer),
+        ~p"/deploy?#{[application: "ledger", build: build.id]}"
+      )
+
+    assert has_element?(deploy, "#deployment_template_entries[checked]")
+
+    # Hidden by a turn to an environment that exists and shown again, it keeps what it held:
+    # ticked as at first, then cleared.
+    render_change(deploy, "validate", %{"deployment" => %{"environment" => ""}})
+    render_change(deploy, "validate", %{"deployment" => %{"environment" => ":new"}})
+    assert has_element?(deploy, "#deployment_template_entries[checked]")
+
+    render_change(deploy, "validate", %{
+      "deployment" => %{"environment" => ":new", "template_entries" => "false"}
+    })
+
+    render_change(deploy, "validate", %{"deployment" => %{"environment" => ""}})
+    render_change(deploy, "validate", %{"deployment" => %{"environment" => ":new"}})
+    refute has_element?(deploy, "#deployment_template_entries[checked]")
+
+    deploy
+    |> form("#deploy-form", %{
+      "deployment" => %{
+        "environment" => ":new",
+        "new_name" => "ledger-bare",
+        "template" => "standard",
+        "template_entries" => "false"
+      }
+    })
+    |> render_submit()
+
+    assert Environments.get_environment_by_name("ledger-bare").template_entries == false
   end
 
   test "at the count, lists what holds it, removes one, and then deploys", c do

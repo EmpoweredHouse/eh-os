@@ -11,6 +11,16 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- The page of an application has a tab **Environment templates**, which the tab **Ephemeral
+  secrets** was. It shows, for each environment template, the secrets for ephemeral environments,
+  the role entries and the standing people agreement of the application, each to whoever may set
+  it. A person who manages the role bindings of the application adds and removes role entries
+  there. A people manager gives and withdraws the standing people agreement there. The page of an
+  environment template lists the applications that have role entries or a standing people
+  agreement on it.
+- The forms that make an ephemeral environment, on the Environments page and on the Deploy page,
+  have a box that gives the role bindings and the people agreement of the environment template.
+  The box is set at first. If a person clears it, the environment never gets them.
 - A mapped domain shows its application. Once the DNS record is correct, EHOS gives the domain to
   the cluster, and Let's Encrypt issues its certificate. EHOS then moves the application to the
   domain and its sign-in with it, and the application's own address stops. A mapping of another

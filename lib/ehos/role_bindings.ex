@@ -1086,6 +1086,17 @@ defmodule Ehos.RoleBindings do
   end
 
   @doc """
+  The people among `principal_options/1`, without the agents: what an environment template's role
+  entry may name (D-161, rule 1).
+  """
+  @spec person_options(Scope.t() | nil) :: [{String.t(), Ecto.UUID.t()}]
+  def person_options(scope) do
+    if manages_anywhere?(scope),
+      do: Repo.all(from p in people_offered(), select: {p.email, p.id}),
+      else: []
+  end
+
+  @doc """
   The principal `id` as `principal_options/1` would offer it, with its kind and label, or nil: a
   person not disabled, or an agent whose owner is not (#703, #726).
   """
@@ -1108,13 +1119,14 @@ defmodule Ehos.RoleBindings do
   defp principal_label(%{kind: :agent, name: name, owner: owner}),
     do: "#{name} (agent of #{owner})"
 
+  # The people a binder is offered: those not disabled (#714), in the order of their address.
+  defp people_offered, do: from(p in Person, where: is_nil(p.disabled_at), order_by: p.email)
+
   defp list_principals(id \\ nil) do
     people =
       Repo.all(
-        from p in Person,
-          where: is_nil(p.disabled_at),
+        from p in people_offered(),
           where: ^if(id, do: dynamic([p], p.id == ^id), else: true),
-          order_by: p.email,
           select: %{id: p.id, kind: :person, email: p.email}
       )
 

@@ -2,7 +2,8 @@ defmodule EhosWeb.ApplicationLive do
   @moduledoc """
   Shows one application: its builds; its roles, as the versions of its manifest in force in each
   environment (D-32); a tab for each environment, with what is deployed there (D-52); and a tab
-  for its secrets for ephemeral environments, by environment template.
+  for what each environment template gives its ephemeral environments: secrets, role entries and
+  a standing people agreement (D-161).
 
   The Roles tab says, for each environment, which version is in force, how it came there, and
   whether the deployment in force carries it; and, for each version, whether it is the latest,
@@ -13,11 +14,12 @@ defmodule EhosWeb.ApplicationLive do
 
   The page opens to anyone who holds `ehos.application.register` or `ehos.application.deploy` within
   the application, on its Builds tab for whoever may read its builds; the tabs are Builds,
-  Roles and Ephemeral secrets, then the environments: production first, apart from the ephemeral
-  ones, each of which says when it expires. The Roles tab, `?tab=roles`, is for holders of the
-  first, where they hold it; a version's roles open in a row of their own under it. The tab of its
-  secrets for ephemeral environments, `?tab=template-defaults` (the address keeps the API's name for
-  them, secret defaults), is for whoever may manage the application's secrets. An
+  Roles and Environment templates, then the environments: production first, apart from the
+  ephemeral ones, each of which says when it expires. The Roles tab, `?tab=roles`, is for holders
+  of the first, where they hold it; a version's roles open in a row of their own under it. The
+  environment templates' tab, `?tab=template-defaults` (the address keeps the API's name for its
+  secrets, secret defaults), is for whoever may manage the application's secrets, set its role
+  entries or set its standing people agreement, each part for its own holders. An
   environment's tab, `?environment=<name>`, is for holders of either there: the deployment in force,
   with its image and manifest digests, its state and its address, then the deployments and refusals
   before it, with why each failed or was refused, and "Deploy" for a holder of
@@ -38,7 +40,8 @@ defmodule EhosWeb.ApplicationLive do
 
   This module reads, decides and moves between tabs; each tab's part is shown by its own module
   beside it: `EhosWeb.ApplicationLive.Builds`, `EhosWeb.ApplicationLive.Roles`,
-  `EhosWeb.ApplicationLive.Environment` and `EhosWeb.ApplicationLive.Secrets`.
+  `EhosWeb.ApplicationLive.Environment`, `EhosWeb.ApplicationLive.Secrets` and
+  `EhosWeb.ApplicationLive.TemplateEntries`.
   """
 
   use EhosWeb, :live_view
@@ -51,6 +54,7 @@ defmodule EhosWeb.ApplicationLive do
   import EhosWeb.ApplicationLive.Environment
   import EhosWeb.ApplicationLive.Roles
   import EhosWeb.ApplicationLive.Secrets
+  import EhosWeb.ApplicationLive.TemplateEntries
 
   alias Ehos.Authority
   alias Ehos.Builds
@@ -124,14 +128,15 @@ defmodule EhosWeb.ApplicationLive do
         >
           Roles
         </.tab>
-        <%!-- #767: the application's secrets for ephemeral environments, for whoever manages them. --%>
+        <%!-- #767: the application's secrets for ephemeral environments, for whoever manages them;
+             D-161: what each environment template gives them, for whoever may set it. --%>
         <.tab
-          :if={is_list(@defaults)}
+          :if={templates_tab?(assigns)}
           id="tab-template-defaults"
           patch={~p"/applications/#{@application.name}?#{[tab: "template-defaults"]}"}
           active={@tab == :defaults}
         >
-          Ephemeral secrets
+          Environment templates
         </.tab>
         <%= for {kind, environments} <- environment_groups(@tabs) do %>
           <span
@@ -228,10 +233,19 @@ defmodule EhosWeb.ApplicationLive do
       />
 
       <.template_defaults
-        :if={@tab == :defaults and is_nil(@setting)}
+        :if={@tab == :defaults and is_nil(@setting) and is_list(@defaults)}
         application={@application}
         defaults={@defaults}
         environments={@tabs}
+      />
+
+      <.template_entries
+        :if={@tab == :defaults and is_nil(@setting) and @entries}
+        application={@application}
+        entries={@entries}
+        people={@entry_people}
+        roles={@entry_roles}
+        form={@entry_form}
       />
 
       <.builds
@@ -332,6 +346,7 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(:setting, nil)
      |> assign(:gathered, nil)
      |> assign_defaults()
+     |> assign_entries_settable()
      |> assign(:logs?, false)
      |> assign(:trusts?, DeploymentIdentities.listable?(scope, application))
      |> assign(:builds?, Builds.readable?(scope, application))
@@ -387,17 +402,14 @@ defmodule EhosWeb.ApplicationLive do
     end
   end
 
-  # #767: the template defaults' tab, for whoever may manage the application's secrets; read again
-  # each time it is shown, unless an event just read it (#506). Anyone else goes to the page's
-  # own address.
+  # #767: the environment templates' tab, for whoever may manage the application's secrets, and
+  # D-161, for whoever may set what a template gives it; read again each time it is shown, unless
+  # an event just read it (#506). Anyone else goes to the page's own address.
   def handle_params(%{"tab" => "template-defaults"} = params, _uri, socket) do
-    case socket.assigns do
-      %{defaults: defaults} when is_list(defaults) ->
-        {:noreply, defaults_tab(socket, params)}
-
-      _none ->
+    if templates_tab?(socket.assigns),
+      do: {:noreply, defaults_tab(socket, params)},
+      else:
         {:noreply, push_patch(socket, to: ~p"/applications/#{socket.assigns.application.name}")}
-    end
   end
 
   def handle_params(%{"tab" => "builds"} = params, _uri, socket),
@@ -422,20 +434,20 @@ defmodule EhosWeb.ApplicationLive do
     do: {:noreply, builds_tab(socket, params)}
 
   def handle_params(params, _uri, socket) do
-    case socket.assigns do
-      %{register?: true} ->
+    case {socket.assigns, templates_tab?(socket.assigns)} do
+      {%{register?: true}, _templates?} ->
         {:noreply, roles_tab(socket, params)}
 
-      %{tabs: [environment | _]} ->
+      {%{tabs: [environment | _]}, _templates?} ->
         {:noreply, socket |> gather_tab(environment) |> setting(params)}
 
-      %{tabs: [], defaults: defaults} when is_list(defaults) ->
+      {%{tabs: []}, true} ->
         {:noreply,
          push_patch(socket,
            to: ~p"/applications/#{socket.assigns.application.name}?#{[tab: "template-defaults"]}"
          )}
 
-      %{tabs: []} ->
+      {%{tabs: []}, false} ->
         {:noreply,
          socket
          |> assign(tab: nil, environment: nil, logs?: false, gathered: nil)
@@ -447,20 +459,33 @@ defmodule EhosWeb.ApplicationLive do
     socket =
       case socket.assigns.gathered do
         :defaults -> assign(socket, :gathered, nil)
-        _other -> gathering(socket, &assign_defaults/1)
+        _other -> gathering(socket, &(&1 |> assign_defaults() |> assign_entries()))
       end
 
     # Read again, they may no longer be the person's to manage.
-    case socket.assigns.defaults do
-      defaults when is_list(defaults) ->
-        socket
-        |> assign(tab: :defaults, environment: nil, logs?: false)
-        |> setting(params)
-
-      nil ->
-        back_to(socket, ~p"/applications/#{socket.assigns.application.name}")
+    if templates_tab?(socket.assigns) do
+      socket
+      |> assign(tab: :defaults, environment: nil, logs?: false)
+      |> setting(params)
+    else
+      back_to(socket, ~p"/applications/#{socket.assigns.application.name}")
     end
   end
+
+  # After a change on the environment templates' tab, the page's own address when the tab is no
+  # longer the reader's.
+  defp tab_still_theirs(%{assigns: %{tab: :defaults}} = socket) do
+    if templates_tab?(socket.assigns),
+      do: socket,
+      else: back_to(socket, ~p"/applications/#{socket.assigns.application.name}")
+  end
+
+  defp tab_still_theirs(socket), do: socket
+
+  # Whether the reader may manage the application's secret defaults or set what an environment
+  # template gives it.
+  defp templates_tab?(%{defaults: defaults, entries_settable?: entries_settable?}),
+    do: is_list(defaults) or entries_settable?
 
   # D-146: the builds, read again each time they are shown, for whoever may read them; anyone else
   # goes to the page's own address.
@@ -722,12 +747,13 @@ defmodule EhosWeb.ApplicationLive do
     end
   end
 
-  # From the default's form back to its tab, its defaults read again here, inside the event's guard
-  # (#506), and the patch told not to read them again. A crafted event from elsewhere changes
-  # nothing shown.
+  # From the default's form back to its tab, its defaults and entries read again here, inside the
+  # event's guard (#506), and the patch told not to read them again. A crafted event from elsewhere
+  # changes nothing shown.
   defp back_to_defaults(%{assigns: %{setting: :default, application: application}} = socket) do
     socket
     |> assign_defaults()
+    |> assign_entries()
     |> assign(:gathered, :defaults)
     |> back_to(~p"/applications/#{application.name}?#{[tab: "template-defaults"]}")
   end
@@ -919,6 +945,18 @@ defmodule EhosWeb.ApplicationLive do
   # D-99: as an environment's secret is set, the value kept in no assign.
   def handle_event("set_default", params, socket),
     do: guard_secret_event(socket, fn -> set_default_event(params, socket) end)
+
+  # D-161: what an environment template gives the application, set by whoever may.
+  def handle_event(event, params, socket)
+      when event in [
+             "set_role_entry",
+             "remove_role_entry",
+             "agree_template_people",
+             "withdraw_template_people"
+           ],
+      do:
+        {:noreply,
+         socket |> entry_event(event, params) |> assign_defaults() |> tab_still_theirs()}
 
   def handle_event("delete_default", params, socket) do
     %{current_scope: scope, application: application} = socket.assigns

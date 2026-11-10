@@ -20,7 +20,7 @@ accepted on 5 November 2026 in [#1204](https://github.com/EmpoweredHouse/eh-os/p
 | 2 · An ephemeral environment gets the role bindings when a version is first in force | ☑ | [#1332](https://github.com/EmpoweredHouse/eh-os/issues/1332); [#1340](https://github.com/EmpoweredHouse/eh-os/pull/1340); follow-up [#1338](https://github.com/EmpoweredHouse/eh-os/issues/1338) |
 | 3 · An ephemeral environment gets the people agreement when a person deploys | ☑ | [#1361](https://github.com/EmpoweredHouse/eh-os/issues/1361); [#1377](https://github.com/EmpoweredHouse/eh-os/pull/1377) |
 | 4 · A role binding from an environment template is no rule to grant by | ☑ | [#1359](https://github.com/EmpoweredHouse/eh-os/issues/1359); [#1360](https://github.com/EmpoweredHouse/eh-os/pull/1360) |
-| 5 · The console | ☐ | |
+| 5 · The console | ◐ | [#1402](https://github.com/EmpoweredHouse/eh-os/issues/1402) |
 | 6 · `ehosctl` end to end | ☐ | |
 | 7 · The architecture, the changelog and the release | ☐ | |
 
@@ -123,10 +123,15 @@ any release.
 
 ### 5 · The console
 
-The environment template's page lists, sets and removes role entries and the standing agreement for
-whoever may. Each place in the console that makes an ephemeral environment has a checkbox to make it
-without them. The application's role bindings and its agreement show their origin. Depends on steps
-1 to 3. Ends with LiveView tests for each control.
+The application's tab for ephemeral environments lists, per environment template, the role entries
+for a holder of `ehos.role_binding.manage` over the application and the standing people agreement
+for a people manager, each with its controls, beside the secret defaults (the user's choice, on
+[#1402](https://github.com/EmpoweredHouse/eh-os/issues/1402)). The template's page lists the
+applications that hold them, linked there. Each place in the console that makes an ephemeral
+environment has a checkbox to make it without them. Then the application's role bindings and its
+people agreement show their origin, in the console and in the API's listings that `ehosctl` shows.
+Two pull requests: the controls, then the origin. Depends on steps 1 to 3. Ends with LiveView
+tests for each control.
 
 ### 6 · `ehosctl` end to end
 
