@@ -776,7 +776,7 @@ defmodule Ehos.ClusterCase do
 
   @doc """
   The address of a running pod in `namespace` that the label selector `selector` matches, waiting
-  up to 45 s for one; fails the test with kubectl's last answer otherwise.
+  up to 90 s for one; fails the test with kubectl's last answer otherwise.
 
   The address is read from kubectl's stdout alone and from a pod that is running and not being
   deleted: a notice kubectl writes to stderr, a pod not scheduled yet or one terminating after a
@@ -794,9 +794,11 @@ defmodule Ehos.ClusterCase do
     running_pod_ip!(["-n", namespace, "get", "pod", pod, "-o", "json"])
   end
 
-  # A minute is the default timeout of the test that waits: the wait and its last kubectl call,
-  # bounded by `--request-timeout`, end before it, so the test fails with kubectl's answer.
-  @pod_ip_wait :timer.seconds(45)
+  # Longer than the 60 attempts, a second apart, that the wait made before (#1349): a CNPG primary
+  # after a restart, or a pod on a fresh CI node, can take that long. Two waits and their last
+  # kubectl calls, bounded by `--request-timeout`, fit in the shortest timeout of a module that
+  # calls this, three minutes, so the test fails with kubectl's answer.
+  @pod_ip_wait :timer.seconds(90)
 
   defp running_pod_ip!(args) do
     wait_for_pod_ip(
@@ -828,7 +830,7 @@ defmodule Ehos.ClusterCase do
   @spec no_running_pod([String.t()], {String.t(), String.t(), non_neg_integer()}) :: String.t()
   def no_running_pod(args, {stdout, stderr, status}) do
     """
-    no running pod with an address within 45 s: kubectl #{Enum.join(args, " ")} exited #{status}
+    no running pod with an address within #{div(@pod_ip_wait, 1_000)} s: kubectl #{Enum.join(args, " ")} exited #{status}
     pods:
     #{pods(stdout, status)}
     stderr:
@@ -838,12 +840,15 @@ defmodule Ehos.ClusterCase do
 
   defp pods(stdout, 0) do
     case Jason.decode(stdout) do
-      {:ok, answer} -> answer |> Map.get("items", [answer]) |> Enum.map_join("\n", &pod/1)
+      {:ok, answer} -> answer |> Map.get("items", [answer]) |> pod_lines()
       {:error, _error} -> "(not JSON, #{byte_size(stdout)} bytes)"
     end
   end
 
   defp pods(_stdout, _status), do: "(none)"
+
+  defp pod_lines([]), do: "(none)"
+  defp pod_lines(pods), do: Enum.map_join(pods, "\n", &pod/1)
 
   defp pod(pod) do
     "#{get_in(pod, ["metadata", "name"])}: phase #{inspect(get_in(pod, ["status", "phase"]))}, " <>
