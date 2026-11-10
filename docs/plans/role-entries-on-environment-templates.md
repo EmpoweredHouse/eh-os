@@ -21,7 +21,7 @@ accepted on 5 November 2026 in [#1204](https://github.com/EmpoweredHouse/eh-os/p
 | 3 · An ephemeral environment gets the people agreement when a person deploys | ☑ | [#1361](https://github.com/EmpoweredHouse/eh-os/issues/1361); [#1377](https://github.com/EmpoweredHouse/eh-os/pull/1377) |
 | 4 · A role binding from an environment template is no rule to grant by | ☑ | [#1359](https://github.com/EmpoweredHouse/eh-os/issues/1359); [#1360](https://github.com/EmpoweredHouse/eh-os/pull/1360) |
 | 5 · The console | ☑ | [#1402](https://github.com/EmpoweredHouse/eh-os/issues/1402); [#1445](https://github.com/EmpoweredHouse/eh-os/pull/1445), [#1472](https://github.com/EmpoweredHouse/eh-os/pull/1472), [ehos-tools#879](https://github.com/EmpoweredHouse/ehos-tools/pull/879) |
-| 6 · `ehosctl` end to end | ☐ | |
+| 6 · `ehosctl` end to end | ◐ | [#1474](https://github.com/EmpoweredHouse/eh-os/issues/1474) |
 | 7 · The architecture, the changelog and the release | ☐ | |
 
 **Current:** steps 1 to 5 are done, by 10 November 2026, in no release yet. A new ephemeral

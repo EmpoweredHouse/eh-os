@@ -266,6 +266,15 @@ deployments waits out its progress deadline, so it takes several minutes. The co
 the landscape, and that it raises no violation of the content security policy, are checked by hand
 in a browser.
 
+D-161's test of `ehosctl`'s `--no-role-bindings` (`test/cluster/template_entries_test.exs`) runs
+the same released `ehosctl`, with the same needs except ehos-ledger's checkout. A new developer
+registers a build of `ehos-ledger` that asks to read the people, and makes three previews of
+`ledger` from the environment template `role-entries`, which holds a role entry for a new colleague
+and the standing people agreement: one with `deploy --create-env --no-role-bindings`, one without
+the flag, and one with `env create --no-role-bindings`. The test reads in EHOS what each preview
+got, and removes each one before it makes the next. The template is kept, and the next run sets its
+entries again.
+
 CI's `Cluster` job runs on a pull request that changes code and is not a draft, never on a push to
 `main` ([D-74](adr/0074-ci-runs-the-cluster-job-once-per-ready-pull-request-that-changes-code.md)).
 It runs `mix ehos.cluster up --from-release newest`, then `mix test --only cluster`, then
