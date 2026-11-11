@@ -18,3 +18,12 @@ run "refuses_a_block_wider_than_16" {
 
   expect_failures = [var.ssh_from]
 }
+
+# A rule that refused /16, or every block, would pass the run above.
+run "admits_a_block_of_16_or_narrower" {
+  command = plan
+
+  variables {
+    ssh_from = ["192.0.2.4/32", "172.16.0.0/16"]
+  }
+}

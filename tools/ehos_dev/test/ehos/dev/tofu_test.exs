@@ -73,6 +73,19 @@ defmodule Ehos.Dev.TofuTest do
     end
   end
 
+  # Oracle's provider cannot be mocked for a whole plan, so its module tests the refusal alone:
+  # every module holds the same rule, which the others' tests admit /16 by.
+  test "every module holds the same rule for ssh_from" do
+    rules =
+      for module <- Tofu.root_modules(@tofu) do
+        variables = File.read!(Path.join(module, "variables.tf"))
+        [rule] = Regex.run(~r/variable "ssh_from" \{.*?\n\}/s, variables)
+        rule
+      end
+
+    assert [_rule] = Enum.uniq(rules)
+  end
+
   test "says how to format and what validation found", %{tmp_dir: tmp_dir} do
     modules = Tofu.root_modules(@tofu)
     mock_fmt({"main.tf\n", 3})
