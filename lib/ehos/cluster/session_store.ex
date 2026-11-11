@@ -162,8 +162,9 @@ defmodule Ehos.Cluster.SessionStoreImpl do
   end
 
   # Not synchronous: an operator's pass cannot wait for connections to end (bonny gives a periodic
-  # pass 5 seconds). OpenBao answers 202 to it. The request carries no secret, so a 400's reasons,
-  # which name the lease OpenBao could not revoke, are logged.
+  # pass 5 seconds). OpenBao answers 202 to it. A 400's reasons are logged: the request carries no
+  # secret, and without sync OpenBao only marks each lease to end, so they come from scanning and
+  # storing leases and name lease IDs, never a credential.
   @impl true
   def revoke(%Req.Request{} = session, name) when is_binary(name) do
     case Req.post(session,
@@ -175,7 +176,7 @@ defmodule Ehos.Cluster.SessionStoreImpl do
 
       {:ok, %Req.Response{status: 400, body: %{"errors" => [_ | _] = errors}}} ->
         Logger.warning(
-          "OpenBao: revoking the credentials on #{name} failed: #{Enum.join(errors, "; ")}"
+          "OpenBao: revoking a role's credentials (#{name}) failed: #{Enum.join(errors, "; ")}"
         )
 
         {:error, :unavailable}

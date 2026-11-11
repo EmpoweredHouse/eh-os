@@ -200,7 +200,7 @@ defmodule Ehos.Cluster.SessionStoreTest do
     log = capture_log(fn -> assert revoke(session, "ehos_x_read") == {:error, :unavailable} end)
 
     assert log =~
-             ~s|revoking the credentials on ehos_x_read failed: failed to revoke "database/creds/ehos_x_read/a1"|
+             ~s|revoking a role's credentials (ehos_x_read) failed: failed to revoke "database/creds/ehos_x_read/a1"|
   end
 
   test "removing a role that is not there succeeds", %{session: session} do
