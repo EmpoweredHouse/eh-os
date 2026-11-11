@@ -64,12 +64,12 @@ an environment template. An ephemeral environment made from it gets that people 
 person deploys there a version that asks. It does not get it when the person who made the
 environment opted out, when the person who gave it in advance no longer manages people for the
 whole platform, or after a people manager withdrew a people agreement there. A people agreement given this way
-permits a read only while the deployment in force was made by a person, not by a pipeline; a people
-agreement that a people manager gives by hand for that environment does not have this limit ([D-161](../../adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)). A read through
-one is refused while any deployment there made by a pipeline is in force, also while it rolls out,
-and while one failed after the active deployment, since its pods run as the same workload until the
-operator takes them down. A people manager who agrees by hand over it makes it their
-own, without this limit ([#1361](https://github.com/EmpoweredHouse/eh-os/issues/1361)).
+permits no read while a pipeline's deployment is in force there, also while it rolls out. It also
+permits none while a pipeline's deployment failed after the active one, since its pods run until
+the operator takes them down ([D-161](../../adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md), [#1361](https://github.com/EmpoweredHouse/eh-os/issues/1361)).
+A people manager who agrees by hand over it makes it their own, without this limit. After a
+person's deployment replaces a pipeline's, the pipeline's pods can still read until their grace
+period ends ([#1478](https://github.com/EmpoweredHouse/eh-os/issues/1478)).
 
 A withdrawn people agreement refuses the next read. Of EHOS's API, the workload principal reaches
 only the directory's reads and the description the API gives of itself.
