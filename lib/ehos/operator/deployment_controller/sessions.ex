@@ -137,7 +137,7 @@ defmodule Ehos.Operator.DeploymentController.Sessions do
 
   defp within?(at, seconds) when is_binary(at) do
     case DateTime.from_iso8601(at) do
-      {:ok, time, _offset} -> DateTime.diff(DateTime.utc_now(), time) < seconds
+      {:ok, time, _offset} -> DateTime.diff(DateTime.utc_now(), time) in 0..(seconds - 1)
       _not_a_time -> false
     end
   end
@@ -185,7 +185,7 @@ defmodule Ehos.Operator.DeploymentController.Sessions do
         {:error, "PasswordNotKept",
          "OpenBao keeps no password for ehos_sessions on #{instance}: the installation's " <>
            "administrator copies it from the Secret #{Binding.sessions_secret_name(instance)} " <>
-           "in ehos-data, as #{@guide} says (D-167)."}
+           "in #{Binding.data_namespace()}, as #{@guide} says (D-167)."}
 
       error ->
         openbao_result(error, "Reading the kept password of ehos_sessions on #{instance}")

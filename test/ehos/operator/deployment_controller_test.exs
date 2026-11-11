@@ -1056,6 +1056,18 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert_received {:sessions, :put_role, "ehos_ledger_production_read"}
     end
 
+    # #1181's port review: a time ahead of the operator's clock, from a clock that ran ahead or a
+    # patched status, held every check back until it came.
+    test "a check recorded in the future is made again", %{cluster: cluster} do
+      result = granted(cluster)
+      flush_sessions()
+
+      ahead = put_in(status(result), ["sessions", "checked"], "2999-01-01T00:00:00Z")
+      run(:reconcile, put_in(deployment(), ["status"], ahead))
+
+      assert_received {:sessions, :session, nil}
+    end
+
     test "a connection OpenBao lost is written again from the kept password", %{
       cluster: cluster,
       openbao: openbao
