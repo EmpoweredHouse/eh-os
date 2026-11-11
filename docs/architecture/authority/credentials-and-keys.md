@@ -12,6 +12,8 @@ EHOS is the only issuer of identity for what it runs ([D-24](../../adr/0024-iden
 and what it may do with a **credential**: a token EHOS signs, which the receiver checks with EHOS's
 public key and without asking EHOS. That is what lets an application go on deciding while EHOS is
 down, until the credentials it holds expire: nobody can sign in or renew one meanwhile.
+On a developer's computer, with no EHOS, an application is to trust a key of its own, which it
+refuses wherever EHOS runs it; that is decided and not built yet ([D-166](../../adr/0166-on-a-developer-s-computer-an-application-signs-a-person-in-as-an-actor-of-its-domain-with-a-key-it-makes-at-start-and-a-release-refuses-that-key.md)).
 
 ## What a credential says
 
