@@ -13,8 +13,10 @@ GitHub (`docs/releases.md`).
 
 - **Breaking:** the server modules refuse an SSH block wider than `/16`, 65,536 addresses, in
   `ssh_from`. Before, they refused only `0.0.0.0/0`, so a block such as `128.0.0.0/1` admitted
-  SSH from half of the internet. `ehosctl server up --ssh-from` refuses the same blocks. If a
-  server admits SSH from a wider block, give a narrower one at the next `up`.
+  SSH from half of the internet. `ehosctl server up --ssh-from` refuses the same widths. If a
+  server admits SSH from a wider block, run `ehosctl server up` with a narrower one, or with none,
+  before `server tunnel`, `server status` or `server down`: OpenTofu refuses the recorded block
+  until then.
 
 ## [0.28.0] - 2026-11-10
 
