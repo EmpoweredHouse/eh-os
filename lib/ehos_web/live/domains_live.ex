@@ -190,6 +190,7 @@ defmodule EhosWeb.DomainsLive do
   defp field(reason)
        when reason in [:unknown_application, :unknown_environment, :not_found, :not_production],
        do: :target
+
   defp field(reason) when reason in [:not_public_entry, :entry_taken], do: :entry
   defp field(_reason), do: nil
 

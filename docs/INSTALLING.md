@@ -543,10 +543,11 @@ example, your company's people open `ledger.client.example` in place of
 installation administrator lists the domains of the company that EHOS may map.
 
 1. Give the domains to `install` with `--allowed-domain`, one time for each domain. EHOS then maps
-   names under them only. A later `install` or `upgrade` keeps the list.
+   names under them only. A later `install` or `upgrade` keeps the list. Give the version that
+   EHOS runs now, such as 0.28.0: `install` does not move an installation to another version.
 
    ```bash
-   ehosctl install --allowed-domain client.example
+   ehosctl install --version 0.28.0 --allowed-domain client.example
    ```
 
 2. In the console, open **Installation**, then **Domains**. This needs the role
@@ -1116,7 +1117,7 @@ it was making, which the console then shows. If even that is lost, every resourc
 | A deployment waits at `Granting` or `EnvironmentNotReady` | Its pods cannot pull yet, or the environment lacks the pull credential | `kubectl -n ehos-system get ehosdeploy -o yaml` names the reason |
 | A deployment waits at `GrantsUnschedulable`, or its removal at `ReclaimUnschedulable` | No node has the CPU or memory its Job asks for; EHOS's own pods take most of a one-CPU server (#892) | A bigger server: `ehosctl server up --ocpus 2 --memory-gb 12` on Oracle, since `up` keeps the memory it was given (D-138) |
 | `install` refuses: Traefik's release *still has cluster-wide rights*, or Traefik's service account *may list the Secrets of every namespace* or *may read the Secrets in ehos-system* | Traefik could read the cluster's Secrets, EHOS's signing keys among them: an upgrade of its release failed, or a binding made outside it grants them ([D-117](adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), ehos-tools#429) | `helm history traefik -n ehos-ingress` says why the upgrade failed. A binding outside the release is not named: it is a ClusterRoleBinding, or a RoleBinding in `ehos-system`, whose subjects are `ehos-ingress`'s `traefik` or a group it is in (`system:serviceaccounts`, `system:serviceaccounts:ehos-ingress`, `system:authenticated`); `kubectl get clusterrolebinding -o wide` and `kubectl -n ehos-system get rolebinding -o wide` list them. Remove that one; the RoleBindings in `ehos-ingress` and `ehos-addresses` are Traefik's own, which it needs |
-| `The name server … gave no answer to check: it answered servfail` from `install`, for each name server of the zone | The network of your machine answers DNS itself, and answers each question to a name server with its own resolver | `dig example.com @198.51.100.53`: an answer shows that the network answers DNS, since no DNS server runs at that address. Run `install` from another network, such as the hotspot of a phone |
+| `This machine's network answers DNS itself` from `install`, or `The name server … gave no answer to check: it answered servfail` for each name server of the zone | The network of your machine can answer each question to a name server with its own resolver. The name servers can also fail to serve the zone | `dig example.com @198.51.100.53`: an answer shows that the network answers DNS, since no DNS server runs at that address. Then run `install` from another network, such as the hotspot of a phone |
 | *You cannot sign in to this application* | No role of the application is bound to you | Step 7 |
 
 ## What it does not do yet

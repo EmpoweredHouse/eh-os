@@ -120,6 +120,19 @@ defmodule EhosWeb.DomainControllerTest do
                "message" =>
                  ~s(EHOS has no environment named "nowhere". Run `ehosctl env list` to see the names.)
              }
+
+    # The name is said as the audit row keeps it, cut, not as long as the caller sent it.
+    long = String.duplicate("a", 500)
+    body = %{body | "environment" => long}
+
+    assert %{"message" => message} =
+             c.conn
+             |> as(c.administrator)
+             |> post(~p"/api/v1/domains", body)
+             |> json_response(404)
+
+    refute message =~ long
+    assert message =~ inspect(Ehos.Audit.given(long))
   end
 
   @tag evidence: "FM-21"
