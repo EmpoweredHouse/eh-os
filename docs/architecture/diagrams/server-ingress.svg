@@ -1,0 +1,132 @@
+<!-- title: What reaches the server from the internet -->
+<!-- desc: The provider's firewall admits SSH from the installation administrator's addresses, through which the Kubernetes API is tunnelled, ports 80 and 443 from anyone, and port 53 to acme-dns with public certificates. -->
+<!-- words: installation administrator -->
+<!-- technical: Workstation, Internet, Let's Encrypt, SSH, Kubernetes API, Ingress controller, acme-dns -->
+<!-- verbs: connects, tunnels, reaches, checks, asks -->
+<!-- parts: workstation = installation-and-upgrade, internet = -, letsencrypt = -, ssh = installation-and-upgrade, api = installation-and-upgrade, ingress = reachability, acmedns = certificates -->
+<svg viewBox="0 0 1000 720" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="server-ingress-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon class="head" points="0 0, 8 3, 0 6"/></marker>
+  </defs>
+
+  <rect class="bg" width="100%" height="100%"/>
+
+  <!-- Zones -->
+  <rect class="zone" x="40" y="32" width="920" height="104" rx="8"/>
+  <rect class="mask" x="56" y="26" width="200" height="12" rx="2"/>
+  <text class="zlabel" x="60" y="35">OUTSIDE THE INSTALLATION</text>
+
+  <rect class="zone" x="40" y="200" width="920" height="296" rx="8"/>
+  <rect class="mask" x="56" y="194" width="336" height="12" rx="2"/>
+  <text class="zlabel" x="60" y="203">THE SERVER, BEHIND THE PROVIDER'S FIREWALL</text>
+
+  <!-- Connectors (behind the parts) -->
+  <line class="arr" x1="160" y1="120" x2="160" y2="247" marker-end="url(#server-ingress-arrow)"/>
+  <line class="arr" x1="160" y1="312" x2="160" y2="399" marker-end="url(#server-ingress-arrow)"/>
+  <line class="arr" x1="500" y1="120" x2="500" y2="247" marker-end="url(#server-ingress-arrow)"/>
+  <polyline class="uses" points="780,120 780,224 580,224 580,247" marker-end="url(#server-ingress-arrow)"/>
+  <line class="uses" x1="900" y1="120" x2="900" y2="247" marker-end="url(#server-ingress-arrow)"/>
+
+  <!-- Connector labels, numbered to match the key -->
+  <rect class="mask" x="168" y="161" width="80" height="14" rx="2"/>
+  <circle class="badge" cx="178" cy="168" r="6"/>
+  <text class="badget" x="178" y="171" text-anchor="middle">1</text>
+  <text class="lbl" x="190" y="171">CONNECTS</text>
+
+  <rect class="mask" x="168" y="349" width="72" height="14" rx="2"/>
+  <circle class="badge" cx="178" cy="356" r="6"/>
+  <text class="badget" x="178" y="359" text-anchor="middle">2</text>
+  <text class="lbl" x="190" y="359">TUNNELS</text>
+
+  <rect class="mask" x="508" y="161" width="72" height="14" rx="2"/>
+  <circle class="badge" cx="518" cy="168" r="6"/>
+  <text class="badget" x="518" y="171" text-anchor="middle">3</text>
+  <text class="lbl" x="530" y="171">REACHES</text>
+
+  <rect class="mask" x="644" y="228" width="72" height="14" rx="2"/>
+  <circle class="badge" cx="654" cy="235" r="6"/>
+  <text class="badget" x="654" y="238" text-anchor="middle">4</text>
+  <text class="lbl" x="666" y="238">CHECKS</text>
+
+  <rect class="mask" x="820" y="161" width="64" height="14" rx="2"/>
+  <circle class="badge" cx="830" cy="168" r="6"/>
+  <text class="badget" x="830" y="171" text-anchor="middle">5</text>
+  <text class="lbl" x="842" y="171">ASKS</text>
+
+  <!-- The installation administrator's workstation -->
+  <rect class="knock" x="60" y="56" width="200" height="64" rx="6"/>
+  <rect id="server-ingress-workstation" class="n-ext" x="60" y="56" width="200" height="64" rx="6"/>
+  <text class="name" x="160" y="84" text-anchor="middle">Workstation</text>
+  <text class="sub" x="160" y="102" text-anchor="middle">the installation administrator's</text>
+
+  <!-- Anyone on the internet -->
+  <rect class="knock" x="400" y="56" width="200" height="64" rx="6"/>
+  <rect id="server-ingress-internet" class="n-ext" x="400" y="56" width="200" height="64" rx="6"/>
+  <text class="name" x="500" y="84" text-anchor="middle">Internet</text>
+  <text class="sub" x="500" y="102" text-anchor="middle">anyone who reaches the server</text>
+
+  <!-- Let's Encrypt -->
+  <rect class="knock" x="740" y="56" width="200" height="64" rx="6"/>
+  <rect id="server-ingress-letsencrypt" class="n-ext" x="740" y="56" width="200" height="64" rx="6"/>
+  <text class="name" x="840" y="84" text-anchor="middle">Let's Encrypt</text>
+  <text class="sub" x="840" y="102" text-anchor="middle">with public certificates</text>
+
+  <!-- SSH -->
+  <rect class="knock" x="60" y="248" width="200" height="64" rx="6"/>
+  <rect id="server-ingress-ssh" class="n-shared" x="60" y="248" width="200" height="64" rx="6"/>
+  <text class="name" x="160" y="274" text-anchor="middle">SSH</text>
+  <text class="sub" x="160" y="292" text-anchor="middle">port 22, from its addresses</text>
+
+  <!-- The ingress controller -->
+  <rect class="knock" x="400" y="248" width="200" height="64" rx="6"/>
+  <rect id="server-ingress-ingress" class="n-focal" x="400" y="248" width="200" height="64" rx="6"/>
+  <text class="name" x="500" y="274" text-anchor="middle">Ingress controller</text>
+  <text class="sub" x="500" y="292" text-anchor="middle">ports 80 and 443, for anyone</text>
+
+  <!-- acme-dns -->
+  <rect class="knock" x="740" y="248" width="200" height="64" rx="6"/>
+  <rect id="server-ingress-acmedns" class="n-shared" x="740" y="248" width="200" height="64" rx="6"/>
+  <text class="name" x="840" y="274" text-anchor="middle">acme-dns</text>
+  <text class="sub" x="840" y="292" text-anchor="middle">port 53, UDP and TCP</text>
+
+  <!-- The Kubernetes API -->
+  <rect class="knock" x="60" y="400" width="200" height="64" rx="6"/>
+  <rect id="server-ingress-api" class="n-shared" x="60" y="400" width="200" height="64" rx="6"/>
+  <text class="name" x="160" y="426" text-anchor="middle">Kubernetes API</text>
+  <text class="sub" x="160" y="444" text-anchor="middle">no rule admits it from outside</text>
+
+  <!-- Key: the numbered connectors in words -->
+  <g class="key">
+  <line class="rule" x1="40" y1="528" x2="960" y2="528"/>
+  <text class="eyes" x="40" y="548">HOW TO READ IT</text>
+
+  <circle class="badge" cx="46" cy="568" r="6"/>
+  <text class="badget" x="46" y="571" text-anchor="middle">1</text>
+  <text class="keyt" x="60" y="572">The workstation connects over SSH, from the addresses the firewall admits.</text>
+  <circle class="badge" cx="46" cy="592" r="6"/>
+  <text class="badget" x="46" y="595" text-anchor="middle">2</text>
+  <text class="keyt" x="60" y="596">Through SSH alone, it tunnels to the Kubernetes API.</text>
+  <circle class="badge" cx="46" cy="616" r="6"/>
+  <text class="badget" x="46" y="619" text-anchor="middle">3</text>
+  <text class="keyt" x="60" y="620">Anyone reaches the ingress controller on ports 80 and 443.</text>
+  <circle class="badge" cx="506" cy="568" r="6"/>
+  <text class="badget" x="506" y="571" text-anchor="middle">4</text>
+  <text class="keyt" x="520" y="572">Let's Encrypt checks an application's address on port 80.</text>
+  <circle class="badge" cx="506" cy="592" r="6"/>
+  <text class="badget" x="506" y="595" text-anchor="middle">5</text>
+  <text class="keyt" x="520" y="596">Let's Encrypt asks acme-dns for the console's record.</text>
+  </g>
+
+  <!-- Legend strip -->
+  <g class="legend">
+  <line class="rule" x1="40" y1="656" x2="960" y2="656"/>
+  <rect class="n-focal" x="40" y="672" width="14" height="10" rx="2"/>
+  <text class="legt" x="60" y="681">Open to anyone</text>
+  <rect class="n-shared" x="170" y="672" width="14" height="10" rx="2"/>
+  <text class="legt" x="190" y="681">Run on the server</text>
+  <rect class="n-ext" x="320" y="672" width="14" height="10" rx="2"/>
+  <text class="legt" x="340" y="681">Outside the installation</text>
+  <line class="uses" x1="500" y1="677" x2="530" y2="677"/>
+  <text class="legt" x="540" y="681">Only with public certificates</text>
+  </g>
+</svg>
