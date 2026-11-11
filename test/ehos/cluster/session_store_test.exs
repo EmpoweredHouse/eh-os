@@ -125,6 +125,19 @@ defmodule Ehos.Cluster.SessionStoreTest do
     refute_received {:openbao, "POST", _path, _body}
   end
 
+  # #1181's port review: an operator that may read but not create there is refused, so its pass
+  # leaves the password to the Secret rather than waiting for an OpenBao that answers.
+  test "a write refused, and nothing kept by another pass, is refused", %{session: session} do
+    answer(fn conn ->
+      case conn.method do
+        "POST" -> json(403, %{"errors" => ["permission denied"]}).(conn)
+        "GET" -> json(404, %{"errors" => []}).(conn)
+      end
+    end)
+
+    assert keep_password(session, "shared", "mine") == {:error, :refused}
+  end
+
   test "a password not kept is not_found", %{session: session} do
     answer(json(404, %{"errors" => []}))
     assert kept_password(session, "shared") == {:error, :not_found}
@@ -139,9 +152,10 @@ defmodule Ehos.Cluster.SessionStoreTest do
     assert connected?(session, "shared") == {:ok, false}
   end
 
-  test "writes a connection, a role, and removes them, revoking a role's credentials in sync", %{
-    session: session
-  } do
+  test "writes a connection, a role, and removes them, revoking a role's credentials without waiting",
+       %{
+         session: session
+       } do
     answer(&Plug.Conn.send_resp(&1, 204, ""))
 
     assert connect(session, "shared", %{"username" => "ehos_sessions"}) == :ok

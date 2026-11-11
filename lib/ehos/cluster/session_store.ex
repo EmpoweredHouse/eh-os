@@ -16,7 +16,7 @@ defmodule Ehos.Cluster.SessionStore do
   and never put in an error: a failure says which step failed and the status OpenBao answered.
 
   A behaviour, so the tests of the operator say what OpenBao answers
-  (`Ehos.Cluster.SessionStoreMock`, D-160). The implementation is `Ehos.Cluster.SessionStoreImpl`,
+  (`Ehos.Cluster.SessionStoreMock`). The implementation is `Ehos.Cluster.SessionStoreImpl`,
   chosen at compile time with `config :ehos, Ehos.Cluster.SessionStore, impl: …`.
   """
 
@@ -104,7 +104,7 @@ defmodule Ehos.Cluster.SessionStoreImpl do
     result = Req.post(session, url: "/#{@kept}/data/#{kept_path(instance)}", json: body)
 
     case kept_password(session, instance) do
-      {:error, :not_found} -> SecretStoreImpl.unavailable("keeping a password", result)
+      {:error, :not_found} -> refused_or_unavailable("keeping a password", result)
       kept -> kept
     end
   end
