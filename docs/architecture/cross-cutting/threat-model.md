@@ -96,7 +96,9 @@ verified", "partly verified" or "no guard" marks a group where a row says so.
     against a changed release.
 
 The installation administrator is not in the picture. Their access to the cloud, the server and the
-cluster is outside EHOS, by design.
+cluster is outside EHOS, by design. Two rows are not in the picture either. SSH from the internet
+admits only the administrator's addresses. The console's listeners, from inside the cluster, need
+an account that may make a pod, or the node itself.
 
 ### Where people come in
 
@@ -112,6 +114,7 @@ cluster is outside EHOS, by design.
 | An application granting for a person | The person's credential, exchanged for a one-minute one | The grant rule of the version in force | `sign_in/person_exchange_test.exs`, `grant_api_test.exs` | [#1387](https://github.com/EmpoweredHouse/eh-os/issues/1387): nothing ties the exchange to the person's action |
 | A pipeline to EHOS | GitHub's token, exchanged for a credential that reaches only ephemeral environments, and registers builds | The trust names the repository by GitHub's ids, the ref, the workflow ([deployment identity](../operation/deployment-identity.md)) | `deployment_identities/exchange_test.exs`, `deployment_identity_api_test.exs` | [#563](https://github.com/EmpoweredHouse/eh-os/issues/563); [#1088](https://github.com/EmpoweredHouse/eh-os/issues/1088): a trust that accepts pull requests cannot also require a protected `main`. A ref the trust accepts can register any digest as its build ([builds](../operation/builds.md)) |
 | One application's pages to another's, in the browser | Cookies set for the installation's host | None | Not verified | [#1389](https://github.com/EmpoweredHouse/eh-os/issues/1389), [ehos-tools#856](https://github.com/EmpoweredHouse/ehos-tools/issues/856) |
+| Internet to the server's SSH | An SSH session, and the tunnel to the cluster's API inside it | The provider's firewall admits port 22 only from the addresses that `ehosctl server up` is given or finds, each `/16` or narrower ([the network](network.md#from-the-internet-to-the-server)) | `tofu test` in each server module, which refuses a wider block; `mix ehos.server.check` shows SSH open to its own machine. Not verified that SSH refuses other addresses | |
 
 ### Inside the cluster
 
@@ -124,6 +127,7 @@ cluster is outside EHOS, by design.
 | A workload to the cluster's API, the node and the metadata service | Nothing intended | No service account token; deny by default | Not verified from a workload ([#1391](https://github.com/EmpoweredHouse/eh-os/issues/1391)) | |
 | A workload to the internet | A tunnel through its own proxy, to a host it names | The proxy checks the name in the request and in TLS ([hosts outside](../operation/hosts-outside.md)) | `test/cluster/application_egress_test.exs` | [G-1](../../ADR.md#g-1), [#897](https://github.com/EmpoweredHouse/eh-os/issues/897), [#920](https://github.com/EmpoweredHouse/eh-os/issues/920), [#1390](https://github.com/EmpoweredHouse/eh-os/issues/1390): no proxy line is kept |
 | A workload to the log collector | Log lines and traces it labels itself | The collector attributes them from the pod, not from what it claims | `test/cluster/telemetry_test.exs` | [#458](https://github.com/EmpoweredHouse/eh-os/issues/458) |
+| The cluster's pods and the node to the console's listeners | Connections whose first header names the client, which the governance plane believes | The governance plane's and the ingress controller's network rules admit only pods with the ingress controller's labels in its namespace ([`ingress-controller.yaml`](../../../deploy/charts/ehos/templates/ingress-controller.yaml), [the network](network.md#inside-the-cluster)) | `test/cluster/ingress_controller_test.exs`; `controller_access_test.exs`, for who may make a pod in that namespace | The node, and a pod on its network, are not filtered. A pod with those labels in that namespace is admitted. That namespace has no Pod Security ([ehos-tools#897](https://github.com/EmpoweredHouse/ehos-tools/issues/897)). Some ways to make a pod are not asked ([#1503](https://github.com/EmpoweredHouse/eh-os/issues/1503)) |
 | The governance plane to the cluster and OpenBao | EHOS's objects; secrets' values, written and never read | Its role in the cluster and in OpenBao ([its trust boundary](governance-plane-trust.md)). Its client of OpenBao follows no redirect, so its token goes to no other host | `test/cluster/governance_access_test.exs`, `secret_store_test.exs`, "a redirect is not followed" | [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md) |
 | The operator to the cluster | Namespaces, workloads, network rules, database roles | Admission policies on what it writes ([the operator](../operation/operator-and-cluster-objects.md)) | `operator_access_test.exs`, `environment_network_test.exs` | [#915](https://github.com/EmpoweredHouse/eh-os/issues/915) |
 
