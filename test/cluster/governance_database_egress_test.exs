@@ -1,7 +1,8 @@
 defmodule Ehos.Cluster.GovernanceDatabaseEgressTest do
-  # #1483: whoever runs code in an instance of the governance database reaches DNS, the API server
-  # and the database's own instances, and no host outside, so cannot send the audit record, the
-  # people or their roles out. Tried from inside the primary's own container.
+  # #1483: the network rule of the governance database admits, out of its instances, DNS, the API
+  # server and its own instances. These tests show that the primary reaches the API server and no
+  # public address on 443 or 80, nor the cloud's metadata service. DNS's names (G-1) stay a way
+  # out. Tried from inside the primary's own container.
   use Ehos.ClusterCase, async: true
 
   @moduletag timeout: :timer.minutes(2)
