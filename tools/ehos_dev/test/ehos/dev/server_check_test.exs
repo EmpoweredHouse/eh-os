@@ -9,6 +9,7 @@ defmodule Ehos.Dev.ServerCheckTest do
   alias Ehos.Dev.ClockMock
   alias Ehos.Dev.CommandRunnerMock
   alias Ehos.Dev.Ehosctl
+  alias Ehos.Dev.PortProbeMock
   alias Ehos.Dev.ServerCheck
   alias EhosPlatform.Server.Provider
 
@@ -72,11 +73,13 @@ defmodule Ehos.Dev.ServerCheckTest do
         ehosctl(dir, args)
       end,
       remote: &remote/2,
-      http: &http/1
+      http: &http/1,
+      port_probe: PortProbeMock
     ]
 
     mock_sleep()
     mock_cluster()
+    mock_firewall()
 
     %{opts: opts, dir: dir}
   end
@@ -156,8 +159,8 @@ defmodule Ehos.Dev.ServerCheckTest do
       assert firewall.detail ==
                "SSH, HTTP and HTTPS answer; the API server, the kubelet and 2 node ports do not"
 
-      assert Process.get(:nc) ==
-               Enum.map([22, 80, 443, 6443, 10_250, 30_080, 30_443], &Integer.to_string/1)
+      assert Process.get(:probed) == [22, 80, 443, 6443, 10_250, 30_080, 30_443]
+      assert Enum.uniq(Process.get(:probed_addresses)) == [{203, 0, 113, 7}]
 
       g23 = Enum.find(steps, &(&1.id == "g23"))
       assert g23.detail =~ "pod 1 reached it until 2 ms, refused from 55 ms"
@@ -584,7 +587,7 @@ defmodule Ehos.Dev.ServerCheckTest do
 
       assert Enum.find(steps, &(&1.id == "firewall")).detail ==
                "From outside, these ports answer and must not: 6443, 30443; " <>
-                 "From outside, these ports do not answer: 22"
+                 "From outside, these ports are not open: 22"
 
       assert Enum.find(steps, &(&1.id == "deploy")).outcome == :not_run
     end
@@ -605,22 +608,43 @@ defmodule Ehos.Dev.ServerCheckTest do
                "SSH, HTTP and HTTPS answer; the API server, the kubelet and 0 node ports do not"
     end
 
-    test "says when the tunnel's record names an address that is not one", %{opts: opts} do
+    test "says when the tunnel's record names an address that is not one, before SSH or a probe",
+         %{opts: opts} do
       Process.put(:tunnel_address, "203.0.113.7 -oProxyCommand=x")
       assert {:error, steps} = ServerCheck.run(opts)
 
-      assert Enum.find(steps, &(&1.id == "firewall")).detail ==
+      assert Enum.find(steps, &(&1.id == "tunnel")).detail ==
                ~s(The tunnel's record names no address: "203.0.113.7 -oProxyCommand=x")
 
-      assert Process.get(:nc) == nil
+      assert Process.get(:probed) == nil
+      assert Process.get(:remote_addresses) == nil
     end
 
-    test "says when nc is not there to try the ports", %{opts: opts} do
-      Process.put(:nc_missing, true)
+    test "gives SSH, the requests and the probes the address it parsed, an IPv6 one in brackets",
+         %{opts: opts} do
+      Process.put(:tunnel_address, "2001:DB8::7")
+
+      http = fn request ->
+        Process.put(:urls, [request[:url] | Process.get(:urls, [])])
+        http(Keyword.update!(request, :url, &String.replace(&1, "[2001:db8::7]", @address)))
+      end
+
+      assert {:ok, _steps} = ServerCheck.run(Keyword.put(opts, :http, http))
+      assert Enum.all?(Process.get(:urls), &String.starts_with?(&1, "https://[2001:db8::7]/"))
+      assert Enum.uniq(Process.get(:remote_addresses)) == ["2001:db8::7"]
+      assert Enum.uniq(Process.get(:probed_addresses)) == [{8193, 3512, 0, 0, 0, 0, 0, 7}]
+    end
+
+    test "fails the firewall when a port that must be closed is refused, which the firewall let in",
+         %{opts: opts} do
+      Process.put(:open_ports, ["80", "443"])
+      Process.put(:refused_ports, ["22", "30080"])
+
       assert {:error, steps} = ServerCheck.run(opts)
 
       assert Enum.find(steps, &(&1.id == "firewall")).detail ==
-               "`nc` is not installed to try the ports"
+               "From outside, these ports answer and must not: 30080 (refused); " <>
+                 "From outside, these ports are not open: 22 (refused)"
     end
 
     test "says when the tunnel's record names no address", %{opts: opts} do
@@ -1080,7 +1104,10 @@ defmodule Ehos.Dev.ServerCheckTest do
 
   defp strip(["--kubeconfig", _kubeconfig, "--context", _context | args]), do: args
 
-  defp remote(opts, command), do: remote(opts, command, "Connection closed by remote host")
+  defp remote(opts, command) do
+    Process.put(:remote_addresses, [opts[:address] | Process.get(:remote_addresses, [])])
+    remote(opts, command, "Connection closed by remote host")
+  end
 
   defp remote(_opts, "cat /proc/sys/kernel/random/boot_id", _said),
     do: {:ok, {Process.get(:boot) <> "\n", 0}}
@@ -1162,27 +1189,27 @@ defmodule Ehos.Dev.ServerCheckTest do
     stub(CommandRunnerMock, :run, fn
       "kubectl", args -> kubectl(args)
       "helm", args -> helm(args)
-      "nc", args -> nc(args)
     end)
   end
 
   # The server's firewall, from outside: SSH, HTTP and HTTPS answer unless a test says which do.
-  defp nc(["-z", "-w", "3", @address, port]) do
-    Process.put(:nc, (Process.get(:nc) || []) ++ [port])
+  # A port named in :refused_ports refuses, as the server does where the firewall lets it through.
+  defp mock_firewall do
+    stub(PortProbeMock, :answer, fn address, port, 3_000 ->
+      Process.put(:probed, (Process.get(:probed) || []) ++ [port])
+      Process.put(:probed_addresses, [address | Process.get(:probed_addresses, [])])
 
-    cond do
-      Process.get(:nc_missing) -> {:error, :not_found}
-      port in Process.get(:open_ports, ["22", "80", "443"]) -> {"", 0}
-      true -> {"", 1}
-    end
+      cond do
+        Integer.to_string(port) in Process.get(:open_ports, ["22", "80", "443"]) -> :open
+        Integer.to_string(port) in Process.get(:refused_ports, []) -> :refused
+        true -> :silent
+      end
+    end)
   end
 
   # The cluster, where the console's script fails with `output`.
   defp mock_console_script_failing(output) do
-    stub(CommandRunnerMock, :run, fn
-      "kubectl", args -> console_script(args, output)
-      "nc", args -> nc(args)
-    end)
+    stub(CommandRunnerMock, :run, fn "kubectl", args -> console_script(args, output) end)
   end
 
   defp console_script(args, output) do

@@ -3,3 +3,4 @@
 Hammox.defmock(Ehos.Dev.CommandRunnerMock, for: EhosPlatform.CommandRunner)
 Hammox.defmock(Ehos.Dev.ClockMock, for: EhosPlatform.Clock)
 Hammox.defmock(Ehos.Dev.EnvironmentMock, for: Ehos.Dev.Environment)
+Hammox.defmock(Ehos.Dev.PortProbeMock, for: Ehos.Dev.PortProbe)

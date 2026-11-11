@@ -36,6 +36,7 @@ defmodule Ehos.Dev.ServerCheck do
   """
 
   alias Ehos.Dev.Ehosctl
+  alias Ehos.Dev.PortProbeImpl
   alias EhosPlatform.ClockImpl
   alias EhosPlatform.CommandRunner
   alias EhosPlatform.CommandRunnerImpl
@@ -83,7 +84,7 @@ defmodule Ehos.Dev.ServerCheck do
   # What the provider's firewall admits from the machine that runs the check, which `--ssh-from`
   # names: SSH, HTTP and HTTPS. What listens on the node's addresses behind it and must not answer
   # from outside: the API server, reached only through the SSH tunnel, and the kubelet, besides
-  # every Service's node port (eh-os#1485). UDP is not tried: `nc` cannot tell a closed UDP port
+  # every Service's node port (eh-os#1485). UDP is not tried: a probe cannot tell a closed UDP port
   # from one that does not answer.
   @open_ports [22, 80, 443]
   @closed_ports [6443, 10_250]
@@ -151,6 +152,8 @@ defmodule Ehos.Dev.ServerCheck do
     * `:home` — where the installation's files are read, `~/.ehos` unless given, which is where
       `ehosctl` writes them; another, for tests.
     * `:http` — makes one HTTPS request from Req's options. Defaults to Req; for tests.
+    * `:port_probe` — the `Ehos.Dev.PortProbe` that tries the server's ports from outside.
+      Defaults to `Ehos.Dev.PortProbeImpl`.
     * `:budget` — minutes after which no step is started, 35 unless given. A step started before
       then runs to its own bounds.
     * `:clock` — milliseconds from a fixed point; for tests.
@@ -289,6 +292,7 @@ defmodule Ehos.Dev.ServerCheck do
       sleep: Keyword.get(opts, :sleep, &Process.sleep/1),
       clock: Keyword.get(opts, :clock, fn -> System.monotonic_time(:millisecond) end),
       http: Keyword.get(opts, :http, &request/1),
+      port_probe: Keyword.get(opts, :port_probe, PortProbeImpl),
       ehosctl: Keyword.get_lazy(opts, :ehosctl, fn -> &run_ehosctl(opts, name, &1) end),
       remote: Keyword.get(opts, :remote, &Server.remote/2)
     }
@@ -415,12 +419,17 @@ defmodule Ehos.Dev.ServerCheck do
     end
   end
 
+  # The server's address, parsed once here: SSH, the URLs and the firewall's probes take the parsed
+  # form, so nothing the record carried beside an address reaches them.
   defp open_tunnel(ctx) do
     with {:ok, _output} <-
            ctx.ehosctl.(["server", "tunnel", "--installation", ctx.name] ++ key_flag(ctx.opts)),
-         {:ok, address} <- read_json_key(Path.join(ctx.dir, "tunnel.json"), "address") do
+         {:ok, recorded} <- read_json_key(Path.join(ctx.dir, "tunnel.json"), "address"),
+         {:ok, ip} <- ip_address(recorded, "The tunnel's record names no address") do
+      address = ip |> :inet.ntoa() |> to_string()
+
       {:ok, "The API server answers through the tunnel; the server is at #{address}",
-       Map.put(ctx, :address, address)}
+       Map.merge(ctx, %{ip: ip, address: address})}
     end
   end
 
@@ -452,19 +461,26 @@ defmodule Ehos.Dev.ServerCheck do
   end
 
   defp firewall(ctx) do
-    with {:ok, ip} <- ip_address(ctx.address, "The tunnel's record names no address"),
-         {:ok, node_ports} <- node_ports(ctx),
-         # Written back from the parsed address, as G-23's probe is.
-         address = ip |> :inet.ntoa() |> to_string(),
-         {:ok, open} <- open_ports(ctx, address, @open_ports ++ @closed_ports ++ node_ports) do
+    with {:ok, node_ports} <- node_ports(ctx) do
+      answers = answers(ctx, @open_ports ++ @closed_ports ++ node_ports)
+
+      # The providers' firewalls drop what they refuse, so a refusal comes from the server and the
+      # firewall let the connection through. A port that must be closed fails when it is refused:
+      # kube-proxy refuses a node port that has no endpoint, though the firewall admits it.
       firewall_outcome(
-        Enum.filter(@closed_ports ++ node_ports, &(&1 in open)),
-        Enum.reject(@open_ports, &(&1 in open)),
+        reached(answers, @closed_ports ++ node_ports),
+        not_open(answers, @open_ports),
         node_ports,
         ctx
       )
     end
   end
+
+  # How each port answers from this machine, 3 seconds at most each.
+  defp answers(ctx, ports), do: Map.new(ports, &{&1, ctx.port_probe.answer(ctx.ip, &1, 3_000)})
+
+  defp reached(answers, ports), do: for(p <- ports, answers[p] != :silent, do: {p, answers[p]})
+  defp not_open(answers, ports), do: for(p <- ports, answers[p] != :open, do: {p, answers[p]})
 
   # Every TCP node port of every Service there is once EHOS is installed, the ingress controller's
   # among them, which k3s opens on the node's addresses. A UDP port is not tried: see @open_ports.
@@ -501,16 +517,6 @@ defmodule Ehos.Dev.ServerCheck do
     end)
   end
 
-  defp open_ports(ctx, ip, ports) do
-    Enum.reduce_while(ports, {:ok, []}, fn port, {:ok, open} ->
-      case ctx.runner.run("nc", ["-z", "-w", "3", ip, Integer.to_string(port)]) do
-        {_output, 0} -> {:cont, {:ok, open ++ [port]}}
-        {_output, status} when is_integer(status) -> {:cont, {:ok, open}}
-        {:error, :not_found} -> {:halt, {:error, "`nc` is not installed to try the ports"}}
-      end
-    end)
-  end
-
   defp firewall_outcome([], [], node_ports, ctx) do
     {:ok,
      "SSH, HTTP and HTTPS answer; the API server, the kubelet and #{length(node_ports)} node " <>
@@ -524,10 +530,15 @@ defmodule Ehos.Dev.ServerCheck do
   defp answering([]), do: nil
 
   defp answering(ports),
-    do: "From outside, these ports answer and must not: #{Enum.join(ports, ", ")}"
+    do: "From outside, these ports answer and must not: #{Enum.map_join(ports, ", ", &port/1)}"
 
   defp silent([]), do: nil
-  defp silent(ports), do: "From outside, these ports do not answer: #{Enum.join(ports, ", ")}"
+
+  defp silent(ports),
+    do: "From outside, these ports are not open: #{Enum.map_join(ports, ", ", &port/1)}"
+
+  defp port({port, :refused}), do: "#{port} (refused)"
+  defp port({port, _open_or_silent}), do: Integer.to_string(port)
 
   defp first_line(output), do: output |> String.split("\n", trim: true) |> List.first("")
   defp last_line(output), do: output |> String.split("\n", trim: true) |> List.last("")
@@ -1063,6 +1074,10 @@ defmodule Ehos.Dev.ServerCheck do
 
   ## Requests at the server's addresses
 
+  # The server's address as a URL's host: an IPv6 address in brackets.
+  defp url_host(%{ip: ip, address: address}) when tuple_size(ip) == 8, do: "[#{address}]"
+  defp url_host(%{address: address}), do: address
+
   # The console, at the server's address with the console's name, verified against the
   # installation's CA.
   defp console(ctx, method, path) do
@@ -1071,7 +1086,7 @@ defmodule Ehos.Dev.ServerCheck do
     ctx.http.(
       [
         method: method,
-        url: "https://#{ctx.address}#{path}",
+        url: "https://#{url_host(ctx)}#{path}",
         headers: [{"host", ctx.host}],
         connect_options: connect_options(ctx, ctx.host)
       ] ++ body
@@ -1089,7 +1104,7 @@ defmodule Ehos.Dev.ServerCheck do
 
     request = [
       method: :post,
-      url: "https://#{ctx.address}/api/commands/ledger.record_entry",
+      url: "https://#{url_host(ctx)}/api/commands/ledger.record_entry",
       headers: [{"host", host} | auth],
       json: %{entry_id: "entry-#{System.unique_integer([:positive])}", amount: 100},
       connect_options: connect_options(ctx, host)
