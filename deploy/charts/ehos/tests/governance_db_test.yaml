@@ -95,7 +95,7 @@ tests:
             cnpg.io/cluster: ehos-governance-db
       - equal:
           path: spec.policyTypes
-          value: ["Ingress"]
+          value: ["Ingress", "Egress"]
       - equal:
           path: spec.ingress
           value:
@@ -123,6 +123,47 @@ tests:
                   protocol: TCP
                 - port: 5432
                   protocol: TCP
+
+  # #1483: whoever runs code in an instance cannot send the audit record, the people or their roles
+  # out. Without a cluster to read, as here, the API server is any address on 6443
+  # (`dataResources.apiServer`), as for the data instances.
+  - it: lets the database reach only DNS, the API server and its own instances
+    documentSelector:
+      path: kind
+      value: NetworkPolicy
+    asserts:
+      - equal:
+          path: spec.egress
+          value:
+            - to:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: kube-system
+                  podSelector:
+                    matchLabels:
+                      k8s-app: kube-dns
+              ports:
+                - port: 53
+                  protocol: UDP
+                - port: 53
+                  protocol: TCP
+            - to:
+                - ipBlock:
+                    cidr: 0.0.0.0/0
+              ports:
+                - port: 6443
+                  protocol: TCP
+            - to:
+                - podSelector:
+                    matchLabels:
+                      cnpg.io/cluster: ehos-governance-db
+
+  - it: refuses rather than leave the database without DNS when its location is unset
+    set:
+      environments.dns: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.dns is required"
 
   - it: refuses rather than shut CloudNativePG out when its location is unset
     set:

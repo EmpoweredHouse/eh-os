@@ -9,6 +9,12 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Security
+
+- The instances of EHOS's own database reach only DNS, the Kubernetes API and each other. Before,
+  their network rule held only what reached them, so code that ran in an instance could send the
+  audit record, the people and their role bindings to any host outside.
+
 ## [0.28.0] - 2026-11-10
 
 ### Added
