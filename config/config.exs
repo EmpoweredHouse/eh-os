@@ -60,6 +60,7 @@ config :ehos, Ehos.Resources, entries: []
 # D-99: no OpenBao unless config/runtime.exs names it.
 config :ehos, Ehos.Cluster.SecretStore, impl: Ehos.Cluster.SecretStoreImpl, openbao: nil
 config :ehos, Ehos.Cluster.SecretStoreSettings, impl: Ehos.Cluster.SecretStoreSettingsImpl
+config :ehos, Ehos.Cluster.SessionStore, impl: Ehos.Cluster.SessionStoreImpl
 config :ehos, Ehos.DeploymentIdentities.GitHubJWKS, impl: Ehos.DeploymentIdentities.GitHubJWKSImpl
 config :ehos, Ehos.DNS, impl: Ehos.DNSImpl
 config :ehos, Ehos.RateLimit, impl: Ehos.RateLimitImpl

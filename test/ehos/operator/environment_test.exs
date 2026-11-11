@@ -398,6 +398,21 @@ defmodule Ehos.Operator.EnvironmentTest do
       assert settings.pull_credential == nil
       assert settings.sign_in_limits == %{absolute: 43_200, idle: 3_600}
       assert settings.tmp_size_limit == "512Mi"
+      # D-116: eight hours from a chart that says nothing.
+      assert settings.data_session_max_ttl == 28_800
+    end
+
+    test "read the longest a database session lasts, and refuse one above eight hours" do
+      base = Jason.decode!(@settings_json)
+      read = &Environment.settings(Jason.encode!(&1), {"ns", "sa"}, "role", @image)
+
+      assert {:ok, %{data_session_max_ttl: 7_200}} =
+               read.(Map.put(base, "dataSessionMaxTtl", 7_200))
+
+      for ttl <- [0, 28_801, "8h"] do
+        assert {:error, reason} = read.(Map.put(base, "dataSessionMaxTtl", ttl))
+        assert reason =~ "dataSessionMaxTtl is not a number of seconds from 1 to 28800"
+      end
     end
 
     test "are refused, saying why, when a key is missing or of the wrong kind" do

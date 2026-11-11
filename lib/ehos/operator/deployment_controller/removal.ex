@@ -278,8 +278,12 @@ defmodule Ehos.Operator.DeploymentController.Removal do
     :kept
   end
 
-  # Another deployment that names the same schema and is not being removed holds its data.
-  defp schema_not_shared(conn, binding, %{"metadata" => %{"name" => own}}) do
+  @doc """
+  `:ok` unless another deployment that names `binding`'s schema, and is not being removed, holds
+  its data and its sessions: `SchemaShared` then.
+  """
+  @spec schema_not_shared(K8s.Conn.t(), Binding.t(), map()) :: Objects.result()
+  def schema_not_shared(conn, binding, %{"metadata" => %{"name" => own}}) do
     case Kube.current().list(
            conn,
            "#{Ehos.Cluster.group()}/v1alpha1",

@@ -141,6 +141,7 @@ config :phoenix_live_view,
 # an OpenBao it stubs the settings with (Ehos.OpenBao).
 config :ehos, Ehos.Cluster.SecretStore, impl: Ehos.Cluster.SecretStoreMock
 config :ehos, Ehos.Cluster.SecretStoreSettings, impl: Ehos.Cluster.SecretStoreSettingsMock
+config :ehos, Ehos.Cluster.SessionStore, impl: Ehos.Cluster.SessionStoreMock
 
 # D-110: GitHub's OIDC keys are a mock's, which test/test_helper.exs serves for the run; the trusted
 # repositories are asked of the database, whose rows are each test's own, and refused exchanges are
