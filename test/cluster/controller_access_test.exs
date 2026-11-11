@@ -265,16 +265,17 @@ defmodule Ehos.Cluster.ControllerAccessTest do
     bound =
       for binding <- items("clusterrolebindings") ++ items("rolebindings"),
           subject <- binding["subjects"] || [],
-          do: bound_subject(subject)
+          do: bound_subject(subject, binding["metadata"]["namespace"])
 
     Enum.uniq(accounts ++ bound) -- @administrators
   end
 
-  defp bound_subject(%{"kind" => "User", "name" => name}), do: {:user, name}
-  defp bound_subject(%{"kind" => "Group", "name" => name}), do: {:group, name}
+  # A RoleBinding may leave a ServiceAccount's namespace out, and then means its own.
+  defp bound_subject(%{"kind" => "User", "name" => name}, _namespace), do: {:user, name}
+  defp bound_subject(%{"kind" => "Group", "name" => name}, _namespace), do: {:group, name}
 
-  defp bound_subject(%{"kind" => "ServiceAccount", "namespace" => ns, "name" => name}),
-    do: service_account(ns, name)
+  defp bound_subject(%{"kind" => "ServiceAccount", "name" => name} = subject, namespace),
+    do: service_account(subject["namespace"] || namespace, name)
 
   defp service_account(namespace, name), do: {:user, "system:serviceaccount:#{namespace}:#{name}"}
 
