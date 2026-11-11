@@ -163,7 +163,7 @@ tests:
       environments.dns: null
     asserts:
       - failedTemplate:
-          errorPattern: "environments.dns is required"
+          errorPattern: "environments.dns is required; `helm upgrade --reuse-values`"
 
   - it: refuses rather than shut CloudNativePG out when its location is unset
     set:
