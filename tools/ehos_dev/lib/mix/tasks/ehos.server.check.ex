@@ -6,7 +6,8 @@ defmodule Mix.Tasks.Ehos.Server.Check do
   installation administrator does them (D-109), with the server's and the cluster's own access,
   which also reaches the console's functions as the platform's administrator. They run the released
   `ehosctl` this repository pins (`Ehos.Dev.Ehosctl`) and a released EHOS, by version.
-  `ehosctl doctor`, the server, the tunnel and its state, EHOS installed, `ehos-ledger` deployed
+  `ehosctl doctor`, the server, the tunnel and its state, EHOS installed, the provider's firewall
+  from outside, `ehos-ledger` deployed
   through the console's functions, the governance plane down, G-23 measured and a restart, each
   step timed; with `--upgrade-to`, the upgrade to a later release too, ledger still serving, and a
   downgrade refused. See

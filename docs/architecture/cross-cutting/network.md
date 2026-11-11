@@ -143,7 +143,7 @@ every pod of that namespace
 
 | Path | What holds it | What shows it holds |
 | --- | --- | --- |
-| SSH and the Kubernetes API, from outside | The provider's firewall | `mix ehos.server.check`, which tries SSH, the API server's port, the kubelet's and every node port from outside, on a server that it makes |
+| SSH and the Kubernetes API, from outside | The provider's firewall | `mix ehos.server.check`, on a server that it makes: the API server's port, the kubelet's and the node ports do not answer from outside. It shows SSH open to its own machine, not closed to others |
 | Ports 80 and 443 | The provider's firewall, then the ingress controller's routes | `mix ehos.server.check` from outside; `test/cluster/ingress_test.exs` tests the routes |
 | Port 53, to acme-dns | The provider's firewall | [`acme_dns_on_a_node_test.exs`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehos_platform/test/node/acme_dns_on_a_node_test.exs) in ehos-tools, for the address it answers on |
 | The API of acme-dns | The network rule of acme-dns admits cert-manager; the node still reaches it | Nothing tests it |
@@ -175,7 +175,9 @@ every pod of that namespace
 
 - **The firewall is tried from outside only when a person runs the server check.** The check
   makes a server and tries its ports from the machine that runs it, over TCP. It does not run on
-  each change, it runs only on Oracle Cloud, and it does not try UDP
+  each change, and its workflow runs it on Oracle Cloud only. It does not try UDP, nor a port that
+  a Service opens after the install. SSH admits the machine that runs it, so the check cannot show
+  that SSH refuses other addresses
   ([`server_check.ex`](../../../tools/ehos_dev/lib/ehos/dev/server_check.ex)).
 - **Not every module has made a server.** The modules for AWS and OVHcloud have not made a real
   server yet, and the one for Google Cloud has not removed one
