@@ -332,10 +332,10 @@ a host of your company's own, such as `ehos.client.example`, and seven DNS recor
    ```
 
    If an earlier release made the server, its modules keep port 53 closed. Move the server to
-   the modules of 0.27.0 or later:
+   the modules of 0.27.0 or later. Give the release that you install, such as 0.28.0:
 
    ```bash
-   ehosctl server up --public-certificates --version <0.27.0 or later>
+   ehosctl server up --public-certificates --version 0.28.0
    ```
 
 2. Install. `install` installs the prerequisites and acme-dns, makes the two Let's Encrypt
