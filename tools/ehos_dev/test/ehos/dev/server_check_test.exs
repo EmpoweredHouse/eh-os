@@ -44,7 +44,7 @@ defmodule Ehos.Dev.ServerCheckTest do
     "service",
     "--all-namespaces",
     "-o",
-    "jsonpath={.items[*].spec.ports[*].nodePort}"
+    ~S'jsonpath={.items[*].spec.ports[?(@.protocol=="TCP")].nodePort}'
   ]
 
   setup %{tmp_dir: tmp_dir} do
@@ -597,6 +597,24 @@ defmodule Ehos.Dev.ServerCheckTest do
                ~s(A Service's node port is not a port: "http")
     end
 
+    test "reads no node port when kubectl prints a warning and no Service has one", %{opts: opts} do
+      Process.put(:kubectl_answers, [{@node_ports, {"Warning: a notice\n", 0}}])
+      assert {:ok, steps} = ServerCheck.run(opts)
+
+      assert Enum.find(steps, &(&1.id == "firewall")).detail ==
+               "SSH, HTTP and HTTPS answer; the API server, the kubelet and 0 node ports do not"
+    end
+
+    test "says when the tunnel's record names an address that is not one", %{opts: opts} do
+      Process.put(:tunnel_address, "203.0.113.7 -oProxyCommand=x")
+      assert {:error, steps} = ServerCheck.run(opts)
+
+      assert Enum.find(steps, &(&1.id == "firewall")).detail ==
+               ~s(The tunnel's record names no address: "203.0.113.7 -oProxyCommand=x")
+
+      assert Process.get(:nc) == nil
+    end
+
     test "says when nc is not there to try the ports", %{opts: opts} do
       Process.put(:nc_missing, true)
       assert {:error, steps} = ServerCheck.run(opts)
@@ -923,7 +941,11 @@ defmodule Ehos.Dev.ServerCheckTest do
   end
 
   defp ehosctl(dir, ["server", "tunnel" | _]) do
-    File.write!(Path.join(dir, "tunnel.json"), ~s({"address":"#{@address}","port":16443}))
+    File.write!(
+      Path.join(dir, "tunnel.json"),
+      ~s({"address":"#{Process.get(:tunnel_address, @address)}","port":16443})
+    )
+
     File.write!(Path.join(dir, "kubeconfig"), "{}")
     {:ok, "The tunnel is open"}
   end

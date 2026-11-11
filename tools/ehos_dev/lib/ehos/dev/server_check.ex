@@ -11,8 +11,9 @@ defmodule Ehos.Dev.ServerCheck do
     3. the tunnel to its API server (`ehosctl server tunnel`), and the server's state read back
        (`ehosctl server status`);
     4. EHOS installed by version (`ehosctl install`);
-    5. the provider's firewall, from the machine that runs the check: SSH, HTTP and HTTPS answer,
-       and the API server's port, the kubelet's and every Service's node port do not;
+    5. the provider's firewall, from the machine that runs the check, over TCP: SSH, HTTP and
+       HTTPS answer, and the API server's port, the kubelet's and the node port of each Service
+       there is once EHOS is installed do not;
     6. `ehos-ledger` deployed through the functions the console calls, by the script the Cluster
        job's closing test runs in the governance pod (`Ehos.FirstDeployment`);
     7. ledger serving at its address: a command recorded with a credential EHOS issued;
@@ -451,9 +452,11 @@ defmodule Ehos.Dev.ServerCheck do
   end
 
   defp firewall(ctx) do
-    with {:ok, ip} <- server_address(ctx.address),
+    with {:ok, ip} <- ip_address(ctx.address, "The tunnel's record names no address"),
          {:ok, node_ports} <- node_ports(ctx),
-         {:ok, open} <- open_ports(ctx, ip, @open_ports ++ @closed_ports ++ node_ports) do
+         # Written back from the parsed address, as G-23's probe is.
+         address = ip |> :inet.ntoa() |> to_string(),
+         {:ok, open} <- open_ports(ctx, address, @open_ports ++ @closed_ports ++ node_ports) do
       firewall_outcome(
         Enum.filter(@closed_ports ++ node_ports, &(&1 in open)),
         Enum.reject(@open_ports, &(&1 in open)),
@@ -463,22 +466,15 @@ defmodule Ehos.Dev.ServerCheck do
     end
   end
 
-  defp server_address(address) do
-    case :inet.parse_strict_address(String.to_charlist(address)) do
-      {:ok, ip} -> {:ok, ip |> :inet.ntoa() |> to_string()}
-      {:error, _einval} -> {:error, "The tunnel's record names no address: #{inspect(address)}"}
-    end
-  end
-
-  # Every node port of every Service, the ingress controller's among them, which k3s opens on the
-  # node's addresses.
+  # Every TCP node port of every Service there is once EHOS is installed, the ingress controller's
+  # among them, which k3s opens on the node's addresses. A UDP port is not tried: see @open_ports.
   defp node_ports(ctx) do
     args = [
       "get",
       "service",
       "--all-namespaces",
       "-o",
-      "jsonpath={.items[*].spec.ports[*].nodePort}"
+      ~S'jsonpath={.items[*].spec.ports[?(@.protocol=="TCP")].nodePort}'
     ]
 
     case kubectl_run(ctx, args) do
@@ -487,9 +483,15 @@ defmodule Ehos.Dev.ServerCheck do
     end
   end
 
-  # kubectl's warnings come before the answer, so only the last line is read.
+  # kubectl's warnings, which it merges into the answer, start with "Warning:"; the answer is the
+  # line left, empty when no Service has a node port.
   defp parse_ports(output) do
-    words = output |> String.split("\n", trim: true) |> List.last("") |> String.split()
+    words =
+      output
+      |> String.split("\n", trim: true)
+      |> Enum.reject(&String.starts_with?(&1, "Warning:"))
+      |> List.last("")
+      |> String.split()
 
     Enum.reduce_while(words, {:ok, []}, fn word, {:ok, ports} ->
       case Integer.parse(word) do
@@ -745,13 +747,10 @@ defmodule Ehos.Dev.ServerCheck do
     end
   end
 
-  defp ip_address(address) do
+  defp ip_address(address, refused \\ "The ingress controller's pod address is not one") do
     case :inet.parse_strict_address(String.to_charlist(address)) do
-      {:ok, ip} ->
-        {:ok, ip}
-
-      {:error, _einval} ->
-        {:error, "The ingress controller's pod address is not one: #{inspect(address)}"}
+      {:ok, ip} -> {:ok, ip}
+      {:error, _einval} -> {:error, "#{refused}: #{inspect(address)}"}
     end
   end
 
