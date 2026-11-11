@@ -1,25 +1,36 @@
 defmodule Ehos.Cluster.DatabaseReplicationTest do
   # #1491: a database the chart keeps still replicates under its own network rule when it runs
-  # more than one instance. Each rule admits every port between the database's own instances
-  # (governance-db.yaml, data.yaml); the cluster runs one instance of each, so this test adds a
-  # second, sees it stream from the primary, and takes it away again.
+  # more than one instance. Each rule admits traffic between the database's own instances
+  # (governance-db.yaml, data.yaml), which a replica's join and its streaming need; the cluster runs
+  # one instance of each, so this test adds a second, sees it stream from the primary, and takes it
+  # away again. It holds that the rules admit replication, not that they admit every port.
   #
   # Not async: while a replica joins, CloudNativePG reports the Cluster as not healthy, which the
   # async tests of these databases would see. ExUnit runs every async module before the first that
   # is not.
   use Ehos.ClusterCase, async: false
 
-  @moduletag evidence: "D-60"
-  # A replica's volume, its copy of the primary, and the scale back, each waited for.
-  @moduletag timeout: :timer.minutes(8)
+  # A replica's volume, its copy of the primary, and the scale back, each waited for: the sum of
+  # the waits below, so that a stall fails with the wait's own message.
+  @moduletag timeout: :timer.minutes(18)
 
-  for {ns, cluster} <- [{:governance, "ehos-governance-db"}, {"ehos-data", "trial"}] do
+  # D-60 is the governance database's rule, D-54 the data instances'.
+  for {ns, cluster, record} <- [
+        {Ehos.Cluster.namespace(), "ehos-governance-db", "D-60"},
+        {"ehos-data", "trial", "D-54"}
+      ] do
     @ns ns
     @cluster cluster
 
+    @tag evidence: record
     test "#{cluster} streams to a second instance" do
-      ns = if @ns == :governance, do: namespace(), else: @ns
-      on_exit(fn -> scale(ns, @cluster, 1) end)
+      ns = @ns
+
+      # Waited for, so that a failure here leaves the next module a healthy database.
+      on_exit(fn ->
+        scale(ns, @cluster, 1)
+        await_healthy(ns, @cluster, 1)
+      end)
 
       await_healthy(ns, @cluster, 1)
       scale(ns, @cluster, 2)
