@@ -21,6 +21,9 @@ GitHub (`docs/releases.md`).
   and each other. Before, it held only what reached them, so code that ran in an instance could
   send the audit record, the people and their role bindings to any host outside. A chart rendered
   without the cluster admits the API server's port on any address, as for the other components.
+- The chart refuses an `environments.dns.ports` that is empty. Before, every rule to the
+  cluster's DNS then admitted every port of the DNS pods: each component's, each environment's and
+  each egress proxy's.
 
 ## [0.28.0] - 2026-11-10
 

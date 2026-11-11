@@ -252,7 +252,6 @@ spec:
       port: 4318
       targetPort: otlp-http
 ---
-{{- $dns := required "environments.dns is required" (.Values.environments | default dict).dns }}
 # Only the environments' workloads reach the collector, on its OTLP port: a namespace the operator
 # made as an environment, whose labels only the operator sets (D-55, #454). The collector reaches
 # DNS, the Kubernetes API, the store and its destination, and nothing else (#431).
@@ -281,15 +280,7 @@ spec:
         - port: 4318
           protocol: TCP
   egress:
-    - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: {{ $dns.namespace }}
-          podSelector:
-            matchLabels:
-              {{- toYaml $dns.podLabels | nindent 14 }}
-      ports:
-        {{- toYaml $dns.ports | nindent 8 }}
+    {{- include "ehos.dnsEgress" $ | nindent 4 }}
     {{- include "ehos.apiServerEgress" . | nindent 4 }}
     {{- if $telemetry.store.enabled }}
     - to:

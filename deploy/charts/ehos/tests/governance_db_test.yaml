@@ -165,6 +165,13 @@ tests:
       - failedTemplate:
           errorPattern: "environments.dns is required; `helm upgrade --reuse-values`"
 
+  - it: refuses DNS ports left empty, which would admit every port of the DNS pods
+    set:
+      environments.dns.ports: []
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.dns.ports must name the DNS pods' ports"
+
   - it: refuses rather than shut CloudNativePG out when its location is unset
     set:
       cloudnativepgOperator: null
