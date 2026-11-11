@@ -120,7 +120,9 @@ defmodule Ehos.Domains do
     * `:invalid` — not a domain name (`Ehos.Domains.Name`);
     * `:not_allowed`, `:public_suffix`, `:console_host` — `Ehos.Domains.Name.mappable/3`;
     * `:apex` — the domain is a zone's apex, which can hold no `CNAME`;
-    * `:not_found` — no such application, environment or mapping, or none named;
+    * `:unknown_application`, `:unknown_environment` — no application or environment of the
+      name given;
+    * `:not_found` — no such mapping, or no application or environment named;
     * `:not_production` — the environment is ephemeral;
     * `:not_public_entry` — the application's deployment in force there has no such public entry,
       or the entry is not text;
@@ -133,6 +135,8 @@ defmodule Ehos.Domains do
           | :values_unknown
           | Name.refusal()
           | :apex
+          | :unknown_application
+          | :unknown_environment
           | :not_found
           | :not_production
           | :not_public_entry
@@ -310,11 +314,13 @@ defmodule Ehos.Domains do
   defp target(%{"application" => application, "environment" => environment})
        when is_binary(application) and is_binary(environment) do
     with %Environment{} = found <-
-           Environments.get_environment_by_name(environment) || {:error, :not_found},
-         %Environment{} = locked <- Environments.lock_current(found.id) || {:error, :not_found},
+           Environments.get_environment_by_name(environment) || {:error, :unknown_environment},
+         %Environment{} = locked <-
+           Environments.lock_current(found.id) || {:error, :unknown_environment},
          :ok <- production(locked),
          %Application{} = app <-
-           Applications.lock_application({:name, application}) || {:error, :not_found} do
+           Applications.lock_application({:name, application}) ||
+             {:error, :unknown_application} do
       {:ok, app, locked}
     end
   end

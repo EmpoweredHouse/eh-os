@@ -180,7 +180,8 @@ defmodule EhosWeb.DomainsLiveTest do
 
     reasons =
       ~w(forbidden not_public values_unknown none_allowed invalid not_allowed public_suffix
-         console_host apex not_found not_production not_public_entry taken entry_taken)a
+         console_host apex unknown_application unknown_environment not_found
+         not_production not_public_entry taken entry_taken)a
 
     sentences = Enum.map(reasons, &DomainsLive.refusal/1)
     assert length(Enum.uniq(sentences)) == length(reasons)

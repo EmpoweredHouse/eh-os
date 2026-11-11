@@ -97,6 +97,31 @@ defmodule EhosWeb.DomainControllerTest do
              }
   end
 
+  # ehos-tools#901: a name with `_` for the application's `-` was refused with no value named.
+  test "names the application or the environment it does not know, and how to list them", c do
+    body = %{
+      "domain" => "ledger.client.example",
+      "application" => "ehos_finance",
+      "environment" => c.production.name
+    }
+
+    assert c.conn |> as(c.administrator) |> post(~p"/api/v1/domains", body) |> json_response(404) ==
+             %{
+               "error" => "not_found",
+               "message" =>
+                 ~s(EHOS has no application named "ehos_finance". Run `ehosctl apps` to see the names.)
+             }
+
+    body = %{body | "application" => c.application.name, "environment" => "nowhere"}
+
+    assert c.conn |> as(c.administrator) |> post(~p"/api/v1/domains", body) |> json_response(404) ==
+             %{
+               "error" => "not_found",
+               "message" =>
+                 ~s(EHOS has no environment named "nowhere". Run `ehosctl env list` to see the names.)
+             }
+  end
+
   @tag evidence: "FM-21"
   test "refuses a person without ehos.domain.manage", c do
     operator = person_fixture()

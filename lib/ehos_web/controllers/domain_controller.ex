@@ -42,7 +42,7 @@ defmodule EhosWeb.DomainController do
   def create(conn, params) do
     case Domains.map(conn.assigns.current_scope, params) do
       {:ok, mapping} -> conn |> put_status(:created) |> json(mapping(mapping))
-      {:error, reason} -> refused(conn, reason)
+      {:error, reason} -> refused(conn, reason, params)
     end
   end
 
@@ -55,8 +55,28 @@ defmodule EhosWeb.DomainController do
     end
   end
 
-  defp refused(conn, reason),
+  # A name that EHOS does not know is said with its value and the command that lists the names,
+  # under the code `not_found` that a client of the API already matches on (ehos-tools#901).
+  defp refused(conn, reason, params \\ %{})
+
+  defp refused(conn, :unknown_application, %{"application" => name}),
+    do:
+      refuse(conn, :not_found, :not_found, unknown("application", name, "ehosctl apps"))
+
+  defp refused(conn, :unknown_environment, %{"environment" => name}),
+    do:
+      refuse(
+        conn,
+        :not_found,
+        :not_found,
+        unknown("environment", name, "ehosctl env list")
+      )
+
+  defp refused(conn, reason, _params),
     do: refuse(conn, status(reason), reason, DomainsLive.refusal(reason))
+
+  defp unknown(kind, name, command),
+    do: "EHOS has no #{kind} named #{inspect(name)}. Run `#{command}` to see the names."
 
   defp status(:forbidden), do: :forbidden
   defp status(:not_found), do: :not_found
