@@ -252,7 +252,10 @@ defmodule Ehos.ClusterCase do
   `user`, which is what `kubectl auth can-i` makes. A test asking dozens would otherwise start a
   process for each (#978).
 
-  A check is `{verb, resource, namespace}`, or `{verb, resource, namespace, subresource: name}`.
+  A check is `{verb, resource, namespace}`, or `{verb, resource, namespace, opts}`, where `opts`
+  may name a `:subresource` and the object's `:name`. Each of `groups` is impersonated beside
+  `user`, as `kubectl --as-group` does, so a group's rights are asked by a user of no rights of
+  its own.
   Unlike `kubectl auth can-i`, nothing looks the resource up: one outside the core API group is
   named with its group, `nodes.metrics.k8s.io`, or the review asks about a core resource of that
   name, which no one holds, and is refused. The namespace is asked about as given, as kubectl
@@ -260,11 +263,11 @@ defmodule Ehos.ClusterCase do
   namespace, as that request is authorized without one: for a resource of no namespace, such as
   nodes, and for a list of a namespaced resource across all namespaces.
   """
-  @spec can_i_each(String.t(), [check], Path.t()) :: [{check, boolean()}]
+  @spec can_i_each(String.t(), [check], Path.t(), [String.t()]) :: [{check, boolean()}]
         when check:
                {String.t(), String.t(), String.t()}
                | {String.t(), String.t(), String.t(), keyword()}
-  def can_i_each(user, checks, dir) do
+  def can_i_each(user, checks, dir, groups \\ []) do
     reviews =
       for check <- checks do
         %{
@@ -278,7 +281,9 @@ defmodule Ehos.ClusterCase do
 
     # A review writes nothing, so it is not a dry run. kubectl prints each answer as a document.
     answered =
-      ["--as", user, "create", "-f", write!(list, dir), "-o", "yaml"]
+      ["--as", user]
+      |> Enum.concat(Enum.flat_map(groups, &["--as-group", &1]))
+      |> Enum.concat(["create", "-f", write!(list, dir), "-o", "yaml"])
       |> kubectl_stdout!()
       |> YamlElixir.read_all_from_string!()
 
@@ -314,7 +319,8 @@ defmodule Ehos.ClusterCase do
       "resource" => resource,
       "group" => group,
       "namespace" => namespace,
-      "subresource" => Keyword.get(opts, :subresource, "")
+      "subresource" => Keyword.get(opts, :subresource, ""),
+      "name" => Keyword.get(opts, :name, "")
     }
     |> Map.reject(fn {_key, value} -> value == "" end)
   end

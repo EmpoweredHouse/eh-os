@@ -1,10 +1,12 @@
 defmodule Ehos.Cluster.ControllerAccessTest do
   # D-117's Confirmation: who in the cluster may reach into EHOS's namespace, where the keys that
-  # sign credentials are, asked of the API server as each service account, as
-  # operator_access_test.exs does. The ingress controller, which answers the internet, reads only
-  # ehos-ingress and ehos-addresses (#846); only the controllers D-117 counts as the platform, and
-  # Kubernetes' own, have a way to EHOS's secrets; and no `helm-` account holds cluster-admin, as
-  # k3s's bundled Traefik's did.
+  # sign credentials are, and into the ingress controller's, whose pods the governance plane admits
+  # by their labels and believes about each client (#778, #1493). Asked of the API server as each
+  # service account, as operator_access_test.exs does, and as each user and group a binding names
+  # (#1494). The ingress controller, which answers the internet, reads only ehos-ingress and
+  # ehos-addresses (#846); only the controllers D-117 counts as the platform, and Kubernetes' and
+  # k3s's own, have a way to run code in either namespace or to EHOS's secrets; and no `helm-`
+  # account holds cluster-admin, as k3s's bundled Traefik's did.
   use Ehos.ClusterCase, async: true
 
   @moduletag evidence: "D-117"
@@ -18,7 +20,10 @@ defmodule Ehos.Cluster.ControllerAccessTest do
   # it is (the garbage collector, the namespace and quota controllers, those that make pods or the
   # objects that make them, and the one that aggregates roles). k3s's volume provisioner makes a pod
   # in a claim's namespace until #631. The Confirmation names the first of Kubernetes' controllers;
-  # the rest make pods in every namespace by design (#846).
+  # the rest make pods in every namespace by design (#846). Beside the service accounts, the users
+  # k3s's own parts run as: the controller manager's, which reads Secrets and makes tokens for the
+  # controllers above; the API server's, which reaches each kubelet; and k3s's cloud controller's,
+  # whose ServiceLB makes a DaemonSet for a LoadBalancer Service in its namespace.
   @platform MapSet.new([
               "system:serviceaccount:cert-manager:cert-manager",
               "system:serviceaccount:cert-manager:cert-manager-cainjector",
@@ -38,17 +43,22 @@ defmodule Ehos.Cluster.ControllerAccessTest do
               # D-148: Kubernetes 1.37's storage version migration, on by default: list and patch
               # on every resource, Secrets among them, no broader than the garbage collector.
               "system:serviceaccount:kube-system:storage-version-migrator-controller",
-              "system:serviceaccount:kube-system:local-path-provisioner-service-account"
+              "system:serviceaccount:kube-system:local-path-provisioner-service-account",
+              "system:kube-controller-manager",
+              "kube-apiserver",
+              "k3s-cloud-controller-manager"
             ])
 
-  # Each way to a secret in ehos-system: reading one, the signing keys by their name among them;
-  # running code there, directly or through an object that makes a pod, or in a pod already there;
-  # acting as one of its service accounts; and binding itself a role there.
+  # Each way to a secret in a namespace, or to a pod there: reading one, the signing keys by their
+  # name among them; running code there, directly or through an object that makes a pod (a
+  # workload, CloudNativePG's Cluster and Pooler, k3s's HelmChart, whose Job runs as a `helm-`
+  # account), or in a pod already there; acting as one of its service accounts; and binding itself
+  # a role there.
   @ways [
     {"get", "secrets", []},
     {"list", "secrets", []},
     {"watch", "secrets", []},
-    {"get", "secrets/ehos-governance-signing-keys", []},
+    {"get", "secrets", [name: "ehos-governance-signing-keys"]},
     {"create", "pods", []},
     {"patch", "pods", []},
     {"create", "pods", [subresource: "exec"]},
@@ -64,6 +74,12 @@ defmodule Ehos.Cluster.ControllerAccessTest do
     {"create", "daemonsets.apps", []},
     {"create", "jobs.batch", []},
     {"create", "cronjobs.batch", []},
+    {"create", "clusters.postgresql.cnpg.io", []},
+    {"patch", "clusters.postgresql.cnpg.io", []},
+    {"create", "poolers.postgresql.cnpg.io", []},
+    {"patch", "poolers.postgresql.cnpg.io", []},
+    {"create", "helmcharts.helm.cattle.io", []},
+    {"patch", "helmcharts.helm.cattle.io", []},
     {"create", "serviceaccounts", [subresource: "token"]},
     {"impersonate", "serviceaccounts", []},
     {"impersonate", "users", []},
@@ -78,12 +94,20 @@ defmodule Ehos.Cluster.ControllerAccessTest do
   ]
 
   # EHOS's operator may create a RoleBinding in any namespace, of its own role, by its ClusterRole;
-  # in ehos-system the admission policy refuses it, which operator_access_test.exs shows, and the
-  # API server's answer here is RBAC's alone.
+  # in a namespace it did not make the admission policy refuses it, which operator_access_test.exs
+  # shows, and the API server's answer here is RBAC's alone.
   @held_by_admission [
     {"system:serviceaccount:ehos-system:ehos-operator",
      {"create", "rolebindings.rbac.authorization.k8s.io", []}}
   ]
+
+  # The ingress controller reads the Secrets of its own namespace, where it runs.
+  @its_own (for verb <- ["get", "list", "watch"] do
+              {@traefik, "ehos-ingress", {verb, "secrets", []}}
+            end)
+
+  # Whoever holds system:masters is the installation administrator, whom D-117 does not limit.
+  @administrators ["system:masters"]
 
   setup_all do
     dir =
@@ -105,7 +129,7 @@ defmodule Ehos.Cluster.ControllerAccessTest do
       match?({_output, 0}, kubectl(["get", "namespace", env_namespace]))
     end)
 
-    %{env_namespace: env_namespace}
+    %{env_namespace: env_namespace, dir: dir}
   end
 
   # The API server's answer, yes or no; anything else fails the test, since a question left
@@ -175,30 +199,78 @@ defmodule Ehos.Cluster.ControllerAccessTest do
     end
   end
 
-  describe "in ehos-system" do
-    test "no service account but the platform's has a way to its secrets" do
-      accounts =
-        for sa <- items("serviceaccounts"),
-            do: "system:serviceaccount:#{sa["metadata"]["namespace"]}:#{sa["metadata"]["name"]}"
+  describe "in ehos-system and ehos-ingress" do
+    test "no service account, user or group but the platform's has a way to their pods or secrets",
+         %{dir: dir} do
+      subjects = subjects()
 
-      assert @traefik in accounts
+      assert {:user, @traefik} in subjects
+      assert {:group, "system:authenticated"} in subjects
 
       reaching =
-        all_true(
-          for account <- accounts,
-              {verb, resource, opts} = way <- @ways,
-              {account, way} not in @held_by_admission,
-              do: {account, fn -> answer!(account, verb, resource, namespace(), opts) end}
+        subjects
+        |> Task.async_stream(&{&1, ways_in(&1, [namespace(), "ehos-ingress"], dir)},
+          max_concurrency: 16,
+          timeout: :infinity
         )
-        |> MapSet.new()
+        |> Enum.flat_map(fn {:ok, {subject, ways}} -> Enum.map(ways, &{name(subject), &1}) end)
 
-      # The questions are answered: CloudNativePG's operator holds most of these ways.
-      assert "system:serviceaccount:cnpg-system:cnpg-cloudnative-pg" in reaching
+      # The questions are answered: CloudNativePG's operator holds most of these ways, in both.
+      cnpg = "system:serviceaccount:cnpg-system:cnpg-cloudnative-pg"
+      assert {cnpg, {namespace(), {"create", "pods", []}}} in reaching
+      assert {cnpg, {"ehos-ingress", {"create", "pods", []}}} in reaching
 
-      beyond = MapSet.difference(reaching, @platform) |> Enum.sort()
+      beyond =
+        for {who, _way} = reach <- reaching, who not in @platform, do: reach
+
       assert beyond == [], "beyond the platform: #{inspect(beyond)}"
     end
   end
+
+  # Every service account, and every user and group a binding names, the administrators' aside.
+  defp subjects do
+    accounts =
+      for sa <- items("serviceaccounts"),
+          do:
+            {:user,
+             "system:serviceaccount:#{sa["metadata"]["namespace"]}:#{sa["metadata"]["name"]}"}
+
+    bound =
+      for binding <- items("clusterrolebindings") ++ items("rolebindings"),
+          subject <- binding["subjects"] || [],
+          kind = subject_kind(subject["kind"]),
+          kind != nil,
+          subject["name"] not in @administrators,
+          do: {kind, subject["name"]}
+
+    Enum.uniq(accounts ++ bound)
+  end
+
+  defp subject_kind("User"), do: :user
+  defp subject_kind("Group"), do: :group
+  defp subject_kind(_service_account), do: nil
+
+  # The ways `subject` holds in `namespaces`, as {namespace, way}, from one kubectl. A group is asked
+  # as a user that holds nothing of its own.
+  defp ways_in(subject, namespaces, dir) do
+    checks =
+      for namespace <- namespaces,
+          {verb, resource, opts} = way <- @ways,
+          {name(subject), way} not in @held_by_admission,
+          {name(subject), namespace, way} not in @its_own,
+          do: {verb, resource, namespace, opts}
+
+    {user, groups} = impersonated(subject)
+
+    for {{verb, resource, namespace, opts}, true} <- can_i_each(user, checks, dir, groups),
+        do: {namespace, {verb, resource, opts}}
+  end
+
+  defp impersonated({:user, name}), do: {name, []}
+  defp impersonated({:group, name}), do: {"ehos-access-probe", [name]}
+
+  defp name({:user, name}), do: name
+  defp name({:group, name}), do: "group:" <> name
 
   test "no binding to cluster-admin names a helm- service account" do
     bindings = items("clusterrolebindings")
