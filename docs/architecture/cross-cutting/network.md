@@ -158,8 +158,8 @@ can also send data out through it ([G-1](../../ADR.md#g-1)).
 
 | Path | What holds it | What shows it holds |
 | --- | --- | --- |
-| SSH and the Kubernetes API, from outside | The provider's firewall | Nothing tests the firewall from outside |
-| Ports 80 and 443 | The provider's firewall, then the ingress controller's routes | Nothing tests the firewall from outside; `test/cluster/ingress_test.exs` tests the routes |
+| SSH and the Kubernetes API, from outside | The provider's firewall | `mix ehos.server.check`, on a server that it makes: the API server's port, the kubelet's and the node ports do not answer from outside. It shows SSH open to its own machine, not closed to others |
+| Ports 80 and 443 | The provider's firewall, then the ingress controller's routes | `mix ehos.server.check` from outside; `test/cluster/ingress_test.exs` tests the routes |
 | Port 53, to acme-dns | The provider's firewall | [`acme_dns_on_a_node_test.exs`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehos_platform/test/node/acme_dns_on_a_node_test.exs) in ehos-tools, for the address it answers on |
 | The API of acme-dns | The rule of acme-dns admits a pod with the controller's labels in cert-manager's namespace. The node, and a pod on its network, still reach it | The same test in ehos-tools. Of the pods that the test tries, only the one with those labels in cert-manager's namespace reaches the API. The API does not answer on the node's address |
 | A workload to its environment and its resource | The deny by default of the environment | `test/cluster/environment_test.exs`, `binding_test.exs`, `data_test.exs` |
@@ -188,9 +188,12 @@ can also send data out through it ([G-1](../../ADR.md#g-1)).
 
 ## Where what runs falls short
 
-- **No test tries the firewall from outside.** No automated test checks that the ports the
-  firewall does not admit are closed on a real server. On Oracle Cloud, the API server's port was
-  seen refused from outside once ([its evidence](../../evidence/stage-10.md)).
+- **The firewall is tried from outside only when a person runs the server check.** The check
+  makes a server and tries its ports from the machine that runs it, over TCP. It does not run on
+  each change, and its workflow runs it on Oracle Cloud only. It does not try UDP, nor a port that
+  a Service opens after the install. SSH admits the machine that runs it, so the check cannot show
+  that SSH refuses other addresses
+  ([`server_check.ex`](../../../tools/ehos_dev/lib/ehos/dev/server_check.ex)).
 - **Not every module has made a server.** The modules for AWS and OVHcloud have not made a real
   server yet, and the one for Google Cloud has not removed one
   ([INSTALLING.md](../../INSTALLING.md)).
