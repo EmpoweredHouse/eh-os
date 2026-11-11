@@ -797,6 +797,9 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
   itself, and the instance's applications lose their connections for the seconds it takes. The
   chart refuses an instance whose connections do not fit within its `max_connections`, and one
   older than PostgreSQL 16.
+- **OpenBao down**: the applications keep running. A deployment with a database cannot be removed
+  until OpenBao answers again, since its removal ends the database sessions on it first, and the
+  first deployment on a new data instance waits for OpenBao too.
 - **EHOS down**: if the console is unreachable, applications keep serving the people already signed
   in, for what their credential grants until it expires; nobody can sign in again, and nothing can
   be deployed until it is back.
@@ -1022,6 +1025,62 @@ longer knows the token and answers 403, which is expected:
 ```bash
 bao -X POST -H @openbao-token.header https://ehos-openbao.ehos-system.svc:8200/v1/auth/token/revoke-self; rm -f openbao-token.header
 ```
+
+### Give OpenBao what database sessions need
+
+A database session gives a person a login of their own on the database of one application, for a
+limited time. OpenBao makes that login on the data instance, and removes it when the session ends.
+OpenBao sets itself up one time, when it first starts. An installation made before EHOS 0.29.0
+needs these steps one time, before people can open a database session. The applications do not
+need them, and continue to run while you do them.
+
+The steps do three things:
+
+- They add the two stores that sessions use to OpenBao.
+- They give each EHOS account its new rights in OpenBao.
+- They copy the password of `ehos_sessions`, the role that OpenBao uses on each data instance, from
+  its Secret into OpenBao.
+
+Until you do them, each deployment with a database says `SessionsReady False` with the reason
+`SessionsRefused` or `PasswordNotKept` (`kubectl -n ehos-system get ehosdeployment -o yaml`). Do
+step 3 again for an instance whose deployments say `NotConnected`: OpenBao holds another password
+for it than its Secret.
+
+Open the port forward and log in as the admin account, as
+[Backing up and restoring OpenBao](#backing-up-and-restoring-openbao) shows. Then:
+
+1. Add the store of the database logins, and the store of the operator:
+
+   ```bash
+   bao -H @openbao-token.header -d '{"type":"database"}' https://ehos-openbao.ehos-system.svc:8200/v1/sys/mounts/database
+   ```
+
+   ```bash
+   bao -H @openbao-token.header -d '{"type":"kv","options":{"version":"2"}}' https://ehos-openbao.ehos-system.svc:8200/v1/sys/mounts/ehos-operator
+   ```
+
+   If OpenBao answers that the path is already in use, the store is there: go to the next step.
+
+2. Write the policy of each account. The chart keeps each policy in the ConfigMap
+   `ehos-openbao-policies`, as the body of the request:
+
+   ```bash
+   for account in governance operator admin; do (set -o pipefail; kubectl -n ehos-system get configmap ehos-openbao-policies -o "jsonpath={.data.$account\.json}" | bao -H @openbao-token.header -X PUT -d @- "https://ehos-openbao.ehos-system.svc:8200/v1/sys/policies/acl/ehos-$account") || break; done
+   ```
+
+3. Copy the password of `ehos_sessions` for each data instance that has a Secret
+   `ehos-sessions-<instance>`. The Secret holds the password that the role has, so the copy
+   replaces a different one that OpenBao holds. The password goes through a pipe, never on a
+   command line:
+
+   ```bash
+   for instance in $(kubectl -n ehos-data get secret -o name | sed -n 's|^secret/ehos-sessions-||p'); do (set -o pipefail; kubectl -n ehos-data get secret "ehos-sessions-$instance" -o jsonpath='{.data.password}' | base64 -d | sed 's/.*/{"data":{"password":"&"}}/' | bao -H @openbao-token.header -d @- "https://ehos-openbao.ehos-system.svc:8200/v1/ehos-operator/data/instances/$instance/sessions") || break; done
+   ```
+
+4. End the session of the admin account, as the backup steps do.
+
+In 2 minutes or less, the operator connects OpenBao to each instance, and each deployment with a
+database says `SessionsReady True`.
 
 ## The server check in CI
 

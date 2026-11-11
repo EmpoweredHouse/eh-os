@@ -25,6 +25,11 @@ access:
   OpenBao holds no read;
 - **the operator reads values**, and writes none.
 
+OpenBao also issues people's database credentials, apart from these values
+([reaching an application's data](data-sessions.md)): the governance plane may ask for one, and the
+operator writes what they are made with, and reads the password of the role OpenBao makes them
+as. Neither gains the value of a secret that a person supplied from it.
+
 A network rule lets only those two reach OpenBao. EHOS's database keeps each secret's name, where it
 is set and its versions, never a value, and a deployment carries the names and versions it was
 given, never a value. No page and no call of EHOS returns a value ([D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)).
