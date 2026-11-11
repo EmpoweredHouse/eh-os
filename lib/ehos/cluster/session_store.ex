@@ -9,7 +9,7 @@ defmodule Ehos.Cluster.SessionStore do
       operator before it makes the role, in a KV version 2 mount of its own (D-167);
     * `database/config/<instance>` — OpenBao's connection to the instance, as `ehos_sessions`;
     * `database/roles/<role>` — a binding's `<schema>_read` and `<schema>_write`;
-    * `sys/leases/revoke-prefix/database/creds/<role>/` — every credential issued on a role.
+    * `sys/leases/revoke-prefix/database/creds/<role>` — every credential issued on a role.
 
   A 403 is `:refused`: OpenBao does not let the operator there, as on an installation whose
   administrator has not yet given OpenBao the operator's policy (D-167). A password is never logged
@@ -162,13 +162,15 @@ defmodule Ehos.Cluster.SessionStoreImpl do
   end
 
   # Not synchronous: an operator's pass cannot wait for connections to end (bonny gives a periodic
-  # pass 5 seconds). OpenBao answers 202 to it. A 400's reasons are logged: the request carries no
-  # secret, and without sync OpenBao only marks each lease to end, so they come from scanning and
-  # storing leases and name lease IDs, never a credential.
+  # pass 5 seconds). OpenBao answers 202 to it. The prefix has no trailing slash: OpenBao refuses a
+  # write to a path ending in one, and adds it to the prefix itself, so no other role's credentials
+  # match. A 400's reasons are logged: the request carries no secret, and without sync OpenBao only
+  # marks each lease to end, so they come from the path, or from scanning and storing leases, and
+  # name lease IDs, never a credential.
   @impl true
   def revoke(%Req.Request{} = session, name) when is_binary(name) do
     case Req.post(session,
-           url: "/sys/leases/revoke-prefix/database/creds/#{name}/",
+           url: "/sys/leases/revoke-prefix/database/creds/#{name}",
            json: %{sync: false}
          ) do
       {:ok, %Req.Response{status: status}} when status in [200, 202, 204] ->

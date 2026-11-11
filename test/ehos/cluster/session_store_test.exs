@@ -169,7 +169,7 @@ defmodule Ehos.Cluster.SessionStoreTest do
 
     assert revoke(session, "ehos_x_read") == :ok
 
-    assert_received {:openbao, "POST", "/v1/sys/leases/revoke-prefix/database/creds/ehos_x_read/",
+    assert_received {:openbao, "POST", "/v1/sys/leases/revoke-prefix/database/creds/ehos_x_read",
                      body}
 
     assert Jason.decode!(body) == %{"sync" => false}
