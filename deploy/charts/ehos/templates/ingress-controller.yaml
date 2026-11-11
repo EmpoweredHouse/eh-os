@@ -25,7 +25,6 @@ never a Service's.
 {{- $namespace := include "ehos.namespace" . -}}
 {{- $controller := include "ehos.ingressNamespace" . -}}
 {{- $environments := .Values.environments | default dict -}}
-{{- $dns := required "environments.dns is required" $environments.dns -}}
 {{- $ingressController := required "environments.ingressController is required" $environments.ingressController -}}
 {{- $governance := include "ehos.selectorLabels" (dict "context" . "component" "governance") -}}
 apiVersion: networking.k8s.io/v1
@@ -42,15 +41,7 @@ spec:
       {{- toYaml $ingressController.podLabels | nindent 6 }}
   policyTypes: ["Egress"]
   egress:
-    - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: {{ $dns.namespace }}
-          podSelector:
-            matchLabels:
-              {{- toYaml $dns.podLabels | nindent 14 }}
-      ports:
-        {{- toYaml $dns.ports | nindent 8 }}
+    {{- include "ehos.dnsEgress" $ | nindent 4 }}
     {{- include "ehos.apiServerEgress" . | nindent 4 }}
     # Every environment's pods, on any port: each workload's own rule admits Traefik only to the
     # ports of its public entries.
