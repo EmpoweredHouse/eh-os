@@ -407,8 +407,9 @@ concepts:
     area: cross-cutting
     title: The network and its boundaries
     badge: built
-    records: [D-77, D-125, D-135, D-136, D-158, D-162]
-    stages: [10, 12]
+    records: [D-77, D-125, D-127, D-135, D-136, D-158, D-162]
+    stages: [10]
+    pulls: [743, 1253]
     gaps: [G-1, G-2, G-23]
   threat-model:
     area: cross-cutting

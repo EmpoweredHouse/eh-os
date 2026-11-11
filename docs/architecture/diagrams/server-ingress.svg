@@ -1,5 +1,5 @@
 <!-- title: What reaches the server from the internet -->
-<!-- desc: The provider's firewall admits SSH from the installation administrator's addresses, through which the Kubernetes API is tunnelled, ports 80 and 443 from anyone, and port 53 to acme-dns with public certificates. -->
+<!-- desc: The provider's firewall admits SSH from the installation administrator's addresses, through which the Kubernetes API is tunnelled, ports 80 and 443 from anyone, and, with public certificates, port 53 from anyone to acme-dns. -->
 <!-- words: installation administrator -->
 <!-- technical: Workstation, Internet, Let's Encrypt, SSH, Kubernetes API, Ingress controller, acme-dns -->
 <!-- verbs: connects, tunnels, reaches, checks, asks -->
@@ -85,9 +85,9 @@
 
   <!-- acme-dns -->
   <rect class="knock" x="740" y="248" width="200" height="64" rx="6"/>
-  <rect id="server-ingress-acmedns" class="n-shared" x="740" y="248" width="200" height="64" rx="6"/>
+  <rect id="server-ingress-acmedns" class="n-focal" x="740" y="248" width="200" height="64" rx="6"/>
   <text class="name" x="840" y="274" text-anchor="middle">acme-dns</text>
-  <text class="sub" x="840" y="292" text-anchor="middle">port 53, UDP and TCP</text>
+  <text class="sub" x="840" y="292" text-anchor="middle">port 53, for anyone</text>
 
   <!-- The Kubernetes API -->
   <rect class="knock" x="60" y="400" width="200" height="64" rx="6"/>
@@ -114,7 +114,7 @@
   <text class="keyt" x="520" y="572">Let's Encrypt checks an application's address on port 80.</text>
   <circle class="badge" cx="506" cy="592" r="6"/>
   <text class="badget" x="506" y="595" text-anchor="middle">5</text>
-  <text class="keyt" x="520" y="596">Let's Encrypt asks acme-dns for the console's record.</text>
+  <text class="keyt" x="520" y="596">Anyone may ask acme-dns; Let's Encrypt asks for the console's record.</text>
   </g>
 
   <!-- Legend strip -->

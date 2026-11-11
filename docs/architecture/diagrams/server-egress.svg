@@ -1,5 +1,5 @@
 <!-- title: What leaves the server, and what holds it -->
-<!-- desc: The node pulls images, the cluster's DNS asks name servers and cert-manager orders certificates with no network rule; the governance plane sends mail directly, and it and each workload reach other hosts through an egress proxy. -->
+<!-- desc: The node pulls images, the cluster's DNS asks name servers and cert-manager orders certificates with no network rule; the governance plane sends mail directly, and reaches other hosts through its egress proxy. -->
 <!-- words: governance plane -->
 <!-- technical: Node, Cluster DNS, Egress proxies, cert-manager, Registries, Hosts outside, Mail relay, Let's Encrypt -->
 <!-- verbs: pulls, asks, reaches, connects, sends, orders -->
@@ -73,7 +73,7 @@
 
   <!-- The egress proxies -->
   <rect class="knock" x="420" y="72" width="156" height="64" rx="6"/>
-  <rect id="server-egress-proxies" class="n-shared" x="420" y="72" width="156" height="64" rx="6"/>
+  <rect id="server-egress-proxies" class="n-back" x="420" y="72" width="156" height="64" rx="6"/>
   <text class="name" x="498" y="98" text-anchor="middle">Egress proxies</text>
   <text class="sub" x="498" y="116" text-anchor="middle">admit named hosts</text>
 
@@ -105,7 +105,7 @@
   <rect class="knock" x="604" y="288" width="156" height="64" rx="6"/>
   <rect id="server-egress-mail" class="n-ext" x="604" y="288" width="156" height="64" rx="6"/>
   <text class="name" x="682" y="314" text-anchor="middle">Mail relay</text>
-  <text class="sub" x="682" y="332" text-anchor="middle">its port alone</text>
+  <text class="sub" x="682" y="332" text-anchor="middle">its port, any public address</text>
 
   <!-- Let's Encrypt -->
   <rect class="knock" x="788" y="288" width="156" height="64" rx="6"/>
