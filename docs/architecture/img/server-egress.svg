@@ -104,7 +104,7 @@
   <rect class="knock" x="604" y="288" width="156" height="64" rx="6"/>
   <rect id="server-egress-mail" class="n-ext" x="604" y="288" width="156" height="64" rx="6"/>
   <text class="name" x="682" y="314" text-anchor="middle">Mail relay</text>
-  <text class="sub" x="682" y="332" text-anchor="middle">its port, any public address</text>
+  <text class="sub" x="682" y="332" text-anchor="middle">its port, its addresses if given</text>
   <rect class="knock" x="788" y="288" width="156" height="64" rx="6"/>
   <rect id="server-egress-letsencrypt" class="n-ext" x="788" y="288" width="156" height="64" rx="6"/>
   <text class="name" x="866" y="314" text-anchor="middle">Let's Encrypt</text>
