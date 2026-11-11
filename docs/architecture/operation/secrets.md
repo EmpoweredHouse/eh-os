@@ -26,9 +26,12 @@ access:
 - **the operator reads values**, and writes none.
 
 OpenBao also issues people's database credentials, apart from these values
-([reaching an application's data](data-sessions.md)): the governance plane may ask for one, and the
-operator writes what they are made with, and reads the password of the role OpenBao makes them
-as. Neither gains the value of a secret that a person supplied from it.
+([reaching an application's data](data-sessions.md)). The governance plane may ask for one, and
+reads the credential OpenBao issues. The operator writes the connection and the roles they are
+issued on, and reads the kept password of `ehos_sessions`, the role OpenBao connects to an
+instance as; it reads no issued credential. Both policies are in
+[`_openbao_config.tpl`](../../../deploy/charts/ehos/templates/_openbao_config.tpl). Neither gains
+the value of a secret that a person supplied from it.
 
 A network rule lets only those two reach OpenBao. EHOS's database keeps each secret's name, where it
 is set and its versions, never a value, and a deployment carries the names and versions it was
