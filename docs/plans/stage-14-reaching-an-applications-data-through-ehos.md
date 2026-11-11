@@ -15,7 +15,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 1 · The record: who is given what, by whom, and how it ends | ☑ merged on 17 October 2026; [D-116](../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md) accepted by the user | [#609](https://github.com/EmpoweredHouse/eh-os/issues/609); PR #611, PR #617 (the acceptance) |
 | 1b · Where the tunnel runs: a data gateway of its own | ☑ merged on 28 October 2026 (`a6d686fa`); [D-149](../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md) accepted by the user; D-144, accepted on 23 October 2026, replaced unmerged | [#962](https://github.com/EmpoweredHouse/eh-os/issues/962); PR #1068, PR #964 (closed) |
 | 2 · A managing role on every instance | ☑ merged on 29 October 2026 (`690a357f`); [D-150](../adr/0150-the-operator-makes-each-instance-s-managing-role-through-cloudnativepg-once-then-lets-go-of-its-object-so-the-roles-it-makes-stay-its-own.md) accepted by the user | [#1073](https://github.com/EmpoweredHouse/eh-os/issues/1073); PR #1077 |
-| 3 · OpenBao issues a person's database credential | ◐ in a pull request; [D-167](../adr/0167-the-operator-keeps-each-instance-s-managing-role-password-in-openbao-before-it-makes-the-role-and-writes-openbao-s-connection-again-from-it-never-changing-it.md) proposed, waits for the user's acceptance; #1075 waits for the user | [#1181](https://github.com/EmpoweredHouse/eh-os/issues/1181); PR PRNUM |
+| 3 · OpenBao issues a person's database credential | ◐ in a pull request; [D-167](../adr/0167-the-operator-keeps-each-instance-s-managing-role-password-in-openbao-before-it-makes-the-role-and-writes-openbao-s-connection-again-from-it-never-changing-it.md) proposed, waits for the user's acceptance; #1075 waits for the user | [#1181](https://github.com/EmpoweredHouse/eh-os/issues/1181); PR #1500 |
 | 4 · A session: decided, recorded, ended | ☐ | |
 | 5 · The data gateway | ☐ | |
 | 6 · `ehosctl db connect` and `db tunnel` (ehos-tools) | ☐ | |
@@ -33,7 +33,7 @@ the reading found for the other steps is written into them below. Step 2, the ma
 
 **Next:**
 
-1. Step 3 (#1181): its pull request (PR PRNUM) merges once the user accepts D-167, and once
+1. Step 3 (#1181): PR #1500 merges once the user accepts D-167, and once
    #1075 (what a write session may execute) is decided or left as D-116 wrote it.
 
 ## Context
