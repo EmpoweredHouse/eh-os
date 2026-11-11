@@ -74,10 +74,7 @@ defmodule EhosWeb.DomainController do
       )
 
   defp refused(conn, reason, _params),
-    do: refuse(conn, status(reason), code(reason), DomainsLive.refusal(reason))
-
-  defp code(reason) when reason in [:unknown_application, :unknown_environment], do: :not_found
-  defp code(reason), do: reason
+    do: refuse(conn, status(reason), reason, DomainsLive.refusal(reason))
 
   defp unknown(kind, name, command),
     do:
@@ -85,8 +82,7 @@ defmodule EhosWeb.DomainController do
 
   defp status(:forbidden), do: :forbidden
 
-  defp status(reason) when reason in [:not_found, :unknown_application, :unknown_environment],
-    do: :not_found
+  defp status(:not_found), do: :not_found
 
   defp status(reason) when reason in [:taken, :entry_taken], do: :conflict
   defp status(reason) when reason in [:not_public, :values_unknown], do: :conflict

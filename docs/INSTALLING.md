@@ -544,10 +544,10 @@ installation administrator lists the domains of the company that EHOS may map.
 
 1. Give the domains to `install` with `--allowed-domain`, one time for each domain. EHOS then maps
    names under them only. A later `install` or `upgrade` keeps the list. Give the version that
-   EHOS runs now, such as 0.28.0: `install` does not move an installation to another version.
+   EHOS runs now: `install` does not move an installation to another version.
 
    ```bash
-   ehosctl install --version 0.28.0 --allowed-domain client.example
+   ehosctl install --version <the version that runs> --allowed-domain client.example
    ```
 
 2. In the console, open **Installation**, then **Domains**. This needs the role
