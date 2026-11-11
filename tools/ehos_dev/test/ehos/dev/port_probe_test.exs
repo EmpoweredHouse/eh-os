@@ -14,8 +14,9 @@ defmodule Ehos.Dev.PortProbeImplTest do
     assert PortProbeImpl.answer({127, 0, 0, 1}, port, 1_000) == :refused
   end
 
-  # The kernel refuses TCP to the broadcast address itself, before any packet leaves: macOS with
-  # eafnosupport, Linux with enetunreach, with a network or without. Neither is a refusal.
+  # The kernel fails a TCP connection to the broadcast address itself, before any packet leaves:
+  # macOS with eafnosupport, Linux with enetunreach, with a network or without. The timeout is not
+  # tried: nothing makes a connection time out without a network that drops it.
   test "answers silent for a connection that fails without a refusal" do
     assert PortProbeImpl.answer({255, 255, 255, 255}, 22, 1_000) == :silent
   end
