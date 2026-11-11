@@ -23,15 +23,18 @@ defmodule Ehos.Dev.TofuTest do
              ]
   end
 
-  test "checks the formatting, then initialises and validates each module with the lock file read only",
+  test "checks the formatting, then initialises, validates and tests each module with the lock file read only",
        %{tmp_dir: tmp_dir} do
     modules = Tofu.root_modules(@tofu)
     mock_fmt_reported()
-    mock_init_and_validate_reported(2 * length(modules))
+    mock_init_validate_and_test_reported(3 * length(modules))
 
     assert Tofu.check(runner: CommandRunnerMock, build: tmp_dir) == [
              {:ok, "tofu fmt", "#{@tofu} is formatted"}
-             | Enum.map(modules, &{:ok, "tofu validate #{&1}", "#{&1} is valid"})
+             | Enum.map(
+                 modules,
+                 &{:ok, "tofu validate #{&1}", "#{&1} is valid and its tests pass"}
+               )
            ]
 
     assert_received {:fmt, ["fmt", "-check", "-recursive", "-diff", "-no-color", @tofu]}
@@ -42,6 +45,32 @@ defmodule Ehos.Dev.TofuTest do
     assert String.starts_with?(env["TF_DATA_DIR"], tmp_dir)
 
     assert_received {:tofu, ["-chdir=" <> @oci, "validate", "-no-color"], _env}
+    assert_received {:tofu, ["-chdir=" <> @oci, "test", "-no-color"], _env}
+  end
+
+  test "says what a module's tests found", %{tmp_dir: tmp_dir} do
+    modules = Tofu.root_modules(@tofu)
+    mock_fmt({"", 0})
+    mock_test_failing(3 * length(modules))
+
+    assert Tofu.check(runner: CommandRunnerMock, build: tmp_dir) == [
+             {:ok, "tofu fmt", "#{@tofu} is formatted"}
+             | Enum.map(
+                 modules,
+                 &{:error, "tofu validate #{&1}",
+                  "`tofu test` exited with 1:\nFailure! 0 passed, 1 failed."}
+               )
+           ]
+  end
+
+  # #1487: the modules refuse what `ehosctl server up --ssh-from` refuses, so a block wider than /16
+  # cannot reach a provider's firewall by running a module directly.
+  test "every module tests that it refuses an SSH block wider than /16" do
+    for module <- Tofu.root_modules(@tofu) do
+      test_file = Path.join(module, "tests/ssh_from.tftest.hcl")
+      assert File.exists?(test_file), "#{module} has no tests/ssh_from.tftest.hcl"
+      assert File.read!(test_file) =~ ~r/expect_failures\s*=\s*\[var\.ssh_from\]/
+    end
   end
 
   test "says how to format and what validation found", %{tmp_dir: tmp_dir} do
@@ -248,7 +277,7 @@ defmodule Ehos.Dev.TofuTest do
     end)
   end
 
-  defp mock_init_and_validate_reported(times) do
+  defp mock_init_validate_and_test_reported(times) do
     test_pid = self()
 
     expect(CommandRunnerMock, :run_env, times, fn "tofu", args, env ->
@@ -261,6 +290,13 @@ defmodule Ehos.Dev.TofuTest do
     expect(CommandRunnerMock, :run_env, times, fn
       "tofu", ["-chdir=" <> _, "init" | _], _env -> {"", 0}
       "tofu", ["-chdir=" <> _, "validate" | _], _env -> {"Error: Unsupported argument", 1}
+    end)
+  end
+
+  defp mock_test_failing(times) do
+    expect(CommandRunnerMock, :run_env, times, fn
+      "tofu", ["-chdir=" <> _, "test" | _], _env -> {"Failure! 0 passed, 1 failed.", 1}
+      "tofu", ["-chdir=" <> _, _step | _], _env -> {"", 0}
     end)
   end
 

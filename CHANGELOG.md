@@ -9,6 +9,13 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Security
+
+- **Breaking:** the server modules refuse an SSH block wider than `/16`, 65,536 addresses, in
+  `ssh_from`. Before, they refused only `0.0.0.0/0`, so a block such as `128.0.0.0/1` admitted
+  SSH from half of the internet. `ehosctl server up --ssh-from` refuses the same blocks. If a
+  server admits SSH from a wider block, give a narrower one at the next `up`.
+
 ## [0.28.0] - 2026-11-10
 
 ### Added
