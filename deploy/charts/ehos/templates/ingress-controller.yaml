@@ -7,8 +7,10 @@ through, the environments' pods, whose own rules admit it only to their public e
 (Ehos.Operator.Workload.network_policy/2), and the governance plane's plain and TLS ports.
 
 The other side, #778: the governance plane believes the PROXY protocol header that opens each
-connection to its TLS port, by which it holds each client to its share, so only the ingress
-controller may connect to it there, and to the plain listener that redirects. The rule names
+connection to its TLS port, by which it holds each client to its share, so of the cluster's pods
+only those with the ingress controller's labels in ehos-ingress may connect to it there, and to
+the plain listener that redirects; who may create one there, controller_access_test.exs shows
+(#1493). The rule names
 EHOS's Traefik in ehos-ingress, never environments.ingressController.namespace, which may still
 be kube-system: there it would admit any pod carrying Traefik's labels, k3s's own among them,
 while EHOS's Traefik, the only one that serves the console's route, was refused. Its health port
