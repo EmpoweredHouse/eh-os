@@ -94,16 +94,18 @@ short:
 - **The governance plane** admits, of the cluster's pods, only those with the ingress controller's
   labels in its namespace, on the console's two listeners. The rule names pods by their labels, so
   another pod there with the same labels reaches them too. The node, and a pod on its network, also
-  reach them. None of EHOS's own components makes such a pod. Whoever may create a pod in a
-  namespace that Pod Security does not restrict can make one. So can whoever may create an object
-  that a controller makes into a pod: a Deployment, a CloudNativePG cluster or pooler, or a k3s
-  Helm chart, among others. These include the installation
-  administrator and any account that it gives that right. Some controllers that k3s and the
-  installation bring can too, such as CloudNativePG's operator. EHOS's namespace and the ingress
-  controller's are such namespaces. There, no service account, user or group of an installation as
-  EHOS makes it may create a pod or a workload, other than those controllers' and the
-  administrator's (`test/cluster/controller_access_test.exs`). The namespaces of the environments,
-  the data, the addresses and the proxies are restricted, and refuse a pod on the node's network.
+  reach them. None of EHOS's own components makes a pod on the node's network. Whoever may create a
+  pod in a namespace that Pod Security does not restrict can make one. So can whoever may create an
+  object that a controller makes into a pod: a Deployment, a CloudNativePG cluster or pooler, or a
+  k3s Helm chart, among others. These include the installation administrator and any account that it
+  gives that right. Some controllers that k3s and the installation bring can too, such as
+  CloudNativePG's operator. EHOS's namespace and the ingress controller's are such namespaces.
+  There, no service account, user or group of an installation as EHOS makes it may create a pod or a
+  workload, other than those controllers', the node's and the administrator's
+  (`test/cluster/controller_access_test.exs`). Whoever may write a k3s Helm chart in any namespace
+  may make a pod in either, and the same test asks it of every namespace. The namespaces of the
+  environments, the data, the addresses and the proxies are restricted, and refuse a pod on the
+  node's network.
 - **The controllers that k3s and the installation bring** have no network rule from EHOS. Among
   them are cert-manager, trust-manager, CloudNativePG's operator and the cluster's DNS. k3s's
   metrics server, volume provisioner and service load balancer are among them too. Nothing limits

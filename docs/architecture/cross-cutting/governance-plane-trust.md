@@ -59,15 +59,15 @@ This page states both halves, and what would contain it, which is only an idea.
   console's two listeners, and none its other ports. So no pod elsewhere can name a client of its
   choosing in the header that opens each connection, by which the governance plane holds each client
   to its share. A pod made in the ingress controller's namespace with those labels can. The node,
-  and a pod on the node's network, also reach the listeners. None of EHOS's own components makes
-  such a pod. Whoever may create a pod in a namespace that Pod Security does not restrict can make
-  one. So can whoever may create an object that a controller makes into a pod: a Deployment, a
-  CloudNativePG cluster or pooler, or a k3s Helm chart, among others. These include the
-  installation administrator and any account that it gives that right. Some controllers that k3s
-  and the installation bring can too, such as CloudNativePG's operator. EHOS's namespace and the ingress
-  controller's are such namespaces. There, no service account, user or group of an installation as
-  EHOS makes it may create a pod or a workload, other than those controllers' and the
-  administrator's ([the network and its
+  and a pod on the node's network, also reach the listeners. None of EHOS's own components makes a
+  pod on the node's network. Whoever may create a pod in a namespace that Pod Security does not
+  restrict can make one. So can whoever may create an object that a controller makes into a pod: a
+  Deployment, a CloudNativePG cluster or pooler, or a k3s Helm chart, among others. These include
+  the installation administrator and any account that it gives that right. Some controllers that k3s
+  and the installation bring can too, such as CloudNativePG's operator. EHOS's namespace and the
+  ingress controller's are such namespaces. There, no service account, user or group of an
+  installation as EHOS makes it may create a pod or a workload, other than those controllers', the
+  node's and the administrator's ([the network and its
   boundaries](network.md#inside-the-cluster); `test/cluster/controller_access_test.exs`;
   [`ingress-controller.yaml`](../../../deploy/charts/ehos/templates/ingress-controller.yaml),
   `test/cluster/ingress_controller_test.exs`,

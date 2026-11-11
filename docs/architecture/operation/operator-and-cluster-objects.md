@@ -123,11 +123,11 @@ What reaches the server from the internet, and what leaves it, is on
   and what the installation adds left open
   ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md);
   [the governance plane's trust boundary](../cross-cutting/governance-plane-trust.md)).
-  Of the cluster's pods, it admits only those with the ingress controller's labels in its
-  namespace, and only to the console's two listeners; the node, and a pod on its network, also
-  reach them. None of EHOS's own components makes such a pod. Whoever may create a pod, or an
-  object that a controller makes into one, in a namespace that Pod Security does not restrict can
-  make one, the ingress controller's among them
+  Of the cluster's pods, it admits only those with the ingress controller's labels in its namespace,
+  and only to the console's two listeners; the node, and a pod on its network, also reach them. None
+  of EHOS's own components makes a pod on the node's network. Whoever may create a pod, or an object
+  that a controller makes into one, in a namespace that Pod Security does not restrict can make one,
+  the ingress controller's among them
   ([the network and its boundaries](../cross-cutting/network.md#inside-the-cluster)). The ingress
   controller reaches DNS, the cluster's API, the environments' pods, whose own rules admit it only
   to their public entries, and in EHOS's namespace only those two listeners

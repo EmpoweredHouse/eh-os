@@ -255,7 +255,8 @@ defmodule Ehos.ClusterCase do
   A check is `{verb, resource, namespace}`, or `{verb, resource, namespace, opts}`, where `opts`
   may name a `:subresource` and the object's `:name`. Each of `groups` is impersonated beside
   `user`, as `kubectl --as-group` does, so a group's rights are asked by a user of no rights of
-  its own.
+  its own. Given groups replace those the API server would add for `user`, a service account's
+  among them, so a service account is asked with none.
   Unlike `kubectl auth can-i`, nothing looks the resource up: one outside the core API group is
   named with its group, `nodes.metrics.k8s.io`, or the review asks about a core resource of that
   name, which no one holds, and is refused. The namespace is asked about as given, as kubectl
