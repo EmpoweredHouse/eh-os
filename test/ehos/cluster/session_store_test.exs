@@ -187,6 +187,22 @@ defmodule Ehos.Cluster.SessionStoreTest do
     assert connected?(session, "shared") == {:error, :refused}
   end
 
+  test "a revocation OpenBao takes to do later succeeds", %{session: session} do
+    answer(fn conn -> Plug.Conn.send_resp(conn, 202, "") end)
+    assert revoke(session, "ehos_x_read") == :ok
+  end
+
+  test "a revocation OpenBao cannot do is unavailable, and the log says OpenBao's reason", %{
+    session: session
+  } do
+    answer(json(400, %{"errors" => ["failed to revoke \"database/creds/ehos_x_read/a1\""]}))
+
+    log = capture_log(fn -> assert revoke(session, "ehos_x_read") == {:error, :unavailable} end)
+
+    assert log =~
+             ~s|revoking the credentials on ehos_x_read failed: failed to revoke "database/creds/ehos_x_read/a1"|
+  end
+
   test "removing a role that is not there succeeds", %{session: session} do
     answer(json(404, %{"errors" => []}))
     assert delete_role(session, "ehos_x_read") == :ok
