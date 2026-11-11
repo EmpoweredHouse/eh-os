@@ -160,6 +160,7 @@ defmodule Ehos.Dev.ServerCheckTest do
                "SSH, HTTP and HTTPS answer; the API server, the kubelet and 2 node ports do not"
 
       assert Process.get(:probed) == [22, 80, 443, 6443, 10_250, 30_080, 30_443]
+      assert Enum.uniq(Process.get(:probed_addresses)) == [{203, 0, 113, 7}]
 
       g23 = Enum.find(steps, &(&1.id == "g23"))
       assert g23.detail =~ "pod 1 reached it until 2 ms, refused from 55 ms"
@@ -586,7 +587,7 @@ defmodule Ehos.Dev.ServerCheckTest do
 
       assert Enum.find(steps, &(&1.id == "firewall")).detail ==
                "From outside, these ports answer and must not: 6443, 30443; " <>
-                 "From outside, these ports do not answer: 22"
+                 "From outside, these ports are not open: 22"
 
       assert Enum.find(steps, &(&1.id == "deploy")).outcome == :not_run
     end
@@ -643,7 +644,7 @@ defmodule Ehos.Dev.ServerCheckTest do
 
       assert Enum.find(steps, &(&1.id == "firewall")).detail ==
                "From outside, these ports answer and must not: 30080 (refused); " <>
-                 "From outside, these ports do not answer: 22 (refused)"
+                 "From outside, these ports are not open: 22 (refused)"
     end
 
     test "says when the tunnel's record names no address", %{opts: opts} do

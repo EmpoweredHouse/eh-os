@@ -1,5 +1,5 @@
 defmodule Ehos.Dev.PortProbeImplTest do
-  # Against a socket this test opens on the loopback address, so nothing leaves the machine.
+  # Against a socket this test opens on the loopback address, and an address routed nowhere.
   use ExUnit.Case, async: true
 
   alias Ehos.Dev.PortProbeImpl
@@ -14,8 +14,9 @@ defmodule Ehos.Dev.PortProbeImplTest do
     assert PortProbeImpl.answer({127, 0, 0, 1}, port, 1_000) == :refused
   end
 
-  # Port 0 cannot be connected to: the connection fails on this machine, as an unreachable one does.
-  test "answers silent for a connection that fails without a refusal" do
-    assert PortProbeImpl.answer({127, 0, 0, 1}, 0, 1_000) == :silent
+  # TEST-NET-1 is routed nowhere, and 1 millisecond ends the wait before any answer could come:
+  # the connection times out, or fails at once where the machine has no route.
+  test "answers silent for a connection that gets no answer" do
+    assert PortProbeImpl.answer({192, 0, 2, 1}, 22, 1) == :silent
   end
 end

@@ -464,8 +464,9 @@ defmodule Ehos.Dev.ServerCheck do
     with {:ok, node_ports} <- node_ports(ctx) do
       answers = answers(ctx, @open_ports ++ @closed_ports ++ node_ports)
 
-      # A refusal comes from the server, so the firewall let the connection through: a port that
-      # must be closed and is refused is open in the firewall, a node port with no endpoint so.
+      # The providers' firewalls drop what they refuse, so a refusal comes from the server and the
+      # firewall let the connection through. A port that must be closed fails when it is refused:
+      # kube-proxy refuses a node port that has no endpoint, though the firewall admits it.
       firewall_outcome(
         reached(answers, @closed_ports ++ node_ports),
         not_open(answers, @open_ports),
@@ -534,7 +535,7 @@ defmodule Ehos.Dev.ServerCheck do
   defp silent([]), do: nil
 
   defp silent(ports),
-    do: "From outside, these ports do not answer: #{Enum.map_join(ports, ", ", &port/1)}"
+    do: "From outside, these ports are not open: #{Enum.map_join(ports, ", ", &port/1)}"
 
   defp port({port, :refused}), do: "#{port} (refused)"
   defp port({port, _open_or_silent}), do: Integer.to_string(port)

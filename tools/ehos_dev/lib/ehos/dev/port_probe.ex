@@ -8,8 +8,9 @@ defmodule Ehos.Dev.PortProbe do
 
   @doc """
   How `port` of `address` answers a TCP connection within `timeout` milliseconds: `:open` when the
-  connection opens, `:refused` when the host refuses it, which shows a firewall let it through,
-  and `:silent` when nothing answers, as when a firewall drops it or the address is unreachable.
+  connection opens, `:refused` when it is refused, usually by the host, which then shows that
+  a firewall let it through, and `:silent` when nothing answers, as when a firewall drops it or the
+  address is unreachable.
   """
   @callback answer(address :: :inet.ip_address(), port :: :inet.port_number(), timeout()) ::
               :open | :refused | :silent
