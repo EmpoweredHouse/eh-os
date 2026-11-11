@@ -1,5 +1,5 @@
 defmodule Ehos.Dev.PortProbeImplTest do
-  # Against a socket this test opens on the loopback address, and an address routed nowhere.
+  # Against a socket this test opens on the loopback address, and an address no packet leaves for.
   use ExUnit.Case, async: true
 
   alias Ehos.Dev.PortProbeImpl
@@ -14,9 +14,9 @@ defmodule Ehos.Dev.PortProbeImplTest do
     assert PortProbeImpl.answer({127, 0, 0, 1}, port, 1_000) == :refused
   end
 
-  # TEST-NET-1 is routed nowhere, and 1 millisecond ends the wait before any answer could come:
-  # the connection times out, or fails at once where the machine has no route.
-  test "answers silent for a connection that gets no answer" do
-    assert PortProbeImpl.answer({192, 0, 2, 1}, 22, 1) == :silent
+  # The kernel refuses TCP to the broadcast address itself, before any packet leaves: macOS with
+  # eafnosupport, Linux with enetunreach, with a network or without. Neither is a refusal.
+  test "answers silent for a connection that fails without a refusal" do
+    assert PortProbeImpl.answer({255, 255, 255, 255}, 22, 1_000) == :silent
   end
 end
