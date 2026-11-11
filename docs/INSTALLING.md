@@ -530,8 +530,8 @@ After the move, do these steps in this order:
    gh variable delete EHOSCTL_CA_PEM --repo <owner>/<repository>
    ```
 
-   `ehosctl trust list --app <application>` lists the repositories that EHOS trusts for an
-   application. Give another pipeline that runs `ehosctl` the new `EHOSCTL_URL`, and the contents
+   `install` prints these commands when the move ends. `ehosctl trust list --app <application>`
+   lists the repositories that EHOS trusts for an application. Give another pipeline that runs `ehosctl` the new `EHOSCTL_URL`, and the contents
    of `~/.ehos/trial/ca.crt` as `EHOSCTL_CA_FILE`.
 2. Remove the old CA from each device that trusts it. The CA no longer signs anything, and its key
    is gone.
@@ -551,13 +551,16 @@ example, your company's people open `ledger.client.example` in place of
 `ledger.production.ehos.client.example`. The installation needs public certificates, and the
 installation administrator lists the domains of the company that EHOS may map.
 
-1. Give the domains to `install` with `--allowed-domain`, one time for each domain. EHOS then maps
-   names under them only. A later `install` or `upgrade` keeps the list. Give the version that
-   EHOS runs now: `install` does not move an installation to another version.
+1. Give the domains to `upgrade` with `--allowed-domain`, one time for each domain. EHOS then maps
+   names under them only. A later `install` or `upgrade` keeps the list. This needs `ehosctl`
+   0.39.0 or later.
 
    ```bash
-   ehosctl install --version <the version that runs> --allowed-domain client.example
+   ehosctl upgrade --allowed-domain client.example
    ```
+
+   If EHOS runs the newest release already, `upgrade` changes nothing, and prints the `install`
+   command that applies the domains. Run that command.
 
 2. In the console, open **Installation**, then **Domains**. This needs the role
    `ehos.administrator`.
