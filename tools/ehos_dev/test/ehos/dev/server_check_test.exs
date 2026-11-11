@@ -38,6 +38,15 @@ defmodule Ehos.Dev.ServerCheckTest do
     "jsonpath={.items[0].status.podIP}"
   ]
 
+  # Every node port of every Service, which the firewall must close.
+  @node_ports [
+    "get",
+    "service",
+    "--all-namespaces",
+    "-o",
+    "jsonpath={.items[*].spec.ports[*].nodePort}"
+  ]
+
   setup %{tmp_dir: tmp_dir} do
     home = Path.join(tmp_dir, "ehos")
     dir = Path.join(home, "check")
@@ -97,6 +106,7 @@ defmodule Ehos.Dev.ServerCheckTest do
                {"tunnel", :passed},
                {"status", :passed},
                {"install", :passed},
+               {"firewall", :passed},
                {"deploy", :passed},
                {"serving", :passed},
                {"governance_down", :passed},
@@ -139,6 +149,15 @@ defmodule Ehos.Dev.ServerCheckTest do
 
       assert_received {:ehosctl, ["install", "--installation", "check", "--version", "0.5.0"]}
       refute_received {:ehosctl, ["upgrade" | _]}
+
+      # The firewall, from this machine: what must answer, then what must not, node ports too.
+      firewall = Enum.find(steps, &(&1.id == "firewall"))
+
+      assert firewall.detail ==
+               "SSH, HTTP and HTTPS answer; the API server, the kubelet and 2 node ports do not"
+
+      assert Process.get(:nc) ==
+               Enum.map([22, 80, 443, 6443, 10_250, 30_080, 30_443], &Integer.to_string/1)
 
       g23 = Enum.find(steps, &(&1.id == "g23"))
       assert g23.detail =~ "pod 1 reached it until 2 ms, refused from 55 ms"
@@ -207,7 +226,7 @@ defmodule Ehos.Dev.ServerCheckTest do
       assert {:error, steps} = ServerCheck.run(opts)
 
       assert Enum.map(steps, & &1.outcome) ==
-               [:passed, :passed, :passed, :passed, :failed] ++ List.duplicate(:not_run, 5)
+               [:passed, :passed, :passed, :passed, :failed] ++ List.duplicate(:not_run, 6)
 
       assert Enum.at(steps, 4).detail == "`helm` failed"
       assert Enum.at(steps, 5).ms == nil
@@ -554,6 +573,36 @@ defmodule Ehos.Dev.ServerCheckTest do
       assert {:error, steps} = ServerCheck.run(opts)
       assert Enum.find(steps, &(&1.id == "g23")).detail =~ "is not one"
       refute Enum.any?(Process.get(:calls), fn {_kubectl, args} -> "create" in args end)
+    end
+
+    test "fails the firewall when a port behind it answers from outside, or SSH does not", %{
+      opts: opts
+    } do
+      Process.put(:open_ports, ["80", "443", "6443", "30443"])
+
+      assert {:error, steps} = ServerCheck.run(opts)
+
+      assert Enum.find(steps, &(&1.id == "firewall")).detail ==
+               "From outside, these ports answer and must not: 6443, 30443; " <>
+                 "From outside, these ports do not answer: 22"
+
+      assert Enum.find(steps, &(&1.id == "deploy")).outcome == :not_run
+    end
+
+    test "says when a Service's node port cannot be read", %{opts: opts} do
+      Process.put(:kubectl_answers, [{@node_ports, {"30080 http", 0}}])
+      assert {:error, steps} = ServerCheck.run(opts)
+
+      assert Enum.find(steps, &(&1.id == "firewall")).detail ==
+               ~s(A Service's node port is not a port: "http")
+    end
+
+    test "says when nc is not there to try the ports", %{opts: opts} do
+      Process.put(:nc_missing, true)
+      assert {:error, steps} = ServerCheck.run(opts)
+
+      assert Enum.find(steps, &(&1.id == "firewall")).detail ==
+               "`nc` is not installed to try the ports"
     end
 
     test "says when the tunnel's record names no address", %{opts: opts} do
@@ -994,6 +1043,8 @@ defmodule Ehos.Dev.ServerCheckTest do
   defp answer(["-n", "ehos-env-production", "logs", _pod]),
     do: {Process.get(:probe_log, "2 reached\n55 refused\n108 refused\n"), 0}
 
+  defp answer(@node_ports), do: {"Warning: a notice\n30080 30443 30080", 0}
+
   defp answer(_other), do: {"", 0}
 
   defp strip([
@@ -1089,13 +1140,26 @@ defmodule Ehos.Dev.ServerCheckTest do
     stub(CommandRunnerMock, :run, fn
       "kubectl", args -> kubectl(args)
       "helm", args -> helm(args)
+      "nc", args -> nc(args)
     end)
+  end
+
+  # The server's firewall, from outside: SSH, HTTP and HTTPS answer unless a test says which do.
+  defp nc(["-z", "-w", "3", @address, port]) do
+    Process.put(:nc, (Process.get(:nc) || []) ++ [port])
+
+    cond do
+      Process.get(:nc_missing) -> {:error, :not_found}
+      port in Process.get(:open_ports, ["22", "80", "443"]) -> {"", 0}
+      true -> {"", 1}
+    end
   end
 
   # The cluster, where the console's script fails with `output`.
   defp mock_console_script_failing(output) do
-    stub(CommandRunnerMock, :run, fn "kubectl", args ->
-      console_script(args, output)
+    stub(CommandRunnerMock, :run, fn
+      "kubectl", args -> console_script(args, output)
+      "nc", args -> nc(args)
     end)
   end
 

@@ -11,17 +11,19 @@ defmodule Ehos.Dev.ServerCheck do
     3. the tunnel to its API server (`ehosctl server tunnel`), and the server's state read back
        (`ehosctl server status`);
     4. EHOS installed by version (`ehosctl install`);
-    5. `ehos-ledger` deployed through the functions the console calls, by the script the Cluster
+    5. the provider's firewall, from the machine that runs the check: SSH, HTTP and HTTPS answer,
+       and the API server's port, the kubelet's and every Service's node port do not;
+    6. `ehos-ledger` deployed through the functions the console calls, by the script the Cluster
        job's closing test runs in the governance pod (`Ehos.FirstDeployment`);
-    6. ledger serving at its address: a command recorded with a credential EHOS issued;
-    7. the governance plane down: a connection to the console fails, a deployment through the API
+    7. ledger serving at its address: a command recorded with a credential EHOS issued;
+    8. the governance plane down: a connection to the console fails, a deployment through the API
        among them, ledger still decides with the credentials issued before, and the governance
        plane is put back;
-    8. G-23 measured, not asserted: three pods in the environment try the ingress controller's
+    9. G-23 measured, not asserted: three pods in the environment try the ingress controller's
        plain port directly from their first instant, and how long they got through is recorded;
-    9. the server restarted: how long until the console, then ledger, answer again, and an entry
+   10. the server restarted: how long until the console, then ledger, answer again, and an entry
        recorded after it with a fresh credential;
-   10. with `:upgrade_to`, EHOS upgraded to that release (`ehosctl upgrade`), ledger still serving
+   11. with `:upgrade_to`, EHOS upgraded to that release (`ehosctl upgrade`), ledger still serving
        with the credentials issued before it, and a downgrade back refused.
 
   A step that fails stops the run, and the steps after it are reported as not run. Removing the
@@ -77,6 +79,13 @@ defmodule Ehos.Dev.ServerCheck do
   # (eh-os#778), which refused every probe from the first attempt and measured nothing.
   @probe_selector "app.kubernetes.io/name=traefik"
   @probe_port 8000
+  # What the provider's firewall admits from the machine that runs the check, which `--ssh-from`
+  # names: SSH, HTTP and HTTPS. What listens on the node's addresses behind it and must not answer
+  # from outside: the API server, reached only through the SSH tunnel, and the kubelet, besides
+  # every Service's node port (eh-os#1485). UDP is not tried: `nc` cannot tell a closed UDP port
+  # from one that does not answer.
+  @open_ports [22, 80, 443]
+  @closed_ports [6443, 10_250]
 
   @default_name "check"
   # D-126: a run names its cloud, one `ehosctl server up` takes; the workflow offers oci alone (D-85).
@@ -160,6 +169,7 @@ defmodule Ehos.Dev.ServerCheck do
         {"tunnel", "Tunnel to its API server (`ehosctl server tunnel`)", &open_tunnel/1},
         {"status", "The server read back (`ehosctl server status`)", &status/1},
         {"install", "EHOS #{opts[:version]} installed (`ehosctl install`)", &install/1},
+        {"firewall", "The provider's firewall, from outside", &firewall/1},
         {"deploy", "ehos-ledger deployed through the console's functions", &deploy/1},
         {"serving", "ehos-ledger serving at its address", &serving/1},
         {"governance_down", "Governance plane down (P-7, FM-11)", &governance_down/1},
@@ -439,6 +449,83 @@ defmodule Ehos.Dev.ServerCheck do
        Map.merge(ctx, %{host: host, target: target, ca_file: Path.join(ctx.dir, "ca.crt")})}
     end
   end
+
+  defp firewall(ctx) do
+    with {:ok, ip} <- server_address(ctx.address),
+         {:ok, node_ports} <- node_ports(ctx),
+         {:ok, open} <- open_ports(ctx, ip, @open_ports ++ @closed_ports ++ node_ports) do
+      firewall_outcome(
+        Enum.filter(@closed_ports ++ node_ports, &(&1 in open)),
+        Enum.reject(@open_ports, &(&1 in open)),
+        node_ports,
+        ctx
+      )
+    end
+  end
+
+  defp server_address(address) do
+    case :inet.parse_strict_address(String.to_charlist(address)) do
+      {:ok, ip} -> {:ok, ip |> :inet.ntoa() |> to_string()}
+      {:error, _einval} -> {:error, "The tunnel's record names no address: #{inspect(address)}"}
+    end
+  end
+
+  # Every node port of every Service, the ingress controller's among them, which k3s opens on the
+  # node's addresses.
+  defp node_ports(ctx) do
+    args = [
+      "get",
+      "service",
+      "--all-namespaces",
+      "-o",
+      "jsonpath={.items[*].spec.ports[*].nodePort}"
+    ]
+
+    case kubectl_run(ctx, args) do
+      {output, 0} -> parse_ports(output)
+      result -> kubectl_failed(result)
+    end
+  end
+
+  # kubectl's warnings come before the answer, so only the last line is read.
+  defp parse_ports(output) do
+    words = output |> String.split("\n", trim: true) |> List.last("") |> String.split()
+
+    Enum.reduce_while(words, {:ok, []}, fn word, {:ok, ports} ->
+      case Integer.parse(word) do
+        {port, ""} when port in 1..65_535 -> {:cont, {:ok, Enum.uniq(ports ++ [port])}}
+        _other -> {:halt, {:error, "A Service's node port is not a port: #{inspect(word)}"}}
+      end
+    end)
+  end
+
+  defp open_ports(ctx, ip, ports) do
+    Enum.reduce_while(ports, {:ok, []}, fn port, {:ok, open} ->
+      case ctx.runner.run("nc", ["-z", "-w", "3", ip, Integer.to_string(port)]) do
+        {_output, 0} -> {:cont, {:ok, open ++ [port]}}
+        {_output, status} when is_integer(status) -> {:cont, {:ok, open}}
+        {:error, :not_found} -> {:halt, {:error, "`nc` is not installed to try the ports"}}
+      end
+    end)
+  end
+
+  defp firewall_outcome([], [], node_ports, ctx) do
+    {:ok,
+     "SSH, HTTP and HTTPS answer; the API server, the kubelet and #{length(node_ports)} node " <>
+       "ports do not", ctx}
+  end
+
+  defp firewall_outcome(open, closed, _node_ports, _ctx) do
+    {:error, [answering(open), silent(closed)] |> Enum.reject(&is_nil/1) |> Enum.join("; ")}
+  end
+
+  defp answering([]), do: nil
+
+  defp answering(ports),
+    do: "From outside, these ports answer and must not: #{Enum.join(ports, ", ")}"
+
+  defp silent([]), do: nil
+  defp silent(ports), do: "From outside, these ports do not answer: #{Enum.join(ports, ", ")}"
 
   defp first_line(output), do: output |> String.split("\n", trim: true) |> List.first("")
   defp last_line(output), do: output |> String.split("\n", trim: true) |> List.last("")
