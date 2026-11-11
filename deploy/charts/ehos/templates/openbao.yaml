@@ -386,7 +386,6 @@ spec:
       port: 8200
       targetPort: https
 ---
-{{- $dns := required "environments.dns is required" (.Values.environments | default dict).dns }}
 # D-99: the governance plane's server writes and the operator reads; no other pod reaches OpenBao.
 # It reaches DNS and the API server, which reviews the tokens it is shown, and, for people's
 # database sessions (D-116), each data instance's PostgreSQL; nothing else.
@@ -415,15 +414,7 @@ spec:
         - port: 8200
           protocol: TCP
   egress:
-    - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: {{ $dns.namespace }}
-          podSelector:
-            matchLabels:
-              {{- toYaml $dns.podLabels | nindent 14 }}
-      ports:
-        {{- toYaml $dns.ports | nindent 8 }}
+    {{- include "ehos.dnsEgress" $ | nindent 4 }}
     {{- include "ehos.apiServerEgress" . | nindent 4 }}
     {{- if $instances }}
     - to:

@@ -216,7 +216,18 @@ defmodule Ehos.DomainsTest do
                {:error, :not_public_entry}
 
       assert Domains.map(c.admin, params(c, %{"application" => "nobody"})) ==
-               {:error, :not_found}
+               {:error, :unknown_application}
+    end
+
+    # ehos-tools#901: the refusal said "application, environment or domain", and not which.
+    test "says whether the application or the environment is the name it does not know", c do
+      zone()
+
+      assert Domains.map(c.admin, params(c, %{"environment" => "nowhere"})) ==
+               {:error, :unknown_environment}
+
+      assert Domains.map(c.admin, params(c, %{"application" => "ehos_finance"})) ==
+               {:error, :unknown_application}
     end
 
     test "refuses every mapping without public certificates or the values of the records", c do

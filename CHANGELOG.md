@@ -25,6 +25,12 @@ GitHub (`docs/releases.md`).
   "Give OpenBao what database sessions need" in `docs/INSTALLING.md` one time, before people can
   open database sessions. The applications do not need them.
 
+### Fixed
+
+- A request to map a domain that names an application or an environment that EHOS does not know
+  says which one, with its name, and the `ehosctl` command that lists the names. The code of the
+  refusal stays `not_found`.
+
 ### Security
 
 - **Breaking:** the server modules refuse an SSH block wider than `/16`, 65,536 addresses, in
@@ -37,6 +43,9 @@ GitHub (`docs/releases.md`).
   and each other. Before, it held only what reached them, so code that ran in an instance could
   send the audit record, the people and their role bindings to any host outside. A chart rendered
   without the cluster admits the API server's port on any address, as for the other components.
+- The chart refuses an `environments.dns.ports` that is empty. Before, every rule to the
+  cluster's DNS then admitted every port of the DNS pods: each component's, each environment's and
+  each egress proxy's.
 
 ## [0.28.0] - 2026-11-10
 
