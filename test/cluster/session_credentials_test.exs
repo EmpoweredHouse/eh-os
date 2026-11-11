@@ -358,6 +358,18 @@ defmodule Ehos.Cluster.SessionCredentialsTest do
     end
   end
 
+  # D-167: the operator may create a kept password and never replace one, whatever its request
+  # says: OpenBao reads a write to a path that holds a value as an update, which its policy lacks.
+  test "the operator may not replace a kept password", %{dir: dir} do
+    with_openbao("operator", dir, fn session ->
+      path = "/ehos-operator/data/instances/#{@instance}/sessions"
+      assert {:ok, %Req.Response{status: 200}} = Req.get(session, url: path)
+
+      assert {:ok, %Req.Response{status: 403}} =
+               Req.post(session, url: path, json: %{data: %{password: "replaced"}})
+    end)
+  end
+
   # D-167: the operator writes the connection again from the password it kept, when it looks next;
   # the status says it looked long ago, so the next pass looks. A role made before is still dropped.
   # The status keeps when it looked: the cluster's definition holds the field, or it would be

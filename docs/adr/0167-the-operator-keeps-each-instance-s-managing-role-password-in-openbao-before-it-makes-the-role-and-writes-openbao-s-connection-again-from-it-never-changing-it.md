@@ -103,7 +103,8 @@ again.
   connections and drops the roles, and tries again by itself when one fails, as when it has lost
   its connection to the instance. An OpenBao that refuses the operator both, as on an installation
   upgraded before its administrator's step, holds no role the operator wrote, and the removal
-  goes on.
+  goes on, unless the deployment's status says a pass wrote its roles: then a narrowed policy
+  keeps them there, and the removal waits.
 - **No `rotate-root`, and no other change of the password.** The password stays the one the role was
   made with. Changing it is a decision of its own (below, "Revisit").
 

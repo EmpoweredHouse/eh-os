@@ -9,19 +9,6 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
-### Security
-
-- **Breaking:** the server modules refuse an SSH block wider than `/16`, 65,536 addresses, in
-  `ssh_from`. Before, they refused only `0.0.0.0/0`, so a block such as `128.0.0.0/1` admitted
-  SSH from half of the internet. `ehosctl server up --ssh-from` refuses the same widths. If a
-  server admits SSH from a wider block, run `ehosctl server up` with a narrower one, or with none,
-  before `server tunnel`, `server status` or `server down`: OpenTofu refuses the recorded block
-  until then.
-- The network rule of EHOS's own database admits, out of its instances, only DNS, the API server
-  and each other. Before, it held only what reached them, so code that ran in an instance could
-  send the audit record, the people and their role bindings to any host outside. A chart rendered
-  without the cluster admits the API server's port on any address, as for the other components.
-
 ### Added
 
 - OpenBao can make a login of its own on the database of each application with a database, for
@@ -37,6 +24,19 @@ GitHub (`docs/releases.md`).
 - An installation made before this version needs its installation administrator to do the steps of
   "Give OpenBao what database sessions need" in `docs/INSTALLING.md` one time, before people can
   open database sessions. The applications do not need them.
+
+### Security
+
+- **Breaking:** the server modules refuse an SSH block wider than `/16`, 65,536 addresses, in
+  `ssh_from`. Before, they refused only `0.0.0.0/0`, so a block such as `128.0.0.0/1` admitted
+  SSH from half of the internet. `ehosctl server up --ssh-from` refuses the same widths. If a
+  server admits SSH from a wider block, run `ehosctl server up` with a narrower one, or with none,
+  before `server tunnel`, `server status` or `server down`: OpenTofu refuses the recorded block
+  until then.
+- The network rule of EHOS's own database admits, out of its instances, only DNS, the API server
+  and each other. Before, it held only what reached them, so code that ran in an instance could
+  send the audit record, the people and their role bindings to any host outside. A chart rendered
+  without the cluster admits the API server's port on any address, as for the other components.
 
 ## [0.28.0] - 2026-11-10
 
