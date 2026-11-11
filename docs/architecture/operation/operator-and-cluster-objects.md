@@ -125,10 +125,9 @@ What reaches the server from the internet, and what leaves it, is on
   [the governance plane's trust boundary](../cross-cutting/governance-plane-trust.md)).
   Of the cluster's pods, it admits EHOS's ingress controller alone, and only to the console's two
   listeners; the node, and a pod on its network, still reach them. None of EHOS's own components
-  makes such a pod. The installation administrator can, and so can a controller that k3s or the
-  installation brings, such as CloudNativePG's operator, in a namespace that Pod Security does not
-  restrict, EHOS's own among them
-  ([the network of an installation](../cross-cutting/network.md#inside-the-cluster)). The ingress
+  makes such a pod. Whoever may create a pod in a namespace that Pod Security does not restrict can
+  make one, as [the network and its boundaries](../cross-cutting/network.md#inside-the-cluster)
+  says. The ingress
   controller reaches DNS, the cluster's API, the environments' pods, whose own rules admit it only
   to their public entries, and in EHOS's namespace only those two listeners
   ([`ingress-controller.yaml`](../../../deploy/charts/ehos/templates/ingress-controller.yaml),
