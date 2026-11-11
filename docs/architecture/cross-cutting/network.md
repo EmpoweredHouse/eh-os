@@ -146,7 +146,7 @@ every pod of that namespace
 | SSH and the Kubernetes API, from outside | The provider's firewall | Nothing tests the firewall from outside |
 | Ports 80 and 443 | The provider's firewall, then the ingress controller's routes | Nothing tests the firewall from outside; `test/cluster/ingress_test.exs` tests the routes |
 | Port 53, to acme-dns | The provider's firewall | [`acme_dns_on_a_node_test.exs`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehos_platform/test/node/acme_dns_on_a_node_test.exs) in ehos-tools, for the address it answers on |
-| The API of acme-dns | The network rule of acme-dns admits cert-manager; the node still reaches it | Nothing tests it |
+| The API of acme-dns | The network rule of acme-dns admits cert-manager; the node still reaches it | The same test in ehos-tools: no pod but cert-manager's controller reaches it, and it does not answer on the node's address |
 | A workload to its environment and its resource | The deny by default of the environment | `test/cluster/environment_test.exs`, `binding_test.exs`, `data_test.exs` |
 | One application to another | The credential, not the network | `test/cluster/closing_test.exs`, for a credential of another audience |
 | A workload to a host outside | Its own proxy | `test/cluster/application_egress_test.exs` |
