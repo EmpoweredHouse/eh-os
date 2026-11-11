@@ -65,9 +65,9 @@ variable "ssh_from" {
   type        = list(string)
 
   # SSH is the one way to administer the server, so a block wider than a company's own network is
-  # refused: `/1` would admit half of the internet (#1487). `ehosctl` refuses the same blocks.
+  # refused: `/1` would admit half of the internet (#1487). `ehosctl` refuses the same widths.
   validation {
-    condition     = length(var.ssh_from) > 0 && alltrue([for cidr in var.ssh_from : can(cidrnetmask(cidr)) && try(tonumber(split("/", cidr)[1]) >= 16, false)])
+    condition     = length(var.ssh_from) > 0 && alltrue([for cidr in var.ssh_from : can(cidrnetmask(cidr)) && !strcontains(cidr, ":") && try(tonumber(split("/", cidr)[1]) >= 16, false)])
     error_message = "ssh_from lists one or more IPv4 CIDR blocks, each /16 or narrower."
   }
 }
