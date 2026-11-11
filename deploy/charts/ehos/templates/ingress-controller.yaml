@@ -24,8 +24,7 @@ never a Service's.
 */ -}}
 {{- $namespace := include "ehos.namespace" . -}}
 {{- $controller := include "ehos.ingressNamespace" . -}}
-{{- $environments := .Values.environments | default dict -}}
-{{- $ingressController := required "environments.ingressController is required" $environments.ingressController -}}
+{{- $ingressController := (include "ehos.environmentSettings" . | fromJson).ingressController -}}
 {{- $governance := include "ehos.selectorLabels" (dict "context" . "component" "governance") -}}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
