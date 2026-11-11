@@ -1,0 +1,187 @@
+# The network and its boundaries
+
+<!-- generated: concept network -->
+
+**Maturity:** [Built](../../evidence/stage-10.md) ([what it means](../glossary.md#how-real-a-part-is))
+
+**Records:** [D-77](../../adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md), [D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md), [D-127](../../adr/0127-a-server-on-ovhcloud-is-a-public-cloud-instance-described-with-the-openstack-provider-behind-a-floating-ip.md), [D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md), [D-136](../../adr/0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-and-runs-no-pod-there-without-its-deny-by-default.md), [D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md), [D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md)
+
+**Known gaps:** [G-1](../../ADR.md#g-1), [G-2](../../ADR.md#g-2), [G-23](../../ADR.md#g-23)
+
+<!-- /generated -->
+
+This page is the map of the network of an installation. It shows what reaches the server, what
+reaches what inside the cluster, and what leaves the server. For each path, it names what holds it
+and what it leaves open. The other pages give each part in detail, and this page links them. The
+[glossary](../glossary.md) defines the words of this page.
+
+The target is that EHOS names every path into, inside and out of an installation. Something other
+than the code of the part that uses a path holds it: the provider's firewall, a network rule, an
+admission policy or a proxy. What runs holds most paths so. Where it does not, the sections below
+say so.
+
+## From the internet to the server
+
+![What reaches the server from the internet: the installation administrator's workstation connects over SSH and tunnels to the Kubernetes API; anyone reaches the ingress controller and, with public certificates, acme-dns](../img/server-ingress.svg)
+
+The provider's firewall is the first boundary. Each OpenTofu module that makes a server writes the
+same rules, on Oracle Cloud, AWS, Google Cloud and OVHcloud
+([D-77](../../adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md),
+[`deploy/tofu/oci/main.tf`](../../../deploy/tofu/oci/main.tf)). It admits SSH from the installation
+administrator, HTTP and HTTPS from anyone, and, with public certificates, DNS from anyone. It also
+admits ICMP for the path's packet size. It admits no other connection in:
+
+1. **SSH, from the installation administrator alone.** Port 22 is open only to the addresses that
+   `ehosctl server up` is given or finds. SSH is the only way to administer the server
+   ([installation and upgrade](../platform/installation-and-upgrade.md)).
+2. **The Kubernetes API, through SSH alone.** No firewall rule admits the API server's port. The
+   workstation reaches it through a tunnel over SSH, on its own loopback address.
+3. **Ports 80 and 443, from anyone.** They reach the ingress controller, which serves the console,
+   EHOS's API and each public entry of an application
+   ([reachability](../application/reachability.md)). As the installer sets it, port 80 only
+   redirects to HTTPS, except for the challenges below.
+4. **Port 53, from anyone, to acme-dns**, on an installation with public certificates only. There
+   Let's Encrypt checks the console's address over DNS, at acme-dns, and an application's address
+   over HTTP, through the ingress controller
+   ([certificates](../operation/certificates.md),
+   [D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md)).
+
+The ICMP rule admits the message that a path with a smaller packet size sends, so that TLS
+connections do not stall. On Google Cloud, it admits every ICMP type, as that firewall cannot admit
+one type alone.
+
+acme-dns answers anyone who asks on port 53, over UDP and TCP. It takes port 53 of the node's own
+addresses only, not of its loopback, where the node's own resolver listens. Its network rule admits
+DNS from anywhere, and its API from cert-manager's controller and, as every pod's, from its own
+node
+([`acme-dns.yaml`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehos_platform/priv/manifests/acme-dns.yaml),
+[ehos-tools T-25](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0025-acme-dns-takes-port-53-of-the-node-s-own-addresses-through-a-service-s-external-ips-not-servicelb-s-host-port.md)).
+
+Behind the firewall, more listens on the node's own addresses. Among it are the API server's port,
+the kubelet's, and the ports that k3s gives the ingress controller's service. Only the provider's
+firewall keeps them from the internet.
+
+## Inside the cluster
+
+[What reaches into the cluster, and what reaches out of it](../operation/operator-and-cluster-objects.md#the-network)
+draws the paths between the parts in the cluster. That page gives the detail of each rule. In
+short:
+
+- **An environment denies by default.** A workload reaches its own namespace, DNS, the ingress
+  controller, the log collector and the resource it is bound to. Inside one environment, every
+  workload reaches every other. Whether a workload reaches the node, and the cloud's metadata
+  service, no test has tried ([#1391](https://github.com/EmpoweredHouse/eh-os/issues/1391)).
+- **The database.** The resources are PostgreSQL instances that CloudNativePG runs in the data's
+  namespace: by default one for production environments, one for the others. A workload reaches
+  only the instance its application is bound to, on the database's port, over TLS. Each application
+  has its own schema and roles there, and EHOS's own database is apart from both
+  ([resources and schemas](../operation/resources-and-schemas.md)).
+- **One application to another.** In its own environment, an application reaches the pods of every
+  other application directly. From another environment, it reaches another only at its public
+  address, through the ingress controller. Either way, the network does not keep them apart: only
+  the receiving application's check of the credential does. The pages of an application call
+  another with the credential of the person signed in. EHOS issues it only once the other
+  application has agreed
+  ([how one application calls another](../application/reachability.md#how-one-application-calls-another),
+  [the threat model](threat-model.md)).
+- **The operator opens no port.** It connects directly only to DNS, the Kubernetes API and OpenBao.
+  Where the chart was rendered without the cluster, its rule also admits the API server's port on
+  any address, and so do the governance plane's and the log collector's. Admission holds every network rule that it
+  writes in an environment to the peers that EHOS names
+  ([D-136](../../adr/0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-and-runs-no-pod-there-without-its-deny-by-default.md)).
+- **The governance plane** admits, of the cluster's pods, only the ingress controller, on the
+  console's two listeners. The node, and a pod on its network, still reach them. None of
+  EHOS's own components makes such a pod, but the installation administrator and a controller
+  without a rule can.
+- **The controllers that k3s and the installation bring** have no network rule from EHOS. Among
+  them are cert-manager, trust-manager, CloudNativePG's operator and the cluster's DNS. k3s's
+  metrics server, volume provisioner and service load balancer are among them too. Nothing limits
+  where they connect, so they reach any host outside. cert-manager and CloudNativePG's operator also read
+  every secret in the cluster
+  ([others who reach as far](governance-plane-trust.md#others-who-reach-as-far)).
+
+## Out of the server
+
+![What leaves the server, and what holds it: the node pulls images, the cluster's DNS asks name servers and cert-manager orders certificates with no network rule; the governance plane sends mail directly and reaches other hosts through its proxy](../img/server-egress.svg)
+
+The provider's firewall admits every connection that leaves the server. What holds a path out is
+therefore in the cluster, or nothing:
+
+1. **Images.** The node pulls each image from its registry, `ghcr.io` for EHOS's own. A network
+   rule does not apply to the node. An admission policy holds which image may run in an
+   environment: pinned by digest, from a registry that the installation allows
+   ([what holds everywhere](properties.md)).
+2. **Names.** The cluster's DNS asks the name servers outside for every pod that asks it. So a pod
+   that may reach DNS can send data out in the names it asks for
+   ([G-1](../../ADR.md#g-1)).
+3. **The governance plane, through its proxy.** It reaches hosts outside over HTTPS only through a
+   proxy of its own, which admits only the hosts it is given
+   ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)).
+   A workload has a proxy of its own too, which admits only the hosts that its `ehos.yaml` names
+   ([reaching a host outside the installation](../operation/hosts-outside.md)).
+4. **A proxy checks the name.** It connects to a host only when the name in the request and the
+   name in the TLS handshake are a name it admits
+   ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
+   The check has limits, which the next section names.
+5. **Mail, and the rest of the governance plane's way out.** The governance plane sends mail
+   directly, as its mail client has no proxy option. Its rule admits the relay's port on every
+   public address, unless the installation gives the relay's addresses. On an installation with
+   public certificates, it also reaches port 53 of every public address, to check the company's DNS
+   records
+   ([D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md)).
+   The installation can add rules of its own beside these
+   ([its trust boundary](governance-plane-trust.md)).
+6. **Certificates.** cert-manager orders certificates from Let's Encrypt, on an installation with
+   public certificates. It has no network rule, so it can reach any host.
+
+The log collector also sends logs out, to the destination that the installation names. For a
+destination outside, its rule admits that port on any address. For one in the cluster, it admits
+every pod of that namespace
+([logs and telemetry](../operation/logs-and-telemetry.md)).
+
+## What holds each path
+
+| Path | What holds it | What shows it holds |
+| --- | --- | --- |
+| SSH and the Kubernetes API, from outside | The provider's firewall | Nothing tests the firewall from outside |
+| Ports 80 and 443 | The provider's firewall, then the ingress controller's routes | Nothing tests the firewall from outside; `test/cluster/ingress_test.exs` tests the routes |
+| Port 53, to acme-dns | The provider's firewall | [`acme_dns_on_a_node_test.exs`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehos_platform/test/node/acme_dns_on_a_node_test.exs) in ehos-tools, for the address it answers on |
+| The API of acme-dns | The network rule of acme-dns admits cert-manager; the node still reaches it | Nothing tests it |
+| A workload to its environment and its resource | The deny by default of the environment | `test/cluster/environment_test.exs`, `binding_test.exs`, `data_test.exs` |
+| One application to another | The credential, not the network | `test/cluster/closing_test.exs`, for a credential of another audience |
+| A workload to a host outside | Its own proxy | `test/cluster/application_egress_test.exs` |
+| The governance plane, out | Its network rule and its proxy | `test/cluster/governance_egress_test.exs` |
+| The operator | Its network rule, and admission for the rules it writes | `test/cluster/operator_network_test.exs`, `environment_network_test.exs` |
+| The log collector, out | Its network rule, by port or by namespace | — |
+| The node, EHOS's own database and the controllers without a rule, out | Nothing | — |
+
+## What it does not protect against
+
+- **Paths out that nothing holds.** The node, the instances of EHOS's own database and the
+  controllers without a rule reach any host. If
+  one of them is compromised, the network does not stop it. A pod that reaches DNS can also send
+  data out through it ([G-1](../../ADR.md#g-1)).
+- **What a proxy's check leaves open.** A proxy's rule admits the nodes' own public addresses too.
+  A name it admits can lead to other sites on the same front end. These limits, and the others, are
+  on [reaching a host outside the installation](../operation/hosts-outside.md#where-what-runs-falls-short).
+- **A new pod's first moment.** A new pod reaches out, and is reachable, for a moment before its
+  network rules are in place ([G-23](../../ADR.md#g-23)).
+- **One application to another, in the network.** Only the credential keeps one application from
+  another, and in one environment nothing in the network does. No application calls another as
+  itself ([G-2](../../ADR.md#g-2)).
+- **The installation administrator**, who reaches everything through SSH and the Kubernetes API.
+
+## Where what runs falls short
+
+- **No test tries the firewall from outside.** No automated test checks that the ports the
+  firewall does not admit are closed on a real server. On Oracle Cloud, the API server's port was
+  seen refused from outside once ([its evidence](../../evidence/stage-10.md)).
+- **Not every module has made a server.** The modules for AWS and OVHcloud have not made a real
+  server yet, and the one for Google Cloud has not removed one
+  ([INSTALLING.md](../../INSTALLING.md)).
+- **The rule of the firewall for SSH follows the administrator's address.** When that address
+  changes, SSH stops until the administrator runs `ehosctl server up` again with the new one.
+- **A server of several nodes** gives no single address that a host outside can admit
+  ([reaching a host outside the installation](../operation/hosts-outside.md)).
+
+Part of [Across the areas](../cross-cutting.md).

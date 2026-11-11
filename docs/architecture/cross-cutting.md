@@ -32,6 +32,10 @@ internet can reach. This area answers them by linking the areas, not by repeatin
   and secrets' values, reads no secret but those given to its own pods and nothing in OpenBao, and
   returns no value through any interface ([its trust
   boundary](cross-cutting/governance-plane-trust.md)).
+- **Every path in, inside and out, on one map.** The provider's firewall admits SSH from the
+  installation administrator, HTTP and HTTPS from anyone, and DNS with public certificates; network
+  rules and proxies hold what crosses inside and what leaves, and the page names the paths that
+  nothing holds ([the network and its boundaries](cross-cutting/network.md)).
 - **Each trust boundary, from the attacker's side.** What EHOS protects, who could attack it, and
   for each boundary what crosses it, what guards it and which test shows the guard holds, or that
   none does. A change that touches a boundary is reviewed against its row. An audit of the whole
@@ -67,6 +71,7 @@ internet can reach. This area answers them by linking the areas, not by repeatin
 | [What must stay replaceable](cross-cutting/replaceable-seams.md) | Decided |
 | [The governance plane's trust boundary](cross-cutting/governance-plane-trust.md) | Built |
 | [Containing a compromised governance plane](cross-cutting/governance-plane-containment.md) | Idea |
+| [The network and its boundaries](cross-cutting/network.md) | Built |
 | [The threat model](cross-cutting/threat-model.md) | Decided |
 
 <!-- /generated -->
