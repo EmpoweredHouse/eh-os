@@ -281,7 +281,7 @@ defmodule Ehos.Cluster.ControllerAccessTest do
 
   # The ways `subject` holds, as {namespace, way}, from one kubectl: @ways in EHOS's namespace and
   # the ingress controller's, @in_ehos_system in EHOS's, and @anywhere in each of `namespaces`. A
-  # group is asked as a user that holds nothing of its own.
+  # group is asked alone, for a user that holds nothing of its own.
   defp ways_in(subject, namespaces, dir) do
     asked =
       for(namespace <- [namespace(), "ehos-ingress"], way <- @ways, do: {namespace, way}) ++
@@ -294,14 +294,12 @@ defmodule Ehos.Cluster.ControllerAccessTest do
           {name(subject), namespace, way} not in @its_own,
           do: {verb, resource, namespace, opts}
 
-    {user, groups} = impersonated(subject)
-
-    for {{verb, resource, namespace, opts}, true} <- can_i_each(user, checks, dir, groups),
+    for {{verb, resource, namespace, opts}, true} <- answers(subject, checks, dir),
         do: {namespace, {verb, resource, opts}}
   end
 
-  defp impersonated({:user, name}), do: {name, []}
-  defp impersonated({:group, name}), do: {"ehos-access-probe", [name]}
+  defp answers({:user, name}, checks, dir), do: can_i_each(name, checks, dir)
+  defp answers({:group, name}, checks, dir), do: group_can_i_each(name, checks, dir)
 
   defp name({:user, name}), do: name
   defp name({:group, name}), do: "group:" <> name
