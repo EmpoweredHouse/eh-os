@@ -4,7 +4,9 @@ defmodule Ehos.Dev.Tofu do
 
     * `tofu fmt -check`, over every file, so the modules read the same whoever wrote them;
     * `tofu validate` in each root module, after `tofu init` without a backend and with the
-      committed lock file read only, so a provider the lock file does not pin fails the check.
+      committed lock file read only, so a provider the lock file does not pin fails the check;
+    * `tofu test` in each root module, which runs its `tests/*.tftest.hcl` against mock
+      providers, so a variable's validation is tested with no cloud account.
 
   `tofu init` downloads the pinned providers once into `_build`, so a run needs the network only
   when a provider changes.
@@ -81,8 +83,10 @@ defmodule Ehos.Dev.Tofu do
 
     with {:init, {_output, 0}} <- {:init, runner.run_env("tofu", init ++ ["-no-color"], env)},
          {:validate, {_output, 0}} <-
-           {:validate, runner.run_env("tofu", ["-chdir=#{module}", "validate", "-no-color"], env)} do
-      {:ok, name, "#{module} is valid"}
+           {:validate, runner.run_env("tofu", ["-chdir=#{module}", "validate", "-no-color"], env)},
+         {:test, {_output, 0}} <-
+           {:test, runner.run_env("tofu", ["-chdir=#{module}", "test", "-no-color"], env)} do
+      {:ok, name, "#{module} is valid and its tests pass"}
     else
       {_step, {:error, :not_found}} ->
         not_installed(name)

@@ -33,7 +33,8 @@ admits ICMP for the path's packet size. It admits no other connection in:
 
 1. **SSH, from the installation administrator alone.** Port 22 is open only to the addresses that
    `ehosctl server up` is given or finds. SSH is the only way to administer the server
-   ([installation and upgrade](../platform/installation-and-upgrade.md)).
+   ([installation and upgrade](../platform/installation-and-upgrade.md)). The modules and
+   `ehosctl` refuse a block wider than `/16`, 65,536 addresses.
 2. **The Kubernetes API, through SSH alone.** No firewall rule admits the API server's port. The
    workstation reaches it through a tunnel over SSH, on its own loopback address.
 3. **Ports 80 and 443, from anyone.** They reach the ingress controller, which serves the console,
