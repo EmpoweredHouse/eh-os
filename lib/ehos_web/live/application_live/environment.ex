@@ -347,6 +347,9 @@ defmodule EhosWeb.ApplicationLive.Environment do
           {at(@request.agreement.inserted_at)}{if @request.by, do: " by #{@request.by}"}
         </span>
       </p>
+      <p :if={@request.from_template} id="people-reading-from-template" class="text-sm">
+        This people agreement came from the environment template {@request.from_template}. While a deployment by a pipeline is in force in {@environment.name}, or one failed after the active deployment, {@application.name} cannot read the people through it.
+      </p>
     </.section>
     """
   end

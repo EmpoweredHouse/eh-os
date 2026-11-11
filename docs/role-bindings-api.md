@@ -53,7 +53,8 @@ A listed binding is:
 {"id": "…", "role": "ledger.clerk",
  "held_by": {"id": "…", "kind": "person", "name": "ada@example.com"},
  "application": "ledger", "environment": "staging", "gone": false, "beyond_owner": false,
- "included_by": null, "granted_by": "grace@example.com", "rule": null, "through": null}
+ "included_by": null, "granted_by": "grace@example.com", "rule": null, "through": null,
+ "from_template": null}
 ```
 
 - `held_by.kind` is `person` or `agent`; an agent's `name` says whose agent it is.
@@ -77,6 +78,13 @@ A listed binding is:
   rule ([D-112](adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md),
   [grants-api.md](grants-api.md)), the role of theirs whose `may_grant` named it and that
   application's name. Both are null for a binding made here or in the console.
+- `from_template`: the name of the environment template whose role entry made the binding in an
+  ephemeral environment, or null; the name is marked `(removed)` when that template is removed,
+  since a later template can take its name
+  ([D-161](adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)).
+  `granted_by` is then the person who set the role entry. Such a binding gives no rule to grant
+  by. When a person who manages role bindings binds the same role there, the binding is theirs,
+  and `from_template` is null.
 
 A platform role is:
 

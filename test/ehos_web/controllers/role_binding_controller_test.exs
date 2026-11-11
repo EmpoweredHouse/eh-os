@@ -74,7 +74,8 @@ defmodule EhosWeb.RoleBindingControllerTest do
                # A fixture's binding, made by no one; one a grant made is GrantAPITest's (#798).
                "granted_by" => nil,
                "rule" => nil,
-               "through" => nil
+               "through" => nil,
+               "from_template" => nil
              } in listed
     end
 

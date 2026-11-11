@@ -216,6 +216,15 @@ defmodule Ehos.Environments.Templates do
     MapSet.new(entries ++ agreed)
   end
 
+  @doc """
+  How a role binding or a people agreement names the environment template it came from (D-161):
+  its name, marked when it is removed, since a later template may take the name; nil for none.
+  """
+  @spec origin(Template.t() | nil) :: String.t() | nil
+  def origin(nil), do: nil
+  def origin(%Template{name: name, removed_at: nil}), do: name
+  def origin(%Template{name: name}), do: "#{name} (removed)"
+
   @doc "Whether `template` holds a role entry or a standing people agreement (D-161)."
   @spec holds_entries?(Template.t()) :: boolean()
   def holds_entries?(%Template{id: id}),

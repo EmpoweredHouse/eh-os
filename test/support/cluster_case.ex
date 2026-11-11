@@ -775,6 +775,110 @@ defmodule Ehos.ClusterCase do
   def replicaset_controller, do: "system:serviceaccount:kube-system:replicaset-controller"
 
   @doc """
+  The address of a running pod in `namespace` that the label selector `selector` matches, waiting
+  up to 90 s for one; fails the test with kubectl's last answer otherwise.
+
+  The address is read from kubectl's stdout alone and from a pod that is running and not being
+  deleted: a notice kubectl writes to stderr, a pod not scheduled yet or one terminating after a
+  rollout would give no address, or the wrong one (#1349). A missing address would make every
+  refusal a test checks against it pass.
+  """
+  @spec pod_ip!(String.t(), String.t()) :: String.t()
+  def pod_ip!(namespace, selector) do
+    running_pod_ip!(["-n", namespace, "get", "pods", "-l", selector, "-o", "json"])
+  end
+
+  @doc "The address of the pod `pod` in `namespace`, as `pod_ip!/2` reads it."
+  @spec named_pod_ip!(String.t(), String.t()) :: String.t()
+  def named_pod_ip!(namespace, pod) do
+    running_pod_ip!(["-n", namespace, "get", "pod", pod, "-o", "json"])
+  end
+
+  # Longer than the 60 attempts, a second apart, that the wait made before (#1349): a CNPG primary
+  # after a restart, or a pod on a fresh CI node, can take that long. Two waits and their last
+  # kubectl calls, bounded by `--request-timeout`, fit in the shortest timeout of a module that
+  # calls this, three minutes, so the test fails with kubectl's answer.
+  @pod_ip_wait :timer.seconds(90)
+
+  defp running_pod_ip!(args) do
+    wait_for_pod_ip(
+      args ++ ["--request-timeout=10s"],
+      System.monotonic_time(:millisecond) + @pod_ip_wait
+    )
+  end
+
+  defp wait_for_pod_ip(args, deadline) do
+    answer = kubectl_stdout(args)
+
+    case running_ip(answer) do
+      nil -> wait_again(args, deadline, answer)
+      ip -> ip
+    end
+  end
+
+  defp wait_again(args, deadline, answer) do
+    if System.monotonic_time(:millisecond) < deadline do
+      Process.sleep(1_000)
+      wait_for_pod_ip(args, deadline)
+    else
+      ExUnit.Assertions.flunk(no_running_pod(args, answer))
+    end
+  end
+
+  @doc false
+  # What `pod_ip!/2` fails with: each pod's name, phase, address and deletion, never kubectl's whole
+  # answer, whose specs may carry a credential to CI's log. Public for its test only.
+  @spec no_running_pod([String.t()], {String.t(), String.t(), non_neg_integer()}) :: String.t()
+  def no_running_pod(args, {stdout, stderr, status}) do
+    """
+    no running pod with an address within #{div(@pod_ip_wait, 1_000)} s: kubectl #{Enum.join(args, " ")} exited #{status}
+    pods:
+    #{pods(stdout, status)}
+    stderr:
+    #{stderr}\
+    """
+  end
+
+  defp pods(stdout, 0) do
+    case Jason.decode(stdout) do
+      {:ok, answer} -> answer |> Map.get("items", [answer]) |> pod_lines()
+      {:error, _error} -> "(not JSON, #{byte_size(stdout)} bytes)"
+    end
+  end
+
+  defp pods(_stdout, _status), do: "(none)"
+
+  defp pod_lines([]), do: "(none)"
+  defp pod_lines(pods), do: Enum.map_join(pods, "\n", &pod/1)
+
+  defp pod(pod) do
+    "#{get_in(pod, ["metadata", "name"])}: phase #{inspect(get_in(pod, ["status", "phase"]))}, " <>
+      "address #{inspect(get_in(pod, ["status", "podIP"]))}, " <>
+      "deleting since #{inspect(get_in(pod, ["metadata", "deletionTimestamp"]))}"
+  end
+
+  @doc false
+  # The address `pod_ip!/2` takes from kubectl's `answer`, or `nil` to ask again: an answer that is
+  # not JSON is asked again too, so the wait ends with `no_running_pod/2`. Public for its test only.
+  @spec running_ip({String.t(), String.t(), non_neg_integer()}) :: String.t() | nil
+  def running_ip({stdout, _stderr, 0}) do
+    case Jason.decode(stdout) do
+      {:ok, answer} -> answer |> Map.get("items", [answer]) |> Enum.find_value(&running_address/1)
+      {:error, _error} -> nil
+    end
+  end
+
+  def running_ip({_stdout, _stderr, _status}), do: nil
+
+  defp running_address(pod) do
+    ip = get_in(pod, ["status", "podIP"])
+
+    if pod["status"]["phase"] == "Running" and is_nil(pod["metadata"]["deletionTimestamp"]) and
+         is_binary(ip) and ip =~ ~r/^\d+\.\d+\.\d+\.\d+$/,
+       do: ip
+  end
+
+  @doc """
   The last line of `output`; empty when none.
 
   In `kubectl!/1`'s output it comes after kubectl's own warnings, which kubectl writes first. What

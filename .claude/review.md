@@ -114,6 +114,12 @@ Look for these on purpose; each one has already happened here.
   job alone: `mix precommit` neither compiles nor runs those scripts. Their aliases are often
   local to one function, so a short name that another function aliases is undefined in this one
   (#1350 left `Resources.bind_template/3` so, and every Cluster run failed on it).
+  A new call in such a script is checked against the function it calls: its result's shape and
+  which kind of link or token it hands back. #1474's first script took the sign-in link an
+  invitation without mail hands over for an invitation link, which would have stopped every run
+  in setup. Evaluate the script's closures against the test database in a throwaway test before
+  the Cluster job does: that caught its fix taking `update_person_password/2`'s
+  `{:ok, {person, ended}}` for `{:ok, person}` before it was committed.
 
 - A function that takes its check as an argument (`Ehos.Secrets.delete/5`,
   `Ehos.Accounts.invite_person/5`, `Ehos.Environments.Templates.bind/4` and `remove/3`) holds its
@@ -256,6 +262,10 @@ Look for these on purpose; each one has already happened here.
 - kubectl merges its warnings into the output a test reads: parse the value, not the whole
   output (the last line, or the lines that are JSON).
 - A failure message can reach CI's log: never put a credential or a sign-in link in it.
+- A label selector that finds a pod to test against matches only that pod's release: probes carry
+  a component's name label to pass its network rules, and a test running at the same time can get
+  a probe's address instead (#1349). A failure message names the pods kubectl found, never their
+  whole JSON, whose specs reach CI's log.
 
 **CI and tooling**
 

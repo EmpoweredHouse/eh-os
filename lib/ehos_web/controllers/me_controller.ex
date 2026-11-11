@@ -141,9 +141,17 @@ defmodule EhosWeb.MeController do
       environment: binding.environment && binding.environment.name,
       gone: listed.gone?,
       beyond_owner: listed.beyond_owner?,
-      grant: granted(listed)
+      grant: granted(listed),
+      from_template: templated(listed)
     }
   end
+
+  # D-161: the environment template whose role entry made the binding, and who set the entry, as
+  # My roles says it.
+  defp templated(%{from_template: template, granted_by: by}) when is_binary(template),
+    do: %{template: template, by: by}
+
+  defp templated(_listed), do: nil
 
   # D-112 (#798): who gave the person a role through an application, as My roles says; a binding
   # made in the console or by `ehosctl` names no one here.

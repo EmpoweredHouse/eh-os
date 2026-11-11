@@ -87,8 +87,15 @@ It gets neither if the person who made the environment opted out, with `--no-rol
 console or the API. It does not get the people agreement if the person who gave it in advance no
 longer manages people for the whole platform, or if a people agreement for that application was
 withdrawn there before. The opt-out and a withdrawal both hold for every later deployment there.
-A people agreement from the environment template permits a read only while the deployment in
-force there was made by a person, not by a pipeline ([#1332](https://github.com/EmpoweredHouse/eh-os/issues/1332), [#1361](https://github.com/EmpoweredHouse/eh-os/issues/1361)).
+A people agreement from the environment template permits no read while a pipeline's deployment is
+in force there. It also permits none while a pipeline's deployment failed after the active one
+([people directory](../authority/people-directory.md)).
+
+The console, the API and `ehosctl` name the environment template that each such role binding and
+people agreement came from. On the page of an application, a person who manages its role bindings
+sets its role entries for each environment template. A person who manages people for the whole
+platform sets its people agreement there
+([#1332](https://github.com/EmpoweredHouse/eh-os/issues/1332), [#1361](https://github.com/EmpoweredHouse/eh-os/issues/1361), [#1402](https://github.com/EmpoweredHouse/eh-os/issues/1402)).
 
 An environment template whose applications have
 secret defaults, role entries or a people agreement cannot be removed, and a removed one keeps its
@@ -115,9 +122,16 @@ publicly, production's included, through the ingress controller, as anyone on th
 ([D-98](../../adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)); and anyone who may deploy there is given its secrets by deploying an image that reads them,
 the environment template's defaults among them ([secrets](secrets.md)). A third: a build nobody
 reviewed receives the sign-in of each person its environment template binds, and what they type
-there can leave the installation through a host the build names ([D-161](../../adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)).
+there can leave the installation through a host the build names. Such a build that a person
+deploys also reads the people through the environment template's people agreement, and can send
+them out the same way ([D-161](../../adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)).
 
 ## Where what runs falls short
+
+- **A pipeline's build can read the people for a short time after it is replaced.** After a
+  person's deployment replaces it, its pods run until their grace period ends, and the people
+  agreement does not refuse their reads
+  ([#1478](https://github.com/EmpoweredHouse/eh-os/issues/1478)).
 
 - **A real application cannot send a seed yet.** eh-os-contract's generator does not write the
   version of the application manifest that carries one

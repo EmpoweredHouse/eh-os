@@ -46,7 +46,7 @@ defmodule Ehos.RoleBindings do
   alias Ehos.Authority.Principal
   alias Ehos.Authority.RoleBinding
   alias Ehos.Environments
-  alias Ehos.Environments.Environment
+  alias Ehos.Environments.{Environment, Templates}
   alias Ehos.Repo
 
   @manage "ehos.role_binding.manage"
@@ -75,7 +75,8 @@ defmodule Ehos.RoleBindings do
   principal, among those listed, whose platform role includes this one where it holds, so this one
   adds nothing (`included_by/3`). `granted_by` labels who made it, nil when the release
   command did; `grant` is set for one a person made through their application (D-112): the role of
-  theirs whose rule named it, and the application.
+  theirs whose rule named it, and the application. `from_template` names the environment template
+  whose role entry made it (D-161), and then `granted_by` is who set that entry.
   """
   @type listed :: %{
           binding: RoleBinding.t(),
@@ -85,7 +86,8 @@ defmodule Ehos.RoleBindings do
           beyond_owner?: boolean(),
           included_by: RoleBinding.t() | nil,
           granted_by: String.t() | nil,
-          grant: %{rule: String.t(), through: String.t()} | nil
+          grant: %{rule: String.t(), through: String.t()} | nil,
+          from_template: String.t() | nil
         }
 
   ## Binding
@@ -925,7 +927,9 @@ defmodule Ehos.RoleBindings do
   defp list(query) do
     bindings =
       Repo.all(
-        from b in query, order_by: [b.role, b.inserted_at], preload: [:application, :environment]
+        from b in query,
+          order_by: [b.role, b.inserted_at],
+          preload: [:application, :environment, :from_template]
       )
 
     labels =
@@ -959,7 +963,8 @@ defmodule Ehos.RoleBindings do
         beyond_owner?: beyond_owner?(binding, owners[binding.principal_id], in_force, held),
         included_by: Map.get(including, binding.id),
         granted_by: get_in(labels, [binding.granted_by_id, :label]),
-        grant: grant(binding)
+        grant: grant(binding),
+        from_template: Templates.origin(binding.from_template)
       }
     end
   end

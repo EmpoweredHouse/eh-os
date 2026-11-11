@@ -410,9 +410,7 @@ defmodule Ehos.Cluster.BindingTest do
   # D-55: the environment's egress to its data is its applications' pods', each to its own.
   test "an application's pods reach their instance, and another pod in the environment does not",
        %{a: a, env_namespace: ns, dir: dir} do
-    target =
-      kubectl!(["-n", @data, "get", "pod", "#{@instance}-1", "-o", "jsonpath={.status.podIP}"])
-      |> last_line()
+    target = named_pod_ip!(@data, "#{@instance}-1")
 
     assert probe(ns, target, 5432, dir, %{"ehos.empowered.house/application" => a.name},
              as: replicaset_controller()

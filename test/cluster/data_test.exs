@@ -99,17 +99,7 @@ defmodule Ehos.Cluster.DataTest do
   end
 
   test "admits EHOS's environment namespaces on 5432, and no other namespace", %{tmp_dir: dir} do
-    target =
-      kubectl!([
-        "-n",
-        @data,
-        "get",
-        "pod",
-        "#{@instance}-1",
-        "-o",
-        "jsonpath={.status.podIP}"
-      ])
-      |> last_line()
+    target = named_pod_ip!(@data, "#{@instance}-1")
 
     # An environment the operator makes, with its deny-by-default, without which no pod runs there
     # (D-136), and the rule the operator would write for an application bound to the instance,
@@ -128,9 +118,7 @@ defmodule Ehos.Cluster.DataTest do
   # inside the pod, where no network rule applies. Each instance here has one pod, so a rule's
   # replication between two is shown by the chart's tests alone.
   test "trial's pod reaches no pod of shared on 5432" do
-    ip = fn pod ->
-      kubectl!(["-n", @data, "get", "pod", pod, "-o", "jsonpath={.status.podIP}"]) |> last_line()
-    end
+    ip = &named_pod_ip!(@data, &1)
 
     # pg_isready exits 0 when a server accepts connections, 2 when nothing answers in time.
     ready = fn target ->
