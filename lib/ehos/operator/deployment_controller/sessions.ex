@@ -107,7 +107,8 @@ defmodule Ehos.Operator.DeploymentController.Sessions do
   connections and drops their roles, with the statements each lease carries, and tries again by
   itself when one fails, as when it has lost its connection to the instance. A schema another
   deployment still names keeps its sessions. An OpenBao that refuses the operator both, whose
-  administrator has not given it the operator's policy yet, holds no role the operator wrote.
+  administrator has not given it the operator's policy yet, holds no role the operator wrote,
+  unless the deployment's status says a pass wrote them: then the removal waits too.
   """
   @spec ended(K8s.Conn.t(), map()) :: Objects.result()
   def ended(conn, resource) do
@@ -115,10 +116,16 @@ defmodule Ehos.Operator.DeploymentController.Sessions do
          true <- SessionStore.enabled?(),
          :ok <- Removal.schema_not_shared(conn, binding, resource),
          {:ok, session} <- logged_in() do
-      each([:read, :write], &revoked(session, Binding.session_role_name(binding, &1)))
+      written? = is_binary(get_in(resource, ["status", "sessions", "roles"]))
+
+      each(
+        [:read, :write],
+        &revoked(session, Binding.session_role_name(binding, &1), written?)
+      )
     else
       {:error, "SchemaShared", _message} -> :ok
       {:error, "SessionsUnavailable", message} -> {:error, "SessionsNotEnded", message}
+      {:error, "NotReclaimed", message} -> {:error, "SessionsNotEnded", message}
       {:error, reason, message} when is_binary(reason) -> {:error, reason, message}
       _no_sessions -> :ok
     end
@@ -203,18 +210,21 @@ defmodule Ehos.Operator.DeploymentController.Sessions do
     end
   end
 
-  defp revoked(session, name) do
+  defp revoked(session, name, written?) do
     deleted = SessionStore.current().delete_role(session, name)
     revoked = SessionStore.current().revoke(session, name)
-    revoked_result(deleted, revoked, name)
+    revoked_result(deleted, revoked, name, written?)
   end
 
-  defp revoked_result(:ok, :ok, _name), do: :ok
-  defp revoked_result({:error, :refused}, {:error, :refused}, _name), do: :ok
+  defp revoked_result(:ok, :ok, _name, _written?), do: :ok
+
+  # Refused both: nothing the operator wrote is there, unless a pass recorded writing the roles,
+  # and a policy narrowed since keeps the operator from ending what they issued.
+  defp revoked_result({:error, :refused}, {:error, :refused}, _name, false), do: :ok
 
   # Its credentials are revoked; the role stays, which a narrowed policy keeps the operator from
   # removing, and which the installation's administrator removes.
-  defp revoked_result({:error, :refused}, :ok, name) do
+  defp revoked_result({:error, :refused}, :ok, name, _written?) do
     Logger.warning(
       "OpenBao refuses the operator to remove the role #{name}: its credentials are revoked, " <>
         "and the role stays until the installation's administrator removes it (D-167)."
@@ -223,13 +233,13 @@ defmodule Ehos.Operator.DeploymentController.Sessions do
     :ok
   end
 
-  defp revoked_result(_deleted, {:error, :refused}, name),
+  defp revoked_result(_deleted, {:error, :refused}, name, _written?),
     do:
       {:error, "SessionsNotEnded",
        "OpenBao refuses the operator to revoke the credentials on #{name}. The installation's " <>
          "administrator gives OpenBao its policies, as #{@guide} says (D-167)."}
 
-  defp revoked_result(_deleted, _revoked, name),
+  defp revoked_result(_deleted, _revoked, name, _written?),
     do:
       {:error, "SessionsNotEnded",
        "OpenBao did not take the removal of #{name} or its credentials: the removal waits for it."}

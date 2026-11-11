@@ -896,6 +896,43 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert_received {:finalizers, []}
     end
 
+    # #1181's port review: an OpenBao that refuses the operator now, though a pass wrote the roles,
+    # still holds them and what they issued, after a policy was narrowed.
+    test "a deleted deployment whose roles were written waits when OpenBao refuses to end them",
+         %{
+           cluster: cluster,
+           openbao: openbao
+         } do
+      result = granted(cluster)
+      openbao_refusing(openbao)
+
+      run(:modify, deployment(deleting: true) |> with_status(result))
+
+      refute_received {:finalizers, []}
+      assert_received {:status_applied, "ledger-production", status}
+
+      assert %{"reason" => "SessionsNotEnded"} =
+               Enum.find(status["conditions"], &(&1["type"] == "Removed"))
+    end
+
+    test "a deleted deployment whose schema's deployments cannot be listed says its sessions wait",
+         %{cluster: cluster} do
+      result = granted(cluster)
+
+      stub(KubeMock, :list, fn
+        _conn, _api, "EhosDeployment", _ns, _labels -> {:error, :timeout}
+        _conn, _api, kind, ns, labels -> {:ok, listed(cluster, kind, ns, labels)}
+      end)
+
+      run(:modify, deployment(deleting: true) |> with_status(result))
+
+      refute_received {:finalizers, []}
+      assert_received {:status_applied, "ledger-production", status}
+
+      assert %{"reason" => "SessionsNotEnded", "message" => "Listing EhosDeployment" <> _rest} =
+               Enum.find(status["conditions"], &(&1["type"] == "Removed"))
+    end
+
     test "a deleted deployment whose schema another deployment names keeps its sessions", %{
       cluster: cluster,
       openbao: openbao
