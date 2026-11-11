@@ -622,7 +622,6 @@ defmodule Ehos.Dev.ServerCheckTest do
     test "gives SSH, the requests and the probes the address it parsed, an IPv6 one in brackets",
          %{opts: opts} do
       Process.put(:tunnel_address, "2001:DB8::7")
-      Process.put(:probe_address, {8193, 3512, 0, 0, 0, 0, 0, 7})
 
       http = fn request ->
         Process.put(:urls, [request[:url] | Process.get(:urls, [])])
@@ -632,6 +631,19 @@ defmodule Ehos.Dev.ServerCheckTest do
       assert {:ok, _steps} = ServerCheck.run(Keyword.put(opts, :http, http))
       assert Enum.all?(Process.get(:urls), &String.starts_with?(&1, "https://[2001:db8::7]/"))
       assert Enum.uniq(Process.get(:remote_addresses)) == ["2001:db8::7"]
+      assert Enum.uniq(Process.get(:probed_addresses)) == [{8193, 3512, 0, 0, 0, 0, 0, 7}]
+    end
+
+    test "fails the firewall when a port that must be closed is refused, which the firewall let in",
+         %{opts: opts} do
+      Process.put(:open_ports, ["80", "443"])
+      Process.put(:refused_ports, ["22", "30080"])
+
+      assert {:error, steps} = ServerCheck.run(opts)
+
+      assert Enum.find(steps, &(&1.id == "firewall")).detail ==
+               "From outside, these ports answer and must not: 30080 (refused); " <>
+                 "From outside, these ports do not answer: 22 (refused)"
     end
 
     test "says when the tunnel's record names no address", %{opts: opts} do
@@ -1180,11 +1192,17 @@ defmodule Ehos.Dev.ServerCheckTest do
   end
 
   # The server's firewall, from outside: SSH, HTTP and HTTPS answer unless a test says which do.
+  # A port named in :refused_ports refuses, as the server does where the firewall lets it through.
   defp mock_firewall do
-    stub(PortProbeMock, :open?, fn address, port, 3_000 ->
-      assert address == Process.get(:probe_address, {203, 0, 113, 7})
+    stub(PortProbeMock, :answer, fn address, port, 3_000 ->
       Process.put(:probed, (Process.get(:probed) || []) ++ [port])
-      Integer.to_string(port) in Process.get(:open_ports, ["22", "80", "443"])
+      Process.put(:probed_addresses, [address | Process.get(:probed_addresses, [])])
+
+      cond do
+        Integer.to_string(port) in Process.get(:open_ports, ["22", "80", "443"]) -> :open
+        Integer.to_string(port) in Process.get(:refused_ports, []) -> :refused
+        true -> :silent
+      end
     end)
   end
 

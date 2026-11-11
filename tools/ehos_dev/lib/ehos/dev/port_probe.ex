@@ -7,11 +7,12 @@ defmodule Ehos.Dev.PortProbe do
   """
 
   @doc """
-  Whether a TCP connection to `port` of `address` opens within `timeout` milliseconds. A refused
-  connection, one that times out and an unreachable address all answer `false`.
+  How `port` of `address` answers a TCP connection within `timeout` milliseconds: `:open` when the
+  connection opens, `:refused` when the host refuses it, which shows a firewall let it through,
+  and `:silent` when nothing answers, as when a firewall drops it or the address is unreachable.
   """
-  @callback open?(address :: :inet.ip_address(), port :: :inet.port_number(), timeout()) ::
-              boolean()
+  @callback answer(address :: :inet.ip_address(), port :: :inet.port_number(), timeout()) ::
+              :open | :refused | :silent
 end
 
 defmodule Ehos.Dev.PortProbeImpl do
@@ -23,14 +24,17 @@ defmodule Ehos.Dev.PortProbeImpl do
   @behaviour Ehos.Dev.PortProbe
 
   @impl true
-  def open?(address, port, timeout) do
+  def answer(address, port, timeout) do
     case :gen_tcp.connect(address, port, [:binary, active: false], timeout) do
       {:ok, socket} ->
         :ok = :gen_tcp.close(socket)
-        true
+        :open
 
-      {:error, _reason} ->
-        false
+      {:error, :econnrefused} ->
+        :refused
+
+      {:error, _timeout_or_unreachable} ->
+        :silent
     end
   end
 end

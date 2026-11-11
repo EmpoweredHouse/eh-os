@@ -36,8 +36,8 @@ defmodule Ehos.Dev.ServerCheck do
   """
 
   alias Ehos.Dev.Ehosctl
-  alias EhosPlatform.ClockImpl
   alias Ehos.Dev.PortProbeImpl
+  alias EhosPlatform.ClockImpl
   alias EhosPlatform.CommandRunner
   alias EhosPlatform.CommandRunnerImpl
   alias EhosPlatform.Install
@@ -462,19 +462,24 @@ defmodule Ehos.Dev.ServerCheck do
 
   defp firewall(ctx) do
     with {:ok, node_ports} <- node_ports(ctx) do
-      open = open_ports(ctx, @open_ports ++ @closed_ports ++ node_ports)
+      answers = answers(ctx, @open_ports ++ @closed_ports ++ node_ports)
 
+      # A refusal comes from the server, so the firewall let the connection through: a port that
+      # must be closed and is refused is open in the firewall, a node port with no endpoint so.
       firewall_outcome(
-        Enum.filter(@closed_ports ++ node_ports, &(&1 in open)),
-        Enum.reject(@open_ports, &(&1 in open)),
+        reached(answers, @closed_ports ++ node_ports),
+        not_open(answers, @open_ports),
         node_ports,
         ctx
       )
     end
   end
 
-  # Each port tried from this machine, 3 seconds at most, the ones that answered in order.
-  defp open_ports(ctx, ports), do: Enum.filter(ports, &ctx.port_probe.open?(ctx.ip, &1, 3_000))
+  # How each port answers from this machine, 3 seconds at most each.
+  defp answers(ctx, ports), do: Map.new(ports, &{&1, ctx.port_probe.answer(ctx.ip, &1, 3_000)})
+
+  defp reached(answers, ports), do: for(p <- ports, answers[p] != :silent, do: {p, answers[p]})
+  defp not_open(answers, ports), do: for(p <- ports, answers[p] != :open, do: {p, answers[p]})
 
   # Every TCP node port of every Service there is once EHOS is installed, the ingress controller's
   # among them, which k3s opens on the node's addresses. A UDP port is not tried: see @open_ports.
@@ -524,10 +529,15 @@ defmodule Ehos.Dev.ServerCheck do
   defp answering([]), do: nil
 
   defp answering(ports),
-    do: "From outside, these ports answer and must not: #{Enum.join(ports, ", ")}"
+    do: "From outside, these ports answer and must not: #{Enum.map_join(ports, ", ", &port/1)}"
 
   defp silent([]), do: nil
-  defp silent(ports), do: "From outside, these ports do not answer: #{Enum.join(ports, ", ")}"
+
+  defp silent(ports),
+    do: "From outside, these ports do not answer: #{Enum.map_join(ports, ", ", &port/1)}"
+
+  defp port({port, :refused}), do: "#{port} (refused)"
+  defp port({port, _open_or_silent}), do: Integer.to_string(port)
 
   defp first_line(output), do: output |> String.split("\n", trim: true) |> List.first("")
   defp last_line(output), do: output |> String.split("\n", trim: true) |> List.last("")

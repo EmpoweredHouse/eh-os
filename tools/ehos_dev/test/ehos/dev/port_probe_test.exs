@@ -4,13 +4,18 @@ defmodule Ehos.Dev.PortProbeImplTest do
 
   alias Ehos.Dev.PortProbeImpl
 
-  test "answers true for a port that listens, and false once it is closed" do
+  test "answers open for a port that listens, and refused once it is closed" do
     {:ok, listener} = :gen_tcp.listen(0, [:binary, active: false, ip: {127, 0, 0, 1}])
     {:ok, port} = :inet.port(listener)
 
-    assert PortProbeImpl.open?({127, 0, 0, 1}, port, 1_000) == true
+    assert PortProbeImpl.answer({127, 0, 0, 1}, port, 1_000) == :open
 
     :ok = :gen_tcp.close(listener)
-    assert PortProbeImpl.open?({127, 0, 0, 1}, port, 1_000) == false
+    assert PortProbeImpl.answer({127, 0, 0, 1}, port, 1_000) == :refused
+  end
+
+  # Port 0 cannot be connected to: the connection fails on this machine, as an unreachable one does.
+  test "answers silent for a connection that fails without a refusal" do
+    assert PortProbeImpl.answer({127, 0, 0, 1}, 0, 1_000) == :silent
   end
 end
