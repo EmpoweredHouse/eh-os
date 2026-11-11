@@ -1,6 +1,6 @@
 # #1487: the module refuses an SSH block wider than /16, as `ehosctl server up --ssh-from` does.
-# The provider is a mock, with what the plan reads: the variable's validation fails the plan
-# before anything is asked of a cloud.
+# The provider is a mock: a refused block fails the plan before anything is asked of a cloud, and
+# an admitted one plans against the mock alone.
 mock_provider "aws" {
   mock_data "aws_availability_zones" {
     defaults = {
@@ -25,6 +25,16 @@ variables {
   name             = "trial"
   ssh_public_key   = "ssh-ed25519 AAAA test"
   state_passphrase = "a passphrase of sixteen"
+}
+
+run "refuses_an_ipv6_block" {
+  command = plan
+
+  variables {
+    ssh_from = ["2001:db8::/32"]
+  }
+
+  expect_failures = [var.ssh_from]
 }
 
 run "refuses_a_block_wider_than_16" {

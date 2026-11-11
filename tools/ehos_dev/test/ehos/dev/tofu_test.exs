@@ -74,8 +74,13 @@ defmodule Ehos.Dev.TofuTest do
   end
 
   # Oracle's provider cannot be mocked for a whole plan, so its module tests the refusal alone:
-  # every module holds the same rule, which the others' tests admit /16 by.
-  test "every module holds the same rule for ssh_from" do
+  # every module holds the same rule, and the other modules' tests show that it admits a /16.
+  test "every module holds the same rule for ssh_from, and three show it admits a /16" do
+    for provider <- ["aws", "gcp", "ovh"] do
+      tests = File.read!(Path.join([@tofu, provider, "tests/ssh_from.tftest.hcl"]))
+      assert tests =~ ~s(run "admits_a_block_of_16_or_narrower"), "#{provider} admits no /16"
+    end
+
     rules =
       for module <- Tofu.root_modules(@tofu) do
         variables = File.read!(Path.join(module, "variables.tf"))
