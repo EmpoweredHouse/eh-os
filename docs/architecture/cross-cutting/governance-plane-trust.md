@@ -58,8 +58,11 @@ This page states both halves, and what would contain it, which is only an idea.
   Of the cluster's pods, only EHOS's ingress controller reaches its console's two listeners, and
   none its other ports, so no other pod can name a client of its choosing in the header that opens
   each connection, by which the governance plane holds each client to its share. The node, and a
-  pod on the node's network, which only the installation administrator may make, still reach them
-  ([`ingress-controller.yaml`](../../../deploy/charts/ehos/templates/ingress-controller.yaml), `test/cluster/ingress_controller_test.exs`,
+  pod on the node's network, still reach them. None of EHOS's own components makes such a pod. The
+  installation administrator can, and so can a controller that k3s or the installation brings,
+  such as CloudNativePG's operator, in a namespace that Pod Security does not restrict, EHOS's own
+  among them ([the network of an installation](network.md#inside-the-cluster);
+  [`ingress-controller.yaml`](../../../deploy/charts/ehos/templates/ingress-controller.yaml), `test/cluster/ingress_controller_test.exs`,
   [#778](https://github.com/EmpoweredHouse/eh-os/issues/778)).
 
 ## What no interface returns

@@ -91,8 +91,10 @@ short:
   ([D-136](../../adr/0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-and-runs-no-pod-there-without-its-deny-by-default.md)).
 - **The governance plane** admits, of the cluster's pods, only the ingress controller, on the
   console's two listeners. The node, and a pod on its network, still reach them. None of
-  EHOS's own components makes such a pod, but the installation administrator and a controller
-  without a rule can.
+  EHOS's own components makes such a pod. The installation administrator can, and so can a
+  controller that k3s or the installation brings, such as CloudNativePG's operator, in a namespace
+  that Pod Security does not restrict, EHOS's own among them. An environment's namespace is
+  restricted, and refuses such a pod.
 - **The controllers that k3s and the installation bring** have no network rule from EHOS. Among
   them are cert-manager, trust-manager, CloudNativePG's operator and the cluster's DNS. k3s's
   metrics server, volume provisioner and service load balancer are among them too. Nothing limits
