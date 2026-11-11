@@ -324,11 +324,18 @@ a host of your company's own, such as `ehos.client.example`, and seven DNS recor
 ([D-158](adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md)).
 
 1. Make the server with port 53 open. Let's Encrypt asks acme-dns, a small DNS server on the
-   server, for the record that proves the console's host is yours. The server modules of EHOS
-   0.27.0 and later open the port; earlier ones ignore the flag.
+   server, for the record that proves the console's host is yours. Only the server modules of
+   EHOS 0.27.0 and later open the port.
 
    ```bash
    ehosctl server up --provider oci --public-certificates
+   ```
+
+   If an earlier release made the server, its modules keep port 53 closed. Move the server to
+   the modules of 0.27.0 or later:
+
+   ```bash
+   ehosctl server up --public-certificates --version <0.27.0 or later>
    ```
 
 2. Install. `install` installs the prerequisites and acme-dns, makes the two Let's Encrypt
@@ -477,7 +484,9 @@ Before you start:
 - Remove ephemeral environments that you do not need. Let's Encrypt issues at most 50
   certificates in a week for one registered domain, and each address needs one. `install` refuses
   the move above that limit. Your company's other certificates under that domain count too.
-- Make sure port 53 of the server is open: `ehosctl server up --public-certificates`.
+- Make sure port 53 of the server is open: `ehosctl server up --public-certificates`. If an EHOS
+  release before 0.27.0 made the server, add `--version` with 0.27.0 or later. The modules of an
+  earlier release keep port 53 closed.
 
 1. Run `install` with the new host. It installs acme-dns, makes the two Let's Encrypt accounts,
    prints the seven records, and stops. EHOS continues to answer at the old host.
