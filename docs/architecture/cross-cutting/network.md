@@ -139,10 +139,12 @@ destination outside, its rule admits that port on any address. For one in the cl
 every pod of that namespace
 ([logs and telemetry](../operation/logs-and-telemetry.md)).
 
-The instances of EHOS's own database, and the data's instances, reach no host outside. Their rules
-admit DNS, the Kubernetes API and their own instances only
+The instances of EHOS's own database, and the data's instances, have rules that admit DNS, the
+API server and their own instances only
 ([`governance-db.yaml`](../../../deploy/charts/ehos/templates/governance-db.yaml),
-[`data.yaml`](../../../deploy/charts/ehos/templates/data.yaml)).
+[`data.yaml`](../../../deploy/charts/ehos/templates/data.yaml)). Where the chart was rendered
+without the cluster, the rules admit the API server's port on any address. A pod that reaches DNS
+can also send data out through it ([G-1](../../ADR.md#g-1)).
 
 ## What holds each path
 
@@ -158,7 +160,7 @@ admit DNS, the Kubernetes API and their own instances only
 | The governance plane, out | Its network rule and its proxy | `test/cluster/governance_egress_test.exs` |
 | The operator | Its network rule, and admission for the rules it writes | `test/cluster/operator_network_test.exs`, `environment_network_test.exs` |
 | The log collector, out | Its network rule, by port or by namespace | — |
-| EHOS's own database, out | Its network rule admits DNS, the Kubernetes API and its own instances | `test/cluster/governance_database_test.exs` |
+| EHOS's own database, out | Its network rule admits DNS, the API server and its own instances | `test/cluster/governance_database_egress_test.exs` |
 | The node and the controllers without a rule, out | Nothing | — |
 
 ## What it does not protect against

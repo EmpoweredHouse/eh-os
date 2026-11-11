@@ -11,9 +11,10 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
-- The instances of EHOS's own database reach only DNS, the Kubernetes API and each other. Before,
-  their network rule held only what reached them, so code that ran in an instance could send the
-  audit record, the people and their role bindings to any host outside.
+- The network rule of EHOS's own database admits, out of its instances, only DNS, the API server
+  and each other. Before, it held only what reached them, so code that ran in an instance could
+  send the audit record, the people and their role bindings to any host outside. A chart rendered
+  without the cluster admits the API server's port on any address, as for the other components.
 
 ## [0.28.0] - 2026-11-10
 

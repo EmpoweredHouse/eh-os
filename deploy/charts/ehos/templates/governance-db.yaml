@@ -52,12 +52,12 @@ spec:
 # cluster: not an environment's pod, not EHOS's operator, which never connects to a database. The
 # rule is on the database's side, so it holds whatever the connecting pod's own rules are (G-23).
 # Out, it reaches DNS, the API server, which each instance's manager watches its Cluster through,
-# and its own instances, for replication and a new replica's join, and nothing else: whoever runs
-# code in an instance cannot send the audit record, the people or their roles to a host outside
-# (#1483), as the data instances' rules hold theirs (`data.yaml`).
+# and its own instances, for replication and a new replica's join, as the data instances' rules
+# hold theirs (`data.yaml`, #1483). Whoever runs code in an instance has no other way out than
+# those, DNS's names (G-1), and the API server's port on any address when the chart is rendered
+# without the cluster (`ehos.apiServerEgress`).
 # Kept with the database, which would otherwise be open to every pod after an uninstall.
 {{- $cnpg := include "ehos.cloudnativepgOperator" $ | fromJson }}
-{{- $dns := required "environments.dns is required" ($.Values.environments | default dict).dns }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -74,15 +74,7 @@ spec:
       cnpg.io/cluster: {{ include "ehos.databaseCluster" $ }}
   policyTypes: ["Ingress", "Egress"]
   egress:
-    - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: {{ $dns.namespace }}
-          podSelector:
-            matchLabels:
-              {{- toYaml $dns.podLabels | nindent 14 }}
-      ports:
-        {{- toYaml $dns.ports | nindent 8 }}
+    {{- include "ehos.dnsEgress" $ | nindent 4 }}
     {{- include "ehos.apiServerEgress" $ | nindent 4 }}
     - to:
         - podSelector:
