@@ -174,10 +174,14 @@ Generated applications:
   repository. Protecting `main` is #1393's decision.
 - Bad, because `mix` runs code of a newly published dependency in a job that holds a write token
   and a read token. That code can read the write token from Renovate's process and, while the token
-  lives, push to the repository's unprotected `main`, workflows included; such a workflow then gets
-  the `renovate` environment and the repository's secrets. Mitigation: `minimumReleaseAge` for the
-  proposed release, no commands run by Renovate, Renovate in its container away from the keys, and
-  tokens that expire within the hour. What limits a push to `main` is #1393's decision.
+  lives, push a workflow to any branch of the repository, not only to `main`. A workflow pushed to
+  any branch runs and gets the repository's secrets, among them *ehos-tools CI*'s key, which mints
+  read tokens for every repository that App is installed on. A workflow on `main` also gets the
+  `renovate` environment. A separate App for each repository does not limit this, and a ruleset on
+  `main` alone (#1393) does not either. Mitigation: `minimumReleaseAge` for the proposed release, no
+  commands run by Renovate, Renovate in its container away from the keys, and tokens that expire
+  within the hour. Renovate's Mix manager stays off in each repository until one of the conditions
+  in "More information" holds.
 - Bad, because the public preset can change what Renovate does in three private repositories
   without a pull request in any of them. Mitigation: it is extended by a protected tag, and
   `RENOVATE_FORCE` keeps `automerge` off whatever it says.
@@ -212,7 +216,7 @@ Generated applications:
   alone (`GET /app/installations` with the App's JWT), and a token minted without `repositories:`
   lists that repository alone on `GET /installation/repositories`.
 - A Renovate pull request in eh-os moves a digest in `deploy/charts/ehos/values.yaml` or an `ARG` of
-  the `Dockerfile`, one in eh-os moves a Mix dependency and regenerates `mix.lock`, including the
+  the `Dockerfile`, once its Mix manager is on, one in eh-os moves a Mix dependency and regenerates `mix.lock`, including the
   git dependencies from ehos-tools, and one in ehos-tools moves a pin of `Ehosctl.Template`.
 - The weekly scan's run on `main` is green in eh-os and ehos-tools, or its issue is open.
 - No test exists yet for the template: `ehos_app`'s installer test must check that a generated
@@ -342,6 +346,13 @@ user's go:
 7. **The template**: Dependabot with a `cooldown`, Trivy before the push, and actions pinned by
    commit, with a line in `ehos_app`'s changelog.
 8. **Later, on its own**: GitHub Secret Protection on the private repositories.
+
+Phases 3, 4 and 5 turn on Renovate's Mix manager in a repository only when one of these holds
+there. Until then, they move the other pins alone.
+
+- `mix` runs in a job that does not hold the write token, and a later job that holds it only
+  commits the result.
+- A workflow on a branch that the write token can push cannot read *ehos-tools CI*'s key.
 
 Revisit this decision if Dependabot gains custom managers or support for `.tool-versions`, if a
 repository becomes public (Advanced Security is then free for it), if `main` gets a ruleset (#1393),
