@@ -140,6 +140,13 @@ destination outside, its rule admits that port on any address. For one in the cl
 every pod of that namespace
 ([logs and telemetry](../operation/logs-and-telemetry.md)).
 
+The instances of EHOS's own database, and the data's instances, have rules that admit DNS, the
+API server and their own instances only
+([`governance-db.yaml`](../../../deploy/charts/ehos/templates/governance-db.yaml),
+[`data.yaml`](../../../deploy/charts/ehos/templates/data.yaml)). Where the chart was rendered
+without the cluster, the rules admit the API server's port on any address. A pod that reaches DNS
+can also send data out through it ([G-1](../../ADR.md#g-1)).
+
 ## What holds each path
 
 | Path | What holds it | What shows it holds |
@@ -154,12 +161,12 @@ every pod of that namespace
 | The governance plane, out | Its network rule and its proxy | `test/cluster/governance_egress_test.exs` |
 | The operator | Its network rule, and admission for the rules it writes | `test/cluster/operator_network_test.exs`, `environment_network_test.exs` |
 | The log collector, out | Its network rule, by port or by namespace | — |
-| The node, EHOS's own database and the controllers without a rule, out | Nothing | — |
+| EHOS's own database, out | Its network rule admits DNS, the API server and its own instances | `test/cluster/governance_database_egress_test.exs` |
+| The node and the controllers without a rule, out | Nothing | — |
 
 ## What it does not protect against
 
-- **Paths out that nothing holds.** The node, the instances of EHOS's own database and the
-  controllers without a rule reach any host. If
+- **Paths out that nothing holds.** The node and the controllers without a rule reach any host. If
   one of them is compromised, the network does not stop it. A pod that reaches DNS can also send
   data out through it ([G-1](../../ADR.md#g-1)).
 - **What a proxy's check leaves open.** A proxy's rule admits the nodes' own public addresses too.
