@@ -69,7 +69,7 @@ tests:
                     protocol: TCP
 
   # #778: the governance plane believes the PROXY header on its TLS port.
-  - it: admits only the ingress controller to the governance plane's plain and TLS ports
+  - it: admits only pods with the ingress controller's labels in ehos-ingress to the governance plane's plain and TLS ports
     documentSelector:
       path: metadata.name
       value: ehos-governance-ingress
