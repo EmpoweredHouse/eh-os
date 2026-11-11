@@ -51,6 +51,11 @@ spec:
 # its migrations, its own instances, and CloudNativePG's operator, and nothing else in the
 # cluster: not an environment's pod, not EHOS's operator, which never connects to a database. The
 # rule is on the database's side, so it holds whatever the connecting pod's own rules are (G-23).
+# Out, it reaches DNS, the API server, which each instance's manager watches its Cluster through,
+# and its own instances, for replication and a new replica's join, as the data instances' rules
+# hold theirs (`data.yaml`, #1483). Whoever runs code in an instance has no other way out than
+# those, DNS's names (G-1), and the API server's port on any address when the chart is rendered
+# without the cluster (`ehos.apiServerEgress`).
 # Kept with the database, which would otherwise be open to every pod after an uninstall.
 {{- $cnpg := include "ehos.cloudnativepgOperator" $ | fromJson }}
 apiVersion: networking.k8s.io/v1
@@ -67,7 +72,14 @@ spec:
   podSelector:
     matchLabels:
       cnpg.io/cluster: {{ include "ehos.databaseCluster" $ }}
-  policyTypes: ["Ingress"]
+  policyTypes: ["Ingress", "Egress"]
+  egress:
+    {{- include "ehos.dnsEgress" $ | nindent 4 }}
+    {{- include "ehos.apiServerEgress" $ | nindent 4 }}
+    - to:
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: {{ include "ehos.databaseCluster" $ }}
   ingress:
     - from:
         - podSelector:

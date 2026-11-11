@@ -53,8 +53,9 @@ one type alone.
 
 acme-dns answers anyone who asks on port 53, over UDP and TCP. It takes port 53 of the node's own
 addresses only, not of its loopback, where the node's own resolver listens. Its network rule admits
-DNS from anywhere, and its API from cert-manager's controller and, as every pod's, from its own
-node
+DNS from anywhere. It admits the API from a pod with the labels of cert-manager's controller in
+cert-manager's namespace. The node, and a pod on its network, still reach the API, as they reach
+every pod
 ([`acme-dns.yaml`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehos_platform/priv/manifests/acme-dns.yaml),
 [ehos-tools T-25](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0025-acme-dns-takes-port-53-of-the-node-s-own-addresses-through-a-service-s-external-ips-not-servicelb-s-host-port.md)).
 
@@ -140,6 +141,13 @@ destination outside, its rule admits that port on any address. For one in the cl
 every pod of that namespace
 ([logs and telemetry](../operation/logs-and-telemetry.md)).
 
+The instances of EHOS's own database, and the data's instances, have rules that admit DNS, the
+API server and their own instances only
+([`governance-db.yaml`](../../../deploy/charts/ehos/templates/governance-db.yaml),
+[`data.yaml`](../../../deploy/charts/ehos/templates/data.yaml)). Where the chart was rendered
+without the cluster, the rules admit the API server's port on any address. A pod that reaches DNS
+can also send data out through it ([G-1](../../ADR.md#g-1)).
+
 ## What holds each path
 
 | Path | What holds it | What shows it holds |
@@ -147,19 +155,19 @@ every pod of that namespace
 | SSH and the Kubernetes API, from outside | The provider's firewall | Nothing tests the firewall from outside |
 | Ports 80 and 443 | The provider's firewall, then the ingress controller's routes | Nothing tests the firewall from outside; `test/cluster/ingress_test.exs` tests the routes |
 | Port 53, to acme-dns | The provider's firewall | [`acme_dns_on_a_node_test.exs`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehos_platform/test/node/acme_dns_on_a_node_test.exs) in ehos-tools, for the address it answers on |
-| The API of acme-dns | The network rule of acme-dns admits cert-manager; the node still reaches it | Nothing tests it |
+| The API of acme-dns | The rule of acme-dns admits a pod with the controller's labels in cert-manager's namespace. The node, and a pod on its network, still reach it | The same test in ehos-tools. Of the pods that the test tries, only the one with those labels in cert-manager's namespace reaches the API. The API does not answer on the node's address |
 | A workload to its environment and its resource | The deny by default of the environment | `test/cluster/environment_test.exs`, `binding_test.exs`, `data_test.exs` |
 | One application to another | The credential, not the network | `test/cluster/closing_test.exs`, for a credential of another audience |
 | A workload to a host outside | Its own proxy | `test/cluster/application_egress_test.exs` |
 | The governance plane, out | Its network rule and its proxy | `test/cluster/governance_egress_test.exs` |
 | The operator | Its network rule, and admission for the rules it writes | `test/cluster/operator_network_test.exs`, `environment_network_test.exs` |
 | The log collector, out | Its network rule, by port or by namespace | — |
-| The node, EHOS's own database and the controllers without a rule, out | Nothing | — |
+| EHOS's own database, out | Its network rule admits DNS, the API server and its own instances | `test/cluster/governance_database_egress_test.exs` |
+| The node and the controllers without a rule, out | Nothing | — |
 
 ## What it does not protect against
 
-- **Paths out that nothing holds.** The node, the instances of EHOS's own database and the
-  controllers without a rule reach any host. If
+- **Paths out that nothing holds.** The node and the controllers without a rule reach any host. If
   one of them is compromised, the network does not stop it. A pod that reaches DNS can also send
   data out through it ([G-1](../../ADR.md#g-1)).
 - **What a proxy's check leaves open.** A proxy's rule admits the nodes' own public addresses too.
