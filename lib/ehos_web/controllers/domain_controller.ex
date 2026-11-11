@@ -3,7 +3,8 @@ defmodule EhosWeb.DomainController do
   The domains of the company's own mapped to applications, through EHOS's API (D-155): the
   list, one mapping, a new mapping and a removal, from the functions the console's Domains pages
   call (`Ehos.Domains`). A refusal answers `{"error", "message"}`, with the console's sentence
-  (`EhosWeb.DomainsLive.refusal/1`).
+  (`EhosWeb.DomainsLive.refusal/1`), except for an application or an environment that EHOS does
+  not know: `not_found`, with a message that names it and the command that lists the names.
 
   A mapping is `name`, the domain; `application`, `environment` and `entry`, what it is mapped to;
   `state`; `mapped_by`, `mapped_at`; `record`, the DNS record the company makes, `{"name", "type",
@@ -16,6 +17,7 @@ defmodule EhosWeb.DomainController do
 
   import EhosWeb.APIRefusal, only: [refuse: 4]
 
+  alias Ehos.Audit
   alias Ehos.Domains
   alias EhosWeb.DomainsLive
 
@@ -42,7 +44,7 @@ defmodule EhosWeb.DomainController do
   def create(conn, params) do
     case Domains.map(conn.assigns.current_scope, params) do
       {:ok, mapping} -> conn |> put_status(:created) |> json(mapping(mapping))
-      {:error, reason} -> refused(conn, reason)
+      {:error, reason} -> refused(conn, reason, params)
     end
   end
 
@@ -55,11 +57,33 @@ defmodule EhosWeb.DomainController do
     end
   end
 
-  defp refused(conn, reason),
+  # A name that EHOS does not know is said with its value and the command that lists the names,
+  # under the code `not_found` that a client of the API already matches on (ehos-tools#901).
+  defp refused(conn, reason, params \\ %{})
+
+  defp refused(conn, :unknown_application, %{"application" => name}),
+    do: refuse(conn, :not_found, :not_found, unknown("application", name, "ehosctl apps"))
+
+  defp refused(conn, :unknown_environment, %{"environment" => name}),
+    do:
+      refuse(
+        conn,
+        :not_found,
+        :not_found,
+        unknown("environment", name, "ehosctl env list")
+      )
+
+  defp refused(conn, reason, _params),
     do: refuse(conn, status(reason), reason, DomainsLive.refusal(reason))
 
+  defp unknown(kind, name, command),
+    do:
+      "EHOS has no #{kind} named #{inspect(Audit.given(name))}. Run `#{command}` to see the names."
+
   defp status(:forbidden), do: :forbidden
+
   defp status(:not_found), do: :not_found
+
   defp status(reason) when reason in [:taken, :entry_taken], do: :conflict
   defp status(reason) when reason in [:not_public, :values_unknown], do: :conflict
   defp status(_reason), do: :unprocessable_entity
