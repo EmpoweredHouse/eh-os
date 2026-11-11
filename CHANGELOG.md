@@ -9,6 +9,12 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Fixed
+
+- A request to map a domain that names an application or an environment that EHOS does not know
+  says which one, with its name, and the `ehosctl` command that lists the names. The code of the
+  refusal stays `not_found`.
+
 ### Security
 
 - **Breaking:** the server modules refuse an SSH block wider than `/16`, 65,536 addresses, in
