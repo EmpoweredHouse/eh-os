@@ -14,8 +14,8 @@ be kube-system: there it would admit any pod carrying Traefik's labels, k3s's ow
 while EHOS's Traefik, the only one that serves the console's route, was refused. Its health port
 is the kubelet's, whose probes come from the node, which NetworkPolicy does not filter on k3s; so
 the node itself, and a pod on its network, also reach the TLS port. Whoever may create a pod in
-a namespace that Pod Security does not restrict, this one among them, can make such a pod
-(docs/architecture/cross-cutting/network.md). With neither `governance.ingress.enabled` nor a TLS listener the console is reached
+a namespace that Pod Security does not restrict, ehos-system and ehos-ingress among them, can make
+such a pod (docs/architecture/cross-cutting/network.md). With neither `governance.ingress.enabled` nor a TLS listener the console is reached
 some other way, which the chart cannot name, and no rule admits or refuses it; a TLS listener,
 whose PROXY header it believes, always has the rule.
 

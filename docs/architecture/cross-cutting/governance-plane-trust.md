@@ -57,17 +57,17 @@ This page states both halves, and what would contain it, which is only an idea.
   ([D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md), `templates/governance-egress.yaml`).
   Of the cluster's pods, only EHOS's ingress controller reaches its console's two listeners, and
   none its other ports, so no other pod can name a client of its choosing in the header that opens
-  each connection, by which the governance plane holds each client to its share. The node, and a
-  pod on the node's network, still reach them. None of EHOS's own components makes such a pod.
-  Whoever may create a pod in a namespace that Pod Security does not restrict can make one. These
-  are the installation administrator, the controllers that k3s and the installation bring, such as
-  CloudNativePG's operator, and any account that the administrator gives that right. EHOS's
-  namespace is such a namespace. On an installation as EHOS makes it, only the administrator and
-  those controllers may create a pod there
-  ([the network and its boundaries](network.md#inside-the-cluster);
-  `test/cluster/controller_access_test.exs`;
-  [`operator-admission.yaml`](../../../deploy/charts/ehos/templates/operator-admission.yaml);
-  [`ingress-controller.yaml`](../../../deploy/charts/ehos/templates/ingress-controller.yaml), `test/cluster/ingress_controller_test.exs`,
+  each connection, by which the governance plane holds each client to its share. The node, and a pod
+  on the node's network, still reach them. None of EHOS's own components makes such a pod. Whoever
+  may create a pod in a namespace that Pod Security does not restrict can make one. So can whoever
+  may create an object that a controller makes into a pod, such as a Deployment. These include the
+  installation administrator and any account that it gives that right. Some controllers that k3s and
+  the installation bring can too, such as CloudNativePG's operator. EHOS's namespace is such a
+  namespace. There, no service account of an installation as EHOS makes it may create a pod or a
+  workload, other than those controllers' ([the network and its
+  boundaries](network.md#inside-the-cluster); `test/cluster/controller_access_test.exs`;
+  [`ingress-controller.yaml`](../../../deploy/charts/ehos/templates/ingress-controller.yaml),
+  `test/cluster/ingress_controller_test.exs`,
   [#778](https://github.com/EmpoweredHouse/eh-os/issues/778)).
 
 ## What no interface returns

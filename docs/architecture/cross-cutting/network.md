@@ -90,16 +90,15 @@ short:
   writes in an environment to the peers that EHOS names
   ([D-136](../../adr/0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-and-runs-no-pod-there-without-its-deny-by-default.md)).
 - **The governance plane** admits, of the cluster's pods, only the ingress controller, on the
-  console's two listeners. The node, and a pod on its network, still reach them. None of EHOS's
-  own components makes such a pod
-  ([`operator-admission.yaml`](../../../deploy/charts/ehos/templates/operator-admission.yaml)).
-  Whoever may create a pod in a namespace that Pod Security does not restrict can make one. These
-  are the installation administrator, the controllers that k3s and the installation bring, such as
-  CloudNativePG's operator, and any account that the administrator gives that right. EHOS's
-  namespace is such a namespace. On an installation as EHOS makes it, only the administrator and
-  those controllers may create a pod there (`test/cluster/controller_access_test.exs`). The
-  namespaces of the environments, the data, the addresses and the proxies are restricted, and
-  refuse such a pod.
+  console's two listeners. The node, and a pod on its network, still reach them. None of EHOS's own
+  components makes such a pod. Whoever may create a pod in a namespace that Pod Security does not
+  restrict can make one. So can whoever may create an object that a controller makes into a pod,
+  such as a Deployment. These include the installation administrator and any account that it gives
+  that right. Some controllers that k3s and the installation bring can too, such as CloudNativePG's
+  operator. EHOS's namespace is such a namespace. There, no service account of an installation as
+  EHOS makes it may create a pod or a workload, other than those controllers'
+  (`test/cluster/controller_access_test.exs`). The namespaces of the environments, the data, the
+  addresses and the proxies are restricted, and refuse such a pod.
 - **The controllers that k3s and the installation bring** have no network rule from EHOS. Among
   them are cert-manager, trust-manager, CloudNativePG's operator and the cluster's DNS. k3s's
   metrics server, volume provisioner and service load balancer are among them too. Nothing limits
