@@ -24,6 +24,9 @@ defmodule Ehos.Operator.Environment do
 
   @pull_secret "ehos-pull"
 
+  # D-116: the longest a person's database session may last, eight hours.
+  @data_session_max_ttl 28_800
+
   @enforce_keys [
     :service_account,
     :namespace_role,
@@ -49,7 +52,7 @@ defmodule Ehos.Operator.Environment do
                 ceiling: nil,
                 priority: nil,
                 allowed_domains: [],
-                data_session_max_ttl: 28_800
+                data_session_max_ttl: @data_session_max_ttl
               ]
 
   @typedoc """
@@ -230,7 +233,7 @@ defmodule Ehos.Operator.Environment do
 
   # D-116: at most eight hours, and eight hours from a chart before it, which says nothing.
   defp data_session_max_ttl(%{"dataSessionMaxTtl" => ttl})
-       when is_integer(ttl) and ttl > 0 and ttl <= 28_800,
+       when is_integer(ttl) and ttl > 0 and ttl <= @data_session_max_ttl,
        do: {:ok, ttl}
 
   defp data_session_max_ttl(%{"dataSessionMaxTtl" => _ttl}),
@@ -238,7 +241,7 @@ defmodule Ehos.Operator.Environment do
       {:error,
        "the environment settings' dataSessionMaxTtl is not a number of seconds from 1 to 28800"}
 
-  defp data_session_max_ttl(_map), do: {:ok, 28_800}
+  defp data_session_max_ttl(_map), do: {:ok, @data_session_max_ttl}
 
   # #586: written as the chart writes it, a quantity of at least a byte, so a pod's volume never
   # asks for nothing or fails the API server's check. In thousandths, as the chart compares it.
