@@ -14,6 +14,7 @@ defmodule Ehos.AuditTest do
   alias Ehos.Authority.RoleBinding
   alias Ehos.People
   alias Ehos.Principals
+  alias Ehos.RateLimits
   alias Ehos.Release
   alias Ehos.RoleBindings
 
@@ -98,6 +99,60 @@ defmodule Ehos.AuditTest do
       assert result == {:error, :changed_my_mind}
       assert [%Event{outcome: :refused, reason: "changed_my_mind"}] = events("agent.create")
       assert Repo.all(from p in Ehos.Authority.Principal, where: p.kind == :agent) == []
+    end
+
+    @tag evidence: "FM-21"
+    test "that is bounded records a refusal only within the bound of a refusal in a decision",
+         %{admin: admin} do
+      key = "agent.create_refused_in_decision:principal:#{admin.person.id}"
+      refuse = fn -> {:error, :changed_my_mind} end
+
+      RateLimits.stub_hits(%{key => {:deny, 0}})
+
+      assert Audit.decide(admin, "agent.create", [], refuse, bounded: true) ==
+               {:error, :changed_my_mind}
+
+      assert_received {:hit, ^key, 60_000, 60, 1}
+      assert events("agent.create") == []
+
+      RateLimits.stub_hits()
+
+      assert Audit.decide(admin, "agent.create", [], refuse, bounded: true) ==
+               {:error, :changed_my_mind}
+
+      assert [%Event{outcome: :refused, reason: "changed_my_mind"}] = events("agent.create")
+    end
+
+    @tag evidence: "FM-21"
+    test "that is bounded counts a capability lost in it as missing, apart from its other refusals",
+         %{admin: admin} do
+      in_decision = "agent.create_refused_in_decision:principal:#{admin.person.id}"
+      capability = "agent.create_refused:principal:#{admin.person.id}"
+      RateLimits.stub_hits(%{in_decision => {:deny, 0}})
+
+      assert Audit.decide(admin, "agent.create", [], fn -> {:error, :missing_capability} end,
+               bounded: true
+             ) == {:error, :missing_capability}
+
+      assert_received {:hit, ^capability, 60_000, 60, 1}
+      refute_received {:hit, ^in_decision, _window_ms, _limit, _increment}
+      assert [%Event{outcome: :refused, reason: "missing_capability"}] = events("agent.create")
+    end
+
+    test "that is not bounded records each refusal, and asks no bound", %{admin: admin} do
+      RateLimits.stub_hits()
+
+      assert Audit.decide(admin, "agent.create", [], fn -> {:error, :changed_my_mind} end) ==
+               {:error, :changed_my_mind}
+
+      refute_received {:hit, _key, _window_ms, _limit, _increment}
+      assert [%Event{outcome: :refused}] = events("agent.create")
+    end
+
+    test "takes no option it does not know", %{admin: admin} do
+      assert_raise ArgumentError, ~r/unknown keys \[:bound\]/, fn ->
+        Audit.decide(admin, "agent.create", [], fn -> {:ok, :x, []} end, bound: true)
+      end
     end
 
     test "names an action from the catalogue, or does not run" do

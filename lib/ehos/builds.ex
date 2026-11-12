@@ -124,7 +124,7 @@ defmodule Ehos.Builds do
 
       # D-145: a caller looping on what it may not do is refused all the same, unrecorded past
       # its bound, so it cannot fill the record.
-      Audit.recordable_refusal?(scope, @action) ->
+      Audit.recordable_refusal?(scope, @action, :capability) ->
         refused(scope, application, :forbidden, %{})
 
       true ->
@@ -506,7 +506,7 @@ defmodule Ehos.Builds do
 
       # D-145: a reader looping on what they may not read is refused all the same, unrecorded past
       # its bound, so the console's pages cannot fill the record.
-      not Audit.recordable_refusal?(scope, "build.read") ->
+      not Audit.recordable_refusal?(scope, "build.read", :capability) ->
         {:error, :forbidden}
 
       true ->
