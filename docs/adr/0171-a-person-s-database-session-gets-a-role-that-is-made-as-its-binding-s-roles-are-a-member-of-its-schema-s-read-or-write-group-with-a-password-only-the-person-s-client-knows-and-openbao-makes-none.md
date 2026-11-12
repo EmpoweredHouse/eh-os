@@ -66,11 +66,11 @@ reader of Secrets; each session would be a cluster object. Two of the three have
 ([its results](https://github.com/EmpoweredHouse/eh-os/issues/1541#issuecomment-6833535558)).
 
 A second thing makes the decision necessary now.
-[D-170](https://github.com/EmpoweredHouse/eh-os/pull/1546) (proposed, in a pull request, which is
-why this record's number is not the next after the highest on `main`) adds a database outside the
-installation, where a Job makes a binding's roles as a managing role the administrator gave. With
-D-116 as it is, EHOS would have three makers of roles (CloudNativePG, that Job, OpenBao) and, on a
-database outside, two standing roles that make roles.
+[D-170](0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)
+(proposed) adds a database outside the installation, where a Job makes a binding's roles as a
+managing role the administrator gave. With D-116 as it is, EHOS would have three makers of roles
+(CloudNativePG, that Job, OpenBao) and, on a database outside, two standing roles that make
+roles.
 
 ## Decision drivers
 
@@ -199,12 +199,15 @@ run; and because they remove D-150 and D-167 instead of working around what thos
   afterwards. From step 2 these stay: `EXECUTE`
   taken from `PUBLIC` on a schema's routines, the reserved connections, `authentication_timeout`,
   `log_connections`, and the data CA's rotation (D-149).
-- **A database outside the installation** is D-170's to decide. This record gives it the rule:
+- **A database outside the installation** is D-170's, and its plan's, to build. This record gives
+  it the rule:
   the part that makes a binding's roles there makes the two groups with them and a session's role
   the same way, as the managing role the administrator gave, so no `ehos_sessions` is made there,
-  OpenBao gets no way out of the cluster, and that managing role needs no `pg_signal_backend`: it
-  holds `ADMIN` on each role it made, and grants itself the membership that ending its
-  connections needs.
+  OpenBao gets no way out of the cluster. What ends a session's connections there is not part of
+  the rule. The managing role can: it holds `ADMIN` on each role it made, and grants itself the
+  membership that ending its connections needs, with no `pg_signal_backend`. Or a role that
+  reads nothing can, as the keeper is on a managed instance, which needs `pg_signal_backend`
+  there. D-170's step for sessions chooses.
 - **The threat model.** Once this record is accepted, the
   [threat model](../architecture/cross-cutting/threat-model.md)'s rows for OpenBao, the operator
   and `ehos-data` change with the steps that build it.
