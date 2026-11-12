@@ -212,7 +212,8 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
   end
 
   test "an expired session keeps its connection, and the reaper ends it", spike do
-    session = open_session(spike, spike.read, :timer.seconds(100))
+    # Longer than open_session/3 waits for the first sign-in, so the role signs in before it expires.
+    session = open_session(spike, spike.read, :timer.seconds(240))
     report("expiry", "session signed in: #{describe(session.timing)}")
 
     held = Task.async(fn -> sql(session.login, "SELECT pg_sleep(300)") end)
@@ -307,12 +308,21 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
         )
     )
 
+    # By its pid alone: without pg_read_all_stats the reaper reads backend_type as NULL on another
+    # role's backend, which the line below reports.
     orphaned =
-      "FROM pg_stat_activity a WHERE a.pid = #{pid} AND a.backend_type = 'client backend' " <>
+      "FROM pg_stat_activity a WHERE a.pid = #{pid} " <>
         "AND NOT EXISTS (SELECT 1 FROM pg_roles r WHERE r.oid = a.usesysid)"
 
-    assert {seen, 0} = sql(spike.reaper, "SELECT count(*) #{orphaned}")
+    assert {seen, 0} =
+             sql(
+               spike.reaper,
+               "SELECT count(*) || ' backend_type=' || coalesce(max(a.backend_type), '<null>') " <>
+                 orphaned
+             )
+
     report("early end", "the reaper sees it as a backend of no role: #{last_line(seen)}")
+    assert String.starts_with?(last_line(seen), "1 "), "the reaper did not see the backend"
 
     assert {ended, 0} =
              sql(spike.reaper, "SELECT bool_and(pg_terminate_backend(a.pid)) #{orphaned}")
