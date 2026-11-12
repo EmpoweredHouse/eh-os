@@ -25,16 +25,16 @@ access:
   OpenBao holds no read;
 - **the operator reads values**, and writes none.
 
-OpenBao also issues people's database credentials, apart from these values
-([reaching an application's data](data-sessions.md)). The governance plane may ask for one, and
-reads the credential OpenBao issues. The operator writes the connection and the roles they are
-issued on, and reads the kept password of `ehos_sessions`, the role OpenBao connects to an
-instance as; it reads no issued credential. Both policies are in
+OpenBao keeps these values and nothing else: a person's database session needs nothing of it
+([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)). What `main` holds today, in no release, is an earlier design's part, which D-171 takes
+out before one: OpenBao can issue a person's database credential
+([reaching an application's data](data-sessions.md)); the governance plane may ask for one and
+read it; the operator writes the connection and the roles they are issued on, and reads the kept
+password of `ehos_sessions`, the role OpenBao connects to an instance as, which is released and
+which D-171 disarms and drops. Both policies are in
 [`_openbao_config.tpl`](../../../deploy/charts/ehos/templates/_openbao_config.tpl). These paths
 reach no value of a secret that a person supplied: the governance plane still reads none, and the
-operator reads them only through `ehos/data/*`, as above. This part is in no release, and
-[D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) takes it out before one: a person's database session then needs
-nothing of OpenBao, which keeps secrets' values and nothing else.
+operator reads them only through `ehos/data/*`, as above.
 
 A network rule lets only those two reach OpenBao. EHOS's database keeps each secret's name, where it
 is set and its versions, never a value, and a deployment carries the names and versions it was

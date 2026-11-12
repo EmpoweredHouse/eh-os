@@ -42,6 +42,11 @@ own objects at its next periodic pass. While the governance plane is down, the o
 the objects say running; what a workload would need from the governance plane meanwhile is G-20's
 open part ([G-20](../../ADR.md#g-20)).
 
+A fourth kind and one more role of the image are decided and not built ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)): the governance
+plane writes an `EhosSession` for a person's database session, the operator makes that session's
+role from it in the data's namespace, and a keeper there ends its connections
+([reaching an application's data](data-sessions.md)).
+
 ## What each may do in the cluster
 
 - **The governance plane** writes EHOS's objects and nothing else, and lists the nodes, the quotas and

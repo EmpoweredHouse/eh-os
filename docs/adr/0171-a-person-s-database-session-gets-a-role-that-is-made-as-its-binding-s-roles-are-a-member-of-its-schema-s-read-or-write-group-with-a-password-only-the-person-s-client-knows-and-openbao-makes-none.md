@@ -36,7 +36,7 @@ gateway.
 D-116 gives each person's database session a PostgreSQL role of its own and has OpenBao's database
 secrets engine make and drop it. Steps 2 and 3 of
 [Stage 14](../plans/stage-14-reaching-an-applications-data-through-ehos.md) built what that
-needs. Step 2 is released (0.23.0). Step 3 is on `main` and in no release: the latest is 0.28.0.
+needs. Step 2 is released (from 0.24.0). Step 3 is on `main` and in no release: the latest is 0.28.0.
 Steps 4 to 9 are not built.
 
 An audit of those two steps on 12 November 2026
@@ -208,7 +208,7 @@ run; and because they remove D-150 and D-167 instead of working around what thos
   membership that ending its connections needs, with no `pg_signal_backend`. Or a role that
   reads nothing can, as the keeper is on a managed instance, which needs `pg_signal_backend`
   there. D-170's step for sessions chooses.
-- **The threat model.** Once this record is accepted, the
+- **The threat model.** The
   [threat model](../architecture/cross-cutting/threat-model.md)'s rows for OpenBao, the operator
   and `ehos-data` change with the steps that build it.
 
