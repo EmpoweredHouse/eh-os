@@ -23,7 +23,6 @@ defmodule Ehos.Cluster do
       Client,
       Room,
       SecretStore,
-      SessionStore,
       V1Alpha1.EhosApplication,
       V1Alpha1.EhosDeployment,
       V1Alpha1.EhosEnvironment

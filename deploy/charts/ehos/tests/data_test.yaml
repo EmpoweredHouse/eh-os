@@ -288,9 +288,9 @@ tests:
           storageSize: 5Gi
           storageClass: fast
     asserts:
-      # The namespace, its Role and RoleBinding, six rules, and a Cluster and its rule each.
+      # The namespace, its Role and RoleBinding, five rules, and a Cluster and its rule each.
       - hasDocuments:
-          count: 13
+          count: 12
       - equal:
           path: spec.storage.storageClass
           value: fast
@@ -731,36 +731,8 @@ tests:
               - port: 6443
                 protocol: TCP
 
-  # D-116: OpenBao reaches every instance's PostgreSQL, to make and drop people's sessions' roles.
-  - it: admits OpenBao to every instance on 5432
-    documentSelector:
-      path: metadata.name
-      value: ehos-data-from-openbao
-    asserts:
-      - equal:
-          path: spec.podSelector
-          value:
-            matchLabels:
-              cnpg.io/podRole: instance
-      - equal:
-          path: spec.ingress
-          value:
-            - from:
-                - namespaceSelector:
-                    matchLabels:
-                      kubernetes.io/metadata.name: ehos-system
-                  podSelector:
-                    matchLabels:
-                      app.kubernetes.io/name: ehos
-                      app.kubernetes.io/instance: ehos
-                      app.kubernetes.io/component: openbao
-              ports:
-                - port: 5432
-                  protocol: TCP
-
-  - it: admits no OpenBao when the installation runs none
-    set:
-      secrets.enabled: false
+  # D-171: nothing in EHOS's namespace reaches the instances for people's sessions (#1558).
+  - it: admits nothing from OpenBao to the instances
     asserts:
       - containsDocument:
           kind: NetworkPolicy
@@ -768,3 +740,6 @@ tests:
           name: ehos-data-from-openbao
           namespace: ehos-data
         not: true
+      - notMatchRegex:
+          path: spec.ingress[*].from[*].podSelector.matchLabels["app.kubernetes.io/component"]
+          pattern: ^openbao$

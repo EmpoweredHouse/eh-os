@@ -29,9 +29,7 @@ internet can reach. This area answers them by linking the areas, not by repeatin
   the implementation behind them, so the parts EHOS runs on are meant to be swapped without touching
   an application ([what must stay replaceable](cross-cutting/replaceable-seams.md)).
 - **The part facing the world changes nothing itself.** The governance plane writes EHOS's objects
-  and secrets' values, reads no secret but those given to its own pods and nothing in OpenBao but
-  the database credentials it asks for, a right [D-171](../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) takes away before it is
-  released, and
+  and secrets' values, reads no secret but those given to its own pods and nothing in OpenBao, and
   returns no value through any interface ([its trust
   boundary](cross-cutting/governance-plane-trust.md)).
 - **Every path in, inside and out, on one map.** The provider's firewall admits SSH from the

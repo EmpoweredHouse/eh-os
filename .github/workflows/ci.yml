@@ -1119,8 +1119,6 @@ jobs:
           kubectl --context k3d-ehos -n ehos-system describe pods || true
           kubectl --context k3d-ehos -n ehos-system logs deploy/ehos-governance --all-containers || true
           kubectl --context k3d-ehos -n ehos-system logs deploy/ehos-operator || true
-          # OpenBao's own log, without its audit device's records, which are most of it.
-          kubectl --context k3d-ehos -n ehos-system logs deploy/ehos-openbao | grep -v -E '"type":"(request|response)"' || true
           kubectl --context k3d-ehos -n ledger-staging describe pods || true
           kubectl --context k3d-ehos -n ledger-staging logs deploy/ledger --all-containers || true
           kubectl --context k3d-ehos -n ehos-env-production describe pods || true
