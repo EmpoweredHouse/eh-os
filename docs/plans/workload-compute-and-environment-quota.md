@@ -64,7 +64,7 @@ in CI's Cluster job. The same was seen by hand on a trial server with EHOS 0.28.
 on 12 November 2026, a node short of memory included
 ([#1055](https://github.com/EmpoweredHouse/eh-os/issues/1055)). `docs/architecture/maturity.yml`
 names [#1044](https://github.com/EmpoweredHouse/eh-os/pull/1044) and #1063 under D-143's concepts,
-and D-143 has a dated note on what the schema checks. The plan's two open questions were decided
+and D-143 has a dated note on what `ehos.yaml/v7` checks. The plan's two open questions were decided
 with the user on #1055.
 
 **Left, outside this plan:**
