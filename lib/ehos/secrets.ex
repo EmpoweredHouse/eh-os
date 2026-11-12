@@ -693,9 +693,10 @@ defmodule Ehos.Secrets do
   defp refused(scope, action, entry) do
     principal = Scope.principal(scope)
 
-    if Audit.recordable?(["#{action}_refused:principal:#{principal && principal.id}"]) do
-      _ = Audit.refused(scope, action, :missing_capability, entry)
-    end
+    key = "#{action}_refused:principal:#{principal && principal.id}"
+
+    _recorded =
+      Audit.recordable?([key]) and Audit.refused(scope, action, :missing_capability, entry)
 
     {:error, :forbidden}
   end
