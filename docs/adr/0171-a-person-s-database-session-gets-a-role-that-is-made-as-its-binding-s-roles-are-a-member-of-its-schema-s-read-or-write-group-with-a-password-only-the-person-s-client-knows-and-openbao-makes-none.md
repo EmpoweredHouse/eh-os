@@ -199,12 +199,15 @@ run; and because they remove D-150 and D-167 instead of working around what thos
   afterwards. From step 2 these stay: `EXECUTE`
   taken from `PUBLIC` on a schema's routines, the reserved connections, `authentication_timeout`,
   `log_connections`, and the data CA's rotation (D-149).
-- **A database outside the installation** is D-170's to decide. This record gives it the rule:
+- **A database outside the installation** is D-170's, and its plan's, to build. This record gives
+  it the rule:
   the part that makes a binding's roles there makes the two groups with them and a session's role
   the same way, as the managing role the administrator gave, so no `ehos_sessions` is made there,
   OpenBao gets no way out of the cluster, and that managing role needs no `pg_signal_backend`: it
   holds `ADMIN` on each role it made, and grants itself the membership that ending its
-  connections needs.
+  connections needs. It then has that session's privileges; a role that ends connections and
+  reads nothing, as the keeper is on a managed instance, would need `pg_signal_backend` there,
+  and D-170 chooses.
 - **The threat model.** Once this record is accepted, the
   [threat model](../architecture/cross-cutting/threat-model.md)'s rows for OpenBao, the operator
   and `ehos-data` change with the steps that build it.

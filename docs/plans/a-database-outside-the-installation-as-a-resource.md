@@ -299,16 +299,21 @@ id, the API's tests, `docs/ehosctl.md`'s test, and `ehosctl` released with the c
 ### 6 · A person's data session reaches it
 
 How a person's database session gets its role is not settled for a managed instance: D-116,
-D-150 and D-167 have OpenBao make it as a managing role `ehos_sessions`, and
+with D-150 and D-167 for its managing role, has OpenBao make it as `ehos_sessions`, and
 [D-171](../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), proposed, would have it made as the binding's roles are made. This step
-follows whichever holds when it starts. With D-171: the part that provisions the binding makes
-the session's role as the managing role, no `ehos_sessions` is made, OpenBao gets no way out of
-the cluster, and the step says which part holds the managing role's password to end a session at
-its time. With D-116: the provisioning Job makes `ehos_sessions`, and OpenBao gets a network rule
-to the listed ranges and the database's bundle. Either way the data gateway gets a rule to the
-listed ranges and the database's bundle; the connections the instance keeps for applications
-(`reserved_connections`) are the administrator's to set in the cloud, and the check reports
-them; and a person's role is given its password as a verifier.
+follows whichever holds when it starts.
+
+- **With D-171:** the part that provisions the binding makes the session's role as the managing
+  role, no `ehos_sessions` is made, and OpenBao gets no way out of the cluster. The step says
+  which part, never the governance plane or the operator, holds the managing role's password all
+  the time to end a session at its time, and what ends a session's connections.
+- **With D-116:** the provisioning Job makes `ehos_sessions`, and OpenBao gets a network rule to
+  the listed ranges and the database's bundle. OpenBao's statements for a person's role send its
+  password as a verifier, or the step says why they cannot.
+- **Either way:** the data gateway (D-149) gets a rule to the listed ranges and the database's
+  bundle; the connections the instance keeps for applications (`reserved_connections`) are the
+  administrator's to set in the cloud, and the check reports them; and the step asks for
+  `ADMIN OPTION` on `pg_signal_backend` if what it builds needs it.
 
 Until this step, a session on a database outside is refused, saying so.
 

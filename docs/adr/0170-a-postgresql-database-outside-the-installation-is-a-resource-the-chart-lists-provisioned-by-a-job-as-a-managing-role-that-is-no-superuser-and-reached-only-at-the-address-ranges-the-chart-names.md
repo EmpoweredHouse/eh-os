@@ -126,10 +126,12 @@ bindings, the schema `ehos_<application>_<environment>` and the two roles
 **The managing role.** The administrator makes one role for EHOS with `CREATEROLE`, `CREATE`
 on that one database, a connection limit, and `ADMIN OPTION` on the predefined role EHOS's roles
 are members of (`pg_use_reserved_connections`, D-149), which `CREATEROLE` alone may not grant
-from PostgreSQL 16. It asks for none on `pg_signal_backend`: D-116 gives that role to
-`ehos_sessions`, which does not need it
-([#1527](https://github.com/EmpoweredHouse/eh-os/issues/1527)), and [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), proposed, makes no
-`ehos_sessions`. It is not a superuser, not a member of
+from PostgreSQL 16. It asks for none on `pg_signal_backend` yet. That role is for people's
+sessions alone, and the plan's step for them asks for it if what it builds needs it: D-116 makes
+`ehos_sessions` a member, which
+[#1527](https://github.com/EmpoweredHouse/eh-os/issues/1527) reads as not needed and has not
+shown on a cluster, and [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), proposed, makes no `ehos_sessions`. The managing role is not a
+superuser, not a member of
 `rds_superuser` or `cloudsqlsuperuser`, and may not create databases. EHOS creates, alters and
 drops only roles and schemas whose names start with `ehos_`. PostgreSQL 16 is the floor for this
 too, not only for D-149: before it, `CREATEROLE` could grant itself any role but the superuser.
@@ -140,17 +142,18 @@ does on a managed instance, and `CREATE` on the database from `PUBLIC` where som
 A managed instance's `pg_hba` admits application roles to one database, over TLS alone; there,
 only this preparation and the server's own setting do.
 
-**The object and its check.** The chart writes an `EhosResource` for each entry, in
-`ehos-system` ([D-28](0028-cluster-api.md)), once its definition is there: the chart ships its
-definitions as templates, so the plan's step shows on a new cluster how (a hook after install and
-upgrade, or the definitions installed first). The governance plane's `Role` gains only the right
-to read it. The operator realises it as a check Job in `ehos-data`, run when the object changes
-and once an hour, one at a time for a resource, whose result it writes to the object's status.
-The check connects as the managing role and reports: the database answers; its certificate
-verifies by name against `ca`; the server refuses a connection without TLS; PostgreSQL is 16 or
-later; the managing role is as above; `PUBLIC` holds no `CREATE` or `TEMPORARY` on the database,
-and no `CONNECT` on another that takes connections, a provider's own aside. The status is the operator's word, so it guards against a mistake,
-not against an operator someone has taken over. The governance plane reads the status
+**The object and its check.** The chart writes an `EhosResource` for each entry, in `ehos-system`
+([D-28](0028-cluster-api.md)), once its definition is there: the chart ships its definitions as
+templates, so the plan's step shows on a new cluster how (a hook after install and upgrade, or the
+definitions installed first). The governance plane's `Role` gains only the right to read it. The
+operator realises it as a check Job in `ehos-data`, run when the object changes and once an hour,
+one at a time for a resource, whose result it writes to the object's status. The check connects as
+the managing role and reports: the database answers; its certificate verifies by name against
+`ca`; the server refuses a connection without TLS; PostgreSQL is 16 or later; the managing role is
+as above, a member of no predefined role it was not asked for; `PUBLIC` holds no `CREATE` or
+`TEMPORARY` on the database, and no `CONNECT` on another that takes connections, a provider's own
+aside. The status is the operator's word, so it guards against a mistake, not against an operator
+someone has taken over. The governance plane reads the status
 ([D-90](0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md))
 and refuses, recorded, a deployment bound to a resource whose check does not pass.
 
@@ -159,8 +162,8 @@ passwords as it does today, into `ehos-data` and the environment, and then a pro
 `ehos-data`: EHOS's image, connected as the managing role from the administrator's Secret, which
 it names and never reads. The Job makes the owner role and the runtime role with their connection limits and
 memberships, and the schema owned by the owner role. If [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) is accepted, it makes the
-schema's two group roles, without login, with them, and the grants Job grants to them. It sends
-each password as the SCRAM-SHA-256
+schema's two group roles, without login, with them, the grants Job grants to them, and a removal
+that reclaims drops them with the two roles, marked the same way. It sends each password as the SCRAM-SHA-256
 verifier it computes, never in clear, since a statement can reach the logs of a server EHOS does
 not configure. It refuses a schema another role owns and a schema whose roles are gone, which
 CloudNativePG's objects told the operator before. Every Job has a deadline, a time after which it
@@ -211,10 +214,15 @@ binding to another resource stays its own record (D-54). EHOS's own database is 
 on an `external` resource is refused until the plan's step for it, which opens the data
 gateway's way to the listed ranges. How a session's role is made there follows the record that
 decides it for a managed instance. D-116 has OpenBao make it as a managing role
-`ehos_sessions`. [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), proposed, would have it made as the binding's roles are made, as the
-managing role of this record, with no `ehos_sessions` and no way for OpenBao out of the cluster.
-The step then also says which part holds the managing role's password to end a session at its
-time, which a Job that runs once cannot do.
+`ehos_sessions`, with a way for OpenBao to the listed ranges: OpenBao, whose compromise then
+reaches every application's data, would connect outside the cluster. [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), proposed, would
+have it made as the binding's roles are made, as the managing role of this record, with no
+`ehos_sessions` and no way for OpenBao out of the cluster. The step then says which part, never
+the governance plane or the operator, holds the managing role's password all the time to end a
+session at its time, where a Job holds it only while it runs, and states that cost. It also
+says what ends a session's connections: the managing role as a member of the session's role,
+which then has that session's privileges, or a role with `pg_signal_backend` alone, which reads
+nothing and can end any connection on a server the company may share.
 
 **The threat model.** Once this record is accepted, the
 [threat model](../architecture/cross-cutting/threat-model.md) gains the boundary to a database
@@ -252,9 +260,11 @@ outside the installation, and the rows this record touches change with it.
   or subnet as a listed resource, where every bound workload then has a way to it. The chart
   cannot see that; the guide says to keep it apart.
 - Bad, because the check does not report where the database takes connections from. On a managed
-  instance `pg_hba` and the network rules are EHOS's; outside, a managing role's password that
-  leaked may work from wherever the provider's network admits. The guide says to give the
-  database no public address.
+  instance `pg_hba` and the network rules are EHOS's; outside, a password that leaked, the
+  managing role's or an application's role's, may work from wherever the provider's network
+  admits, and a person could use a session's password past the data gateway (D-149). The listed
+  ranges bound only what leaves the cluster. The guide says to prefer a private address and to
+  admit, at the provider's own firewall, the server's addresses alone.
 - Bad, because every first deployment and every teardown opens a connection as the managing role,
   against a limit the provider sets. The role's own connection limit bounds it.
 - Bad, because the traffic leaves the cluster, where a new pod is unconfined for a moment
@@ -351,9 +361,12 @@ plan [a database outside the installation as a resource](../plans/a-database-out
 Not checked yet, and the plan's run on each cloud settles it: whether Cloud SQL's certificate
 verifies by name, which CA each provider needs and how it rotates, and whether each lets
 `reserved_connections` be set, which D-149 needs for people's sessions; whether an administrator
-who is no superuser there can grant `ADMIN OPTION` on `pg_use_reserved_connections`, and can take
+who is no superuser there can grant `ADMIN OPTION` on `pg_use_reserved_connections`, can grant
+itself a role it made so that it ends that role's connections, and can take
 `CONNECT` from `PUBLIC` on the databases the provider owns, or which of those the check must
-leave aside; and whether each provider's password rules take a role made with a ready verifier.
+leave aside; whether a provider sets `createrole_self_grant`, with which the managing role would
+inherit every role it makes; whether a private address can be held to the server's addresses;
+and whether each provider's password rules take a role made with a ready verifier.
 A check that cannot pass on a provider refuses every deployment there, so the check's list is
 settled by those runs before a release offers it.
 
