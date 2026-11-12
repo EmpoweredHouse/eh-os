@@ -34,8 +34,9 @@ there, or failed after the active one. The console sets both on the application'
 templates", and the console, the API and `ehosctl` name the template each one came from. A
 cluster test shows that `ehosctl`'s `--no-role-bindings` gives a preview neither.
 
-**Next:** nothing in this plan. Its follow-ups stay open under its milestone: [#1304](https://github.com/EmpoweredHouse/eh-os/issues/1304),
-[#1338](https://github.com/EmpoweredHouse/eh-os/issues/1338) and [#1478](https://github.com/EmpoweredHouse/eh-os/issues/1478).
+**Next:** nothing in this plan. Of its follow-ups, [#1304](https://github.com/EmpoweredHouse/eh-os/issues/1304)
+and [#1338](https://github.com/EmpoweredHouse/eh-os/issues/1338) are fixed, and [#1478](https://github.com/EmpoweredHouse/eh-os/issues/1478)
+is accepted. [#1516](https://github.com/EmpoweredHouse/eh-os/issues/1516) stays open under its milestone.
 
 ## Context
 
