@@ -30,14 +30,15 @@ and each refusal was a row of the longest-kept table:
   that is not valid, a role that is not the application's, an entry that is not there
   ([#1516](https://github.com/EmpoweredHouse/eh-os/issues/1516)).
 
-The fix for #1304 bounded the first without a record. Both reviews of #1516 found that the code then
+The fix for #1304 bounded the first without a record, as the builds had already bounded a person's
+refused read of a build and refused registration ([#1045](https://github.com/EmpoweredHouse/eh-os/issues/1045)). Both reviews of #1516 found that the code then
 contradicted D-145 and [FM-21](../TESTING.md#authority).
 
 ## Decision drivers
 
 - A person who loops on a refused call cannot fill the record, as D-145 asks of a workload.
 - An auditor still sees each person who was refused, and at every minute they were refused, what
-  they asked for in the first 60 refusals of each kind.
+  they asked for in the first 60 refusals of each kind, for each action, on each node.
 - One kind of refusal does not hide another, as D-145 asks: cheap refusals where a person may act
   do not hide their refusals where they may not.
 - One mechanism, D-145's, not one per module.

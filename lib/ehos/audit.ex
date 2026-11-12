@@ -346,7 +346,7 @@ defmodule Ehos.Audit do
   `kind` is `:capability` for a refusal of what the caller may not do, and `:decision` for one
   that a caller who may do it gets from the decision, such as a value that is not valid. Each kind
   has its own bound, so that cheap refusals where the caller may act do not hide its refusals
-  where it may not.
+  where it may not (D-169).
   """
   @spec recordable_refusal?(Scope.t() | nil, action(), :capability | :decision) :: boolean()
   def recordable_refusal?(scope, action, kind),
