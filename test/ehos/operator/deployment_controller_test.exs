@@ -2166,7 +2166,11 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     put(cluster, %{
       "apiVersion" => "ehos.empowered.house/v1alpha1",
       "kind" => "EhosEnvironment",
-      "metadata" => %{"name" => "production", "namespace" => "ehos-system"},
+      "metadata" => %{
+        "name" => "production",
+        "namespace" => "ehos-system",
+        "uid" => @environment_uid
+      },
       "spec" => if(type, do: %{"type" => type}, else: %{})
     })
   end
@@ -2725,6 +2729,28 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       mock_namespace_unreadable()
       assert %{"reason" => "EnvironmentNotReady"} = data_ready(run(:add, deployment()))
+    end
+
+    @tag evidence: "D-170"
+    test "a namespace an earlier object of its environment's name left, waits", %{
+      cluster: cluster
+    } do
+      put(cluster, %{
+        "apiVersion" => "ehos.empowered.house/v1alpha1",
+        "kind" => "EhosEnvironment",
+        "metadata" => %{
+          "name" => "production",
+          "namespace" => "ehos-system",
+          "uid" => "a-later-uid"
+        },
+        "spec" => %{"type" => "production"}
+      })
+
+      assert %{"reason" => "EnvironmentNotReady", "message" => message} =
+               data_ready(run(:add, deployment()))
+
+      assert message == "The namespace ehos-env-production is not the environment's."
+      refute fetch(cluster, "Deployment", "ehos-env-production", "ledger")
     end
 
     # Invalid bytes would fail the request's encoding, whose error carries the request itself.

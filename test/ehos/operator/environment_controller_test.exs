@@ -576,7 +576,8 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
         {:ok, [%{"metadata" => %{"name" => "ehos-address-left"}}]}
       )
 
-      mock_deletes(3, self())
+      mock_deletes(2, self())
+      mock_namespace_deleted(self())
 
       result = run(:modify, environment(2, finalizers: [@finalizer], deleting: true))
 
@@ -673,7 +674,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       mock_namespace({:ok, our_namespace()})
       mock_deployments({:ok, []})
       mock_no_addresses(@addresses)
-      mock_delete("Namespace", nil, "ehos-env-production", {:error, {:forbidden, "no"}})
+      mock_namespace_deleted(self(), {:error, {:forbidden, "no"}})
       mock_namespace({:error, :not_found})
       mock_deployments({:ok, []})
       mock_no_addresses(@left)
@@ -726,7 +727,8 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       )
 
       mock_addresses("Service", @addresses, {:ok, []})
-      mock_deletes(2, self())
+      mock_deletes(1, self())
+      mock_namespace_deleted(self())
 
       result = run(:delete, environment(3))
 
@@ -875,6 +877,14 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     expect(KubeMock, :delete, times, fn _conn, _api, kind, namespace, name ->
       send(test, {:deleted, kind, namespace, name})
       :ok
+    end)
+  end
+
+  # The namespace is deleted only while its uid is the one read: `test` receives what was deleted.
+  defp mock_namespace_deleted(test, answer \\ :ok) do
+    expect(KubeMock, :delete_exact, fn _conn, "v1", "Namespace", nil, name, @namespace_uid ->
+      send(test, {:deleted, "Namespace", nil, name})
+      answer
     end)
   end
 end

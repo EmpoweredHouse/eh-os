@@ -12,7 +12,7 @@ defmodule Ehos.Operator.EnvironmentController do
   An environment carries the operator's finalizer, since what it made lives in another namespace
   and an owner reference cannot cross one. When the object is deleted, the operator deletes the
   namespace, which takes everything in it, and lets the object go once the namespace is gone. Its
-  addresses, which are in `ehos-addresses` (D-117), go first: those its namespace's uid labels, so
+  addresses, which are in `ehos-addresses`, go first: those its namespace's uid labels, so
   none of an environment made again under its name. It never deletes a namespace it did not make:
   one that lacks its labels is left, and the object let go.
 

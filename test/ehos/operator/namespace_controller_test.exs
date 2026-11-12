@@ -53,7 +53,8 @@ defmodule Ehos.Operator.NamespaceControllerTest do
       )
 
       mock_addresses("Service", {:ok, []})
-      mock_deletes(2, self())
+      mock_deletes(1, self())
+      mock_namespace_deleted(self())
 
       run(:reconcile, namespace())
 
@@ -66,7 +67,7 @@ defmodule Ehos.Operator.NamespaceControllerTest do
       mock_deployments({:ok, []})
       mock_addresses("Ingress", {:ok, []})
       mock_addresses("Service", {:ok, []})
-      mock_deletes(1, self())
+      mock_namespace_deleted(self())
 
       run(:add, namespace())
 
@@ -78,7 +79,7 @@ defmodule Ehos.Operator.NamespaceControllerTest do
       mock_deployments({:ok, []})
       mock_addresses("Ingress", {:ok, []})
       mock_addresses("Service", {:ok, []})
-      mock_deletes(1, self())
+      mock_namespace_deleted(self())
 
       run(:reconcile, namespace())
 
@@ -90,11 +91,77 @@ defmodule Ehos.Operator.NamespaceControllerTest do
       mock_deployments({:ok, []})
       mock_addresses("Ingress", {:ok, []})
       mock_addresses("Service", {:ok, []})
-      mock_deletes(1, self())
+      mock_namespace_deleted(self())
 
       run(:reconcile, without_uid_label(namespace()))
 
       assert_received {:deleted, "Namespace", nil, "ehos-env-production"}
+    end
+
+    test "is left when the namespace of its name is another one by the time it is deleted" do
+      mock_object({:error, :not_found})
+      mock_deployments({:ok, []})
+      mock_addresses("Ingress", {:ok, []})
+      mock_addresses("Service", {:ok, []})
+      mock_namespace_deleted(self(), {:error, :conflict})
+
+      run(:reconcile, namespace())
+
+      assert_received {:deleted, "Namespace", nil, "ehos-env-production"}
+    end
+
+    test "waits only for the deployments made before a later object of its name" do
+      mock_object(
+        {:ok,
+         %{
+           "metadata" => %{
+             "name" => "production",
+             "uid" => "a-later-uid",
+             "creationTimestamp" => "2026-11-12T10:00:00Z"
+           }
+         }}
+      )
+
+      mock_deployments(
+        {:ok,
+         [
+           %{
+             "metadata" => %{"creationTimestamp" => "2026-11-12T10:00:05Z"},
+             "spec" => %{"environment" => "production"}
+           }
+         ]}
+      )
+
+      mock_addresses("Ingress", {:ok, []})
+      mock_addresses("Service", {:ok, []})
+      mock_namespace_deleted(self())
+
+      run(:reconcile, namespace())
+
+      assert_received {:deleted, "Namespace", nil, "ehos-env-production"}
+
+      mock_object(
+        {:ok,
+         %{
+           "metadata" => %{
+             "name" => "production",
+             "uid" => "a-later-uid",
+             "creationTimestamp" => "2026-11-12T10:00:00Z"
+           }
+         }}
+      )
+
+      mock_deployments(
+        {:ok,
+         [
+           %{
+             "metadata" => %{"creationTimestamp" => "2026-11-12T09:59:00Z"},
+             "spec" => %{"environment" => "production"}
+           }
+         ]}
+      )
+
+      run(:reconcile, namespace())
     end
 
     @tag evidence: "D-100"
@@ -187,6 +254,14 @@ defmodule Ehos.Operator.NamespaceControllerTest do
     expect(KubeMock, :delete, times, fn _conn, _api, kind, namespace, name ->
       send(test, {:deleted, kind, namespace, name})
       :ok
+    end)
+  end
+
+  # The namespace is deleted only while its uid is the one read: `test` receives what was deleted.
+  defp mock_namespace_deleted(test, answer \\ :ok) do
+    expect(KubeMock, :delete_exact, fn _conn, "v1", "Namespace", nil, name, @namespace_uid ->
+      send(test, {:deleted, "Namespace", nil, name})
+      answer
     end)
   end
 end

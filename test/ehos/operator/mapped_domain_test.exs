@@ -541,7 +541,7 @@ defmodule Ehos.Operator.MappedDomainTest do
   defp environment(name) do
     %{
       "kind" => "EhosEnvironment",
-      "metadata" => %{"name" => name, "namespace" => "ehos-system"},
+      "metadata" => %{"name" => name, "namespace" => "ehos-system", "uid" => @environment_uid},
       "spec" => %{"type" => "production"}
     }
   end

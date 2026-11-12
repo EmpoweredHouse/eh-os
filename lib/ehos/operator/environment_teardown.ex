@@ -1,6 +1,6 @@
 defmodule Ehos.Operator.EnvironmentTeardown do
   @moduledoc """
-  Takes an environment's namespace down: its addresses in `ehos-addresses` first (D-117), then the
+  Takes an environment's namespace down: its addresses in `ehos-addresses` first, then the
   namespace, which takes everything in it, once no deployment names the environment (D-100).
 
   `Ehos.Operator.EnvironmentController` does it for an object it holds with its finalizer, and for
@@ -30,17 +30,19 @@ defmodule Ehos.Operator.EnvironmentTeardown do
     end
   end
 
-  defp left_behind(conn, namespace, name, {:ok, object}) do
-    if Environment.ours?(namespace, name, object["metadata"]["uid"]),
+  # A later object of the environment's name has deployments of its own, which never go into this
+  # namespace (`Ehos.Operator.DeploymentController.Target`): only those made before it are waited for.
+  defp left_behind(conn, namespace, name, {:ok, %{"metadata" => metadata}}) do
+    if Environment.ours?(namespace, name, metadata["uid"]),
       do: :ok,
-      else: gone(conn, namespace, name)
+      else: gone(conn, namespace, name, metadata["creationTimestamp"])
   end
 
-  defp left_behind(conn, namespace, name, :none), do: gone(conn, namespace, name)
+  defp left_behind(conn, namespace, name, :none), do: gone(conn, namespace, name, nil)
   defp left_behind(_conn, _namespace, _name, :unknown), do: :ok
 
-  defp gone(conn, namespace, name) do
-    if deployments_left?(conn, name) do
+  defp gone(conn, namespace, name, before) do
+    if deployments_left?(conn, name, before) do
       :ok
     else
       Logger.info("The environment #{name} is gone, and its namespace with it.")
@@ -78,7 +80,9 @@ defmodule Ehos.Operator.EnvironmentTeardown do
   labels with it. One that cannot be listed is waited for too.
   """
   @spec deployments_left?(K8s.Conn.t(), String.t()) :: boolean()
-  def deployments_left?(conn, name) do
+  def deployments_left?(conn, name), do: deployments_left?(conn, name, nil)
+
+  defp deployments_left?(conn, name, before) do
     case Kube.current().list(
            conn,
            "#{Ehos.Cluster.group()}/v1alpha1",
@@ -87,7 +91,11 @@ defmodule Ehos.Operator.EnvironmentTeardown do
            %{Environment.environment_label() => name}
          ) do
       {:ok, deployments} ->
-        left = Enum.filter(deployments, &(get_in(&1, ["spec", "environment"]) == name))
+        left =
+          Enum.filter(
+            deployments,
+            &(get_in(&1, ["spec", "environment"]) == name and made_before?(&1, before))
+          )
 
         if left != [] do
           Logger.info(
@@ -104,6 +112,16 @@ defmodule Ehos.Operator.EnvironmentTeardown do
     end
   end
 
+  defp made_before?(_deployment, nil), do: true
+
+  # Kubernetes writes every timestamp as RFC 3339 in UTC to the second, so two compare as text; one
+  # without its own is waited for.
+  defp made_before?(%{"metadata" => %{"creationTimestamp" => made}}, before)
+       when is_binary(made) and is_binary(before),
+       do: made < before
+
+  defp made_before?(_deployment, _before), do: true
+
   @doc """
   Removes the environment `name`'s addresses, then deletes `namespace`. `:error` when an address
   could not be removed, which holds the namespace until the next pass.
@@ -111,7 +129,7 @@ defmodule Ehos.Operator.EnvironmentTeardown do
   @spec torn_down(K8s.Conn.t(), String.t(), map()) :: :ok | :error
   def torn_down(conn, name, namespace) do
     with :ok <- addresses_removed(conn, name, namespace),
-         do: namespace_deleted(conn, namespace["metadata"]["name"])
+         do: namespace_deleted(conn, namespace["metadata"])
   end
 
   @doc """
@@ -179,10 +197,16 @@ defmodule Ehos.Operator.EnvironmentTeardown do
     end
   end
 
-  defp namespace_deleted(conn, namespace) do
-    case Kube.current().delete(conn, "v1", "Namespace", nil, namespace) do
+  # By its uid too: a pass may act on a namespace read a while ago, and the namespace of that name
+  # may be a later environment's by now.
+  defp namespace_deleted(conn, %{"name" => namespace, "uid" => uid}) do
+    case Kube.current().delete_exact(conn, "v1", "Namespace", nil, namespace, uid) do
       result when result in [:ok, {:error, :not_found}] ->
         Logger.info("Deleting the namespace #{namespace}.")
+        :ok
+
+      {:error, :conflict} ->
+        Logger.info("The namespace #{namespace} is another one now, and is left.")
         :ok
 
       {:error, reason} ->
