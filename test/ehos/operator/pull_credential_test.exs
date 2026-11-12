@@ -14,6 +14,9 @@ defmodule Ehos.Operator.PullCredentialTest do
 
   @document ~s({"auths":{"ghcr.io":{"auth":"dXNlcjp0b2tlbg=="}}})
 
+  # D-172: the uid of the EhosEnvironment its namespace was made for.
+  @environment_uid "e7a0c2d4-0000-4000-8000-000000000000"
+
   setup :verify_on_exit!
   setup {Ehos.SettingsStubs, :real}
 
@@ -186,7 +189,11 @@ defmodule Ehos.Operator.PullCredentialTest do
     KubeMock
     |> stub(:get, fn
       _conn, "v1", "Namespace", nil, name ->
-        {:ok, Environment.namespace(String.replace_prefix(name, "ehos-env-", ""))}
+        {:ok,
+         Environment.namespace(
+           String.replace_prefix(name, "ehos-env-", ""),
+           @environment_uid
+         )}
 
       _conn, "v1", "Secret", "ehos-env-production", "ehos-pull" ->
         copy

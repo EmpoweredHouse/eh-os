@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-5.md), interim ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-57](../../adr/0057-several-production-environments-and-resources-apart.md), [D-58](../../adr/0058-a-removed-environment-keeps-its-row-and-frees-its-name.md), [D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md), [D-101](../../adr/0101-a-teardown-deletes-cluster-objects-after-it-commits-keeps-a-schema-s-name-until-its-data-is-gone-and-the-operator-drops-only-what-is-plainly-ephemeral.md), [D-143](../../adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md)
+**Records:** [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-57](../../adr/0057-several-production-environments-and-resources-apart.md), [D-58](../../adr/0058-a-removed-environment-keeps-its-row-and-frees-its-name.md), [D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md), [D-101](../../adr/0101-a-teardown-deletes-cluster-objects-after-it-commits-keeps-a-schema-s-name-until-its-data-is-gone-and-the-operator-drops-only-what-is-plainly-ephemeral.md), [D-143](../../adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md), [D-172](../../adr/0172-the-operator-ties-an-environment-s-namespace-to-its-object-s-uid-and-deletes-a-namespace-whose-object-is-gone.md)
 
 **Known gaps:** [G-22](../../ADR.md#g-22)
 
@@ -96,6 +96,14 @@ the application, by its pipeline, or by EHOS when it expires:
 3. The operator drops its data: each application's schema and roles on the non-production resource.
    It drops data only when the environment's object says it is ephemeral and the database role was
    made to be dropped. A resource binding keeps the schema's name until the data is gone.
+
+**Its namespace goes with its object.** The operator holds an environment's object until it has
+deleted the namespace, and it ties the namespace to that one object, not to its name: an environment
+whose name was used before never takes over a namespace the earlier one left. A namespace whose
+object is gone, however that came about, is deleted by the operator when the object is deleted, or
+failing that, by a sweep the operator repeats on its own, and only once no deployment
+names the environment
+([D-172](../../adr/0172-the-operator-ties-an-environment-s-namespace-to-its-object-s-uid-and-deletes-a-namespace-whose-object-is-gone.md)).
 
 An ephemeral environment made before ephemeral environments belonged to an application, or by the
 release command, belongs to none. It is removed by someone holding `ehos.environment.manage` for the

@@ -22,10 +22,10 @@ defmodule Ehos.Operator.DeploymentController.Target do
   @doc """
   Answers the uid of `environment`'s namespace once it is ready for a deployment.
 
-  The environment's namespace is the operator's, and not being deleted, and it holds the
-  operator's copy of the pull credential when the installation has one: a pod made before the
-  copy cannot pull, and a workload's first rollout would stall on it (#224). Its uid names the
-  environment's addresses (D-117, #828).
+  The environment's namespace is the operator's, made for the environment's object of today, and
+  not being deleted, and it holds the operator's copy of the pull credential when the installation
+  has one: a pod made before the copy cannot pull, and a workload's first rollout would stall on
+  it (#224). Its uid names the environment's addresses (D-117, #828).
   """
   @spec environment(K8s.Conn.t(), String.t(), Environment.t()) ::
           {:ok, String.t()} | Objects.error()
@@ -34,17 +34,7 @@ defmodule Ehos.Operator.DeploymentController.Target do
 
     case Kube.current().get(conn, "v1", "Namespace", nil, namespace) do
       {:ok, existing} ->
-        cond do
-          not Environment.ours?(existing, environment) ->
-            {:error, "EnvironmentNotReady",
-             "The namespace #{namespace} is not the environment's."}
-
-          is_map_key(existing["metadata"], "deletionTimestamp") ->
-            {:error, "EnvironmentNotReady", "The namespace #{namespace} is being deleted."}
-
-          true ->
-            pulled(conn, environment, existing, settings)
-        end
+        usable(conn, environment, existing, settings, object_uid(conn, environment))
 
       {:error, :not_found} ->
         {:error, "EnvironmentNotReady",
@@ -54,6 +44,51 @@ defmodule Ehos.Operator.DeploymentController.Target do
         {:error, "EnvironmentNotReady", describe(reason)}
     end
   end
+
+  # D-172: a namespace an earlier object of the environment's name left is not its namespace, and
+  # the operator deletes it once no deployment made before today's object names the environment.
+  # With no object found, the name decides, as `typed/2` lets such a deployment through.
+  defp object_uid(conn, environment) do
+    case Kube.current().get(
+           conn,
+           "#{Ehos.Cluster.group()}/v1alpha1",
+           "EhosEnvironment",
+           Ehos.Cluster.namespace(),
+           environment
+         ) do
+      {:ok, object} ->
+        {:ok, object["metadata"]["uid"]}
+
+      {:error, :not_found} ->
+        :none
+
+      {:error, reason} ->
+        {:error, "EnvironmentNotReady", "EhosEnvironment #{environment}: #{describe(reason)}"}
+    end
+  end
+
+  defp usable(_conn, _environment, _existing, _settings, {:error, _reason, _message} = error),
+    do: error
+
+  defp usable(conn, environment, existing, settings, uid) do
+    namespace = existing["metadata"]["name"]
+
+    cond do
+      not namespace_of?(existing, environment, uid) ->
+        {:error, "EnvironmentNotReady", "The namespace #{namespace} is not the environment's."}
+
+      is_map_key(existing["metadata"], "deletionTimestamp") ->
+        {:error, "EnvironmentNotReady", "The namespace #{namespace} is being deleted."}
+
+      true ->
+        pulled(conn, environment, existing, settings)
+    end
+  end
+
+  defp namespace_of?(existing, environment, {:ok, uid}),
+    do: Environment.ours?(existing, environment, uid)
+
+  defp namespace_of?(existing, environment, :none), do: Environment.ours?(existing, environment)
 
   @doc """
   Answers `workload` with its environment's type.

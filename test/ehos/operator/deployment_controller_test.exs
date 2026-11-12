@@ -27,6 +27,8 @@ defmodule Ehos.Operator.DeploymentControllerTest do
   @app_secret "ehos-role-ehos-ledger-production-app"
   # The uid of the environment's namespace, which names its addresses (D-117, #828).
   @namespace_uid "6c1f0e3a-0000-4000-8000-000000000000"
+  # D-172: the uid of the EhosEnvironment its namespace was made for.
+  @environment_uid "e7a0c2d4-0000-4000-8000-000000000000"
   # A password as the operator makes them, 43 URL-safe characters, written before a pass stopped.
   @stopped String.duplicate("s", 43)
 
@@ -44,7 +46,16 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       end)
 
     mock_cluster(cluster, self())
-    put(cluster, put_in(Environment.namespace("production"), ["metadata", "uid"], @namespace_uid))
+
+    put(
+      cluster,
+      put_in(
+        Environment.namespace("production", @environment_uid),
+        ["metadata", "uid"],
+        @namespace_uid
+      )
+    )
+
     %{cluster: cluster, openbao: openbao_sessions()}
   end
 
@@ -2155,7 +2166,11 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     put(cluster, %{
       "apiVersion" => "ehos.empowered.house/v1alpha1",
       "kind" => "EhosEnvironment",
-      "metadata" => %{"name" => "production", "namespace" => "ehos-system"},
+      "metadata" => %{
+        "name" => "production",
+        "namespace" => "ehos-system",
+        "uid" => @environment_uid
+      },
       "spec" => if(type, do: %{"type" => type}, else: %{})
     })
   end
@@ -2700,7 +2715,11 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       put(
         cluster,
-        put_in(Environment.namespace("production"), ["metadata", "deletionTimestamp"], "now")
+        put_in(
+          Environment.namespace("production", @environment_uid),
+          ["metadata", "deletionTimestamp"],
+          "now"
+        )
       )
 
       assert %{"reason" => "EnvironmentNotReady", "message" => message} =
@@ -2710,6 +2729,28 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       mock_namespace_unreadable()
       assert %{"reason" => "EnvironmentNotReady"} = data_ready(run(:add, deployment()))
+    end
+
+    @tag evidence: "D-172"
+    test "a namespace an earlier object of its environment's name left, waits", %{
+      cluster: cluster
+    } do
+      put(cluster, %{
+        "apiVersion" => "ehos.empowered.house/v1alpha1",
+        "kind" => "EhosEnvironment",
+        "metadata" => %{
+          "name" => "production",
+          "namespace" => "ehos-system",
+          "uid" => "a-later-uid"
+        },
+        "spec" => %{"type" => "production"}
+      })
+
+      assert %{"reason" => "EnvironmentNotReady", "message" => message} =
+               data_ready(run(:add, deployment()))
+
+      assert message == "The namespace ehos-env-production is not the environment's."
+      refute fetch(cluster, "Deployment", "ehos-env-production", "ledger")
     end
 
     # Invalid bytes would fail the request's encoding, whose error carries the request itself.

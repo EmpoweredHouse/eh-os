@@ -144,7 +144,7 @@ spec:
       message: The operator changes only the finalizers and the status of an EHOS object.
       reason: Forbidden
     # A namespace is created as an environment's, restricted, and never changed afterwards; only
-    # one the operator made may be deleted.
+    # one the operator made may be deleted. D-172: it may carry the uid of its environment's object.
     - expression: >-
         request.resource.resource != 'namespaces' ||
         (request.operation == 'CREATE' &&
@@ -155,6 +155,7 @@ spec:
            variables.newLabels[?'pod-security.kubernetes.io/' + mode].orValue('') == 'restricted') &&
          variables.newLabels.all(label, label in [
            'app.kubernetes.io/managed-by', 'ehos.empowered.house/environment',
+           'ehos.empowered.house/environment-uid',
            'kubernetes.io/metadata.name', 'pod-security.kubernetes.io/enforce',
            'pod-security.kubernetes.io/audit', 'pod-security.kubernetes.io/warn']) &&
          object.metadata.?annotations.orValue({}).size() == 0) ||

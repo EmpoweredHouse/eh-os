@@ -14,6 +14,8 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
   @finalizer "ehos.empowered.house/environment"
   @namespace_uid "6c1f0e3a-0000-4000-8000-000000000000"
+  # D-172: the EhosEnvironment's own uid, which labels the namespace made for it.
+  @uid "e7a0c2d4-0000-4000-8000-000000000000"
 
   # D-117, #828: what an environment's deployments left in ehos-addresses, found by its namespace's
   # uid, so none of an environment made again under its name; and, once that namespace is gone, by
@@ -36,6 +38,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       %{
         "name" => "production",
         "namespace" => "ehos-system",
+        "uid" => @uid,
         "generation" => generation,
         "resourceVersion" => "7"
       }
@@ -67,7 +70,12 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     do: Enum.find(status(result)["conditions"], &(&1["type"] == type))
 
   defp our_namespace(opts \\ []) do
-    namespace = put_in(Environment.namespace("production"), ["metadata", "uid"], @namespace_uid)
+    namespace =
+      put_in(
+        Environment.namespace("production", opts[:of] || @uid),
+        ["metadata", "uid"],
+        @namespace_uid
+      )
 
     if opts[:deleting],
       do: put_in(namespace, ["metadata", "deletionTimestamp"], "2026-09-29T10:00:00Z"),
@@ -433,6 +441,36 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     assert [%{reason: "NamespaceTaken", event_type: :Warning}] = events(result)
   end
 
+  @tag evidence: "D-172"
+  test "a namespace an earlier object of its name left is not taken over" do
+    mock_create({:error, :already_exists})
+    mock_namespace({:ok, our_namespace(of: "an-earlier-uid")})
+
+    result = run(:add, environment(1, finalizers: [@finalizer]))
+
+    assert %{"status" => "False", "reason" => "NamespaceTaken"} = ready(result)
+  end
+
+  @tag evidence: "D-172"
+  test "a namespace made before the uid label is still the environment's" do
+    mock_create({:error, :already_exists})
+
+    mock_namespace(
+      {:ok,
+       update_in(
+         our_namespace(),
+         ["metadata", "labels"],
+         &Map.delete(&1, "ehos.empowered.house/environment-uid")
+       )}
+    )
+
+    mock_create(:ok)
+    mock_apply(6, :ok)
+    mock_no_pull_credential()
+
+    assert %{"status" => "True"} = ready(run(:add, environment(1, finalizers: [@finalizer])))
+  end
+
   test "a namespace still being deleted is waited for" do
     mock_create({:error, :already_exists})
     mock_namespace({:ok, our_namespace(deleting: true)})
@@ -538,7 +576,8 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
         {:ok, [%{"metadata" => %{"name" => "ehos-address-left"}}]}
       )
 
-      mock_deletes(3, self())
+      mock_deletes(2, self())
+      mock_namespace_deleted(self())
 
       result = run(:modify, environment(2, finalizers: [@finalizer], deleting: true))
 
@@ -615,6 +654,14 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       assert result.halted
     end
 
+    @tag evidence: "D-172"
+    test "never deletes the namespace of another object of its name, and is let go" do
+      mock_namespace({:ok, our_namespace(of: "a-later-uid")})
+      mock_put_finalizers([], :ok)
+
+      assert run(:modify, environment(2, finalizers: [@finalizer], deleting: true)).halted
+    end
+
     test "never deletes a namespace it did not make" do
       mock_namespace({:ok, %{"metadata" => %{"name" => "ehos-env-production", "labels" => %{}}}})
       mock_put_finalizers([], :ok)
@@ -627,7 +674,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       mock_namespace({:ok, our_namespace()})
       mock_deployments({:ok, []})
       mock_no_addresses(@addresses)
-      mock_delete("Namespace", nil, "ehos-env-production", {:error, {:forbidden, "no"}})
+      mock_namespace_deleted(self(), {:error, {:forbidden, "no"}})
       mock_namespace({:error, :not_found})
       mock_deployments({:ok, []})
       mock_no_addresses(@left)
@@ -650,10 +697,64 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     end
 
     test "that is gone writes no condition and publishes no event" do
+      mock_namespace({:error, :not_found})
+
       result = run(:delete, environment(4))
 
       assert events(result) == []
       refute Map.has_key?(status(result) || %{}, "conditions")
+    end
+  end
+
+  # #1058: an environment removed while the operator was still making it had no finalizer left to
+  # hold it, and its namespace stayed with nothing to delete it.
+  describe "an environment deleted without its finalizer (D-172)" do
+    @describetag evidence: "D-172"
+
+    test "has the namespace its pass made deleted, with its addresses" do
+      mock_finalizer_added()
+      mock_realised(self())
+      assert %{"status" => "True"} = ready(run(:add, environment(3)))
+
+      mock_namespace({:ok, our_namespace()})
+      mock_object({:error, :not_found})
+      mock_deployments({:ok, []})
+
+      mock_addresses(
+        "Ingress",
+        @addresses,
+        {:ok, [%{"metadata" => %{"name" => "ehos-address-left"}}]}
+      )
+
+      mock_addresses("Service", @addresses, {:ok, []})
+      mock_deletes(1, self())
+      mock_namespace_deleted(self())
+
+      result = run(:delete, environment(3))
+
+      assert events(result) == []
+      assert_received {:deleted, "Ingress", "ehos-addresses", "ehos-address-left"}
+      assert_received {:deleted, "Namespace", nil, "ehos-env-production"}
+    end
+
+    test "leaves the namespace of another object of its name" do
+      mock_namespace({:ok, our_namespace(of: "a-later-uid")})
+
+      assert events(run(:delete, environment(3))) == []
+    end
+
+    test "leaves the namespace while a deployment still names the environment" do
+      mock_namespace({:ok, our_namespace()})
+      mock_object({:error, :not_found})
+      mock_deployments({:ok, [%{"spec" => %{"environment" => "production"}}]})
+
+      assert events(run(:delete, environment(3))) == []
+    end
+
+    test "leaves the namespace when it cannot be read" do
+      mock_namespace({:error, :timeout})
+
+      assert events(run(:delete, environment(3))) == []
     end
   end
 
@@ -739,6 +840,12 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     end)
   end
 
+  defp mock_object(answer) do
+    expect(KubeMock, :get, fn _conn, _api, "EhosEnvironment", "ehos-system", "production" ->
+      answer
+    end)
+  end
+
   defp mock_deployments(answer) do
     expect(KubeMock, :list, fn _conn,
                                _api,
@@ -770,6 +877,14 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     expect(KubeMock, :delete, times, fn _conn, _api, kind, namespace, name ->
       send(test, {:deleted, kind, namespace, name})
       :ok
+    end)
+  end
+
+  # The namespace is deleted only while its uid is the one read: `test` receives what was deleted.
+  defp mock_namespace_deleted(test, answer \\ :ok) do
+    expect(KubeMock, :delete_exact, fn _conn, "v1", "Namespace", nil, name, @namespace_uid ->
+      send(test, {:deleted, "Namespace", nil, name})
+      answer
     end)
   end
 end

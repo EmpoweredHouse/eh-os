@@ -82,6 +82,34 @@ defmodule Ehos.Operator.KubeTest do
     refute_received {:requested, "/api/v1/namespaces/ehos-env-a/resourcequotas"}
   end
 
+  # D-172: a namespace read a while ago is deleted only while it is still that one.
+  test "deletes an object only while its uid is the one given", context do
+    test = self()
+
+    conn =
+      connect(context, fn conn ->
+        send(test, {conn.method, conn.request_path, conn.assigns.body})
+
+        status(
+          conn,
+          409,
+          "Conflict",
+          "Precondition failed: UID in precondition: a, UID in object meta: b"
+        )
+      end)
+
+    assert delete_exact(conn, "v1", "Namespace", nil, "ehos-env-a", "a") == {:error, :conflict}
+
+    assert_received {"DELETE", "/api/v1/namespaces/ehos-env-a", body}
+
+    assert body == %{
+             "apiVersion" => "v1",
+             "kind" => "DeleteOptions",
+             "propagationPolicy" => "Background",
+             "preconditions" => %{"uid" => "a"}
+           }
+  end
+
   test "lists a kind's objects in a namespace by their labels", context do
     test = self()
 
