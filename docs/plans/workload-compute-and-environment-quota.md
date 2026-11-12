@@ -21,7 +21,7 @@ accepted that day in [#995](https://github.com/EmpoweredHouse/eh-os/pull/995), a
 | 3 · An environment's own quota | ☑ | [#1013](https://github.com/EmpoweredHouse/eh-os/issues/1013); [#1022](https://github.com/EmpoweredHouse/eh-os/pull/1022) |
 | 4 · `ehosctl`, the client and the template | ☑ | [EmpoweredHouse/eh-os-contract#453](https://github.com/EmpoweredHouse/eh-os-contract/issues/453), [EmpoweredHouse/ehos-tools#481](https://github.com/EmpoweredHouse/ehos-tools/issues/481), [EmpoweredHouse/ehos-tools#486](https://github.com/EmpoweredHouse/ehos-tools/issues/486); [EmpoweredHouse/eh-os-contract#473](https://github.com/EmpoweredHouse/eh-os-contract/pull/473), [EmpoweredHouse/ehos-tools#502](https://github.com/EmpoweredHouse/ehos-tools/pull/502), [EmpoweredHouse/ehos-tools#503](https://github.com/EmpoweredHouse/ehos-tools/pull/503), [EmpoweredHouse/ehos-tools#519](https://github.com/EmpoweredHouse/ehos-tools/pull/519), [#1050](https://github.com/EmpoweredHouse/eh-os/pull/1050) |
 | 5 · EHOS's own pods first | ☑ | [#1039](https://github.com/EmpoweredHouse/eh-os/issues/1039); [#1044](https://github.com/EmpoweredHouse/eh-os/pull/1044) |
-| 6 · On a server: a workload that needs 1 GiB | ☑ | [#1055](https://github.com/EmpoweredHouse/eh-os/issues/1055); [#1063](https://github.com/EmpoweredHouse/eh-os/pull/1063) |
+| 6 · On a server: a workload that needs 1 GiB | ☑ | [#1055](https://github.com/EmpoweredHouse/eh-os/issues/1055); [#1063](https://github.com/EmpoweredHouse/eh-os/pull/1063), [#1525](https://github.com/EmpoweredHouse/eh-os/pull/1525) |
 
 **Current:** the plan is done, on 12 November 2026. Steps 1 to 6 are done.
 
