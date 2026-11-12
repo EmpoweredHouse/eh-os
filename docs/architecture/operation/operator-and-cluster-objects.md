@@ -43,7 +43,7 @@ the objects say running; what a workload would need from the governance plane me
 open part ([G-20](../../ADR.md#g-20)).
 
 The operator also watches the data instances themselves, to disarm and drop an earlier design's
-role on each, bound or not ({D171}). A fourth kind and one more role of the image are decided and not built ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)): the governance
+role on each, bound or not ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)). A fourth kind and one more role of the image are decided and not built ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)): the governance
 plane writes an `EhosSession` for a person's database session, the operator makes that session's
 role from it in the data's namespace, and a keeper there ends its connections
 ([reaching an application's data](data-sessions.md)).

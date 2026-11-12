@@ -919,8 +919,10 @@ uses the role, and EHOS 0.29.0 and later remove it:
    that application's schema.
 3. CloudNativePG then drops the role.
 
-These steps need nothing from you, except on an instance that keeps the schema of a removed
-deployment: no deployment runs grants for that schema. Do the steps below after the upgrade.
+These steps need nothing from you, except on an instance where no deployment runs grants for a
+schema that the role holds. That is an instance that keeps the schema of a removed deployment, or
+an instance restored from a backup made with EHOS 0.24.0 to 0.28.0. Do the steps below after the
+upgrade.
 
 1. See what each instance waits for:
 
@@ -929,10 +931,12 @@ deployment: no deployment runs grants for that schema. Do the steps below after 
    ```
 
    An instance with `<none>` has no `ehos_sessions`, or waits for nothing from you. If an instance
-   waits for the grants of a deployment, look at that deployment's condition `DataReady`.
+   waits for "CloudNativePG to disarm ehos_sessions", the role can still sign in there: look at
+   CloudNativePG's operator first. If an instance waits for the grants of a deployment, look at
+   that deployment's condition `DataReady`.
 
 2. If an instance waits for "CloudNativePG to drop ehos_sessions" and says that "some objects
-   depend on it", a kept schema still grants to the role. Find the instance's primary pod:
+   depend on it", a schema still grants to the role. Find the instance's primary pod:
 
    ```bash
    pod=$(kubectl -n ehos-data get pod -l cnpg.io/cluster=<instance>,cnpg.io/instanceRole=primary -o name)
@@ -945,11 +949,28 @@ deployment: no deployment runs grants for that schema. Do the steps below after 
    ```
 
    The statement removes the privileges of the role, and the objects it owns. It owns no object
-   that EHOS made. The role cannot sign in, so no application uses it. In 1 minute or less,
-   CloudNativePG drops the role, and the instance shows `<none>` in step 1.
+   that EHOS made. In 1 minute or less, CloudNativePG drops the role, and the instance shows
+   `<none>` in step 1.
 
-4. Delete the Secret of the role, for every instance. The role has no password after the upgrade,
-   so the Secret opens nothing:
+4. On each instance, end the connections that are still open as `ehos_sessions`. The role cannot
+   sign in again, but a connection that was open before the upgrade stays open:
+
+   ```bash
+   kubectl -n ehos-data exec "$pod" -c postgres -- psql -d apps -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = 'ehos_sessions'"
+   ```
+
+5. On each instance, look for roles that EHOS and CloudNativePG did not make. Anyone with the
+   password of `ehos_sessions` could make a role, and such a role stays after `ehos_sessions` is
+   dropped:
+
+   ```bash
+   kubectl -n ehos-data exec "$pod" -c postgres -- psql -d apps -c "SELECT rolname, rolcanlogin FROM pg_roles WHERE rolname !~ '^(pg_|ehos_.*_(owner|app)$)' AND rolname NOT IN ('postgres', 'streaming_replica', 'apps_owner', 'ehos_sessions')"
+   ```
+
+   If the list is not empty, find out who made each role before you drop it.
+
+6. Delete the Secret of the role, for every instance. Once an instance shows `<none>` in step 1,
+   or waits only for the drop, the role there has no password, and the Secret opens nothing:
 
    ```bash
    kubectl -n ehos-data get secret -o name | grep '^secret/ehos-sessions-' | xargs -r kubectl -n ehos-data delete
