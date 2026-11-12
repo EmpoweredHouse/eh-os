@@ -118,10 +118,34 @@ and the operator and every Job take the host, the port, the database, the CA and
 what the chart rendered for that name.
 
 `Ehos.Resources.register/1` registers it as it registers an instance, with `host`, `port` and
-`database`, which hold no secret; a changed one is recorded. No person registers a resource, as
-today. Its class ([D-57](0057-several-production-environments-and-resources-apart.md)), its
+`database`, which hold no secret. No person registers a resource, as today. The resource's class ([D-57](0057-several-production-environments-and-resources-apart.md)), its
 bindings, the schema `ehos_<application>_<environment>` and the two roles
 ([D-63](0063-schema-names-carry-ehos-and-fit-when-chosen.md)) are unchanged.
+
+**A database that resource bindings name.** The connection, the CA and the ranges come from the
+chart alone, so an entry that left the list would take a bound workload's way to its data, and
+one whose `host`, `port` or `database` changed would point it at a database where its schema is
+not. Three things answer that:
+
+- An upgrade that removes such an entry, or changes one of the three, is refused before the
+  chart's objects change. The release task cannot be where: it runs in the governance plane's
+  pod after Helm has applied the release and after the migrations, so it would only find what
+  has already happened. The plan's step says what refuses it, a hook of the chart before the
+  upgrade or the installer's command, each reading the resource bindings, and shows it. The
+  release task refuses it too, as the last check: the new governance plane does not start, the
+  old one keeps serving, and the administrator puts the entry back.
+- The guide says to list a name the administrator controls, not the provider's endpoint: a
+  restore to a point in time makes a new instance with a new endpoint, and the name is then
+  pointed at it with no change to the chart.
+- EHOS cannot tell one database from another behind one name. So the governance plane records
+  when a binding's first deployment had its data ready, and says so in each later deployment;
+  the provisioning Job, told so, makes no schema that is not there, and the deployment fails
+  saying why, where it would have started on an empty schema. This is the governance plane's and
+  the operator's word, so it guards against a mistake, not against either taken over.
+
+A CA and the ranges may change while bindings name the resource: a CA rotates and a subnet is
+added. A range taken away takes a bound workload's way as a removed entry would, and that is the
+administrator's to get right; the upgrade's own record is what shows it.
 
 **The managing role.** The administrator makes one role for EHOS with `CREATEROLE`, `CREATE`
 on that one database, a connection limit, and `ADMIN OPTION` on the predefined role EHOS's roles
@@ -162,7 +186,10 @@ and refuses, recorded, a deployment bound to a resource whose check does not pas
 passwords as it does today, into `ehos-data` and the environment, and then a provisioning Job in
 `ehos-data`: EHOS's image, connected as the managing role from the administrator's Secret, which
 it names and never reads. The Job makes the owner role and the runtime role with their connection limits and
-memberships, and the schema owned by the owner role. If [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) is accepted, it makes the
+memberships, and the schema owned by the owner role. From PostgreSQL 16 a role that makes
+another holds `ADMIN OPTION` on it and may not act as it, so the Job grants the managing role
+`SET` on the owner role to make the schema, and takes it back in the same transaction.
+If [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) is accepted, it makes the
 schema's two group roles, without login, with them, the grants Job grants to them, and a removal
 that reclaims drops them with the two roles, marked the same way. There a session's role gets
 its group without the right to take it on (`WITH SET FALSE`, which CloudNativePG cannot give),
@@ -247,7 +274,10 @@ outside the installation, and the rows this record touches change with it.
   the cluster, not a form in the console. `ehosctl` gets a command for it.
 - Bad, because D-136's rule loses its simplest sentence. An address range is a peer nobody can
   see into: whatever else answers in the listed subnets on that port is reachable by a bound
-  workload. The guide says to give the database a subnet of its own; the prefix floor and the
+  workload. Admission ties a range to the chart's list, not to the environment's resource
+  bindings, which it cannot read: an operator someone has taken over can open any environment to
+  any listed range, as it can select any instance's pods today. The roles' passwords stand then
+  against a workload, not against that operator, which can replace one, as below. The guide says to give the database a subnet of its own; the prefix floor and the
   port bound the mistake.
 - Bad, because the managing role's password is a credential that lasts, in a Secret in the
   cluster, where a managed instance has none. Whoever has the cluster's administration reads it,
@@ -296,7 +326,11 @@ To be written with the plan's steps; none exists yet.
   second or an init container, a service account's token or a label of CloudNativePG's, and a
   CronJob.
 - The provisioning, against a real PostgreSQL: a role that was there before is not dropped, a
-  role that owns something is not dropped, and no statement holds a password in clear.
+  role that owns something is not dropped, no statement holds a password in clear, a
+  provisioning that fails leaves the managing role no membership, and one told that the
+  binding's data was ready makes no schema.
+- An upgrade that removes an entry a resource binding names, or changes its `host`, `port` or
+  `database`, is refused before any object of the chart changes.
 - The check, against a real PostgreSQL: a superuser as managing role, a managing role that is a
   member of `pg_read_all_data`, PostgreSQL 15, a certificate another CA signed, a server that
   takes a connection without TLS, and `PUBLIC` holding `CONNECT` on another database each fail it,
