@@ -2,7 +2,7 @@
 status: proposed
 date: 2026-11-12
 decision-makers: [Emil]
-consulted: [D-54, D-55, D-56, D-57, D-59, D-60, D-63, D-100, D-101, D-115, D-116, D-135, D-136, D-149, D-150, G-23, "docs/plans/a-database-outside-the-installation-as-a-resource.md"]
+consulted: [D-54, D-55, D-56, D-57, D-59, D-60, D-63, D-100, D-101, D-115, D-116, D-135, D-136, D-149, D-150, D-171, G-23, "docs/plans/a-database-outside-the-installation-as-a-resource.md"]
 ---
 
 # D-170 · A PostgreSQL database outside the installation is a resource the chart lists, provisioned by a Job as a managing role that is no superuser, and reached only at the address ranges the chart names
@@ -124,9 +124,12 @@ bindings, the schema `ehos_<application>_<environment>` and the two roles
 ([D-63](0063-schema-names-carry-ehos-and-fit-when-chosen.md)) are unchanged.
 
 **The managing role.** The administrator makes one role for EHOS with `CREATEROLE`, `CREATE`
-on that one database, a connection limit, and `ADMIN OPTION` on the two predefined roles EHOS's
-roles are members of (`pg_use_reserved_connections`, D-149, and `pg_signal_backend`, D-116),
-which `CREATEROLE` alone may not grant from PostgreSQL 16. It is not a superuser, not a member of
+on that one database, a connection limit, and `ADMIN OPTION` on the predefined role EHOS's roles
+are members of (`pg_use_reserved_connections`, D-149), which `CREATEROLE` alone may not grant
+from PostgreSQL 16. It asks for none on `pg_signal_backend`: D-116 gives that role to
+`ehos_sessions`, which does not need it
+([#1527](https://github.com/EmpoweredHouse/eh-os/issues/1527)), and [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), proposed, makes no
+`ehos_sessions`. It is not a superuser, not a member of
 `rds_superuser` or `cloudsqlsuperuser`, and may not create databases. EHOS creates, alters and
 drops only roles and schemas whose names start with `ehos_`. PostgreSQL 16 is the floor for this
 too, not only for D-149: before it, `CREATEROLE` could grant itself any role but the superuser.
@@ -155,7 +158,9 @@ and refuses, recorded, a deployment bound to a resource whose check does not pas
 passwords as it does today, into `ehos-data` and the environment, and then a provisioning Job in
 `ehos-data`: EHOS's image, connected as the managing role from the administrator's Secret, which
 it names and never reads. The Job makes the owner role and the runtime role with their connection limits and
-memberships, and the schema owned by the owner role. It sends each password as the SCRAM-SHA-256
+memberships, and the schema owned by the owner role. If [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) is accepted, it makes the
+schema's two group roles, without login, with them, and the grants Job grants to them. It sends
+each password as the SCRAM-SHA-256
 verifier it computes, never in clear, since a statement can reach the logs of a server EHOS does
 not configure. It refuses a schema another role owns and a schema whose roles are gone, which
 CloudNativePG's objects told the operator before. Every Job has a deadline, a time after which it
@@ -203,8 +208,13 @@ database are its provider's and the administrator's, and the console says so. Mo
 binding to another resource stays its own record (D-54). EHOS's own database is never a resource
 (D-60). A cloud's identity instead of passwords is not decided here. A person's database session
 ([D-116](0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md))
-on an `external` resource is refused until the plan's step for it, which makes `ehos_sessions`
-by the provisioning Job and opens OpenBao's and the data gateway's way to the listed ranges.
+on an `external` resource is refused until the plan's step for it, which opens the data
+gateway's way to the listed ranges. How a session's role is made there follows the record that
+decides it for a managed instance. D-116 has OpenBao make it as a managing role
+`ehos_sessions`. [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), proposed, would have it made as the binding's roles are made, as the
+managing role of this record, with no `ehos_sessions` and no way for OpenBao out of the cluster.
+The step then also says which part holds the managing role's password to end a session at its
+time, which a Job that runs once cannot do.
 
 **The threat model.** Once this record is accepted, the
 [threat model](../architecture/cross-cutting/threat-model.md) gains the boundary to a database
@@ -241,6 +251,10 @@ outside the installation, and the rows this record touches change with it.
 - Bad, because EHOS's own database, when it is an external one (D-60), can sit on the same server
   or subnet as a listed resource, where every bound workload then has a way to it. The chart
   cannot see that; the guide says to keep it apart.
+- Bad, because the check does not report where the database takes connections from. On a managed
+  instance `pg_hba` and the network rules are EHOS's; outside, a managing role's password that
+  leaked may work from wherever the provider's network admits. The guide says to give the
+  database no public address.
 - Bad, because every first deployment and every teardown opens a connection as the managing role,
   against a limit the provider sets. The role's own connection limit bounds it.
 - Bad, because the traffic leaves the cluster, where a new pod is unconfined for a moment
@@ -337,7 +351,7 @@ plan [a database outside the installation as a resource](../plans/a-database-out
 Not checked yet, and the plan's run on each cloud settles it: whether Cloud SQL's certificate
 verifies by name, which CA each provider needs and how it rotates, and whether each lets
 `reserved_connections` be set, which D-149 needs for people's sessions; whether an administrator
-who is no superuser there can grant `ADMIN OPTION` on the two predefined roles, and can take
+who is no superuser there can grant `ADMIN OPTION` on `pg_use_reserved_connections`, and can take
 `CONNECT` from `PUBLIC` on the databases the provider owns, or which of those the check must
 leave aside; and whether each provider's password rules take a role made with a ready verifier.
 A check that cannot pass on a provider refuses every deployment there, so the check's list is

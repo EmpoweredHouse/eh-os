@@ -66,11 +66,11 @@ reader of Secrets; each session would be a cluster object. Two of the three have
 ([its results](https://github.com/EmpoweredHouse/eh-os/issues/1541#issuecomment-6833535558)).
 
 A second thing makes the decision necessary now.
-[D-170](https://github.com/EmpoweredHouse/eh-os/pull/1546) (proposed, in a pull request, which is
-why this record's number is not the next after the highest on `main`) adds a database outside the
-installation, where a Job makes a binding's roles as a managing role the administrator gave. With
-D-116 as it is, EHOS would have three makers of roles (CloudNativePG, that Job, OpenBao) and, on a
-database outside, two standing roles that make roles.
+[D-170](0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)
+(proposed) adds a database outside the installation, where a Job makes a binding's roles as a
+managing role the administrator gave. With D-116 as it is, EHOS would have three makers of roles
+(CloudNativePG, that Job, OpenBao) and, on a database outside, two standing roles that make
+roles.
 
 ## Decision drivers
 
