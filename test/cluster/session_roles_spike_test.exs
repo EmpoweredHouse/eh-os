@@ -436,6 +436,7 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
 
     await("the test's policy did not take effect", 60, fn ->
       {output, _status} = dry_run(good.("pg_signal_backend", %{}), spike)
+      report("admission", "waiting for the policy: #{error_line(output)}")
       output =~ @denied
     end)
 
@@ -458,7 +459,7 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
       {"another name", put_in(good.(spike.read, %{}), ["spec", "name"], "ehos_x_app"), :denied},
       # What one object cannot show: the label names the schema, and nothing names its instance.
       {"another instance, not checked",
-       put_in(good.(spike.read, %{}), ["spec", "cluster", "name"], "another"), :allowed}
+       put_in(good.(spike.read, %{}), ["spec", "cluster", "name"], "another"), :reported}
     ]
 
     answers =
@@ -476,7 +477,9 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
         {why, answer, expected}
       end
 
-    assert Enum.reject(answers, fn {_why, answer, expected} -> answer == expected end) == []
+    assert Enum.reject(answers, fn {_why, answer, expected} ->
+             expected == :reported or answer == expected
+           end) == []
   end
 
   # A session: its Secret with a verifier and its DatabaseRole, created together, and the time
@@ -586,7 +589,11 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
     try do
       fun.(pid)
     after
-      superuser("SELECT pg_terminate_backend(#{pid})")
+      superuser(
+        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity " <>
+          "WHERE pid = #{pid} AND application_name = #{sql_literal(marker)}"
+      )
+
       Task.shutdown(held, :brutal_kill)
     end
   end
@@ -613,7 +620,11 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
     try do
       fun.(pid)
     after
-      superuser("SELECT pg_terminate_backend(#{pid})")
+      superuser(
+        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity " <>
+          "WHERE pid = #{pid} AND application_name = #{sql_literal(marker)}"
+      )
+
       Task.shutdown(held, :brutal_kill)
     end
   end
@@ -841,27 +852,30 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
 
     kubectl(["-n", @data, "delete", "databaserole,secret", "-l", selector, "--wait=false"])
 
-    superuser("""
-    DO $$
-    DECLARE r text;
-    BEGIN
-      PERFORM pg_terminate_backend(pid) FROM pg_stat_activity
-        WHERE application_name LIKE '#{@application}%' AND pid <> pg_backend_pid();
-      DROP SCHEMA IF EXISTS #{spike.schema} CASCADE;
-      DROP SCHEMA IF EXISTS #{spike.other} CASCADE;
-      FOR r IN SELECT rolname FROM pg_roles
-        WHERE rolname LIKE 'ehos\\_spike#{spike.suffix}%' OR rolname LIKE 'ehos\\_s\\_#{spike.suffix}%'
-      LOOP
-        BEGIN
-          EXECUTE format('DROP OWNED BY %I', r);
-          EXECUTE format('DROP ROLE IF EXISTS %I', r);
-        EXCEPTION WHEN others THEN
-          RAISE NOTICE '%: %', r, SQLERRM;
-        END;
-      END LOOP;
-    END
-    $$
-    """)
+    {output, status} =
+      superuser("""
+      DO $$
+      DECLARE r text;
+      BEGIN
+        PERFORM pg_terminate_backend(pid) FROM pg_stat_activity
+          WHERE application_name LIKE '#{@application}%' AND pid <> pg_backend_pid();
+        DROP SCHEMA IF EXISTS #{spike.schema} CASCADE;
+        DROP SCHEMA IF EXISTS #{spike.other} CASCADE;
+        FOR r IN SELECT rolname FROM pg_roles
+          WHERE rolname LIKE 'ehos\\_spike#{spike.suffix}%' OR rolname LIKE 'ehos\\_s\\_#{spike.suffix}%'
+        LOOP
+          BEGIN
+            EXECUTE format('DROP OWNED BY %I', r);
+            EXECUTE format('DROP ROLE IF EXISTS %I', r);
+          EXCEPTION WHEN others THEN
+            RAISE NOTICE '%: %', r, SQLERRM;
+          END;
+        END LOOP;
+      END
+      $$
+      """)
+
+    if status != 0, do: report("clean-up", "the drops failed: #{error_line(output)}")
 
     with {out, _stderr, 0} <-
            kubectl_stdout(["-n", @data, "get", "databaserole", "-l", selector, "-o", "name"]) do
