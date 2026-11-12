@@ -56,7 +56,7 @@ defmodule Ehos.OperatorTest do
       # D-173: the periodic passes' supervisor starts before the manager that hands them to it.
       assert [
                {Ehos.Operator.Taken, []},
-               {Task.Supervisor, [name: Ehos.Operator.Passes, max_children: 100]},
+               {Task.Supervisor, [name: Ehos.Operator.Passes, max_children: 20]},
                {Ehos.Operator.Manager, opts}
              ] = Ehos.Operator.children(conn: {:kubeconfig, path, "local"})
 

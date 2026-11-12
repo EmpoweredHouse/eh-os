@@ -1,7 +1,7 @@
 defmodule Ehos.Operator.DetachedTest do
   # D-173: a periodic pass runs in a task of its own, so bonny's 5-second bound on its periodic list
-  # never kills it; a watch event, and a pass of a controller that does nothing on a periodic one,
-  # run where they are.
+  # never kills it, and stops with the operator's supervisor; a watch event, and a pass of a
+  # controller that does nothing on a periodic one, run where they are.
   use ExUnit.Case, async: true
 
   alias Bonny.Axn
@@ -11,7 +11,7 @@ defmodule Ehos.Operator.DetachedTest do
 
   setup context do
     supervisor = start_supervised!({Task.Supervisor, max_children: context[:max_children] || 10})
-    %{opts: Detached.init(supervisor: supervisor, wait: 100)}
+    %{supervisor: supervisor, opts: Detached.init(supervisor: supervisor, wait: 100)}
   end
 
   defp pass(action, controller \\ EnvironmentController, assigns \\ %{}) do
@@ -27,7 +27,8 @@ defmodule Ehos.Operator.DetachedTest do
   end
 
   test "a periodic pass runs in a task of its own, and is given back halted", %{opts: opts} do
-    result = Detached.call(pass(:reconcile), opts)
+    # The wait ends when the task does: a long one only keeps a slow machine from failing this.
+    result = Detached.call(pass(:reconcile), Keyword.put(opts, :wait, 1_000))
 
     assert result.halted
     assert_received {:passed, task}
@@ -50,6 +51,35 @@ defmodule Ehos.Operator.DetachedTest do
     assert_receive {:after, ^task}, 1_000
   end
 
+  # Bonny's supervisor of the operator is registered under the operator's name.
+  test "a pass stops with the operator's supervisor, so a replica that loses its lease writes nothing",
+       %{opts: opts} do
+    owner = spawn(fn -> Process.sleep(:infinity) end)
+    Process.register(owner, Ehos.PassingOperator)
+
+    Detached.call(pass(:reconcile, EnvironmentController, %{sleep: 300}), opts)
+    assert_received {:passed, task}
+    ref = Process.monitor(task)
+
+    Process.exit(owner, :shutdown)
+
+    assert_receive {:DOWN, ^ref, :process, ^task, :shutdown}
+    refute_receive {:after, ^task}, 400
+  end
+
+  test "a pass whose task crashes is given back halted, and the crash is the task's", %{
+    opts: opts
+  } do
+    {result, _log} =
+      ExUnit.CaptureLog.with_log(fn ->
+        Detached.call(pass(:reconcile, EnvironmentController, %{crash: true}), opts)
+      end)
+
+    assert result.halted
+    assert_received {:passed, _task}
+    refute_received {:after, _task}
+  end
+
   @tag max_children: 0
   test "a periodic pass is dropped until the next round when too many run at once", %{
     opts: opts
@@ -57,7 +87,7 @@ defmodule Ehos.Operator.DetachedTest do
     {result, log} = ExUnit.CaptureLog.with_log(fn -> Detached.call(pass(:reconcile), opts) end)
 
     assert result.halted
-    assert log =~ "EhosEnvironment production waits for the next round"
+    assert log =~ "EhosEnvironment production waits for the next periodic round"
     refute_received {:passed, _task}
   end
 

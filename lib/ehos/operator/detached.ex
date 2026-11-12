@@ -8,11 +8,16 @@ defmodule Ehos.Operator.Detached do
   `:wait` milliseconds, below bonny's 5 seconds. A pass that ends in time is paced by bonny's list
   as before; a slower one goes on in its task, under its own calls' timeouts, and bonny's list
   moves to the next object. The task runs the whole pipeline for the pass, then publishes its
-  events and runs what the pass registered to run after it, as `Bonny.Operator.run/4` does. When
+  events and runs what the pass registered to run after it, as bonny does for a pass. When
   `Ehos.Operator.Passes` is full, the pass is dropped until the next round.
 
-  A watch event, and a pass of a controller that does nothing on a periodic one (`:in_place`), run
-  where they are.
+  The task is linked to bonny's supervisor of the operator, registered under the operator's name,
+  so a replica that loses its lease, or stops, stops its passes with it: only the leader writes.
+
+  Every `:reconcile` pass is detached, those a watch event starts through
+  `Ehos.Operator.OwnedController` and the one `Ehos.Operator.OneAtATime` runs again included. A
+  watch event itself, and a periodic pass of a controller that does nothing on one (`:in_place`),
+  run where they are.
   """
 
   @behaviour Pluggable
@@ -41,14 +46,15 @@ defmodule Ehos.Operator.Detached do
 
   defp detached(axn, opts) do
     pass = %{axn | assigns: Map.put(axn.assigns, :detached, true)}
+    owner = Process.whereis(axn.operator)
 
-    case Task.Supervisor.start_child(opts[:supervisor], fn -> run(pass) end) do
+    case Task.Supervisor.start_child(opts[:supervisor], fn -> run(pass, owner) end) do
       {:ok, task} ->
         waited(task, opts[:wait])
 
       {:error, :max_children} ->
         Logger.warning(
-          "Too many periodic passes run at once: #{name(axn)} waits for the next round."
+          "Too many passes run at once: #{name(axn)} waits for the next periodic round."
         )
     end
 
@@ -66,7 +72,11 @@ defmodule Ehos.Operator.Detached do
     end
   end
 
-  defp run(%Axn{operator: operator} = axn) do
+  # Linked, the task stops with the operator's supervisor, and a supervisor gone already stops it
+  # at once. With no supervisor registered, nothing holds it.
+  defp run(%Axn{operator: operator} = axn, owner) do
+    if owner, do: Process.link(owner)
+
     axn
     |> operator.call([])
     |> Axn.emit_events()

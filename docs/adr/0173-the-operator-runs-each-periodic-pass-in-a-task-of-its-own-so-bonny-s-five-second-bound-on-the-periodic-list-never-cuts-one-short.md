@@ -64,10 +64,14 @@ effect with one small step in the operator's own pipeline, and keeps bonny as it
 - The step waits for the task at most 4 seconds, below bonny's 5, then gives bonny's task a halted
   pass back. A pass that ends in time is paced by bonny's list as before, at most one for each
   scheduler at a time. A slower one goes on in its task, and bonny's list moves to the next object.
-- `Ehos.Operator.Passes` has a limit on its children. A periodic pass that finds it full is not
-  run, and the next round runs it.
-- A watch event, and a controller that does nothing on a periodic pass
-  (`Ehos.Operator.OwnedController`), are not detached.
+- Each task is linked to bonny's supervisor of the operator. A replica that loses its lease, or
+  stops, stops its passes with that supervisor, so only the leader writes, as before.
+- `Ehos.Operator.Passes` has a limit on its children, 20. A pass that finds it full is not run,
+  and the next round runs it.
+- Every pass of the `:reconcile` kind is detached: the periodic ones, those that a change to what
+  the operator made starts through `Ehos.Operator.OwnedController`, and the one that
+  `Ehos.Operator.OneAtATime` runs again for an object marked meanwhile. A watch event itself, and
+  a periodic pass of a controller that does nothing on one (`OwnedController`), are not detached.
 
 ### Consequences
 
@@ -80,10 +84,17 @@ effect with one small step in the operator's own pipeline, and keeps bonny as it
 - Bad, because the periodic list does not wait for a slow pass, so a slow pass can still run when
   the next round reaches its object. `OneAtATime` then marks the object to be passed over again,
   and the pass that holds it runs once more, as for a watch event.
-- Bad, because while the API server is slow, the slow passes pile up in their tasks, and a full
-  supervisor drops a periodic pass until the next round. Mitigation: the limit, 100, bounds the
-  load the operator puts on a slow API server, each slow pass ends within its calls' timeouts, and
-  a dropped pass is logged.
+- Bad, because while the API server is slow, the slow passes pile up in their tasks: up to 20 run
+  at once, where bonny ran one for each scheduler. An object whose pass outlasts a round is passed
+  over again as soon as that pass ends, as `OneAtATime` marked it. Mitigation: the limit bounds the
+  load the operator puts on a slow API server, and each slow pass ends within its calls' timeouts.
+- Bad, because a full supervisor drops a pass until the next periodic round, a repair that a change
+  to what the operator made started included, and the mark of an object `OneAtATime` would run
+  again. With more than 20 slow objects, the same ones at the end of a list can wait several
+  rounds. Mitigation: it needs an API server slow for many rounds, and each drop is logged.
+- Neutral: two rounds' passes over one environment's namespace can overlap, since `OneAtATime`
+  holds only EHOS's objects. Taking a namespace down skips one being deleted already, so the cost
+  is a second deletion request at most.
 - Neutral: bonny's telemetry span for a periodic pass covers only the hand-off. EHOS reads no such
   span.
 
@@ -91,8 +102,9 @@ effect with one small step in the operator's own pipeline, and keeps bonny as it
 
 - `test/ehos/operator/detached_test.exs`: a periodic pass of a controller that acts on one runs in
   a task of its own and comes back halted; the task runs what the pass registered; a pass slower
-  than the wait goes on after the step has given it back; a full supervisor drops the pass; a
-  watch event and an `OwnedController` pass run in place.
+  than the wait goes on after the step has given it back; a pass stops with the operator's
+  supervisor; a crash is the task's; a full supervisor drops the pass; a watch event and an
+  `OwnedController` pass run in place.
 - `test/ehos/operator_test.exs`: the operator's tree starts `Ehos.Operator.Passes` before the
   manager.
 
@@ -114,8 +126,8 @@ effect with one small step in the operator's own pipeline, and keeps bonny as it
 ### Each periodic pass in a task of its own
 
 - Good, because it is small, it is the operator's own code, and it keeps bonny unchanged.
-- Bad, because the periodic list stops pacing a slow pass, and a full supervisor drops a pass until
-  the next round (see Consequences).
+- Bad, because the periodic list stops pacing a slow pass, more passes run at once while the API
+  server is slow, and a full supervisor drops a pass until the next round (see Consequences).
 
 ## More information
 

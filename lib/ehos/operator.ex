@@ -57,7 +57,7 @@ defmodule Ehos.Operator do
         # D-65: which objects a pass holds, which the manager's pipeline asks before each pass.
         {Ehos.Operator.Taken, []},
         # D-173: the periodic passes that outlast bonny's wait for them, at most this many at once.
-        {Task.Supervisor, name: Ehos.Operator.Passes, max_children: 100},
+        {Task.Supervisor, name: Ehos.Operator.Passes, max_children: 20},
         {Ehos.Operator.Manager,
          conn: connect!(Keyword.fetch!(config, :conn)),
          watch_namespace: Keyword.get(config, :watch_namespace, Ehos.Cluster.namespace())}
