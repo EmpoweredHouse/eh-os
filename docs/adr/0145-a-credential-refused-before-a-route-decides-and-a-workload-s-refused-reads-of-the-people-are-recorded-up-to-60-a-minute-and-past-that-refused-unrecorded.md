@@ -17,6 +17,23 @@ grow the record. The tests the Confirmation lacked are written
 (`test/ehos/audit/recordable_test.exs`, `test/ehos/audit/unrecorded_test.exs`,
 `test/ehos/mail_test.exs`, `test/ehos_web/grant_api_test.exs`).
 
+*Amended on 12 November 2026 ([#1304](https://github.com/EmpoweredHouse/eh-os/issues/1304),
+[#1516](https://github.com/EmpoweredHouse/eh-os/issues/1516), Emil):* a person's refusals at the
+secrets of an application (D-103), and at the role entries and the people agreement of an
+environment template (D-161), are bounded too, with a credential that may open the console
+included. A person can repeat these calls through EHOS's API or `ehosctl` as fast as a workload,
+so "made by hand" no longer holds for them. Two kinds are counted apart, each up to 60 rows a
+minute for each action and person. The first is a refusal of a capability the person does not hold
+(`<action>_refused:`). The second is a refusal that the decision makes to a person who holds it,
+such as a secret name that is not valid, a role that is not the application's, or an entry that is
+not there (`<action>_refused_in_decision:`); any refusal in a decision is of this kind, OpenBao not
+answering and a capability lost under D-47's lock included. So a person's cheap refusals where they
+may act do not hide their refusals where they may not, as a driver below asks. Every other refusal of a
+person stays a row each, as below. `Ehos.Audit.recordable_refusal?/3` is the key, and
+`Ehos.Audit.decide/5` with `bounded: true` asks it; the tests are in
+`test/ehos/audit/recordable_test.exs`, `test/ehos/audit_test.exs`, `test/ehos/secrets_test.exs` and
+`test/ehos/template_entries_test.exs`.
+
 ## Context and problem statement
 
 [D-39](0039-audit-record-of-platform-decisions.md) makes every platform decision a row in an
