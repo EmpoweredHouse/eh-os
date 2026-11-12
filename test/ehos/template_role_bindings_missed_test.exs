@@ -55,46 +55,50 @@ defmodule Ehos.TemplateRoleBindingsMissedTest do
     |> stub(:apply_application, fn _name -> :ok end)
     |> stub(:apply_deployment, fn _spec -> :ok end)
 
-    {:ok, environment} =
-      EnvironmentLifecycle.create_ephemeral(admin, %{
-        "name" => "try-#{System.unique_integer([:positive])}",
-        "application" => "ledger",
-        "template" => template.name
-      })
-
-    %{admin: admin, clerk: clerk, environment: environment}
+    c = %{admin: admin, clerk: clerk, template: template}
+    Map.put(c, :environment, ephemeral(c))
   end
 
   test "a deployment whose role bindings the database failed to give is made, written, and logged",
        c do
-    failing_give!(c.environment)
+    failing_give!(c.environment, "lock_not_available")
+    expect(ClusterMock, :apply_deployment, fn _spec -> :ok end)
 
     log =
       capture_log(fn ->
-        assert {:ok, %Deployment{state: state}} =
+        assert {:ok, %Deployment{state: :activating}} =
                  Deployments.deploy(c.admin, c.environment, @image, File.read!(@v2))
-
-        assert state in [:activating, :pending]
       end)
 
-    assert log =~ "a deployment's role_bindings from its template were not given: Postgrex.Error"
+    assert log =~
+             "the role_bindings from a template were not given to #{c.environment.id}: lock_not_available"
+
     assert bindings(c.environment) == []
 
     assert %Environment{template_role_bindings_at: nil} =
              Repo.get!(Environment, c.environment.id)
   end
 
+  test "a give that fails for a defect, not a timeout, still raises", c do
+    failing_give!(c.environment, "check_violation")
+
+    assert_raise Postgrex.Error, ~r/check_violation/, fn ->
+      Deployments.deploy(c.admin, c.environment, @image, File.read!(@v2))
+    end
+  end
+
   test "the poller's pass gives them once the version has been in force for pending_after", c do
-    failing_give!(c.environment)
-    _log = capture_log(fn -> deploy(c) end)
+    failing_give!(c.environment, "lock_not_available")
+    _log = capture_log(fn -> deploy(c, c.environment) end)
     Repo.query!("DROP TRIGGER fail_give ON environments")
+    stub(ClusterMock, :deployment_objects, fn -> {:ok, %{}} end)
 
     assert Deployments.give_missed_role_bindings(pending_after: 60_000) == []
     assert bindings(c.environment) == []
 
-    assert [%RoleBinding{} = bound] = Deployments.give_missed_role_bindings(pending_after: 0)
+    assert {:ok, _moved} = Ehos.Deployments.Poller.pass(pending_after: 0)
+    assert [%RoleBinding{} = bound] = bindings(c.environment)
     assert {bound.principal_id, bound.role} == {c.clerk.id, "ledger.clerk"}
-    assert bindings(c.environment) == [bound]
 
     assert [%Event{outcome: :allowed, actor_id: nil}] =
              Repo.all(
@@ -107,35 +111,70 @@ defmodule Ehos.TemplateRoleBindingsMissedTest do
     assert Deployments.give_missed_role_bindings(pending_after: 0) == []
   end
 
+  test "an environment whose give keeps failing leaves the others theirs", c do
+    other = ephemeral(c)
+    failing_give!(c.environment, "lock_not_available")
+    failing_give!(other, "lock_not_available", "fail_other")
+
+    _log =
+      capture_log(fn ->
+        deploy(c, c.environment)
+        deploy(c, other)
+      end)
+
+    Repo.query!("DROP TRIGGER fail_other ON environments")
+
+    log =
+      capture_log(fn ->
+        assert [%RoleBinding{environment_id: given}] =
+                 Deployments.give_missed_role_bindings(pending_after: 0)
+
+        assert given == other.id
+      end)
+
+    assert log =~ "not given to #{c.environment.id}: lock_not_available"
+  end
+
   test "the poller's pass gives nothing where a deployment gave them, or where none is in force",
        c do
     assert Deployments.give_missed_role_bindings(pending_after: 0) == []
 
-    deploy(c)
+    deploy(c, c.environment)
     assert [%RoleBinding{}] = bindings(c.environment)
     assert Deployments.give_missed_role_bindings(pending_after: 0) == []
   end
 
-  defp deploy(c),
-    do: {:ok, _deployment} = Deployments.deploy(c.admin, c.environment, @image, File.read!(@v2))
+  defp deploy(c, environment),
+    do: {:ok, _deployment} = Deployments.deploy(c.admin, environment, @image, File.read!(@v2))
+
+  defp ephemeral(c) do
+    {:ok, environment} =
+      EnvironmentLifecycle.create_ephemeral(c.admin, %{
+        "name" => "try-#{System.unique_integer([:positive])}",
+        "application" => "ledger",
+        "template" => c.template.name
+      })
+
+    environment
+  end
 
   defp bindings(environment),
     do: Repo.all(from b in RoleBinding, where: b.environment_id == ^environment.id)
 
-  # The environment's mark cannot be set, so the give's transaction fails as a database error.
-  defp failing_give!(%Environment{id: id}) do
+  # The environment's mark cannot be set: the give's transaction fails with the database's `code`.
+  defp failing_give!(%Environment{id: id}, code, name \\ "fail_give") do
     Repo.query!("""
-    CREATE FUNCTION pg_temp.fail_give() RETURNS trigger LANGUAGE plpgsql AS $$
+    CREATE OR REPLACE FUNCTION pg_temp.#{name}() RETURNS trigger LANGUAGE plpgsql AS $$
     BEGIN
-      RAISE EXCEPTION 'the give failed';
+      RAISE EXCEPTION 'the give failed' USING ERRCODE = '#{code}';
     END
     $$
     """)
 
     Repo.query!("""
-    CREATE TRIGGER fail_give BEFORE UPDATE OF template_role_bindings_at ON environments
+    CREATE TRIGGER #{name} BEFORE UPDATE OF template_role_bindings_at ON environments
     FOR EACH ROW WHEN (NEW.id = '#{id}' AND NEW.template_role_bindings_at IS NOT NULL)
-    EXECUTE FUNCTION pg_temp.fail_give()
+    EXECUTE FUNCTION pg_temp.#{name}()
     """)
   end
 end

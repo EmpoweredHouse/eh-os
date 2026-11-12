@@ -352,33 +352,48 @@ defmodule Ehos.Deployments do
   # D-161, rules 3 and 6: once the version is in force, each in a transaction of its own that takes
   # D-47's lock first, and before the cluster is written.
   defp given_and_realised(scope, deployment) do
-    :ok =
-      given(:role_bindings, fn ->
+    _bound =
+      given(:role_bindings, deployment.environment_id, fn ->
         TemplateEntries.give_role_bindings(scope, deployment.environment_id)
       end)
 
-    :ok =
-      given(:people_agreement, fn -> TemplateEntries.give_people_agreement(scope, deployment) end)
+    _agreement =
+      given(:people_agreement, deployment.environment_id, fn ->
+        TemplateEntries.give_people_agreement(scope, deployment)
+      end)
 
     Realisation.realised(deployment)
   end
 
   # The deployment is decided, so a give the database failed (a timeout while it waits for D-47's
   # lock, or for the environment's row) does not turn it into an error: the caller would deploy
-  # again. It is logged without values, and the cluster is written as for any deployment. The
-  # poller gives the role bindings later (`give_missed_role_bindings/1`); the people agreement
-  # waits for the next deployment by a person, and until then no read is allowed.
-  defp given(what, give) do
-    {:ok, _given} = give.()
-    :ok
+  # again. It is logged with the environment and the database's code, no value, and the cluster is
+  # written as for any deployment. The poller gives the role bindings later
+  # (`give_missed_role_bindings/1`); the people agreement waits for the next deployment by a person,
+  # and until then no read is allowed. Any other error is a defect, and raises. deploy/5 is called
+  # outside any transaction, so the give's own rolled back alone.
+  defp given(what, environment_id, give) do
+    {:ok, given} = give.()
+    {:ok, given}
   rescue
     error in [DBConnection.ConnectionError, Postgrex.Error] ->
-      Logger.error(
-        "a deployment's #{what} from its template were not given: #{inspect(error.__struct__)}"
-      )
-
-      :ok
+      not_given(what, environment_id, error, __STACKTRACE__)
   end
+
+  @transient [:lock_not_available, :query_canceled, :deadlock_detected, :serialization_failure]
+
+  defp not_given(what, environment_id, %Postgrex.Error{postgres: %{code: code}}, _stacktrace)
+       when code in @transient do
+    Logger.error("the #{what} from a template were not given to #{environment_id}: #{code}")
+    :not_given
+  end
+
+  defp not_given(what, environment_id, %DBConnection.ConnectionError{}, _stacktrace) do
+    Logger.error("the #{what} from a template were not given to #{environment_id}: no connection")
+    :not_given
+  end
+
+  defp not_given(_what, _environment_id, error, stacktrace), do: reraise(error, stacktrace)
 
   @doc """
   Deploys the build of the application `name` that `selector` names (`Ehos.Builds.deployable/2`)
@@ -825,19 +840,26 @@ defmodule Ehos.Deployments do
 
   @doc """
   Gives the role bindings from their template to each ephemeral environment whose version has been
-  in force for longer than `pending_after` milliseconds (30 seconds) without them, as the governance
+  in force for longer than `pending_after` milliseconds without them, as the governance
   plane's own decision (`Scope.governance/0`): the poller's pass finishes what a deployment could
-  not (D-161, rule 3). The wait leaves a deployment being made the time to give them itself.
+  not (D-161, rule 3). The wait leaves a deployment being made the time to give them itself. An
+  environment whose first deployment failed in the cluster gets them with its next deployment.
   Returns the role bindings made.
   """
-  @spec give_missed_role_bindings(keyword()) :: [Ehos.Authority.RoleBinding.t()]
-  def give_missed_role_bindings(opts \\ []) do
+  @spec give_missed_role_bindings(pending_after: non_neg_integer()) ::
+          [Ehos.Authority.RoleBinding.t()]
+  def give_missed_role_bindings(opts) do
     since =
-      DateTime.add(DateTime.utc_now(), -Keyword.get(opts, :pending_after, 30_000), :millisecond)
+      DateTime.add(DateTime.utc_now(), -Keyword.fetch!(opts, :pending_after), :millisecond)
 
+    # Each in turn, so one whose give fails leaves the others theirs, and is given again next pass.
     for {environment_id, application_id} <- TemplateEntries.awaiting_role_bindings(),
         Reads.in_force_since?(application_id, environment_id, since),
-        {:ok, bound} <- [TemplateEntries.give_role_bindings(Scope.governance(), environment_id)],
+        {:ok, bound} <- [
+          given(:role_bindings, environment_id, fn ->
+            TemplateEntries.give_role_bindings(Scope.governance(), environment_id)
+          end)
+        ],
         binding <- bound,
         do: binding
   end

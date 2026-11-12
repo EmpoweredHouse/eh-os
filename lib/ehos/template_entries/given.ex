@@ -77,7 +77,7 @@ defmodule Ehos.TemplateEntries.Given do
   """
   @spec awaiting() :: [{Ecto.UUID.t(), Ecto.UUID.t()}]
   def awaiting,
-    do: Repo.all(from e in awaiting_query(), select: {e.id, e.application_id})
+    do: Repo.all(from e in awaiting_query(), order_by: e.id, select: {e.id, e.application_id})
 
   defp wanted?(environment_id),
     do: Repo.exists?(from e in awaiting_query(), where: e.id == ^environment_id)
@@ -92,6 +92,10 @@ defmodule Ehos.TemplateEntries.Given do
 
   defp given(scope, environment_id) do
     Repo.transact(fn ->
+      # D-47's lock is held while the environment's row is waited for, so that wait, or the lock's
+      # own, is a few seconds at most: every sign-in waits behind it. A give that times out is the
+      # caller's to tell, and the poller gives it again later.
+      _ = Repo.query!("SET LOCAL lock_timeout = '5s'")
       :ok = Authority.lock_bindings()
 
       environment_id
