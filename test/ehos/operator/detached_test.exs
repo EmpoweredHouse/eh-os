@@ -44,29 +44,32 @@ defmodule Ehos.Operator.DetachedTest do
   test "a periodic pass slower than the wait goes on after the step has given it back", %{
     opts: opts
   } do
+    # The pass is held until the test lets it go, so it is still running when the step gives it back.
     {elapsed, result} =
       :timer.tc(fn ->
-        Detached.call(pass(:reconcile, EnvironmentController, %{sleep: 300}), opts)
+        Detached.call(pass(:reconcile, EnvironmentController, %{hold: true}), opts)
       end)
 
     assert result.halted
-    assert elapsed < 300_000
-    assert_received {:passed, task}
+    assert elapsed < 1_000_000
+    assert_receive {:passed, task}
     refute_received {:after, _task}
-    assert_receive {:after, ^task}, 1_000
+
+    send(task, :release)
+    assert_receive {:after, ^task}
   end
 
   test "a pass stops with the operator's supervisor, so a replica that loses its lease writes nothing",
        %{owner: owner, opts: opts} do
-    Detached.call(pass(:reconcile, EnvironmentController, %{sleep: 300}), opts)
-    assert_received {:passed, task}
+    Detached.call(pass(:reconcile, EnvironmentController, %{hold: true}), opts)
+    assert_receive {:passed, task}
     ref = Process.monitor(task)
 
+    # The pass is held, so only the supervisor's end can stop it.
     Process.exit(owner, :shutdown)
 
-    assert_receive {:DOWN, ^ref, :process, ^task, reason}
-    assert reason == :shutdown
-    refute_receive {:after, ^task}, 400
+    assert_receive {:DOWN, ^ref, :process, ^task, :shutdown}
+    refute_received {:after, ^task}
   end
 
   test "a pass is not run where no supervisor of the operator is registered", %{
