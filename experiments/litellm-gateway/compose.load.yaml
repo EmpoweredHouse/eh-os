@@ -1,0 +1,6 @@
+# Load test override: LiteLLM limited to 1 vCPU and 2 GiB, outbound extras off.
+services:
+  litellm:
+    cpus: 1.0
+    mem_limit: 2g
+    memswap_limit: 2g

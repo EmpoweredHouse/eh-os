@@ -1,0 +1,16 @@
+# Phase B: real provider hosts (reached only through Squid), dummy keys.
+model_list:
+  - model_name: claude-sonnet-4-5
+    litellm_params: {model: anthropic/claude-sonnet-4-5, api_key: os.environ/ANTHROPIC_API_KEY}
+  - model_name: gpt-4.1-mini
+    litellm_params: {model: openai/gpt-4.1-mini, api_key: os.environ/OPENAI_API_KEY}
+  - model_name: gpt-realtime
+    litellm_params: {model: openai/gpt-realtime, api_key: os.environ/OPENAI_API_KEY}
+  - model_name: llama-3.3-70b
+    litellm_params: {model: groq/llama-3.3-70b-versatile, api_key: os.environ/GROQ_API_KEY}
+  - model_name: gemini-blocked
+    litellm_params: {model: gemini/gemini-2.5-flash, api_key: dummy}
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  database_url: os.environ/DATABASE_URL
+  disable_env_credential_login: true

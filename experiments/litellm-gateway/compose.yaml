@@ -1,0 +1,47 @@
+# Throwaway LiteLLM gateway experiment. LiteLLM and Postgres sit on an internal network with no
+# route out; only Squid is also on an egress network. Images pinned by digest.
+name: litellm-exp
+networks:
+  internal: {internal: true}
+  egress: {}
+services:
+  postgres:
+    image: postgres:17.6-alpine@sha256:ef257d85f76e48da1c64832459b59fcaba1a4dac97bf5d7450c77753542eee94
+    environment: {POSTGRES_USER: litellm, POSTGRES_PASSWORD: "${PG_PASSWORD}", POSTGRES_DB: litellm}
+    networks: [internal]
+    healthcheck: {test: ["CMD", "pg_isready", "-U", "litellm"], interval: 2s, retries: 30}
+  squid:
+    image: ubuntu/squid:6.10-24.10_beta@sha256:c9f5212b147a766529c7b026e2bebed37b998d33d0066b658596af5eba7cc65c
+    volumes: ["./squid.conf:/etc/squid/squid.conf:ro"]
+    networks: [internal, egress]
+  fake:
+    image: ghcr.io/berriai/litellm-database:v1.108.5@sha256:5e5f6cddbbf15e44538081caec703dc56501c91ad2f574cb1ad4fc68714bcce7
+    entrypoint: ["python", "-u", "/fake/fake_provider.py"]
+    environment: {DELAY_MS: "${FAKE_DELAY_MS:-300}", IN_TOK: "${FAKE_IN_TOK:-1000}"}
+    volumes: ["./fake_provider.py:/fake/fake_provider.py:ro"]
+    networks: [internal]
+  litellm:
+    image: ghcr.io/berriai/litellm-database:v1.108.5@sha256:5e5f6cddbbf15e44538081caec703dc56501c91ad2f574cb1ad4fc68714bcce7
+    command: ["--config", "/etc/litellm/config.yaml", "--port", "4000"]
+    env_file: ["${LITELLM_ENV:-./litellm.env}"]
+    environment:
+      LITELLM_MASTER_KEY: "${LITELLM_MASTER_KEY}"
+      DATABASE_URL: "postgresql://litellm:${PG_PASSWORD}@postgres:5432/litellm"
+      HTTPS_PROXY: http://squid:3128
+      HTTP_PROXY: http://squid:3128
+      NO_PROXY: fake,postgres,localhost,127.0.0.1
+    volumes: ["${LITELLM_CONFIG:-./config.yaml}:/etc/litellm/config.yaml:ro"]
+    networks: [internal]
+    depends_on: {postgres: {condition: service_healthy}}
+  client:
+    image: ghcr.io/berriai/litellm-database:v1.108.5@sha256:5e5f6cddbbf15e44538081caec703dc56501c91ad2f574cb1ad4fc68714bcce7
+    entrypoint: ["sleep", "infinity"]
+    environment: {LITELLM_MASTER_KEY: "${LITELLM_MASTER_KEY}"}
+    volumes: ["./:/exp"]
+    networks: [internal]
+  curl:
+    image: nicolaka/netshoot:v0.14
+    command: ["sleep", "infinity"]
+    environment: {MK: "${LITELLM_MASTER_KEY}"}
+    volumes: ["./:/exp"]
+    networks: [internal]
