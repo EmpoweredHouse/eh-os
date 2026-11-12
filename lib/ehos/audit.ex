@@ -226,7 +226,7 @@ defmodule Ehos.Audit do
 
   With `bounded: true`, a refusal is a row only while `recordable_refusal?/3` allows it: for a
   decision that a person who holds the capability can repeat at will, such as a setting refused
-  for its value (D-145). A `:missing_capability`, the capability lost under the lock, counts as
+  for its value (D-169). A `:missing_capability`, the capability lost under the lock, counts as
   `:capability`, and any other reason as `:decision`.
   """
   @spec decide(

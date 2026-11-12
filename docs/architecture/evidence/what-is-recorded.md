@@ -42,7 +42,8 @@ do not hide refusals of the first. Past that
 they are refused unrecorded, and counted only in EHOS's own logs: once a minute on each node, one
 line for each of the 100 most refused keys, and the rest summed ([D-145](../../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md), [D-169](../../adr/0169-a-person-s-refusals-at-secrets-and-at-an-environment-template-s-role-entries-and-people-agreement-are-recorded-up-to-60-a-minute-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md)). Other refusals
 are not bounded so: some write a row for every call
-([#236](https://github.com/EmpoweredHouse/eh-os/issues/236))
+([#236](https://github.com/EmpoweredHouse/eh-os/issues/236),
+[#1521](https://github.com/EmpoweredHouse/eh-os/issues/1521))
 ([where a permission stops something](../authority/enforcement-points.md#what-is-recorded), which
 also lists what is refused without a record).
 

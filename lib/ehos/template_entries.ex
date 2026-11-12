@@ -3,7 +3,7 @@ defmodule Ehos.TemplateEntries do
   Sets what an environment template holds, per application, about who may use an ephemeral
   environment made from it (D-161): role entries and a standing people agreement. Each is set by
   whoever could give what it stands for, and each change is a decision, recorded allowed, or
-  refused up to D-145's bound on a person's refusals.
+  refused up to D-169's bound on a person's refusals.
 
   - **A role entry** names a person and a role of the application, in its namespace
     (`<application>.…`). A person who holds `ehos.role_binding.manage` over the application or the
@@ -55,7 +55,7 @@ defmodule Ehos.TemplateEntries do
   @people "ehos.people.manage"
   @max_role_entries 200
 
-  @typedoc "Why a change or a read was refused; recorded up to D-145's bound."
+  @typedoc "Why a change or a read was refused; recorded up to D-169's bound."
   @type refusal ::
           :forbidden
           | :not_found
@@ -295,7 +295,7 @@ defmodule Ehos.TemplateEntries do
   `role`, a role in the application's namespace, as a decision of `scope`, who needs
   `ehos.role_binding.manage` over the application.
 
-  Refused, and recorded up to D-145's bound: `:platform_role` for a role of EHOS's own;
+  Refused, and recorded up to D-169's bound: `:platform_role` for a role of EHOS's own;
   `:wrong_application` for a role of another application; `:unknown_role` for anything that is no
   role name; `:unknown_principal` for an id that names no enabled person; `:already_set` when the
   template holds that entry; `:too_many_entries` when it holds #{@max_role_entries} for the
@@ -337,7 +337,7 @@ defmodule Ehos.TemplateEntries do
   @doc """
   Removes the role entry `entry_id` from `template` for `application`, as a decision of `scope`,
   who needs `ehos.role_binding.manage` over the application. An environment that already has the
-  role binding keeps it (D-161, rule 7). Refused, and recorded up to D-145's bound, as
+  role binding keeps it (D-161, rule 7). Refused, and recorded up to D-169's bound, as
   `:not_found` when the template holds no such entry for the application.
   """
   @spec remove_role_entry(Scope.t() | nil, String.t(), String.t(), term()) ::
@@ -411,7 +411,7 @@ defmodule Ehos.TemplateEntries do
   Withdraws `template`'s standing people agreement for `application`, as a decision of `scope`, who
   needs `ehos.people.manage` at the whole platform. An environment that already has the agreement
   keeps it until a people manager withdraws it there (D-161, rule 7). Refused, and recorded up to
-  D-145's bound, as `:not_found` when the template holds none for the application.
+  D-169's bound, as `:not_found` when the template holds none for the application.
   """
   @spec withdraw_people(Scope.t() | nil, String.t(), String.t()) ::
           {:ok, agreement()} | {:error, refusal()}
@@ -438,7 +438,7 @@ defmodule Ehos.TemplateEntries do
   # decision asks again what `may_decide/5` asked before it, under the lock. A capability lost
   # between the two is recorded as missing, as a refused read is, and told as `:forbidden`. Any
   # other refusal inside it counts against the bound of a refusal in a decision, apart from the
-  # bound of a missing capability, so that cheap refusals here hide no missing capability (D-145).
+  # bound of a missing capability, so that cheap refusals here hide no missing capability (D-169).
   defp decide(scope, action, entry, decided) do
     locked = fn ->
       :ok = Authority.lock_bindings(:shared)
@@ -642,8 +642,8 @@ defmodule Ehos.TemplateEntries do
 
   defp refused(scope, action, entry), do: refused(scope, action, :missing_capability, entry)
 
-  # D-145: a caller looping on what it may not read or change is refused all the same, unrecorded
-  # past its bound, so it cannot fill the record.
+  # D-145, D-169: a caller looping on what it may not read or change is refused all the same,
+  # unrecorded past its bound, so it cannot fill the record.
   defp refused(scope, action, reason, entry) do
     _recorded =
       Audit.recordable_refusal?(scope, action, :capability) and

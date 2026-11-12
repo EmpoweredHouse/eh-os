@@ -13,7 +13,7 @@ consulted: []
 bounds the refusals a caller can repeat at will: a credential EHOS's API refuses before any route
 decides, and a workload's refused read of the people or refused mail. Each is a row up to 60 a
 minute for each key it is counted against, and past that it is refused unrecorded. D-145 kept a
-person's refusals a row each, since "a person makes them by hand", and listed among what it does
+person's refusals a row each, since they are refusals "which a person makes by hand", and listed among what it does
 not cover "every refusal of a person's own credential that may open the console".
 
 That premise does not hold for every call a person makes. Through EHOS's API or `ehosctl`, a person
@@ -36,8 +36,8 @@ contradicted D-145 and [FM-21](../TESTING.md#authority).
 ## Decision drivers
 
 - A person who loops on a refused call cannot fill the record, as D-145 asks of a workload.
-- An auditor still sees each person who was refused, what they asked for and when, at every minute
-  they were refused.
+- An auditor still sees each person who was refused, and at every minute they were refused, what
+  they asked for in the first 60 refusals of each kind.
 - One kind of refusal does not hide another, as D-145 asks: cheap refusals where a person may act
   do not hide their refusals where they may not.
 - One mechanism, D-145's, not one per module.
@@ -59,11 +59,12 @@ the cheap refusals hide the ones an auditor looks for.
 - **What it covers.** A person's refusals at the secrets of an application, and at the role entries
   and the people agreement of an environment template, a credential that may open the console
   included.
-- **The two kinds**, each up to 60 rows a minute for each action and person:
+- **The two kinds**, each up to 60 rows a minute for each action and person on each governance
+  node, so with N nodes the bound is N × 60, as D-145 says:
 
   | Refusal | Counted against |
   | --- | --- |
-  | A capability the person does not hold, at the first check or lost under [D-47](0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)'s lock while the decision waited | `<action>_refused:<principal>` |
+  | A capability the person does not hold, at the first check or lost under [D-47](0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)'s lock while the decision waited, or a principal that is not a person where a person must decide | `<action>_refused:<principal>` |
   | Any other refusal the decision makes, such as a value that is not valid, an entry that is not there, a secret in use, or OpenBao not answering | `<action>_refused_in_decision:<principal>` |
 
 - **Past the bound** the call is refused all the same, with the same answer, leaves no row, and is
@@ -80,12 +81,16 @@ recorded each time, and FM-21's wording in [TESTING.md](../TESTING.md#authority)
 ### Consequences
 
 - Good, because a person who loops on a refused call at secrets or template entries adds at most
-  60 rows a minute of each kind, and an auditor sees each of those minutes.
+  60 rows a minute of each kind for each action on each node, and an auditor sees each of those
+  minutes.
 - Good, because 60 cheap refusals where a person may act leave the row of their refusal where they
   may not, a capability lost under the lock included.
-- Bad, because the key has no scope: cheap refusals in one environment can hide a refusal in a
-  decision in another, such as the deletion of a secret in use in production. They hide no missing
-  capability. Mitigation: the first 60 of each minute are rows, and the rest are counted in the logs.
+- Bad, because the key has no scope: it names the action and the person, not the application or
+  the environment. Cheap refusals in one environment can hide a refusal in a decision in another,
+  such as the deletion of a secret in use in production, though not a missing capability. And 60
+  refusals of a missing capability at one application hide the next at any other. Mitigation: the
+  first 60 of each minute are rows. The rest are counted in EHOS's own logs, by key only, so the
+  logs keep no application or environment.
 - Bad, because OpenBao not answering is a refusal in a decision too, so a person who retries during
   an outage is recorded 60 times a minute at most. Mitigation: the outage shows in EHOS's own logs.
 - Neutral: the bound covers two modules, not every refusal of a person. #1521 extends it.

@@ -250,7 +250,7 @@ defmodule Ehos.Secrets do
   end
 
   # Checked before OpenBao is asked; recorded as `invalid` with the field up to the bound of a
-  # refusal in a decision (D-145), and told with its rule.
+  # refusal in a decision (D-169), and told with its rule.
   defp valid(scope, entry, name, value) do
     case invalid(name, value) do
       nil ->
@@ -693,8 +693,8 @@ defmodule Ehos.Secrets do
     end
   end
 
-  # D-145: a caller looping on what it may not read, set or delete is refused all the same,
-  # unrecorded past its bound, so it cannot fill the record.
+  # D-145, D-169: a caller looping on what it may not read, set or delete is refused all the
+  # same, unrecorded past its bound, so it cannot fill the record.
   defp refused(scope, action, entry) do
     _recorded =
       Audit.recordable_refusal?(scope, action, :capability) and
