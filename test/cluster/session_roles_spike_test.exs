@@ -11,12 +11,18 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
 
   alias Ehos.Dev.Cluster
 
-  @moduletag :tmp_dir
   @moduletag timeout: :timer.minutes(30)
+
+  # Other sessions share the local cluster: the spike runs in CI's Cluster job alone.
+  if System.get_env("GITHUB_ACTIONS") != "true",
+    do: @moduletag(skip: "the spike for #1541 runs in CI's Cluster job only")
 
   @data "ehos-data"
   @instance "shared"
   @label "ehos.empowered.house/spike"
+  # Every connection the spike opens carries it, so the clean-up ends the ones a failure left.
+  @application "spike1541"
+  @denied "not a session's role of the schema it names"
 
   setup_all do
     dir = Path.join(System.tmp_dir!(), "ehos-spike-1541-#{System.unique_integer([:positive])}")
@@ -141,12 +147,17 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
 
     [reader, writer | _rest] = sessions
 
-    assert superuser!(
-             "SELECT rolpassword = #{sql_literal(reader.verifier)} FROM pg_authid " <>
-               "WHERE rolname = #{sql_literal(reader.name)}"
-           ) == "t"
+    # Digests compared, so the verifier itself is in no command's arguments.
+    digest = :crypto.hash(:sha256, reader.verifier) |> Base.encode16(case: :lower)
 
-    report("privileges", "pg_authid holds the verifier the test computed, unchanged: t")
+    stored =
+      superuser!(
+        "SELECT encode(sha256(convert_to(rolpassword, 'UTF8')), 'hex') FROM pg_authid " <>
+          "WHERE rolname = #{sql_literal(reader.name)}"
+      )
+
+    report("privileges", "pg_authid holds the verifier the test computed: #{stored == digest}")
+    forwarded = unless stored == digest, do: "the verifier was not forwarded unchanged"
 
     report(
       "privileges",
@@ -160,33 +171,30 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
         )
     )
 
-    assert {output, 0} = sql(reader.login, "SELECT amount FROM #{spike.schema}.entries")
-    assert last_line(output) == "7"
-    report("privileges", "read: SELECT on its schema: #{last_line(output)}")
+    selected = sql(reader.login, "SELECT amount FROM #{spike.schema}.entries")
+    report("privileges", "read: SELECT on its schema: #{outcome(selected)}")
 
-    for {why, query} <- [
-          {"INSERT", "INSERT INTO #{spike.schema}.entries (amount) VALUES (1)"},
-          {"SELECT on another schema", "SELECT * FROM #{spike.other}.secret"},
-          {"CREATE TABLE", "CREATE TABLE #{spike.schema}.made (id int)"},
-          {"CREATE TEMP TABLE", "CREATE TEMPORARY TABLE made (id int)"},
-          {"SET ROLE to its group's sibling", "SET ROLE #{spike.write}"}
-        ] do
-      output = refused(sql(reader.login, query), why)
-      report("privileges", "read: #{why} refused: #{error_line(output)}")
-    end
+    read_refusals =
+      for {why, query} <- [
+            {"INSERT", "INSERT INTO #{spike.schema}.entries (amount) VALUES (1)"},
+            {"SELECT on another schema", "SELECT * FROM #{spike.other}.secret"},
+            {"CREATE TABLE", "CREATE TABLE #{spike.schema}.made (id int)"},
+            {"CREATE TEMP TABLE", "CREATE TEMPORARY TABLE made (id int)"},
+            {"SET ROLE to its group's sibling", "SET ROLE #{spike.write}"}
+          ] do
+        refusal("privileges", "read: #{why}", sql(reader.login, query), "permission denied")
+      end
 
-    assert {_output, 0} =
-             sql(writer.login, "INSERT INTO #{spike.schema}.entries (amount) VALUES (5)")
+    inserted = sql(writer.login, "INSERT INTO #{spike.schema}.entries (amount) VALUES (5)")
+    report("privileges", "write: INSERT on its schema: #{outcome(inserted)}")
 
-    report("privileges", "write: INSERT on its schema: ok")
-
-    for {why, query} <- [
-          {"CREATE TABLE", "CREATE TABLE #{spike.schema}.made (id int)"},
-          {"SELECT on another schema", "SELECT * FROM #{spike.other}.secret"}
-        ] do
-      output = refused(sql(writer.login, query), why)
-      report("privileges", "write: #{why} refused: #{error_line(output)}")
-    end
+    write_refusals =
+      for {why, query} <- [
+            {"CREATE TABLE", "CREATE TABLE #{spike.schema}.made (id int)"},
+            {"SELECT on another schema", "SELECT * FROM #{spike.other}.secret"}
+          ] do
+        refusal("privileges", "write: #{why}", sql(writer.login, query), "permission denied")
+      end
 
     drops =
       for session <- sessions do
@@ -196,13 +204,18 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
       end
 
     report("drop", "DatabaseRole deleted to role gone from pg_roles, ms: #{summary(drops)}")
+
+    surprises =
+      [forwarded, allowed(selected, "7"), allowed(inserted, "") | read_refusals ++ write_refusals]
+
+    assert Enum.reject(surprises, &is_nil/1) == []
   end
 
   test "an expired session keeps its connection, and the reaper ends it", spike do
     session = open_session(spike, spike.read, :timer.seconds(100))
     report("expiry", "session signed in: #{describe(session.timing)}")
 
-    held = Task.async(fn -> sql(session.login, "SELECT pg_sleep(900)") end)
+    held = Task.async(fn -> sql(session.login, "SELECT pg_sleep(300)") end)
 
     await("the session's connection did not open", 30, fn ->
       backends(session.name) == "1"
@@ -216,10 +229,15 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
         "#{superuser!("SELECT now()")}): open backends of the role: #{backends(session.name)}"
     )
 
-    assert backends(session.name) == "1"
+    stayed = unless backends(session.name) == "1", do: "the connection ended at validUntil"
 
-    output = refused(sql(session.login, "SELECT 1"), "a sign-in after validUntil")
-    report("expiry", "a new sign-in after validUntil: #{error_line(output)}")
+    signed_in =
+      refusal(
+        "expiry",
+        "a new sign-in after validUntil",
+        sql(session.login, "SELECT 1"),
+        "password authentication failed"
+      )
 
     expired =
       "FROM pg_stat_activity a JOIN pg_roles r ON r.rolname = a.usename " <>
@@ -236,28 +254,40 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
     assert {output, status} = Task.await(held, :timer.seconds(30))
     assert status != 0
     report("reaper", "the held connection ended: #{error_line(output)}")
-    assert backends(session.name) == "0"
+    await("the session's backend did not end", 10, fn -> backends(session.name) == "0" end)
 
-    for {why, query} <- [
-          {"SELECT on the schema", "SELECT * FROM #{spike.schema}.entries"},
-          {"SET ROLE to the session's role", "SET ROLE #{session.name}"},
-          {"terminating the superuser's backend",
-           "SELECT pg_terminate_backend(pid) FROM pg_stat_activity " <>
-             "WHERE usename = 'postgres' AND backend_type = 'client backend' LIMIT 1"}
-        ] do
-      result = sql(spike.reaper, query)
-      report("reaper", "#{why}: #{outcome(result)}")
-    end
+    refusals =
+      for {why, query} <- [
+            {"SELECT on the schema", "SELECT * FROM #{spike.schema}.entries"},
+            {"SET ROLE to the session's role", "SET ROLE #{session.name}"}
+          ] do
+        refusal("reaper", why, sql(spike.reaper, query), "permission denied")
+      end
 
-    assert {_output, status} = sql(spike.reaper, "SELECT * FROM #{spike.schema}.entries")
-    assert status != 0
+    # Its reach, on backends of the test's own: the superuser's is refused; an application's role's
+    # is not, as pg_signal_backend gives.
+    superuser_ended =
+      with_held_superuser(fn pid ->
+        refusal(
+          "reaper",
+          "terminating a superuser's backend",
+          sql(spike.reaper, "SELECT pg_terminate_backend(#{pid})"),
+          "permission denied"
+        )
+      end)
+
+    with_held(spike.owner, fn pid ->
+      result = sql(spike.reaper, "SELECT pg_terminate_backend(#{pid})")
+      report("reaper", "terminating the schema owner's backend: #{outcome(result)}")
+    end)
 
     report("drop", "the expired session, deleted: role gone after #{delete_session(session)} ms")
+    assert Enum.reject([stayed, signed_in, superuser_ended | refusals], &is_nil/1) == []
   end
 
   test "a session deleted while connected keeps its connection until the reaper ends it", spike do
     session = open_session(spike, spike.read, minutes(60))
-    held = Task.async(fn -> sql(session.login, "SELECT pg_sleep(900)") end)
+    held = Task.async(fn -> sql(session.login, "SELECT pg_sleep(300)") end)
     await("the session's connection did not open", 30, fn -> backends(session.name) == "1" end)
 
     pid =
@@ -374,12 +404,15 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
     dropped = sql({janitor, janitor_password}, "DROP OWNED BY #{large.name}")
     report("owned", "the janitor, DROP OWNED BY #{large.name}: #{outcome(dropped)}")
 
+    # A fresh reconcile, so CloudNativePG's backoff after its failed drops is not measured.
+    poke(large.object)
     gone_ms = time_until_gone(large.name, 300)
     report("owned", "#{large.name} gone after the janitor's DROP OWNED, ms: #{inspect(gone_ms)}")
     report("owned", "#{large.object} then: " <> object_state(large.object))
     report("owned", "the janitor's object then: " <> object_state(object_name(janitor)))
 
     superuser!("DROP OWNED BY #{acl.name}")
+    poke(acl.object)
     acl_ms = time_until_gone(acl.name, 300)
     report("owned", "#{acl.name} gone after the superuser's DROP OWNED, ms: #{inspect(acl_ms)}")
     report("owned", "#{acl.object} then: " <> object_state(acl.object))
@@ -393,7 +426,7 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
     create!(policy(policy, spike.suffix), spike.dir)
 
     good = fn group, extra ->
-      name = "ehos_s_#{random(20)}"
+      name = session_name(spike)
 
       session_role(spike, name, [group], DateTime.add(DateTime.utc_now(), 3600, :second))
       |> put_in(["metadata", "labels", "ehos.empowered.house/schema"], spike.schema)
@@ -402,7 +435,8 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
     end
 
     await("the test's policy did not take effect", 60, fn ->
-      match?({_output, status} when status != 0, dry_run(good.("pg_signal_backend", %{}), spike))
+      {output, _status} = dry_run(good.("pg_signal_backend", %{}), spike)
+      output =~ @denied
     end)
 
     cases = [
@@ -421,21 +455,34 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
        update_in(good.(spike.read, %{}), ["spec"], &Map.delete(&1, "validUntil")), :denied},
       {"kept when its object goes", good.(spike.read, %{"databaseRoleReclaimPolicy" => "retain"}),
        :denied},
-      {"another name", put_in(good.(spike.read, %{}), ["spec", "name"], "ehos_x_app"), :denied}
+      {"another name", put_in(good.(spike.read, %{}), ["spec", "name"], "ehos_x_app"), :denied},
+      # What one object cannot show: the label names the schema, and nothing names its instance.
+      {"another instance, not checked",
+       put_in(good.(spike.read, %{}), ["spec", "cluster", "name"], "another"), :allowed}
     ]
 
-    for {why, manifest, expected} <- cases do
-      {output, status} = dry_run(manifest, spike)
-      answer = if status == 0, do: :allowed, else: :denied
-      report("admission", "#{why}: #{answer}: #{error_line(output)}")
-      assert answer == expected, "#{why}: #{output}"
-    end
+    answers =
+      for {why, manifest, expected} <- cases do
+        {output, status} = dry_run(manifest, spike)
+
+        answer =
+          cond do
+            status == 0 -> :allowed
+            output =~ @denied -> :denied
+            true -> :refused_otherwise
+          end
+
+        report("admission", "#{why}: #{answer}: #{error_line(output)}")
+        {why, answer, expected}
+      end
+
+    assert Enum.reject(answers, fn {_why, answer, expected} -> answer == expected end) == []
   end
 
   # A session: its Secret with a verifier and its DatabaseRole, created together, and the time
   # from the create to its first sign-in with the plain password.
   defp open_session(spike, group, valid_for_ms) do
-    name = "ehos_s_#{random(20)}"
+    name = session_name(spike)
     password = random(32)
     verifier = scram_verifier(password)
     valid_until = DateTime.add(DateTime.utc_now(), valid_for_ms, :millisecond)
@@ -479,7 +526,7 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
       cond do
         status == 0 -> {:halt, {attempt, now() - started}}
         now() > deadline -> flunk("#{elem(login, 0)} did not sign in: #{output}")
-        true -> {:cont, nil}
+        true -> Process.sleep(100) && {:cont, nil}
       end
     end)
   end
@@ -510,7 +557,7 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
     |> Enum.find_value(fn
       {false, at} -> at - started
       {true, at} when at > deadline -> :still_there
-      {true, _at} -> nil
+      {true, _at} -> Process.sleep(100) && nil
     end)
     |> case do
       :still_there -> nil
@@ -521,6 +568,71 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
   defp wait_until(datetime, margin_ms) do
     ms = DateTime.diff(datetime, DateTime.utc_now(), :millisecond) + margin_ms
     if ms > 0, do: Process.sleep(ms)
+  end
+
+  # Runs `fun` with the pid of a connection of `login`'s that sleeps, and ends it after.
+  defp with_held(login, fun) do
+    marker = "#{@application}-#{random(8)}"
+    held = Task.async(fn -> sql(login, "SELECT pg_sleep(60)", marker) end)
+
+    pid =
+      await("the held connection did not open", 30, fn ->
+        case superuser!(held_pid(marker)) do
+          "" -> nil
+          pid -> pid
+        end
+      end)
+
+    try do
+      fun.(pid)
+    after
+      superuser("SELECT pg_terminate_backend(#{pid})")
+      Task.shutdown(held, :brutal_kill)
+    end
+  end
+
+  defp with_held_superuser(fun) do
+    marker = "#{@application}-#{random(8)}"
+
+    held =
+      Task.async(fn ->
+        kubectl(
+          ["-n", @data, "exec", "#{@instance}-1", "-c", "postgres", "--"] ++
+            ["psql", "dbname=apps application_name=#{marker}", "-tAc", "SELECT pg_sleep(60)"]
+        )
+      end)
+
+    pid =
+      await("the superuser's held connection did not open", 30, fn ->
+        case superuser!(held_pid(marker)) do
+          "" -> nil
+          pid -> pid
+        end
+      end)
+
+    try do
+      fun.(pid)
+    after
+      superuser("SELECT pg_terminate_backend(#{pid})")
+      Task.shutdown(held, :brutal_kill)
+    end
+  end
+
+  defp held_pid(marker),
+    do:
+      "SELECT coalesce(max(pid)::text, '') FROM pg_stat_activity " <>
+        "WHERE application_name = #{sql_literal(marker)} AND state = 'active'"
+
+  defp poke(object) do
+    kubectl([
+      "-n",
+      @data,
+      "annotate",
+      "databaserole",
+      object,
+      "#{@label}-poke=#{System.unique_integer([:positive])}",
+      "--overwrite"
+    ])
   end
 
   defp object_state(object) do
@@ -545,8 +657,15 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
   defp role_exists?(name),
     do: superuser!("SELECT count(*) FROM pg_roles WHERE rolname = #{sql_literal(name)}") == "1"
 
-  defp dry_run(manifest, spike),
-    do: kubectl(["-n", @data, "create", "--dry-run=server", "-f", write!(manifest, spike.dir)])
+  defp dry_run(manifest, spike) do
+    path = write!(manifest, spike.dir)
+
+    try do
+      kubectl(["-n", @data, "create", "--dry-run=server", "-f", path])
+    after
+      File.rm(path)
+    end
+  end
 
   # A role of the spike's, with a password Secret when it logs in, dropped with its object.
   defp role(spike, name, spec, password \\ nil) do
@@ -602,18 +721,28 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
       "metadata" => %{
         "name" => secret_name(name),
         "namespace" => @data,
-        "labels" => %{@label => spike.suffix}
+        "labels" => %{@label => spike.suffix, "cnpg.io/reload" => "true"}
       },
       "stringData" => %{"username" => name, "password" => password}
     }
   end
 
+  # ehos_s_ and 20 characters, as the design names a session's role; the first 8 are the run's
+  # suffix, so the clean-up finds a role whose object is gone.
+  defp session_name(spike), do: "ehos_s_#{spike.suffix}#{random(12)}"
+
   defp object_name(name), do: String.replace(name, "_", "-")
   defp secret_name(name), do: "spike-" <> object_name(name)
 
   defp create!(manifests, dir) do
-    list = %{"apiVersion" => "v1", "kind" => "List", "items" => List.wrap(manifests)}
-    kubectl!(["create", "-f", write!(list, dir)])
+    # Removed at once: the manifests hold passwords.
+    path = write!(%{"apiVersion" => "v1", "kind" => "List", "items" => List.wrap(manifests)}, dir)
+
+    try do
+      kubectl!(["create", "-f", path])
+    after
+      File.rm(path)
+    end
   end
 
   # PostgreSQL's SCRAM-SHA-256 verifier (RFC 7677), as libpq's PQencryptPasswordConn writes it.
@@ -656,7 +785,12 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
         "metadata" => %{"name" => name, "labels" => %{@label => suffix}},
         "spec" => %{
           "failurePolicy" => "Fail",
+          # A label selector, which cannot fail as an expression could, so the policy never refuses
+          # another test's role.
           "matchConstraints" => %{
+            "objectSelector" => %{
+              "matchLabels" => %{"ehos.empowered.house/spike-policy" => suffix}
+            },
             "resourceRules" => [
               %{
                 "apiGroups" => ["postgresql.cnpg.io"],
@@ -666,14 +800,6 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
               }
             ]
           },
-          "matchConditions" => [
-            %{
-              "name" => "the-spike-s-objects",
-              "expression" =>
-                "object.metadata.?labels.orValue({})[?'ehos.empowered.house/spike-policy']" <>
-                  ".orValue('') == '#{suffix}'"
-            }
-          ],
           "variables" => [
             %{"name" => "name", "expression" => "object.spec.name"},
             %{
@@ -685,7 +811,7 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
           "validations" => [
             %{
               "expression" => rule,
-              "message" => "not a session's role of the schema it names",
+              "message" => @denied,
               "reason" => "Forbidden"
             }
           ]
@@ -700,8 +826,9 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
     ]
   end
 
-  # Everything the spike made: its objects, then its roles and schemas, as the superuser, and the
-  # finalizer of any object CloudNativePG could not finish.
+  # Everything the spike made, in few calls, since ExUnit bounds an on_exit by the run's timeout:
+  # the admission policy, the objects, then, as the superuser, every connection the spike opened,
+  # its schemas and its roles, and last the finalizer of any object CloudNativePG could not finish.
   defp clean_up(spike) do
     selector = "#{@label}=#{spike.suffix}"
 
@@ -712,38 +839,29 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
       selector
     ])
 
-    superuser("DROP SCHEMA IF EXISTS #{spike.schema} CASCADE")
-    superuser("DROP SCHEMA IF EXISTS #{spike.other} CASCADE")
-
-    {names, _status} =
-      superuser(
-        "SELECT string_agg(rolname, ' ') FROM pg_roles WHERE rolname LIKE " <>
-          sql_literal("ehos_spike#{spike.suffix}%")
-      )
-
-    session_names =
-      case kubectl_stdout([
-             "-n",
-             @data,
-             "get",
-             "databaserole",
-             "-l",
-             selector,
-             "-o",
-             "jsonpath={.items[*].spec.name}"
-           ]) do
-        {out, _stderr, 0} -> String.split(out)
-        _failed -> []
-      end
-
     kubectl(["-n", @data, "delete", "databaserole,secret", "-l", selector, "--wait=false"])
 
-    for name <- Enum.uniq(String.split(last_line(names)) ++ session_names) do
-      superuser("DROP OWNED BY #{name}")
-      superuser("DROP ROLE IF EXISTS #{name}")
-    end
-
-    Process.sleep(:timer.seconds(5))
+    superuser("""
+    DO $$
+    DECLARE r text;
+    BEGIN
+      PERFORM pg_terminate_backend(pid) FROM pg_stat_activity
+        WHERE application_name LIKE '#{@application}%' AND pid <> pg_backend_pid();
+      DROP SCHEMA IF EXISTS #{spike.schema} CASCADE;
+      DROP SCHEMA IF EXISTS #{spike.other} CASCADE;
+      FOR r IN SELECT rolname FROM pg_roles
+        WHERE rolname LIKE 'ehos\\_spike#{spike.suffix}%' OR rolname LIKE 'ehos\\_s\\_#{spike.suffix}%'
+      LOOP
+        BEGIN
+          EXECUTE format('DROP OWNED BY %I', r);
+          EXECUTE format('DROP ROLE IF EXISTS %I', r);
+        EXCEPTION WHEN others THEN
+          RAISE NOTICE '%: %', r, SQLERRM;
+        END;
+      END LOOP;
+    END
+    $$
+    """)
 
     with {out, _stderr, 0} <-
            kubectl_stdout(["-n", @data, "get", "databaserole", "-l", selector, "-o", "name"]) do
@@ -765,10 +883,11 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
 
   # Runs `query` as `{role, password}`, over TCP and TLS, in apps, inside the instance's pod. The
   # password and the query reach the pod on stdin, one line each.
-  defp sql({role, password}, query) do
+  defp sql({role, password}, query, application \\ @application) do
     remote =
       "read -r PGPASSWORD; read -r QUERY; export PGPASSWORD; PGCONNECT_TIMEOUT=5 exec psql " <>
-        ~s|"host=127.0.0.1 user=#{role} dbname=apps sslmode=require" | <>
+        ~s|"host=127.0.0.1 user=#{role} dbname=apps sslmode=require | <>
+        ~s|application_name=#{application}" | <>
         ~s|-v ON_ERROR_STOP=1 -tAc "$QUERY"|
 
     local =
@@ -797,10 +916,24 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
     |> last_line()
   end
 
-  defp refused({output, status}, why) do
-    assert status != 0, "#{why} was allowed: #{output}"
-    output
+  # Reports whether `result` was refused for `cause`, and answers what surprised, or nil.
+  defp refusal(topic, why, {output, status}, cause) do
+    report(topic, "#{why}: exit #{status}: #{error_line(output)}")
+
+    cond do
+      status == 0 -> "#{why} was allowed"
+      output =~ cause -> nil
+      true -> "#{why} was refused for another cause: #{error_line(output)}"
+    end
   end
+
+  defp allowed({output, 0}, expected) do
+    if expected == "" or last_line(output) == expected,
+      do: nil,
+      else: "answered #{last_line(output)}, not #{expected}"
+  end
+
+  defp allowed({output, status}, _expected), do: "refused (#{status}): #{error_line(output)}"
 
   defp outcome({output, 0}), do: "ok: #{last_line(output)}"
   defp outcome({output, status}), do: "exit #{status}: #{error_line(output)}"
