@@ -120,7 +120,8 @@ the password, and points 4 and 5 stand.
 1. **A session's role is one more role of its binding.** CloudNativePG makes it from a
    `DatabaseRole` the operator writes: it signs in until the session's end, within 3 connections,
    and is a member of one of two group roles of its schema, read or write. It holds no privilege
-   of its own. No instance has a managing role, and OpenBao makes, renews and drops nothing.
+   of its own. No instance that EHOS runs has a managing role, and OpenBao makes, renews and
+   drops nothing.
 2. **The password stays with the person.** `ehosctl` makes it and sends what verifies it (a
    SCRAM-SHA-256 verifier). No part of EHOS holds a password, and no response carries one.
 3. **A session is an object.** The governance plane decides and records a session, then writes
