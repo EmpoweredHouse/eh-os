@@ -100,14 +100,16 @@ defmodule Ehos.Operator.NamespaceControllerTest do
         ExUnit.CaptureLog.capture_log(fn -> run(:reconcile, namespace(@uid, "production")) end)
 
       assert log =~
-               "The namespace ehos-env-production has no object of its environment, and is left"
+               "The namespace ehos-env-production has no object of its own environment"
+
+      assert log =~ "its type is production"
 
       mock_object({:ok, object("a-later-uid")})
 
       log =
         ExUnit.CaptureLog.capture_log(fn -> run(:reconcile, namespace(@uid, "production")) end)
 
-      assert log =~ "ehos-env-production has no object of its environment, and is left"
+      assert log =~ "ehos-env-production has no object of its own environment"
     end
 
     @tag evidence: "D-174"
@@ -119,7 +121,8 @@ defmodule Ehos.Operator.NamespaceControllerTest do
           run(:reconcile, made_before_the_labels(namespace()))
         end)
 
-      assert log =~ "ehos-env-production has no object of its environment, and is left"
+      assert log =~ "ehos-env-production has no object of its own environment"
+      assert log =~ "its type is not known"
     end
 
     test "is left when the namespace of its name is another one by the time it is deleted" do

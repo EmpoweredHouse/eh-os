@@ -52,8 +52,9 @@ defmodule Ehos.Operator.EnvironmentTeardown do
     cond do
       not ephemeral?(namespace) ->
         Logger.warning(
-          "The namespace #{namespace["metadata"]["name"]} has no object of its environment, " <>
-            "and is left: the operator deletes only an ephemeral environment's on its own."
+          "The namespace #{namespace["metadata"]["name"]} has no object of its own environment " <>
+            "(none of its name, or one with another uid), and is left: its type is " <>
+            "#{type(namespace)}, and the operator deletes only an ephemeral environment's on its own."
         )
 
       deployments_left?(conn, name, before) ->
@@ -68,10 +69,12 @@ defmodule Ehos.Operator.EnvironmentTeardown do
     :ok
   end
 
-  defp ephemeral?(namespace),
+  defp ephemeral?(namespace), do: type(namespace) == "ephemeral"
+
+  defp type(namespace),
     do:
-      get_in(namespace, ["metadata", "labels", Environment.environment_type_label()]) ==
-        "ephemeral"
+      get_in(namespace, ["metadata", "labels", Environment.environment_type_label()]) ||
+        "not known"
 
   defp object(conn, name) do
     case Kube.current().get(

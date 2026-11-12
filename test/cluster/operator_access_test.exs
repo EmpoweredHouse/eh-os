@@ -146,6 +146,11 @@ defmodule Ehos.Cluster.OperatorAccessTest do
          %{operator: operator, tmp_dir: dir} do
       assert create_as(operator, "default", namespace_manifest("probe", %{}), dir) == :allowed
 
+      production = %{"ehos.empowered.house/environment-type" => "production"}
+
+      assert create_as(operator, "default", namespace_manifest("probe", production), dir) ==
+               :allowed
+
       for labels <- [
             %{"pod-security.kubernetes.io/enforce" => "privileged"},
             %{"pod-security.kubernetes.io/enforce-version" => "v1.24"},

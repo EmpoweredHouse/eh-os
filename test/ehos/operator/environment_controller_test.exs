@@ -760,7 +760,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       {result, log} = ExUnit.CaptureLog.with_log(fn -> run(:delete, environment(3)) end)
 
       assert events(result) == []
-      assert log =~ "ehos-env-production has no object of its environment, and is left"
+      assert log =~ "ehos-env-production has no object of its own environment"
     end
 
     test "leaves the namespace when it cannot be read" do

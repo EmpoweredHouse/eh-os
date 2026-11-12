@@ -154,7 +154,7 @@ spec:
          object.metadata.name == 'ehos-env-' + variables.newLabels['ehos.empowered.house/environment'] &&
          ['enforce', 'audit', 'warn'].all(mode,
            variables.newLabels[?'pod-security.kubernetes.io/' + mode].orValue('') == 'restricted') &&
-         variables.newLabels[?'ehos.empowered.house/environment-type'].orValue('ephemeral') in
+         variables.newLabels[?'ehos.empowered.house/environment-type'].orValue('production') in
            ['ephemeral', 'production'] &&
          variables.newLabels.all(label, label in [
            'app.kubernetes.io/managed-by', 'ehos.empowered.house/environment',

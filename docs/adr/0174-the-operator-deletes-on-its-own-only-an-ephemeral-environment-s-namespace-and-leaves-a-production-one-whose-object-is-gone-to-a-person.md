@@ -70,9 +70,13 @@ from both cases of a restore, whatever a person does, at the cost of one label.
 - Good, because an ephemeral environment removed while it is still being made still leaves no
   namespace.
 - Bad, because a production environment whose object went without the finalizer leaves its
-  namespace for a person to delete. That needs a deletion outside EHOS's own removal, which only
-  an installation's administrator can make, and the operator logs each such namespace on every
-  sweep.
+  namespace for a person to delete. That happens on a deletion outside EHOS's own removal, which
+  only an installation's administrator can make, and on a removal through EHOS while the operator
+  is still making the namespace. A new environment of that name is not ready until the namespace
+  is gone. The operator logs each such namespace, with its type, on every sweep, every 30 seconds.
+  Mitigation: after a restore, which makes the objects again with new uids, an installation's
+  administrator gives each production namespace its object's new uid label, and the operator takes
+  it over while its applications keep running.
 - Bad, because a namespace made before this record has no type label, so the operator leaves it.
   The ephemeral namespaces earlier versions left behind (#1058) need one manual deletion.
   Mitigation: the operator logs each one, and the changelog says how to find them.
