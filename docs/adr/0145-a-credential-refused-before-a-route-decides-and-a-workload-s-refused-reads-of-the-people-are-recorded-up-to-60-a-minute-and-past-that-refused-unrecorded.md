@@ -17,24 +17,10 @@ grow the record. The tests the Confirmation lacked are written
 (`test/ehos/audit/recordable_test.exs`, `test/ehos/audit/unrecorded_test.exs`,
 `test/ehos/mail_test.exs`, `test/ehos_web/grant_api_test.exs`).
 
-*Amended on 12 November 2026 ([#1304](https://github.com/EmpoweredHouse/eh-os/issues/1304),
-[#1516](https://github.com/EmpoweredHouse/eh-os/issues/1516), Emil):* a person's refusals at the
-secrets of an application (D-103), and at the role entries and the people agreement of an
-environment template (D-161), are bounded too, with a credential that may open the console
-included. A person can repeat these calls through EHOS's API or `ehosctl` as fast as a workload,
-so "made by hand" no longer holds for them. Two kinds are counted apart, each up to 60 rows a
-minute for each action and person. The first is a refusal of a capability the person does not hold
-(`<action>_refused:`), a capability lost under D-47's lock while the decision waited included. The
-second is any other refusal that the decision makes to a person who holds it, such as a secret name
-that is not valid, a role that is not the application's, an entry that is not there, or OpenBao not
-answering (`<action>_refused_in_decision:`). So a person's cheap refusals where they may act do not
-hide their refusals of a capability they lack, as a driver below asks. The key has no scope: cheap
-refusals in one environment can still hide a refusal in a decision in another, such as a secret
-in use. Refusals of a person elsewhere are as below, or as the record that bounds them says.
-`Ehos.Audit.recordable_refusal?/3` is the key, and
-`Ehos.Audit.decide/5` with `bounded: true` asks it; the tests are in
-`test/ehos/audit/recordable_test.exs`, `test/ehos/audit_test.exs`, `test/ehos/secrets_test.exs` and
-`test/ehos/template_entries_test.exs`.
+*Amended by [D-169](0169-a-person-s-refusals-at-secrets-and-at-an-environment-template-s-role-entries-and-people-agreement-are-recorded-up-to-60-a-minute-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md)
+(12 November 2026):* a person's refusals at secrets and at an environment template's role entries
+and people agreement are bounded too, a missing capability counted apart from a refusal in a
+decision.
 
 ## Context and problem statement
 
