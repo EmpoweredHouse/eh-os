@@ -33,9 +33,10 @@ Two properties of the code let a namespace stay behind, whatever the order of ev
   that name the environment, so a later environment of the same name takes the namespace over.
 
 This record decides how a namespace is tied to its object, and what deletes a namespace whose
-object is gone. It amends D-55's "Deletion" paragraph and keeps
+object is gone. It amends D-55's "Deletion" paragraph and keeps the purpose of
 [D-100](0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md)'s
-rule that a namespace waits for every deployment that names its environment.
+rule that a namespace waits for the deployments that name its environment: a deployment still
+being removed may run its reclaim Job there.
 
 ## Decision drivers
 
@@ -82,6 +83,12 @@ order of events. It does that with one label and one more right that the operato
   It deletes each one whose `EhosEnvironment` of that name, and of that uid where the label gives
   one, no longer exists. It does the same steps as the event, the wait for deployments included.
   Only the replica that holds the lease sweeps.
+- **Which deployments it waits for.** A deployment goes only into the namespace of its
+  environment's object of today, by its uid. So when a later object of the name exists, the
+  namespace an earlier one left waits only for the deployments made before that later object: the
+  later object's deployments never run there, and waiting for them would keep the namespace for
+  good. A namespace is deleted with its uid as a precondition, so one read before a later
+  namespace of the same name was made is never the one deleted.
 
 ### Consequences
 
