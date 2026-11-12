@@ -97,6 +97,9 @@ What is built is the instances' side and OpenBao's:
   before it makes the role, and the role's password never changes. Until an installation upgraded
   from an earlier version has its administrator's step, OpenBao holds no connection there.
 
+[D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), proposed, would make a session's role the way its binding's roles are
+made, with no managing role on an instance and no part for OpenBao.
+
 The owner's and the runtime role's passwords are written only into the application's own namespace
 ([resources and schemas](resources-and-schemas.md)). The way a person reaches the data today is the
 cluster's own access, outside the product, and nothing EHOS keeps records it

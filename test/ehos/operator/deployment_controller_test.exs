@@ -27,7 +27,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
   @app_secret "ehos-role-ehos-ledger-production-app"
   # The uid of the environment's namespace, which names its addresses (D-117, #828).
   @namespace_uid "6c1f0e3a-0000-4000-8000-000000000000"
-  # D-170: the uid of the EhosEnvironment its namespace was made for.
+  # D-172: the uid of the EhosEnvironment its namespace was made for.
   @environment_uid "e7a0c2d4-0000-4000-8000-000000000000"
   # A password as the operator makes them, 43 URL-safe characters, written before a pass stopped.
   @stopped String.duplicate("s", 43)
@@ -2731,7 +2731,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert %{"reason" => "EnvironmentNotReady"} = data_ready(run(:add, deployment()))
     end
 
-    @tag evidence: "D-170"
+    @tag evidence: "D-172"
     test "a namespace an earlier object of its environment's name left, waits", %{
       cluster: cluster
     } do

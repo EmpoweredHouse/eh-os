@@ -12,7 +12,7 @@
 #   `ehos.manifest/v8` whose workload asks for 1Gi of memory): the ephemeral environment
 #   `ledger-small-<run>`, made from the template `candidates`, which names no quota of its own and
 #   so has the chart's ephemeral one, refuses the deployment, and is removed at once, while the
-#   operator may still be making it: its namespace goes all the same (D-170). Prints the refusal and
+#   operator may still be making it: its namespace goes all the same (D-172). Prints the refusal and
 #   the reasons it was recorded with. Ledger's environments of these names that an interrupted run
 #   left over an hour ago are removed first, since an application may have only three ephemeral
 #   environments (D-98).

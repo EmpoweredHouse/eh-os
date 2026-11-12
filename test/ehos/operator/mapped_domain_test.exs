@@ -17,7 +17,7 @@ defmodule Ehos.Operator.MappedDomainTest do
   @moduletag :capture_log
 
   @namespace_uid "6c1f0e3a-0000-4000-8000-000000000000"
-  # D-170: the uid of the EhosEnvironment its namespace was made for.
+  # D-172: the uid of the EhosEnvironment its namespace was made for.
   @environment_uid "e7a0c2d4-0000-4000-8000-000000000000"
   @domain "ledger.client.example"
   @canonical "ledger.production.ehos.localhost"

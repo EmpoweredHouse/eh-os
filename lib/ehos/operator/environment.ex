@@ -5,7 +5,7 @@ defmodule Ehos.Operator.Environment do
   In the order it makes them:
 
     1. the namespace `ehos-env-<name>`, labelled as the operator's, as the environment's and with
-       the uid of its `EhosEnvironment` (D-170), with every Pod Security label set to `restricted`;
+       the uid of its `EhosEnvironment` (D-172), with every Pod Security label set to `restricted`;
     2. the `RoleBinding` that gives the operator its rights there, through the `ClusterRole` the
        chart names for it, so it reads Secrets there and nowhere else;
     3. the rest, which it may only write once that binding has taken effect: a `LimitRange` and a
@@ -140,7 +140,7 @@ defmodule Ehos.Operator.Environment do
   @spec environment_label() :: String.t()
   def environment_label, do: @environment
 
-  @doc "The label that names the uid of the `EhosEnvironment` a namespace was made for (D-170)."
+  @doc "The label that names the uid of the `EhosEnvironment` a namespace was made for (D-172)."
   @spec environment_uid_label() :: String.t()
   def environment_uid_label, do: @environment_uid
 
@@ -160,7 +160,7 @@ defmodule Ehos.Operator.Environment do
 
   @doc """
   Whether `namespace` is the one the operator made for the `EhosEnvironment` named `name` with the
-  uid `uid`: `ours?/2`, and its uid label, when it has one, is `uid` (D-170). A namespace that an
+  uid `uid`: `ours?/2`, and its uid label, when it has one, is `uid` (D-172). A namespace that an
   earlier object of the same name left behind is not this one's. One made before the label has
   none, and its name decides.
   """
@@ -533,7 +533,7 @@ defmodule Ehos.Operator.Environment do
 
   @doc """
   The namespace of the environment `name`, made for its `EhosEnvironment` of the uid `uid`, created
-  first and never changed afterwards (D-55). Its uid label ties it to that one object (D-170).
+  first and never changed afterwards (D-55). Its uid label ties it to that one object (D-172).
   """
   @spec namespace(String.t(), String.t()) :: map()
   def namespace(name, uid) do

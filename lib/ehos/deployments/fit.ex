@@ -19,8 +19,8 @@ defmodule Ehos.Deployments.Fit do
   # and the steady state, one pod of each application in force there with this one in place of
   # what it replaces, with room for one more pod, the largest of those, of its own deployments in
   # force and of the grants Job, within every key the quota bounds (`Ehos.Cluster.Room`). Read from the specs of
-  # the deployments in force, which carry what each asked for: a sentence for each reason, and whose
-  # quota it is.
+  # the deployments in force, which carry what each asked for: a sentence for each reason, then one
+  # that says how to make room, and whose quota it is.
   @spec room(Environment.t(), Application.t() | nil, EhosYaml.t()) :: {[String.t()], String.t()}
   def room(environment, application, %EhosYaml{compute: compute}) do
     held = Quotas.of(environment)
@@ -35,7 +35,8 @@ defmodule Ehos.Deployments.Fit do
   end
 
   # Of `pods`, the deployments in force there as `in_force_pods/2` counts them, a deployment of
-  # application `own` asking for `compute` against `held`, the environment's quota and limits.
+  # application `own` asking for `compute` against `held`, the environment's quota and limits. When
+  # it does not fit, the last sentence says how to make room (#1524).
   defp room_in(held, environment, own, compute, pods) do
     %{quota: quota, limits: limits, whose: whose} = held
     given = compute |> Room.compute_resources() |> Room.given(limits)
@@ -43,18 +44,95 @@ defmodule Ehos.Deployments.Fit do
     steady = [Room.footprint(given) | for({id, pod} <- pods.largest, id != own, do: pod)]
     extra = [pods.grants_job | Map.get(pods.each, own, [])]
 
+    container = Room.refusals(given, limits)
+    short = Room.shortfalls(quota, steady, extra)
+
     reasons =
-      for(
-        reason <- Room.refusals(given, limits),
-        do: "needs.compute in #{environment.name}: #{reason}"
-      ) ++
-        for %{key: key, needed: needed, quota: bound} <- Room.shortfalls(quota, steady, extra) do
+      for(reason <- container, do: "needs.compute in #{environment.name}: #{reason}") ++
+        for %{key: key, needed: needed, quota: bound} <- short do
           "#{key}: the applications in #{environment.name} with this one, and room for one " <>
             "rollout, need #{needed}; #{whose}, holds #{bound}"
         end
 
-    {reasons, whose}
+    found = %{
+      container: container,
+      short: Enum.map(short, & &1.key),
+      steady: steady,
+      extra: extra
+    }
+
+    {reasons ++ make_room(reasons, held, environment, found), whose}
   end
+
+  # How to make room, as one sentence that ends the reasons, since every reader of the refusal
+  # reads the same one and it names whom to ask by capability:
+  #
+  #   * the installation's ceiling, for the keys that need more than it allows;
+  #   * then what the environment's quota and limits come from, where the quota as it is set is
+  #     short too, or a container is refused: its own, set through EHOS; the chart's; or, for an
+  #     ephemeral environment, the environment template it was copied from when it was made, so a
+  #     template with more room and a new environment from it. A key short only beyond the ceiling,
+  #     whether a lowered ceiling holds a quota set above it or the key follows the ceiling,
+  #     needs the ceiling's step alone;
+  #   * then needs.compute: less of it, or another value where a container is refused, which may
+  #     be below the limits' least; nothing where only the count of pods is short.
+  defp make_room([], _held, _environment, _found), do: []
+
+  defp make_room(_reasons, held, environment, found) do
+    beyond = for %{key: key} <- Room.shortfalls(held.ceiling, found.steady, found.extra), do: key
+    set_short = Room.shortfalls(held.set, found.steady, found.extra)
+
+    steps =
+      ceiling_step(beyond, held.source) ++
+        change_step(held.source, environment, changed(set_short, found.container))
+
+    ["to make room, " <> Enum.join(steps, "; then ") <> compute_step(found)]
+  end
+
+  defp ceiling_step([], _source), do: []
+
+  defp ceiling_step(keys, source),
+    do: [
+      "ask the installation administrator to raise #{ceiling_of(source)} in the Helm chart " <>
+        "for #{Enum.join(keys, ", ")}"
+    ]
+
+  defp ceiling_of(:own), do: "environments.ceiling"
+  defp ceiling_of(:installation), do: "environments.ceiling"
+  defp ceiling_of(_ephemeral), do: "environments.ephemeral.ceiling"
+
+  defp change_step(_source, _environment, nil), do: []
+
+  defp change_step(source, environment, what) when source in [:own, :installation],
+    do: [
+      "ask someone who holds ehos.environment.manage to #{what} of #{environment.name} with " <>
+        "ehosctl env quota set or on its page in the console"
+    ]
+
+  defp change_step(:ephemeral_installation, _environment, what),
+    do: [
+      "ask the installation administrator to #{what} for ephemeral environments in the Helm " <>
+        "chart, environments.ephemeral"
+    ]
+
+  defp change_step({:template, template}, environment, _what),
+    do: [
+      "ask someone who holds ehos.environment.manage on the whole platform for an environment " <>
+        "template with more room than #{template}, then make a new ephemeral environment from " <>
+        "it, since #{environment.name} keeps the quota it was made with"
+    ]
+
+  # What the environment's source must change: its quota where the quota as it is set is short,
+  # its limits where a container is refused; nil where raising the ceiling is enough.
+  defp changed([], []), do: nil
+  defp changed([_ | _], []), do: "raise the quota"
+  defp changed([], [_ | _]), do: "change the limits"
+  defp changed(_quota, _limits), do: "raise the quota and change the limits"
+
+  defp compute_step(%{container: [_ | _]}), do: "; or change needs.compute"
+
+  defp compute_step(%{short: short}),
+    do: if(Enum.all?(short, &(&1 == "pods")), do: "", else: "; or ask for less in needs.compute")
 
   # What each deployment in force, and the grants Job, takes under `limits`, counted once (#1021):
   # each application's pods, of which a deployment of it replaces whichever runs, and the largest of

@@ -144,7 +144,7 @@ spec:
       message: The operator changes only the finalizers and the status of an EHOS object.
       reason: Forbidden
     # A namespace is created as an environment's, restricted, and never changed afterwards; only
-    # one the operator made may be deleted. D-170: it may carry the uid of its environment's object.
+    # one the operator made may be deleted. D-172: it may carry the uid of its environment's object.
     - expression: >-
         request.resource.resource != 'namespaces' ||
         (request.operation == 'CREATE' &&

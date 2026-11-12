@@ -82,7 +82,7 @@ defmodule Ehos.Cluster.ComputeTest do
 
   # #1058: the environment is removed as soon as its deployment is refused, while the operator may
   # still be making its namespace.
-  @tag evidence: "D-170"
+  @tag evidence: "D-172"
   test "the environment removed as soon as its deployment is refused leaves no namespace",
        %{run: run} do
     namespace = "ehos-env-ledger-small-#{run}"

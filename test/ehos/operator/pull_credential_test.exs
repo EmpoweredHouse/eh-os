@@ -14,7 +14,7 @@ defmodule Ehos.Operator.PullCredentialTest do
 
   @document ~s({"auths":{"ghcr.io":{"auth":"dXNlcjp0b2tlbg=="}}})
 
-  # D-170: the uid of the EhosEnvironment its namespace was made for.
+  # D-172: the uid of the EhosEnvironment its namespace was made for.
   @environment_uid "e7a0c2d4-0000-4000-8000-000000000000"
 
   setup :verify_on_exit!

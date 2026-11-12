@@ -45,7 +45,7 @@ defmodule Ehos.Operator.DeploymentController.Target do
     end
   end
 
-  # D-170: a namespace an earlier object of the environment's name left is not its namespace, and
+  # D-172: a namespace an earlier object of the environment's name left is not its namespace, and
   # the operator deletes it once no deployment made before today's object names the environment.
   # With no object found, the name decides, as `typed/2` lets such a deployment through.
   defp object_uid(conn, environment) do

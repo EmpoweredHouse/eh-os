@@ -47,7 +47,7 @@ defmodule Ehos.Cluster.EnvironmentTest do
     assert labels["app.kubernetes.io/managed-by"] == "ehos-operator"
     assert labels["ehos.empowered.house/environment"] == name
 
-    # D-170: the namespace is its object's, by the object's uid.
+    # D-172: the namespace is its object's, by the object's uid.
     object = get!(["-n", namespace(), "ehosenvironment", name])
     assert labels["ehos.empowered.house/environment-uid"] == object["metadata"]["uid"]
 
@@ -246,7 +246,7 @@ defmodule Ehos.Cluster.EnvironmentTest do
   # namespace stayed. The object is deleted once setup has written it, by when the operator has
   # usually added its finalizer, so a run seldom meets that race: the controllers' unit tests
   # prove the race's case, and this shows end to end that the namespace goes either way.
-  @tag evidence: "D-170"
+  @tag evidence: "D-172"
   test "removed straight after it is written, leaves no namespace", %{
     name: name,
     env_namespace: ns

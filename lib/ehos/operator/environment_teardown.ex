@@ -6,7 +6,7 @@ defmodule Ehos.Operator.EnvironmentTeardown do
 
   `Ehos.Operator.EnvironmentController` does it for an object it holds with its finalizer, and for
   one deleted without it; `Ehos.Operator.NamespaceController` for a namespace whose object is gone,
-  however that came about (D-170).
+  however that came about (D-172).
   """
 
   require Logger
@@ -16,7 +16,7 @@ defmodule Ehos.Operator.EnvironmentTeardown do
   @doc """
   Deletes `namespace`, a namespace as the API server returned it, when it is an environment's that
   the operator made and its `EhosEnvironment` is gone: none of that name exists, or the one that
-  does has another uid than the namespace's label (D-170). One whose object exists, or cannot be
+  does has another uid than the namespace's label (D-172). One whose object exists, or cannot be
   read, is left, as is one being deleted already, or one a deployment still names. When a later
   object of that name exists, only the deployments made before it count: the later object's never
   go into this namespace.

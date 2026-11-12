@@ -14,7 +14,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
   @finalizer "ehos.empowered.house/environment"
   @namespace_uid "6c1f0e3a-0000-4000-8000-000000000000"
-  # D-170: the EhosEnvironment's own uid, which labels the namespace made for it.
+  # D-172: the EhosEnvironment's own uid, which labels the namespace made for it.
   @uid "e7a0c2d4-0000-4000-8000-000000000000"
 
   # D-117, #828: what an environment's deployments left in ehos-addresses, found by its namespace's
@@ -441,7 +441,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     assert [%{reason: "NamespaceTaken", event_type: :Warning}] = events(result)
   end
 
-  @tag evidence: "D-170"
+  @tag evidence: "D-172"
   test "a namespace an earlier object of its name left is not taken over" do
     mock_create({:error, :already_exists})
     mock_namespace({:ok, our_namespace(of: "an-earlier-uid")})
@@ -451,7 +451,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     assert %{"status" => "False", "reason" => "NamespaceTaken"} = ready(result)
   end
 
-  @tag evidence: "D-170"
+  @tag evidence: "D-172"
   test "a namespace made before the uid label is still the environment's" do
     mock_create({:error, :already_exists})
 
@@ -654,7 +654,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       assert result.halted
     end
 
-    @tag evidence: "D-170"
+    @tag evidence: "D-172"
     test "never deletes the namespace of another object of its name, and is let go" do
       mock_namespace({:ok, our_namespace(of: "a-later-uid")})
       mock_put_finalizers([], :ok)
@@ -708,8 +708,8 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
   # #1058: an environment removed while the operator was still making it had no finalizer left to
   # hold it, and its namespace stayed with nothing to delete it.
-  describe "an environment deleted without its finalizer (D-170)" do
-    @describetag evidence: "D-170"
+  describe "an environment deleted without its finalizer (D-172)" do
+    @describetag evidence: "D-172"
 
     test "has the namespace its pass made deleted, with its addresses" do
       mock_finalizer_added()

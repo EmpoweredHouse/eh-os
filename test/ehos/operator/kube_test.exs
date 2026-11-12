@@ -82,7 +82,7 @@ defmodule Ehos.Operator.KubeTest do
     refute_received {:requested, "/api/v1/namespaces/ehos-env-a/resourcequotas"}
   end
 
-  # D-170: a namespace read a while ago is deleted only while it is still that one.
+  # D-172: a namespace read a while ago is deleted only while it is still that one.
   test "deletes an object only while its uid is the one given", context do
     test = self()
 

@@ -1,5 +1,5 @@
 defmodule Ehos.Operator.NamespaceControllerTest do
-  # D-170: a namespace the operator made for an environment is deleted once its EhosEnvironment is
+  # D-172: a namespace the operator made for an environment is deleted once its EhosEnvironment is
   # gone, whatever left it, and only once no deployment names the environment.
   use ExUnit.Case, async: true
   use Bonny.Axn.Test
@@ -8,7 +8,7 @@ defmodule Ehos.Operator.NamespaceControllerTest do
 
   alias Ehos.Operator.{Environment, KubeMock, NamespaceController}
 
-  @moduletag evidence: "D-170"
+  @moduletag evidence: "D-172"
   # What is left alone is logged, which the tests expect.
   @moduletag :capture_log
 

@@ -43,7 +43,7 @@ defmodule Ehos.Operator.Manager do
           ),
         controller: Ehos.Operator.DeploymentController
       },
-      # D-170: a namespace whose environment is gone.
+      # D-172: a namespace whose environment is gone.
       %{
         query: NamespaceController.query(),
         controller: NamespaceController

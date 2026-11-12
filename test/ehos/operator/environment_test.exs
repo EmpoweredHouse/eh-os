@@ -67,7 +67,7 @@ defmodule Ehos.Operator.EnvironmentTest do
 
   defp labels(manifest), do: manifest["metadata"]["labels"]
 
-  # D-170: the uid of the EhosEnvironment a namespace is made for.
+  # D-172: the uid of the EhosEnvironment a namespace is made for.
   @uid "e7a0c2d4-0000-4000-8000-000000000000"
 
   describe "the namespace" do
@@ -110,7 +110,7 @@ defmodule Ehos.Operator.EnvironmentTest do
              )
     end
 
-    @tag evidence: "D-170"
+    @tag evidence: "D-172"
     test "is its object's only, not another's of the same name" do
       namespace = Environment.namespace("production", @uid)
 
@@ -119,7 +119,7 @@ defmodule Ehos.Operator.EnvironmentTest do
       refute Environment.ours?(namespace, "staging", @uid)
     end
 
-    @tag evidence: "D-170"
+    @tag evidence: "D-172"
     test "made before the uid label, is the environment's by its name" do
       namespace =
         update_in(

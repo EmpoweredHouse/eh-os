@@ -16,7 +16,7 @@ defmodule Ehos.Operator.EnvironmentController do
   none of an environment made again under its name. It never deletes a namespace it did not make:
   one that lacks its labels is left, and the object let go.
 
-  The namespace is tied to the object by its uid (D-170): a namespace an earlier object of the same
+  The namespace is tied to the object by its uid (D-172): a namespace an earlier object of the same
   name left is not taken over, and the environment is not ready until it is gone. An object deleted
   without the finalizer, or while a pass was still making its namespace, leaves that namespace with
   nothing to take it down: its deletion event takes it down, and `Ehos.Operator.NamespaceController`
@@ -104,7 +104,7 @@ defmodule Ehos.Operator.EnvironmentController do
     end
   end
 
-  # D-170: an object deleted without the finalizer, or while a pass was making its namespace, leaves
+  # D-172: an object deleted without the finalizer, or while a pass was making its namespace, leaves
   # the namespace with nothing to take it down. Its uid label says whether it is this object's.
   def handle_event(%Axn{action: :delete, resource: %{"metadata" => metadata}} = axn, _opts) do
     %{"name" => name, "uid" => uid} = metadata
@@ -155,7 +155,7 @@ defmodule Ehos.Operator.EnvironmentController do
 
   # The namespace is created once and never changed (D-55). One that exists already must be the
   # operator's own for this object, or the environment is not realised there: one an earlier
-  # object of its name left is deleted once that object is gone (D-170).
+  # object of its name left is deleted once that object is gone (D-172).
   defp make_namespace(conn, name, uid) do
     case Kube.current().create(conn, Environment.namespace(name, uid)) do
       :ok -> :ok

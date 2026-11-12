@@ -5,7 +5,7 @@ decision-makers: [Emil]
 consulted: []
 ---
 
-# D-170 · The operator ties an environment's namespace to its object's uid, and deletes a namespace whose object is gone
+# D-172 · The operator ties an environment's namespace to its object's uid, and deletes a namespace whose object is gone
 
 ## Context and problem statement
 

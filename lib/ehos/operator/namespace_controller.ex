@@ -1,7 +1,7 @@
 defmodule Ehos.Operator.NamespaceController do
   @moduledoc """
   Watches the namespaces the operator made for environments, and deletes each one whose
-  `EhosEnvironment` is gone (D-170), with `Ehos.Operator.EnvironmentTeardown.left_behind/2`.
+  `EhosEnvironment` is gone (D-172), with `Ehos.Operator.EnvironmentTeardown.left_behind/2`.
 
   An owner reference cannot point from a namespace to a namespaced object, so nothing in the
   cluster deletes a namespace whose object went without the operator's finalizer: a removal while
