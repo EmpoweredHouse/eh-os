@@ -7,6 +7,10 @@ consulted: []
 
 # D-172 · The operator ties an environment's namespace to its object's uid, and deletes a namespace whose object is gone
 
+*Amended by [D-174](0174-the-operator-deletes-on-its-own-only-an-ephemeral-environment-s-namespace-and-leaves-a-production-one-whose-object-is-gone-to-a-person.md) (accepted, 13 November 2026):* the deletion event
+and the sweep delete a namespace whose object is gone only when it is labelled as an ephemeral
+environment's. A production environment's, or one made before that label, is left for a person.
+
 ## Context and problem statement
 
 [D-55](0055-operator-realises-environments-and-deployments.md) has the operator realise an

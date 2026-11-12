@@ -36,9 +36,13 @@ GitHub (`docs/releases.md`).
 
 - If a person or a pipeline removes an ephemeral environment while the operator still makes it,
   the operator now deletes the namespace of the environment. Before, the namespace stayed in the
-  cluster with nothing in it. The operator also deletes the namespaces that earlier versions left
-  this way, when no environment of that name exists and no deployment names it. A new environment
-  does not take over a namespace that an earlier environment of the same name left.
+  cluster with nothing in it. A new environment does not take over a namespace that an earlier
+  environment of the same name left.
+- The operator deletes such a namespace on its own only for an ephemeral environment. If the
+  namespace belongs to a production environment, for example after a cluster restore, the operator
+  leaves it and logs a warning that names it. It also leaves the namespaces that earlier versions
+  left, because they do not say their type: find them in the operator's log, and delete them with
+  `kubectl delete namespace`.
 - If the database fails to give an ephemeral environment its template's role bindings, the
   deployment there still succeeds. The same holds for the people agreement. Before, the person or
   pipeline got an error, and a pipeline that tried again made a second deployment. EHOS gives the

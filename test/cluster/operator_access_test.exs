@@ -151,6 +151,7 @@ defmodule Ehos.Cluster.OperatorAccessTest do
             %{"pod-security.kubernetes.io/enforce-version" => "v1.24"},
             %{"app.kubernetes.io/managed-by" => "Helm"},
             %{"ehos.empowered.house/environment" => "another"},
+            %{"ehos.empowered.house/environment-type" => "temporary"},
             %{"trusted-by-some-policy" => "yes"}
           ] do
         assert create_as(operator, "default", namespace_manifest("probe", labels), dir) ==
@@ -547,6 +548,8 @@ defmodule Ehos.Cluster.OperatorAccessTest do
               "ehos.empowered.house/environment" => environment,
               # D-172: the uid of the EhosEnvironment it is made for.
               "ehos.empowered.house/environment-uid" => "e7a0c2d4-0000-4000-8000-000000000000",
+              # D-174: its type, which says whether the operator deletes it on its own.
+              "ehos.empowered.house/environment-type" => "ephemeral",
               "pod-security.kubernetes.io/enforce" => "restricted",
               "pod-security.kubernetes.io/audit" => "restricted",
               "pod-security.kubernetes.io/warn" => "restricted"
