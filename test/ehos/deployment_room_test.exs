@@ -101,6 +101,22 @@ defmodule Ehos.DeploymentRoomTest do
            ]
   end
 
+  # Before D-98 an ephemeral environment could have a template and no quota of its own, and then it
+  # holds the chart's.
+  test "one in an ephemeral environment with a template and no quota of its own asks for the chart's",
+       c do
+    {_template, environment} = from_template(c.environment, nil)
+
+    {:ok, preview} = Deployments.preview(c.admin, environment, manifest(%{"memory" => "1Gi"}))
+
+    assert preview.refusals == [
+             "requests.memory: the applications in #{environment.name} with this one, and room " <>
+               "for one rollout, need 2Gi; the quota of #{environment.name}, the installation's " <>
+               "for ephemeral environments, holds 1Gi",
+             make_room_in_the_chart()
+           ]
+  end
+
   test "a key the copy of the template's quota does not name follows the ceiling, which alone makes room",
        c do
     mock_ephemeral(

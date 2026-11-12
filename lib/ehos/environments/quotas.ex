@@ -217,6 +217,10 @@ defmodule Ehos.Environments.Quotas do
 
   # A template's row is kept when it is removed, and an environment's reference to it restricts its
   # deletion.
+  # Only before D-98 could an ephemeral environment have no quota of its own, and then it holds the
+  # chart's, read at each check, whatever its template.
+  defp source(%Environment{type: :ephemeral, quota: nil}), do: :ephemeral_installation
+
   defp source(%Environment{type: :ephemeral, template_id: id}) when is_binary(id),
     do: {:template, Repo.get!(Template, id).name}
 

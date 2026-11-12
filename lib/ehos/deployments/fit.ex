@@ -111,11 +111,6 @@ defmodule Ehos.Deployments.Fit do
         "chart, environments.ephemeral"
     ]
 
-  # Only before D-98 could an ephemeral environment have no quota of its own, and then it holds the
-  # chart's, read at each check, whatever its template.
-  defp change_step({:template, _template}, %{quota: nil} = environment, what, found),
-    do: change_step(:ephemeral_installation, environment, what, found)
-
   defp change_step({:template, template}, environment, _what, found) do
     copied = Map.keys(environment.quota)
 

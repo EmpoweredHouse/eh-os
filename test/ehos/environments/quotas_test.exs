@@ -85,11 +85,17 @@ defmodule Ehos.Environments.QuotasTest do
           {%Environment{type: :production, name: "p"}, :installation, production.ceiling},
           {%Environment{type: :production, name: "p", quota: %{"pods" => "8"}}, :own,
            production.ceiling},
-          {%Environment{type: :ephemeral, name: "e", template_id: template.id},
-           {:template, "sandbox"}, ephemeral.ceiling},
+          {%Environment{
+             type: :ephemeral,
+             name: "e",
+             template_id: template.id,
+             quota: %{"pods" => "6"}
+           }, {:template, "sandbox"}, ephemeral.ceiling},
           {%Environment{type: :ephemeral, name: "e", template_id: template.id, quota: %{}},
            {:template, "sandbox"}, ephemeral.ceiling},
-          {%Environment{type: :ephemeral, name: "e"}, :ephemeral_installation, ephemeral.ceiling}
+          {%Environment{type: :ephemeral, name: "e"}, :ephemeral_installation, ephemeral.ceiling},
+          {%Environment{type: :ephemeral, name: "e", template_id: template.id},
+           :ephemeral_installation, ephemeral.ceiling}
         ] do
       assert %{source: ^source, ceiling: ^ceiling} = Quotas.of(environment)
     end

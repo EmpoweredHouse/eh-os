@@ -29,8 +29,8 @@ GitHub (`docs/releases.md`).
 
 - A deployment or a promotion that EHOS refuses `no_room` now says how to make room: whom to ask
   to raise the quota or the limits of the environment, or the ceiling of the installation, or that
-  the application can ask for less in `needs.compute`. For an ephemeral environment, it says to
-  make a new one from an environment template with more room.
+  the application can change `needs.compute`. For an ephemeral environment made from an environment
+  template, it can say to make a new one from a template with more room.
 
 ### Fixed
 

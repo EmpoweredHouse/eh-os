@@ -89,7 +89,8 @@ whom to ask:
 
 - the installation administrator, for the ceiling of the installation or the chart's quota;
 - a person who holds `ehos.environment.manage`, for the quota or the limits of an environment;
-- the same person, for an environment template with more room. An ephemeral environment keeps the
+- a person who holds `ehos.environment.manage` on the whole platform, for an environment template
+  with more room. An ephemeral environment keeps the
   quota that it got from its environment template, so you then make a new one from that template;
 - nobody, for `needs.compute`: whoever deploys the application asks for less, or for a value the
   limits take.
