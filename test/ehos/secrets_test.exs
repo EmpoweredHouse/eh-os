@@ -434,6 +434,7 @@ defmodule Ehos.SecretsTest do
       assert events("secret.set") == []
     end
 
+    @tag evidence: "FM-21"
     test "does not record a setting or a deletion refused to a person who may make it, past their bound",
          c do
       stub_openbao_unasked()
@@ -454,6 +455,7 @@ defmodule Ehos.SecretsTest do
       assert events("secret.delete") == []
     end
 
+    @tag evidence: "FM-21"
     test "does not record a setting refused in its decision past the person's bound", c do
       stub_openbao_unavailable()
       set = "secret.set_refused_in_decision:principal:#{c.admin.person.id}"

@@ -101,6 +101,7 @@ defmodule Ehos.AuditTest do
       assert Repo.all(from p in Ehos.Authority.Principal, where: p.kind == :agent) == []
     end
 
+    @tag evidence: "FM-21"
     test "that is bounded records a refusal only within the bound of a refusal in a decision",
          %{admin: admin} do
       key = "agent.create_refused_in_decision:principal:#{admin.person.id}"
@@ -122,6 +123,7 @@ defmodule Ehos.AuditTest do
       assert [%Event{outcome: :refused, reason: "changed_my_mind"}] = events("agent.create")
     end
 
+    @tag evidence: "FM-21"
     test "that is bounded counts a capability lost in it as missing, apart from its other refusals",
          %{admin: admin} do
       in_decision = "agent.create_refused_in_decision:principal:#{admin.person.id}"

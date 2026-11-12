@@ -56,6 +56,7 @@ defmodule Ehos.Audit.RecordableTest do
     assert id == workload.id
   end
 
+  @tag evidence: "FM-21"
   test "counts a refusal in a decision apart from a refusal of a missing capability" do
     person = %{id: Ecto.UUID.generate()}
     in_decision = "secret.set_refused_in_decision:principal:#{person.id}"

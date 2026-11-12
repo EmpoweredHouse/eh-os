@@ -165,6 +165,7 @@ defmodule Ehos.TemplateEntriesTest do
       assert events_named("environment_template.agree_people") == []
     end
 
+    @tag evidence: "FM-21"
     test "does not record a change refused to a person who may make it, past their bound",
          context do
       %{application: app, template: template, binder: binder, tester: tester} = context
@@ -198,6 +199,7 @@ defmodule Ehos.TemplateEntriesTest do
       assert events_named("environment_template.withdraw_people") == []
     end
 
+    @tag evidence: "FM-21"
     test "records a missing capability of an action while the person's refusals of it in a decision are past their bound",
          context do
       %{application: app, template: template, binder: binder, tester: tester} = context
