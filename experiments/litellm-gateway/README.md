@@ -75,6 +75,7 @@ The test also measured the memory, the start-up time, the added latency, and the
 - LiteLLM, PostgreSQL, a fake provider and the clients were on a Docker network with no route out.
   Only Squid was also on a network with access to the internet. LiteLLM had `HTTPS_PROXY` set to Squid.
 - A packet capture in the network namespace of LiteLLM recorded each new outbound connection.
+  "How to run the experiment again" gives the command.
 - No key of a real provider was available. A fake provider (`fake_provider.py`) answered in the
   formats of Anthropic and OpenAI, with fixed token counts. For question 4, LiteLLM called the real
   hosts with keys that are not valid.
@@ -84,6 +85,7 @@ The test also measured the memory, the start-up time, the added latency, and the
 | LiteLLM | `ghcr.io/berriai/litellm-database:v1.108.5@sha256:5e5f6cddbbf15e44538081caec703dc56501c91ad2f574cb1ad4fc68714bcce7` |
 | PostgreSQL | `postgres:17.6-alpine@sha256:ef257d85f76e48da1c64832459b59fcaba1a4dac97bf5d7450c77753542eee94` |
 | Squid | `ubuntu/squid:6.10-24.10_beta@sha256:c9f5212b147a766529c7b026e2bebed37b998d33d0066b658596af5eba7cc65c` |
+| netshoot, for the packet capture | `nicolaka/netshoot:v0.14@sha256:7f08c4aff13ff61a35d30e30c5c1ea8396eac6ab4ce19fd02d5a4b3b5d0d09a2` |
 
 Version 1.108.5 is on the long-term support line of LiteLLM.
 
@@ -95,7 +97,8 @@ Yes. This holds for open-source LiteLLM.
 
 - `POST /key/generate` with `max_budget`, `models` and `metadata: {application, environment}` makes
   a key. Each `key_alias` must be unique: a second key with the same alias gets 400.
-- A request over the budget gets 422:
+- The fake provider reported 1000 input and 1000 output tokens (`FAKE_IN_TOK=1000`). Each request
+  cost $0.018. After 3 requests, the fourth request got 422:
   `{"type":"budget_exceeded","message":"Budget has been exceeded! … Current cost: 0.054, Max budget: 0.05"}`.
   The status is not 429 or 402.
 - A request for a model that is not in the list of the key gets `403 key_model_access_denied`. This
@@ -104,6 +107,9 @@ Yes. This holds for open-source LiteLLM.
 LiteLLM reserves the maximum cost of a request before it sends the request. The reservation is the
 cost of the input estimate plus `max_tokens` output tokens. LiteLLM admits a request while the
 reserved total is below the budget. Thus the spend can go over the budget by about one request.
+
+For the next table, the fake provider reported 10 input and 1000 output tokens (`FAKE_IN_TOK=10`).
+Thus the input estimate of LiteLLM is close to the real input. Each request cost $0.015.
 
 | Test (budget $0.05, `max_tokens` 1000) | Result |
 | --- | --- |
@@ -114,8 +120,10 @@ reserved total is below the budget. Thus the spend can go over the budget by abo
 - If a request has no `max_tokens`, LiteLLM reserves 16,384 output tokens. For Claude Sonnet, that
   is about $0.25. A small budget thus refuses such a request early.
 - The reservation trusts `max_tokens` and the input estimate. In an earlier run, the fake provider
-  sent more tokens than `max_tokens`, and the spend was 10 times the budget. A real provider does not
-  send more tokens than `max_tokens`.
+  sent more tokens than `max_tokens`, and the spend was 10 times the budget. The providers document
+  `max_tokens` as a maximum. The experiment did not verify this with a real provider.
+- A request with no `max_tokens` can produce more than the 16,384 tokens that LiteLLM reserves. Then
+  the spend can go over the budget by more than one request.
 - With more than one replica of LiteLLM, the counters of the reservation need Redis. Without Redis,
   each replica counts alone. This was not tested.
 
@@ -238,21 +246,25 @@ These results are for one replica.
 | Measure | Result |
 | --- | --- |
 | Time to ready, after the container starts | 5.6 to 6.5 seconds; the first start runs the migrations |
-| Memory of one worker | about 800 to 820 MiB, before and after load (Python 791 MiB, Prisma engine 43 MiB) |
+| Memory of one worker | about 800 to 820 MiB, after the tests of questions 1 to 5 (Python 791 MiB, Prisma engine 43 MiB) |
 | Size of the image | 1.72 GB |
 | Added latency, median of 300 small requests | chat +11.5 ms, `/v1/messages` +13.9 ms, pass-through +13.7 ms |
 
-The added latency is the time through LiteLLM minus the time straight to the fake provider. The
-direct time was 44 ms, mostly in the Python HTTP server of the fake provider.
+The added latency is the time through LiteLLM minus the time straight to the fake provider, one
+request after the other, with `FAKE_DELAY_MS=0`. The direct time was 44 ms, mostly in the Python
+HTTP server of the fake provider.
 
 ### At 1 vCPU and 2 GiB
 
 LiteLLM ran with `cpus: 1.0` and `mem_limit: 2g` (`compose.load.yaml`), with one worker. All requests
 used one virtual key with a budget, so the reservation and the spend writes ran. The fake provider
-answered after 1 second. A load generator (`loadtest.py`) kept a fixed number of clients busy for
+answered after 1 second (`FAKE_DELAY_MS=1000`) and reported 200 input and 1000 output tokens
+(`FAKE_IN_TOK=200`). `litellm-load.env` also turns off the price download and the telemetry, and
+logs errors only. A load generator (`loadtest.py`) kept a fixed number of clients busy for
 30 seconds at each level.
 
-The fake provider adds about 60 ms of its own. The overhead in this table includes those 60 ms.
+With 10 concurrent clients and a delay of 1 second, the fake provider alone took 1 second plus
+about 60 ms. The overhead in this table includes those 60 ms.
 
 | Mode | Concurrent clients | Requests per second | Errors | Overhead p50 / p95 |
 | --- | --- | --- | --- | --- |
@@ -270,7 +282,8 @@ The fake provider adds about 60 ms of its own. The overhead in this table includ
 
 - The CPU reached 100 % of the vCPU at about 90 to 120 requests per second. Above that, the latency
   went up to some seconds and some connections closed.
-- The memory was 595 MiB with no load and 812 MiB at most. The kernel did not stop the container,
+- The memory was 595 MiB after the start, before the first request, and 812 MiB at most. This is
+  less than the 800 MiB above, because this run turned off the price download and most logs. The kernel did not stop the container,
   and the container did not restart.
 - All 22,217 requests that succeeded have a row in `LiteLLM_SpendLogs`. The spend of the keys is equal
   to the sum of the rows ($346.59).
@@ -278,7 +291,10 @@ The fake provider adds about 60 ms of its own. The overhead in this table includ
 - The vendor recommends 1 vCPU and 4 GiB for each pod with one worker
   ([production guide](https://docs.litellm.ai/docs/proxy/prod)).
 
-`stats-plain.log` and `stats-stream.log` hold the CPU and memory samples, one each second.
+`stats-plain.log` and `stats-stream.log` hold the CPU and memory samples, about one each
+2 seconds. Each sample is one call of
+`docker stats --no-stream --format '{{.CPUPerc}} {{.MemUsage}}' litellm-exp-litellm-1`, with the time
+in front.
 
 ## What was not verified
 
@@ -322,19 +338,47 @@ The fake provider adds about 60 ms of its own. The overhead in this table includ
 
 ## How to run the experiment again
 
-Prerequisites: Docker and the images above.
+Prerequisites: Docker and the images above. Run each command in this directory.
 
-1. Make a file `.env` in this directory with `LITELLM_MASTER_KEY=sk-master-<random hex>` and
-   `PG_PASSWORD=<random hex>`. Do not commit it.
-2. Start the services: `docker compose up -d postgres squid fake client litellm`.
+1. Make a file `.env` with `LITELLM_MASTER_KEY=sk-master-<random hex>` and
+   `PG_PASSWORD=<random hex>`. Git ignores this file.
+2. Start the services with the fake provider:
+   `FAKE_IN_TOK=1000 docker compose up -d postgres squid fake client litellm`.
 3. Run a script in the client container, for example
-   `docker compose exec client python /exp/budget.py seq burst`.
+   `docker compose exec client python /exp/budget.py seq`.
+
+The scripts need these settings of the fake provider. Recreate the `fake` service after a change.
+
+| Script | Settings |
+| --- | --- |
+| `budget.py seq` | `FAKE_IN_TOK=1000` |
+| `budget.py burst`, `clients.py` | `FAKE_IN_TOK=10` |
+| `latency.py` | `FAKE_DELAY_MS=0 FAKE_IN_TOK=10` |
+| `loadtest.py` | `FAKE_DELAY_MS=1000 FAKE_IN_TOK=200` |
+
+To run question 4 against the real hosts, recreate `litellm` with
+`LITELLM_ENV=./litellm-real.env LITELLM_CONFIG=./config-real.yaml LITELLM_KEYS=./litellm-real-dummy-keys.env`.
+Then run `docker compose exec client python /exp/egress.py`.
+
+Put real keys of the providers only in `.env.real`, never in a tracked file. Git ignores
+`.env.real`. To use it, set `LITELLM_KEYS=./.env.real` instead of the dummy keys.
+
+To record the outbound connections, start the capture after `litellm` starts:
+
+`docker run -d --name litellm-exp-tcpdump --net container:litellm-exp-litellm-1 nicolaka/netshoot:v0.14@sha256:7f08c4aff13ff61a35d30e30c5c1ea8396eac6ab4ce19fd02d5a4b3b5d0d09a2 tcpdump -i any -nn -l 'tcp[tcpflags] & tcp-syn != 0 and tcp[tcpflags] & tcp-ack == 0'`
+
+To run the load test at 1 vCPU and 2 GiB:
+
+1. `FAKE_DELAY_MS=1000 FAKE_IN_TOK=200 LITELLM_ENV=./litellm-load.env docker compose -f compose.yaml -f compose.load.yaml up -d postgres fake client litellm`
+2. `docker compose exec client python /exp/loadtest.py plain 10,50,100,200,400 30`
+3. `docker compose exec client python /exp/loadtest.py stream 10,50,100,150 30`
 
 | File | Use |
 | --- | --- |
 | `compose.yaml` | The services and the two networks |
 | `config.yaml`, `litellm.env` | LiteLLM in front of the fake provider |
-| `config-real.yaml`, `litellm-real.env` | LiteLLM in front of the real hosts, with keys that are not valid (question 4) |
+| `config-real.yaml`, `litellm-real.env` | LiteLLM in front of the real hosts (question 4) |
+| `litellm-real-dummy-keys.env` | Keys that are not valid, for question 4 |
 | `compose.load.yaml`, `litellm-load.env` | The limits of 1 vCPU and 2 GiB, for the load test |
 | `fake_provider.py` | The fake provider |
 | `budget.py` | Question 1 |
@@ -342,10 +386,6 @@ Prerequisites: Docker and the images above.
 | `egress.py` | Question 4 |
 | `latency.py`, `loadtest.py` | The latency and the load test |
 | `squid.conf` | The allow-list of the egress proxy |
-
-To use the files for the real hosts, set `LITELLM_ENV=./litellm-real.env` and
-`LITELLM_CONFIG=./config-real.yaml`. To sample the CPU and the memory during a test, run
-`docker stats litellm-exp-litellm-1` in a second terminal.
 
 ## Next steps
 

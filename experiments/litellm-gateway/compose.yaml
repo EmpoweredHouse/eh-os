@@ -1,5 +1,7 @@
 # Throwaway LiteLLM gateway experiment. LiteLLM and Postgres sit on an internal network with no
 # route out; only Squid is also on an egress network. Images pinned by digest.
+# Real provider keys never go in a tracked file: put them in the ignored .env.real and set
+# LITELLM_KEYS=./.env.real (see README.md).
 name: litellm-exp
 networks:
   internal: {internal: true}
@@ -23,7 +25,7 @@ services:
   litellm:
     image: ghcr.io/berriai/litellm-database:v1.108.5@sha256:5e5f6cddbbf15e44538081caec703dc56501c91ad2f574cb1ad4fc68714bcce7
     command: ["--config", "/etc/litellm/config.yaml", "--port", "4000"]
-    env_file: ["${LITELLM_ENV:-./litellm.env}"]
+    env_file: ["${LITELLM_ENV:-./litellm.env}", "${LITELLM_KEYS:-./litellm.env}"]
     environment:
       LITELLM_MASTER_KEY: "${LITELLM_MASTER_KEY}"
       DATABASE_URL: "postgresql://litellm:${PG_PASSWORD}@postgres:5432/litellm"
@@ -37,11 +39,5 @@ services:
     image: ghcr.io/berriai/litellm-database:v1.108.5@sha256:5e5f6cddbbf15e44538081caec703dc56501c91ad2f574cb1ad4fc68714bcce7
     entrypoint: ["sleep", "infinity"]
     environment: {LITELLM_MASTER_KEY: "${LITELLM_MASTER_KEY}"}
-    volumes: ["./:/exp"]
-    networks: [internal]
-  curl:
-    image: nicolaka/netshoot:v0.14
-    command: ["sleep", "infinity"]
-    environment: {MK: "${LITELLM_MASTER_KEY}"}
     volumes: ["./:/exp"]
     networks: [internal]
