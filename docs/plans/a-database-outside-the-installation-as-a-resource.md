@@ -203,8 +203,8 @@ Ends with: the record accepted by the user, and the table above linking it.
   today it makes it only for an instance.
 - `Ehos.Resources`: `"postgres" => ["cloudnativepg", "external"]`; a migration adds to `resources`
   what is not secret and a person needs to see: `host`, `port`, `database`. `register/1` refuses a
-  changed `host`, `port` or `database` while a resource binding names the resource (D-170), and
-  records any other change in the audit record.
+  changed `host`, `port` or `database` while a resource binding names the resource (D-170), as
+  the last check; what refuses the upgrade before the chart's objects change is step 4's.
 - The deployment's spec still names the resource alone. The operator takes the provider and the
   connection from what the chart rendered for that name (D-170), never from the governance plane,
   and so does not derive `<resource>-rw.ehos-data.svc` for it.
@@ -256,10 +256,15 @@ schema as the runtime role, and cannot reach another range. The development flag
   gone.
 - A deployment removed from a production environment keeps its schema and roles, as on
   CloudNativePG.
-- The release task refuses an upgrade that takes a database a resource binding names out of the
-  chart's list, or changes its `host`, `port` or `database` (D-170), naming the bindings. One
-  that no binding names stays registered when it leaves the list, as an instance does. The step
-  shows what a bound workload sees while such an upgrade fails.
+- An upgrade that takes a database a resource binding names out of the chart's list, or changes
+  its `host`, `port` or `database`, is refused before the chart's objects change (D-170): a hook
+  of the chart before the upgrade, or the installer's command, each reading the resource
+  bindings; the step chooses and shows it. The release task then also refuses a removal, which
+  needs the registered rows the list no longer has; step 1 gave it the change. One that no
+  binding names stays registered when it leaves the list, as an instance does.
+- The governance plane records when a binding's first deployment had its data ready and says so
+  in each later deployment; the provisioning Job, told so, makes no schema that is not there
+  (D-170). Admission lists the variable.
 - The development flag of step 1 goes.
 
 Depends on: step 3. Ends with: the cluster test of an ephemeral environment's teardown, run on the
@@ -297,7 +302,8 @@ API: `GET /api/v1/resources` gains `provider`, `host`, `port`, `database` and `s
   issue decides it.
 - `ehosctl env bind` and `ehosctl env template bind` do not change.
 
-Depends on: step 3 for the state; may run beside step 4. Ends with: the LiveView tests by element
+Depends on: step 3 for the state; may run beside step 4, and `ehosctl`'s command that adds a
+database is released once step 4's flag is gone. Ends with: the LiveView tests by element
 id, the API's tests, `docs/ehosctl.md`'s test, and `ehosctl` released with the commands.
 
 ### 6 · A person's data session reaches it
