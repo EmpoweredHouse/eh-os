@@ -169,6 +169,10 @@ Generated applications:
 - `ehos_app`'s template writes a Dependabot configuration, `.github/dependabot.yml`, with a
   `cooldown`, Dependabot's delay before it proposes a new release. Its `review.yml` already skips
   Dependabot's pull requests.
+- On a Dependabot pull request, the template's `ci.yml` fetches `eh_os_contract` and `ehos_design`
+  with a read-only credential for those two repositories, a Dependabot secret, and mints no token
+  from the CI App. The CI App's key is never a Dependabot secret, so a new dependency never runs
+  next to it.
 - The template's `ci.yml` scans the image with Trivy before it pushes it, and pins all its actions by
   commit, as every workflow of EHOS does, so that a moved tag cannot change what runs.
 
@@ -225,13 +229,14 @@ Generated applications:
   `issues: write`. Mitigation: each caller pins it by commit, and the repository is reviewed as the
   preset is.
 - Bad, because the three repositories and the generated applications use two tools.
-- Bad, because Dependabot in a generated application needs setup in the owner's organisation too:
-  the CI App's `EHOS_CI_APP_ID` and `EHOS_CI_APP_PRIVATE_KEY` as Dependabot secrets, since the
-  template's `ci.yml` refuses to run without them, and a credential with which Dependabot fetches
-  `eh_os_contract` and `ehos_design` from the private repositories. That credential is long-lived,
-  because a Dependabot secret is not minted for each run, and a Dependabot pull request's CI runs the
-  new dependency next to the CI App's key, which can mint read tokens for every repository that App
-  is installed on. Mitigation: `cooldown`; the read credential may only read those two repositories.
+- Bad, because Dependabot in a generated application needs setup in the owner's organisation too: a
+  credential that reads `eh_os_contract` and `ehos_design` from the private repositories, as a
+  Dependabot secret. Dependabot uses it to fetch them, and the template's `ci.yml` uses it on
+  Dependabot's pull requests. That credential is long-lived, because a Dependabot secret is not
+  minted for each run, and a Dependabot pull request's CI runs the new dependency next to it.
+  Mitigation: it may only read those two repositories, and the CI App's key, which can mint read
+  tokens for every repository that App is installed on, is not a Dependabot secret. `cooldown`
+  delays version updates only, not security updates, so it does not limit this.
 - Bad, because Dependabot in a generated application does not move the pins in its toolchain file
   (`.tool-versions`, read by `mise`), which Dependabot does not support. Mitigation: those pins come
   from the template; a new `ehos_app` release moves them.
@@ -259,7 +264,8 @@ Generated applications:
   `telemetry`, which no `mix.exs` of eh-os names.
 - No test exists yet for the template: `ehos_app`'s installer test must check that a generated
   project has `.github/dependabot.yml` with a `cooldown`, a Trivy step before the push in `ci.yml`,
-  and every action in `ci.yml` pinned by commit.
+  every action in `ci.yml` pinned by commit, and no step of `ci.yml` that reads the CI App's
+  secrets on a Dependabot pull request.
 
 ## Pros and cons of the options
 
@@ -336,8 +342,9 @@ Generated applications:
 
 - Good, because it needs no Renovate App in the owner's organisation, and its runs are free.
 - Good, because the template already expects it: `review.yml` skips Dependabot's pull requests.
-- Bad, because it needs the CI App's secrets and a long-lived read credential as Dependabot secrets
-  (see "Consequences").
+- Bad, because it needs a long-lived read credential as a Dependabot secret, and the template's
+  `ci.yml` needs a path for Dependabot's pull requests that does not use the CI App (see
+  "Consequences").
 - Bad, because it does not move the toolchain pins.
 
 ### Renovate in generated applications
@@ -384,8 +391,9 @@ user's go:
 6. **The Mix dependency submission** in the three repositories, as a workflow of its own.
 7. **The weekly scan as a reusable workflow** in `EmpoweredHouse/.github`: acme-dns calls it; eh-os
    calls it for `ehos`, the chart's images and the release's `mix.lock` (`trivy fs`).
-8. **The template**: Dependabot with a `cooldown`, Trivy before the push, and actions pinned by
-   commit, with a line in `ehos_app`'s changelog.
+8. **The template**: Dependabot with a `cooldown`, the read-only credential in `ci.yml` on
+   Dependabot's pull requests, Trivy before the push, and actions pinned by commit, with a line in
+   `ehos_app`'s changelog.
 9. **Later, on its own**: GitHub Secret Protection on the private repositories.
 
 Phases 3, 4 and 5 turn on Renovate's Mix manager in a repository only when one of these holds
