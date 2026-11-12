@@ -417,9 +417,14 @@ defmodule Ehos.DeploymentRoomTest do
 
     application = Repo.get!(Ehos.Applications.Application, version.application_id)
 
-    assert List.last(Deployments.refusals(production, application, parsed)) ==
+    assert Deployments.refusals(production, application, parsed) == [
+             "needs.database: #{production.name} has no resource bound for a postgres database",
+             "requests.memory: the applications in #{production.name} with this one, and room " <>
+               "for one rollout, need 1Gi; the quota of #{production.name}, the installation's " <>
+               "for every environment that is not ephemeral, holds 768Mi",
              "to make room, ask the installation administrator to raise environments.ceiling " <>
                "in the Helm chart for requests.memory; or ask for less in needs.compute"
+           ]
   end
 
   # Production's quota settings, with `over` in place of what it names.

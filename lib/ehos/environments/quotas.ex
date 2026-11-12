@@ -179,7 +179,7 @@ defmodule Ehos.Environments.Quotas do
 
     quota
     |> Quota.own(environment.limits, %{}, ephemeral.limits, ephemeral.ceiling)
-    |> held(ephemeral.ceiling, Quota.normalized(quota), environment)
+    |> held(ephemeral.ceiling, set(quota, %{}), environment)
   end
 
   def of(%Environment{type: :ephemeral} = environment) do
@@ -201,12 +201,12 @@ defmodule Ehos.Environments.Quotas do
 
     environment.quota
     |> Quota.own(environment.limits, settings.quota, settings.limits, settings.ceiling)
-    |> held(
-      settings.ceiling,
-      Map.merge(settings.quota, Quota.normalized(environment.quota || %{})),
-      environment
-    )
+    |> held(settings.ceiling, set(environment.quota, settings.quota), environment)
   end
+
+  # The quota `own` sets over `base`, merged as `Quota.own/5` merges it, with no ceiling to fill it
+  # from.
+  defp set(own, base), do: own |> Quota.own([], base, [], %{}) |> elem(0)
 
   defp held({quota, limits}, ceiling, set, environment) do
     {quota, limits, held, _dropped} = Quota.applied(quota, limits, ceiling)

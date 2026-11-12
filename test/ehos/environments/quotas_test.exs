@@ -81,28 +81,24 @@ defmodule Ehos.Environments.QuotasTest do
     production = Quotas.settings()
     ephemeral = Ephemeral.settings()
 
-    for {environment, source, ceiling} <- [
-          {%Environment{type: :production, name: "p"}, :installation, production.ceiling},
-          {%Environment{type: :production, name: "p", quota: %{"pods" => "8"}}, :own,
-           production.ceiling},
+    for {environment, source, ceiling, set} <- [
+          {%Environment{type: :production, name: "p"}, :installation, production.ceiling,
+           production.quota},
+          {%Environment{type: :production, name: "p", quota: %{"requests.memory" => "16Gi"}},
+           :own, production.ceiling, Map.put(production.quota, "requests.memory", "16Gi")},
           {%Environment{
              type: :ephemeral,
              name: "e",
              template_id: template.id,
              quota: %{"pods" => "6"}
-           }, {:template, "sandbox"}, ephemeral.ceiling},
-          {%Environment{type: :ephemeral, name: "e", template_id: template.id, quota: %{}},
-           {:template, "sandbox"}, ephemeral.ceiling},
-          {%Environment{type: :ephemeral, name: "e"}, :ephemeral_installation, ephemeral.ceiling},
+           }, {:template, "sandbox"}, ephemeral.ceiling, %{"pods" => "6"}},
+          {%Environment{type: :ephemeral, name: "e"}, :ephemeral_installation, ephemeral.ceiling,
+           ephemeral.given_quota},
           {%Environment{type: :ephemeral, name: "e", template_id: template.id},
-           :ephemeral_installation, ephemeral.ceiling}
+           :ephemeral_installation, ephemeral.ceiling, ephemeral.given_quota}
         ] do
-      assert %{source: ^source, ceiling: ^ceiling} = Quotas.of(environment)
+      assert %{source: ^source, ceiling: ^ceiling, set: ^set} = Quotas.of(environment)
     end
-
-    # The quota as its source sets it: an own quota over the chart's, before the ceiling holds it.
-    own = %Environment{type: :production, name: "p", quota: %{"requests.memory" => "16Gi"}}
-    assert Quotas.of(own).set == Map.put(production.quota, "requests.memory", "16Gi")
   end
 
   # #1006's review: the defaults, which hold before a chart gives EHOS_ENVIRONMENT_QUOTA, are the
