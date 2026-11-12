@@ -199,7 +199,7 @@ concepts:
     area: authority
     title: Signing in to an application
     badge: built
-    records: [D-64, D-66, D-68, D-69, D-70, D-71, D-88, D-89, D-113, D-166]
+    records: [D-64, D-66, D-68, D-69, D-70, D-71, D-88, D-89, D-113, D-166, D-168]
     stages: [9]
   people-directory:
     area: authority
@@ -403,6 +403,14 @@ concepts:
     records: [D-94, D-104]
     plans: [stage-8-environments-and-promotion.md]
     gaps: [G-21]
+  network:
+    area: cross-cutting
+    title: The network and its boundaries
+    badge: built
+    records: [D-77, D-125, D-127, D-135, D-136, D-158, D-162]
+    stages: [10]
+    pulls: [743, 1253]
+    gaps: [G-1, G-2, G-23]
   threat-model:
     area: cross-cutting
     title: The threat model

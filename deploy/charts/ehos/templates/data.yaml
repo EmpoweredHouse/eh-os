@@ -277,7 +277,6 @@ spec:
 # Every pod in ehos-data resolves names, and reaches the Kubernetes API, which each instance's
 # manager watches its Cluster through. kube-router evaluates after the Service's translation, so
 # the rule names the API server's own address and port, not the Service's 443.
-{{- $dns := required "environments.dns is required" (.Values.environments | default dict).dns }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -292,15 +291,7 @@ spec:
   podSelector: {}
   policyTypes: ["Egress"]
   egress:
-    - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: {{ $dns.namespace }}
-          podSelector:
-            matchLabels:
-              {{- toYaml $dns.podLabels | nindent 14 }}
-      ports:
-        {{- toYaml $dns.ports | nindent 8 }}
+    {{- include "ehos.dnsEgress" $ | nindent 4 }}
     # The API server's own addresses and port, read from the cluster's `kubernetes` EndpointSlice,
     # as the log collector's rule is (#431, #451); `dataResources.apiServer` when there is no
     # cluster to read, as in `helm template`.

@@ -13,7 +13,6 @@ the components it calls admit it on their own side.
 */ -}}
 {{- $governance := .Values.governance -}}
 {{- $namespace := include "ehos.namespace" . -}}
-{{- $dns := required "environments.dns is required" (.Values.environments | default dict).dns -}}
 {{- $egress := $governance.egress | default dict -}}
 {{- $proxyValues := $egress.proxy | default dict -}}
 {{- $proxy := include "ehos.egressProxy" . -}}
@@ -40,15 +39,7 @@ spec:
       {{- include "ehos.selectorLabels" (dict "context" . "component" "governance") | nindent 6 }}
   policyTypes: ["Egress"]
   egress:
-    - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: {{ $dns.namespace }}
-          podSelector:
-            matchLabels:
-              {{- toYaml $dns.podLabels | nindent 14 }}
-      ports:
-        {{- toYaml $dns.ports | nindent 8 }}
+    {{- include "ehos.dnsEgress" $ | nindent 4 }}
     {{- include "ehos.apiServerEgress" . | nindent 4 }}
     {{- if $governance.database.cloudnativepg.enabled }}
     - to:
@@ -243,15 +234,7 @@ spec:
         - port: 3128
           protocol: TCP
   egress:
-    - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: {{ $dns.namespace }}
-          podSelector:
-            matchLabels:
-              {{- toYaml $dns.podLabels | nindent 14 }}
-      ports:
-        {{- toYaml $dns.ports | nindent 8 }}
+    {{- include "ehos.dnsEgress" $ | nindent 4 }}
     - to:
         {{- include "ehos.publicAddresses" . | nindent 8 }}
       ports:

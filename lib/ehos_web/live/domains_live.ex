@@ -187,7 +187,10 @@ defmodule EhosWeb.DomainsLive do
        when reason in [:invalid, :not_allowed, :public_suffix, :console_host, :apex, :taken],
        do: :domain
 
-  defp field(reason) when reason in [:not_found, :not_production], do: :target
+  defp field(reason)
+       when reason in [:unknown_application, :unknown_environment, :not_found, :not_production],
+       do: :target
+
   defp field(reason) when reason in [:not_public_entry, :entry_taken], do: :entry
   defp field(_reason), do: nil
 
@@ -331,6 +334,12 @@ defmodule EhosWeb.DomainsLive do
     do:
       "This domain is the apex of a DNS zone, which cannot hold a CNAME record. Use a name under " <>
         "it, such as ledger.client.example."
+
+  def refusal(:unknown_application),
+    do: "EHOS has no application of this name. Choose one that EHOS lists."
+
+  def refusal(:unknown_environment),
+    do: "EHOS has no environment of this name. Choose one that EHOS lists."
 
   def refusal(:not_found),
     do: "EHOS does not know this application, environment or domain. Choose one that EHOS lists."

@@ -149,8 +149,8 @@ a server elsewhere.
   internet and sent SSH from one the services did not see; `up` names the addresses it admitted
   (ehosctl 0.10.0 on, ehos-tools#157). Run `curl -4 https://checkip.amazonaws.com` a few times
   and `curl -4 https://ifconfig.me`, then `ehosctl server up --ssh-from <address>` once for each
-  address you saw (an address alone is that address, `/32`), on every later `up` too: each run
-  replaces the admitted addresses.
+  address you saw (an address alone is that address, `/32`; a block is `/16` or narrower), on
+  every later `up` too: each run replaces the admitted addresses.
 - **`status: error` after the first boot.** cloud-init failed, usually a download; the reason is in
   `/var/log/cloud-init-output.log` on the server. `ehosctl server down` and `up` make it again.
 
@@ -324,11 +324,18 @@ a host of your company's own, such as `ehos.client.example`, and seven DNS recor
 ([D-158](adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md)).
 
 1. Make the server with port 53 open. Let's Encrypt asks acme-dns, a small DNS server on the
-   server, for the record that proves the console's host is yours. The server modules of EHOS
-   0.27.0 and later open the port; earlier ones ignore the flag.
+   server, for the record that proves the console's host is yours. Only the server modules of
+   EHOS 0.27.0 and later open the port.
 
    ```bash
    ehosctl server up --provider oci --public-certificates
+   ```
+
+   If an earlier release made the server, its modules keep port 53 closed. Move the server to
+   the modules of 0.27.0 or later. Give the release that you install, such as 0.28.0:
+
+   ```bash
+   ehosctl server up --public-certificates --version 0.28.0
    ```
 
 2. Install. `install` installs the prerequisites and acme-dns, makes the two Let's Encrypt
@@ -345,8 +352,9 @@ a host of your company's own, such as `ehos.client.example`, and seven DNS recor
    If each is correct, it installs EHOS with certificates from Let's Encrypt.
 
 The result: the console answers at `https://ehos.client.example` with no warning.
-`~/.ehos/trial/ca.crt` then holds Let's Encrypt's roots, ISRG Root X1 and X2. Give it to a
-pipeline as `EHOSCTL_CA_FILE`.
+`~/.ehos/trial/ca.crt` then holds Let's Encrypt's roots, ISRG Root X1 and X2. The CI that
+`ehos_app` generates needs no CA: leave the repository variable `EHOSCTL_CA_PEM` empty. Give another
+pipeline that runs `ehosctl` the file as `EHOSCTL_CA_FILE`.
 
 - A later `install` or `upgrade` keeps the public certificates without the flag. It keeps
   acme-dns's account and the two account keys, because your records name them. If a record
@@ -380,6 +388,13 @@ the host `ehos.client.example` in the zone `client.example`, on a server at `203
 
 Copy `<id>` and the two account URIs from what `install` printed. Use a short TTL, such as
 300 seconds, until `install` finds every record.
+
+If your team keeps the zone in Terraform or OpenTofu:
+
+- Add the records in a change between the two runs of `install`. The values are known only after
+  the first run.
+- Give the two `CAA` records of the host as one record set with two values, if your provider holds
+  one record set for each name and type. Cloud DNS and Route 53 do.
 
 After the install, the console shows the same records under **Installation**, **DNS records**, with
 a button that copies each value and a tab for each provider below. EHOS checks the records at your
@@ -477,7 +492,9 @@ Before you start:
 - Remove ephemeral environments that you do not need. Let's Encrypt issues at most 50
   certificates in a week for one registered domain, and each address needs one. `install` refuses
   the move above that limit. Your company's other certificates under that domain count too.
-- Make sure port 53 of the server is open: `ehosctl server up --public-certificates`.
+- Make sure port 53 of the server is open: `ehosctl server up --public-certificates`. If an EHOS
+  release before 0.27.0 made the server, add `--version` with 0.27.0 or later. The modules of an
+  earlier release keep port 53 closed.
 
 1. Run `install` with the new host. It installs acme-dns, makes the two Let's Encrypt accounts,
    prints the seven records, and stops. EHOS continues to answer at the old host.
@@ -504,17 +521,26 @@ the records, then run the command again.
 
 After the move, do these steps in this order:
 
-1. Give each pipeline the new address and the new CA file in one edit. Set `EHOSCTL_URL` to
-   `https://ehos.client.example`. Set `EHOSCTL_CA_FILE` to the contents of `~/.ehos/trial/ca.crt`,
-   which now holds Let's Encrypt's roots.
+1. Give each repository of an application the new address, and delete its CA. The CI that
+   `ehos_app` generates reads the repository variables `EHOSCTL_URL` and `EHOSCTL_CA_PEM`. The
+   runner of GitHub trusts Let's Encrypt, and the old CA no longer verifies the console.
+
+   ```bash
+   gh variable set EHOSCTL_URL --repo <owner>/<repository> --body https://ehos.client.example
+   gh variable delete EHOSCTL_CA_PEM --repo <owner>/<repository>
+   ```
+
+   `ehosctl trust list --app <application>` lists the repositories that EHOS trusts for an
+   application. Give another pipeline that runs `ehosctl` the new `EHOSCTL_URL`, and the contents
+   of `~/.ehos/trial/ca.crt` as `EHOSCTL_CA_FILE`.
 2. Remove the old CA from each device that trusts it. The CA no longer signs anything, and its key
    is gone.
 3. Tell your company's people the new address of the console and of each application.
 
 If the installation runs with its own CA at a host of your company's own already, give that host.
 The move is the same, but the host does not change, so nobody signs in again and the links keep
-their addresses. Give each pipeline the new `EHOSCTL_CA_FILE`: the old CA no longer verifies
-the console.
+their addresses. Delete the variable `EHOSCTL_CA_PEM` of each repository, and give another
+pipeline the new `EHOSCTL_CA_FILE`: the old CA no longer verifies the console.
 
 A move from public certificates to another host is not possible yet.
 
@@ -525,14 +551,28 @@ example, your company's people open `ledger.client.example` in place of
 `ledger.production.ehos.client.example`. The installation needs public certificates, and the
 installation administrator lists the domains of the company that EHOS may map.
 
-1. Set the domains in the chart's `environments.domains.allowed`, for example `client.example`.
-   EHOS then maps names under them only. `ehosctl install` does not take this list yet.
+1. Give the domains to `install` with `--allowed-domain`, one time for each domain. EHOS then maps
+   names under them only. A later `install` or `upgrade` keeps the list. Give the version that
+   EHOS runs now: `install` does not move an installation to another version.
+
+   ```bash
+   ehosctl install --version <the version that runs> --allowed-domain client.example
+   ```
+
 2. In the console, open **Installation**, then **Domains**. This needs the role
    `ehos.administrator`.
 3. Type the domain, choose the application and its production environment, and select **Map
-   domain**.
-4. Make the CNAME record that the page of the domain shows, at the DNS provider of the domain.
-   Choose your provider on the page to see how it takes the name and the value.
+   domain**. Or map it with `ehosctl`. The name of the application is the name that
+   `ehosctl apps` shows, such as `ledger`.
+
+   ```bash
+   ehosctl domains map --app ledger --env production ledger.client.example
+   ```
+
+4. Make the CNAME record that the page of the domain, or `ehosctl domains show <domain>`, shows at
+   the DNS provider of the domain. Choose your provider on the page to see how it takes the name
+   and the value. If your team keeps the zone in Terraform or OpenTofu, add the record after you
+   map the domain: EHOS gives its value only then.
 
 The result: EHOS checks the record at the name servers of the domain. If the record is not
 correct, the page says what to change. The state of the mapping then changes:
@@ -1086,14 +1126,13 @@ it was making, which the console then shows. If even that is lost, every resourc
 | A deployment waits at `Granting` or `EnvironmentNotReady` | Its pods cannot pull yet, or the environment lacks the pull credential | `kubectl -n ehos-system get ehosdeploy -o yaml` names the reason |
 | A deployment waits at `GrantsUnschedulable`, or its removal at `ReclaimUnschedulable` | No node has the CPU or memory its Job asks for; EHOS's own pods take most of a one-CPU server (#892) | A bigger server: `ehosctl server up --ocpus 2 --memory-gb 12` on Oracle, since `up` keeps the memory it was given (D-138) |
 | `install` refuses: Traefik's release *still has cluster-wide rights*, or Traefik's service account *may list the Secrets of every namespace* or *may read the Secrets in ehos-system* | Traefik could read the cluster's Secrets, EHOS's signing keys among them: an upgrade of its release failed, or a binding made outside it grants them ([D-117](adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), ehos-tools#429) | `helm history traefik -n ehos-ingress` says why the upgrade failed. A binding outside the release is not named: it is a ClusterRoleBinding, or a RoleBinding in `ehos-system`, whose subjects are `ehos-ingress`'s `traefik` or a group it is in (`system:serviceaccounts`, `system:serviceaccounts:ehos-ingress`, `system:authenticated`); `kubectl get clusterrolebinding -o wide` and `kubectl -n ehos-system get rolebinding -o wide` list them. Remove that one; the RoleBindings in `ehos-ingress` and `ehos-addresses` are Traefik's own, which it needs |
+| `This machine's network answers DNS itself` from `install`, or `The name server … gave no answer to check: it answered servfail` for each name server of the zone | The network of your machine can answer each question to a name server with its own resolver. The name servers can also fail to serve the zone | `dig example.com @198.51.100.53`: an answer shows that the network answers DNS, since no DNS server runs at that address. Then run `install` from another network, such as the hotspot of a phone |
 | *You cannot sign in to this application* | No role of the application is bound to you | Step 7 |
 
 ## What it does not do yet
 
 Each is an issue, and none of it is needed for a trial:
 
-- **The domains EHOS may map, through `install`**: set `environments.domains.allowed` in the
-  values of the chart ([ehos-tools#853](https://github.com/EmpoweredHouse/ehos-tools/issues/853)).
 - **A move from public certificates to another host**, or back to sslip.io: `install` moves an
   installation only from its own CA ([Move an installation to public
   certificates](#move-an-installation-to-public-certificates)).

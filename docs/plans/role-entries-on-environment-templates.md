@@ -22,10 +22,10 @@ accepted on 5 November 2026 in [#1204](https://github.com/EmpoweredHouse/eh-os/p
 | 4 · A role binding from an environment template is no rule to grant by | ☑ | [#1359](https://github.com/EmpoweredHouse/eh-os/issues/1359); [#1360](https://github.com/EmpoweredHouse/eh-os/pull/1360) |
 | 5 · The console | ☑ | [#1402](https://github.com/EmpoweredHouse/eh-os/issues/1402); [#1445](https://github.com/EmpoweredHouse/eh-os/pull/1445), [#1472](https://github.com/EmpoweredHouse/eh-os/pull/1472), [ehos-tools#879](https://github.com/EmpoweredHouse/ehos-tools/pull/879) |
 | 6 · `ehosctl` end to end | ☑ | [#1474](https://github.com/EmpoweredHouse/eh-os/issues/1474); [#1475](https://github.com/EmpoweredHouse/eh-os/pull/1475) |
-| 7 · The architecture, the changelog and the release | ◐ | [#1477](https://github.com/EmpoweredHouse/eh-os/issues/1477); [#1479](https://github.com/EmpoweredHouse/eh-os/pull/1479); the release in [#1480](https://github.com/EmpoweredHouse/eh-os/pull/1480) |
+| 7 · The architecture, the changelog and the release | ☑ | [#1477](https://github.com/EmpoweredHouse/eh-os/issues/1477); [#1479](https://github.com/EmpoweredHouse/eh-os/pull/1479), [#1480](https://github.com/EmpoweredHouse/eh-os/pull/1480), [EHOS 0.28.0](https://github.com/EmpoweredHouse/eh-os/releases/tag/v0.28.0); follow-up [#1478](https://github.com/EmpoweredHouse/eh-os/issues/1478) |
 
-**Current:** steps 1 to 6 are done, by 10 November 2026: steps 1 to 4 in EHOS 0.27.0, steps 5 and 6 in
-no release yet. A new ephemeral
+**Current:** every step is done, by 11 November 2026: steps 1 to 4 in EHOS 0.27.0, steps 5 to 7 in EHOS
+0.28.0, and `ehosctl`'s part in 0.37.0 and 0.38.0. A new ephemeral
 environment made with its template's entries gets the role entries for its application as role
 bindings when its first version is in force there, and the template's people agreement when a person
 deploys a version that asks to read people. Such a role binding gives its role's capabilities and no
@@ -34,7 +34,8 @@ there, or failed after the active one. The console sets both on the application'
 templates", and the console, the API and `ehosctl` name the template each one came from. A
 cluster test shows that `ehosctl`'s `--no-role-bindings` gives a preview neither.
 
-**Next:** step 7 ends with EHOS 0.28.0: the user merges its pull request, [#1480](https://github.com/EmpoweredHouse/eh-os/pull/1480), and tags it. The architecture pages cite D-161's merged work.
+**Next:** nothing in this plan. Its follow-ups stay open under its milestone: [#1304](https://github.com/EmpoweredHouse/eh-os/issues/1304),
+[#1338](https://github.com/EmpoweredHouse/eh-os/issues/1338) and [#1478](https://github.com/EmpoweredHouse/eh-os/issues/1478).
 
 ## Context
 

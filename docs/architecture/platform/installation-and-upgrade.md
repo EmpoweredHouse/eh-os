@@ -55,7 +55,8 @@ nothing runs on the server but the cluster, EHOS and the applications EHOS deplo
 
 The cluster's API is never open to the internet. The workstation reaches it through an SSH tunnel.
 SSH, from the addresses the installation administrator gives, is the only way to administer the
-server; only HTTP and HTTPS are open to everyone.
+server; only HTTP and HTTPS are open to everyone, and DNS too on an installation with public
+certificates ([the network and its boundaries](../cross-cutting/network.md)).
 
 ## Upgrade
 

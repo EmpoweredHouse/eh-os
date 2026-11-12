@@ -279,7 +279,7 @@ refused read is recorded as `domain.read`.
 | Status | `error` | When |
 | --- | --- | --- |
 | 403 | `forbidden` | `ehos.domain.manage` is not held at the whole platform |
-| 404 | `not_found` | No such application, environment or mapped domain, or the body names none |
+| 404 | `not_found` | No such application, environment or mapped domain, or the body names none. The message names the application or the environment that EHOS does not know |
 | 409 | `not_public` | The installation has no public certificates |
 | 409 | `values_unknown` | The installer gave EHOS no values of the DNS records |
 | 409 | `taken` | The domain is mapped already |

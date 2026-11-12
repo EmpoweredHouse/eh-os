@@ -29,16 +29,16 @@ its own when it starts.
 | 6 · The chart and the operator serve a mapped domain | ☑ | [#1250](https://github.com/EmpoweredHouse/eh-os/issues/1250), [#1258](https://github.com/EmpoweredHouse/eh-os/pull/1258), [#1280](https://github.com/EmpoweredHouse/eh-os/pull/1280), [#1296](https://github.com/EmpoweredHouse/eh-os/pull/1296), [#1358](https://github.com/EmpoweredHouse/eh-os/pull/1358) |
 | 7 · A person maps a domain in the console and through the API | ☑ | [#1371](https://github.com/EmpoweredHouse/eh-os/issues/1371), [#1378](https://github.com/EmpoweredHouse/eh-os/pull/1378), [#1430](https://github.com/EmpoweredHouse/eh-os/pull/1430); the Cluster test in [#1446](https://github.com/EmpoweredHouse/eh-os/issues/1446), [#1448](https://github.com/EmpoweredHouse/eh-os/pull/1448) |
 | 8 · `ehosctl` | ☑ | ehos-tools [#853](https://github.com/EmpoweredHouse/ehos-tools/issues/853), [#832](https://github.com/EmpoweredHouse/ehos-tools/issues/832), [#861](https://github.com/EmpoweredHouse/ehos-tools/pull/861); [#1437](https://github.com/EmpoweredHouse/eh-os/pull/1437); a move with a mapping not yet served is [#1467](https://github.com/EmpoweredHouse/eh-os/issues/1467) |
-| 9 · On a server: an installation moved to the company's domain, an application mapped | ☐ | |
+| 9 · On a server: an installation moved to the company's domain, an application mapped | ◐ | [#1488](https://github.com/EmpoweredHouse/eh-os/issues/1488); ehos-tools [#887](https://github.com/EmpoweredHouse/ehos-tools/issues/887), [#889](https://github.com/EmpoweredHouse/ehos-tools/pull/889) (`ehosctl` 0.38.1), [#891](https://github.com/EmpoweredHouse/ehos-tools/issues/891) |
 
-**Current:** step 8 is done
-([ehos-tools#853](https://github.com/EmpoweredHouse/ehos-tools/issues/853)): `ehosctl` allows domains at install,
-and lists, maps, shows and removes a mapping, and checks the installation's DNS records. A move
-is refused only while a mapping is served; one that waits for DNS or has failed does not stop it,
-as the user decided on 10 November 2026 ([#1467](https://github.com/EmpoweredHouse/eh-os/issues/1467)). It reaches people with the
-next `ehosctl` release, which is the user's.
+**Current:** step 9 is under way on a production installation
+([#1488](https://github.com/EmpoweredHouse/eh-os/issues/1488)). The first run of the move passes
+with `ehosctl` 0.38.1, after acme-dns stopped taking the node's own DNS resolver
+([ehos-tools#887](https://github.com/EmpoweredHouse/ehos-tools/issues/887)). The seven records,
+and the record of the mapped domain, wait for the company's DNS administrator.
 
-**Next:** step 9, on a server, with a domain the user names.
+**Next:** once the records are made, check them, run the move again, then allow the domain and map
+the application.
 
 ## Context
 

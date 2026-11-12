@@ -87,6 +87,9 @@ environment a pod belongs to.
 
 ## The network
 
+What reaches the server from the internet, and what leaves it, is on
+[the network and its boundaries](../cross-cutting/network.md).
+
 ![What reaches into the cluster, and what reaches out of it: anyone reaches the ingress controller, which routes to the console and to each workload's public entries, and through which every workload reaches every public address; the governance plane reaches outside through its proxy and the mail relay's port and port 53 directly, a workload reaches a host outside only through a proxy of its own, and the operator connects directly only to DNS, the cluster's API and OpenBao; numbered connectors for what crosses](../img/network.svg)
 
 - **Denied by default.** In each environment a workload reaches its own namespace, DNS, the ingress
@@ -120,11 +123,15 @@ environment a pod belongs to.
   and what the installation adds left open
   ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md);
   [the governance plane's trust boundary](../cross-cutting/governance-plane-trust.md)).
-  Of the cluster's pods, it admits EHOS's ingress controller alone, and only to the console's two
-  listeners; the node, and a pod on its network, which only the installation administrator may
-  make, still reach them. The ingress controller reaches DNS, the cluster's API, the environments'
-  pods, whose own rules admit it only to their public entries, and in EHOS's namespace only those
-  two listeners ([`ingress-controller.yaml`](../../../deploy/charts/ehos/templates/ingress-controller.yaml),
+  Of the cluster's pods, it admits only those with the ingress controller's labels in its namespace,
+  and only to the console's two listeners; the node, and a pod on its network, also reach them. None
+  of EHOS's own components makes a pod on the node's network. Whoever may create a pod, or an object
+  that a controller makes into one, in a namespace that Pod Security does not restrict can make one,
+  the ingress controller's among them
+  ([the network and its boundaries](../cross-cutting/network.md#inside-the-cluster)). The ingress
+  controller reaches DNS, the cluster's API, the environments' pods, whose own rules admit it only
+  to their public entries, and in EHOS's namespace only those two listeners
+  ([`ingress-controller.yaml`](../../../deploy/charts/ehos/templates/ingress-controller.yaml),
   `test/cluster/ingress_controller_test.exs`).
 
 ## What a compromised one reaches

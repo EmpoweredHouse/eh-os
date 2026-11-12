@@ -252,7 +252,9 @@ defmodule Ehos.ClusterCase do
   `user`, which is what `kubectl auth can-i` makes. A test asking dozens would otherwise start a
   process for each (#978).
 
-  A check is `{verb, resource, namespace}`, or `{verb, resource, namespace, subresource: name}`.
+  A check is `{verb, resource, namespace}`, or `{verb, resource, namespace, opts}`, where `opts`
+  may name a `:subresource` and the object's `:name`. A service account is asked with the groups
+  the API server gives it.
   Unlike `kubectl auth can-i`, nothing looks the resource up: one outside the core API group is
   named with its group, `nodes.metrics.k8s.io`, or the review asks about a core resource of that
   name, which no one holds, and is refused. The namespace is asked about as given, as kubectl
@@ -264,13 +266,31 @@ defmodule Ehos.ClusterCase do
         when check:
                {String.t(), String.t(), String.t()}
                | {String.t(), String.t(), String.t(), keyword()}
-  def can_i_each(user, checks, dir) do
+  def can_i_each(user, checks, dir),
+    do: review_each(checks, dir, ["--as", user], "SelfSubjectAccessReview", %{})
+
+  @doc """
+  Asks, as `can_i_each/3` does, whether `group` may do each of `checks`, with no rights but the
+  group's: one SubjectAccessReview per check, made by the test's own account, for a user of no
+  rights of its own in `group` alone. Impersonating a group would not do: as
+  `system:unauthenticated`, the impersonated user may not ask a review of its own.
+  """
+  @spec group_can_i_each(String.t(), [check], Path.t()) :: [{check, boolean()}]
+        when check:
+               {String.t(), String.t(), String.t()}
+               | {String.t(), String.t(), String.t(), keyword()}
+  def group_can_i_each(group, checks, dir) do
+    subject = %{"user" => "ehos-access-probe", "groups" => [group]}
+    review_each(checks, dir, [], "SubjectAccessReview", subject)
+  end
+
+  defp review_each(checks, dir, as, kind, subject) do
     reviews =
       for check <- checks do
         %{
           "apiVersion" => "authorization.k8s.io/v1",
-          "kind" => "SelfSubjectAccessReview",
-          "spec" => %{"resourceAttributes" => resource_attributes(check)}
+          "kind" => kind,
+          "spec" => Map.put(subject, "resourceAttributes", resource_attributes(check))
         }
       end
 
@@ -278,7 +298,7 @@ defmodule Ehos.ClusterCase do
 
     # A review writes nothing, so it is not a dry run. kubectl prints each answer as a document.
     answered =
-      ["--as", user, "create", "-f", write!(list, dir), "-o", "yaml"]
+      (as ++ ["create", "-f", write!(list, dir), "-o", "yaml"])
       |> kubectl_stdout!()
       |> YamlElixir.read_all_from_string!()
 
@@ -314,7 +334,8 @@ defmodule Ehos.ClusterCase do
       "resource" => resource,
       "group" => group,
       "namespace" => namespace,
-      "subresource" => Keyword.get(opts, :subresource, "")
+      "subresource" => Keyword.get(opts, :subresource, ""),
+      "name" => Keyword.get(opts, :name, "")
     }
     |> Map.reject(fn {_key, value} -> value == "" end)
   end

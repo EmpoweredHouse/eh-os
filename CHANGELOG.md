@@ -9,6 +9,35 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Fixed
+
+- A request to map a domain that names an application or an environment that EHOS does not know
+  says which one, with its name, and the `ehosctl` command that lists the names. The code of the
+  refusal stays `not_found`.
+
+### Security
+
+- **Breaking:** the server modules refuse an SSH block wider than `/16`, 65,536 addresses, in
+  `ssh_from`. Before, they refused only `0.0.0.0/0`, so a block such as `128.0.0.0/1` admitted
+  SSH from half of the internet. `ehosctl server up --ssh-from` refuses the same widths. If a
+  server admits SSH from a wider block, run `ehosctl server up` with a narrower one, or with none,
+  before `server tunnel`, `server status` or `server down`: OpenTofu refuses the recorded block
+  until then.
+- The network rule of EHOS's own database admits, out of its instances, only DNS, the API server
+  and each other. Before, it held only what reached them, so code that ran in an instance could
+  send the audit record, the people and their role bindings to any host outside. A chart rendered
+  without the cluster admits the API server's port on any address, as for the other components.
+- If a person may not read or change the secrets of an application, EHOS records at most 60 such
+  refusals a minute for each person and action. The same bound applies to the role entries and the
+  people agreement of an environment template. Before, each refusal was a row, so a person who
+  repeated a call that they may not make filled the audit record without a bound. Past the bound,
+  EHOS refuses the call all the same, and its own logs count the refusal (#1304).
+- The chart refuses an `environments.dns.ports` that is empty. Before, every rule to the
+  cluster's DNS then admitted every port of the DNS pods: each component's, each environment's and
+  each egress proxy's.
+
+## [0.28.0] - 2026-11-10
+
 ### Added
 
 - A role binding and a people agreement that an ephemeral environment got from its environment
@@ -19,7 +48,6 @@ GitHub (`docs/releases.md`).
   through it while a deployment by a pipeline is in force, or one failed after the active
   deployment. `GET /api/v1/role-bindings` and `GET /api/v1/people-agreements` give the name as
   `from_template`, and `GET /api/v1/me/roles` gives it with who set the role entry.
-
 - The page of an application has a tab **Environment templates**, which the tab **Ephemeral
   secrets** was. It shows, for each environment template, the secrets for ephemeral environments,
   the role entries and the standing people agreement of the application, each to whoever may set
@@ -30,13 +58,24 @@ GitHub (`docs/releases.md`).
 - The forms that make an ephemeral environment, on the Environments page and on the Deploy page,
   have a box that gives the role bindings and the people agreement of the environment template.
   The box is set at first. If a person clears it, the environment never gets them.
+- An administrator maps a domain of the company, such as `ledger.client.example`, to a public entry
+  of an application in a production environment, on the console's new **Domains** page, with
+  `ehosctl domains map` (ehosctl 0.38.0 or later), or with `GET`, `POST` and `DELETE` on
+  `/api/v1/domains`. EHOS refuses a domain outside the chart's `environments.domains.allowed`, a
+  public suffix, the console's host, a zone's apex, and a domain or an entry mapped already. The
+  page of a domain shows the CNAME record to make, with a guide per DNS provider, and what to
+  change. EHOS checks the record at the name servers of the domain until it is correct. The new
+  capability `ehos.domain.manage` is granted by `ehos.administrator` alone, and EHOS records each
+  mapping and removal. EHOS refuses to remove a production environment that has a mapped domain:
+  remove the mapping first.
 - A mapped domain shows its application. Once the DNS record is correct, EHOS gives the domain to
   the cluster, and Let's Encrypt issues its certificate. EHOS then moves the application to the
   domain and its sign-in with it, and the application's own address stops. A mapping of another
-  public entry keeps the entry's own address. The console and `/api/v1/domains` show each state:
-  **Switching**, **Active**, **Failed** with cert-manager's reason, **Lost** when the DNS record
-  of an active domain changes, and **Removing** while EHOS moves the application back to its own
-  address before the mapping goes.
+  public entry keeps the entry's own address. The console shows each state: **Waiting for DNS**,
+  **Issuing**, **Switching**, **Active**, **Failed** with cert-manager's reason, **Lost** when the
+  DNS record of an active domain changes, and **Removing** while EHOS moves the application back
+  to its own address before the mapping goes. `/api/v1/domains` gives the state in `state`, the
+  reason in `failure`, and `removing`.
 
 ### Changed
 
@@ -51,23 +90,15 @@ GitHub (`docs/releases.md`).
 - If the Kubernetes API answers a list request without a list, EHOS shows an error, and the
   operator and the governance plane try that step again later. Before, the operator, the
   removal of deployments and the list of environments read it as an empty list.
-- A `DATABASE_URL` that EHOS cannot read stops the start with an error that names the variable,
-  and no longer shows the password of the database.
-- EHOS no longer follows a redirect from the log store, so a query does not go to another host.
 - If EHOS refuses the quota or the limits on the page of an environment, the fields keep the
   values that you typed. Correct the refused value and save again.
 - A refusal that asks you to wait 1 second says "1 second", not "1 seconds": too many calls
   to the API, and a DNS check of the installation's domain less than a minute after the last.
 - A refusal of the API that names a value with `%{…}` in it shows the value as you sent it.
-- If the Kubernetes API server accepts a connection and does not answer, a call from EHOS now
-  fails after 2 seconds with a timeout. Before, a new connection waited 30 seconds, and the other
-  calls waited behind it.
-- If EHOS cannot read a kubeconfig file, its error no longer shows values from the file. The error
-  names the file, the context and the kind of failure.
-- An error when EHOS reads its settings at start no longer shows all the variables of the
-  environment, a token among them. The grants and reclaim jobs name a missing variable and do not
-  show the password of the database. The SMTP settings that EHOS refuses no longer show their value.
-- EHOS no longer follows a redirect from OpenBao, so its token does not go to another host.
+- If the Kubernetes API server accepts a connection and does not answer, EHOS now stops each
+  attempt to connect after 2 seconds, and the call fails with a timeout. Before, a new connection
+  waited 30 seconds. Calls made together still wait for each other's connections, now 2 seconds
+  for each attempt and not 30.
 - A mail agreement on the installation's page is no longer refused when the application's active
   deployment and a deployment on its way ask together for more than 8 reply domains. An agreement
   now covers what the active deployment asks. A reply domain or a wider level that a later
@@ -84,20 +115,34 @@ GitHub (`docs/releases.md`).
   deployment. Before, the list of deployments was empty when the deployment stopped at that
   moment.
 
+### Security
+
+- A `DATABASE_URL` that EHOS cannot read stops the start with an error that names the variable,
+  and no longer shows the password of the database.
+- EHOS no longer follows a redirect from the log store, so a query does not go to another host.
+- If EHOS runs from a checkout and cannot read its kubeconfig file, its error no longer shows
+  values from the file. The error names the file, the context and the kind of failure. An
+  installation from the chart reads no kubeconfig file.
+- An error when EHOS reads its settings at start no longer shows all the variables of the
+  environment. The grants and reclaim jobs name a missing variable and do not show the password of
+  the database. The SMTP settings that EHOS refuses no longer show their value.
+- EHOS no longer follows a redirect from OpenBao, so its token does not go to another host.
+- An earlier version could write secrets into the logs of its pods in these errors:
+  - an error at start: the variables of the governance plane, with `DATABASE_URL`,
+    `DATABASE_PASSWORD`, `SECRET_KEY_BASE` and `SMTP_PASSWORD`;
+  - an error in the grants or reclaim job of an environment: `PGPASSWORD`, the password of the
+    owner role of the database of the application in that environment.
+
+  EHOS's log store keeps the logs of the pods, 7 days by default (`telemetry.store.retention`),
+  and sends them to `telemetry.destination` if it is set. If such an error is in those logs or in
+  `kubectl logs`, change those secrets. EHOS has no command yet that changes the password of an
+  owner role.
+- The redirects that EHOS no longer follows wrote nothing into the logs, and need no change of a
+  secret.
+
 ## [0.27.0] - 2026-11-08
 
 ### Added
-
-- An administrator maps a domain of the company, such as `ledger.client.example`, to a public
-  entry of an application in a production environment, on the console's new **Domains** page or
-  with `GET`, `POST` and `DELETE` on `/api/v1/domains`. EHOS refuses a domain outside the chart's
-  `environments.domains.allowed`, a public suffix, the console's host, a zone's apex, and a domain
-  or an entry mapped already. The page of a domain shows the CNAME record to make, with a guide per
-  DNS provider, and what to change. EHOS checks the record at the name servers of the domain until
-  it is correct. The application does not answer at the domain yet. The new capability
-  `ehos.domain.manage` is granted by `ehos.administrator` alone, and EHOS records each mapping and
-  removal. EHOS refuses to remove a production environment that has a mapped domain: remove the
-  mapping first.
 
 - A person who forgot their password selects **Forgot your password?** on the log-in page. EHOS
   mails them a link that works for 1 hour and sets a new password. Their old password works until
@@ -152,7 +197,8 @@ GitHub (`docs/releases.md`).
   host or under it. The list needs `publicCertificates.enabled` and
   `environments.ingress.httpsOnly`. Plain HTTP to each allowed domain is redirected to HTTPS.
   Admission policies refuse a route, a certificate or an HTTP-01 challenge for a domain of the
-  company's own that is not on the list.
+  company's own that is not on the list. A person cannot map a domain yet: the console and EHOS's
+  API will make mappings.
 - The operator serves a domain that the `EhosDeployment` maps to a public entry: a route of its own
   beside the entry's address, `PHX_HOST` set to the domain once the mapping is switched, and the
   address withdrawn once that rollout is complete. It reports the certificate of each domain in the

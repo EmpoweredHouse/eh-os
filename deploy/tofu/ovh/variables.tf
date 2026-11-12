@@ -61,12 +61,14 @@ variable "ssh_public_key" {
 }
 
 variable "ssh_from" {
-  description = "The addresses SSH is admitted from, as CIDR blocks. Nothing else reaches port 22."
+  description = "The addresses SSH is admitted from, as CIDR blocks of /16 or narrower. Nothing else reaches port 22."
   type        = list(string)
 
+  # SSH is the one way to administer the server, so a block wider than a company's own network is
+  # refused: `/1` would admit half of the internet (#1487). `ehosctl` refuses the same widths.
   validation {
-    condition     = length(var.ssh_from) > 0 && alltrue([for cidr in var.ssh_from : can(cidrnetmask(cidr)) && !endswith(cidr, "/0")])
-    error_message = "ssh_from lists one or more IPv4 CIDR blocks, none of them the whole internet."
+    condition     = length(var.ssh_from) > 0 && alltrue([for cidr in var.ssh_from : can(cidrnetmask(cidr)) && !strcontains(cidr, ":") && try(tonumber(split("/", cidr)[1]) >= 16, false)])
+    error_message = "ssh_from lists one or more IPv4 CIDR blocks, each /16 or narrower."
   }
 }
 

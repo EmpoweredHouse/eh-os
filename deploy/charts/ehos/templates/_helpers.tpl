@@ -1134,6 +1134,27 @@ Exponents written by hand (`1e3`) are not taken: values use suffixes.
 {{- end -}}
 
 {{/*
+The cluster's DNS, as a NetworkPolicy's egress rule, from `environments.dns`, which
+`ehos.environmentSettings` requires. A rule with no ports admits every port, so an empty list is
+refused rather than open every port of the DNS pods to each component.
+*/}}
+{{- define "ehos.dnsEgress" -}}
+{{- $dns := (include "ehos.environmentSettings" . | fromJson).dns -}}
+{{- if empty $dns.ports -}}
+{{- fail "environments.dns.ports must name the DNS pods' ports: a rule with none admits every port" -}}
+{{- end -}}
+- to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: {{ $dns.namespace }}
+      podSelector:
+        matchLabels:
+          {{- toYaml $dns.podLabels | nindent 10 }}
+  ports:
+    {{- toYaml $dns.ports | nindent 4 }}
+{{- end -}}
+
+{{/*
 The API server's own addresses and port, as a NetworkPolicy's egress rule, from the cluster's
 `kubernetes` EndpointSlice, after kube-router's translation, as they are when the chart is
 installed or upgraded: a control plane that moves needs the chart applied again. A render without
