@@ -27,6 +27,11 @@ GitHub (`docs/releases.md`).
   and each other. Before, it held only what reached them, so code that ran in an instance could
   send the audit record, the people and their role bindings to any host outside. A chart rendered
   without the cluster admits the API server's port on any address, as for the other components.
+- A person or a pipeline refused a read or a change of an application's secrets, or of the role
+  entries or the people agreement of an environment template, is recorded at most 60 times a
+  minute for each action. Before, each refusal was a row, so one credential that repeated a
+  refused call filled the audit record without a bound. Past the bound the call is refused all the
+  same, and EHOS's own logs count it (#1304).
 - The chart refuses an `environments.dns.ports` that is empty. Before, every rule to the
   cluster's DNS then admitted every port of the DNS pods: each component's, each environment's and
   each egress proxy's.

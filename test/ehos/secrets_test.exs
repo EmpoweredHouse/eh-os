@@ -14,7 +14,7 @@ defmodule Ehos.SecretsTest do
   alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
   alias Ehos.Environments.Templates
-  alias Ehos.Secrets
+  alias Ehos.{RateLimits, Secrets}
   alias Ehos.Secrets.{Secret, Version}
 
   @moduletag evidence: "D-103"
@@ -410,6 +410,19 @@ defmodule Ehos.SecretsTest do
 
       assert Secrets.list(c.admin, c.application.name, {:environment, "nowhere"}) ==
                {:error, :not_found}
+    end
+
+    # D-145: someone looping on what they may not read is refused, unrecorded past the bound.
+    test "records at most 60 refused reads a minute of one person", c do
+      stranger = person_fixture()
+      RateLimits.past_the_bound!("secret.read_refused:principal:#{stranger.id}")
+      where = {:environment, c.production.name}
+
+      assert Secrets.list(Scope.for_person(stranger), c.application.name, where) ==
+               {:error, :forbidden}
+
+      assert Secrets.list(Scope.for_person(stranger), "nothing", where) == {:error, :forbidden}
+      assert events("secret.read") == []
     end
   end
 

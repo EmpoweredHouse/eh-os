@@ -605,10 +605,7 @@ defmodule Ehos.TemplateEntries do
     if Authority.allowed?(principal(scope), capability, at) do
       {:error, :not_found}
     else
-      _ =
-        Audit.refused(scope, action, :missing_capability, capability: capability, details: given)
-
-      {:error, :forbidden}
+      refused(scope, action, capability: capability, details: given)
     end
   end
 
@@ -616,15 +613,20 @@ defmodule Ehos.TemplateEntries do
     if Authority.allowed?(principal(scope), capability, at) do
       :ok
     else
-      _ =
-        Audit.refused(scope, action, :missing_capability,
-          capability: capability,
-          scope: at,
-          details: given
-        )
-
-      {:error, :forbidden}
+      refused(scope, action, capability: capability, scope: at, details: given)
     end
+  end
+
+  # D-145: a caller looping on what it may not read or set is refused all the same, unrecorded
+  # past its bound, so it cannot fill the record.
+  defp refused(scope, action, entry) do
+    principal = Scope.principal(scope)
+
+    if Audit.recordable?(["#{action}_refused:principal:#{principal && principal.id}"]) do
+      _ = Audit.refused(scope, action, :missing_capability, entry)
+    end
+
+    {:error, :forbidden}
   end
 
   # D-161, rule 2: a person sets each, never an agent, since the person's authority is what is

@@ -10,7 +10,7 @@ defmodule Ehos.TemplateEntriesTest do
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Audit.Event
   alias Ehos.Environments.{TemplatePeopleAgreement, TemplateRoleEntry, Templates}
-  alias Ehos.TemplateEntries
+  alias Ehos.{RateLimits, TemplateEntries}
 
   @moduletag evidence: "D-161"
 
@@ -313,6 +313,23 @@ defmodule Ehos.TemplateEntriesTest do
                {:error, :forbidden}
 
       assert [%Event{outcome: :refused}] = events_named("environment_template.read_entries")
+    end
+
+    # D-145: a reader looping on what they may not read is refused, unrecorded past the bound.
+    test "records at most 60 refused reads a minute of one person", context do
+      %{application: app, template: template, tester: tester} = context
+
+      RateLimits.past_the_bound!(
+        "environment_template.read_entries_refused:principal:#{tester.id}"
+      )
+
+      assert TemplateEntries.role_entries(Scope.for_person(tester), app, template.name) ==
+               {:error, :forbidden}
+
+      assert TemplateEntries.role_entries(Scope.for_person(tester), "nothing", template.name) ==
+               {:error, :forbidden}
+
+      assert events_named("environment_template.read_entries") == []
     end
   end
 
