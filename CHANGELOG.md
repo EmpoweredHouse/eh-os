@@ -27,6 +27,11 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
+- If a person or a pipeline removes an ephemeral environment while the operator still makes it,
+  the operator now deletes the namespace of the environment. Before, the namespace stayed in the
+  cluster with nothing in it. The operator also deletes the namespaces that earlier versions left
+  this way, when no environment of that name exists and no deployment names it. A new environment
+  does not take over a namespace that an earlier environment of the same name left.
 - If the database fails to give an ephemeral environment its template's role bindings, the
   deployment there still succeeds. The same holds for the people agreement. Before, the person or
   pipeline got an error, and a pipeline that tried again made a second deployment. EHOS gives the
