@@ -99,6 +99,10 @@ defmodule Ehos.Environments.QuotasTest do
         ] do
       assert %{source: ^source, ceiling: ^ceiling} = Quotas.of(environment)
     end
+
+    # The quota as its source sets it: an own quota over the chart's, before the ceiling holds it.
+    own = %Environment{type: :production, name: "p", quota: %{"requests.memory" => "16Gi"}}
+    assert Quotas.of(own).set == Map.put(production.quota, "requests.memory", "16Gi")
   end
 
   # #1006's review: the defaults, which hold before a chart gives EHOS_ENVIRONMENT_QUOTA, are the

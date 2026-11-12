@@ -67,12 +67,14 @@ defmodule Ehos.Environments.Quotas do
   @typedoc """
   What an environment's namespace holds: its quota, its limits, the ceiling they are held to, where
   they come from, and whose they are, as a refusal names them: "the quota of <environment>, <where
-  it came from>".
+  it came from>". `set` is the quota as its source sets it, before the ceiling holds it, with only
+  the keys the source names: a key it does not name follows the ceiling.
   """
   @type t :: %{
           quota: Quota.quota(),
           limits: Quota.limits(),
           ceiling: Quota.quota(),
+          set: Quota.quota(),
           source: source(),
           whose: String.t()
         }
@@ -177,7 +179,7 @@ defmodule Ehos.Environments.Quotas do
 
     quota
     |> Quota.own(environment.limits, %{}, ephemeral.limits, ephemeral.ceiling)
-    |> held(ephemeral.ceiling, environment)
+    |> held(ephemeral.ceiling, Quota.normalized(quota), environment)
   end
 
   def of(%Environment{type: :ephemeral} = environment) do
@@ -188,6 +190,7 @@ defmodule Ehos.Environments.Quotas do
       quota: ephemeral.quota,
       limits: ephemeral.limits,
       ceiling: ephemeral.ceiling,
+      set: ephemeral.given_quota,
       source: source,
       whose: whose(environment.name, source)
     }
@@ -198,10 +201,14 @@ defmodule Ehos.Environments.Quotas do
 
     environment.quota
     |> Quota.own(environment.limits, settings.quota, settings.limits, settings.ceiling)
-    |> held(settings.ceiling, environment)
+    |> held(
+      settings.ceiling,
+      Map.merge(settings.quota, Quota.normalized(environment.quota || %{})),
+      environment
+    )
   end
 
-  defp held({quota, limits}, ceiling, environment) do
+  defp held({quota, limits}, ceiling, set, environment) do
     {quota, limits, held, _dropped} = Quota.applied(quota, limits, ceiling)
     source = source(environment)
     whose = whose(environment.name, source)
@@ -210,6 +217,7 @@ defmodule Ehos.Environments.Quotas do
       quota: quota,
       limits: limits,
       ceiling: ceiling,
+      set: set,
       source: source,
       whose: if(held == [], do: whose, else: "#{whose}, held to the installation's ceiling")
     }

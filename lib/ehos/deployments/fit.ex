@@ -68,21 +68,23 @@ defmodule Ehos.Deployments.Fit do
   # reads the same one and it names whom to ask by capability:
   #
   #   * the installation's ceiling, for the keys that need more than it allows;
-  #   * then what the environment's quota and limits come from: its own, set through EHOS; the
-  #     chart's; or, for an ephemeral environment, the environment template it was copied from when
-  #     it was made, so a template with more room and a new environment from it. A key the copy
-  #     does not name follows the ephemeral ceiling, so it is short only beyond the ceiling, and
-  #     the ceiling's step alone makes room for it;
+  #   * then what the environment's quota and limits come from, where the quota as it is set is
+  #     short too, or a container is refused: its own, set through EHOS; the chart's; or, for an
+  #     ephemeral environment, the environment template it was copied from when it was made, so a
+  #     template with more room and a new environment from it. A key short only beyond the ceiling,
+  #     whether a lowered ceiling holds a quota set above it or the key follows the ceiling,
+  #     needs the ceiling's step alone;
   #   * then needs.compute: less of it, or another value where a container is refused, which may
   #     be below the limits' least; nothing where only the count of pods is short.
   defp make_room([], _held, _environment, _found), do: []
 
   defp make_room(_reasons, held, environment, found) do
     beyond = for %{key: key} <- Room.shortfalls(held.ceiling, found.steady, found.extra), do: key
+    set_short = Room.shortfalls(held.set, found.steady, found.extra)
 
     steps =
       ceiling_step(beyond, held.source) ++
-        change_step(held.source, environment, changed(found), found)
+        change_step(held.source, environment, changed(set_short, found.container))
 
     ["to make room, " <> Enum.join(steps, "; then ") <> compute_step(found)]
   end
@@ -99,33 +101,33 @@ defmodule Ehos.Deployments.Fit do
   defp ceiling_of(:installation), do: "environments.ceiling"
   defp ceiling_of(_ephemeral), do: "environments.ephemeral.ceiling"
 
-  defp change_step(source, environment, what, _found) when source in [:own, :installation],
+  defp change_step(_source, _environment, nil), do: []
+
+  defp change_step(source, environment, what) when source in [:own, :installation],
     do: [
       "ask someone who holds ehos.environment.manage to #{what} of #{environment.name} with " <>
         "ehosctl env quota set or on its page in the console"
     ]
 
-  defp change_step(:ephemeral_installation, _environment, what, _found),
+  defp change_step(:ephemeral_installation, _environment, what),
     do: [
       "ask the installation administrator to #{what} for ephemeral environments in the Helm " <>
         "chart, environments.ephemeral"
     ]
 
-  defp change_step({:template, template}, environment, _what, found) do
-    copied = Map.keys(environment.quota)
+  defp change_step({:template, template}, environment, _what),
+    do: [
+      "ask someone who holds ehos.environment.manage on the whole platform for an environment " <>
+        "template with more room than #{template}, then make a new ephemeral environment from " <>
+        "it, since #{environment.name} keeps the quota it was made with"
+    ]
 
-    if found.container == [] and Enum.all?(found.short, &(&1 not in copied)),
-      do: [],
-      else: [
-        "ask someone who holds ehos.environment.manage on the whole platform for an " <>
-          "environment template with more room than #{template}, then make a new ephemeral " <>
-          "environment from it, since #{environment.name} keeps the quota it was made with"
-      ]
-  end
-
-  defp changed(%{container: [], short: [_ | _]}), do: "raise the quota"
-  defp changed(%{container: [_ | _], short: []}), do: "change the limits"
-  defp changed(_both), do: "raise the quota and change the limits"
+  # What the environment's source must change: its quota where the quota as it is set is short,
+  # its limits where a container is refused; nil where raising the ceiling is enough.
+  defp changed([], []), do: nil
+  defp changed([_ | _], []), do: "raise the quota"
+  defp changed([], [_ | _]), do: "change the limits"
+  defp changed(_quota, _limits), do: "raise the quota and change the limits"
 
   defp compute_step(%{container: [_ | _]}), do: "; or change needs.compute"
 

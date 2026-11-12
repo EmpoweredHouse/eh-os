@@ -393,11 +393,33 @@ defmodule Ehos.DeploymentRoomTest do
              "requests.memory: the applications in #{production.name} with this one, and room " <>
                "for one rollout, need 1Gi; the quota of #{production.name}, its own, held to " <>
                "the installation's ceiling, holds 768Mi",
+             # Its own quota, 2Gi, holds the 1Gi once the ceiling is raised (#1547's review).
              "to make room, ask the installation administrator to raise environments.ceiling " <>
-               "in the Helm chart for requests.memory; then ask someone who holds " <>
-               "ehos.environment.manage to raise the quota of #{production.name} with ehosctl " <>
-               "env quota set or on its page in the console; or ask for less in needs.compute"
+               "in the Helm chart for requests.memory; or ask for less in needs.compute"
            ]
+  end
+
+  # #1545: a key the chart's quota does not name follows the ceiling, so the ceiling alone makes
+  # room for it.
+  test "a key the chart's quota does not name asks for the ceiling alone", c do
+    settings = SettingsImpl.quotas()
+
+    mock_quotas(
+      quota: Map.delete(settings.quota, "requests.memory"),
+      ceiling: Map.put(settings.ceiling, "requests.memory", "768Mi")
+    )
+
+    production = environment_fixture(%{type: "production"})
+    {:ok, parsed} = Manifest.parse(manifest(%{"memory" => "512Mi"}))
+
+    {:ok, version, :created} =
+      Applications.submit_manifest(c.admin, manifest(%{"memory" => "512Mi"}))
+
+    application = Repo.get!(Ehos.Applications.Application, version.application_id)
+
+    assert List.last(Deployments.refusals(production, application, parsed)) ==
+             "to make room, ask the installation administrator to raise environments.ceiling " <>
+               "in the Helm chart for requests.memory; or ask for less in needs.compute"
   end
 
   # Production's quota settings, with `over` in place of what it names.
