@@ -223,15 +223,21 @@ defmodule Ehos.Audit do
   or `{:error, reason}`. A reason `{code, value}`, whose `code` is an atom, carries back to the
   caller what the refusal found, such as what holds a count; the row keeps `code` alone, and what
   `entry` says of the value.
+
+  With `bounded: true`, a refusal is a row only while `recordable_refusal?/2` allows it: for a
+  decision that a caller who holds the capability can repeat at will, such as a setting refused
+  for its value (D-145).
   """
   @spec decide(
           Scope.t() | nil,
           action(),
           entry(),
-          (-> {:ok, value, entry()} | {:error, term()} | {:error, term(), entry()})
+          (-> {:ok, value, entry()} | {:error, term()} | {:error, term(), entry()}),
+          bounded: boolean()
         ) :: {:ok, value} | {:error, term()}
         when value: term()
-  def decide(scope, action, entry, decide) when is_function(decide, 0) do
+  def decide(scope, action, entry, decide, opts \\ []) when is_function(decide, 0) do
+    bounded? = Keyword.get(opts, :bounded, false)
     action = action!(action)
 
     result =
@@ -254,14 +260,20 @@ defmodule Ehos.Audit do
         {:ok, value}
 
       {:error, {:refused, reason, more}} ->
-        _ = refused(scope, action, reason, merge(entry, more))
-        {:error, reason}
+        refused_in_decision(scope, action, reason, merge(entry, more), bounded?)
 
       # A transaction inside `decide` rolled back and `decide` went on: nothing was changed.
       {:error, reason} ->
-        _ = refused(scope, action, reason, entry)
-        {:error, reason}
+        refused_in_decision(scope, action, reason, entry, bounded?)
     end
+  end
+
+  defp refused_in_decision(scope, action, reason, entry, bounded?) do
+    _recorded =
+      (not bounded? or recordable_refusal?(scope, action)) and
+        refused(scope, action, reason, entry)
+
+    {:error, reason}
   end
 
   @doc """

@@ -436,12 +436,15 @@ defmodule Ehos.TemplateEntries do
   # D-47: whoever decides keeps their own role bindings while their authority is relied on, so the
   # decision asks again what `may_decide/5` asked before it, under the lock. A capability lost
   # between the two is recorded as missing, as a refused read is, and told as `:forbidden`.
+  # A refusal inside it needs the capability first, and is bounded as one without it is (D-145).
   defp decide(scope, action, entry, decided) do
-    scope
-    |> Audit.decide(action, entry, fn ->
+    locked = fn ->
       :ok = Authority.lock_bindings(:shared)
       decided.()
-    end)
+    end
+
+    scope
+    |> Audit.decide(action, entry, locked, bounded: true)
     |> told()
   end
 

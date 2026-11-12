@@ -433,6 +433,26 @@ defmodule Ehos.SecretsTest do
       assert events("secret.read") == []
       assert events("secret.set") == []
     end
+
+    test "does not record a setting or a deletion refused to a person who may make it, past their bound",
+         c do
+      stub_openbao_unasked()
+      set = "secret.set_refused:principal:#{c.admin.person.id}"
+      delete = "secret.delete_refused:principal:#{c.admin.person.id}"
+      RateLimits.stub_hits(%{set => {:deny, 0}, delete => {:deny, 0}})
+      where = {:environment, c.production.name}
+
+      assert {:error, {:invalid, "name", _rule}} =
+               Secrets.set(c.admin, c.application.name, where, "a-b", @value)
+
+      assert Secrets.delete(c.admin, c.application.name, where, "key", fn _path -> [] end) ==
+               {:error, :not_found}
+
+      assert_received {:hit, ^set, 60_000, 60, 1}
+      assert_received {:hit, ^delete, 60_000, 60, 1}
+      assert events("secret.set") == []
+      assert events("secret.delete") == []
+    end
   end
 
   describe "deleting" do
