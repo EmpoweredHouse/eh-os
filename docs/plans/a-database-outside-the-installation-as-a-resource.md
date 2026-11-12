@@ -6,7 +6,10 @@ Updated at the end of every session. A new session starts here, then reads the s
 
 A step's row holds its state (☐ / ◐ / ☑), its issue and its pull requests; the reasons, decisions
 and evidence go on the step's issue (`CONTRIBUTING.md`, "Where the work is recorded"). The plan
-runs beside the stages. It has no milestone and no issue yet: step 0 opens both.
+runs beside the stages. Everything it opens goes under the
+[A database outside the installation as a resource milestone](https://github.com/EmpoweredHouse/eh-os/milestone/26).
+[#1543](https://github.com/EmpoweredHouse/eh-os/issues/1543) holds the whole of what the plan is
+for and closes with its last step.
 
 **This plan is a draft (12 November 2026).** The user kept every recommendation under
 [What the record must decide](#what-the-record-must-decide) on 12 November 2026, and
@@ -15,7 +18,7 @@ accepts it.
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · The decision record, the milestone and the plan's issue | ◐ | [D-170](../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), proposed; no issue or milestone yet |
+| 0 · The decision record, the milestone and the plan's issue | ◐ | [D-170](../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), proposed; [#1543](https://github.com/EmpoweredHouse/eh-os/issues/1543) |
 | 1 · The chart lists a database outside the installation, and EHOS registers it | ☐ | |
 | 2 · The operator checks the database and keeps the network to it closed | ☐ | |
 | 3 · A deployment gets its schema and roles there | ☐ | |
@@ -27,9 +30,8 @@ accepts it.
 
 **Current:** step 0. D-170 is written and proposed.
 
-**Next:** the user reads D-170 and accepts it or changes it. Then the milestone and the plan's
-issue, which D-170's "More information" names, and `ehos-dev:architecture` with the accepted
-record. Then step 1.
+**Next:** the user reads D-170 and accepts it or changes it. Then `ehos-dev:architecture` with
+the accepted record. Then step 1.
 
 ## Context
 
@@ -57,9 +59,9 @@ What is there to build on:
   `ehos.yaml` names no server, so no application changes.
 - **The Jobs that run SQL.** The grants Job and the reclaim Job run EHOS's image as the schema's
   owner role, from `PGHOST`, `PGPORT`, `PGDATABASE` and `PGSSLROOTCERT`
-  (`Ehos.Operator.Grants`, `Ehos.Operator.Reclaim`, `Ehos.Operator.Binding.owner_pod/5`). They need
+  (`Ehos.Operator.Grants`, `Ehos.Operator.Reclaim`, and the pod `Ehos.Operator.Binding` makes for both). They need
   another host and another CA, nothing else.
-- **The chart's list.** `data.postgres` in the chart's values lists the instances, and
+- **The chart's list.** `dataResources.postgres` in the chart's values lists the instances, and
   `Ehos.Resources.register/1` registers what the chart lists when EHOS is installed or upgraded.
 - **The servers on AWS and GCP** (`deploy/tofu/aws`, `deploy/tofu/gcp`, D-83), and the issues
   already open for the clouds' managed services (#254 to #258).
@@ -86,7 +88,7 @@ Each has a recommendation and the options it beats. The user decides; step 0 wri
 
 ### 1 · Where the facts of the database come from
 
-**Recommended: the chart's values, as today.** A new list `data.external` holds, for each database:
+**Recommended: the chart's values, as today.** A new list `dataResources.external` holds, for each database:
 its `name`, `version`, `host`, `port`, `database`, the CA that signed its certificate, the address
 ranges it answers from, and the name of a Secret in `ehos-data` that holds the managing role's
 name and password. The installation's administrator makes that Secret; the chart never holds a
@@ -182,10 +184,10 @@ rewritten.
 
 ### 0 · The decision record, the milestone and the plan's issue
 
-The record (`ehos-dev:write-adr`) from the decisions above, as the user settles them. It amends
-D-54 (a second provider), D-55 (a Job that connects as a managing role; `EhosResource`), D-56 (the
-CA a workload is given), D-59 (a bundle per database) and D-136 (address ranges). The threat
-model gets a boundary of its own for it: what crosses it, what guards it. A milestone named as
+The record (`ehos-dev:write-adr`) from the decisions above, as the user settles them. Where the record and
+the sections above differ, the record is the later and wins. It amends D-54, D-55, D-56, D-59,
+D-101, D-136 and D-149. Once it is accepted, the threat model gets a boundary of its own for it,
+what crosses it and what guards it, in the same commit as the status (`ehos-dev:architecture`). A milestone named as
 this plan, and an issue that holds what the plan is for, as #883 did for the hosts outside the
 installation.
 
@@ -193,25 +195,28 @@ Ends with: the record accepted by the user, and the table above linking it.
 
 ### 1 · The chart lists a database outside the installation, and EHOS registers it
 
-- `data.external` in `values.yaml` and `values.schema.json`, with the refusals of decision 4, and
+- `dataResources.external` in `values.yaml` and `values.schema.json`, with the refusals of decision 4, and
   its section in the chart's README. Until step 3 is merged the schema accepts the list only with
   a development flag, so no released chart offers what the operator cannot serve.
 - `Ehos.Resources`: `"postgres" => ["cloudnativepg", "external"]`; a migration adds to `resources`
   what is not secret and a person needs to see: `host`, `port`, `database`. `register/1` records a
   changed host as a change, in the audit record.
-- `Resources.resolve/4` and the deployment's spec carry the provider and the connection, so the
-  operator does not derive `<resource>-rw.ehos-data.svc` for it.
+- The deployment's spec still names the resource alone. The operator takes the provider and the
+  connection from what the chart rendered for that name (D-170), never from the governance plane,
+  and so does not derive `<resource>-rw.ehos-data.svc` for it.
 
 Depends on: step 0. Ends with: a chart that lists one registers it; the tests of `register/1` and
 of the chart's schema.
 
 ### 2 · The operator checks the database and keeps the network to it closed
 
-- The `EhosResource` definition, which the chart writes from `data.external`; the operator's
+- The `EhosResource` definition, which the chart writes from `dataResources.external`; the operator's
   controller for it; the bundle of its CA (decision 5).
 - The check Job in `ehos-data` (decision 6): `Ehos.Operator.ResourceCheck`, beside `Grants` and
   `Reclaim`, with its statements tested against a real PostgreSQL. A network rule for the Job's
-  pod to the listed ranges alone.
+  pod to the listed ranges, beside what every pod in `ehos-data` reaches already. How the chart
+  writes an `EhosResource` when it ships the definition itself, and what computes a range's
+  overlap with the cluster's own, shown on a new cluster.
 - Admission: the clause that admits EHOS's Jobs in `ehos-data` (decision 2), and the clause that
   admits a listed range in an environment's rule (decision 4). Each with a test that the rule
   refuses what it must: another image, another command, a range the chart did not list.
@@ -320,7 +325,7 @@ and what they printed.
 
 `ehos-dev:architecture`: `resources-and-schemas.md` (a second provider, and "Only CloudNativePG"
 leaves "Where what runs falls short"), `replaceable-seams.md` (the seam swapped once, which no
-seam has been), the threat model's new boundary, `where-state-lives.md`, `network.md`,
+seam has been), the threat model's rows as built, `where-state-lives.md`, `network.md`,
 `maturity.yml` and the diagrams. `CHANGELOG.md` under `## [Unreleased]` in each pull request a user
 can see. The closing comment on the plan's issue.
 
