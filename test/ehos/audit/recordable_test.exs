@@ -42,11 +42,16 @@ defmodule Ehos.Audit.RecordableTest do
     workload = %{id: Ecto.UUID.generate()}
     stub_hits()
 
-    assert Audit.recordable_refusal?(%Scope{person: person}, "secret.read")
+    assert Audit.recordable_refusal?(%Scope{person: person}, "secret.read", :capability)
     assert_received {:hit, "secret.read_refused:principal:" <> id, 60_000, 60, 1}
     assert id == person.id
 
-    assert Audit.recordable_refusal?(%Scope{workload: workload, via: :api}, "secret.read")
+    assert Audit.recordable_refusal?(
+             %Scope{workload: workload, via: :api},
+             "secret.read",
+             :capability
+           )
+
     assert_received {:hit, "secret.read_refused:workload:" <> id, 60_000, 60, 1}
     assert id == workload.id
   end

@@ -9,6 +9,7 @@ defmodule Ehos.TemplateEntriesTest do
 
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Audit.Event
+  alias Ehos.Authority.RoleBinding
   alias Ehos.Environments.{TemplatePeopleAgreement, TemplateRoleEntry, Templates}
   alias Ehos.{RateLimits, TemplateEntries}
 
@@ -197,7 +198,7 @@ defmodule Ehos.TemplateEntriesTest do
       assert events_named("environment_template.withdraw_people") == []
     end
 
-    test "records a missing capability while the person's refusals in a decision are past their bound",
+    test "records a missing capability of an action while the person's refusals of it in a decision are past their bound",
          context do
       %{application: app, template: template, binder: binder, tester: tester} = context
 
@@ -209,11 +210,19 @@ defmodule Ehos.TemplateEntriesTest do
       assert TemplateEntries.set_role_entry(binder, app, template.name, tester.id, "accountant") ==
                {:error, :unknown_role}
 
-      assert TemplateEntries.agree_people(binder, app, template.name) == {:error, :forbidden}
-      assert events_named("environment_template.set_role_entry") == []
+      Repo.delete_all(from b in RoleBinding, where: b.principal_id == ^binder.person.id)
+
+      assert TemplateEntries.set_role_entry(
+               binder,
+               app,
+               template.name,
+               tester.id,
+               "#{app}.reader"
+             ) ==
+               {:error, :forbidden}
 
       assert [%Event{outcome: :refused, reason: "missing_capability"}] =
-               events_named("environment_template.agree_people")
+               events_named("environment_template.set_role_entry")
     end
 
     test "is refused to an agent, even one that holds the capability, and recorded as such",

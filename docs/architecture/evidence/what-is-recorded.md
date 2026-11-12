@@ -36,8 +36,9 @@ EHOS's API refuses before any route decides (a workload's own, a person's a work
 pipeline's, and a person's without the console), a workload's refused read of the people or
 refused mail, and a person's refused read or change of secrets or of an environment template's role
 entries or people agreement, are a row up to 60 a minute for each key the refusal is counted
-against. A person's refusal of a capability they lack and one a decision makes where they hold it
-are counted apart, so the cheap one does not hide the other. Past that
+against. A person's refusal of a capability they lack is counted apart from one that a decision
+makes where they hold it, such as a secret name that is not valid. So refusals of the second kind
+do not hide refusals of the first. Past that
 they are refused unrecorded, and counted only in EHOS's own logs: once a minute on each node, one
 line for each of the 100 most refused keys, and the rest summed ([D-145](../../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md)). Other refusals
 are not bounded so: some write a row for every call

@@ -224,9 +224,10 @@ defmodule Ehos.Audit do
   caller what the refusal found, such as what holds a count; the row keeps `code` alone, and what
   `entry` says of the value.
 
-  With `bounded: true`, a refusal, whatever its reason, is a row only while
-  `recordable_refusal?/3` allows it as one made in a decision: for a decision that a person who
-  holds the capability can repeat at will, such as a setting refused for its value (D-145).
+  With `bounded: true`, a refusal is a row only while `recordable_refusal?/3` allows it: for a
+  decision that a person who holds the capability can repeat at will, such as a setting refused
+  for its value (D-145). A `:missing_capability`, the capability lost under the lock, counts as
+  `:capability`, and any other reason as `:decision`.
   """
   @spec decide(
           Scope.t() | nil,
@@ -270,11 +271,16 @@ defmodule Ehos.Audit do
 
   defp refused_in_decision(scope, action, reason, entry, bounded?) do
     _recorded =
-      (not bounded? or recordable_refusal?(scope, action, :decision)) and
+      (not bounded? or recordable_refusal?(scope, action, kind(reason))) and
         refused(scope, action, reason, entry)
 
     {:error, reason}
   end
+
+  # D-47: a capability lost while the decision waited for the lock is counted as one the caller
+  # lacks, so that cheap refusals in a decision cannot hide it.
+  defp kind(:missing_capability), do: :capability
+  defp kind(_reason), do: :decision
 
   @doc """
   What a row keeps of text a caller sent that names nothing EHOS holds, such as a role asked for
@@ -343,7 +349,7 @@ defmodule Ehos.Audit do
   where it may not.
   """
   @spec recordable_refusal?(Scope.t() | nil, action(), :capability | :decision) :: boolean()
-  def recordable_refusal?(scope, action, kind \\ :capability),
+  def recordable_refusal?(scope, action, kind),
     do: recordable?([refusal_key(action, kind) <> refused_by(scope)])
 
   defp refusal_key(action, :capability), do: "#{action}_refused:"

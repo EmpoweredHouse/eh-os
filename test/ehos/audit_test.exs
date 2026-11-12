@@ -13,8 +13,8 @@ defmodule Ehos.AuditTest do
   alias Ehos.Audit.Event
   alias Ehos.Authority.RoleBinding
   alias Ehos.People
-  alias Ehos.RateLimits
   alias Ehos.Principals
+  alias Ehos.RateLimits
   alias Ehos.Release
   alias Ehos.RoleBindings
 
@@ -120,6 +120,21 @@ defmodule Ehos.AuditTest do
                {:error, :changed_my_mind}
 
       assert [%Event{outcome: :refused, reason: "changed_my_mind"}] = events("agent.create")
+    end
+
+    test "that is bounded counts a capability lost in it as missing, apart from its other refusals",
+         %{admin: admin} do
+      in_decision = "agent.create_refused_in_decision:principal:#{admin.person.id}"
+      capability = "agent.create_refused:principal:#{admin.person.id}"
+      RateLimits.stub_hits(%{in_decision => {:deny, 0}})
+
+      assert Audit.decide(admin, "agent.create", [], fn -> {:error, :missing_capability} end,
+               bounded: true
+             ) == {:error, :missing_capability}
+
+      assert_received {:hit, ^capability, 60_000, 60, 1}
+      refute_received {:hit, ^in_decision, _window_ms, _limit, _increment}
+      assert [%Event{outcome: :refused, reason: "missing_capability"}] = events("agent.create")
     end
 
     test "that is not bounded records each refusal, and asks no bound", %{admin: admin} do

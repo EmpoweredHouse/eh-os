@@ -697,7 +697,7 @@ defmodule Ehos.Secrets do
   # unrecorded past its bound, so it cannot fill the record.
   defp refused(scope, action, entry) do
     _recorded =
-      Audit.recordable_refusal?(scope, action) and
+      Audit.recordable_refusal?(scope, action, :capability) and
         Audit.refused(scope, action, :missing_capability, entry)
 
     {:error, :forbidden}

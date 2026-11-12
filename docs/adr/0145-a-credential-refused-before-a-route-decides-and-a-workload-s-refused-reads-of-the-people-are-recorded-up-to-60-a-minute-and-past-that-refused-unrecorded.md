@@ -24,12 +24,14 @@ environment template (D-161), are bounded too, with a credential that may open t
 included. A person can repeat these calls through EHOS's API or `ehosctl` as fast as a workload,
 so "made by hand" no longer holds for them. Two kinds are counted apart, each up to 60 rows a
 minute for each action and person. The first is a refusal of a capability the person does not hold
-(`<action>_refused:`). The second is a refusal that the decision makes to a person who holds it,
-such as a secret name that is not valid, a role that is not the application's, or an entry that is
-not there (`<action>_refused_in_decision:`); any refusal in a decision is of this kind, OpenBao not
-answering and a capability lost under D-47's lock included. So a person's cheap refusals where they
-may act do not hide their refusals where they may not, as a driver below asks. Every other refusal of a
-person stays a row each, as below. `Ehos.Audit.recordable_refusal?/3` is the key, and
+(`<action>_refused:`), a capability lost under D-47's lock while the decision waited included. The
+second is any other refusal that the decision makes to a person who holds it, such as a secret name
+that is not valid, a role that is not the application's, an entry that is not there, or OpenBao not
+answering (`<action>_refused_in_decision:`). So a person's cheap refusals where they may act do not
+hide their refusals of a capability they lack, as a driver below asks. The key has no scope: cheap
+refusals in one environment can still hide a refusal in a decision in another, such as a secret
+in use. Refusals of a person elsewhere are as below, or as the record that bounds them says.
+`Ehos.Audit.recordable_refusal?/3` is the key, and
 `Ehos.Audit.decide/5` with `bounded: true` asks it; the tests are in
 `test/ehos/audit/recordable_test.exs`, `test/ehos/audit_test.exs`, `test/ehos/secrets_test.exs` and
 `test/ehos/template_entries_test.exs`.
