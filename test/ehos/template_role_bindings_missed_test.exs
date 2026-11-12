@@ -16,7 +16,7 @@ defmodule Ehos.TemplateRoleBindingsMissedTest do
   alias Ehos.Audit.Event
   alias Ehos.Authority.RoleBinding
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Deployments.{ClusterMock, Deployment, Poller}
   alias Ehos.EnvironmentLifecycle
   alias Ehos.Environments
   alias Ehos.Environments.{Environment, Templates}
@@ -96,7 +96,7 @@ defmodule Ehos.TemplateRoleBindingsMissedTest do
     assert Deployments.give_missed_role_bindings(pending_after: 60_000) == []
     assert bindings(c.environment) == []
 
-    assert {:ok, _moved} = Ehos.Deployments.Poller.pass(pending_after: 0)
+    assert {:ok, _moved} = Poller.pass(pending_after: 0)
     assert [%RoleBinding{} = bound] = bindings(c.environment)
     assert {bound.principal_id, bound.role} == {c.clerk.id, "ledger.clerk"}
 

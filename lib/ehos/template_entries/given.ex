@@ -38,8 +38,8 @@ defmodule Ehos.TemplateEntries.Given do
   alias Ehos.Environments
   alias Ehos.Environments.{Environment, TemplateRoleEntry}
   alias Ehos.Repo
-  alias Ehos.TemplateEntries.Locks
   alias Ehos.RoleBindings
+  alias Ehos.TemplateEntries.Locks
 
   @bind "ehos.role_binding.manage"
 
