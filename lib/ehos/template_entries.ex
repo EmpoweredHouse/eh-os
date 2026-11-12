@@ -305,9 +305,9 @@ defmodule Ehos.TemplateEntries do
         "role" => role
       })
 
-    with {:ok, app, template} <- found(scope, application, template, @bind, action, given) do
-      entry = [capability: @bind, scope: {:application, app.id}, details: given]
-
+    with {:ok, app, template} <- found(scope, application, template, @bind, action, given),
+         entry = [capability: @bind, scope: {:application, app.id}, details: given],
+         :ok <- may_decide(scope, @bind, {:application, app.id}, action, entry) do
       decide(scope, action, entry, fn -> set_decided(scope, app, template, person_id, role) end)
     end
   end
@@ -339,9 +339,9 @@ defmodule Ehos.TemplateEntries do
     given =
       given(%{"application" => application, "template" => template, "entry" => entry_id})
 
-    with {:ok, app, template} <- found(scope, application, template, @bind, action, given) do
-      entry = [capability: @bind, scope: {:application, app.id}, details: given]
-
+    with {:ok, app, template} <- found(scope, application, template, @bind, action, given),
+         entry = [capability: @bind, scope: {:application, app.id}, details: given],
+         :ok <- may_decide(scope, @bind, {:application, app.id}, action, entry) do
       decide(scope, action, entry, fn -> remove_decided(scope, app, template, entry_id) end)
     end
   end
@@ -384,9 +384,9 @@ defmodule Ehos.TemplateEntries do
     action = "environment_template.agree_people"
     given = given(%{"application" => application, "template" => template})
 
-    with {:ok, app, template} <- found(scope, application, template, @people, action, given) do
-      entry = [capability: @people, scope: {:application, app.id}, details: given]
-
+    with {:ok, app, template} <- found(scope, application, template, @people, action, given),
+         entry = [capability: @people, scope: {:application, app.id}, details: given],
+         :ok <- may_decide(scope, @people, :platform, action, entry) do
       decide(scope, action, entry, fn -> agree_decided(scope, app, template) end)
     end
   end
@@ -410,9 +410,9 @@ defmodule Ehos.TemplateEntries do
     action = "environment_template.withdraw_people"
     given = given(%{"application" => application, "template" => template})
 
-    with {:ok, app, template} <- found(scope, application, template, @people, action, given) do
-      entry = [capability: @people, scope: {:application, app.id}, details: given]
-
+    with {:ok, app, template} <- found(scope, application, template, @people, action, given),
+         entry = [capability: @people, scope: {:application, app.id}, details: given],
+         :ok <- may_decide(scope, @people, :platform, action, entry) do
       decide(scope, action, entry, fn -> withdraw_decided(scope, app, template) end)
     end
   end
@@ -425,8 +425,9 @@ defmodule Ehos.TemplateEntries do
     end
   end
 
-  # D-47: whoever decides keeps their own role bindings while their authority is relied on. A
-  # missing capability is recorded as one, as a refused read is, and told as `:forbidden`.
+  # D-47: whoever decides keeps their own role bindings while their authority is relied on, so the
+  # decision asks again what `may/5` asked before it, under the lock. A capability lost between the
+  # two is recorded as missing, as a refused read is, and told as `:forbidden`.
   defp decide(scope, action, entry, decided) do
     scope
     |> Audit.decide(action, entry, fn ->
@@ -617,17 +618,29 @@ defmodule Ehos.TemplateEntries do
     end
   end
 
-  # D-145: a caller looping on what it may not read or set is refused all the same, unrecorded
+  # D-161, rule 2, and the capability, asked before the decision as `allowed/3` asks them in it,
+  # so that a caller looping on a change it may not make is bounded as a refused read is.
+  defp may_decide(%Scope{person: %Person{} = person} = scope, capability, at, action, entry) do
+    if Authority.allowed?(person, capability, at),
+      do: :ok,
+      else: refused(scope, action, :missing_capability, entry)
+  end
+
+  defp may_decide(%Scope{person: %{}} = scope, _capability, _at, action, entry),
+    do: refused(scope, action, :not_a_person, entry)
+
+  defp may_decide(scope, _capability, _at, action, entry),
+    do: refused(scope, action, :missing_capability, entry)
+
+  defp refused(scope, action, entry), do: refused(scope, action, :missing_capability, entry)
+
+  # D-145: a caller looping on what it may not read or change is refused all the same, unrecorded
   # past its bound, so it cannot fill the record.
-  defp refused(scope, action, entry) do
-    principal = Scope.principal(scope)
-
-    key = "#{action}_refused:principal:#{principal && principal.id}"
-
+  defp refused(scope, action, reason, entry) do
     _recorded =
-      Audit.recordable?([key]) and Audit.refused(scope, action, :missing_capability, entry)
+      Audit.recordable_refusal?(scope, action) and Audit.refused(scope, action, reason, entry)
 
-    {:error, :forbidden}
+    told({:error, reason})
   end
 
   # D-161, rule 2: a person sets each, never an agent, since the person's authority is what is

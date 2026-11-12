@@ -691,12 +691,9 @@ defmodule Ehos.Secrets do
   # D-145: a caller looping on what it may not read, set or delete is refused all the same,
   # unrecorded past its bound, so it cannot fill the record.
   defp refused(scope, action, entry) do
-    principal = Scope.principal(scope)
-
-    key = "#{action}_refused:principal:#{principal && principal.id}"
-
     _recorded =
-      Audit.recordable?([key]) and Audit.refused(scope, action, :missing_capability, entry)
+      Audit.recordable_refusal?(scope, action) and
+        Audit.refused(scope, action, :missing_capability, entry)
 
     {:error, :forbidden}
   end

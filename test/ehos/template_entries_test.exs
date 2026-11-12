@@ -140,6 +140,30 @@ defmodule Ehos.TemplateEntriesTest do
       end
     end
 
+    # D-145: a person looping on a change they may not make is refused, unrecorded past the bound.
+    test "does not record a refused change past the bound of the person refused", context do
+      %{application: app, template: template, tester: tester} = context
+      set = "environment_template.set_role_entry_refused:principal:#{tester.id}"
+      agree = "environment_template.agree_people_refused:principal:#{tester.id}"
+      RateLimits.stub_hits(%{set => {:deny, 0}, agree => {:deny, 0}})
+      as_tester = Scope.for_person(tester)
+
+      assert TemplateEntries.set_role_entry(
+               as_tester,
+               app,
+               template.name,
+               tester.id,
+               "#{app}.reader"
+             ) ==
+               {:error, :forbidden}
+
+      assert TemplateEntries.agree_people(as_tester, app, template.name) == {:error, :forbidden}
+      assert_received {:hit, ^set, 60_000, 60, 1}
+      assert_received {:hit, ^agree, 60_000, 60, 1}
+      assert events_named("environment_template.set_role_entry") == []
+      assert events_named("environment_template.agree_people") == []
+    end
+
     test "is refused to an agent, even one that holds the capability, and recorded as such",
          context do
       %{application: app, template: template, binder: binder, tester: tester} = context
@@ -316,12 +340,10 @@ defmodule Ehos.TemplateEntriesTest do
     end
 
     # D-145: a reader looping on what they may not read is refused, unrecorded past the bound.
-    test "records at most 60 refused reads a minute of one person", context do
+    test "does not record a refused read past the bound of the person refused", context do
       %{application: app, template: template, tester: tester} = context
-
-      RateLimits.past_the_bound!(
-        "environment_template.read_entries_refused:principal:#{tester.id}"
-      )
+      key = "environment_template.read_entries_refused:principal:#{tester.id}"
+      RateLimits.stub_hits(%{key => {:deny, 0}})
 
       assert TemplateEntries.role_entries(Scope.for_person(tester), app, template.name) ==
                {:error, :forbidden}
@@ -329,6 +351,7 @@ defmodule Ehos.TemplateEntriesTest do
       assert TemplateEntries.role_entries(Scope.for_person(tester), "nothing", template.name) ==
                {:error, :forbidden}
 
+      assert_received {:hit, ^key, 60_000, 60, 1}
       assert events_named("environment_template.read_entries") == []
     end
   end

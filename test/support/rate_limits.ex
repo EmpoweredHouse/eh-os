@@ -26,14 +26,4 @@ defmodule Ehos.RateLimits do
 
     :ok
   end
-
-  @doc """
-  Counts 60 refusals against `key` in the real counter, so the next refusal counted against it is
-  past the bound `Ehos.Audit.recordable?/1` sets and is not recorded (D-145).
-  """
-  @spec past_the_bound!(String.t()) :: :ok
-  def past_the_bound!(key) do
-    for _n <- 1..60, do: {:allow, _count} = Ehos.RateLimitImpl.hit(key, 60_000, 60, 1)
-    :ok
-  end
 end
