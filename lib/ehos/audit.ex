@@ -226,7 +226,7 @@ defmodule Ehos.Audit do
 
   With `bounded: true`, a refusal is a row only while `recordable_refusal?/3` allows it: for a
   decision that a person who holds the capability can repeat at will, such as a setting refused
-  for its value (D-145). A `:missing_capability`, the capability lost under the lock, counts as
+  for its value (D-169). A `:missing_capability`, the capability lost under the lock, counts as
   `:capability`, and any other reason as `:decision`.
   """
   @spec decide(
@@ -346,7 +346,7 @@ defmodule Ehos.Audit do
   `kind` is `:capability` for a refusal of what the caller may not do, and `:decision` for one
   that a caller who may do it gets from the decision, such as a value that is not valid. Each kind
   has its own bound, so that cheap refusals where the caller may act do not hide its refusals
-  where it may not.
+  where it may not (D-169).
   """
   @spec recordable_refusal?(Scope.t() | nil, action(), :capability | :decision) :: boolean()
   def recordable_refusal?(scope, action, kind),

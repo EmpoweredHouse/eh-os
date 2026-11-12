@@ -101,7 +101,7 @@ Some refusals are recorded elsewhere, or not at all:
   each key the refusal is counted against, and past that are refused unrecorded, counted only in
   EHOS's own logs: once a minute on each node, one line for each of the 100 most refused keys, and
   the rest summed; a disabled person's own credential is still a row each time
-  ([D-145](../../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md));
+  ([D-145](../../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md), [D-169](../../adr/0169-a-person-s-refusals-at-secrets-and-at-an-environment-template-s-role-entries-and-people-agreement-are-recorded-up-to-60-a-minute-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md));
 - the cluster's refusals, and its writes, would stay in the cluster's own audit log, which no
   installation keeps yet ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)); a dropped
   packet is recorded nowhere.
