@@ -98,6 +98,7 @@ A person has no governed way in to look at an application's data; one is
   connections that only its applications' roles and `ehos_sessions` may take, so people's sessions
   cannot fill them; the applications are not kept from each other's.
 - **Only CloudNativePG.** A database the company already runs cannot be registered as a resource.
+  [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), proposed, would register one.
 
 ## Where the detail is
 
