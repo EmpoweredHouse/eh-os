@@ -1251,6 +1251,22 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       refute fetch(cluster, "Deployment", "ehos-env-production", "ledger")
     end
 
+    # #1552: the namespace's check and the type come from one read, so from one object.
+    test "comes from the EhosEnvironment, read once in a pass", %{cluster: cluster} do
+      environment_object(cluster, "production")
+      test = self()
+
+      stub(KubeMock, :get, fn _conn, _api, kind, namespace, name ->
+        if kind == "EhosEnvironment", do: send(test, {:read, name})
+        found(fetch(cluster, kind, namespace, name))
+      end)
+
+      run(:add, deployment())
+
+      assert_received {:read, "production"}
+      refute_received {:read, _again}
+    end
+
     test "is none for an environment whose EhosEnvironment is not found", %{cluster: cluster} do
       run(:add, deployment())
       applied_by_cloudnativepg(cluster)
@@ -2727,7 +2743,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       assert message =~ "being deleted"
 
-      mock_namespace_unreadable()
+      mock_get_of(cluster, "Namespace", {:error, :timeout})
       assert %{"reason" => "EnvironmentNotReady"} = data_ready(run(:add, deployment()))
     end
 
@@ -3438,10 +3454,6 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
   defp found(nil), do: {:error, :not_found}
   defp found(object), do: {:ok, object}
-
-  defp mock_namespace_unreadable do
-    stub(KubeMock, :get, fn _conn, _api, "Namespace", _ns, _name -> {:error, :timeout} end)
-  end
 
   # D-150: the schema's read and this pass's write of the Database see it unmarked; from the third
   # read on, the other pass's mark, `annotations`, has landed.
