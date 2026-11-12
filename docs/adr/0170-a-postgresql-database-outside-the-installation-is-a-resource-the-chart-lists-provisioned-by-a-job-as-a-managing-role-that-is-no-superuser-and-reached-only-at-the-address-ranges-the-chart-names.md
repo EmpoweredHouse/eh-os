@@ -151,11 +151,9 @@ administrator's to get right; the upgrade's own record is what shows it.
 on that one database, a connection limit, and `ADMIN OPTION` on the predefined role EHOS's roles
 are members of (`pg_use_reserved_connections`, D-149), which `CREATEROLE` alone may not grant
 from PostgreSQL 16. It asks for none on `pg_signal_backend` yet. That role is for people's
-sessions alone, and the plan's step for them asks for it if what it builds needs it: D-116 makes
-`ehos_sessions` a member, which
-[#1527](https://github.com/EmpoweredHouse/eh-os/issues/1527) reads as not needed and has not
-shown on a cluster, and [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), proposed, makes no `ehos_sessions`. The managing role is not a
-superuser, not a member of
+sessions alone, and the plan's step for them asks for it if what it builds needs it: [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) makes
+no `ehos_sessions`, and leaves to that step what ends a session's connections here. The managing
+role is not a superuser, not a member of
 `rds_superuser` or `cloudsqlsuperuser`, and may not create databases. EHOS creates, alters and
 drops only roles and schemas whose names start with `ehos_`. PostgreSQL 16 is the floor for this
 too, not only for D-149: before it, `CREATEROLE` could grant itself any role but the superuser.
@@ -189,8 +187,8 @@ it names and never reads. The Job makes the owner role and the runtime role with
 memberships, and the schema owned by the owner role. From PostgreSQL 16 a role that makes
 another holds `ADMIN OPTION` on it and may not act as it, so the Job grants the managing role
 `SET` on the owner role to make the schema, and takes it back in the same transaction.
-If [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) is accepted, it makes the
-schema's two group roles, without login, with them, the grants Job grants to them, and a removal
+It makes the
+schema's two group roles ([D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)), without login, with them, the grants Job grants to them, and a removal
 that reclaims drops them with the two roles, marked the same way. There a session's role gets
 its group without the right to take it on (`WITH SET FALSE`, which CloudNativePG cannot give),
 so nothing a session makes belongs to a group; the plan's step for sessions says what drops what
@@ -245,12 +243,9 @@ binding to another resource stays its own record (D-54). EHOS's own database is 
 (D-60). A cloud's identity instead of passwords is not decided here. A person's database session
 ([D-116](0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md))
 on an `external` resource is refused until the plan's step for it, which opens the data
-gateway's way to the listed ranges. How a session's role is made there follows the record that
-decides it for a managed instance. D-116 has OpenBao make it as a managing role
-`ehos_sessions`, with a way for OpenBao to the listed ranges: OpenBao, whose compromise then
-reaches every application's data, would connect outside the cluster. [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), proposed, would
-have it made as the binding's roles are made, as the managing role of this record, with no
-`ehos_sessions` and no way for OpenBao out of the cluster. The step then says what ends a
+gateway's way to the listed ranges. A session's role is made there as [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) says: as the binding's roles are made, as the managing
+role of this record, with no `ehos_sessions` and no way for OpenBao out of the cluster.
+The step says what ends a
 session's connections at its time, and states the cost. Either the managing role does, as a
 member of the session's role: then a part, never the governance plane, the operator or the data
 gateway, holds the managing role's password all the time, where a Job holds it only while it

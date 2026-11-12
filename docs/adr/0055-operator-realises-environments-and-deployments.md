@@ -9,6 +9,8 @@ consulted: [ehos-knowledge architecture/api-gateway.md]
 
 *Amended by [D-172](0172-the-operator-ties-an-environment-s-namespace-to-its-object-s-uid-and-deletes-a-namespace-whose-object-is-gone.md) (accepted, 12 November 2026):* the operator labels each namespace it makes with its `EhosEnvironment`'s uid, and a namespace is an environment's only when that uid matches. When the object is deleted, and in a sweep the leader runs every 30 seconds, the operator deletes a namespace whose object of that name and uid is gone, once no deployment names the environment.
 
+*Amended by [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) (accepted, 12 November 2026):* in `ehos-data` the operator also writes, for a person's database session, a role that is a member of one group role of its binding's schema, with its Secret, and the role the keeper signs in as; it no longer writes `ehos_sessions`, and the admission policy admits that role only disarmed, to be dropped.
+
 *Amended by [D-155](0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)
 (accepted, 4 November 2026, not built yet):* in a production environment, a public entry can be
 mapped to a domain of the company's own; once its mapping is active, the entry answers there alone
