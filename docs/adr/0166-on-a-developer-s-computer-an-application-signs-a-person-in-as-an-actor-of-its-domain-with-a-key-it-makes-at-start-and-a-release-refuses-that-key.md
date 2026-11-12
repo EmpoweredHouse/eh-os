@@ -7,7 +7,7 @@ consulted: []
 
 # D-166 · On a developer's computer an application signs a person in as an actor of its domain with a key it makes at start, and a release refuses that key
 
-*Amended by [D-168](0168-the-development-sign-in-page-and-the-terminal-s-endpoint-ship-in-eh-os-contract-auth-and-an-application-mounts-them-in-dev-routes.md) (proposed, 12 November 2026):* the page `/dev/sign-in` and the terminal's endpoint
+*Amended by [D-168](0168-the-development-sign-in-page-and-the-terminal-s-endpoint-ship-in-eh-os-contract-auth-and-an-application-mounts-them-in-dev-routes.md) (accepted, 12 November 2026):* the page `/dev/sign-in` and the terminal's endpoint
 are `eh_os_contract_auth`'s, and an application mounts them in `dev_routes`, instead of `ehos_app`
 writing them (properties 4 and 6).
 
