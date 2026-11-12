@@ -342,10 +342,10 @@ defmodule Ehos.Operator.DeploymentController.Data do
   defp schema_written(:ok), do: :ok
   defp schema_written({:error, reason}), do: {:error, "SchemaNotAdded", describe(reason)}
 
-  # The grants need both roles and the schema to exist. A role's status is its own, and counts only for the object's current generation.
-  # The Database's is every binding's: CloudNativePG does not advance its observed generation while
-  # any one schema fails, so the binding's own schema's entry is what counts, and one broken binding
-  # does not hold up the others.
+  # The grants need both roles and the schema to exist. A role's status is its own, and counts
+  # only for the object's current generation. The Database's is every binding's: CloudNativePG
+  # does not advance its observed generation while any one schema fails, so the binding's own
+  # schema's entry is what counts, and one broken binding does not hold up the others.
   defp created_by_cloudnativepg(conn, binding) do
     roles_applied? =
       [:owner, :app]

@@ -935,14 +935,33 @@ upgrade.
    CloudNativePG's operator first. If an instance waits for the grants of a deployment, look at
    that deployment's condition `DataReady`.
 
-2. If an instance waits for "CloudNativePG to drop ehos_sessions" and says that "some objects
-   depend on it", a schema still grants to the role. Find the instance's primary pod:
+2. Do steps 3 to 5 for each data instance. Find the instance's primary pod:
 
    ```bash
    pod=$(kubectl -n ehos-data get pod -l cnpg.io/cluster=<instance>,cnpg.io/instanceRole=primary -o name)
    ```
 
-3. Take from `ehos_sessions` all that it holds in the database `apps`:
+3. End the connections that were open as `ehos_sessions` before the upgrade. The role cannot sign
+   in again, but its open connections stay, also after CloudNativePG drops the role. A connection
+   whose role is gone shows no role name, so the statement also ends those:
+
+   ```bash
+   kubectl -n ehos-data exec "$pod" -c postgres -- psql -d apps -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE backend_type = 'client backend' AND (usename = 'ehos_sessions' OR usename IS NULL)"
+   ```
+
+4. List the roles that are not named as EHOS and CloudNativePG name theirs. Anyone with the
+   password of `ehos_sessions` could make a role, and such a role stays after `ehos_sessions` is
+   dropped. Nothing records which roles it made, so the list is a start, not a proof:
+
+   ```bash
+   kubectl -n ehos-data exec "$pod" -c postgres -- psql -d apps -c "SELECT rolname, rolcanlogin FROM pg_roles WHERE NOT rolname ~ '^(pg_|ehos_.*_(owner|app)$)' AND rolname NOT IN ('postgres', 'streaming_replica', 'apps_owner', 'ehos_sessions')"
+   ```
+
+   If the list is not empty, find out who made each role before you drop it.
+
+5. If the instance waits for "CloudNativePG to drop ehos_sessions" and says that "some objects
+   depend on it", a schema still grants to the role. Take from `ehos_sessions` all that it holds
+   in the database `apps`:
 
    ```bash
    kubectl -n ehos-data exec "$pod" -c postgres -- psql -d apps -c 'DROP OWNED BY ehos_sessions'
@@ -951,23 +970,6 @@ upgrade.
    The statement removes the privileges of the role, and the objects it owns. It owns no object
    that EHOS made. In 1 minute or less, CloudNativePG drops the role, and the instance shows
    `<none>` in step 1.
-
-4. On each instance, end the connections that are still open as `ehos_sessions`. The role cannot
-   sign in again, but a connection that was open before the upgrade stays open:
-
-   ```bash
-   kubectl -n ehos-data exec "$pod" -c postgres -- psql -d apps -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = 'ehos_sessions'"
-   ```
-
-5. On each instance, look for roles that EHOS and CloudNativePG did not make. Anyone with the
-   password of `ehos_sessions` could make a role, and such a role stays after `ehos_sessions` is
-   dropped:
-
-   ```bash
-   kubectl -n ehos-data exec "$pod" -c postgres -- psql -d apps -c "SELECT rolname, rolcanlogin FROM pg_roles WHERE rolname !~ '^(pg_|ehos_.*_(owner|app)$)' AND rolname NOT IN ('postgres', 'streaming_replica', 'apps_owner', 'ehos_sessions')"
-   ```
-
-   If the list is not empty, find out who made each role before you drop it.
 
 6. Delete the Secret of the role, for every instance. Once an instance shows `<none>` in step 1,
    or waits only for the drop, the role there has no password, and the Secret opens nothing:

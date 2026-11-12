@@ -36,15 +36,18 @@ defmodule Ehos.Operator.SessionsRole do
   @data Binding.data_namespace()
   @cnpg "postgresql.cnpg.io/v1"
 
-  @typedoc "Where an instance's managing role stands after a call."
-  @type result :: :dropped | {:waits, String.t()} | {:error, String.t()}
+  @typedoc """
+  Where an instance's managing role stands after a call; `:deleting` for a `Cluster` being
+  deleted, which gets nothing.
+  """
+  @type result :: :dropped | :deleting | {:waits, String.t()} | {:error, String.t()}
 
   @doc """
   Takes the next step for `cluster`, a CloudNativePG `Cluster` in `ehos-data` as the API server
   returned it, with the operator's `settings`, and records on the instance's `apps` `Database`
   what it waits for, or that it waits for nothing.
   """
-  @spec disarm(K8s.Conn.t(), map(), Environment.t() | nil) :: result() | :deleting
+  @spec disarm(K8s.Conn.t(), map(), Environment.t() | nil) :: result()
   # A Cluster being deleted gets nothing more: what it wrote would outlive it, and an object of
   # a later Cluster of that name would find this one's status.
   def disarm(_conn, %{"metadata" => %{"deletionTimestamp" => _at}}, _settings), do: :deleting

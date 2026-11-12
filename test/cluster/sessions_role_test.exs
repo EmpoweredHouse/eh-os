@@ -10,6 +10,7 @@ defmodule Ehos.Cluster.SessionsRoleTest do
   # instance's superuser, over the pod's local socket.
   use Ehos.ClusterCase, async: true
 
+  alias Ehos.Dev.Cluster
   alias Ehos.Operator.{Binding, Grants}
 
   @moduletag :tmp_dir
@@ -215,7 +216,7 @@ defmodule Ehos.Cluster.SessionsRoleTest do
       "sh",
       [
         "-c",
-        ~s|printf '%s' "$SCRIPT" \| kubectl --context #{Ehos.Dev.Cluster.context(cluster())} | <>
+        ~s|printf '%s' "$SCRIPT" \| kubectl --context #{Cluster.context(cluster())} | <>
           "-n #{@data} exec -i #{instance}-1 -c postgres -- sh -s"
       ],
       env: [

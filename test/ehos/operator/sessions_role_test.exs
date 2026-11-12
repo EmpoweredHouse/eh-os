@@ -8,6 +8,7 @@ defmodule Ehos.Operator.SessionsRoleTest do
 
   import Hammox
 
+  alias Bonny.Axn.Test, as: AxnTest
   alias Ehos.Operator.{Binding, InstanceController, KubeMock, SessionsRole}
 
   @moduletag evidence: "D-171"
@@ -322,7 +323,7 @@ defmodule Ehos.Operator.SessionsRoleTest do
 
   defp controller(action) do
     action
-    |> Bonny.Axn.Test.axn(resource: instance(), conn: %K8s.Conn{})
+    |> AxnTest.axn(resource: instance(), conn: %K8s.Conn{})
     |> InstanceController.call(InstanceController.init([]))
   end
 
@@ -345,6 +346,30 @@ defmodule Ehos.Operator.SessionsRoleTest do
     Agent.update(cluster, &Map.put(&1, key(object), object))
   end
 
+  defp created(state, manifest) do
+    if Map.has_key?(state, key(manifest)),
+      do: {{:error, :already_exists}, state},
+      else: {:ok, Map.put(state, key(manifest), first(manifest))}
+  end
+
+  defp first(manifest), do: put_in(manifest, ["metadata", "generation"], 1)
+
+  defp applied_again(old, manifest) do
+    old
+    |> Map.put("spec", manifest["spec"])
+    |> put_in(["metadata", "generation"], old["metadata"]["generation"] + 1)
+  end
+
+  defp annotated(object, changes) do
+    annotations =
+      Enum.reduce(changes, object["metadata"]["annotations"] || %{}, fn
+        {key, nil}, acc -> Map.delete(acc, key)
+        {key, value}, acc -> Map.put(acc, key, value)
+      end)
+
+    put_in(object, ["metadata", "annotations"], annotations)
+  end
+
   defp update(cluster, kind, name, fun),
     do: Agent.update(cluster, &Map.update!(&1, {kind, name}, fun))
 
@@ -358,45 +383,21 @@ defmodule Ehos.Operator.SessionsRoleTest do
     stub(KubeMock, :create, fn _conn, manifest ->
       send(test, {:wrote, :create, key(manifest)})
 
-      Agent.get_and_update(cluster, fn state ->
-        if Map.has_key?(state, key(manifest)),
-          do: {{:error, :already_exists}, state},
-          else:
-            {:ok, Map.put(state, key(manifest), put_in(manifest, ["metadata", "generation"], 1))}
-      end)
+      Agent.get_and_update(cluster, &created(&1, manifest))
     end)
 
     stub(KubeMock, :apply, fn _conn, manifest ->
       send(test, {:wrote, :apply, key(manifest)})
 
       Agent.update(cluster, fn state ->
-        Map.update(
-          state,
-          key(manifest),
-          put_in(manifest, ["metadata", "generation"], 1),
-          fn old ->
-            generation = old["metadata"]["generation"] + 1
-
-            old
-            |> Map.put("spec", manifest["spec"])
-            |> put_in(["metadata", "generation"], generation)
-          end
-        )
+        Map.update(state, key(manifest), first(manifest), &applied_again(&1, manifest))
       end)
     end)
 
     stub(KubeMock, :merge, fn _conn, object, %{"metadata" => %{"annotations" => changes}} ->
       send(test, {:wrote, :merge, key(object)})
 
-      update(cluster, object["kind"], object["metadata"]["name"], fn current ->
-        annotations =
-          Enum.reduce(changes, current["metadata"]["annotations"] || %{}, fn
-            {key, nil}, acc -> Map.delete(acc, key)
-            {key, value}, acc -> Map.put(acc, key, value)
-          end)
-
-        put_in(current, ["metadata", "annotations"], annotations)
-      end)
+      update(cluster, object["kind"], object["metadata"]["name"], &annotated(&1, changes))
     end)
 
     stub(KubeMock, :delete, fn _conn, _api, kind, _namespace, name ->
