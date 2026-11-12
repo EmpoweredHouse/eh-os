@@ -426,8 +426,8 @@ defmodule Ehos.TemplateEntries do
   end
 
   # D-47: whoever decides keeps their own role bindings while their authority is relied on, so the
-  # decision asks again what `may/5` asked before it, under the lock. A capability lost between the
-  # two is recorded as missing, as a refused read is, and told as `:forbidden`.
+  # decision asks again what `may_decide/5` asked before it, under the lock. A capability lost
+  # between the two is recorded as missing, as a refused read is, and told as `:forbidden`.
   defp decide(scope, action, entry, decided) do
     scope
     |> Audit.decide(action, entry, fn ->
@@ -620,17 +620,12 @@ defmodule Ehos.TemplateEntries do
 
   # D-161, rule 2, and the capability, asked before the decision as `allowed/3` asks them in it,
   # so that a caller looping on a change it may not make is bounded as a refused read is.
-  defp may_decide(%Scope{person: %Person{} = person} = scope, capability, at, action, entry) do
-    if Authority.allowed?(person, capability, at),
-      do: :ok,
-      else: refused(scope, action, :missing_capability, entry)
+  defp may_decide(scope, capability, at, action, entry) do
+    case allowed(scope, capability, at) do
+      {:ok, _setter} -> :ok
+      {:error, reason} -> refused(scope, action, reason, entry)
+    end
   end
-
-  defp may_decide(%Scope{person: %{}} = scope, _capability, _at, action, entry),
-    do: refused(scope, action, :not_a_person, entry)
-
-  defp may_decide(scope, _capability, _at, action, entry),
-    do: refused(scope, action, :missing_capability, entry)
 
   defp refused(scope, action, entry), do: refused(scope, action, :missing_capability, entry)
 
