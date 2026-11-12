@@ -34,12 +34,12 @@ defmodule Ehos.TemplateEntries.Given do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Audit
-  alias Ehos.Authority
   alias Ehos.Authority.RoleBinding
   alias Ehos.Environments
   alias Ehos.Environments.{Environment, TemplateRoleEntry}
   alias Ehos.Repo
   alias Ehos.RoleBindings
+  alias Ehos.TemplateEntries.Locks
 
   @bind "ehos.role_binding.manage"
 
@@ -71,19 +71,28 @@ defmodule Ehos.TemplateEntries.Given do
     if wanted?(environment_id), do: given(scope, environment_id), else: {:ok, []}
   end
 
-  defp wanted?(environment_id) do
-    Repo.exists?(
-      from e in Environment,
-        where:
-          e.id == ^environment_id and e.type == :ephemeral and is_nil(e.removed_at) and
-            not is_nil(e.application_id) and not is_nil(e.template_id) and e.template_entries and
-            is_nil(e.template_role_bindings_at)
-    )
+  @doc """
+  The environments that `role_bindings/2` would still give to, each with its application: those
+  where no version was in force yet, and those whose deployment could not give them.
+  """
+  @spec awaiting() :: [{Ecto.UUID.t(), Ecto.UUID.t()}]
+  def awaiting,
+    do: Repo.all(from e in awaiting_query(), order_by: e.id, select: {e.id, e.application_id})
+
+  defp wanted?(environment_id),
+    do: Repo.exists?(from e in awaiting_query(), where: e.id == ^environment_id)
+
+  defp awaiting_query do
+    from e in Environment,
+      where:
+        e.type == :ephemeral and is_nil(e.removed_at) and not is_nil(e.application_id) and
+          not is_nil(e.template_id) and e.template_entries and
+          is_nil(e.template_role_bindings_at)
   end
 
   defp given(scope, environment_id) do
     Repo.transact(fn ->
-      :ok = Authority.lock_bindings()
+      :ok = Locks.bindings_then_row()
 
       environment_id
       |> Environments.lock_current(:update)

@@ -463,6 +463,17 @@ defmodule Ehos.Deployments.Reads do
     |> Map.new(&{&1.environment_id, &1})
   end
 
+  # Whether a deployment of the application decided before `since` may be in force there.
+  @spec in_force_since?(Ecto.UUID.t(), Ecto.UUID.t(), DateTime.t()) :: boolean()
+  def in_force_since?(application_id, environment_id, since) do
+    Repo.exists?(
+      from d in Deployment,
+        where:
+          d.application_id == ^application_id and d.environment_id == ^environment_id and
+            d.state in @in_force and d.inserted_at < ^since
+    )
+  end
+
   @spec first_by_version(Ecto.UUID.t()) :: %{Ecto.UUID.t() => Deployment.t()}
   def first_by_version(application_id) do
     Repo.all(

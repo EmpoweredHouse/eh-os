@@ -83,6 +83,14 @@ defmodule Ehos.TemplateEntries do
   defdelegate give_role_bindings(scope, environment_id), to: Given, as: :role_bindings
 
   @doc """
+  The ephemeral environments, each with its application, that `give_role_bindings/2` would still
+  give to: no version was in force there yet, or the deployment that put one in force could not
+  give them.
+  """
+  @spec awaiting_role_bindings() :: [{Ecto.UUID.t(), Ecto.UUID.t()}]
+  defdelegate awaiting_role_bindings, to: Given, as: :awaiting
+
+  @doc """
   Gives the environment of `deployment` its template's standing people agreement for its
   application, when a person, not a deployment identity, put in force there a version that asks to
   read the people, recorded as a decision of `scope` (`Ehos.TemplateEntries.GivenAgreement`). Call

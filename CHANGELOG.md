@@ -11,6 +11,11 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
+- If the database fails to give an ephemeral environment its template's role bindings, the
+  deployment there still succeeds. The same holds for the people agreement. Before, the person or
+  pipeline got an error, and a pipeline that tried again made a second deployment. EHOS gives the
+  missed role bindings about 30 seconds later. The people agreement comes with the next deployment
+  by a person (#1338).
 - A request to map a domain that names an application or an environment that EHOS does not know
   says which one, with its name, and the `ehosctl` command that lists the names. The code of the
   refusal stays `not_found`.
