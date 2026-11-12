@@ -5,7 +5,7 @@ defmodule Ehos.Environments.QuotasTest do
   use Ehos.DataCase, async: true
 
   alias Ehos.Cluster.Quota
-  alias Ehos.Environments.{Environment, Quotas, SettingsImpl, SettingsMock, Template}
+  alias Ehos.Environments.{Environment, Ephemeral, Quotas, SettingsImpl, SettingsMock, Template}
 
   @moduletag evidence: "D-143"
 
@@ -79,7 +79,7 @@ defmodule Ehos.Environments.QuotasTest do
   test "each environment's quota names where it comes from and the ceiling it is held to" do
     template = Repo.insert!(%Template{name: "sandbox"})
     production = Quotas.settings()
-    ephemeral = Ehos.Environments.Ephemeral.settings()
+    ephemeral = Ephemeral.settings()
 
     for {environment, source, ceiling} <- [
           {%Environment{type: :production, name: "p"}, :installation, production.ceiling},
