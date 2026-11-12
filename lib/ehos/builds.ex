@@ -124,7 +124,7 @@ defmodule Ehos.Builds do
 
       # D-145: a caller looping on what it may not do is refused all the same, unrecorded past
       # its bound, so it cannot fill the record.
-      Audit.recordable?(["#{@action}_refused:principal:#{principal && principal.id}"]) ->
+      Audit.recordable_refusal?(scope, @action) ->
         refused(scope, application, :forbidden, %{})
 
       true ->
@@ -500,15 +500,13 @@ defmodule Ehos.Builds do
   end
 
   defp readable(scope, application) do
-    principal = Scope.principal(scope)
-
     cond do
       reads?(scope, application) ->
         :ok
 
       # D-145: a reader looping on what they may not read is refused all the same, unrecorded past
       # its bound, so the console's pages cannot fill the record.
-      not Audit.recordable?(["build.read_refused:principal:#{principal && principal.id}"]) ->
+      not Audit.recordable_refusal?(scope, "build.read") ->
         {:error, :forbidden}
 
       true ->

@@ -676,8 +676,7 @@ defmodule Ehos.Secrets do
     if Enum.any?(held, &Authority.contains?(&1, at)) do
       {:error, :not_found}
     else
-      _ = Audit.refused(scope, action, :missing_capability, capability: @manage, details: given)
-      {:error, :forbidden}
+      refused(scope, action, capability: @manage, details: given)
     end
   end
 
@@ -685,15 +684,18 @@ defmodule Ehos.Secrets do
     if Enum.any?(capabilities, &Authority.allowed?(principal(scope), &1, at)) do
       :ok
     else
-      _ =
-        Audit.refused(scope, action, :missing_capability,
-          capability: hd(capabilities),
-          scope: at,
-          details: given
-        )
-
-      {:error, :forbidden}
+      refused(scope, action, capability: hd(capabilities), scope: at, details: given)
     end
+  end
+
+  # D-145: a caller looping on what it may not read, set or delete is refused all the same,
+  # unrecorded past its bound, so it cannot fill the record.
+  defp refused(scope, action, entry) do
+    _recorded =
+      Audit.recordable_refusal?(scope, action) and
+        Audit.refused(scope, action, :missing_capability, entry)
+
+    {:error, :forbidden}
   end
 
   # D-47: asked again in the decision, under the bindings' lock, taken before any other, so a
