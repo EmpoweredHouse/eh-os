@@ -18,17 +18,26 @@ on each instance"; "A session's role"; "What OpenBao lets each part do"),
 [D-99](0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)
 (OpenBao holds secrets' values again, and nothing else),
 [D-55](0055-operator-realises-environments-and-deployments.md) (what the operator writes in
-`ehos-data`) and
+`ehos-data`),
+[D-54](0054-resources-bindings-and-a-schema-with-two-roles.md) (two more roles for a binding, and
+what the grants Job grants),
+[D-26](0026-one-image-two-roles.md) (one more role of the image, the keeper),
+[D-28](0028-cluster-api.md) (one more kind, `EhosSession`) and
 [D-149](0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md)
-(what ends a session's connections). What D-116 says of who may open a session, of a session's
-record and its end, and of `ehosctl`, stands; so does all of D-149's gateway.
+(what ends a session's connections on the instance, which role holds a reserved connection for
+it, and that the governance plane hands no password on). In D-116's "A session", opening one asks
+OpenBao nothing, no response carries a password, and an end revokes no lease; in its "The
+network", OpenBao gets no way to `ehos-data`. What D-116 says of who may open a session, of what
+is checked and recorded, of who may end one, and of `ehosctl`'s commands, stands; so does D-149's
+gateway.
 
 ## Context and problem statement
 
 D-116 gives each person's database session a PostgreSQL role of its own and has OpenBao's database
 secrets engine make and drop it. Steps 2 and 3 of
-[Stage 14](../plans/stage-14-reaching-an-applications-data-through-ehos.md) built what that needs
-and are released (0.23.0, 0.29.0); steps 4 to 9 are not built.
+[Stage 14](../plans/stage-14-reaching-an-applications-data-through-ehos.md) built what that
+needs. Step 2 is released (0.23.0). Step 3 is on `main` and in no release: the latest is 0.28.0.
+Steps 4 to 9 are not built.
 
 An audit of those two steps on 12 November 2026
 ([#1541](https://github.com/EmpoweredHouse/eh-os/issues/1541) and the issues it names) found that
@@ -43,12 +52,12 @@ What followed from it:
   connection, and the operator reads it (D-167). `pg_hba` takes it from any application's pod on
   the instance.
 - The operator writes the SQL OpenBao runs as that role. OpenBao's audit hashes it.
-- The governance plane holds the right to issue a credential on any schema, live since 0.29.0
-  with no code that uses it, and passes each password in a response.
+- The governance plane holds the right to issue a credential on any schema, on `main` with no
+  code that uses it, and would pass each password in a response.
 - A removal waits only until OpenBao takes a revocation, which OpenBao gives up on after six
   attempts, and a restored OpenBao answers success for a lease it no longer knows.
-- An installation needs a step by hand in OpenBao at each change of a policy, since OpenBao sets
-  itself up once (D-99).
+- An installation would need a step by hand in OpenBao at each change of a policy, since OpenBao
+  sets itself up once (D-99).
 
 D-116 chose the engine over "the operator, as a CloudNativePG `DatabaseRole` with `validUntil`"
 for three reasons: `validUntil` leaves open connections running; the password would need a new
@@ -57,7 +66,8 @@ reader of Secrets; each session would be a cluster object. Two of the three have
 ([its results](https://github.com/EmpoweredHouse/eh-os/issues/1541#issuecomment-6833535558)).
 
 A second thing makes the decision necessary now.
-[D-170](https://github.com/EmpoweredHouse/eh-os/pull/1546) (proposed) adds a database outside the
+[D-170](https://github.com/EmpoweredHouse/eh-os/pull/1546) (proposed, in a pull request, which is
+why this record's number is not the next after the highest on `main`) adds a database outside the
 installation, where a Job makes a binding's roles as a managing role the administrator gave. With
 D-116 as it is, EHOS would have three makers of roles (CloudNativePG, that Job, OpenBao) and, on a
 database outside, two standing roles that make roles.
@@ -129,36 +139,51 @@ run; and because they remove D-150 and D-167 instead of working around what thos
   more. It asks OpenBao nothing.
 - **The password.** `ehosctl` makes it and sends its SCRAM-SHA-256 verifier with the request that
   opens the session. The governance plane, the object, the operator and the Secret hold the
-  verifier, with which nobody signs in. CloudNativePG forwards a password in that form unchanged,
-  and the role then held exactly the verifier sent (#1542).
+  verifier. With it alone nobody signs in; TLS from the client to the instance, which D-149
+  keeps end to end, keeps the sign-in's exchange from whoever holds it. The governance plane and
+  the object's schema refuse a value that is not exactly a verifier (`SCRAM-SHA-256$`, at least
+  4096 iterations, a salt, two 32-byte keys): CloudNativePG forwards a password in that form
+  unchanged (#1542) and would hash anything else as a password in clear. An `EhosSession`'s
+  verifier never changes after it is written.
 - **The role, on a managed instance.** The operator writes a Secret with the verifier and a
   `DatabaseRole`: `login`, `validUntil` the session's end, a connection limit of 3, `inRoles` one
   group of the binding's schema, dropped with its object. The admission policy admits it only so:
-  a session's name, exactly one group, of the schema its label names, no other attribute, and a
-  lifetime of at most the installation's ceiling from its creation.
-- **Its end.** At a session's end, or when it is ended early, the operator sets `validUntil` to
-  that moment, waits for the keeper's interval, and deletes the object and the Secret;
-  CloudNativePG drops the role. A removal of a deployment deletes its binding's sessions first.
-- **The keeper.** One part of EHOS's image in `ehos-data` (`EHOS_ROLE=keeper`), written by the
-  chart, with no listener and no access to the cluster's API. On each managed instance it signs in
-  as `ehos_keeper`: a role the chart writes, a member of `pg_signal_backend` and nothing else,
-  with no password, admitted by `pg_hba` with a certificate, from the keeper's pods alone. Every
-  few seconds it ends each backend of an `ehos_s_` role past its `rolvaliduntil`, and each backend
-  whose role is gone. It reads no schema.
-- **A role that owns something.** A session can make a large object or set its own default
-  privileges, and CloudNativePG never drops what a role owns: such a role's object stays
-  `Terminating`. Two things answer it. The chart takes `EXECUTE` on the functions that make a
-  large object from `PUBLIC` when an instance is made, and the upgrade's guide gives the statement
-  for an instance that exists. And when an object stays `Terminating` for that reason, the
-  operator adds its role to `ehos_keeper`'s `inRoles`; the keeper runs `DROP OWNED BY`; the
-  operator takes it out again. The role is expired and its backends are ended by then.
+  a session's name, in the object and the Secret named for it, exactly one group, of the schema
+  its label names, no other attribute, and a lifetime of at most the installation's ceiling from
+  its creation. It admits a group role only without login, password, certificate or membership,
+  kept when its object goes. The only changes it admits to a session's role are those of its end.
+- **Its end.** At a session's end, or when it is ended early, the operator changes the role's
+  object: no login, no group, `validUntil` that moment. CloudNativePG applies it, and from then
+  the role holds no privilege and takes no sign-in, whatever its open connections do. The
+  operator then deletes the object and the Secret, and CloudNativePG drops the role. A removal of
+  a deployment ends its binding's sessions this way first.
+- **The keeper.** One part of EHOS's image in `ehos-data` (`EHOS_ROLE=keeper`), which the chart
+  writes, with no listener and no service account's token. On every pod of each managed instance
+  it signs in as `ehos_keeper`: a member of `pg_signal_backend` and
+  `pg_use_reserved_connections`, with a connection limit, no password, and a certificate that
+  CloudNativePG issues; `pg_hba` admits it with that certificate from the keeper's pods and
+  refuses it from anywhere else. Every few seconds it ends each backend of an `ehos_s_` role past
+  its `rolvaliduntil` or without login, and each backend whose role is gone. This is what ends a
+  session at its time with the governance plane, the operator and OpenBao stopped. An early end
+  needs the operator and CloudNativePG too; until they have acted, the gateway has closed the
+  session's tunnels (D-149), within fifteen seconds.
+- **A role that owns something.** A session can make a large object or set default privileges,
+  and CloudNativePG never drops what a role owns: such a role's object stays `Terminating`. By
+  then the role is without login and without its group. The operator, which writes
+  `ehos_keeper`'s object on each instance and nothing else writes it, adds that role to its
+  `inRoles`; the keeper runs `DROP OWNED BY` as a member of a role that holds nothing; the
+  operator takes it out again. The admission policy holds `ehos_keeper`'s object to its two
+  predefined roles and names of sessions' roles, and never lets it be deleted.
 - **OpenBao.** The `database` and `ehos-operator` mounts, the additions to the three policies,
-  OpenBao's way to `ehos-data` and the data CA in its pod go. OpenBao keeps secrets' values (D-99).
-- **What steps 2 and 3 made goes.** The grants Job revokes what it granted to `ehos_sessions` and
-  the default privileges for it; the operator then makes the role's object once more, dropped
-  with its object, and deletes it, so CloudNativePG drops the role with no superuser. The Secret
-  `ehos-sessions-<instance>` is the installation administrator's to delete, with the two mounts;
-  the guide's step for 0.29.0 becomes one that removes them. From step 2 these stay: `EXECUTE`
+  OpenBao's way to `ehos-data` and the data CA in its pod are taken out before 0.29.0 is released,
+  so no installation takes a step in OpenBao for sessions. OpenBao keeps secrets' values (D-99).
+- **What step 2 made goes.** For every schema on an instance, those kept from a removed
+  deployment too, what was granted to `ehos_sessions` and the default privileges for it are
+  revoked. The operator then makes the role's object once more, without login, without
+  `createrole`, without a password or a membership, dropped with its object, and deletes it once
+  CloudNativePG has applied it. The apply alone disarms the role where the drop is refused, and
+  the operator reports an instance whose drop is refused. The Secret `ehos-sessions-<instance>`
+  is the installation administrator's to delete afterwards. From step 2 these stay: `EXECUTE`
   taken from `PUBLIC` on a schema's routines, the reserved connections, `authentication_timeout`,
   `log_connections`, and the data CA's rotation (D-149).
 - **A database outside the installation** is D-170's to decide. This record gives it the rule:
@@ -171,46 +196,66 @@ run; and because they remove D-150 and D-167 instead of working around what thos
 
 - Good, because no role on a managed instance reaches more than one schema, and nothing EHOS
   keeps signs in as one that could.
-- Good, because no part of EHOS holds a session's password, and none passes through the
-  governance plane. D-116's "an interface returns it" no longer holds.
+- Good, because no part of EHOS holds a session's password when `ehosctl` made it, and none
+  passes through the governance plane, which no longer sees a session's password at all. D-116's
+  "an interface returns it" no longer holds.
 - Good, because nobody writes SQL for a privileged role to run: the roles are objects, and the
-  keeper's two statements are code.
+  keeper's statements are code.
+- Good, because a session that ended holds nothing even where its connection is still open: its
+  role lost its group when CloudNativePG applied its end. With D-116 an open connection kept its
+  privileges until OpenBao reached the instance.
 - Good, because a compromised OpenBao reaches secrets' values, as before Stage 14, and a restore
   of OpenBao loses no session.
-- Good, because an upgrade needs no step in OpenBao by hand for sessions, now or later.
+- Good, because no upgrade needs a step in OpenBao by hand for sessions.
 - Good, because a session sees a table made after it opened, which D-116 lists as a cost.
-- Good, because sixteen open issues of Stage 14 have nothing left to fix (#1527 to #1535, #1537,
-  #1185, #1186, #1187, #1501, #1502, #1511).
-- Bad, because two released steps are taken back, and an installation that took 0.29.0's step in
-  OpenBao takes another to remove it.
-- Bad, because the operator is on the path of opening a session, and a session is two objects in
-  `ehos-data`. A session waits for one apply by CloudNativePG: 322 to 414 ms for 9 of 12 in
-  #1542, and about 30.3 s for the other 3, which is CloudNativePG's interval after a reconcile
-  that failed (`databaseRoleReconciliationInterval`). The cause was not found. The step that
-  builds it finds it, and until it is found the operator writes the Secret, then the object, and
-  touches an object that is not applied within a second, which starts a reconcile.
+- Good, because twelve open issues of Stage 14 have nothing left to fix (#1528 to #1534, #1537,
+  #1185, #1501, #1502, #1511). Four change shape: #1527 (the keeper holds what `ehos_sessions`
+  did not need), #1535 (a session written during a removal), #1186 (the operator's logins to
+  OpenBao for secrets) and #1187 (a removal that waits for a session's object).
+- Bad, because step 2 is released and is taken back, and step 3 is removed from `main`.
+- Bad, because opening a session needs the operator and CloudNativePG's operator running, and
+  costs two objects in `ehos-data` and a reconcile of the instance's `Cluster` at its opening and
+  at its end. In #1542 a session waited 322 to 414 ms for 9 of 12, and about 30.3 s for the other
+  3, which equals CloudNativePG's `databaseRoleReconciliationInterval`, at which it requeues a
+  role. The likely cause, read in its source and not shown: the instance may read only the
+  Secrets its own `Role` names, CloudNativePG's operator adds a new role's Secret there after the
+  object exists, and an instance that reconciles first fails and waits. The step that builds it
+  shows the cause. The operator, which watches these objects, touches one whose status says the
+  Secret could not be read; it holds no pass to wait.
 - Bad, because the keeper is one more part to run, and its role can end any connection on the
-  instance but a superuser's, the applications' too. It reads no data. Mitigation: no password, a
-  certificate, `pg_hba` from the keeper's pods alone, written by the chart and not by the
-  operator.
-- Bad, because a compromised operator can make a session's role on any schema of an instance,
-  with a verifier of its own: the admission rule takes the schema from a label the operator sets.
-  It reads each application's `DATABASE_URL` in the environments today (D-55), which gives it the
-  runtime and the owner role, so it gains no data. It no longer gains what D-167 gave it.
+  instance but a superuser's: the applications' and replication's too. Mitigation: no password, a
+  certificate, `pg_hba` from the keeper's pods alone, a connection limit, and an object the
+  admission policy holds.
+- Bad, because while the keeper drops what an ended session's role owns, it is a member of that
+  role. The role holds nothing then, unless a compromised operator adds a role that has not
+  ended: whoever also holds the keeper's certificate then holds that session's group. A rule sees
+  one object, so it cannot refuse that.
+- Bad, because a compromised operator can make a session's role on any schema of an instance with
+  a verifier of its own, make it again at its end without limit, and replace a live session's
+  Secret, so it signs in as that session and the instance's log names its person. It reads each
+  application's `DATABASE_URL` in the environments today (D-55), so it gains no data; it gains a
+  sign-in that is not the application's. It no longer gains what D-167 gave it. A later check may
+  compare an instance's `ehos_s_` roles with the open sessions
+  ([#1071](https://github.com/EmpoweredHouse/eh-os/issues/1071)).
 - Bad, because a compromised governance plane can write an `EhosSession` for any schema, as it
-  could ask OpenBao for a credential (D-115). The object is in the cluster, where the operator
-  and whoever reads the cluster see it; a credential OpenBao issued was in OpenBao's audit alone.
-- Bad, because with the keeper stopped, an open connection outlives its session until the keeper
-  runs again; `VALID UNTIL` still refuses a new sign-in. With D-116 the same held with OpenBao
-  sealed.
+  could ask OpenBao for a credential (D-115). Its way to an instance is unchanged: none of its
+  own (D-125), and the gateway for a client outside. The object is in the cluster, where the
+  operator and whoever reads the cluster see it; a credential OpenBao issued was in OpenBao's
+  audit alone.
+- Bad, because with the keeper stopped, a connection stays open after its session's planned end;
+  `VALID UNTIL` refuses a new sign-in, and the gateway closes its tunnels (D-149). A connection
+  made from an environment's pod passes no gateway.
+- Bad, because a session can still fill an instance's storage with large objects until it ends
+  (D-116). Taking the functions that make one from `PUBLIC` would take them from applications,
+  whose roles hold them through `PUBLIC` alone.
 - Bad, because a session's timeouts and `search_path` are no longer set on its role:
   CloudNativePG's object has no field for them. `ehosctl` sets them for the connection. A role
   could always set its own back, so they were never a bound.
 - Bad, because the verifier of a session's password is in an object the governance plane's
-  database and the cluster hold. It is of a password of 32 random bytes, for a role that lives
-  hours.
-- Neutral: sessions take the same connections from an instance (D-149). The keeper holds one per
-  instance, where OpenBao held up to two.
+  database and the cluster hold, and a client that is not `ehosctl` may have made it from a weak
+  password, which whoever reads them can then guess. It is for a role that lives hours.
+- Neutral: sessions take the same connections from an instance (D-149). The keeper's are counted
+  in the connections an instance reserves, as `ehos_sessions`'s were.
 
 ### Confirmation
 
@@ -223,18 +268,26 @@ To be written with the plan's steps. #1542's test is not merged; its cases move 
   and OpenBao scaled to nothing: the keeper ends the open connection and a new sign-in is
   refused. D-116 promised this and nothing tested it
   ([#1538](https://github.com/EmpoweredHouse/eh-os/issues/1538)).
-- On the cluster: `ehos_keeper` cannot read a schema, and cannot sign in from a pod that is not
-  the keeper's.
-- On the cluster: a session whose role set its own default privileges is dropped, and a session
-  cannot make a large object.
+- On the cluster: with the keeper stopped, a session ended early cannot read its schema over the
+  connection it holds; neither can a connection whose role was dropped.
+- On the cluster: `ehos_keeper` cannot read a schema, cannot sign in from a pod that is not the
+  keeper's, and signs in and ends an expired session while the instance's other connections are
+  all taken.
+- On the cluster: a session whose role made a large object, and one that set default privileges,
+  for itself and as its group, are each dropped, and the keeper could read nothing meanwhile.
 - On the cluster, as the operator's account: a `DatabaseRole` for a session with two groups,
   another schema's group, `pg_signal_backend`, `createrole`, no `validUntil`, a lifetime past the
-  ceiling, or kept when its object goes, is each refused.
-- On the cluster: after an upgrade from 0.29.0, no instance has `ehos_sessions`, and no role
-  there holds a privilege on more than one schema but the instance's own.
-- No password in EHOS's database, logs, audit record, objects or Secrets: only verifiers.
-- The time from the request that opens a session to its first sign-in, over 50 sessions, recorded
-  on the step's issue, with no session past 2 seconds.
+  ceiling, or kept when its object goes, is each refused; so is a group role with a login or a
+  membership, a change to a session's role that is not its end, `ehos_keeper` with a group or an
+  application's role, and its deletion.
+- On the cluster: after an upgrade from 0.28.0 with a kept schema of a removed deployment, no
+  instance has `ehos_sessions`, and no role there but the instance's own holds `CREATEROLE` or a
+  privilege on more than one schema. Where the drop is refused, the role cannot sign in or make
+  a role.
+- No password in EHOS's database, logs, audit record, objects or Secrets: only verifiers, and a
+  request that sends anything else as one is refused.
+- The time from the request that opens a session to its first sign-in, for 50 sessions opened at
+  once through EHOS's API, recorded on the step's issue, with no session past 2 seconds.
 - The chart's tests: no `database` mount, no policy that names it, no rule from OpenBao to
   `ehos-data`.
 
@@ -250,7 +303,8 @@ To be written with the plan's steps. #1542's test is not merged; its cases move 
 
 ### OpenBao's database engine, hardened
 
-- Good, because the released steps stay, and a session opens in one request to OpenBao.
+- Good, because step 2 stays and step 3 is released as it is, and a session opens in one request
+  to OpenBao.
 - Good, because the password and its three copies go.
 - Bad, because the role that reaches every schema stays, with the SQL the operator writes, the
   governance plane's right to issue, and OpenBao as a part whose compromise reaches every
@@ -286,7 +340,8 @@ To be written with the plan's steps. #1542's test is not merged; its cases move 
 
 ### A keeper
 
-- Good, because it needs nothing else of EHOS running, and reads no data.
+- Good, because it needs nothing else of EHOS running to end a session at its time, and holds no
+  privilege on a schema.
 - Bad, because it is a part to run, with the right to end connections.
 
 ### The data gateway closing its tunnels, alone
@@ -312,10 +367,21 @@ Decided under [#1541](https://github.com/EmpoweredHouse/eh-os/issues/1541).
   `Terminating`. [PostgreSQL configuration](https://cloudnative-pg.io/docs/1.30/postgresql_conf):
   `podSelectorRefs` gives `pg_hba` the addresses of pods in the `Cluster`'s namespace.
 
-Not checked, and the plan's steps settle it: `pg_hba` by `podSelectorRefs`, and the keeper's
-certificate from `clientCertificate` on a `DatabaseRole`, were read and not run; that the grants
-Job's revocation leaves `ehos_sessions` with nothing that refuses its drop; why one apply in four
-waited 30 seconds.
+Not checked, and the plan's steps settle it:
+
+- why one apply in four waited 30 seconds, and that touching the object ends the wait;
+- an update of a session's role through the admission policy, bound to the operator's account:
+  #1542 sent creates alone, as dry runs, under a policy bound by a label;
+- that CloudNativePG applies a role's end (no login, no group) as this record needs, and what a
+  backend whose role lost its group or was dropped can still do;
+- the keeper dropping what an ended role owns: #1542 used a role of its own for it, on a large
+  object alone, and a session can also set default privileges as its group, which CloudNativePG
+  lets it take on;
+- `pg_hba` by `podSelectorRefs`, and the keeper's certificate from `clientCertificate` on a
+  `DatabaseRole`, which were read and not run;
+- that revoking leaves `ehos_sessions` with nothing that refuses its drop, a session's role left
+  from a test among them;
+- sessions opened at once: #1542 opened them one at a time, and signed in from inside the pod.
 
 Revisit if:
 
