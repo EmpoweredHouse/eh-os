@@ -47,23 +47,6 @@ defmodule Ehos.Cluster.ComputeTest do
         manifest: manifest()
       )
 
-    # Removed only once the operator has made it: one removed while it is being made can leave its
-    # namespace behind (#1058).
-    small = "ledger-small-#{run}"
-
-    await("the operator did not make #{small}", 120, fn ->
-      case kubectl(["-n", "ehos-system", "get", "ehosenvironment", small, "-o", "json"]) do
-        {output, 0} ->
-          Enum.any?(
-            Jason.decode!(output)["status"]["conditions"] || [],
-            &(&1["type"] == "Ready" and &1["status"] == "True")
-          )
-
-        _not_yet ->
-          false
-      end
-    end)
-
     ran =
       governance_eval!(@script, @marker,
         action: "run",
@@ -73,7 +56,7 @@ defmodule Ehos.Cluster.ComputeTest do
         manifest: manifest()
       )
 
-    %{ran: Map.merge(ran, refused)}
+    %{ran: Map.merge(ran, refused), run: run}
   end
 
   # ehos-ledger's manifest, as the fixture holds it, made the version that carries `needs.compute`:
@@ -95,6 +78,18 @@ defmodule Ehos.Cluster.ComputeTest do
 
     assert Enum.any?(reasons, &(&1 =~ "requests.memory" and &1 =~ "template candidates")),
            inspect(reasons)
+  end
+
+  # #1058: the environment is removed as soon as its deployment is refused, while the operator may
+  # still be making its namespace.
+  @tag evidence: "D-172"
+  test "the environment removed as soon as its deployment is refused leaves no namespace",
+       %{run: run} do
+    namespace = "ehos-env-ledger-small-#{run}"
+
+    await("#{namespace} was not deleted", 120, fn ->
+      match?({_not_found, 1}, kubectl(["get", "namespace", namespace, "-o", "name"]))
+    end)
   end
 
   @tag evidence: "D-143"

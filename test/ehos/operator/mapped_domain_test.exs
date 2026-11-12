@@ -17,6 +17,8 @@ defmodule Ehos.Operator.MappedDomainTest do
   @moduletag :capture_log
 
   @namespace_uid "6c1f0e3a-0000-4000-8000-000000000000"
+  # D-172: the uid of the EhosEnvironment its namespace was made for.
+  @environment_uid "e7a0c2d4-0000-4000-8000-000000000000"
   @domain "ledger.client.example"
   @canonical "ledger.production.ehos.localhost"
 
@@ -28,7 +30,15 @@ defmodule Ehos.Operator.MappedDomainTest do
 
     mock_cluster(cluster)
 
-    put(cluster, put_in(Environment.namespace("production"), ["metadata", "uid"], @namespace_uid))
+    put(
+      cluster,
+      put_in(
+        Environment.namespace("production", @environment_uid),
+        ["metadata", "uid"],
+        @namespace_uid
+      )
+    )
+
     put(cluster, environment("production"))
 
     %{cluster: cluster}
@@ -531,7 +541,7 @@ defmodule Ehos.Operator.MappedDomainTest do
   defp environment(name) do
     %{
       "kind" => "EhosEnvironment",
-      "metadata" => %{"name" => name, "namespace" => "ehos-system"},
+      "metadata" => %{"name" => name, "namespace" => "ehos-system", "uid" => @environment_uid},
       "spec" => %{"type" => "production"}
     }
   end

@@ -545,6 +545,8 @@ defmodule Ehos.Cluster.OperatorAccessTest do
             %{
               "app.kubernetes.io/managed-by" => "ehos-operator",
               "ehos.empowered.house/environment" => environment,
+              # D-172: the uid of the EhosEnvironment it is made for.
+              "ehos.empowered.house/environment-uid" => "e7a0c2d4-0000-4000-8000-000000000000",
               "pod-security.kubernetes.io/enforce" => "restricted",
               "pod-security.kubernetes.io/audit" => "restricted",
               "pod-security.kubernetes.io/warn" => "restricted"

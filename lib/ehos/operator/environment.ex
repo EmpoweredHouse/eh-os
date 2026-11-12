@@ -4,8 +4,8 @@ defmodule Ehos.Operator.Environment do
 
   In the order it makes them:
 
-    1. the namespace `ehos-env-<name>`, labelled as the operator's and as the environment's, with
-       every Pod Security label set to `restricted`;
+    1. the namespace `ehos-env-<name>`, labelled as the operator's, as the environment's and with
+       the uid of its `EhosEnvironment` (D-172), with every Pod Security label set to `restricted`;
     2. the `RoleBinding` that gives the operator its rights there, through the `ClusterRole` the
        chart names for it, so it reads Secrets there and nowhere else;
     3. the rest, which it may only write once that binding has taken effect: a `LimitRange` and a
@@ -130,6 +130,7 @@ defmodule Ehos.Operator.Environment do
   @managed_by "app.kubernetes.io/managed-by"
   @operator "ehos-operator"
   @environment Ehos.Cluster.environment_label()
+  @environment_uid "ehos.empowered.house/environment-uid"
 
   @doc "The label every object the operator makes carries, with its value."
   @spec managed_by() :: {String.t(), String.t()}
@@ -138,6 +139,10 @@ defmodule Ehos.Operator.Environment do
   @doc "The label that names the environment an object belongs to."
   @spec environment_label() :: String.t()
   def environment_label, do: @environment
+
+  @doc "The label that names the uid of the `EhosEnvironment` a namespace was made for (D-172)."
+  @spec environment_uid_label() :: String.t()
+  def environment_uid_label, do: @environment_uid
 
   @doc "The namespace of the environment `name` (`Ehos.Cluster.environment_namespace/1`)."
   @spec namespace_name(String.t()) :: String.t()
@@ -151,6 +156,18 @@ defmodule Ehos.Operator.Environment do
   def ours?(namespace, name) do
     labels = get_in(namespace, ["metadata", "labels"]) || %{}
     labels[@managed_by] == @operator and labels[@environment] == name
+  end
+
+  @doc """
+  Whether `namespace` is the one the operator made for the `EhosEnvironment` named `name` with the
+  uid `uid`: `ours?/2`, and its uid label, when it has one, is `uid` (D-172). A namespace that an
+  earlier object of the same name left behind is not this one's. One made before the label has
+  none, and its name decides.
+  """
+  @spec ours?(map(), String.t(), String.t()) :: boolean()
+  def ours?(namespace, name, uid) do
+    ours?(namespace, name) and
+      get_in(namespace, ["metadata", "labels", @environment_uid]) in [nil, uid]
   end
 
   @doc """
@@ -514,9 +531,12 @@ defmodule Ehos.Operator.Environment do
       else: {:error, "the environment settings' #{key}.#{field} is missing or not #{kind}"}
   end
 
-  @doc "The namespace, created first and never changed afterwards (D-55)."
-  @spec namespace(String.t()) :: map()
-  def namespace(name) do
+  @doc """
+  The namespace of the environment `name`, made for its `EhosEnvironment` of the uid `uid`, created
+  first and never changed afterwards (D-55). Its uid label ties it to that one object (D-172).
+  """
+  @spec namespace(String.t(), String.t()) :: map()
+  def namespace(name, uid) do
     %{
       "apiVersion" => "v1",
       "kind" => "Namespace",
@@ -524,6 +544,7 @@ defmodule Ehos.Operator.Environment do
         "name" => namespace_name(name),
         "labels" =>
           Map.merge(labels(name), %{
+            @environment_uid => uid,
             "pod-security.kubernetes.io/enforce" => "restricted",
             "pod-security.kubernetes.io/audit" => "restricted",
             "pod-security.kubernetes.io/warn" => "restricted"

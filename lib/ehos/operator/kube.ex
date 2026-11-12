@@ -37,6 +37,19 @@ defmodule Ehos.Operator.Kube do
               :ok | {:error, error()}
 
   @doc """
+  Deletes an object, named as for `get`, only while its uid is `uid`, with what it owns. Another
+  object of that name, made since `uid`'s was read, is `{:error, :conflict}`, and left.
+  """
+  @callback delete_exact(
+              K8s.Conn.t(),
+              String.t(),
+              String.t(),
+              String.t() | nil,
+              String.t(),
+              uid :: String.t()
+            ) :: :ok | {:error, error()}
+
+  @doc """
   Sets `object`'s finalizers to `finalizers` with a merge patch that carries the object's
   `resourceVersion`, so a change made since it was read is a `:conflict`, never overwritten.
   """
@@ -77,7 +90,7 @@ defmodule Ehos.Operator.KubeImpl do
   @behaviour Ehos.Operator.Kube
 
   alias Ehos.Cluster.Client
-  alias Ehos.Operator.Kube
+  alias Ehos.Operator.{DeleteOptionsBody, Kube}
 
   @field_manager "ehos-operator"
 
@@ -112,6 +125,21 @@ defmodule Ehos.Operator.KubeImpl do
     |> K8s.Client.delete(kind, path(namespace, name))
     |> K8s.Operation.put_query_param(:propagationPolicy, "Background")
     |> run(conn)
+  end
+
+  # The API server deletes the object only while the precondition's uid is its own. `k8s` builds a
+  # DELETE with no body and sends none (`Ehos.Operator.DeleteOptionsBody`), so both are put back.
+  @impl true
+  def delete_exact(conn, api_version, kind, namespace, name, uid) do
+    options = %{
+      "apiVersion" => "v1",
+      "kind" => "DeleteOptions",
+      "propagationPolicy" => "Background",
+      "preconditions" => %{"uid" => uid}
+    }
+
+    operation = K8s.Client.delete(api_version, kind, path(namespace, name))
+    run(%{operation | data: options}, DeleteOptionsBody.into(conn))
   end
 
   @impl true

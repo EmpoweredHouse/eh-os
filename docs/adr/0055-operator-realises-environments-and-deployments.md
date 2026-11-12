@@ -7,6 +7,8 @@ consulted: [ehos-knowledge architecture/api-gateway.md]
 
 # D-55 · The operator realises an environment as a namespace it creates and labels, and a deployment as a workload pinned to its digest behind a route EHOS assigns; it reads Secrets only in those namespaces, and admission policies confine every write it makes
 
+*Amended by [D-172](0172-the-operator-ties-an-environment-s-namespace-to-its-object-s-uid-and-deletes-a-namespace-whose-object-is-gone.md) (accepted, 12 November 2026):* the operator labels each namespace it makes with its `EhosEnvironment`'s uid, and a namespace is an environment's only when that uid matches. When the object is deleted, and in a sweep the leader runs every 30 seconds, the operator deletes a namespace whose object of that name and uid is gone, once no deployment names the environment.
+
 *Amended by [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) (accepted, 12 November 2026):* in `ehos-data` the operator also writes, for a person's database session, a role that is a member of one group role of its binding's schema, with its Secret, and the role the keeper signs in as; it no longer writes `ehos_sessions`, and the admission policy admits that role only disarmed, to be dropped.
 
 *Amended by [D-155](0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)
