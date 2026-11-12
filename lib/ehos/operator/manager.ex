@@ -12,6 +12,8 @@ defmodule Ehos.Operator.Manager do
 
   alias Ehos.Operator.{Binding, Environment, NamespaceController}
 
+  # D-173: a periodic pass in a task of its own, which bonny's 5-second bound never cuts short.
+  step(Ehos.Operator.Detached)
   step(Bonny.Pluggable.Logger, level: :info)
   # D-65: one pass at a time for each object, from the object as it is now, until its status is
   # written below.

@@ -34,6 +34,9 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
+- If the Kubernetes API answers slowly, the operator no longer stops its periodic checks in the
+  middle and starts them again at once. A slow check goes on in its own task, and the operator
+  runs at most 100 such checks at the same time.
 - If a person or a pipeline removes an ephemeral environment while the operator still makes it,
   the operator now deletes the namespace of the environment. Before, the namespace stayed in the
   cluster with nothing in it. The operator also deletes the namespaces that earlier versions left

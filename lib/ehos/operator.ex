@@ -7,7 +7,8 @@ defmodule Ehos.Operator do
   but the definitions of the cluster objects (`Ehos.Cluster`), and it may not call into the rest of
   EHOS: the boundary below makes that a compile error.
 
-  The tree runs `Ehos.Operator.Taken`, then `Ehos.Operator.Manager` against the cluster configured
+  The tree runs `Ehos.Operator.Taken`, `Ehos.Operator.Passes`, the supervisor of the periodic passes
+  that run in a task of their own, then `Ehos.Operator.Manager` against the cluster configured
   under `config :ehos, Ehos.Operator`:
 
     * `conn: :service_account` — the pod's own service account, in the cluster;
@@ -55,6 +56,8 @@ defmodule Ehos.Operator do
       [
         # D-65: which objects a pass holds, which the manager's pipeline asks before each pass.
         {Ehos.Operator.Taken, []},
+        # D-173: the periodic passes that outlast bonny's wait for them, at most this many at once.
+        {Task.Supervisor, name: Ehos.Operator.Passes, max_children: 100},
         {Ehos.Operator.Manager,
          conn: connect!(Keyword.fetch!(config, :conn)),
          watch_namespace: Keyword.get(config, :watch_namespace, Ehos.Cluster.namespace())}
