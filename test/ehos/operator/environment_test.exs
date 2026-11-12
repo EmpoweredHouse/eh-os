@@ -67,18 +67,26 @@ defmodule Ehos.Operator.EnvironmentTest do
 
   defp labels(manifest), do: manifest["metadata"]["labels"]
 
+  # D-170: the uid of the EhosEnvironment a namespace is made for.
+  @uid "e7a0c2d4-0000-4000-8000-000000000000"
+
   describe "the namespace" do
-    test "is ehos-env-<name>, labelled as the operator's and the environment's" do
-      namespace = Environment.namespace("production")
+    test "is ehos-env-<name>, labelled as the operator's, the environment's and its object's" do
+      namespace = Environment.namespace("production", @uid)
 
       assert namespace["metadata"]["name"] == "ehos-env-production"
-      assert labels(namespace)["app.kubernetes.io/managed-by"] == "ehos-operator"
-      assert labels(namespace)["ehos.empowered.house/environment"] == "production"
+
+      assert Map.reject(labels(namespace), fn {label, _} -> label =~ "pod-security" end) == %{
+               "app.kubernetes.io/managed-by" => "ehos-operator",
+               "ehos.empowered.house/environment" => "production",
+               "ehos.empowered.house/environment-uid" => @uid
+             }
     end
 
     test "enforces, audits and warns Pod Security restricted, and names no version" do
       pod_security =
-        for {"pod-security.kubernetes.io/" <> mode, level} <- labels(Environment.namespace("p")),
+        for {"pod-security.kubernetes.io/" <> mode, level} <-
+              labels(Environment.namespace("p", @uid)),
             into: %{},
             do: {mode, level}
 
@@ -90,7 +98,7 @@ defmodule Ehos.Operator.EnvironmentTest do
     end
 
     test "is recognised as the operator's only for the environment it was made for" do
-      namespace = Environment.namespace("production")
+      namespace = Environment.namespace("production", @uid)
 
       assert Environment.ours?(namespace, "production")
       refute Environment.ours?(namespace, "staging")
@@ -100,6 +108,28 @@ defmodule Ehos.Operator.EnvironmentTest do
                put_in(namespace, ["metadata", "labels", "app.kubernetes.io/managed-by"], "Helm"),
                "production"
              )
+    end
+
+    @tag evidence: "D-170"
+    test "is its object's only, not another's of the same name" do
+      namespace = Environment.namespace("production", @uid)
+
+      assert Environment.ours?(namespace, "production", @uid)
+      refute Environment.ours?(namespace, "production", "another-uid")
+      refute Environment.ours?(namespace, "staging", @uid)
+    end
+
+    @tag evidence: "D-170"
+    test "made before the uid label, is the environment's by its name" do
+      namespace =
+        update_in(
+          Environment.namespace("production", @uid),
+          ["metadata", "labels"],
+          &Map.delete(&1, "ehos.empowered.house/environment-uid")
+        )
+
+      assert Environment.ours?(namespace, "production", @uid)
+      assert Environment.ours?(namespace, "production", "another-uid")
     end
   end
 

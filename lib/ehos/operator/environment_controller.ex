@@ -15,6 +15,12 @@ defmodule Ehos.Operator.EnvironmentController do
   addresses, which are in `ehos-addresses` (D-117), go first: those its namespace's uid labels, so
   none of an environment made again under its name. It never deletes a namespace it did not make:
   one that lacks its labels is left, and the object let go.
+
+  The namespace is tied to the object by its uid (D-170): a namespace an earlier object of the same
+  name left is not taken over, and the environment is not ready until it is gone. An object deleted
+  without the finalizer, or while a pass was still making its namespace, leaves that namespace with
+  nothing to take it down: its deletion event takes it down, and `Ehos.Operator.NamespaceController`
+  does whatever the event misses.
   """
 
   use Bonny.ControllerV2
@@ -22,9 +28,10 @@ defmodule Ehos.Operator.EnvironmentController do
   require Logger
 
   alias Bonny.Axn
-  alias Ehos.Operator.{Condition, Environment, Kube, Settings, Workload}
+  alias Ehos.Operator.{Condition, Environment, EnvironmentTeardown, Kube, Settings}
 
   @finalizer "ehos.empowered.house/environment"
+  @environment_uid Environment.environment_uid_label()
 
   # RBAC takes a moment to see a new RoleBinding, and until it does the operator may not write in
   # the namespace. It asks again this many times, this far apart, before leaving it to the next
@@ -66,7 +73,7 @@ defmodule Ehos.Operator.EnvironmentController do
            {:ok, settings} <- settings(),
            {:ok, quota, limits, applied} <-
              Environment.resources(axn.resource["spec"] || %{}, settings),
-           :ok <- make_namespace(axn.conn, name),
+           :ok <- make_namespace(axn.conn, name, axn.resource["metadata"]["uid"]),
            :ok <- make_role_binding(axn.conn, name, settings),
            :ok <- apply_contents(axn.conn, Environment.contents(name, settings, quota, limits)) do
         # The quota is in place from here, whatever the pull credential does (#1013's review).
@@ -97,7 +104,25 @@ defmodule Ehos.Operator.EnvironmentController do
     end
   end
 
-  def handle_event(%Axn{action: :delete} = axn, _opts), do: axn
+  # D-170: an object deleted without the finalizer, or while a pass was making its namespace, leaves
+  # the namespace with nothing to take it down. Its uid label says whether it is this object's.
+  def handle_event(%Axn{action: :delete, resource: %{"metadata" => metadata}} = axn, _opts) do
+    %{"name" => name, "uid" => uid} = metadata
+    namespace = Environment.namespace_name(name)
+
+    case Kube.current().get(axn.conn, "v1", "Namespace", nil, namespace) do
+      {:ok, %{"metadata" => %{"labels" => %{@environment_uid => ^uid}}} = existing} ->
+        EnvironmentTeardown.left_behind(axn.conn, existing)
+
+      {:error, reason} when reason != :not_found ->
+        Logger.warning("Environment #{name}: cannot read #{namespace}: #{describe(reason)}")
+
+      _none_of_its_own ->
+        :ok
+    end
+
+    axn
+  end
 
   defp realised(axn, applied, :ok), do: {:ok, axn, applied}
 
@@ -129,27 +154,28 @@ defmodule Ehos.Operator.EnvironmentController do
   end
 
   # The namespace is created once and never changed (D-55). One that exists already must be the
-  # operator's own for this environment, or the environment is not realised there.
-  defp make_namespace(conn, name) do
-    case Kube.current().create(conn, Environment.namespace(name)) do
+  # operator's own for this object, or the environment is not realised there: one an earlier
+  # object of its name left is deleted once that object is gone (D-170).
+  defp make_namespace(conn, name, uid) do
+    case Kube.current().create(conn, Environment.namespace(name, uid)) do
       :ok -> :ok
-      {:error, :already_exists} -> existing_namespace(conn, name)
+      {:error, :already_exists} -> existing_namespace(conn, name, uid)
       {:error, reason} -> {:error, "NamespaceNotCreated", describe(reason)}
     end
   end
 
-  defp existing_namespace(conn, name) do
+  defp existing_namespace(conn, name, uid) do
     namespace = Environment.namespace_name(name)
 
     case Kube.current().get(conn, "v1", "Namespace", nil, namespace) do
-      {:ok, existing} -> usable(existing, name, namespace)
+      {:ok, existing} -> usable(existing, name, uid, namespace)
       {:error, reason} -> {:error, "NamespaceUnreadable", describe(reason)}
     end
   end
 
-  defp usable(existing, name, namespace) do
+  defp usable(existing, name, uid, namespace) do
     cond do
-      not Environment.ours?(existing, name) ->
+      not Environment.ours?(existing, name, uid) ->
         {:error, "NamespaceTaken",
          "The namespace #{namespace} exists and is not this environment's."}
 
@@ -285,13 +311,13 @@ defmodule Ehos.Operator.EnvironmentController do
 
       {:ok, existing} ->
         cond do
-          not Environment.ours?(existing, name) ->
+          not Environment.ours?(existing, name, resource["metadata"]["uid"]) ->
             release(axn)
 
           is_map_key(existing["metadata"], "deletionTimestamp") ->
             axn
 
-          deployments_left?(conn, name) ->
+          EnvironmentTeardown.deployments_left?(conn, name) ->
             axn
 
           true ->
@@ -304,118 +330,19 @@ defmodule Ehos.Operator.EnvironmentController do
     end
   end
 
-  # D-100: a deployment there still being removed may run its reclaim Job in the namespace, so the
-  # namespace waits for every deployment that names the environment, which the governance plane
-  # labels with it; the next reconciliation looks again. One that cannot be listed is waited for too.
-  defp deployments_left?(conn, name) do
-    case Kube.current().list(
-           conn,
-           "#{Ehos.Cluster.group()}/v1alpha1",
-           "EhosDeployment",
-           Ehos.Cluster.namespace(),
-           %{Environment.environment_label() => name}
-         ) do
-      {:ok, deployments} ->
-        left = Enum.filter(deployments, &(get_in(&1, ["spec", "environment"]) == name))
-
-        if left != [] do
-          Logger.info(
-            "Environment #{name}: waiting for #{length(left)} deployment(s) to be removed " <>
-              "before its namespace."
-          )
-        end
-
-        left != []
-
-      {:error, reason} ->
-        Logger.warning("Environment #{name}: cannot list its deployments: #{describe(reason)}")
-        true
-    end
-  end
-
   defp gone(axn, name) do
-    if deployments_left?(axn.conn, name),
-      do: axn,
-      else: with(:ok <- addresses_removed(axn, name, nil), do: release(axn))
+    cond do
+      EnvironmentTeardown.deployments_left?(axn.conn, name) -> axn
+      EnvironmentTeardown.addresses_removed(axn.conn, name, nil) == :ok -> release(axn)
+      true -> axn
+    end
   end
 
+  # Logged, not an event: the pipeline halts here, and a halted one publishes no events. The object
+  # is let go at the next pass, once the namespace is gone.
   defp torn_down(axn, name, existing) do
-    with :ok <- addresses_removed(axn, name, existing),
-         do: delete_namespace(axn, existing["metadata"]["name"])
-  end
-
-  # D-117: its deployments' removal took their addresses already; these are what any of them left.
-  # Ingresses first, each taking its certificate with it, then Services. One that cannot be listed or
-  # removed holds the namespace until the next reconciliation.
-  defp addresses_removed(axn, name, namespace) do
-    {managed_by, operator} = Environment.managed_by()
-
-    labels =
-      case namespace do
-        nil ->
-          %{managed_by => operator, Environment.environment_label() => name}
-
-        _ ->
-          %{
-            managed_by => operator,
-            Environment.environment_label() => name,
-            Workload.namespace_uid_label() => namespace["metadata"]["uid"]
-          }
-      end
-
-    [{"networking.k8s.io/v1", "Ingress"}, {"v1", "Service"}]
-    |> Enum.reduce_while(:ok, fn {api_version, kind}, :ok ->
-      case removed_all(axn.conn, api_version, kind, labels) do
-        :ok ->
-          {:cont, :ok}
-
-        {:error, reason} ->
-          Logger.warning(
-            "Environment #{name}: cannot remove its #{kind} addresses: #{describe(reason)}"
-          )
-
-          {:halt, axn}
-      end
-    end)
-  end
-
-  defp removed_all(conn, api_version, kind, labels) do
-    namespace = Workload.addresses_namespace()
-
-    case Kube.current().list(conn, api_version, kind, namespace, labels) do
-      {:ok, objects} -> each_removed(conn, api_version, kind, namespace, objects)
-      {:error, :not_found} -> :ok
-      error -> error
-    end
-  end
-
-  defp each_removed(conn, api_version, kind, namespace, objects) do
-    Enum.reduce_while(objects, :ok, fn %{"metadata" => %{"name" => object}}, :ok ->
-      case removed(conn, api_version, kind, namespace, object) do
-        :ok -> {:cont, :ok}
-        error -> {:halt, error}
-      end
-    end)
-  end
-
-  defp removed(conn, api_version, kind, namespace, name) do
-    case Kube.current().delete(conn, api_version, kind, namespace, name) do
-      result when result in [:ok, {:error, :not_found}] -> :ok
-      {:error, reason} -> {:error, reason}
-    end
-  end
-
-  defp delete_namespace(axn, namespace) do
-    case Kube.current().delete(axn.conn, "v1", "Namespace", nil, namespace) do
-      # Logged, not an event: the pipeline halts here, and a halted one publishes no events.
-      result when result in [:ok, {:error, :not_found}] ->
-        Logger.info("Deleting the namespace #{namespace}, then letting its environment go.")
-        axn
-
-      {:error, reason} ->
-        Logger.warning("Cannot delete #{namespace}: #{describe(reason)}")
-        axn
-    end
+    _done = EnvironmentTeardown.torn_down(axn.conn, name, existing)
+    axn
   end
 
   defp release(%Axn{resource: resource} = axn) do

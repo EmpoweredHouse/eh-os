@@ -1,0 +1,192 @@
+defmodule Ehos.Operator.NamespaceControllerTest do
+  # D-170: a namespace the operator made for an environment is deleted once its EhosEnvironment is
+  # gone, whatever left it, and only once no deployment names the environment.
+  use ExUnit.Case, async: true
+  use Bonny.Axn.Test
+
+  import Hammox
+
+  alias Ehos.Operator.{Environment, KubeMock, NamespaceController}
+
+  @moduletag evidence: "D-170"
+  # What is left alone is logged, which the tests expect.
+  @moduletag :capture_log
+
+  @uid "e7a0c2d4-0000-4000-8000-000000000000"
+  @namespace_uid "6c1f0e3a-0000-4000-8000-000000000000"
+
+  @addresses %{
+    "app.kubernetes.io/managed-by" => "ehos-operator",
+    "ehos.empowered.house/environment" => "production",
+    "ehos.empowered.house/namespace-uid" => @namespace_uid
+  }
+
+  setup :verify_on_exit!
+
+  defp namespace(uid \\ @uid),
+    do: put_in(Environment.namespace("production", uid), ["metadata", "uid"], @namespace_uid)
+
+  defp without_uid_label(namespace),
+    do:
+      update_in(
+        namespace,
+        ["metadata", "labels"],
+        &Map.delete(&1, "ehos.empowered.house/environment-uid")
+      )
+
+  defp object(uid), do: %{"metadata" => %{"name" => "production", "uid" => uid}}
+
+  defp run(action, namespace) do
+    action
+    |> axn(resource: namespace, conn: %K8s.Conn{})
+    |> NamespaceController.call(NamespaceController.init([]))
+  end
+
+  describe "a namespace whose environment is gone" do
+    test "is deleted, its addresses first" do
+      mock_object({:error, :not_found})
+      mock_deployments({:ok, []})
+
+      mock_addresses(
+        "Ingress",
+        {:ok, [%{"metadata" => %{"name" => "ehos-address-left"}}]}
+      )
+
+      mock_addresses("Service", {:ok, []})
+      mock_deletes(2, self())
+
+      run(:reconcile, namespace())
+
+      assert_received {:deleted, "Ingress", "ehos-addresses", "ehos-address-left"}
+      assert_received {:deleted, "Namespace", nil, "ehos-env-production"}
+    end
+
+    test "is deleted as soon as it is added, when it was made after its object went" do
+      mock_object({:error, :not_found})
+      mock_deployments({:ok, []})
+      mock_addresses("Ingress", {:ok, []})
+      mock_addresses("Service", {:ok, []})
+      mock_deletes(1, self())
+
+      run(:add, namespace())
+
+      assert_received {:deleted, "Namespace", nil, "ehos-env-production"}
+    end
+
+    test "is deleted when an object of its name with another uid is there now" do
+      mock_object({:ok, object("a-later-uid")})
+      mock_deployments({:ok, []})
+      mock_addresses("Ingress", {:ok, []})
+      mock_addresses("Service", {:ok, []})
+      mock_deletes(1, self())
+
+      run(:reconcile, namespace())
+
+      assert_received {:deleted, "Namespace", nil, "ehos-env-production"}
+    end
+
+    test "made before the uid label, is deleted when no object of its name is there" do
+      mock_object({:error, :not_found})
+      mock_deployments({:ok, []})
+      mock_addresses("Ingress", {:ok, []})
+      mock_addresses("Service", {:ok, []})
+      mock_deletes(1, self())
+
+      run(:reconcile, without_uid_label(namespace()))
+
+      assert_received {:deleted, "Namespace", nil, "ehos-env-production"}
+    end
+
+    @tag evidence: "D-100"
+    test "is kept while a deployment still names the environment" do
+      mock_object({:error, :not_found})
+      mock_deployments({:ok, [%{"spec" => %{"environment" => "production"}}]})
+
+      run(:reconcile, namespace())
+    end
+
+    test "is kept when its deployments cannot be listed" do
+      mock_object({:error, :not_found})
+      mock_deployments({:error, :timeout})
+
+      run(:reconcile, namespace())
+    end
+
+    test "is kept while an address cannot be removed" do
+      mock_object({:error, :not_found})
+      mock_deployments({:ok, []})
+      mock_addresses("Ingress", {:error, :timeout})
+
+      run(:reconcile, namespace())
+    end
+  end
+
+  describe "a namespace that is kept" do
+    test "its object's, of that uid" do
+      mock_object({:ok, object(@uid)})
+
+      run(:reconcile, namespace())
+    end
+
+    test "made before the uid label, while an object of its name is there" do
+      mock_object({:ok, object("any-uid")})
+
+      run(:reconcile, without_uid_label(namespace()))
+    end
+
+    test "one whose object cannot be read" do
+      mock_object({:error, :timeout})
+
+      run(:reconcile, namespace())
+    end
+
+    test "one being deleted already" do
+      run(:reconcile, put_in(namespace(), ["metadata", "deletionTimestamp"], "now"))
+    end
+
+    test "one the operator did not make, or not under the environment's name" do
+      run(
+        :reconcile,
+        put_in(namespace(), ["metadata", "labels", "app.kubernetes.io/managed-by"], "Helm")
+      )
+
+      run(:reconcile, put_in(namespace(), ["metadata", "name"], "ehos-env-staging"))
+      run(:reconcile, %{"metadata" => %{"name" => "default", "labels" => %{}}})
+    end
+
+    test "on a change or its deletion, which say nothing of its object" do
+      run(:modify, namespace())
+      run(:delete, namespace())
+    end
+  end
+
+  # Each test above expects only the calls it mocks: any other fails it.
+
+  defp mock_object(answer) do
+    expect(KubeMock, :get, fn _conn, _api, "EhosEnvironment", "ehos-system", "production" ->
+      answer
+    end)
+  end
+
+  defp mock_deployments(answer) do
+    expect(KubeMock, :list, fn _conn,
+                               _api,
+                               "EhosDeployment",
+                               "ehos-system",
+                               %{"ehos.empowered.house/environment" => "production"} ->
+      answer
+    end)
+  end
+
+  defp mock_addresses(kind, answer) do
+    expect(KubeMock, :list, fn _conn, _api, ^kind, "ehos-addresses", @addresses -> answer end)
+  end
+
+  # Each of `times` deletions succeeds, and `test` receives what it deleted.
+  defp mock_deletes(times, test) do
+    expect(KubeMock, :delete, times, fn _conn, _api, kind, namespace, name ->
+      send(test, {:deleted, kind, namespace, name})
+      :ok
+    end)
+  end
+end

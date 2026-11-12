@@ -42,6 +42,11 @@ defmodule Ehos.Operator.Manager do
             namespace: watch_namespace
           ),
         controller: Ehos.Operator.DeploymentController
+      },
+      # D-170: a namespace whose environment is gone.
+      %{
+        query: Ehos.Operator.NamespaceController.query(),
+        controller: Ehos.Operator.NamespaceController
       }
       | owned()
     ]
