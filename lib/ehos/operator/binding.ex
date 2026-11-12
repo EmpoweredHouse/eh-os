@@ -299,6 +299,143 @@ defmodule Ehos.Operator.Binding do
     %{managed_by => operator, "ehos.empowered.house/resource" => resource}
   end
 
+  @doc """
+  Where the data CA's certificate is in OpenBao's pod, as the chart mounts it: OpenBao's
+  PostgreSQL plugin reads `sslrootcert` as a path of its own.
+  """
+  @spec sessions_ca_file() :: String.t()
+  def sessions_ca_file, do: "/openbao/data-ca/ca.crt"
+
+  @doc """
+  OpenBao's connection to `resource` as its managing role (D-116), with `password`: to the
+  instance's read-write service, verified against the data CA (`verify-full`), at most two
+  connections and one kept idle, below the role's limit of 3; passwords sent as SCRAM verifiers, so
+  a failed statement in the instance's log shows none; a session's role named `ehos_s_` and a
+  random suffix; and only a binding's two kinds of role allowed on it.
+  """
+  @spec sessions_connection(String.t(), String.t()) :: map()
+  def sessions_connection(resource, password) when is_binary(password) do
+    %{
+      "plugin_name" => "postgresql-database-plugin",
+      "connection_url" =>
+        Enum.join(
+          [
+            "host=#{resource}-rw.#{@data}.svc",
+            "port=5432",
+            "dbname=apps",
+            "user={{username}}",
+            "password={{password}}",
+            "sslmode=verify-full",
+            "sslrootcert=#{sessions_ca_file()}",
+            "connect_timeout=3"
+          ],
+          " "
+        ),
+      "username" => @sessions,
+      "password" => password,
+      "verify_connection" => true,
+      "max_open_connections" => 2,
+      "max_idle_connections" => 1,
+      "password_authentication" => "scram-sha-256",
+      "username_template" => "ehos_s_{{random 20 | lowercase}}",
+      "allowed_roles" => ["ehos_*_read", "ehos_*_write"]
+    }
+  end
+
+  @typedoc "What a session may do on its schema (D-116)."
+  @type level :: :read | :write
+
+  @doc "The OpenBao role a credential at `level` on the binding's schema is issued on."
+  @spec session_role_name(t(), level()) :: String.t()
+  def session_role_name(%__MODULE__{schema: schema}, level) when level in [:read, :write],
+    do: "#{schema}_#{level}"
+
+  @doc """
+  The OpenBao role a session's credential at `level` is issued on (D-116), run on the instance as
+  its managing role. Its statements:
+
+    * make the role: it logs in until the lease ends (`VALID UNTIL`), with a connection limit of 3;
+      the managing role is made a member that inherits and cannot set it, so it can drop what the
+      role owns later; the schema is its search path; its defaults, which a session may change,
+      cut a statement at 5 minutes, a lock wait at 5 seconds and an idle transaction at 1 minute;
+      it reads the schema's tables and sequences, and at `:write` also inserts, updates and deletes
+      rows and uses the sequences;
+    * renew it: its `VALID UNTIL` moves to the lease's new end;
+    * end it, if the role is still there: no more logins, each of its connections ended and waited
+      for, what it owns dropped (a large object) with every privilege it was granted, and then the
+      role. One block, which names no schema, so it still works after a teardown has dropped it,
+      and does nothing for a role already gone, as after a restore of the instance: OpenBao runs a
+      role's revocation in one transaction, and a statement that fails would keep the lease, and a
+      removal waiting for it, for good.
+
+  Its lifetime is an hour unless asked otherwise, `max_ttl` seconds at most. The schema's name is
+  `[a-z0-9_]` (D-63), quoted.
+  """
+  @spec session_role(t(), level(), pos_integer()) :: map()
+  def session_role(%__MODULE__{schema: schema} = binding, level, max_ttl)
+      when level in [:read, :write] and is_integer(max_ttl) and max_ttl > 0 do
+    %{
+      "db_name" => binding.resource,
+      "default_ttl" => min(3_600, max_ttl),
+      "max_ttl" => max_ttl,
+      "creation_statements" =>
+        [
+          ~s|CREATE ROLE "{{name}}" WITH LOGIN PASSWORD '{{password}}' VALID UNTIL '{{expiration}}' CONNECTION LIMIT #{@sessions_connection_limit}|,
+          ~s|GRANT "{{name}}" TO #{@sessions} WITH INHERIT TRUE, SET FALSE|,
+          ~s|ALTER ROLE "{{name}}" SET search_path = "#{schema}"|,
+          ~s|ALTER ROLE "{{name}}" SET statement_timeout = '5min'|,
+          ~s|ALTER ROLE "{{name}}" SET lock_timeout = '5s'|,
+          ~s|ALTER ROLE "{{name}}" SET idle_in_transaction_session_timeout = '1min'|,
+          ~s|GRANT USAGE ON SCHEMA "#{schema}" TO "{{name}}"|,
+          ~s|GRANT SELECT ON ALL TABLES IN SCHEMA "#{schema}" TO "{{name}}"|,
+          ~s|GRANT SELECT ON ALL SEQUENCES IN SCHEMA "#{schema}" TO "{{name}}"|
+        ] ++ writes(schema, level),
+      "renew_statements" => [~s|ALTER ROLE "{{name}}" VALID UNTIL '{{expiration}}'|],
+      "revocation_statements" => [
+        """
+        DO $$
+        BEGIN
+          IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '{{name}}') THEN
+            ALTER ROLE "{{name}}" NOLOGIN;
+            PERFORM pg_catalog.pg_terminate_backend(pid, 10000)
+              FROM pg_catalog.pg_stat_activity WHERE usename = '{{name}}';
+            DROP OWNED BY "{{name}}";
+            DROP ROLE "{{name}}";
+          END IF;
+        END
+        $$\
+        """
+      ]
+    }
+  end
+
+  # #1075 decides whether a write session also executes the schema's invoker routines.
+  defp writes(_schema, :read), do: []
+
+  defp writes(schema, :write),
+    do: [
+      ~s|GRANT INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA "#{schema}" TO "{{name}}"|,
+      ~s|GRANT USAGE ON ALL SEQUENCES IN SCHEMA "#{schema}" TO "{{name}}"|
+    ]
+
+  @doc """
+  What OpenBao's connection to the binding's instance and the binding's two roles are written
+  from, the password left out, as a digest the deployment's status keeps: a pass writes them again
+  only when it changes.
+  """
+  @spec sessions_digest(t(), pos_integer()) :: String.t()
+  def sessions_digest(binding, max_ttl) do
+    written = [
+      Map.delete(sessions_connection(binding.resource, ""), "password")
+      | for(level <- [:read, :write], do: session_role(binding, level, max_ttl))
+    ]
+
+    :sha256
+    |> :crypto.hash(:erlang.term_to_binary(written, [:deterministic]))
+    |> Base.encode16(case: :lower)
+    |> binary_part(0, 16)
+  end
+
   defp role_purpose(:owner), do: "owner: migrates its schema"
   defp role_purpose(:app), do: "runtime: reads and writes its tables"
 

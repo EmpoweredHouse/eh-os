@@ -411,6 +411,13 @@ publicCertificates:
     # -- The URI of the addresses' Let's Encrypt account, in the `CAA` record at `*.<host>`.
     addressesAccount: ""
 
+# A person's database session: a login of their own on an application's database, which OpenBao
+# makes and removes (D-116).
+dataAccess:
+  # -- The longest time a database session can last, as a whole number of hours from 1h to 8h. A
+  # session lasts 1 hour when the person asks for no other time, or this time if it is shorter.
+  maxSessionTtl: 8h
+
 # What the operator makes for every environment (D-55). Stage 5 has one set of settings for all of
 # them; environment templates (Stage 8) will vary them.
 environments:

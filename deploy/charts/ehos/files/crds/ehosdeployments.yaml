@@ -706,6 +706,20 @@ spec:
                 observedGeneration:
                   format: int64
                   type: integer
+                sessions:
+                  description: What the operator last wrote to OpenBao for people's database sessions on this binding, and when it last looked or failed, so a pass asks again only when something changed, after ten minutes, or a minute after a failure (D-116, D-167).
+                  properties:
+                    checked:
+                      format: date-time
+                      type: string
+                    failed:
+                      format: date-time
+                      type: string
+                    roles:
+                      description: The digest of what the connection and the two roles were written from.
+                      pattern: ^[a-f0-9]{16}$
+                      type: string
+                  type: object
                 stalled:
                   description: The generation whose rollout stalled, which is not applied again (D-65).
                   format: int64

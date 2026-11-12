@@ -3,14 +3,17 @@ defmodule Ehos.Operator.DeploymentController.Data do
   Applies a deployment's data binding (D-54), which `Ehos.Operator.DeploymentController` reports
   as `DataReady`: the schema's roles checked to be this binding's, each role's password and its
   copy, the two `DatabaseRole`s, the schema in the resource's `apps` `Database`, the instance's
-  managing role `ehos_sessions`, the rule to the instance, and the grants Job.
+  managing role `ehos_sessions`, its password kept in OpenBao first (D-167), the rule to the
+  instance, and the grants Job.
   """
+
+  require Logger
 
   import Ehos.Operator.DeploymentController.Objects,
     only: [applied: 3, deleted: 6, each: 2, describe: 1]
 
   alias Ehos.Operator.{Binding, Environment, Kube}
-  alias Ehos.Operator.DeploymentController.{Jobs, Objects}
+  alias Ehos.Operator.DeploymentController.{Jobs, Objects, Sessions}
 
   @data Binding.data_namespace()
   # On a password's copy until the Secret in ehos-data is known to hold the same password.
@@ -316,15 +319,38 @@ defmodule Ehos.Operator.DeploymentController.Data do
     end
   end
 
+  # D-167: the password is kept in OpenBao first (`Sessions.password/1`), and the Secret made from
+  # what OpenBao kept.
   defp sessions_written(conn, binding) do
-    password = Binding.sessions_password(binding.resource, Binding.new_password())
+    with {:ok, password, kept} <- Sessions.password(binding),
+         :ok <- sessions_secret(conn, binding, password, kept) do
+      applied(conn, Binding.sessions_role(binding.resource), "RoleNotApplied")
+    end
+  end
 
-    case Kube.current().create(conn, password) do
-      result when result in [:ok, {:error, :already_exists}] ->
-        applied(conn, Binding.sessions_role(binding.resource), "RoleNotApplied")
+  # A Secret made by an earlier pass that OpenBao refused, or by a version before D-167, holds
+  # another password than the one this pass has just kept: OpenBao's connection will be refused
+  # until the installation's administrator copies the Secret's.
+  defp sessions_secret(conn, binding, password, kept) do
+    secret = Binding.sessions_password(binding.resource, password)
+
+    case Kube.current().create(conn, secret) do
+      :ok ->
+        :ok
+
+      {:error, :already_exists} when kept == :now ->
+        Logger.warning(
+          "#{secret["metadata"]["name"]} was there before OpenBao kept a password for it: " <>
+            "OpenBao may hold another, which the installation's administrator replaces (D-167)."
+        )
+
+        :ok
+
+      {:error, :already_exists} ->
+        :ok
 
       {:error, reason} ->
-        {:error, "PasswordNotWritten", "#{password["metadata"]["name"]}: #{describe(reason)}"}
+        {:error, "PasswordNotWritten", "#{secret["metadata"]["name"]}: #{describe(reason)}"}
     end
   end
 

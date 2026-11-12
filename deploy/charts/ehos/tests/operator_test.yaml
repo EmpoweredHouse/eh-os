@@ -179,7 +179,7 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             name: EHOS_ENVIRONMENT_SETTINGS
-            value: '{"ceiling":{"limits.ephemeral-storage":"20Gi","limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.ephemeral-storage":"2Gi","requests.memory":"4Gi"},"databaseRoles":{"ownerConnectionLimit":5,"runtimeConnectionLimit":20},"dns":{"namespace":"kube-system","podLabels":{"k8s-app":"kube-dns"},"ports":[{"port":53,"protocol":"UDP"},{"port":53,"protocol":"TCP"}]},"domain":"ehos.localhost","domains":{"allowed":[]},"ehosCa":false,"ephemeral":{"ceiling":{"limits.ephemeral-storage":"20Gi","limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.ephemeral-storage":"2Gi","requests.memory":"4Gi"},"limits":[{"default":{"ephemeral-storage":"1Gi","memory":"512Mi"},"defaultRequest":{"cpu":"100m","ephemeral-storage":"64Mi","memory":"256Mi"},"max":{"ephemeral-storage":"1Gi","memory":"1Gi"},"type":"Container"}],"quota":{"limits.memory":"2Gi","pods":"6","requests.cpu":"500m","requests.memory":"1Gi"}},"ingress":{"annotations":{},"className":"traefik","tls":false},"ingressController":{"namespace":"kube-system","podLabels":{"app.kubernetes.io/name":"traefik"},"ports":[{"port":8443,"protocol":"TCP"}]},"issuer":"https://ehos.localhost","limits":[{"default":{"ephemeral-storage":"1Gi","memory":"512Mi"},"defaultRequest":{"cpu":"100m","ephemeral-storage":"64Mi","memory":"256Mi"},"max":{"ephemeral-storage":"2Gi","memory":"2Gi"},"type":"Container"}],"priorityClasses":{"ephemeral":"ehos-ephemeral","production":"ehos-production"},"quota":{"limits.ephemeral-storage":"20Gi","limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.ephemeral-storage":"2Gi","requests.memory":"4Gi"},"signIn":{"absolute":43200,"idle":3600},"telemetry":{"endpoint":"http://ehos-telemetry-collector.ehos-system.svc.cluster.local:4318","namespace":"ehos-system","podLabels":{"app.kubernetes.io/component":"telemetry-collector","app.kubernetes.io/instance":"ehos","app.kubernetes.io/name":"ehos"},"ports":[{"port":4318,"protocol":"TCP"}],"traces":false},"tmpSizeLimit":"512Mi"}'
+            value: '{"ceiling":{"limits.ephemeral-storage":"20Gi","limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.ephemeral-storage":"2Gi","requests.memory":"4Gi"},"dataSessionMaxTtl":28800,"databaseRoles":{"ownerConnectionLimit":5,"runtimeConnectionLimit":20},"dns":{"namespace":"kube-system","podLabels":{"k8s-app":"kube-dns"},"ports":[{"port":53,"protocol":"UDP"},{"port":53,"protocol":"TCP"}]},"domain":"ehos.localhost","domains":{"allowed":[]},"ehosCa":false,"ephemeral":{"ceiling":{"limits.ephemeral-storage":"20Gi","limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.ephemeral-storage":"2Gi","requests.memory":"4Gi"},"limits":[{"default":{"ephemeral-storage":"1Gi","memory":"512Mi"},"defaultRequest":{"cpu":"100m","ephemeral-storage":"64Mi","memory":"256Mi"},"max":{"ephemeral-storage":"1Gi","memory":"1Gi"},"type":"Container"}],"quota":{"limits.memory":"2Gi","pods":"6","requests.cpu":"500m","requests.memory":"1Gi"}},"ingress":{"annotations":{},"className":"traefik","tls":false},"ingressController":{"namespace":"kube-system","podLabels":{"app.kubernetes.io/name":"traefik"},"ports":[{"port":8443,"protocol":"TCP"}]},"issuer":"https://ehos.localhost","limits":[{"default":{"ephemeral-storage":"1Gi","memory":"512Mi"},"defaultRequest":{"cpu":"100m","ephemeral-storage":"64Mi","memory":"256Mi"},"max":{"ephemeral-storage":"2Gi","memory":"2Gi"},"type":"Container"}],"priorityClasses":{"ephemeral":"ehos-ephemeral","production":"ehos-production"},"quota":{"limits.ephemeral-storage":"20Gi","limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.ephemeral-storage":"2Gi","requests.memory":"4Gi"},"signIn":{"absolute":43200,"idle":3600},"telemetry":{"endpoint":"http://ehos-telemetry-collector.ehos-system.svc.cluster.local:4318","namespace":"ehos-system","podLabels":{"app.kubernetes.io/component":"telemetry-collector","app.kubernetes.io/instance":"ehos","app.kubernetes.io/name":"ehos"},"ports":[{"port":4318,"protocol":"TCP"}],"traces":false},"tmpSizeLimit":"512Mi"}'
       # D-54: the image a binding's grants Job runs is the operator's own, by digest.
       - contains:
           path: spec.template.spec.containers[0].env
@@ -271,6 +271,26 @@ tests:
       - matchRegex:
           path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
           pattern: '"signIn":\{"absolute":2592000,"idle":1209600\}'
+
+  # D-116: the longest a person's database session lasts, the max_ttl of each binding's OpenBao
+  # roles, in seconds.
+  - it: gives the settings the longest a database session lasts, in seconds
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      dataAccess.maxSessionTtl: 2h
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
+          pattern: '"dataSessionMaxTtl":7200,'
+
+  - it: refuses a database session's longest time that is not 1h to 8h
+    set:
+      dataAccess.maxSessionTtl: 12h
+    asserts:
+      - failedTemplate:
+          errorMessage: 'dataAccess.maxSessionTtl must be a whole number of hours from 1h to 8h, not "12h" (D-116)'
 
   # #586: the most a workload or a grants Job may write to its /tmp, which the operator puts on
   # every scratch volume it makes; held as the operator holds it at start.

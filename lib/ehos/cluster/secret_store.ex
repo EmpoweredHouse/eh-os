@@ -1,7 +1,8 @@
 defmodule Ehos.Cluster.SecretStore do
   @moduledoc """
   OpenBao, where the values of the secrets people supply are kept (D-99), as the governance plane
-  writes them and the operator reads them. Nothing else in EHOS names its address or its paths.
+  writes them and the operator reads them. Nothing else in EHOS names its address or these paths;
+  the database sessions' are `Ehos.Cluster.SessionStore`'s, which logs in through `session/0`.
 
   Each caller logs in with the projected service-account token the chart mounts, for OpenBao's
   audience, as its own Kubernetes auth role: `ehos-governance` may write and delete and never read,
@@ -233,6 +234,13 @@ defmodule Ehos.Cluster.SecretStoreImpl do
         ]
     )
   end
+
+  @doc """
+  Logs that `step` failed with `result`, a request's, and returns `{:error, :unavailable}`.
+  `Ehos.Cluster.SessionStoreImpl` reports through it too.
+  """
+  @spec unavailable(String.t(), term()) :: {:error, :unavailable}
+  def unavailable(step, result), do: failed(step, result)
 
   # Only the step and OpenBao's status, or the transport's reason: a body may echo what was sent,
   # and another exception's message may hold it, as an encoding error holds the text it refused.

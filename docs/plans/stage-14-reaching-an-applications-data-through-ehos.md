@@ -174,28 +174,26 @@ milestone. Ends with it on `main`.
 
 ### 3 · OpenBao issues a person's database credential
 
-- OpenBao's `database` mount: one connection per managed instance, written by the operator with
-  `ehos_sessions`'s password, and two roles per binding, `<schema>_read` and `<schema>_write`, with
-  D-116's statements; default lifetime one hour, eight at most, the installation's ceiling in
-  `dataAccess.maxSessionTtl`.
-- How `ehos_sessions`'s password is replaced when OpenBao loses its connection, decided before
-  OpenBao is given it: D-150 ends D-116's recovery, since making the role's object again would have
-  CloudNativePG take the open sessions' roles from it, and the Secret `ehos-sessions-<instance>` is
-  create-only by admission.
-- What `<schema>_write` may execute: a write session cannot insert where a default or constraint
-  calls the schema's own routine (#1075); either D-116 records it as a limitation, or the grants
-  give `EXECUTE` on routines that are not `SECURITY DEFINER`.
-- The policies D-116 lists, in `initialize` for a new installation and as an upgrade step through
-  `ehos-admin` for an existing one, written in `docs/INSTALLING.md`.
-- OpenBao's egress to `ehos-data` on 5432, the instances admitting it, and the data CA mounted.
-  One rule of the chart's selects every instance, as `ehos-data-from-environments` does; #523's
-  rules per instance are for an instance's own pods.
-- A binding's removal (#652) holds until its leases are revoked and its two OpenBao roles removed,
-  as it holds for its grants Job; an expiring ephemeral environment (D-133) goes the same way.
-- Tests: the chart's (the policies, the network rules); on the cluster, a credential works, works no
-  more after its lease is revoked, and its open connection is gone; a torn-down binding's leases are
-  revoked and its OpenBao roles removed.
-- Depends on step 2. Ends with the Cluster job passing.
+- How OpenBao gets `ehos_sessions`'s password, which D-150 left open: D-167 (proposed) has the
+  operator write it first to a KV path of its own in OpenBao, create the Secret from it, and write
+  OpenBao's connection from it whenever the connection is missing; the password never changes. An
+  instance made by 0.23.0 to 0.28.0 has no copy until the installation's administrator makes one.
+- OpenBao's `database` mount: one connection per managed instance, written by the operator, and two
+  roles per binding, `<schema>_read` and `<schema>_write`, with D-116's statements; default lifetime
+  one hour, eight at most, the installation's ceiling in `dataAccess.maxSessionTtl`.
+- What `<schema>_write` may execute (#1075) is the user's decision; its statements follow it.
+- The mounts and policies (D-116's and D-167's), in `initialize` for a new installation and as an
+  upgrade step through `ehos-admin` for an existing one, written in `docs/INSTALLING.md`.
+- OpenBao's egress to `ehos-data` on 5432, one rule of the chart's admitting it to every instance,
+  and the data CA mounted in OpenBao's pod.
+- A binding's removal (#652), and an expiring ephemeral environment (D-133), hold until its two
+  OpenBao roles are removed and OpenBao has taken the revocation of its leases, which OpenBao then
+  finishes and retries by itself.
+- Tests: the chart's (mounts, policies, network); the operator's (the order of the writes, the
+  recovery, the removal); on the cluster, a credential works, works no more after its lease is
+  revoked with its open connection gone, also after it made a large object; a torn-down binding's
+  leases are revoked and its OpenBao roles removed.
+- Depends on step 2. Ends with D-167 accepted and the Cluster job passing.
 
 ### 4 · A session: decided, recorded, ended
 

@@ -24,6 +24,9 @@ defmodule Ehos.Operator.Environment do
 
   @pull_secret "ehos-pull"
 
+  # D-116: the longest a person's database session may last, eight hours.
+  @data_session_max_ttl 28_800
+
   @enforce_keys [
     :service_account,
     :namespace_role,
@@ -48,7 +51,8 @@ defmodule Ehos.Operator.Environment do
                 sign_in_limits: nil,
                 ceiling: nil,
                 priority: nil,
-                allowed_domains: []
+                allowed_domains: [],
+                data_session_max_ttl: @data_session_max_ttl
               ]
 
   @typedoc """
@@ -90,7 +94,11 @@ defmodule Ehos.Operator.Environment do
       `%{production: …, ephemeral: …}`, or nil from a chart before it, which installs none (D-143);
     * `tmp_size_limit` — the most a pod the operator makes may write to a `/tmp`, a quantity such
       as `512Mi`: the `sizeLimit` of each scratch volume of a workload, its migration and seed
-      have one of their own (#576), and of a grants Job (#586).
+      have one of their own (#576), and of a grants Job (#586);
+    * `data_session_max_ttl` — the longest a person's database session may last, in seconds, the
+      `max_ttl` of the OpenBao roles a binding's credentials are issued on: eight hours unless the
+      chart's `dataAccess.maxSessionTtl` sets it lower (D-116), and eight hours from a chart
+      before it.
   """
   @type t :: %__MODULE__{
           service_account: {String.t(), String.t()},
@@ -112,7 +120,8 @@ defmodule Ehos.Operator.Environment do
           telemetry: peer() | nil,
           sign_in_limits: %{absolute: pos_integer(), idle: pos_integer()} | nil,
           priority: %{production: String.t(), ephemeral: String.t()} | nil,
-          tmp_size_limit: String.t()
+          tmp_size_limit: String.t(),
+          data_session_max_ttl: pos_integer()
         }
 
   @typedoc "Where some pods run, and the ports an environment's pods may reach them on."
@@ -174,7 +183,8 @@ defmodule Ehos.Operator.Environment do
          {:ok, sign_in_limits} <- sign_in_limits(map),
          {:ok, priority} <- priority_classes(map),
          {:ok, tmp_size_limit} <-
-           fetch(map, "tmpSizeLimit", &size?/1, "a quantity of bytes, such as 512Mi") do
+           fetch(map, "tmpSizeLimit", &size?/1, "a quantity of bytes, such as 512Mi"),
+         {:ok, data_session_max_ttl} <- data_session_max_ttl(map) do
       {:ok,
        %__MODULE__{
          service_account: service_account,
@@ -197,7 +207,8 @@ defmodule Ehos.Operator.Environment do
          ephemeral: ephemeral,
          sign_in_limits: sign_in_limits,
          priority: priority,
-         tmp_size_limit: tmp_size_limit
+         tmp_size_limit: tmp_size_limit,
+         data_session_max_ttl: data_session_max_ttl
        }}
     end
   end
@@ -219,6 +230,18 @@ defmodule Ehos.Operator.Environment do
   end
 
   defp positive?(value), do: is_integer(value) and value > 0
+
+  # D-116: at most eight hours, and eight hours from a chart before it, which says nothing.
+  defp data_session_max_ttl(%{"dataSessionMaxTtl" => ttl})
+       when is_integer(ttl) and ttl > 0 and ttl <= @data_session_max_ttl,
+       do: {:ok, ttl}
+
+  defp data_session_max_ttl(%{"dataSessionMaxTtl" => _ttl}),
+    do:
+      {:error,
+       "the environment settings' dataSessionMaxTtl is not a number of seconds from 1 to 28800"}
+
+  defp data_session_max_ttl(_map), do: {:ok, @data_session_max_ttl}
 
   # #586: written as the chart writes it, a quantity of at least a byte, so a pod's volume never
   # asks for nothing or fails the API server's check. In thousandths, as the chart compares it.
