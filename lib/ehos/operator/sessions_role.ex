@@ -2,7 +2,7 @@ defmodule Ehos.Operator.SessionsRole do
   @moduledoc """
   Disarms and drops `ehos_sessions`, the managing role EHOS 0.24.0 to 0.28.0 made on each instance
   it bound a schema on, which reaches every schema there (D-171). `Ehos.Operator.InstanceController`
-  runs it for every `Cluster` in `ehos-data`, bound or not, when it sees one and every 30 seconds.
+  runs it for every `Cluster` in `ehos-data`, bound or not, when one is added and every 30 seconds.
 
   Each call takes the next step for one instance, and says what it waits for:
 
@@ -23,6 +23,10 @@ defmodule Ehos.Operator.SessionsRole do
   What it waits for is the annotation `Ehos.Operator.Binding.sessions_waits_mark/0` on the
   instance's `apps` `Database`, logged when it changes. An instance no binding reached has no
   such object: it makes one with no schema.
+
+  A `Cluster` restored from a backup taken under 0.24.0 to 0.28.0 has the role, and grants to it
+  that no Job runs again, since every deployment's grants Job is already this image's: the drop
+  is refused there as for a kept schema, and the guide's statement ends it.
   """
 
   require Logger
@@ -40,7 +44,11 @@ defmodule Ehos.Operator.SessionsRole do
   returned it, with the operator's `settings`, and records on the instance's `apps` `Database`
   what it waits for, or that it waits for nothing.
   """
-  @spec disarm(K8s.Conn.t(), map(), Environment.t() | nil) :: result()
+  @spec disarm(K8s.Conn.t(), map(), Environment.t() | nil) :: result() | :deleting
+  # A Cluster being deleted gets nothing more: what it wrote would outlive it, and an object of
+  # a later Cluster of that name would find this one's status.
+  def disarm(_conn, %{"metadata" => %{"deletionTimestamp" => _at}}, _settings), do: :deleting
+
   def disarm(conn, %{"metadata" => %{"name" => instance, "uid" => uid}}, settings) do
     result =
       with {:ok, database} <- apps_database(conn, instance),
@@ -85,7 +93,7 @@ defmodule Ehos.Operator.SessionsRole do
   defp released(conn, instance, uid, database, settings) do
     case not_revoked(conn, instance, database, settings) do
       {:ok, []} ->
-        with :ok <- marked(conn, database, uid), do: deleted(conn, instance)
+        marked_and_deleted(conn, instance, database, uid)
 
       {:ok, deployments} ->
         {:waits,
@@ -153,31 +161,40 @@ defmodule Ehos.Operator.SessionsRole do
     end
   end
 
-  defp marked(conn, database, uid) do
+  # Marked first, so a pass that finds the mark and no object knows the role was dropped, and
+  # never writes the object again.
+  defp marked_and_deleted(conn, instance, database, uid) do
     changes = %{"metadata" => %{"annotations" => %{Binding.sessions_dropped_mark() => uid}}}
 
     case Kube.current().merge(conn, database, changes) do
-      :ok -> :ok
+      :ok -> deleted(conn, instance)
       {:error, reason} -> {:error, "marking #{name(database)}: #{Ehos.Cluster.describe(reason)}"}
     end
   end
 
-  # An instance no binding reached has no Database object: one with no schema holds its mark.
   defp apps_database(conn, instance) do
     name = Binding.database_name(instance)
 
-    with {:error, :not_found} <- Kube.current().get(conn, @cnpg, "Database", @data, name),
-         created when created in [:ok, {:error, :already_exists}] <-
-           Kube.current().create(conn, Binding.database(instance, [])) do
-      Kube.current().get(conn, @cnpg, "Database", @data, name)
+    case Kube.current().get(conn, @cnpg, "Database", @data, name) do
+      {:ok, database} -> {:ok, database}
+      {:error, :not_found} -> made(conn, instance)
+      {:error, reason} -> {:error, "reading #{name}: #{Ehos.Cluster.describe(reason)}"}
     end
-    |> database_read(name)
   end
 
-  defp database_read({:ok, database}, _name), do: {:ok, database}
+  # An instance no binding reached has no Database object: one with no schema holds its mark.
+  # The next pass reads it, with what the API server gave it.
+  defp made(conn, instance) do
+    database = Binding.database(instance, [])
 
-  defp database_read({:error, reason}, name),
-    do: {:error, "reading or making #{name}: #{Ehos.Cluster.describe(reason)}"}
+    case Kube.current().create(conn, database) do
+      result when result in [:ok, {:error, :already_exists}] ->
+        {:waits, "the operator's next pass, which reads #{name(database)}"}
+
+      {:error, reason} ->
+        {:error, "making #{name(database)}: #{Ehos.Cluster.describe(reason)}"}
+    end
+  end
 
   defp role_object(conn, instance) do
     name = Binding.sessions_object_name(instance)

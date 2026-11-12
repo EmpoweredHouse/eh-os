@@ -4,8 +4,10 @@ defmodule Ehos.Operator.InstanceController do
   managing role `ehos_sessions` on each, bound or not, with `Ehos.Operator.SessionsRole` (D-171).
 
   No deployment's pass covers an instance with no deployment, so this watch does: an instance is
-  seen when it is added or changed, and again at the periodic list, every 30 seconds, on the
-  replica that holds the lease, which is how a step that waits is taken again.
+  seen when it is added, and again at the periodic list, every 30 seconds, on the replica that
+  holds the lease, which is how a step that waits is taken again. A change to a `Cluster` is not
+  a step: CloudNativePG writes its status many times a minute, and each pass costs three reads
+  of the API once the role is dropped.
   """
 
   use Bonny.ControllerV2
@@ -23,7 +25,7 @@ defmodule Ehos.Operator.InstanceController do
   @doc false
   @spec handle_event(Axn.t(), keyword()) :: Axn.t()
   def handle_event(%Axn{action: action, resource: cluster} = axn, _opts)
-      when action in [:add, :modify, :reconcile] do
+      when action in [:add, :reconcile] do
     _result = SessionsRole.disarm(axn.conn, cluster, Settings.current().environment())
     axn
   end

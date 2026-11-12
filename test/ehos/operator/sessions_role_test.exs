@@ -115,9 +115,10 @@ defmodule Ehos.Operator.SessionsRoleTest do
     test "gets an apps Database to hold its mark, and its role written disarmed", %{
       cluster: cluster
     } do
-      assert disarm() == {:waits, "CloudNativePG to disarm ehos_sessions"}
-
+      assert disarm() == {:waits, "the operator's next pass, which reads shared-apps"}
       assert database(cluster)["spec"]["schemas"] == []
+
+      assert disarm() == {:waits, "CloudNativePG to disarm ehos_sessions"}
       assert role(cluster)["spec"] == Binding.sessions_role_disarmed("shared")["spec"]
       assert annotations(cluster)[@waits] == "CloudNativePG to disarm ehos_sessions"
       refute Map.has_key?(annotations(cluster), @dropped)
@@ -125,6 +126,7 @@ defmodule Ehos.Operator.SessionsRoleTest do
 
     test "is marked and its role's object deleted once CloudNativePG has applied it, then done",
          %{cluster: cluster} do
+      disarm()
       disarm()
       applied(cluster)
 
@@ -291,12 +293,37 @@ defmodule Ehos.Operator.SessionsRoleTest do
     assert {:error, "reading shared-ehos-sessions: " <> _reason} = disarm()
   end
 
-  test "the instances' controller takes the step for each Cluster it sees", %{cluster: cluster} do
-    :add
+  # Whatever it wrote would outlive the Cluster, and a later Cluster of that name would find it.
+  test "writes nothing for a Cluster being deleted", %{cluster: cluster} do
+    deleting = put_in(instance(), ["metadata", "deletionTimestamp"], "2026-11-12T10:00:00Z")
+
+    assert disarm(deleting) == :deleting
+    refute_received {:wrote, _verb, _key}
+    refute database(cluster)
+  end
+
+  test "the instances' controller takes the step for a Cluster added, and at each periodic pass",
+       %{cluster: cluster} do
+    with_schemas(cluster, [])
+    controller(:add)
+    assert role(cluster)
+
+    update(cluster, "DatabaseRole", "shared-ehos-sessions", &put_in(&1, ["spec", "login"], true))
+    controller(:reconcile)
+    assert role(cluster)["spec"]["login"] == false
+  end
+
+  # CloudNativePG writes a Cluster's status many times a minute: a change is not a step.
+  test "the instances' controller takes no step for a change to a Cluster" do
+    flush_writes()
+    controller(:modify)
+    refute_received {:wrote, _verb, _key}
+  end
+
+  defp controller(action) do
+    action
     |> Bonny.Axn.Test.axn(resource: instance(), conn: %K8s.Conn{})
     |> InstanceController.call(InstanceController.init([]))
-
-    assert role(cluster)
   end
 
   defp flush_writes do
