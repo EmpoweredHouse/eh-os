@@ -97,8 +97,7 @@ defmodule Ehos.Operator.Environment do
       have one of their own (#576), and of a grants Job (#586);
     * `data_session_max_ttl` — the longest a person's database session may last, in seconds:
       eight hours unless the chart's `dataAccess.maxSessionTtl` sets it lower (D-116, D-171), and
-      eight hours from a chart before it. Nothing holds a session to it yet: a session's role is
-      step 3c of Stage 14's plan (#1558).
+      eight hours from a chart before it. Nothing holds a session to it yet.
   """
   @type t :: %__MODULE__{
           service_account: {String.t(), String.t()},
