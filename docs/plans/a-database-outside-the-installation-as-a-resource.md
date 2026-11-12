@@ -197,13 +197,14 @@ Ends with: the record accepted by the user, and the table above linking it.
 
 - `dataResources.external` in `values.yaml`, checked in the chart's helpers where
   `dataResources.postgres` is checked, with the refusals D-170 gives the chart (the overlap with
-  the cluster's own ranges is step 2's), and its section in the chart's README. Until step 3 is
+  the cluster's own ranges is step 2's), and its section in the chart's README. Until step 4 is
   merged the chart accepts the list only with a development flag, so no released chart offers
-  what the operator cannot serve. The chart makes `ehos-data` when either list has an entry;
+  what the operator cannot serve or cannot remove. The chart makes `ehos-data` when either list has an entry;
   today it makes it only for an instance.
 - `Ehos.Resources`: `"postgres" => ["cloudnativepg", "external"]`; a migration adds to `resources`
-  what is not secret and a person needs to see: `host`, `port`, `database`. `register/1` records a
-  changed host as a change, in the audit record.
+  what is not secret and a person needs to see: `host`, `port`, `database`. `register/1` refuses a
+  changed `host`, `port` or `database` while a resource binding names the resource (D-170), and
+  records any other change in the audit record.
 - The deployment's spec still names the resource alone. The operator takes the provider and the
   connection from what the chart rendered for that name (D-170), never from the governance plane,
   and so does not derive `<resource>-rw.ehos-data.svc` for it.
@@ -245,7 +246,7 @@ wrong CA, a superuser or PostgreSQL 15 reports why not.
 
 Depends on: step 2. Ends with: a cluster test in which the test application `ledger`, bound to the
 database outside, migrates as its owner role and serves as its runtime role, cannot change its
-schema as the runtime role, and cannot reach another range. The development flag of step 1 goes.
+schema as the runtime role, and cannot reach another range. The development flag of step 1 stays until step 4.
 
 ### 4 · A removal drops what a deployment got
 
@@ -255,11 +256,14 @@ schema as the runtime role, and cannot reach another range. The development flag
   gone.
 - A deployment removed from a production environment keeps its schema and roles, as on
   CloudNativePG.
-- A database taken out of the chart's list stays registered while a binding names it, as an
-  instance does.
+- The release task refuses an upgrade that takes a database a resource binding names out of the
+  chart's list, or changes its `host`, `port` or `database` (D-170), naming the bindings. One
+  that no binding names stays registered when it leaves the list, as an instance does. The step
+  shows what a bound workload sees while such an upgrade fails.
+- The development flag of step 1 goes.
 
 Depends on: step 3. Ends with: the cluster test of an ephemeral environment's teardown, run on the
-database outside.
+database outside, and the test of each refused upgrade.
 
 ### 5 · The console, the API and `ehosctl` show and check it
 
@@ -270,7 +274,7 @@ Console (`ehos-dev:voice` for every string, `docs/DESIGN.md` for the page):
 - **A page for one resource**, `/resources/:name`, in the `live_session` the list is in, since it
   needs the same signed-in person and the same capability: what the check found, line by line;
   which environments and applications are bound to it; "EHOS takes no backup of this database and
-  does not restore it. Its provider does." The page has no button that asks for a check: the
+  does not restore it. Backups and restore are its provider's and the administrator's." The page has no button that asks for a check: the
   governance plane only reads an `EhosResource` (D-170), and the operator checks every hour and
   when the chart's entry changes.
 - **An environment's Resources section** and **an environment template's**: the provider beside

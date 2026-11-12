@@ -118,8 +118,15 @@ and the operator and every Job take the host, the port, the database, the CA and
 what the chart rendered for that name.
 
 `Ehos.Resources.register/1` registers it as it registers an instance, with `host`, `port` and
-`database`, which hold no secret; a changed one is recorded. No person registers a resource, as
-today. Its class ([D-57](0057-several-production-environments-and-resources-apart.md)), its
+`database`, which hold no secret. No person registers a resource, as today.
+
+While a resource binding names the resource, its `host`, `port` and `database` do not change and
+its entry does not leave the chart's list: the release task refuses either, the upgrade fails
+naming the bindings, and the administrator puts the entry back. The connection, the CA and the
+ranges come from the chart alone, so an entry that left would take a bound workload's way to its
+data, and one that pointed elsewhere would give it an empty schema there. The provisioning Job
+also makes no schema for a binding a deployment has used: a database that is no longer the same
+behind one name shows as a failure, not as lost data. A changed CA or range is recorded. Its class ([D-57](0057-several-production-environments-and-resources-apart.md)), its
 bindings, the schema `ehos_<application>_<environment>` and the two roles
 ([D-63](0063-schema-names-carry-ehos-and-fit-when-chosen.md)) are unchanged.
 
@@ -155,7 +162,9 @@ and refuses, recorded, a deployment bound to a resource whose check does not pas
 passwords as it does today, into `ehos-data` and the environment, and then a provisioning Job in
 `ehos-data`: EHOS's image, connected as the managing role from the administrator's Secret, which
 it names and never reads. The Job makes the owner role and the runtime role with their connection limits and
-memberships, and the schema owned by the owner role. It sends each password as the SCRAM-SHA-256
+memberships, and the schema owned by the owner role. From PostgreSQL 16 a role that makes
+another holds `ADMIN OPTION` on it and may not act as it, so the Job grants the managing role
+`SET` on the owner role to make the schema, and takes it back in the same transaction. It sends each password as the SCRAM-SHA-256
 verifier it computes, never in clear, since a statement can reach the logs of a server EHOS does
 not configure. It refuses a schema another role owns and a schema whose roles are gone, which
 CloudNativePG's objects told the operator before. Every Job has a deadline, a time after which it
@@ -221,7 +230,10 @@ outside the installation, and the rows this record touches change with it.
   the cluster, not a form in the console. `ehosctl` gets a command for it.
 - Bad, because D-136's rule loses its simplest sentence. An address range is a peer nobody can
   see into: whatever else answers in the listed subnets on that port is reachable by a bound
-  workload. The guide says to give the database a subnet of its own; the prefix floor and the
+  workload. Admission ties a range to the chart's list, not to the environment's resource
+  bindings, which it cannot read: an operator someone has taken over can open any environment to
+  any listed range, as it can select any instance's pods today. The roles' passwords and TLS
+  stand then. The guide says to give the database a subnet of its own; the prefix floor and the
   port bound the mistake.
 - Bad, because the managing role's password is a credential that lasts, in a Secret in the
   cluster, where a managed instance has none. Whoever has the cluster's administration reads it,
