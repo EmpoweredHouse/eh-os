@@ -71,14 +71,23 @@ defmodule Ehos.TemplateEntries.Given do
     if wanted?(environment_id), do: given(scope, environment_id), else: {:ok, []}
   end
 
-  defp wanted?(environment_id) do
-    Repo.exists?(
-      from e in Environment,
-        where:
-          e.id == ^environment_id and e.type == :ephemeral and is_nil(e.removed_at) and
-            not is_nil(e.application_id) and not is_nil(e.template_id) and e.template_entries and
-            is_nil(e.template_role_bindings_at)
-    )
+  @doc """
+  The environments that `role_bindings/2` would still give to, each with its application: those
+  where no version was in force yet, and those whose deployment could not give them.
+  """
+  @spec awaiting() :: [{Ecto.UUID.t(), Ecto.UUID.t()}]
+  def awaiting,
+    do: Repo.all(from e in awaiting_query(), select: {e.id, e.application_id})
+
+  defp wanted?(environment_id),
+    do: Repo.exists?(from e in awaiting_query(), where: e.id == ^environment_id)
+
+  defp awaiting_query do
+    from e in Environment,
+      where:
+        e.type == :ephemeral and is_nil(e.removed_at) and not is_nil(e.application_id) and
+          not is_nil(e.template_id) and e.template_entries and
+          is_nil(e.template_role_bindings_at)
   end
 
   defp given(scope, environment_id) do

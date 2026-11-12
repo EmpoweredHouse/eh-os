@@ -36,6 +36,8 @@ defmodule Ehos.Deployments do
     ],
     exports: [Deployment, Poller, Promotion]
 
+  require Logger
+
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Applications.{Application, EhosYaml, Manifest, ManifestVersion}
@@ -350,9 +352,32 @@ defmodule Ehos.Deployments do
   # D-161, rules 3 and 6: once the version is in force, each in a transaction of its own that takes
   # D-47's lock first, and before the cluster is written.
   defp given_and_realised(scope, deployment) do
-    {:ok, _bound} = TemplateEntries.give_role_bindings(scope, deployment.environment_id)
-    {:ok, _agreement} = TemplateEntries.give_people_agreement(scope, deployment)
+    :ok =
+      given(:role_bindings, fn ->
+        TemplateEntries.give_role_bindings(scope, deployment.environment_id)
+      end)
+
+    :ok =
+      given(:people_agreement, fn -> TemplateEntries.give_people_agreement(scope, deployment) end)
+
     Realisation.realised(deployment)
+  end
+
+  # The deployment is decided, so a give the database failed (a timeout while it waits for D-47's
+  # lock, or for the environment's row) does not turn it into an error: the caller would deploy
+  # again. It is logged without values, and the cluster is written as for any deployment. The
+  # poller gives the role bindings later (`give_missed_role_bindings/1`); the people agreement
+  # waits for the next deployment by a person, and until then no read is allowed.
+  defp given(what, give) do
+    {:ok, _given} = give.()
+    :ok
+  rescue
+    error in [DBConnection.ConnectionError, Postgrex.Error] ->
+      Logger.error(
+        "a deployment's #{what} from its template were not given: #{inspect(error.__struct__)}"
+      )
+
+      :ok
   end
 
   @doc """
@@ -797,6 +822,25 @@ defmodule Ehos.Deployments do
   """
   @spec rotate_lagging() :: [Deployment.t()]
   defdelegate rotate_lagging, to: Rotation
+
+  @doc """
+  Gives the role bindings from their template to each ephemeral environment whose version has been
+  in force for longer than `pending_after` milliseconds (30 seconds) without them, as the governance
+  plane's own decision (`Scope.governance/0`): the poller's pass finishes what a deployment could
+  not (D-161, rule 3). The wait leaves a deployment being made the time to give them itself.
+  Returns the role bindings made.
+  """
+  @spec give_missed_role_bindings(keyword()) :: [Ehos.Authority.RoleBinding.t()]
+  def give_missed_role_bindings(opts \\ []) do
+    since =
+      DateTime.add(DateTime.utc_now(), -Keyword.get(opts, :pending_after, 30_000), :millisecond)
+
+    for {environment_id, application_id} <- TemplateEntries.awaiting_role_bindings(),
+        Reads.in_force_since?(application_id, environment_id, since),
+        {:ok, bound} <- [TemplateEntries.give_role_bindings(Scope.governance(), environment_id)],
+        binding <- bound,
+        do: binding
+  end
 
   @doc """
   Finishes the teardowns the cluster has not caught up with (D-100, D-101), from the
