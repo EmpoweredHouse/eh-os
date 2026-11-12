@@ -212,7 +212,7 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
   end
 
   test "an expired session keeps its connection, and the reaper ends it", spike do
-    # Longer than open_session/3 waits for the first sign-in, so the role signs in before it expires.
+    # Longer than open_session/3 waits from its create to the first sign-in, 180 s and one attempt.
     session = open_session(spike, spike.read, :timer.seconds(240))
     report("expiry", "session signed in: #{describe(session.timing)}")
 
@@ -504,7 +504,9 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
     started = now()
     create!([secret(spike, name, verifier), role], spike.dir)
     created = now()
-    {attempts, attempt_ms} = await_sign_in({name, password}, 180)
+    # The bound counts from before the create, so a slow create leaves the sign-in less time,
+    # and a role made to expire in 240 s always signs in with time left to hold a connection.
+    {attempts, attempt_ms} = await_sign_in({name, password}, started + :timer.seconds(180))
     signed_in = now()
 
     %{
@@ -527,10 +529,9 @@ defmodule Ehos.Cluster.SessionRolesSpikeTest do
       "create #{timing.create_ms} ms, first sign-in #{timing.sign_in_ms} ms after the create, " <>
         "#{timing.attempts} attempt(s), the last took #{timing.attempt_ms} ms"
 
-  # Signs in until it succeeds, and answers how many attempts it took and how long the last took.
-  defp await_sign_in(login, seconds) do
-    deadline = now() + :timer.seconds(seconds)
-
+  # Signs in until it succeeds or `deadline` passes, and answers how many attempts it took and how
+  # long the last took. An attempt gives up after 5 s, so the last one ends by `deadline` + 5 s.
+  defp await_sign_in(login, deadline) do
     Stream.iterate(1, &(&1 + 1))
     |> Enum.reduce_while(nil, fn attempt, _acc ->
       started = now()
