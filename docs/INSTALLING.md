@@ -832,7 +832,7 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
   databases, EHOS and the applications come back in under two minutes, with their data. Reopen
   the tunnel. Do not *stop* the instance in Oracle's console: starting it again needs free capacity,
   as making it does.
-- **A data instance's connections** (EHOS 0.23.0 and later,
+- **A data instance's connections** (EHOS 0.24.0 and later,
   [D-149](adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md)):
   each instance keeps `reservedConnections` for its applications, 40 unless the chart's
   `dataResources.postgres` entry names more, and lets people's database sessions take
@@ -905,6 +905,55 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
   its address cannot reach the internet either: run `up` again within fifteen minutes, while its
   first boot still waits for the network. Past them its first boot has failed, and
   `up --replace` makes it again.
+
+### Remove the role `ehos_sessions` that EHOS 0.24.0 to 0.28.0 left
+
+EHOS 0.24.0 to 0.28.0 made a database role, `ehos_sessions`, on each data instance with an
+application's database. That role can read and change the data of every application on its
+instance. Its password is in the Secret `ehos-sessions-<instance>` in `ehos-data`. Nothing in EHOS
+uses the role, and EHOS 0.29.0 and later remove it:
+
+1. The operator takes from the role its sign-in, its right to make roles, its memberships and its
+   password, on every instance.
+2. Each deployment with a database runs its grants again, which take back what the role holds on
+   that application's schema.
+3. CloudNativePG then drops the role.
+
+These steps need nothing from you, except on an instance that keeps the schema of a removed
+deployment: no deployment runs grants for that schema. Do the steps below after the upgrade.
+
+1. See what each instance waits for:
+
+   ```bash
+   kubectl -n ehos-data get database -o custom-columns='DATABASE:.metadata.name,WAITS:.metadata.annotations.ehos\.empowered\.house/sessions-role-waits'
+   ```
+
+   An instance with `<none>` has no `ehos_sessions`, or waits for nothing from you. If an instance
+   waits for the grants of a deployment, look at that deployment's condition `DataReady`.
+
+2. If an instance waits for "CloudNativePG to drop ehos_sessions" and says that "some objects
+   depend on it", a kept schema still grants to the role. Find the instance's primary pod:
+
+   ```bash
+   pod=$(kubectl -n ehos-data get pod -l cnpg.io/cluster=<instance>,cnpg.io/instanceRole=primary -o name)
+   ```
+
+3. Take from `ehos_sessions` all that it holds in the database `apps`:
+
+   ```bash
+   kubectl -n ehos-data exec "$pod" -c postgres -- psql -d apps -c 'DROP OWNED BY ehos_sessions'
+   ```
+
+   The statement removes the privileges of the role, and the objects it owns. It owns no object
+   that EHOS made. The role cannot sign in, so no application uses it. In 1 minute or less,
+   CloudNativePG drops the role, and the instance shows `<none>` in step 1.
+
+4. Delete the Secret of the role, for every instance. The role has no password after the upgrade,
+   so the Secret opens nothing:
+
+   ```bash
+   kubectl -n ehos-data get secret -o name | grep '^secret/ehos-sessions-' | xargs -r kubectl -n ehos-data delete
+   ```
 
 ### Share an installation with another installation administrator
 
