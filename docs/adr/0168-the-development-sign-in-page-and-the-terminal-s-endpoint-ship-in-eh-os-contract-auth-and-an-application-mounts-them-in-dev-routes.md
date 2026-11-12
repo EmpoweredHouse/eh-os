@@ -33,7 +33,8 @@ The library's change is merged; this record amends D-166 to match it.
 ## Decision drivers
 
 - **Every check of D-166's property 4 still holds**: compiled only in development, a loopback
-  address and `Host`, the token printed at start, no CORS headers.
+  address and `Host`, the token printed at start, and no CORS headers from the page as far as the
+  application's own plugs allow.
 - **Code that guards a sign-in has one copy**, tested where it is written, and changes with the
   mode it calls.
 - **An application writes as little as it can** to use the mode, and the template has little to
@@ -49,16 +50,19 @@ The library's change is merged; this record amends D-166 to match it.
 ## Decision outcome
 
 Chosen option: **"The library ships a router"**, because the code that guards the sign-in then
-has one copy, tested in the library with the mode it calls, and an application writes one line.
+has one copy, tested in the library with the mode it calls, and an application writes one line in
+its router.
 
 - `EhOsContract.Auth.Development.Router`, in `eh_os_contract_auth`, answers the page
   `/dev/sign-in`, its form, and the terminal's endpoint `/dev/credential`. The checks of D-166's
   property 4 are the router's: it answers only a request from a loopback address with a `Host` of
-  `localhost`, `127.0.0.1` or `[::1]` that carries the token the mode prints at start, and it sends
-  no CORS headers. The form also carries a CSRF token.
+  `localhost`, `127.0.0.1` or `[::1]` that carries the token the mode prints at start, or the hash
+  of it that the browser's session keeps after the first such request, until the application
+  restarts. It removes each `Access-Control-Allow-*` header from its answers. The form also
+  carries a CSRF token, and `return_to` is limited to a local path.
 - `ehos_app` writes no page and no controller. It writes the switch in `config/dev.exs`, the mode's
-  child, and this line in the router's `dev_routes` block, so that Phoenix compiles it only in
-  development:
+  child, and this line in the router's `dev_routes` block, outside any pipeline, so that Phoenix
+  compiles it only in development:
 
   ```elixir
   forward "/dev", EhOsContract.Auth.Development.Router
@@ -72,20 +76,27 @@ has one copy, tested in the library with the mode it calls, and an application w
 
 - Good, because the page, the endpoint and their checks are written once, in the library that
   holds the mode, and an application cannot weaken them by editing its copy.
-- Good, because an application writes three lines, and a new release of the library brings a fix
-  to the page without a change to the template.
+- Good, because an application writes three lines (the switch, the child and the `forward`), and
+  a new release of the library brings a fix to the page without a change to the template.
 - Bad, because a defect in the router now reaches every application at once. Mitigation: the
   router's tests in eh-os-contract run each check alone, and the review of
-  EmpoweredHouse/eh-os-contract#621 undid each check and watched its test fail.
+  EmpoweredHouse/eh-os-contract#621 undid the guard's address, `Host`, CORS, CSRF and `return_to`
+  checks and watched each test fail.
 - Bad, because the `forward` takes every path under `/dev`, so an application that mounts it
   before its own `/dev` routes loses them. Mitigation: the library's docs and the template put the
   line after the generated `/dev` scope.
-- Neutral: the router's own docs say what its guard cannot remove: a CORS header that a host's
-  plug adds as the answer is sent.
+- Bad, because the router cannot remove a CORS header that it never sees: one from a CORS plug in
+  the endpoint that answers a preflight `OPTIONS` itself, or one that a plug adds as the answer is
+  sent, through a callback registered before the router's. Mitigation: the router's docs say to
+  keep such a plug off the `/dev` paths, and the template adds none.
+- Bad, because a browser that opened the printed link once passes the guard with its session alone
+  until the application restarts, and a session cookie on `localhost` is sent to every port of it.
+  The same cookie, once signed in, already carries the development credential.
 
 ### Confirmation
 
-- In eh-os-contract (EmpoweredHouse/eh-os-contract#621, `test/development_test.exs`): the guard
+- In eh-os-contract (EmpoweredHouse/eh-os-contract#621,
+  `packages/eh_os_contract_auth/test/development_test.exs`): the guard
   with each check alone, the others holding (no token, a wrong token, an address other than
   loopback, another `Host`, a forwarded address and host), and no `Access-Control-Allow-` header;
   the router's page and form, a form without the CSRF token refused, `return_to` limited to a
@@ -93,8 +104,9 @@ has one copy, tested in the library with the mode it calls, and an application w
   that D-166's Confirmation put in ehos-tools.
 - In ehos-tools ([EmpoweredHouse/ehos-tools#882](https://github.com/EmpoweredHouse/ehos-tools/issues/882)),
   to be written with the template's change: the generated router holds the `forward` only in the
-  `dev_routes` block, after the generated `/dev` scope, and `config/prod.exs` and
-  `config/runtime.exs` do not set the switch.
+  `dev_routes` block, outside any pipeline and after the generated `/dev` scope; the generated
+  endpoint has no CORS plug; and `config/prod.exs` and `config/runtime.exs` do not set the
+  switch.
 
 ## Pros and cons of the options
 
