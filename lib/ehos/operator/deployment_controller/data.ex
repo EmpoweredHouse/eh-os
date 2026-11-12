@@ -2,8 +2,8 @@ defmodule Ehos.Operator.DeploymentController.Data do
   @moduledoc """
   Applies a deployment's data binding (D-54), which `Ehos.Operator.DeploymentController` reports
   as `DataReady`: the schema's roles checked to be this binding's, each role's password and its
-  copy, the two `DatabaseRole`s, the schema in the resource's `apps` `Database`, the instance's
-  managing role `ehos_sessions`, the rule to the instance, and the grants Job.
+  copy, the two `DatabaseRole`s, the schema in the resource's `apps` `Database`, the rule to the
+  instance, and the grants Job.
   """
 
   import Ehos.Operator.DeploymentController.Objects,
@@ -30,19 +30,17 @@ defmodule Ehos.Operator.DeploymentController.Data do
     granted? = granted == job
 
     with :ok <- owned(conn, binding),
-         {:ok, instance} <- supported(conn, binding),
+         :ok <- supported(conn, binding),
          :ok <- passwords(conn, binding),
          :ok <- roles(conn, binding, settings),
          :ok <- schema(conn, binding),
-         :ok <- sessions(conn, binding, instance),
          :ok <- applied(conn, Binding.network_policy(binding), "NetworkPolicyNotApplied") do
-      if granted?, do: {:ok, job}, else: grant(conn, binding, settings, granted, instance)
+      if granted?, do: {:ok, job}, else: grant(conn, binding, settings, granted)
     end
   end
 
-  defp grant(conn, binding, settings, granted, instance) do
+  defp grant(conn, binding, settings, granted) do
     with :ok <- created_by_cloudnativepg(conn, binding),
-         :ok <- let_go(conn, binding, instance),
          do: grants(conn, binding, settings, granted)
   end
 
@@ -273,13 +271,9 @@ defmodule Ehos.Operator.DeploymentController.Data do
     name = binding.resource
 
     case Kube.current().get(conn, "postgresql.cnpg.io/v1", "Cluster", @data, name) do
-      {:ok,
-       %{
-         "metadata" => %{"uid" => uid},
-         "status" => %{"pgDataImageInfo" => %{"majorVersion" => version}}
-       }}
-      when is_integer(version) and version >= 16 and is_binary(uid) ->
-        {:ok, uid}
+      {:ok, %{"status" => %{"pgDataImageInfo" => %{"majorVersion" => version}}}}
+      when is_integer(version) and version >= 16 ->
+        :ok
 
       {:ok, %{"status" => %{"pgDataImageInfo" => %{"majorVersion" => version}}}}
       when is_integer(version) ->
@@ -295,98 +289,6 @@ defmodule Ehos.Operator.DeploymentController.Data do
 
       {:error, reason} ->
         {:error, "Provisioning", "The instance #{name}: #{describe(reason)}"}
-    end
-  end
-
-  # D-116, D-150: the instance's managing role, which the grants Job grants to, so it is there
-  # before the Job runs. CloudNativePG makes it from its object, once: it would revoke, at each
-  # reconcile, the memberships the role gets in the roles it makes. So once it is applied, the
-  # instance's apps Database is marked with the instance's Cluster's uid, and only then the object
-  # deleted, the role kept. A pass on a marked instance deletes an object a stopped or concurrent
-  # pass left, and writes nothing else; a mark of an earlier Cluster of that name, whose role went
-  # with it, counts for nothing. Its password is written once, and only here: a create that finds
-  # it there keeps it, since the operator may not read it.
-  defp sessions(conn, binding, instance) do
-    with {:ok, database} <- apps_database(conn, binding) do
-      cond do
-        sessions_made?(database, instance) -> let_go_of_object(conn, binding)
-        sessions_applied?(conn, binding) -> marked(conn, binding, database, instance)
-        true -> sessions_written(conn, binding)
-      end
-    end
-  end
-
-  defp sessions_written(conn, binding) do
-    password = Binding.sessions_password(binding.resource, Binding.new_password())
-
-    case Kube.current().create(conn, password) do
-      result when result in [:ok, {:error, :already_exists}] ->
-        applied(conn, Binding.sessions_role(binding.resource), "RoleNotApplied")
-
-      {:error, reason} ->
-        {:error, "PasswordNotWritten", "#{password["metadata"]["name"]}: #{describe(reason)}"}
-    end
-  end
-
-  defp sessions_made?(database, instance),
-    do: get_in(database, ["metadata", "annotations", Binding.sessions_mark()]) == instance
-
-  defp apps_database(conn, binding) do
-    name = Binding.database_name(binding.resource)
-
-    case Kube.current().get(conn, "postgresql.cnpg.io/v1", "Database", @data, name) do
-      {:ok, database} -> {:ok, database}
-      {:error, reason} -> {:error, "SchemaNotAdded", "#{name}: #{describe(reason)}"}
-    end
-  end
-
-  # The grants wait for the mark. Another binding's pass may have made the object again after this
-  # one's was let go, between this pass's `sessions/3` and here: it goes too.
-  defp let_go(conn, binding, instance) do
-    with {:ok, database} <- apps_database(conn, binding) do
-      if sessions_made?(database, instance),
-        do: let_go_of_object(conn, binding),
-        else: {:error, "Provisioning", "CloudNativePG has not made the role ehos_sessions yet."}
-    end
-  end
-
-  defp sessions_applied?(conn, binding) do
-    conn
-    |> Kube.current().get(
-      "postgresql.cnpg.io/v1",
-      "DatabaseRole",
-      @data,
-      Binding.sessions_object_name(binding.resource)
-    )
-    |> current?(&(&1["applied"] == true))
-  end
-
-  defp marked(conn, binding, database, instance) do
-    changes = %{"metadata" => %{"annotations" => %{Binding.sessions_mark() => instance}}}
-
-    case Kube.current().merge(conn, database, changes) do
-      :ok ->
-        let_go_of_object(conn, binding)
-
-      {:error, reason} ->
-        {:error, "RoleNotApplied",
-         "#{database["metadata"]["name"]}, marking ehos_sessions made: #{describe(reason)}"}
-    end
-  end
-
-  # Read first, so a pass on a marked instance writes nothing.
-  defp let_go_of_object(conn, binding) do
-    name = Binding.sessions_object_name(binding.resource)
-
-    case Kube.current().get(conn, "postgresql.cnpg.io/v1", "DatabaseRole", @data, name) do
-      {:ok, _object} ->
-        deleted(conn, "postgresql.cnpg.io/v1", "DatabaseRole", @data, name, "RoleNotApplied")
-
-      {:error, :not_found} ->
-        :ok
-
-      {:error, reason} ->
-        {:error, "RoleNotApplied", "#{name}: #{describe(reason)}"}
     end
   end
 
@@ -440,8 +342,7 @@ defmodule Ehos.Operator.DeploymentController.Data do
   defp schema_written(:ok), do: :ok
   defp schema_written({:error, reason}), do: {:error, "SchemaNotAdded", describe(reason)}
 
-  # The grants need both roles and the schema to exist, and the managing role, which `let_go/3`
-  # waits for. A role's status is its own, and counts only for the object's current generation.
+  # The grants need both roles and the schema to exist. A role's status is its own, and counts only for the object's current generation.
   # The Database's is every binding's: CloudNativePG does not advance its observed generation while
   # any one schema fails, so the binding's own schema's entry is what counts, and one broken binding
   # does not hold up the others.
