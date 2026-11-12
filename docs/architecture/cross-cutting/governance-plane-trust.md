@@ -117,7 +117,8 @@ application, without anything in EHOS saying so
    for a database credential on any application's schema, to read or write its rows for up to
    eight hours; the instances refuse its own connections, so it reaches no data with one that it
    could not reach as above ([reaching an application's data](../operation/data-sessions.md));
-   [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) takes this away before it is released.
+   [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) takes the right in OpenBao away before it is released, and a
+   session's object for any schema takes its place.
 3. **Every log, and lines in any.** It reads every application's logs and adds lines to any of
    them, OpenBao's audit among them; by adding enough it pushes the oldest out, since the store
    drops the oldest days when its disk fills
@@ -157,7 +158,7 @@ application, without anything in EHOS saying so
   ([the operator](../operation/operator-and-cluster-objects.md)).
 - **What it can touch directly.** It reads no secret of the cluster's but those given to its own
   pods, and nothing in OpenBao but the database credentials it asks for, a right D-171 takes
-  away. It cannot start a pod,
+  away before it is released. It cannot start a pod,
   give itself a role in the cluster, run a command in a container, or change an admission policy.
 - **Where it can connect inside.** The data's namespace and the environments' pods refuse it,
   except through the addresses every caller has, once a new pod's rules are in place

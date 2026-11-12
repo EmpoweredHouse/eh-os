@@ -28,8 +28,8 @@ end.
   by its client, by someone ending it or by the person losing the right, its role loses its
   sign-in and its group, its connections are ended and it is dropped. A keeper, a part of EHOS
   beside the instances, ends the connections at a session's time with the governance plane and
-  the operator stopped; the other ends need them, and CloudNativePG's operator, which applies a
-  role's end.
+  the operator stopped. Taking the role's group and dropping it, and every other end, need them
+  and CloudNativePG's operator, which applies a role's end.
 - Sessions are a person's alone, and limited per person and per instance, so the connections they
   take from an instance are bounded.
 
@@ -65,12 +65,13 @@ decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/10
   the instance's log names that session's person. It gains no data: it already reads every
   application's database password ([the operator](operator-and-cluster-objects.md)).
 - **The keeper's role** can end any connection on an instance but a superuser's, the
-  applications' and replication's too. It holds no privilege on a schema, except while it drops
-  what an ended session's role owns, when it is a member of that role; a compromised operator
+  applications' and replication's too. It holds no privilege on a schema. While it drops what an
+  ended session's role owns, it is a member of that role, which holds nothing by then; a
+  compromised operator
   can make it a member of a session's role that has not ended, and whoever then holds the
   keeper's certificate holds that session's group.
-- **What verifies a session's password** is in EHOS's database and the cluster until the session
-  ends. A client that is not `ehosctl` may have made it from a weak password, which whoever
+- **What verifies a session's password** is in EHOS's database until the session ends, and in
+  the cluster until its role is dropped. A client that is not `ehosctl` may have made it from a weak password, which whoever
   reads them can guess.
 - **Opening a session, and ending one early,** need the operator and CloudNativePG's operator
   running. A session ended early keeps its role until they have acted, and its tunnel closes

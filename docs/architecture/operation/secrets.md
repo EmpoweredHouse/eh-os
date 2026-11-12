@@ -25,7 +25,7 @@ access:
   OpenBao holds no read;
 - **the operator reads values**, and writes none.
 
-OpenBao keeps these values and nothing else: a person's database session needs nothing of it
+OpenBao is to keep these values and nothing else: a person's database session needs nothing of it
 ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)). What `main` holds today, in no release, is an earlier design's part, which D-171 takes
 out before one: OpenBao can issue a person's database credential
 ([reaching an application's data](data-sessions.md)); the governance plane may ask for one and

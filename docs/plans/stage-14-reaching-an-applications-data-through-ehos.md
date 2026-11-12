@@ -249,19 +249,25 @@ Built as written below, and taken back by step 3a: [D-171](../adr/0171-a-person-
   `Sessions` and its `SessionsReady` condition, what `docs/INSTALLING.md` says of them, and
   `test/cluster/session_credentials_test.exs`. Its changelog lines under "Unreleased" go with
   it. The chart's `dataAccess.maxSessionTtl` stays: it is the ceiling that step 3c's admission
-  rule reads. A cluster that ran step 3 from `main` removes the two mounts by hand; the issue
-  has the commands.
-- **The managing role, which is released** (from 0.24.0). At every start, and on each pass
-  until it holds, for every `Cluster` it lists in `ehos-data`, bound or not, the operator makes
-  `ehos_sessions`'s object once more: without login, without `createrole`, without a
-  membership, its password removed, dropped with its object. CloudNativePG's apply disarms the
-  role, also on an instance restored from a backup that holds it armed. Each binding's grants
-  Job revokes what it granted to `ehos_sessions` and the default privileges for it; the operator
+  rule reads. A development cluster that ran step 3 from `main` removes the two mounts by hand;
+  the issue has the commands.
+- **The managing role, which is released** (from 0.24.0). For every `Cluster` in `ehos-data`,
+  bound or not, the operator makes `ehos_sessions`'s object once more: without login, without
+  `createrole`, without a membership, its password removed, dropped with its object.
+  CloudNativePG's apply disarms the role. Each binding's grants Job revokes, where the role
+  exists, what it granted to `ehos_sessions` and the default privileges for it; the operator
   deletes the object once every binding on the instance has run it, and CloudNativePG drops the
-  role. A refusal, or an instance that is not ready, is tried again and said in a condition.
+  role.
+- **Once, for each `Cluster`.** When the role is dropped, or was never there, the operator marks
+  the instance with its `Cluster`'s uid, as step 2 marked it, and makes the object no more for
+  that uid. A `Cluster` made again or restored from a backup has another uid, and is disarmed
+  again. The operator watches `Cluster` in `ehos-data` for this, which it may already list, and
+  tries a refusal or an instance that is not ready again on a timer of its own, since no
+  deployment's pass covers an instance with no deployment. It says what it waits for in a
+  condition.
 - **Where the drop is refused.** A schema kept from a removed deployment has no Job. The
-  disarmed role stays there, the operator reports the instance, and the guide gives the
-  installation administrator the statement.
+  operator keeps the disarmed role's object there, so the role stays disarmed, reports the
+  instance, and the guide gives the installation administrator the statement.
 - **The Secret** `ehos-sessions-<instance>` holds a password no role has any more. The guide
   says to delete it, for every instance.
 - **The admission policy** admits `ehos_sessions` only disarmed, and the change from step 2's
@@ -269,13 +275,14 @@ Built as written below, and taken back by step 3a: [D-171](../adr/0171-a-person-
 - **What stays from step 2:** `EXECUTE` taken from `PUBLIC` on a schema's routines, the reserved
   connections and the sessions' share, `authentication_timeout`, `log_connections`, and the data
   CA's rotation.
-- **The threat model's** rows for the governance plane and OpenBao, and for OpenBao and the data
-  instances, change in this step's pull request.
+- **The threat model's** rows for the governance plane and OpenBao, for the operator and OpenBao
+  about people's sessions, and for OpenBao and the data instances, change in this step's pull
+  request.
 - To show, which the record lists as not checked: that the revocation leaves `ehos_sessions`
   with nothing that refuses its drop, a session's role left by a test among them.
 - Tests: the chart's (no `database` mount, no policy that names it, no rule from OpenBao to
   `ehos-data`). On the cluster, as the operator's account, `ehos_sessions` in step 2's shape is
-  refused. On the cluster, after an upgrade from 0.28.0: `ehos_sessions` cannot sign in, make a
+  refused, and the change from that shape to the disarmed one is admitted. On the cluster, after an upgrade from 0.28.0: `ehos_sessions` cannot sign in, make a
   role or end a connection on any instance, one with no binding among them; no role but the
   instance's own holds `CREATEROLE`; an instance whose bindings all ran their grants has no
   `ehos_sessions`; one with a kept schema keeps it disarmed and says so.
@@ -319,7 +326,9 @@ Built as written below, and taken back by step 3a: [D-171](../adr/0171-a-person-
 - **Its end.** The operator changes the object to no login, no group and `validUntil` that
   moment; once CloudNativePG has applied it, it deletes the object, then the Secret. A removal
   of a deployment ends its binding's sessions this way first; what such a removal waits for
-  where a session's object stays `Terminating` is said here (#1187).
+  where a session's object stays `Terminating` is said here (#1187). A session's role whose
+  `EhosSession` is gone is ended the same way: the operator compares the two when it starts and
+  when one is deleted.
 - **The admission policy**: a session's name, in the object and the Secret named for it, exactly
   one group of the schema its label names, no other attribute, a lifetime of at most the
   installation's ceiling from its creation, and no change but that of its end.
@@ -331,7 +340,9 @@ Built as written below, and taken back by step 3a: [D-171](../adr/0171-a-person-
   opened at once, signed in from outside the instance's pod; how a replaced Secret of a live
   session is noticed.
 - Tests: on the cluster, #1542's cases moved here, and D-171's Confirmation for the role, its
-  end and the admission policy; the role holds exactly the verifier sent; a new statement of an
+  end and the admission policy; an `EhosSession` with a value that is not a verifier, and a
+  change of its verifier, are each refused; the governance plane's account is refused a write
+  of the kind; the role holds exactly the verifier sent; a new statement of an
   ended session's role, and of a connection whose role was dropped, is refused; the time from an
   `EhosSession` to the first sign-in for 50 written at once, with none past 2 seconds, recorded
   on the issue.
@@ -341,15 +352,16 @@ Built as written below, and taken back by step 3a: [D-171](../adr/0171-a-person-
 
 - **The part.** `EHOS_ROLE=keeper` (D-26 amended): a Deployment in `ehos-data` that the chart
   writes, with no listener and no service account's token. It holds one connection to every pod
-  of each managed instance, and every few seconds ends there each backend of a session's role
+  of each managed instance, each with a bounded wait so that one pod that hangs holds no other,
+  and every few seconds ends there each backend of a session's role
   past its `rolvaliduntil` or without login, and each backend whose role is gone.
 - **Its role.** `ehos_keeper`, whose object the operator writes on each instance and nothing
   else writes: a member of `pg_signal_backend` and `pg_use_reserved_connections`, within the 3
   connections `ehos_sessions` had, no password, a certificate CloudNativePG issues. `pg_hba`
   admits it with that certificate from the keeper's pods and refuses it from anywhere else. The
   admission policy holds the object whole, admits no second object that names the role or asks
-  for its certificate, and never lets it be deleted. It holds what `ehos_sessions` did not need
-  (#1527): the right to end any connection but a superuser's.
+  for its certificate, and never lets it be deleted. The role holds what `ehos_sessions` did not
+  need (#1527): the right to end any connection but a superuser's.
 - **What an ended role owns.** When a session's object stays `Terminating` because its role owns
   something, the operator adds that role, by then without login or group, to `ehos_keeper`'s
   `inRoles`; the keeper runs `DROP OWNED BY`; the operator takes the name out again before the
@@ -383,17 +395,23 @@ Built as written below, and taken back by step 3a: [D-171](../adr/0171-a-person-
 
 - `Ehos.DataAccess` (name decided on the issue): opening a session checks, in D-116's order, that
   the principal is a person, the capability for the application × environment, one open database
-  session per person there, the instance's limit, and how many sessions the person opened in the
-  last hour; refuses a value that is not, whole, a verifier; keeps the session (person,
+  session per person there and the instance's limit; refuses a value that is not, whole, a verifier; keeps the session (person,
   application, environment, level, role's name, opened, expires, ended and why) and records it;
   writes its `EhosSession` (step 3c); and answers once the operator says the role is applied.
-  It waits a bounded time for that, sized against CloudNativePG's 30 seconds; past it the
-  session is ended, recorded so, and the request refused. It asks OpenBao nothing, and holds no
-  password. One function behind the console, `/api/v1` and `ehosctl`.
-- Ending a session sets its object's end, and records it. The governance plane deletes the
-  object once the operator says the role is dropped, and keeps the verifier no longer than the
-  object.
-- The governance plane's `Role` gains the right to write `EhosSession`, here and not before.
+  It waits a bounded time for that, longer than CloudNativePG's 30 seconds, outside the lock
+  that opening takes and outside any transaction, and one watch serves every request that
+  waits; past it the session is ended, recorded so, and the request refused. It asks OpenBao
+  nothing, and holds no password. One function behind the console, `/api/v1` and `ehosctl`.
+- A limit on how many sessions a person opens in an hour, which no record holds yet: the issue
+  decides it, and a session ended by the wait counts in it. Each opening costs the instance a
+  reconcile of its roles.
+- Ending a session sets its object's end, and records it. The governance plane removes its own
+  copy of the verifier then, and deletes the object once the operator says the role is dropped.
+  The instance's limit counts a session until its object is gone, so objects that are never
+  dropped do not grow without bound.
+- The governance plane's `Role` gains the right to write `EhosSession`, here and not before. The
+  threat model's row for the governance plane and the cluster changes in this step's pull
+  request.
 - The data capabilities in `Ehos.Authority`'s catalogue (`ehos.data.read`, `ehos.data.write`) and
   the roles that hold them (D-116, without the port ones, which wait for #1070), with
   `ehos.data.write` holding only at one application × environment; audit actions
@@ -424,8 +442,8 @@ Built as written below, and taken back by step 3a: [D-171](../adr/0171-a-person-
 - Tests: granted and refused at each scope, and refused for an agent; the limits, the hourly one
   among them; a refused request writes no object; an ended session's role loses its sign-in and
   group; a role that is not applied in time ends its session; nothing kept, returned or logged
-  is a password, and a request that sends one, or a verifier with a line's end after it, is
-  refused; the time from the request to the first sign-in for 50 sessions opened at once
+  is a password, and a request that sends one, or a verifier with a line's end after it or in
+  unpadded base64, is refused; the time from the request to the first sign-in for 50 sessions opened at once
   through the API, with none past 2 seconds, recorded on the issue.
 - Depends on step 3d.
 
@@ -447,6 +465,7 @@ Built as written below, and taken back by step 3a: [D-171](../adr/0171-a-person-
   controller's gaining the gateway's port; the gateway admitting the ingress controller alone; the
   instances admitting the gateway on 5432; the internal listener admitting the gateway. D-125's rule
   is unchanged.
+- The threat model gains the gateway's crossings in this step's pull request.
 - Tests: D-149's Confirmation.
 - Depends on step 4.
 
@@ -456,7 +475,7 @@ Built as written below, and taken back by step 3a: [D-171](../adr/0171-a-person-
   random source, as text, and its SCRAM-SHA-256 verifier with a salt of its own; opens a session
   with the verifier; listens on a local port; starts `psql` with the connection as libpq
   variables and the password in a temporary password file only the person can read, which it
-  removes however it exits; and ends the session when `psql` exits or the tunnel closes.
+  removes when it exits, and at its next start one that a kill left behind; and ends the session when `psql` exits or the tunnel closes.
   `ehosctl` sends the password to no part of EHOS (D-171). The password's length and the
   verifier's parameters are named on the issue.
 - `ehosctl db tunnel <app> --env E [--write] [--ttl D]`: the same tunnel, kept open until
@@ -526,8 +545,8 @@ milestone closed.
   gateway taken over can deny an instance with connections that never sign in.
   The governance plane reaches no instance (D-149).
 - **A role on every instance that ends connections.** The keeper's role can end any connection
-  on its instance but a superuser's, the applications' too. It reads no data, has no password,
-  and signs in from the keeper's pods alone (D-171).
+  on its instance but a superuser's, the applications' and replication's too. It holds no
+  privilege on a schema, has no password, and signs in from the keeper's pods alone (D-171).
 - **A wait nobody has explained.** One session in four waited 30 seconds for its role in #1542.
   Step 3c finds the cause; D-171 is revisited if a session cannot be opened within 2 seconds.
 - **What an open connection keeps.** After a session's end, a connection that took its group
