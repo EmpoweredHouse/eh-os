@@ -25,9 +25,9 @@ accepted that day in [#995](https://github.com/EmpoweredHouse/eh-os/pull/995), a
 
 **Current:** the plan is done, on 12 November 2026. Steps 1 to 6 are done.
 
-- A workload asks for CPU and memory in `ehos.yaml/v7`, and a deployment or a promotion that does
-  not fit its environment's quota is refused, `no_room`
-  ([#1006](https://github.com/EmpoweredHouse/eh-os/issues/1006)).
+- A workload asks for CPU and memory in `ehos.yaml/v7`. A deployment that does not fit its
+  environment's quota is refused, `no_room`, and a promotion request `would_be_refused`, each
+  naming the shortfall ([#1006](https://github.com/EmpoweredHouse/eh-os/issues/1006)).
 - An environment that is not ephemeral is given its own quota through the console and the API,
   within `environments.ceiling`, and the operator clamps a spec above a ceiling instead of
   refusing it ([#1013](https://github.com/EmpoweredHouse/eh-os/issues/1013), cleanups
