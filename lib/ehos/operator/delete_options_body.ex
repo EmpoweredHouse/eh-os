@@ -2,7 +2,7 @@ defmodule Ehos.Operator.DeleteOptionsBody do
   @moduledoc """
   Encodes a request's body as JSON, a `DELETE`'s included, in place of the `k8s` library's
   `K8s.Middleware.Request.EncodeBody`, which sends a `DELETE` with no body. A `DELETE` carries its
-  preconditions only in its body, as `DeleteOptions`: `Ehos.Operator.KubeImpl.delete_exact/6`
+  preconditions only in its body, as `DeleteOptions`: `c:Ehos.Operator.Kube.delete_exact/6`
   puts this middleware in the place of the library's for its one call (D-172).
   """
 
