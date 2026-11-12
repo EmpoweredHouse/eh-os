@@ -373,8 +373,8 @@ defmodule Ehos.Deployments do
   # and until then no read is allowed. Any other error is a defect, and raises. deploy/5 is called
   # outside any transaction, so the give's own rolled back alone.
   defp given(what, environment_id, give) do
-    {:ok, given} = give.()
-    {:ok, given}
+    {:ok, _given} = result = give.()
+    result
   rescue
     error in [DBConnection.ConnectionError, Postgrex.Error] ->
       not_given(what, environment_id, error, __STACKTRACE__)
@@ -855,13 +855,24 @@ defmodule Ehos.Deployments do
     # Each in turn, so one whose give fails leaves the others theirs, and is given again next pass.
     for {environment_id, application_id} <- TemplateEntries.awaiting_role_bindings(),
         Reads.in_force_since?(application_id, environment_id, since),
-        {:ok, bound} <- [
-          given(:role_bindings, environment_id, fn ->
-            TemplateEntries.give_role_bindings(Scope.governance(), environment_id)
-          end)
-        ],
+        {:ok, bound} <- [missed(environment_id)],
         binding <- bound,
         do: binding
+  end
+
+  # A defect in one environment's give is logged, by its kind, and the others are given all the
+  # same: raised, it would stop every pass at that environment, and restart the poller each time.
+  defp missed(environment_id) do
+    given(:role_bindings, environment_id, fn ->
+      TemplateEntries.give_role_bindings(Scope.governance(), environment_id)
+    end)
+  rescue
+    error ->
+      Logger.error(
+        "the role_bindings from a template were not given to #{environment_id}: #{inspect(error.__struct__)}"
+      )
+
+      :not_given
   end
 
   @doc """

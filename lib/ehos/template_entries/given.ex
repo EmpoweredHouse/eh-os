@@ -34,11 +34,11 @@ defmodule Ehos.TemplateEntries.Given do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Audit
-  alias Ehos.Authority
   alias Ehos.Authority.RoleBinding
   alias Ehos.Environments
   alias Ehos.Environments.{Environment, TemplateRoleEntry}
   alias Ehos.Repo
+  alias Ehos.TemplateEntries.Locks
   alias Ehos.RoleBindings
 
   @bind "ehos.role_binding.manage"
@@ -92,11 +92,7 @@ defmodule Ehos.TemplateEntries.Given do
 
   defp given(scope, environment_id) do
     Repo.transact(fn ->
-      # D-47's lock is held while the environment's row is waited for, so that wait, or the lock's
-      # own, is a few seconds at most: every sign-in waits behind it. A give that times out is the
-      # caller's to tell, and the poller gives it again later.
-      _ = Repo.query!("SET LOCAL lock_timeout = '5s'")
-      :ok = Authority.lock_bindings()
+      :ok = Locks.bindings_then_row()
 
       environment_id
       |> Environments.lock_current(:update)

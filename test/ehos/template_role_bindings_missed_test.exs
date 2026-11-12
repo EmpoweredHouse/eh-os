@@ -135,6 +135,33 @@ defmodule Ehos.TemplateRoleBindingsMissedTest do
     assert log =~ "not given to #{c.environment.id}: lock_not_available"
   end
 
+  test "on the poller's pass, a defect in one environment's give is logged and leaves the others theirs",
+       c do
+    other = ephemeral(c)
+    failing_give!(c.environment, "lock_not_available")
+    failing_give!(other, "lock_not_available", "fail_other")
+
+    _log =
+      capture_log(fn ->
+        deploy(c, c.environment)
+        deploy(c, other)
+      end)
+
+    Repo.query!("DROP TRIGGER fail_other ON environments")
+    Repo.query!("DROP TRIGGER fail_give ON environments")
+    failing_give!(c.environment, "check_violation", "fail_give_defect")
+
+    log =
+      capture_log(fn ->
+        assert [%RoleBinding{environment_id: given}] =
+                 Deployments.give_missed_role_bindings(pending_after: 0)
+
+        assert given == other.id
+      end)
+
+    assert log =~ "not given to #{c.environment.id}: Postgrex.Error"
+  end
+
   test "the poller's pass gives nothing where a deployment gave them, or where none is in force",
        c do
     assert Deployments.give_missed_role_bindings(pending_after: 0) == []
