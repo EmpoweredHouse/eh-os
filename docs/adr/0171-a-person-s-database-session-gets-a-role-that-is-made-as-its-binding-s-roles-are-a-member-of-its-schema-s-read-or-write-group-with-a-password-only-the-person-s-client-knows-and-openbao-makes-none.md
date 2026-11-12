@@ -1,13 +1,13 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-12
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-54, D-55, D-99, D-104, D-115, D-116, D-149, D-150, D-167, D-170, "#1541", "#1542", "the audit of Stage 14's steps 2 and 3 (#1527 to #1541)", CloudNativePG 1.30.1's DatabaseRole, PostgreSQL 18's signalling and role membership]
 ---
 
 # D-171 · A person's database session gets a role that is made as its binding's roles are, a member of its schema's read or write group, with a password only the person's client knows, and OpenBao makes none
 
-Once accepted, it supersedes
+Supersedes
 [D-150](0150-the-operator-makes-each-instance-s-managing-role-through-cloudnativepg-once-then-lets-go-of-its-object-so-the-roles-it-makes-stay-its-own.md)
 and
 [D-167](0167-the-operator-keeps-each-instance-s-managing-role-password-in-openbao-before-it-makes-the-role-and-writes-openbao-s-connection-again-from-it-never-changing-it.md),

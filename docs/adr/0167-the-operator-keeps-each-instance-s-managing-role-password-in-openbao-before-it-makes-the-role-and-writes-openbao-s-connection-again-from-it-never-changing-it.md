@@ -1,11 +1,13 @@
 ---
-status: accepted
+status: superseded by D-171
 date: 2026-11-04
 decision-makers: [Emil]
 consulted: [D-55, D-99, D-116, D-150, "#1073", "#1181", OpenBao 2.7.1's database secrets engine and KV version 2]
 ---
 
 # D-167 · The operator keeps each instance's managing role's password in OpenBao before it makes the role, and writes OpenBao's connection again from it, never changing it
+
+*Superseded by [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) (accepted, 12 November 2026):* a person's session's role is made as its binding's roles are, by CloudNativePG, and no instance has a managing role.
 
 Amends [D-116](0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md)
 ("The managing role on each instance": its password, and what happens when OpenBao loses the

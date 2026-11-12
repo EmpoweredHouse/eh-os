@@ -7,6 +7,8 @@ consulted: ["#962", "#964", "#536", "#553", "#570", "#574", "#778", D-26, D-31, 
 
 # D-149 · A person's database session reaches its instance through a data gateway of its own, not the governance plane
 
+*Amended by [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) (accepted, 12 November 2026):* what ends a session's connections on its instance is the keeper, whose role holds the reserved connections `ehos_sessions` held, not OpenBao; and the governance plane hands no password to the client, which makes its own.
+
 Amends [D-116](0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md)
 (where the tunnel runs, how a client proves its session, who may reach a production environment,
 what keeps sessions from taking an instance or holding back a deployment, and that port sessions

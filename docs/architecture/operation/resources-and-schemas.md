@@ -56,7 +56,9 @@ environment, and two database roles ([D-54](../../adr/0054-resources-bindings-an
 The operator makes them through CloudNativePG's own objects, and a short job run as the owner role
 grants the runtime role its rights, the routines the migrations make to it alone. Each instance
 also has one role of EHOS's, `ehos_sessions`, which the job gives what the runtime role has, to
-grant on: it is how a person's data session will get a role of its own
+grant on. It is from an earlier design of people's data sessions, and
+[D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) takes it back: a session's role will be a member of a read or a write
+group role of its schema, made with the resource binding's roles
 ([reaching an application's data](data-sessions.md)). The name's length is checked when an environment is made
 and when an application gets its first resource binding there ([D-63](../../adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md)). The workload gets the runtime role's password and the
 address at start ([what a workload is given at start](../application/given-at-start.md)).

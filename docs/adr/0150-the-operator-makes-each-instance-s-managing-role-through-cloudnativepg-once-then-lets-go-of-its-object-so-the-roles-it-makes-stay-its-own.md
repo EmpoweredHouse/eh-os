@@ -1,11 +1,13 @@
 ---
-status: accepted
+status: superseded by D-171
 date: 2026-10-28
 decision-makers: [Emil]
 consulted: [D-54, D-55, D-116, D-149, "#1073", CloudNativePG 1.30.1's DatabaseRole, PostgreSQL 18's CREATEROLE]
 ---
 
 # D-150 · The operator makes each instance's managing role through CloudNativePG once, then lets go of its object, so the roles it makes stay its own
+
+*Superseded by [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) (accepted, 12 November 2026):* a person's session's role is made as its binding's roles are, by CloudNativePG, and no instance has a managing role.
 
 Amends [D-116](0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md)
 ("The managing role on each instance") and [D-55](0055-operator-realises-environments-and-deployments.md)
