@@ -84,7 +84,10 @@ Before a deployment or a promotion reaches the cluster, EHOS counts one pod of e
 force in the environment, this one in place of the version it replaces, and room for one more pod,
 which a rollout runs beside the old one. A deployment that does not fit every key the quota bounds,
 or whose container the environment's limits do not take, is refused, `no_room`, and its preview
-says how much is needed and how much the quota holds. The limits do not take a container above the
+says how much is needed and how much the quota holds. The refusal also says how to make room: whom
+to ask to raise the quota or the limits of the environment, or the ceiling of the installation, or
+to ask for less in `needs.compute`. An ephemeral environment keeps the quota of its environment
+template from when it was made, so it needs a new one from a template with more room. The limits do not take a container above the
 most they give one, or below the least they let one ask for. A rotation of a secret is never
 refused for it. A pod that fits the quota but no server still waits in the cluster, and its rollout
 is reported stalled.
