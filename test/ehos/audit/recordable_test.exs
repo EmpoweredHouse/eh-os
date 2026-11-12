@@ -42,12 +42,31 @@ defmodule Ehos.Audit.RecordableTest do
     workload = %{id: Ecto.UUID.generate()}
     stub_hits()
 
-    assert Audit.recordable_refusal?(%Scope{person: person}, "secret.read")
+    assert Audit.recordable_refusal?(%Scope{person: person}, "secret.read", :capability)
     assert_received {:hit, "secret.read_refused:principal:" <> id, 60_000, 60, 1}
     assert id == person.id
 
-    assert Audit.recordable_refusal?(%Scope{workload: workload, via: :api}, "secret.read")
+    assert Audit.recordable_refusal?(
+             %Scope{workload: workload, via: :api},
+             "secret.read",
+             :capability
+           )
+
     assert_received {:hit, "secret.read_refused:workload:" <> id, 60_000, 60, 1}
     assert id == workload.id
+  end
+
+  @tag evidence: "FM-21"
+  test "counts a refusal in a decision apart from a refusal of a missing capability" do
+    person = %{id: Ecto.UUID.generate()}
+    in_decision = "secret.set_refused_in_decision:principal:#{person.id}"
+    stub_hits(%{in_decision => {:deny, 0}})
+
+    refute Audit.recordable_refusal?(%Scope{person: person}, "secret.set", :decision)
+    assert_received {:hit, ^in_decision, 60_000, 60, 1}
+
+    assert Audit.recordable_refusal?(%Scope{person: person}, "secret.set", :capability)
+    assert_received {:hit, "secret.set_refused:principal:" <> id, 60_000, 60, 1}
+    assert id == person.id
   end
 end

@@ -223,15 +223,22 @@ defmodule Ehos.Audit do
   or `{:error, reason}`. A reason `{code, value}`, whose `code` is an atom, carries back to the
   caller what the refusal found, such as what holds a count; the row keeps `code` alone, and what
   `entry` says of the value.
+
+  With `bounded: true`, a refusal is a row only while `recordable_refusal?/3` allows it: for a
+  decision that a person who holds the capability can repeat at will, such as a setting refused
+  for its value (D-145). A `:missing_capability`, the capability lost under the lock, counts as
+  `:capability`, and any other reason as `:decision`.
   """
   @spec decide(
           Scope.t() | nil,
           action(),
           entry(),
-          (-> {:ok, value, entry()} | {:error, term()} | {:error, term(), entry()})
+          (-> {:ok, value, entry()} | {:error, term()} | {:error, term(), entry()}),
+          bounded: boolean()
         ) :: {:ok, value} | {:error, term()}
         when value: term()
-  def decide(scope, action, entry, decide) when is_function(decide, 0) do
+  def decide(scope, action, entry, decide, opts \\ []) when is_function(decide, 0) do
+    bounded? = opts |> Keyword.validate!(bounded: false) |> Keyword.fetch!(:bounded)
     action = action!(action)
 
     result =
@@ -254,15 +261,26 @@ defmodule Ehos.Audit do
         {:ok, value}
 
       {:error, {:refused, reason, more}} ->
-        _ = refused(scope, action, reason, merge(entry, more))
-        {:error, reason}
+        refused_in_decision(scope, action, reason, merge(entry, more), bounded?)
 
       # A transaction inside `decide` rolled back and `decide` went on: nothing was changed.
       {:error, reason} ->
-        _ = refused(scope, action, reason, entry)
-        {:error, reason}
+        refused_in_decision(scope, action, reason, entry, bounded?)
     end
   end
+
+  defp refused_in_decision(scope, action, reason, entry, bounded?) do
+    _recorded =
+      (not bounded? or recordable_refusal?(scope, action, kind(reason))) and
+        refused(scope, action, reason, entry)
+
+    {:error, reason}
+  end
+
+  # D-47: a capability lost while the decision waited for the lock is counted as one the caller
+  # lacks, so that cheap refusals in a decision cannot hide it.
+  defp kind(:missing_capability), do: :capability
+  defp kind(_reason), do: :decision
 
   @doc """
   What a row keeps of text a caller sent that names nothing EHOS holds, such as a role asked for
@@ -321,13 +339,21 @@ defmodule Ehos.Audit do
 
   @doc """
   Whether a refusal of `action` to `scope` is to be a row, as `recordable?/1` says, counted against
-  the action and whoever was refused: the principal, or else the workload, so that each caller
-  loops through a bound of its own. A refusal any credential can repeat at will asks it before it
-  records (D-145).
+  the action, its kind and whoever was refused: the principal, or else the workload, so that each
+  caller loops through a bound of its own. A refusal any credential can repeat at will asks it
+  before it records (D-145).
+
+  `kind` is `:capability` for a refusal of what the caller may not do, and `:decision` for one
+  that a caller who may do it gets from the decision, such as a value that is not valid. Each kind
+  has its own bound, so that cheap refusals where the caller may act do not hide its refusals
+  where it may not.
   """
-  @spec recordable_refusal?(Scope.t() | nil, action()) :: boolean()
-  def recordable_refusal?(scope, action),
-    do: recordable?(["#{action}_refused:#{refused_by(scope)}"])
+  @spec recordable_refusal?(Scope.t() | nil, action(), :capability | :decision) :: boolean()
+  def recordable_refusal?(scope, action, kind),
+    do: recordable?([refusal_key(action, kind) <> refused_by(scope)])
+
+  defp refusal_key(action, :capability), do: "#{action}_refused:"
+  defp refusal_key(action, :decision), do: "#{action}_refused_in_decision:"
 
   # The principal as `Ehos.Accounts.Scope.principal/1` has it, a person or a deployment identity,
   # read from the scope's fields: the audit record does not call into accounts.

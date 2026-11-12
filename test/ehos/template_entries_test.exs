@@ -9,6 +9,7 @@ defmodule Ehos.TemplateEntriesTest do
 
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Audit.Event
+  alias Ehos.Authority.RoleBinding
   alias Ehos.Environments.{TemplatePeopleAgreement, TemplateRoleEntry, Templates}
   alias Ehos.{RateLimits, TemplateEntries}
 
@@ -162,6 +163,68 @@ defmodule Ehos.TemplateEntriesTest do
       assert_received {:hit, ^agree, 60_000, 60, 1}
       assert events_named("environment_template.set_role_entry") == []
       assert events_named("environment_template.agree_people") == []
+    end
+
+    @tag evidence: "FM-21"
+    test "does not record a change refused to a person who may make it, past their bound",
+         context do
+      %{application: app, template: template, binder: binder, tester: tester} = context
+      %{administrator: administrator} = context
+
+      set =
+        "environment_template.set_role_entry_refused_in_decision:principal:#{binder.person.id}"
+
+      remove =
+        "environment_template.remove_role_entry_refused_in_decision:principal:#{binder.person.id}"
+
+      withdraw =
+        "environment_template.withdraw_people_refused_in_decision:principal:#{administrator.person.id}"
+
+      RateLimits.stub_hits(%{set => {:deny, 0}, remove => {:deny, 0}, withdraw => {:deny, 0}})
+
+      assert TemplateEntries.set_role_entry(binder, app, template.name, tester.id, "accountant") ==
+               {:error, :unknown_role}
+
+      assert TemplateEntries.remove_role_entry(binder, app, template.name, Ecto.UUID.generate()) ==
+               {:error, :not_found}
+
+      assert TemplateEntries.withdraw_people(administrator, app, template.name) ==
+               {:error, :not_found}
+
+      assert_received {:hit, ^set, 60_000, 60, 1}
+      assert_received {:hit, ^remove, 60_000, 60, 1}
+      assert_received {:hit, ^withdraw, 60_000, 60, 1}
+      assert events_named("environment_template.set_role_entry") == []
+      assert events_named("environment_template.remove_role_entry") == []
+      assert events_named("environment_template.withdraw_people") == []
+    end
+
+    @tag evidence: "FM-21"
+    test "records a missing capability of an action while the person's refusals of it in a decision are past their bound",
+         context do
+      %{application: app, template: template, binder: binder, tester: tester} = context
+
+      set =
+        "environment_template.set_role_entry_refused_in_decision:principal:#{binder.person.id}"
+
+      RateLimits.stub_hits(%{set => {:deny, 0}})
+
+      assert TemplateEntries.set_role_entry(binder, app, template.name, tester.id, "accountant") ==
+               {:error, :unknown_role}
+
+      Repo.delete_all(from b in RoleBinding, where: b.principal_id == ^binder.person.id)
+
+      assert TemplateEntries.set_role_entry(
+               binder,
+               app,
+               template.name,
+               tester.id,
+               "#{app}.reader"
+             ) ==
+               {:error, :forbidden}
+
+      assert [%Event{outcome: :refused, reason: "missing_capability"}] =
+               events_named("environment_template.set_role_entry")
     end
 
     test "is refused to an agent, even one that holds the capability, and recorded as such",

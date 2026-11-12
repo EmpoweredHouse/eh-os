@@ -117,10 +117,10 @@ defmodule Ehos.Secrets do
          :ok <- may(scope, [@manage], at, "secret.set", given),
          entry = [capability: @manage, scope: at, details: given],
          :ok <- valid(scope, entry, name, value) do
+      decided = fn -> set_decided(scope, {app, place, at}, name, value) end
+
       scope
-      |> Audit.decide("secret.set", entry, fn ->
-        set_decided(scope, {app, place, at}, name, value)
-      end)
+      |> Audit.decide("secret.set", entry, decided, bounded: true)
       |> told_forbidden()
     end
   end
@@ -249,7 +249,8 @@ defmodule Ehos.Secrets do
     end
   end
 
-  # Checked before OpenBao is asked; recorded as `invalid` with the field, told with its rule.
+  # Checked before OpenBao is asked; recorded as `invalid` with the field up to the bound of a
+  # refusal in a decision (D-145), and told with its rule.
   defp valid(scope, entry, name, value) do
     case invalid(name, value) do
       nil ->
@@ -257,7 +258,11 @@ defmodule Ehos.Secrets do
 
       {field, rule} ->
         entry = Keyword.update!(entry, :details, &Map.put(&1, "field", field))
-        _ = Audit.refused(scope, "secret.set", :invalid, entry)
+
+        _recorded =
+          Audit.recordable_refusal?(scope, "secret.set", :decision) and
+            Audit.refused(scope, "secret.set", :invalid, entry)
+
         {:error, {:invalid, field, rule}}
     end
   end
@@ -294,10 +299,10 @@ defmodule Ehos.Secrets do
          :ok <- may(scope, [@manage], at, "secret.delete", given) do
       entry = [capability: @manage, scope: at, details: given]
 
+      decided = fn -> delete_decided(scope, {app, place, at}, name, using) end
+
       scope
-      |> Audit.decide("secret.delete", entry, fn ->
-        delete_decided(scope, {app, place, at}, name, using)
-      end)
+      |> Audit.decide("secret.delete", entry, decided, bounded: true)
       |> told_forbidden()
       |> purged()
     end
@@ -692,7 +697,7 @@ defmodule Ehos.Secrets do
   # unrecorded past its bound, so it cannot fill the record.
   defp refused(scope, action, entry) do
     _recorded =
-      Audit.recordable_refusal?(scope, action) and
+      Audit.recordable_refusal?(scope, action, :capability) and
         Audit.refused(scope, action, :missing_capability, entry)
 
     {:error, :forbidden}

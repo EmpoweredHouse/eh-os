@@ -21,8 +21,9 @@ its own log. Whom a finding is for is declared with each process; delivering it 
 - **Refusals are records too.** EHOS records what it refuses as well as what it allows, and an
   application records each decision on a caller whose credential it verified, refusals included
   ([D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md)). A credential EHOS's API refuses
-  before any route decides, and a workload's refused read of the people, are rows up to 60 a minute,
-  so a caller looping on what it may not do cannot fill the record
+  before any route decides, a workload's refused read of the people, and a person's refusals at
+  secrets and at an environment template's role entries and people agreement, are rows up to 60 a
+  minute, so a caller looping on a refused call cannot fill the record
   ([D-145](../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md)).
 - **The comparison reads the contract and the application's log, never the code** ([D-05](../ADR.md#d-05)). It keeps "never
   happened" apart from "not yet" and from "failing" ([D-13](../ADR.md#d-13)).
