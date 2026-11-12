@@ -25,6 +25,13 @@ GitHub (`docs/releases.md`).
   "Give OpenBao what database sessions need" in `docs/INSTALLING.md` one time, before people can
   open database sessions. The applications do not need them.
 
+### Changed
+
+- A deployment or a promotion that EHOS refuses `no_room` now says how to make room: whom to ask
+  to raise the quota or the limits of the environment, or the ceiling of the installation, or that
+  the application can change `needs.compute`. For an ephemeral environment made from an environment
+  template, it can say to make a new one from a template with more room.
+
 ### Fixed
 
 - If the database fails to give an ephemeral environment its template's role bindings, the
