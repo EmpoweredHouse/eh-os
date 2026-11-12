@@ -26,6 +26,9 @@ defmodule Ehos.Operator.DeploymentController.Target do
   not being deleted, and it holds the operator's copy of the pull credential when the installation
   has one: a pod made before the copy cannot pull, and a workload's first rollout would stall on
   it (#224). Its uid names the environment's addresses (D-117, #828).
+
+  `object` is the environment's `EhosEnvironment` from `object/2`, whose uid the namespace must
+  carry (D-172), or nil when none is found, and then the name alone decides.
   """
   @spec environment(K8s.Conn.t(), String.t(), Environment.t(), map() | nil) ::
           {:ok, String.t()} | Objects.error()

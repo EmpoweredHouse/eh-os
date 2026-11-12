@@ -1251,22 +1251,6 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       refute fetch(cluster, "Deployment", "ehos-env-production", "ledger")
     end
 
-    # #1552: the namespace's check and the type come from one read, so from one object.
-    test "comes from the EhosEnvironment, read once in a pass", %{cluster: cluster} do
-      environment_object(cluster, "production")
-      test = self()
-
-      stub(KubeMock, :get, fn _conn, _api, kind, namespace, name ->
-        if kind == "EhosEnvironment", do: send(test, {:read, name})
-        found(fetch(cluster, kind, namespace, name))
-      end)
-
-      run(:add, deployment())
-
-      assert_received {:read, "production"}
-      refute_received {:read, _again}
-    end
-
     test "is none for an environment whose EhosEnvironment is not found", %{cluster: cluster} do
       run(:add, deployment())
       applied_by_cloudnativepg(cluster)
@@ -1874,6 +1858,29 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       assert status(again)["lastAvailable"] == kept
       assert status(again)["image"] == "sha256:" <> String.duplicate("a", 64)
+    end
+
+    # #1552: the namespace's check and the types of the spec and of the one put back come from one
+    # read, so from one object.
+    test "reads its environment's object once in a pass, a stalled one put back included", %{
+      cluster: cluster
+    } do
+      environment_object(cluster, "production")
+      kept = generation(1, @old)["spec"]
+      run(:add, generation(2, @new, %{"lastAvailable" => kept}))
+      rolled_out(cluster, "2", :stalled)
+      test = self()
+
+      stub(KubeMock, :get, fn _conn, _api, kind, namespace, name ->
+        if kind == "EhosEnvironment", do: send(test, {:read, name})
+        found(fetch(cluster, kind, namespace, name))
+      end)
+
+      run(:reconcile, generation(2, @new, %{"lastAvailable" => kept}))
+
+      assert applied_image(cluster) == @old
+      assert_received {:read, "production"}
+      refute_received {:read, _again}
     end
 
     test "of a first deployment that stalls is scaled to zero", %{cluster: cluster} do
