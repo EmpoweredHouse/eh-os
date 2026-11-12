@@ -47,8 +47,8 @@ defmodule Ehos.Operator.DetachedTest do
     # The pass is held until the test lets it go, so it still runs when the step gives it back. The
     # step must give it back after its own wait, 100 ms here: a step that waited for the pass would
     # fail this bound, well short of bonny's 5 seconds, rather than hang the test.
-    pass = pass(:reconcile, EnvironmentController, %{hold: true})
-    result = Task.async(fn -> Detached.call(pass, opts) end) |> Task.await(2_000)
+    held = pass(:reconcile, EnvironmentController, %{hold: true})
+    result = Task.async(fn -> Detached.call(held, opts) end) |> Task.await(2_000)
 
     assert result.halted
     assert_receive {:passed, task}
