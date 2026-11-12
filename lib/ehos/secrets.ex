@@ -249,7 +249,8 @@ defmodule Ehos.Secrets do
     end
   end
 
-  # Checked before OpenBao is asked; recorded as `invalid` with the field, told with its rule.
+  # Checked before OpenBao is asked; recorded as `invalid` with the field up to the bound of a
+  # refusal in a decision (D-145), and told with its rule.
   defp valid(scope, entry, name, value) do
     case invalid(name, value) do
       nil ->
@@ -259,7 +260,7 @@ defmodule Ehos.Secrets do
         entry = Keyword.update!(entry, :details, &Map.put(&1, "field", field))
 
         _recorded =
-          Audit.recordable_refusal?(scope, "secret.set") and
+          Audit.recordable_refusal?(scope, "secret.set", :decision) and
             Audit.refused(scope, "secret.set", :invalid, entry)
 
         {:error, {:invalid, field, rule}}

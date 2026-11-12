@@ -37,10 +37,12 @@ GitHub (`docs/releases.md`).
   people agreement of an environment template. Before, each refusal was a row, so a person who
   repeated a call that they may not make filled the audit record without a bound. Past the bound,
   EHOS refuses the call all the same, and its own logs count the refusal (#1304).
-- The same bound applies when a person who may set or delete the secrets of an application makes
-  a call that EHOS refuses, such as a secret with a name that is not valid. It also applies to a
-  person who may set role entries and asks for a role that does not exist, or for an entry that
-  is not there. Before, each such refusal was a row (#1516).
+- A person who may change the secrets of an application, or the role entries or the people
+  agreement of an environment template, can still get a refusal. Examples are a secret name that
+  is not valid, a role that is not the application's, or an entry that is not there. EHOS now
+  records at most 60 such refusals a minute for each person and action. Before, each was a row.
+  These refusals have their own bound, so they do not hide a refusal of what the person may not
+  do (#1516).
 - The chart refuses an `environments.dns.ports` that is empty. Before, every rule to the
   cluster's DNS then admitted every port of the DNS pods: each component's, each environment's and
   each egress proxy's.

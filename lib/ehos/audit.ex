@@ -224,9 +224,9 @@ defmodule Ehos.Audit do
   caller what the refusal found, such as what holds a count; the row keeps `code` alone, and what
   `entry` says of the value.
 
-  With `bounded: true`, a refusal is a row only while `recordable_refusal?/2` allows it: for a
-  decision that a caller who holds the capability can repeat at will, such as a setting refused
-  for its value (D-145).
+  With `bounded: true`, a refusal, whatever its reason, is a row only while
+  `recordable_refusal?/3` allows it as one made in a decision: for a decision that a person who
+  holds the capability can repeat at will, such as a setting refused for its value (D-145).
   """
   @spec decide(
           Scope.t() | nil,
@@ -237,7 +237,7 @@ defmodule Ehos.Audit do
         ) :: {:ok, value} | {:error, term()}
         when value: term()
   def decide(scope, action, entry, decide, opts \\ []) when is_function(decide, 0) do
-    bounded? = Keyword.get(opts, :bounded, false)
+    bounded? = opts |> Keyword.validate!(bounded: false) |> Keyword.fetch!(:bounded)
     action = action!(action)
 
     result =
@@ -270,7 +270,7 @@ defmodule Ehos.Audit do
 
   defp refused_in_decision(scope, action, reason, entry, bounded?) do
     _recorded =
-      (not bounded? or recordable_refusal?(scope, action)) and
+      (not bounded? or recordable_refusal?(scope, action, :decision)) and
         refused(scope, action, reason, entry)
 
     {:error, reason}
@@ -333,13 +333,21 @@ defmodule Ehos.Audit do
 
   @doc """
   Whether a refusal of `action` to `scope` is to be a row, as `recordable?/1` says, counted against
-  the action and whoever was refused: the principal, or else the workload, so that each caller
-  loops through a bound of its own. A refusal any credential can repeat at will asks it before it
-  records (D-145).
+  the action, its kind and whoever was refused: the principal, or else the workload, so that each
+  caller loops through a bound of its own. A refusal any credential can repeat at will asks it
+  before it records (D-145).
+
+  `kind` is `:capability` for a refusal of what the caller may not do, and `:decision` for one
+  that a caller who may do it gets from the decision, such as a value that is not valid. Each kind
+  has its own bound, so that cheap refusals where the caller may act do not hide its refusals
+  where it may not.
   """
-  @spec recordable_refusal?(Scope.t() | nil, action()) :: boolean()
-  def recordable_refusal?(scope, action),
-    do: recordable?(["#{action}_refused:#{refused_by(scope)}"])
+  @spec recordable_refusal?(Scope.t() | nil, action(), :capability | :decision) :: boolean()
+  def recordable_refusal?(scope, action, kind \\ :capability),
+    do: recordable?([refusal_key(action, kind) <> refused_by(scope)])
+
+  defp refusal_key(action, :capability), do: "#{action}_refused:"
+  defp refusal_key(action, :decision), do: "#{action}_refused_in_decision:"
 
   # The principal as `Ehos.Accounts.Scope.principal/1` has it, a person or a deployment identity,
   # read from the scope's fields: the audit record does not call into accounts.
