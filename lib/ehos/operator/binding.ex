@@ -19,7 +19,7 @@ defmodule Ehos.Operator.Binding do
     * the grants Job, run as the owner role, which gives the runtime role what CloudNativePG does
       not manage (`Ehos.Operator.Grants`);
     * on the instance, once for every binding there, the managing role `ehos_sessions` and its
-      password, which OpenBao makes and drops a person's session's role with.
+      password, from an earlier design of people's database sessions that nothing uses (D-171).
 
   Every object carries the managed-by label, which the admission policies recognise, and the
   environment's and application's labels.
@@ -57,7 +57,7 @@ defmodule Ehos.Operator.Binding do
   @sessions "ehos_sessions"
   # D-149: a role in it may take the connections an instance keeps for its applications.
   @reserved "pg_use_reserved_connections"
-  # D-116: a session's role holds at most 3 connections, and OpenBao's connection 2 of these.
+  # D-149: the managing role holds at most 3 of the connections an instance reserves.
   @sessions_connection_limit 3
   @application_label Ehos.Cluster.application_label()
   @environment_pattern ~r/\A[a-z0-9]([-a-z0-9]{0,52}[a-z0-9])?\z/
@@ -221,8 +221,8 @@ defmodule Ehos.Operator.Binding do
   end
 
   @doc """
-  The managing role's name in PostgreSQL, the same on every instance (D-116): OpenBao connects as
-  it to make, renew and drop a person's session's role.
+  The managing role's name in PostgreSQL, the same on every instance (D-116). Nothing in EHOS
+  connects as it (D-171).
   """
   @spec sessions_role_name() :: String.t()
   def sessions_role_name, do: @sessions
@@ -245,8 +245,7 @@ defmodule Ehos.Operator.Binding do
 
   @doc """
   The managing role's password Secret in `ehos-data`, which its `DatabaseRole` names and
-  CloudNativePG reloads. It is written once, and has no copy: only OpenBao is given the password
-  (D-116).
+  CloudNativePG reloads. It is written once, and has no copy (D-116).
   """
   @spec sessions_password(String.t(), String.t()) :: map()
   def sessions_password(resource, password) do
