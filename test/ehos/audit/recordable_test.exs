@@ -5,6 +5,7 @@ defmodule Ehos.Audit.RecordableTest do
   use ExUnit.Case, async: true
 
   import Ehos.RateLimits
+  alias Ehos.Accounts.Scope
   alias Ehos.Audit
 
   test "is a row while its key is within 60 refusals a minute" do
@@ -34,5 +35,19 @@ defmodule Ehos.Audit.RecordableTest do
     stub_hits(%{credential => {:deny, 30_000}})
     refute Audit.recordable?([credential, workload])
     refute_received {:hit, ^workload, _window_ms, _limit, _increment}
+  end
+
+  test "counts a refusal of an action against the person refused, or else the workload" do
+    person = %{id: Ecto.UUID.generate()}
+    workload = %{id: Ecto.UUID.generate()}
+    stub_hits()
+
+    assert Audit.recordable_refusal?(%Scope{person: person}, "secret.read")
+    assert_received {:hit, "secret.read_refused:principal:" <> id, 60_000, 60, 1}
+    assert id == person.id
+
+    assert Audit.recordable_refusal?(%Scope{workload: workload, via: :api}, "secret.read")
+    assert_received {:hit, "secret.read_refused:workload:" <> id, 60_000, 60, 1}
+    assert id == workload.id
   end
 end
