@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-04
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-55, D-99, D-116, D-150, "#1073", "#1181", OpenBao 2.7.1's database secrets engine and KV version 2]
 ---
 

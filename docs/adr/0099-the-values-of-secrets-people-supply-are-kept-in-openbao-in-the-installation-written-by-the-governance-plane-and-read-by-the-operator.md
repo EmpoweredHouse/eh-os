@@ -7,6 +7,8 @@ consulted: [OpenBao 2.7.1's changelog and documentation; openbao-helm 0.30.3; th
 
 # D-99 · The values of the secrets people supply are kept in OpenBao in the installation, unsealed with a key the chart keeps; the governance plane only writes them, the operator only reads them and puts the versions a deployment resolved into a Secret in its namespace
 
+*Amended by [D-167](0167-the-operator-keeps-each-instance-s-managing-role-password-in-openbao-before-it-makes-the-role-and-writes-openbao-s-connection-again-from-it-never-changing-it.md) (accepted, 12 November 2026):* OpenBao also mounts `ehos-operator`, a KV version 2 mount of the operator's own, where it creates and reads each instance's managing role's password and never replaces one; the installation administrator may write there and never reads.
+
 *Amended by [D-116](0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md) (accepted, 17 October 2026):* OpenBao also mounts its `database` secrets engine. The governance plane may issue, renew and revoke a session's credential (`database/creds/*`, `sys/leases/renew`, `sys/leases/revoke`), and so handles that credential once on its way to the person; it still reads no value a person supplied; the operator writes the engine's connections and roles; and a person gets, through EHOS, a credential OpenBao issued.
 
 *Amended by [D-104](0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md) (accepted, 15 October
