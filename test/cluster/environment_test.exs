@@ -47,6 +47,10 @@ defmodule Ehos.Cluster.EnvironmentTest do
     assert labels["app.kubernetes.io/managed-by"] == "ehos-operator"
     assert labels["ehos.empowered.house/environment"] == name
 
+    # D-170: the namespace is its object's, by the object's uid.
+    object = get!(["-n", namespace(), "ehosenvironment", name])
+    assert labels["ehos.empowered.house/environment-uid"] == object["metadata"]["uid"]
+
     for mode <- ~w(enforce audit warn) do
       assert labels["pod-security.kubernetes.io/#{mode}"] == "restricted"
     end
@@ -235,6 +239,21 @@ defmodule Ehos.Cluster.EnvironmentTest do
 
     await("#{name} was not let go", 60, fn ->
       match?({_not_found, 1}, kubectl(["-n", namespace(), "get", "ehosenvironment", name]))
+    end)
+  end
+
+  # #1058: removed while the operator is still making it, it had no finalizer to hold it, and its
+  # namespace stayed. Whichever way the race goes on a run, the namespace must go.
+  @tag evidence: "D-170"
+  test "removed straight after it is written, leaves no namespace", %{
+    name: name,
+    env_namespace: ns
+  } do
+    kubectl!(["-n", namespace(), "delete", "ehosenvironment", name, "--wait=false"])
+
+    await("#{name}'s namespace was left behind", 120, fn ->
+      match?({_not_found, 1}, kubectl(["get", "namespace", ns, "-o", "name"])) and
+        match?({_not_found, 1}, kubectl(["-n", namespace(), "get", "ehosenvironment", name]))
     end)
   end
 
