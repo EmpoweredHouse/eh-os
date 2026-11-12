@@ -2,7 +2,7 @@
 status: proposed
 date: 2026-11-12
 decision-makers: [Emil]
-consulted: [D-54, D-55, D-56, D-57, D-59, D-60, D-63, D-100, D-115, D-116, D-135, D-136, D-149, D-150, G-23, "docs/plans/a-database-outside-the-installation-as-a-resource.md"]
+consulted: [D-54, D-55, D-56, D-57, D-59, D-60, D-63, D-100, D-101, D-115, D-116, D-135, D-136, D-149, D-150, G-23, "docs/plans/a-database-outside-the-installation-as-a-resource.md"]
 ---
 
 # D-170 · A PostgreSQL database outside the installation is a resource the chart lists, provisioned by a Job as a managing role that is no superuser, and reached only at the address ranges the chart names
@@ -97,8 +97,9 @@ How a workload's traffic gets there:
 Chosen: **the chart's values**, **a provisioning Job** and **a network rule to the listed address
 ranges**, because together they add a provider, the same on every cloud, in which neither the
 governance plane nor the operator holds the managing role's password or says where a database
-is. The operator gains one right: to write Jobs in `ehos-data`, which admission holds to the pods
-EHOS's code makes.
+is. The operator gains three rights, each held by admission: to write Jobs in `ehos-data`, as the
+pods EHOS's code makes; to write an `EhosResource`'s status; and to write, in an environment, a
+rule to a range the chart listed.
 
 **The resource.** `postgres` gains a second provider, `external`. The chart's values list each
 one under `dataResources.external`, beside `dataResources.postgres`:
@@ -144,8 +145,8 @@ to read it. The operator realises it as a check Job in `ehos-data`, run when the
 and once an hour, one at a time for a resource, whose result it writes to the object's status.
 The check connects as the managing role and reports: the database answers; its certificate
 verifies by name against `ca`; the server refuses a connection without TLS; PostgreSQL is 16 or
-later; the managing role is as above; `PUBLIC` holds no `CREATE` or `TEMPORARY` on the database
-and no `CONNECT` on another. The status is the operator's word, so it guards against a mistake,
+later; the managing role is as above; `PUBLIC` holds no `CREATE` or `TEMPORARY` on the database,
+and no `CONNECT` on another that takes connections, a provider's own aside. The status is the operator's word, so it guards against a mistake,
 not against an operator someone has taken over. The governance plane reads the status
 ([D-90](0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md))
 and refuses, recorded, a deployment bound to a resource whose check does not pass.
@@ -163,22 +164,29 @@ is removed, and a timeout on its connection. The grants Job then runs as the own
 runs the reclaim Job as today, then the provisioning Job to drop the two roles. The Job marks a
 role as one to drop only when it creates it, never on a role that exists, and drops only a role
 so marked: what admission holds today for a `DatabaseRole`'s label (D-101) is held here by the
-Job's code, which admission holds the operator to. The operator still connects to no database.
+Job's code, which admission holds the operator to. The mark is one only the managing role can
+write, such as the role's comment, and the drop is PostgreSQL's plain one, which refuses a role
+that still owns anything: the Job never drops or reassigns what a role owns. As D-101 says of
+the label, this does not stop an operator someone has taken over from making a role for a name
+that does not exist yet, marked. The operator still connects to no database.
 
 **Admission in `ehos-data`.** A Job there is admitted only as the pod EHOS's code makes, the
 whole of it: EHOS's image; a command EHOS names (the check, the provisioning); the host, the
-port, the database and the CA the chart rendered for the resource it names; no Secret but the
-roles' and that resource's `managingRoleSecret`; one container, no init container, no service
-account's token, no label CloudNativePG's or the namespace's network rules select by. No CronJob
-is admitted. The operator's right to write a Job is then not a right to run a statement of its
-choice as the managing role, or to point one elsewhere. When the installation has a pull
-credential, the chart puts its copy in `ehos-data`.
+port, the database and the CA the chart rendered for the resource it names; beyond those, only
+the variables EHOS's code sets, by name, each held to a pattern, with no other variable,
+argument or volume; no Secret but the roles', that resource's `managingRoleSecret` and the
+installation's pull credential; one container, no init container, no service account's token;
+the one label the chart's rule for these Jobs selects by, and none CloudNativePG's objects or
+the instances' rules select by. No CronJob is admitted. The operator's right to write a Job is
+then not a right to run code or a statement of its choice as the managing role, or to point one
+elsewhere. When the installation has a pull credential, its copy in `ehos-data` is the
+installer's to make, as the credential itself is: the chart holds only its name.
 
 **The network.** An environment's rule to an `external` resource is an `ipBlock` for each of its
 `addressRanges`, on its `port`. This is D-136's one exception: admission admits an `ipBlock` in
 an environment only when it equals a range the chart listed for a resource, on that resource's
 port, and the chart writes the list into the policy, as it writes the pods' selectors. The
-chart's schema takes IPv4 ranges alone and refuses the link-local range (`169.254.0.0/16`, where
+chart takes IPv4 ranges alone and refuses the link-local range (`169.254.0.0/16`, where
 a cloud serves instance metadata), loopback, and a prefix shorter than `/20`. A range that
 overlaps the cluster's own pods, services or nodes is refused too; the chart does not know those
 ranges today, so the plan's step says what computes it. The Jobs' pods in `ehos-data` get a rule
@@ -250,13 +258,18 @@ To be written with the plan's steps; none exists yet.
   the runtime role cannot change the schema or read another application's
   ([P-3](../TESTING.md#a1-the-nine-properties)); the workload reaches no address outside the
   listed ranges.
-- A cluster test, as the operator's account: a rule with an `ipBlock` the chart did not list, a
-  listed range on another port, and a Job in `ehos-data` with another image, another command or
-  another Secret are each refused.
-- The check, against a real PostgreSQL: a superuser as managing role, PostgreSQL 15, and a
-  certificate another CA signed each fail it, and a deployment bound to that resource is refused
+- A cluster test, as the operator's account: a rule with an `ipBlock` the chart did not list and
+  a listed range on another port are each refused; so is a Job in `ehos-data` with another
+  image, another command, another Secret, another host, a variable EHOS's code does not set, a
+  second or an init container, a service account's token or a label of CloudNativePG's, and a
+  CronJob.
+- The provisioning, against a real PostgreSQL: a role that was there before is not dropped, a
+  role that owns something is not dropped, and no statement holds a password in clear.
+- The check, against a real PostgreSQL: a superuser as managing role, PostgreSQL 15, a
+  certificate another CA signed, a server that takes a connection without TLS, and `PUBLIC`
+  holding `CONNECT` on another database each fail it, and a deployment bound to that resource is refused
   and recorded ([FM-28](../TESTING.md#environments-and-promotion)).
-- The chart's schema tests: each refused range.
+- The chart's tests: each refused range, and each refused name of a `managingRoleSecret`.
 - A run on Cloud SQL and one on RDS, recorded on the step's issue.
 
 ## Pros and cons of the options
@@ -323,7 +336,12 @@ plan [a database outside the installation as a resource](../plans/a-database-out
 
 Not checked yet, and the plan's run on each cloud settles it: whether Cloud SQL's certificate
 verifies by name, which CA each provider needs and how it rotates, and whether each lets
-`reserved_connections` be set, which D-149 needs for people's sessions.
+`reserved_connections` be set, which D-149 needs for people's sessions; whether an administrator
+who is no superuser there can grant `ADMIN OPTION` on the two predefined roles, and can take
+`CONNECT` from `PUBLIC` on the databases the provider owns, or which of those the check must
+leave aside; and whether each provider's password rules take a role made with a ready verifier.
+A check that cannot pass on a provider refuses every deployment there, so the check's list is
+settled by those runs before a release offers it.
 
 Revisit when Postgrex offers PostgreSQL 17's direct TLS, which would let the application's proxy
 carry the connection and close D-136's exception; and when a second kind of resource is needed

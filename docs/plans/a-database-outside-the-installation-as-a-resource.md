@@ -95,7 +95,7 @@ name and password. The installation's administrator makes that Secret; the chart
 password.
 
 - It keeps the rule that no person registers a resource (`resource.register` has no route), and
-  that the governance plane never holds a credential for an application's data. A governance plane
+  that the governance plane does not say where a database is. A governance plane
   that someone has taken over (D-115) then cannot point an application at a database of their own
   or open the network to an address of their choice: the chart rendered both.
 - Lost: *registration in the console or through the API*, which is the friendlier way in, but puts
@@ -195,9 +195,12 @@ Ends with: the record accepted by the user, and the table above linking it.
 
 ### 1 · The chart lists a database outside the installation, and EHOS registers it
 
-- `dataResources.external` in `values.yaml` and `values.schema.json`, with the refusals of decision 4, and
-  its section in the chart's README. Until step 3 is merged the schema accepts the list only with
-  a development flag, so no released chart offers what the operator cannot serve.
+- `dataResources.external` in `values.yaml`, checked in the chart's helpers where
+  `dataResources.postgres` is checked, with the refusals D-170 gives the chart (the overlap with
+  the cluster's own ranges is step 2's), and its section in the chart's README. Until step 3 is
+  merged the chart accepts the list only with a development flag, so no released chart offers
+  what the operator cannot serve. The chart makes `ehos-data` when either list has an entry;
+  today it makes it only for an instance.
 - `Ehos.Resources`: `"postgres" => ["cloudnativepg", "external"]`; a migration adds to `resources`
   what is not secret and a person needs to see: `host`, `port`, `database`. `register/1` records a
   changed host as a change, in the audit record.
@@ -234,7 +237,7 @@ wrong CA, a superuser or PostgreSQL 15 reports why not.
 - The claim. Today the roles' objects say whose a schema is (`RoleTaken`, `SchemaLeft`). The
   provisioning Job reads PostgreSQL itself: it refuses a schema another role owns, and a schema
   whose roles are gone.
-- `Binding.uri/3`, `owner_pod/5` and `network_policy/1` take the host, the port, the database, the
+- `Binding.uri/3`, `network_policy/1` and the pod `Binding` makes for the Jobs take the host, the port, the database, the
   bundle and the ranges from the resource. `POOL_SIZE` (D-120) comes from the role's limit as
   today.
 - New reasons a deployment waits or fails for, each in `docs/refusals.md`: the database does not
@@ -267,21 +270,22 @@ Console (`ehos-dev:voice` for every string, `docs/DESIGN.md` for the page):
 - **A page for one resource**, `/resources/:name`, in the `live_session` the list is in, since it
   needs the same signed-in person and the same capability: what the check found, line by line;
   which environments and applications are bound to it; "EHOS takes no backup of this database and
-  does not restore it. Its provider does."; a button **Check now**.
+  does not restore it. Its provider does." The page has no button that asks for a check: the
+  governance plane only reads an `EhosResource` (D-170), and the operator checks every hour and
+  when the chart's entry changes.
 - **An environment's Resources section** and **an environment template's**: the provider beside
   each resource in the chooser, so nobody binds production to a database outside by its name
   alone.
 - **A deployment's page**: the new reasons, in words, with what to do.
 
 API: `GET /api/v1/resources` gains `provider`, `host`, `port`, `database` and `state`;
-`GET /api/v1/resources/:name`; `POST /api/v1/resources/:name/check`, which needs
-`ehos.resource.manage` and is recorded.
+`GET /api/v1/resources/:name`, with what the last check found and when.
 
 `ehosctl`, in ehos-tools, in the same session (`docs/ehosctl.md` gets each route's row):
 
 - `ehosctl resources list` shows the provider and the state; `ehosctl resources show <name>`
-  prints what the check found; `ehosctl resources check <name>` asks for a check and waits for it,
-  and exits non-zero when the database is not fit, so a pipeline can use it.
+  prints what the check found; `ehosctl resources check <name>` reads what the last check found, and exits non-zero
+  when the database is not fit, so a pipeline can use it.
 - The operator's side: a command that adds a database to an installation, which writes the Secret
   in `ehos-data` from a password it reads without echo or from standard input, never from an
   argument, adds the entry to the installation's values and upgrades. Its shape follows how
@@ -299,7 +303,8 @@ role `ehos_sessions`, OpenBao's connection to the instance, and the data gateway
 a database outside: the provisioning Job makes `ehos_sessions`; OpenBao and the data gateway get a
 network rule to the listed ranges and the database's bundle; the connections the instance keeps
 for applications (`reserved_connections`) are the administrator's to set in the cloud, and the
-check reports them.
+check reports them. OpenBao's statements for a person's role send its password as a verifier
+too, or the step says why they cannot.
 
 Until this step, a session on a database outside is refused, saying so.
 
