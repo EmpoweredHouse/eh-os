@@ -305,8 +305,10 @@ follows whichever holds when it starts.
 
 - **With D-171:** the part that provisions the binding makes the session's role as the managing
   role, no `ehos_sessions` is made, and OpenBao gets no way out of the cluster. The step says
-  which part, never the governance plane or the operator, holds the managing role's password all
-  the time to end a session at its time, and what ends a session's connections.
+  what ends a session's connections at its time, as the record gives the two ways, and so
+  whether a part, never the governance plane, the operator or the data gateway, holds the
+  managing role's password all the time. It also says what drops what an ended session's role
+  owns.
 - **With D-116:** the provisioning Job makes `ehos_sessions`, and OpenBao gets a network rule to
   the listed ranges and the database's bundle. OpenBao's statements for a person's role send its
   password as a verifier, or the step says why they cannot.

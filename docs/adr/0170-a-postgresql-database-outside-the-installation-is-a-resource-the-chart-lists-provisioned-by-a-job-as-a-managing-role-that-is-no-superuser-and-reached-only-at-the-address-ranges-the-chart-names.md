@@ -150,10 +150,11 @@ operator realises it as a check Job in `ehos-data`, run when the object changes 
 one at a time for a resource, whose result it writes to the object's status. The check connects as
 the managing role and reports: the database answers; its certificate verifies by name against
 `ca`; the server refuses a connection without TLS; PostgreSQL is 16 or later; the managing role is
-as above, a member of no predefined role it was not asked for; `PUBLIC` holds no `CREATE` or
-`TEMPORARY` on the database, and no `CONNECT` on another that takes connections, a provider's own
-aside. The status is the operator's word, so it guards against a mistake, not against an operator
-someone has taken over. The governance plane reads the status
+as above, a member, itself or through another role, of no role but those it made and those it was
+asked to hold; `PUBLIC` holds no `CREATE` or `TEMPORARY` on the database, and no `CONNECT` on
+another that takes connections, a provider's own aside. The status is the operator's word, so it
+guards against a mistake, not against an operator someone has taken over. The governance plane
+reads the status
 ([D-90](0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md))
 and refuses, recorded, a deployment bound to a resource whose check does not pass.
 
@@ -163,7 +164,12 @@ passwords as it does today, into `ehos-data` and the environment, and then a pro
 it names and never reads. The Job makes the owner role and the runtime role with their connection limits and
 memberships, and the schema owned by the owner role. If [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) is accepted, it makes the
 schema's two group roles, without login, with them, the grants Job grants to them, and a removal
-that reclaims drops them with the two roles, marked the same way. It sends each password as the SCRAM-SHA-256
+that reclaims drops them with the two roles, marked the same way. There a session's role gets
+its group without the right to take it on (`WITH SET FALSE`, which CloudNativePG cannot give),
+so nothing a session makes belongs to a group; the plan's step for sessions says what drops what
+an ended session's role owns, which the plain drop below refuses. The Job sets
+`createrole_self_grant` empty on its connection, so the managing role inherits no role it makes.
+It sends each password as the SCRAM-SHA-256
 verifier it computes, never in clear, since a statement can reach the logs of a server EHOS does
 not configure. It refuses a schema another role owns and a schema whose roles are gone, which
 CloudNativePG's objects told the operator before. Every Job has a deadline, a time after which it
@@ -217,12 +223,14 @@ decides it for a managed instance. D-116 has OpenBao make it as a managing role
 `ehos_sessions`, with a way for OpenBao to the listed ranges: OpenBao, whose compromise then
 reaches every application's data, would connect outside the cluster. [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), proposed, would
 have it made as the binding's roles are made, as the managing role of this record, with no
-`ehos_sessions` and no way for OpenBao out of the cluster. The step then says which part, never
-the governance plane or the operator, holds the managing role's password all the time to end a
-session at its time, where a Job holds it only while it runs, and states that cost. It also
-says what ends a session's connections: the managing role as a member of the session's role,
-which then has that session's privileges, or a role with `pg_signal_backend` alone, which reads
-nothing and can end any connection on a server the company may share.
+`ehos_sessions` and no way for OpenBao out of the cluster. The step then says what ends a
+session's connections at its time, and states the cost. Either the managing role does, as a
+member of the session's role: then a part, never the governance plane, the operator or the data
+gateway, holds the managing role's password all the time, where a Job holds it only while it
+runs. Or a role with `pg_signal_backend` alone does, which reads nothing: then that part holds
+only this role's password, the role can end any connection but a superuser's on a server the
+company may share, and the managing role, if it makes that role, needs `ADMIN OPTION` on
+`pg_signal_backend` and can grant it to itself.
 
 **The threat model.** Once this record is accepted, the
 [threat model](../architecture/cross-cutting/threat-model.md) gains the boundary to a database
@@ -264,7 +272,7 @@ outside the installation, and the rows this record touches change with it.
   managing role's or an application's role's, may work from wherever the provider's network
   admits, and a person could use a session's password past the data gateway (D-149). The listed
   ranges bound only what leaves the cluster. The guide says to prefer a private address and to
-  admit, at the provider's own firewall, the server's addresses alone.
+  admit, at the provider's own firewall, the addresses of the machines that run EHOS alone.
 - Bad, because every first deployment and every teardown opens a connection as the managing role,
   against a limit the provider sets. The role's own connection limit bounds it.
 - Bad, because the traffic leaves the cluster, where a new pod is unconfined for a moment
@@ -289,10 +297,11 @@ To be written with the plan's steps; none exists yet.
   CronJob.
 - The provisioning, against a real PostgreSQL: a role that was there before is not dropped, a
   role that owns something is not dropped, and no statement holds a password in clear.
-- The check, against a real PostgreSQL: a superuser as managing role, PostgreSQL 15, a
-  certificate another CA signed, a server that takes a connection without TLS, and `PUBLIC`
-  holding `CONNECT` on another database each fail it, and a deployment bound to that resource is refused
-  and recorded ([FM-28](../TESTING.md#environments-and-promotion)).
+- The check, against a real PostgreSQL: a superuser as managing role, a managing role that is a
+  member of `pg_read_all_data`, PostgreSQL 15, a certificate another CA signed, a server that
+  takes a connection without TLS, and `PUBLIC` holding `CONNECT` on another database each fail it,
+  and a deployment bound to that resource is refused and recorded
+  ([FM-28](../TESTING.md#environments-and-promotion)).
 - The chart's tests: each refused range, and each refused name of a `managingRoleSecret`.
 - A run on Cloud SQL and one on RDS, recorded on the step's issue.
 
@@ -361,12 +370,12 @@ plan [a database outside the installation as a resource](../plans/a-database-out
 Not checked yet, and the plan's run on each cloud settles it: whether Cloud SQL's certificate
 verifies by name, which CA each provider needs and how it rotates, and whether each lets
 `reserved_connections` be set, which D-149 needs for people's sessions; whether an administrator
-who is no superuser there can grant `ADMIN OPTION` on `pg_use_reserved_connections`, can grant
-itself a role it made so that it ends that role's connections, and can take
+who is no superuser there can grant `ADMIN OPTION` on `pg_use_reserved_connections`, and on
+`pg_signal_backend` if the step for sessions asks for it, and can take
 `CONNECT` from `PUBLIC` on the databases the provider owns, or which of those the check must
-leave aside; whether a provider sets `createrole_self_grant`, with which the managing role would
-inherit every role it makes; whether a private address can be held to the server's addresses;
-and whether each provider's password rules take a role made with a ready verifier.
+leave aside; whether the managing role there can grant itself a role it made, so that it ends
+that role's connections; whether a private address can be held to the addresses of the machines
+that run EHOS; and whether each provider's password rules take a role made with a ready verifier.
 A check that cannot pass on a provider refuses every deployment there, so the check's list is
 settled by those runs before a release offers it.
 

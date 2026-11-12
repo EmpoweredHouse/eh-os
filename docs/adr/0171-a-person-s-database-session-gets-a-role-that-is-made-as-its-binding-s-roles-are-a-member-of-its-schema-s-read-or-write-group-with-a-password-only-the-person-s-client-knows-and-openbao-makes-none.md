@@ -203,11 +203,11 @@ run; and because they remove D-150 and D-167 instead of working around what thos
   it the rule:
   the part that makes a binding's roles there makes the two groups with them and a session's role
   the same way, as the managing role the administrator gave, so no `ehos_sessions` is made there,
-  OpenBao gets no way out of the cluster, and that managing role needs no `pg_signal_backend`: it
-  holds `ADMIN` on each role it made, and grants itself the membership that ending its
-  connections needs. It then has that session's privileges; a role that ends connections and
-  reads nothing, as the keeper is on a managed instance, would need `pg_signal_backend` there,
-  and D-170 chooses.
+  OpenBao gets no way out of the cluster. What ends a session's connections there is not part of
+  the rule. The managing role can: it holds `ADMIN` on each role it made, and grants itself the
+  membership that ending its connections needs, with no `pg_signal_backend`. Or a role that
+  reads nothing can, as the keeper is on a managed instance, which needs `pg_signal_backend`
+  there. D-170's step for sessions chooses.
 - **The threat model.** Once this record is accepted, the
   [threat model](../architecture/cross-cutting/threat-model.md)'s rows for OpenBao, the operator
   and `ehos-data` change with the steps that build it.
