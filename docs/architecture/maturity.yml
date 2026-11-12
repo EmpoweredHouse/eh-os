@@ -229,7 +229,7 @@ concepts:
     badge: built
     records: [D-51, D-52, D-69, D-81, D-98, D-99, D-111, D-135, D-140, D-143]
     stages: [5, 9, 11]
-    pulls: [500, 512, 1005]
+    pulls: [500, 512, 1005, 1063]
     gaps: [G-1, G-19]
   environments:
     area: operation
@@ -238,7 +238,7 @@ concepts:
     interim: true
     records: [D-55, D-57, D-58, D-100, D-101, D-143]
     stages: [5]
-    pulls: [477, 484, 1022]
+    pulls: [477, 484, 1022, 1044, 1063]
     gaps: [G-22]
   ephemeral-environments:
     area: operation
@@ -294,7 +294,7 @@ concepts:
     interim: true
     records: [D-52, D-55, D-65, D-67, D-100, D-105, D-143, D-146]
     stages: [5]
-    pulls: [484, 527, 1007]
+    pulls: [484, 527, 1007, 1063]
     gaps: [G-5]
   operator-and-cluster-objects:
     area: operation

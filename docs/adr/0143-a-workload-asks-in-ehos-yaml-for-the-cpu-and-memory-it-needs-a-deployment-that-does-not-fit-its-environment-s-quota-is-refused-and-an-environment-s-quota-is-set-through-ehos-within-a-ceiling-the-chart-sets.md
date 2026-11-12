@@ -460,6 +460,15 @@ holds: the governance plane writes the `EhosEnvironment`, and the operator write
 
 Decided under [#983](https://github.com/EmpoweredHouse/eh-os/issues/983).
 
+Note, 12 November 2026: the schema checks more than "a quantity of at most 20 characters, and
+nothing more" (Decision outcome). Since step 1 of the plan
+([#1004](https://github.com/EmpoweredHouse/eh-os/issues/1004)), `memory` is a whole number of bytes
+with a unit suffix, so a bare `1` is not taken for one byte, and at least 16Mi, below which a
+container does not start; `cpu` is millicores or at most three decimal places of a core. The
+governance plane and the operator hold the same rules. How much is too much is still the
+environment's to say, and the decision does not change. The user agreed on
+[#1055](https://github.com/EmpoweredHouse/eh-os/issues/1055#issuecomment-6826400901).
+
 Related:
 
 - [#637](https://github.com/EmpoweredHouse/eh-os/issues/637): production's limits are checked only

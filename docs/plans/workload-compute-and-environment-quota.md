@@ -21,9 +21,9 @@ accepted that day in [#995](https://github.com/EmpoweredHouse/eh-os/pull/995), a
 | 3 · An environment's own quota | ☑ | [#1013](https://github.com/EmpoweredHouse/eh-os/issues/1013); [#1022](https://github.com/EmpoweredHouse/eh-os/pull/1022) |
 | 4 · `ehosctl`, the client and the template | ☑ | [EmpoweredHouse/eh-os-contract#453](https://github.com/EmpoweredHouse/eh-os-contract/issues/453), [EmpoweredHouse/ehos-tools#481](https://github.com/EmpoweredHouse/ehos-tools/issues/481), [EmpoweredHouse/ehos-tools#486](https://github.com/EmpoweredHouse/ehos-tools/issues/486); [EmpoweredHouse/eh-os-contract#473](https://github.com/EmpoweredHouse/eh-os-contract/pull/473), [EmpoweredHouse/ehos-tools#502](https://github.com/EmpoweredHouse/ehos-tools/pull/502), [EmpoweredHouse/ehos-tools#503](https://github.com/EmpoweredHouse/ehos-tools/pull/503), [EmpoweredHouse/ehos-tools#519](https://github.com/EmpoweredHouse/ehos-tools/pull/519), [#1050](https://github.com/EmpoweredHouse/eh-os/pull/1050) |
 | 5 · EHOS's own pods first | ☑ | [#1039](https://github.com/EmpoweredHouse/eh-os/issues/1039); [#1044](https://github.com/EmpoweredHouse/eh-os/pull/1044) |
-| 6 · On a server: a workload that needs 1 GiB | ◐ | [#1055](https://github.com/EmpoweredHouse/eh-os/issues/1055); [#1063](https://github.com/EmpoweredHouse/eh-os/pull/1063) |
+| 6 · On a server: a workload that needs 1 GiB | ☑ | [#1055](https://github.com/EmpoweredHouse/eh-os/issues/1055); [#1063](https://github.com/EmpoweredHouse/eh-os/pull/1063) |
 
-**Current:** steps 1 to 5 are done.
+**Current:** the plan is done, on 12 November 2026. Steps 1 to 6 are done.
 
 - A workload asks for CPU and memory in `ehos.yaml/v7`, and a deployment or a promotion that does
   not fit its environment's quota is refused, `no_room`
@@ -59,20 +59,22 @@ ehosctl 0.29.0 pins it, so `ehosctl init` writes `ehos.yaml/v7`; `ehos_platform`
 `ehos.yaml/v7` and `ehos.manifest/v8` in its `verify` example since
 [EmpoweredHouse/ehos-tools#663](https://github.com/EmpoweredHouse/ehos-tools/pull/663).
 
-**Next:** step 6 ([#1055](https://github.com/EmpoweredHouse/eh-os/issues/1055)). Its cluster
-test is [#1063](https://github.com/EmpoweredHouse/eh-os/pull/1063), green in CI's Cluster job: a
-1 GiB workload refused by an ephemeral environment with the chart's quota, run from a template
-given its own, and promoted once production's own quota is raised through EHOS. Left is the same
-by hand on a trial server upgraded to EHOS 0.22.0, with an application made by ehosctl 0.29.0. Once
-it is seen, `docs/architecture/maturity.yml` names
-[#1044](https://github.com/EmpoweredHouse/eh-os/pull/1044) and
-[#1063](https://github.com/EmpoweredHouse/eh-os/pull/1063) under D-143's concepts, which do not
-name them yet. Open beside it: [#1058](https://github.com/EmpoweredHouse/eh-os/issues/1058) (an
-environment removed while the operator is still making it leaves its namespace).
-[EmpoweredHouse/ehos-tools#501](https://github.com/EmpoweredHouse/ehos-tools/issues/501) (refusal
-codes missing from `ehosctl`'s table) is closed by
-[EmpoweredHouse/ehos-tools#575](https://github.com/EmpoweredHouse/ehos-tools/pull/575), released
-in ehosctl 0.29.0.
+**Step 6:** the cluster test is [#1063](https://github.com/EmpoweredHouse/eh-os/pull/1063), green
+in CI's Cluster job. The same was seen by hand on a trial server with EHOS 0.28.0 and ehosctl 0.38.1
+on 12 November 2026, a node short of memory included
+([#1055](https://github.com/EmpoweredHouse/eh-os/issues/1055)). `docs/architecture/maturity.yml`
+names [#1044](https://github.com/EmpoweredHouse/eh-os/pull/1044) and #1063 under D-143's concepts,
+and D-143 has a dated note on what the schema checks. The plan's two open questions were decided
+with the user on #1055.
+
+**Left, outside this plan:**
+
+- [#1058](https://github.com/EmpoweredHouse/eh-os/issues/1058): an environment removed while the
+  operator is still making it leaves its namespace.
+- [#1524](https://github.com/EmpoweredHouse/eh-os/issues/1524): a deployment refused for lack of
+  room says how to make room.
+- [EmpoweredHouse/ehos-tools#246](https://github.com/EmpoweredHouse/ehos-tools/issues/246):
+  `ehosctl` cannot request or approve a promotion yet, so step 6 did it in the console.
 
 `ehos.yaml/v7` went out in EHOS 0.21.0 on 26 October 2026, before step 5, where #1004's review had
 asked for it to wait.
