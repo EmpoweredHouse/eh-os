@@ -1,8 +1,8 @@
 defmodule Ehos.Operator.Detached do
   @moduledoc """
-  Runs a periodic pass in a task of its own, as the first step of the operator's pipeline, so that
-  bonny's periodic list, which gives each pass 5 seconds and then kills its whole round, never cuts
-  one short (D-173).
+  Runs a `:reconcile` pass in a task of its own, as the first step of the operator's pipeline, so
+  that bonny's periodic list, which gives each pass 5 seconds and then kills its whole round, never
+  cuts one short (D-173).
 
   The step starts the pass in a task under `Ehos.Operator.Passes`, and waits for it at most
   `:wait` milliseconds, below bonny's 5 seconds. A pass that ends in time is paced by bonny's list
@@ -12,7 +12,8 @@ defmodule Ehos.Operator.Detached do
   `Ehos.Operator.Passes` is full, the pass is dropped until the next round.
 
   The task is linked to bonny's supervisor of the operator, registered under the operator's name,
-  so a replica that loses its lease, or stops, stops its passes with it: only the leader writes.
+  so a replica that loses its lease, or stops, stops its passes with it: only the leader writes. A
+  pass with no such supervisor is not run.
 
   Every `:reconcile` pass is detached, those a watch event starts through
   `Ehos.Operator.OwnedController` and the one `Ehos.Operator.OneAtATime` runs again included. A
@@ -45,8 +46,16 @@ defmodule Ehos.Operator.Detached do
   def call(axn, _opts), do: axn
 
   defp detached(axn, opts) do
+    case Process.whereis(axn.operator) do
+      nil -> Logger.warning("No leader's operator runs: #{name(axn)} is not passed over.")
+      owner -> started(axn, owner, opts)
+    end
+
+    Pluggable.Token.halt(axn)
+  end
+
+  defp started(axn, owner, opts) do
     pass = %{axn | assigns: Map.put(axn.assigns, :detached, true)}
-    owner = Process.whereis(axn.operator)
 
     case Task.Supervisor.start_child(opts[:supervisor], fn -> run(pass, owner) end) do
       {:ok, task} ->
@@ -57,8 +66,6 @@ defmodule Ehos.Operator.Detached do
           "Too many passes run at once: #{name(axn)} waits for the next periodic round."
         )
     end
-
-    Pluggable.Token.halt(axn)
   end
 
   # A pass that does not end in time goes on in its task; its result is its own.
@@ -73,9 +80,9 @@ defmodule Ehos.Operator.Detached do
   end
 
   # Linked, the task stops with the operator's supervisor, and a supervisor gone already stops it
-  # at once. With no supervisor registered, nothing holds it.
+  # at once.
   defp run(%Axn{operator: operator} = axn, owner) do
-    if owner, do: Process.link(owner)
+    Process.link(owner)
 
     axn
     |> operator.call([])

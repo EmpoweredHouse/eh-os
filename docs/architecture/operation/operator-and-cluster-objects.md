@@ -38,10 +38,11 @@ seconds. An object's fields are the cluster's API, generated from EHOS's code ([
 
 The operator puts back a workload's deployment, addresses and network rules as soon as someone
 changes them, its other objects and an environment's
-own objects at its next periodic pass. A periodic pass that the API server makes slow goes on in a
-task of its own, so a slow API server neither cuts passes short nor makes the operator restart its
-periodic lists in a loop
+own objects at its next periodic pass. A pass that the API server makes slow goes on in a task of
+its own, which stops if the operator loses its lease, so a slow API server neither cuts passes
+short nor makes the operator restart its periodic lists in a loop
 ([D-173](../../adr/0173-the-operator-runs-each-periodic-pass-in-a-task-of-its-own-so-bonny-s-five-second-bound-on-the-periodic-list-never-cuts-one-short.md)).
+While as many passes as the operator allows are slow, a repair waits for the next periodic pass.
 While the governance plane is down, the operator keeps what
 the objects say running; what a workload would need from the governance plane meanwhile is G-20's
 open part ([G-20](../../ADR.md#g-20)).

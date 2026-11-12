@@ -11,7 +11,12 @@ defmodule Ehos.Operator.DetachedTest do
 
   setup context do
     supervisor = start_supervised!({Task.Supervisor, max_children: context[:max_children] || 10})
-    %{supervisor: supervisor, opts: Detached.init(supervisor: supervisor, wait: 100)}
+
+    # Bonny registers its supervisor of the operator under the operator's name, on the leader only.
+    owner = start_supervised!({Task, fn -> Process.sleep(:infinity) end})
+    Process.register(owner, Ehos.PassingOperator)
+
+    %{owner: owner, opts: Detached.init(supervisor: supervisor, wait: 100)}
   end
 
   defp pass(action, controller \\ EnvironmentController, assigns \\ %{}) do
@@ -51,20 +56,31 @@ defmodule Ehos.Operator.DetachedTest do
     assert_receive {:after, ^task}, 1_000
   end
 
-  # Bonny's supervisor of the operator is registered under the operator's name.
   test "a pass stops with the operator's supervisor, so a replica that loses its lease writes nothing",
-       %{opts: opts} do
-    owner = spawn(fn -> Process.sleep(:infinity) end)
-    Process.register(owner, Ehos.PassingOperator)
-
+       %{owner: owner, opts: opts} do
     Detached.call(pass(:reconcile, EnvironmentController, %{sleep: 300}), opts)
     assert_received {:passed, task}
     ref = Process.monitor(task)
 
     Process.exit(owner, :shutdown)
 
-    assert_receive {:DOWN, ^ref, :process, ^task, :shutdown}
+    assert_receive {:DOWN, ^ref, :process, ^task, reason}
+    assert reason == :shutdown
     refute_receive {:after, ^task}, 400
+  end
+
+  test "a pass is not run where no supervisor of the operator is registered", %{
+    owner: owner,
+    opts: opts
+  } do
+    Process.unregister(Ehos.PassingOperator)
+
+    {result, log} = ExUnit.CaptureLog.with_log(fn -> Detached.call(pass(:reconcile), opts) end)
+
+    assert result.halted
+    assert log =~ "EhosEnvironment production is not passed over"
+    refute_received {:passed, _task}
+    assert Process.alive?(owner)
   end
 
   test "a pass whose task crashes is given back halted, and the crash is the task's", %{
