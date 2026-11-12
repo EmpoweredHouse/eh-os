@@ -8,13 +8,14 @@ A step's row holds its state (☐ / ◐ / ☑), its issue and its pull requests;
 and evidence go on the step's issue (`CONTRIBUTING.md`, "Where the work is recorded"). The plan
 runs beside the stages. It has no milestone and no issue yet: step 0 opens both.
 
-**This plan is a draft (12 November 2026).** Nothing in it is decided. Each choice under
-[What the record must decide](#what-the-record-must-decide) is a recommendation for the user, and
-step 0 turns the ones the user keeps into a decision record.
+**This plan is a draft (12 November 2026).** The user kept every recommendation under
+[What the record must decide](#what-the-record-must-decide) on 12 November 2026, and
+[D-170](../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md) records them, proposed. No code that depends on it starts before the user
+accepts it.
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · The decision record, the milestone and the plan's issue | ☐ | |
+| 0 · The decision record, the milestone and the plan's issue | ◐ | [D-170](../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), proposed; no issue or milestone yet |
 | 1 · The chart lists a database outside the installation, and EHOS registers it | ☐ | |
 | 2 · The operator checks the database and keeps the network to it closed | ☐ | |
 | 3 · A deployment gets its schema and roles there | ☐ | |
@@ -24,9 +25,11 @@ step 0 turns the ones the user keeps into a decision record.
 | 7 · On Cloud SQL and on RDS, and the guide | ☐ | |
 | 8 · Close the plan | ☐ | |
 
-**Current:** the draft, for the user to read.
+**Current:** step 0. D-170 is written and proposed.
 
-**Next:** the user answers the questions under "What the record must decide". Then step 0.
+**Next:** the user reads D-170 and accepts it or changes it. Then the milestone and the plan's
+issue, which D-170's "More information" names, and `ehos-dev:architecture` with the accepted
+record. Then step 1.
 
 ## Context
 
