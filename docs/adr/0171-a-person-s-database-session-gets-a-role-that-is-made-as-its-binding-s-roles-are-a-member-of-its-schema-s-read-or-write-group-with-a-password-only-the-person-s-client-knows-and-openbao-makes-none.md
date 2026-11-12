@@ -411,6 +411,8 @@ Not checked, and the plan's steps settle it:
 - that revoking leaves `ehos_sessions` with nothing that refuses its drop, a session's role left
   from a test among them;
 - sessions opened at once: #1542 opened them one at a time, and signed in from inside the pod.
+- how a live session's Secret that was replaced is noticed: CloudNativePG reads a Secret again
+  at once only when it carries its reload label.
 
 Revisit if:
 
