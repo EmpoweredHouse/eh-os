@@ -105,8 +105,9 @@ failing that, by a sweep the operator repeats on its own, and only once no deplo
 names the environment
 ([D-172](../../adr/0172-the-operator-ties-an-environment-s-namespace-to-its-object-s-uid-and-deletes-a-namespace-whose-object-is-gone.md)).
 The operator deletes so only an ephemeral environment's namespace. A production environment's,
-whose object went without the operator's finalizer, for example in a cluster restore, is left for
-an installation administrator, and the operator logs it
+whose object went without the operator's finalizer or came back with a new uid, for example in a
+cluster restore, is left for an installation administrator, and the operator logs it. The
+administrator deletes it, or gives it the new object's uid, and the operator takes it over
 ([D-174](../../adr/0174-the-operator-deletes-on-its-own-only-an-ephemeral-environment-s-namespace-and-leaves-a-production-one-whose-object-is-gone-to-a-person.md)).
 
 An ephemeral environment made before ephemeral environments belonged to an application, or by the
