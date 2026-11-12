@@ -27,7 +27,7 @@ T-24 says that widening Renovate is decided on its own, and that eh-os's dormant
 eh-os's decision. eh-os has had `.github/renovate.json5` since September 2026. It never ran: no
 Renovate app is installed in the EmpoweredHouse organisation, and T-24's App is not installed yet
 either. eh-os-contract has no update tool. On all three repositories, GitHub's code scanning, secret
-scanning and Dependabot security updates are disabled, and `main` has no branch protection or
+scanning, Dependabot alerts and Dependabot security updates are disabled, and `main` has no branch protection or
 branch ruleset ([#1393](https://github.com/EmpoweredHouse/eh-os/issues/1393)). The organisation is
 on GitHub Team.
 
@@ -93,7 +93,7 @@ Dependency updates:
 
 - Each repository has a GitHub App of its own, installed on that repository alone: *ehos-tools
   Renovate* (T-24's), *eh-os Renovate* and *eh-os-contract Renovate*. Each App may read and write
-  contents, pull requests, issues and workflows.
+  contents, pull requests, issues and workflows, and read Dependabot alerts.
 - Each repository has its own `.github/workflows/renovate.yml`, as ehos-tools has. Its App's Client
   ID and private key are secrets of a GitHub environment, `renovate`, in that repository, whose
   deployment branches are `main` only. The cron of the workflow says when Renovate runs;
@@ -125,9 +125,27 @@ Dependency updates:
   tags are protected so that they do not move.
 - Each workflow forces `automerge: false` through Renovate's global configuration
   (`RENOVATE_FORCE`), which no preset can override. A person merges every update.
+- Renovate reads the repository's Dependabot alerts. For an npm package with an alert, it opens a
+  pull request at its next weekly run, without `minimumReleaseAge`, with the earliest version that
+  has the fix (its `vulnerabilityAlerts` defaults). Renovate does not map GitHub's Hex advisories
+  to its Hex datasource, so a person fixes a Hex alert by hand. Its `osvVulnerabilityAlerts`, which
+  reads OSV and covers Hex, is a choice for when the Mix manager is on.
 
 Scanning:
 
+- Dependabot alerts are on in each of the three repositories. They are included in every GitHub
+  plan, with the dependency graph. When GitHub reviews an advisory that matches a dependency on the
+  default branch, it raises an alert. It mails the people who can write to the repository and watch
+  it for security alerts. Dependabot security updates stay off.
+- GitHub's dependency graph reads npm and the OpenTofu lock files, but not `mix.lock`. It reads the
+  workflows too, but an action pinned by commit, as every action of EHOS is, gets no alert.
+- In each of the three repositories, a workflow on each push to `main` submits the Mix dependencies
+  to the graph with the Erlang Ecosystem Foundation's `erlef/mix-dependency-submission`, pinned by
+  commit, so that the alerts cover Hex packages too. eh-os's test applications (`test/apps`) are
+  left out (`ignore`). The action loads each `mix.exs` and reads `mix.lock` without `mix deps.get`
+  (`install-deps: false`). So it fetches and runs no dependency, and needs no key for the private
+  git dependencies. It downloads its own release binary and verifies the binary's attestation. Its
+  job holds `contents: write`, which the submission API requires, and runs nothing else.
 - Trivy scans each image before it is published, as eh-os's CI and ehos-tools' `acme-dns.yml` do now.
 - The weekly scan of `acme-dns-scan.yml` becomes a reusable workflow (`workflow_call`) in the public
   `EmpoweredHouse/.github` repository, which each repository calls by commit. It keeps what makes
@@ -165,6 +183,22 @@ Generated applications:
   once eh-os has the workflow.
 - Good, because EHOS's maintainers learn within a week about an advisory against the latest release
   and the images its chart pins.
+- Good, because they learn about an advisory against a Hex or npm package on `main` when GitHub
+  reviews it, not a week later, at no cost. For an npm package, Renovate proposes the fix.
+- Bad, because an alert covers the default branch only, and a Hex package that a release still
+  holds after `main` moved on is seen by the weekly scan alone. Without `mix deps.get`, the
+  submission may also leave out transitive Hex packages; the weekly `trivy fs` scan of `mix.lock`
+  still sees them.
+- Bad, because an action pinned by commit gets no alert. Mitigation: Renovate moves the commits,
+  and the threat model's guards for actions are unchanged.
+- Bad, because the submission job runs the Erlang Ecosystem Foundation's release binary next to a
+  `contents: write` token on each push to `main`. With that token, the binary could push a workflow
+  to any branch, which then gets the repository's secrets. Mitigation: the action verifies the
+  binary's attestation, fetches no dependency, and the token expires with the job.
+- Bad, because a security fix skips `minimumReleaseAge`. Once the Mix manager is on, `mix` would run
+  the code of a release published as a fix in Renovate's job before any person sees it.
+  Mitigation: the conditions for the Mix manager in "More information" include a release delay for
+  security fixes too.
 - Bad, because there are three Apps, three workflows and three `renovate` environments for an
   organisation admin to set up and keep. Mitigation: Renovate moves the pins of its own workflow,
   and the shared preset keeps the rules in one place.
@@ -219,6 +253,10 @@ Generated applications:
   the `Dockerfile`, once its Mix manager is on, one in eh-os moves a Mix dependency and regenerates `mix.lock`, including the
   git dependencies from ehos-tools, and one in ehos-tools moves a pin of `Ehosctl.Template`.
 - The weekly scan's run on `main` is green in eh-os and ehos-tools, or its issue is open.
+- `GET /repos/{owner}/{repo}/vulnerability-alerts` returns 204 for each of the three repositories,
+  and the dependency graph of each lists its Hex packages
+  (`GET /repos/{owner}/{repo}/dependency-graph/sbom` has `pkg:hex/` entries). eh-os's lists
+  `telemetry`, which no `mix.exs` of eh-os names.
 - No test exists yet for the template: `ehos_app`'s installer test must check that a generated
   project has `.github/dependabot.yml` with a `cooldown`, a Trivy step before the push in `ci.yml`,
   and every action in `ci.yml` pinned by commit.
@@ -326,7 +364,9 @@ user's go:
 0. **T-24's admin setup.** An organisation admin creates the *ehos-tools Renovate* App, installs it
    on ehos-tools alone, and creates T-24's `renovate` environment and its two secrets. A run of
    `Renovate` by hand opens T-24's first pull request. This must be confirmed before anything is
-   widened.
+   widened. The admin also turns on the dependency graph and Dependabot alerts in the three
+   repositories, and gives *ehos-tools Renovate* read access to Dependabot alerts. Phases 4 and 5
+   create their Apps with that access.
 1. **This record**, proposed.
 2. **The shared preset** in `EmpoweredHouse/.github`, with its first tag and a ruleset that keeps its
    tags from moving. ehos-tools' `renovate.json5` extends it. Its behaviour does not change: the
@@ -341,11 +381,12 @@ user's go:
    OpenTofu lock files, the k3s version and the `Dockerfile`'s `ARG`s.
 5. **eh-os-contract**: the same as eh-os, under *eh-os-contract Renovate*, for Mix and its actions,
    with the read token for ehos-tools, and `postgres` in `docker-compose.yml` pinned by digest.
-6. **The weekly scan as a reusable workflow** in `EmpoweredHouse/.github`: acme-dns calls it; eh-os
+6. **The Mix dependency submission** in the three repositories, as a workflow of its own.
+7. **The weekly scan as a reusable workflow** in `EmpoweredHouse/.github`: acme-dns calls it; eh-os
    calls it for `ehos`, the chart's images and the release's `mix.lock` (`trivy fs`).
-7. **The template**: Dependabot with a `cooldown`, Trivy before the push, and actions pinned by
+8. **The template**: Dependabot with a `cooldown`, Trivy before the push, and actions pinned by
    commit, with a line in `ehos_app`'s changelog.
-8. **Later, on its own**: GitHub Secret Protection on the private repositories.
+9. **Later, on its own**: GitHub Secret Protection on the private repositories.
 
 Phases 3, 4 and 5 turn on Renovate's Mix manager in a repository only when one of these holds
 there. Until then, they move the other pins alone.
@@ -354,11 +395,14 @@ there. Until then, they move the other pins alone.
   commits the result.
 - A workflow on a branch that the write token can push cannot read *ehos-tools CI*'s key.
 
+In both cases, the preset also sets a `minimumReleaseAge` in `vulnerabilityAlerts` for Mix, so that
+a security fix waits as other releases do.
+
 Revisit this decision if Dependabot gains custom managers or support for `.tool-versions`, if a
 repository becomes public (Advanced Security is then free for it), if `main` gets a ruleset (#1393),
 or if a generated application's owner sets up a Renovate App.
 
-Sources, read 2026-11-10:
+Sources, read 10 and 12 November 2026:
 
 - [GitHub security plans and prices](https://github.com/security/plans)
 - [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
@@ -366,4 +410,8 @@ Sources, read 2026-11-10:
 - [Ecosystems Dependabot supports](https://docs.github.com/en/code-security/dependabot/ecosystems-supported-by-dependabot/supported-ecosystems-and-repositories)
 - [Dependabot's runs on Actions are free](https://github.blog/changelog/2024-04-22-dependabot-updates-on-actions-for-github-enterprise-cloud-and-free-pro-and-teams-users/)
 - [Mend-hosted Renovate plans](https://docs.renovatebot.com/mend-hosted/overview/)
+- [Dependency graph and Dependabot alerts are in all plans](https://docs.github.com/en/get-started/learning-about-github/about-github-advanced-security)
+- [Ecosystems the dependency graph reads](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/dependency-graph-supported-package-ecosystems)
+- [`erlef/mix-dependency-submission`](https://github.com/erlef/mix-dependency-submission)
+- [Renovate's `vulnerabilityAlerts`](https://docs.renovatebot.com/configuration-options/#vulnerabilityalerts)
 - [Languages CodeQL supports](https://codeql.github.com/docs/codeql-overview/supported-languages-and-frameworks/)
