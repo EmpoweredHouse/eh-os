@@ -90,7 +90,7 @@ defmodule Ehos.Operator.KubeImpl do
   @behaviour Ehos.Operator.Kube
 
   alias Ehos.Cluster.Client
-  alias Ehos.Operator.Kube
+  alias Ehos.Operator.{DeleteOptionsBody, Kube}
 
   @field_manager "ehos-operator"
 
@@ -139,7 +139,7 @@ defmodule Ehos.Operator.KubeImpl do
     }
 
     operation = K8s.Client.delete(api_version, kind, path(namespace, name))
-    run(%{operation | data: options}, Ehos.Operator.DeleteOptionsBody.into(conn))
+    run(%{operation | data: options}, DeleteOptionsBody.into(conn))
   end
 
   @impl true

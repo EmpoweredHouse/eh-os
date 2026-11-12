@@ -162,6 +162,39 @@ defmodule Ehos.Operator.NamespaceControllerTest do
       )
 
       run(:reconcile, namespace())
+
+      refute_received {:deleted, "Namespace", nil, _namespace}
+    end
+
+    test "does not wait for a deployment made in the same second as a later object of its name" do
+      mock_object(
+        {:ok,
+         %{
+           "metadata" => %{
+             "name" => "production",
+             "uid" => "a-later-uid",
+             "creationTimestamp" => "2026-11-12T10:00:00Z"
+           }
+         }}
+      )
+
+      mock_deployments(
+        {:ok,
+         [
+           %{
+             "metadata" => %{"creationTimestamp" => "2026-11-12T10:00:00Z"},
+             "spec" => %{"environment" => "production"}
+           }
+         ]}
+      )
+
+      mock_addresses("Ingress", {:ok, []})
+      mock_addresses("Service", {:ok, []})
+      mock_namespace_deleted(self())
+
+      run(:reconcile, namespace())
+
+      assert_received {:deleted, "Namespace", nil, "ehos-env-production"}
     end
 
     @tag evidence: "D-100"

@@ -243,7 +243,9 @@ defmodule Ehos.Cluster.EnvironmentTest do
   end
 
   # #1058: removed while the operator is still making it, it had no finalizer to hold it, and its
-  # namespace stayed. Whichever way the race goes on a run, the namespace must go.
+  # namespace stayed. The object is deleted once setup has written it, by when the operator has
+  # usually added its finalizer, so a run seldom meets that race: the controllers' unit tests
+  # prove the race's case, and this shows end to end that the namespace goes either way.
   @tag evidence: "D-170"
   test "removed straight after it is written, leaves no namespace", %{
     name: name,

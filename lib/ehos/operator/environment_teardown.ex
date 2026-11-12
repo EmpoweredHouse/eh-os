@@ -1,7 +1,8 @@
 defmodule Ehos.Operator.EnvironmentTeardown do
   @moduledoc """
   Takes an environment's namespace down: its addresses in `ehos-addresses` first, then the
-  namespace, which takes everything in it, once no deployment names the environment (D-100).
+  namespace, which takes everything in it, once no deployment that may run there names the
+  environment (D-100).
 
   `Ehos.Operator.EnvironmentController` does it for an object it holds with its finalizer, and for
   one deleted without it; `Ehos.Operator.NamespaceController` for a namespace whose object is gone,
@@ -16,7 +17,9 @@ defmodule Ehos.Operator.EnvironmentTeardown do
   Deletes `namespace`, a namespace as the API server returned it, when it is an environment's that
   the operator made and its `EhosEnvironment` is gone: none of that name exists, or the one that
   does has another uid than the namespace's label (D-170). One whose object exists, or cannot be
-  read, is left, as is one being deleted already, or one a deployment still names.
+  read, is left, as is one being deleted already, or one a deployment still names. When a later
+  object of that name exists, only the deployments made before it count: the later object's never
+  go into this namespace.
   """
   @spec left_behind(K8s.Conn.t(), map()) :: :ok
   def left_behind(conn, %{"metadata" => metadata} = namespace) do
@@ -115,7 +118,9 @@ defmodule Ehos.Operator.EnvironmentTeardown do
   defp made_before?(_deployment, nil), do: true
 
   # Kubernetes writes every timestamp as RFC 3339 in UTC to the second, so two compare as text; one
-  # without its own is waited for.
+  # without its own is waited for. Strictly before: a deployment of the later object made in its
+  # second would hold this namespace for good, since it never leaves it. One of the earlier object's
+  # made in that same second is not waited for, and goes into the later object's namespace instead.
   defp made_before?(%{"metadata" => %{"creationTimestamp" => made}}, before)
        when is_binary(made) and is_binary(before),
        do: made < before
