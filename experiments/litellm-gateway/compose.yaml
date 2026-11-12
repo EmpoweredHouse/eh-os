@@ -25,7 +25,7 @@ services:
   litellm:
     image: ghcr.io/berriai/litellm-database:v1.108.5@sha256:5e5f6cddbbf15e44538081caec703dc56501c91ad2f574cb1ad4fc68714bcce7
     command: ["--config", "/etc/litellm/config.yaml", "--port", "4000"]
-    env_file: ["${LITELLM_ENV:-./litellm.env}", "${LITELLM_KEYS:-./litellm.env}"]
+    env_file: ["${LITELLM_ENV:-./litellm.env}", "${LITELLM_KEYS:-./litellm-no-keys.env}"]
     environment:
       LITELLM_MASTER_KEY: "${LITELLM_MASTER_KEY}"
       DATABASE_URL: "postgresql://litellm:${PG_PASSWORD}@postgres:5432/litellm"

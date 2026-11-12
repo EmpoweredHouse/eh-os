@@ -109,7 +109,7 @@ cost of the input estimate plus `max_tokens` output tokens. LiteLLM admits a req
 reserved total is below the budget. Thus the spend can go over the budget by about one request.
 
 For the next table, the fake provider reported 10 input and 1000 output tokens (`FAKE_IN_TOK=10`).
-Thus the input estimate of LiteLLM is close to the real input. Each request cost $0.015.
+The prompt is short, so the input is small. Each request cost $0.015.
 
 | Test (budget $0.05, `max_tokens` 1000) | Result |
 | --- | --- |
@@ -196,7 +196,7 @@ Yes. LiteLLM reached the three hosts only through Squid:
 - `api.anthropic.com`, `api.openai.com` and `api.groq.com` each answered 401 for the key that is not
   valid. Squid logged `TCP_TUNNEL 200` for each host.
 - Squid refused Gemini, which is not on its list, with `TCP_DENIED 403`.
-- The packet capture showed no connection from LiteLLM to any address except Squid, PostgreSQL and
+- The capture started about 1 second after LiteLLM. From then on, it showed no connection from LiteLLM to any address except Squid, PostgreSQL and
   the fake provider.
 
 LiteLLM tried to reach other hosts:
@@ -282,9 +282,9 @@ about 60 ms. The overhead in this table includes those 60 ms.
 
 - The CPU reached 100 % of the vCPU at about 90 to 120 requests per second. Above that, the latency
   went up to some seconds and some connections closed.
-- The memory was 595 MiB after the start, before the first request, and 812 MiB at most. This is
-  less than the 800 MiB above, because this run turned off the price download and most logs. The kernel did not stop the container,
-  and the container did not restart.
+- The memory was 595 MiB after the start, before the first request. The peak under load was
+  812 MiB, close to the 800 to 820 MiB measured after questions 1 to 5. The kernel did not stop the
+  container, and the container did not restart.
 - All 22,217 requests that succeeded have a row in `LiteLLM_SpendLogs`. The spend of the keys is equal
   to the sum of the rows ($346.59).
 - The start on an empty database took 9.0 seconds at 1 vCPU.
@@ -363,15 +363,20 @@ Then run `docker compose exec client python /exp/egress.py`.
 Put real keys of the providers only in `.env.real`, never in a tracked file. Git ignores
 `.env.real`. To use it, set `LITELLM_KEYS=./.env.real` instead of the dummy keys.
 
-To record the outbound connections, start the capture after `litellm` starts:
+To record the outbound connections, start the capture as soon as `litellm` starts. The capture
+misses what LiteLLM does before the capture starts.
 
 `docker run -d --name litellm-exp-tcpdump --net container:litellm-exp-litellm-1 nicolaka/netshoot:v0.14@sha256:7f08c4aff13ff61a35d30e30c5c1ea8396eac6ab4ce19fd02d5a4b3b5d0d09a2 tcpdump -i any -nn -l 'tcp[tcpflags] & tcp-syn != 0 and tcp[tcpflags] & tcp-ack == 0'`
 
+Read the capture with `docker logs litellm-exp-tcpdump`. Remove it with
+`docker rm -f litellm-exp-tcpdump`.
+
 To run the load test at 1 vCPU and 2 GiB:
 
-1. `FAKE_DELAY_MS=1000 FAKE_IN_TOK=200 LITELLM_ENV=./litellm-load.env docker compose -f compose.yaml -f compose.load.yaml up -d postgres fake client litellm`
+1. `FAKE_DELAY_MS=1000 FAKE_IN_TOK=200 LITELLM_ENV=./litellm-load.env docker compose -f compose.yaml -f compose.load.yaml up -d postgres squid fake client litellm`
 2. `docker compose exec client python /exp/loadtest.py plain 10,50,100,200,400 30`
 3. `docker compose exec client python /exp/loadtest.py stream 10,50,100,150 30`
+4. `docker compose exec client python /exp/loadtest.py messages-stream 50,100 30`
 
 | File | Use |
 | --- | --- |
@@ -379,6 +384,7 @@ To run the load test at 1 vCPU and 2 GiB:
 | `config.yaml`, `litellm.env` | LiteLLM in front of the fake provider |
 | `config-real.yaml`, `litellm-real.env` | LiteLLM in front of the real hosts (question 4) |
 | `litellm-real-dummy-keys.env` | Keys that are not valid, for question 4 |
+| `litellm-no-keys.env` | The default of `LITELLM_KEYS`: no keys |
 | `compose.load.yaml`, `litellm-load.env` | The limits of 1 vCPU and 2 GiB, for the load test |
 | `fake_provider.py` | The fake provider |
 | `budget.py` | Question 1 |
@@ -389,7 +395,8 @@ To run the load test at 1 vCPU and 2 GiB:
 
 ## Next steps
 
-- Repeat questions 1 to 3 with real keys of the providers.
+- Repeat questions 1 to 3 with real keys of the providers. Use `config-real.yaml`, `litellm-real.env`
+  and `LITELLM_KEYS=./.env.real`.
 - Write the decision record about the model gateway with the `ehos-dev:write-adr` skill.
 - Read the [mail agreement](../../docs/architecture/glossary.md) in the glossary: the model agreement
   follows its pattern.

@@ -1,4 +1,4 @@
-# Phase B: real provider hosts (reached only through Squid), dummy keys.
+# Phase B: real provider hosts (reached only through Squid); the keys come from LITELLM_KEYS.
 model_list:
   - model_name: claude-sonnet-4-5
     litellm_params: {model: anthropic/claude-sonnet-4-5, api_key: os.environ/ANTHROPIC_API_KEY}
