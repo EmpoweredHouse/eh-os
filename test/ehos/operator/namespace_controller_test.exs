@@ -23,15 +23,21 @@ defmodule Ehos.Operator.NamespaceControllerTest do
 
   setup :verify_on_exit!
 
-  defp namespace(uid \\ @uid),
-    do: put_in(Environment.namespace("production", uid), ["metadata", "uid"], @namespace_uid)
+  # D-174: the sweep deletes only an ephemeral environment's namespace on its own.
+  defp namespace(uid \\ @uid, type \\ "ephemeral"),
+    do:
+      put_in(Environment.namespace("production", uid, type), ["metadata", "uid"], @namespace_uid)
 
-  defp without_uid_label(namespace),
+  # A namespace made before D-172 and D-174 has neither the uid label nor the type label.
+  defp made_before_the_labels(namespace),
     do:
       update_in(
         namespace,
         ["metadata", "labels"],
-        &Map.delete(&1, "ehos.empowered.house/environment-uid")
+        &Map.drop(&1, [
+          "ehos.empowered.house/environment-uid",
+          "ehos.empowered.house/environment-type"
+        ])
       )
 
   defp object(uid), do: %{"metadata" => %{"name" => "production", "uid" => uid}}
@@ -86,16 +92,34 @@ defmodule Ehos.Operator.NamespaceControllerTest do
       assert_received {:deleted, "Namespace", nil, "ehos-env-production"}
     end
 
-    test "made before the uid label, is deleted when no object of its name is there" do
+    @tag evidence: "D-174"
+    test "is left, and logged, when it is a production environment's" do
       mock_object({:error, :not_found})
-      mock_deployments({:ok, []})
-      mock_addresses("Ingress", {:ok, []})
-      mock_addresses("Service", {:ok, []})
-      mock_namespace_deleted(self())
 
-      run(:reconcile, without_uid_label(namespace()))
+      log =
+        ExUnit.CaptureLog.capture_log(fn -> run(:reconcile, namespace(@uid, "production")) end)
 
-      assert_received {:deleted, "Namespace", nil, "ehos-env-production"}
+      assert log =~
+               "The namespace ehos-env-production has no object of its environment, and is left"
+
+      mock_object({:ok, object("a-later-uid")})
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn -> run(:reconcile, namespace(@uid, "production")) end)
+
+      assert log =~ "ehos-env-production has no object of its environment, and is left"
+    end
+
+    @tag evidence: "D-174"
+    test "made before the labels, is left, and logged, since its type is not known" do
+      mock_object({:error, :not_found})
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          run(:reconcile, made_before_the_labels(namespace()))
+        end)
+
+      assert log =~ "ehos-env-production has no object of its environment, and is left"
     end
 
     test "is left when the namespace of its name is another one by the time it is deleted" do
@@ -231,7 +255,7 @@ defmodule Ehos.Operator.NamespaceControllerTest do
     test "made before the uid label, while an object of its name is there" do
       mock_object({:ok, object("any-uid")})
 
-      run(:reconcile, without_uid_label(namespace()))
+      run(:reconcile, made_before_the_labels(namespace()))
     end
 
     test "one whose object cannot be read" do

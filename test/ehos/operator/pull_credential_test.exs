@@ -35,6 +35,7 @@ defmodule Ehos.Operator.PullCredentialTest do
       "metadata" => %{
         "name" => "production",
         "namespace" => "ehos-system",
+        "uid" => @environment_uid,
         "generation" => 1,
         "finalizers" => [EnvironmentController.finalizer()]
       },
@@ -192,7 +193,8 @@ defmodule Ehos.Operator.PullCredentialTest do
         {:ok,
          Environment.namespace(
            String.replace_prefix(name, "ehos-env-", ""),
-           @environment_uid
+           @environment_uid,
+           "production"
          )}
 
       _conn, "v1", "Secret", "ehos-env-production", "ehos-pull" ->
