@@ -59,10 +59,10 @@ defmodule Ehos.Environments.Quotas do
     * `:own`, set through EHOS for an environment that is not ephemeral;
     * `:installation`, the chart's for every environment that is not ephemeral;
     * `{:template, name}`, copied from the environment template `name` when the ephemeral
-      environment was made, `nil` when that template is gone;
+      environment was made;
     * `:ephemeral_installation`, the chart's for an ephemeral environment of no template.
   """
-  @type source :: :own | :installation | {:template, String.t() | nil} | :ephemeral_installation
+  @type source :: :own | :installation | {:template, String.t()} | :ephemeral_installation
 
   @typedoc """
   What an environment's namespace holds: its quota, its limits, the ceiling they are held to, where
@@ -215,12 +215,10 @@ defmodule Ehos.Environments.Quotas do
     }
   end
 
-  defp source(%Environment{type: :ephemeral, template_id: id}) when is_binary(id) do
-    case Repo.get(Template, id) do
-      %Template{name: template} -> {:template, template}
-      nil -> {:template, nil}
-    end
-  end
+  # A template's row is kept when it is removed, and an environment's reference to it restricts its
+  # deletion.
+  defp source(%Environment{type: :ephemeral, template_id: id}) when is_binary(id),
+    do: {:template, Repo.get!(Template, id).name}
 
   defp source(%Environment{type: :ephemeral}), do: :ephemeral_installation
 
@@ -229,7 +227,6 @@ defmodule Ehos.Environments.Quotas do
 
   defp source(%Environment{}), do: :installation
 
-  defp whose(name, {:template, nil}), do: "the quota of #{name}, from its template"
   defp whose(name, {:template, template}), do: "the quota of #{name}, from template #{template}"
 
   defp whose(name, :ephemeral_installation),

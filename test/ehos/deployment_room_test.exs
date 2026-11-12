@@ -72,12 +72,9 @@ defmodule Ehos.DeploymentRoomTest do
         "one rollout, need 2Gi; the quota of #{c.environment.name}, the installation's for " <>
         "ephemeral environments, holds 1Gi"
 
-    # #1524: the last sentence says how to make room. The environment has no environment template,
-    # and its quota is the installation's for ephemeral environments.
-    make_room =
-      "to make room, ask someone who holds ehos.environment.manage for an environment template " <>
-        "with more room, then make a new ephemeral environment from it, since " <>
-        "#{c.environment.name} keeps the quota it was made with; or ask for less in needs.compute"
+    # #1524: the last sentence says how to make room. The environment has no quota of its own, so
+    # its quota is the chart's for ephemeral environments.
+    make_room = make_room_in_the_chart()
 
     assert preview.refusals == [reason, make_room]
 
@@ -89,18 +86,39 @@ defmodule Ehos.DeploymentRoomTest do
   end
 
   test "one refused in an ephemeral environment made from an environment template names it", c do
-    template = Repo.insert!(%Template{name: "sandbox-#{System.unique_integer([:positive])}"})
-
-    environment =
-      c.environment |> Ecto.Changeset.change(template_id: template.id) |> Repo.update!()
+    {template, environment} = from_template(c.environment, %{"requests.memory" => "1Gi"})
 
     {:ok, preview} = Deployments.preview(c.admin, environment, manifest(%{"memory" => "1Gi"}))
 
-    assert List.last(preview.refusals) ==
-             "to make room, ask someone who holds ehos.environment.manage for an environment " <>
-               "template with more room than #{template.name}, then make a new ephemeral " <>
-               "environment from it, since #{environment.name} keeps the quota it was made " <>
-               "with; or ask for less in needs.compute"
+    assert preview.refusals == [
+             "requests.memory: the applications in #{environment.name} with this one, and room " <>
+               "for one rollout, need 2Gi; the quota of #{environment.name}, from template " <>
+               "#{template.name}, holds 1Gi",
+             "to make room, ask someone who holds ehos.environment.manage on the whole platform " <>
+               "for an environment template with more room than #{template.name}, then make a " <>
+               "new ephemeral environment from it, since #{environment.name} keeps the quota it " <>
+               "was made with; or ask for less in needs.compute"
+           ]
+  end
+
+  test "a key the copy of the template's quota does not name follows the ceiling, which alone makes room",
+       c do
+    mock_ephemeral(
+      ceiling: Map.put(SettingsImpl.ephemeral().ceiling, "requests.memory", "1536Mi")
+    )
+
+    {template, environment} = from_template(c.environment, %{"pods" => "20"})
+
+    {:ok, preview} = Deployments.preview(c.admin, environment, manifest(%{"memory" => "1Gi"}))
+
+    assert preview.refusals == [
+             "requests.memory: the applications in #{environment.name} with this one, and room " <>
+               "for one rollout, need 2Gi; the quota of #{environment.name}, from template " <>
+               "#{template.name}, holds 1536Mi",
+             "to make room, ask the installation administrator to raise " <>
+               "environments.ephemeral.ceiling in the Helm chart for requests.memory; or ask for " <>
+               "less in needs.compute"
+           ]
   end
 
   test "one that needs more than the ephemeral ceiling asks the installation administrator first",
@@ -115,20 +133,30 @@ defmodule Ehos.DeploymentRoomTest do
     assert List.last(preview.refusals) ==
              "to make room, ask the installation administrator to raise " <>
                "environments.ephemeral.ceiling in the Helm chart for requests.memory; then ask " <>
-               "someone who holds ehos.environment.manage for an environment template with " <>
-               "more room, then make a new ephemeral environment from it, since " <>
-               "#{c.environment.name} keeps the quota it was made with; or ask for less in " <>
-               "needs.compute"
+               "the installation administrator to raise the quota for ephemeral environments in " <>
+               "the Helm chart, environments.ephemeral; or ask for less in needs.compute"
+
+    assert length(preview.refusals) == 2
   end
 
   test "one whose container is above the most the limits allow one is refused, saying so", c do
     document = manifest(%{"memory" => "2Gi"})
     {:ok, preview} = Deployments.preview(c.admin, c.environment, document)
+    name = c.environment.name
 
-    assert ("needs.compute in #{c.environment.name}: memory 2Gi is more than the most one " <>
-              "container may have there, 1Gi") in preview.refusals
-
-    assert List.last(preview.refusals) =~ ~r/^to make room, .* or ask for less in needs.compute$/
+    assert preview.refusals == [
+             "needs.compute in #{name}: memory 2Gi is more than the most one container may have " <>
+               "there, 1Gi",
+             "limits.memory: the applications in #{name} with this one, and room for one " <>
+               "rollout, need 4Gi; the quota of #{name}, the installation's for ephemeral " <>
+               "environments, holds 2Gi",
+             "requests.memory: the applications in #{name} with this one, and room for one " <>
+               "rollout, need 4Gi; the quota of #{name}, the installation's for ephemeral " <>
+               "environments, holds 1Gi",
+             "to make room, ask the installation administrator to raise the quota and change the " <>
+               "limits for ephemeral environments in the Helm chart, environments.ephemeral; or " <>
+               "change needs.compute"
+           ]
 
     assert Deployments.deploy(c.admin, c.environment, @image, document) == {:error, :no_room}
   end
@@ -141,7 +169,8 @@ defmodule Ehos.DeploymentRoomTest do
 
     assert Deployments.deploy(c.admin, c.environment, @image, second) == {:error, :no_room}
     assert [event] = refused()
-    assert [reason, "to make room, " <> _how] = event.details["room"]
+    assert [reason, make_room] = event.details["room"]
+    assert make_room == make_room_in_the_chart()
     assert reason =~ "requests.memory: the applications in #{c.environment.name} with this one"
     assert reason =~ "need 1200Mi"
 
@@ -258,12 +287,49 @@ defmodule Ehos.DeploymentRoomTest do
 
     # 3Gi is above the chart's 2Gi for one container, and two pods, 6Gi, are above the 4Gi of
     # requests.memory that the quota and the ceiling hold.
-    assert List.last(Deployments.refusals(production, application, parsed)) ==
+    assert Deployments.refusals(production, application, parsed) == [
+             "needs.database: #{production.name} has no resource bound for a postgres database",
+             "needs.compute in #{production.name}: memory 3Gi is more than the most one " <>
+               "container may have there, 2Gi",
+             "requests.memory: the applications in #{production.name} with this one, and room " <>
+               "for one rollout, need 6Gi; the quota of #{production.name}, the installation's " <>
+               "for every environment that is not ephemeral, holds 4Gi",
              "to make room, ask the installation administrator to raise environments.ceiling " <>
                "in the Helm chart for requests.memory; then ask someone who holds " <>
-               "ehos.environment.manage to raise the quota and the limits of " <>
+               "ehos.environment.manage to raise the quota and change the limits of " <>
                "#{production.name} with ehosctl env quota set or on its page in the console; " <>
-               "or ask for less in needs.compute"
+               "or change needs.compute"
+           ]
+  end
+
+  test "one refused by the limits alone is told to change them", c do
+    mock_quotas(
+      limits: [
+        %{
+          "type" => "Container",
+          "defaultRequest" => %{"cpu" => "100m", "memory" => "256Mi"},
+          "default" => %{"memory" => "512Mi"},
+          "max" => %{"memory" => "512Mi"}
+        }
+      ]
+    )
+
+    production = environment_fixture(%{type: "production"})
+    {:ok, parsed} = Manifest.parse(manifest(%{"memory" => "768Mi"}))
+
+    {:ok, version, :created} =
+      Applications.submit_manifest(c.admin, manifest(%{"memory" => "768Mi"}))
+
+    application = Repo.get!(Ehos.Applications.Application, version.application_id)
+
+    assert Deployments.refusals(production, application, parsed) == [
+             "needs.database: #{production.name} has no resource bound for a postgres database",
+             "needs.compute in #{production.name}: memory 768Mi is more than the most one " <>
+               "container may have there, 512Mi",
+             "to make room, ask someone who holds ehos.environment.manage to change the limits " <>
+               "of #{production.name} with ehosctl env quota set or on its page in the console; " <>
+               "or change needs.compute"
+           ]
   end
 
   test "one short only of pods is not told to ask for less", c do
@@ -277,9 +343,14 @@ defmodule Ehos.DeploymentRoomTest do
 
     application = Repo.get!(Ehos.Applications.Application, version.application_id)
 
-    assert List.last(Deployments.refusals(production, application, parsed)) ==
-             "to make room, ask someone who holds ehos.environment.manage to raise the quota " <>
-               "of #{production.name} with ehosctl env quota set or on its page in the console"
+    assert Deployments.refusals(production, application, parsed) == [
+             "needs.database: #{production.name} has no resource bound for a postgres database",
+             "pods: the applications in #{production.name} with this one, and room for one " <>
+               "rollout, need 2; the quota of #{production.name}, the installation's for every " <>
+               "environment that is not ephemeral, holds 1",
+             "to make room, ask someone who holds ehos.environment.manage to raise the quota of " <>
+               "#{production.name} with ehosctl env quota set or on its page in the console"
+           ]
   end
 
   # D-143's Confirmation, "A lowered ceiling" (#1013): a deployment that fits the quota as set but
@@ -326,4 +397,23 @@ defmodule Ehos.DeploymentRoomTest do
       Hammox.stub(SettingsMock, :ephemeral, fn ->
         Map.merge(SettingsImpl.ephemeral(), Map.new(over))
       end)
+
+  # How a refusal says to make room in an environment of these tests, whose quota is the chart's for
+  # ephemeral environments.
+  defp make_room_in_the_chart,
+    do:
+      "to make room, ask the installation administrator to raise the quota for ephemeral " <>
+        "environments in the Helm chart, environments.ephemeral; or ask for less in needs.compute"
+
+  # `environment` as one made from a new environment template, with `quota` copied from it.
+  defp from_template(environment, quota) do
+    template = Repo.insert!(%Template{name: "sandbox-#{System.unique_integer([:positive])}"})
+
+    environment =
+      environment
+      |> Ecto.Changeset.change(template_id: template.id, quota: quota)
+      |> Repo.update!()
+
+    {template, environment}
+  end
 end

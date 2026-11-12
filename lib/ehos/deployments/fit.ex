@@ -54,71 +54,88 @@ defmodule Ehos.Deployments.Fit do
             "rollout, need #{needed}; #{whose}, holds #{bound}"
         end
 
-    beyond = for %{key: key} <- Room.shortfalls(held.ceiling, steady, extra), do: key
+    found = %{
+      container: container,
+      short: Enum.map(short, & &1.key),
+      steady: steady,
+      extra: extra
+    }
 
-    {reasons ++
-       make_room(reasons, held, environment, %{container: container, short: short, beyond: beyond}),
-     whose}
+    {reasons ++ make_room(reasons, held, environment, found), whose}
   end
 
-  # How to make room, as one sentence that ends the reasons: the installation's ceiling, where a key
-  # needs more than it allows; then the quota or the limits of the environment, or for an ephemeral
-  # one an environment template with more room and a new environment from it, since its quota was
-  # copied when it was made; or less in needs.compute, unless only the count of pods is short. It
-  # names whom to ask by capability, since every reader of the refusal reads the same sentence.
+  # How to make room, as one sentence that ends the reasons, since every reader of the refusal
+  # reads the same one and it names whom to ask by capability:
+  #
+  #   * the installation's ceiling, for the keys that need more than it allows;
+  #   * then what the environment's quota and limits come from: its own, set through EHOS; the
+  #     chart's; or, for an ephemeral environment, the environment template it was copied from when
+  #     it was made, so a template with more room and a new environment from it. A key the copy
+  #     does not name follows the ephemeral ceiling, so it is short only beyond the ceiling, and
+  #     the ceiling's step alone makes room for it;
+  #   * then needs.compute: less of it, or another value where a container is refused, which may
+  #     be below the limits' least; nothing where only the count of pods is short.
   defp make_room([], _held, _environment, _found), do: []
 
   defp make_room(_reasons, held, environment, found) do
+    beyond = for %{key: key} <- Room.shortfalls(held.ceiling, found.steady, found.extra), do: key
+
     steps =
-      Enum.join(
-        ceiling_step(found.beyond, held.source) ++
-          [change_step(held.source, environment.name, changed(found))],
-        "; then "
-      )
+      ceiling_step(beyond, held.source) ++
+        change_step(held.source, environment, changed(found), found)
 
-    less =
-      if found.container == [] and Enum.all?(found.short, &(&1.key == "pods")),
-        do: [],
-        else: ["or ask for less in needs.compute"]
-
-    ["to make room, " <> Enum.join([steps | less], "; ")]
+    ["to make room, " <> Enum.join(steps, "; then ") <> compute_step(found)]
   end
 
   defp ceiling_step([], _source), do: []
 
-  defp ceiling_step(keys, source) do
-    chart =
-      if ephemeral?(source), do: "environments.ephemeral.ceiling", else: "environments.ceiling"
-
-    [
-      "ask the installation administrator to raise #{chart} in the Helm chart for " <>
-        Enum.join(keys, ", ")
+  defp ceiling_step(keys, source),
+    do: [
+      "ask the installation administrator to raise #{ceiling_of(source)} in the Helm chart " <>
+        "for #{Enum.join(keys, ", ")}"
     ]
+
+  defp ceiling_of(:own), do: "environments.ceiling"
+  defp ceiling_of(:installation), do: "environments.ceiling"
+  defp ceiling_of(_ephemeral), do: "environments.ephemeral.ceiling"
+
+  defp change_step(source, environment, what, _found) when source in [:own, :installation],
+    do: [
+      "ask someone who holds ehos.environment.manage to #{what} of #{environment.name} with " <>
+        "ehosctl env quota set or on its page in the console"
+    ]
+
+  defp change_step(:ephemeral_installation, _environment, what, _found),
+    do: [
+      "ask the installation administrator to #{what} for ephemeral environments in the Helm " <>
+        "chart, environments.ephemeral"
+    ]
+
+  # Only before D-98 could an ephemeral environment have no quota of its own, and then it holds the
+  # chart's, read at each check, whatever its template.
+  defp change_step({:template, _template}, %{quota: nil} = environment, what, found),
+    do: change_step(:ephemeral_installation, environment, what, found)
+
+  defp change_step({:template, template}, environment, _what, found) do
+    copied = Map.keys(environment.quota)
+
+    if found.container == [] and Enum.all?(found.short, &(&1 not in copied)),
+      do: [],
+      else: [
+        "ask someone who holds ehos.environment.manage on the whole platform for an " <>
+          "environment template with more room than #{template}, then make a new ephemeral " <>
+          "environment from it, since #{environment.name} keeps the quota it was made with"
+      ]
   end
 
-  defp change_step(source, name, what) when source in [:own, :installation],
-    do:
-      "ask someone who holds ehos.environment.manage to raise the #{what} of #{name} with " <>
-        "ehosctl env quota set or on its page in the console"
+  defp changed(%{container: [], short: [_ | _]}), do: "raise the quota"
+  defp changed(%{container: [_ | _], short: []}), do: "change the limits"
+  defp changed(_both), do: "raise the quota and change the limits"
 
-  defp change_step({:template, template}, name, _what) when is_binary(template),
-    do:
-      "ask someone who holds ehos.environment.manage for an environment template with more room " <>
-        "than #{template}, then make a new ephemeral environment from it, since #{name} keeps " <>
-        "the quota it was made with"
+  defp compute_step(%{container: [_ | _]}), do: "; or change needs.compute"
 
-  defp change_step(_ephemeral, name, _what),
-    do:
-      "ask someone who holds ehos.environment.manage for an environment template with more room, " <>
-        "then make a new ephemeral environment from it, since #{name} keeps the quota it was " <>
-        "made with"
-
-  defp changed(%{container: [], short: [_ | _]}), do: "quota"
-  defp changed(%{container: [_ | _], short: []}), do: "limits"
-  defp changed(_both), do: "quota and the limits"
-
-  defp ephemeral?({:template, _name}), do: true
-  defp ephemeral?(source), do: source == :ephemeral_installation
+  defp compute_step(%{short: short}),
+    do: if(Enum.all?(short, &(&1 == "pods")), do: "", else: "; or ask for less in needs.compute")
 
   # What each deployment in force, and the grants Job, takes under `limits`, counted once (#1021):
   # each application's pods, of which a deployment of it replaces whichever runs, and the largest of

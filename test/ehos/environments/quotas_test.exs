@@ -78,7 +78,6 @@ defmodule Ehos.Environments.QuotasTest do
   # #1524: where a quota comes from says who can change it, and the ceiling how far.
   test "each environment's quota names where it comes from and the ceiling it is held to" do
     template = Repo.insert!(%Template{name: "sandbox"})
-    gone = Ecto.UUID.generate()
     production = Quotas.settings()
     ephemeral = Ehos.Environments.Ephemeral.settings()
 
@@ -88,8 +87,8 @@ defmodule Ehos.Environments.QuotasTest do
            production.ceiling},
           {%Environment{type: :ephemeral, name: "e", template_id: template.id},
            {:template, "sandbox"}, ephemeral.ceiling},
-          {%Environment{type: :ephemeral, name: "e", template_id: gone, quota: %{}},
-           {:template, nil}, ephemeral.ceiling},
+          {%Environment{type: :ephemeral, name: "e", template_id: template.id, quota: %{}},
+           {:template, "sandbox"}, ephemeral.ceiling},
           {%Environment{type: :ephemeral, name: "e"}, :ephemeral_installation, ephemeral.ceiling}
         ] do
       assert %{source: ^source, ceiling: ^ceiling} = Quotas.of(environment)
