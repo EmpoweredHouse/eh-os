@@ -531,8 +531,9 @@ After the move, do these steps in this order:
    ```
 
    `install` prints these commands when the move ends. `ehosctl trust list --app <application>`
-   lists the repositories that EHOS trusts for an application. Give another pipeline that runs `ehosctl` the new `EHOSCTL_URL`, and the contents
-   of `~/.ehos/trial/ca.crt` as `EHOSCTL_CA_FILE`.
+   lists the repositories that EHOS trusts for an application. Give another pipeline that runs
+   `ehosctl` the new `EHOSCTL_URL`, and the contents of `~/.ehos/trial/ca.crt` as
+   `EHOSCTL_CA_FILE`.
 2. Remove the old CA from each device that trusts it. The CA no longer signs anything, and its key
    is gone.
 3. Tell your company's people the new address of the console and of each application.
@@ -552,8 +553,8 @@ example, your company's people open `ledger.client.example` in place of
 installation administrator lists the domains of the company that EHOS may map.
 
 1. Give the domains to `upgrade` with `--allowed-domain`, one time for each domain. EHOS then maps
-   names under them only. A later `install` or `upgrade` keeps the list. This needs `ehosctl`
-   0.39.0 or later.
+   names under them only. The domains that you give replace the list: give each domain that you
+   keep. A later `install` or `upgrade` keeps the list. This needs `ehosctl` 0.39.0 or later.
 
    ```bash
    ehosctl upgrade --allowed-domain client.example
