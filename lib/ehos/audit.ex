@@ -319,6 +319,23 @@ defmodule Ehos.Audit do
     end
   end
 
+  @doc """
+  Whether a refusal of `action` to `scope` is to be a row, as `recordable?/1` says, counted against
+  the action and whoever was refused: the principal, or else the workload, so that each caller
+  loops through a bound of its own. A refusal any credential can repeat at will asks it before it
+  records (D-145).
+  """
+  @spec recordable_refusal?(Scope.t() | nil, action()) :: boolean()
+  def recordable_refusal?(scope, action),
+    do: recordable?(["#{action}_refused:#{refused_by(scope)}"])
+
+  # The principal as `Ehos.Accounts.Scope.principal/1` has it, a person or a deployment identity,
+  # read from the scope's fields: the audit record does not call into accounts.
+  defp refused_by(%{person: %{id: id}}), do: "principal:#{id}"
+  defp refused_by(%{deployment_identity: %{id: id}}), do: "principal:#{id}"
+  defp refused_by(%{workload: %{id: id}}), do: "workload:#{id}"
+  defp refused_by(_scope), do: "principal:"
+
   defp past_bound?(key) do
     match?(
       {:deny, _retry_after_ms},
