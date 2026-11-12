@@ -80,7 +80,8 @@ defmodule Ehos.Deployments.Refusal do
       "a secret the manifest declares has no value in the environment; its preview says which",
     secrets_unavailable: "the secret store did not answer, and the manifest declares secrets",
     no_room:
-      "the environment's quota has no room for what the deployment asks for; its preview says why",
+      "the environment's quota has no room for what the deployment asks for; its preview says " <>
+        "why, and how to make room",
     build_not_found: "the application has no such build, or it was removed",
     repository_required:
       "builds of more than one repository match, so the request must name the repository"

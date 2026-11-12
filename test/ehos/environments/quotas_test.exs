@@ -5,7 +5,7 @@ defmodule Ehos.Environments.QuotasTest do
   use Ehos.DataCase, async: true
 
   alias Ehos.Cluster.Quota
-  alias Ehos.Environments.{Environment, Quotas, SettingsImpl, SettingsMock}
+  alias Ehos.Environments.{Environment, Ephemeral, Quotas, SettingsImpl, SettingsMock, Template}
 
   @moduletag evidence: "D-143"
 
@@ -73,6 +73,32 @@ defmodule Ehos.Environments.QuotasTest do
              Quotas.of(%Environment{type: :ephemeral, name: "try"})
 
     assert whose == "the quota of try, the installation's for ephemeral environments"
+  end
+
+  # #1524: where a quota comes from says who can change it, and the ceiling how far.
+  test "each environment's quota names where it comes from and the ceiling it is held to" do
+    template = Repo.insert!(%Template{name: "sandbox"})
+    production = Quotas.settings()
+    ephemeral = Ephemeral.settings()
+
+    for {environment, source, ceiling, set} <- [
+          {%Environment{type: :production, name: "p"}, :installation, production.ceiling,
+           production.quota},
+          {%Environment{type: :production, name: "p", quota: %{"requests.memory" => "16Gi"}},
+           :own, production.ceiling, Map.put(production.quota, "requests.memory", "16Gi")},
+          {%Environment{
+             type: :ephemeral,
+             name: "e",
+             template_id: template.id,
+             quota: %{"pods" => "6"}
+           }, {:template, "sandbox"}, ephemeral.ceiling, %{"pods" => "6"}},
+          {%Environment{type: :ephemeral, name: "e"}, :ephemeral_installation, ephemeral.ceiling,
+           ephemeral.given_quota},
+          {%Environment{type: :ephemeral, name: "e", template_id: template.id},
+           :ephemeral_installation, ephemeral.ceiling, ephemeral.given_quota}
+        ] do
+      assert %{source: ^source, ceiling: ^ceiling, set: ^set} = Quotas.of(environment)
+    end
   end
 
   # #1006's review: the defaults, which hold before a chart gives EHOS_ENVIRONMENT_QUOTA, are the
