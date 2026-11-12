@@ -90,15 +90,17 @@ defmodule Ehos.Cluster.SessionsRoleTest do
       role(instance) == "f|f|t|f"
     end)
 
+    # Refused by the role itself: its password is gone, or it may not sign in; not by the network.
     assert {output, status} = sign_in(instance, "ehos_sessions", @password)
     assert status != 0, "ehos_sessions signed in:\n#{output}"
+    assert output =~ ~r/password authentication failed|is not permitted to log in/
     assert creating_roles(instance) == []
 
     # Nothing is bound to its schemas, so nothing waits for a grants Job: the operator deletes the
     # object, and CloudNativePG cannot drop the role, which the kept schemas' grants hold.
     await("the drop of ehos_sessions on #{instance} was not refused", 180, fn ->
       deleting?(instance) and
-        annotation(instance, @waits) =~ "CloudNativePG to drop ehos_sessions, which says:"
+        (annotation(instance, @waits) || "") =~ "CloudNativePG to drop ehos_sessions, which says:"
     end)
 
     assert role(instance) == "f|f|t|f"
@@ -176,12 +178,12 @@ defmodule Ehos.Cluster.SessionsRoleTest do
     }
   end
 
-  # Can it sign in, make roles, end connections; has it a password: `t` or `f` each, or "" when
-  # the role is not there.
+  # Can it sign in, make roles; has it no password; may it end connections: psql's `t` or `f`
+  # each, separated by `|`, or "" when the role is not there.
   defp role(instance) do
     query(
       instance,
-      "SELECT rolcanlogin || '|' || rolcreaterole || '|' || (rolpassword IS NULL) || '|' || " <>
+      "SELECT rolcanlogin, rolcreaterole, rolpassword IS NULL, " <>
         "pg_has_role(oid, 'pg_signal_backend', 'MEMBER') FROM pg_authid WHERE rolname = 'ehos_sessions'"
     )
   end
@@ -202,7 +204,7 @@ defmodule Ehos.Cluster.SessionsRoleTest do
   defp superuser(instance, sql) do
     kubectl(
       ["-n", @data, "exec", "#{instance}-1", "-c", "postgres", "--"] ++
-        ["psql", "-d", "apps", "-v", "ON_ERROR_STOP=1", "-tAc", sql]
+        ["psql", "-d", "apps", "-v", "ON_ERROR_STOP=1", "-F", "|", "-tAc", sql]
     )
   end
 
