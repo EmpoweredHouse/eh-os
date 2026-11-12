@@ -56,9 +56,9 @@ its router.
 - `EhOsContract.Auth.Development.Router`, in `eh_os_contract_auth`, answers the page
   `/dev/sign-in`, its form, and the terminal's endpoint `/dev/credential`. The checks of D-166's
   property 4 are the router's: it answers only a request from a loopback address with a `Host` of
-  `localhost`, `127.0.0.1` or `[::1]` that carries the token the mode prints at start, or the hash
-  of it that the browser's session keeps after the first such request, until the application
-  restarts. It removes each `Access-Control-Allow-*` header from its answers. The form also
+  `localhost`, `127.0.0.1` or `[::1]` that carries the token the mode prints at start. The page and
+  its form also accept the hash of the token that the browser's session keeps after the first such
+  request, until the application restarts; the terminal's endpoint does not. It removes each `Access-Control-Allow-*` header from its answers. The form also
   carries a CSRF token, and `return_to` is limited to a local path.
 - `ehos_app` writes no page and no controller. It writes the switch in `config/dev.exs`, the mode's
   child, and this line in the router's `dev_routes` block, outside any pipeline, so that Phoenix
@@ -80,8 +80,8 @@ its router.
   a new release of the library brings a fix to the page without a change to the template.
 - Bad, because a defect in the router now reaches every application at once. Mitigation: the
   router's tests in eh-os-contract run each check alone, and the review of
-  EmpoweredHouse/eh-os-contract#621 undid the guard's address, `Host`, CORS, CSRF and `return_to`
-  checks and watched each test fail.
+  EmpoweredHouse/eh-os-contract#621 undid the guard's address, `Host` and CORS checks and the
+  router's CSRF and `return_to` checks, and watched each test fail.
 - Bad, because the `forward` takes every path under `/dev`, so an application that mounts it
   before its own `/dev` routes loses them. Mitigation: the library's docs and the template put the
   line after the generated `/dev` scope.
@@ -89,7 +89,7 @@ its router.
   the endpoint that answers a preflight `OPTIONS` itself, or one that a plug adds as the answer is
   sent, through a callback registered before the router's. Mitigation: the router's docs say to
   keep such a plug off the `/dev` paths, and the template adds none.
-- Bad, because a browser that opened the printed link once passes the guard with its session alone
+- Bad, because a browser that opened the printed link once reaches the page with its session alone
   until the application restarts, and a session cookie on `localhost` is sent to every port of it.
   The same cookie, once signed in, already carries the development credential.
 
