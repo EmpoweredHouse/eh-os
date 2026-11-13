@@ -37,9 +37,13 @@ The file is public. Anyone who reads the repository may read it, because it hold
 
 ## How it reaches EHOS
 
-A file is never sent on its own. At deploy, eh-os-contract's generator extends it into the
-application manifest, keeping every key and its value, and the deployment carries the two together
-([D-52](../../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md)). EHOS decides each deployment from what that copy says.
+EHOS reads the file inside the application manifest, which keeps every key and its value
+([D-52](../../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md)). For an
+application, eh-os-contract's generator extends the file into the manifest at deploy, and the
+deployment carries the two together. A utility service's manifest is the file with nothing added,
+so the console also takes the file itself and writes the manifest from it
+([the manifest](../../manifest.md#ehosmanifestv9)). EHOS decides each deployment from what the
+manifest's copy says.
 
 ## What EHOS does with each need
 
