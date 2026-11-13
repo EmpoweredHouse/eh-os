@@ -66,6 +66,7 @@ defmodule Ehos.SignIn.CodeStoreTest do
     {:ok, grant} = redeem(code)
     # As attesto before 2.4.0 wrote it: no `replay_retain_until`.
     meta = %{"family_id" => "family-1", "subject" => grant.subject}
+
     Code
     |> Repo.get!(Secret.hash(code))
     |> Ecto.Changeset.change(consumed_meta: meta)
