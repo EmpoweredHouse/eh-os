@@ -589,8 +589,9 @@ defmodule Ehos.Applications.EhosYamlTest do
       end
     end
 
-    # A validator in strict mode refuses a schema that names properties or items of a value whose
-    # type it does not say, so an editor or CI that is strict would not load the schema at all.
+    # A validator that is strict about types, as Ajv is with strictTypes, refuses a schema that
+    # names properties or items of a value whose type it does not say, so an editor or CI that is
+    # strict so would not load the schema at all. This reads the schema for that one rule.
     test "the schema's rules for a utility service say the type of each value they look into" do
       {:ok, schema} = EhosYaml.schema("ehos.yaml/v8")
 
