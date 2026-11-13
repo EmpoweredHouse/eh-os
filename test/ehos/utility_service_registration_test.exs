@@ -10,7 +10,7 @@ defmodule Ehos.UtilityServiceRegistrationTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
-  alias Ehos.Applications.Application
+  alias Ehos.Applications.{Application, Manifest}
   alias Ehos.Audit.Event
   alias Ehos.Deployments
 
@@ -40,6 +40,13 @@ defmodule Ehos.UtilityServiceRegistrationTest do
 
   defp application(name), do: rename_manifest(manifest_fixture(), name)
 
+  defp application_v2(name) do
+    "test/support/fixtures/manifests/ledger.v2.json"
+    |> File.read!()
+    |> Jason.decode!()
+    |> rename_manifest_v2(name)
+  end
+
   defp submit(scope, document), do: Applications.submit_manifest(scope, Jason.encode!(document))
 
   defp refusals(name) do
@@ -54,10 +61,11 @@ defmodule Ehos.UtilityServiceRegistrationTest do
 
   test "the first manifest of a utility service registers it as one", c do
     assert {:ok, version, :created} = submit(c.admin, service(c.name))
-    assert %Application{kind: :service} = Applications.get_application_by_name(c.name)
+    assert Applications.get_application_by_name(c.name) == version.application
     assert version.application.kind == :service
 
-    assert {:ok, ^version, :known} = submit(c.admin, service(c.name))
+    assert {:ok, known, :known} = submit(c.admin, service(c.name))
+    assert known.id == version.id
   end
 
   test "an application's manifest under a utility service's name is refused, and recorded", c do
@@ -98,12 +106,7 @@ defmodule Ehos.UtilityServiceRegistrationTest do
 
     {:ok, _version, :created} = submit(c.admin, service(c.name))
 
-    refused =
-      "test/support/fixtures/manifests/ledger.v2.json"
-      |> File.read!()
-      |> Jason.decode!()
-      |> rename_manifest_v2(c.name)
-      |> Jason.encode!()
+    refused = Jason.encode!(application_v2(c.name))
 
     reason =
       "kind: #{c.name} is registered as a utility service, and the manifest is an " <>
@@ -112,5 +115,31 @@ defmodule Ehos.UtilityServiceRegistrationTest do
     assert Deployments.deploy(c.admin, c.environment, @image, refused) == {:error, [reason]}
     assert {:ok, preview} = Deployments.preview(c.admin, c.environment, refused)
     assert reason in preview.refusals
+  end
+
+  # A name a deployment found unknown may be registered as the other kind before the deployment
+  # records its version, by a submission that no lock of the deployment holds back.
+  test "a version of the other kind recorded for a decision is refused, not raised", c do
+    {:ok, _version, :created} = submit(c.admin, service(c.name))
+    {:ok, parsed} = application_v2(c.name) |> Jason.encode!() |> Manifest.parse()
+
+    assert Applications.record_version(c.admin, parsed) ==
+             {:error,
+              [
+                "kind: #{c.name} is registered as a utility service, and the manifest is an " <>
+                  "application's. A registered name never changes its kind"
+              ]}
+  end
+
+  test "a person who may not deploy the name there is refused for that, before its kind", c do
+    {:ok, _version, :created} = submit(c.admin, application(c.name))
+    {:ok, other, :created} = submit(c.admin, application(c.name <> "-other"))
+    deployer = person_fixture()
+    bind_role(deployer, "ehos.application_administrator", {:application, other.application_id})
+
+    service = Jason.encode!(service(c.name))
+
+    assert Deployments.deploy(Scope.for_person(deployer), c.environment, @image, service) ==
+             {:error, :forbidden}
   end
 end

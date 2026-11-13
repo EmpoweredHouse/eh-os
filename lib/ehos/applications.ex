@@ -356,15 +356,19 @@ defmodule Ehos.Applications do
   application has already returns that version.
 
   For a decision that has authorized it, inside that decision's transaction: a deployment keeps
-  the manifest it deploys (D-52). It checks no capability and records nothing itself.
+  the manifest it deploys (D-52). It checks no capability and records nothing itself. A name EHOS
+  did not know when the decision checked its kind may have been registered meanwhile, as the
+  other kind, by a submission that no lock of the decision holds back: the manifest is then
+  refused as `same_kind/2` refuses it (D-175).
   """
-  @spec record_version(Scope.t(), Manifest.parsed()) :: ManifestVersion.t()
+  @spec record_version(Scope.t(), Manifest.parsed()) ::
+          {:ok, ManifestVersion.t()} | {:error, [String.t()]}
   def record_version(%Scope{} = scope, parsed) do
     # D-110: a pipeline's deployment records it as the person it acts for.
     %Person{} = person = Scope.acting_person(scope)
-    # The decision checked `same_kind/2` under the application's lock, so the kind is the same.
-    {:ok, {version, _outcome}} = record(person, parsed.manifest.application, parsed)
-    version
+
+    with {:ok, {version, _outcome}} <- record(person, parsed.manifest.application, parsed),
+         do: {:ok, version}
   end
 
   @doc """

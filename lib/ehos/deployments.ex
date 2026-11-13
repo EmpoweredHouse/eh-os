@@ -599,13 +599,14 @@ defmodule Ehos.Deployments do
          :ok <- Authority.lock_bindings(:shared),
          {:ok, environment} <- Locks.held(environment, Cluster.name(name, environment.name)),
          known = Applications.lock_application({:name, name}),
-         # D-175: a registered workload never changes its kind, and a utility service is not
-         # deployed yet.
-         :ok <- Applications.same_kind(known, parsed),
-         :ok <- Checks.deployable_kind(parsed),
          at = Checks.authority_scope(known, environment),
          :ok <- allowed(scope, @deploy, at),
          :ok <- Checks.its_own(environment, known),
+         # D-175: a registered workload never changes its kind, and a utility service is not
+         # deployed yet. After the capability, so the refusal tells only a person who may deploy
+         # the application there what it was registered as.
+         :ok <- Applications.same_kind(known, parsed),
+         :ok <- Checks.deployable_kind(parsed),
          :ok <- as_previewed(known, environment, opts),
          :ok <-
            authority_allowed(Keyword.get(opts, :approver, scope), known, environment, parsed, at),
@@ -618,7 +619,7 @@ defmodule Ehos.Deployments do
          # D-132: a promotion's check of the readers there, under the environment's lock, so it
          # sees every deployment decided there before it.
          {:ok, checked} <- checked(Keyword.get(opts, :check), environment),
-         version = Applications.record_version(scope, parsed),
+         {:ok, version} <- Applications.record_version(scope, parsed),
          application = version.application,
          :ok <- created_as_previewed(known, application, environment, opts),
          {:ok, activation} <- Applications.put_version_in_force(scope, version, environment),
