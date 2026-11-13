@@ -210,8 +210,10 @@ defmodule Ehos.Cluster.SessionRoleTest do
                "FROM pg_roles WHERE rolname = #{sql_literal(session.role)}"
            ) == "3 true true"
 
+    # Another test's writer adds rows to the same table, so the reader sees what the owner sees.
+    rows = superuser!("SELECT count(*) FROM #{context.table}")
     assert {output, 0} = sql(context, session.login, "SELECT count(*) FROM #{context.table}")
-    assert last_line(output) == "1"
+    assert last_line(output) == rows
 
     assert {output, status} =
              sql(context, session.login, "INSERT INTO #{context.table} (amount) VALUES (2)")
@@ -219,7 +221,7 @@ defmodule Ehos.Cluster.SessionRoleTest do
     assert status != 0 and output =~ "permission denied", "a reader's INSERT: #{output}"
 
     {:ok, held} = connect(context, session.login)
-    assert q(held, "SELECT count(*) FROM #{context.table}") == "ok: 1"
+    assert q(held, "SELECT count(*) FROM #{context.table}") == "ok: #{rows}"
 
     ended_at = os_now()
     end_session(session.name, DateTime.utc_now())
@@ -373,7 +375,9 @@ defmodule Ehos.Cluster.SessionRoleTest do
         do: refute(can_i?(governance, verb, "ehossessions", namespace()), verb)
 
     session = session(context, "read", in_seconds(600))
-    assert {:denied, _layer} = create_as(governance, namespace(), session.object, context.dir)
+
+    assert {:forbidden, _message} =
+             create_as(governance, namespace(), session.object, context.dir)
   end
 
   # D-171: what the operator may write for a session's role. The objects name an instance that does
