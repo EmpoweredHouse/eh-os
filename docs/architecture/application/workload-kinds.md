@@ -21,17 +21,19 @@ deployed ([D-19](../../ADR.md#d-19), and for a utility service
 The line between them is the contract: publishing an event needs one, serving requests does not. A
 utility that starts recording events has stopped being a utility ([D-19](../../ADR.md#d-19)).
 
-[D-22](../../ADR.md#d-22) puts a **frontend** in the utility category. While it serves one
-application it may live inside that application's workload. One that serves several was to become
-a workload of its own, which is not designed. Frontends share their look through the design
-system.
+A **frontend** is not a utility service: it needs a public entry and sign-in, which a utility
+service may not ask for ([D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)).
+While it serves one application it may live inside that application's workload
+([D-22](../../ADR.md#d-22)). One that serves several was to become a workload of its own, in the
+utility category as D-22 had it, which is not designed. Frontends share their look through the
+design system.
 
 A **utility service** is an application of another kind
 ([D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)):
 
 - **It says what it is.** Its `ehos.yaml` says `kind: service`, and may not ask for a database, the
   people directory, mail, sign-in, a host outside the installation, another utility service or a
-  public entry. So a frontend cannot be a utility service: it needs a public entry and sign-in.
+  public entry.
 - **It has a manifest with nothing to offer.** `ehosctl` writes the manifest from `ehos.yaml`
   alone, with no capability and no role, so its repository needs no Elixir.
 - **It is deployed and promoted as an application is.** One copy runs in an environment, and the
@@ -60,8 +62,9 @@ it from an application.
   to run without the services it asks for.
 - **A frontend over several applications.** Pages that call other applications live in one
   application's workload and name the others, each of which agrees first. A frontend as a workload
-  of its own is not designed: a utility service serves no public entry and signs nobody in ([D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md);
-  [signing in to an application](../authority/application-sign-in.md)).
+  of its own is not designed ([D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)).
+  How pages call another application: [D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md),
+  [signing in to an application](../authority/application-sign-in.md).
 - **A check that a utility records no event.** Nothing would stop one.
 - **External systems.** None can be registered, so none has an identity to call an application with.
   An application reaching out to one is a separate gap ([G-1](../../ADR.md#g-1)).

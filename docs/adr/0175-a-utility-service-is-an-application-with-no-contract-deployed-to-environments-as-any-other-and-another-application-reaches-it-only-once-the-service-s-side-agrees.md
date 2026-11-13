@@ -7,7 +7,7 @@ consulted: []
 
 # D-175 · A utility service is an application with no contract, deployed to environments as any other, and another application reaches it only once the service's side agrees
 
-*Extends [D-19](../ADR.md#d-19).*
+*Extends [D-19](../ADR.md#d-19), and narrows it and [D-22](../ADR.md#d-22).*
 
 ## Context and problem statement
 

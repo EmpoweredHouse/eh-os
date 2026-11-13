@@ -391,6 +391,12 @@ to assert on. It still participates in conformance from the other side: whoever 
 as an `external` dependency in their own contract, named after the business fact rather than the
 vendor, and a caller's run is marked *suspended* rather than *in breach* when that dependency was
 unavailable.
+
+*Narrowed by [D-175](adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md) (accepted, 13 November 2026):*
+a utility service may not ask for a public entry, sign-in, mail or a host outside the installation.
+Mail delivery and a frontend are not utility services as D-175 designs one, and the table's
+"egress" is not given.
+
 *Why:* A contract exists so that a process owner can agree to something. Where no business fact is
 produced there is nothing to agree to, and demanding a contract anyway would make a PDF converter a
 governance artifact and block any workload written in another language.
@@ -641,6 +647,10 @@ somebody builds them either way. A frontend is registered in the console like an
 the utility category of [D-19](#d-19) — deployed by EHOS, no contract of its own, because it
 produces no business fact. It calls the generated clients of the applications it serves
 ([D-12](#d-12)), and it may call several of them.
+
+*Narrowed by [D-175](adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md) (accepted, 13 November 2026):*
+a utility service may not ask for a public entry or sign-in, so a frontend is not one. A frontend
+as a workload of its own is not designed.
 
 - **One frontend per product, not per process.** A CRM is on the order of fifty processes. Fifty
   micro-frontends to cover one CRM is the wrong unit; the frontend follows the deployment unit and
