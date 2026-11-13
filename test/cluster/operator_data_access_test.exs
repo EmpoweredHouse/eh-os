@@ -159,6 +159,13 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
     assert delete_as(operator, other) == :allowed
     assert {:denied, @writes} = patch_as(operator, other, %{"spec" => %{"login" => true}})
 
+    # CloudNativePG's own validation refuses a certificate for a role that does not sign in,
+    # before the policy sees it.
+    assert {:error, refused} =
+             create_as(operator, @data, put_in(disarmed, ["spec", "clientCertificate"], %{}), dir)
+
+    assert refused =~ "clientCertificate requires the role to have login enabled"
+
     assert create_as(
              operator,
              @data,
@@ -189,7 +196,6 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
             kept_when_its_object_goes:
               put_in(disarmed, ["spec", "databaseRoleReclaimPolicy"], "retain"),
             expiring: put_in(disarmed, ["spec", "validUntil"], "2026-10-01T00:00:00Z"),
-            certificate: put_in(disarmed, ["spec", "clientCertificate"], %{}),
             unlabelled: unlabelled(disarmed),
             # An application's roles have no other membership, nor the managing role's.
             application_signals: role("ehos_x_app", %{"inRoles" => ["pg_signal_backend"]}),
