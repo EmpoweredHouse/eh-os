@@ -79,21 +79,24 @@ It also trusts the keys of EHOS that it holds or fetches from its configured iss
 application trusts that key.
 
 `eh_os_contract_auth` refuses to start the mode, and to trust its key, unless the application runs
-from its source in Mix's development environment. A Mix release refuses it, and so do the configuration of an application for EHOS and anything
-that EHOS gives a workload it runs: [D-166](../../adr/0166-on-a-developer-s-computer-an-application-signs-a-person-in-as-an-actor-of-its-domain-with-a-key-it-makes-at-start-and-a-release-refuses-that-key.md), "The refusal", lists each condition.
+from its source in Mix's development environment. It also refuses the mode in a Mix release, under
+the configuration that EHOS's credentials need, and where the variables are set that EHOS gives each
+container it starts for an application. [D-166](../../adr/0166-on-a-developer-s-computer-an-application-signs-a-person-in-as-an-actor-of-its-domain-with-a-key-it-makes-at-start-and-a-release-refuses-that-key.md), "The refusal", lists each condition.
 
 The sign-in page and the terminal's endpoint are `eh_os_contract_auth`'s, and an application
 mounts them in its development routes ([D-168](../../adr/0168-the-development-sign-in-page-and-the-terminal-s-endpoint-ship-in-eh-os-contract-auth-and-an-application-mounts-them-in-dev-routes.md)). Both answer only a request from the same
-computer, addressed to it by a local name, whatever address the application listens on. The request
-also carries a token that the application prints at start. A browser that opened the printed link
-keeps it until the application restarts.
+computer, addressed to `localhost` or a loopback address, whatever address the application listens
+on. The request also carries a token that the application prints at start. A browser that opened
+the printed link keeps the token in its session, and the page accepts it until the application
+restarts.
 
 eh-os-contract's tests hold the refusal: each condition alone, in a process of its own
 ([`development_refusal_test.exs`](https://github.com/EmpoweredHouse/eh-os-contract/blob/v0.14.2/packages/eh_os_contract_auth/test/development_refusal_test.exs)),
 and a Mix release that carries Mix
 ([`development_release_test.exs`](https://github.com/EmpoweredHouse/eh-os-contract/blob/v0.14.2/packages/eh_os_contract_auth/test/development_release_test.exs)).
-Which releases carry the mode is in [eh-os-contract#619](https://github.com/EmpoweredHouse/eh-os-contract/issues/619)
-and [ehos-tools#882](https://github.com/EmpoweredHouse/ehos-tools/issues/882). What the mode does
+The versions that carry the mode are in the release notes of
+[eh-os-contract](https://github.com/EmpoweredHouse/eh-os-contract/releases/tag/v0.14.2) and of
+[`ehos_app`](https://github.com/EmpoweredHouse/ehos-tools/releases/tag/ehos_app-v0.34.0). What the mode does
 not check, such as the role bindings of an environment, still needs EHOS.
 
 ## How it is proven
