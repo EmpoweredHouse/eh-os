@@ -427,7 +427,13 @@ defmodule Ehos.Applications.ManifestTest do
 
   test "the examples in docs/manifest.md are the fixtures, and are valid" do
     page = File.read!("docs/manifest.md")
-    [[_, v1], [_, v2]] = Regex.scan(~r/```json\n(.*?)\n```/s, page)
+    [[_, service], [_, v1], [_, v2]] = Regex.scan(~r/```json\n(.*?)\n```/s, page)
+
+    # D-175: the utility service's manifest that the v9 section shows, with the authority form it
+    # says it has.
+    assert {:ok, parsed} = Manifest.parse(service)
+
+    assert page =~ "`#{Jcs.encode(parsed.authority)}`"
 
     assert Jason.decode!(v1) == fixture()
     assert {:ok, parsed} = Manifest.parse(v1)
