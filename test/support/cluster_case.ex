@@ -900,6 +900,55 @@ defmodule Ehos.ClusterCase do
   end
 
   @doc """
+  Prints to the job's log who holds the connections of the chart's instance `instance` (the
+  `shared` one unless given) when `result`, a `{output, status}` from `psql`, is PostgreSQL's
+  refusal for want of an unreserved slot (#1158), and returns `result` as it is. The report is
+  the instance's connection settings and each client backend's role, application, state and start,
+  read as its superuser, who still has its own slots.
+  """
+  @spec report_full_instance({String.t(), integer()}, String.t()) :: {String.t(), integer()}
+  def report_full_instance({output, _status} = result, instance \\ "shared") do
+    if output =~ "remaining connection slots are reserved",
+      do:
+        IO.puts(
+          "\n#{instance}'s connections when it refused one:\n#{instance_connections(instance)}"
+        )
+
+    result
+  end
+
+  @doc """
+  Who holds the connections of the chart's instance `instance`, read as its superuser: its
+  connection settings, its client backends counted by role, application and state (`true` where
+  the role may take a reserved slot), and each one with its start and address.
+  """
+  @spec instance_connections(String.t()) :: String.t()
+  def instance_connections(instance) do
+    queries = [
+      "SELECT 'max_connections=' || current_setting('max_connections') || " <>
+        "' superuser_reserved_connections=' || current_setting('superuser_reserved_connections') || " <>
+        "' reserved_connections=' || current_setting('reserved_connections')",
+      # How many of each role, application and state; true where the role may take a reserved slot.
+      "SELECT count(*) || ' ' || coalesce(usename, '-') || ' ' || " <>
+        "coalesce(nullif(application_name, ''), '-') || ' ' || coalesce(state, '-') || ' ' || " <>
+        "coalesce(pg_has_role(usename, 'pg_use_reserved_connections', 'USAGE')::text, '-') " <>
+        "FROM pg_stat_activity WHERE backend_type = 'client backend' " <>
+        "GROUP BY usename, application_name, state ORDER BY count(*) DESC",
+      "SELECT coalesce(usename, '-') || ' ' || coalesce(nullif(application_name, ''), '-') || ' ' || " <>
+        "coalesce(state, '-') || ' ' || backend_start || ' ' || coalesce(client_addr::text, 'local') " <>
+        "FROM pg_stat_activity WHERE backend_type = 'client backend' ORDER BY backend_start"
+    ]
+
+    {output, _status} =
+      kubectl(
+        ["-n", "ehos-data", "exec", "#{instance}-1", "-c", "postgres", "--", "psql", "-d", "apps"] ++
+          ["-tA"] ++ Enum.flat_map(queries, &["-c", &1])
+      )
+
+    output
+  end
+
+  @doc """
   The last line of `output`; empty when none.
 
   In `kubectl!/1`'s output it comes after kubectl's own warnings, which kubectl writes first. What
