@@ -306,7 +306,8 @@ spec:
     # member of exactly one of that schema's two groups and of nothing else, so never of the
     # reserved connections, signing in with the verifier in the Secret named for it, within 3
     # connections, until a validUntil at most dataAccess.maxSessionTtl after the object's
-    # creation, with no other attribute or client certificate, and dropped with its object. Its
+    # creation when it is made, so a ceiling lowered later still lets its end through, with no
+    # other attribute or client certificate, and dropped with its object. Its
     # only change is its end: no sign-in, no group, and a validUntil no later than it had; and its
     # object is deleted only once ended, so the role loses its sign-in and its group before it is
     # dropped.
@@ -401,9 +402,9 @@ spec:
          object.spec.?ensure.orValue('present') == 'present' &&
          object.spec.?databaseRoleReclaimPolicy.orValue('') == 'delete' &&
          has(object.spec.validUntil) &&
-         timestamp(object.spec.validUntil) <=
-           timestamp(object.metadata.creationTimestamp) + duration({{ printf "%ss" (include "ehos.dataSessionMaxTtl" .) | squote }}) &&
          ((request.operation == 'CREATE' &&
+           timestamp(object.spec.validUntil) <=
+             timestamp(object.metadata.creationTimestamp) + duration({{ printf "%ss" (include "ehos.dataSessionMaxTtl" .) | squote }}) &&
            object.spec.?login.orValue(false) &&
            object.spec.?inRoles.orValue([]).size() == 1 &&
            object.spec.inRoles[0] in [
