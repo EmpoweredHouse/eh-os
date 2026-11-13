@@ -81,9 +81,9 @@ defmodule Ehos.Applications do
           {:ok, {:ehos_yaml, EhosYaml.t()} | {:manifest, checked_manifest()}}
           | {:error, [EhosYaml.error()]}
   def check_document(document) when is_binary(document) do
-    # Found by its text rather than by decoding it, so that a manifest with a syntax error is
-    # refused for that error, and a large one is decoded once. Only a JSON object is one, so an
-    # ehos.yaml that mentions a manifest in a comment or a value is read as ehos.yaml.
+    # Found by its text first, so that a manifest with a syntax error is refused for that error,
+    # and one written plainly is decoded once. Only a JSON object is one, so an ehos.yaml that
+    # mentions a manifest in a comment or a value is read as ehos.yaml.
     if manifest?(document) do
       check_manifest(document)
     else
@@ -93,8 +93,14 @@ defmodule Ehos.Applications do
 
   defp manifest?(document) do
     String.starts_with?(String.trim_leading(document), "{") and
-      Regex.match?(~r/"schema"\s*:\s*"ehos\.manifest\//, document)
+      (Regex.match?(~r/"schema"\s*:\s*"ehos\.manifest\//, document) or
+         names_a_manifest?(Jason.decode(document)))
   end
+
+  # JSON may escape any character of the schema's value, `ehos.manifest\/v9` among them, which
+  # the text does not show: a JSON object is then told by the value it decodes to.
+  defp names_a_manifest?({:ok, %{"schema" => "ehos.manifest/" <> _version}}), do: true
+  defp names_a_manifest?(_decoded), do: false
 
   defp check_manifest(document) do
     case Manifest.parse(document) do

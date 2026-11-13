@@ -76,6 +76,19 @@ defmodule EhosWeb.UtilityServiceLiveTest do
     assert Applications.get_application_by_name(name) == nil
   end
 
+  # JSON may escape the slash of the schema's value; the upload still reads the file as a manifest.
+  test "the upload takes a manifest whose schema escapes a character", %{conn: conn, name: name} do
+    {:ok, manifest} = EhosYaml.service_manifest(ehos_yaml(name))
+    escaped = String.replace(manifest, "ehos.manifest/v9", "ehos.manifest\\/v9")
+    assert escaped =~ ~S("ehos.manifest\/v9")
+
+    {:ok, view, _html} = live(conn, ~p"/applications?new")
+    upload(view, "manifest.json", escaped)
+
+    assert assert_redirect(view, "/applications/#{name}?tab=roles")["info"] =~
+             "EHOS recorded the version sha256:"
+  end
+
   test "an application's pages open for a utility service, which has no roles", %{
     conn: conn,
     scope: scope,
