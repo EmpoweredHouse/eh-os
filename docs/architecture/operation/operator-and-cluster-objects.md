@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-5.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-23](../../ADR.md#d-23), [D-26](../../adr/0026-one-image-two-roles.md), [D-28](../../adr/0028-cluster-api.md), [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md), [D-90](../../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md), [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md), [D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), [D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md), [D-136](../../adr/0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-and-runs-no-pod-there-without-its-deny-by-default.md), [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)
+**Records:** [D-23](../../ADR.md#d-23), [D-26](../../adr/0026-one-image-two-roles.md), [D-28](../../adr/0028-cluster-api.md), [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md), [D-90](../../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md), [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md), [D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), [D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md), [D-136](../../adr/0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-and-runs-no-pod-there-without-its-deny-by-default.md), [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), [D-173](../../adr/0173-the-operator-runs-each-periodic-pass-in-a-task-of-its-own-so-bonny-s-five-second-bound-on-the-periodic-list-never-cuts-one-short.md)
 
 **Known gaps:** [G-1](../../ADR.md#g-1), [G-20](../../ADR.md#g-20), [G-23](../../ADR.md#g-23)
 
@@ -38,7 +38,12 @@ seconds. An object's fields are the cluster's API, generated from EHOS's code ([
 
 The operator puts back a workload's deployment, addresses and network rules as soon as someone
 changes them, its other objects and an environment's
-own objects at its next periodic pass. While the governance plane is down, the operator keeps what
+own objects at its next periodic pass. A pass that the API server makes slow goes on in a task of
+its own, which stops if the operator loses its lease, so a slow API server neither cuts passes
+short nor makes the operator restart its periodic lists in a loop
+([D-173](../../adr/0173-the-operator-runs-each-periodic-pass-in-a-task-of-its-own-so-bonny-s-five-second-bound-on-the-periodic-list-never-cuts-one-short.md)).
+While as many passes as the operator allows are slow, a repair waits for the next periodic pass.
+While the governance plane is down, the operator keeps what
 the objects say running; what a workload would need from the governance plane meanwhile is G-20's
 open part ([G-20](../../ADR.md#g-20)).
 

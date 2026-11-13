@@ -53,8 +53,12 @@ defmodule Ehos.OperatorTest do
     } do
       path = kubeconfig(dir)
 
-      assert [{Ehos.Operator.Taken, []}, {Ehos.Operator.Manager, opts}] =
-               Ehos.Operator.children(conn: {:kubeconfig, path, "local"})
+      # D-173: the periodic passes' supervisor starts before the manager that hands them to it.
+      assert [
+               {Ehos.Operator.Taken, []},
+               {Task.Supervisor, [name: Ehos.Operator.Passes, max_children: 20]},
+               {Ehos.Operator.Manager, opts}
+             ] = Ehos.Operator.children(conn: {:kubeconfig, path, "local"})
 
       assert %K8s.Conn{url: "https://127.0.0.1:6443"} = opts[:conn]
       assert opts[:watch_namespace] == Ehos.Cluster.namespace()
@@ -63,8 +67,7 @@ defmodule Ehos.OperatorTest do
     test "watches the namespace it is configured with", %{tmp_dir: dir} do
       config = [conn: {:kubeconfig, kubeconfig(dir), "local"}, watch_namespace: "elsewhere"]
 
-      assert [{Ehos.Operator.Taken, []}, {Ehos.Operator.Manager, opts}] =
-               Ehos.Operator.children(config)
+      assert [_taken, _passes, {Ehos.Operator.Manager, opts}] = Ehos.Operator.children(config)
 
       assert opts[:watch_namespace] == "elsewhere"
     end
