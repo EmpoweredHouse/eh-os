@@ -391,6 +391,12 @@ defmodule Ehos.Operator.SessionControllerTest do
     |> put_in(["metadata", "generation"], generation + bump)
   end
 
+  defp created(state, manifest) do
+    if Map.has_key?(state, key(manifest)),
+      do: {{:error, :already_exists}, state},
+      else: {:ok, Map.put(state, key(manifest), stored(manifest))}
+  end
+
   defp mock_cluster(cluster, test) do
     stub(KubeMock, :get, fn _conn, _api, kind, _namespace, name ->
       case fetch(cluster, kind, name) do
@@ -402,11 +408,7 @@ defmodule Ehos.Operator.SessionControllerTest do
     stub(KubeMock, :create, fn _conn, manifest ->
       send(test, {:wrote, :create, key(manifest)})
 
-      Agent.get_and_update(cluster, fn state ->
-        if Map.has_key?(state, key(manifest)),
-          do: {{:error, :already_exists}, state},
-          else: {:ok, Map.put(state, key(manifest), stored(manifest))}
-      end)
+      Agent.get_and_update(cluster, &created(&1, manifest))
     end)
 
     stub(KubeMock, :merge, fn _conn, object, changes ->

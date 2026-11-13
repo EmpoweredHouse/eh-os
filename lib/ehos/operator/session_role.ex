@@ -20,7 +20,7 @@ defmodule Ehos.Operator.SessionRole do
 
   require Logger
 
-  alias Ehos.Operator.{Binding, Kube, Session}
+  alias Ehos.Operator.{Binding, Environment, Kube, Session}
 
   @data Binding.data_namespace()
   @cnpg "postgresql.cnpg.io/v1"
@@ -60,14 +60,16 @@ defmodule Ehos.Operator.SessionRole do
 
   # The Secret first, so the object never names one that is not there.
   defp written(conn, session, binding) do
-    with :ok <- secret_written(conn, session, binding) do
-      case Kube.current().create(conn, Session.database_role(session, binding)) do
-        result when result in [:ok, {:error, :already_exists}] ->
-          {:waits, "CloudNativePG to apply the role"}
+    with :ok <- secret_written(conn, session, binding), do: role_created(conn, session, binding)
+  end
 
-        {:error, reason} ->
-          {:error, "writing the role's DatabaseRole: #{Ehos.Cluster.describe(reason)}"}
-      end
+  defp role_created(conn, session, binding) do
+    case Kube.current().create(conn, Session.database_role(session, binding)) do
+      result when result in [:ok, {:error, :already_exists}] ->
+        {:waits, "CloudNativePG to apply the role"}
+
+      {:error, reason} ->
+        {:error, "writing the role's DatabaseRole: #{Ehos.Cluster.describe(reason)}"}
     end
   end
 
@@ -84,14 +86,16 @@ defmodule Ehos.Operator.SessionRole do
   end
 
   defp secret_written_again(conn, session, secret) do
-    with :ok <- secret_deleted(conn, session.name) do
-      case Kube.current().create(conn, secret) do
-        :ok ->
-          :ok
+    with :ok <- secret_deleted(conn, session.name), do: secret_created_again(conn, secret)
+  end
 
-        {:error, reason} ->
-          {:error, "writing the role's Secret again: #{Ehos.Cluster.describe(reason)}"}
-      end
+  defp secret_created_again(conn, secret) do
+    case Kube.current().create(conn, secret) do
+      :ok ->
+        :ok
+
+      {:error, reason} ->
+        {:error, "writing the role's Secret again: #{Ehos.Cluster.describe(reason)}"}
     end
   end
 
@@ -247,7 +251,7 @@ defmodule Ehos.Operator.SessionRole do
   """
   @spec session_roles(K8s.Conn.t(), map()) :: {:ok, [map()]} | {:error, String.t()}
   def session_roles(conn, labels \\ %{}) do
-    {managed_by, operator} = Ehos.Operator.Environment.managed_by()
+    {managed_by, operator} = Environment.managed_by()
 
     case Kube.current().list(
            conn,

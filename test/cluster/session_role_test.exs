@@ -920,7 +920,7 @@ defmodule Ehos.Cluster.SessionRoleTest do
       )
     end
 
-    Enum.find(1..30, fn _try -> await_gone.() || (Process.sleep(2_000) && false) end)
+    _gone = Enum.find(1..30, fn _try -> await_gone.() || (Process.sleep(2_000) && false) end)
 
     {names, _status} =
       kubectl_stdout_only(["-n", namespace(), "get", "ehossession", "-l", selector, "-o", "name"])

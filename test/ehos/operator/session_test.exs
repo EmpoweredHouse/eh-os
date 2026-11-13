@@ -5,6 +5,7 @@ defmodule Ehos.Operator.SessionTest do
   use ExUnit.Case, async: true
   use ExUnitProperties
 
+  alias Ehos.Cluster.V1Alpha1.EhosSession
   alias Ehos.Operator.{Binding, Session}
 
   @moduletag evidence: "D-171"
@@ -234,7 +235,7 @@ defmodule Ehos.Operator.SessionTest do
     end
 
     test "is held by the kind's schema with the same pattern" do
-      spec = Ehos.Cluster.V1Alpha1.EhosSession.manifest().schema.openAPIV3Schema.properties.spec
+      spec = EhosSession.manifest().schema.openAPIV3Schema.properties.spec
       assert spec.properties.verifier.pattern == Ehos.Cluster.scram_verifier()
       assert spec.properties.role.pattern == Ehos.Cluster.session_role()
     end
