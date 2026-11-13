@@ -46,6 +46,7 @@ jobs:
     outputs:
       code: ${{ steps.filter.outputs.code == 'true' || steps.filter.outputs.read_by_tests == 'true' }}
       architecture: ${{ steps.filter.outputs.architecture == 'true' }}
+      cluster: ${{ steps.filter.outputs.cluster == 'true' }}
     steps:
       - id: filter
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -67,6 +68,10 @@ jobs:
               - 'docs/{ehos-yaml,manifest,ehosctl}.md'
             architecture:
               - 'docs/**'
+            # D-176: what Cluster installs or runs, which a pull request waits for Cluster to
+            # change. cluster-on-main.yml's paths and CONTRIBUTING.md name the same list.
+            cluster:
+              - '{deploy/**,tools/ehos_dev/**,lib/ehos/operator/**,priv/repo/migrations/**,Dockerfile,test/cluster/**,test/support/cluster/**,test/support/cluster_*.ex,test/support/open_bao.ex,test/support/first_deployment.ex,test/support/ehosctl.ex,test/apps/**,.tool-versions,docker-compose.yml,.github/workflows/ci.yml}'
 
   check:
     name: Check
@@ -720,7 +725,9 @@ jobs:
     name: Cluster
     # D-74: about three quarters of CI's minutes, so it runs once a pull request is ready and
     # changes code, on the merge with main, and by hand on main; not again on the push that merges
-    # it. Not by hand on another branch, which may be a bot's whose dependencies no one reviewed.
+    # it, though a push that touches what it installs or runs starts it by hand (D-176,
+    # cluster-on-main.yml). Not by hand on another branch, which may be a bot's whose dependencies
+    # no one reviewed. Its result on a pull request settles the Cluster gate (below).
     needs: changes
     if: >-
       ${{ !cancelled()
@@ -1132,3 +1139,102 @@ jobs:
           mix ehos.cluster down --yes
           test -z "$(docker ps --all --quiet --filter name=k3d-ehos)"
           if kubectl config get-contexts k3d-ehos; then exit 1; fi
+
+  # D-176: `main` requires the commit status `Cluster gate`, which these two jobs post on a pull
+  # request's head. A status, not a job: GitHub counts a skipped required job as passed, and a job
+  # that needs Cluster would hold every pull request that changes code. So no job is named
+  # `Cluster gate`, which would satisfy the requirement on its own (test/ci_test.exs). This one
+  # needs Changes only, so a pull request that touches nothing Cluster installs or runs passes in a
+  # minute; one that does, or whose filter could not answer, waits. Only for a pull request into
+  # main: a status earned against another base would still stand after a retarget, which starts
+  # no run.
+  cluster-gate-opens:
+    name: Cluster gate opens
+    needs: changes
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.base_ref == 'main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      statuses: write
+    steps:
+      - name: Post whether this pull request waits for Cluster
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          FILTER: ${{ needs.changes.result }}
+          TOUCHES: ${{ needs.changes.outputs.cluster }}
+        run: |
+          if [[ "$FILTER" == success && "$TOUCHES" == false ]]; then
+            state=success description="Touches nothing Cluster installs or runs"
+          elif [[ "$DRAFT" == true ]]; then
+            state=pending description="Waits for Cluster, which skips a draft: mark it ready"
+          else
+            state=pending description="Waits for Cluster on this commit"
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" --silent \
+            -f state="$state" -f context='Cluster gate' -f description="$description" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
+  # D-176: settles the gate that the job above left waiting, with Cluster's result on the same head.
+  # A run cancelled by a newer push leaves its head's gate waiting: that head is no longer the pull
+  # request's.
+  cluster-gate-closes:
+    name: Cluster gate closes
+    needs: [changes, cluster-gate-opens, cluster]
+    if: >-
+      ${{ !cancelled()
+      && github.event_name == 'pull_request' && github.base_ref == 'main'
+      && needs.cluster.result != 'skipped'
+      && (needs.changes.result != 'success' || needs.changes.outputs.cluster == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      statuses: write
+    steps:
+      - name: Post Cluster's result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          CLUSTER: ${{ needs.cluster.result }}
+        run: |
+          if [[ "$CLUSTER" == success ]]; then
+            state=success description="Cluster passed on this commit"
+          else
+            state=failure description="Cluster did not pass on this commit: $CLUSTER"
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" --silent \
+            -f state="$state" -f context='Cluster gate' -f description="$description" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
+  # D-176: a run on main started by hand, by a person or by cluster-on-main.yml after a merge,
+  # notifies no one when GITHUB_TOKEN started it. A failed Cluster there opens an issue, or comments
+  # on the open one, so the break is fixed before the next step (CONTRIBUTING.md).
+  cluster-on-main-fails:
+    name: Report Cluster on main
+    needs: cluster
+    if: >-
+      ${{ !cancelled()
+      && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+      && needs.cluster.result != 'success' && needs.cluster.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CLUSTER: ${{ needs.cluster.result }}
+        run: |
+          title='Cluster fails on main'
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          body="Cluster's result on \`main\` at $GITHUB_SHA is \`$CLUSTER\`: $run. A failure on \`main\` is fixed before the next step starts (CONTRIBUTING.md, \"Commits and pull requests\"; D-176)."
+          number=$(gh issue list --state open --search "in:title \"$title\"" --json number,title \
+            --jq "map(select(.title == \"$title\")) | first | .number // empty")
+          if [[ -n "$number" ]]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi

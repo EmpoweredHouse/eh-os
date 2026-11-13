@@ -34,10 +34,59 @@ defmodule Ehos.CITest do
         do: refute(jobs[job]["if"] =~ "outputs.architecture")
   end
 
-  # The patterns in `read_by_tests` and `architecture`, each a plain path or one brace pattern of
-  # two or more: picomatch expands no brace without a comma, and with `predicate-quantifier:
-  # every` a file must match each pattern of a filter, so a filter holds one.
-  defp listed_globs(names) do
+  # D-176: a pull request that touches what Cluster installs or runs waits for Cluster, and its
+  # merge starts Cluster on main. The filter, the push that starts it and the rule a person reads
+  # name one list.
+  test "the paths a pull request waits for Cluster on are the paths whose merge starts Cluster on main" do
+    %{"on" => %{"push" => %{"paths" => on_main}}} =
+      YamlElixir.read_from_file!(".github/workflows/cluster-on-main.yml")
+
+    contributing = File.read!("CONTRIBUTING.md")
+
+    assert Enum.sort(filter_paths(~w(cluster))) == Enum.sort(on_main)
+    assert Enum.reject(on_main, &(contributing =~ "`#{String.trim_trailing(&1, "**")}`")) == []
+  end
+
+  # D-176: `main` requires the commit status `Cluster gate`. A job of that name would pass the
+  # requirement on its own, and a gate that needed Cluster would hold every change of code.
+  test "the Cluster gate is a status that opens without Cluster and closes with its result" do
+    %{"jobs" => jobs} = YamlElixir.read_from_file!(@workflow)
+
+    assert jobs["cluster-gate-opens"]["needs"] == "changes"
+    assert jobs["cluster-gate-closes"]["needs"] == ~w(changes cluster-gate-opens cluster)
+
+    assert steps_run(jobs["cluster-gate-opens"]) =~
+             ~s(if [[ "$FILTER" == success && "$TOUCHES" == false ]]; then\n  state=success)
+
+    for clause <- [
+          "needs.cluster.result != 'skipped'",
+          "needs.changes.result != 'success' || needs.changes.outputs.cluster == 'true'"
+        ],
+        do: assert(jobs["cluster-gate-closes"]["if"] =~ clause)
+
+    for job <- ~w(cluster-gate-opens cluster-gate-closes),
+        do: assert(jobs[job]["if"] =~ "github.base_ref == 'main'")
+
+    for job <- ~w(cluster-gate-opens cluster-gate-closes),
+        do: assert(steps_run(jobs[job]) =~ "context='Cluster gate'")
+
+    assert job_names() |> Enum.filter(&(&1 == "Cluster gate")) == []
+  end
+
+  defp steps_run(%{"steps" => steps}), do: Enum.map_join(steps, "\n", &Map.get(&1, "run", ""))
+
+  defp job_names do
+    for file <- Path.wildcard(".github/workflows/*.{yml,yaml}"),
+        {_id, job} <- YamlElixir.read_from_file!(file)["jobs"],
+        do: job["name"]
+  end
+
+  # The patterns in `read_by_tests`, `architecture` and `cluster`, each a plain path or one brace
+  # pattern of two or more: picomatch expands no brace without a comma, and with
+  # `predicate-quantifier: every` a file must match each pattern of a filter, so a filter holds one.
+  defp listed_globs(names), do: names |> filter_paths() |> Enum.map(&glob/1)
+
+  defp filter_paths(names) do
     %{"jobs" => %{"changes" => %{"steps" => [%{"with" => %{"filters" => filters}}]}}} =
       YamlElixir.read_from_file!(@workflow)
 
@@ -46,7 +95,7 @@ defmodule Ehos.CITest do
     for name <- names,
         pattern <- Map.fetch!(filters, name),
         path <- expand(pattern),
-        do: glob(path)
+        do: path
   end
 
   defp expand(pattern) do

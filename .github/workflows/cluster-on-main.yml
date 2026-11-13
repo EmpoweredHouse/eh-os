@@ -1,0 +1,42 @@
+name: Cluster on main
+
+# D-176: a merge that touches what Cluster installs or runs starts CI by hand on main, which runs
+# Cluster there (D-74 runs it on main only when started by hand). The paths are the Changes job's
+# `cluster` filter in ci.yml, as test/ci_test.exs keeps them. That run's concurrency group never
+# cancels a run that started: merges during a run leave one waiting, which tests the newest main.
+# A failure there opens an issue (ci.yml, Report Cluster on main).
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'deploy/**'
+      - 'tools/ehos_dev/**'
+      - 'lib/ehos/operator/**'
+      - 'priv/repo/migrations/**'
+      - 'Dockerfile'
+      - 'test/cluster/**'
+      - 'test/support/cluster/**'
+      - 'test/support/cluster_*.ex'
+      - 'test/support/open_bao.ex'
+      - 'test/support/first_deployment.ex'
+      - 'test/support/ehosctl.ex'
+      - 'test/apps/**'
+      - '.tool-versions'
+      - 'docker-compose.yml'
+      - '.github/workflows/ci.yml'
+
+permissions: {}
+
+jobs:
+  start:
+    name: Start Cluster on main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      actions: write
+    steps:
+      - name: Start CI on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run ci.yml --ref main
