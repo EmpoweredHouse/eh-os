@@ -291,11 +291,11 @@ spec:
     # connection and no client certificate, dropped with its object; an object of it that is not
     # disarmed, as step 2 made it (D-150), may only be changed to that. Its object is deleted only
     # disarmed, so CloudNativePG drops the role. Or it is one of a schema's two group roles,
-    # <schema>_read or <schema>_write (D-171): no sign-in, no attribute, no password, no client
-    # certificate and no membership, so nothing is made a member of a group here and a group is a
-    # member of nothing; an application's role is refused a group, as any membership but the
-    # reserved connections. An
-    # application's role or group is made kept when its object goes; D-100: one made for an ephemeral
+    # <schema>_read or <schema>_write (D-171), in the one object named for it: no sign-in, no
+    # attribute, no password, no client certificate and no membership, so nothing is made a member
+    # of a group here and a group is a member of nothing; an application's role is refused a group,
+    # as any membership but the reserved connections. An application's role or group is made kept
+    # when its object goes; D-100: one made for an ephemeral
     # environment carries ehos.empowered.house/reclaim: delete from its creation, and only such a
     # role is changed to be dropped with its object, once its schema is. The label never changes,
     # so a production role cannot be given it later; and only such an object, or the managing
@@ -350,6 +350,7 @@ spec:
         (request.operation != 'DELETE' &&
          object.metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator' &&
          object.spec.name.matches('^ehos_[a-z0-9][a-z0-9_]{0,51}_(read|write)$') &&
+         object.metadata.name == object.spec.name.replace('_', '-') &&
          !object.spec.?login.orValue(true) &&
          !object.spec.?superuser.orValue(false) && !object.spec.?createrole.orValue(false) &&
          !object.spec.?createdb.orValue(false) && !object.spec.?replication.orValue(false) &&

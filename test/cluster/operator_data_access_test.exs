@@ -254,6 +254,8 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
             expiring: put_in(read["spec"]["validUntil"], "2026-10-01T00:00:00Z"),
             dropped_with_its_object: put_in(read["spec"]["databaseRoleReclaimPolicy"], "delete"),
             another_group: put_in(read["spec"]["name"], "ehos_billing_production_admin"),
+            # A second object for a group could delete and make it again, labelled to be dropped.
+            another_object: put_in(read["metadata"]["name"], "ehos-billing-production-other"),
             not_ehos: put_in(read["spec"]["name"], "billing_read"),
             unlabelled: unlabelled(read),
             # An application's role is a member of no group, its own schema's or another's.
