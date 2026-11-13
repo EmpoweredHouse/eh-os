@@ -82,7 +82,7 @@ defmodule EhosWeb.ApplicationLive do
           <span id="application-kind" class="block">{Format.kind(@application.kind)}</span>
           {if @application.kind == :service,
             do:
-              "This page shows the versions of the utility service, and what is deployed in each environment.",
+              "This page shows the versions of the utility service. EHOS does not deploy a utility service yet.",
             else:
               "This page shows the roles of the application in each environment, and what is deployed there."}
           <.docs_link path="architecture/operation/deployment-lifecycle.md">
