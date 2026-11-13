@@ -189,6 +189,8 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
     spike
   end
 
+  # Measured in runs 43403512258 and 43431583575 (#1538); the third run measures 2 and 5.
+  @tag skip: "measured in the first two runs"
   test "1 · why a session's role waits for its first sign-in, and three ways to open one",
        spike do
     one_by_one =
@@ -524,6 +526,8 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
     end)
   end
 
+  # Measured in runs 43403512258 and 43431583575 (#1538); the third run measures 2 and 5.
+  @tag skip: "measured in the first two runs"
   test "3 and 4 · the keeper's sign-in, and every pod of an instance of two", spike do
     t = spike.throwaway
     # Here, not in setup_all's clean-up: ExUnit bounds a setup_all's on_exit by the run's
@@ -1409,34 +1413,70 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
 
   ## Sessions of psql held in a client pod
 
-  # A psql of `login`'s in `pod`, through the instance's -rw service, that the test feeds one
-  # statement at a time over `kubectl exec -i`. Not Postgrex over `kubectl port-forward`: the
-  # forward ended after the first connection it carried closed (CI run 43403512258).
+  # A psql of `login`'s in `pod`, through the instance's -rw service, that runs in the pod's
+  # background and reads its statements from a FIFO, which a `sleep` holds open so that psql never
+  # reads its end. Each statement is one short `kubectl exec` that writes it to the FIFO and waits
+  # for its answer in psql's output file.
+  #
+  # Run 43403512258 held Postgrex over `kubectl port-forward`, which ended after the first
+  # connection it carried closed; run 43431583575 fed psql over `kubectl exec -i`, and each psql
+  # ended after its first statement.
+  @start_session_script ~S"""
+  read -r PGPASSWORD
+  read -r dir
+  read -r conninfo
+  export PGPASSWORD
+  mkdir -p "$dir"
+  mkfifo "$dir/in"
+  : > "$dir/out"
+  setsid sleep infinity 3<>"$dir/in" </dev/null >/dev/null 2>&1 &
+  echo $! > "$dir/holder"
+  PGCONNECT_TIMEOUT=5 setsid stdbuf -oL -eL psql -X -w -t -A "$conninfo" \
+    < "$dir/in" > "$dir/out" 2>&1 &
+  echo $! > "$dir/pid"
+  """
+
+  # Writes one statement, from stdin's second line, to the session in the first line's directory,
+  # and prints its answer: the output after the statement until a marker that psql echoes. Exit
+  # 3 when psql ended first, 4 after 30 s.
+  @statement_script ~S"""
+  read -r dir
+  read -r sql
+  marker="__spike_$RANDOM$RANDOM__"
+  start=$(( $(wc -c < "$dir/out") + 1 ))
+  printf '%s;\n%s\n' "$sql" "\\echo $marker" > "$dir/in"
+  for _ in $(seq 1 600); do
+    if tail -c +"$start" "$dir/out" | grep -q "^$marker\$"; then
+      tail -c +"$start" "$dir/out" | sed "/^$marker\$/,\$d"
+      exit 0
+    fi
+    if ! kill -0 "$(cat "$dir/pid")" 2>/dev/null; then
+      tail -c +"$start" "$dir/out"
+      exit 3
+    fi
+    sleep 0.05
+  done
+  tail -c +"$start" "$dir/out"
+  exit 4
+  """
+
   defp connect(pod, {name, password}) do
-    script =
-      "read -r PGPASSWORD; export PGPASSWORD; PGCONNECT_TIMEOUT=5 exec stdbuf -oL -eL " <>
-        "psql -X -w -t -A \"host=#{@instance}-rw user=#{name} dbname=apps sslmode=require " <>
-        "application_name=#{@application}\" 2>&1"
+    conn = %{pod: pod, dir: "/tmp/spike-sessions/#{System.unique_integer([:positive])}"}
 
-    port =
-      Port.open({:spawn_executable, System.find_executable("kubectl")}, [
-        :binary,
-        :exit_status,
-        :stderr_to_stdout,
-        args:
-          ["--context", Cluster.context(cluster()), "-n", @data, "exec", "-i", pod, "--"] ++
-            ["bash", "-c", script]
-      ])
+    conninfo =
+      "host=#{@instance}-rw user=#{name} dbname=apps sslmode=require " <>
+        "application_name=#{@application}"
 
-    Port.command(port, password <> "\n")
+    {output, status} =
+      in_pod(pod, @start_session_script, Enum.join([password, conn.dir, conninfo], "\n") <> "\n")
 
-    case q(port, "SELECT 'ready'") do
-      "ok: ready" ->
-        {:ok, port}
+    case {status, q(conn, "SELECT 'ready'")} do
+      {0, "ok: ready"} ->
+        {:ok, conn}
 
-      other ->
-        disconnect(port)
-        {:error, other}
+      {_status, answer} ->
+        disconnect(conn)
+        {:error, "#{answer} #{short(output)}"}
     end
   end
 
@@ -1460,39 +1500,35 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
     end
   end
 
-  defp disconnect(port) do
-    Port.close(port)
-  rescue
-    ArgumentError -> :ok
+  defp disconnect(%{pod: pod, dir: dir}) do
+    in_pod(
+      pod,
+      ~s|read -r dir; kill "$(cat "$dir/pid")" "$(cat "$dir/holder")" 2>/dev/null; rm -rf "$dir"|,
+      dir <> "\n"
+    )
+
+    :ok
   end
 
   # Runs `statement` in the session, and answers `ok: <rows and tags, / between lines>`, the
-  # error PostgreSQL gave, or how psql ended.
-  defp q(port, statement) do
-    marker = "__spike_#{System.unique_integer([:positive])}__"
-    Port.command(port, statement <> ";\n\\echo #{marker}\n")
-    collect(port, marker, "")
-  rescue
-    ArgumentError -> "exit: the session is closed"
-  end
+  # error PostgreSQL gave, or how psql ended. A session whose statement times out is ended, so
+  # its answer cannot join the next one.
+  defp q(%{pod: pod, dir: dir} = conn, statement) do
+    {output, status} = in_pod(pod, @statement_script, "#{dir}\n#{statement}\n")
 
-  defp collect(port, marker, seen) do
-    receive do
-      {^port, {:data, data}} ->
-        seen = seen <> data
+    case status do
+      0 ->
+        answer(output)
 
-        case String.split(seen, marker, parts: 2) do
-          [answer, _rest] -> answer(answer)
-          [_partial] -> collect(port, marker, seen)
-        end
+      3 ->
+        "exit: psql ended: " <> short(error_line(output))
 
-      {^port, {:exit_status, status}} ->
-        "exit #{status}: " <> short(error_line(seen))
-    after
-      # The statement still runs, and its answer would join the next one: the session ends here.
-      30_000 ->
-        disconnect(port)
-        "timeout, the session closed: " <> short(seen)
+      4 ->
+        disconnect(conn)
+        "timeout, the session closed: " <> short(output)
+
+      other ->
+        "exit #{other}: " <> short(error_line(output))
     end
   end
 
