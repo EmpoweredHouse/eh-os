@@ -16,7 +16,7 @@ accepted that day.
 | --- | --- | --- |
 | 0 · The decision | ☑ | D-175 in [#1575](https://github.com/EmpoweredHouse/eh-os/pull/1575) and [#1577](https://github.com/EmpoweredHouse/eh-os/pull/1577) |
 | 1 · `ehos.yaml/v8` says the kind and asks for services | ☑ | [#1578](https://github.com/EmpoweredHouse/eh-os/issues/1578), [#1588](https://github.com/EmpoweredHouse/eh-os/pull/1588) |
-| 2 · A manifest that offers nothing registers a utility service | ☐ | |
+| 2 · A manifest that offers nothing registers a utility service | ◐ | [#1589](https://github.com/EmpoweredHouse/eh-os/issues/1589) |
 | 3 · `ehosctl` makes and checks a utility service's repository | ☐ | [EmpoweredHouse/ehos-tools#917](https://github.com/EmpoweredHouse/ehos-tools/issues/917) |
 | 4 · A utility service is deployed and promoted | ☐ | |
 | 5 · A service agreement, and the network holds to it | ☐ | |
