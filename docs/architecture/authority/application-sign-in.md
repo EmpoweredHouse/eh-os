@@ -78,32 +78,23 @@ domain the developer chooses ([D-166](../../adr/0166-on-a-developer-s-computer-a
 It also trusts the keys of EHOS that it holds or fetches from its configured issuer. No other
 application trusts that key.
 
-`eh_os_contract_auth` refuses to start the mode, and to trust its key, in each of these cases:
-
-- Mix is not started, no Mix project is loaded, or Mix's environment is not `:dev`: the mode runs
-  in `mix phx.server` and `iex -S mix` alone;
-- the application runs from a Mix release (`mix release`);
-- `EHOS_ISSUER` or `EHOS_AUDIENCE` is set, as EHOS sets them in each container it starts for an
-  application;
-- the configuration has `sign_in:`, `workload:` or `people:`.
+`eh_os_contract_auth` refuses to start the mode, and to trust its key, unless the application runs
+from its source in Mix's development environment. A Mix release refuses it, and so do the configuration of an application for EHOS and anything
+that EHOS gives a workload it runs: [D-166](../../adr/0166-on-a-developer-s-computer-an-application-signs-a-person-in-as-an-actor-of-its-domain-with-a-key-it-makes-at-start-and-a-release-refuses-that-key.md), "The refusal", lists each condition.
 
 The sign-in page and the terminal's endpoint are `eh_os_contract_auth`'s, and an application
-mounts them in its development routes ([D-168](../../adr/0168-the-development-sign-in-page-and-the-terminal-s-endpoint-ship-in-eh-os-contract-auth-and-an-application-mounts-them-in-dev-routes.md)). Both answer only a request from a loopback
-address with a `Host` of `localhost`, `127.0.0.1` or `[::1]`, whatever address the application
-listens on. The request also carries the token that the application prints at start. A browser
-that opened the printed link one time keeps the token's hash in its session until the application
-restarts.
+mounts them in its development routes ([D-168](../../adr/0168-the-development-sign-in-page-and-the-terminal-s-endpoint-ship-in-eh-os-contract-auth-and-an-application-mounts-them-in-dev-routes.md)). Both answer only a request from the same
+computer, addressed to it by a local name, whatever address the application listens on. The request
+also carries a token that the application prints at start. A browser that opened the printed link
+keeps it until the application restarts.
 
-The mode is in eh-os-contract
-[v0.14.2](https://github.com/EmpoweredHouse/eh-os-contract/releases/tag/v0.14.2). `ehos_app`
-[0.34.0](https://github.com/EmpoweredHouse/ehos-tools/releases/tag/ehos_app-v0.34.0) writes it
-into an application when its installer runs. `ehosctl init` still creates a project from an
-earlier `ehos_app`, until a release of `ehosctl` takes 0.34.0. eh-os-contract's tests hold the
-refusal: each of its conditions alone, in a process of its own
+eh-os-contract's tests hold the refusal: each condition alone, in a process of its own
 ([`development_refusal_test.exs`](https://github.com/EmpoweredHouse/eh-os-contract/blob/v0.14.2/packages/eh_os_contract_auth/test/development_refusal_test.exs)),
-and a Mix release with Mix added
+and a Mix release that carries Mix
 ([`development_release_test.exs`](https://github.com/EmpoweredHouse/eh-os-contract/blob/v0.14.2/packages/eh_os_contract_auth/test/development_release_test.exs)).
-What the mode does not check, such as the role bindings of an environment, still needs EHOS.
+Which releases carry the mode is in [eh-os-contract#619](https://github.com/EmpoweredHouse/eh-os-contract/issues/619)
+and [ehos-tools#882](https://github.com/EmpoweredHouse/ehos-tools/issues/882). What the mode does
+not check, such as the role bindings of an environment, still needs EHOS.
 
 ## How it is proven
 
