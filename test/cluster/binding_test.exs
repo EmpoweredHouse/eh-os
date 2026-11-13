@@ -130,7 +130,11 @@ defmodule Ehos.Cluster.BindingTest do
   # reach the pod on stdin, one line each; the role and the database are names this test made.
   # Returns psql's output and its exit status, and reports who holds the instance's connections when
   # it has none left for the role.
-  defp sql({role, password}, query, database \\ "apps") do
+  defp sql(login, query, database \\ "apps"),
+    do: login |> psql(query, database) |> report_full_instance(@instance)
+
+  # `sql/3` without the report, for a wait that asks again until a role signs in.
+  defp psql({role, password}, query, database) do
     remote =
       "read -r PGPASSWORD; read -r QUERY; export PGPASSWORD; PGCONNECT_TIMEOUT=5 exec psql " <>
         ~s|"host=127.0.0.1 user=#{role} dbname=#{database} sslmode=require" | <>
@@ -145,7 +149,6 @@ defmodule Ehos.Cluster.BindingTest do
       env: [{"PASSWORD", password}, {"QUERY", query}],
       stderr_to_stdout: true
     )
-    |> report_full_instance(@instance)
   end
 
   defp refused(result, why) do
@@ -321,9 +324,20 @@ defmodule Ehos.Cluster.BindingTest do
       File.rm(path)
     end
 
-    await("#{name} did not sign in", 120, fn ->
-      match?({_output, 0}, sql({name, password}, "SELECT current_user"))
-    end)
+    # Until CloudNativePG has made the role, each try is refused, quietly. After the last, one more
+    # try through `sql/3`: it signs in if the role was made just then, and otherwise its refusal,
+    # with the report of who held the connections (#1158), says why the role did not sign in.
+    {output, status} =
+      Enum.find_value(1..120, fn attempt ->
+        if attempt > 1, do: Process.sleep(1_000)
+
+        case psql({name, password}, "SELECT current_user", "apps") do
+          {_output, 0} = signed_in -> signed_in
+          _refused -> nil
+        end
+      end) || sql({name, password}, "SELECT current_user")
+
+    if status != 0, do: flunk("#{name} did not sign in after 120 tries: #{output}")
 
     {name, password}
   end
