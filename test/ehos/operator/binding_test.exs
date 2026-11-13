@@ -15,6 +15,9 @@ defmodule Ehos.Operator.BindingTest do
     schema: "ehos_ledger_production"
   }
 
+  # The uid of the instance's Cluster, which the grants Job's name carries (#1536).
+  @instance_uid "5e55105e-0000-4000-8000-000000000000"
+
   defp settings, do: Ehos.OperatorSettings.environment()
 
   defp deployment(data) do
@@ -101,6 +104,50 @@ defmodule Ehos.Operator.BindingTest do
         for key <- ~w(superuser createrole createdb replication bypassrls clientCertificate) do
           refute Map.has_key?(manifest["spec"], key)
         end
+      end
+    end
+
+    # D-171: a session's role is made a member of one; the admission policy admits a group only so.
+    test "include two groups, which do not log in, hold no password and are kept" do
+      for {group, purpose} <- [
+            read: "group: reads its tables, for a session's role",
+            write: "group: reads and writes its rows, for a session's role"
+          ] do
+        assert Binding.group_role(@binding, group) == %{
+                 "apiVersion" => "postgresql.cnpg.io/v1",
+                 "kind" => "DatabaseRole",
+                 "metadata" => %{
+                   "name" => "ehos-ledger-production-#{group}",
+                   "namespace" => "ehos-data",
+                   "labels" => %{
+                     "app.kubernetes.io/managed-by" => "ehos-operator",
+                     "ehos.empowered.house/environment" => "production",
+                     "ehos.empowered.house/application" => "ledger"
+                   }
+                 },
+                 "spec" => %{
+                   "cluster" => %{"name" => "shared"},
+                   "name" => "ehos_ledger_production_#{group}",
+                   "comment" => "EHOS: ledger in production, #{purpose}",
+                   "login" => false,
+                   "inRoles" => [],
+                   "disablePassword" => true,
+                   "databaseRoleReclaimPolicy" => "retain"
+                 }
+               }
+      end
+    end
+
+    # D-100: an ephemeral binding's groups are dropped with its roles, so say so from the start.
+    test "carry the reclaim label on an ephemeral binding, as its roles do" do
+      binding = %{@binding | reclaim: true}
+
+      for group <- Binding.groups() do
+        labels = Binding.group_role(binding, group)["metadata"]["labels"]
+        assert labels["ehos.empowered.house/reclaim"] == "delete"
+
+        assert labels ==
+                 Binding.database_role(binding, :app, settings())["metadata"]["labels"]
       end
     end
 
@@ -198,7 +245,7 @@ defmodule Ehos.Operator.BindingTest do
 
   describe "the grants Job" do
     test "runs EHOS's image by digest, as the owner, verifying the server against the data CA" do
-      job = Binding.grants_job(@binding, settings())
+      job = Binding.grants_job(@binding, settings(), @instance_uid)
       [container] = job["spec"]["template"]["spec"]["containers"]
       env = Map.new(container["env"], &{&1["name"], &1["value"] || &1["valueFrom"]})
 
@@ -225,7 +272,7 @@ defmodule Ehos.Operator.BindingTest do
     end
 
     test "runs as Pod Security restricted requires, with no service account token" do
-      spec = Binding.grants_job(@binding, settings())["spec"]["template"]["spec"]
+      spec = Binding.grants_job(@binding, settings(), @instance_uid)["spec"]["template"]["spec"]
       [container] = spec["containers"]
 
       assert spec["automountServiceAccountToken"] == false
@@ -242,7 +289,7 @@ defmodule Ehos.Operator.BindingTest do
       for {type, class} <- [production: "ehos-production", ephemeral: "ehos-ephemeral", nil: nil],
           binding = %{@binding | environment_type: type},
           job <- [
-            Binding.grants_job(binding, settings()),
+            Binding.grants_job(binding, settings(), @instance_uid),
             Binding.reclaim_job(binding, settings())
           ] do
         assert job["spec"]["template"]["spec"]["priorityClassName"] == class
@@ -250,7 +297,10 @@ defmodule Ehos.Operator.BindingTest do
 
       # A chart before D-143 installs no class, and names none.
       settings = %{settings() | priority: nil}
-      job = Binding.grants_job(%{@binding | environment_type: :production}, settings)
+
+      job =
+        Binding.grants_job(%{@binding | environment_type: :production}, settings, @instance_uid)
+
       refute Map.has_key?(job["spec"]["template"]["spec"], "priorityClassName")
     end
 
@@ -258,7 +308,10 @@ defmodule Ehos.Operator.BindingTest do
     test "writes to a /tmp of at most the installation's size" do
       settings = %{settings() | tmp_size_limit: "64Mi"}
 
-      for job <- [Binding.grants_job(@binding, settings), Binding.reclaim_job(@binding, settings)] do
+      for job <- [
+            Binding.grants_job(@binding, settings, @instance_uid),
+            Binding.reclaim_job(@binding, settings)
+          ] do
         spec = job["spec"]["template"]["spec"]
 
         assert %{"name" => "tmp", "emptyDir" => %{"sizeLimit" => "64Mi"}} in spec["volumes"]
@@ -268,40 +321,56 @@ defmodule Ehos.Operator.BindingTest do
 
     test "is named within a Job's 63 characters, for an application's longest name" do
       long = %{@binding | application: String.duplicate("a", 63)}
-      assert String.length(Binding.job_name(long, settings())) <= 63
+      assert String.length(Binding.job_name(long, settings(), @instance_uid)) <= 63
 
-      refute Binding.job_name(long, settings()) ==
-               Binding.job_name(%{long | application: String.duplicate("a", 62)}, settings())
+      refute Binding.job_name(long, settings(), @instance_uid) ==
+               Binding.job_name(
+                 %{long | application: String.duplicate("a", 62)},
+                 settings(),
+                 @instance_uid
+               )
     end
 
     test "pulls EHOS's image with the environment's copy of the pull credential, when there is one" do
-      spec = Binding.grants_job(@binding, settings())["spec"]["template"]["spec"]
+      spec = Binding.grants_job(@binding, settings(), @instance_uid)["spec"]["template"]["spec"]
       refute Map.has_key?(spec, "imagePullSecrets")
 
       with_credential = %{settings() | pull_credential: "/etc/ehos/pull/.dockerconfigjson"}
-      spec = Binding.grants_job(@binding, with_credential)["spec"]["template"]["spec"]
+
+      spec =
+        Binding.grants_job(@binding, with_credential, @instance_uid)["spec"]["template"]["spec"]
+
       assert spec["imagePullSecrets"] == [%{"name" => "ehos-pull"}]
     end
 
     test "is deleted, with its pod, an hour after it finishes" do
-      assert Binding.grants_job(@binding, settings())["spec"]["ttlSecondsAfterFinished"] == 3_600
+      assert Binding.grants_job(@binding, settings(), @instance_uid)["spec"][
+               "ttlSecondsAfterFinished"
+             ] == 3_600
     end
 
     test "is named after what it grants with, so a change runs it again" do
-      name = Binding.job_name(@binding, settings())
+      name = Binding.job_name(@binding, settings(), @instance_uid)
 
       assert name =~ ~r/\Aehos-grants-ledger-[0-9a-f]{10}\z/
-      assert Binding.job_name(@binding, settings()) == name
-      refute Binding.job_name(%{@binding | resource: "other"}, settings()) == name
+      assert Binding.job_name(@binding, settings(), @instance_uid) == name
+      refute Binding.job_name(%{@binding | resource: "other"}, settings(), @instance_uid) == name
 
       # One made before the installation had a pull credential is not taken for one that has it.
       with_credential = %{settings() | pull_credential: "/etc/ehos/pull/.dockerconfigjson"}
-      refute Binding.job_name(@binding, with_credential) == name
+      refute Binding.job_name(@binding, with_credential, @instance_uid) == name
 
-      refute Binding.job_name(@binding, %{
-               settings()
-               | image: "x@sha256:" <> String.duplicate("f", 64)
-             }) == name
+      refute Binding.job_name(
+               @binding,
+               %{
+                 settings()
+                 | image: "x@sha256:" <> String.duplicate("f", 64)
+               },
+               @instance_uid
+             ) == name
+
+      # #1536: an instance made again under its name has no grants, and another uid.
+      refute Binding.job_name(@binding, settings(), "a-later-uid") == name
     end
   end
 end

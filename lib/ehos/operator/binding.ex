@@ -13,11 +13,14 @@ defmodule Ehos.Operator.Binding do
       `ehos-data`, which the role names and CloudNativePG reloads, and its copy in the
       environment's namespace, since a workload reads only its own namespace's Secrets, which also
       holds the role's connection as `uri`, the workload's `DATABASE_URL`;
+    * in `ehos-data`, two group roles, `ehos_ledger_production_read` and
+      `ehos_ledger_production_write`, which do not log in and have no password, kept when their
+      objects go: a session's role is made a member of one (D-171);
     * the schema, an entry of the `Database` `shared-apps`, owned by the owner role;
     * in the environment's namespace, the rule that lets the application's pods reach the
       instance on 5432, and nothing else of `ehos-data`;
-    * the grants Job, run as the owner role, which gives the runtime role what CloudNativePG does
-      not manage (`Ehos.Operator.Grants`).
+    * the grants Job, run as the owner role, which gives the runtime role and the two groups what
+      CloudNativePG does not manage (`Ehos.Operator.Grants`).
 
   It also builds the object that disarms and drops `ehos_sessions`, the managing role an earlier
   design put on every instance (D-171), which `Ehos.Operator.SessionsRole` writes.
@@ -51,8 +54,11 @@ defmodule Ehos.Operator.Binding do
   """
   @type settings :: Environment.t()
 
-  @typedoc "One of a binding's two roles."
+  @typedoc "One of a binding's two roles, which log in."
   @type role :: :owner | :app
+
+  @typedoc "One of a binding's two group roles, which do not log in (D-171)."
+  @type group :: :read | :write
 
   @data "ehos-data"
   @sessions "ehos_sessions"
@@ -119,11 +125,15 @@ defmodule Ehos.Operator.Binding do
       iex> Ehos.Operator.Binding.role_name(%Ehos.Operator.Binding{application: "ledger", environment: "production", resource: "shared", schema: "ehos_ledger_production"}, :owner)
       "ehos_ledger_production_owner"
   """
-  @spec role_name(t(), role()) :: String.t()
+  @spec role_name(t(), role() | group()) :: String.t()
   def role_name(%__MODULE__{schema: schema}, role), do: "#{schema}_#{role}"
 
-  @doc "The name of a role's `DatabaseRole` object in `ehos-data`."
-  @spec role_object_name(t(), role()) :: String.t()
+  @doc "A binding's two group roles (D-171)."
+  @spec groups() :: [group()]
+  def groups, do: [:read, :write]
+
+  @doc "The name of a role's or a group's `DatabaseRole` object in `ehos-data`."
+  @spec role_object_name(t(), role() | group()) :: String.t()
   def role_object_name(binding, role), do: dashed(role_name(binding, role))
 
   @doc "The name of a role's password Secret, the same in `ehos-data` and in the environment."
@@ -220,6 +230,39 @@ defmodule Ehos.Operator.Binding do
       }
     }
   end
+
+  @doc """
+  A group role of the binding's schema (D-171), as a `DatabaseRole` in `ehos-data`: it does not
+  log in, has no password (`disablePassword`), no client certificate, no membership and no other
+  attribute, and is kept when its object goes, as the binding's roles are: one made for an
+  ephemeral environment carries the reclaim label from the start, and is dropped with them. The
+  grants Job gives it its privileges in the schema; the admission policy admits a group only so.
+  """
+  @spec group_role(t(), group()) :: map()
+  def group_role(binding, group) when group in [:read, :write] do
+    %{
+      "apiVersion" => "postgresql.cnpg.io/v1",
+      "kind" => "DatabaseRole",
+      "metadata" => %{
+        "name" => role_object_name(binding, group),
+        "namespace" => @data,
+        "labels" => role_labels(binding)
+      },
+      "spec" => %{
+        "cluster" => %{"name" => binding.resource},
+        "name" => role_name(binding, group),
+        "comment" =>
+          "EHOS: #{binding.application} in #{binding.environment}, #{group_purpose(group)}",
+        "login" => false,
+        "inRoles" => [],
+        "disablePassword" => true,
+        "databaseRoleReclaimPolicy" => "retain"
+      }
+    }
+  end
+
+  defp group_purpose(:read), do: "group: reads its tables, for a session's role"
+  defp group_purpose(:write), do: "group: reads and writes its rows, for a session's role"
 
   @doc """
   The managing role's name in PostgreSQL, the same on every instance: an earlier design's (D-116),
@@ -365,12 +408,13 @@ defmodule Ehos.Operator.Binding do
   end
 
   @doc """
-  The grants Job's name: the application's, and a digest of what it grants with and whether it
-  pulls with a credential, so a changed binding, image or credential runs it again, and an
-  unchanged one does not.
+  The grants Job's name: the application's, and a digest of what it grants with, the uid of the
+  instance's `Cluster` and whether it pulls with a credential, so a changed binding, image or
+  credential runs it again, and so does an instance made again under its name, which has no
+  grants; an unchanged one does not.
   """
-  @spec job_name(t(), settings()) :: String.t()
-  def job_name(binding, settings) do
+  @spec job_name(t(), settings(), String.t()) :: String.t()
+  def job_name(binding, settings, instance_uid) when is_binary(instance_uid) do
     digest =
       :crypto.hash(
         :sha256,
@@ -379,6 +423,7 @@ defmodule Ehos.Operator.Binding do
             binding.application,
             binding.resource,
             binding.schema,
+            instance_uid,
             settings.image,
             to_string(settings.pull_credential != nil)
           ],
@@ -398,10 +443,11 @@ defmodule Ehos.Operator.Binding do
   schema, so it needs no superuser. It verifies the server's certificate against the data CA's
   copy (D-59), and reaches the instance under the application's network rule. When the
   installation has a pull credential, its pod names the environment's copy, as a workload's pod
-  does (D-55): EHOS's image is as private as an application's.
+  does (D-55): EHOS's image is as private as an application's. `instance_uid` is the uid of the
+  instance's `Cluster`, which its name carries (`job_name/3`).
   """
-  @spec grants_job(t(), settings()) :: map()
-  def grants_job(binding, settings) do
+  @spec grants_job(t(), settings(), String.t()) :: map()
+  def grants_job(binding, settings, instance_uid) do
     labels = Map.put(labels(binding), @application_label, binding.application)
     owner = role_name(binding, :owner)
 
@@ -409,7 +455,7 @@ defmodule Ehos.Operator.Binding do
       "apiVersion" => "batch/v1",
       "kind" => "Job",
       "metadata" => %{
-        "name" => job_name(binding, settings),
+        "name" => job_name(binding, settings, instance_uid),
         "namespace" => namespace(binding),
         "labels" => labels
       },

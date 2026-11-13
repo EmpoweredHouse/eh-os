@@ -93,7 +93,17 @@ decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/10
 ## What runs today
 
 No person reaches an application's database through EHOS yet: nothing asks for a session, and
-the session's role, its groups, the keeper and the data gateway are not built.
+the session's role, the keeper and the data gateway are not built.
+
+Each resource binding has its two group roles, the read group and the write group, with their
+rights on its schema ([resources and schemas](resources-and-schemas.md)). The operator writes them
+with no sign-in, no password and no membership, and the cluster's admission policy refuses it any
+other shape. No role is a member of a group yet, and the policy refuses the operator a membership
+in one (`test/cluster/operator_data_access_test.exs`). A role made a member reads the schema, and
+through the write group writes its rows. It cannot make a table or a temporary table, read another
+application's schema, or call a routine the migrations made (`test/cluster/binding_test.exs`).
+The write group cannot call a routine either, so a write session cannot insert where a default
+calls one ([#1075](https://github.com/EmpoweredHouse/eh-os/issues/1075)).
 
 What is built of an earlier design, which [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) takes back
 ([the plan](../../plans/stage-14-reaching-an-applications-data-through-ehos.md)):
@@ -106,7 +116,7 @@ What is built of an earlier design, which [D-171](../../adr/0171-a-person-s-data
   the operator deletes the object, and CloudNativePG drops the role. A schema kept from a removed
   deployment keeps the role there, disarmed, until the installation administrator runs the
   statement the guide gives ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), `test/cluster/sessions_role_test.exs`).
-- The grants take the schema's routines from every role but the runtime role.
+- The grants take the schema's routines from every role but the runtime role and the owner.
 - Each instance keeps connections for its applications, times a sign-in out after five seconds,
   logs each sign-in with its role and prepares no transaction (D-149).
 

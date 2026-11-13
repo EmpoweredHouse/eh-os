@@ -20,6 +20,9 @@ defmodule Ehos.Operator.GrantsTest do
     schema = "grants_test_#{suffix}"
     owner = "#{schema}_owner"
     runtime = "#{schema}_app"
+    # D-171: the schema's group roles, and a session's role in each.
+    read = "#{schema}_read"
+    write = "#{schema}_write"
 
     # The instance's ehos_sessions (D-171), a role of the test's own: a role's name is the server's.
     sessions = "#{schema}_sessions"
@@ -27,6 +30,10 @@ defmodule Ehos.Operator.GrantsTest do
     for sql <- [
           "CREATE ROLE #{owner} NOLOGIN",
           "CREATE ROLE #{runtime} NOLOGIN",
+          "CREATE ROLE #{read} NOLOGIN",
+          "CREATE ROLE #{write} NOLOGIN",
+          "CREATE ROLE #{read}_member NOLOGIN IN ROLE #{read}",
+          "CREATE ROLE #{write}_member NOLOGIN IN ROLE #{write}",
           "CREATE ROLE #{sessions} NOLOGIN CREATEROLE",
           "CREATE SCHEMA #{schema} AUTHORIZATION #{owner}",
           # A table and a routine the owner created before the grants, as a first migration might.
@@ -37,7 +44,14 @@ defmodule Ehos.Operator.GrantsTest do
       Repo.query!(sql)
     end
 
-    %{schema: schema, owner: owner, runtime: runtime, sessions: sessions}
+    %{
+      schema: schema,
+      owner: owner,
+      runtime: runtime,
+      sessions: sessions,
+      read: read,
+      write: write
+    }
   end
 
   defp granted(%{schema: schema, owner: owner, runtime: runtime, sessions: sessions}) do
@@ -86,6 +100,95 @@ defmodule Ehos.Operator.GrantsTest do
       )
 
     assert ~s|search_path="#{schema}"| in settings or "search_path=#{schema}" in settings
+  end
+
+  # D-171: a session's role, a member of one group, reads the schema, and writes its rows only
+  # through the write group, on tables made before the grants and after.
+  test "a member of the read group reads every table, and of the write group writes its rows",
+       %{schema: schema, read: read, write: write} = context do
+    granted(context)
+    Repo.query!("CREATE TABLE #{schema}.after (id bigserial PRIMARY KEY)")
+    Repo.query!("RESET ROLE")
+
+    for member <- ["#{read}_member", "#{write}_member"] do
+      assert privilege?("SELECT has_schema_privilege('#{member}', '#{schema}', 'USAGE')")
+      refute privilege?("SELECT has_schema_privilege('#{member}', '#{schema}', 'CREATE')")
+
+      for table <- ["before", "after"] do
+        assert privilege?(
+                 "SELECT has_table_privilege('#{member}', '#{schema}.#{table}', 'SELECT')"
+               ),
+               "#{member} cannot read #{table}"
+
+        assert privilege?(
+                 "SELECT has_sequence_privilege('#{member}', '#{schema}.#{table}_id_seq', 'SELECT')"
+               )
+
+        for privilege <- ~w(TRUNCATE REFERENCES TRIGGER) do
+          refute privilege?(
+                   "SELECT has_table_privilege('#{member}', '#{schema}.#{table}', '#{privilege}')"
+                 )
+        end
+      end
+    end
+
+    for table <- ["before", "after"] do
+      for privilege <- ~w(INSERT UPDATE DELETE) do
+        assert privilege?(
+                 "SELECT has_table_privilege('#{write}_member', '#{schema}.#{table}', '#{privilege}')"
+               ),
+               "#{write}_member lacks #{privilege} on #{table}"
+
+        refute privilege?(
+                 "SELECT has_table_privilege('#{read}_member', '#{schema}.#{table}', '#{privilege}')"
+               ),
+               "#{read}_member has #{privilege} on #{table}"
+      end
+
+      assert privilege?(
+               "SELECT has_sequence_privilege('#{write}_member', '#{schema}.#{table}_id_seq', 'USAGE')"
+             )
+
+      refute privilege?(
+               "SELECT has_sequence_privilege('#{read}_member', '#{schema}.#{table}_id_seq', 'USAGE')"
+             )
+    end
+  end
+
+  # D-171: a session gives nothing on, and calls nothing the migrations made, which #1075 decides.
+  test "gives the groups nothing they may grant on, and no routine",
+       %{schema: schema, read: read, write: write} = context do
+    granted(context)
+    Repo.query!("CREATE FUNCTION #{schema}.after_f() RETURNS int LANGUAGE sql AS 'SELECT 2'")
+    Repo.query!("CREATE TABLE #{schema}.after (id bigserial PRIMARY KEY)")
+    Repo.query!("RESET ROLE")
+
+    for group <- [read, write] do
+      for routine <- ["before_f()", "after_f()"] do
+        refute privilege?(
+                 "SELECT has_function_privilege('#{group}', '#{schema}.#{routine}', 'EXECUTE')"
+               ),
+               "#{group} executes #{routine}"
+      end
+
+      refute privilege?(
+               "SELECT has_schema_privilege('#{group}', '#{schema}', 'USAGE WITH GRANT OPTION')"
+             )
+
+      for table <- ["before", "after"] do
+        refute privilege?(
+                 "SELECT has_table_privilege('#{group}', '#{schema}.#{table}', " <>
+                   "'SELECT WITH GRANT OPTION')"
+               )
+      end
+    end
+
+    assert %{rows: [[0]]} =
+             Repo.query!(
+               "SELECT count(*) FROM pg_default_acl, aclexplode(defaclacl) acl " <>
+                 "WHERE acl.grantee IN ('#{read}'::regrole, '#{write}'::regrole) " <>
+                 "AND acl.is_grantable"
+             )
   end
 
   test "runs again with the same result", %{schema: schema, runtime: runtime} = context do
@@ -255,6 +358,8 @@ defmodule Ehos.Operator.GrantsTest do
               # The owner's default privileges in every schema (D-116).
               "DROP OWNED BY #{schema}_owner",
               "DROP ROLE IF EXISTS #{schema}_app",
+              "DROP ROLE IF EXISTS #{schema}_read",
+              "DROP ROLE IF EXISTS #{schema}_write",
               "DROP ROLE IF EXISTS #{schema}_owner"
             ],
             do: Postgrex.query!(admin, sql, [])
@@ -274,6 +379,8 @@ defmodule Ehos.Operator.GrantsTest do
       for sql <- [
             "CREATE ROLE #{schema}_owner LOGIN PASSWORD '#{password}'",
             "CREATE ROLE #{schema}_app NOLOGIN",
+            "CREATE ROLE #{schema}_read NOLOGIN",
+            "CREATE ROLE #{schema}_write NOLOGIN",
             "CREATE SCHEMA #{schema} AUTHORIZATION #{schema}_owner"
           ],
           do: Postgrex.query!(admin, sql, [])
@@ -299,16 +406,20 @@ defmodule Ehos.Operator.GrantsTest do
 
       output = ExUnit.CaptureIO.capture_io(fn -> assert Grants.run(env, connect) == :ok end)
 
-      assert output =~ "Granted #{schema}_app its privileges in #{schema}."
+      assert output =~
+               "Granted #{schema}_app and the read and write groups their privileges in #{schema}."
+
       assert_received {:options, options}
       assert options[:ssl] == [cacertfile: "/nonexistent/ca.crt"]
 
-      assert %{rows: [[true]]} =
-               Postgrex.query!(
-                 admin,
-                 "SELECT has_schema_privilege('#{schema}_app', '#{schema}', 'USAGE')",
-                 []
-               )
+      for role <- ["#{schema}_app", "#{schema}_read", "#{schema}_write"] do
+        assert %{rows: [[true]]} =
+                 Postgrex.query!(
+                   admin,
+                   "SELECT has_schema_privilege('#{role}', '#{schema}', 'USAGE')",
+                   []
+                 )
+      end
     end
   end
 
