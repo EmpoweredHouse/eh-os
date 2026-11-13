@@ -4,8 +4,9 @@ defmodule Ehos.Operator.Environment do
 
   In the order it makes them:
 
-    1. the namespace `ehos-env-<name>`, labelled as the operator's, as the environment's and with
-       the uid of its `EhosEnvironment` (D-172), with every Pod Security label set to `restricted`;
+    1. the namespace `ehos-env-<name>`, labelled as the operator's, as the environment's, with the
+       uid of its `EhosEnvironment` (D-172) and with its type (D-174), with every Pod Security
+       label set to `restricted`;
     2. the `RoleBinding` that gives the operator its rights there, through the `ClusterRole` the
        chart names for it, so it reads Secrets there and nowhere else;
     3. the rest, which it may only write once that binding has taken effect: a `LimitRange` and a
@@ -130,6 +131,7 @@ defmodule Ehos.Operator.Environment do
   @operator "ehos-operator"
   @environment Ehos.Cluster.environment_label()
   @environment_uid "ehos.empowered.house/environment-uid"
+  @environment_type "ehos.empowered.house/environment-type"
 
   @doc "The label every object the operator makes carries, with its value."
   @spec managed_by() :: {String.t(), String.t()}
@@ -142,6 +144,13 @@ defmodule Ehos.Operator.Environment do
   @doc "The label that names the uid of the `EhosEnvironment` a namespace was made for (D-172)."
   @spec environment_uid_label() :: String.t()
   def environment_uid_label, do: @environment_uid
+
+  @doc """
+  The label that names the type of the environment a namespace was made for, `ephemeral` or
+  `production` (D-174).
+  """
+  @spec environment_type_label() :: String.t()
+  def environment_type_label, do: @environment_type
 
   @doc "The namespace of the environment `name` (`Ehos.Cluster.environment_namespace/1`)."
   @spec namespace_name(String.t()) :: String.t()
@@ -531,11 +540,13 @@ defmodule Ehos.Operator.Environment do
   end
 
   @doc """
-  The namespace of the environment `name`, made for its `EhosEnvironment` of the uid `uid`, created
-  first and never changed afterwards (D-55). Its uid label ties it to that one object (D-172).
+  The namespace of the environment `name`, made for its `EhosEnvironment` of the uid `uid` and of
+  the type `type`, created first and never changed afterwards (D-55). Its uid label ties it to that
+  one object (D-172), and its type label says whether the operator may delete it once that object
+  is gone (D-174). An environment's type does not change.
   """
-  @spec namespace(String.t(), String.t()) :: map()
-  def namespace(name, uid) do
+  @spec namespace(String.t(), String.t(), String.t()) :: map()
+  def namespace(name, uid, type) when type in ["ephemeral", "production"] do
     %{
       "apiVersion" => "v1",
       "kind" => "Namespace",
@@ -544,6 +555,7 @@ defmodule Ehos.Operator.Environment do
         "labels" =>
           Map.merge(labels(name), %{
             @environment_uid => uid,
+            @environment_type => type,
             "pod-security.kubernetes.io/enforce" => "restricted",
             "pod-security.kubernetes.io/audit" => "restricted",
             "pod-security.kubernetes.io/warn" => "restricted"

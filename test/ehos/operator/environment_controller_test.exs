@@ -49,7 +49,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       "apiVersion" => "ehos.empowered.house/v1alpha1",
       "kind" => "EhosEnvironment",
       "metadata" => metadata,
-      "spec" => %{"type" => "production"},
+      "spec" => %{"type" => opts[:type] || "production"},
       "status" => opts[:status] || %{}
     }
   end
@@ -72,7 +72,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
   defp our_namespace(opts \\ []) do
     namespace =
       put_in(
-        Environment.namespace("production", opts[:of] || @uid),
+        Environment.namespace("production", opts[:of] || @uid, opts[:type] || "production"),
         ["metadata", "uid"],
         @namespace_uid
       )
@@ -714,9 +714,9 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     test "has the namespace its pass made deleted, with its addresses" do
       mock_finalizer_added()
       mock_realised(self())
-      assert %{"status" => "True"} = ready(run(:add, environment(3)))
+      assert %{"status" => "True"} = ready(run(:add, environment(3, type: "ephemeral")))
 
-      mock_namespace({:ok, our_namespace()})
+      mock_namespace({:ok, our_namespace(type: "ephemeral")})
       mock_object({:error, :not_found})
       mock_deployments({:ok, []})
 
@@ -730,7 +730,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       mock_deletes(1, self())
       mock_namespace_deleted(self())
 
-      result = run(:delete, environment(3))
+      result = run(:delete, environment(3, type: "ephemeral"))
 
       assert events(result) == []
       assert_received {:deleted, "Ingress", "ehos-addresses", "ehos-address-left"}
@@ -738,23 +738,35 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     end
 
     test "leaves the namespace of another object of its name" do
-      mock_namespace({:ok, our_namespace(of: "a-later-uid")})
+      mock_namespace({:ok, our_namespace(of: "a-later-uid", type: "ephemeral")})
 
-      assert events(run(:delete, environment(3))) == []
+      assert events(run(:delete, environment(3, type: "ephemeral"))) == []
     end
 
     test "leaves the namespace while a deployment still names the environment" do
-      mock_namespace({:ok, our_namespace()})
+      mock_namespace({:ok, our_namespace(type: "ephemeral")})
       mock_object({:error, :not_found})
       mock_deployments({:ok, [%{"spec" => %{"environment" => "production"}}]})
 
-      assert events(run(:delete, environment(3))) == []
+      assert events(run(:delete, environment(3, type: "ephemeral"))) == []
+    end
+
+    # D-174: a cluster restore can bring the namespace back before its object.
+    @tag evidence: "D-174"
+    test "leaves a production environment's namespace, and says so" do
+      mock_namespace({:ok, our_namespace()})
+      mock_object({:error, :not_found})
+
+      {result, log} = ExUnit.CaptureLog.with_log(fn -> run(:delete, environment(3)) end)
+
+      assert events(result) == []
+      assert log =~ "ehos-env-production has no object of its own environment"
     end
 
     test "leaves the namespace when it cannot be read" do
       mock_namespace({:error, :timeout})
 
-      assert events(run(:delete, environment(3))) == []
+      assert events(run(:delete, environment(3, type: "ephemeral"))) == []
     end
   end
 
