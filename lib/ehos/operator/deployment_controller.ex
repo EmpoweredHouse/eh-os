@@ -99,12 +99,14 @@ defmodule Ehos.Operator.DeploymentController do
       with {:ok, axn} <- hold(axn),
            {:ok, settings} <- Target.settings(),
            {:ok, workload} <- Workload.from_deployment(axn.resource),
-           {:ok, namespace_uid} <- Target.environment(axn.conn, workload.environment, settings),
-           {:ok, workload} <- Target.typed(axn.conn, workload),
+           {:ok, object} <- Target.object(axn.conn, workload.environment),
+           {:ok, namespace_uid} <-
+             Target.environment(axn.conn, workload.environment, settings, object),
+           {:ok, workload} <- Target.typed(workload, object),
            {workload, refusal} = Workload.servable(workload, settings),
            {:ok, axn} <- data(axn, workload.binding, settings),
            {:ok, axn, source} <- rollout(axn, workload),
-           {:ok, applied, source} <- source_workload(axn, workload, source),
+           {:ok, applied, source} <- source_workload(axn, workload, source, object),
            {:ok, client_key, move} <-
              applied_workload(axn, applied, settings, source, namespace_uid) do
         axn =
@@ -219,9 +221,9 @@ defmodule Ehos.Operator.DeploymentController do
   # version of the operator would not make anything from, or one that asks to be seeded where the
   # environment does not say it is ephemeral (D-98), leaves the stalled one with no replica: its
   # migration is not run again either way.
-  defp source_workload(axn, workload, {:restore, spec} = source) do
+  defp source_workload(axn, workload, {:restore, spec} = source, object) do
     with {:ok, restored} <- Workload.from_deployment(Map.put(axn.resource, "spec", spec)),
-         {:ok, restored} <- Target.typed(axn.conn, restored) do
+         {:ok, restored} <- Target.typed(restored, object) do
       # D-135 (#902): only the hosts both specs name. One the stalled deployment dropped is refused
       # at once; one it added, only once its rollout is available. D-155 (#1250): the mappings are
       # the governance plane's, not the deployment's: those of the spec, for each entry the
@@ -233,25 +235,21 @@ defmodule Ehos.Operator.DeploymentController do
            domains: Enum.filter(workload.domains, &public_entry?(restored, &1.entry))
        }, source}
     else
-      # The environment could not be asked: this pass fails, and the next one asks again.
-      {:error, "EnvironmentNotReady", _message} = error ->
-        error
-
       {:error, reason, message} ->
         Logger.warning(
           "The spec kept for #{axn.resource["metadata"]["name"]}: #{reason}: #{message}"
         )
 
-        source_workload(axn, workload, :scaled_to_zero)
+        source_workload(axn, workload, :scaled_to_zero, object)
     end
   end
 
   # With no replica, its proxy has nothing to serve, and no host a stalled spec added is admitted
   # (D-135, #902).
-  defp source_workload(_axn, workload, :scaled_to_zero),
+  defp source_workload(_axn, workload, :scaled_to_zero, _object),
     do: {:ok, %{workload | egress: []}, :scaled_to_zero}
 
-  defp source_workload(_axn, workload, source), do: {:ok, workload, source}
+  defp source_workload(_axn, workload, source, _object), do: {:ok, workload, source}
 
   defp public_entry?(workload, entry),
     do: Enum.any?(workload.serves, &(&1.name == entry and &1.public))

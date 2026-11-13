@@ -1282,6 +1282,29 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert status(again)["image"] == "sha256:" <> String.duplicate("a", 64)
     end
 
+    # #1552: the namespace's check and the types of the spec and of the one put back come from one
+    # read, so from one object.
+    test "reads its environment's object once in a pass, a stalled one put back included", %{
+      cluster: cluster
+    } do
+      environment_object(cluster, "production")
+      kept = generation(1, @old)["spec"]
+      run(:add, generation(2, @new, %{"lastAvailable" => kept}))
+      rolled_out(cluster, "2", :stalled)
+      test = self()
+
+      stub(KubeMock, :get, fn _conn, _api, kind, namespace, name ->
+        if kind == "EhosEnvironment", do: send(test, {:read, name})
+        found(fetch(cluster, kind, namespace, name))
+      end)
+
+      run(:reconcile, generation(2, @new, %{"lastAvailable" => kept}))
+
+      assert applied_image(cluster) == @old
+      assert_received {:read, "production"}
+      refute_received {:read, _again}
+    end
+
     test "of a first deployment that stalls is scaled to zero", %{cluster: cluster} do
       run(:add, generation(1, @new))
       rolled_out(cluster, "1", :stalled)
@@ -2149,7 +2172,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       assert message =~ "being deleted"
 
-      mock_namespace_unreadable()
+      mock_get_of(cluster, "Namespace", {:error, :timeout})
       assert %{"reason" => "EnvironmentNotReady"} = data_ready(run(:add, deployment()))
     end
 
@@ -2855,10 +2878,6 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
   defp found(nil), do: {:error, :not_found}
   defp found(object), do: {:ok, object}
-
-  defp mock_namespace_unreadable do
-    stub(KubeMock, :get, fn _conn, _api, "Namespace", _ns, _name -> {:error, :timeout} end)
-  end
 
   # Writes succeed in the cluster, none of them reported.
   defp mock_writes(cluster) do

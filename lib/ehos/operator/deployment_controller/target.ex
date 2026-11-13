@@ -26,15 +26,18 @@ defmodule Ehos.Operator.DeploymentController.Target do
   not being deleted, and it holds the operator's copy of the pull credential when the installation
   has one: a pod made before the copy cannot pull, and a workload's first rollout would stall on
   it (#224). Its uid names the environment's addresses (D-117, #828).
+
+  `object` is the environment's `EhosEnvironment` from `object/2`: the namespace's uid label, when
+  it has one, must be its uid (D-172). With nil, when none is found, the name alone decides.
   """
-  @spec environment(K8s.Conn.t(), String.t(), Environment.t()) ::
+  @spec environment(K8s.Conn.t(), String.t(), Environment.t(), map() | nil) ::
           {:ok, String.t()} | Objects.error()
-  def environment(conn, environment, settings) do
+  def environment(conn, environment, settings, object) do
     namespace = Environment.namespace_name(environment)
 
     case Kube.current().get(conn, "v1", "Namespace", nil, namespace) do
       {:ok, existing} ->
-        usable(conn, environment, existing, settings, object_uid(conn, environment))
+        usable(conn, environment, existing, settings, object)
 
       {:error, :not_found} ->
         {:error, "EnvironmentNotReady",
@@ -45,36 +48,29 @@ defmodule Ehos.Operator.DeploymentController.Target do
     end
   end
 
-  # D-172: a namespace an earlier object of the environment's name left is not its namespace, and
-  # the operator deletes it once no deployment made before today's object names the environment.
-  # With no object found, the name decides, as `typed/2` lets such a deployment through.
-  defp object_uid(conn, environment) do
-    case Kube.current().get(
-           conn,
-           "#{Ehos.Cluster.group()}/v1alpha1",
-           "EhosEnvironment",
-           Ehos.Cluster.namespace(),
-           environment
-         ) do
+  @doc """
+  Answers the environment's `EhosEnvironment`, read once for a pass: nil when it is not found.
+  `environment/4` and `typed/2` take it.
+  """
+  @spec object(K8s.Conn.t(), String.t()) :: {:ok, map() | nil} | Objects.error()
+  def object(conn, environment) do
+    case read(conn, environment) do
       {:ok, object} ->
-        {:ok, object["metadata"]["uid"]}
+        {:ok, object}
 
       {:error, :not_found} ->
-        :none
+        {:ok, nil}
 
       {:error, reason} ->
         {:error, "EnvironmentNotReady", "EhosEnvironment #{environment}: #{describe(reason)}"}
     end
   end
 
-  defp usable(_conn, _environment, _existing, _settings, {:error, _reason, _message} = error),
-    do: error
-
-  defp usable(conn, environment, existing, settings, uid) do
+  defp usable(conn, environment, existing, settings, object) do
     namespace = existing["metadata"]["name"]
 
     cond do
-      not namespace_of?(existing, environment, uid) ->
+      not namespace_of?(existing, environment, object) ->
         {:error, "EnvironmentNotReady", "The namespace #{namespace} is not the environment's."}
 
       is_map_key(existing["metadata"], "deletionTimestamp") ->
@@ -85,10 +81,13 @@ defmodule Ehos.Operator.DeploymentController.Target do
     end
   end
 
-  defp namespace_of?(existing, environment, {:ok, uid}),
-    do: Environment.ours?(existing, environment, uid)
+  # D-172: a namespace an earlier object of the environment's name left is not its namespace, and
+  # the operator deletes it once no deployment made before today's object names the environment.
+  # With no object found, the name decides, as `typed/2` lets such a deployment through.
+  defp namespace_of?(existing, environment, nil), do: Environment.ours?(existing, environment)
 
-  defp namespace_of?(existing, environment, :none), do: Environment.ours?(existing, environment)
+  defp namespace_of?(existing, environment, %{"metadata" => metadata}),
+    do: Environment.ours?(existing, environment, metadata["uid"])
 
   @doc """
   Answers `workload` with its environment's type.
@@ -99,9 +98,9 @@ defmodule Ehos.Operator.DeploymentController.Target do
   seed anywhere else, should a spec that asks for one reach another. One that says nothing, or is
   not found, is not ephemeral; an environment's type does not change.
   """
-  @spec typed(K8s.Conn.t(), Workload.t()) :: {:ok, Workload.t()} | Objects.error()
-  def typed(conn, %Workload{environment: environment} = workload) do
-    case {ephemeral(conn, environment), workload.seed} do
+  @spec typed(Workload.t(), map() | nil) :: {:ok, Workload.t()} | Objects.error()
+  def typed(%Workload{environment: environment} = workload, object) do
+    case {type(object), workload.seed} do
       {:ephemeral, _seed} ->
         {:ok, of_type(workload, :ephemeral)}
 
@@ -119,9 +118,6 @@ defmodule Ehos.Operator.DeploymentController.Target do
       {:not_found, _seed} ->
         {:error, "SeedRefused",
          "The deployment asks to be seeded in #{environment}, whose EhosEnvironment is not found."}
-
-      {{:error, reason}, _seed} ->
-        {:error, "EnvironmentNotReady", "EhosEnvironment #{environment}: #{describe(reason)}"}
     end
   end
 
@@ -165,17 +161,24 @@ defmodule Ehos.Operator.DeploymentController.Target do
   @spec ephemeral(K8s.Conn.t(), String.t()) ::
           :ephemeral | :not_ephemeral | :not_found | {:error, Kube.error()}
   def ephemeral(conn, environment) do
-    case Kube.current().get(
-           conn,
-           "#{Ehos.Cluster.group()}/v1alpha1",
-           "EhosEnvironment",
-           Ehos.Cluster.namespace(),
-           environment
-         ) do
-      {:ok, %{"spec" => %{"type" => "ephemeral"}}} -> :ephemeral
-      {:ok, _not_ephemeral} -> :not_ephemeral
+    case read(conn, environment) do
+      {:ok, object} -> type(object)
       {:error, :not_found} -> :not_found
       {:error, reason} -> {:error, reason}
     end
+  end
+
+  defp type(nil), do: :not_found
+  defp type(%{"spec" => %{"type" => "ephemeral"}}), do: :ephemeral
+  defp type(_not_ephemeral), do: :not_ephemeral
+
+  defp read(conn, environment) do
+    Kube.current().get(
+      conn,
+      "#{Ehos.Cluster.group()}/v1alpha1",
+      "EhosEnvironment",
+      Ehos.Cluster.namespace(),
+      environment
+    )
   end
 end
