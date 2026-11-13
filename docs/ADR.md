@@ -393,9 +393,8 @@ vendor, and a caller's run is marked *suspended* rather than *in breach* when th
 unavailable.
 
 *Narrowed by [D-175](adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md) (accepted, 13 November 2026):*
-a utility service may not ask for a public entry, sign-in, mail or a host outside the installation.
-Mail delivery and a frontend are not utility services as D-175 designs one, and the table's
-"egress" is not given.
+a utility service may not ask for a public entry, sign-in or mail. Mail delivery and a frontend
+are not utility services as D-175 designs one.
 
 *Why:* A contract exists so that a process owner can agree to something. Where no business fact is
 produced there is nothing to agree to, and demanding a contract anyway would make a PDF converter a

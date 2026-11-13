@@ -67,17 +67,19 @@ about thirty modules decide by it.
 - A new version of the format adds `kind`, either `application` or `service`. A file without it is
   an application's, so no file that exists changes.
 - A utility service gives `health`, as every `ehos.yaml` does, so EHOS never starts one that it
-  cannot probe. It may give `serves`, `needs.compute` and `needs.secrets`.
-- It may not give `needs.database`, `needs.people`, `needs.mail`, `needs.egress`,
-  `needs.services` or `sign_in`, and no entry of `serves` may be public. The schema refuses these
-  in an editor and in CI, without EHOS, and a deployment that gives one is refused. A service that
-  keeps data, signs people in, calls another service or reaches a host outside the installation is
-  a later record.
-- It reaches no host outside the installation because every application that calls it would reach
-  that host through it, with nothing of it in that application's own authority, and because what
-  the callers send could leave that way. The cluster's DNS still answers it, as it answers every
-  pod, so a service that is broken can send data out in the names it asks for
-  ([G-1](../ADR.md#g-1)).
+  cannot probe. It may give `serves`, `needs.compute`, `needs.secrets` and `needs.egress`.
+- It may not give `needs.database`, `needs.people`, `needs.mail`, `needs.services` or `sign_in`,
+  and no entry of `serves` may be public. The schema refuses these in an editor and in CI, without
+  EHOS, and a deployment that gives one is refused. A service that keeps data, signs people in or
+  calls another service is a later record.
+- The hosts it names in `needs.egress` are reached as an application's are
+  ([D-135](0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)):
+  through a proxy of its own that admits only those names, and as part of its authority, so a
+  change of them needs `ehos.application.register`. A converter that sends a document to an
+  office's own service to be converted is the case this is for.
+- What an application sends to a utility service can reach the service's hosts, though the
+  application's own authority names none of them. "An application asks, and both sides agree",
+  below, says who sees those hosts and who agrees to a new one.
 - It takes a request and gives an answer, and holds nothing between two requests.
 
 **It has a manifest, which `ehosctl` writes from `ehos.yaml` alone.**
@@ -113,11 +115,12 @@ about thirty modules decide by it.
   that environment that is let use it shares that copy. Its compute counts against that
   environment's quota
   ([D-143](0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md)).
-- Its promotion is approved as an application's is, and D-105 does not change. A person who holds
+- Its promotion is approved as an application's is, and D-105 does not change, except where the
+  promotion adds a host, below. A person who holds
   `ehos.release.approve` over the service approves it: an administrator, or the person whom an
   administrator binds `ehos.process_owner` on the service, who answers for it though it has no
-  process. An approval that puts another authority in force, as a service's first does, also
-  needs `ehos.application.register`. Where the installation asks for four eyes, neither the
+  process. An approval that puts another authority in force, as a service's first does and
+  as one that changes its hosts does, also needs `ehos.application.register`. Where the installation asks for four eyes, neither the
   candidate's deployer nor the requester approves. `ehos.platform_operator` holds
   `ehos.application.deploy` over a utility service and never approves it.
 - Its logs and traces are collected as any workload's are
@@ -127,19 +130,54 @@ about thirty modules decide by it.
   traces to the collector, which names the service from its pod, not from what the service sends.
   Instrumenting is the service's choice: EHOS requires none.
 
-**An application asks, and the service's side agrees.**
+**An application asks, and both sides agree: the service's always, and the application's where
+the service names a host.**
 
 - The same version of `ehos.yaml` adds `needs.services`, a list of utility services by name. It is
   runtime, as `needs.people` is
   ([D-81](0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)):
-  a deployment that asks is decided as any other, and only the calling waits.
+  a deployment that asks is decided as any other, and only the calling waits. The review of a
+  deployment or a promotion of an application that starts to ask for a service shows the hosts
+  that the service names in that environment.
 - A person who may deploy the utility service in an environment gives a **service agreement**:
   that one application there may call it. A service agreement is keyed by ids, lasts across
   deployments until it is withdrawn, and holds only while the deployment in force still asks. Each
-  one given and each one withdrawn is recorded.
+  one given and each one withdrawn is recorded. A person who may deploy the service there
+  withdraws it.
+- Where the service names a host, the application's side agrees too. A service agreement for a
+  utility service whose version in force there names a host holds only once a person who holds
+  `ehos.release.approve` there for the application has agreed to it, with the hosts shown. The
+  operator writes no rule before that. The application's side's agreement lasts as the service
+  agreement does, and a person who holds `ehos.release.approve` there for the application may
+  withdraw it, which is recorded. A service agreement that is withdrawn and given again needs the
+  application's side again. The giving, the agreeing and each withdrawal are decided under the
+  environment's lock, as a deployment is. A service that names no host needs the service's side
+  alone. The two sides may be one person, who holds both rights, as an administrator does: four
+  eyes is a rule of promotions, and does not apply to a service agreement.
+- The hosts of a utility service are shown wherever it is used: to each person who gives or agrees
+  to a service agreement, on the service agreement, and on each application that calls the
+  service, as hosts that the application reaches through it. An application's `ehos.yaml` does
+  not repeat them.
+- A promotion of a utility service that adds a host, or a port of a host, measured against its
+  version in force in that environment, is a decision of its callers too. The request names the
+  added hosts and each application with a service agreement there, whether or not it holds, and
+  keeps both. The callers are read again at the approval, under the environment's lock, and the
+  approval needs `ehos.release.approve` there for each application found then, beside what the
+  service's own promotion needs. The approval is refused, and the promotion stays requested, when
+  the approver lacks one, or when a host or a caller is not among those the request kept. An
+  approval that passes is the application's side's agreement to the added hosts, for each of
+  those applications, so no caller is cut off by it. An application that a
+  person may not open is named to them as
+  [D-132](0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md)
+  names a reader. The rule follows that record's rule for the approver of a promotion that breaks
+  another application's reader on purpose; unlike it, this one needs no reason and is not refused
+  at the request. A host that the service drops needs nothing of the kind. Each of these rules
+  measures hosts against the version in force, as an application's hosts are measured; if
+  [#931](https://github.com/EmpoweredHouse/eh-os/issues/931) moves that to what the deployment in
+  force reaches, it moves all of them together.
 - The network holds applications to it. The rule that lets an environment's pods reach each other
   no longer admits anyone to a utility service's pods: the operator writes a rule that admits, on
-  the ports the service serves, the pods of each application with a service agreement, and no
+  the ports the service serves, the pods of each application whose service agreement holds, and no
   other pod of the cluster. The rule names no namespace, so it admits pods of the service's own
   environment only. It tells those pods by the application label, which admission lets only the
   operator, and the controllers that copy it to a workload's pods, set in an environment. A label
@@ -151,7 +189,10 @@ about thirty modules decide by it.
 - A utility service's pods open no connection to the other pods of their environment directly:
   it calls no application, so the operator's rules give it no way to. It still reaches DNS, the
   log collector and the ingress controller, as every pod of an environment does, and so every
-  public address.
+  public entry of the installation, the console's and each application's. It also reaches its
+  own proxy, for the hosts it names. The cluster's DNS answers it as it
+  answers every pod, so a service that is broken can also send data out in the names it asks for
+  ([G-1](../ADR.md#g-1)).
 - The application is given the service's address at start, as an environment variable of the form
   `EHOS_SERVICE_<NAME>_URL`, which no variable that EHOS gives a workload today has ([D-56](0056-what-a-workload-is-given-at-start.md)). Neither file names a hostname,
   and the service's file never says who may call it.
@@ -172,6 +213,9 @@ as an `external` dependency in its contract, as D-19 says. This record changes n
 - More than one pod, and scaling with load.
 - A utility service with data of its own.
 - A frontend over several applications ([D-22](../ADR.md#d-22)), and an external system.
+- How the landscape draws a utility service, its callers and its hosts, and what joins the
+  service to the external system that a caller's contract names
+  ([#1576](https://github.com/EmpoweredHouse/eh-os/issues/1576)).
 
 ### Consequences
 
@@ -202,7 +246,23 @@ as an `external` dependency in its contract, as D-19 says. This record changes n
   and the service's secrets.
 - Bad, because one caller that sends many requests, or one costly document, stops the service for
   every other caller. EHOS bounds neither the rate nor the size of a call.
-- Bad, because a utility service that needs a host outside the installation cannot be one yet.
+- Good, because an application's developer writes the service's name and no host, and a service
+  that moves to another host is released without a change to any application.
+- Bad, because an application's data can reach a host that the application's own authority does
+  not name. A person who reads the application's manifest alone does not see it: the hosts are on
+  the service, and EHOS shows them beside the application.
+- Bad, because an application with no host of its own can make a utility service call the
+  service's hosts with what the application sends. The service calls with its own secrets and
+  from the installation's address, so the host sees the service and not the application. The
+  proxy holds the service to the named hosts and ports and to nothing narrower: not to a path, a
+  method or a body. The service's code alone bounds the rest.
+- Bad, because a promotion that adds a host waits for a person who may approve for every caller,
+  in practice an administrator or a process owner of the whole platform. For such a person the
+  check always passes, so only the review, which shows the added hosts and the callers, makes it
+  a decision.
+- Bad, because a service agreement for a service that names hosts needs two agreements, one from
+  each side, for each pair of application and service. One person who holds both rights may give
+  both.
 - Bad, because the network rules now tell one application's pods from another's inside an
   environment, which no rule did before.
 - Bad, because EHOS sets no CPU limit: a busy service slows down its neighbours on a busy node. Its
@@ -228,10 +288,26 @@ identifiers.
   `kind: service`, and refused otherwise, as today. One that says `kind: service` and offers a
   capability or a role, or names a contract, is refused.
 - A manifest of another kind under a registered name is refused.
-- A utility service's `ehos.yaml` that asks for a database, people, mail, a host outside the
-  installation, another service, sign-in or a public entry is refused, by the schema and by EHOS.
+- A utility service's `ehos.yaml` that asks for a database, people, mail, another service, sign-in
+  or a public entry is refused, by the schema and by EHOS.
+- The approval of a promotion of a utility service that adds a host or a port is refused when the
+  approver does not hold `ehos.release.approve` for an application with a service agreement
+  there, and when an application was given a service agreement after the request. It passes when
+  the approver holds it for each, and `ehos.application.register` there. One that drops a host
+  needs only the service's own approval.
+- A service agreement for a utility service that names a host does not hold, and the cluster has
+  no rule for it, until a person who holds `ehos.release.approve` there for the application has
+  agreed. One that is withdrawn and given again needs the application's side again.
+- A utility service that names no host has callers, and a promotion gives it its first host: once
+  the promotion is approved, each caller still reaches it.
+- The review of an application's deployment that starts to ask for a utility service shows the
+  service's hosts.
+- A cluster test: a utility service reaches a host it names and no other host outside the
+  installation.
+- The API that gives an application's deployment in an environment gives the hosts of the
+  utility services it calls there.
 - A cluster test: in one environment, an application with no service agreement cannot open a
-  connection to a utility service, one with a service agreement can, and it cannot open a new one
+  connection to a utility service, one whose service agreement holds can, and it cannot open a new one
   once the service agreement is withdrawn. A utility service's pod cannot open a connection to
   another pod of its environment.
 - A promotion of a utility service is approved by a person bound `ehos.process_owner` on it who
@@ -246,7 +322,8 @@ identifiers.
 
 ### 1. An application of another kind, deployed to environments as any other
 
-- Good, because the change is additive: a key, a relaxed check, a service agreement and a network rule.
+- Good, because the change is additive: a key, a relaxed check, a service agreement, a network
+  rule, and for a service with hosts the agreement of its callers' side.
 - Good, because a person who knows how an application is built, deployed and promoted knows it for
   a utility service.
 - Bad, because the service is shared within an environment only, so the number of copies follows
@@ -275,7 +352,8 @@ identifiers.
 ### 4. Outside the installation, named in `needs.egress`
 
 - Good, because it works today, with a secret for the call, and can scale to nothing between calls.
-- Bad, because the documents leave the installation, and for an invoice that is the company's
+- Bad, because the whole conversion runs outside the installation: each document leaves it, and
+  for an invoice that is the company's
   financial data.
 - Bad, because EHOS neither deploys it, probes it nor keeps its logs, and a second place has to be
   paid for, secured and updated.
@@ -292,5 +370,11 @@ image: a health check that does not answer shows when the service is deployed to
 environment, where EHOS never finds it ready. How it does both is ehos-tools' own decision
 ([ehos-tools#917](https://github.com/EmpoweredHouse/ehos-tools/issues/917)).
 
+Two other ways to hold a utility service's hosts lost. Refusing `needs.egress` keeps a service
+that calls an office's system out. Making each application repeat the service's hosts in its own
+`ehos.yaml` puts them in the application's authority, but a host that moves then needs a
+deployment of every application before the service's, and a person who copies a name to let a
+release through decides nothing.
+
 Revisit this decision when a pull request preview must use a utility service, when a service must
-reach a host outside the installation or know its caller, when one needs data of its own, or when one pod no longer carries the load.
+know its caller, when one needs data of its own, or when one pod no longer carries the load.
