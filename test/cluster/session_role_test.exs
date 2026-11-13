@@ -156,6 +156,11 @@ defmodule Ehos.Cluster.SessionRoleTest do
       data_ready(context) == "Provisioned"
     end)
 
+    # Each statement runs from the client pod.
+    await("the client pod did not start", 180, fn -> pod_phase(client) == "Running" end)
+    # kube-router programs a new pod's rules a moment after it starts (G-23).
+    Process.sleep(5_000)
+
     owner = {"#{schema}_owner", password!(ns, schema, "owner")}
 
     {output, status} =
@@ -168,10 +173,6 @@ defmodule Ehos.Cluster.SessionRoleTest do
       )
 
     assert status == 0, "the owner's first migration failed: #{output}"
-
-    await("the client pod did not start", 180, fn -> pod_phase(client) == "Running" end)
-    # kube-router programs a new pod's rules a moment after it starts (G-23).
-    Process.sleep(5_000)
 
     Map.put(context, :owner, owner)
   end
