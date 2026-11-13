@@ -4,7 +4,8 @@ defmodule Ehos.Operator.SessionRoleController do
   that what CloudNativePG says of a role reaches its session at once: each change reconciles the
   role's `EhosSession`.
 
-  A role whose `EhosSession` is gone is ended and dropped (`Ehos.Operator.SessionRole.finish/3`):
+  The periodic list, every 30 seconds, reconciles no session, which its own periodic pass does. A
+  role whose `EhosSession` is gone is ended and dropped (`Ehos.Operator.SessionRole.finish/3`):
   each such role is seen when the operator starts, at the periodic list every 30 seconds, and at
   each change of its object.
   """
@@ -35,6 +36,10 @@ defmodule Ehos.Operator.SessionRoleController do
     name = get_in(role, ["metadata", "labels", Session.session_label()])
 
     case session(axn.conn, name) do
+      # The session's own periodic pass covers it: the periodic list here only finds orphans.
+      {:ok, _session} when action == :reconcile ->
+        :ok
+
       {:ok, session} ->
         Bonny.Operator.run({:reconcile, session}, {SessionController, []}, axn.operator, axn.conn)
 

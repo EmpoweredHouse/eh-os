@@ -74,7 +74,7 @@ defmodule Ehos.Cluster do
 
   # D-171: a SCRAM-SHA-256 verifier and nothing else, in the form CloudNativePG forwards unchanged:
   # 4096 to 100 000 iterations, a salt of 12 to 88 characters and two 32-byte keys, each in
-  # standard padded base64. A higher count costs the instance that much at each sign-in.
+  # standard padded base64. The client computes the iterations; the bound keeps a value sane.
   @base64_block "[A-Za-z0-9+/]"
   @scram_key "#{@base64_block}{42}[AEIMQUYcgkosw048]="
   @scram_verifier "^SCRAM-SHA-256\\$(409[6-9]|4[1-9][0-9]{2}|[5-9][0-9]{3}|[1-9][0-9]{4}|100000):" <>

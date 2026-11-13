@@ -365,6 +365,19 @@ defmodule Ehos.Operator.SessionControllerTest do
       assert_received {:passed, :reconcile, @name}
     end
 
+    test "at the periodic list, whose session is there, leaves it to the session's own pass", %{
+      cluster: cluster
+    } do
+      {session, _axn} = passes(session(), 1)
+      put(cluster, session)
+
+      :reconcile
+      |> axn(resource: role(cluster), conn: %K8s.Conn{}, operator: Ehos.RecordingOperator)
+      |> SessionRoleController.call(SessionRoleController.init([]))
+
+      refute_received {:passed, :reconcile, @name}
+    end
+
     test "is watched in ehos-data by its session label" do
       query = SessionRoleController.query()
       selector = query.query_params[:labelSelector]
