@@ -197,7 +197,7 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
         results = for n <- 1..@sessions, do: measure_one(spike, method, n)
         summarise("one by one, #{method}", results)
         log_lines("one by one, #{method}", results, since)
-        delete_batch(spike, batch(method))
+        delete_batch(spike, batch(method), results)
         results
       end
 
@@ -207,7 +207,7 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
         results = measure_at_once(spike, method)
         summarise("#{@sessions} at once, #{method}", results)
         log_lines("#{@sessions} at once, #{method}", results, since)
-        delete_batch(spike, batch({:at_once, method}))
+        delete_batch(spike, batch({:at_once, method}), results)
         results
       end
 
@@ -1203,17 +1203,17 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
 
   defp describe_line(line, _t0), do: short(line["raw"], 500)
 
-  defp delete_batch(spike, batch) do
+  # Deletes a batch's objects and waits until its roles are gone: its own alone, since another
+  # test may have left a session's role of this run.
+  defp delete_batch(spike, batch, results) do
     started = os_now()
+    names = Enum.map_join(results, ", ", &sql_literal(&1.name))
     selector = "#{@batch_label}=#{batch},#{@label}=#{spike.suffix}"
     kubectl(["-n", @data, "delete", "databaserole", "-l", selector, "--wait=false"])
 
     gone =
       await_value(180, fn ->
-        polled(
-          "SELECT count(*) FROM pg_roles WHERE rolname LIKE " <>
-            sql_literal("ehos\\_s\\_#{spike.suffix}%")
-        ) == "0"
+        polled("SELECT count(*) FROM pg_roles WHERE rolname IN (#{names})") == "0"
       end)
 
     kubectl(["-n", @data, "delete", "secret", "-l", selector, "--wait=false"])
