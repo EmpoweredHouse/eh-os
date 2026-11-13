@@ -695,6 +695,13 @@ defmodule Ehos.Applications.EhosYamlTest do
       assert {:ok, _model} = EhosYaml.read(services.(for i <- 1..16, do: %{"name" => "s#{i}"}))
     end
 
+    # A version no manifest takes registers nothing, and its manifest would name no schema: one
+    # that comes before its manifest brings back a notice on the check page that says so.
+    test "every version of ehos.yaml is taken by a version of the manifest" do
+      taken = Enum.flat_map(Manifest.V2.schemas(), &Manifest.V2.ehos_yamls/1)
+      assert EhosYaml.versions() -- taken == []
+    end
+
     test "ehos.manifest/v9 takes a v8 file, and a utility service's manifest adds no offers" do
       {:ok, model} = EhosYaml.read(@v8)
 

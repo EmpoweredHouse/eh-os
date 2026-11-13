@@ -148,7 +148,12 @@ defmodule Ehos.Applications.EhosYaml do
   256 code points.
   """
   @spec validate(binary()) :: {:ok, t()} | {:error, [error()]}
-  def validate(text) when byte_size(text) > @max_bytes do
+  def validate(text) when is_binary(text) do
+    with {:ok, model, _data} <- validate_decoded(text), do: {:ok, model}
+  end
+
+  # The model, with the file as decoded, as it is written.
+  defp validate_decoded(text) when byte_size(text) > @max_bytes do
     {:error,
      finish(
        [error([], "the file is #{byte_size(text)} bytes; at most #{@max_bytes} are read")],
@@ -156,7 +161,7 @@ defmodule Ehos.Applications.EhosYaml do
      )}
   end
 
-  def validate(text) when is_binary(text) do
+  defp validate_decoded(text) do
     case Yaml.decode(text) do
       {:ok, data, lines} -> read_decoded(data, lines)
       {:error, errors} -> {:error, finish(errors, %{})}
@@ -164,7 +169,10 @@ defmodule Ehos.Applications.EhosYaml do
   end
 
   defp read_decoded(data, lines) do
-    with {:error, errors} <- dispatch(data), do: {:error, finish(errors, lines)}
+    case dispatch(data) do
+      {:ok, model} -> {:ok, model, data}
+      {:error, errors} -> {:error, finish(errors, lines)}
+    end
   end
 
   @doc """
@@ -352,9 +360,8 @@ defmodule Ehos.Applications.EhosYaml do
   """
   @spec service_manifest(binary()) :: {:ok, binary()} | {:error, [String.t()]}
   def service_manifest(text) when is_binary(text) do
-    with {:ok, model} <- validated(text),
-         :ok <- a_service(model),
-         {:ok, data, _lines} <- Yaml.decode(text) do
+    with {:ok, model, data} <- validated(text),
+         :ok <- a_service(model) do
       {:ok,
        data
        |> Map.put("schema", manifest_version(model.version))
@@ -364,8 +371,8 @@ defmodule Ehos.Applications.EhosYaml do
   end
 
   defp validated(text) do
-    case validate(text) do
-      {:ok, model} -> {:ok, model}
+    case validate_decoded(text) do
+      {:ok, model, data} -> {:ok, model, data}
       {:error, errors} -> {:error, Enum.map(errors, &said/1)}
     end
   end
