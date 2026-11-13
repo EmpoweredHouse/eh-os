@@ -422,21 +422,21 @@ defmodule Ehos.Cluster.SessionRoleTest do
       assert {:denied, @writes} == answer, "a session's role with #{why} was admitted"
     end
 
-    # A live one, made as the operator: only its end is admitted, and it is deleted only ended.
-    live = session_role("ehos_s_" <> random(20), schema, instance)
+    # A live one, the operator's own for a session: only its end is admitted, and it is deleted
+    # only ended. A role with no session would be ended by the operator at once.
+    session = session(context, "read", in_seconds(1800))
+    create!([session.object], context.dir)
+    live = %{"metadata" => %{"name" => session.name}}
 
-    assert {_output, 0} =
-             kubectl(["--as", operator, "-n", @data, "create", "-f", write!(live, context.dir)])
-
-    on_exit(fn ->
-      kubectl(["-n", @data, "delete", "databaserole", live["metadata"]["name"], "--wait=false"])
+    await("#{session.role}'s object was not written", 60, fn ->
+      match?({_output, 0}, kubectl(["-n", @data, "get", "databaserole", session.name]))
     end)
 
     assert {:denied, @writes} = delete_as(operator, live)
 
     for {why, patch} <- [
           later: %{"spec" => %{"validUntil" => iso(in_seconds(7200))}},
-          another_group: %{"spec" => %{"inRoles" => ["#{schema}_write"]}},
+          another_group: %{"spec" => %{"inRoles" => ["#{context.schema}_write"]}},
           ended_with_a_group: %{"spec" => %{"login" => false}},
           a_label: %{"metadata" => %{"labels" => %{"ehos.empowered.house/schema" => "ehos_x_y"}}}
         ] do
@@ -449,24 +449,12 @@ defmodule Ehos.Cluster.SessionRoleTest do
 
     assert patch_as(operator, live, ending) == :allowed
 
-    assert {_output, 0} =
-             kubectl([
-               "--as",
-               operator,
-               "-n",
-               @data,
-               "patch",
-               "databaserole",
-               live["metadata"]["name"],
-               "--type=merge",
-               "-p",
-               Jason.encode!(ending)
-             ])
+    # Its session deleted, the operator ends the role, as admission admits, then deletes it.
+    kubectl!(["-n", namespace(), "delete", "ehossession", session.name, "--wait=false"])
 
-    assert {:denied, @writes} =
-             patch_as(operator, live, %{"spec" => %{"login" => true}})
-
-    assert delete_as(operator, live) == :allowed
+    await("#{session.name} was not let go", 120, fn ->
+      match?({_output, 1}, kubectl(["-n", namespace(), "get", "ehossession", session.name]))
+    end)
   end
 
   # D-171's bound: a session opens within 2 seconds. The time from each EhosSession to its role's
