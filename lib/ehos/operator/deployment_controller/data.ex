@@ -2,8 +2,8 @@ defmodule Ehos.Operator.DeploymentController.Data do
   @moduledoc """
   Applies a deployment's data binding (D-54), which `Ehos.Operator.DeploymentController` reports
   as `DataReady`: the schema's roles checked to be this binding's, each role's password and its
-  copy, the two roles' and the two groups' `DatabaseRole`s, the schema in the resource's `apps` `Database`, the rule to the
-  instance, and the grants Job.
+  copy, the `DatabaseRole`s of the two roles and the two groups, the schema in the resource's
+  `apps` `Database`, the rule to the instance, and the grants Job.
   """
 
   import Ehos.Operator.DeploymentController.Objects,
@@ -350,8 +350,8 @@ defmodule Ehos.Operator.DeploymentController.Data do
   defp schema_written(:ok), do: :ok
   defp schema_written({:error, reason}), do: {:error, "SchemaNotAdded", describe(reason)}
 
-  # The grants need both roles, both groups and the schema to exist. A role's status is its own, and counts
-  # only for the object's current generation. The Database's is every binding's: CloudNativePG
+  # The grants need both roles, both groups and the schema to exist. A role's status is its own,
+  # and counts only for the object's current generation. The Database's is every binding's: CloudNativePG
   # does not advance its observed generation while any one schema fails, so the binding's own
   # schema's entry is what counts, and one broken binding does not hold up the others.
   defp created_by_cloudnativepg(conn, binding) do

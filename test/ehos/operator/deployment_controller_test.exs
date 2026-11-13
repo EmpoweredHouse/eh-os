@@ -2233,6 +2233,34 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       end
     end
 
+    # D-171: a group made without the label holds the reclaim as a role does.
+    test "keeps the data, changing nothing, when a group was not made to be dropped", %{
+      cluster: cluster
+    } do
+      granted(cluster, reclaiming: true)
+      environment_object(cluster, "ephemeral")
+
+      update(
+        cluster,
+        "DatabaseRole",
+        "ehos-data",
+        "ehos-ledger-production-write",
+        &update_in(&1, ["metadata", "labels"], fn l ->
+          Map.delete(l, "ehos.empowered.house/reclaim")
+        end)
+      )
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          run(:modify, deployment(deleting: true) |> reclaiming())
+        end)
+
+      assert log =~ "DatabaseRole ehos-ledger-production-write was not made to be dropped"
+      refute_received {:finalizers, _}
+      refute reclaim_job(cluster)
+      assert fetch(cluster, "Database", "ehos-data", "shared-apps")["spec"]["schemas"] != []
+    end
+
     test "a reclaim Job whose pod cannot be scheduled says why", %{cluster: cluster} do
       granted(cluster, reclaiming: true)
       environment_object(cluster, "ephemeral")

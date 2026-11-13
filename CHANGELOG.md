@@ -32,7 +32,6 @@ GitHub (`docs/releases.md`).
 - If a database instance is deleted and made again with the same name, the operator now gives its
   applications' roles their rights on their schemas again. Before, the applications could not use
   their tables on the new instance.
-
 - If the Kubernetes API answers slowly, the operator no longer stops its periodic checks in the
   middle and starts them again at once. A slow check goes on in its own task, and the operator
   runs at most 20 such checks at the same time.
