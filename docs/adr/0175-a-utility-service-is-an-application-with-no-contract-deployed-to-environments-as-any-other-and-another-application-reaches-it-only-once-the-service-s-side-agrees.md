@@ -213,6 +213,9 @@ as an `external` dependency in its contract, as D-19 says. This record changes n
 - More than one pod, and scaling with load.
 - A utility service with data of its own.
 - A frontend over several applications ([D-22](../ADR.md#d-22)), and an external system.
+- How the landscape draws a utility service, its callers and its hosts, and what joins the
+  service to the external system that a caller's contract names
+  ([#1576](https://github.com/EmpoweredHouse/eh-os/issues/1576)).
 
 ### Consequences
 
