@@ -17,6 +17,12 @@ on:
       - 'test/cluster/**'
       - 'test/support/cluster/**'
       - 'test/support/cluster_*.ex'
+      - 'test/support/installation_cluster.ex'
+      - 'test/support/first_deployment.ex'
+      - 'test/support/ehosctl.ex'
+      - 'test/apps/**'
+      - '.tool-versions'
+      - 'docker-compose.yml'
       - '.github/workflows/ci.yml'
 
 permissions: {}

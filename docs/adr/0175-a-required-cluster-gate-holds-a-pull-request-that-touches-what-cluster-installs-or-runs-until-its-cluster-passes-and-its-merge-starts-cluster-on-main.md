@@ -59,8 +59,12 @@ of one step, holds only the pull requests the rule is about, and keeps merging a
 
 - The Changes job gets a filter `cluster`: `deploy/`, `tools/ehos_dev/`, `lib/ehos/operator/`,
   `priv/repo/migrations/`, `Dockerfile`, `test/cluster/`, the cluster tests' support under
-  `test/support/` (`cluster/`, `cluster_*.ex`), and `.github/workflows/ci.yml`, which defines the
-  job.
+  `test/support/`, the applications it deploys (`test/apps/`), the versions of its tools
+  (`.tool-versions`, `docker-compose.yml`), and `.github/workflows/ci.yml`, which defines the job.
+  The rest of the image (`lib/`, `config/`, `mix.lock`) is not on the list: a change there runs
+  Cluster on its pull request, as D-74 says, but does not wait for it.
+- Both jobs run only for a pull request into `main`: a status earned against another base would
+  still stand after a retarget, which starts no run.
 - A job `Cluster gate opens` needs Changes only and posts the commit status `Cluster gate` on the
   pull request's head: `success` when the pull request touches none of those paths, otherwise
   `pending`, and `pending` when Changes failed, since a filter that cannot answer skips nothing
@@ -79,16 +83,17 @@ of one step, holds only the pull requests the rule is about, and keeps merging a
 - When Cluster fails in a run on `main` started by hand, a job opens an issue "Cluster fails on
   `main`", or comments on the open one: a run that `GITHUB_TOKEN` starts notifies no one.
 - The user turns on a branch ruleset for `main`: "Require status checks to pass" with
-  `Cluster gate`, not up to date, with a bypass for the repository's admins, so the commits that
-  change no code still go to `main` directly.
+  `Cluster gate` from the GitHub Actions app only, not up to date, with a bypass for the
+  repository's admins, so the commits that change no code still go to `main` directly. Without
+  the source, any account or app that can write a status could post the gate with `gh api`.
 
 This changes two sentences of D-74: `main` now requires one status check, and a push to `main` now
 starts Cluster, through a run started by hand, when it touches those paths.
 
 ### Consequences
 
-- Good, because a pull request in the rule's scope cannot be merged with a red, missing or
-  superseded Cluster unless an admin bypasses the ruleset on purpose.
+- Good, because a pull request in the rule's scope cannot be merged by mistake with a red,
+  missing or superseded Cluster, unless an admin bypasses the ruleset on purpose.
 - Good, because a pull request outside the paths passes the gate in about a minute, whether Cluster
   runs for it or not.
 - Good, because a merge in scope is cluster-tested on `main` within one or two Cluster runs, and a
@@ -99,6 +104,12 @@ starts Cluster, through a run started by hand, when it touches those paths.
   standing for every merge that came before it. If that is still too much, option 5.
 - Bad, because a pull request is still tested on its merge with the `main` of its run, not the one
   it merges into. The run on `main` finds a break after the merge, not before it.
+- Bad, because the gate holds against a mistake, not against a person who can write to the
+  repository: a pull request runs its own `ci.yml`, so it can change the jobs that post the gate.
+  The change shows in its diff, and `test/ci_test.exs` fails on it unless the same pull request
+  changes the test.
+- Bad, because a change of `ci.yml` alone, such as Renovate's weekly bump of an action's digest,
+  also starts a run on `main`.
 - Bad, because the ruleset's bypass that keeps direct commits possible also lets an admin merge
   past the gate (`gh pr merge --admin`). `CONTRIBUTING.md` says not to.
 - Bad, because a run on `main` started by hand for a stage's evidence can be replaced while it

@@ -53,7 +53,19 @@ defmodule Ehos.CITest do
     %{"jobs" => jobs} = YamlElixir.read_from_file!(@workflow)
 
     assert jobs["cluster-gate-opens"]["needs"] == "changes"
-    assert "cluster" in jobs["cluster-gate-closes"]["needs"]
+    assert jobs["cluster-gate-closes"]["needs"] == ~w(changes cluster-gate-opens cluster)
+
+    assert steps_run(jobs["cluster-gate-opens"]) =~
+             ~s(if [[ "$FILTER" == success && "$TOUCHES" == false ]]; then\n  state=success)
+
+    for clause <- [
+          "needs.cluster.result != 'skipped'",
+          "needs.changes.result != 'success' || needs.changes.outputs.cluster == 'true'"
+        ],
+        do: assert(jobs["cluster-gate-closes"]["if"] =~ clause)
+
+    for job <- ~w(cluster-gate-opens cluster-gate-closes),
+        do: assert(jobs[job]["if"] =~ "github.base_ref == 'main'")
 
     for job <- ~w(cluster-gate-opens cluster-gate-closes),
         do: assert(steps_run(jobs[job]) =~ "context='Cluster gate'")
@@ -64,7 +76,7 @@ defmodule Ehos.CITest do
   defp steps_run(%{"steps" => steps}), do: Enum.map_join(steps, "\n", &Map.get(&1, "run", ""))
 
   defp job_names do
-    for file <- Path.wildcard(".github/workflows/*.yml"),
+    for file <- Path.wildcard(".github/workflows/*.{yml,yaml}"),
         {_id, job} <- YamlElixir.read_from_file!(file)["jobs"],
         do: job["name"]
   end

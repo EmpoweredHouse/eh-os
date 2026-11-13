@@ -71,7 +71,7 @@ jobs:
             # D-175: what Cluster installs or runs, which a pull request waits for Cluster to
             # change. cluster-on-main.yml's paths and CONTRIBUTING.md name the same list.
             cluster:
-              - '{deploy/**,tools/ehos_dev/**,lib/ehos/operator/**,priv/repo/migrations/**,Dockerfile,test/cluster/**,test/support/cluster/**,test/support/cluster_*.ex,.github/workflows/ci.yml}'
+              - '{deploy/**,tools/ehos_dev/**,lib/ehos/operator/**,priv/repo/migrations/**,Dockerfile,test/cluster/**,test/support/cluster/**,test/support/cluster_*.ex,test/support/installation_cluster.ex,test/support/first_deployment.ex,test/support/ehosctl.ex,test/apps/**,.tool-versions,docker-compose.yml,.github/workflows/ci.yml}'
 
   check:
     name: Check
@@ -1145,11 +1145,13 @@ jobs:
   # that needs Cluster would hold every pull request that changes code. So no job is named
   # `Cluster gate`, which would satisfy the requirement on its own (test/ci_test.exs). This one
   # needs Changes only, so a pull request that touches nothing Cluster installs or runs passes in a
-  # minute; one that does, or whose filter could not answer, waits.
+    # minute; one that does, or whose filter could not answer, waits. Only for a pull request into
+  # main: a status earned against another base would still stand after a retarget, which starts
+  # no run.
   cluster-gate-opens:
     name: Cluster gate opens
     needs: changes
-    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.base_ref == 'main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions:
@@ -1182,7 +1184,7 @@ jobs:
     needs: [changes, cluster-gate-opens, cluster]
     if: >-
       ${{ !cancelled()
-      && github.event_name == 'pull_request'
+      && github.event_name == 'pull_request' && github.base_ref == 'main'
       && needs.cluster.result != 'skipped'
       && (needs.changes.result != 'success' || needs.changes.outputs.cluster == 'true') }}
     runs-on: ubuntu-24.04
@@ -1229,7 +1231,7 @@ jobs:
           title='Cluster fails on main'
           run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           body="Cluster's result on \`main\` at $GITHUB_SHA is \`$CLUSTER\`: $run. A failure on \`main\` is fixed before the next step starts (CONTRIBUTING.md, \"Commits and pull requests\"; D-175)."
-          number=$(gh issue list --state open --limit 200 --json number,title \
+          number=$(gh issue list --state open --search "in:title \"$title\"" --json number,title \
             --jq "map(select(.title == \"$title\")) | first | .number // empty")
           if [[ -n "$number" ]]; then
             gh issue comment "$number" --body "$body"

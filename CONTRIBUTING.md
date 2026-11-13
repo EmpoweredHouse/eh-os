@@ -380,10 +380,13 @@ checks the workflows (`actionlint`, `zizmor`).
   Check, Conformance, Docs, Workflows, Image, Changelog and the issue link. It waits for Cluster
   only when the change touches what Cluster installs or runs: `deploy/`, `tools/ehos_dev/`,
   `lib/ehos/operator/`, `priv/repo/migrations/`, the image (`Dockerfile`), `test/cluster/`, the
-  cluster tests' support (`test/support/cluster/`, `test/support/cluster_*.ex`) or the workflow
-  that defines the job (`.github/workflows/ci.yml`). The check `Cluster gate` holds this rule
+  cluster tests' support (`test/support/cluster/`, `test/support/cluster_*.ex`,
+  `test/support/installation_cluster.ex`, `test/support/first_deployment.ex`,
+  `test/support/ehosctl.ex`), the applications it deploys (`test/apps/`), the versions of its tools
+  (`.tool-versions`, `docker-compose.yml`) or the workflow that defines the job
+  (`.github/workflows/ci.yml`). The check `Cluster gate` holds this rule
   ([D-175](docs/adr/0175-a-required-cluster-gate-holds-a-pull-request-that-touches-what-cluster-installs-or-runs-until-its-cluster-passes-and-its-merge-starts-cluster-on-main.md)):
-  `main` requires it, CI makes it pass at once for a pull request outside those paths, and
+  `main` requires it from GitHub Actions, CI makes it pass at once for a pull request outside those paths, and
   otherwise only when Cluster passes on the pull request's current head. Do not merge past it with
   `gh pr merge --admin`; push again or rerun Cluster.
 - A merge that touches those paths starts CI by hand on `main` (the `Cluster on main` workflow),
