@@ -301,7 +301,8 @@ spec:
     # so a production role cannot be given it later; and only such an object, or the managing
     # role's, is deleted, so a kept role's object cannot be deleted and made again, labelled, for
     # the same role. Or it is a person's database session's role (D-171): named ehos_s_ and 20
-    # characters, whole, in the object named for it, labelled with its session and its schema, a
+    # characters, whole, in the object named for it, labelled with its session and its schema and
+    # never with the reclaim label, which would let it be deleted before its end, a
     # member of exactly one of that schema's two groups and of nothing else, so never of the
     # reserved connections, signing in with the verifier in the Secret named for it, within 3
     # connections, until a validUntil at most dataAccess.maxSessionTtl after the object's
@@ -312,6 +313,7 @@ spec:
     - expression: >-
         request.resource.resource != 'databaseroles' ||
         (request.operation == 'DELETE' &&
+         !oldObject.spec.name.matches('^ehos_s_[a-z0-9]{20}$') &&
          oldObject.spec.?databaseRoleReclaimPolicy.orValue('') == 'delete' &&
          oldObject.metadata.?labels.orValue({})[?'ehos.empowered.house/reclaim'].orValue('') == 'delete') ||
         (request.operation == 'DELETE' &&
@@ -388,6 +390,7 @@ spec:
          object.metadata.name == object.spec.name.replace('_', '-') &&
          variables.newLabels[?'ehos.empowered.house/session'].orValue('') == object.metadata.name &&
          variables.newLabels[?'ehos.empowered.house/schema'].orValue('').matches('^ehos_[a-z0-9][a-z0-9_]{0,51}$') &&
+         !('ehos.empowered.house/reclaim' in variables.newLabels) &&
          !object.spec.?superuser.orValue(false) && !object.spec.?createrole.orValue(false) &&
          !object.spec.?createdb.orValue(false) && !object.spec.?replication.orValue(false) &&
          !object.spec.?bypassrls.orValue(false) &&

@@ -408,6 +408,9 @@ defmodule Ehos.Cluster.SessionRoleTest do
             another_object: put_in(role, ["metadata", "name"], "ehos-s-" <> random(20)),
             another_session_label:
               put_in(role, ["metadata", "labels", "ehos.empowered.house/session"], "other"),
+            # Its deletion is admitted only once ended, which the reclaim label would bypass.
+            reclaim_label:
+              put_in(role, ["metadata", "labels", "ehos.empowered.house/reclaim"], "delete"),
             no_schema_label:
               update_in(
                 role,
