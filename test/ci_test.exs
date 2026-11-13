@@ -34,7 +34,7 @@ defmodule Ehos.CITest do
         do: refute(jobs[job]["if"] =~ "outputs.architecture")
   end
 
-  # D-175: a pull request that touches what Cluster installs or runs waits for Cluster, and its
+  # D-176: a pull request that touches what Cluster installs or runs waits for Cluster, and its
   # merge starts Cluster on main. The filter, the push that starts it and the rule a person reads
   # name one list.
   test "the paths a pull request waits for Cluster on are the paths whose merge starts Cluster on main" do
@@ -47,7 +47,7 @@ defmodule Ehos.CITest do
     assert Enum.reject(on_main, &(contributing =~ "`#{String.trim_trailing(&1, "**")}`")) == []
   end
 
-  # D-175: `main` requires the commit status `Cluster gate`. A job of that name would pass the
+  # D-176: `main` requires the commit status `Cluster gate`. A job of that name would pass the
   # requirement on its own, and a gate that needed Cluster would hold every change of code.
   test "the Cluster gate is a status that opens without Cluster and closes with its result" do
     %{"jobs" => jobs} = YamlElixir.read_from_file!(@workflow)

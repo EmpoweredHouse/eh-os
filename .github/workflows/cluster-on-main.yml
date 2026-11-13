@@ -1,6 +1,6 @@
 name: Cluster on main
 
-# D-175: a merge that touches what Cluster installs or runs starts CI by hand on main, which runs
+# D-176: a merge that touches what Cluster installs or runs starts CI by hand on main, which runs
 # Cluster there (D-74 runs it on main only when started by hand). The paths are the Changes job's
 # `cluster` filter in ci.yml, as test/ci_test.exs keeps them. That run's concurrency group never
 # cancels a run that started: merges during a run leave one waiting, which tests the newest main.

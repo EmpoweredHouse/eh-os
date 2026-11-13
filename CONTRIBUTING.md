@@ -385,7 +385,7 @@ checks the workflows (`actionlint`, `zizmor`).
   `test/support/ehosctl.ex`), the applications it deploys (`test/apps/`), the versions of its tools
   (`.tool-versions`, `docker-compose.yml`) or the workflow that defines the job
   (`.github/workflows/ci.yml`). The check `Cluster gate` holds this rule
-  ([D-175](docs/adr/0175-a-required-cluster-gate-holds-a-pull-request-that-touches-what-cluster-installs-or-runs-until-its-cluster-passes-and-its-merge-starts-cluster-on-main.md)):
+  ([D-176](docs/adr/0176-a-required-cluster-gate-holds-a-pull-request-that-touches-what-cluster-installs-or-runs-until-its-cluster-passes-and-its-merge-starts-cluster-on-main.md)):
   `main` requires it from GitHub Actions, CI makes it pass at once for a pull request outside those paths, and
   otherwise only when Cluster passes on the pull request's current head. Do not merge past it with
   `gh pr merge --admin`: push again, or rerun Cluster. A pull request retargeted to `main`

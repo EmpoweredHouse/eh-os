@@ -168,7 +168,10 @@ What reaches the server from the internet, and what leaves it, is on
   secret a database role it changes names; the restricted pod security standard and the image rule
   still hold. Admission admits an instance's managing role, `ehos_sessions`, only disarmed, so it
   cannot give that role a sign-in again; it can delete the role's object, which drops a role that
-  nothing uses ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), `deploy/charts/ehos/templates/operator-admission.yaml`). Once sessions are
+  nothing uses. It admits a schema's two group roles only with no sign-in, no password and no
+  membership, and no role it writes may be a member of a group, so no role it writes is a group
+  that signs in or a member of one; with an owner's password, which it reads, it can still grant a
+  schema's rights by hand ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), `deploy/charts/ehos/templates/operator-admission.yaml`). Once sessions are
   built, the operator makes each session's role itself, on any schema, which gives it a sign-in that is not an
   application's and no data it does not already read.
 

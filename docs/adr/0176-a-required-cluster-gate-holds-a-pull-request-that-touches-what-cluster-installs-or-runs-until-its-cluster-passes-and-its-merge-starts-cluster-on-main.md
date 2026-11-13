@@ -5,7 +5,7 @@ decision-makers: [Emil]
 consulted: []
 ---
 
-# D-175 · A required Cluster gate holds a pull request that touches what Cluster installs or runs until its Cluster passes, and its merge starts Cluster on `main`
+# D-176 · A required Cluster gate holds a pull request that touches what Cluster installs or runs until its Cluster passes, and its merge starts Cluster on `main`
 
 *Amends [D-74](0074-ci-runs-the-cluster-job-once-per-ready-pull-request-that-changes-code.md).*
 

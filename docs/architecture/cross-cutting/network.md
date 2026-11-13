@@ -71,7 +71,9 @@ short:
 
 - **An environment denies by default.** A workload reaches its own namespace, DNS, the ingress
   controller, the log collector and the resource it is bound to. Inside one environment, every
-  workload reaches every other. Whether a workload reaches the node, and the cloud's metadata
+  workload reaches every other. A utility service's pods are to admit only the pods of the
+  applications that have a service agreement, which is decided and not built
+  ([D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)). Whether a workload reaches the node, and the cloud's metadata
   service, no test has tried ([#1391](https://github.com/EmpoweredHouse/eh-os/issues/1391)).
 - **The database.** The resources are PostgreSQL instances that CloudNativePG runs in the data's
   namespace: by default one for production environments, one for the others. A workload reaches

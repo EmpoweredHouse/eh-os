@@ -87,7 +87,7 @@ no user, stop and report it, as `AGENTS.md` says for a skill the session does no
 - **A draft** while more pushes are expected: CI's Cluster job, close to an hour in October 2026
   (#501), skips a draft (D-74). Open it with `--draft`, and run `gh pr ready` once the pushes are
   done. A change that touches what Cluster installs or runs waits for the check `Cluster gate`,
-  which `main` requires and which passes only when Cluster passed on the pull request's head (D-175;
+  which `main` requires and which passes only when Cluster passed on the pull request's head (D-176;
   the paths are in `CONTRIBUTING.md`, "Commits and pull requests"). Never merge it with
   `gh pr merge --admin`. Its merge starts Cluster on `main`, and a failure there opens an issue.
 - **The title** is a short imperative sentence that says what changes for a reader, as a commit

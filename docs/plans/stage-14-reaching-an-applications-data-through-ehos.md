@@ -18,7 +18,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 3 · OpenBao issues a person's database credential | ☑ merged on 12 November 2026 (`03f92683`); [D-167](../adr/0167-the-operator-keeps-each-instance-s-managing-role-password-in-openbao-before-it-makes-the-role-and-writes-openbao-s-connection-again-from-it-never-changing-it.md) accepted by the user; taken back by step 3a (D-171) | [#1181](https://github.com/EmpoweredHouse/eh-os/issues/1181); PR #1500 |
 | 1c · The record after the audit: a session's role is made as its binding's roles are | ☑ merged on 12 November 2026 (`57526060`); [D-171](../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) accepted by the user on 12 November 2026, superseding D-150 and D-167 | [#1541](https://github.com/EmpoweredHouse/eh-os/issues/1541); PR #1549, PR #1555 (the acceptance), PR #1542 (the measurement, closed) |
 | 3a · OpenBao's part out, and the managing role disarmed and dropped | ☑ merged on 13 November 2026 (`66def778`, `76a2f321`), before CI's Cluster job on them ended; Cluster run on `main` by hand | [#1558](https://github.com/EmpoweredHouse/eh-os/issues/1558); PR #1559, PR #1561 |
-| 3b · Two group roles on every binding | ☐ | |
+| 3b · Two group roles on every binding | ☑ merged on 13 November 2026 (`d5862d41`), before CI's Cluster job on it ended; Cluster run on `main` by hand | [#1565](https://github.com/EmpoweredHouse/eh-os/issues/1565); PR #1567 |
 | 3c · A session's role, from an object | ☐ | |
 | 3d · The keeper | ☐ | |
 | 4 · A session: decided, recorded, ended | ☐ | |
@@ -28,19 +28,20 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
 
-**Current:** step 3a is merged: OpenBao keeps secrets' values and nothing else, and the operator
-disarms the managing role `ehos_sessions`, which 0.24.0 to 0.28.0 made, on every instance and
-drops it once nothing holds it ([D-171](../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), [#1558](https://github.com/EmpoweredHouse/eh-os/issues/1558)). 0.29.0 may be released
+**Current:** step 3b is merged: every binding has a read and a write group role on its schema,
+granted by its grants Job, which runs again for an instance made again under its name
+([#1565](https://github.com/EmpoweredHouse/eh-os/issues/1565)). Step 3a before it: OpenBao keeps
+secrets' values and nothing else, and the operator disarms the managing role `ehos_sessions`, which
+0.24.0 to 0.28.0 made, on every instance and drops it once nothing holds it ([D-171](../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), [#1558](https://github.com/EmpoweredHouse/eh-os/issues/1558)). 0.29.0 may be released
 once CI's Cluster job passes on `main`. Steps 3b to 3d build the new design's instances' side;
 steps 4 to 9 stand, changed where they named OpenBao. A database outside the installation
 (D-170) waits for this stage to close ([#1543](https://github.com/EmpoweredHouse/eh-os/issues/1543)).
 
 **Next:**
 
-1. Step 3b: two group roles on every binding; #1536 (an instance made again gets no grants) moves
-   there.
-2. Steps 3c and 3d, in that order.
-3. Before a write session reaches a person, the user decides #1075 (what a write session may
+1. Steps 3c and 3d, in that order. Step 3c's admission rule for a session's role must not overlap
+   the groups' name pattern, which also matches a name that starts `ehos_s_` (#1565).
+2. Before a write session reaches a person, the user decides #1075 (what a write session may
    execute), which with D-171 is a grant to the write group.
 
 ## Context

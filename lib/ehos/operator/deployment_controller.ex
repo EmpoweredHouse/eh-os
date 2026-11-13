@@ -10,7 +10,7 @@ defmodule Ehos.Operator.DeploymentController do
     1. each role's password: its copy in the environment's namespace first, which it reads to
        know the password again, marked pending until the Secret in `ehos-data`, which it never
        reads, is written with the same password;
-    2. the two `DatabaseRole`s;
+    2. the `DatabaseRole`s of the two roles and the two groups (D-171);
     3. the schema, as an entry of the resource's `apps` `Database`, which it adds to and never
        removes from;
     4. the rule that lets the application's pods reach the instance;
@@ -185,7 +185,7 @@ defmodule Ehos.Operator.DeploymentController do
            "DataReady",
            "True",
            "Provisioned",
-           "The schema, its two roles and their grants are in place."
+           "The schema, its two roles, its two groups and their grants are in place."
          )}
 
       {:error, reason, message} ->

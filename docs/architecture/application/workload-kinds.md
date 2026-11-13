@@ -4,25 +4,54 @@
 
 **Maturity:** [Decided](../../ADR.md#d-19) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-19](../../ADR.md#d-19), [D-22](../../ADR.md#d-22), [D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md)
+**Records:** [D-19](../../ADR.md#d-19), [D-22](../../ADR.md#d-22), [D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md), [D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)
 
 <!-- /generated -->
 
 A **workload** is anything EHOS deploys. The target has three kinds of thing EHOS knows, two of them
-deployed ([D-19](../../ADR.md#d-19)):
+deployed ([D-19](../../ADR.md#d-19), and for a utility service
+[D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)):
 
 | Kind | What it is | Contract | What EHOS gives it |
 | --- | --- | --- | --- |
 | **Business application** | The company's own process, built from its contract | Required | Everything: identity, deployment, environments, data, secrets, logs, and conformance |
-| **Utility service** | A converter, a mail sender, an application's frontend; any language | None | Identity, deployment, environments, secrets, observability and egress, and nothing that needs a contract |
+| **Utility service** | A program that takes a request and gives an answer, such as a converter; any language | None | A registered name, deployment, environments, secrets, observability and the hosts outside that it names. What it may not ask for is below |
 | **External system** | Something EHOS does not deploy, such as another product | None | A registered identity and grants |
 
 The line between them is the contract: publishing an event needs one, serving requests does not. A
 utility that starts recording events has stopped being a utility ([D-19](../../ADR.md#d-19)).
 
-A **frontend** is a utility. While it serves one application it may live inside that application's
-workload; when it serves several it becomes a workload of its own, registered like any other, and
-shares the look of the others through the design system ([D-22](../../ADR.md#d-22)).
+A **frontend** is not a utility service: it needs a public entry and sign-in, which a utility
+service may not ask for ([D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)).
+While it serves one application it may live inside that application's workload
+([D-22](../../ADR.md#d-22)). One that serves several was to become a workload of its own, in the
+utility category as D-22 had it, which is not designed. Frontends share their look through the
+design system.
+
+A **utility service** is an application of another kind
+([D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)):
+
+- **It says what it is.** Its `ehos.yaml` says `kind: service`, and may not ask for a database, the
+  people directory, mail, sign-in, another utility service or a public entry. It may name hosts
+  outside the installation, which are its authority as an application's are.
+- **It has a manifest with nothing to offer.** `ehosctl` writes the manifest from `ehos.yaml`
+  alone, with no capability and no role, so its repository needs no Elixir.
+- **It is deployed and promoted as an application is.** One copy runs in an environment, and the
+  applications there share it. A person with the administrator role approves its promotion, or a
+  person whom one binds the process owner role on it. A promotion that adds a host needs more,
+  as the next point says.
+- **Its hosts are seen and agreed where it is used.** What an application sends to it can reach
+  those hosts, so EHOS shows them on each application that calls it and on each service
+  agreement. A service agreement for a service that names hosts holds only once a person who may
+  approve for the application has agreed too. A promotion that adds a host needs an approver who
+  may approve for each application with a service agreement there.
+- **An application reaches it only by a service agreement.** The application asks in its
+  `ehos.yaml`, a person who may deploy the service agrees, and the network rules admit only the
+  pods of the applications whose service agreement holds. The network rules are the only guard: the call carries
+  no credential and no TLS, and the node reaches every pod whatever the rules say. The cluster's
+  DNS still answers a utility service, and it reaches the ingress controller, as every pod does,
+  so one that is broken can send out what its callers give it that way, and to the hosts it names
+  ([G-1](../../ADR.md#g-1)).
 
 What runs today: EHOS deploys only business applications. A deployment needs an application manifest
 that offers at least one capability and one role, which eh-os-contract generates from contracts, so
@@ -31,13 +60,17 @@ it from an application.
 
 ## What is not built
 
-- **A workload without a contract.** There is no kind anywhere in EHOS: no field, no check. A
-  utility would have no owner, approver or identity of its own, since role bindings, logs, secrets,
-  ephemeral environments and promotion are all per application.
+- **A utility service.** There is no kind anywhere in EHOS: no field, no check. EHOS refuses a
+  manifest that offers no capability or no role, eh-os-contract writes no manifest for a project
+  with no contracts and `ehosctl` writes none, and nothing is a service agreement. Inside an environment every workload reaches every other.
+- **A utility service in another application's ephemeral environment.** Not designed: only the
+  application that owns an ephemeral environment is deployed there, so a pull request preview is
+  to run without the services it asks for.
 - **A frontend over several applications.** Pages that call other applications live in one
-  application's workload and name the others, each of which agrees first, until EHOS deploys a
-  workload without a contract ([D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md);
-  [signing in to an application](../authority/application-sign-in.md)).
+  application's workload and name the others, each of which agrees first. A frontend as a workload
+  of its own is not designed ([D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)).
+  How pages call another application: [D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md),
+  [signing in to an application](../authority/application-sign-in.md).
 - **A check that a utility records no event.** Nothing would stop one.
 - **External systems.** None can be registered, so none has an identity to call an application with.
   An application reaching out to one is a separate gap ([G-1](../../ADR.md#g-1)).

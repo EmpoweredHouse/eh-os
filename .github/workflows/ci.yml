@@ -68,7 +68,7 @@ jobs:
               - 'docs/{ehos-yaml,manifest,ehosctl}.md'
             architecture:
               - 'docs/**'
-            # D-175: what Cluster installs or runs, which a pull request waits for Cluster to
+            # D-176: what Cluster installs or runs, which a pull request waits for Cluster to
             # change. cluster-on-main.yml's paths and CONTRIBUTING.md name the same list.
             cluster:
               - '{deploy/**,tools/ehos_dev/**,lib/ehos/operator/**,priv/repo/migrations/**,Dockerfile,test/cluster/**,test/support/cluster/**,test/support/cluster_*.ex,test/support/open_bao.ex,test/support/first_deployment.ex,test/support/ehosctl.ex,test/apps/**,.tool-versions,docker-compose.yml,.github/workflows/ci.yml}'
@@ -725,7 +725,7 @@ jobs:
     name: Cluster
     # D-74: about three quarters of CI's minutes, so it runs once a pull request is ready and
     # changes code, on the merge with main, and by hand on main; not again on the push that merges
-    # it, though a push that touches what it installs or runs starts it by hand (D-175,
+    # it, though a push that touches what it installs or runs starts it by hand (D-176,
     # cluster-on-main.yml). Not by hand on another branch, which may be a bot's whose dependencies
     # no one reviewed. Its result on a pull request settles the Cluster gate (below).
     needs: changes
@@ -1140,7 +1140,7 @@ jobs:
           test -z "$(docker ps --all --quiet --filter name=k3d-ehos)"
           if kubectl config get-contexts k3d-ehos; then exit 1; fi
 
-  # D-175: `main` requires the commit status `Cluster gate`, which these two jobs post on a pull
+  # D-176: `main` requires the commit status `Cluster gate`, which these two jobs post on a pull
   # request's head. A status, not a job: GitHub counts a skipped required job as passed, and a job
   # that needs Cluster would hold every pull request that changes code. So no job is named
   # `Cluster gate`, which would satisfy the requirement on its own (test/ci_test.exs). This one
@@ -1176,7 +1176,7 @@ jobs:
             -f state="$state" -f context='Cluster gate' -f description="$description" \
             -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 
-  # D-175: settles the gate that the job above left waiting, with Cluster's result on the same head.
+  # D-176: settles the gate that the job above left waiting, with Cluster's result on the same head.
   # A run cancelled by a newer push leaves its head's gate waiting: that head is no longer the pull
   # request's.
   cluster-gate-closes:
@@ -1207,7 +1207,7 @@ jobs:
             -f state="$state" -f context='Cluster gate' -f description="$description" \
             -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 
-  # D-175: a run on main started by hand, by a person or by cluster-on-main.yml after a merge,
+  # D-176: a run on main started by hand, by a person or by cluster-on-main.yml after a merge,
   # notifies no one when GITHUB_TOKEN started it. A failed Cluster there opens an issue, or comments
   # on the open one, so the break is fixed before the next step (CONTRIBUTING.md).
   cluster-on-main-fails:
@@ -1230,7 +1230,7 @@ jobs:
         run: |
           title='Cluster fails on main'
           run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          body="Cluster's result on \`main\` at $GITHUB_SHA is \`$CLUSTER\`: $run. A failure on \`main\` is fixed before the next step starts (CONTRIBUTING.md, \"Commits and pull requests\"; D-175)."
+          body="Cluster's result on \`main\` at $GITHUB_SHA is \`$CLUSTER\`: $run. A failure on \`main\` is fixed before the next step starts (CONTRIBUTING.md, \"Commits and pull requests\"; D-176)."
           number=$(gh issue list --state open --search "in:title \"$title\"" --json number,title \
             --jq "map(select(.title == \"$title\")) | first | .number // empty")
           if [[ -n "$number" ]]; then

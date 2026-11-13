@@ -196,9 +196,12 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
   defp settings, do: Ehos.OperatorSettings.environment()
 
-  # What CloudNativePG does once the operator has written the roles and the schema.
+  # The binding's two roles and two groups (D-171), each a DatabaseRole in ehos-data.
+  @role_objects for role <- ~w(owner app read write), do: "ehos-ledger-production-#{role}"
+
+  # What CloudNativePG does once the operator has written the roles, the groups and the schema.
   defp applied_by_cloudnativepg(cluster, generation \\ 1) do
-    for role <- ["ehos-ledger-production-owner", "ehos-ledger-production-app"],
+    for role <- @role_objects,
         fetch(cluster, "DatabaseRole", "ehos-data", role) do
       update(
         cluster,
@@ -219,7 +222,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
   end
 
   defp job_succeeded(cluster) do
-    name = Binding.job_name(@binding, settings())
+    name = Binding.job_name(@binding, settings(), @instance_uid)
 
     update(
       cluster,
@@ -247,6 +250,14 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         assert fetch(cluster, "DatabaseRole", "ehos-data", "ehos-ledger-production-#{role}")
       end
 
+      # D-171: the two groups, with no password of their own.
+      for group <- [:read, :write] do
+        written = fetch(cluster, "DatabaseRole", "ehos-data", "ehos-ledger-production-#{group}")
+        assert written["spec"] == Binding.group_role(@binding, group)["spec"]
+
+        refute fetch(cluster, "Secret", "ehos-data", "ehos-role-ehos-ledger-production-#{group}")
+      end
+
       refute fetch(cluster, "Secret", "ehos-data", "ehos-role-ehos-ledger-production-owner")[
                "data"
              ][
@@ -264,8 +275,13 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       assert fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-data-ledger")
 
-      # No grants before the roles and the schema exist.
-      refute fetch(cluster, "Job", "ehos-env-production", Binding.job_name(@binding, settings()))
+      # No grants before the roles, the groups and the schema exist.
+      refute fetch(
+               cluster,
+               "Job",
+               "ehos-env-production",
+               Binding.job_name(@binding, settings(), @instance_uid)
+             )
     end
 
     test "runs the grants Job once CloudNativePG has applied them, and is ready when it succeeds",
@@ -278,12 +294,101 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert %{"status" => "False", "reason" => "Granting"} =
                data_ready(run(:reconcile, deployment()))
 
-      assert fetch(cluster, "Job", "ehos-env-production", Binding.job_name(@binding, settings()))
+      assert fetch(
+               cluster,
+               "Job",
+               "ehos-env-production",
+               Binding.job_name(@binding, settings(), @instance_uid)
+             )
 
       job_succeeded(cluster)
 
       assert %{"status" => "True", "reason" => "Provisioned"} =
                data_ready(run(:reconcile, deployment()))
+    end
+
+    # D-171: the grants give the groups their privileges, so they wait for both.
+    test "runs no grants Job while CloudNativePG has not applied a group", %{cluster: cluster} do
+      run(:add, deployment())
+      applied_by_cloudnativepg(cluster)
+
+      update(
+        cluster,
+        "DatabaseRole",
+        "ehos-data",
+        "ehos-ledger-production-write",
+        &Map.delete(&1, "status")
+      )
+
+      assert %{"reason" => "Provisioning", "message" => message} =
+               data_ready(run(:reconcile, deployment()))
+
+      assert message == "CloudNativePG has not applied the roles, the groups and the schema yet."
+
+      refute fetch(
+               cluster,
+               "Job",
+               "ehos-env-production",
+               Binding.job_name(@binding, settings(), @instance_uid)
+             )
+    end
+
+    # D-171: a binding granted before its groups existed, by the Job of an earlier version, gets
+    # them, and its Job runs again under the new name, which gives them their privileges.
+    test "a binding granted by an earlier version gets its groups, and is granted again", %{
+      cluster: cluster
+    } do
+      earlier =
+        put_in(deployment(), ["status"], %{"grantsJob" => "ehos-grants-ledger-0123456789"})
+
+      for role <- [:owner, :app],
+          do: put(cluster, Binding.database_role(@binding, role, settings()))
+
+      run(:modify, earlier)
+
+      for group <- ["read", "write"],
+          do:
+            assert(fetch(cluster, "DatabaseRole", "ehos-data", "ehos-ledger-production-#{group}"))
+
+      applied_by_cloudnativepg(cluster)
+      assert %{"reason" => "Granting"} = data_ready(run(:reconcile, earlier))
+
+      assert fetch(
+               cluster,
+               "Job",
+               "ehos-env-production",
+               Binding.job_name(@binding, settings(), @instance_uid)
+             )
+    end
+
+    # #1536: an instance made again under its name has no roles' grants; its Cluster's uid is
+    # another, so the Job's name is too, and the binding is granted again.
+    test "an instance made again under its name is granted again", %{cluster: cluster} do
+      granted(cluster)
+
+      granted =
+        put_in(deployment(), ["status"], %{
+          "grantsJob" => Binding.job_name(@binding, settings(), @instance_uid)
+        })
+
+      assert %{"reason" => "Provisioned"} = data_ready(run(:reconcile, granted))
+
+      update(
+        cluster,
+        "Cluster",
+        "ehos-data",
+        "shared",
+        &put_in(&1, ["metadata", "uid"], "a-later-uid")
+      )
+
+      assert %{"reason" => "Granting"} = data_ready(run(:reconcile, granted))
+
+      assert fetch(
+               cluster,
+               "Job",
+               "ehos-env-production",
+               Binding.job_name(@binding, settings(), "a-later-uid")
+             )
     end
 
     # D-171: a binding no longer makes the managing role or its password, and its grants wait for
@@ -329,7 +434,13 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       applied_by_cloudnativepg(cluster)
 
       assert %{"reason" => "Granting"} = data_ready(run(:reconcile, earlier))
-      assert fetch(cluster, "Job", "ehos-env-production", Binding.job_name(@binding, settings()))
+
+      assert fetch(
+               cluster,
+               "Job",
+               "ehos-env-production",
+               Binding.job_name(@binding, settings(), @instance_uid)
+             )
     end
 
     # #892: on a node with no CPU to spare, the Job's pod waits until the Job's deadline.
@@ -337,7 +448,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       run(:add, deployment())
       applied_by_cloudnativepg(cluster)
       run(:reconcile, deployment())
-      grants = Binding.job_name(@binding, settings())
+      grants = Binding.job_name(@binding, settings(), @instance_uid)
       unschedulable_pod(cluster, grants)
 
       assert %{"status" => "False", "reason" => "GrantsUnschedulable", "message" => message} =
@@ -360,7 +471,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       run(:add, deployment())
       applied_by_cloudnativepg(cluster)
       run(:reconcile, deployment())
-      grants = Binding.job_name(@binding, settings())
+      grants = Binding.job_name(@binding, settings(), @instance_uid)
       unschedulable_pod(cluster, grants)
 
       # One of an earlier Job of the same name, being deleted, or under another uid.
@@ -398,7 +509,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       run(:add, deployment())
       applied_by_cloudnativepg(cluster)
       run(:reconcile, deployment())
-      grants = Binding.job_name(@binding, settings())
+      grants = Binding.job_name(@binding, settings(), @instance_uid)
 
       # Granted before, by the Job of an earlier image.
       earlier =
@@ -432,7 +543,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         cluster,
         "Job",
         "ehos-env-production",
-        Binding.job_name(@binding, settings()),
+        Binding.job_name(@binding, settings(), @instance_uid),
         fn job ->
           Map.put(job, "status", %{"conditions" => [%{"type" => "Failed", "status" => "True"}]})
         end
@@ -644,7 +755,14 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         applied_by_cloudnativepg(cluster)
         run(:reconcile, deployment())
 
-        job = fetch(cluster, "Job", "ehos-env-production", Binding.job_name(@binding, settings()))
+        job =
+          fetch(
+            cluster,
+            "Job",
+            "ehos-env-production",
+            Binding.job_name(@binding, settings(), @instance_uid)
+          )
+
         assert job["spec"]["template"]["spec"]["priorityClassName"] == class, type
 
         job_succeeded(cluster)
@@ -656,7 +774,9 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         Agent.update(cluster, fn objects ->
           objects
           |> Map.delete({"Deployment", "ehos-env-production", "ledger"})
-          |> Map.delete({"Job", "ehos-env-production", Binding.job_name(@binding, settings())})
+          |> Map.delete(
+            {"Job", "ehos-env-production", Binding.job_name(@binding, settings(), @instance_uid)}
+          )
         end)
       end
     end
@@ -1129,7 +1249,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       assert %{"status" => "True", "reason" => "Provisioned"} = data_ready(result)
       assert %{"status" => "False", "reason" => "DeploymentNotApplied"} = ready(result)
-      assert status(result)["grantsJob"] == Binding.job_name(@binding, settings())
+      assert status(result)["grantsJob"] == Binding.job_name(@binding, settings(), @instance_uid)
     end
 
     test "that the API refuses stops at its step, and says which", %{cluster: cluster} do
@@ -1598,7 +1718,14 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       end
 
       refute fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-data-ledger")
-      refute fetch(cluster, "Job", "ehos-env-production", Binding.job_name(@binding, settings()))
+
+      refute fetch(
+               cluster,
+               "Job",
+               "ehos-env-production",
+               Binding.job_name(@binding, settings(), @instance_uid)
+             )
+
       assert fetch(cluster, "DatabaseRole", "ehos-data", "ehos-ledger-production-owner")
       assert fetch(cluster, "Database", "ehos-data", "shared-apps")["spec"]["schemas"] != []
     end
@@ -1720,14 +1847,17 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert fetch(cluster, "DatabaseRole", "ehos-data", "ehos-ledger-production-app")
       refute_received {:finalizers, _}
 
-      run(:reconcile, deployment(deleting: true) |> reclaiming())
-      refute_received {:finalizers, _}
+      # Then the runtime role's, and the two groups' (D-171), one a pass.
+      for role <- ["app", "read", "write"] do
+        run(:reconcile, deployment(deleting: true) |> reclaiming())
+        refute fetch(cluster, "DatabaseRole", "ehos-data", "ehos-ledger-production-#{role}")
+        refute_received {:finalizers, _}
+      end
 
       run(:reconcile, deployment(deleting: true) |> reclaiming())
       assert_received {:finalizers, []}
 
       for role <- ["owner", "app"] do
-        refute fetch(cluster, "DatabaseRole", "ehos-data", "ehos-ledger-production-#{role}")
         refute fetch(cluster, "Secret", "ehos-data", "ehos-role-ehos-ledger-production-#{role}")
       end
 
@@ -1742,7 +1872,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       granted(cluster, reclaiming: true)
       environment_object(cluster, "ephemeral")
       serving_pod(cluster, "ghcr.io/x/ledger@sha256:" <> String.duplicate("a", 64))
-      grants = Binding.job_name(@binding, settings())
+      grants = Binding.job_name(@binding, settings(), @instance_uid)
       assert fetch(cluster, "Job", "ehos-env-production", grants)
 
       # One an earlier image or pull credential started, under another name.
@@ -1956,11 +2086,14 @@ defmodule Ehos.Operator.DeploymentControllerTest do
           do:
             remove(cluster, "DatabaseRole", "ehos-data", Binding.role_object_name(@binding, role))
 
-      run(:reconcile, deployment(deleting: true) |> reclaiming())
+      # The groups' objects go one a pass, with no Job (D-171).
+      for _group <- [:read, :write, :done],
+          do: run(:reconcile, deployment(deleting: true) |> reclaiming())
 
       refute reclaim_job(cluster)
       assert_received {:finalizers, []}
       refute fetch(cluster, "Secret", "ehos-data", "ehos-role-ehos-ledger-production-owner")
+      refute fetch(cluster, "DatabaseRole", "ehos-data", "ehos-ledger-production-write")
     end
 
     for {why, type} <- [{"that is production", "production"}, {"with no type", nil}] do
@@ -2049,11 +2182,11 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       refute reclaim_job(cluster)
     end
 
-    test "makes each role labelled to be dropped with it", %{cluster: cluster} do
+    test "makes each role and group labelled to be dropped with it", %{cluster: cluster} do
       granted(cluster, reclaiming: true)
       {key, value} = Binding.reclaim_label()
 
-      for role <- [:owner, :app] do
+      for role <- [:owner, :app, :read, :write] do
         role =
           fetch(cluster, "DatabaseRole", "ehos-data", Binding.role_object_name(@binding, role))
 
@@ -2098,6 +2231,34 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         refute reclaim_job(cluster)
         assert fetch(cluster, "Database", "ehos-data", "shared-apps")["spec"]["schemas"] != []
       end
+    end
+
+    # D-171: a group made without the label holds the reclaim as a role does.
+    test "keeps the data, changing nothing, when a group was not made to be dropped", %{
+      cluster: cluster
+    } do
+      granted(cluster, reclaiming: true)
+      environment_object(cluster, "ephemeral")
+
+      update(
+        cluster,
+        "DatabaseRole",
+        "ehos-data",
+        "ehos-ledger-production-write",
+        &update_in(&1, ["metadata", "labels"], fn l ->
+          Map.delete(l, "ehos.empowered.house/reclaim")
+        end)
+      )
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          run(:modify, deployment(deleting: true) |> reclaiming())
+        end)
+
+      assert log =~ "DatabaseRole ehos-ledger-production-write was not made to be dropped"
+      refute_received {:finalizers, _}
+      refute reclaim_job(cluster)
+      assert fetch(cluster, "Database", "ehos-data", "shared-apps")["spec"]["schemas"] != []
     end
 
     test "a reclaim Job whose pod cannot be scheduled says why", %{cluster: cluster} do
@@ -2269,7 +2430,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     } do
       run(:add, deployment())
       applied_by_cloudnativepg(cluster)
-      name = Binding.job_name(@binding, settings())
+      name = Binding.job_name(@binding, settings(), @instance_uid)
 
       mock_job_not_created()
 
@@ -2467,7 +2628,13 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       applied_by_cloudnativepg(cluster, 0)
 
       assert %{"reason" => "Provisioning"} = data_ready(run(:reconcile, deployment()))
-      refute fetch(cluster, "Job", "ehos-env-production", Binding.job_name(@binding, settings()))
+
+      refute fetch(
+               cluster,
+               "Job",
+               "ehos-env-production",
+               Binding.job_name(@binding, settings(), @instance_uid)
+             )
     end
 
     # CloudNativePG keeps the Database's observed generation while any binding's schema fails.
@@ -2572,18 +2739,23 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       job_succeeded(cluster)
       result = run(:reconcile, deployment())
 
-      assert status(result)["grantsJob"] == Binding.job_name(@binding, settings())
+      assert status(result)["grantsJob"] == Binding.job_name(@binding, settings(), @instance_uid)
 
       # The Job's TTL deletes it; the status remembers it succeeded.
       Agent.update(
         cluster,
-        &Map.delete(&1, {"Job", "ehos-env-production", Binding.job_name(@binding, settings())})
+        &Map.delete(
+          &1,
+          {"Job", "ehos-env-production", Binding.job_name(@binding, settings(), @instance_uid)}
+        )
       )
 
       flush()
 
       granted =
-        put_in(deployment(), ["status"], %{"grantsJob" => Binding.job_name(@binding, settings())})
+        put_in(deployment(), ["status"], %{
+          "grantsJob" => Binding.job_name(@binding, settings(), @instance_uid)
+        })
 
       Agent.update(
         cluster,
@@ -2605,7 +2777,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       run(:add, deployment())
       applied_by_cloudnativepg(cluster)
       run(:reconcile, deployment())
-      name = Binding.job_name(@binding, settings())
+      name = Binding.job_name(@binding, settings(), @instance_uid)
 
       copy =
         fetch(cluster, "Secret", "ehos-env-production", "ehos-role-ehos-ledger-production-app")
@@ -2639,7 +2811,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       run(:add, deployment())
       applied_by_cloudnativepg(cluster)
       run(:reconcile, deployment())
-      name = Binding.job_name(@binding, settings())
+      name = Binding.job_name(@binding, settings(), @instance_uid)
 
       update(cluster, "Job", "ehos-env-production", name, fn job ->
         Map.put(job, "status", %{"conditions" => [%{"type" => "Failed", "status" => "True"}]})
