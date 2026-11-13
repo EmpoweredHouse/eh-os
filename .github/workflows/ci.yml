@@ -1094,7 +1094,7 @@ jobs:
           EHOS_CLUSTER_FROM_RELEASE: "1"
         # The spike for steps 3c and 3d of Stage 14 alone, in the order its tests are written; this
         # pull request never merges.
-        run: mix test test/cluster/session_ends_spike_test.exs --only cluster --seed 0
+        run: mix test test/cluster/session_ends_spike_test.exs --only cluster --seed 0 --timeout 600000
 
       # D-158, D-155 (#1195): the installation with public certificates, against Pebble and
       # acme-dns in the cluster, and the admission of a domain mapped to an application (D-155,

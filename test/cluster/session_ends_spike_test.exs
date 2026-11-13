@@ -42,6 +42,7 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
   # Signs in once per line of stdin after the first two (`<host>` and `<seconds>`), each line
   # `<role> <password>`, all at once, each until it succeeds or the seconds pass, and prints per
   # role `ok <role> <epoch ms> <attempts>` or `timeout <role> <epoch ms> <attempts> <last error>`.
+  # Every 0.1 s for the first 2 s, then every 0.5 s, so 20 at once load the instance less.
   @sign_in_script """
   read -r host
   read -r seconds
@@ -62,7 +63,7 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
           echo "timeout $name $(date +%s%3N) $n $(echo "$err" | tr '\\n' ' ')"
           break
         fi
-        sleep 0.1
+        if [ "$n" -lt 20 ]; then sleep 0.1; else sleep 0.5; fi
       done
     ) </dev/null &
   done
@@ -159,6 +160,13 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
     await("the client pod did not start", 180, fn -> pod_phase(spike.client) == "Running" end)
     # kube-router programs a new pod's rules a moment after it starts (G-23).
     Process.sleep(5_000)
+
+    # Each part signs in from this pod: a run that cannot fails here, not after hours of waits.
+    {output, status} =
+      pod_sql(spike.client, ["#{@instance}-rw", owner, owner_password, "", "", "SELECT 1"])
+
+    assert status == 0,
+           "the client pod cannot sign in through #{@instance}-rw: #{error_line(output)}"
 
     report(
       "setup",
@@ -527,7 +535,9 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
       |> last_line() == "2"
     end)
 
-    status = Jason.decode!(kubectl!(["-n", @data, "get", "cluster", t, "-o", "json"]))["status"]
+    status =
+      Jason.decode!(kubectl_stdout!(["-n", @data, "get", "cluster", t, "-o", "json"]))["status"]
+
     primary = status["currentPrimary"]
     standby = Enum.find(status["instanceNames"], &(&1 != primary))
 
@@ -583,7 +593,7 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
 
     {crt, key} =
       case cert_secret do
-        %{"data" => data, "metadata" => metadata} ->
+        %{"data" => %{"tls.crt" => _crt, "tls.key" => _key} = data, "metadata" => metadata} ->
           report(
             "keeper",
             "its keys: #{Enum.join(Enum.sort(Map.keys(data)), ", ")}; type #{cert_secret["type"]}; " <>
@@ -597,7 +607,12 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
 
           {data["tls.crt"], data["tls.key"]}
 
-        nil ->
+        other ->
+          report(
+            "keeper",
+            "no tls.crt and tls.key to use: #{inspect(other && Map.keys(other["data"] || %{}))}"
+          )
+
           {"", ""}
       end
 
@@ -614,10 +629,10 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
 
     listed =
       await_value(180, fn ->
-        superuser!(
+        polled(
           "SELECT count(*) FROM pg_hba_file_rules WHERE address = #{sql_literal(keeper_ip)}",
           primary
-        ) != "0"
+        ) not in ["0", ""]
       end)
 
     report(
@@ -653,7 +668,16 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
     # Q4: what reaches each pod, for a client with no access to the cluster's API.
     services =
       Jason.decode!(
-        kubectl!(["-n", @data, "get", "services", "-l", "cnpg.io/cluster=#{t}", "-o", "json"])
+        kubectl_stdout!([
+          "-n",
+          @data,
+          "get",
+          "services",
+          "-l",
+          "cnpg.io/cluster=#{t}",
+          "-o",
+          "json"
+        ])
       )
 
     for service <- services["items"] do
@@ -668,7 +692,7 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
 
     pods =
       Jason.decode!(
-        kubectl!([
+        kubectl_stdout!([
           "-n",
           @data,
           "get",
@@ -704,8 +728,7 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
           standby,
           "#{primary}.#{t}-any",
           "#{standby}.#{t}-any",
-          "#{primary}.#{t}-any.#{@data}.svc.cluster.local",
-          "_postgres._tcp.#{t}-r.#{@data}.svc.cluster.local"
+          "#{primary}.#{t}-any.#{@data}.svc.cluster.local"
         ],
         " "
       )
@@ -778,7 +801,7 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
       end)
 
     count = "SELECT count(*) FROM pg_stat_activity WHERE usename = #{sql_literal(session.name)}"
-    await_value(30, fn -> superuser!(count, standby) != "0" end)
+    await_value(30, fn -> polled(count, standby) not in ["0", ""] end)
 
     report(
       "standby",
@@ -851,7 +874,7 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
 
     dropped =
       await_value(180, fn ->
-        superuser!(
+        polled(
           "SELECT count(*) FROM pg_hba_file_rules WHERE address = #{sql_literal(keeper_ip)}",
           primary
         ) == "0"
@@ -1181,7 +1204,7 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
 
     gone =
       await_value(180, fn ->
-        superuser!(
+        polled(
           "SELECT count(*) FROM pg_roles WHERE rolname LIKE " <>
             sql_literal("ehos\\_s\\_#{spike.suffix}%")
         ) == "0"
@@ -1381,8 +1404,8 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
 
   ## Connections through a port-forward, with Postgrex
 
-  defp connect(port, {name, password}) do
-    Postgrex.start_link(
+  defp connection_options(port, {name, password}) do
+    [
       hostname: "127.0.0.1",
       port: port,
       username: name,
@@ -1390,32 +1413,65 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
       database: "apps",
       ssl: [verify: :verify_none],
       backoff_type: :stop,
-      sync_connect: true,
       pool_size: 1,
+      queue_target: 5_000,
       parameters: [application_name: @application],
       show_sensitive_data_on_connection_error: false
-    )
+    ]
+  end
+
+  # One sign-in, made and closed in this process: Postgrex.start_link/1 connects in the
+  # background and answers {:ok, pid} whether or not the sign-in works.
+  defp sign_in(port, login) do
+    case Postgrex.Protocol.connect(Postgrex.Utils.default_opts(connection_options(port, login))) do
+      {:ok, state} ->
+        Postgrex.Protocol.disconnect(RuntimeError.exception("the probe is done"), state)
+        :ok
+
+      {:error, error} ->
+        {:error, Exception.message(error)}
+    end
+  end
+
+  # A connection to hold, once a sign-in works and it answers a first statement.
+  defp connect(port, login) do
+    with :ok <- sign_in(port, login),
+         {:ok, conn} <- Postgrex.start_link(connection_options(port, login)) do
+      ready =
+        Enum.find_value(1..30, fn attempt ->
+          if attempt > 1, do: Process.sleep(500)
+          match?({:ok, _result}, safe_query(conn, "SELECT 1"))
+        end)
+
+      if ready, do: {:ok, conn}, else: {:error, "the connection did not answer within 15 s"}
+    end
+  end
+
+  defp safe_query(conn, statement) do
+    Postgrex.query(conn, statement, [], timeout: 15_000)
+  catch
+    :exit, reason -> {:error, reason}
   end
 
   defp connect_outcome(port, login) do
-    case connect(port, login) do
-      {:ok, conn} ->
-        disconnect(conn)
-        "ok"
-
-      {:error, error} ->
-        "refused: " <> Exception.message(error)
+    case sign_in(port, login) do
+      :ok -> "ok"
+      {:error, message} -> "refused: " <> message
     end
   end
 
   defp await_connect(port, login, seconds) do
     deadline = os_now() + :timer.seconds(seconds)
 
-    Stream.repeatedly(fn -> connect(port, login) end)
+    Stream.repeatedly(fn -> sign_in(port, login) end)
     |> Enum.find(fn
-      {:ok, _conn} -> true
-      {:error, _error} -> os_now() > deadline or (Process.sleep(500) && false)
+      :ok -> true
+      {:error, _message} -> os_now() > deadline or (Process.sleep(500) && false)
     end)
+    |> case do
+      :ok -> connect(port, login)
+      error -> error
+    end
   end
 
   defp disconnect(conn) do
@@ -1425,7 +1481,7 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
   end
 
   defp q(conn, statement) do
-    case Postgrex.query(conn, statement, [], timeout: 15_000) do
+    case safe_query(conn, statement) do
       {:ok, %Postgrex.Result{command: command, rows: nil}} ->
         "ok: #{command}"
 
@@ -1435,11 +1491,12 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
       {:error, %Postgrex.Error{postgres: %{message: message}}} ->
         "ERROR: #{message}"
 
-      {:error, error} ->
+      {:error, %{__exception__: true} = error} ->
         "error: " <> short(Exception.message(error))
+
+      {:error, reason} ->
+        "exit: " <> short(inspect(reason))
     end
-  catch
-    :exit, reason -> "exit: " <> short(inspect(reason))
   end
 
   defp run_all(topic, conns, statements) do
@@ -1580,8 +1637,9 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
 
   defp hba(pod) do
     superuser!(
-      "SELECT string_agg(line_number || ': ' || type || ' ' || array_to_string(database, ',') || " <>
-        "' ' || array_to_string(user_name, ',') || ' ' || coalesce(address, '') || " <>
+      "SELECT string_agg(line_number || ': ' || coalesce(type, '?') || ' ' || " <>
+        "coalesce(array_to_string(database, ','), '?') || ' ' || " <>
+        "coalesce(array_to_string(user_name, ','), '?') || ' ' || coalesce(address, '') || " <>
         "coalesce('/' || netmask, '') || ' ' || coalesce(auth_method, '') || " <>
         "coalesce(' error=' || error, ''), ' | ' ORDER BY line_number) FROM pg_hba_file_rules",
       pod
@@ -1827,19 +1885,24 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
       end
     end
 
-    # The operator writes an object for `ehos_sessions` on every Cluster in ehos-data (D-171,
-    # step 3a), the throwaway's too, without the spike's label.
-    with {json, _stderr, 0} <- kubectl_stdout(["-n", @data, "get", "databaserole", "-o", "json"]) do
-      for %{"metadata" => %{"name" => name}, "spec" => %{"cluster" => %{"name" => cluster}}} <-
+    # The Cluster first: EHOS's operator writes a DatabaseRole for `ehos_sessions` and a Database
+    # on every Cluster in ehos-data (D-171, step 3a), the throwaway's too, without the spike's
+    # label, and stops once the Cluster is being deleted.
+    kubectl(["-n", @data, "delete", "cluster", "-l", selector, "--wait=false"])
+
+    with {json, _stderr, 0} <-
+           kubectl_stdout(["-n", @data, "get", "databaseroles,databases", "-o", "json"]) do
+      for %{"kind" => kind, "metadata" => %{"name" => name}} = item <-
             Jason.decode!(json)["items"],
-          cluster == spike.throwaway do
-        kubectl(["-n", @data, "delete", "databaserole", name, "--wait=false"])
+          get_in(item, ["spec", "cluster", "name"]) == spike.throwaway do
+        resource = if kind == "Database", do: "database", else: "databaserole"
+        kubectl(["-n", @data, "delete", resource, name, "--wait=false"])
 
         kubectl([
           "-n",
           @data,
           "patch",
-          "databaserole",
+          resource,
           name,
           "--type=merge",
           "-p",
@@ -1848,7 +1911,16 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
       end
     end
 
-    kubectl(["-n", @data, "delete", "cluster", "-l", selector, "--wait=false"])
+    kubectl([
+      "-n",
+      @data,
+      "delete",
+      "secret",
+      "#{object_name(spike.cert_keeper)}-client-cert",
+      "--ignore-not-found",
+      "--wait=false"
+    ])
+
     kubectl(["-n", @data, "delete", "secret,networkpolicy", "-l", selector, "--wait=false"])
     report("clean-up", "left with the spike's label: " <> leftovers(selector))
     File.rm_rf!(spike.dir)
@@ -1859,7 +1931,7 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
            "-n",
            @data,
            "get",
-           "cluster,databaserole,pod,networkpolicy",
+           "cluster,databaserole,database,pod,networkpolicy,secret",
            "-l",
            selector,
            "-o",
@@ -1905,6 +1977,17 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
       ["-n", @data, "exec", pod, "-c", "postgres", "--"] ++
         ["psql", "-d", "apps", "-v", "ON_ERROR_STOP=1", "-tAc", query]
     )
+  end
+
+  # The superuser's answer, or "" when kubectl failed: for a poll, which tries again.
+  defp polled(query, pod \\ "#{@instance}-1") do
+    case kubectl_stdout(
+           ["-n", @data, "exec", pod, "-c", "postgres", "--"] ++
+             ["psql", "-d", "apps", "-v", "ON_ERROR_STOP=1", "-tAc", query]
+         ) do
+      {stdout, _stderr, 0} -> last_line(stdout)
+      _other -> ""
+    end
   end
 
   defp superuser!(query, pod \\ "#{@instance}-1") do
