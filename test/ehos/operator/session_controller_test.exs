@@ -100,7 +100,8 @@ defmodule Ehos.Operator.SessionControllerTest do
   defp passes(session, count) do
     Enum.reduce(1..count, {session, nil}, fn _pass, {session, _axn} ->
       axn = run(:reconcile, session)
-      {Map.put(session, "status", axn.status), axn}
+      # A pass that writes nothing leaves the status as it was.
+      {Map.put(session, "status", axn.status || session["status"]), axn}
     end)
   end
 
@@ -110,6 +111,15 @@ defmodule Ehos.Operator.SessionControllerTest do
   end
 
   defp role(cluster), do: fetch(cluster, "DatabaseRole", @name)
+
+  defp flush_writes do
+    receive do
+      {:wrote, _verb, _key} -> flush_writes()
+    after
+      0 -> :ok
+    end
+  end
+
   defp secret(cluster), do: fetch(cluster, "Secret", @secret)
 
   # What CloudNativePG reports once it has applied the role's object as it is now.
@@ -185,6 +195,24 @@ defmodule Ehos.Operator.SessionControllerTest do
       assert %{"status" => "True", "reason" => "NoDeployment"} = condition(axn, "Ended")
 
       refute_received {:wrote, :create, _key}
+    end
+
+    test "naming a deployment of another application by its name is ended, and nothing is written",
+         %{cluster: cluster} do
+      # The deployment `ledger-production` of the application `ledger-production`'s neighbour:
+      # `ledger` in `production` and `ledger-pro` in `duction` share no name, but these two do.
+      put(
+        cluster,
+        deployment()
+        |> put_in(["spec", "application"], "ledger-x")
+        |> put_in(["spec", "environment"], "production")
+        |> put_in(["spec", "data", "schema"], "ehos_ledger_x_production")
+      )
+
+      axn = run(:add, session())
+
+      refute_received {:wrote, :create, _key}
+      assert %{"status" => "True", "reason" => "NoDeployment"} = condition(axn, "Ended")
     end
 
     test "whose end lies past the installation's ceiling from its creation is never made", %{
@@ -307,6 +335,34 @@ defmodule Ehos.Operator.SessionControllerTest do
 
       assert role(cluster) == nil
       refute_received {:wrote, :create, _key}
+    end
+  end
+
+  describe "a session's role deleted by someone" do
+    test "after it was applied is never made again, and the session ends", %{cluster: cluster} do
+      {session, _axn} = passes(session(), 1)
+      applied(cluster)
+      {session, _axn} = passes(session, 1)
+      Agent.update(cluster, &Map.delete(&1, {"DatabaseRole", @name}))
+      flush_writes()
+
+      axn = run(:reconcile, session)
+
+      refute_received {:wrote, :create, {"DatabaseRole", @name}}
+      assert %{"status" => "True"} = condition(axn, "RoleDropped")
+      assert condition(axn, "Ended")
+    end
+  end
+
+  describe "an ended session" do
+    test "whose role is dropped asks the cluster nothing more", %{cluster: _cluster} do
+      {session, _axn} = passes(session(end: from_now(-1)), 2)
+      assert %{"status" => "True"} = condition(session["status"], "RoleDropped")
+      flush_writes()
+
+      run(:reconcile, session)
+
+      refute_received {:wrote, _verb, _key}
     end
   end
 

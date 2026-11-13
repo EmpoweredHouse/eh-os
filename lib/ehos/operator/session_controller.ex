@@ -121,9 +121,13 @@ defmodule Ehos.Operator.SessionController do
   # An ended session's role is ended and dropped, and the session stays ended: `reason` is why,
   # the first time, and nil when it ended already.
   defp finished(axn, reason, message) do
-    axn = if reason, do: condition(axn, "Ended", "False", reason, message), else: axn
-    result = SessionRole.finish(axn.conn, axn.resource["metadata"]["name"], DateTime.utc_now())
-    reported(axn, result)
+    if condition_of(axn.resource["status"], "RoleDropped")["status"] == "True" do
+      axn
+    else
+      axn = if reason, do: condition(axn, "Ended", "False", reason, message), else: axn
+      result = SessionRole.finish(axn.conn, axn.resource["metadata"]["name"], DateTime.utc_now())
+      reported(axn, result)
+    end
   end
 
   defp reported(axn, :dropped) do
@@ -207,7 +211,7 @@ defmodule Ehos.Operator.SessionController do
         {:refused, "DeploymentRemoved", "The deployment #{name} is being removed."}
 
       {:ok, deployment} ->
-        bound(deployment, name)
+        bound(deployment, session, name)
 
       {:error, :not_found} ->
         {:refused, "NoDeployment", "There is no deployment #{name}."}
@@ -217,11 +221,22 @@ defmodule Ehos.Operator.SessionController do
     end
   end
 
-  defp bound(deployment, name) do
+  # The deployment found by name is the session's application × environment's: `a` in `b-c` and
+  # `a-b` in `c` share the name.
+  defp bound(deployment, session, name) do
     case Binding.from_deployment(deployment) do
-      {:ok, binding} -> {:ok, binding}
-      :none -> {:refused, "NoDatabase", "The deployment #{name} has no database."}
-      {:error, message} -> {:refused, "NoDatabase", message}
+      {:ok, %Binding{application: application, environment: environment} = binding}
+      when application == session.application and environment == session.environment ->
+        {:ok, binding}
+
+      {:ok, _other} ->
+        {:refused, "NoDeployment", "The deployment #{name} is another application's."}
+
+      :none ->
+        {:refused, "NoDatabase", "The deployment #{name} has no database."}
+
+      {:error, message} ->
+        {:refused, "NoDatabase", message}
     end
   end
 

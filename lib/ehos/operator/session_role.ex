@@ -28,7 +28,8 @@ defmodule Ehos.Operator.SessionRole do
 
   @typedoc """
   Where a session's role stands after `realise/4`: applied, with the version of its Secret
-  CloudNativePG applied; already in its ended shape, which is never made to sign in again; its
+  CloudNativePG applied; already in its ended shape, or gone after it was applied, and never made
+  to sign in again; its
   Secret replaced since CloudNativePG first applied it; or waiting.
   """
   @type realised ::
@@ -52,6 +53,8 @@ defmodule Ehos.Operator.SessionRole do
   @spec realise(K8s.Conn.t(), Session.t(), Binding.t(), String.t() | nil) :: realised()
   def realise(conn, session, binding, recorded) do
     case role_object(conn, session.name) do
+      # Applied once and gone since, by someone's deletion: never made again.
+      {:ok, nil} when is_binary(recorded) -> :ended
       {:ok, nil} -> written(conn, session, binding)
       {:ok, role} -> standing(conn, role, recorded)
       {:error, message} -> {:error, message}
