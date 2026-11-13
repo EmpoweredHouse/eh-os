@@ -9,7 +9,8 @@ defmodule Ehos.Repo.Migrations.AddKindToApplications do
   # one still registers applications, and inserts no kind. Such a pod checks no kind either, so
   # until the rollout ends it can keep an application's manifest under a name the new release has
   # just registered as a utility service, and deploy it. It cannot read a utility service's
-  # manifest, and the new release refuses every later deployment and build of that version.
+  # manifest. The new release refuses every later deployment, build and promotion of that
+  # version; a rotation of the deployment in force keeps it until another deployment replaces it.
   def change do
     alter table(:applications) do
       add :kind, :text, null: false, default: "application"
